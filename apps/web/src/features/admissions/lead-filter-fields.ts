@@ -62,16 +62,10 @@ export function leadFilterInput(params: LeadFilterParams): {
     ...(arrivedFrom.success ? { arrivedFrom: arrivedFrom.data } : {}),
   };
 }
-export function leadFilterFields(
-  params: LeadFilterParams,
-  {
-    stages,
-    change,
-  }: {
-    stages: readonly LeadStage[];
-    change: (value: Partial<LeadFilterParams>) => void;
-  },
-): TableFilterField[] {
+type Change = (value: Partial<LeadFilterParams>) => void;
+
+/** Who the person is to the school: status, interest and where they came from. */
+function profileFields(params: LeadFilterParams, change: Change): TableFilterField[] {
   const selected = leadFilterInput(params);
   return [
     {
@@ -107,6 +101,16 @@ export function leadFilterFields(
       onChange: (values) => change({ origem: values.join(",") || "ALL" }),
       onClear: () => change({ origem: "ALL" }),
     },
+  ];
+}
+
+export function leadFilterFields(
+  params: LeadFilterParams,
+  { stages, change }: { stages: readonly LeadStage[]; change: Change },
+): TableFilterField[] {
+  const selected = leadFilterInput(params);
+  return [
+    ...profileFields(params, change),
     {
       id: "fila",
       label: copyPt.blocksQueue,

@@ -1,5 +1,7 @@
 "use client";
 
+import type { RouterOutputs } from "@lazuli/api";
+
 import { trpc } from "~/lib/trpc";
 
 import { formatMessage } from "../../../i18n/format-message";
@@ -106,34 +108,41 @@ export function useClassroomRecords(): { presence: Placed; grades: Placed } {
     const waiting = { ...read, data: undefined };
     return { presence: unsettled(PRESENCE, waiting), grades: unsettled(GRADES, waiting) };
   }
-  const { groups, weekly } = query.data;
+  return recordBlocks(query.data, { semester: semester.period, busy: query.isFetching });
+}
+
+type Records = RouterOutputs["dashboard"]["pedagogicalIndicators"];
+
+/** Each drawing where enough students have records; otherwise one line saying what is missing. */
+function recordBlocks(
+  { groups, weekly }: Records,
+  read: { semester: string; busy: boolean },
+): { presence: Placed; grades: Placed } {
   const base = sumOf(groups, (row) => row.base);
   const marked = sumOf(groups, (row) => row.attendance.covered);
   const graded = sumOf(groups, (row) => row.grades.covered);
+  const common = { ...read, base };
   return {
     presence: enoughRecords({ covered: marked, base })
-      ? presenceBlock({ weekly, semester: semester.period, busy: query.isFetching, marked, base })
-      : {
-          id: PRESENCE.id,
-          quiet: {
-            id: PRESENCE.id,
-            text: formatMessage(copyPt.blocksPresenceMissing, marked, base),
-            action: copyPt.blocksOpenLessons,
-            href: "/aulas",
-          },
-        },
+      ? presenceBlock({ ...common, weekly, marked })
+      : missing(PRESENCE.id, {
+          text: formatMessage(copyPt.blocksPresenceMissing, marked, base),
+          action: copyPt.blocksOpenLessons,
+          href: "/aulas",
+        }),
     grades: enoughRecords({ covered: graded, base })
-      ? gradesBlock({ groups, semester: semester.period, busy: query.isFetching, graded, base })
-      : {
-          id: GRADES.id,
-          quiet: {
-            id: GRADES.id,
-            text: formatMessage(copyPt.blocksGradesMissing, graded, base),
-            action: copyPt.openAssessments,
-            href: "/avaliacoes",
-          },
-        },
+      ? gradesBlock({ ...common, groups, graded })
+      : missing(GRADES.id, {
+          text: formatMessage(copyPt.blocksGradesMissing, graded, base),
+          action: copyPt.openAssessments,
+          href: "/avaliacoes",
+        }),
   };
+}
+
+/** What is missing before the drawing can say anything, with the way to the records. */
+function missing(id: string, line: { text: string; action: string; href: string }): Placed {
+  return { id, quiet: { id, ...line } };
 }
 
 type Common = { semester: string; busy: boolean; base: number };

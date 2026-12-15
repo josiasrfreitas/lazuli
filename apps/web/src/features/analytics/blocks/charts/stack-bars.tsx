@@ -45,12 +45,10 @@ export function StackBar({
   max?: number | undefined;
 }): ReactElement {
   const total = max ?? segments.reduce((sum, segment) => sum + segment.value, 0);
-  const ends = segments.map(
-    (_, index) =>
-      (segments.slice(0, index + 1).reduce((sum, segment) => sum + segment.value, 0) /
-        Math.max(total, 1)) *
-      FULL,
-  );
+  const ends = segments.map((segment, index) => {
+    const before = segments.slice(0, index).reduce((sum, part) => sum + part.value, 0);
+    return ((before + segment.value) / Math.max(total, 1)) * FULL;
+  });
   return (
     <svg aria-hidden="true" className={styles.stack} data-size={size}>
       {segments.map((segment, index) => (

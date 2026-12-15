@@ -31,8 +31,7 @@ export async function activeStudents(
     select to_char(cuts.day,'YYYY-MM') as month,
     case when exists(select from "Semester" p where p.deleted_at is null and cuts.day between p.start_date and p.end_date)
     then count(distinct members.student_id)::int end active
-    from cuts left join members on members.day=cuts.day group by cuts.day order by cuts.day`.execute(
-    db.$kysely,
-  );
+    from cuts left join members on members.day=cuts.day group by cuts.day order by cuts.day
+  `.execute(db.$kysely);
   return { through, closed: result.rows.slice(0, -1), current: result.rows.at(-1)! };
 }

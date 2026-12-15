@@ -578,8 +578,10 @@ void it("counts the leads of the last ninety days by origin, as the list they op
     });
   const before = await dashboard.leadOrigins();
   const admissions = caller(ADMIN, now).admissions;
-  const total = async (): Promise<number> =>
-    (await admissions.list({ statuses: [], arrivedFrom: before.from })).total;
+  const total = async (): Promise<number> => {
+    const list = await admissions.list({ statuses: [], arrivedFrom: before.from });
+    return list.total;
+  };
   const listed = await total();
   // The window opens at midnight in São Paulo, three hours after midnight UTC.
   const rows = await Promise.all([

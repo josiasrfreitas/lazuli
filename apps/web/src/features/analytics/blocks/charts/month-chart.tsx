@@ -224,12 +224,42 @@ function spentMarks(motion: Motion): ReactElement[] {
   ));
 }
 
+/** What falls due, a thin dashed line behind what came in. */
+function dueMark(motion: Motion): ReactElement {
+  return (
+    <Line
+      {...motion}
+      activeDot={false}
+      dataKey="due"
+      dot={false}
+      stroke="var(--muted-foreground)"
+      strokeDasharray="4 5"
+      strokeWidth={1.5}
+      type="linear"
+    />
+  );
+}
+
+type Scale = { domain: [number, number | "auto"]; ticks?: number[] };
+
+/** Money from zero, or round marks on both sides of it when the amounts may be negative. */
+function scaleOf({ shape, rows }: Pick<MonthChartProps, "shape" | "rows">): Scale {
+  if (shape !== "balance") return { domain: [0, "auto"] };
+  const ticks = balanceTicks(rows.map((row) => row.closed ?? row.partial ?? 0));
+  return { domain: [ticks[0]!, ticks.at(-1)!], ticks };
+}
+
+const LINE_CURSOR = { stroke: "var(--border-strong)" };
+const COLUMN_CURSOR = { fill: "var(--muted)", fillOpacity: CURSOR_OPACITY };
+
+/** A line alone stands off the edges; columns already have their own room. */
+const LINE_PADDING = { left: 12, right: 12 };
+const COLUMN_PADDING = { left: 0, right: 0 };
+
 export function MonthChart(props: MonthChartProps): ReactElement {
-  const { rows, today, labels, shape, tone, label, withSpent = false } = props;
+  const { rows, today, labels, shape, tone, label, withSpent } = props;
   const motion = drawIn(useChartMotion());
   const color = COLOR[tone];
-  const ticks =
-    shape === "balance" ? balanceTicks(rows.map((row) => row.closed ?? row.partial ?? 0)) : null;
   return (
     <>
       <div aria-hidden="true" className={styles.plot}>
@@ -241,21 +271,18 @@ export function MonthChart(props: MonthChartProps): ReactElement {
               dataKey="month"
               interval="equidistantPreserveStart"
               minTickGap={MIN_TICK_GAP}
-              padding={
-                shape === "line" && !withSpent ? { left: 12, right: 12 } : { left: 0, right: 0 }
-              }
+              padding={shape === "line" && !withSpent ? LINE_PADDING : COLUMN_PADDING}
               tick={tickStyle}
               tickFormatter={rows.length > YEAR_MONTHS ? axisMonthYear : axisMonth}
               tickLine={false}
             />
             <YAxis
               axisLine={false}
-              domain={ticks ? [ticks[0]!, ticks.at(-1)!] : [0, "auto"]}
+              {...scaleOf({ shape, rows })}
               tick={tickStyle}
               tickCount={TICKS}
               tickFormatter={axisMoney}
               tickLine={false}
-              {...(ticks ? { ticks } : {})}
               width={AXIS_WIDTH}
             />
             <Tooltip
@@ -265,28 +292,13 @@ export function MonthChart(props: MonthChartProps): ReactElement {
                   <MonthTooltip labels={labels} row={row} today={today} />
                 ) : null;
               }}
-              cursor={
-                shape === "line"
-                  ? { stroke: "var(--border-strong)" }
-                  : { fill: "var(--muted)", fillOpacity: CURSOR_OPACITY }
-              }
+              cursor={shape === "line" ? LINE_CURSOR : COLUMN_CURSOR}
               isAnimationActive={false}
             />
             {shape === "balance" ? <ReferenceLine stroke="var(--border-strong)" y={0} /> : null}
             {shape === "line" ? null : columnMarks({ rows, shape }, { color, motion })}
             {withSpent ? spentMarks(motion) : null}
-            {labels.due ? (
-              <Line
-                {...motion}
-                activeDot={false}
-                dataKey="due"
-                dot={false}
-                stroke="var(--muted-foreground)"
-                strokeDasharray="4 5"
-                strokeWidth={1.5}
-                type="linear"
-              />
-            ) : null}
+            {labels.due ? dueMark(motion) : null}
             {shape === "line" ? lineMarks(color, motion) : null}
           </ComposedChart>
         </ResponsiveContainer>

@@ -200,7 +200,7 @@ export function BlockGrid({
               className={styles.row}
               data-count={cards.length}
               data-weight={weight}
-              key={cards.map((block) => block.id).join()}
+              key={cards.map((block) => block.id).join("-")}
             >
               {cards.map((block) => (
                 <div className={styles.slot} key={block.id}>

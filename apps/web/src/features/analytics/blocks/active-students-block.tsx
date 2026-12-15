@@ -1,11 +1,13 @@
 "use client";
 
+import type { ReactElement } from "react";
+
 import { trpc } from "~/lib/trpc";
 
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Block, Figure, Legend, type Placed } from "./block";
-import { CountChart } from "./charts/count-chart";
+import { CountChart, type CountRow } from "./charts/count-chart";
 import { axisMonth, dayMonth, monthYear, people } from "./format";
 import { unsettled } from "./money-blocks";
 import { readOf } from "./use-money";
@@ -15,6 +17,63 @@ const ACTIVE = {
   title: copyPt.blocksStudentsInClass,
   caption: copyPt.blocksStudentsInClassCaption,
 };
+
+type Month = { month: string; active: number | null };
+
+/** Today's count, beside the one of the last month that closed with classes. */
+function ActiveFigures({
+  current,
+  last,
+  through,
+}: {
+  current: Month;
+  last: Month | undefined;
+  through: string;
+}): ReactElement {
+  return (
+    <>
+      {current.active === null ? null : (
+        <Figure
+          format={people}
+          label={formatMessage(copyPt.blocksInClassOn, dayMonth(through))}
+          lead
+          value={current.active}
+        />
+      )}
+      {last && last.active !== null ? (
+        <Figure
+          format={people}
+          label={formatMessage(copyPt.blocksEndOf, monthYear(last.month))}
+          lead={current.active === null}
+          value={last.active}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function countRows(
+  months: readonly Month[],
+  { current, through }: { current: Month; through: string },
+): CountRow[] {
+  return [
+    ...months.map((row) => ({
+      key: row.month,
+      name: monthYear(row.month),
+      closed: row.active,
+      partial: null,
+      missing: copyPt.break,
+    })),
+    {
+      key: current.month,
+      name: monthYear(current.month),
+      closed: null,
+      partial: current.active,
+      detail: formatMessage(copyPt.formatUntil2, dayMonth(through)),
+      missing: copyPt.break,
+    },
+  ];
+}
 
 /**
  * Students in a class at the end of each month. A month that ends in the recess has no class to
@@ -33,26 +92,7 @@ export function useActiveStudentsBlock(): Placed {
     card: (
       <Block
         busy={query.isFetching}
-        figures={
-          <>
-            {current.active === null ? null : (
-              <Figure
-                format={people}
-                label={formatMessage(copyPt.blocksInClassOn, dayMonth(through))}
-                lead
-                value={current.active}
-              />
-            )}
-            {last?.active == null ? null : (
-              <Figure
-                format={people}
-                label={formatMessage(copyPt.blocksEndOf, monthYear(last.month))}
-                lead={current.active === null}
-                value={last.active}
-              />
-            )}
-          </>
-        }
+        figures={<ActiveFigures current={current} last={last} through={through} />}
         legend={
           <Legend
             items={[
@@ -74,23 +114,7 @@ export function useActiveStudentsBlock(): Placed {
           format={people}
           label={ACTIVE.title}
           period={copyPt.month}
-          rows={[
-            ...months.map((row) => ({
-              key: row.month,
-              name: monthYear(row.month),
-              closed: row.active,
-              partial: null,
-              missing: copyPt.break,
-            })),
-            {
-              key: current.month,
-              name: monthYear(current.month),
-              closed: null,
-              partial: current.active,
-              detail: formatMessage(copyPt.formatUntil2, dayMonth(through)),
-              missing: copyPt.break,
-            },
-          ]}
+          rows={countRows(months, { current, through })}
           tick={axisMonth}
           value={ACTIVE.title}
         />

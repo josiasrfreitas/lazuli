@@ -12,8 +12,6 @@ export type Campaign = {
 
 export type CampaignRow = Campaign & { id: string; label: string };
 
-const EMPTY: Campaign = { confirmed: 0, pending: 0, notContinuing: 0, total: 0 };
-
 /**
  * The stages with most answers missing first. Past `limit`, the rest become one last row, so the
  * rows always add up to the whole campaign.
@@ -25,22 +23,20 @@ export function campaignRows(
   const rows = groups
     .map((group) => ({ ...group, id: group.id ?? group.label }))
     .toSorted(
-      (a, b) =>
-        b.pending - a.pending ||
-        b.total - a.total ||
-        a.label.localeCompare(b.label, "pt-BR", { numeric: true }),
+      (first, second) =>
+        second.pending - first.pending ||
+        second.total - first.total ||
+        first.label.localeCompare(second.label, "pt-BR", { numeric: true }),
     );
   if (rows.length <= limit) return rows;
   const shown = rows.slice(0, limit - 1);
-  const others = rows.slice(limit - 1).reduce<Campaign>(
-    (sum, row) => ({
-      confirmed: sum.confirmed + row.confirmed,
-      pending: sum.pending + row.pending,
-      notContinuing: sum.notContinuing + row.notContinuing,
-      total: sum.total + row.total,
-    }),
-    EMPTY,
-  );
+  const hidden = rows.slice(limit - 1);
+  const others: Campaign = {
+    confirmed: sumOf(hidden, (row) => row.confirmed),
+    pending: sumOf(hidden, (row) => row.pending),
+    notContinuing: sumOf(hidden, (row) => row.notContinuing),
+    total: sumOf(hidden, (row) => row.total),
+  };
   return [...shown, { ...others, id: "rest", label: rest }];
 }
 
@@ -66,10 +62,10 @@ export function placeRows(
     else if (count > 0) rows.set(id, { id, label, waiting: 0, seats: count });
   }
   return [...rows.values()].toSorted(
-    (a, b) =>
-      b.waiting - a.waiting ||
-      b.seats - a.seats ||
-      a.label.localeCompare(b.label, "pt-BR", { numeric: true }),
+    (first, second) =>
+      second.waiting - first.waiting ||
+      second.seats - first.seats ||
+      first.label.localeCompare(second.label, "pt-BR", { numeric: true }),
   );
 }
 
@@ -99,10 +95,10 @@ export function openClasses(classes: readonly SeatedClass[]): {
     }))
     .filter((group) => group.free > 0)
     .toSorted(
-      (a, b) =>
-        a.filled - b.filled ||
-        b.free - a.free ||
-        a.name.localeCompare(b.name, "pt-BR", { numeric: true }),
+      (first, second) =>
+        first.filled - second.filled ||
+        second.free - first.free ||
+        first.name.localeCompare(second.name, "pt-BR", { numeric: true }),
     );
   return {
     rows,
@@ -123,7 +119,7 @@ export function weeklyPresence(rows: readonly Week[]): (Week & { share: number }
   return [...weeks.values()]
     .filter((entry) => entry.marked > 0)
     .map((entry) => ({ ...entry, share: entry.present / entry.marked }))
-    .toSorted((a, b) => a.week.localeCompare(b.week));
+    .toSorted((first, second) => first.week.localeCompare(second.week));
 }
 
 /** A drawing of the classroom needs records of at least half of the students behind it. */

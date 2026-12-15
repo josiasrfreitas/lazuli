@@ -29,6 +29,11 @@ function useCurrentSemester(): {
   return { read: readOf({ ...query, data: query.data ? current : undefined }) };
 }
 
+function quietClasses(text: string, href: string): Placed {
+  const line = { id: CLASSES.id, text, action: copyPt.blocksOpenClassList, href };
+  return { id: CLASSES.id, quiet: line };
+}
+
 /** The regular classes that do not fill, each with the seats it still has. */
 export function useOpenClassesBlock({ limit }: { limit: number }): Placed {
   const { read: semester } = useCurrentSemester();
@@ -43,16 +48,7 @@ export function useOpenClassesBlock({ limit }: { limit: number }): Placed {
     { enabled: Boolean(semester.data) },
   );
   if (semester.data === undefined) return unsettled(CLASSES, semester);
-  if (semester.data === null)
-    return {
-      id: CLASSES.id,
-      quiet: {
-        id: CLASSES.id,
-        text: copyPt.blocksNoCurrentSemester,
-        action: copyPt.blocksOpenClassList,
-        href: "/turmas",
-      },
-    };
+  if (semester.data === null) return quietClasses(copyPt.blocksNoCurrentSemester, "/turmas");
   if (!query.data) return unsettled(CLASSES, readOf(query));
   const list = `/turmas?tipo=REGULAR&estado=ACTIVE&semestre=${semester.data.id}`;
   const { rows, free, halfEmpty } = openClasses(
@@ -64,15 +60,10 @@ export function useOpenClassesBlock({ limit }: { limit: number }): Placed {
     })),
   );
   if (rows.length === 0)
-    return {
-      id: CLASSES.id,
-      quiet: {
-        id: CLASSES.id,
-        text: query.data.total === 0 ? copyPt.blocksNoClassesNow : copyPt.blocksAllClassesFull,
-        action: copyPt.blocksOpenClassList,
-        href: list,
-      },
-    };
+    return quietClasses(
+      query.data.total === 0 ? copyPt.blocksNoClassesNow : copyPt.blocksAllClassesFull,
+      list,
+    );
   return {
     id: CLASSES.id,
     card: (

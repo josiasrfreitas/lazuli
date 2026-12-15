@@ -22,6 +22,10 @@ import {
 const ROLES: StaffRole[] = ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR", "SECRETARY", "TEACHER"];
 const PEOPLE = ["alunos", "turmas", "captacao", "aula"];
 
+const cards = (role: StaffRole): string[] =>
+  ANALYTICS_MODULES.flatMap((module) => analyticsCardsFor(role, module).map((card) => card.id));
+const opened = (query: string): string | null => requestedModule(new URLSearchParams(query));
+
 void describe("analytics sections per profile", () => {
   void it("puts Dinheiro first for who reads the school's totals, and leaves it out for others", () => {
     const offered = Object.fromEntries(ROLES.map((role) => [role, modulesFor(role)]));
@@ -38,8 +42,6 @@ void describe("analytics sections per profile", () => {
   });
 
   void it("offers a card to pin only to profiles holding what its procedure requires", () => {
-    const cards = (role: StaffRole): string[] =>
-      ANALYTICS_MODULES.flatMap((module) => analyticsCardsFor(role, module).map((card) => card.id));
     const people = [
       "pedagogico.permanencia",
       "pedagogico.espera",
@@ -68,7 +70,6 @@ void describe("analytics sections per profile", () => {
 
 void describe("former analytics addresses", () => {
   void it("open the section that took the place of each module and subject", () => {
-    const opened = (query: string): string | null => requestedModule(new URLSearchParams(query));
     assert.equal(opened("modulo=pedagogico&secao=espera&periodo=p1"), "turmas");
     assert.equal(opened("modulo=pedagogico&secao=permanencia"), "alunos");
     assert.equal(opened("modulo=pedagogico"), "aula");

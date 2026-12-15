@@ -119,6 +119,16 @@ export function useReenrollmentBlock({ limit }: { limit: number }): Placed {
   };
 }
 
+const NOBODY_WAITING: Placed = {
+  id: PLACES.id,
+  quiet: {
+    id: PLACES.id,
+    text: copyPt.blocksNobodyWaiting,
+    action: copyPt.blocksOpenFormation,
+    href: "/turmas/formacao",
+  },
+};
+
 /** Who waits for a regular class beside the seats of the next semester; PPT is its own queue. */
 export function usePlacesBlock({ limit }: { limit: number }): Placed {
   const query = trpc.dashboard.pedagogicalDemand.useQuery({});
@@ -129,16 +139,7 @@ export function usePlacesBlock({ limit }: { limit: number }): Placed {
   const unspecified = sumOf(queue, (row) => row.unspecified);
   const seats = sumOf(next, (row) => row.seats);
   const rows = placeRows(queue, next);
-  if (waiting + ppt + unspecified + seats === 0)
-    return {
-      id: PLACES.id,
-      quiet: {
-        id: PLACES.id,
-        text: copyPt.blocksNobodyWaiting,
-        action: copyPt.blocksOpenFormation,
-        href: "/turmas/formacao",
-      },
-    };
+  if (waiting + ppt + unspecified + seats === 0) return NOBODY_WAITING;
   const seatsLabel = next[0]
     ? formatMessage(copyPt.blocksSeatsIn, next[0].semesterName)
     : copyPt.blocksSeatsNext;

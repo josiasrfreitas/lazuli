@@ -61,7 +61,7 @@ export const payablesOf = ({ from, to }: { from: string; to: string }): string =
 /** Loading and failure, the same for every block. */
 export function unsettled(
   meta: { id: string; title: string; caption: string },
-  { failed, retry }: Pick<Read<unknown>, "failed" | "retry">,
+  { failed, retry }: Pick<Read<null>, "failed" | "retry">,
 ): NonNullable<Placed> {
   const card = failed ? <BlockFailed meta={meta} retry={retry} /> : <BlockLoading meta={meta} />;
   return { id: meta.id, card };

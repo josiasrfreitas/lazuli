@@ -20,6 +20,42 @@ type Series = {
   previous: Month;
 };
 
+type Facts = {
+  charges: { dueDate: string; expectedCents: number }[];
+  cash: { day: string; received: number | null; paid: number | null }[];
+  expenses: { month: string }[];
+};
+
+/** One month of the facts read, with cash and matured amounts up to `cut`. */
+function summarize(
+  { charges, cash, expenses }: Facts,
+  { month, cut }: { month: string; cut: string },
+): Month {
+  const row = {
+    month,
+    expectedCents: 0,
+    maturedCents: 0,
+    receivedCents: 0,
+    paidCents: 0,
+    hasExpenses: expenses.some((item) => item.month === month),
+    hasRevenue: false,
+  };
+  for (const charge of charges) {
+    if (!charge.dueDate.startsWith(month)) continue;
+    row.hasRevenue = true;
+    row.expectedCents += charge.expectedCents;
+    if (charge.dueDate <= cut) row.maturedCents += charge.expectedCents;
+  }
+  for (const item of cash) {
+    if (!item.day.startsWith(month) || item.day > cut) continue;
+    row.hasRevenue ||= item.received !== null;
+    row.hasExpenses ||= item.paid !== null;
+    row.receivedCents += Number(item.received);
+    row.paidCents += Number(item.paid);
+  }
+  return row;
+}
+
 /** Full forecast by due date. Cash and matured amounts stop on the civil cutoff. */
 export async function moneySeries(
   db: FinanceDatabase,
@@ -45,7 +81,7 @@ export async function moneySeries(
     )
     .groupBy("dueDate")
     .execute();
-  const cash = await db.$queryRaw<{ day: string; received: number | null; paid: number | null }[]>`
+  const cash = await db.$queryRaw<Facts["cash"]>`
     WITH movements(day,received,paid) AS (
       SELECT date,amount_cents,null::int FROM "PaymentEntry" WHERE deleted_at IS NULL
       UNION ALL
@@ -62,40 +98,16 @@ export async function moneySeries(
     )
     SELECT day::text AS day,sum(received)::float8 received,sum(paid)::float8 paid FROM movements
     WHERE day BETWEEN ${from}::date AND ${through}::date GROUP BY day`;
-  const expenses = await db.$queryRaw<{ month: string }[]>`
+  const expenses = await db.$queryRaw<Facts["expenses"]>`
     SELECT DISTINCT to_char(i."dueDate",'YYYY-MM') AS month FROM "PayableInstallment" i
     JOIN "Expense" e ON e.id=i."expenseId" WHERE i.deleted_at IS NULL AND e.deleted_at IS NULL
     AND i."dueDate">=${from}::date AND i."dueDate"<date_trunc('month',${through}::date)+interval '1 month'`;
-  function summarize(month: string, cut: string): Month {
-    const row = {
-      month,
-      expectedCents: 0,
-      maturedCents: 0,
-      receivedCents: 0,
-      paidCents: 0,
-      hasExpenses: expenses.some((item) => item.month === month),
-      hasRevenue: false,
-    };
-    for (const charge of charges) {
-      if (!charge.dueDate.startsWith(month)) continue;
-      row.hasRevenue = true;
-      row.expectedCents += charge.expectedCents;
-      if (charge.dueDate <= cut) row.maturedCents += charge.expectedCents;
-    }
-    for (const item of cash) {
-      if (!item.day.startsWith(month) || item.day > cut) continue;
-      row.hasRevenue ||= item.received !== null;
-      row.hasExpenses ||= item.paid !== null;
-      row.receivedCents += Number(item.received);
-      row.paidCents += Number(item.paid);
-    }
-    return row;
-  }
+  const facts: Facts = { charges, cash, expenses };
   return {
     through,
     previousThrough,
-    closed: keys.slice(0, -1).map((key) => summarize(key, through)),
-    current: summarize(keys.at(-1)!, through),
-    previous: summarize(previousMonth, previousThrough),
+    closed: keys.slice(0, -1).map((key) => summarize(facts, { month: key, cut: through })),
+    current: summarize(facts, { month: keys.at(-1)!, cut: through }),
+    previous: summarize(facts, { month: previousMonth, cut: previousThrough }),
   };
 }

@@ -61,8 +61,50 @@ const shown = (row: CountRow, format: (value: number) => string): string => {
   return value === null ? (row.missing ?? copyPt.noData) : format(value);
 };
 
+function CountTooltip({
+  row,
+  value,
+  format,
+}: Pick<CountChartProps, "value" | "format"> & { row: CountRow }): ReactElement {
+  return (
+    <div className={styles.tooltip}>
+      <strong>{row.name}</strong>
+      {row.detail ? <span className={styles.tooltipNote}>{row.detail}</span> : null}
+      <dl>
+        <div data-lead="">
+          <dt>{value}</dt>
+          <dd>{shown(row, format)}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
+/** The same numbers for who does not see the drawing. */
+function CountTable({ rows, label, value, period, format }: CountChartProps): ReactElement {
+  return (
+    <table className={styles.srOnly}>
+      <caption>{label}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{period}</th>
+          <th scope="col">{value}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.key}>
+            <th scope="row">{row.name}</th>
+            <td>{shown(row, format)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function CountChart(props: CountChartProps): ReactElement {
-  const { rows, label, value, period, format, tick, max } = props;
+  const { rows, value, format, tick, max } = props;
   const motion = drawIn(useChartMotion());
   return (
     <>
@@ -94,16 +136,7 @@ export function CountChart(props: CountChartProps): ReactElement {
               content={({ active, label: key }) => {
                 const row = rows.find((entry) => entry.key === key);
                 return active && row ? (
-                  <div className={styles.tooltip}>
-                    <strong>{row.name}</strong>
-                    {row.detail ? <span className={styles.tooltipNote}>{row.detail}</span> : null}
-                    <dl>
-                      <div data-lead="">
-                        <dt>{value}</dt>
-                        <dd>{shown(row, format)}</dd>
-                      </div>
-                    </dl>
-                  </div>
+                  <CountTooltip format={format} row={row} value={value} />
                 ) : null;
               }}
               cursor={{ stroke: "var(--border-strong)" }}
@@ -130,23 +163,7 @@ export function CountChart(props: CountChartProps): ReactElement {
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <table className={styles.srOnly}>
-        <caption>{label}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{period}</th>
-            <th scope="col">{value}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.key}>
-              <th scope="row">{row.name}</th>
-              <td>{shown(row, format)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <CountTable {...props} />
     </>
   );
 }

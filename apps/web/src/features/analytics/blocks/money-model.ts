@@ -5,10 +5,11 @@
  */
 
 const MONTHS_PER_YEAR = 12;
+const TWO_YEARS = 24;
 const YEAR_LENGTH = 4;
 const MONTH_LENGTH = 7;
 
-export const PERIODS = [12, 24] as const;
+export const PERIODS = [MONTHS_PER_YEAR, TWO_YEARS] as const;
 export type PeriodMonths = (typeof PERIODS)[number];
 
 export function periodFrom(value: string | null): PeriodMonths {
@@ -169,9 +170,10 @@ export function latePayables(rows: readonly { band: string; openCents: number }[
   return rows.filter((row) => LATE.test(row.band)).reduce((sum, row) => sum + row.openCents, 0);
 }
 
-const AXIS_STEPS = [1, 2, 2.5, 5, 10] as const;
-const AXIS_PARTS = 3;
 const DECIMAL = 10;
+const HALF_DECIMAL = 5;
+const AXIS_STEPS = [1, 2, HALF_DECIMAL, DECIMAL] as const;
+const AXIS_PARTS = 3;
 
 /**
  * The marks of an axis that crosses zero, whole and equally spaced ("10 mil", never "11,5 mil"):
@@ -184,7 +186,8 @@ export function balanceTicks(values: readonly number[]): number[] {
   const rough = (high - low) / AXIS_PARTS;
   const unit = DECIMAL ** Math.floor(Math.log10(rough));
   const step = AXIS_STEPS.map((size) => size * unit).find((size) => size >= rough)!;
-  const first = Math.floor(low / step);
   const last = Math.ceil(high / step);
-  return Array.from({ length: last - first + 1 }, (_, index) => (first + index) * step);
+  const ticks: number[] = [];
+  for (let mark = Math.floor(low / step); mark <= last; mark += 1) ticks.push(mark * step);
+  return ticks;
 }
