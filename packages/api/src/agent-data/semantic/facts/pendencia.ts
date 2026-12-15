@@ -53,7 +53,7 @@ export const pendencia = {
   measures: [
     measure("pendencia.total", [
       "administrative",
-      "Pendências",
+      "Itens das filas de pendências",
       "count",
       "count",
       "Um item atual das filas permitidas do Início, sem histórico ou série temporal",

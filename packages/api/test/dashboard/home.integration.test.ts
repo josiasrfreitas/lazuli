@@ -1,3 +1,4 @@
+import { readCatalogExport } from "../../src/catalog/generate.js";
 import assert from "node:assert/strict";
 import { after, beforeEach, it } from "node:test";
 import { db, Prisma } from "@lazuli/db";
@@ -798,4 +799,63 @@ void it("leaves the contract queues out for a profile without contracts and keep
     kinds: HOME_GROUPS.filter((kind) => !CONTRACT_QUEUES.has(kind)),
     canViewFinance: false,
   });
+});
+
+void it("uses the named next semester during recess and projects reserved seats only before opening day", async () => {
+  const catalog = await seedDashboardCatalog();
+  await db.period.create({
+    data: {
+      name: TEST_PREFIX + "2083.2",
+      startDate: new Date("2083-08-01"),
+      endDate: new Date("2083-12-18"),
+    },
+  });
+  const classId = await seedClass({ code: "Recess", teacherId: TEACHER.id, ...catalog });
+  const studentId = await seedStudent({ suffix: "Recess", createdAt: new Date("2083-12-01") });
+  const entryDate = new Date("2084-02-05");
+  await db.enrollment.create({
+    data: {
+      studentId,
+      classId,
+      entryDate,
+      progressRecords: { create: { stageId: catalog.stageId, startDate: entryDate } },
+    },
+  });
+  const exported = await readCatalogExport(
+    { db, staffUser: { ...ADMIN, role: "SYSTEM_ADMIN" }, now: new Date("2083-12-19T03:00:00Z") },
+    { key: "fila_e_vagas", title: "Fila e vagas", chart: null },
+  );
+  assert.equal(
+    exported.rows.find((item) => item.estagio === TEST_PREFIX + "Stage")?.semestre,
+    TEST_PREFIX + "2084.1",
+  );
+  assert.ok(exported.columns.some((column) => column.name === "semestre"));
+  for (const [date, seats] of [
+    ["2083-12-19", 11],
+    ["2084-01-01", 11],
+    ["2084-02-01", 12],
+    ["2084-02-05", 11],
+  ] as const) {
+    const rows = await caller(ADMIN, new Date(date + "T03:00:00Z")).dashboard.placementDemand();
+    const row = rows.find((item) => item.stage === TEST_PREFIX + "Stage");
+    assert.equal(row?.seats, seats, date);
+    assert.equal(row.semesterName, TEST_PREFIX + "2084.1");
+  }
+});
+
+void it("keeps December receipts in a rolling year at São Paulo midnight on January 1", async () => {
+  const payer = await db.payer.create({ data: { name: TEST_PREFIX + "December" } });
+  try {
+    await db.paymentEntry.create({
+      data: { payerId: payer.id, date: new Date("2083-12-19"), amountCents: 54321, method: "PIX" },
+    });
+    const business = await caller(ADMIN, new Date("2084-01-01T03:00:00Z")).dashboard.business();
+    assert.equal(business.months.length, 12);
+    assert.equal(business.months[0]?.month, "2083-02");
+    assert.equal(business.months.at(-2)?.receivedCents, 54321);
+    assert.equal(business.months.at(-1)?.month, "2084-01");
+  } finally {
+    await db.paymentEntry.deleteMany({ where: { payerId: payer.id } });
+    await db.payer.delete({ where: { id: payer.id } });
+  }
 });

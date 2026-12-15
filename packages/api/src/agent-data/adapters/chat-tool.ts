@@ -55,13 +55,19 @@ export async function executeChatDataset(
     onStructural?: (issue: ReturnType<typeof rejection>, retryMessage: string) => void;
     read: ((input: JsonValue, onAggregate?: OnAggregate) => Promise<CatalogResult>) | undefined;
   },
-  call: { input: JsonValue; calls: ReadAudit[]; simulate: boolean; onAggregate?: OnAggregate },
+  call: {
+    periodIssue?: "semester_not_found" | "no_closed_months";
+    input: JsonValue;
+    calls: ReadAudit[];
+    simulate: boolean;
+    onAggregate?: OnAggregate;
+  },
 ): Promise<QueryOutputs> {
   const request = validateFacts({ staffUser: plan.access, client: "chat" }, call.input);
   const input = scalarMonth(call.input, request);
   const record = startAudit(input);
   call.calls.push(record);
-  if (!request) return refuse(plan, input);
+  if (!request) return refuse(plan, call);
   record.outcome = "error";
   if (!plan.read || call.simulate) return refusal;
   try {
@@ -82,8 +88,13 @@ export async function executeChatDataset(
   return refusal;
 }
 
-function refuse(plan: Parameters<typeof executeChatDataset>[0], input: JsonValue): QueryOutputs {
-  const { retryMessage, ...issue } = explain(plan.access, input);
+function refuse(
+  plan: Parameters<typeof executeChatDataset>[0],
+  { input, periodIssue }: Parameters<typeof executeChatDataset>[1],
+): QueryOutputs {
+  const { retryMessage, ...original } = explain(plan.access, input);
+  const issue =
+    original.code === "invalid_period" && periodIssue ? rejection(periodIssue) : original;
   if (
     [
       "group_limit",
@@ -177,11 +188,13 @@ const billingFilters = [
 const period = {
   anyOf: [
     closed({ from: text, to: text }),
-    {
-      ...text,
-      description:
-        "Semestre letivo: AAAA.N, semestre atual ou último semestre. Datas resolvidas pelo calendário da escola.",
-    },
+    closed(
+      {
+        semester: { ...text, pattern: "^(atual|último|[0-9]{4}[.][12])$" },
+        closedMonths: { type: "boolean" },
+      },
+      ["semester"],
+    ),
   ],
 };
 const methodFilter = closed({
@@ -194,6 +207,14 @@ const renewalFilter = closed({
   operator: choices(["eq"]),
   value: choices(renewalStatuses),
 });
+// Reuse the allowlists across grouping, sorting and expression operands within the provider budget.
+const axis = { $ref: "#/$defs/axis" };
+const metric = { $ref: "#/$defs/metric" };
+const node = { $ref: "#/$defs/node" };
+const sort = closed({
+  column: { anyOf: [axis, metric] },
+  direction: choices(["asc", "desc"]),
+});
 export function chatSchema(
   access: StaffUser | undefined,
   items: readonly CatalogEntry[],
@@ -204,18 +225,15 @@ export function chatSchema(
   const metrics = fields.map((metric) => metric.name);
   const names: string[] = axes.map((axis) => axis.name);
   names.push(...pathsFor(names));
-  // Reuse the allowlists across grouping, sorting and expression operands within the provider budget.
-  const axis = { $ref: "#/$defs/axis" };
-  const metric = { $ref: "#/$defs/metric" };
-  const node = { $ref: "#/$defs/node" };
-  const sort = closed({
-    column: { anyOf: [axis, metric] },
-    direction: choices(["asc", "desc"]),
-  });
   const input = closed(
     {
       facts: { type: "array", items: choices(sources.map((source) => source.name)) },
-      measures: { type: "array", minItems: 1, items: metric },
+      measures: {
+        type: "array",
+        minItems: 1,
+        items: metric,
+        description: "Alunos ativos: aluno.total. Só com vínculo vigente: matricula.ativos.",
+      },
       groupBy: {
         type: "array",
         description:

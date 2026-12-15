@@ -453,11 +453,24 @@ void it("fila_e_vagas preserves the procedure values", async () => {
   const result = await runCatalogKey(admin, { key: "fila_e_vagas" });
   assert.equal(admin.calls.at(-1)?.path, "dashboard.placementDemand");
   assert.deepEqual(result.status === "ok" && result.rows[0], {
+    semestre: "2084.1",
     estagio: "E1",
     formato: null,
     fila: 4,
     vagas: 0,
   });
+});
+
+void it("fila_e_vagas labels a queue without a registered semester", async () => {
+  const { reads } = recordingReads({
+    "dashboard.placementDemand": () => [
+      { semesterName: null, stage: "E1", format: null, waiting: 1, seats: 0 },
+    ],
+  });
+  const result = await runCatalogKey(sessionFor("SYSTEM_ADMIN", { client: "app", reads }), {
+    key: "fila_e_vagas",
+  });
+  assert.equal(result.status === "ok" && result.rows[0]?.semestre, "Sem semestre cadastrado");
 });
 
 void it("perdas_periodo preserves the procedure values", async () => {

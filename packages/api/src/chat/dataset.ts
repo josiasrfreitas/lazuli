@@ -1,4 +1,5 @@
-import { chatPeriod } from "./period.js";
+import { z } from "zod";
+import { chatPeriod, closedMonths } from "./period.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import type { rejection } from "../catalog/rejection.js";
 import type { StaffUser } from "../trpc/context.js";
@@ -11,6 +12,7 @@ import type { ChatRun } from "./run.js";
 import type { ChatToolCallRecord } from "./store.js";
 
 export type Plan = {
+  today?: string;
   period?: (value: string, named?: boolean) => Promise<JsonValue>;
   access: StaffUser;
   read: Parameters<typeof executeChatDataset>[0]["read"];
@@ -20,10 +22,13 @@ export type Plan = {
   calendarRead?: boolean;
 };
 
-export function datasetPlan(run: Pick<ChatRun, "access" | "startedAt" | "store">): Plan {
+export function datasetPlan(
+  run: Pick<ChatRun, "access" | "startedAt" | "store"> & Partial<Pick<ChatRun, "messages">>,
+): Plan {
   const { dataset } = run.store;
   const plan: Plan = {
     access: run.access,
+    today: saoPauloDateOnly(run.startedAt),
     period: (value, named) =>
       chatPeriod(value, {
         today: saoPauloDateOnly(run.startedAt),
@@ -68,6 +73,37 @@ export function datasetLine(plan?: Plan): string {
   return missingCapability(identity, []) ? "" : factIndex(plan.access);
 }
 
+const semesterPeriod = z.strictObject({
+  semester: z.string().regex(/^(?:atual|último|\d{4}\.[12])$/u),
+  closedMonths: z.boolean().optional(),
+});
+
+type ResolvedPeriod = Pick<Parameters<typeof executeChatDataset>[1], "input" | "periodIssue">;
+
+function resolveClosedMonths(
+  input: Record<string, JsonValue> & { period: JsonValue },
+  today?: string,
+): ResolvedPeriod {
+  const period = today ? closedMonths(input.period, today) : null;
+  return {
+    input: { ...input, period },
+    ...(period === null ? { periodIssue: "no_closed_months" } : {}),
+  };
+}
+
+async function resolvePeriod(plan: Plan, input: JsonValue): Promise<ResolvedPeriod> {
+  if (!plan.period || !input || typeof input !== "object" || Array.isArray(input)) return { input };
+  const parsed = semesterPeriod.safeParse(input.period);
+  if (!parsed.success) return { input };
+  const { semester } = parsed.data;
+  const selectors: Record<string, string> = { atual: "semestre atual", último: "último semestre" };
+  const range = await plan.period(selectors[semester] ?? semester);
+  if (range === null)
+    return { input: { ...input, period: null }, periodIssue: "semester_not_found" };
+  if (!parsed.data.closedMonths) return { input: { ...input, period: range } };
+  return resolveClosedMonths({ ...input, period: range }, plan.today);
+}
+
 export async function consultDataset(
   plan: Plan,
   call: {
@@ -78,6 +114,7 @@ export async function consultDataset(
   },
 ): Promise<QueryOutputs> {
   plan.selected = true;
+  const resolved = call.simulate ? {} : await resolvePeriod(plan, call.input);
   return executeChatDataset(
     {
       ...plan,
@@ -85,6 +122,6 @@ export async function consultDataset(
         if (!plan.correcting && !plan.calendarRead) plan.rejected = { issue, retryMessage };
       },
     },
-    call,
+    { ...call, ...resolved },
   );
 }

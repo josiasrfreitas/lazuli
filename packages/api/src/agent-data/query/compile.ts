@@ -2,7 +2,7 @@ import { firstDay, lastDay } from "../semantic/period.js";
 import { sql, type RawBuilder } from "kysely";
 import type { Row } from "../../catalog/definition.js";
 import { MAX_GROUPS } from "../../catalog/datasets/receivables.js";
-import { measures, type Fact } from "../semantic/facts/index.js";
+import { facts, measures, type Fact } from "../semantic/facts/index.js";
 import { contractPayer, joinClassAttributes } from "../semantic/class-attributes.js";
 import {
   classAttributes,
@@ -180,7 +180,7 @@ function relationships(fact: Fact, request: FactRequest): ReturnType<typeof sql>
   const axes = new Set(request.groupBy.map((name) => canonical(name)));
   const derived = classAttributes.some((axis) => axes.has(axis.name));
   const day = relationshipDay(fact);
-  const membership = fact.name === "rematricula" ? sql`e.id=any(event.enrollment_ids)` : undefined;
+  const membership = fact.name === "rematricula" ? "campaign" : "event";
   const payer = axes.has("pagador_contrato") ? contractPayer(day) : sql``;
   const attributes = derived
     ? joinClassAttributes(
@@ -195,4 +195,26 @@ function relationships(fact: Fact, request: FactRequest): ReturnType<typeof sql>
       ? sql`cross join lateral (${classAtDate(day, membership)}) school`
       : sql``;
   return sql`${school} ${attributes} ${payer}`;
+}
+
+// Compare sets, since enrollment does not require an ACTIVE student record.
+export async function countExcludedStudents(scope: Scope): Promise<number> {
+  const ids = (name: "aluno" | "matricula"): RawBuilder<Row> => {
+    const fact = facts.find((item) => item.name === name)!;
+    const request: FactRequest = {
+      dataset: "recebiveis",
+      limit: 1,
+      filters: [],
+      groupBy: ["aluno"],
+      measures: [fact.measures[0].name],
+    };
+    return aggregate(fact, { ...scope, request, partials: [] });
+  };
+  const result = await sql<{ total: number }>`
+    select count(*)::int total from (
+      select aluno_id from (${ids("aluno")}) active_students
+      except select aluno_id from (${ids("matricula")}) enrolled
+    ) excluded_students
+  `.execute(scope.db);
+  return result.rows[0]!.total;
 }

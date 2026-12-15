@@ -406,7 +406,7 @@ for (const [axis, residuals] of [
   ["turma.formato", ["Sem turma", "Vários formatos"]],
   ["turma.horario", ["Sem turma", "Sem horário", "Vários horários"]],
   ["pagador_contrato", ["Sem pagador", "Vários pagadores"]],
-  ["estagio", ["Sem estágio"]],
+  ["estagio", ["Sem estágio", "Vários estágios"]],
   ["trilha", ["Sem trilha"]],
 ] as const) {
   void it("places every absence and ambiguity last for " + axis, () => {

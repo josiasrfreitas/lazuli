@@ -232,9 +232,7 @@ function capabilityDifferences(
   { row, call }: { row: ExpectedRow; call: ObservedRow },
 ): string[] {
   return ADMINISTRATIVE.flatMap((role) => {
-    const holds =
-      holdsEvery(role, row.dataClasses) &&
-      (!row.handlerRules.includes("pending-validation") || role === "SYSTEM_ADMIN");
+    const holds = holdsEvery(role, row.dataClasses);
     const outcome = call.outcomes[role];
     if (holds ? !isRefusal(outcome) : outcome === FORBIDDEN) return [];
     return [

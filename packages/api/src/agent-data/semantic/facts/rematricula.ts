@@ -67,7 +67,7 @@ export const rematricula = {
   measures: [
     measure("rematricula.alunos", [
       "administrative",
-      "Alunos elegíveis",
+      "Alunos elegíveis na campanha semestral",
       "people",
       "count_distinct",
       terms.Rematrícula.description,

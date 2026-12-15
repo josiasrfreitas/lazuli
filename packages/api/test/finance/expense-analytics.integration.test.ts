@@ -14,7 +14,6 @@ void it("reconciles scheduled installments, active payments, categories, aging a
   const owner = {
     ...ADMIN,
     id,
-    role: "SYSTEM_ADMIN" as const,
     email: `expense-${id}@example.test`,
   };
   const finance = createCaller(contextFor(owner, new Date("2092-02-02T02:59:59.999Z"))).finance;
@@ -76,6 +75,16 @@ void it("reconciles scheduled installments, active payments, categories, aging a
     await db.paymentEntry.create({
       data: { payerId: id, method: "PIX", amountCents: 900, date: new Date("2092-02-01") },
     });
+    for (const size of [12, 24] as const) {
+      const series = await finance.moneySeries({ months: size });
+      assert.equal(series.closed.length, size - 1);
+      assert.equal(series.current.month, "2092-02");
+      assert.equal(series.current.paidCents, 100);
+      assert.equal(series.current.receivedCents, 900);
+      assert.equal(series.previousThrough, "2092-01-01");
+      assert.equal(series.closed.at(-1)?.hasExpenses, true);
+      assert.equal(series.closed[0]?.hasExpenses, false);
+    }
     const months = await finance.expenseMonths({ year: 2092 });
     assert.equal(months.length, 12);
     assert.deepEqual(months.slice(0, 3), [
@@ -95,6 +104,9 @@ void it("reconciles scheduled installments, active payments, categories, aging a
     assert.deepEqual(await finance.expenseCategories(empty), []);
     assert.deepEqual(await finance.largestExpenses(empty), []);
     const position = await finance.payablesPosition();
+    const upcoming = await finance.upcoming();
+    assert.equal(upcoming.days7.payableCents, 300);
+    assert.equal(upcoming.days30.payableCents, 500);
     assert.deepEqual(
       position.map(({ band, openCents }, index) => [band, openCents - before.at(index)!.openCents]),
       [

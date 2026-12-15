@@ -37,8 +37,6 @@
 
 /** Rules decided inside handlers. Each names the file that holds the check. */
 export const HANDLER_RULES = {
-  "pending-validation":
-    "Unvalidated finance reads require SYSTEM_ADMIN in the app in addition to their capabilities (finance/router.ts).",
   "own-session":
     "TEACHER only for sessions where they are the responsible teacher, and may not rewrite a record from an earlier day; administrative profiles unrestricted (class-records/data.ts, student-attendance/review.ts)",
   "own-class":
@@ -391,11 +389,13 @@ finance.expenseReasons                       query     -     yes           yes  
 finance.createExpenseReason                  mutation  -     yes           yes    -            -          -        -                    expenses
 finance.suppliers                            query     -     yes           yes    -            -          -        -                    expenses
 finance.expenseFilterOptions                 query     -     yes           yes    -            -          -        -                    expenses
-finance.expenseMonths                        query     -     yes           -      -            -          -        pending-validation   expenses
-finance.expenseCategories                    query     -     yes           -      -            -          -        pending-validation   expenses
-finance.payablesPosition                     query     -     yes           -      -            -          -        pending-validation   expenses
-finance.largestExpenses                      query     -     yes           -      -            -          -        pending-validation   expenses
-finance.expenseRevenue                       query     -     yes           -      -            -          -        pending-validation   expenses,revenue-totals
+finance.expenseMonths                        query     -     yes           yes    -            -          -        -                    expenses
+finance.expenseCategories                    query     -     yes           yes    -            -          -        -                    expenses
+finance.payablesPosition                     query     -     yes           yes    -            -          -        -                    expenses
+finance.largestExpenses                      query     -     yes           yes    -            -          -        -                    expenses
+finance.expenseRevenue                       query     -     yes           yes    -            -          -        -                    expenses,revenue-totals
+finance.moneySeries                          query     -     yes           yes    -            -          -        -                    expenses,revenue-totals
+finance.upcoming                             query     -     yes           yes    -            -          -        -                    expenses,revenue-totals
 finance.expenses                             query     -     yes           yes    -            -          -        -                    expenses
 finance.payables                             query     -     yes           yes    -            -          -        -                    expenses
 finance.supplierPaymentHistory               query     -     yes           yes    -            -          -        -                    expenses
@@ -472,6 +472,8 @@ dashboard.schoolRetention                    query     -     yes           yes  
 dashboard.teachingActivity                   query     -     yes           yes    yes          yes        -        -                    -
 dashboard.receiptTypes                       query     -     yes           yes    -            -          -        -                    revenue-totals
 dashboard.placementDemand                    query     -     yes           yes    yes          yes        -        -                    -
+dashboard.reenrollment                       query     -     yes           yes    yes          yes        -        -                    -
+dashboard.activeStudents                     query     -     yes           yes    yes          yes        -        -                    -
 dashboard.home                               query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 dashboard.activeStudentCount                 query     -     yes           yes    yes          yes        -        -                    -
 dashboard.pendingWork                        query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables,revenue-totals,teacher-performance
