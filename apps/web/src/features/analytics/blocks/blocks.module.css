@@ -1,0 +1,538 @@
+/*
+ * The fixed blocks of Analytics and of the Início (issue #365). Two columns of equal width when
+ * the page has room, one otherwise; cards of a row share one height and the drawing takes what is
+ * left of it, so no card ends in an empty foot. A block left alone on its row takes the whole row.
+ */
+.section {
+  container: blocks / inline-size;
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.slot {
+  display: grid;
+  min-width: 0;
+}
+
+.slot:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+@container blocks (max-width: 51.99rem) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.block {
+  --block-surface: var(--card);
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
+  container: block / inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+  padding: 1.125rem 1.25rem 1.125rem;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--block-surface);
+  color: var(--foreground);
+  transition: background-color var(--lz-duration-base) var(--lz-ease-standard);
+}
+
+@media (hover: hover) {
+  .block:hover {
+    --block-surface: color-mix(in oklab, var(--card) 72%, var(--popover));
+  }
+}
+
+/* While new numbers load a thin line sweeps the top edge; the old ones stay readable. */
+.block::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--interactive), transparent);
+  opacity: 0;
+  transform: translateX(-100%);
+  pointer-events: none;
+}
+
+.block[data-busy="true"]::before {
+  opacity: 1;
+  animation: sweep 1.2s var(--lz-ease-standard) infinite;
+}
+
+@keyframes sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.heading {
+  display: grid;
+  flex: 1;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.title {
+  color: var(--heading);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.375rem;
+}
+
+.caption {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: var(--lz-leading-caption);
+}
+
+.actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.open {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-md);
+  color: var(--interactive);
+  transition:
+    background-color var(--lz-duration-fast) var(--lz-ease-standard),
+    transform var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+.open svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  transition: transform var(--lz-duration-base) var(--lz-ease-standard);
+}
+
+@media (hover: hover) {
+  .open:hover {
+    background: var(--accent);
+  }
+
+  .open:hover svg {
+    transform: translate(1px, -1px);
+  }
+}
+
+.open:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Headline numbers on the left, the legend at the end of the same line. */
+.lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  margin: 0;
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.figure dt {
+  order: 2;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: var(--lz-leading-caption);
+}
+
+.figure dd {
+  order: 1;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 1.375rem;
+  font-weight: 500;
+  line-height: 2rem;
+  white-space: nowrap;
+}
+
+.figure[data-lead="true"] dd {
+  color: var(--heading);
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+}
+
+.figure[data-tone="received"] dd {
+  color: var(--chart-received);
+}
+
+.figure[data-tone="negative"] dd {
+  color: var(--destructive);
+}
+
+.figure .figureDetail.figureDetail {
+  order: 3;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-weight: 400;
+  line-height: var(--lz-leading-caption);
+  white-space: normal;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: var(--lz-leading-caption);
+  list-style: none;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.legend i {
+  --mark: var(--muted-foreground);
+  flex-shrink: 0;
+  width: 1rem;
+  height: 0;
+  border-top: 2px solid var(--mark);
+}
+
+.legend i[data-tone="received"] {
+  --mark: var(--chart-received);
+}
+
+.legend i[data-tone="spent"] {
+  --mark: var(--chart-2);
+}
+
+.legend i[data-mark="dashed"] {
+  border-top-style: dashed;
+}
+
+.legend i[data-mark="open"] {
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 2px solid var(--mark);
+  border-radius: 50%;
+}
+
+.legend i[data-mark="column"],
+.legend i[data-mark="pale"] {
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 1px solid var(--mark);
+  border-radius: 0.1875rem;
+  background: var(--mark);
+}
+
+.legend i[data-mark="pale"] {
+  background: color-mix(in oklab, var(--mark) 40%, transparent);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.plot {
+  flex: 1;
+  min-width: 0;
+  min-height: 12.5rem;
+}
+
+.note {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: var(--lz-leading-caption);
+}
+
+.tooltip {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 11rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  box-shadow: var(--lz-shadow-md);
+  color: var(--popover-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: var(--lz-leading-caption);
+}
+
+.tooltip strong {
+  color: var(--heading);
+  font-weight: 600;
+}
+
+.tooltip strong::first-letter {
+  text-transform: uppercase;
+}
+
+.tooltipNote {
+  color: var(--muted-foreground);
+}
+
+.tooltip dl {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0.25rem 0 0;
+}
+
+.tooltip dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.25rem;
+}
+
+.tooltip dt {
+  color: var(--muted-foreground);
+}
+
+.tooltip dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.tooltip [data-lead] dd {
+  color: var(--heading);
+  font-weight: 600;
+}
+
+/* Horizontal bars share the height of the card, so a short list does not huddle at the top. */
+.ranks {
+  display: grid;
+  flex: 1;
+  align-content: space-around;
+  gap: 0.25rem;
+  margin: 0 -0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.rank {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+  padding: 0.3125rem 0.5rem;
+  border-radius: var(--radius-md);
+  color: var(--foreground);
+  font-size: var(--lz-text-control);
+  line-height: 1.25rem;
+  text-decoration: none;
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+@media (hover: hover) {
+  .rank:hover {
+    background: var(--row-hover);
+  }
+}
+
+a.rank:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.rankName {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.rankLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rankName small {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
+.rankValue {
+  color: var(--heading);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  grid-column: 1 / -1;
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+}
+
+.trackRest {
+  fill: var(--surface-sunken);
+}
+
+.tone-received {
+  fill: var(--chart-received);
+}
+
+.tone-spent {
+  fill: var(--chart-2);
+}
+
+.tone-quiet {
+  fill: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
+}
+
+/* One hue for the age of a debt: the older, the stronger. */
+.tone-band1 {
+  fill: color-mix(in oklab, var(--destructive) 40%, var(--card));
+}
+
+.tone-band2 {
+  fill: color-mix(in oklab, var(--destructive) 60%, var(--card));
+}
+
+.tone-band3 {
+  fill: color-mix(in oklab, var(--destructive) 80%, var(--card));
+}
+
+.tone-band4 {
+  fill: var(--destructive);
+}
+
+.quiet {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0.25rem 0;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+  list-style: none;
+}
+
+.quiet li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.75rem;
+  padding: 0.25rem 0;
+}
+
+.quiet a {
+  color: var(--interactive);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.quiet a:hover {
+  text-decoration: underline;
+}
+
+.quiet a:focus-visible {
+  border-radius: 0.25rem;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.skeleton {
+  display: grid;
+  flex: 1;
+  grid-template-rows: 2.5rem minmax(12.5rem, 1fr);
+  gap: 0.875rem;
+}
+
+.skeleton span {
+  border-radius: var(--radius-md);
+  background: var(--muted);
+}
+
+.skeleton span:first-child {
+  width: 40%;
+}
+
+.failed {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 12.5rem;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@container block (max-width: 27rem) {
+  .legend {
+    width: 100%;
+  }
+}
+
+@media (max-width: 639px) {
+  .block {
+    padding: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .block,
+  .open,
+  .open svg,
+  .rank {
+    transition: none;
+  }
+
+  .block[data-busy="true"]::before {
+    opacity: 0.6;
+    transform: none;
+    animation: none;
+  }
+}
+
+.period {
+  margin-inline-start: auto;
+  align-self: center;
+}

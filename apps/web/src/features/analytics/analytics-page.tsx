@@ -15,7 +15,10 @@ import { useStaffAccess } from "~/lib/staff-access-context";
 import motion from "../catalog-blocks/motion.module.css";
 import styles from "./hub.module.css";
 import { analyticsCardsFor } from "./card-catalog";
-import { ModuleBody, type FinanceInitial } from "./module-body";
+import { useAddressParam } from "../finance-analytics/use-address-param";
+import { periodFrom, type PeriodMonths } from "./blocks/money-model";
+import { PeriodControl } from "./blocks/period-control";
+import { ModuleBody } from "./module-body";
 import {
   MODULE_LABEL,
   MODULE_TITLE,
@@ -41,7 +44,6 @@ type HubProps = {
   personId: string;
   /** Today in America/Sao_Paulo, `YYYY-MM-DD`, from the server. */
   today: string;
-  initialFinance?: FinanceInitial;
 };
 
 export function AnalyticsPage(props: HubProps): ReactElement {
@@ -159,7 +161,7 @@ function useModuleMemory({
 /** The browser tab names the module open, as the former pages did (Financeiro had its own). */
 const TAB_TITLE: Record<AnalyticsModule, string> = {
   ...MODULE_TITLE,
-  financeiro: copyPt.financialVision,
+  financeiro: copyPt.analyticsMoney,
 };
 
 function useModuleTitle(module: AnalyticsModule | null | undefined): void {
@@ -217,12 +219,12 @@ function HubBody({
   update,
   editing,
   onStopEditing,
-  initialFinance,
+  period,
   today,
 }: Omit<Hub, "offered"> & {
   editing: boolean;
   onStopEditing: () => void;
-  initialFinance?: FinanceInitial;
+  period: PeriodMonths;
   today: string;
 }): ReactElement {
   if (module === null)
@@ -238,13 +240,13 @@ function HubBody({
     <div className={cn(styles.module, motion.enter)} key={module}>
       <ModuleBody
         editing={editing}
-        initialFinance={initialFinance}
         layout={preferences?.layouts[module]}
         module={module}
         onLayout={(layout) =>
           update((current) => ({ ...current, layouts: { ...current.layouts, [module]: layout } }))
         }
         onStopEditing={onStopEditing}
+        period={period}
         role={role}
         today={today}
       />
@@ -284,14 +286,18 @@ function AnalyticsHub(props: HubProps & { heading: "page" | "none" }): ReactElem
 function PersonHub({
   personId,
   today,
-  initialFinance,
   heading,
   inherited,
 }: HubProps & { heading: "page" | "none"; inherited: boolean }): ReactElement {
   const { role, offered, module, preferences, update } = useHubModule(personId, inherited);
   const [editing, setEditing] = useState(false);
+  const [months, setMonths] = useAddressParam("meses");
+  const period = periodFrom(months);
   useModuleTitle(heading === "page" ? module : null);
-  const personalisable = Boolean(role && module && analyticsCardsFor(role, module).length > 0);
+  const fixed = module === "financeiro";
+  const personalisable = Boolean(
+    !fixed && role && module && analyticsCardsFor(role, module).length > 0,
+  );
 
   function change(next: AnalyticsModule): void {
     if (next === module || !module) return;
@@ -313,13 +319,15 @@ function PersonHub({
       <header className={cn(styles.header, motion.enter)}>
         {heading === "page" && <h1 className={styles.title}>{copyPt.analytics}</h1>}
         {module ? <ModuleSwitch modules={offered} onChange={change} value={module} /> : null}
+        {fixed && (
+          <PeriodControl onChange={(next) => setMonths(String(next), "replace")} value={period} />
+        )}
         {personalisable && (
           <PersonaliseButton editing={editing} onToggle={() => setEditing(!editing)} />
         )}
       </header>
       <HubBody
         editing={editing}
-        initialFinance={initialFinance}
         module={module}
         onStopEditing={() => {
           setEditing(false);
@@ -328,6 +336,7 @@ function PersonHub({
             document.querySelector<HTMLElement>("[data-personalise] button")?.focus(),
           );
         }}
+        period={period}
         preferences={preferences}
         role={role}
         today={today}

@@ -9,10 +9,8 @@ import type { StaffRole } from "@lazuli/auth/roles";
  * - Pedagógico and Comercial open to every administrative profile, as `/pedagogico/analytics` and
  *   `/comercial/analytics` did. Their procedures narrow the parts that need a capability (the
  *   teacher cut, the contract closings), and the module bodies leave those parts out.
- * - Financeiro opens to a profile holding school-level billing (`revenue-totals`, the former
- *   `/financeiro`) or one payer's receivables (`contracts-receivables`). Without billing it shows
- *   only the oldest overdue installments card and a pointer to Receivables; the overdue students
- *   panel stays with billing, as on the former `/financeiro`.
+ * - Dinheiro (`financeiro`) opens to a profile holding school-level billing (`revenue-totals`):
+ *   every block of it is a total of the school. One payer's debt stays in Recebíveis.
  */
 
 export const ANALYTICS_MODULES = ["pedagogico", "financeiro", "comercial"] as const;
@@ -20,7 +18,7 @@ export type AnalyticsModule = (typeof ANALYTICS_MODULES)[number];
 
 export const MODULE_LABEL: Record<AnalyticsModule, string> = {
   pedagogico: copyPt.academics,
-  financeiro: copyPt.finance,
+  financeiro: copyPt.analyticsMoney,
   comercial: copyPt.sales,
 };
 
@@ -35,7 +33,7 @@ export const MODULE_TITLE: Record<AnalyticsModule, string> = {
 export function canOpenModule(role: StaffRole, module: AnalyticsModule): boolean {
   if (!isAdministrativeRole(role)) return false;
   if (module !== "financeiro") return true;
-  return hasCapability(role, "revenue-totals") || hasCapability(role, "contracts-receivables");
+  return hasCapability(role, "revenue-totals");
 }
 
 /** The modules `role` may open, in the page's fixed order. */

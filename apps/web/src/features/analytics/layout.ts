@@ -38,7 +38,12 @@ const storedLayout = z.object({
 });
 const MAX_PARAM = 64;
 const storedParam = z.string().max(MAX_PARAM).optional();
-const storedAddress = z.object({ secao: storedParam, periodo: storedParam, ano: storedParam });
+const storedAddress = z.object({
+  secao: storedParam,
+  periodo: storedParam,
+  ano: storedParam,
+  meses: storedParam,
+});
 const storedPreferences = z.object({
   module: z.string().nullish(),
   layouts: z.record(z.string(), z.unknown()).optional(),

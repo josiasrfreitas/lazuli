@@ -1,0 +1,259 @@
+"use client";
+
+import type { ReactElement } from "react";
+import {
+  Bar,
+  CartesianGrid,
+  Cell,
+  ComposedChart,
+  Line,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+
+import copyPt from "../../../../i18n/pt";
+import { formatMessage } from "../../../../i18n/format-message";
+import { drawIn, useChartMotion } from "../../../catalog-blocks/use-motion";
+import { axisMoney, axisMonth, dayMonth, monthYear, reais } from "../format";
+import styles from "../blocks.module.css";
+
+/*
+ * Money by month. The closed months and the month in progress are two series: a line stops at the
+ * last closed month and the current one is an open dot, a column is drawn pale. The dashed line is
+ * what falls due in each month, on the same axis.
+ */
+
+export type MonthRow = {
+  month: string;
+  closed: number | null;
+  partial: number | null;
+  /** What falls due in the month; absent on the result chart. */
+  due?: number | undefined;
+  /** Extra lines of the tooltip and the table, already in words. */
+  details?: readonly { label: string; cents: number }[] | undefined;
+  /** Said in the place of an amount when the month has none. */
+  missing?: string | undefined;
+};
+
+type Labels = { value: string; due?: string | undefined };
+type MonthChartProps = {
+  rows: MonthRow[];
+  today: string;
+  labels: Labels;
+  shape: "line" | "columns" | "balance";
+  tone: "received" | "spent";
+  label: string;
+};
+
+const COLOR = { received: "var(--chart-received)", spent: "var(--chart-2)" } as const;
+const NEGATIVE = "var(--destructive)";
+const FONT_SIZE = 12;
+const AXIS_WIDTH = 56;
+const TICKS = 4;
+const MIN_TICK_GAP = 6;
+const LINE_WIDTH = 2.5;
+const DOT = 3;
+const OPEN_DOT = 5;
+const ACTIVE_DOT = 5.5;
+const MAX_COLUMN = 24;
+const CORNER = 4;
+const PALE = 0.4;
+const CURSOR_OPACITY = 0.5;
+const tickStyle = { fill: "var(--muted-foreground)", fontSize: FONT_SIZE };
+
+function MonthTooltip({
+  row,
+  today,
+  labels,
+}: {
+  row: MonthRow;
+  today: string;
+  labels: Labels;
+}): ReactElement {
+  const value = row.closed ?? row.partial;
+  return (
+    <div className={styles.tooltip}>
+      <strong>{monthYear(row.month)}</strong>
+      {row.partial === null ? null : (
+        <span className={styles.tooltipNote}>
+          {formatMessage(copyPt.blocksUntilDay, dayMonth(today))}
+        </span>
+      )}
+      <dl>
+        <div data-lead="">
+          <dt>{labels.value}</dt>
+          <dd>{value === null ? (row.missing ?? copyPt.noData) : reais(value)}</dd>
+        </div>
+        {row.due === undefined || !labels.due ? null : (
+          <div>
+            <dt>{labels.due}</dt>
+            <dd>{reais(row.due)}</dd>
+          </div>
+        )}
+        {row.details?.map((detail) => (
+          <div key={detail.label}>
+            <dt>{detail.label}</dt>
+            <dd>{reais(detail.cents)}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+/** The chart's numbers for assistive technology, the table twin of the drawing. */
+function MonthTable({
+  rows,
+  labels,
+  label,
+}: Omit<MonthChartProps, "tone" | "shape">): ReactElement {
+  return (
+    <table className={styles.srOnly}>
+      <caption>{label}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{copyPt.month}</th>
+          <th scope="col">{labels.value}</th>
+          {labels.due ? <th scope="col">{labels.due}</th> : null}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => {
+          const value = row.closed ?? row.partial;
+          return (
+            <tr key={row.month}>
+              <th scope="row">{monthYear(row.month)}</th>
+              <td>{value === null ? (row.missing ?? copyPt.noData) : reais(value)}</td>
+              {labels.due ? <td>{reais(row.due ?? 0)}</td> : null}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+type Motion = ReturnType<typeof drawIn>;
+
+function lineMarks(color: string, motion: Motion): ReactElement[] {
+  return [
+    <Line
+      {...motion}
+      activeDot={{ ["r"]: ACTIVE_DOT, fill: color, stroke: "var(--card)", strokeWidth: 2 }}
+      dataKey="closed"
+      dot={{ ["r"]: DOT, fill: color, strokeWidth: 0 }}
+      key="closed"
+      stroke={color}
+      strokeLinecap="round"
+      strokeWidth={LINE_WIDTH}
+      type="linear"
+    />,
+    <Line
+      {...motion}
+      activeDot={{ ["r"]: ACTIVE_DOT, fill: "var(--card)", stroke: color, strokeWidth: 2.5 }}
+      dataKey="partial"
+      dot={{ ["r"]: OPEN_DOT, fill: "var(--card)", stroke: color, strokeWidth: 2.5 }}
+      key="partial"
+      stroke={color}
+      strokeWidth={0}
+    />,
+  ];
+}
+
+/** Columns of one colour, or the result's two: above zero and below it. */
+function columnMarks(
+  { rows, shape }: Pick<MonthChartProps, "rows" | "shape">,
+  { color, motion }: { color: string; motion: Motion },
+): ReactElement[] {
+  const fill = (value: number | null): string =>
+    shape === "balance" && (value ?? 0) < 0 ? NEGATIVE : color;
+  return (["closed", "partial"] as const).map((key) => (
+    <Bar
+      {...motion}
+      dataKey={key}
+      fill={color}
+      key={key}
+      maxBarSize={MAX_COLUMN}
+      radius={[CORNER, CORNER, 0, 0]}
+      stackId="month"
+    >
+      {rows.map((row) => (
+        <Cell
+          fill={fill(row[key])}
+          fillOpacity={key === "partial" ? PALE : 1}
+          key={row.month}
+          stroke={key === "partial" ? fill(row[key]) : "none"}
+        />
+      ))}
+    </Bar>
+  ));
+}
+
+export function MonthChart(props: MonthChartProps): ReactElement {
+  const { rows, today, labels, shape, tone, label } = props;
+  const motion = drawIn(useChartMotion());
+  const color = COLOR[tone];
+  return (
+    <>
+      <div aria-hidden="true" className={styles.plot}>
+        <ResponsiveContainer height="100%" minWidth={0} width="100%">
+          <ComposedChart data={rows} margin={{ top: 8, right: 10, bottom: 0, left: 0 }}>
+            <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
+            <XAxis
+              axisLine={false}
+              dataKey="month"
+              interval="equidistantPreserveStart"
+              minTickGap={MIN_TICK_GAP}
+              padding={shape === "line" ? { left: 12, right: 12 } : { left: 0, right: 0 }}
+              tick={tickStyle}
+              tickFormatter={axisMonth}
+              tickLine={false}
+            />
+            <YAxis
+              axisLine={false}
+              domain={shape === "balance" ? ["auto", "auto"] : [0, "auto"]}
+              tick={tickStyle}
+              tickCount={TICKS}
+              tickFormatter={axisMoney}
+              tickLine={false}
+              width={AXIS_WIDTH}
+            />
+            <Tooltip
+              content={({ active, label: month }) => {
+                const row = rows.find((entry) => entry.month === month);
+                return active && row ? (
+                  <MonthTooltip labels={labels} row={row} today={today} />
+                ) : null;
+              }}
+              cursor={
+                shape === "line"
+                  ? { stroke: "var(--border-strong)" }
+                  : { fill: "var(--muted)", fillOpacity: CURSOR_OPACITY }
+              }
+              isAnimationActive={false}
+            />
+            {shape === "balance" ? <ReferenceLine stroke="var(--border-strong)" y={0} /> : null}
+            {shape === "line" ? null : columnMarks({ rows, shape }, { color, motion })}
+            {labels.due ? (
+              <Line
+                {...motion}
+                activeDot={false}
+                dataKey="due"
+                dot={false}
+                stroke="var(--muted-foreground)"
+                strokeDasharray="4 5"
+                strokeWidth={1.5}
+                type="linear"
+              />
+            ) : null}
+            {shape === "line" ? lineMarks(color, motion) : null}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+      <MonthTable label={label} labels={labels} rows={rows} today={today} />
+    </>
+  );
+}

@@ -167,3 +167,83 @@ export function oldestOverdueExport(): CatalogExportRequest {
     chart: null,
   };
 }
+
+type Months = { from: string; to: string };
+
+/** Expected and received over any run of months, across years. */
+export function rollingRevenueExport(period: Months): CatalogExportRequest {
+  return {
+    key: "receita_mensal",
+    input: { period },
+    title: copyPt.analyticsExpectedAndReceivedByMonth,
+    chart: {
+      category: "mes",
+      series: [
+        { column: "previsto", kind: "bar" },
+        { column: "recebido", kind: "line" },
+      ],
+    },
+  };
+}
+
+export function resultExport(period: Months): CatalogExportRequest {
+  return {
+    key: "despesas_e_receita",
+    input: { period },
+    title: copyPt.blocksMonthlyResult,
+    chart: {
+      category: "mes",
+      series: [
+        { column: "recebido", kind: "bar" },
+        { column: "pago", kind: "bar" },
+      ],
+    },
+  };
+}
+
+export function monthlyExpensesExport(period: Months): CatalogExportRequest {
+  return {
+    key: "despesas_mensais",
+    input: { period },
+    title: copyPt.blocksExpenses,
+    chart: {
+      category: "mes",
+      series: [
+        { column: "pago", kind: "bar" },
+        { column: "previsto", kind: "line" },
+      ],
+    },
+  };
+}
+
+export function expenseCategoriesExport(period: Months): CatalogExportRequest {
+  return {
+    key: "despesas_por_categoria",
+    input: { period },
+    title: copyPt.blocksCategories,
+    chart: { category: "categoria", series: [{ column: "previsto", kind: "bar" }] },
+  };
+}
+
+export function largestExpensesExport(period: Months): CatalogExportRequest {
+  return {
+    key: "maiores_despesas",
+    input: { period },
+    title: copyPt.blocksSuppliers,
+    chart: null,
+  };
+}
+
+/** The overdue instalments behind the largest balances, largest first. */
+export function largestOverdueExport(): CatalogExportRequest {
+  return {
+    key: "parcelas_vencidas",
+    input: { sort: { column: "saldo", direction: "desc" } },
+    title: copyPt.blocksDebtors,
+    chart: null,
+  };
+}
+
+export function payablesExport(): CatalogExportRequest {
+  return { key: "posicao_a_pagar", input: {}, title: copyPt.blocksPayables, chart: null };
+}

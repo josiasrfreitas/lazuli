@@ -7,7 +7,7 @@ import type { AnalyticsModule } from "./modules";
  * returning to a module, or opening Analytics from the menu, brings back where the person was.
  */
 
-export const REMEMBERED_PARAMS = ["secao", "periodo", "ano"] as const;
+export const REMEMBERED_PARAMS = ["secao", "periodo", "ano", "meses"] as const;
 type RememberedParam = (typeof REMEMBERED_PARAMS)[number];
 export type ModuleParams = { [Key in RememberedParam]?: string | undefined };
 

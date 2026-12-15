@@ -1,0 +1,302 @@
+"use client";
+
+import type { ReactElement } from "react";
+
+import { CatalogExportButton } from "~/components/catalog-export-button";
+
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
+import { monthlyExpensesExport, rollingRevenueExport, resultExport } from "../exports";
+import { Block, BlockFailed, BlockLoading, Figure, Legend, type Placed } from "./block";
+import { MonthChart } from "./charts/month-chart";
+import { dayMonth, monthLong, reais, share } from "./format";
+import {
+  changeOver,
+  closedTotal,
+  daysOf,
+  moneyMonths,
+  paidCents,
+  receivedCents,
+  resultCents,
+  splitPartial,
+  type MoneyMonth,
+} from "./money-model";
+import type { MoneySeries, Read } from "./use-money";
+
+/*
+ * Money over time: what came in against what falls due, what went out, and one minus the other.
+ * The three draw the same months, read once by `finance.moneySeries`.
+ */
+
+const RECEIPTS = {
+  id: "recebimentos",
+  title: copyPt.receiptsAndForecasting,
+  caption: copyPt.blocksReceiptsCaption,
+};
+const RESULT = {
+  id: "resultado",
+  title: copyPt.blocksResult,
+  caption: copyPt.blocksResultCaption,
+};
+const EXPENSES = {
+  id: "despesas",
+  title: copyPt.blocksExpenses,
+  caption: copyPt.blocksExpensesCaption,
+};
+
+const rangeOf = (rows: readonly MoneyMonth[]): { from: string; to: string } => ({
+  from: rows[0]!.month,
+  to: rows.at(-1)!.month,
+});
+
+export const receivablesOf = (month: string): string => {
+  const days = daysOf(month);
+  return `/recebiveis?vencimentoDe=${days.from}&vencimentoAte=${days.to}`;
+};
+
+export const payablesOf = ({ from, to }: { from: string; to: string }): string =>
+  `/parcelas-a-pagar?situacao=todas&de=${daysOf(from).from}&ate=${daysOf(to).to}`;
+
+/** Loading and failure, the same for every block. */
+export function unsettled(
+  meta: { id: string; title: string; caption: string },
+  { failed, retry }: Pick<Read<unknown>, "failed" | "retry">,
+): NonNullable<Placed> {
+  const card = failed ? <BlockFailed meta={meta} retry={retry} /> : <BlockLoading meta={meta} />;
+  return { id: meta.id, card };
+}
+
+/** This month so far against the same days of the month before, in words and a sign. */
+function SameDays({
+  current,
+  previous,
+  until,
+}: {
+  current: number;
+  previous: number | null;
+  until: string;
+}): ReactElement | null {
+  const change = changeOver(current, previous);
+  if (change === null) return null;
+  const sign = change >= 0 ? "+" : "−";
+  return (
+    <span title={reais(previous ?? 0)}>
+      {formatMessage(copyPt.blocksSameDays, `${sign}${share(Math.abs(change))}`, dayMonth(until))}
+    </span>
+  );
+}
+
+type Drawn = { series: MoneySeries; rows: MoneyMonth[]; busy: boolean };
+
+function Receipts({ series, rows, busy }: Drawn): ReactElement {
+  const { current, previous, previousThrough, through } = series;
+  const points = splitPartial(rows, receivedCents);
+  return (
+    <Block
+      actions={
+        <CatalogExportButton header request={rollingRevenueExport(rangeOf(rows))} stale={busy} />
+      }
+      busy={busy}
+      figures={
+        <>
+          <Figure
+            detail={
+              <SameDays
+                current={current.receivedCents}
+                previous={receivedCents({ ...previous, partial: false })}
+                until={previousThrough}
+              />
+            }
+            format={reais}
+            label={formatMessage(copyPt.blocksReceivedUntil, dayMonth(through))}
+            lead
+            tone="received"
+            value={current.receivedCents}
+          />
+          <Figure format={reais} label={copyPt.blocksDueInMonth} value={current.expectedCents} />
+        </>
+      }
+      href={receivablesOf(current.month)}
+      legend={
+        <Legend
+          items={[
+            { label: copyPt.received, mark: "line", tone: "received" },
+            { label: copyPt.blocksMonthInProgress, mark: "open", tone: "received" },
+            { label: copyPt.expected2, mark: "dashed" },
+          ]}
+        />
+      }
+      meta={RECEIPTS}
+    >
+      <MonthChart
+        label={RECEIPTS.title}
+        labels={{ value: copyPt.received, due: copyPt.blocksDueInMonth }}
+        rows={points.map((point, index) => ({ ...point, due: rows[index]!.expectedCents }))}
+        shape="line"
+        today={through}
+        tone="received"
+      />
+    </Block>
+  );
+}
+
+export function receiptsBlock(money: Read<MoneySeries>): Placed {
+  const series = money.data;
+  if (!series) return unsettled(RECEIPTS, money);
+  const rows = moneyMonths(series);
+  if (rows.some((row) => row.hasRevenue))
+    return {
+      id: RECEIPTS.id,
+      card: <Receipts busy={money.busy} rows={rows} series={series} />,
+    };
+  return {
+    id: RECEIPTS.id,
+    quiet: {
+      id: RECEIPTS.id,
+      text: copyPt.blocksNoReceipts,
+      action: copyPt.blocksOpenReceivables,
+      href: "/recebiveis",
+    },
+  };
+}
+
+function Result({ series, rows, busy }: Drawn): ReactElement {
+  const total = closedTotal(rows, resultCents);
+  const current = rows.at(-1)!;
+  const soFar = resultCents(current);
+  const points = splitPartial(rows, resultCents);
+  return (
+    <Block
+      actions={<CatalogExportButton header request={resultExport(rangeOf(rows))} stale={busy} />}
+      busy={busy}
+      figures={
+        <>
+          <Figure
+            format={reais}
+            label={formatMessage(copyPt.blocksClosedMonths, total.months)}
+            lead
+            tone={total.cents < 0 ? "negative" : undefined}
+            value={total.cents}
+          />
+          {soFar === null ? null : (
+            <Figure
+              format={reais}
+              label={formatMessage(
+                copyPt.blocksMonthUntil,
+                monthLong(current.month),
+                dayMonth(series.through),
+              )}
+              value={soFar}
+            />
+          )}
+        </>
+      }
+      meta={RESULT}
+      note={copyPt.blocksOnlyRecordedExpenses}
+    >
+      <MonthChart
+        label={RESULT.title}
+        labels={{ value: RESULT.title }}
+        rows={points.map((point, index) => {
+          const row = rows[index]!;
+          return {
+            ...point,
+            missing: copyPt.blocksExpensesNotRecorded,
+            details: [
+              { label: copyPt.received, cents: row.receivedCents },
+              ...(row.hasExpenses ? [{ label: copyPt.blocksPaid, cents: row.paidCents }] : []),
+            ],
+          };
+        })}
+        shape="balance"
+        today={series.through}
+        tone="received"
+      />
+    </Block>
+  );
+}
+
+/** Left out without expenses: the expenses block already says so, once. */
+export function resultBlock(money: Read<MoneySeries>): Placed {
+  const series = money.data;
+  if (!series) return unsettled(RESULT, money);
+  const rows = moneyMonths(series);
+  if (!rows.some((row) => row.hasExpenses)) return null;
+  return { id: RESULT.id, card: <Result busy={money.busy} rows={rows} series={series} /> };
+}
+
+function Expenses({ series, rows, busy }: Drawn): ReactElement {
+  const { current, previous, previousThrough, through } = series;
+  const total = closedTotal(rows, paidCents);
+  return (
+    <Block
+      actions={
+        <CatalogExportButton header request={monthlyExpensesExport(rangeOf(rows))} stale={busy} />
+      }
+      busy={busy}
+      figures={
+        <>
+          <Figure
+            detail={
+              <SameDays
+                current={current.paidCents}
+                previous={paidCents({ ...previous, partial: false })}
+                until={previousThrough}
+              />
+            }
+            format={reais}
+            label={formatMessage(copyPt.blocksPaidUntil, dayMonth(through))}
+            lead
+            value={current.paidCents}
+          />
+          {total.months > 0 ? (
+            <Figure
+              format={reais}
+              label={copyPt.blocksMonthlyAverage}
+              value={total.cents / total.months}
+            />
+          ) : null}
+        </>
+      }
+      href="/despesas"
+      legend={
+        <Legend
+          items={[
+            { label: copyPt.blocksPaid, mark: "column", tone: "spent" },
+            { label: copyPt.blocksMonthInProgress, mark: "pale", tone: "spent" },
+          ]}
+        />
+      }
+      meta={EXPENSES}
+    >
+      <MonthChart
+        label={EXPENSES.title}
+        labels={{ value: copyPt.blocksPaid }}
+        rows={splitPartial(rows, paidCents).map((point) => ({
+          ...point,
+          missing: copyPt.blocksExpensesNotRecorded,
+        }))}
+        shape="columns"
+        today={through}
+        tone="spent"
+      />
+    </Block>
+  );
+}
+
+export function expensesBlock(money: Read<MoneySeries>): Placed {
+  const series = money.data;
+  if (!series) return unsettled(EXPENSES, money);
+  const rows = moneyMonths(series);
+  if (rows.some((row) => row.hasExpenses))
+    return { id: EXPENSES.id, card: <Expenses busy={money.busy} rows={rows} series={series} /> };
+  return {
+    id: EXPENSES.id,
+    quiet: {
+      id: EXPENSES.id,
+      text: copyPt.blocksNoExpenses,
+      action: copyPt.blocksRecordExpenses,
+      href: "/despesas",
+    },
+  };
+}
