@@ -40,27 +40,9 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
-.overviewGrid[data-loading] {
-  isolation: isolate;
-  overflow: hidden;
-}
-.overviewGrid[data-loading]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background: linear-gradient(
-    100deg,
-    transparent 25%,
-    color-mix(in srgb, currentColor 8%, transparent) 50%,
-    transparent 75%
-  );
-  transform: translateX(-100%);
-  animation: metric-loading-sweep 1.8s ease-in-out infinite;
-}
-.overviewGrid:not([data-loading]) > .metricCard > :not(.cardHeading) {
-  animation: metric-data-arrive var(--lz-duration-base) var(--lz-ease-standard);
+/* Only the readings arrive: the card, its title and its labels were already on screen. */
+.overviewGrid:not([data-loading]) .metricCard :is(strong, dd) {
+  animation: metric-data-arrive 260ms var(--lz-ease-standard) backwards;
 }
 .reportLoading {
   display: grid;
@@ -87,25 +69,13 @@
 .overviewGrid[data-loading] .occurrenceFooter {
   min-height: 2.5625rem;
 }
-@keyframes metric-loading-sweep {
-  to {
-    transform: translateX(100%);
-  }
-}
 @keyframes metric-data-arrive {
   from {
-    opacity: 0.55;
-  }
-  to {
-    opacity: 1;
+    opacity: 0.4;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .overviewGrid[data-loading]::after {
-    display: none;
-    animation: none;
-  }
-  .overviewGrid:not([data-loading]) > .metricCard > :not(.cardHeading) {
+  .overviewGrid:not([data-loading]) .metricCard :is(strong, dd) {
     animation: none;
   }
 }

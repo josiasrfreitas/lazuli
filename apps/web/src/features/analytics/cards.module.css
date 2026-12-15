@@ -639,15 +639,11 @@
   gap: 1rem;
 }
 
-.loadingBar {
-  display: block;
-  height: 3rem;
-  border-radius: var(--radius-md);
-  background: var(--muted);
-}
-
 .loadingCard {
-  display: block;
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  padding: 1.25rem;
   height: 13rem;
   border-radius: var(--radius-lg);
   background: var(--card);

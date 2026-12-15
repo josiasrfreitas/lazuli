@@ -1,6 +1,7 @@
 "use client";
 
 import copyPt from "../../i18n/pt";
+import { InlineSkeleton } from "@lazuli/ui/components/inline-skeleton";
 import { cn } from "@lazuli/ui/lib/utils";
 import { Info } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
@@ -64,9 +65,9 @@ export function CardFrame({
 export function CardLoading(): ReactElement {
   return (
     <div aria-busy="true" aria-label={copyPt.loading} className={styles.skeleton} role="status">
-      <span className={motion.shimmer} />
-      <span className={motion.shimmer} />
-      <span className={motion.shimmer} />
+      <InlineSkeleton />
+      <InlineSkeleton />
+      <InlineSkeleton />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import copyPt from "../../i18n/pt";
 import type { ReactElement, ReactNode } from "react";
+import { InlineSkeleton } from "@lazuli/ui";
 import layout from "./home-summary.module.css";
 import styles from "./home-summary-loading.module.css";
 
@@ -13,10 +14,10 @@ function Card({
   children: ReactNode;
 }): ReactElement {
   return (
-    <article className={`${className} ${styles.card}`}>
+    <article className={className}>
       <div className={layout.storyHeading}>
         <h2>{title}</h2>
-        <span className={styles.arrow} />
+        <InlineSkeleton className="m-1.5 size-3" />
       </div>
       {children}
     </article>
@@ -44,17 +45,17 @@ function ReceiptsLoading(): ReactElement {
     >
       <div className={styles.cash}>
         <div>
-          <span className={styles.number} />
-          <span className={styles.caption} />
+          <InlineSkeleton className="h-7 w-30" />
+          <InlineSkeleton className="h-2.5 w-20" />
         </div>
         <div>
-          <span className={styles.number} />
-          <span className={styles.caption} />
+          <InlineSkeleton className="h-7 w-24" />
+          <InlineSkeleton className="h-2.5 w-20" />
         </div>
       </div>
       <div className={styles.legend}>
-        <span className={styles.caption} />
-        <span className={styles.caption} />
+        <InlineSkeleton className="h-2.5 w-20" />
+        <InlineSkeleton className="h-2.5 w-20" />
       </div>
       <div className={styles.plot}>
         <span />
@@ -62,7 +63,7 @@ function ReceiptsLoading(): ReactElement {
         <span />
         <div className={styles.months}>
           {Array.from({ length: 6 }, (_value, index) => (
-            <i key={index} />
+            <InlineSkeleton key={index} className="h-2 w-5" />
           ))}
         </div>
       </div>
@@ -76,14 +77,14 @@ function AudienceLoading(): ReactElement {
       <Card title={copyPt.studentsByAgeGroup} className={layout.students ?? ""}>
         <div className={styles.audience}>
           <div className={styles.ring}>
-            <span className={styles.number} />
+            <InlineSkeleton className="h-5 w-10" />
           </div>
           <div className={styles.rows}>
             {[0, 1, 2].map((index) => (
               <div key={index}>
-                <i />
-                <span className={styles.caption} />
-                <span className={styles.count} />
+                <InlineSkeleton className="size-2 shrink-0" />
+                <InlineSkeleton className="h-2.5 w-24 min-w-0 shrink" />
+                <InlineSkeleton className="ml-auto h-2.5 w-5 shrink-0" />
               </div>
             ))}
           </div>
@@ -91,13 +92,13 @@ function AudienceLoading(): ReactElement {
       </Card>
       <Card title={copyPt.conversion} className={layout.conversion ?? ""}>
         <div className={styles.figures}>
-          <span className={styles.number} />
-          <span className={styles.caption} />
+          <InlineSkeleton className="h-7 w-14" />
+          <InlineSkeleton className="h-2.5 w-20" />
         </div>
-        <div className={styles.track} />
+        <InlineSkeleton className="my-3.5 h-2 w-full" />
         <div className={styles.flow}>
-          <span className={styles.caption} />
-          <span className={styles.caption} />
+          <InlineSkeleton className="h-2.5 w-20" />
+          <InlineSkeleton className="h-2.5 w-32 max-w-1/2" />
         </div>
       </Card>
     </>
