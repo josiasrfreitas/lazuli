@@ -17,6 +17,10 @@
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
 }
+/* A badge on its own row: an inline box would add the line height of the text around it. */
+.reading > span {
+  display: flex;
+}
 .reading strong {
   color: var(--heading);
   font-family: var(--lz-font-display);
