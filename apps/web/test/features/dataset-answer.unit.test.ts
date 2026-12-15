@@ -104,7 +104,7 @@ for (const [lastMonth, mark] of [
       assert.match(host.textContent, /R\$/u);
       assert.equal(host.querySelectorAll("tbody tr").length, rows.length);
       assert.match(host.textContent, /Vencida/u);
-      assert.match(host.textContent, /A vencer/u);
+      assert.match(host.textContent, /A vencer após este mês/u);
     } finally {
       act(() => root.unmount());
       host.remove();
@@ -360,6 +360,40 @@ void it("shows both inclusive school dates in the analytical title", () => {
       ),
     );
     assert.match(host.textContent, /12\/02\/2026 a 15\/06\/2026/u);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+void it("states the exact due status and months even without rows", () => {
+  const host = window.document.createElement("div");
+  const root = createRoot(host);
+  try {
+    act(() =>
+      root.render(
+        createElement(AnalyticalAnswer, {
+          result: {
+            ...pendingResult,
+            period: { kind: "months", from: "2026-10", to: "2026-11" },
+            rows: [],
+          },
+          analysis: {
+            dimensions: [],
+            measures: [
+              {
+                name: "parcela.saldo",
+                label: "Saldo",
+                unit: "money",
+                description: "Saldo a vencer",
+              },
+            ],
+            formulas: [],
+            cuts: ["UPCOMING"],
+          },
+        }),
+      ),
+    );
+    assert.match(host.querySelector("h3")?.textContent ?? "", /out.*nov.*A vencer após este mês/iu);
   } finally {
     act(() => root.unmount());
   }

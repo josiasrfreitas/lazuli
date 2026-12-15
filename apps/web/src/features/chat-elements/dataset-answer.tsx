@@ -19,7 +19,7 @@ const money = new Intl.NumberFormat("pt-BR", {
 const labels: Record<string, string> = {
   PAID: "Paga",
   OVERDUE: "Vencida",
-  UPCOMING: "A vencer",
+  UPCOMING: "A vencer após este mês",
   DUE_THIS_MONTH: "A vencer neste mês, sem vencidas",
   TUITION: "Mensalidade",
   MATERIAL: "Material",
