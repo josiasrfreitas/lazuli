@@ -94,10 +94,7 @@ void it("sends the refusal to the interface as a result and only the bare fact t
 
   assert.ok(chunks.some((chunk) => chunk.data?.result?.status === "denied"));
   assert.doesNotMatch(JSON.stringify(model.doStreamCalls[0]), /receita_mensal/u);
-  assert.doesNotMatch(
-    JSON.stringify(model.doStreamCalls[1]?.prompt.at(-1)),
-    /revenue-totals|rows/u,
-  );
+  assert.equal(model.doStreamCalls.length, 1);
 });
 
 void it("registers exactly the model tools reviewed as read-only", () => {
@@ -956,3 +953,68 @@ for (const [period, message] of [
     });
   }
 }
+
+void it("reviews a ready-made aggregate with facts, remembers the selected cut and respects its year", async (test) => {
+  const { receitaAnual } = await import("../../src/catalog/items/receita-anual.js");
+  const { hostileCalls } = await import("../support/chat-test-support.js");
+  const { historyMessages } = await import("../../src/chat/history.js");
+  test.mock.method(receitaAnual, "run", () =>
+    Promise.resolve({
+      period: { kind: "none" },
+      rows: [
+        {
+          ano: 2026,
+          posicao: "2026-12-13",
+          previsto: 460,
+          recebido: 240,
+          ate_hoje: 300,
+          liquidado: 210,
+        },
+      ],
+    }),
+  );
+  const store = reviewedStore();
+  const annual = (ano: string): ReturnType<typeof hostileCalls> =>
+    hostileCalls([{ key: "receita_anual", input: { filters: { ano } } }]);
+  const write = textStep(
+    JSON.stringify({ show: ["1"], text: "Entraram R$ 240. Faltam R$ 9.999." }),
+    USAGE,
+  );
+  const model = scriptedChatModel([
+    annual("2026"),
+    datasetStep(financeCut, USAGE),
+    write,
+    annual("2026"),
+    write,
+    annual("2025"),
+    write,
+  ]);
+  const ask = memoryResponder({ createModel: () => model }, store);
+  const send = async (): Promise<string> => {
+    const response = await ask(systemAdminContext(), chatRequest({ question: QUESTION }));
+    return response.text();
+  };
+  const body = await send();
+  assert.match(body, /data-blocks/u);
+  assert.equal(body.match(/data-catalog/gu)?.length, 1);
+  assert.doesNotMatch(body, /9\.999/u);
+  const prompt = JSON.stringify(model.doStreamCalls[2]);
+  assert.match(prompt, /240/u);
+  assert.match(prompt, /400/u);
+  assert.match(prompt, /rematrícula/u);
+  assert.doesNotMatch(prompt, /Administradora do Sistema de Teste/u);
+  const record = store.records[0]!;
+  assert.equal(record.text, "Entraram R$ 240.");
+  const history = historyMessages(
+    [{ role: "ASSISTANT", text: record.text, toolCalls: record.toolCalls }],
+    SYSTEM_ADMIN,
+  );
+  assert.match(JSON.stringify(history), /receita_anual/u);
+  const start = store.startTurn;
+  store.startTurn = async (turn) => {
+    const state = await start(turn);
+    return state && { ...state, history };
+  };
+  assert.doesNotMatch(await send(), /data-catalog/u);
+  assert.match(await send(), /data-catalog/u);
+});

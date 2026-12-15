@@ -261,6 +261,10 @@ async function executeItem(
     period: output.period,
     model: modelView({
       item: item.key,
+      includeAllGroups: session.client === "chat",
+      nonAdditive: columns
+        .filter((field) => !item.measures[field.name]?.additive)
+        .map((field) => field.name),
       period: output.period,
       aggregated:
         (groupBy.length > 0 || item.scalar === true) &&

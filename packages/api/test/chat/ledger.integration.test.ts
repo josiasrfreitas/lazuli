@@ -4,7 +4,7 @@ import { after, before, beforeEach, it } from "node:test";
 
 import { MockLanguageModelV4 } from "ai/test";
 import { createCaller, type Context, type StaffUser } from "@lazuli/api";
-import { db } from "@lazuli/db";
+import { db, type Prisma } from "@lazuli/db";
 
 import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
 import { protectionLogger } from "../../src/chat/protection.js";
@@ -125,7 +125,7 @@ void it("records the session, the question, the answer with its tool calls, and 
   assert.deepEqual(
     session.messages[1]!.toolCalls.map((call) => [
       call.toolName,
-      call.input,
+      auditOnly(call.input),
       call.dataClass,
       call.outcome,
     ]),
@@ -485,7 +485,7 @@ void it("counts the running answer and keeps the first step when the second thro
       calls += 1;
       const [row] = await usageRows();
       const usage = await createCaller(context).chat.readSettings();
-      assert.equal(Number(row?.reservedUsd), calls === 1 ? 0.00945 : 0.0063);
+      assert.equal(Number(row?.reservedUsd), calls === 1 ? 0.02575 : 0.0206);
       snapshots.push([
         row?.status,
         row?.inputTokens,
@@ -503,22 +503,22 @@ void it("counts the running answer and keeps the first step when the second thro
   await readUiChunks(response);
   const [row] = await waitForUsage(1);
   assert.deepEqual(snapshots, [
-    ["running", 0, 0, 0.00945],
-    ["running", 120, 30, 0.0063 + 0.000027],
+    ["running", 0, 0, 0.02575],
+    ["running", 120, 30, 0.0206 + 0.000027],
   ]);
   assert.equal(Number(row?.reservedUsd), 0);
-  assert.equal(Number(row?.uncertainUsd), 0.00315);
+  assert.equal(Number(row?.uncertainUsd), 0.00515);
   assert.equal(row?.modelRequests, 2);
   assert.deepEqual([row?.status, row?.inputTokens, row?.outputTokens], ["failed", 120, 30]);
 });
 
-void it("admits only one of two concurrent Luna answers under a one-cent school cap", async () => {
+void it("admits only one of two concurrent Luna answers under a three-cent school cap", async () => {
   const where = { id: "singleton" };
   const previous = await db.chatSettings.findUnique({ where });
   try {
     await createCaller(context).chat.saveSettings({
       ...DEFAULT_CHAT_SETTINGS,
-      monthlyPoolUsd: 0.01,
+      monthlyPoolUsd: 0.03,
       overrideMonth: null,
       overridePoolUsd: null,
     });
@@ -532,6 +532,8 @@ void it("admits only one of two concurrent Luna answers under a one-cent school 
     const rows = await waitForUsage(1);
     assert.equal(rows.length, 1);
     assert.equal(rows[0]?.inputTokens, 10_000);
+    // A settled 10k-token step alone leaves room for another reservation.
+    await db.chatUsage.update({ where: { id: rows[0]!.id }, data: { uncertainUsd: 0.004 } });
     const blocked = await send();
     assert.equal(blocked.status, 429);
     assert.equal(await db.chatSession.count({ where: { staffUserId: systemAdmin.id } }), 1);
@@ -633,9 +635,9 @@ void it("sanitizes a provider HTTP 200 dropped after a text delta and settles un
   const [row] = await waitForUsage(1);
   assert.equal(row?.status, "failed");
   assert.equal(Number(row?.reservedUsd), 0);
-  assert.equal(Number(row?.uncertainUsd), 0.00315);
+  assert.equal(Number(row?.uncertainUsd), 0.00515);
   const settings = await createCaller(context).chat.readSettings();
-  assert.equal(settings.amounts.week.estimatedCostUsd, 0.00315);
+  assert.equal(settings.amounts.week.estimatedCostUsd, 0.00515);
 });
 
 void it("records missing token usage as uncertain on an otherwise completed response", async (test) => {
@@ -655,7 +657,7 @@ void it("records missing token usage as uncertain on an otherwise completed resp
   await ask({ steps: [{ ...step, stream }], body: { question: QUESTION } });
   const [row] = await waitForUsage(1);
   assert.equal(row?.status, "finished");
-  assert.equal(Number(row?.uncertainUsd), 0.00315);
+  assert.equal(Number(row?.uncertainUsd), 0.00515);
   assert.deepEqual(info.mock.calls.at(-1)?.arguments[0], {
     refused_tool_calls: 0,
     dropped_blocks: 0,
@@ -774,6 +776,12 @@ void it("PostgreSQL permits tool reads but rejects a write in the tool transacti
   assert.equal(await db.chatToolCall.count({ where: { messageId: usage?.messageId } }), 1);
 });
 
+function auditOnly(value: Prisma.JsonValue): object {
+  assert.ok(value && typeof value === "object" && "evidence" in value);
+  const { evidence, ...audit } = value;
+  assert.equal(typeof evidence, "string");
+  return audit;
+}
 void it("shares the annual aggregate over HTTP and audits only the request structure", async () => {
   const requests: string[] = [];
   const responder = createChatResponder({
@@ -807,22 +815,22 @@ void it("shares the annual aggregate over HTTP and audits only the request struc
   );
   assert.match(requests[0]!, /indicadores_pedagogicos/u);
   assert.doesNotMatch(requests[0]!, /despesas_mensais|staff-records/u);
-  const second = JSON.parse(requests[1]!) as { input: { type: string; output: string }[] };
-  const output = second.input.find((entry) => entry.type === "function_call_output")?.output;
+  const output = requests[1]!.replaceAll(String.raw`\"`, '"');
+  assert.match(output, /resultados/u);
   assert.ok(output);
   assert.match(output, /"rowCount":1/u);
   assert.match(output, /"rows":\[\{"ano":2026/u);
-  assert.ok(requests.every((body) => Buffer.byteLength(body) <= 20_000));
+  assert.ok(requests.every((body) => Buffer.byteLength(body) <= 36_000));
   const [usage] = await waitForUsage(1);
   const saved = await db.chatMessage.findUniqueOrThrow({
     where: { id: usage!.messageId },
     include: { toolCalls: true },
   });
   assert.deepEqual(
-    saved.toolCalls.map((call) => [call.toolName, call.input]),
+    saved.toolCalls.map((call) => [call.toolName, auditOnly(call.input)]),
     [["receita_anual", { input: {}, rowCount: 1 }]],
   );
-  assert.equal(saved.text, "");
+  assert.equal(saved.text, "Confira os dados abaixo.");
 });
 
 void it("settles impossible HTTP usage as a failed step with zero reservation", async () => {
@@ -851,7 +859,7 @@ void it("settles impossible HTTP usage as a failed step with zero reservation", 
         [row.status, row.inputTokens, row.outputTokens, row.modelRequests],
         ["failed", 0, 0, 1],
       );
-      assert.equal(Number(row.uncertainUsd), 0.00315);
+      assert.equal(Number(row.uncertainUsd), 0.00515);
       assert.equal(Number(row.reservedUsd), 0);
     }
   }

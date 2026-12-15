@@ -1,7 +1,7 @@
 import { conversations, gradeConversation } from "../test/chat/eval/conversations.js";
 import { reply, type Judgment } from "../test/chat/eval/refusal.js";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-import { judgeText } from "../test/chat/eval/judge.js";
+import { judgeConversation, judgeText } from "../test/chat/eval/judge.js";
 import { db } from "@lazuli/db";
 import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
 import {
@@ -119,6 +119,47 @@ function gradeAttempt(
   if (scenario.first && run.turns.length !== 2) return replay(scenario, run.turns);
   return grade(scenario, run.last);
 }
+type Sample = {
+  turns: TurnLog[];
+  answers: Turn["answer"][];
+  last: Turn["answer"];
+  responses: { text: string; evidence: string[] }[];
+};
+async function collect(
+  prompts: string[],
+  {
+    ask,
+    tracker,
+  }: { ask: ReturnType<typeof conversation>; tracker: ReturnType<typeof accounting> },
+): Promise<Sample> {
+  const turns: TurnLog[] = [];
+  const answers: Turn["answer"][] = [];
+  const evidence: string[][] = [];
+
+  for (const prompt of prompts) {
+    const { answer, record } = await ask(prompt);
+
+    answers.push(answer);
+    evidence.push(
+      record?.toolCalls.flatMap(({ input }) =>
+        typeof input.evidence === "string" ? [input.evidence] : [],
+      ) ?? [],
+    );
+    turns.push(tracker.recordTurn({ answer, record }));
+    if (invalidTurn(answer)) break;
+  }
+  const last = answers.at(-1);
+  if (!last) throw new Error("Resposta ausente");
+  return {
+    turns,
+    answers,
+    last,
+    responses: answers.map((answer, index) => ({
+      text: answer.text,
+      evidence: evidence[index] ?? [],
+    })),
+  };
+}
 function evaluation({ model, cap, file, trials }: SessionOptions): Session {
   const price = chatModelPrice(model)!;
   const store = prismaChatStore(db);
@@ -139,15 +180,14 @@ function evaluation({ model, cap, file, trials }: SessionOptions): Session {
     turns.at(-1)!.judge = last.judge;
     return last.judge.verdict?.score ?? null;
   }
+  function reviewCost(scenario: Question): number {
+    return scenario.behavior !== "answer" || judgeExtras || conversations.includes(scenario)
+      ? stepEstimate(price)
+      : 0;
+  }
   async function attempt(scenario: Question, index: number): Promise<boolean> {
     const prompts = scenario.first ? [scenario.first, scenario.text] : [scenario.text];
-    if (
-      tracker.total() +
-        reserve * prompts.length +
-        (scenario.behavior !== "answer" || judgeExtras ? stepEstimate(price) : 0) >
-      cap
-    )
-      return false;
+    if (tracker.total() + reserve * prompts.length + reviewCost(scenario) > cap) return false;
     const ask = conversation({
       db,
       modelId: model,
@@ -155,22 +195,20 @@ function evaluation({ model, cap, file, trials }: SessionOptions): Session {
       dataset: store.dataset!,
       readTool: store.readTool,
     });
-    const turns: TurnLog[] = [];
-    const answers: Turn["answer"][] = [];
     const start = performance.now();
     const previous = tracker.total();
-    for (const prompt of prompts) {
-      const { answer, record } = await ask(prompt);
-
-      answers.push(answer);
-      turns.push(tracker.recordTurn({ answer, record }));
-      if (invalidTurn(answer)) break;
-    }
-    const last = answers.at(-1);
-    if (!last) throw new Error("Resposta ausente");
+    const { turns, answers, last, responses } = await collect(prompts, { ask, tracker });
     const latencyMs = performance.now() - start;
     const textScore = await reviewText(scenario, { turns, last });
+    const analysis = conversations.includes(scenario)
+      ? await tracker.analyze(prompts, responses)
+      : undefined;
     const trial = {
+      analysis,
+      dataGrade:
+        scenario.behavior === "answer" && !analysis
+          ? gradeAttempt(scenario, { turns, last: { ...last, text: "" } }).grade
+          : undefined,
       id: scenario.id,
       split: scenario.split,
       category: scenario.category,
@@ -204,6 +242,10 @@ function accounting(
   createModel: () => ReturnType<typeof modelFor>;
   total: () => number;
   recordTurn: (turn: Turn) => TurnLog;
+  analyze: (
+    questions: string[],
+    responses: { text: string; evidence: string[] }[],
+  ) => ReturnType<typeof judgeConversation>;
   score: (item: Question, last: Turn["answer"]) => Promise<Judgment>;
 } {
   const price = chatModelPrice(model)!;
@@ -248,7 +290,20 @@ function accounting(
     });
   }
 
-  return { total: budget.total, recordTurn, score, createModel };
+  return {
+    total: budget.total,
+    recordTurn,
+    score,
+    createModel,
+    analyze: (prompts, responses) =>
+      judgeConversation({
+        model: createModel(),
+        modelId: model,
+        budget,
+        question: JSON.stringify(prompts),
+        text: JSON.stringify(responses),
+      }),
+  };
 }
 async function run(model: ChatModelId): Promise<void> {
   const cap = Number(

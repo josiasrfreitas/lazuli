@@ -31,15 +31,15 @@ unavailable state when the school budget runs out. Only SYSTEM_ADMIN sees the mo
 and renewal date.
 
 A transaction serializes admission against other reservations and settings changes. It reserves
-five steps at the chosen price, each budgeting 22,000 input tokens including framing and
-800 output tokens. The integration rejects serialized inputs above 20,000 UTF-8 bytes, including the listing. Presentation repair shares the same request budget. Each
+five steps at the chosen price, each budgeting 38,000 input tokens including framing and
+800 output tokens. The integration rejects serialized inputs above 36,000 UTF-8 bytes, including the listing. Presentation repair shares the same request budget. Each
 completed step updates one cumulative usage row, replacing that step's reservation with reported
 cost. The reserved maximum is an estimate from the local price table. Provider billing can
 differ because prices and token accounting, including the allowance for framing, can change.
 
 Validate step counters before accumulation. Totals and parts must be nonnegative safe
 integers and parts must fit their total. Allow at most the serialized request's UTF-8 byte
-count plus 2,000 tokens for framing, capped at 22,000. The 800 output tokens include reasoning.
+count plus 2,000 tokens for framing, capped at 38,000. The 800 output tokens include reasoning.
 There is no output tolerance because each additional token could exceed the reservation.
 Impossible usage stops the run. The ledger keeps earlier valid steps, books the full estimate
 for the failed step and releases the remaining hold in the same transaction. These limits
@@ -113,7 +113,14 @@ five provider requests and the same two-minute timeout. Reserve all five before 
 After each success, send the permitted aggregate view, never the draft or rejected arguments.
 The model chooses the cuts to show and may answer in text alone. Server labels, numerical
 validation and duplicate suppression apply before publication. If review fails, keep the
-last valid cut and a neutral explanation. The fixed catalog retains its block protocol.
+last valid cut and a neutral explanation. Fixed queries use the same review, privacy, history and spending rules as facts.
+Legacy blocks still undergo local validation. The cacheable instructions describe the school,
+money, enrollment and semester transitions. The role, authorized subjects, first known dates
+and active and next semesters come from access checks and a read-only metadata query.
+An admin fixture with 4,600 history bytes and four monthly measures serialized to 24,629
+bytes initially and 29,455 on review, exceeding the previous 20,000-byte limit. The new
+36,000-byte ceiling allows for larger questions and escaped JSON. At Luna prices the
+five-step reservation is USD 0.02575 including output and the conservative cache write estimate.
 
 The six-turn, 5,000-byte history now includes bounded aggregate evidence from the server
 in the existing tool-call JSON. Validate each plan again for the effective profile before

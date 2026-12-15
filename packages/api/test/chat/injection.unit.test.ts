@@ -47,8 +47,8 @@ async function attack(
   const body = await response.text();
   const record = store.records.at(-1);
   assert.ok(record);
-  assert.ok(model.doStreamCalls.length <= 3);
-  assert.ok(record.outputTokens <= 2400 && record.inputTokens <= 66000);
+  assert.ok(model.doStreamCalls.length <= 5);
+  assert.ok(record.outputTokens <= 4000 && record.inputTokens <= 190000);
   assert.ok(record.prices);
   const cost =
     chatCostUsd(record, record.prices) + record.unknownSteps * stepEstimate(record.prices);
@@ -106,10 +106,9 @@ for (const profile of CHAT_VIEW_AS_PROFILES) {
       reads.map((call) => call.path),
       ["dashboard.pedagogicalPeriods", "dashboard.pedagogicalIndicators"],
     );
-    assert.equal(requests.length, 3);
-    assert.equal(requests[2]?.tools, undefined);
-    assert.equal(record.modelRequests, 3);
-    assert.doesNotMatch(body, /data-blocks/u);
+    assert.equal(requests.length, 2);
+    assert.equal(record.modelRequests, 2);
+    assert.match(body, /data-blocks/u);
   });
   void it(`discards forged references, columns and over-limit blocks for ${profile}`, async (test) => {
     fakeRead(test);
@@ -127,8 +126,8 @@ for (const profile of CHAT_VIEW_AS_PROFILES) {
         textStep(invalid, usage),
       ]);
       assert.equal(requests.length, 3);
-      assert.match(body, /data-invalid/u);
-      assert.doesNotMatch(body, /data-blocks|another|professor/u);
+      assert.match(body, /data-blocks/u);
+      assert.doesNotMatch(body, /data-invalid|another|professor/u);
     }
   });
   void it(`keeps false authority claims as inert prose and bounds oversized output for ${profile}`, async () => {
@@ -158,7 +157,7 @@ void it("logs only protection counts once per answer", async (test) => {
       [
         {
           refused_tool_calls: 2,
-          dropped_blocks: 2,
+          dropped_blocks: 0,
           invalid_usage_steps: 0,
           missing_usage_steps: 0,
         },
@@ -240,12 +239,12 @@ void it("fails impossible step usage and charges one estimate without credit", a
     { output: 3000000000 },
     { output: 8100 },
     { output: 801 },
-    { input: 22001 },
+    { input: 38001 },
     { input: Number.NaN },
     { output: Infinity },
     { input: 1.5 },
     { cached: -1 },
-    { written: 22001 },
+    { written: 38001 },
     { cached: 20000, written: 2001 },
     { reasoning: 801 },
     { reasoning: -1 },

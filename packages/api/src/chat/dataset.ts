@@ -7,6 +7,7 @@ import type { StaffUser } from "../trpc/context.js";
 import { missingCapability } from "../catalog/run.js";
 import {
   validateFacts,
+  type SchoolDates,
   type OnAggregate,
   executeChatDataset,
   factIndex,
@@ -18,6 +19,9 @@ import type { ChatRun } from "./run.js";
 import type { ChatToolCallRecord } from "./store.js";
 
 export type Plan = {
+  seen?: Set<string>;
+  terminal?: string;
+  dates?: SchoolDates;
   today?: string;
   period?: (value: string, named?: boolean) => Promise<JsonValue>;
   access: StaffUser;

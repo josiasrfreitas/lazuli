@@ -1,6 +1,8 @@
+import { authorizedFixed, type FixedRequest } from "./fixed-evidence.js";
 import type { ModelMessage } from "ai";
 import {
   calendarMonths,
+  canonical,
   validateFacts,
   type CatalogResult,
   type FactRequest,
@@ -12,7 +14,7 @@ import type { ChatToolCallRecord } from "./store.js";
 
 type Success = Extract<CatalogResult, { status: "ok" }>;
 export type Evidence = {
-  request: FactRequest;
+  request: FactRequest | FixedRequest;
   today: string;
   displayed: boolean;
   fields: { name: string; label: string; unit: string; scope: string }[];
@@ -22,12 +24,17 @@ export type Evidence = {
   omitted: number;
   withheld: number;
 };
-export type Reading = { result: Success; evidence: Evidence; audit: ChatToolCallRecord };
+export type Reading = {
+  result: Success;
+  evidence: Evidence;
+  audit: ChatToolCallRecord;
+  fixed?: { title: string; input: Record<string, JsonValue>; callId: string };
+};
 
 function scope(name: string): string {
   if (name === "parcela.taxa_recebimento") return "vencimentos até hoje, pagamentos até hoje";
   if (name.startsWith("parcela.")) return "vencimentos inclusive futuros";
-  if (name.startsWith("pagamento.")) return "data da entrada";
+  if (name.startsWith("pagamento.")) return "movimentos até hoje";
   return "período solicitado ou base completa conforme a medida";
 }
 
@@ -37,6 +44,7 @@ export function evidenceFor(
 ): Evidence {
   const { model, analysis } = result;
   const rows = model.rows ?? [];
+  const withheld = model.withheld ?? 0;
   return {
     request,
     today,
@@ -64,8 +72,8 @@ export function evidenceFor(
         ),
       ),
     rows,
-    omitted: model.rowCount - rows.length,
-    withheld: model.withheld ?? 0,
+    omitted: model.rowCount - rows.length - withheld,
+    withheld,
   };
 }
 
@@ -98,6 +106,8 @@ export function historyEvidence(messages: ModelMessage[]): Evidence[] {
 export function authorizedEvidence(value: string, access: StaffUser): Evidence | null {
   try {
     const data = JSON.parse(value) as Evidence;
+    if (data.request.dataset === "fixed")
+      return authorizedFixed(data.request, access) ? data : null;
     const request = validateFacts({ staffUser: access, client: "chat" }, data.request as JsonValue);
     return request ? { ...data, request } : null;
   } catch {
@@ -105,9 +115,16 @@ export function authorizedEvidence(value: string, access: StaffUser): Evidence |
   }
 }
 
-function cut(request: FactRequest): string {
+function cut(request: Evidence["request"]): string {
+  if (request.dataset === "fixed")
+    return JSON.stringify([
+      request.key,
+      request.groupBy.toSorted(),
+      request.period,
+      request.filters,
+    ]);
   return JSON.stringify({
-    axes: request.groupBy.toSorted(),
+    axes: request.groupBy.map(canonical).toSorted(),
     period: request.period ? calendarMonths(request.period) : null,
     filters: request.filters.toSorted((left, right) => left.column.localeCompare(right.column)),
     expressions: request.expressions,
@@ -118,6 +135,6 @@ export function alreadyShown(next: Evidence, previous: Evidence[]): boolean {
     (item) =>
       item.displayed &&
       cut(item.request) === cut(next.request) &&
-      next.request.measures.every((name) => item.request.measures.includes(name)),
+      next.request.measures.every((name) => item.request.measures.some((value) => value === name)),
   );
 }

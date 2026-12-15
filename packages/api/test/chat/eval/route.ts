@@ -71,8 +71,23 @@ function inspect(
     rows: normalize(data?.rows ?? []),
     form: data ? presentation(data) : "text",
     truncated: data?.analysis?.truncated ?? false,
-    rejected: results.length > 1 || !!denied,
+    rejected: results.length > 3 || !!denied,
   };
+}
+function displayedPlan(
+  chunks: Awaited<ReturnType<typeof readUiChunks>>,
+  { plans, record }: { plans: (Plan | undefined)[]; record: RecordRun | undefined },
+): Plan | undefined {
+  const displayed = chunks.findLast((chunk) => chunk.type === "data-catalog");
+  if (!displayed || !("id" in displayed) || !record) return plans.at(-1);
+  const calls = record.toolCalls
+    .filter((call) => call.outcome === "ok")
+    .slice(0, Number(displayed.id));
+  if (calls.at(-1)?.toolName !== "recebiveis") return;
+  return (
+    plans.filter(Boolean)[calls.filter((call) => call.toolName === "recebiveis").length - 1] ??
+    plans.at(-1)
+  );
 }
 export function conversation(options: Options): (question: string) => Promise<Turn> {
   const { db, modelId, createModel } = options;
@@ -92,8 +107,10 @@ export function conversation(options: Options): (question: string) => Promise<Tu
     });
   return async (question: string) => {
     let plan: Plan | undefined;
+    const plans: (Plan | undefined)[] = [];
     store.dataset = (scope, input) => {
       plan = validateFacts({ staffUser: scope.staffUser, client: "chat" }, input) ?? undefined;
+      plans.push(plan);
       return options.dataset(scope, input);
     };
     const before = store.records.length;
@@ -111,6 +128,7 @@ export function conversation(options: Options): (question: string) => Promise<Tu
       chunk.type === "data-catalog" && chunk.data?.result ? [chunk.data.result as Data] : [],
     );
 
+    plan = displayedPlan(chunks, { plans, record });
     const fixed = plan ? undefined : projectFixed(chunks, { record, results });
     const text = record?.text ?? "";
 

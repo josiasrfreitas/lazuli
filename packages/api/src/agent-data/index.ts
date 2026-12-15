@@ -56,3 +56,5 @@ export {
 export { executeChatDataset, chatSchema } from "./adapters/chat-tool.js";
 export { compactListing, factIndex, fixedItems } from "./discovery/model-index.js";
 export { compileExpressions, type ExpressionFact, type Node } from "./query/expressions/index.js";
+export { schoolDates, unavailableSubjects, type SchoolDates } from "./discovery/school.js";
+export { canonical } from "./query/request.js";
