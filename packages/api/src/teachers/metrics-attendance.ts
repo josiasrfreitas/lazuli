@@ -9,6 +9,15 @@ const ISO_TIME_END = 16;
 export type AttendanceEvidence = {
   students: (AttendanceTotals & { studentId: string; classId: string })[];
   classes: { classId: string; due: number; confirmed: number }[];
+  /** The elapsed lessons behind "due", oldest first. */
+  lessons: {
+    classId: string;
+    sessionId: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    confirmed: boolean;
+  }[];
 };
 type MetricInput = { classes: MetricClass[]; teacherId: string; now: Date };
 const attendanceSelect = {
@@ -71,12 +80,13 @@ export async function metricAttendance(
   database: AttendanceDatabase,
   input: MetricInput,
 ): Promise<AttendanceEvidence> {
-  if (input.classes.length === 0) return { students: [], classes: [] };
+  if (input.classes.length === 0) return { students: [], classes: [], lessons: [] };
   const [substitutions, sessions] = await Promise.all([
     readSubstitutions(database, input),
     readSessions(database, input),
   ]);
   const today = saoPauloDateOnly(input.now);
+  const lessons: AttendanceEvidence["lessons"] = [];
   const classCalls: { classId: string; due: number; confirmed: number }[] = [];
   const students = input.classes.flatMap((group) => {
     const periods = teacherResponsibilityPeriods(group, input.teacherId);
@@ -95,6 +105,7 @@ export async function metricAttendance(
       due: own.length,
       confirmed: own.filter((session) => session.attendanceConfirmedAt).length,
     });
+    lessons.push(...own.map((session) => elapsedLesson(session)));
     return group.enrollments.map((enrollment) => {
       const total = {
         studentId: enrollment.studentId,
@@ -135,7 +146,24 @@ export async function metricAttendance(
       return total;
     });
   });
-  return { students, classes: classCalls };
+  return { students, classes: classCalls, lessons: oldestFirst(lessons) };
+}
+
+function oldestFirst(lessons: AttendanceEvidence["lessons"]): AttendanceEvidence["lessons"] {
+  return lessons.toSorted((left, right) =>
+    `${left.date}${left.startTime}`.localeCompare(`${right.date}${right.startTime}`),
+  );
+}
+
+function elapsedLesson(session: AttendanceSession): AttendanceEvidence["lessons"][number] {
+  return {
+    classId: session.classId,
+    sessionId: session.id,
+    date: session.date.toISOString().slice(0, ISO_DATE_LENGTH),
+    startTime: session.startTime.toISOString().slice(ISO_TIME_START, ISO_TIME_END),
+    endTime: session.endTime.toISOString().slice(ISO_TIME_START, ISO_TIME_END),
+    confirmed: session.attendanceConfirmedAt !== null,
+  };
 }
 
 function sessionTeacher(

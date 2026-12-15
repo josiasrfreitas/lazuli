@@ -66,11 +66,14 @@ export function summarizeMetricBook(
     gradeCount: rows.length,
     studentCount: book.students.size,
     assessedStudents: new Set(rows.map((row) => row.studentId)).size,
-    phases: ["BLOCK_ONE", "BLOCK_TWO", "RECOVERY"].map((phase) => ({
-      phase,
-      average: studentMean(rows.filter((row) => row.phase === phase)),
-    })),
+    phases: phaseAverages(rows),
   };
+}
+function phaseAverages(rows: GradeEvidence[]): { phase: string; average: number | null }[] {
+  return ["BLOCK_ONE", "BLOCK_TWO", "RECOVERY"].map((phase) => ({
+    phase,
+    average: studentMean(rows.filter((row) => row.phase === phase)),
+  }));
 }
 export function summarizeMetricClass(
   group: MetricGroup,
@@ -100,6 +103,16 @@ export function summarizeMetricClass(
       due: 0,
       confirmed: 0,
     },
+    lessons: attendanceEvidence.lessons
+      .filter((row) => row.classId === group.id)
+      .map(({ sessionId, date, startTime, endTime, confirmed }) => ({
+        sessionId,
+        date,
+        startTime,
+        endTime,
+        confirmed,
+      })),
+    phases: phaseAverages(grades.filter((row) => row.classId === group.id)),
   };
 }
 function classStages(group: MetricGroup, today: Date): string[] {

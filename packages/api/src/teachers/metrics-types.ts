@@ -9,6 +9,7 @@ import type {
 import type { Prisma } from "@lazuli/db";
 import type { readStudentHealthBatch } from "@lazuli/db/student-health-batch";
 import type { AbsenceSummary } from "./metric-rules.js";
+import type { TeacherAttention } from "./metrics-attention.js";
 type StudentHealthLevel = Awaited<ReturnType<typeof readStudentHealthBatch>>[number]["level"];
 export type MetricGroup = {
   id: string;
@@ -111,6 +112,15 @@ export type TeacherMetricsSummary = {
     grades: number | null;
     attendance: AbsenceSummary;
     calls: { classId: string; due: number; confirmed: number } | { due: number; confirmed: number };
+    /** The elapsed lessons counted in `calls`, oldest first. */
+    lessons: {
+      sessionId: string;
+      date: string;
+      startTime: string;
+      endTime: string;
+      confirmed: boolean;
+    }[];
+    phases: { phase: string; average: number | null }[];
   }[];
   occurrences: {
     id: string;
@@ -126,4 +136,5 @@ export type TeacherMetricsSummary = {
     date: string | null;
     accompanied: boolean;
   }[];
+  attention: TeacherAttention;
 };

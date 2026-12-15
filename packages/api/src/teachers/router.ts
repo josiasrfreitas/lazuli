@@ -36,6 +36,8 @@ import {
 import { teacherAgenda } from "./agenda.js";
 import { teacherDirectory } from "./directory.js";
 import { teacherWeek } from "./schedule.js";
+import { teacherMonthlyHours } from "./monthly-hours.js";
+import { teacherNextLessons } from "./next-lessons.js";
 import { lockTeacher } from "./availability.js";
 const MAX_PAGE_SIZE = 100;
 const DEFAULT_CLASS_PAGE_SIZE = 25;
@@ -94,6 +96,14 @@ export const teachersRouter = router({
     .query(({ ctx, input }) =>
       teacherMetrics(ctx.db, { teacherId: input.id, now: ctx.now ?? new Date() }),
     ),
+  monthlyHours: performanceProcedure.input(teacherIdInputSchema).query(async ({ ctx, input }) => {
+    await readTeacher(ctx.db, input.id);
+    const hours = await teacherMonthlyHours(ctx.db, {
+      teacherIds: [input.id],
+      now: ctx.now ?? new Date(),
+    });
+    return hours.get(input.id) ?? { plannedMinutes: 0, completedMinutes: 0 };
+  }),
   uploads: teacherUploadsRouter,
   files: staffRecordsProcedure
     .input(teacherIdInputSchema)
@@ -198,6 +208,10 @@ export const teachersRouter = router({
       week: anchor.toISOString().slice(0, ISO_DATE_LENGTH),
       now: ctx.now ?? new Date(),
     });
+  }),
+  nextLessons: adminProcedure.input(teacherIdInputSchema).query(async ({ ctx, input }) => {
+    await readTeacher(ctx.db, input.id);
+    return teacherNextLessons(ctx.db, { teacherId: input.id, now: ctx.now ?? new Date() });
   }),
   uncovered: adminProcedure
     .input(
