@@ -39,3 +39,14 @@ case when s.birth_date>date '2008-12-14' then 'Menor' else 'Adulto' end faixa,
 from "Attendance" p join aulas a on a.id=p.class_session_id join "Enrollment" e on e.id=p.enrollment_id
 join "Student" s on s.id=e.student_id where p.deleted_at is null and a.confirmada is not null and a.dia<='2026-12-14';
 create temp view novembro as select * from presencas where dia between '2026-11-01' and '2026-11-30';
+create temp view propostas as select p.*,s.full_name nome from "SemesterPlacement" p
+join "Semester" h on h.id=p.semester_id join "Student" s on s.id=p.student_id
+where p.deleted_at is null and h.name='2027.1' and p.mode<>'ENTRY';
+create temp view reposicoes as select s.full_name nome,m.attended_at presenca,m.cancelled_at cancelamento
+from "Makeup" m join "Enrollment" e on e.id=m.origin_enrollment_id join "Student" s on s.id=e.student_id where m.deleted_at is null;
+create temp view notas as select score nota from "AssessmentGrade" where deleted_at is null and assessed_on<='2026-12-14';
+create temp view risco as select s.full_name nome from "StudentHealthPending" h join "Student" s on s.id=h.student_id
+where h.deleted_at is null and h.opened_at is not null and h.score is not null and s.status='ACTIVE' and s.deleted_at is null
+and (h.recovered_at is null or h.recovered_at>'2026-12-07 15:00Z');
+create temp view gastos as select to_char(competence,'YYYY-MM') mes,"reasonText" motivo,"amountCents"/100.0 valor from "Expense" where deleted_at is null;
+create temp view noite as select dia,turma,livres from vagas join grade using(id,turma) where hora='19:00';

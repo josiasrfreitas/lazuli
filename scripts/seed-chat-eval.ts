@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createDbClient } from "../packages/db/src/client.js";
 import { getDatabaseUrl } from "../packages/db/src/config.js";
 import { localDatabase } from "../packages/api/test/chat/eval/local.js";
@@ -43,6 +44,14 @@ try {
         and not exists(select from "SemesterPlacement" p where p.semester_id=target.id and p.student_id=s.id)
       order by c.portal_class_name collate "C",s.full_name collate "C" limit 1`;
     if (inserted !== 1) throw new Error("Desistência ausente");
+    if (process.argv.includes("--conversas")) {
+      const sql = readFileSync(
+        new URL("../packages/api/test/chat/eval/conversations/extend.sql", import.meta.url),
+        "utf8",
+      );
+      for (const statement of sql.split(";").filter((part) => part.trim()))
+        await tx.$executeRawUnsafe(statement);
+    }
     await tx.$executeRawUnsafe("create schema chat_eval");
     await tx.$executeRawUnsafe(`create table chat_eval.snapshot as
       select current_database() as database_name,oid as database_oid, 2 as version
