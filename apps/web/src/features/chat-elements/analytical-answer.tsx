@@ -134,6 +134,7 @@ export function AnalyticalAnswer({
       {analysis.truncated && (
         <p>{formatMessage(copyPt.chatLimitedGroups, String(result.rows.length))}</p>
       )}
+      <EnrollmentNotice count={analysis.excludedStudents} />
       {analysis.coverage && <CoverageNotice coverage={analysis.coverage} />}
       {data.rows.length === 0 ? (
         <p>Nenhuma pendência neste recorte.</p>
@@ -187,5 +188,16 @@ function CoverageNotice({
         </AlertDescription>
       )}
     </Alert>
+  );
+}
+
+function EnrollmentNotice({ count }: { count: number | undefined }): ReactElement | null {
+  if (!count) return null;
+  return (
+    <p>
+      {count === 1
+        ? "1 aluno ativo sem matrícula vigente não entra nesta conta."
+        : `${count} alunos ativos sem matrícula vigente não entram nesta conta.`}
+    </p>
   );
 }

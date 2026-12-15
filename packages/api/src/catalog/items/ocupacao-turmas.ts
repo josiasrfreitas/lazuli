@@ -12,7 +12,7 @@ export const ocupacaoTurmas = defineCatalogItem({
   groupBy: { default: ["turma"], min: 1, max: 1 },
   filters: { ano: { label: "Ano (AAAA)" } },
   measures: {
-    ativos: { label: "Alunos ativos", type: "number" },
+    ativos: { label: "Alunos matriculados na turma", type: "number" },
     capacidade: { label: "Vagas totais", type: "number" },
     pendencias: { label: "Aulas pendentes", type: "number" },
     presencas: { label: "Presenças", type: "number" },

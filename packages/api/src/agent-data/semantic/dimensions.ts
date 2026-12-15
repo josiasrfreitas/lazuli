@@ -27,8 +27,12 @@ export const common = [
     "category",
     "Turma da matrícula do evento ou única turma no vencimento",
   ]),
-  dimension("estagio", ["Estágio", "category", "Único estágio vigente na matrícula do evento"]),
-  dimension("trilha", ["Trilha", "category", "Trilha do estágio vigente"]),
+  dimension("estagio", [
+    "Estágio do aluno",
+    "category",
+    "Único estágio vigente na matrícula do evento",
+  ]),
+  dimension("trilha", ["Trilha do aluno", "category", "Trilha do estágio vigente"]),
   dimension("faixa_etaria", [
     "Faixa etária",
     "category",
@@ -111,7 +115,7 @@ export const pendingAxes = [
   ]),
 ] as const;
 export const currentAge = dimension("faixa_etaria", [
-  "Faixa etária",
+  "Faixa etária hoje",
   "category",
   "Idade hoje em São Paulo, até 11, de 12 a 17 ou a partir de 18 anos.",
   "igual à tela Início",
@@ -134,7 +138,7 @@ export const classStatus = dimension("situacao_turma", [
   "Em turma se houver ao menos uma turma vigente hoje, inclusive em caso de várias turmas. Caso contrário, Sem turma.",
 ]);
 export const waiting = dimension("situacao", [
-  "Situação",
+  "Situação na fila",
   "category",
   "Aguardando turma regular inclui horários definidos e não personalizados. Separar personalizados e horários ausentes.",
   "igual à tela Demanda pedagógica",

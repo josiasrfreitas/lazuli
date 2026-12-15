@@ -67,6 +67,7 @@ export type CatalogResult =
       model: ModelView;
       analysis?: {
         truncated?: boolean;
+        excludedStudents?: number;
         coverage?: { unavailable: string[]; restricted: string[]; filtered: string[] };
         form?: string;
         relationship?: boolean;

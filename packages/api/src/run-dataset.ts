@@ -2,7 +2,13 @@ import { labelClasses } from "./classes/read-labels.js";
 import { readPendingSnapshot } from "./dashboard/index.js";
 import type { DatabaseClient } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
-import { type OnAggregate, readFacts, projectFacts, validateFacts } from "./agent-data/index.js";
+import {
+  type OnAggregate,
+  countExcludedStudents,
+  readFacts,
+  projectFacts,
+  validateFacts,
+} from "./agent-data/index.js";
 import { withChatToolRead } from "./chat/tool-read.js";
 import { finance } from "./finance/index.js";
 import { validateDataset, projectDataset } from "./catalog/dataset.js";
@@ -51,7 +57,16 @@ export async function runDataset(session: Session, input: JsonValue): Promise<Ca
           request,
           onAggregate: session.onAggregate,
         });
-        return projectFacts({ ...request, pending }, await labelClasses(tx, rows));
+        const excludedStudents =
+          request.measures.includes("matricula.ativos") &&
+          !request.period &&
+          validateFacts(session, { dataset: "recebiveis", measures: ["aluno.total"], groupBy: [] })
+            ? await countExcludedStudents({ db: tx.$kysely, today, request })
+            : 0;
+        return projectFacts(
+          { ...request, pending, excludedStudents },
+          await labelClasses(tx, rows),
+        );
       }
       const { ledger } = request;
       authorized.set(tx, { request: ledger, today });

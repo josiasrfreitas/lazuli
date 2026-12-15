@@ -1,7 +1,7 @@
 import { isDay } from "../semantic/period.js";
 import { residualLabels } from "../semantic/class-attributes.js";
 import { rejection } from "../../catalog/rejection.js";
-import type { PendingSnapshot } from "../../dashboard/index.js";
+import { pendingLabels, type PendingSnapshot } from "../../dashboard/index.js";
 import { modelClassRows } from "../../catalog/class-labels.js";
 import type { AppliedPeriod, Row } from "../../catalog/definition.js";
 import { MAX_GROUPS } from "../../catalog/datasets/receivables.js";
@@ -9,7 +9,7 @@ import type { CatalogResult } from "../../catalog/run.js";
 import { calculations } from "../query/calculations.js";
 import { modelView, type ResultColumn } from "../../catalog/shape.js";
 import { canonical, type FactRequest } from "../query/request.js";
-import { dimensions } from "../semantic/dimensions.js";
+import { dimensions, currentAge, waiting } from "../semantic/dimensions.js";
 import { measures, type FactMeasure } from "../semantic/facts/index.js";
 
 function typeOf(unit: FactMeasure["unit"]): ResultColumn["type"] {
@@ -20,13 +20,50 @@ function dimensionType(name: string, local: boolean): ResultColumn["type"] {
   if (name === "mes" || name === "semana") return "date";
   return local ? "text" : "category";
 }
+function axisLabel(input: FactRequest, name: FactRequest["groupBy"][number]): string {
+  const axis = canonical(name);
+  const source = input.measures[0]!.split(".")[0];
+  if (axis === "estagio") {
+    if (source === "interessado") return "Estágio solicitado";
+    if (source === "material") return "Estágio do próximo livro";
+    if (source === "pendencia") return "Estágio da pendência ou do aluno";
+  }
+  if (axis === "situacao" && source === "interessado") return waiting.label;
+  if (axis === "faixa_etaria" && (source === "interessado" || source === "aluno"))
+    return currentAge.label;
+  return dimensions.find((item) => item.name === axis)!.label;
+}
+function metricLabel(input: FactRequest, metric: FactMeasure): string {
+  if (input.filters.some((filter) => filter.column === "situacao" && filter.value === "OVERDUE")) {
+    if (metric.name === "parcela.parcelas") return "Parcelas em atraso";
+    if (metric.name === "parcela.pagadores") return "Pagadores distintos com parcelas em atraso";
+  }
+  if (
+    metric.name === "pendencia.total" &&
+    input.filters.some(
+      (filter) => filter.column === "grupo" && filter.value === pendingLabels.overdue,
+    )
+  )
+    return "Pendências de atraso por contrato";
+  return metric.label;
+}
+function redundantCut(input: FactRequest, filter: FactRequest["filters"][number]): boolean {
+  if (input.measures.length !== 1) return false;
+  if (filter.column === "grupo" && filter.value === pendingLabels.overdue)
+    return input.measures[0] === "pendencia.total";
+  return (
+    filter.column === "situacao" &&
+    filter.value === "OVERDUE" &&
+    ["parcela.parcelas", "parcela.pagadores"].includes(input.measures[0]!)
+  );
+}
 function columnsFor(input: FactRequest): ResultColumn[] {
   const columns: ResultColumn[] = [];
   for (const name of input.groupBy) {
     const field = dimensions.find((item) => item.name === canonical(name))!;
     columns.push({
       name,
-      label: field.label,
+      label: axisLabel(input, name),
       type: dimensionType(name, field.localOnly),
       identifiesPerson: field.localOnly,
       ...(!field.localOnly && name !== "mes" ? { controlled: true as const } : {}),
@@ -41,7 +78,12 @@ function columnsFor(input: FactRequest): ResultColumn[] {
   }
   for (const name of input.measures) {
     const field = measures.find((item) => item.name === name)!;
-    columns.push({ name, label: field.label, type: typeOf(field.unit), identifiesPerson: false });
+    columns.push({
+      name,
+      label: metricLabel(input, field),
+      type: typeOf(field.unit),
+      identifiesPerson: false,
+    });
   }
   return columns;
 }
@@ -84,25 +126,28 @@ export function projectFacts(input: Projection, all: Row[]): CatalogResult {
   if (!computed) return { status: "invalid", message: "Consulta indisponível." };
   const metrics = input.measures.map((name) => measures.find((metric) => metric.name === name)!);
   const analysis = {
-    cuts: input.filters.map((filter) => {
-      if (filter.column === "pagador") return "pagador";
-      if (filter.column === "dias_abertos") return "Mais de " + filter.value + " dias em aberto";
-      if (filter.column === "vencimento_mes") return "Vencimento em " + filter.value;
-      return filter.value;
-    }),
+    ...(input.excludedStudents ? { excludedStudents: input.excludedStudents } : {}),
+    cuts: input.filters
+      .filter((filter) => !redundantCut(input, filter))
+      .map((filter) => {
+        if (filter.column === "pagador") return "pagador";
+        if (filter.column === "dias_abertos") return "Mais de " + filter.value + " dias em aberto";
+        if (filter.column === "vencimento_mes") return "Vencimento em " + filter.value;
+        return filter.value;
+      }),
     ...(input.relationship ? { relationship: true } : {}),
     truncated: all.length > input.limit,
     ...(coverage ? { coverage } : {}),
     ...(input.form ? { form: input.form } : {}),
     dimensions: input.groupBy.map((name) => {
-      const { kind, label } = dimensions.find((axis) => axis.name === canonical(name))!;
-      return { name, kind, label };
+      const { kind } = dimensions.find((axis) => axis.name === canonical(name))!;
+      return { name, kind, label: axisLabel(input, name) };
     }),
-    measures: metrics.map(({ name, label, unit, description }) => ({
-      name,
-      label,
-      unit,
-      description,
+    measures: metrics.map((metric) => ({
+      name: metric.name,
+      label: metricLabel(input, metric),
+      unit: metric.unit,
+      description: metric.description,
     })),
     formulas: computed.columns.map(({ as, formula, unit }) => ({
       name: as,
@@ -172,7 +217,10 @@ function displayUnit(
   return unit === "scalar" ? "count" : unit;
 }
 
-type Projection = FactRequest & { pending?: PendingSnapshot | undefined };
+type Projection = FactRequest & {
+  excludedStudents?: number;
+  pending?: PendingSnapshot | undefined;
+};
 function queueCoverage(
   { pending, limit, measures }: Projection,
   all: Row[],

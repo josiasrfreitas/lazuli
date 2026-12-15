@@ -114,7 +114,7 @@ export const parcela = {
     ]),
     measure("parcela.pagadores", [
       totals,
-      "Pagadores distintos",
+      "Pagadores distintos das parcelas",
       "people",
       "count_distinct",
       "Pagadores distintos no recorte",

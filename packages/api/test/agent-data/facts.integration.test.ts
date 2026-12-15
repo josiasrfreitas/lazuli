@@ -556,6 +556,14 @@ void it("caps attendance by São Paulo day but includes later allocations on the
     new Date("2020-07-01T12:00:00Z"),
   );
   assert.deepEqual(vacation.rows, [{ "matricula.ativos": 0 }]);
+  const active = await run(
+    { dataset: "recebiveis", groupBy: ["estagio"], measures: ["aluno.total"] },
+    new Date("2020-07-01T12:00:00Z"),
+  );
+  assert.equal(active.rows[0]?.estagio, "Sem estágio");
+  assert.ok(vacation.analysis?.excludedStudents);
+  assert.equal(vacation.analysis.excludedStudents, active.rows[0]?.["aluno.total"]);
+  assert.ok(!JSON.stringify(vacation.model).includes("excludedStudents"));
 });
 
 async function reconcileSnapshots(clock: Date): Promise<{

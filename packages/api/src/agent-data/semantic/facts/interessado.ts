@@ -36,7 +36,7 @@ export const interessado = {
   dimensions: [
     waiting,
     dimension("estagio", [
-      "Estágio",
+      "Estágio solicitado",
       "category",
       "Estágio solicitado ou Sem estágio definido.",
       "igual à tela Demanda pedagógica",
@@ -48,7 +48,7 @@ export const interessado = {
   measures: [
     measure("interessado.total", [
       "administrative",
-      "Interessados na fila",
+      "Registros na fila de interessados",
       "count",
       "count",
       "Registros não excluídos em espera com alocação pendente hoje, inclusive sem aluno. Sem histórico.",
@@ -57,7 +57,7 @@ export const interessado = {
     ]),
     measure("interessado.alunos", [
       "administrative",
-      "Pessoas na fila",
+      "Pessoas distintas por estágio solicitado",
       "people",
       "count_distinct",
       "Fila atual de alocação, conta uma vez por estágio cada aluno ou interessado sem vínculo, com demanda regular por situacao.",
