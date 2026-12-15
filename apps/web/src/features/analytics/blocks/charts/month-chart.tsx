@@ -19,6 +19,7 @@ import { formatMessage } from "../../../../i18n/format-message";
 import { drawIn, useChartMotion } from "../../../catalog-blocks/use-motion";
 import { axisMoney, axisMonth, axisMonthYear, dayMonth, monthYear, reais } from "../format";
 import styles from "../blocks.module.css";
+import { balanceTicks } from "../money-model";
 
 /*
  * Money by month. The closed months and the month in progress are two series: a line stops at the
@@ -227,6 +228,8 @@ export function MonthChart(props: MonthChartProps): ReactElement {
   const { rows, today, labels, shape, tone, label, withSpent = false } = props;
   const motion = drawIn(useChartMotion());
   const color = COLOR[tone];
+  const ticks =
+    shape === "balance" ? balanceTicks(rows.map((row) => row.closed ?? row.partial ?? 0)) : null;
   return (
     <>
       <div aria-hidden="true" className={styles.plot}>
@@ -247,11 +250,12 @@ export function MonthChart(props: MonthChartProps): ReactElement {
             />
             <YAxis
               axisLine={false}
-              domain={shape === "balance" ? ["auto", "auto"] : [0, "auto"]}
+              domain={ticks ? [ticks[0]!, ticks.at(-1)!] : [0, "auto"]}
               tick={tickStyle}
               tickCount={TICKS}
               tickFormatter={axisMoney}
               tickLine={false}
+              {...(ticks ? { ticks } : {})}
               width={AXIS_WIDTH}
             />
             <Tooltip

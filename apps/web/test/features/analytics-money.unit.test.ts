@@ -16,6 +16,7 @@ import {
   rollingMonths,
   splitPartial,
   topWithRest,
+  balanceTicks,
 } from "../../src/features/analytics/blocks/money-model.js";
 
 const month = (
@@ -164,4 +165,14 @@ void describe("escrita dos eixos", () => {
     assert.equal(axisMonth("2027-01"), "jan/27");
     assert.equal(axisMonth("2026-12"), "dez");
   });
+});
+
+void it("marks an axis that crosses zero at round amounts that cover every month", () => {
+  assert.deepEqual(
+    balanceTicks([1_146_800, 230_000, -1_783_100]),
+    [-2_000_000, -1_000_000, 0, 1_000_000, 2_000_000],
+  );
+  assert.deepEqual(balanceTicks([300, 600]), [0, 200, 400, 600]);
+  assert.deepEqual(balanceTicks([-90]), [-100, -50, 0]);
+  assert.deepEqual(balanceTicks([0, 0]), [0]);
 });

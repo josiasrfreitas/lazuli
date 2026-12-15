@@ -167,7 +167,7 @@ export function usePlacesBlock({ limit }: { limit: number }): Placed {
               <Figure
                 format={people}
                 href={queueOf("unspecified")}
-                label={copyPt.blocksWaitingUnspecified}
+                label={copyPt.formatToBeDefined2}
                 value={unspecified}
               />
             ) : null}

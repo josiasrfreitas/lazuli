@@ -168,3 +168,23 @@ const LATE = /em atraso$/u;
 export function latePayables(rows: readonly { band: string; openCents: number }[]): number {
   return rows.filter((row) => LATE.test(row.band)).reduce((sum, row) => sum + row.openCents, 0);
 }
+
+const AXIS_STEPS = [1, 2, 2.5, 5, 10] as const;
+const AXIS_PARTS = 3;
+const DECIMAL = 10;
+
+/**
+ * The marks of an axis that crosses zero, whole and equally spaced ("10 mil", never "11,5 mil"):
+ * the smallest round step that covers the values in about three parts.
+ */
+export function balanceTicks(values: readonly number[]): number[] {
+  const low = Math.min(0, ...values);
+  const high = Math.max(0, ...values);
+  if (low === high) return [0];
+  const rough = (high - low) / AXIS_PARTS;
+  const unit = DECIMAL ** Math.floor(Math.log10(rough));
+  const step = AXIS_STEPS.map((size) => size * unit).find((size) => size >= rough)!;
+  const first = Math.floor(low / step);
+  const last = Math.ceil(high / step);
+  return Array.from({ length: last - first + 1 }, (_, index) => (first + index) * step);
+}

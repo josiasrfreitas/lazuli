@@ -13,7 +13,7 @@ type Queue = (typeof queues)[number];
 const queueLabels: Record<Queue, string> = {
   regular: copyPt.blocksWaitingClass,
   ppt: copyPt.blocksWaitingPpt,
-  unspecified: copyPt.blocksWaitingUnspecified,
+  unspecified: copyPt.formatToBeDefined2,
 };
 /** The stage of who has none, as the Início's queue by stage links to it. */
 const UNKNOWN_STAGE = "unknown";

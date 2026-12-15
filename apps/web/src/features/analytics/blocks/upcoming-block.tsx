@@ -56,6 +56,8 @@ export function useUpcomingBlock(enabled: boolean): Placed {
   const { today, days7, days30 } = query.data;
   const late = latePayables(position.data ?? []);
   if (days30.receivableCents + days30.payableCents + late === 0) return null;
+  // Without a recorded expense there is nothing to subtract: what comes in is all it can say.
+  const owes = days30.payableCents > 0;
   const left = days30.receivableCents - days30.payableCents;
   return {
     id: UPCOMING.id,
@@ -64,7 +66,12 @@ export function useUpcomingBlock(enabled: boolean): Placed {
         busy={query.isFetching}
         figures={
           <>
-            <Figure format={reais} label={copyPt.blocksLeftIn30} lead value={left} />
+            <Figure
+              format={reais}
+              label={owes ? copyPt.blocksLeftIn30 : formatMessage(copyPt.blocksReceivableIn, MONTH)}
+              lead
+              value={left}
+            />
             {late > 0 ? (
               <Figure
                 format={reais}
@@ -84,7 +91,7 @@ export function useUpcomingBlock(enabled: boolean): Placed {
           rows={[
             ...windowRows(today, { days: WEEK, window: days7 }),
             ...windowRows(today, { days: MONTH, window: days30 }),
-          ]}
+          ].filter((row) => owes || row.tone === "received")}
         />
       </Block>
     ),
