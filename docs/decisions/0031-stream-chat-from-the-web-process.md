@@ -31,15 +31,15 @@ unavailable state when the school budget runs out. Only SYSTEM_ADMIN sees the mo
 and renewal date.
 
 A transaction serializes admission against other reservations and settings changes. It reserves
-five steps at the chosen price, each budgeting 38,000 input tokens including framing and
-800 output tokens. The integration rejects serialized inputs above 36,000 UTF-8 bytes, including the listing. Presentation repair shares the same request budget. Each
+five steps at the chosen price, each budgeting 98,000 input tokens including framing and
+800 output tokens. The integration rejects serialized inputs above 96,000 UTF-8 bytes, including the listing. Presentation repair shares the same request budget. Each
 completed step updates one cumulative usage row, replacing that step's reservation with reported
 cost. The reserved maximum is an estimate from the local price table. Provider billing can
 differ because prices and token accounting, including the allowance for framing, can change.
 
 Validate step counters before accumulation. Totals and parts must be nonnegative safe
 integers and parts must fit their total. Allow at most the serialized request's UTF-8 byte
-count plus 2,000 tokens for framing, capped at 38,000. The 800 output tokens include reasoning.
+count plus 2,000 tokens for framing, capped at 98,000. The 800 output tokens include reasoning.
 There is no output tolerance because each additional token could exceed the reservation.
 Impossible usage stops the run. The ledger keeps earlier valid steps, books the full estimate
 for the failed step and releases the remaining hold in the same transaction. These limits
@@ -117,14 +117,23 @@ last valid cut and a neutral explanation. Fixed queries use the same review, pri
 Legacy blocks still undergo local validation. The cacheable instructions describe the school,
 money, enrollment and semester transitions. The role, authorized subjects, first known dates
 and active and next semesters come from access checks and a read-only metadata query.
-An admin fixture with 4,600 history bytes and four monthly measures serialized to 22,965
-bytes initially and 27,560 on review, exceeding the previous 20,000-byte limit. The new
-36,000-byte ceiling allows for larger questions and escaped JSON. At Luna prices the
-five-step reservation is USD 0.02575 including output and the conservative cache write estimate.
+The request must fit the complete authorized groups (up to 500), school context, and
+the latest evidence. Reserve up to 32,000 serialized bytes for the complete review and
+40,000 bytes for history, leaving 24,000 for instructions, schema, question and framing.
+A larger cut asks for refinement before exposing its values to the provider. No prefix
+sampling. Luna reserves USD 0.06325 per answer at five requests including the conservative
+cache write estimate. The 120-second deadline begins before loading the school context.
 
-The six-turn, 5,000-byte history now includes bounded aggregate evidence from the server
-in the existing tool-call JSON. Validate each plan again for the effective profile before
-reuse. Hide evidence from the session audit view. Personal filters remain terminal.
+Within six turns, retain up to 5,000 bytes of ordinary dialogue plus the evidence in the
+existing tool-call JSON. Keep the latest data answer intact. Validate each plan and the
+session's effective role again before reuse. Changing profile starts a separate session.
+Hide evidence from the session audit view. Personal filters remain terminal.
+
+Quantities in prose refer to a result, row or authorized total, and measure. Resolve those
+references and a closed set of decimal operations locally. Show the source beside the value.
+Check known measure vocabulary and calendar groups. Bare quantities trigger one repair within
+the request ceiling, then discard invalid sentences. Allow only checked dates or quotations
+from the question. This does not verify arbitrary natural-language interpretations.
 See [0033](0033-camada-de-dados-para-agentes.md) for the projection.
 
 Three risks remain even within that boundary.

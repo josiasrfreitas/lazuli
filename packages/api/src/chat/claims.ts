@@ -13,6 +13,7 @@ const months = Array.from({ length: 12 }, (_value, index) =>
 const names = new Map<string, string[]>([
   ["parcela.previsto", ["previsto", "prevista", "previsão", "previsao", "previstos", "previstas"]],
   ["parcela.saldo", ["saldo", "em aberto", "a receber"]],
+  ["parcela.parcelas", ["quantidade de parcelas", "número de parcelas"]],
   ["parcela.taxa_recebimento", ["taxa de recebimento"]],
   [
     "pagamento.recebido",
@@ -26,7 +27,7 @@ const names = new Map<string, string[]>([
 for (const metric of measures) {
   const label = metric.label.toLocaleLowerCase("pt-BR");
   const terms = names.get(metric.name) ?? [];
-  if (!terms.includes(label)) terms.push(label);
+  if (metric.name !== "parcela.parcelas" && !terms.includes(label)) terms.push(label);
   names.set(metric.name, terms);
 }
 export function measureWords(name: string, label: string): string[] {
@@ -93,7 +94,7 @@ function bare(text: string, { question, dates }: Context): boolean {
     question.includes(quote) ? "" : match,
   );
   const rest = unquoted.replaceAll(
-    /(?<!R\$\s*)\b(?:\d{2}\/){0,2}\d{4}(?:-\d{2}){0,2}\b(?![,%]|\s*mil)/gu,
+    /(?<!R\$\s*)\b(?:\d{2}\/){0,2}\d{4}(?:-\d{2}){0,2}\b(?!,\d|%|\s*mil)/gu,
     (token, index: number) =>
       dates.has(token) &&
       (/[-/]/u.test(token) ||

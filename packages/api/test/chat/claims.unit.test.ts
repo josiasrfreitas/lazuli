@@ -112,3 +112,41 @@ void it("corrige uma vez mesmo sem histórico e exclui a frase inventada do regi
   assert.equal(store.records[0]?.text, "Não há base para concluir.");
   assert.equal(store.records[0]?.droppedSentences, 1);
 });
+
+void it("aceita só datas verificadas e números citados literalmente pela pessoa", () => {
+  const sources = sourceMap([evidence()], []);
+  const question = "O que representa R$ 50?";
+  const answer = checkSentences(
+    "Em 2026, a previsão era {{1:0:parcela.previsto}}. Em 2025 não houve entrada. Você citou “R$ 50”. Você citou “R$ 500”.",
+    { sources, question },
+  );
+  assert.equal(answer.dropped, 2);
+  assert.equal(answer.text, "Em 2026, a previsão era R$ 120. Você citou “R$ 50”.");
+});
+
+void it("exibe a fonte de uma resposta derivada sem repetir a leitura nem a tabela", async () => {
+  const store = memoryChatStore();
+  const start = store.startTurn;
+  store.startTurn = async (turn) => {
+    const state = await start(turn);
+    const content = JSON.stringify({
+      evidence: [{ ...evidence(), id: "h1" }],
+      text: "Confira a tabela.",
+    });
+    return state && { ...state, history: [{ role: "assistant", content }] };
+  };
+  const draft = JSON.stringify({
+    blocks: [{ type: "text", text: "Em fevereiro, a previsão foi {{h1:1:parcela.previsto}}." }],
+  });
+  const model = scriptedChatModel([textStep(draft, { input: 10, output: 5 })]);
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    contextFor(staff("SYSTEM_ADMIN")),
+    chatRequest({ question: "E fevereiro?" }),
+  );
+  const body = await response.text();
+  assert.match(body, /data-sources/u);
+  assert.match(body, /text-delta/u);
+  assert.doesNotMatch(body, /data-catalog|data-blocks/u);
+  assert.equal(store.records[0]?.text, "Em fevereiro, a previsão foi R$ 40.");
+  assert.equal(store.records[0]?.toolCalls.length, 0);
+});

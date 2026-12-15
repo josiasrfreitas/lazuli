@@ -257,13 +257,16 @@ function finishers({ run, drawing, context, client, generate }: FinishContext): 
   }
   return { finishReview, finishFixed };
 }
+function writeText(writer: Writer, { id, text }: { id: string; text: string }): void {
+  writer.write({ type: "text-start", id });
+  writer.write({ type: "text-delta", id, delta: text });
+  writer.write({ type: "text-end", id });
+}
 function tooLarge({ writer, totals, record }: Generation): Promise<void> {
   const id = "refine";
   totals.text =
     "Há dados demais para analisar de uma vez. Escolha menos grupos ou indique um limite.";
-  writer.write({ type: "text-start", id });
-  writer.write({ type: "text-delta", id, delta: totals.text });
-  writer.write({ type: "text-end", id });
+  writeText(writer, { id, text: totals.text });
   return record("stop");
 }
 async function invalidClaims(
@@ -444,9 +447,7 @@ function renderAnswer(options: Drawing & { text: string; requireBlocks?: boolean
   if (options.requireBlocks) return null;
   const text = historyText(options.text, options);
   const { writer } = options;
-  writer.write({ type: "text-start", id: "answer" });
-  writer.write({ type: "text-delta", id: "answer", delta: text });
-  writer.write({ type: "text-end", id: "answer" });
+  writeText(writer, { id: "answer", text });
   return text;
 }
 function renderJson(drawing: Drawing, clean: string): string | null {
@@ -527,7 +528,7 @@ function blockCount(value: JsonValue): number {
 // Keep private validation outside the retry path, including unexpected errors.
 function drawLocal(
   blocks: Block[],
-  { answer, writer, counts }: Omit<Drawing, "ids" | "plan" | "history">,
+  { answer, writer, counts, check }: Omit<Drawing, "ids" | "plan" | "history">,
 ): string {
   const drawable = blocks.flatMap((block) => {
     const checked = validateAnswer({ blocks: [block] }, answer);
@@ -535,10 +536,19 @@ function drawLocal(
   });
   counts.dropped += blocks.length - drawable.length;
   if (drawable.length !== blocks.length) writer.write({ type: "data-invalid", data: true });
-  if (drawable.length > 0) writer.write({ type: "data-blocks", data: { blocks: drawable } });
+  const visible = check.sourced ? emitSourcedText(drawable, writer) : drawable;
+  if (visible.length > 0) writer.write({ type: "data-blocks", data: { blocks: visible } });
   return drawable.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
 }
 
+function emitSourcedText(blocks: Block[], writer: Writer): Block[] {
+  return blocks.filter((block, index) => {
+    if (block.type !== "text") return true;
+    const id = "source-" + index;
+    writeText(writer, { id, text: block.text });
+    return false;
+  });
+}
 function trackTier(totals: UsageTotals, tier: string | undefined): void {
   if (tier && !totals.serviceTiers.includes(tier)) totals.serviceTiers.push(tier);
 }

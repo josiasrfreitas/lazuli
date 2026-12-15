@@ -28,7 +28,11 @@ const decision = z.object({
     )
     .optional(),
 });
-export type ClaimCheck = { question: string; totals: { droppedSentences: number } };
+export type ClaimCheck = {
+  sourced?: boolean;
+  question: string;
+  totals: { droppedSentences: number };
+};
 export function publication(
   text: string,
   review: Pick<Review, "writer" | "history" | "readings" | "check">,
@@ -41,11 +45,13 @@ export function publication(
     ),
   });
   if (review.check) review.check.totals.droppedSentences += checked.dropped;
-  if (checked.sources.length > 0)
+  if (checked.sources.length > 0) {
+    if (review.check) review.check.sourced = true;
     review.writer.write({
       type: "data-sources",
       data: { text: checked.text, sources: checked.sources },
     });
+  }
   return checked.text;
 }
 export function needsRepair(raw: string, review: Review): boolean {

@@ -563,7 +563,12 @@ void it("rebuilds up to six stored turns as text, including authorized evidence"
               toolCallStep(SEMESTER, TOOL_STEP_USAGE),
               textStep("Resposta final. " + hostile, ANSWER_STEP_USAGE),
             ]
-          : [textStep("Resposta " + index + " " + hostile, ANSWER_STEP_USAGE)],
+          : [
+              textStep(
+                (index === 1 ? "Primeira resposta. " : "Resposta intermediária. ") + hostile,
+                ANSWER_STEP_USAGE,
+              ),
+            ],
       body: { question: "Pergunta " + index, sessionId },
     });
     sessionId = answer.sessionId;
@@ -576,7 +581,7 @@ void it("rebuilds up to six stored turns as text, including authorized evidence"
   })(context, chatRequest({ question: "Última", sessionId }));
   await readUiChunks(response);
   const prompt = JSON.stringify(model.doStreamCalls[0]?.prompt);
-  assert.doesNotMatch(prompt, /Pergunta 1|Resposta 1|tool-result|studentName/u);
+  assert.doesNotMatch(prompt, /Pergunta 1|Primeira resposta|tool-result|studentName/u);
   assert.match(prompt, /Pergunta 2/u);
   assert.match(prompt, /Resposta final/u);
   assert.match(prompt, /receita_mensal/u);
