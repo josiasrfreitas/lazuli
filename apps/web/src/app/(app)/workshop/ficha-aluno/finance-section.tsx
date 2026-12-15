@@ -59,7 +59,7 @@ function useCharges(scenario: Scenario): {
 }
 
 type Overlay =
-  | { kind: "sale"; sale: Sale }
+  | { kind: "sale"; sale: Sale; fromMenu?: boolean }
   | { kind: "receipt"; id: string }
   | { kind: "history" }
   | null;
@@ -118,7 +118,7 @@ export function FinanceSection({
           filter={
             all.length > 0 && <SituationFilter selected={situations} onChange={setSituations} />
           }
-          onSell={() => setOverlay({ kind: "sale", sale: {} })}
+          onSell={() => setOverlay({ kind: "sale", sale: {}, fromMenu: true })}
         />
         <BooksArea focus={focusBooks}>
           {books.length > 0 && (
@@ -143,6 +143,7 @@ export function FinanceSection({
       <SellBookDialog
         sale={overlay?.kind === "sale" ? overlay.sale : null}
         scenario={scenario}
+        {...(overlay?.kind === "sale" && overlay.fromMenu && { finalFocus: actionsTrigger })}
         onClose={close}
         onSold={(group) => {
           charges.sell(group);
@@ -159,6 +160,11 @@ export function FinanceSection({
       <FinanceHistoryDialog open={overlay?.kind === "history"} onClose={close} />
     </div>
   );
+}
+
+/** The menu item that opened the sale is gone by then. */
+function actionsTrigger(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`#${ACTIONS_TRIGGER_ID}`);
 }
 
 function toggled(now: ReadonlySet<string>, id: string): ReadonlySet<string> {
@@ -229,10 +235,7 @@ function ChargesHeader({
         <p>{empty ? "Nenhuma cobrança ainda." : "Livros agrupados e, abaixo, as mensalidades."}</p>
       </div>
       <div className={styles.chargesTools}>
-        <Button size="sm" variant="secondary" onClick={onSell}>
-          <BookPlus aria-hidden="true" /> Vender livro
-        </Button>
-        {contracts.length > 0 && <FinanceActions contracts={contracts} />}
+        <FinanceActions {...{ contracts, onSell }} />
         {filter}
       </div>
     </div>
@@ -267,9 +270,46 @@ function SituationFilter({
   );
 }
 
-/** Only what belongs to the charges stays here. */
-function FinanceActions({ contracts }: { contracts: Contract[] }): ReactElement {
-  const actions: { key: string; label: string; icon: LucideIcon }[] = [
+const ACTIONS_TRIGGER_ID = "student-charge-actions";
+
+/** Without a contract only the sale is left; it stays in the menu so it is always found here. */
+function FinanceActions({
+  contracts,
+  onSell,
+}: {
+  contracts: Contract[];
+  onSell: () => void;
+}): ReactElement {
+  const actions: { key: string; label: string; icon: LucideIcon; onSelect?: () => void }[] = [
+    { key: "sell", label: "Vender livro", icon: BookPlus, onSelect: onSell },
+    ...(contracts.length > 0 ? contractActions(contracts) : []),
+  ];
+  return (
+    <Popover>
+      <PopoverTrigger id={ACTIONS_TRIGGER_ID} render={<Button variant="secondary" size="sm" />}>
+        <Ellipsis aria-hidden="true" /> Outras ações
+      </PopoverTrigger>
+      <PopoverContent align="end" size="menu">
+        <div className={styles.menu}>
+          {actions.map(({ key, label, icon: Icon, onSelect }) => (
+            <PopoverClose
+              key={key}
+              className={`${styles.menuItem} hover:bg-accent`}
+              onClick={onSelect}
+            >
+              <Icon aria-hidden="true" /> {label}
+            </PopoverClose>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function contractActions(
+  contracts: Contract[],
+): { key: string; label: string; icon: LucideIcon }[] {
+  return [
     { key: "negotiate", label: "Negociar parcelas", icon: Handshake },
     { key: "reverse", label: "Cancelar / estornar recebimento", icon: RotateCcw },
     ...contracts.map((contract) => ({
@@ -281,22 +321,6 @@ function FinanceActions({ contracts }: { contracts: Contract[] }): ReactElement 
       icon: FilePenLine,
     })),
   ];
-  return (
-    <Popover>
-      <PopoverTrigger render={<Button variant="secondary" size="sm" />}>
-        <Ellipsis aria-hidden="true" /> Outras ações
-      </PopoverTrigger>
-      <PopoverContent align="end" size="menu">
-        <div className={styles.menu}>
-          {actions.map(({ key, label, icon: Icon }) => (
-            <PopoverClose key={key} className={`${styles.menuItem} hover:bg-accent`}>
-              <Icon aria-hidden="true" /> {label}
-            </PopoverClose>
-          ))}
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
 }
 
 function FinanceLoading(): ReactElement {
@@ -336,7 +360,9 @@ function NoContract(): ReactElement {
       <FileText aria-hidden="true" strokeWidth={1.5} />
       <div>
         <h2>Sem contrato vigente</h2>
-        <p>As mensalidades começam com o contrato. Um livro pode ser vendido antes dele.</p>
+        <p>
+          As mensalidades começam com o contrato. Para vender um livro antes dele, use Outras ações.
+        </p>
       </div>
       <Button size="sm">Criar contrato</Button>
     </section>

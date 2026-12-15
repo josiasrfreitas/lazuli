@@ -65,22 +65,19 @@
   padding-block: 1.5rem;
 }
 
-/* Rail additions. The base comes untouched from record-tabs-rail.module.css. */
-.rail[data-held][data-held] {
-  width: var(--rail-open-width);
-}
-.more {
+/* Contrato sits under the tabs. The rail itself comes untouched from record-tabs-rail.module.css. */
+.railActions {
   margin-block-start: 0.375rem;
   padding-block-start: 0.375rem;
   border-block-start: 1px solid var(--border);
 }
-.moreTrigger {
+.railAction {
   display: grid;
   width: 100%;
   height: 2.25rem;
   grid-template-columns:
     calc(var(--rail-width) - 2 * var(--rail-inset) - 1px)
-    minmax(0, 1fr) auto;
+    minmax(0, 1fr);
   align-items: center;
   overflow: hidden;
   border-radius: var(--radius-md);
@@ -94,34 +91,23 @@
     background-color var(--lz-duration-fast) var(--lz-ease-standard),
     color var(--lz-duration-fast) var(--lz-ease-standard);
 }
-.moreTrigger > svg {
+.railAction > svg {
   width: 1rem;
   height: 1rem;
 }
-.moreTrigger > svg:first-child {
+.railAction > svg:first-child {
   grid-area: 1 / 1;
   place-self: center;
 }
-.moreTrigger:hover,
-.moreTrigger[aria-expanded="true"] {
+.railAction:hover {
   background: var(--muted);
   color: var(--foreground);
 }
-.moreTrigger:focus-visible {
+.railAction:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
-.moreTrigger > .moreChevron {
-  width: 0.875rem;
-  height: 0.875rem;
-  margin-inline-end: 0.5rem;
-  transition: transform var(--lz-duration-base) var(--lz-ease-standard);
-}
-.moreTrigger[aria-expanded="true"] > .moreChevron {
-  transform: translateX(-0.1875rem);
-}
-
-/* A */
+/* Finance menus. */
 .menu {
   display: grid;
   gap: 0.125rem;
@@ -147,133 +133,17 @@
 .menuItem:focus {
   background: var(--popover-hover);
 }
-.menuItem:focus-visible,
-.panelItem:focus-visible,
-.levelItem:focus-visible {
+.menuItem:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
-/* B: the pane shares the rail's surface and border, so there is no gap to cross. */
-.level {
-  position: absolute;
-  inset-block-start: -1px;
-  inset-inline-end: calc(100% - 1rem);
-  z-index: -1;
-  display: grid;
-  width: 16.5rem;
-  min-height: calc(100% + 2px);
-  align-content: start;
-  gap: 0.1875rem;
-  padding: 0.5rem 1.25rem 0.5rem 0.25rem;
-  border: 1px solid var(--border);
-  border-inline-end: 0;
-  border-radius: 1rem 0 1rem 1rem;
-  background: var(--card);
-  clip-path: inset(0 0 0 100%);
-  visibility: hidden;
-  transition:
-    clip-path var(--lz-duration-base) var(--lz-ease-standard),
-    visibility 0s var(--lz-duration-base);
-}
-.level[data-open] {
-  clip-path: inset(0);
-  visibility: visible;
-  transition:
-    clip-path var(--lz-duration-slow) var(--lz-ease-standard),
-    visibility 0s;
-}
-.levelItem {
-  display: grid;
-  grid-template-columns: 2.25rem minmax(0, 1fr);
-  align-items: center;
-  padding-block: 0.5rem;
-  border-radius: var(--radius-md);
-  text-align: start;
-  color: var(--foreground);
-  font-size: var(--lz-text-control);
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
-}
-.levelItem > svg {
-  width: 1rem;
-  height: 1rem;
-  grid-row: 1 / 3;
-  place-self: center;
-  color: var(--muted-foreground);
-}
-.levelItem > small {
-  grid-column: 2;
-  color: var(--muted-foreground);
-  font-size: var(--lz-text-caption);
-  font-weight: 400;
-}
-.levelItem:hover {
-  background: var(--muted);
-}
-
-/* C */
-.panel {
-  display: grid;
-  width: min(21rem, calc(100vw - 2.5rem));
-  gap: 0.125rem;
-}
-.panelItem {
-  display: grid;
-  grid-template-columns: 1rem minmax(0, 1fr) 1rem;
-  align-items: center;
-  gap: 0.25rem 0.75rem;
-  padding: 0.75rem;
-  border-radius: var(--radius-md);
-  text-align: start;
-  cursor: pointer;
-  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
-}
-.panelItem > svg {
-  width: 1rem;
-  height: 1rem;
-  color: var(--muted-foreground);
-}
-.panelLabel {
-  color: var(--heading);
-  font-size: var(--lz-text-control);
-  font-weight: 600;
-}
-.panelFacts {
-  display: grid;
-  grid-column: 2;
-  grid-row: 2;
-  gap: 0.125rem;
-  color: var(--muted-foreground);
-  font-size: var(--lz-text-caption);
-  font-variant-numeric: tabular-nums;
-}
-.panelChevron {
-  transition: transform var(--lz-duration-fast) var(--lz-ease-standard);
-}
-.panelItem:hover {
-  background: var(--popover-hover);
-}
-.panelItem:hover > .panelChevron {
-  transform: translateX(0.125rem);
-}
-
 @media (pointer: coarse) {
-  .moreTrigger,
+  .railAction,
   .menuItem {
     height: 2.75rem;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .level,
-  .level[data-open],
-  .moreChevron,
-  .panelChevron {
-    transition: none;
-  }
-}
-
 /* Simple stand-ins for the other sections. */
 .cards {
   display: grid;
@@ -325,11 +195,6 @@
   justify-content: flex-end;
   gap: 0.5rem;
 }
-.direct {
-  display: grid;
-  gap: 0.1875rem;
-}
-
 /* Workshop controls float so the page keeps the real record's geometry. */
 .bar {
   position: fixed;

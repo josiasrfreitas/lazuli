@@ -1,29 +1,4 @@
 /** Disposable fixtures: nothing here reads or writes real records. */
-export const DIRECTIONS = [
-  {
-    id: "d",
-    title: "D · Contrato direto",
-    note: "Sem submenu: Contrato é um botão do trilho, separado das abas.",
-  },
-  {
-    id: "a",
-    title: "A · Submenu",
-    note: "Abre ao passar o mouse ou clicar. Lista curta, solta ao lado do trilho.",
-  },
-  {
-    id: "b",
-    title: "B · Segundo nível",
-    note: "Só abre com clique. O trilho ganha uma segunda coluna, sem vão.",
-  },
-  {
-    id: "c",
-    title: "C · Painel com situação",
-    note: "Só abre com clique. Responde o básico antes de abrir o diálogo.",
-  },
-] as const;
-export type Direction = (typeof DIRECTIONS)[number]["id"];
-export const DIRECTION_IDS = DIRECTIONS.map((item) => item.id);
-
 export const PEDAGOGY_DIRECTIONS = [
   {
     id: "1",

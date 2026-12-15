@@ -19,8 +19,6 @@ import {
 import { RecordTabs } from "~/components/record-tabs";
 import { useSectionCarousel } from "~/lib/use-section-carousel";
 import {
-  DIRECTION_IDS,
-  DIRECTIONS,
   SCENARIO_IDS,
   SCENARIOS,
   PEDAGOGY_DIRECTION_IDS,
@@ -32,16 +30,12 @@ import {
 } from "./model";
 import { ContractDialog } from "./contract-dialog";
 import { FinanceSection } from "./finance-section";
-import { moreOptions } from "./more-options";
-import { MORE_TRIGGER_ID } from "./more-trigger";
 import { PedagogySection } from "./pedagogy-section";
-import { StudentRail } from "./rail";
-import { RecordDialog } from "./record-dialog";
+import { CONTRACT_TRIGGER_ID, StudentRail } from "./rail";
 import { StandIn } from "./sections";
 import styles from "./ficha.module.css";
 
 const sectionQuery = parseAsStringLiteral(SECTIONS).withDefault("financeiro");
-const directionQuery = parseAsStringLiteral(DIRECTION_IDS).withDefault("d");
 const pedagogyQuery = parseAsStringLiteral(PEDAGOGY_DIRECTION_IDS).withDefault("1");
 const pptQuery = parseAsBoolean.withDefault(false);
 const scenarioQuery = parseAsStringLiteral(SCENARIO_IDS).withDefault("normal");
@@ -49,22 +43,17 @@ const scenarioQuery = parseAsStringLiteral(SCENARIO_IDS).withDefault("normal");
 /** On touch the rail opens on focus-within: focusing it would cover the page again. */
 function returnFocus(closeType: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(
-    closeType === "touch" ? '[data-slot="tabs-panel"]' : `#${MORE_TRIGGER_ID}`,
+    closeType === "touch" ? '[data-slot="tabs-panel"]' : `#${CONTRACT_TRIGGER_ID}`,
   );
 }
 
 export function StudentRecordWorkshop(): ReactElement {
-  const [direction] = useQueryState("direcao", directionQuery);
   const [scenario] = useQueryState("cenario", scenarioQuery);
   const [ppt] = useQueryState("ppt", pptQuery);
-  const [future] = useQueryState("futuro", parseAsBoolean.withDefault(false));
   const [bar] = useQueryState("barra", parseAsBoolean.withDefault(true));
   const [details, setDetails] = useQueryState("detalhesContrato");
-  const [example, setExample] = useQueryState("exemplo");
   const { section, navigate, sections } = useSections(scenario, ppt);
-  const options = moreOptions(scenario, future);
-  const allowed = options.some((option) => option.id === "contrato");
-  const shown = options.find((option) => option.id === example && option.id !== "contrato");
+  const allowed = scenario !== "sem-permissao";
   return (
     <div data-page-scroll="internal" className={styles.scrollport}>
       <div className={styles.pageBody}>
@@ -81,10 +70,9 @@ export function StudentRecordWorkshop(): ReactElement {
               <RecordHeader scenario={scenario} />
             </div>
             <StudentRail
-              key={direction}
-              {...{ direction, options, sections }}
+              sections={sections}
               uploading={scenario === "envio"}
-              onChoose={(id) => void (id === "contrato" ? setDetails("1") : setExample(id))}
+              onContract={allowed ? () => void setDetails("1") : undefined}
             />
             <TabsPanel key={section} value={section}>
               <div className={styles.tabContent}>
@@ -104,15 +92,6 @@ export function StudentRecordWorkshop(): ReactElement {
           navigate("financeiro");
         }}
       />
-      <RecordDialog
-        open={shown !== undefined}
-        title={shown?.label ?? ""}
-        description="Opção fictícia, só para testar o menu com mais itens."
-        finalFocus={returnFocus}
-        onClose={() => void setExample(null)}
-      >
-        <p className="text-sm text-muted-foreground">Sem conteúdo no protótipo.</p>
-      </RecordDialog>
       {bar && <WorkshopBar section={section} />}
     </div>
   );
@@ -184,40 +163,41 @@ function RecordHeader({ scenario }: { scenario: Scenario }): ReactElement {
 }
 
 function WorkshopBar({ section }: { section: Section }): ReactElement {
-  const [direction, setDirection] = useQueryState("direcao", directionQuery);
-  const [pedagogy, setPedagogy] = useQueryState("pedagogico", pedagogyQuery);
-  const inPedagogy = section === "pedagogico";
-  const items = inPedagogy ? PEDAGOGY_DIRECTIONS : DIRECTIONS;
-  const current = inPedagogy ? pedagogy : direction;
   return (
     <div className={styles.bar} role="region" aria-label="Controles do protótipo">
+      {section === "pedagogico" && <PedagogyChoice />}
+      <ScenarioSettings />
+    </div>
+  );
+}
+
+function PedagogyChoice(): ReactElement {
+  const [current, setCurrent] = useQueryState("pedagogico", pedagogyQuery);
+  return (
+    <>
       <SegmentedControl
         size="sm"
-        aria-label={inPedagogy ? "Direção do Pedagógico" : "Alternativa do trilho"}
+        aria-label="Direção do Pedagógico"
         value={current}
         onValueChange={(value) => {
-          const rail = DIRECTION_IDS.find((id) => id === value);
-          const page = PEDAGOGY_DIRECTION_IDS.find((id) => id === value);
-          if (rail) void setDirection(rail);
-          if (page) void setPedagogy(page);
+          const next = PEDAGOGY_DIRECTION_IDS.find((id) => id === value);
+          if (next) void setCurrent(next);
         }}
       >
-        {items.map((item) => (
+        {PEDAGOGY_DIRECTIONS.map((item) => (
           <SegmentedControlItem key={item.id} value={item.id}>
             {item.title}
           </SegmentedControlItem>
         ))}
       </SegmentedControl>
-      <p>{items.find((item) => item.id === current)?.note}</p>
-      <ScenarioSettings />
-    </div>
+      <p>{PEDAGOGY_DIRECTIONS.find((item) => item.id === current)?.note}</p>
+    </>
   );
 }
 
 function ScenarioSettings(): ReactElement {
   const [scenario, setScenario] = useQueryState("cenario", scenarioQuery);
   const [ppt, setPpt] = useQueryState("ppt", pptQuery);
-  const [future, setFuture] = useQueryState("futuro", parseAsBoolean.withDefault(false));
   return (
     <Popover>
       <PopoverTrigger render={<Button size="sm" variant="ghost" />}>
@@ -241,10 +221,6 @@ function ScenarioSettings(): ReactElement {
           <label>
             Aluno com PPT (cinco abas)
             <Switch checked={ppt} onCheckedChange={(next) => void setPpt(next)} />
-          </label>
-          <label>
-            Cinco opções além das abas
-            <Switch checked={future} onCheckedChange={(next) => void setFuture(next)} />
           </label>
         </div>
       </PopoverContent>

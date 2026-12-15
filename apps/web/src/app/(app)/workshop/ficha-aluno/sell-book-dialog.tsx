@@ -34,14 +34,17 @@ export function SellBookDialog({
   scenario,
   onClose,
   onSold,
+  finalFocus,
 }: {
   sale: Sale | null;
   scenario: Scenario;
   onClose: () => void;
   onSold: (group: BookGroup) => void;
+  finalFocus?: () => HTMLElement | null;
 }): ReactElement {
   return (
     <RecordDialog
+      {...(finalFocus && { finalFocus })}
       open={sale !== null}
       title="Vender livro"
       description="Cria a cobrança na ficha. O pagamento é registrado depois, em Receber."
