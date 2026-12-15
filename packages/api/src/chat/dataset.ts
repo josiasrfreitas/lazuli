@@ -12,7 +12,7 @@ export type Plan = {
   access: StaffUser;
   read: Parameters<typeof executeChatDataset>[0]["read"];
   selected: boolean;
-  rejected?: ReturnType<typeof rejection>;
+  rejected?: { issue: ReturnType<typeof rejection>; retryMessage: string };
   correcting?: boolean;
 };
 
@@ -47,8 +47,8 @@ export async function consultDataset(
   return executeChatDataset(
     {
       ...plan,
-      onStructural(issue) {
-        if (!plan.correcting) plan.rejected = issue;
+      onStructural(issue, retryMessage) {
+        if (!plan.correcting) plan.rejected = { issue, retryMessage };
       },
     },
     call,

@@ -133,7 +133,7 @@ void it("reconciles split payments and refunds and backdated cancellations with 
           row["turma.estagio.trilha"],
           row["parcela.taxa_recebimento"],
         ]),
-        [["Sem turma", "Sem turma", "Sem turma", 87.5]],
+        [["Sem turma", "Sem turma (sem professor)", "Sem turma", 87.5]],
       );
       throw rollback;
     }),

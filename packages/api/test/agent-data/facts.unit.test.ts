@@ -332,3 +332,48 @@ void it("keeps person paths local and rejects undeclared paths", () => {
     null,
   );
 });
+
+void it("orders local labels in Portuguese, keeps residuals last and respects requested ranks", () => {
+  const request = validateFacts(
+    { client: "chat", staffUser: staff("ADMIN") },
+    { dataset: "recebiveis", groupBy: ["turma"], measures: ["parcela.previsto"] },
+  );
+  assert.ok(request);
+  const rows = ["Sem turma", "Zulu", "Várias turmas", "Ágata"].map((turma, index) => ({
+    turma,
+    "parcela.previsto": 4 - index,
+  }));
+  const view = projectFacts(request, rows);
+  assert.equal(view.status, "ok");
+  assert.deepEqual(
+    view.rows.map((row) => row.turma),
+    ["Ágata", "Zulu", "Sem turma", "Várias turmas"],
+  );
+  const ranked = projectFacts(
+    { ...request, sort: { column: "parcela.previsto", direction: "desc" }, limit: 2 },
+    rows,
+  );
+  assert.equal(ranked.status, "ok");
+  assert.deepEqual(
+    ranked.rows.map((row) => row.turma),
+    ["Sem turma", "Zulu"],
+  );
+});
+
+void it("orders time before teacher labels and places residual teachers last within each month", () => {
+  const request = validateFacts(
+    { client: "chat", staffUser: staff("ADMIN") },
+    { dataset: "recebiveis", groupBy: ["turma.professor", "mes"], measures: ["parcela.previsto"] },
+  );
+  assert.ok(request);
+  const teachers = ["Vários professores", "Sem turma (sem professor)", "Zélia"];
+  const view = projectFacts(request, [
+    { mes: "2026-10", "turma.professor": "Ana" },
+    ...teachers.map((name) => ({ mes: "2026-02", "turma.professor": name })),
+  ]);
+  assert.equal(view.status, "ok");
+  assert.deepEqual(
+    view.rows.map((row) => row["turma.professor"]),
+    ["Zélia", "Sem turma (sem professor)", "Vários professores", "Ana"],
+  );
+});

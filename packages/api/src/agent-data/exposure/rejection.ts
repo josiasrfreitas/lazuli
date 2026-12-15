@@ -9,7 +9,9 @@ import { pathsFor } from "../semantic/relationships.js";
 import type { StaffUser } from "../../trpc/context.js";
 import { isSnapshot } from "../query/plan.js";
 
-export function explain(access: StaffUser, input: JsonValue): ReturnType<typeof rejection> {
+type Explanation = ReturnType<typeof rejection> & { retryMessage?: string };
+
+export function explain(access: StaffUser, input: JsonValue): Explanation {
   if (!input || typeof input !== "object" || Array.isArray(input)) return rejection("invalid");
   const visible = available(access);
   if (!access.isEnabled || visible.fields.length === 0) return rejection("not_permitted");
@@ -62,7 +64,7 @@ function explainAxes(
     groupBy,
     period,
   }: { measures: JsonValue[]; groupBy: JsonValue[]; period: JsonValue | undefined },
-): ReturnType<typeof rejection> {
+): Explanation {
   if (measures.includes("ticket") && !groupBy.includes("mes"))
     return rejection("measure_needs_axis");
   if (measures.some((name) => !fields.some((field) => field.name === name)))
@@ -88,9 +90,33 @@ function explainAxes(
       (name) =>
         typeof name !== "string" || !axes.includes(name === "origem" ? "tipo_cobranca" : name),
     )
-  )
-    return rejection("unknown_axis", axes);
+  ) {
+    return unknownAxis(axes, allowed);
+  }
   return rejection("not_permitted");
+}
+
+const MAX_SUGGESTIONS = 5;
+
+function unknownAxis(axes: string[], allowed: ReturnType<typeof available>["axes"]): Explanation {
+  const issue = rejection("unknown_axis", axes);
+  const preferred = ["turma", "professor", "estagio", "mes", "tipo_cobranca"];
+  const labels = [...new Set([...preferred, ...axes])]
+    .filter((name) => axes.includes(name))
+    .flatMap((name) =>
+      allowed
+        .filter((axis) => axis.name === name)
+        .map((axis) => axis.label.toLocaleLowerCase("pt-BR")),
+    )
+    .slice(0, MAX_SUGGESTIONS);
+  const options = new Intl.ListFormat("pt-BR", { type: "disjunction" }).format(labels);
+  return {
+    ...issue,
+    retryMessage: issue.message,
+    message: options
+      ? "Agrupamento indisponível. Nesta consulta você pode agrupar por " + options + "."
+      : "Agrupamento indisponível nesta consulta.",
+  };
 }
 
 // Check the same grants and filter rules even when the original schema failed.

@@ -43,6 +43,32 @@ function columnsFor(input: FactRequest): ResultColumn[] {
   }
   return columns;
 }
+const labels = new Intl.Collator("pt-BR", { numeric: true });
+const residuals = new Set([
+  "Sem turma",
+  "Várias turmas",
+  "Vários professores",
+  "Sem turma (sem professor)",
+]);
+
+function localOrder(input: FactRequest, rows: Row[]): Row[] {
+  if (input.sort || input.groupBy.length === 0) return rows;
+  const time = input.groupBy.filter((name) =>
+    dimensions.some((field) => field.name === canonical(name) && field.kind === "time"),
+  );
+  const axes = [...time, ...input.groupBy.filter((name) => !time.includes(name))];
+  return rows.toSorted((first, second) => {
+    for (const axis of axes) {
+      const left = String(first[axis] ?? "");
+      const right = String(second[axis] ?? "");
+      const residual = Number(residuals.has(left)) - Number(residuals.has(right));
+      const order = residual || labels.compare(left, right);
+      if (order) return order;
+    }
+    return 0;
+  });
+}
+
 export function projectFacts(input: Projection, all: Row[]): CatalogResult {
   if (all.length > MAX_GROUPS) return rejection("too_many_groups");
   const coverage = queueCoverage(input, all);
@@ -88,7 +114,7 @@ export function projectFacts(input: Projection, all: Row[]): CatalogResult {
       type: typeOf(field.unit),
       identifiesPerson: false,
     });
-  const rows = all
+  const rows = localOrder(input, all)
     .slice(0, input.limit)
     .map((row) => Object.fromEntries(columns.map(({ name }) => [name, row[name] ?? null])));
   const model = projectModel({ input, period, columns, all, metrics, formulas: analysis.formulas });

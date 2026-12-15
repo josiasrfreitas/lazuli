@@ -25,7 +25,7 @@ const refusal: QueryOutputs = {
 export async function executeChatDataset(
   plan: {
     access: StaffUser;
-    onStructural?: (issue: ReturnType<typeof rejection>) => void;
+    onStructural?: (issue: ReturnType<typeof rejection>, retryMessage: string) => void;
     read: ((input: JsonValue, onAggregate?: OnAggregate) => Promise<CatalogResult>) | undefined;
   },
   call: { input: JsonValue; calls: ReadAudit[]; simulate: boolean; onAggregate?: OnAggregate },
@@ -56,7 +56,7 @@ export async function executeChatDataset(
 }
 
 function refuse(plan: Parameters<typeof executeChatDataset>[0], input: JsonValue): QueryOutputs {
-  const issue = explain(plan.access, input);
+  const { retryMessage, ...issue } = explain(plan.access, input);
   if (
     [
       "group_limit",
@@ -67,7 +67,7 @@ function refuse(plan: Parameters<typeof executeChatDataset>[0], input: JsonValue
     ].includes(issue.code) &&
     canReformulate(plan.access, input)
   ) {
-    plan.onStructural?.(issue);
+    plan.onStructural?.(issue, retryMessage ?? issue.message);
   }
   return { forInterface: issue, forModel: { code: issue.code, message: issue.message } };
 }

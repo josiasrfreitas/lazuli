@@ -524,7 +524,8 @@ void it("ends a second structural rejection with the closed reason and no presen
     chatRequest({ question: QUESTION }),
   );
   const body = await response.text();
-  assert.match(body, /Agrupamento indisponível nesta consulta\. Tente agrupar de outra forma/u);
+  assert.match(body, /Nesta consulta você pode agrupar por turma, professor, estágio/u);
+  assert.doesNotMatch(body, /tipo de cobrança|mês|semestre_turma/u);
   assert.doesNotMatch(body, /turma\.professor|turma\.inexistente/u);
   assert.match(JSON.stringify(model.doStreamCalls[1]), /turma\.professor/u);
   assert.equal(model.doStreamCalls.length, 2);
