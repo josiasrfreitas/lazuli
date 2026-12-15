@@ -1,3 +1,4 @@
+import type { ResultColumn } from "./shape.js";
 import type { CatalogExportRequest } from "./spec.js";
 import { resultColumns } from "./result.js";
 import { inputSchema, type CatalogInput } from "./input.js";
