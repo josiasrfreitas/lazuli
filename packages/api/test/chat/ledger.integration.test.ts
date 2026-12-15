@@ -255,7 +255,10 @@ void it("refuses another person's session id and starts a new session for an unk
 void it("finishes the answer and records full usage when the client disconnects mid-stream", async () => {
   const model = scriptedChatModel([
     toolCallStep(SEMESTER, TOOL_STEP_USAGE),
-    slowTextStep("Uma resposta longa o bastante para ser interrompida no meio.", ANSWER_STEP_USAGE),
+    slowTextStep(
+      "Esta resposta é longa o bastante para ser interrompida no meio.",
+      ANSWER_STEP_USAGE,
+    ),
   ]);
   const client = new AbortController();
   const response = await createChatResponder({
