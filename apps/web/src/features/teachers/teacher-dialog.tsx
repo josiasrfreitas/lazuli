@@ -60,16 +60,9 @@ export function TeacherDialog({
     documentSessionId: documents.session?.id,
   });
   const busy = pending || documents.busy;
-  const [discarding, setDiscarding] = useState(false);
-  // The shared rule decides whether to ask; with nothing real to lose it closes at once.
-  const requestClose = (): void => setDiscarding(true);
+  const discard = useTeacherDiscard({ teacher, documents, busy, onDiscard: onClose });
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) requestClose();
-      }}
-    >
+    <Dialog open onOpenChange={discard.onOpenChange}>
       <DialogPortal>
         <DialogBackdrop />
         <DialogContent
@@ -114,21 +107,45 @@ export function TeacherDialog({
           <FormDialogFooter
             form="teacher-form"
             pending={busy}
-            onCancel={requestClose}
+            onCancel={discard.request}
             label={teacher ? copyPt.saveChanges : copyPt.registerStaffMember}
           />
-          {discarding && (
-            <DiscardRegistrationDialog
-              // Files of an existing record are already linked to it; those of a new one are lost.
-              significant={!teacher && documents.files.length > 0}
-              onKeep={() => setDiscarding(false)}
-              onDiscard={onClose}
-            />
-          )}
+          {discard.asking && <DiscardRegistrationDialog {...discard.dialog} />}
         </DialogContent>
       </DialogPortal>
     </Dialog>
   );
+}
+
+/** The shared rule decides whether to ask; with nothing real to lose it closes at once. */
+function useTeacherDiscard({
+  teacher,
+  documents,
+  busy,
+  onDiscard,
+}: {
+  teacher: Teacher | undefined;
+  documents: TeacherDocuments;
+  busy: boolean;
+  onDiscard: () => void;
+}): {
+  asking: boolean;
+  request: () => void;
+  onOpenChange: (open: boolean) => void;
+  dialog: { significant: boolean; onKeep: () => void; onDiscard: () => void };
+} {
+  const [asking, setAsking] = useState(false);
+  const request = (): void => setAsking(true);
+  // Files of an existing record are already linked to it; those of a new one are lost.
+  const significant = !teacher && documents.files.length > 0;
+  return {
+    asking,
+    request,
+    onOpenChange: (open) => {
+      if (!open && !busy) request();
+    },
+    dialog: { significant, onKeep: () => setAsking(false), onDiscard },
+  };
 }
 
 function hasTeachingProfile(teacher?: Teacher): boolean {

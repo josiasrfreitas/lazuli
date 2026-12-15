@@ -118,19 +118,21 @@ function fieldValue(field: Field): string {
   return field.textContent ?? "";
 }
 
-function sameContent(left: string, right: string): boolean {
-  const content = (value: string): string =>
-    (value.match(WORD_CHARACTER) ?? []).join("").toLocaleLowerCase("pt-BR");
-  return content(left) === content(right);
+function wordContent(value: string): string {
+  return (value.match(WORD_CHARACTER) ?? []).join("").toLocaleLowerCase("pt-BR");
 }
 
-function draftOf(target: string | Element): Draft {
-  const scope = typeof target === "string" ? target : target.getAttribute("data-discard-scope");
-  const found = scope ? scopedDrafts.get(scope) : surfaceDrafts.get(target as Element);
+function sameContent(left: string, right: string): boolean {
+  return wordContent(left) === wordContent(right);
+}
+
+function draftOf(target: string | HTMLElement): Draft {
+  const scope = typeof target === "string" ? target : target.dataset.discardScope;
+  const found = scope ? scopedDrafts.get(scope) : surfaceDrafts.get(target as HTMLElement);
   if (found) return found;
   const draft: Draft = new Map();
   if (scope) scopedDrafts.set(scope, draft);
-  else surfaceDrafts.set(target as Element, draft);
+  else surfaceDrafts.set(target as HTMLElement, draft);
   return draft;
 }
 
@@ -146,7 +148,7 @@ function fieldKey(draft: Draft, field: Field): string | Element {
 function rememberValue(event: Event): void {
   const field = event.target;
   if (!isTextField(field)) return;
-  const surface = field.closest(SURFACE_SELECTOR);
+  const surface = field.closest<HTMLElement>(SURFACE_SELECTOR);
   if (!surface) return;
   const draft = draftOf(surface);
   const key = fieldKey(draft, field);
@@ -160,7 +162,7 @@ function rememberValue(event: Event): void {
 function recordTyping(event: Event): void {
   const field = event.target;
   if (!isTextField(field)) return;
-  const surface = field.closest(SURFACE_SELECTOR);
+  const surface = field.closest<HTMLElement>(SURFACE_SELECTOR);
   if (!surface) return;
   const draft = draftOf(surface);
   const known = draft.get(fieldKey(draft, field));
@@ -179,7 +181,9 @@ function onClick(event: Event): void {
 
 function onKeyDown(event: KeyboardEvent): void {
   if (event.key !== "Enter" || !(event.target instanceof Element)) return;
-  const list = document.getElementById(event.target.getAttribute("aria-controls") ?? "");
+  const listId = event.target.getAttribute("aria-controls");
+  if (!listId) return;
+  const list = document.querySelector(`#${CSS.escape(listId)}`);
   if (list?.querySelector('[role="option"]')) forgetChosenSearch();
 }
 
@@ -204,8 +208,8 @@ installDiscardGuard();
  * Whether the person typed enough in this dialog, or in this discard scope, to ask before
  * discarding. Text the system replaced since no longer exists, so it does not count.
  */
-export function hasMeaningfulInput(target: string | Element): boolean {
-  const scoped = typeof target === "string" || target.hasAttribute("data-discard-scope");
+export function hasMeaningfulInput(target: string | HTMLElement): boolean {
+  const scoped = typeof target === "string" || Object.hasOwn(target.dataset, "discardScope");
   const edits = [...draftOf(target).values()].filter(({ element, after }) =>
     element.isConnected ? sameContent(fieldValue(element), after) : scoped,
   );

@@ -3,10 +3,13 @@ import { test } from "node:test";
 import { joinSkeletonClock, skeletonsOnScreen } from "../../src/lib/skeleton-clock.js";
 
 /** Stands in for a mounted block: the clock only reads and writes its animations' start. */
-function block(startTime: number): { element: Element; starts: () => unknown[] } {
-  const animations = [{ startTime }, { startTime }];
+function block(startTime: number): {
+  element: Parameters<typeof joinSkeletonClock>[0];
+  starts: () => (CSSNumberish | null)[];
+} {
+  const animations: { startTime: CSSNumberish | null }[] = [{ startTime }, { startTime }];
   return {
-    element: { getAnimations: () => animations } as unknown as Element,
+    element: { getAnimations: () => animations },
     starts: () => animations.map((animation) => animation.startTime),
   };
 }

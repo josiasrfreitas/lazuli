@@ -15,18 +15,27 @@ export function skeletonsOnScreen(): boolean {
   return mounted > 0;
 }
 
+/** What the clock needs from a block: the animations running on it, where the platform has them. */
+type AnimatedBlock = { getAnimations?: () => { startTime: CSSNumberish | null }[] };
+
 /** Register a block and align its animations. Returns the matching cleanup. */
-export function joinSkeletonClock(element: Element): () => void {
-  const now = performance.now();
-  const continues = mounted > 0 || now - emptySince < CONTINUITY_MS;
+export function joinSkeletonClock(block: AnimatedBlock): () => void {
+  const animations = block.getAnimations?.() ?? [];
+  // Server-rendered blocks are already running when React attaches: keep their own start.
+  if (!continuesLoading()) clock = animations[0]?.startTime ?? pageTime();
   mounted += 1;
-  const animations = typeof element.getAnimations === "function" ? element.getAnimations() : [];
-  if (!continues || clock === null)
-    // Server-rendered blocks are already running when React attaches: keep their own start.
-    clock = animations[0]?.startTime ?? document.timeline?.currentTime ?? null;
-  if (clock !== null) for (const animation of animations) animation.startTime = clock;
+  for (const animation of animations) animation.startTime = clock ?? animation.startTime;
   return () => {
     mounted -= 1;
     if (mounted === 0) emptySince = performance.now();
   };
+}
+
+function continuesLoading(): boolean {
+  if (clock === null) return false;
+  return mounted > 0 || performance.now() - emptySince < CONTINUITY_MS;
+}
+
+function pageTime(): CSSNumberish | null {
+  return globalThis.document?.timeline?.currentTime ?? null;
 }
