@@ -394,6 +394,11 @@ void it("reconciles the single annual transition and the distinct pending queue 
     (await api.students.list({ pendingReenrollment: true })).total,
     summary.totals.pending,
   );
+  const active = await api.dashboard.activeStudents();
+  assert.equal(active.through, "2084-06-15");
+  assert.equal(active.closed.length, 11);
+  assert.equal(active.closed.at(-1)?.active, 4);
+  assert.equal(active.current.active, 4);
 });
 
 async function comparePrivateCopies(): Promise<void> {
