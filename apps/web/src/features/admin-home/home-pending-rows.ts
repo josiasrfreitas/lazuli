@@ -54,7 +54,11 @@ export type PendingRow = {
 export type PendingGroupMeta = {
   id: PendingGroupId;
   title: string;
-  destination: { href: string; label: string };
+  /**
+   * A page that lists exactly these cases, and as many. Most queues have none: the students list
+   * shows a student once however many cases they have, and knows nothing of teachers or classes.
+   */
+  destination?: { href: string; label: string };
 };
 
 type OverdueContract = RouterOutputs["dashboard"]["overdueContracts"][number];
@@ -62,7 +66,7 @@ type Lesson = RouterOutputs["dashboard"]["pendingLessonPage"]["lessons"][number]
 type FormationPlan = RouterOutputs["semesterOrganization"]["detail"]["plans"][number];
 
 const DAY_MS = 86_400_000;
-const students = (filter: string, label: string): PendingGroupMeta["destination"] => ({
+const students = (filter: string, label: string): { href: string; label: string } => ({
   href: `/alunos?pendencias=${filter}`,
   label,
 });
@@ -72,12 +76,10 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
   {
     id: "overdue",
     title: copyPt.overdueInstallments2,
-    destination: students("overdue", copyPt.studentsWithLateInstallments),
   },
   {
     id: "occurrences",
     title: copyPt.pendingIncidents,
-    destination: students("occurrences", copyPt.studentsWithOutstandingIncidents),
   },
   {
     id: "health",
@@ -87,32 +89,26 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
   {
     id: "coverage",
     title: copyPt.classesWithoutATeacher,
-    destination: { href: "/turmas", label: copyPt.classes2 },
   },
   {
     id: "formation",
     title: copyPt.classesAtRisk,
-    destination: { href: "/turmas/formacao", label: copyPt.classFormation },
   },
   {
     id: "planning",
     title: copyPt.planningToReview2,
-    destination: { href: "/turmas", label: copyPt.classes2 },
   },
   {
     id: "lessons",
     title: copyPt.lessonsWithoutRegistration,
-    destination: { href: "/aulas", label: copyPt.scheduleOfLessons },
   },
   {
     id: "appointments",
     title: copyPt.unrecordedServices,
-    destination: students("appointments", copyPt.studentsWithUnregisteredAppointment),
   },
   {
     id: "renewals",
     title: copyPt.contractsToBeRenewed,
-    destination: students("renewals", copyPt.studentsWithContractsToBeRenewed),
   },
   {
     id: "contract",
@@ -127,7 +123,6 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
   {
     id: "class",
     title: copyPt.studentsWithoutAClass,
-    destination: students("class", copyPt.studentsWithoutAClass2),
   },
   {
     id: "documents",
@@ -137,22 +132,18 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
   {
     id: "nextClass",
     title: copyPt.noClassNextSemester,
-    destination: students("nextClass", copyPt.studentsWithoutAClassNextSemester),
   },
   {
     id: "semester",
     title: copyPt.classEntriesUnconfirmed,
-    destination: students("semester", copyPt.studentsWithUnconfirmedEntry),
   },
   {
     id: "placement",
     title: copyPt.pendingLevels,
-    destination: students("placement", copyPt.studentsWithPendingPlacementTest),
   },
   {
     id: "allocation",
     title: copyPt.interestedInWaitingClass,
-    destination: students("allocation", copyPt.studentsAwaitingAllocation),
   },
 ];
 

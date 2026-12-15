@@ -37,12 +37,17 @@ function landing(role: StaffRole): string {
   return html;
 }
 
-void it("offers only the conversation and the overview to who has the chat, before its queries settle", () => {
+void it("keeps the place of the conversation and the overview, unseen, until the server confirms the chat", () => {
   const html = landing("SYSTEM_ADMIN");
   const views = [...html.matchAll(/data-slot="segmented-control-item"[^>]*>(.*?)<\/button>/gu)].map(
     (match) => match[1]?.replaceAll(/<[^>]*>/gu, ""),
   );
   assert.deepEqual(views, ["Conversa", "Visão geral"]);
+  // The place is kept, but nothing shows until the server says there is a chat.
+  assert.match(
+    html,
+    /class="[^"]*invisible[^"]*"[^>]*data-slot="segmented-control"|data-slot="segmented-control"[^>]*class="[^"]*invisible/u,
+  );
   assert.doesNotMatch(html, /painel=1|Resumo do dia/u);
   assert.match(html, /Pendências/u);
 });

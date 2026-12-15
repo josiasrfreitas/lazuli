@@ -8,17 +8,16 @@ import {
   PENDING_GROUPS,
 } from "../../src/features/admin-home/home-pending-rows.js";
 
-void it("gives every pending group a destination", () => {
-  const destinations = Object.fromEntries(
-    PENDING_GROUPS.map((group) => [group.id, group.destination.href]),
+void it("links a group elsewhere only where that page lists exactly its cases", () => {
+  const destinations = PENDING_GROUPS.flatMap((group) =>
+    group.destination ? [[group.id, group.destination.href]] : [],
   );
-  assert.equal(destinations.overdue, "/alunos?pendencias=overdue");
-  assert.equal(destinations.class, "/alunos?pendencias=class");
-  assert.equal(destinations.contract, "/alunos?pendencias=contract");
-  assert.equal(destinations.lessons, "/aulas");
-  assert.equal(destinations.coverage, "/turmas");
-  assert.equal(destinations.planning, "/turmas");
-  assert.equal(destinations.nextClass, "/alunos?pendencias=nextClass");
+  assert.deepEqual(Object.fromEntries(destinations), {
+    health: "/alunos?pendencias=health",
+    contract: "/alunos?pendencias=contract",
+    materials: "/alunos?pendencias=materials",
+    documents: "/alunos?pendencias=documents",
+  });
 });
 
 void it("lists a placement without a class by how long ago it was recorded", () => {
