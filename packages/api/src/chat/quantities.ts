@@ -177,7 +177,7 @@ export function resolveQuantity(body: string, sources: Sources): Quantity {
   const value =
     format(calculate(op, cells), { unit, style: displayStyle(match[4]) }) +
     (op === "times" ? " vezes" : "");
-  const detail = match[2]?.includes("*")
+  const detail = wildcardRange(match[2], op)
     ? cells[0]!.population
     : cells.map((entry) => entry.detail).join(" / ");
   const label = (op === "cell" ? detail : description + " (" + detail + ")") + ": ";
@@ -217,4 +217,7 @@ function operationUnit(op: string, cells: Cell[]): string {
   )
     throw new Error("Soma inválida");
   return unit;
+}
+function wildcardRange(body: string | undefined, op: string): boolean {
+  return !!body?.includes("*") && !["times", "diff", "share", "variation"].includes(op);
 }

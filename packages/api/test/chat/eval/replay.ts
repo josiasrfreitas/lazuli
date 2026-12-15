@@ -27,7 +27,7 @@ export async function simulate(
   const model = scriptedChatModel(
     tape.flatMap((step) =>
       step.plan
-        ? [datasetStep(step.plan, usage), textStep("Veja a tabela.", usage)]
+        ? [datasetStep(step.plan, usage), textStep("{{abertura:dados}}.", usage)]
         : textStep(
             typeof step.reply === "object"
               ? JSON.stringify({ blocks: [{ type: "text", text: "Resposta de teste." }] })
@@ -99,7 +99,8 @@ export async function simulate(
       verdict: { score: 2, decision: signal },
     };
   // The original synthetic corpus tests the data and visual only.
-  if (signal === "answer" && turn.answer.text === "Veja a tabela.") turn.answer.text = "";
+  if (signal === "answer" && turn.answer.text.startsWith("Aqui estão os dados."))
+    turn.answer.text = "";
   return grade(scenario, turn.answer);
 }
 

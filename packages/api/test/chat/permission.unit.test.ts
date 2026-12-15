@@ -477,7 +477,7 @@ void it("answers revenue and ticket by class, then by its professor locally", as
   const model = scriptedChatModel(
     ["turma", "professor"].flatMap((axis) => [
       datasetStep({ groupBy: [axis], measures, form: "table" }, USAGE),
-      textStep("Veja a tabela.", USAGE),
+      textStep("{{abertura:dados}}.", USAGE),
     ]),
   );
   const respond = memoryResponder({ createModel: () => model }, store);
@@ -1070,7 +1070,7 @@ void it("delivers all 500 groups or requests refinement before sending the revie
     };
     const model = scriptedChatModel([
       datasetStep({ groupBy: ["estagio"], measures: ["parcela.previsto"] }, USAGE),
-      textStep("Confira os valores.", USAGE),
+      textStep("{{abertura:dados}}.", USAGE),
     ]);
     const response = await memoryResponder({ createModel: () => model }, store)(
       systemAdminContext(),
@@ -1126,7 +1126,7 @@ void it("informa lacunas de cobertura na revisão e no texto mesmo sem visual", 
   };
   const model = scriptedChatModel([
     datasetStep({ groupBy: [], measures: ["matricula.ativos"] }, USAGE),
-    textStep(JSON.stringify({ text: "Confira a contagem.", show: [] }), USAGE),
+    textStep(JSON.stringify({ text: "{{abertura:resumo}}.", show: [] }), USAGE),
   ]);
   const response = await memoryResponder({ createModel: () => model }, store)(
     systemAdminContext(),

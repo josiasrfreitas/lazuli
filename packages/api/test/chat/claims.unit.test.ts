@@ -336,3 +336,34 @@ for (const historical of [false, true]) {
     assert.equal(check("Avançado teve o dobro."), "");
   });
 }
+for (const historical of [false, true]) {
+  void it(
+    "exige fato completo, pergunta ou abertura após leitura em " +
+      (historical ? "histórico" : "publicação"),
+    () => {
+      const item = evidence();
+      const sources = historical ? sourceMap([], [item]) : sourceMap([item], []);
+      const id = historical ? "h1" : "1";
+      const check = (text: string, question = ""): string =>
+        checkSentences(text, { sources, question }).text;
+      assert.equal(check("O valor foi o quádruplo do mês anterior."), "");
+      assert.equal(check("Quer ver os 123 maiores?"), "");
+      assert.equal(
+        check("Quer ver uma comparação por estágio?"),
+        "Quer ver uma comparação por estágio?",
+      );
+      assert.equal(check("{{abertura:dados}}."), "Aqui estão os dados.");
+      for (const sign of ["−", "-", "–", "—"]) {
+        for (const figure of [sign + "10%", sign + "R$ 120"]) {
+          const quoted = check("{{pergunta}}.", "A variação foi " + figure + "?");
+          assert.ok(!quoted || quoted.includes(figure));
+        }
+      }
+      for (const op of ["diff", "times", "variation", "share"])
+        assert.match(
+          check(operation(op, [id + ":*:parcela.previsto"]) + ".").replaceAll(" ", ""),
+          /2026-01.*2026-02/u,
+        );
+    },
+  );
+}

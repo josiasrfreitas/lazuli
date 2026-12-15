@@ -397,7 +397,7 @@ void it("avalia a consulta corrigida após uma rejeição estrutural na rota e n
     ...["inválido", plan.period].map((period) =>
       datasetStep({ ...plan, period }, { input: 10, output: 5, key: "fatos" }),
     ),
-    textStep(JSON.stringify({ text: "Confira a previsão.", show: ["1"] }), {
+    textStep(JSON.stringify({ text: "{{abertura:previsao}}.", show: ["1"] }), {
       input: 10,
       output: 5,
     }),

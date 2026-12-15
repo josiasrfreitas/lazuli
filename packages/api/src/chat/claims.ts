@@ -11,62 +11,30 @@ export function sourceMap(current: Evidence[], history: Evidence[]): Sources {
     sources.set(item.id ?? "h" + String(index + 1), item);
   return sources;
 }
-type Context = { sources: Sources; question: string; labels: Set<string> };
-// Portuguese cardinals compose from these units, tens, hundreds and scales.
-// Reject ambiguous articles too: their grammatical role cannot prove a quantity.
-const numerals = new Set(
+type Context = { sources: Sources; question: string };
+const openings = new Map([
+  ["dados", "Aqui estão os dados."],
+  ["resumo", "Veja o resumo."],
   [
-    "zero um uma dois duas tres quatro cinco seis sete oito nove dez onze doze treze catorze quatorze quinze dezesseis dezessete dezoito dezenove",
-    "vinte trinta quarenta cinquenta sessenta setenta oitenta noventa cem cento mil milhares milhao milhoes bilhao bilhoes trilhao trilhoes",
-    "duzentos trezentos quatrocentos quinhentos seiscentos setecentos oitocentos novecentos",
-    "duzentas trezentas quatrocentas quinhentas seiscentas setecentas oitocentas novecentas",
-    "meia metade dobro triplo duzia duzias",
-  ]
-    .join(" ")
-    .split(" "),
-);
-function words(text: string): string {
-  return (
-    " " +
-    text
-      .toLocaleLowerCase("pt-BR")
-      .normalize("NFKD")
-      .replaceAll(/\p{M}/gu, "")
-      .replaceAll(/[^\p{L}]+/gu, " ")
-      .trim() +
-    " "
-  );
-}
-const year = 2000;
-const months = Array.from({ length: 12 }, (_value, index) =>
-  words(new Date(year, index, 1).toLocaleString("pt-BR", { month: "long" })),
-);
-const units = ["real", "reais", "parcela", "parcelas", "aluno", "alunos", "turma", "turmas"].map(
-  (label) => words(label),
-);
-function evidenceLabels(sources: Sources): Set<string> {
-  const labels = new Set(units);
-  if (sources.size > 0) for (const month of months) labels.add(month);
-  for (const item of sources.values()) {
-    for (const field of item.fields) labels.add(words(field.label));
-    for (const row of item.rows)
-      for (const axis of item.axes) labels.add(words(String(row[axis.name] ?? "")));
-    for (const filter of item.request.filters) labels.add(words(String(filter.value)));
+    "limite",
+    "Não consigo consultar esse assunto por aqui. Isso não indica se há registros na escola.",
+  ],
+  ["causa", "Os dados disponíveis não permitem afirmar a causa."],
+  ["previsao", "A projeção segue os vencimentos registrados, sem garantir a entrada no caixa."],
+]);
+function unreferenced(segment: string, context: Context): Fragment | null {
+  const opening = /^\s*\{\{abertura:([a-z]+)\}\}\.?\s*$/u.exec(segment);
+  if (opening) {
+    const text = openings.get(opening[1]!);
+    return text ? { text: text + " ", sources: [], dropped: 0 } : null;
   }
-  labels.delete("  ");
-  return labels;
-}
-function bare(text: string, labels: Set<string>): boolean {
-  const normalized = words(text);
-  return (
-    /\p{N}|\{\{|\}\}/u.test(text) ||
-    normalized.split(" ").some((word) => numerals.has(word)) ||
-    [...labels].some((label) => normalized.includes(label))
-  );
+  if (/\p{N}|\{\{|\}\}/u.test(segment)) return null;
+  if (context.sources.size > 0 && !segment.trimEnd().endsWith("?")) return null;
+  return { text: segment, sources: [], dropped: 0 };
 }
 function quoted(question: string): Fragment | null {
   const match =
-    /^[^\p{N}$+-]*?(R\$\s*[+-]?\d+(?:\.\d{3})*(?:,\d+)?|[+-]?\d+(?:,\d+)?%)\s*[?!.]?\s*$/u.exec(
+    /^[^\p{N}\p{Pd}−$+]*?(R\$\s*[+-]?\d+(?:\.\d{3})*(?:,\d+)?|[+-]?\d+(?:,\d+)?%)\s*[?!.]?\s*$/u.exec(
       question,
     );
   const amount = match?.[1];
@@ -81,10 +49,9 @@ type Fragment = { text: string; sources: CellSource[]; dropped: number };
 function sentence(segment: string, context: Context): Fragment | null {
   const prose = segment.replaceAll(references, "");
   if (/^\s*\{\{pergunta\}\}\.?\s*$/u.test(segment)) return quoted(context.question);
-  if (bare(prose, context.labels)) return null;
+  if (segment === prose || segment.includes("{{abertura:")) return unreferenced(segment, context);
   // A factual sentence is a list of complete claims, never slots inside prose.
-  if (segment !== prose && !/^\s*(?:[,;]\s*|(?:e|ou|versus)\s+)*[.!?]?\s*$/iu.test(prose))
-    return null;
+  if (!/^\s*(?:[,;]\s*|(?:e|ou|versus)\s+)*[.!?]?\s*$/iu.test(prose)) return null;
   const sources: CellSource[] = [];
   let offset = 0;
   try {
@@ -108,7 +75,7 @@ export function checkSentences(
   raw: string,
   { sources, question }: { sources: Sources; question: string },
 ): Fragment {
-  const context = { sources, question, labels: evidenceLabels(sources) };
+  const context = { sources, question };
   const result: Fragment = { text: "", sources: [], dropped: 0 };
   const parts = raw.trim().split(/(?<=[.!?]\s)(?=\{\{)/u);
   for (const { segment } of parts.flatMap((part) => [...segments.segment(part)])) {
@@ -125,4 +92,4 @@ export function checkSentences(
   return result;
 }
 export const citationRule =
-  "Cada fato numérico ocupa uma frase só de tokens, como {{1:0:medida}}. ou {{1:0:medida}} e {{1:1:medida}}. O servidor escreve medida, grupo, filtro, período e valor juntos. Nunca acrescente palavras nem moeda a essa frase. Use {{id:linha:medida}} (id do resultado ou h do histórico, primeira linha 0, total para totais, nome exato). Para operações use {{diff(id:linha:medida,id:linha:medida)}} ou sum, min, max, count, share (primeiro sobre segundo), variation (variação percentual do novo sobre o antigo), times (quantas vezes o primeiro contém o segundo). * abrange as linhas retornadas. Escreva comentários separados sem algarismos, datas, números por extenso (inclusive um e uma) ou nomes de medidas, unidades, grupos e meses. Use tokens para toda comparação e, ao sugerir continuidade, cite apenas o eixo possível. Períodos vêm das células. Só para repetir sem confirmar o único valor digitado pela pessoa, use {{pergunta}} em frase isolada.";
+  "Cada fato numérico ocupa uma frase só de tokens, como {{1:0:medida}}. ou {{1:0:medida}} e {{1:1:medida}}. O servidor escreve medida, grupo, filtro, período e valor juntos. Nunca acrescente palavras nem moeda a essa frase. Use {{id:linha:medida}} (id do resultado ou h do histórico, primeira linha 0, total para totais, nome exato). Para operações use {{diff(id:linha:medida,id:linha:medida)}} ou sum, min, max, count, share (primeiro sobre segundo), variation (variação percentual do novo sobre o antigo), times (quantas vezes o primeiro contém o segundo). * abrange as linhas retornadas. Com resultados atuais ou no histórico, cada frase deve ser só referências, uma pergunta de continuidade sem algarismos terminada em ? ou uma abertura isolada: {{abertura:dados}}, {{abertura:resumo}}, {{abertura:previsao}} para projeções, {{abertura:limite}} para assunto indisponível ou {{abertura:causa}} se faltarem evidências sobre a causa. Sem outros comentários. Use {{pergunta}} só para citar sem confirmar o único valor digitado pela pessoa.";
