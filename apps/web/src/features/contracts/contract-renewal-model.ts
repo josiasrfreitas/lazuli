@@ -90,6 +90,7 @@ function emptyRenewalFields(data: RenewalTerms): ContractFields {
   return {
     ...emptyContractFields,
     ...renewalPayerFields(data),
+    ...carriedBookFields(data),
     materialPayment: "NONE",
     studentId: data.student.id,
     studentName: data.student.fullName,
@@ -176,20 +177,35 @@ function renewalPayerFields(data: RenewalTerms): Partial<ContractFields> {
   };
 }
 
+type RenewalBook = { stageId: string | null; acquisitionSemester: null; agreedPriceCents?: number };
+
+/**
+ * A book to review: the Material step turns it into a receivable, and the contract is refused
+ * while any row is still without one. Nothing is charged before the person sees it.
+ */
+function renewalBook(data: RenewalTerms, stageId: string): RenewalBook {
+  const agreed = data.material?.carriedBooks.find((book) => book.stageId === stageId);
+  return {
+    stageId: stageId || null,
+    acquisitionSemester: null,
+    ...(agreed?.agreedPriceCents ? { agreedPriceCents: agreed.agreedPriceCents } : {}),
+  };
+}
+
+/** Books only planned before stay visible even when the person does not reuse the old terms. */
+function carriedBookFields(data: RenewalTerms): Partial<ContractFields> {
+  const carried = data.material?.carriedBooks ?? [];
+  if (carried.length === 0) return {};
+  return {
+    materialBooks: JSON.stringify(carried.map((book) => renewalBook(data, book.stageId))),
+  };
+}
+
 function renewalMaterialFields(data: RenewalTerms): Partial<ContractFields> {
   const material = data.material;
   if (!material) return { materialPayment: "NONE" };
   return {
-    ...(material.acquisitionSemesters.length > 0
-      ? {
-          materialBooks: JSON.stringify(
-            material.stageIds.map((stageId, index) => ({
-              stageId: stageId || null,
-              acquisitionSemester: index === 0 ? 1 : (material.acquisitionSemesters[index] ?? null),
-            })),
-          ),
-        }
-      : {}),
+    materialBooks: JSON.stringify(material.stageIds.map((stageId) => renewalBook(data, stageId))),
     materialStageIds: material.stageIds.join(","),
     materialCategory: material.category,
     materialPayment: material.payment,

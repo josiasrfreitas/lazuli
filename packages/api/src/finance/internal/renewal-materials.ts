@@ -9,7 +9,8 @@ import { contractMaterialOptions } from "./contract-materials.js";
 type MaterialTerms = Prisma.MaterialOrderGetPayload<Prisma.MaterialOrderDefaultArgs>;
 type RenewalMaterials = {
   stageIds: string[];
-  acquisitionSemesters: (number | null)[];
+  /** Books the previous contract only planned; the renewal offers each one as a charge to review. */
+  carriedBooks: { stageId: string; agreedPriceCents: number | null }[];
   missingCount: number;
   category: MaterialTerms["category"];
   payment: MaterialTerms["payment"];
@@ -56,30 +57,42 @@ export async function renewalMaterials(
     ),
   );
   for (const slot of planned) if (slot.stage) books.set(slot.stage.id, slot.stage);
+  const carriedBooks = planned.flatMap((slot) =>
+    slot.stage && !acquired.has(slot.stage.id)
+      ? [{ stageId: slot.stage.id, agreedPriceCents: slot.agreedPriceCents }]
+      : [],
+  );
+  const carried = carriedBooks.map((book) => book.stageId);
   const stageIds =
     enrollments.length > 0
-      ? academic
-      : suggestedStages(books.values(), { catalog, minimumSlots: planned.length }).filter(
-          (id) => !acquired.has(id),
-        );
+      ? [...new Set([...carried, ...academic])]
+      : suggestedStages(books.values(), {
+          catalog,
+          carried,
+          minimumSlots: planned.length,
+        }).filter((id) => !acquired.has(id));
   return {
     stageIds,
-    acquisitionSemesters: planned.map((slot) => slot.acquisitionSemester),
+    carriedBooks,
     missingCount: stageIds.filter((id) => !id).length,
     ...renewalTerms(sales[0]),
   };
 }
 
+/** Carried books keep their slot; the other slots move on to the next books of each track. */
 function suggestedStages(
   books: Iterable<Stage>,
-  { catalog, minimumSlots }: { catalog: Stage[]; minimumSlots: number },
+  { catalog, carried, minimumSlots }: { catalog: Stage[]; carried: string[]; minimumSlots: number },
 ): string[] {
   const tracks = new Map<string, { count: number; last: number }>();
   for (const book of books) {
     const track = tracks.get(book.trackId) ?? { count: 0, last: -1 };
-    tracks.set(book.trackId, { count: track.count + 1, last: Math.max(track.last, book.sequence) });
+    tracks.set(book.trackId, {
+      count: track.count + (carried.includes(book.id) ? 0 : 1),
+      last: Math.max(track.last, book.sequence),
+    });
   }
-  const stageIds: string[] = [];
+  const stageIds = [...carried];
   for (const [trackId, track] of tracks) {
     for (let offset = 1; offset <= track.count; offset++) {
       stageIds.push(
@@ -94,7 +107,7 @@ function suggestedStages(
 
 function renewalTerms(
   terms: MaterialTerms | undefined,
-): Omit<RenewalMaterials, "stageIds" | "acquisitionSemesters" | "missingCount"> {
+): Omit<RenewalMaterials, "stageIds" | "carriedBooks" | "missingCount"> {
   if (!terms) {
     return {
       category: "ADULT",

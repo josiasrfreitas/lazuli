@@ -9,7 +9,6 @@ const MAX_PERCENT = 100;
 const PERCENT_DECIMAL_PLACES = 4;
 const MAX_DURATION_MONTHS = 120;
 const MAX_PLANNED_BOOKS = 120;
-const MONTHS_PER_SEMESTER = 6;
 const MAX_MONTHLY_AMOUNT_CENTS = 1_000_000_000;
 const MAX_PERSISTED_AMOUNT_CENTS = 2_147_483_647;
 const MAX_SEARCH_LENGTH = 80;
@@ -219,16 +218,12 @@ type PlannedBook = {
   acquisition?: ContractMaterialInput | undefined;
 };
 
-function booksMatchContract(books: readonly PlannedBook[], semesters: number): boolean {
+function booksMatchContract(books: readonly PlannedBook[]): boolean {
   const stageIds = books.flatMap(({ stageId }) => (stageId ? [stageId] : []));
-  return (
-    new Set(stageIds).size === stageIds.length &&
-    books.every((book) => bookMatchesSemester(book, semesters))
-  );
+  return new Set(stageIds).size === stageIds.length && books.every(bookMatchesAcquisition);
 }
 
-function bookMatchesSemester(book: PlannedBook, semesters: number): boolean {
-  if ((book.acquisitionSemester ?? 0) > semesters) return false;
+function bookMatchesAcquisition(book: PlannedBook): boolean {
   const acquisition = book.acquisition;
   return (
     !acquisition ||
@@ -257,6 +252,7 @@ export const createMonthlyContractInputSchema = z
           .object({
             stageId: z.string().uuid().nullable(),
             agreedPriceCents: z.number().int().positive().max(MAX_PERSISTED_AMOUNT_CENTS).nullish(),
+            /** Forecast kept by older contracts; a new book always brings its `acquisition`. */
             acquisitionSemester: z.number().int().positive().nullable(),
             acquisition: contractMaterialIntentSchema.optional(),
           })
@@ -322,18 +318,25 @@ export const createMonthlyContractInputSchema = z
   })
   .superRefine((input, context) => {
     const end = input.endsOn ?? addCalendarMonths(input.startsOn, input.durationMonths);
-    const semesters = nearestContractUnits({ start: input.startsOn, end }, MONTHS_PER_SEMESTER);
     if (!acquisitionsFitContract(input, end))
       context.addIssue({
         code: "custom",
         path: ["books"],
         message: "Confira a ordem dos vencimentos e a vigência do contrato.",
       });
-    if (input.books && (input.material || !booksMatchContract(input.books, semesters))) {
+    if (input.books && (input.material || !booksMatchContract(input.books))) {
       context.addIssue({
         code: "custom",
         path: ["books"],
-        message: "Confira o livro e a aquisição de cada semestre.",
+        message: "Confira os livros: cada um entra uma vez, com a própria cobrança.",
+      });
+    }
+    if (input.books?.some((book) => !book.acquisition)) {
+      context.addIssue({
+        code: "custom",
+        path: ["books"],
+        message:
+          "Todo livro do contrato gera uma cobrança. Escolha o livro e confira os termos, ou remova-o.",
       });
     }
     if (!input.books && !input.renewedFromId && !input.material) {

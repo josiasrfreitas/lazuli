@@ -22,51 +22,33 @@ type SummaryRow = {
   detail?: string | undefined;
 };
 
-function materialValue(
-  fields: FormProps["fields"],
-  { material, planOnly }: { material: SetupMaterial; planOnly: boolean },
-): string {
+function materialValue(fields: FormProps["fields"]): string {
   if (fields.materialBooks) {
     const count = contractBooks(fields.materialBooks).length;
     if (count === 0) return copyPt.noBooks;
     return count === 1 ? "1 livro" : formatMessage(copyPt.formatBooks, count);
   }
-  if (planOnly) return copyPt.chooseInMaterialStep;
-  if (fields.materialPayment === "NONE") return copyPt.noNewAcquisition;
-  if (!material.effective) return copyPt.booksAndValuesToDefine;
-  const books = material.count === 1 ? "livro" : "livros";
-  return `${material.count} ${books} · ${money(material.effective.chargedCents)}`;
+  return fields.materialPayment === "NONE" ? copyPt.noNewAcquisition : copyPt.chooseInMaterialStep;
 }
 
 function materialDetail(
   fields: FormProps["fields"],
-  { methods, planOnly }: { methods: PaymentMethodOption[] | undefined; planOnly: boolean },
+  methods: PaymentMethodOption[] | undefined,
 ): string | undefined {
-  if (fields.materialBooks) {
-    const schedules = contractBooks(fields.materialBooks).flatMap(
-      (book) => book.acquisition?.schedule ?? [],
-    );
-    return schedules.length > 0 ? methodMix(schedules, methods) : undefined;
-  }
-  if (planOnly) return undefined;
-  if (fields.materialPayment === "NONE") return undefined;
-  if (fields.materialScholarshipMode === "FULL") return copyPt.fullScholarship;
-  if (fields.materialPayment === "CASH") return copyPt.upfrontTransfer;
-  return formatMessage(copyPt.formatInstallmentsCardPayout, fields.materialInstallments || "—");
+  const books = contractBooks(fields.materialBooks);
+  if (books.some((book) => book.stageId && !book.acquisition)) return copyPt.chargeToReview;
+  const schedules = books.flatMap((book) => book.acquisition?.schedule ?? []);
+  return schedules.length > 0 ? methodMix(schedules, methods) : undefined;
 }
 
 function summaryRows({
   fields,
   preview,
-  material,
   methods,
-  planOnly,
 }: {
   fields: FormProps["fields"];
   preview: FormProps["preview"];
-  material: SetupMaterial;
   methods: PaymentMethodOption[] | undefined;
-  planOnly: boolean;
 }): SummaryRow[] {
   const payer = fields.payerMode === "create" ? fields.payerName : fields.payerLabel;
   const fee = Math.round(Number(fields.enrollmentFee.replace(",", ".")) * CENTS_PER_REAL);
@@ -86,8 +68,8 @@ function summaryRows({
     {
       step: "material",
       title: copyPt.materials,
-      value: materialValue(fields, { material, planOnly }),
-      detail: materialDetail(fields, { methods, planOnly }),
+      value: materialValue(fields),
+      detail: materialDetail(fields, methods),
     },
     { step: "review", title: copyPt.review, value: "Revisar o combinado" },
   ];
@@ -100,7 +82,7 @@ export function SetupSummary({
   step,
   onEdit,
   pending,
-  planOnly = false,
+  totals = false,
   offer,
 }: Pick<FormProps, "fields" | "preview"> & {
   offer?: FormProps["offer"];
@@ -108,10 +90,11 @@ export function SetupSummary({
   step: SetupStep;
   onEdit: (step: SetupStep) => void;
   pending: boolean;
-  planOnly?: boolean;
+  /** Adds the course, material and grand totals below the steps. */
+  totals?: boolean;
 }): ReactElement {
   const methods = trpc.finance.paymentMethods.useQuery().data;
-  const rows = summaryRows({ fields, preview, material, methods, planOnly });
+  const rows = summaryRows({ fields, preview, methods });
   return (
     <>
       <nav aria-label={copyPt.contractMatters}>
@@ -136,7 +119,7 @@ export function SetupSummary({
           ))}
         </ol>
       </nav>
-      {planOnly && (
+      {totals && (
         <SetupTotals fields={fields} preview={preview} offer={offer} material={material} />
       )}
     </>

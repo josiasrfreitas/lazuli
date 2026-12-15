@@ -56,10 +56,8 @@ type Props = {
   /** Part of the wizard this instance shows; the registration splits contract and material. */
   steps?: readonly SetupStep[];
   initialStep?: SetupStep | undefined;
-  /** Keeps the side summary; the material step always uses the full width. */
+  /** Keeps the side summary. */
   showSummary?: boolean;
-  /** Enrollment plans each book receivable only: no "Só prever", fees or card terms. */
-  planBooksOnly?: boolean;
   /** Called when validation points to a step outside `steps`. */
   onLeaveSteps?: (step: SetupStep) => void;
 };
@@ -67,7 +65,7 @@ type Props = {
 const introductions: Record<SetupStep, string> = {
   parties: copyPt.defineWhoPaysHowLongContractWorth,
   tuition: copyPt.combineValuesDatesCollectionEducation,
-  material: copyPt.chooseTheBooksAndAgreeOnHowToPay,
+  material: copyPt.chooseTheBooksAndReviewEachCharge,
   review: copyPt.checkOutTheDealBeforeYouFinish,
 };
 
@@ -291,9 +289,9 @@ function SetupLayout({
   onToggleSummary,
   onClearDueError,
 }: SetupLayoutProps): ReactElement {
-  // Plan-only book rows are narrow enough to keep the live summary beside the material.
-  const summary =
-    props.showSummary !== false && (step !== "material" || props.planBooksOnly === true);
+  // The registration keeps its live totals beside the books; elsewhere they take the full width.
+  const registration = Boolean(props.steps);
+  const summary = props.showSummary !== false && (step !== "material" || registration);
   return (
     <div className={styles.root} ref={props.state.popup}>
       <form id={id} noValidate onSubmit={submit} className={styles.layout} data-summary={summary}>
@@ -308,7 +306,7 @@ function SetupLayout({
             onEdit={go}
             open={summaryOpen}
             onToggle={onToggleSummary}
-            planOnly={props.planBooksOnly ?? false}
+            totals={registration}
             offer={props.offer.data}
           />
         )}
@@ -342,10 +340,10 @@ function SetupAside({
   onEdit,
   open,
   onToggle,
-  planOnly,
+  totals,
   offer,
 }: {
-  planOnly: boolean;
+  totals: boolean;
   offer: FormProps["offer"];
   id: string;
   fields: FormProps["fields"];
@@ -379,7 +377,7 @@ function SetupAside({
           step={step}
           onEdit={onEdit}
           pending={pending}
-          planOnly={planOnly}
+          totals={totals}
           offer={offer}
         />
       </div>
@@ -523,7 +521,7 @@ function SetupStepFields({
         material={material}
         billingDueDate={props.billingFirstDueDate?.value}
         missingStage={Boolean(props.steps && !props.suggestedStageId)}
-        planOnly={props.planBooksOnly ?? false}
+        renewedFromId={props.renewedFromId}
       />
     );
   if (step === "review")
@@ -543,10 +541,10 @@ function SetupMaterialStep({
   material,
   billingDueDate,
   missingStage,
-  planOnly,
+  renewedFromId,
 }: {
   missingStage: boolean;
-  planOnly: boolean;
+  renewedFromId: string | undefined;
   formProps: FormProps;
   material: SetupMaterial;
   billingDueDate: string | undefined;
@@ -565,7 +563,8 @@ function SetupMaterialStep({
         {...formProps}
         material={material}
         billingDueDate={billingDueDate}
-        planOnly={planOnly}
+        contractId={renewedFromId}
+        planOnly
       />
     </>
   );

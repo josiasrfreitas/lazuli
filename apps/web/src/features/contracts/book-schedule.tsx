@@ -115,7 +115,6 @@ export function BookSchedule({
         </Button>
         {showTotals(view, planOnly) && <ScheduleTotals view={view} />}
       </div>
-      {planOnly && <p className={styles.quiet}>{copyPt.receivableIsOnlyAPlan}</p>}
     </div>
   );
 }

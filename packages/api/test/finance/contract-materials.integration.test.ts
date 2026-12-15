@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
+import { createCaller } from "@lazuli/api";
 import { db, Prisma, type TransactionClient } from "@lazuli/db";
 import { readAcquiredStages } from "../../src/finance/index.js";
 import { readMaterialCoverage, soldStages } from "@lazuli/db/material-purchases";
 import { finance } from "../../src/finance/index.js";
-import { ADMIN, ensureAdminUser } from "../support/finance-test-support.js";
+import { ADMIN, contextFor, ensureAdminUser } from "../support/finance-test-support.js";
 
 const ADULT_VERSION = createHash("sha256").update('["single-receipt-v1",6,13600,10]').digest("hex");
 const CHILD_VERSION = createHash("sha256").update('["single-receipt-v1",6,12300,10]').digest("hex");
@@ -927,6 +928,103 @@ void it("persists a negotiated total and tracks material across renewal, includi
     const covered = await service.studentMaterials({ studentId: values.studentId, now: NOW });
     assert.equal(covered.acquiredCount, 3);
     assert.deepEqual(covered.nextAcquisitions, []);
+  });
+});
+
+void it("offers a book the previous contract only planned as a renewal suggestion until it is sold", async () => {
+  await scenario(async (tx, { stageId, values }) => {
+    const service = finance(tx, ADMIN.id);
+    const first = await tx.stage.findUniqueOrThrow({ where: { id: stageId } });
+    const stageIds = [stageId];
+    for (const sequence of [2, 3, 4]) {
+      const stage = await tx.stage.create({
+        data: {
+          trackId: first.trackId,
+          name: `Essentials ${sequence}`,
+          internalCode: `E${sequence}`,
+          sequence,
+        },
+      });
+      stageIds.push(stage.id);
+    }
+    const [, second, third, fourth] = stageIds as [string, string, string, string];
+    const terms = {
+      category: "ADULT" as const,
+      payment: "CASH" as const,
+      installmentCount: 1,
+      quoteVersion: ADULT_VERSION,
+      expectedTotalCents: 73440,
+    };
+    // Contracts signed before every book became a charge hold rows like the second one.
+    const contract = await service.createMonthlyContract({
+      ...values,
+      durationMonths: 12,
+      books: [
+        { stageId, acquisitionSemester: null, acquisition: { ...terms, stageIds: [stageId] } },
+        { stageId: second, acquisitionSemester: 2, agreedPriceCents: 50000 },
+      ],
+    });
+    const routed = createCaller({
+      ...contextFor(ADMIN, NOW),
+      db: tx as unknown as typeof db,
+    }).finance;
+    const renewal = async (): Promise<{ stageIds: unknown; carriedBooks: unknown }> => {
+      const { material } = await routed.renewalTerms({ contractId: contract.id });
+      return { stageIds: material?.stageIds, carriedBooks: material?.carriedBooks };
+    };
+    const carriedBooks = [{ stageId: second, agreedPriceCents: 50000 }];
+    await assert.rejects(
+      routed.createMonthlyContract({
+        ...values,
+        commandId: randomUUID(),
+        renewedFromId: contract.id,
+        startsOn: "2027-02-01",
+        firstDueDate: "2027-02-28",
+        books: [{ stageId: second, acquisitionSemester: null, agreedPriceCents: 50000 }],
+      }),
+      /Todo livro do contrato gera uma cobrança/u,
+    );
+    assert.deepEqual(await renewal(), { stageIds: [second, third], carriedBooks });
+
+    // With a class, the academic sequence alone would point to the first unsold book: the third.
+    const semester = await tx.period.create({
+      data: {
+        name: randomUUID(),
+        startDate: new Date("2026-01-01"),
+        endDate: new Date("2026-06-30"),
+      },
+    });
+    const group = await tx.class.create({
+      data: {
+        internalCode: randomUUID(),
+        portalClassName: "Renewal suggestions",
+        teacherId: ADMIN.id,
+        scheduleType: "REGULAR",
+        format: "IN_PERSON",
+        sharedStageId: third,
+        semesterId: semester.id,
+        year: 2026,
+        capacity: 20,
+      },
+    });
+    const enrollment = await tx.enrollment.create({
+      data: {
+        studentId: values.studentId,
+        classId: group.id,
+        entryDate: new Date("2026-01-01"),
+        progressRecords: { create: { stageId: third, startDate: new Date("2026-01-01") } },
+      },
+    });
+    assert.deepEqual(await renewal(), { stageIds: [second, third], carriedBooks });
+    await tx.enrollment.update({ where: { id: enrollment.id }, data: { deletedAt: NOW } });
+
+    await service.addContractMaterial({
+      commandId: randomUUID(),
+      contractId: contract.id,
+      firstDueDate: "2026-02-28",
+      material: { ...terms, stageIds: [second], priceOverrideCents: 50000 },
+    });
+    assert.deepEqual(await renewal(), { stageIds: [third, fourth], carriedBooks: [] });
   });
 });
 
