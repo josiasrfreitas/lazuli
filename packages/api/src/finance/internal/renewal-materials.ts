@@ -11,6 +11,8 @@ type RenewalMaterials = {
   stageIds: string[];
   /** Books the previous contract only planned; the renewal offers each one as a charge to review. */
   carriedBooks: { stageId: string; agreedPriceCents: number | null }[];
+  /** Only for tabs opened before `carriedBooks` existed; remove it in the next deploy. */
+  acquisitionSemesters: (number | null)[];
   missingCount: number;
   category: MaterialTerms["category"];
   payment: MaterialTerms["payment"];
@@ -74,6 +76,7 @@ export async function renewalMaterials(
   return {
     stageIds,
     carriedBooks,
+    acquisitionSemesters: planned.map((slot) => slot.acquisitionSemester),
     missingCount: stageIds.filter((id) => !id).length,
     ...renewalTerms(sales[0]),
   };
@@ -107,7 +110,7 @@ function suggestedStages(
 
 function renewalTerms(
   terms: MaterialTerms | undefined,
-): Omit<RenewalMaterials, "stageIds" | "carriedBooks" | "missingCount"> {
+): Omit<RenewalMaterials, "stageIds" | "carriedBooks" | "acquisitionSemesters" | "missingCount"> {
   if (!terms) {
     return {
       category: "ADULT",

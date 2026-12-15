@@ -986,6 +986,9 @@ void it("offers a book the previous contract only planned as a renewal suggestio
       /Todo livro do contrato gera uma cobrança/u,
     );
     assert.deepEqual(await renewal(), { stageIds: [second, third], carriedBooks });
+    // Tabs opened before the deploy read the length and the semesters of the planned books.
+    const { material } = await routed.renewalTerms({ contractId: contract.id });
+    assert.deepEqual(material?.acquisitionSemesters, [null, 2]);
 
     // With a class, the academic sequence alone would point to the first unsold book: the third.
     const semester = await tx.period.create({
