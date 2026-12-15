@@ -1,7 +1,8 @@
 "use client";
 
 import { cn } from "@lazuli/ui/lib/utils";
-import { ArrowUpRight } from "lucide-react";
+import { Button } from "@lazuli/ui";
+import { ArrowUpRight, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import type { ReactElement, ReactNode } from "react";
 
@@ -13,6 +14,7 @@ import { TweenedValue } from "../card-frame";
 import { ShapeBody, type Shape } from "./block-loading";
 import type { BlockMeta, ShapedMeta } from "./metas";
 import styles from "./blocks.module.css";
+import type { Part } from "./use-money";
 
 /*
  * The frame of every fixed block of Analytics and of the Início (issue #365): what it answers, what
@@ -32,10 +34,18 @@ function OpenList({ href, title }: { href: string; title: string }): ReactElemen
   );
 }
 
-function BlockLead({ figures, legend }: { figures?: ReactNode; legend?: ReactNode }): ReactNode {
+function BlockLead({
+  figures,
+  legend,
+  busy,
+}: {
+  figures?: ReactNode;
+  legend?: ReactNode;
+  busy: boolean;
+}): ReactNode {
   if (!figures && !legend) return null;
   return (
-    <div className={cn(styles.lead, motion.enter)}>
+    <div className={cn(styles.lead, motion.enter)} inert={busy}>
       {figures ? <dl className={styles.figures}>{figures}</dl> : null}
       {legend}
     </div>
@@ -57,7 +67,7 @@ export function Block({
   meta: BlockMeta;
   /** The list that resolves what the block shows. */
   href?: string | undefined;
-  /** The numbers shown are still those of the period before. */
+  /** The numbers shown are still those of the period before: dimmed, and nothing opens. */
   busy?: boolean;
   /** Nothing to show yet: `children` is the shape of the block. */
   loading?: boolean;
@@ -88,13 +98,19 @@ export function Block({
             {since ? <span> {since}</span> : null}
           </p>
         </div>
-        <div className={styles.actions}>
+        <div className={styles.actions} inert={busy}>
           {actions}
           {href ? <OpenList href={href} title={meta.title} /> : null}
         </div>
       </header>
-      <BlockLead figures={figures} legend={legend} />
-      {loading ? children : <div className={cn(styles.body, motion.enter)}>{children}</div>}
+      <BlockLead busy={busy} figures={figures} legend={legend} />
+      {loading ? (
+        children
+      ) : (
+        <div className={cn(styles.body, motion.enter)} inert={busy}>
+          {children}
+        </div>
+      )}
       {note ? <p className={cn(styles.note, motion.enter)}>{note}</p> : null}
     </section>
   );
@@ -188,6 +204,19 @@ export function BlockFailed({
         <ReadError onRetry={retry} />
       </div>
     </Block>
+  );
+}
+
+/** One part of a block failed: its own line and retry, with the rest of the block in place. */
+export function PartFailed({ text, part }: { text: string; part: Part }): ReactElement {
+  return (
+    <p className={styles.partFailed}>
+      <span>{text}</span>
+      <Button disabled={part.retrying} onClick={part.retry} size="sm" variant="secondary">
+        <RefreshCw aria-hidden="true" />
+        {copyPt.tryAgain}
+      </Button>
+    </p>
   );
 }
 

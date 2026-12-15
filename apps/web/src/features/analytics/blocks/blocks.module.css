@@ -929,6 +929,7 @@ a.pair:focus-visible {
   overflow: visible;
 }
 
+.ghosts .stack,
 .ghosts .pairBar,
 .ghosts .track {
   border-radius: 0.25rem;
@@ -950,6 +951,16 @@ a.pair:focus-visible {
 .ghostExport {
   width: 8.8125rem;
   height: 2rem;
+}
+
+.partFailed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
 }
 
 .failed {

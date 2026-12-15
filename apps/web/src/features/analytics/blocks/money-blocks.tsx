@@ -21,7 +21,6 @@ import {
   resultCents,
   splitPartial,
   type MoneyMonth,
-  type PeriodMonths,
 } from "./money-model";
 import type { MoneySeries, Read } from "./use-money";
 
@@ -76,9 +75,9 @@ function SameDays({
 type Drawn = { series: MoneySeries; rows: MoneyMonth[]; busy: boolean; since?: string | null };
 
 /** "Desde ago/25", when the school's records start inside the period asked for. */
-function sinceOf(rows: readonly MoneyMonth[], period: PeriodMonths): string | null {
+function sinceOf(rows: readonly MoneyMonth[], { closed }: MoneySeries): string | null {
   const first = rows[0];
-  return first && rows.length < period
+  return first && rows.length < closed.length + 1
     ? formatMessage(copyPt.blocksSince, axisMonthYear(first.month))
     : null;
 }
@@ -136,7 +135,7 @@ function Receipts({ series, rows, busy, since }: Drawn): ReactElement {
   );
 }
 
-export function receiptsBlock(money: Read<MoneySeries>, period: PeriodMonths): Placed {
+export function receiptsBlock(money: Read<MoneySeries>): Placed {
   const series = money.data;
   if (!series) return unsettled(RECEIPTS, money);
   const rows = moneyMonths(series);
@@ -144,7 +143,7 @@ export function receiptsBlock(money: Read<MoneySeries>, period: PeriodMonths): P
     return {
       id: RECEIPTS.id,
       card: (
-        <Receipts busy={money.busy} rows={rows} series={series} since={sinceOf(rows, period)} />
+        <Receipts busy={money.busy} rows={rows} series={series} since={sinceOf(rows, series)} />
       ),
     };
   return {
@@ -312,7 +311,7 @@ function Result({ series, rows, busy, since }: Drawn): ReactElement {
 }
 
 /** Without any expense recorded, receipts alone would pass for profit: one line says what is missing. */
-export function resultBlock(money: Read<MoneySeries>, period: PeriodMonths): Placed {
+export function resultBlock(money: Read<MoneySeries>): Placed {
   const series = money.data;
   if (!series) return unsettled(RESULT, money);
   const rows = moneyMonths(series);
@@ -328,7 +327,7 @@ export function resultBlock(money: Read<MoneySeries>, period: PeriodMonths): Pla
     };
   return {
     id: RESULT.id,
-    card: <Result busy={money.busy} rows={rows} series={series} since={sinceOf(rows, period)} />,
+    card: <Result busy={money.busy} rows={rows} series={series} since={sinceOf(rows, series)} />,
   };
 }
 
@@ -398,13 +397,13 @@ function Expenses({ series, rows, busy, since }: Drawn): ReactElement {
 }
 
 /** Left out without expenses: the result block already says so, once. */
-export function expensesBlock(money: Read<MoneySeries>, period: PeriodMonths): Placed {
+export function expensesBlock(money: Read<MoneySeries>): Placed {
   const series = money.data;
   if (!series) return unsettled(EXPENSES, money);
   const rows = moneyMonths(series);
   if (!rows.some((row) => row.hasExpenses)) return null;
   return {
     id: EXPENSES.id,
-    card: <Expenses busy={money.busy} rows={rows} series={series} since={sinceOf(rows, period)} />,
+    card: <Expenses busy={money.busy} rows={rows} series={series} since={sinceOf(rows, series)} />,
   };
 }

@@ -33,8 +33,8 @@ export function MoneySection({
   return (
     <BlockGrid
       rows={[
-        { weight: "lead", blocks: [receiptsBlock(money, period), resultBlock(money, period)] },
-        { blocks: [expensesBlock(money, period), categories] },
+        { weight: "lead", blocks: [receiptsBlock(money), resultBlock(money)] },
+        { blocks: [expensesBlock(money), categories] },
         { blocks: [upcoming, overdue, debts] },
       ]}
     />

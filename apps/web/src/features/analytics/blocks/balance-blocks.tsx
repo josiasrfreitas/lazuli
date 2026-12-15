@@ -1,7 +1,6 @@
 "use client";
 
 import type { RouterOutputs } from "@lazuli/api";
-import { keepPreviousData } from "@tanstack/react-query";
 import Link from "next/link";
 import type { ReactElement } from "react";
 
@@ -12,14 +11,14 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { agingExport, expenseCategoriesExport, largestOverdueExport } from "../exports";
 import styles from "./blocks.module.css";
-import { Block, Figure, type Placed } from "./block";
+import { Block, Figure, PartFailed, type Placed } from "./block";
 import { CATEGORIES, OVERDUE, DEBTORS } from "./metas";
 import { Donut } from "./charts/donut";
 import { RankBars, type BarTone } from "./charts/rank-bars";
 import { reais } from "./format";
 import { debtors, overdueDates, topWithRest, type MonthRange } from "./money-model";
 import { payablesOf, unsettled } from "./money-blocks";
-import { readOf } from "./use-money";
+import { partOf, readOf, useWhole, type Part } from "./use-money";
 
 /*
  * Where the money goes and what is owed, drawn: expenses by category and supplier over the
@@ -71,57 +70,80 @@ function Suppliers({ rows, list }: { rows: readonly Supplier[]; list: string }):
   );
 }
 
+type Expenses = {
+  range: MonthRange;
+  categories: RouterOutputs["finance"]["expenseCategories"];
+  /** Undefined when this read failed: the detail says so, and has its own retry. */
+  suppliers: readonly Supplier[] | undefined;
+};
+const sameExpenses = (left: Expenses, right: Expenses): boolean =>
+  left.categories === right.categories &&
+  left.suppliers === right.suppliers &&
+  left.range.from === right.range.from &&
+  left.range.to === right.range.to;
+
 /** Where the money goes: the categories as a ring, the largest suppliers as its detail. */
 export function useCategoriesBlock(range: MonthRange, enabled: boolean): Placed {
-  const options = { enabled, placeholderData: keepPreviousData };
-  const query = trpc.finance.expenseCategories.useQuery(range, options);
-  const suppliers = trpc.finance.largestExpenses.useQuery(range, options);
+  const query = trpc.finance.expenseCategories.useQuery(range, { enabled });
+  const suppliers = trpc.finance.largestExpenses.useQuery(range, { enabled });
+  const part = partOf(suppliers);
+  const { shown, busy } = useWhole<Expenses>(
+    query.data && part.settled
+      ? { range, categories: query.data, suppliers: suppliers.data }
+      : null,
+    sameExpenses,
+  );
   if (!enabled) return null;
-  if (!query.data) return unsettled(CATEGORIES, readOf(query));
-  if (query.data.length === 0) return null;
+  const read = readOf(query);
+  if (!shown || read.failed) return unsettled(CATEGORIES, read);
+  if (shown.categories.length === 0) return null;
+  return { id: CATEGORIES.id, card: <Categories busy={busy} part={part} shown={shown} /> };
+}
+
+function Categories({
+  shown,
+  busy,
+  part,
+}: {
+  shown: Expenses;
+  busy: boolean;
+  part: Part;
+}): ReactElement {
+  const { range, categories, suppliers } = shown;
   const rows = topWithRest(
-    query.data.map((row) => ({ key: row.category, label: row.category, cents: row.dueCents })),
+    categories.map((row) => ({ key: row.category, label: row.category, cents: row.dueCents })),
     { limit: SLICE_COLORS.length + 1, rest: copyPt.blocksOtherCategories },
   );
+  // The links carry the period of the amounts on screen, not the one still on its way.
   const list = payablesOf(range);
-  return {
-    id: CATEGORIES.id,
-    card: (
-      <Block
-        actions={
-          <CatalogExportButton
-            header
-            request={expenseCategoriesExport(range)}
-            stale={query.isPlaceholderData}
-          />
-        }
-        busy={query.isPlaceholderData}
-        href={list}
-        meta={CATEGORIES}
-      >
-        <Donut
-          format={reais}
-          label={CATEGORIES.title}
-          size="large"
-          slices={rows.map((row, index) => ({
-            key: row.key,
-            label: row.label,
-            value: row.cents,
-            color: row.key === REST ? REST_COLOR : (SLICE_COLORS[index] ?? REST_COLOR),
-            href:
-              row.key === REST || row.key === UNNAMED
-                ? undefined
-                : `${list}&motivo=${encodeURIComponent(row.key)}`,
-          }))}
-          total={rows.reduce((sum, row) => sum + row.cents, 0)}
-          unit={copyPt.overThePeriod}
-        />
-        {suppliers.data && suppliers.data.length > 0 ? (
-          <Suppliers list={list} rows={suppliers.data} />
-        ) : null}
-      </Block>
-    ),
-  };
+  return (
+    <Block
+      actions={<CatalogExportButton header request={expenseCategoriesExport(range)} stale={busy} />}
+      busy={busy}
+      href={list}
+      meta={CATEGORIES}
+    >
+      <Donut
+        format={reais}
+        label={CATEGORIES.title}
+        size="large"
+        slices={rows.map((row, index) => ({
+          key: row.key,
+          label: row.label,
+          value: row.cents,
+          color: row.key === REST ? REST_COLOR : (SLICE_COLORS[index] ?? REST_COLOR),
+          href:
+            row.key === REST || row.key === UNNAMED
+              ? undefined
+              : `${list}&motivo=${encodeURIComponent(row.key)}`,
+        }))}
+        total={rows.reduce((sum, row) => sum + row.cents, 0)}
+        unit={copyPt.overThePeriod}
+      />
+      {suppliers ? null : <PartFailed part={part} text={copyPt.blocksSuppliersFailed} />}
+      {suppliers && suppliers.length > 0 ? <Suppliers list={list} rows={suppliers} /> : null}
+    </Block>
+  );
 }
 
 const BANDS: readonly { tone: BarTone; from: number; to: number | null }[] = [
