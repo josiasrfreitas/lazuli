@@ -357,7 +357,12 @@ void it("starts with the December 2026 override and keeps the owner’s decision
     const persisted = await db.chatSettings.findUniqueOrThrow({ where });
     assert.equal(persisted.overrideMonth, "2026-12");
     assert.equal(Number(persisted.overridePoolUsd), 75);
-    await admin.chat.saveSettings({ ...initial, overrideMonth: null, overridePoolUsd: null });
+    await admin.chat.saveSettings({
+      ...initial,
+      updatedAt: persisted.updatedAt,
+      overrideMonth: null,
+      overridePoolUsd: null,
+    });
     const cleared = await admin.chat.readSettings();
     assert.equal(cleared.overrideMonth, null);
     assert.equal(cleared.overridePoolUsd, null);
@@ -366,6 +371,44 @@ void it("starts with the December 2026 override and keeps the owner’s decision
     if (previous) await db.chatSettings.create({ data: previous });
   }
 });
+void it("refuses an outdated form instead of restoring a removed person", async () => {
+  const where = { id: "singleton" };
+  const previous = await db.chatSettings.findUnique({ where });
+  const admin = createCaller(context);
+  try {
+    await admin.chat.saveSettings({
+      ...DEFAULT_CHAT_SETTINGS,
+      allowedUserIds: [otherAdmin.id],
+    });
+    const oldTab = await admin.chat.readSettings();
+    assert.ok(oldTab.updatedAt);
+    await db.chatSettings.update({
+      where,
+      data: {
+        allowedUserIds: [],
+        updatedAt: new Date(oldTab.updatedAt.getTime() + 1),
+      },
+    });
+    await assert.rejects(admin.chat.saveSettings({ ...oldTab, monthlyPoolUsd: 50 }), {
+      code: "CONFLICT",
+    });
+    const current = await admin.chat.readSettings();
+    assert.deepEqual(current.allowedUserIds, []);
+    assert.equal(current.monthlyPoolUsd, DEFAULT_CHAT_SETTINGS.monthlyPoolUsd);
+    const saved = await admin.chat.saveSettings({
+      ...current,
+      monthlyPoolUsd: 50,
+    });
+    assert.equal(saved.monthlyPoolUsd, 50);
+    const people = await admin.chat.people();
+    assert.ok(people.some((person) => person.id === otherAdmin.id));
+    assert.ok(people.every((person) => !["TEACHER", "SYSTEM_ADMIN"].includes(person.role)));
+  } finally {
+    await db.chatSettings.deleteMany({ where });
+    if (previous) await db.chatSettings.create({ data: previous });
+  }
+});
+
 void it("rejects teacher grants while allowing staff usage and enforces the monthly stop for SYSTEM_ADMIN", async (testContext) => {
   testContext.mock.property(process, "env", { OPENAI_API_KEY: "test-only" });
   const previous = await db.chatSettings.findUnique({ where: { id: "singleton" } });
@@ -866,11 +909,15 @@ void it("settles impossible HTTP usage as a failed step with zero reservation", 
   }
 });
 
-async function verifyRevenueTurn(
-  role: "ADMIN" | "COORDINATOR" | "SECRETARY",
-  sessionId: string | undefined,
-  count: number,
-): Promise<string> {
+async function verifyRevenueTurn({
+  role,
+  sessionId,
+  count,
+}: {
+  role: "ADMIN" | "COORDINATOR" | "SECRETARY";
+  sessionId?: string;
+  count: number;
+}): Promise<string> {
   const staffUser = { ...otherAdmin, role };
   const revenue = role === "ADMIN";
   const answer = revenue ? "Consultei a receita mensal." : "Sem acesso aos dados financeiros.";
@@ -902,7 +949,7 @@ async function verifyRevenueTurn(
       /Consultei a receita mensal/u,
     );
   }
-  await checkRevenueHistory(next, role, answer);
+  await checkRevenueHistory(next, { role, answer });
   return next;
 }
 
@@ -918,8 +965,7 @@ function checkRevenueResult(
 
 async function checkRevenueHistory(
   sessionId: string,
-  role: StaffUser["role"],
-  answer: string,
+  { role, answer }: { role: StaffUser["role"]; answer: string },
 ): Promise<void> {
   const session = await db.chatSession.findUniqueOrThrow({
     where: { id: sessionId },
@@ -940,9 +986,9 @@ void it("scopes revenue answers and history to the current role of pessoas escol
     await admin.chat.saveSettings(values);
     const saved = await admin.chat.saveSettings({ ...values, monthlyPoolUsd: 120 });
     assert.deepEqual(saved.allowedUserIds, values.allowedUserIds);
-    const first = await verifyRevenueTurn("ADMIN", undefined, 1);
-    const second = await verifyRevenueTurn("COORDINATOR", first, 2);
-    await verifyRevenueTurn("SECRETARY", second, 3);
+    const first = await verifyRevenueTurn({ role: "ADMIN", count: 1 });
+    const second = await verifyRevenueTurn({ role: "COORDINATOR", sessionId: first, count: 2 });
+    await verifyRevenueTurn({ role: "SECRETARY", sessionId: second, count: 3 });
   } finally {
     await db.chatSettings.deleteMany({ where });
     if (previous) await db.chatSettings.create({ data: previous });

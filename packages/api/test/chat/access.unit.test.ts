@@ -102,6 +102,7 @@ void it("keeps sessions, the daily allowance and the chat setting for SYSTEM_ADM
     const caller = createCaller(contextFor(staffUser));
     await assert.rejects(caller.chat.sessions({ staffUserId: SYSTEM_ADMIN.id }), { code });
     await assert.rejects(caller.chat.dailyAllowance(), { code });
+    await assert.rejects(caller.chat.people(), { code });
     await assert.rejects(caller.chat.readSettings(), { code });
     await assert.rejects(caller.chat.saveSettings(settings), { code });
   }

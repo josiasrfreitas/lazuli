@@ -20,8 +20,16 @@ export const sheetCopy = {
   serviceTiers: "Nível de serviço informado pelo provedor",
   settingsTitle: "Configuração do chat",
   settingsFailed: "Não foi possível carregar a configuração.",
-  allowedRoles: "Papéis com acesso",
-  allowedPeople: "Pessoas com acesso individual (um ID por linha)",
+  allowedPeople: "Quem pode usar o chat",
+  allowedPeopleHint:
+    "Administradores do sistema sempre podem. Cada pessoa só recebe o que já pode ver no sistema.",
+  findPerson: "Buscar pessoa pelo nome",
+  nobodyFound: "Nenhuma pessoa encontrada.",
+  nobodyAllowed: "Nenhuma pessoa escolhida.",
+  unknownPerson: "Pessoa sem acesso ao sistema",
+  peopleFailed: "Não foi possível carregar as pessoas.",
+  removePerson: "Remover",
+  unsaved: "Salve para aplicar a mudança.",
   models: "Modelos disponíveis",
   defaultModel: "Modelo padrão",
   reservation:
@@ -38,6 +46,8 @@ export const sheetCopy = {
   complimentarySmaller: "Cota diária · modelos menores (tokens)",
   save: "Salvar configuração",
   saved: "Configuração salva.",
+  saveStale: "A configuração mudou depois que você abriu esta tela.",
+  loadCurrent: "Carregar a versão atual",
   saveFailed: "Não foi possível salvar. Confira os valores.",
   updatedBy: "Atualizada por",
   roles: {

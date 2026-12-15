@@ -17,18 +17,14 @@ import {
   SelectValue,
   SelectTrigger,
 } from "@lazuli/ui/components/select";
-import { Textarea } from "@lazuli/ui/components/textarea";
 import { useState, type ReactElement } from "react";
 
 import { trpc } from "~/lib/trpc";
 
 import motion from "./motion.module.css";
 import { modelLabel } from "./model-select";
+import { PeopleAccess } from "./people-access";
 import { sheetCopy } from "./sheet-copy";
-
-type Role = ChatSettingsValues["allowedRoles"][number];
-
-const ROLES = Object.keys(sheetCopy.roles) as Role[];
 
 /** The chat setting, read and saved by a SYSTEM_ADMIN only; mounted once the stored one loaded. */
 export function ChatSettingsEditor(): ReactElement {
@@ -44,48 +40,49 @@ function SettingsForm({
 }: {
   initial: ChatSettingsValues & {
     sharingAvailable: boolean;
+    updatedAt: Date | null;
     updatedByName: string | null;
     catalog: ChatModelId[];
   };
 }): ReactElement {
   const utils = trpc.useUtils();
   const [draft, setDraft] = useState<ChatSettingsValues>(initial);
-  const [people, setPeople] = useState(initial.allowedUserIds.join("\n"));
   const save = trpc.chat.saveSettings.useMutation({
-    onSuccess: () => void utils.chat.invalidate(),
+    // Stays pending until the new version arrives, so the next save never starts from the old one.
+    onSuccess: () => utils.chat.invalidate(),
   });
-
-  function toggleRole(role: Role, checked: boolean): void {
-    const others = draft.allowedRoles.filter((item) => item !== role);
-    setDraft({ ...draft, allowedRoles: checked ? [...others, role] : others });
-  }
-  function submit(): void {
-    const allowedUserIds = people
-      .split(/\s+/u)
-      .map((id) => id.trim())
-      .filter((id) => id.length > 0);
-    save.mutate({ ...draft, allowedUserIds });
-  }
 
   return (
     <form
       className="grid max-w-xl gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        submit();
+        save.mutate({ ...draft, updatedAt: initial.updatedAt });
       }}
     >
-      <AccessFields
-        onPeople={setPeople}
-        onRole={toggleRole}
-        people={people}
-        roles={draft.allowedRoles}
+      <PeopleAccess
+        chosen={draft.allowedUserIds}
+        onChange={(allowedUserIds) => setDraft({ ...draft, allowedUserIds })}
+        saved={initial.allowedUserIds}
       />
       <PoolFields draft={draft} change={setDraft} />
       <ModelFields draft={draft} catalog={initial.catalog} change={setDraft} />
       <SharingFields draft={draft} setDraft={setDraft} available={initial.sharingAvailable} />
+      {save.error?.data?.code === "CONFLICT" ? (
+        <div className={`flex flex-wrap items-center gap-2 ${motion.status}`} role="alert">
+          <span className="text-caption text-destructive">{sheetCopy.saveStale}</span>
+          <Button
+            onClick={() => void utils.chat.readSettings.invalidate()}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            {sheetCopy.loadCurrent}
+          </Button>
+        </div>
+      ) : null}
       <SaveRow
-        failed={save.isError}
+        failed={save.isError && save.error.data?.code !== "CONFLICT"}
         pending={save.isPending}
         saved={save.isSuccess}
         updatedByName={initial.updatedByName}
@@ -132,50 +129,6 @@ function SaveRow({
       </span>
     </div>
   );
-}
-
-/** Who may use the chat: by role, or individually by staff id. */
-function AccessFields({
-  roles,
-  people,
-  onRole,
-  onPeople,
-}: {
-  roles: Role[];
-  people: string;
-  onRole: (role: Role, checked: boolean) => void;
-  onPeople: (people: string) => void;
-}): ReactElement {
-  return (
-    <>
-      <fieldset className="grid gap-2">
-        <legend className="text-caption font-medium text-foreground">
-          {sheetCopy.allowedRoles}
-        </legend>
-        <div className="flex flex-wrap gap-x-4 gap-y-2">
-          {ROLES.map((role) => (
-            <label className="flex items-center gap-2 text-caption" key={role}>
-              <Checkbox
-                disabled={role === "SYSTEM_ADMIN"}
-                checked={role === "SYSTEM_ADMIN" || roles.includes(role)}
-                onCheckedChange={(checked) => onRole(role, checked)}
-                size="sm"
-              />
-              {roleLabel(role)}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <Field>
-        <Label>{sheetCopy.allowedPeople}</Label>
-        <Textarea onChange={(event) => onPeople(event.target.value)} rows={2} value={people} />
-      </Field>
-    </>
-  );
-}
-
-function roleLabel(role: Role): string {
-  return new Map<string, string>(Object.entries(sheetCopy.roles)).get(role) ?? role;
 }
 
 const usd = new Intl.NumberFormat("pt-BR", {

@@ -83,6 +83,8 @@ export const chatSettingsInputSchema = z
     defaultModelId: modelId,
     complimentaryLargerDailyTokens: tokens,
     complimentarySmallerDailyTokens: tokens,
+    /** The version the form was opened with: a stale one is refused instead of undoing a change. */
+    updatedAt: z.date().nullish(),
   })
   .refine((values) => (values.overrideMonth === null) === (values.overridePoolUsd === null))
   .refine((values) => values.offeredModelIds.includes(values.defaultModelId), {
@@ -127,13 +129,43 @@ export async function readChatSettings(db: Db): Promise<ChatSettingsView> {
   };
 }
 
+/** People a SYSTEM_ADMIN may choose: enabled staff, the same rule `saveChatSettings` validates. */
+export function chatPeople(
+  db: Pick<Context["db"], "user">,
+): Promise<{ id: string; name: string; role: UserRole }[]> {
+  return db.user.findMany({
+    where: {
+      role: { in: STAFF_ROLES.filter((role) => role !== "SYSTEM_ADMIN") },
+      deletedAt: null,
+      isEnabled: true,
+    },
+    select: { id: true, name: true, role: true },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+    take: MAX_ALLOWED_PEOPLE,
+  });
+}
+
+/** Read under the save lock, so an old form never restores an access that was taken away. */
+async function refuseStaleVersion(db: Db, openedVersion: Date | null): Promise<void> {
+  const current = await db.chatSettings.findUnique({
+    where: { id: SINGLETON },
+    select: { updatedAt: true },
+  });
+  if (current?.updatedAt.getTime() !== openedVersion?.getTime())
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "A configuração mudou depois que você abriu esta tela.",
+    });
+}
+
 export async function saveChatSettings(input: {
   db: Db & Pick<Context["db"], "user" | "$executeRaw">;
   staffUserId: string;
-  values: ChatSettingsValues;
+  values: ChatSettingsValues & { updatedAt?: Date | null | undefined };
 }): Promise<ChatSettingsView> {
+  const { updatedAt: openedVersion, ...submitted } = input.values;
   const values = {
-    ...input.values,
+    ...submitted,
     allowedRoles: [...new Set(input.values.allowedRoles)],
     allowedUserIds: [...new Set(input.values.allowedUserIds)],
   };
@@ -143,6 +175,7 @@ export async function saveChatSettings(input: {
       message: "Configure a chave do projeto com compartilhamento para ativar",
     });
   await lockChatBudget(input.db);
+  if (openedVersion !== undefined) await refuseStaleVersion(input.db, openedVersion);
   if (
     values.allowedUserIds.length > 0 &&
     (await input.db.user.count({

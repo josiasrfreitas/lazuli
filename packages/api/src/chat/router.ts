@@ -8,6 +8,7 @@ import { chatUsageByPerson, chatUsageByPersonDay } from "./ledger.js";
 import { HAIKU, CHAT_MODEL_IDS, offeredOptions } from "./models.js";
 import { chatSessionsInputSchema, listChatSessions } from "./sessions.js";
 import {
+  chatPeople,
   mayUseChat,
   chatSettingsInputSchema,
   readChatSettings,
@@ -136,6 +137,8 @@ export const chatRouter = router({
       catalog: CHAT_MODEL_IDS.filter((id) => id !== HAIKU || haikuEnabled()),
     };
   }),
+  /** Names to choose from in the setting; nobody but the SYSTEM_ADMIN reads this list. */
+  people: systemAdminProcedure.query(({ ctx }) => chatPeople(ctx.db)),
   saveSettings: systemAdminProcedure.input(chatSettingsInputSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
       action: "chat.saveSettings",
