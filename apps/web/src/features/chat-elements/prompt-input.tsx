@@ -73,7 +73,7 @@ export function PromptInput({
           data-open={!compact || overLimit}
         >
           <div>
-            <div className={compact ? "px-4 pb-2" : "px-4 pt-2 pb-1"}>
+            <div className={compact ? "px-4 pt-1 pb-2" : "px-4 pt-2 pb-1"}>
               <QuestionLimit id={limitId} active={overLimit} />
             </div>
           </div>
