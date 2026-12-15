@@ -825,6 +825,18 @@ void it("keeps the authorized aggregate, suppresses subsets and honors explicit 
   const rows = [{ role: "ASSISTANT", text: record.text, toolCalls: record.toolCalls }];
   const history = historyMessages(rows, SYSTEM_ADMIN);
   assert.match(JSON.stringify(history), /400/u);
+  const bounded = historyMessages(
+    [...rows, { role: "USER", text: "á".repeat(2500) }],
+    SYSTEM_ADMIN,
+  );
+  assert.deepEqual(bounded, history);
+  assert.ok(
+    Buffer.byteLength(
+      bounded
+        .map((message) => (typeof message.content === "string" ? message.content : ""))
+        .join(""),
+    ) <= 5000,
+  );
   assert.deepEqual(historyMessages(rows, chatAccessFor(SYSTEM_ADMIN, "operations")), []);
   const start = store.startTurn;
   store.startTurn = async (turn) => {
