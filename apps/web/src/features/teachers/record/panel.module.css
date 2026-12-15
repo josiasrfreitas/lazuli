@@ -11,15 +11,15 @@
   border-radius: var(--lz-radius-lg);
   background: var(--card);
   font-size: var(--lz-text-control);
-  line-height: var(--lz-leading-control);
+  line-height: var(--lz-leading-body);
 }
 .panel > button {
   justify-self: start;
+  margin-inline-start: calc(-1 * var(--fact));
 }
 .header {
   display: flex;
-  min-height: var(--lz-control-sm);
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--fact);
 }
@@ -27,6 +27,9 @@
   color: var(--heading);
   font-size: var(--lz-text-body);
   font-weight: 600;
+}
+.header button {
+  min-height: 0;
 }
 .header > span,
 .list small {

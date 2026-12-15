@@ -1,0 +1,74 @@
+.history {
+  composes: rhythm from "./rhythm.module.css";
+  min-width: 0;
+  font-size: var(--lz-text-control);
+  font-variant-numeric: tabular-nums;
+}
+.history > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--fact);
+}
+.history small {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: var(--lz-leading-caption);
+}
+.history > p > button {
+  display: inline-flex;
+  min-height: var(--lz-control-sm);
+  align-items: center;
+  gap: var(--pair);
+  color: var(--muted-foreground);
+  font-weight: 500;
+  cursor: pointer;
+}
+.history > p > button:hover {
+  color: var(--heading);
+}
+.history > p > button svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+.rows {
+  border-radius: var(--lz-radius-lg);
+  background: var(--card);
+}
+.rows > li {
+  display: grid;
+  min-height: var(--lz-control-lg);
+  grid-template-columns: minmax(10rem, 1fr) minmax(12rem, 2fr) 6rem 5rem 5.5rem;
+  align-items: center;
+  gap: var(--tight) var(--block);
+  padding: var(--pair) var(--edge);
+  color: var(--muted-foreground);
+}
+.rows > li + li {
+  border-block-start: 1px solid var(--border-subtle);
+}
+.rows > li > :last-child {
+  justify-self: end;
+}
+.rows small {
+  display: block;
+}
+.rows a {
+  color: var(--heading);
+  font-weight: 500;
+}
+.rows a:hover {
+  color: var(--interactive);
+  text-decoration: underline;
+}
+.history > p > button:focus-visible,
+.rows a:focus-visible {
+  border-radius: var(--lz-radius-sm);
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+@media (max-width: 899px) {
+  .rows > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}

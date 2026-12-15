@@ -101,3 +101,12 @@ export const decimal = (value: number): string =>
   value.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
 export const hoursText = (minutes: number): string =>
   formatMessage(copyPt.formatHours, decimal(minutes / MINUTES_PER_HOUR));
+export const whole = (value: number): string => String(Math.round(value));
+export const percent = (value: number): string => `${Math.round(value)}%`;
+
+/** The heading of a class: its stage, or how many stages a personalized group holds. */
+export function classTitle(row: Pick<RecordClass, "stages" | "scheduleType">): string {
+  return row.stages.length > 1
+    ? formatMessage(copyPt.formatStageCount, row.stages.length)
+    : className(row);
+}

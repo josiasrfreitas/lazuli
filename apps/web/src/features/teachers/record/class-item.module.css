@@ -1,0 +1,193 @@
+.list {
+  composes: rhythm from "./rhythm.module.css";
+  --identity: minmax(14rem, 1.5fr);
+  --cohort: minmax(6rem, 0.7fr);
+  --next: minmax(8rem, 0.8fr);
+  --pending: minmax(10rem, 1fr);
+  --numbers: ;
+  container: class-list / inline-size;
+  min-width: 0;
+  border-radius: var(--lz-radius-lg);
+  background: var(--card);
+  font-size: var(--lz-text-control);
+  font-variant-numeric: tabular-nums;
+}
+.heading,
+.row {
+  display: grid;
+  grid-template-columns:
+    var(--identity) var(--cohort) var(--next) var(--pending) var(--numbers)
+    var(--icon-size);
+  align-items: center;
+  column-gap: var(--edge);
+  padding-inline: var(--edge) var(--block);
+}
+.heading[data-numbers],
+.row[data-numbers] {
+  --cohort: minmax(6rem, 0.6fr);
+  --next: minmax(8rem, 0.7fr);
+  --pending: minmax(10rem, 0.9fr);
+  --numbers: 16.5rem;
+}
+.heading {
+  height: var(--lz-control-md);
+  border-block-end: 1px solid var(--border-subtle);
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+.list li + li {
+  border-block-start: 1px solid var(--border-subtle);
+}
+.row {
+  min-height: calc(var(--lz-space-unit) * 15);
+  padding-block: var(--pair);
+  color: var(--foreground);
+}
+a.row {
+  outline: none;
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.list li:last-child > a.row {
+  border-end-start-radius: var(--lz-radius-lg);
+  border-end-end-radius: var(--lz-radius-lg);
+}
+a.row:hover {
+  background: var(--lz-row-action-hover, var(--muted));
+}
+a.row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.identity {
+  display: grid;
+  min-width: 0;
+}
+.title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--pair);
+}
+.title strong {
+  overflow: hidden;
+  color: var(--heading);
+  font-size: var(--lz-text-body);
+  font-weight: 600;
+  line-height: var(--lz-leading-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.identity small {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-weight: 400;
+  line-height: var(--lz-leading-caption);
+}
+.pending {
+  display: grid;
+  font-size: var(--lz-text-caption);
+}
+.pending > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pair);
+  color: var(--muted-foreground);
+}
+.pending svg,
+.reading svg {
+  width: var(--icon-small);
+  height: var(--icon-small);
+  flex-shrink: 0;
+}
+.pending > [data-tone="warning"] {
+  color: var(--warning);
+  font-weight: 600;
+}
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-items: end;
+  gap: var(--fact);
+}
+.reading {
+  composes: rhythm from "./rhythm.module.css";
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tight);
+  color: var(--heading);
+  font-size: var(--lz-text-control);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.reading[data-alert] {
+  color: var(--warning);
+}
+/* The column heading already says it; a narrow list shows it beside the number. */
+.readingLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.missing,
+.waiting {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-weight: 400;
+}
+.waiting {
+  text-align: end;
+}
+.inlineLabel {
+  display: none;
+  color: var(--muted-foreground);
+}
+.chevron {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  color: var(--muted-foreground);
+  transition: translate var(--lz-duration-fast) var(--lz-ease-standard);
+}
+a.row:hover .chevron {
+  translate: 0.125rem 0;
+}
+
+@container class-list (max-width: 58rem) {
+  .heading {
+    display: none;
+  }
+  .row,
+  .row[data-numbers] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--pair) var(--block);
+    padding-block: var(--fact);
+  }
+  .numbers,
+  .waiting {
+    grid-column: 1 / -1;
+    justify-items: start;
+    text-align: start;
+  }
+  .numbers .readingLabel {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    color: var(--muted-foreground);
+    font-weight: 400;
+  }
+  .inlineLabel {
+    display: inline;
+  }
+  .chevron {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  a.row,
+  .chevron {
+    transition: none;
+  }
+}

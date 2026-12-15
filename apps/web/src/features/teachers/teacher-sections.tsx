@@ -11,14 +11,15 @@ import rail from "~/components/record-tabs-rail.module.css";
 import { useSectionCarousel } from "~/lib/use-section-carousel";
 import { TeacherHeader } from "./teacher-header";
 import { TeacherHeaderLoading } from "./teacher-loading";
+import { ClassListLoading } from "./record/class-item";
 import { TeacherOverview, type OverviewTarget } from "./record/overview";
-import { TeacherClassesPanelLoading, TeacherRegistrationLoading } from "./teacher-section-loading";
+import { TeacherRegistrationLoading } from "./teacher-section-loading";
 import { TeacherStudentsLoading } from "./teacher-students-loading";
 import styles from "./record/page.module.css";
 
-const TeacherClassesPanel = dynamic(
-  () => import("./teacher-classes-panel").then((module) => module.TeacherClassesPanel),
-  { loading: TeacherClassesPanelLoading },
+const ClassesSection = dynamic(
+  () => import("./record/classes-section").then((module) => module.ClassesSection),
+  { loading: ClassListLoading },
 );
 const TeacherStudents = dynamic(
   () => import("./teacher-students").then((module) => module.TeacherStudents),
@@ -50,6 +51,7 @@ export function TeacherSections({
 }): ReactElement {
   const [section, setSection] = useQueryState("secao", sectionQuery);
   const [, setView] = useQueryState("visao-turmas");
+  const [, setOrder] = useQueryState("ordem-turmas");
   const [busy, setBusy] = useState(false);
   const switchSection = useSectionCarousel({ order: SECTIONS, scope: "recordCarousel" });
 
@@ -62,6 +64,10 @@ export function TeacherSections({
 
   function goFromOverview(target: OverviewTarget): void {
     if (target === "week") void setView("agenda");
+    if (target === "classes") {
+      void setView(null);
+      void setOrder("attention");
+    }
     navigate(target === "students" ? "alunos" : "turmas");
   }
 
@@ -93,7 +99,7 @@ export function TeacherSections({
                 onGo={goFromOverview}
               />
             )}
-            {section === "turmas" && <TeacherClassesPanel id={id} back={back} />}
+            {section === "turmas" && <ClassesSection id={id} back={back} />}
             {section === "alunos" && <TeacherStudents id={id} />}
             {section === "cadastro" &&
               (teacher ? (
