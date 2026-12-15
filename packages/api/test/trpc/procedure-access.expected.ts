@@ -234,6 +234,7 @@ students.listFilterOptions                   query     -     yes           yes  
 students.list                                query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.preview                             query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.pedagogy                            query     -     yes           yes    yes          yes        -        -                    -
+students.pedagogyCards                       query     -     yes           yes    yes          yes        -        -                    -
 students.attendanceHistory                   query     -     yes           yes    yes          yes        -        -                    -
 students.byId                                query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.search                              query     -     yes           yes    yes          yes        -        -                    -

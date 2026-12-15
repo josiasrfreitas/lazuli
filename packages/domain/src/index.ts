@@ -144,6 +144,12 @@ export {
   type CompetenceResult,
 } from "./assessment.js";
 export {
+  MIN_CLASSMATES_TO_COMPARE,
+  compareWithClass,
+  type ClassComparison,
+  type ComparedCompetence,
+} from "./class-comparison.js";
+export {
   normalizeAttendanceName,
   matchAttendanceNames,
   attendanceDistance,
