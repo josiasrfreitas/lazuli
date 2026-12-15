@@ -49,6 +49,8 @@ export const admissionSaveSchema = z
   .strict();
 export const admissionListSchema = z
   .object({
+    stageId: z.union([z.string().uuid(), z.literal("unknown")]).optional(),
+    queue: z.enum(["regular", "ppt", "unspecified"]).optional(),
     search: z.string().trim().max(MAX_NAME).default(""),
     statuses: z
       .array(z.enum(["WAITING", "ENROLLED", "ARCHIVED"]))
