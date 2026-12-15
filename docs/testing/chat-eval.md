@@ -159,3 +159,7 @@ Para medir a linha de base e ajustar apenas no desenvolvimento novo, acrescente
 `--dev-new` a `verify` ou `live`. Use a segunda reserva somente na medição final.
 As divisões aparecem separadas no relatório e o replay detalhado permanece restrito
 ao desenvolvimento. Os identificadores q101–q120 continuam exclusivos de `--staff`.
+
+Com `--dev`, a execução reúne os dois conjuntos de desenvolvimento. Para conferir a
+reprodução de todas as notas sem expor as tentativas reservadas, use `replay-summary arquivo.jsonl`
+e confira o total de tentativas e divergências.

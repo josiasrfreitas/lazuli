@@ -9,12 +9,15 @@ function month(value: string, year: string): string {
 // Return unrecognized input unchanged for the normal closed validation error.
 export async function chatPeriod(
   value: string,
-  { today, semester }: { today: string; semester: () => Promise<JsonValue> },
+  { today, semester }: { today: string; semester: (selector?: string) => Promise<JsonValue> },
 ): Promise<JsonValue> {
   const text = value.trim().toLowerCase();
   const current = today.slice(0, "AAAA-MM".length);
-  if (text === "este mês" || text === "mês atual") return { from: current, to: current };
-  if (text === "último semestre" || text === "ultimo semestre") return semester();
+  if (["este mês", "mês atual"].includes(text)) return { from: current, to: current };
+  if (["último semestre", "ultimo semestre"].includes(text)) return semester();
+  if (["semestre atual", "este semestre"].includes(text)) return semester("current");
+  const school = /^(?:semestre (?:letivo )?)?(\d{4}\.[12])$/u.exec(text);
+  if (school) return semester(school[1]);
   const iso = /^(\d{4}-\d{2})(?:\s*\.\.\s*(\d{4}-\d{2}))?$/u.exec(text);
   if (iso) return { from: iso[1]!, to: iso[2] ?? iso[1]! };
   const natural = /^(?:de )?([a-zç]+)(?: de (\d{4}))? (?:a|até) ([a-zç]+) de (\d{4})$/u.exec(text);

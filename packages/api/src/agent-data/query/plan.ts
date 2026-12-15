@@ -11,6 +11,13 @@ export function supported(input: FactRequest): boolean {
   if (input.sort && !selected.includes(input.sort.column)) return false;
   const sources = selectedFacts(input);
   if (!matches(input.facts, sources)) return false;
+  if (input.filters.some((filter) => filter.column === "situacao_rematricula"))
+    return (
+      sources.length === 1 &&
+      sources[0]?.name === "rematricula" &&
+      input.filters.length === 1 &&
+      supportsGroups(input, sources)
+    );
   if (sources.some((source) => isSnapshot(source))) return snapshotSupported(input, sources);
   return eventSupported(input, sources);
 }

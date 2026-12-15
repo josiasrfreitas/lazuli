@@ -33,6 +33,7 @@ export const forms = [
 const measure = names(measures);
 const unique = (items: string[]): boolean => new Set(items).size === items.length;
 const maxFilters = 2;
+export const renewalStatuses = ["Confirmou", "Não continua", "Pendente"] as const;
 const pendingFilter = z.union([
   z
     .object({ column: z.literal("grupo"), operator: z.literal("eq"), value: z.string().min(1) })
@@ -108,6 +109,11 @@ export const schema = z
         z.union([
           receivables.filters,
           pendingFilter,
+          z.strictObject({
+            column: z.literal("situacao_rematricula"),
+            operator: z.literal("eq"),
+            value: z.enum(renewalStatuses),
+          }),
           z
             .object({
               column: z.literal("metodo"),

@@ -64,6 +64,9 @@ function aggregate(
   if (fact.name === "pendencia")
     projection.push(sql`string_agg(event.position::text,',') as _positions`);
   const where = [sql`true`];
+  const status = request.filters.find((filter) => filter.column === "situacao_rematricula");
+  if (status && fact.name === "rematricula")
+    where.push(sql`event.situacao_rematricula=${status.value}`);
   const requiresEnrollment = needsEnrollment(fact);
   if (requiresEnrollment) where.push(sql`school.matches=1`);
   if (dimensions.has("aluno")) where.push(sql`student.id is not null`);

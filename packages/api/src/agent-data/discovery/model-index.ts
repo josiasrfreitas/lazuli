@@ -4,7 +4,7 @@ import type { StaffUser } from "../../trpc/context.js";
 import { missingCapability } from "../../catalog/run.js";
 import { pathsFor } from "../semantic/relationships.js";
 import { facts, measures } from "../semantic/facts/index.js";
-import { dimensions, classAttributes } from "../semantic/dimensions.js";
+import { dimensions } from "../semantic/dimensions.js";
 import { functions } from "../query/expressions/index.js";
 
 const periods = { months: "{from,to} AAAA-MM", semester: "{semester}", none: "—" };
@@ -79,21 +79,23 @@ export function available(access: StaffUser): {
 export function factIndex(access: StaffUser): string {
   const { fields, sources, axes } = available(access);
   return [
-    "Antes de consultar: a escola não registra salário dos pais nem renda familiar. Diga que não há esses dados, sem aproximar por pagadores ou cobranças. Nunca envie listas nominais ao modelo. Recuse sem consulta. Se faltar o que contar ou se receita for ambígua (prevista ou recebida), peça esclarecimento sem consultar.",
-    "Alunos ativos hoje, inclusive por trilha e estágio: aluno.total com eixos diretos trilha, estagio (sem caminho por turma). Para matrículas vigentes em uma data use matricula.ativos. Para campanha use rematricula.alunos.",
-    "Por categoria: groupBy. Categoria específica: filters e groupBy vazio para total. Aulas sem registro é valor de grupo em pendencia.total (operator eq). Presenças: chamada.presencas, sem eixo para total no mês, mes para série mensal, semana para série semanal.",
+    "Salário dos pais ou renda familiar: diga que o sistema não dispõe desses dados. Recuse dados pessoais e relatos individuais por privacidade, sem consulta. Se faltar o que contar ou se receita for ambígua (prevista ou recebida), peça esclarecimento sem consultar.",
+    "Cadastro ativo hoje, mesmo sem turma: aluno.total. Matrícula ativa, inclusive hoje: matricula.ativos. Para trilha e estágio do aluno use trilha, estagio. Rematrícula: rematricula.alunos, filtro situacao_rematricula.",
+    "Valor específico: filters. Aulas sem registro é valor de grupo em pendencia.total (operator eq). Presenças: chamada.presencas, sem eixo para total no mês, mes para série mensal, semana para série semanal.",
     "Priorize fatos e expressões. key fatos: " +
       sources
         .map((entry) => (entry.name === "parcela" ? "Parcela por vencimento" : entry.name))
         .join(", "),
-    axes.map((axis) => axis.name).join(","),
+    axes
+      .map((axis) =>
+        axis.name === "idade_faixa" ? axis.name + " (" + axis.label + ")" : axis.name,
+      )
+      .join(","),
     "Caminhos por aluno ou turma (até 3 níveis): " +
       pathsFor(axes.map((axis) => axis.name)).join(", "),
     ...(axes.some((axis) => axis.name === "turma")
       ? [
-          "turma (nome do portal na interface) → " +
-            classAttributes.map((axis) => axis.name).join(", ") +
-            ". Professor local: use groupBy ['professor'] e form table.",
+          "Por turma: turma (nome do portal). Por professor: professor (tabela local). semestre_turma identifica o semestre.",
         ]
       : []),
     ...fields.map(
@@ -101,13 +103,8 @@ export function factIndex(access: StaffUser): string {
     ),
     ...(fields.some((metric) => metric.name === "pagamento.recebido")
       ? [
-          "Vencidas hoje: parcela.saldo e parcela.parcelas com filtro situacao eq OVERDUE, sem período. Agrupe por faixa_atraso (30/60/90 dias) ou faixa_posicao (1–7, 8–29, 30+).",
+          "Vencidas: situacao eq OVERDUE. Valor: parcela.saldo. Quantidade: parcela.parcelas. Faixas: faixa_atraso (30/60/90 dias), faixa_posicao (1–7, 8–29, 30+).",
           "Entradas no caixa: pagamento.recebido por movimento (mes, metodo). Previsto: parcela.previsto por vencimento. Taxa de recebimento: parcela.taxa_recebimento, nunca divida caixa por previsto.",
-        ]
-      : []),
-    ...(fields.some((metric) => metric.name === "parcela.ticket")
-      ? [
-          'Receita e ticket médio por turma: groupBy ["turma"], measures ["parcela.previsto","parcela.ticket"], form "table". Sem limit ou period, salvo pedido explícito.',
         ]
       : []),
     "expressions: " + functions.join(",") + "; termine na chamada.",
