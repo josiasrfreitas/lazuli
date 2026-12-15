@@ -36,7 +36,7 @@ function formulaLabel(name: string): string {
   if (name === "variacao") return "Variação";
   return name.replaceAll("_", " ");
 }
-function measureNote(period: OkResult["period"], name: string, asOf?: string): string {
+function periodLabel(period: OkResult["period"], name: string): string {
   let range = name.startsWith("parcela.") ? copyPt.chatAllDueDates : "Sem filtro de período";
   if (period.kind === "semester")
     range = [period.start, period.end]
@@ -51,6 +51,13 @@ function measureNote(period: OkResult["period"], name: string, asOf?: string): s
             compactMonth(period.from),
             compactMonth(period.to),
           );
+  return range;
+}
+function measureNote(
+  { period, asOf }: { period: OkResult["period"]; asOf: string | undefined },
+  name: string,
+): string {
+  let range = periodLabel(period, name);
   if (name === "parcela.taxa_recebimento")
     range =
       period.kind === "none" ? copyPt.chatAllMatured : formatMessage(copyPt.chatPaidByToday, range);
@@ -74,7 +81,7 @@ function title({ period }: OkResult, analysis: Analysis): string {
     .join(" e ");
   const range =
     analysis.measures.length === 1
-      ? measureNote(period, analysis.measures[0]!.name, analysis.asOf)
+      ? measureNote({ period, asOf: analysis.asOf }, analysis.measures[0]!.name)
       : "";
   const cuts =
     analysis.cuts?.map((value) =>
@@ -112,7 +119,10 @@ function analyticalData(result: OkResult, analysis: Analysis): Result {
     measures: [
       ...analysis.measures.map((field) =>
         analysis.measures.length > 1
-          ? { ...field, note: measureNote(result.period, field.name, analysis.asOf) }
+          ? {
+              ...field,
+              note: measureNote({ period: result.period, asOf: analysis.asOf }, field.name),
+            }
           : field,
       ),
       ...analysis.formulas.map(({ name, unit }) => ({
