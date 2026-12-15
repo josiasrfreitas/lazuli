@@ -1,3 +1,4 @@
+import { upcoming } from "./internal/upcoming.js";
 import { moneySeries } from "./internal/money-series.js";
 import { TRPCError } from "@trpc/server";
 import { assertCapability } from "../trpc/rbac.js";
@@ -91,6 +92,7 @@ export const financeRouter = router({
   expenseFilterOptions: expensesProcedure
     .input(expenseFilterOptionsSchema)
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).expenseFilterOptions(input)),
+  upcoming: screenComparison.query(({ ctx }) => upcoming(ctx.db, ctx.now ?? new Date())),
   moneySeries: screenComparison
     .input(z.object({ months: z.union([z.literal(12), z.literal(24)]) }))
     .query(({ ctx, input }) => moneySeries(ctx.db, ctx.now ?? new Date(), input.months)),

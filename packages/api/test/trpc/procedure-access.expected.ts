@@ -394,6 +394,7 @@ finance.payablesPosition                     query     -     yes           yes  
 finance.largestExpenses                      query     -     yes           yes    -            -          -        -                    expenses
 finance.expenseRevenue                       query     -     yes           yes    -            -          -        -                    expenses,revenue-totals
 finance.moneySeries                          query     -     yes           yes    -            -          -        -                    expenses,revenue-totals
+finance.upcoming                             query     -     yes           yes    -            -          -        -                    expenses,revenue-totals
 finance.expenses                             query     -     yes           yes    -            -          -        -                    expenses
 finance.payables                             query     -     yes           yes    -            -          -        -                    expenses
 finance.supplierPaymentHistory               query     -     yes           yes    -            -          -        -                    expenses

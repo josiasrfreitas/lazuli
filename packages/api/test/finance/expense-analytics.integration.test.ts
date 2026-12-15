@@ -104,6 +104,9 @@ void it("reconciles scheduled installments, active payments, categories, aging a
     assert.deepEqual(await finance.expenseCategories(empty), []);
     assert.deepEqual(await finance.largestExpenses(empty), []);
     const position = await finance.payablesPosition();
+    const upcoming = await finance.upcoming();
+    assert.equal(upcoming.days7.payableCents, 300);
+    assert.equal(upcoming.days30.payableCents, 500);
     assert.deepEqual(
       position.map(({ band, openCents }, index) => [band, openCents - before.at(index)!.openCents]),
       [

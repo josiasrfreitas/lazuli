@@ -1,3 +1,5 @@
+import { createCaller } from "@lazuli/api";
+import { contextFor } from "../support/finance-test-support.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { db } from "@lazuli/db";
@@ -89,6 +91,35 @@ void it("separates payment date from due month and reconciles partial, waived an
     assert.equal(nextYear.expectedCents, 0);
     assert.equal(nextYear.maturedCents, 0);
     assert.equal(nextYear.overdueCents, 5000);
+  } finally {
+    await cleanInstallmentsTestData();
+    await db.$disconnect();
+  }
+});
+
+void it("excludes today and overdue balances and includes the seventh and thirtieth days", async () => {
+  await ensureAdminUser();
+  try {
+    const { installmentIds } = await createInstallmentOrder({
+      dueDate: "2094-01-31",
+      amountCents: 10000,
+    });
+    const future = installmentIds[0]!;
+    const api = createCaller(contextFor(ADMIN, new Date("2094-02-02T02:30:00Z"))).finance;
+    const series = await api.moneySeries({ months: 12 });
+    assert.equal(series.closed.at(-1)?.maturedCents, 10000);
+    assert.equal((await api.upcoming()).days30.receivableCents, 0);
+    for (const [date, week, month] of [
+      ["2094-02-01", 0, 0],
+      ["2094-02-08", 10000, 10000],
+      ["2094-03-03", 0, 10000],
+      ["2094-03-04", 0, 0],
+    ] as const) {
+      await db.installment.update({ where: { id: future }, data: { dueDate: new Date(date) } });
+      const window = await api.upcoming();
+      assert.equal(window.days7.receivableCents, week);
+      assert.equal(window.days30.receivableCents, month);
+    }
   } finally {
     await cleanInstallmentsTestData();
     await db.$disconnect();
