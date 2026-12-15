@@ -30,7 +30,7 @@ export function PlacesSection(): ReactElement {
 }
 
 export function LeadsSection(): ReactElement {
-  return <BlockGrid rows={[{ blocks: [useLeadsBlock()] }]} />;
+  return <BlockGrid rows={[{ blocks: [useLeadsBlock({ limit: ALL })] }]} />;
 }
 
 export function ClassroomSection({ today }: { today: string }): ReactElement {

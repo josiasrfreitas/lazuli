@@ -12,7 +12,7 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { agingExport, expenseCategoriesExport, largestOverdueExport } from "../exports";
 import styles from "./blocks.module.css";
-import { Block, Figure, type Placed } from "./block";
+import { Block, Figure, type Placed, type ShapedMeta } from "./block";
 import { Donut } from "./charts/donut";
 import { RankBars, type BarTone } from "./charts/rank-bars";
 import { reais } from "./format";
@@ -30,20 +30,30 @@ const DEBTOR_ROWS = 5;
 const REST = "rest";
 const UNNAMED = "Sem categoria";
 
-const CATEGORIES = {
+const CATEGORIES: ShapedMeta = {
   id: "categorias",
   title: copyPt.blocksCategories,
   caption: copyPt.blocksCategoriesCaption,
+  shape: { body: { kind: "ring", size: "large", parts: 6, detail: 3 }, exports: true },
 };
-const OVERDUE = {
+const OVERDUE: ShapedMeta = {
   id: "vencido",
   title: copyPt.blocksOverdue,
   caption: copyPt.blocksOverdueCaption,
+  shape: {
+    figures: [
+      { value: 8, label: 10 },
+      { value: 2, label: 17 },
+    ],
+    body: { kind: "bars", rows: 4 },
+    exports: true,
+  },
 };
-const DEBTORS = {
+const DEBTORS: ShapedMeta = {
   id: "maiores-saldos",
   title: copyPt.blocksDebtors,
   caption: copyPt.blocksDebtorsCaption,
+  shape: { body: { kind: "bars", rows: 5 }, exports: true },
 };
 
 /** The largest categories in order of size, then what is left of them in grey. */
@@ -103,10 +113,10 @@ export function useCategoriesBlock(range: MonthRange, enabled: boolean): Placed 
           <CatalogExportButton
             header
             request={expenseCategoriesExport(range)}
-            stale={query.isFetching}
+            stale={query.isPlaceholderData}
           />
         }
-        busy={query.isFetching}
+        busy={query.isPlaceholderData}
         href={list}
         meta={CATEGORIES}
       >
@@ -151,7 +161,11 @@ export function useOverdueBlock(
   const year = Number.parseInt(today, 10);
   const query = trpc.finance.analytics.useQuery({ year }, { enabled });
   if (!enabled) return null;
-  if (!query.data) return unsettled(OVERDUE, readOf(query));
+  if (!query.data)
+    return unsettled(
+      compact ? { ...OVERDUE, shape: { ...OVERDUE.shape, exports: false } } : OVERDUE,
+      readOf(query),
+    );
   const { aging, overdueCents, overduePayers } = query.data;
   if (overdueCents === 0)
     return {
@@ -169,10 +183,10 @@ export function useOverdueBlock(
       <Block
         actions={
           compact ? null : (
-            <CatalogExportButton header request={agingExport()} stale={query.isFetching} />
+            <CatalogExportButton header request={agingExport()} stale={query.isPlaceholderData} />
           )
         }
-        busy={query.isFetching}
+        busy={query.isPlaceholderData}
         figures={
           <>
             <Figure format={reais} label={copyPt.blocksOverdue} lead value={overdueCents} />
@@ -223,9 +237,13 @@ export function useDebtorsBlock(today: string, enabled: boolean): Placed {
     card: (
       <Block
         actions={
-          <CatalogExportButton header request={largestOverdueExport()} stale={query.isFetching} />
+          <CatalogExportButton
+            header
+            request={largestOverdueExport()}
+            stale={query.isPlaceholderData}
+          />
         }
-        busy={query.isFetching}
+        busy={query.isPlaceholderData}
         href={OVERDUE_LIST}
         meta={DEBTORS}
       >

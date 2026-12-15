@@ -59,7 +59,7 @@ function CoordinationBlocks(): ReactElement {
 function OfficeBlocks(): ReactElement {
   const reenrollment = useReenrollmentBlock({ limit: STAGES_WIDE });
   const places = usePlacesBlock({ limit: STAGES_HALF });
-  const leads = useLeadsBlock();
+  const leads = useLeadsBlock({ limit: STAGES_HALF });
   return <BlockGrid fill rows={[{ blocks: [reenrollment] }, { blocks: [places, leads] }]} />;
 }
 

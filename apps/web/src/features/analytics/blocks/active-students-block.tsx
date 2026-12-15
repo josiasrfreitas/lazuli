@@ -6,16 +6,24 @@ import { trpc } from "~/lib/trpc";
 
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { Block, Figure, Legend, type Placed } from "./block";
+import { Block, Figure, Legend, type Placed, type ShapedMeta } from "./block";
 import { CountChart, type CountRow } from "./charts/count-chart";
 import { axisMonth, dayMonth, monthYear, people } from "./format";
 import { unsettled } from "./money-blocks";
 import { readOf } from "./use-money";
 
-const ACTIVE = {
+const ACTIVE: ShapedMeta = {
   id: "alunos-em-turma",
   title: copyPt.blocksStudentsInClass,
   caption: copyPt.blocksStudentsInClassCaption,
+  shape: {
+    figures: [
+      { value: 3, label: 16 },
+      { value: 3, label: 18 },
+    ],
+    legend: [copyPt.blocksEndOfMonth, copyPt.blocksMonthInProgress],
+    body: { kind: "plot" },
+  },
 };
 
 type Month = { month: string; active: number | null };
@@ -91,7 +99,7 @@ export function useActiveStudentsBlock(): Placed {
     id: ACTIVE.id,
     card: (
       <Block
-        busy={query.isFetching}
+        busy={query.isPlaceholderData}
         figures={<ActiveFigures current={current} last={last} through={through} />}
         legend={
           <Legend

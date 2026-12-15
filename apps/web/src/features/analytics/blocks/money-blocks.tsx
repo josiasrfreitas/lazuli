@@ -7,7 +7,16 @@ import { CatalogExportButton } from "~/components/catalog-export-button";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { monthlyExpensesExport, rollingRevenueExport, resultExport } from "../exports";
-import { Block, BlockFailed, BlockLoading, Figure, Legend, type Placed } from "./block";
+import {
+  Block,
+  BlockFailed,
+  BlockLoading,
+  Figure,
+  Legend,
+  type Placed,
+  type ShapedMeta,
+} from "./block";
+import { SAME_DAYS } from "./block-loading";
 import { MonthChart } from "./charts/month-chart";
 import { axisMonthYear, dayMonth, reais, share } from "./format";
 import {
@@ -29,20 +38,47 @@ import type { MoneySeries, Read } from "./use-money";
  * The three draw the same months, read once by `finance.moneySeries`.
  */
 
-const RECEIPTS = {
+const RECEIPTS: ShapedMeta = {
   id: "recebimentos",
   title: copyPt.receiptsAndForecasting,
   caption: copyPt.blocksReceiptsCaption,
+  shape: {
+    figures: [
+      { value: 8, label: 17, detail: SAME_DAYS },
+      { value: 8, label: 18 },
+    ],
+    legend: [copyPt.received, copyPt.blocksMonthInProgress, copyPt.blocksDueInMonth],
+    body: { kind: "plot" },
+    exports: true,
+  },
 };
-const RESULT = {
+const RESULT: ShapedMeta = {
   id: "resultado",
   title: copyPt.blocksResult,
   caption: copyPt.blocksResultCaption,
+  shape: {
+    figures: [
+      { value: 8, label: 16 },
+      { value: 8, label: 18, detail: SAME_DAYS },
+    ],
+    body: { kind: "plot" },
+    note: copyPt.blocksOnlyRecordedExpenses,
+    exports: true,
+  },
 };
-const EXPENSES = {
+const EXPENSES: ShapedMeta = {
   id: "despesas",
   title: copyPt.blocksExpenses,
   caption: copyPt.blocksExpensesCaption,
+  shape: {
+    figures: [
+      { value: 8, label: 13, detail: SAME_DAYS },
+      { value: 8, label: 17 },
+    ],
+    legend: [copyPt.paid, copyPt.blocksMonthInProgress],
+    body: { kind: "plot" },
+    exports: true,
+  },
 };
 
 const rangeOf = (rows: readonly MoneyMonth[]): { from: string; to: string } => ({
@@ -58,13 +94,14 @@ export const receivablesOf = (month: string): string => {
 export const payablesOf = ({ from, to }: { from: string; to: string }): string =>
   `/parcelas-a-pagar?situacao=todas&de=${daysOf(from).from}&ate=${daysOf(to).to}`;
 
-/** Loading and failure, the same for every block. */
+/** Loading and failure, the same for every block, in the room the block will take. */
 export function unsettled(
-  meta: { id: string; title: string; caption: string },
+  meta: ShapedMeta,
   { failed, retry }: Pick<Read<null>, "failed" | "retry">,
 ): NonNullable<Placed> {
-  const card = failed ? <BlockFailed meta={meta} retry={retry} /> : <BlockLoading meta={meta} />;
-  return { id: meta.id, card };
+  return failed
+    ? { id: meta.id, card: <BlockFailed meta={meta} retry={retry} /> }
+    : { id: meta.id, card: <BlockLoading meta={meta} />, loading: true };
 }
 
 /** This month so far against the same days of the month before, in words and a sign. */
@@ -175,10 +212,19 @@ export function receiptsBlock(money: Read<MoneySeries>, period: PeriodMonths): P
 /** The months the Início draws. */
 export const HOME_MONTHS = 12;
 
-const MONTH_MONEY = {
+const MONTH_MONEY: ShapedMeta = {
   id: "dinheiro-mes",
   title: copyPt.blocksMonthMoney,
   caption: copyPt.blocksMonthMoneyCaption,
+  shape: {
+    figures: [
+      { value: 8, label: 17, detail: SAME_DAYS },
+      { value: 8, label: 18 },
+      { value: 8, label: 12 },
+    ],
+    legend: [copyPt.received, copyPt.blocksExpensesPaid, copyPt.blocksMonthInProgress],
+    body: { kind: "plot" },
+  },
 };
 
 function MonthMoney({ series, rows, busy }: Drawn): ReactElement {

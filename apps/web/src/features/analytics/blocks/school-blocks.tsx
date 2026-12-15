@@ -4,7 +4,7 @@ import { trpc } from "~/lib/trpc";
 
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { Block, Figure, type Placed } from "./block";
+import { Block, Figure, type Placed, type ShapedMeta } from "./block";
 import { Donut } from "./charts/donut";
 import { PairBars } from "./charts/pair-bars";
 import { StackBar, StackRows, type Segment } from "./charts/stack-bars";
@@ -18,17 +18,44 @@ import { readOf } from "./use-money";
  * room, and who studies here. Counts only; a name is one click away, in the list each block opens.
  */
 
-const REENROLLMENT = {
+const REENROLLMENT: ShapedMeta = {
   id: "rematricula",
   title: copyPt.reEnrollment,
   caption: copyPt.blocksReenrollmentCaption,
+  shape: {
+    figures: [
+      { value: 3, label: 13 },
+      { value: 2, label: 18 },
+      { value: 2, label: 14 },
+    ],
+    body: { kind: "bars", rows: 6, columns: true, total: true },
+  },
 };
-const PLACES = {
+const PLACES: ShapedMeta = {
   id: "espera-vagas",
   title: copyPt.blocksPlaces,
   caption: copyPt.blocksPlacesCaption,
+  shape: {
+    figures: [
+      { value: 2, label: 19 },
+      { value: 2, label: 13 },
+      { value: 1, label: 10 },
+      { value: 1, label: 18 },
+    ],
+    body: { kind: "pairs", rows: 5 },
+  },
 };
-const AGES = { id: "idades", title: copyPt.studentsByAgeGroup, caption: copyPt.blocksAgesCaption };
+const AGES: ShapedMeta = {
+  id: "idades",
+  title: copyPt.studentsByAgeGroup,
+  caption: copyPt.blocksAgesCaption,
+  shape: { body: { kind: "ring", size: "small", parts: 3 } },
+};
+
+const AGES_STACKED: ShapedMeta = {
+  ...AGES,
+  shape: { body: { kind: "ring", size: "stacked", parts: 3 } },
+};
 
 export const PENDING_STUDENTS = "/alunos?rematricula=pendente";
 const ACTIVE_STUDENTS = "/alunos?situacoes=active";
@@ -73,7 +100,7 @@ export function useReenrollmentBlock({ limit }: { limit: number }): Placed {
     id: REENROLLMENT.id,
     card: (
       <Block
-        busy={query.isFetching}
+        busy={query.isPlaceholderData}
         figures={
           <>
             <Figure
@@ -147,7 +174,7 @@ export function usePlacesBlock({ limit }: { limit: number }): Placed {
     id: PLACES.id,
     card: (
       <Block
-        busy={query.isFetching}
+        busy={query.isPlaceholderData}
         figures={
           <>
             <Figure
@@ -216,7 +243,7 @@ const AGE_LABEL = {
 /** `stacked` puts the parts under the ring, for the narrow and tall card of the Início. */
 export function useAgesBlock({ stacked = false }: { stacked?: boolean } = {}): Placed {
   const query = trpc.dashboard.studentAges.useQuery();
-  if (!query.data) return unsettled(AGES, readOf(query));
+  if (!query.data) return unsettled(stacked ? AGES_STACKED : AGES, readOf(query));
   const { total, groups } = query.data;
   if (total === 0)
     return {
@@ -231,7 +258,7 @@ export function useAgesBlock({ stacked = false }: { stacked?: boolean } = {}): P
   return {
     id: AGES.id,
     card: (
-      <Block busy={query.isFetching} href={ACTIVE_STUDENTS} meta={AGES}>
+      <Block busy={query.isPlaceholderData} href={ACTIVE_STUDENTS} meta={AGES}>
         <Donut
           label={AGES.title}
           size={stacked ? "stacked" : "small"}

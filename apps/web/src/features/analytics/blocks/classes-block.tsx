@@ -4,17 +4,25 @@ import { trpc } from "~/lib/trpc";
 
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { Block, Figure, type Placed } from "./block";
+import { Block, Figure, type Placed, type ShapedMeta } from "./block";
 import { RankBars } from "./charts/rank-bars";
 import { people } from "./format";
 import { unsettled } from "./money-blocks";
 import { openClasses } from "./people-model";
 import { readOf } from "./use-money";
 
-const CLASSES = {
+const CLASSES: ShapedMeta = {
   id: "turmas-com-vaga",
   title: copyPt.blocksOpenClasses,
   caption: copyPt.blocksOpenClassesCaption,
+  shape: {
+    figures: [
+      { value: 1, label: 14 },
+      { value: 3, label: 15 },
+      { value: 2, label: 13 },
+    ],
+    body: { kind: "bars", rows: 5, columns: true },
+  },
 };
 /** The class list's own largest page; a school of this size has some thirty classes. */
 const ALL_CLASSES = 100;
@@ -68,7 +76,7 @@ export function useOpenClassesBlock({ limit }: { limit: number }): Placed {
     id: CLASSES.id,
     card: (
       <Block
-        busy={query.isFetching}
+        busy={query.isPlaceholderData}
         figures={
           <>
             <Figure format={people} label={copyPt.blocksHalfEmpty} lead value={halfEmpty} />

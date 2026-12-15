@@ -100,6 +100,13 @@
   pointer-events: none;
 }
 
+/* Another period on its way: the drawing of the one before stays, dimmed, until it arrives. */
+.block[data-busy="true"] .lead,
+.block[data-busy="true"] .body {
+  opacity: 0.5;
+  transition-delay: 120ms;
+}
+
 .block[data-busy="true"]::before {
   opacity: 1;
   animation: sweep 1.2s var(--lz-ease-standard) infinite;
@@ -868,27 +875,85 @@ a.pair:focus-visible {
   outline-offset: 2px;
 }
 
-.skeleton {
-  display: grid;
+/* The shape of a block on its way. It waits a moment, so a fast read never blinks it. */
+.ghosts {
+  display: flex;
   flex: 1;
-  grid-template-rows: 2.5rem minmax(var(--plot-min, 12.5rem), 1fr);
-  gap: 0.875rem;
+  flex-direction: column;
+  gap: var(--block-gap, 0.875rem);
+  min-width: 0;
+  animation:
+    appear 240ms var(--lz-ease-standard) 180ms both,
+    breathe 2.4s ease-in-out 600ms infinite;
 }
 
-.skeleton span {
-  border-radius: var(--radius-md);
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.6;
+  }
+}
+
+.ghostsHidden {
+  visibility: hidden;
+  animation: none;
+}
+
+.ghost {
+  border-radius: 0.25rem;
   background: var(--muted);
+  color: transparent;
+  user-select: none;
 }
 
-.skeleton span:first-child {
-  width: 40%;
+.ghosts i {
+  --mark: var(--muted);
+}
+
+.ghosts .rankLabel {
+  overflow: visible;
+}
+
+.ghosts .pairBar,
+.ghosts .track {
+  border-radius: 0.25rem;
+  background: var(--surface-sunken);
+}
+
+.ghostRing {
+  position: absolute;
+  inset: 1%;
+  border-radius: 50%;
+  background: var(--muted);
+  mask: radial-gradient(closest-side, transparent 74%, black 75%);
+}
+
+.ghostColumn {
+  fill: var(--muted);
+}
+
+.ghostExport {
+  width: 8.8125rem;
+  height: 2rem;
 }
 
 .failed {
   display: grid;
   flex: 1;
   place-items: center;
-  min-height: var(--plot-min, 12.5rem);
+}
+
+.failed > * {
+  grid-area: 1 / 1;
+}
+
+.failed > .ghosts {
+  place-self: stretch;
 }
 
 .srOnly {
@@ -919,6 +984,10 @@ a.pair:focus-visible {
   .rank,
   .pair {
     transition: none;
+  }
+
+  .ghosts {
+    animation: appear 1ms linear 180ms both;
   }
 
   .block[data-busy="true"]::before {

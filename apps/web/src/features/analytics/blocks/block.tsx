@@ -10,6 +10,7 @@ import { formatMessage } from "../../../i18n/format-message";
 import motion from "../../catalog-blocks/motion.module.css";
 import { ReadError } from "../../catalog-blocks/result-states";
 import { TweenedValue } from "../card-frame";
+import { ShapeBody, type Shape } from "./block-loading";
 import styles from "./blocks.module.css";
 
 /*
@@ -20,10 +21,33 @@ import styles from "./blocks.module.css";
 
 export type BlockMeta = { id: string; title: string; caption: string };
 
+function OpenList({ href, title }: { href: string; title: string }): ReactElement {
+  return (
+    <Link
+      aria-label={formatMessage(copyPt.formatOpen, title.toLocaleLowerCase("pt-BR"))}
+      className={styles.open}
+      href={href}
+    >
+      <ArrowUpRight aria-hidden="true" />
+    </Link>
+  );
+}
+
+function BlockLead({ figures, legend }: { figures?: ReactNode; legend?: ReactNode }): ReactNode {
+  if (!figures && !legend) return null;
+  return (
+    <div className={cn(styles.lead, motion.enter)}>
+      {figures ? <dl className={styles.figures}>{figures}</dl> : null}
+      {legend}
+    </div>
+  );
+}
+
 export function Block({
   meta,
   href,
   busy = false,
+  loading = false,
   actions,
   figures,
   legend,
@@ -34,7 +58,10 @@ export function Block({
   meta: BlockMeta;
   /** The list that resolves what the block shows. */
   href?: string | undefined;
+  /** The numbers shown are still those of the period before. */
   busy?: boolean;
+  /** Nothing to show yet: `children` is the shape of the block. */
+  loading?: boolean;
   actions?: ReactNode;
   figures?: ReactNode;
   legend?: ReactNode;
@@ -47,9 +74,9 @@ export function Block({
   const headingId = `bloco-${meta.id}`;
   return (
     <section
-      aria-busy={busy}
+      aria-busy={busy || loading}
       aria-labelledby={headingId}
-      className={cn(styles.block, motion.enter)}
+      className={styles.block}
       data-busy={busy}
     >
       <header className={styles.header}>
@@ -64,25 +91,12 @@ export function Block({
         </div>
         <div className={styles.actions}>
           {actions}
-          {href ? (
-            <Link
-              aria-label={formatMessage(copyPt.formatOpen, meta.title.toLocaleLowerCase("pt-BR"))}
-              className={styles.open}
-              href={href}
-            >
-              <ArrowUpRight aria-hidden="true" />
-            </Link>
-          ) : null}
+          {href ? <OpenList href={href} title={meta.title} /> : null}
         </div>
       </header>
-      {figures || legend ? (
-        <div className={styles.lead}>
-          {figures ? <dl className={styles.figures}>{figures}</dl> : null}
-          {legend}
-        </div>
-      ) : null}
-      <div className={styles.body}>{children}</div>
-      {note ? <p className={styles.note}>{note}</p> : null}
+      <BlockLead figures={figures} legend={legend} />
+      {loading ? children : <div className={cn(styles.body, motion.enter)}>{children}</div>}
+      {note ? <p className={cn(styles.note, motion.enter)}>{note}</p> : null}
     </section>
   );
 }
@@ -143,21 +157,38 @@ export function Legend({
   );
 }
 
-export function BlockLoading({ meta }: { meta: BlockMeta }): ReactElement {
+/** A block that has a shape to hold its place while its read is on the way. */
+export type ShapedMeta = BlockMeta & { shape: Shape };
+
+function ReservedActions({ shape }: { shape: Shape }): ReactElement {
   return (
-    <Block busy meta={meta}>
-      <div aria-label={copyPt.loading} className={styles.skeleton} role="status">
-        <span className={motion.shimmer} />
-        <span className={motion.shimmer} />
-      </div>
+    <>
+      {shape.exports ? <span aria-hidden="true" className={styles.ghostExport} /> : null}
+      <span aria-hidden="true" className={styles.open} />
+    </>
+  );
+}
+
+export function BlockLoading({ meta }: { meta: ShapedMeta }): ReactElement {
+  return (
+    <Block actions={<ReservedActions shape={meta.shape} />} loading meta={meta}>
+      <ShapeBody shape={meta.shape} />
     </Block>
   );
 }
 
-export function BlockFailed({ meta, retry }: { meta: BlockMeta; retry: () => void }): ReactElement {
+/** Only this block failed: the message and its retry stand in the room the block had. */
+export function BlockFailed({
+  meta,
+  retry,
+}: {
+  meta: ShapedMeta;
+  retry: () => void;
+}): ReactElement {
   return (
-    <Block meta={meta}>
+    <Block actions={<ReservedActions shape={meta.shape} />} meta={meta}>
       <div className={styles.failed}>
+        <ShapeBody hidden shape={meta.shape} />
         <ReadError onRetry={retry} />
       </div>
     </Block>
@@ -168,7 +199,10 @@ export function BlockFailed({ meta, retry }: { meta: BlockMeta; retry: () => voi
 export type Quiet = { id: string; text: string; action: string; href: string };
 
 /** A block ready to place: a card, or a line when there is nothing to draw; null leaves it out. */
-export type Placed = { id: string; card: ReactElement } | { id: string; quiet: Quiet } | null;
+export type Placed =
+  | { id: string; card: ReactElement; loading?: boolean }
+  | { id: string; quiet: Quiet }
+  | null;
 
 /**
  * One line of the page: `lead` gives the first block twice the width of the second, `even` shares
@@ -191,8 +225,15 @@ export function BlockGrid({
   const quiet = rows.flatMap(({ blocks }) =>
     blocks.flatMap((block) => (block && "quiet" in block ? [block.quiet] : [])),
   );
+  const loading = rows.some(({ blocks }) =>
+    blocks.some((block) => block && "card" in block && block.loading),
+  );
   return (
     <div className={styles.section}>
+      {/* One announcement for the page, however many blocks are on the way. */}
+      <p className={styles.srOnly} role="status">
+        {loading ? copyPt.loading : copyPt.blocksReady}
+      </p>
       {shown.length > 0 ? (
         <div className={styles.rows} data-fill={fill}>
           {shown.map(({ weight, cards }) => (

@@ -9,7 +9,9 @@ import type { PeriodMonths } from "./money-model";
 
 export type MoneySeries = RouterOutputs["finance"]["moneySeries"];
 
-/* How a block reads: the data once there is any, whether it is being refreshed, and a retry. */
+/* How a block reads: the data once there is any, whether it still belongs to the
+ * period before (the drawing dims until the new one arrives), and a retry. A refresh of the same
+ * period is quiet. */
 
 export type Read<Data> = {
   data: Data | undefined;
@@ -22,14 +24,16 @@ type Query<Data> = {
   data: Data | undefined;
   isError: boolean;
   isFetching: boolean;
+  isPlaceholderData: boolean;
   refetch: () => Promise<object>;
 };
 
 export function readOf<Data>(query: Query<Data>): Read<Data> {
   return {
     data: query.data,
-    failed: query.isError,
-    busy: query.isFetching,
+    // While it is tried again the block goes back to its shape, not to the error it had.
+    failed: query.isError && !query.isFetching,
+    busy: query.isPlaceholderData,
     retry: () => void query.refetch(),
   };
 }

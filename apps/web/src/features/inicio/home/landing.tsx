@@ -128,7 +128,8 @@ export function Landing({
       <PersonalizeButton editing={editing} onToggle={() => setEditing((current) => !current)} />
     </>
   );
-  const ready = hydrated && !access.settling;
+  // Without the chat nothing is waited for: the page is drawn at once, each block on its own.
+  const ready = !access.settling;
   const loading = (
     <InicioFrame
       context={greetingContext(person)}
@@ -142,7 +143,7 @@ export function Landing({
   );
   return (
     <>
-      <HomeArrival enabled={arriving} ready={ready} />
+      <HomeArrival enabled={arriving} ready={hydrated && ready} />
       <div className={styles.root} data-page-scroll="internal" data-home-content>
         {ready ? (
           <Suspense fallback={loading}>
@@ -197,8 +198,8 @@ function Content({
             context={greetingContext(person)}
             actions={
               <>
-                {actions}
                 {newConversation}
+                {actions}
               </>
             }
             editing={kit.groupEditing}
