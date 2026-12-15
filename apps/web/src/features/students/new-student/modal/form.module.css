@@ -308,14 +308,25 @@
   }
 }
 
-/* Half of a short notebook: the scholarship needs the second line for its three options. */
-@container (min-width: 30.01rem) and (max-width: 36rem) {
-  .row:has(> .s5) > * {
+/* A short notebook: the count gives a track to the three options of the scholarship. */
+@container (min-width: 36.01rem) and (max-width: 58rem) {
+  .row > .labelled.s3 {
     grid-column: span 4;
   }
 
-  .row:has(> .s5) > :first-child,
-  .row > .s5 {
+  .row > .s3:has(+ .labelled.s3) {
+    grid-column: span 2;
+  }
+}
+
+/* Half of a short notebook: the scholarship needs the second line for its three options. */
+@container (min-width: 30.01rem) and (max-width: 36rem) {
+  .row:has(> .labelled) > * {
+    grid-column: span 4;
+  }
+
+  .row:has(> .labelled) > :first-child,
+  .row > .labelled {
     grid-column: span 8;
   }
 }
@@ -339,19 +350,17 @@
     grid-column: span 3;
   }
 
-  .s5,
   .s6,
-  .s7,
   .s9,
   .people > :last-child {
     grid-column: 1 / -1;
   }
 
-  .row:has(> .s5) > * {
+  .row:has(> .labelled) > * {
     grid-column: span 3;
   }
 
-  .row > .s5 {
+  .row > .labelled {
     grid-column: 1 / -1;
   }
 }

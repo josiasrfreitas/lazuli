@@ -56,11 +56,13 @@ export function Total({
   draft: ContractDraft;
 }): ReactElement {
   const onTime = onTimeTotal(model, draft);
+  // Without the tuition, the books alone would read as the total of the contract.
+  const complete = Boolean(draft.preview) || model.contract.fields.scholarshipMode === "FULL";
   return (
     <div aria-live="polite" className={styles.total}>
       <span>{copyPt.contractGrandTotal}</span>
       <strong>
-        <Value>{money(draft.totalCents)}</Value>
+        <Value>{complete ? money(draft.totalCents) : copyPt.tbd}</Value>
       </strong>
       {onTime === null ? null : (
         <small>
