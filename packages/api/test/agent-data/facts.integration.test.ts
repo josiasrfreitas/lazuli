@@ -1,3 +1,4 @@
+import { historyMessages } from "../../src/chat/history.js";
 import assert from "node:assert/strict";
 import { after, it } from "node:test";
 import {
@@ -11,6 +12,7 @@ import { projectFacts, readFacts, validateFacts } from "../../src/agent-data/ind
 import {
   chatRequest,
   datasetStep,
+  textStep,
   memoryChatStore,
   memoryResponder,
   scriptedChatModel,
@@ -706,7 +708,7 @@ void it("computes raw aggregates before joins and windows after aggregation", as
   assert.match(result.analysis!.formulas[0]!.formula, /variação percentual/u);
 });
 
-// Exercise the privacy of the axis alone too. A period on the projection would itself hide rows.
+// Compare the privacy of the axis with and without a date constraint.
 async function unscopedProjection(
   staffUser: ReturnType<typeof staff>,
   raw: JsonValue,
@@ -716,7 +718,7 @@ async function unscopedProjection(
   const rows = await readFacts({ db: db.$kysely, today, request: { ...request, period } });
   return projectFacts(request, rows);
 }
-void it("keeps private student groups byte-identical to an empty database for the model", async () => {
+void it("keeps person rows out of result messages and history across two fixture populations", async () => {
   const input = {
     dataset: "recebiveis",
     groupBy: ["aluno"],
@@ -729,6 +731,7 @@ void it("keeps private student groups byte-identical to an empty database for th
         { groupBy: input.groupBy, measures: input.measures, ...(endToEnd ? { period } : {}) },
         { input: 10, output: 5, key: "fatos" },
       ),
+      textStep("Confira a tabela.", { input: 10, output: 5 }),
     ]);
     const views: string[] = [];
     store.dataset = async ({ staffUser, onAggregate }, raw) => {
@@ -747,14 +750,24 @@ void it("keeps private student groups byte-identical to an empty database for th
     );
     assert.match(await response.text(), /"analysis"/u);
     assert.equal(views.length, 1);
-    assert.equal(model.doStreamCalls.length, 1);
-    return JSON.stringify([model.doStreamCalls, views]);
+    assert.equal(model.doStreamCalls.length, 2);
+    const record = store.records.at(-1)!;
+    const history = historyMessages(
+      [{ role: "ASSISTANT", text: record.text, toolCalls: record.toolCalls }],
+      staff("SYSTEM_ADMIN"),
+    );
+    const payload = JSON.stringify([model.doStreamCalls[1]?.prompt, views, history]);
+    assert.match(payload, /withheld/u);
+    assert.doesNotMatch(payload, /aluno_id|Observação privada/u);
+    return payload;
   };
   await cleanup();
-  const empty = await observe(0, true);
-  const unscoped = await observe(0, false);
+  await observe(0, true);
   await seed(4);
-  assert.equal(await observe(4, true), empty);
+  const populated = await observe(4, true);
+  const unscoped = await observe(4, false);
+  await seed(4);
+  assert.equal(await observe(4, true), populated);
   assert.equal(await observe(4, false), unscoped);
 });
 

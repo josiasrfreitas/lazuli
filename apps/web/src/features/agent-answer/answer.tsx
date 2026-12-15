@@ -38,6 +38,7 @@ function Data({
         <p className="text-muted-foreground sm:hidden">Deslize para ver as colunas →</p>
       )}
       <BlockTable
+        notes={Object.fromEntries(result.measures.map((field) => [field.name, field.note]))}
         columns={columns}
         rows={result.rows}
         block={{
@@ -169,7 +170,40 @@ function Visual({ result, form }: { result: Result; form: Form }): ReactElement 
   }
 }
 
+function SummaryTable({ data }: { data: Result }): ReactElement {
+  const row = data.rows[0]!;
+  return (
+    <>
+      <dl className="divide-y divide-border rounded-lg bg-card px-3 sm:hidden">
+        {data.measures.map((field) => {
+          const value = amount(row, field);
+          return (
+            <div key={field.name} className="grid grid-cols-[1fr_auto] items-baseline gap-x-2 py-2">
+              <dt className="font-medium">{field.label}</dt>
+              <dd className="text-right tabular-nums">
+                {value === null ? "—" : formatCellValue(value, field.unit)}
+              </dd>
+              {field.note && (
+                <dd className="col-span-2 text-caption text-muted-foreground">{field.note}</dd>
+              )}
+            </div>
+          );
+        })}
+      </dl>
+      <div className="hidden sm:block">
+        <Data result={data} />
+      </div>
+    </>
+  );
+}
 function Presentation({ data, selected }: { data: Result; selected: Form }): ReactElement {
+  if (
+    selected === "table" &&
+    data.rows.length === 1 &&
+    data.dimensions.length === 0 &&
+    data.measures.some((field) => field.note)
+  )
+    return <SummaryTable data={data} />;
   if (selected === "table")
     return <Data result={data} bars={validForms(data).includes("scatter")} />;
   if (selected !== "pivot") return <Visual result={data} form={selected} />;

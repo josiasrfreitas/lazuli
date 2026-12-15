@@ -398,3 +398,89 @@ void it("states the exact due status and months even without rows", () => {
     act(() => root.unmount());
   }
 });
+
+void it("keeps the maturity note on the rate column in a mixed financial answer", () => {
+  const host = window.document.createElement("div");
+  const root = createRoot(host);
+  try {
+    act(() =>
+      root.render(
+        createElement(AnalyticalAnswer, {
+          result: {
+            ...pendingResult,
+            period: { kind: "none" },
+            rows: [{ "parcela.previsto": 100, "parcela.taxa_recebimento": 55 }],
+          },
+          analysis: {
+            form: "table",
+            dimensions: [],
+            formulas: [],
+            measures: [
+              { name: "parcela.previsto", label: "Previsto", description: "Total", unit: "money" },
+              {
+                name: "parcela.taxa_recebimento",
+                label: "Taxa de recebimento",
+                description: "Taxa",
+                unit: "ratio",
+              },
+            ],
+          },
+        }),
+      ),
+    );
+    const headers = host.querySelectorAll("th");
+    assert.doesNotMatch(host.querySelector("h3")?.textContent ?? "", /já vencidas/u);
+    assert.match(headers[0]?.textContent ?? "", /inclusive futuros/u);
+    assert.match(headers[1]?.textContent ?? "", /já vencidas/u);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+void it("identifica atraso e posição atual sem incluir vencimentos futuros", () => {
+  const host = window.document.createElement("div");
+  const root = createRoot(host);
+  try {
+    act(() =>
+      root.render(
+        createElement(AnalyticalAnswer, {
+          result: { ...pendingResult, period: { kind: "none" }, rows: [{ "parcela.saldo": 100 }] },
+          analysis: {
+            dimensions: [],
+            formulas: [],
+            cuts: ["OVERDUE"],
+            asOf: "2026-12-15",
+            measures: [
+              { name: "parcela.saldo", label: "Saldo", description: "Saldo", unit: "money" },
+            ],
+          },
+        }),
+      ),
+    );
+    const title = host.querySelector("h3")?.textContent ?? "";
+    assert.match(title, /em atraso/u);
+    assert.doesNotMatch(title, /inclusive futuros/u);
+    assert.match(title, /15.*12.*2026/u);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+void it("expõe a fonte do valor como botão acessível sem mudar a frase", async () => {
+  const { SourcedText } = await import("../../src/features/chat-elements/sourced-text.js");
+  const host = window.document.createElement("div");
+  const root = createRoot(host);
+  try {
+    act(() =>
+      root.render(
+        createElement(SourcedText, {
+          text: "Saldo de R$ 100.",
+          sources: [{ start: 9, value: "R$ 100", detail: "Saldo · Escola · Dezembro · Em atraso" }],
+        }),
+      ),
+    );
+    assert.equal(host.textContent, "Saldo de R$ 100.");
+    assert.equal(host.querySelector("button")?.getAttribute("aria-label"), "Fonte de R$ 100");
+  } finally {
+    act(() => root.unmount());
+  }
+});

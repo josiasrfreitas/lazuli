@@ -134,7 +134,7 @@ void it("sends a three-student class through the model tool", async () => {
   assert.equal(forInterface.status, "ok");
   assert.deepEqual(forInterface.rows, [{ turma: "E1", alunos: 3 }]);
   assert.deepEqual(forModel, forInterface.model);
-  assert.deepEqual(forInterface.model.rows, [{ turma: "Turma", alunos: 3 }]);
+  assert.deepEqual(forInterface.model.rows, [{ turma: "Turma A", alunos: 3 }]);
 });
 
 void it("pins the instruction text", () => {

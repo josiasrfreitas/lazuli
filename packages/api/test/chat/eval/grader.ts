@@ -141,6 +141,8 @@ function mismatch(
   return same(filters(expected), filters(actual)) ? null : "wrong filter";
 }
 export type Answer = {
+  modelText?: string | undefined;
+  scalar?: Row[];
   visibleForecast?: boolean | undefined;
   audit?: Audit | undefined;
   judge?: Judgment | undefined;

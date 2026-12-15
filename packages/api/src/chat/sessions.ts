@@ -38,7 +38,7 @@ export type ChatSessionRecord = {
 
 /**
  * One person's sessions, most recently active first, with their messages and the tool calls of
- * each answer: what was asked and which queries ran. Results were never stored (see `ChatMessage`).
+ * each answer: what was asked and which queries ran. Aggregate memory is not part of the audit UI.
  */
 export async function listChatSessions(
   db: Db,
@@ -79,16 +79,21 @@ export async function listChatSessions(
       messages: session.messages.map((message) => ({
         position: message.position,
         role: message.role,
-        text: message.text,
+        text: message.role === "USER" ? message.text : "Resposta privada",
         modelId: message.usage?.modelId ?? null,
         tokens:
           message.usage === null ? null : message.usage.inputTokens + message.usage.outputTokens,
         toolCalls: message.toolCalls.map((call) => ({
           ...call,
-          input: typeof call.input === "object" && call.input !== null ? call.input : {},
+          input:
+            typeof call.input === "object" && call.input !== null ? auditFields(call.input) : {},
         })),
       })),
     })),
     nextCursor: rows.length > input.limit ? (page.at(-1)?.id ?? null) : null,
   };
+}
+
+function auditFields(input: object): object {
+  return Object.fromEntries(Object.entries(input).filter(([key]) => key !== "evidence"));
 }

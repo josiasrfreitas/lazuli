@@ -11,7 +11,7 @@ type OpenAiFetch = NonNullable<Parameters<typeof createOpenAI>[0]>["fetch"];
 export type ChatLanguageModel = ReturnType<OpenAiProvider["responses"]>;
 
 // Reserve one input token per UTF-8 byte, with extra capacity for provider framing.
-export const MAX_CHAT_INPUT_TOKENS = 22_000;
+export const MAX_CHAT_INPUT_TOKENS = 98_000;
 const FRAMING_TOKENS = 2000;
 
 // The SDK request metadata can omit fields added during HTTP serialization. The chat creates
