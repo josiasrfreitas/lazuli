@@ -90,7 +90,7 @@ export const pagamento = {
     ]),
     measure("pagamento.pagadores_distintos", [
       totals,
-      "Pagadores distintos",
+      "Pagadores distintos com pagamento",
       "people",
       "count_distinct",
       "Pagadores com entrada no período, sem contar estornos como entradas",

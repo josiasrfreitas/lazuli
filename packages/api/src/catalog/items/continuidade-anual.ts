@@ -13,7 +13,7 @@ export const continuidadeAnual = defineCatalogItem({
   filters: { ano: { label: "Ano (AAAA)" } },
   scalar: true,
   measures: {
-    elegiveis: { label: "Elegíveis", type: "number" },
+    elegiveis: { label: "Elegíveis na continuidade anual", type: "number" },
     matriculados: { label: "Matriculados", type: "number" },
     recusas: { label: "Recusas", type: "number" },
     corte: { label: "Corte", type: "date" },

@@ -28,3 +28,16 @@ export async function chatPeriod(
     };
   return value;
 }
+
+export function closedMonths(period: JsonValue, today: string): JsonValue {
+  if (!period || typeof period !== "object" || Array.isArray(period)) return null;
+  const { from, to } = period;
+  if (typeof from !== "string" || typeof to !== "string") return null;
+  const start = new Date(from);
+  if (start.getUTCDate() !== 1) start.setUTCMonth(start.getUTCMonth() + 1, 1);
+  const end = new Date(to < today ? to : today);
+  if (to < today) end.setUTCDate(end.getUTCDate() + 1);
+  end.setUTCDate(0);
+  const month = (date: Date): string => date.toISOString().slice(0, "YYYY-MM".length);
+  return start <= end ? { from: month(start), to: month(end) } : null;
+}

@@ -1,3 +1,4 @@
+import type { TransactionClient } from "@lazuli/db";
 import { auditSchema, judgment, rubricVersion, replySchema, type Decision } from "./refusal.js";
 import type { Context } from "../../../src/trpc/context.js";
 import { validateFacts, projectFacts } from "../../../src/agent-data/index.js";
@@ -40,6 +41,43 @@ export async function simulate(
     db: {} as Context["db"],
     modelId: "gpt-6-luna",
     createModel: () => model,
+    // Offline turns use the same school calendar as the December fixture.
+    readTool: (read) =>
+      Promise.resolve(
+        read({
+          period: {
+            findFirst: ({
+              where,
+            }: {
+              where: {
+                name?: string;
+                startDate?: { lte: Date };
+                endDate?: { lt?: Date; gte?: Date };
+              };
+            }) =>
+              Promise.resolve(
+                [
+                  {
+                    name: "2027.1",
+                    startDate: new Date("2027-02-09"),
+                    endDate: new Date("2027-07-26"),
+                  },
+                  {
+                    name: "2026.2",
+                    startDate: new Date("2026-08-24"),
+                    endDate: new Date("2027-02-08"),
+                  },
+                ].find(
+                  (row) =>
+                    (!where.name || row.name === where.name) &&
+                    (!where.startDate || row.startDate <= where.startDate.lte) &&
+                    (!where.endDate?.lt || row.endDate < where.endDate.lt) &&
+                    (!where.endDate?.gte || row.endDate >= where.endDate.gte),
+                ) ?? null,
+              ),
+          },
+        } as object as TransactionClient),
+      ),
     dataset: (scope, input) =>
       Promise.resolve(
         projectFacts(

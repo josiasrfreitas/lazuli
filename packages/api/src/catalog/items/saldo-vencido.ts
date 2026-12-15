@@ -13,7 +13,7 @@ export const saldoVencido = defineCatalogItem({
   filters: {},
   measures: {
     saldo: { label: "Saldo", type: "money" },
-    pagadores: { label: "Pagadores", type: "number" },
+    pagadores: { label: "Pagadores com saldo vencido hoje", type: "number" },
   },
   export: { listing: "Recebíveis" },
   run: async (request, reads) => {

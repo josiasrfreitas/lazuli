@@ -12,6 +12,7 @@ import {
   chatRequest,
   datasetStep,
   memoryChatStore,
+  MEMORY_SESSION_ID,
   memoryResponder,
   readUiChunks,
   scriptedChatModel,
@@ -363,6 +364,10 @@ void it("keeps the fact registry in the 20 KB prompt and narrows discovery by pr
       plan: { access, read: undefined, selected: false },
     });
     assert.ok(Buffer.byteLength(prompt) < 20_000);
+    assert.match(prompt, /sem chamar a ferramenta/u);
+    assert.match(prompt, /recuse relatos individuais, dados pessoais e envio de listas nominais/u);
+    assert.match(prompt, /Não substitua o pedido por outros dados ou agregados/u);
+    assert.doesNotMatch(prompt, /Use consultar e|usando consultar|Para dados, consulte uma vez/u);
     assert.match(prompt, /chamada.frequencia:ratio/u);
     assert.match(prompt, /matricula.ativos:people/u);
     assert.match(prompt, /aluno.total:people/u);
@@ -712,3 +717,76 @@ void it("plans a scalar for one month and preserves the monthly series", async (
     assert.deepEqual((received[0] as typeof input).groupBy, form === "number" ? [] : ["mes"]);
   }
 });
+
+const missingSemester = "Não encontrei esse semestre no calendário da escola.";
+for (const [period, message] of [
+  [{ semester: "último" }, missingSemester],
+  [{ semester: "2025.1" }, missingSemester],
+  [{ semester: "atual" }, missingSemester],
+  [
+    { semester: "2027.1", closedMonths: true },
+    "Ainda não há meses completos encerrados nesse semestre.",
+  ],
+] as const) {
+  for (const turn of [1, 2]) {
+    void it(`explains unavailable semester ${period.semester} on turn ${turn} without retry`, async () => {
+      const store = memoryChatStore();
+      let calendars = 0;
+      let reads = 0;
+      store.readTool = async (read) =>
+        read({
+          period: {
+            findFirst: ({ where }: { where: { name?: string } }) => {
+              calendars++;
+              return Promise.resolve(
+                where.name === "2027.1"
+                  ? {
+                      name: where.name,
+                      startDate: new Date("2027-02-09"),
+                      endDate: new Date("2027-06-30"),
+                    }
+                  : null,
+              );
+            },
+          },
+        } as object as import("@lazuli/db").TransactionClient);
+      store.dataset = async ({ staffUser }, raw) => {
+        reads++;
+        const { projectFacts, validateFacts } = await import("../../src/agent-data/index.js");
+        return projectFacts(validateFacts({ staffUser, client: "chat" }, raw)!, [
+          { "parcela.previsto": 100 },
+        ]);
+      };
+      const input = { groupBy: [], measures: ["parcela.previsto"] };
+      const model = scriptedChatModel([
+        ...(turn === 2 ? [datasetStep(input, USAGE)] : []),
+        datasetStep({ ...input, period }, USAGE),
+      ]);
+      const respond = memoryResponder({ createModel: () => model }, store);
+      const context = systemAdminContext();
+      if (turn === 2) {
+        const question = "Qual o valor previsto?";
+        const first = await respond(context, chatRequest({ question }));
+        assert.match(await first.text(), /"analysis"/u);
+        const start = store.startTurn;
+        store.startTurn = async (request) => {
+          const state = await start(request);
+          return state && { ...state, history: [{ role: "user", content: question }] };
+        };
+      }
+      const response = await respond(
+        context,
+        chatRequest({
+          question: "Valor previsto no semestre " + period.semester + "?",
+          ...(turn === 2 ? { sessionId: MEMORY_SESSION_ID } : {}),
+        }),
+      );
+      const body = await response.text();
+      assert.equal(calendars, 1);
+      assert.equal(reads, turn - 1);
+      assert.equal(model.doStreamCalls.length, turn);
+      assert.ok(body.includes(message), message);
+      assert.doesNotMatch(body, /Período inválido|retire o período/u);
+    });
+  }
+}

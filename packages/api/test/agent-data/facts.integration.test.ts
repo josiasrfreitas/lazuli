@@ -509,6 +509,22 @@ void it("keeps the chat billing alias and restricts mixed student results to mat
 
 void it("rejects mixed filtered scalars and keeps a zero finance total and empty grouped result", async () => {
   const { orders } = await seed();
+  for (const filter of [
+    overdue,
+    { column: "pagador", operator: "eq", value: orders[0]!.payerId },
+    { column: "tipo_cobranca", operator: "eq", value: "MATERIAL" },
+  ]) {
+    const scoped = await run(
+      {
+        dataset: "recebiveis",
+        measures: ["parcela.parcelas", "matricula.ativos"],
+        groupBy: ["aluno"],
+        filters: [filter],
+      },
+      new Date("2020-07-01T12:00:00Z"),
+    );
+    assert.equal(scoped.analysis?.excludedStudents, undefined, filter.column);
+  }
   const paid = {
     ...debt,
     filters: [
@@ -556,6 +572,14 @@ void it("caps attendance by São Paulo day but includes later allocations on the
     new Date("2020-07-01T12:00:00Z"),
   );
   assert.deepEqual(vacation.rows, [{ "matricula.ativos": 0 }]);
+  const active = await run(
+    { dataset: "recebiveis", groupBy: ["estagio"], measures: ["aluno.total"] },
+    new Date("2020-07-01T12:00:00Z"),
+  );
+  assert.equal(active.rows[0]?.estagio, "Sem estágio");
+  assert.ok(vacation.analysis?.excludedStudents);
+  assert.equal(vacation.analysis.excludedStudents, active.rows[0]?.["aluno.total"]);
+  assert.ok(!JSON.stringify(vacation.model).includes("excludedStudents"));
 });
 
 async function reconcileSnapshots(clock: Date): Promise<{
@@ -779,7 +803,7 @@ void it("counts only events inside both inclusive semester boundaries", async ()
   ]);
   assert.deepEqual(result.period, {
     kind: "semester",
-    name: "Último semestre",
+    name: "12/02/2020 a 15/06/2020",
     start: "2020-02-12",
     end: "2020-06-15",
   });

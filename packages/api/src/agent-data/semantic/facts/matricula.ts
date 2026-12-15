@@ -59,7 +59,7 @@ export const matricula = {
   measures: [
     measure("matricula.ativos", [
       "administrative",
-      "Alunos ativos",
+      "Alunos com matrícula vigente",
       "people",
       "count_distinct",
       terms["Aluno ativo"].description,
