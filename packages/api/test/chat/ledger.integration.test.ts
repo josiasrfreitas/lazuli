@@ -1015,7 +1015,9 @@ async function checkRevenueHistory(
   });
   assert.equal(session.simulatedProfile, null);
   assert.equal(session.role, role);
-  assert.equal(session.messages[1]?.text, answer);
+  const stored = session.messages[1]!.text;
+  assert.equal(role === "ADMIN" ? privateAnswer(stored) : stored, answer);
+  assert.doesNotMatch(JSON.stringify(session.messages[1]?.toolCalls), /evidence|memory/u);
   assert.equal(session.messages[1]?.toolCalls[0]?.outcome, role === "ADMIN" ? "OK" : "DENIED");
 }
 
