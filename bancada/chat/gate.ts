@@ -123,11 +123,50 @@ export async function gate(role = "ADMIN") {
   }
   function unmask(s: string) {
     return s.replace(
-      /\b(ALUNO|PROFESSOR|PAGADOR|RESPONSAVEL|COLABORADOR|INTERESSADO|FORNECEDOR|TURMA|SEMESTRE|REF)_\d+\b/g,
+      /\b(ALUNO|PROFESSOR|PAGADOR|RESPONSAVEL|COLABORADOR|INTERESSADO|FORNECEDOR|TURMA|SEMESTRE|TELEFONE|EMAIL|DOCUMENTO|REF)_\d+\b/g,
       (key) => labels.get(key) ?? "[referência]",
     );
   }
-  function question(value: string) {
+  let pending: { text: string; choices: { item: DirectoryEntry; details: string }[] } | undefined;
+  async function question(value: string): Promise<string> {
+    let directory = people;
+    if (pending) {
+      const hint = norm(value)
+        .split(/[^a-z0-9]+/)
+        .filter(
+          (x) =>
+            x.length >= 2 &&
+            ![
+              "do",
+              "da",
+              "de",
+              "dos",
+              "das",
+              "uma",
+              "com",
+              "que",
+              "turma",
+              "anos",
+              "aluno",
+              "aluna",
+            ].includes(x),
+        );
+      const matches = pending.choices.filter((c) =>
+        hint.some((word) =>
+          norm(c.details + " " + c.item.name)
+            .split(/[^a-z0-9]+/)
+            .includes(word),
+        ),
+      );
+      if (matches.length === 1) {
+        const chosen = matches[0].item;
+        directory = people.filter(
+          (p) => !pending!.choices.some((x) => x.item === p) || p === chosen,
+        );
+        value = pending.text;
+      }
+      pending = undefined;
+    }
     // Match codes before names (some personalized codes include a teacher).
     const refs = new Map<string, string>();
     for (const [key, label] of [...labels].sort((a, b) => b[1].length - a[1].length)) {
@@ -140,11 +179,54 @@ export async function gate(role = "ADMIN") {
         placeholder,
       );
     }
-    const safe = mask.maskText(value, people);
-    if (!safe.text)
-      throw new Feedback(
-        "Encontrei mais de uma pessoa com esse nome. Pode informar o nome completo?",
-      );
+    let safe = mask.maskText(value, directory);
+    if (safe.choices) {
+      const context = norm(value);
+      const role = /pagador|pagadora/.test(context)
+        ? "PAGADOR"
+        : /professor|docente/.test(context)
+          ? "PROFESSOR"
+          : /turma|alun|estud|matricul|estagio|boletim|falt/.test(context)
+            ? "ALUNO"
+            : undefined;
+      const chosen = safe.choices.filter((c) => c.kind === role);
+      const candidates = chosen.length ? chosen : safe.choices;
+      if (candidates.length === 1) {
+        const others = safe.choices.filter((x) => x !== candidates[0]);
+        safe = mask.maskText(
+          value,
+          directory.filter((p) => !others.includes(p)),
+        );
+      }
+      if (safe.choices) {
+        const choices = [];
+        for (const item of candidates.slice(0, 10)) {
+          let details = String(item.kind).toLowerCase();
+          if (item.kind === "ALUNO") {
+            const { raw } = await query("students.byId", { id: item.id });
+            const { rows } = await query("students.list", { search: item.name });
+            const c = rows.find((r) => r.id === item.id)?.enrollment?.classCode;
+            const birth = raw.contact.birthDate;
+            const age = birth
+              ? Number(today.slice(0, 4)) -
+                Number(birth.slice(0, 4)) -
+                Number(today.slice(5) < birth.slice(5))
+              : null;
+            details =
+              [c, age != null ? age + " anos" : null, raw.guardian?.fullName]
+                .filter(Boolean)
+                .join(", ") || details;
+          }
+          choices.push({ item, details });
+        }
+        pending = { text: value, choices };
+        throw new Feedback(
+          "Qual destas pessoas?\n" +
+            choices.map((c) => "- " + c.item.name + " (" + c.details + ")").join("\n"),
+        );
+      }
+    }
+    if (!safe.text) throw new Feedback("Qual pessoa você procura?");
     let result = safe.text;
     for (const [key, item] of Object.entries(mask.snapshot()))
       result = result.replaceAll(key, token(item.id));
@@ -210,6 +292,20 @@ export async function gate(role = "ADMIN") {
     });
   }
   function safeCell(key: string, value: unknown): Cell | undefined {
+    if (
+      typeof value === "string" &&
+      value.length &&
+      /(?:^|_)(phone|mobile|telephone|email|cpf|rg|cnpj|documentNumber|contactPhone|contactEmail)$/i.test(
+        key,
+      )
+    ) {
+      const kind = /email/i.test(key)
+        ? "EMAIL"
+        : /phone|mobile/i.test(key)
+          ? "TELEFONE"
+          : "DOCUMENTO";
+      return token(kind + ":" + value, value, kind);
+    }
     if (hidden.test(key)) return;
     if (value === null || typeof value === "number" || typeof value === "boolean") return value;
     if (value instanceof Date)
@@ -236,7 +332,11 @@ export async function gate(role = "ADMIN") {
       return { valor: safeCell("valor", item) ?? null };
     for (const [k, v] of Object.entries(item)) {
       const key = prefix + k;
-      if (hidden.test(key)) continue;
+      if (hidden.test(key)) {
+        const cell = safeCell(key, v);
+        if (cell !== undefined) row[key] = cell;
+        continue;
+      }
       if (Array.isArray(v)) {
         row[key + "_quantidade"] = v.length;
         continue;
@@ -246,7 +346,9 @@ export async function gate(role = "ADMIN") {
         continue;
       }
       const val = safeCell(key, v);
-      if (val !== undefined) row[key] = val;
+      if (/Cents$/i.test(key) && typeof val === "number")
+        row[key.replace(/Cents$/i, "_reais")] = val / 100;
+      else if (val !== undefined && !/Cents$/i.test(key)) row[key] = val;
     }
     return row;
   }
@@ -285,7 +387,7 @@ export function table(
           : typeof value === "string" && /^\d{4}-\d\d-\d\d$/.test(value)
             ? "date"
             : "text";
-    return { name, type, ...(/Cents$/.test(name) ? { unit: "centavos" } : {}) } as const;
+    return { name, type, ...(/_reais$/.test(name) ? { unit: "reais" } : {}) } as const;
   });
   return { name, rows, filters, columns, total, cut };
 }

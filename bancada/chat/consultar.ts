@@ -158,11 +158,77 @@ export async function consultar(
   f: Params = {},
   describe = false,
 ): Promise<Result> {
+  const school =
+    "semestre (AAAA.N), dia (" +
+    days.join(", ") +
+    "), turno (manhã, tarde ou noite), hora (HH:mm), estagio, trilha, professor ou turma por referência, situacao (ativa, arquivada, todas), tipo (REGULAR, VIP, PERSONALIZED), formato (ONLINE, IN_PERSON), vagas (booleano)";
+  const direct = new Map([
+    ["turmas", school],
+    ["horarios", school],
+    ["matriculas", "turma obrigatória e situacao (CURRENT, PAUSED, SCHEDULED, ENDED, todas)"],
+    ["aulas", "data AAAA-MM-DD obrigatória, turma opcional"],
+    ["chamada", "data AAAA-MM-DD obrigatória, turma opcional"],
+    ["rematriculas", "semestre de destino AAAA.N"],
+    ["contatos", "alunos: lista de referências ALUNO_..."],
+  ]);
+  if (g.access.has("dashboard.overdueStudents"))
+    direct.set("devedores", "Sem filtros. Uma linha por aluno, saldo_reais vencido.");
   if (describe) {
+    if (direct.has(name)) throw new Feedback("Filtros de " + name + ": " + direct.get(name));
     if (!g.access.has(name)) throw new Feedback("Use nome exato de uma consulta disponível.");
     throw new Feedback(g.access.get(name) + " " + JSON.stringify(schema(name)));
   }
   if (name === "turmas" || name === "horarios") return groups(g, f, name === "horarios");
+  if (name === "rematriculas") {
+    check(f, ["semestre"]);
+    const p = semester(
+      g,
+      f.semestre ?? g.periods.filter((p) => p.startDate > new Date(today)).at(-1)?.name,
+    );
+    const { raw } = await g.query("semesterOrganization.detail", { semesterId: p.id });
+    return table(
+      name,
+      raw.placements
+        .filter((row) => row.mode !== "ENTRY")
+        .map((row) => ({
+          aluno: g.token(row.studentId),
+          origem: row.sourceClassId ? g.token(row.sourceClassId) : null,
+          modo: row.mode,
+          publicada: !!row.publishedAt,
+          recusada: !!row.declinedAt,
+          estagio: row.stageCode,
+        })),
+      { semestre: p.name },
+    );
+  }
+  if (name === "contatos") {
+    check(f, ["alunos"]);
+    if (!Array.isArray(f.alunos) || f.alunos.length > 50 || !f.alunos.length)
+      throw new Feedback("Informe até 50 referências de alunos em alunos.");
+    const rows = [];
+    for (const aluno of f.alunos) {
+      const { raw } = await g.query("students.byId", { id: g.resolve(aluno) });
+      const { contact, guardian } = raw;
+      const phone = (obj: any, key: string) => g.safeCell(key, obj?.[key]) ?? null;
+      rows.push({
+        aluno,
+        telefone: phone(contact, "phone"),
+        email: phone(contact, "email"),
+        cpf: phone(contact, "cpf"),
+        documento: phone(contact, "documentNumber"),
+        responsavel: guardian ? g.token(guardian.id) : null,
+        parentesco: ["mae", "pai", "avo", "tia", "tio", "irma", "irmao"].includes(
+          norm(guardian?.relationship),
+        )
+          ? guardian.relationship
+          : null,
+        telefone_responsavel: phone(guardian, "phone"),
+        email_responsavel: phone(guardian, "email"),
+        documento_responsavel: phone(guardian, "documentNumber"),
+      });
+    }
+    return table(name, rows, f);
+  }
   if (name === "matriculas") {
     check(f, ["turma", "situacao"]);
     if (!f.turma) throw new Feedback("Indique turma com o código TURMA_... retornado por turmas.");
@@ -197,7 +263,11 @@ export async function consultar(
     const r = await g.query("dashboard.overdueStudents");
     return table(
       name,
-      r.rows.map((row) => ({ aluno: g.token(row.id), saldo: row.balance / 100, dias: row.days })),
+      r.rows.map((row) => ({
+        aluno: g.token(row.id),
+        saldo_reais: row.balance / 100,
+        dias: row.days,
+      })),
       { vencido: true, data: today },
     );
   }
@@ -256,6 +326,8 @@ export async function consultar(
       turma: row.enrollment?.classId ? g.token(row.enrollment.classId) : null,
       menor: row.isMinor,
       bolsista: row.isScholarshipStudent,
+      telefone: g.safeCell("phone", row.phone) ?? null,
+      professor: g.safeCell("teacherName", row.enrollment?.teacherName) ?? null,
     }));
   if (name === "classes.roster")
     rows = result.rows.map((row) => ({
@@ -280,8 +352,8 @@ export async function consultar(
       pagador: g.token(row.payer.id),
       vencimento: row.dueDate ?? null,
       situacao: row.status ?? null,
-      previsto: row.expectedAmountCents == null ? null : row.expectedAmountCents / 100,
-      saldo: row.collectibleBalanceCents / 100,
+      previsto_reais: row.expectedAmountCents == null ? null : row.expectedAmountCents / 100,
+      saldo_reais: row.collectibleBalanceCents / 100,
       parcelas: row.installmentCount ?? 1,
     }));
   if (name === "calendar.academic.year")
@@ -305,5 +377,61 @@ export async function consultar(
           fim: asDate(i.throughDate),
         })),
       );
-  return table(name, rows, f, result.cut, result.cut ? result.total : rows.length);
+  return nested(
+    g,
+    table(name, rows, f, result.cut, result.cut ? result.total : rows.length),
+    result.rows,
+    result.raw,
+  );
+}
+
+// Keep every nested collection queryable. Join on linha / linha_pai even when a screen has no id.
+export function nested(g: Gate, root: Result, source: any[], envelope: any) {
+  const collections = new Map<string, Row[]>();
+  function visit(item: any, path: string, parent: Row) {
+    if (!item || typeof item !== "object" || item instanceof Date) return;
+    for (const [key, value] of Object.entries(item)) {
+      if (
+        /file|proof|photo|attachment|download|payload|document|freeText|notes|metadata/i.test(key)
+      )
+        continue;
+      const next = path + "." + key;
+      if (Array.isArray(value)) {
+        const output = collections.get(next) ?? [];
+        collections.set(next, output);
+        for (const child of value) {
+          const fields = g.flatten(child);
+          const row: Row = { ...fields, linha: output.length + 1, linha_pai: parent.linha ?? null };
+          for (const [k, v] of Object.entries(parent))
+            if (
+              (/id$/i.test(k) || ["aluno", "professor", "turma", "pagador", "aula"].includes(k)) &&
+              typeof v === "string"
+            )
+              row["pai_" + k] = v;
+          output.push(row);
+          visit(child, next, row);
+        }
+      } else visit(value, next, parent);
+    }
+  }
+  source.forEach((item, i) => visit(item, root.name, { ...root.rows[i], linha: i + 1 }));
+  if (
+    !Array.isArray(envelope) &&
+    envelope !== source[0] &&
+    envelope &&
+    typeof envelope === "object"
+  ) {
+    const { rows, groups, items, results, ...rest } = envelope;
+    visit(rest, root.name, {});
+  }
+  if (collections.size) {
+    root.rows.forEach((r, i) => {
+      r.linha = i + 1;
+    });
+    root.columns.push({ name: "linha", type: "number" });
+    root.children = [...collections].map(([name, rows]) =>
+      table(name, rows, root.filters, root.cut),
+    );
+  }
+  return root;
 }

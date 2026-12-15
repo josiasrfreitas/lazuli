@@ -13,6 +13,7 @@ export type Result = {
   total: number;
   filters: Record<string, unknown>;
   cut: boolean;
+  children?: Result[];
 };
 export type Results = Map<string, Result>;
 export type Engine = "sql" | "steps" | "ladder";

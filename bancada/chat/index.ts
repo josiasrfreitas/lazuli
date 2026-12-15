@@ -85,7 +85,18 @@ export async function conversar(
             results.set(id, result);
             call.id = id;
             call.total = result.total;
-            return view(id, result);
+            const lists = (result.children ?? []).map((child) => {
+              const childId = "r" + (results.size + 1);
+              results.set(childId, child);
+              return {
+                id: childId,
+                nome: child.name,
+                total: child.total,
+                colunas: child.columns.map((c) => c.name),
+                amostra: child.rows.slice(0, 1),
+              };
+            });
+            return { ...view(id, result), ...(lists.length ? { listas: lists } : {}) };
           } catch (error: any) {
             call.error =
               error instanceof Feedback || name === "calcular"
@@ -118,7 +129,7 @@ export async function conversar(
       ),
     };
     try {
-      const safe = g.question(question);
+      const safe = await g.question(question);
       history.push({ role: "user", content: safe });
       const run = streamText({
         model,

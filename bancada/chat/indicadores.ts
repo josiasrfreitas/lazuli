@@ -52,5 +52,11 @@ export async function indicadores(
     }
     return row;
   });
+  for (const { name, type } of r.columns)
+    if (type === "money")
+      for (const row of rows) {
+        row[name + "_reais"] = row[name] ?? null;
+        delete row[name];
+      }
   return table(key, rows, input, r.analysis?.truncated ?? r.model.truncated, r.model.rowCount);
 }
