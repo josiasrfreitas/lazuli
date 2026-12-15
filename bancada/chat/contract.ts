@@ -1,0 +1,37 @@
+export type Cell = string | number | boolean | null;
+export type Row = Record<string, Cell>;
+export type Column = {
+  name: string;
+  type: "text" | "number" | "boolean" | "date";
+  unit?: string;
+  description?: string;
+};
+export type Result = {
+  name: string;
+  columns: Column[];
+  rows: Row[];
+  total: number;
+  filters: Record<string, unknown>;
+  cut: boolean;
+};
+export type Results = Map<string, Result>;
+export type Engine = "sql" | "steps";
+export type Calcular = (
+  input: Record<string, unknown>,
+  results: Results,
+  engine: Engine,
+) => Promise<Result> | Result;
+export type Turn = {
+  question: string;
+  answer: string;
+  calls: {
+    tool: string;
+    input: unknown;
+    id?: string;
+    total?: number;
+    error?: string;
+    ms: number;
+  }[];
+  ms: number;
+  cost: number;
+};
