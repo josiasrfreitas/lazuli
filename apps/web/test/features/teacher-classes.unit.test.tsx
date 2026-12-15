@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { getQueryKey } from "@trpc/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { createTRPCClient, trpc } from "../../src/lib/trpc.js";
+import { ClassHistory } from "../../src/features/teachers/record/class-history.js";
 import { ClassesLoading } from "../../src/features/teachers/record/classes-loading.js";
 import { classViews, type ClassView } from "../../src/features/teachers/record/class-model.js";
 import { ClassRoom } from "../../src/features/teachers/record/class-room.js";
@@ -179,4 +183,37 @@ void test("loading keeps the shape of the selector and of the four panels", () =
   const html = renderToStaticMarkup(<ClassesLoading />);
   assert.match(html, /role="status"/u);
   assert.match(html, /Aulas recentes.*Alunos.*Notas por unidade.*Andamento/u);
+});
+
+void test("without the indicators, every class still opens from the history", () => {
+  const cache = new QueryClient();
+  const input = { id: "t", page: 1, pageSize: 25 };
+  cache.setQueryData(getQueryKey(trpc.teachers.classes, input, "query"), {
+    page: 1,
+    pageCount: 1,
+    rows: [
+      {
+        id: "ppt",
+        scheduleType: "PERSONALIZED",
+        format: "IN_PERSON",
+        sharedStage: null,
+        scheduleSlots: [],
+        studentCount: 1,
+        semester: { name: "2026.2" },
+        status: "ACTIVE",
+      },
+    ],
+  });
+  try {
+    const html = renderToStaticMarkup(
+      <trpc.Provider queryClient={cache} client={createTRPCClient()}>
+        <QueryClientProvider client={cache}>
+          <ClassHistory id="t" back="/professores/t" startOpen />
+        </QueryClientProvider>
+      </trpc.Provider>,
+    );
+    assert.match(html, /href="\/turmas\/ppt\?voltar=%2Fprofessores%2Ft">PPT/u);
+  } finally {
+    cache.clear();
+  }
 });
