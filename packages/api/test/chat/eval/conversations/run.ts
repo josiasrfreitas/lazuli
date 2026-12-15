@@ -41,20 +41,42 @@ export async function runConversations(args: string[]): Promise<void> {
   const reserve = stepEstimate(price);
   const fingerprint = createHash("sha256").update(JSON.stringify({ items, modelId })).digest("hex");
   if (!existsSync(file)) writeFileSync(file, "", { flag: "wx", mode: 0o600 });
-  const tape = load(file);
-  const previous = tape.reduce((sum, row) => sum + row.cost, 0);
+  const attempts = load(file);
+  const tape = attempts.filter((row) => row.finished);
+  const previous = attempts.reduce((sum, row) => sum + row.cost, 0);
   if (!Number.isFinite(previous) || previous < 0 || previous >= maxUsd)
     throw new Error("Limite atingido");
-  const budget = spending({ cap: maxUsd - previous, reserve });
+  const cap = Math.min(Number(args[4] ?? maxUsd), maxUsd - previous);
+  const budget = spending({ cap, reserve });
   const dispatch = budget.guard(globalThis.fetch);
-  const model = createChatLanguageModel(modelId, {
-    shareTraffic: false,
-    fetch: async (input, init) => {
-      await verifyOrigin(db);
-      return dispatch(input, init);
-    },
-  });
-  if (!model) throw new Error("Modelo indisponível");
+  const createModel = () =>
+    createChatLanguageModel(modelId, {
+      shareTraffic: false,
+      fetch: async (input, init) => {
+        await verifyOrigin(db);
+        const response = await dispatch(input, init);
+        const remaining = response.headers.get("x-ratelimit-remaining-requests");
+        if (!response.ok) {
+          const parsed = (await response
+            .clone()
+            .json()
+            .catch(() => null)) as { error?: { code?: string } } | null;
+          const code = parsed?.error?.code;
+          process.stderr.write(
+            JSON.stringify({
+              status: response.status,
+              code: code && /^[a-z_]{1,48}$/u.test(code) ? code : "unknown",
+              remaining: Number(remaining),
+            }) + "\n",
+          );
+        } else if (remaining !== null)
+          process.stderr.write(
+            JSON.stringify({ status: response.status, remaining: Number(remaining) }) + "\n",
+          );
+        return response;
+      },
+    });
+
   let index = 0;
   outer: for (const item of items) {
     const history: Message[] = [];
@@ -64,7 +86,9 @@ export async function runConversations(args: string[]): Promise<void> {
       if (row && (row.key !== key || row.fingerprint !== fingerprint))
         throw new Error("Gravação incompatível");
       if (!row) {
-        if (previous + budget.total() + reserve > maxUsd) break outer;
+        if (budget.total() + reserve > cap) break outer;
+        const model = createModel();
+        if (!model) throw new Error("Modelo indisponível");
         const start = Date.now();
         const { visible, record } = await ask(item.role, turn.question, history, model);
         const finished = record?.status === "finished";
@@ -83,7 +107,7 @@ export async function runConversations(args: string[]): Promise<void> {
         };
         appendFileSync(file, JSON.stringify(row) + "\n");
         tape.push(row);
-        if (!finished && index === 0) throw new Error("Primeiro turno falhou");
+        if (!finished) break outer;
       }
       history.push(
         { role: "USER", text: turn.question },
@@ -97,7 +121,7 @@ export async function runConversations(args: string[]): Promise<void> {
       turns: index,
       planned: count,
       usd: previous + budget.total(),
-      ms: tape.reduce((sum, row) => sum + row.ms, 0),
+      ms: load(file).reduce((sum, row) => sum + row.ms, 0),
     }) + "\n",
   );
 }
