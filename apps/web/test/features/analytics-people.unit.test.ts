@@ -15,7 +15,7 @@ const stage = (
   total: confirmed + pending + notContinuing,
 });
 
-describe("rematrícula por estágio", () => {
+void describe("rematrícula por estágio", () => {
   const groups = [
     stage("A1", { confirmed: 9, pending: 1 }),
     stage("A2", { confirmed: 2, pending: 7, notContinuing: 1 }),
@@ -23,7 +23,7 @@ describe("rematrícula por estágio", () => {
     stage("B2", { pending: 3, notContinuing: 2 }),
   ];
 
-  it("começa por quem mais falta responder", () => {
+  void it("começa por quem mais falta responder", () => {
     const rows = campaignRows(groups, { limit: 4, rest: "Outros" });
     assert.deepEqual(
       rows.map((row) => row.label),
@@ -31,7 +31,7 @@ describe("rematrícula por estágio", () => {
     );
   });
 
-  it("junta o excedente numa linha e conserva o total da campanha", () => {
+  void it("junta o excedente numa linha e conserva o total da campanha", () => {
     const rows = campaignRows(groups, { limit: 3, rest: "Outros" });
     assert.deepEqual(rows.at(-1), {
       id: "rest",
@@ -48,8 +48,8 @@ describe("rematrícula por estágio", () => {
   });
 });
 
-describe("espera e vagas", () => {
-  it("põe a fila primeiro e mantém o estágio que só tem vaga", () => {
+void describe("espera e vagas", () => {
+  void it("põe a fila primeiro e mantém o estágio que só tem vaga", () => {
     const rows = placeRows(
       [
         { id: "a", label: "A1", waiting: 2 },

@@ -60,7 +60,9 @@ function view(id: string): Pin {
 
 void describe("what each profile opens to", () => {
   void it("shows the school's money only to who reads both its receipts and its expenses", () => {
-    const readers = (["SYSTEM_ADMIN", ...ROLES, "TEACHER"] as const).filter(readsSchoolMoney);
+    const readers = (["SYSTEM_ADMIN", ...ROLES, "TEACHER"] as const).filter((role) =>
+      readsSchoolMoney(role),
+    );
     assert.deepEqual(readers, ["SYSTEM_ADMIN", "ADMIN"]);
   });
 

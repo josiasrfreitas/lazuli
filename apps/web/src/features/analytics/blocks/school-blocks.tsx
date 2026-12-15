@@ -188,8 +188,8 @@ export function usePlacesBlock({ limit }: { limit: number }): Placed {
               href: row.waiting > 0 ? `${queueOf("regular")}&estagio=${row.id}` : undefined,
             }))}
             sides={[
-              { label: copyPt.blocksWaitingShort, tone: "pending" },
-              { label: copyPt.blocksSeatsShort, tone: "confirmed" },
+              { label: copyPt.blocksWaitingShort, tone: "received" },
+              { label: copyPt.blocksSeatsShort, tone: "spent" },
             ]}
           />
         ) : null}

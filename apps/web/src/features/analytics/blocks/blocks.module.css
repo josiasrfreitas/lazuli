@@ -1,7 +1,7 @@
 /*
- * The fixed blocks of Analytics and of the Início (issue #365). Two columns of equal width when
- * the page has room, one otherwise; cards of a row share one height and the drawing takes what is
- * left of it, so no card ends in an empty foot. A block left alone on its row takes the whole row.
+ * The fixed blocks of Analytics and of the Início (issue #365). The page is a stack of rows: the
+ * cards of a row share one height and the drawing takes what is left of it, so no card ends in an
+ * empty foot. A row gives its first block twice the width, or shares the width between all.
  */
 .section {
   container: blocks / inline-size;
@@ -10,10 +10,25 @@
   min-width: 0;
 }
 
-.grid {
+.rows {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
+}
+
+.row {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 1rem;
+}
+
+.row[data-weight="lead"][data-count="2"] {
+  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+}
+
+/* The first row of a section answers its question: it is taller than the rest. */
+.rows:not([data-fill="true"]) > .row[data-weight="lead"]:first-child {
+  --plot-min: 16.5rem;
 }
 
 .slot {
@@ -21,55 +36,27 @@
   min-width: 0;
 }
 
-.slot:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-
-/*
- * The Início fills one screen: the first block is the largest and the rows share the height left,
- * so nothing has to be scrolled. The columns follow how many blocks the person may see.
- */
-.grid[data-layout="home"] {
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-auto-rows: minmax(16.5rem, 1fr);
+/* The Início fills one screen, tighter, its first row a little taller. */
+.rows[data-fill="true"] {
+  --block-pad: 0.875rem 1.125rem;
+  --block-gap: 0.625rem;
+  --rank-pad: 0.125rem 0.5rem;
+  --plot-min: 7.5rem;
+  grid-auto-rows: minmax(min-content, 1fr);
   min-height: calc(100dvh - 8.25rem);
 }
 
-.grid[data-layout="home"][data-count="4"] {
-  grid-template-rows: minmax(19rem, 1.2fr) minmax(16.5rem, 1fr);
-}
-
-.grid[data-layout="home"] .slot {
-  --plot-min: 8rem;
-  grid-column: span 6;
-}
-
-.grid[data-layout="home"][data-count="1"] .slot,
-.grid[data-layout="home"][data-count="3"] .slot:first-child {
-  grid-column: 1 / -1;
-}
-
-.grid[data-layout="home"][data-count="4"] .slot:nth-child(odd) {
-  grid-column: span 8;
-}
-
-.grid[data-layout="home"][data-count="4"] .slot:nth-child(even) {
-  grid-column: span 4;
-}
-
 @container blocks (max-width: 51.99rem) {
-  .grid,
-  .grid[data-layout="home"],
-  .grid[data-layout="home"][data-count="4"] {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
+  .rows[data-fill="true"] {
+    --plot-min: 12.5rem;
     grid-auto-rows: auto;
     min-height: 0;
   }
 
-  .grid[data-layout="home"][data-count] .slot:nth-child(n) {
-    --plot-min: 12.5rem;
-    grid-column: 1 / -1;
+  .row,
+  .row[data-weight="lead"][data-count="2"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: row;
   }
 }
 
@@ -82,9 +69,9 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.875rem;
+  gap: var(--block-gap, 0.875rem);
   min-width: 0;
-  padding: 1.125rem 1.25rem 1.125rem;
+  padding: var(--block-pad, 1.125rem 1.25rem);
   overflow: hidden;
   border-radius: var(--radius-lg);
   background: var(--block-surface);
@@ -200,7 +187,7 @@
 .figures {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: flex-start;
   gap: 0.75rem 2rem;
   margin: 0;
 }
@@ -232,7 +219,7 @@
 }
 
 .figure dt i[data-mark="pending"] {
-  --mark: var(--chart-1);
+  --mark: color-mix(in oklab, var(--chart-1) 45%, var(--card));
 }
 
 .figure dt i[data-mark="quiet"] {
@@ -258,13 +245,15 @@
   order: 1;
   margin: 0;
   color: var(--muted-foreground);
+  padding-top: 0.125rem;
   font-size: 1.375rem;
   font-weight: 500;
-  line-height: 2rem;
+  line-height: 2.125rem;
   white-space: nowrap;
 }
 
 .figure[data-lead="true"] dd {
+  padding-top: 0;
   color: var(--heading);
   font-size: 1.75rem;
   line-height: 2.25rem;
@@ -280,6 +269,7 @@
 
 .figure .figureDetail.figureDetail {
   order: 3;
+  padding-top: 0;
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
   font-weight: 400;
@@ -352,7 +342,14 @@
   min-width: 0;
 }
 
+/* Out of the flow, so the drawing follows the height of the row and never holds it open. */
+.plot > * {
+  position: absolute;
+  inset: 0;
+}
+
 .plot {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: var(--plot-min, 12.5rem);
@@ -421,7 +418,9 @@
 .ranks {
   display: grid;
   flex: 1;
-  align-content: space-around;
+  grid-auto-rows: minmax(auto, 3.75rem);
+  align-content: start;
+  align-items: center;
   gap: 0.25rem;
   margin: 0 -0.5rem;
   padding: 0;
@@ -433,7 +432,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.25rem 0.75rem;
   align-items: baseline;
-  padding: 0.3125rem 0.5rem;
+  padding: var(--rank-pad, 0.3125rem 0.5rem);
   border-radius: var(--radius-md);
   color: var(--foreground);
   font-size: var(--lz-text-control);
@@ -501,8 +500,9 @@ a.rank:focus-visible {
   fill: var(--chart-2);
 }
 
+/* Still open: the light side of the blue, so what is already confirmed reads as the progress. */
 .tone-pending {
-  fill: var(--chart-1);
+  fill: color-mix(in oklab, var(--chart-1) 45%, var(--card));
 }
 
 .tone-quiet {
@@ -586,7 +586,7 @@ a.rank:focus-visible {
   background: var(--chart-2);
 }
 
-.pairHead i[data-tone="pending"] {
+.pairHead i[data-tone="received"] {
   background: var(--chart-1);
 }
 
@@ -638,11 +638,15 @@ a.pair:focus-visible {
 .donut {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(6.5rem, 9.5rem) minmax(0, 1fr);
+  grid-template-columns: minmax(5.5rem, 8.5rem) minmax(8.5rem, 1fr);
   align-items: center;
   align-content: center;
-  justify-content: center;
-  gap: 1.25rem;
+  gap: 1rem;
+}
+
+.donut[data-size="large"] {
+  grid-template-columns: minmax(8rem, 12.5rem) minmax(11rem, 1fr);
+  gap: 1.5rem;
 }
 
 .ring {
@@ -672,7 +676,7 @@ a.pair:focus-visible {
   line-height: 2rem;
 }
 
-.ringTotal span {
+.ringTotal > span {
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
 }
@@ -691,11 +695,34 @@ a.pair:focus-visible {
   gap: 0.75rem;
 }
 
+.slices a {
+  overflow: hidden;
+  border-radius: 0.25rem;
+  color: inherit;
+  text-decoration: none;
+  text-overflow: ellipsis;
+}
+
+.slices a:hover {
+  color: var(--interactive);
+  text-decoration: underline;
+}
+
+.slices a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 .slices dt {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  min-width: 0;
   white-space: nowrap;
+}
+
+.slices dt svg {
+  flex-shrink: 0;
 }
 
 .slices dd {
@@ -708,11 +735,62 @@ a.pair:focus-visible {
 
 .slices small {
   display: inline-block;
-  min-width: 2.75rem;
+  min-width: 2.25rem;
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
   font-weight: 400;
   text-align: right;
+}
+
+/* A short list under a drawing: names and amounts, no second set of bars. */
+.detail {
+  display: grid;
+  gap: 0.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  font-size: var(--lz-text-control);
+}
+
+.detail h3 {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-weight: 500;
+}
+
+.detail ul {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.detail li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.detail strong {
+  color: var(--heading);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail a {
+  border-radius: 0.25rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.detail a:hover {
+  color: var(--interactive);
+  text-decoration: underline;
+}
+
+.detail a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 /* One hue for the age of a debt: the older, the stronger. */

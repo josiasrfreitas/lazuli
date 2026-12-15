@@ -54,6 +54,8 @@ type MonthChartProps = {
 };
 
 const COLOR = { received: "var(--chart-received)", spent: "var(--chart-2)" } as const;
+const CARD = "var(--card)";
+const NEUTRAL = "var(--muted-foreground)";
 const NEGATIVE = "var(--destructive)";
 const FONT_SIZE = 12;
 const AXIS_WIDTH = 56;
@@ -68,6 +70,7 @@ const ACTIVE_DOT = 5.5;
 const MAX_COLUMN = 24;
 const CORNER = 4;
 const PALE = 0.4;
+const OUTLINE = 0.12;
 const CURSOR_OPACITY = 0.5;
 const tickStyle = { fill: "var(--muted-foreground)", fontSize: FONT_SIZE };
 
@@ -149,7 +152,7 @@ function lineMarks(color: string, motion: Motion): ReactElement[] {
   return [
     <Line
       {...motion}
-      activeDot={{ ["r"]: ACTIVE_DOT, fill: color, stroke: "var(--card)", strokeWidth: 2 }}
+      activeDot={{ ["r"]: ACTIVE_DOT, fill: color, stroke: CARD, strokeWidth: 2 }}
       dataKey="closed"
       dot={{ ["r"]: DOT, fill: color, strokeWidth: 0 }}
       key="closed"
@@ -160,9 +163,9 @@ function lineMarks(color: string, motion: Motion): ReactElement[] {
     />,
     <Line
       {...motion}
-      activeDot={{ ["r"]: ACTIVE_DOT, fill: "var(--card)", stroke: color, strokeWidth: 2.5 }}
+      activeDot={{ ["r"]: ACTIVE_DOT, fill: CARD, stroke: color, strokeWidth: 2.5 }}
       dataKey="partial"
-      dot={{ ["r"]: OPEN_DOT, fill: "var(--card)", stroke: color, strokeWidth: 2.5 }}
+      dot={{ ["r"]: OPEN_DOT, fill: CARD, stroke: color, strokeWidth: 2.5 }}
       key="partial"
       stroke={color}
       strokeWidth={0}
@@ -175,8 +178,12 @@ function columnMarks(
   { rows, shape }: Pick<MonthChartProps, "rows" | "shape">,
   { color, motion }: { color: string; motion: Motion },
 ): ReactElement[] {
-  const fill = (value: number | null): string =>
-    shape === "balance" && (value ?? 0) < 0 ? NEGATIVE : color;
+  // A month in progress pays its bills before it is paid: its balance is neither gain nor loss yet.
+  const fill = (key: "closed" | "partial", value: number | null): string => {
+    if (shape !== "balance") return color;
+    if (key === "partial") return NEUTRAL;
+    return (value ?? 0) < 0 ? NEGATIVE : color;
+  };
   return (["closed", "partial"] as const).map((key) => (
     <Bar
       {...motion}
@@ -189,10 +196,10 @@ function columnMarks(
     >
       {rows.map((row) => (
         <Cell
-          fill={fill(row[key])}
-          fillOpacity={key === "partial" ? PALE : 1}
+          fill={fill(key, row[key])}
+          fillOpacity={key === "partial" ? (shape === "balance" ? OUTLINE : PALE) : 1}
           key={row.month}
-          stroke={key === "partial" ? fill(row[key]) : "none"}
+          stroke={key === "partial" ? fill(key, row[key]) : "none"}
         />
       ))}
     </Bar>

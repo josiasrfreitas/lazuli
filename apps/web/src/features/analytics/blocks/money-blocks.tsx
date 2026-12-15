@@ -9,7 +9,7 @@ import copyPt from "../../../i18n/pt";
 import { monthlyExpensesExport, rollingRevenueExport, resultExport } from "../exports";
 import { Block, BlockFailed, BlockLoading, Figure, Legend, type Placed } from "./block";
 import { MonthChart } from "./charts/month-chart";
-import { dayMonth, monthLong, reais, share } from "./format";
+import { axisMonthYear, dayMonth, reais, share } from "./format";
 import {
   changeOver,
   closedTotal,
@@ -20,6 +20,7 @@ import {
   resultCents,
   splitPartial,
   type MoneyMonth,
+  type PeriodMonths,
 } from "./money-model";
 import type { MoneySeries, Read } from "./use-money";
 
@@ -86,9 +87,17 @@ function SameDays({
   );
 }
 
-type Drawn = { series: MoneySeries; rows: MoneyMonth[]; busy: boolean };
+type Drawn = { series: MoneySeries; rows: MoneyMonth[]; busy: boolean; since?: string | null };
 
-function Receipts({ series, rows, busy }: Drawn): ReactElement {
+/** "Desde ago/25", when the school's records start inside the period asked for. */
+function sinceOf(rows: readonly MoneyMonth[], period: PeriodMonths): string | null {
+  const first = rows[0];
+  return first && rows.length < period
+    ? formatMessage(copyPt.blocksSince, axisMonthYear(first.month))
+    : null;
+}
+
+function Receipts({ series, rows, busy, since }: Drawn): ReactElement {
   const { current, previous, previousThrough, through } = series;
   const points = splitPartial(rows, receivedCents);
   return (
@@ -127,6 +136,7 @@ function Receipts({ series, rows, busy }: Drawn): ReactElement {
         />
       }
       meta={RECEIPTS}
+      since={since}
     >
       <MonthChart
         label={RECEIPTS.title}
@@ -140,14 +150,16 @@ function Receipts({ series, rows, busy }: Drawn): ReactElement {
   );
 }
 
-export function receiptsBlock(money: Read<MoneySeries>): Placed {
+export function receiptsBlock(money: Read<MoneySeries>, period: PeriodMonths): Placed {
   const series = money.data;
   if (!series) return unsettled(RECEIPTS, money);
   const rows = moneyMonths(series);
   if (rows.some((row) => row.hasRevenue))
     return {
       id: RECEIPTS.id,
-      card: <Receipts busy={money.busy} rows={rows} series={series} />,
+      card: (
+        <Receipts busy={money.busy} rows={rows} series={series} since={sinceOf(rows, period)} />
+      ),
     };
   return {
     id: RECEIPTS.id,
@@ -159,6 +171,9 @@ export function receiptsBlock(money: Read<MoneySeries>): Placed {
     },
   };
 }
+
+/** The months the Início draws. */
+export const HOME_MONTHS = 12;
 
 const MONTH_MONEY = {
   id: "dinheiro-mes",
@@ -212,6 +227,7 @@ function MonthMoney({ series, rows, busy }: Drawn): ReactElement {
         />
       }
       meta={MONTH_MONEY}
+      note={rows.some((row) => row.hasExpenses) ? undefined : copyPt.blocksNoExpenses}
     >
       <MonthChart
         label={MONTH_MONEY.title}
@@ -244,17 +260,18 @@ export function monthMoneyBlock(money: Read<MoneySeries>): Placed {
   const series = money.data;
   if (!series) return unsettled(MONTH_MONEY, money);
   const rows = moneyMonths(series);
-  if (rows.length === 0) return receiptsBlock(money);
+  if (rows.length === 0) return receiptsBlock(money, HOME_MONTHS);
   return {
     id: MONTH_MONEY.id,
     card: <MonthMoney busy={money.busy} rows={rows} series={series} />,
   };
 }
 
-function Result({ series, rows, busy }: Drawn): ReactElement {
+function Result({ series, rows, busy, since }: Drawn): ReactElement {
   const total = closedTotal(rows, resultCents);
   const current = rows.at(-1)!;
   const soFar = resultCents(current);
+  const before = resultCents({ ...series.previous, partial: false });
   const points = splitPartial(rows, resultCents);
   return (
     <Block
@@ -272,17 +289,23 @@ function Result({ series, rows, busy }: Drawn): ReactElement {
           {soFar === null ? null : (
             <Figure
               format={reais}
-              label={formatMessage(
-                copyPt.blocksMonthUntil,
-                monthLong(current.month),
-                dayMonth(series.through),
-              )}
+              detail={
+                before === null
+                  ? null
+                  : formatMessage(
+                      copyPt.blocksSameDaysWere,
+                      dayMonth(series.previousThrough),
+                      reais(before),
+                    )
+              }
+              label={formatMessage(copyPt.blocksMonthUntil, dayMonth(series.through))}
               value={soFar}
             />
           )}
         </>
       }
       meta={RESULT}
+      since={since}
       note={copyPt.blocksOnlyRecordedExpenses}
     >
       <MonthChart
@@ -307,16 +330,28 @@ function Result({ series, rows, busy }: Drawn): ReactElement {
   );
 }
 
-/** Left out without expenses: the expenses block already says so, once. */
-export function resultBlock(money: Read<MoneySeries>): Placed {
+/** Without any expense recorded, receipts alone would pass for profit: one line says what is missing. */
+export function resultBlock(money: Read<MoneySeries>, period: PeriodMonths): Placed {
   const series = money.data;
   if (!series) return unsettled(RESULT, money);
   const rows = moneyMonths(series);
-  if (!rows.some((row) => row.hasExpenses)) return null;
-  return { id: RESULT.id, card: <Result busy={money.busy} rows={rows} series={series} /> };
+  if (!rows.some((row) => row.hasExpenses))
+    return {
+      id: RESULT.id,
+      quiet: {
+        id: RESULT.id,
+        text: copyPt.blocksNoExpenses,
+        action: copyPt.blocksRecordExpenses,
+        href: "/despesas",
+      },
+    };
+  return {
+    id: RESULT.id,
+    card: <Result busy={money.busy} rows={rows} series={series} since={sinceOf(rows, period)} />,
+  };
 }
 
-function Expenses({ series, rows, busy }: Drawn): ReactElement {
+function Expenses({ series, rows, busy, since }: Drawn): ReactElement {
   const { current, previous, previousThrough, through } = series;
   const total = closedTotal(rows, paidCents);
   return (
@@ -359,6 +394,7 @@ function Expenses({ series, rows, busy }: Drawn): ReactElement {
         />
       }
       meta={EXPENSES}
+      since={since}
     >
       <MonthChart
         label={EXPENSES.title}
@@ -375,19 +411,14 @@ function Expenses({ series, rows, busy }: Drawn): ReactElement {
   );
 }
 
-export function expensesBlock(money: Read<MoneySeries>): Placed {
+/** Left out without expenses: the result block already says so, once. */
+export function expensesBlock(money: Read<MoneySeries>, period: PeriodMonths): Placed {
   const series = money.data;
   if (!series) return unsettled(EXPENSES, money);
   const rows = moneyMonths(series);
-  if (rows.some((row) => row.hasExpenses))
-    return { id: EXPENSES.id, card: <Expenses busy={money.busy} rows={rows} series={series} /> };
+  if (!rows.some((row) => row.hasExpenses)) return null;
   return {
     id: EXPENSES.id,
-    quiet: {
-      id: EXPENSES.id,
-      text: copyPt.blocksNoExpenses,
-      action: copyPt.blocksRecordExpenses,
-      href: "/despesas",
-    },
+    card: <Expenses busy={money.busy} rows={rows} series={series} since={sinceOf(rows, period)} />,
   };
 }

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { payableBands } from "../../src/features/analytics/blocks/balance-blocks.js";
 import { axisMoney, axisMonth } from "../../src/features/analytics/blocks/format.js";
 import {
   changeOver,
   closedTotal,
   daysOf,
+  latePayables,
   debtors,
   moneyMonths,
   overdueDates,
@@ -31,26 +31,26 @@ const month = (
   ...values,
 });
 
-describe("janela de meses", () => {
-  it("cruza a virada do ano em janeiro", () => {
+void describe("janela de meses", () => {
+  void it("cruza a virada do ano em janeiro", () => {
     const months = rollingMonths("2027-01-02", 12);
     assert.equal(months.length, 12);
     assert.equal(months[0], "2026-02");
     assert.equal(months.at(-1), "2027-01");
   });
 
-  it("aceita só os períodos oferecidos", () => {
+  void it("aceita só os períodos oferecidos", () => {
     assert.equal(periodFrom("24"), 24);
     assert.equal(periodFrom("7"), 12);
     assert.equal(periodFrom(null), 12);
   });
 
-  it("dá o primeiro e o último dia do mês, com fevereiro bissexto", () => {
+  void it("dá o primeiro e o último dia do mês, com fevereiro bissexto", () => {
     assert.deepEqual(daysOf("2028-02"), { from: "2028-02-01", to: "2028-02-29" });
   });
 });
 
-describe("meses de dinheiro", () => {
+void describe("meses de dinheiro", () => {
   const rows = moneyMonths({
     closed: [
       month("2026-09"),
@@ -65,14 +65,14 @@ describe("meses de dinheiro", () => {
     }),
   });
 
-  it("deixa de fora os meses antes do primeiro registro", () => {
+  void it("deixa de fora os meses antes do primeiro registro", () => {
     assert.deepEqual(
       rows.map((row) => row.month),
       ["2026-10", "2026-11", "2026-12"],
     );
   });
 
-  it("nunca liga o mês em curso à linha dos fechados", () => {
+  void it("nunca liga o mês em curso à linha dos fechados", () => {
     assert.deepEqual(splitPartial(rows, receivedCents), [
       { month: "2026-10", closed: 500, partial: null },
       { month: "2026-11", closed: 700, partial: null },
@@ -80,20 +80,23 @@ describe("meses de dinheiro", () => {
     ]);
   });
 
-  it("trata mês sem despesa lançada como desconhecido, não como lucro", () => {
-    assert.deepEqual(rows.map(resultCents), [300, null, -200]);
+  void it("trata mês sem despesa lançada como desconhecido, não como lucro", () => {
+    assert.deepEqual(
+      rows.map((row) => resultCents(row)),
+      [300, null, -200],
+    );
     assert.deepEqual(closedTotal(rows, resultCents), { cents: 300, months: 1 });
   });
 
-  it("não compara quando o mês anterior não tem valor", () => {
+  void it("não compara quando o mês anterior não tem valor", () => {
     assert.equal(changeOver(150, 100), 0.5);
     assert.equal(changeOver(150, 0), null);
     assert.equal(changeOver(150, null), null);
   });
 });
 
-describe("barras ordenadas", () => {
-  it("soma o resto numa última linha e conserva o total", () => {
+void describe("barras ordenadas", () => {
+  void it("soma o resto numa última linha e conserva o total", () => {
     const rows = [5, 9, 3, 1].map((cents) => ({ key: `${cents}`, label: `${cents}`, cents }));
     const top = topWithRest(rows, { limit: 3, rest: "Outras" });
     assert.deepEqual(
@@ -103,8 +106,8 @@ describe("barras ordenadas", () => {
     assert.equal(top.at(-1)?.label, "Outras");
   });
 
-  it("separa as faixas a pagar, que na leitura se sobrepõem", () => {
-    const bands = payableBands([
+  void it("soma só o que já atrasou das contas a pagar", () => {
+    const late = latePayables([
       { band: "Em aberto", openCents: 1000 },
       { band: "Hoje", openCents: 10 },
       { band: "Próximos 7 dias", openCents: 70 },
@@ -112,10 +115,10 @@ describe("barras ordenadas", () => {
       { band: "1–30 dias em atraso", openCents: 5 },
       { band: "Mais de 90 dias em atraso", openCents: 6 },
     ]);
-    assert.deepEqual(bands, { late: 11, today: 10, week: 70, month: 230 });
+    assert.equal(late, 11);
   });
 
-  it("junta as parcelas de um pagador e ordena pelo saldo", () => {
+  void it("junta as parcelas de um pagador e ordena pelo saldo", () => {
     const row = (
       id: string,
       { dueDate, cents }: { dueDate: string; cents: number },
@@ -138,7 +141,7 @@ describe("barras ordenadas", () => {
     ]);
   });
 
-  it("traduz uma faixa de atraso em vencimentos", () => {
+  void it("traduz uma faixa de atraso em vencimentos", () => {
     assert.deepEqual(overdueDates("2026-12-15", { from: 1, to: 30 }), {
       from: "2026-11-15",
       to: "2026-12-14",
@@ -150,14 +153,14 @@ describe("barras ordenadas", () => {
   });
 });
 
-describe("escrita dos eixos", () => {
-  it("não arredonda valores pequenos para 0 mil", () => {
+void describe("escrita dos eixos", () => {
+  void it("não arredonda valores pequenos para 0 mil", () => {
     assert.equal(axisMoney(40_000), "400");
     assert.equal(axisMoney(7_000_000), "70 mil");
     assert.equal(axisMoney(0), "0");
   });
 
-  it("mostra o ano em janeiro", () => {
+  void it("mostra o ano em janeiro", () => {
     assert.equal(axisMonth("2027-01"), "jan/27");
     assert.equal(axisMonth("2026-12"), "dez");
   });

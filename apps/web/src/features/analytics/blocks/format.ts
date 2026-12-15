@@ -12,7 +12,6 @@ const whole = new Intl.NumberFormat("pt-BR", {
 });
 const tick = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 const shortMonth = new Intl.DateTimeFormat("pt-BR", { month: "short", timeZone: "UTC" });
-const longMonth = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" });
 const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 0 });
 
 const noon = (month: string): Date => new Date(`${month}-01T12:00:00Z`);
@@ -35,8 +34,6 @@ export function axisMoney(cents: number): string {
 
 export const monthShort = (month: string): string =>
   shortMonth.format(noon(month)).replace(".", "");
-
-export const monthLong = (month: string): string => longMonth.format(noon(month));
 
 const yearOf = (month: string): string => month.slice(0, month.indexOf("-"));
 

@@ -225,15 +225,6 @@ export function expenseCategoriesExport(period: Months): CatalogExportRequest {
   };
 }
 
-export function largestExpensesExport(period: Months): CatalogExportRequest {
-  return {
-    key: "maiores_despesas",
-    input: { period },
-    title: copyPt.blocksSuppliers,
-    chart: null,
-  };
-}
-
 /** The overdue instalments behind the largest balances, largest first. */
 export function largestOverdueExport(): CatalogExportRequest {
   return {
@@ -242,8 +233,4 @@ export function largestOverdueExport(): CatalogExportRequest {
     title: copyPt.blocksDebtors,
     chart: null,
   };
-}
-
-export function payablesExport(): CatalogExportRequest {
-  return { key: "posicao_a_pagar", input: {}, title: copyPt.blocksPayables, chart: null };
 }

@@ -1,51 +1,39 @@
 "use client";
 
+import type { RouterOutputs } from "@lazuli/api";
 import { keepPreviousData } from "@tanstack/react-query";
+import Link from "next/link";
+import type { ReactElement } from "react";
 
 import { CatalogExportButton } from "~/components/catalog-export-button";
 import { trpc } from "~/lib/trpc";
 
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import {
-  agingExport,
-  expenseCategoriesExport,
-  largestExpensesExport,
-  largestOverdueExport,
-  payablesExport,
-} from "../exports";
+import { agingExport, expenseCategoriesExport, largestOverdueExport } from "../exports";
+import styles from "./blocks.module.css";
 import { Block, Figure, type Placed } from "./block";
+import { Donut } from "./charts/donut";
 import { RankBars, type BarTone } from "./charts/rank-bars";
-import { reais, share } from "./format";
+import { reais } from "./format";
 import { debtors, overdueDates, topWithRest, type MonthRange } from "./money-model";
 import { payablesOf, unsettled } from "./money-blocks";
 import { readOf } from "./use-money";
 
 /*
- * Where the money goes and what is owed, as ranked bars: expenses by category and supplier over
- * the period, what is to be paid by due date, and what students owe by age and by payer.
+ * Where the money goes and what is owed, drawn: expenses by category and supplier over the
+ * period as a ring, and what students owe by age and by payer.
  */
 
-const CATEGORY_ROWS = 7;
-const SUPPLIER_ROWS = 6;
+const SUPPLIER_ROWS = 3;
 const DEBTOR_ROWS = 5;
-const PERCENT = 100;
+const REST = "rest";
 const UNNAMED = "Sem categoria";
 
 const CATEGORIES = {
   id: "categorias",
   title: copyPt.blocksCategories,
   caption: copyPt.blocksCategoriesCaption,
-};
-const SUPPLIERS = {
-  id: "fornecedores",
-  title: copyPt.blocksSuppliers,
-  caption: copyPt.blocksSuppliersCaption,
-};
-const PAYABLES = {
-  id: "a-pagar",
-  title: copyPt.blocksPayables,
-  caption: copyPt.blocksPayablesCaption,
 };
 const OVERDUE = {
   id: "vencido",
@@ -58,18 +46,53 @@ const DEBTORS = {
   caption: copyPt.blocksDebtorsCaption,
 };
 
+/** The largest categories in order of size, then what is left of them in grey. */
+const SLICE_COLORS = [
+  "var(--chart-2)",
+  "var(--chart-1)",
+  "var(--chart-3)",
+  "var(--chart-4)",
+  "var(--chart-5)",
+];
+const REST_COLOR = "color-mix(in oklab, var(--muted-foreground) 55%, transparent)";
+
+type Supplier = RouterOutputs["finance"]["largestExpenses"][number];
+
+function Suppliers({ rows, list }: { rows: readonly Supplier[]; list: string }): ReactElement {
+  return (
+    <div className={styles.detail}>
+      <h3>{copyPt.blocksSuppliers}</h3>
+      <ul>
+        {rows.slice(0, SUPPLIER_ROWS).map((row) => (
+          <li key={`${row.supplier}-${row.category}`}>
+            {row.category === UNNAMED ? (
+              <span>{row.supplier}</span>
+            ) : (
+              <Link
+                href={`${list}&fornecedor=${encodeURIComponent(row.supplier)}&motivo=${encodeURIComponent(row.category)}`}
+              >
+                {row.supplier}
+              </Link>
+            )}
+            <strong>{reais(row.dueCents)}</strong>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Where the money goes: the categories as a ring, the largest suppliers as its detail. */
 export function useCategoriesBlock(range: MonthRange, enabled: boolean): Placed {
-  const query = trpc.finance.expenseCategories.useQuery(range, {
-    enabled,
-    placeholderData: keepPreviousData,
-  });
+  const options = { enabled, placeholderData: keepPreviousData };
+  const query = trpc.finance.expenseCategories.useQuery(range, options);
+  const suppliers = trpc.finance.largestExpenses.useQuery(range, options);
   if (!enabled) return null;
   if (!query.data) return unsettled(CATEGORIES, readOf(query));
   if (query.data.length === 0) return null;
-  const shares = new Map(query.data.map((row) => [row.category, row.share / PERCENT]));
   const rows = topWithRest(
     query.data.map((row) => ({ key: row.category, label: row.category, cents: row.dueCents })),
-    { limit: CATEGORY_ROWS, rest: copyPt.blocksOtherCategories },
+    { limit: SLICE_COLORS.length + 1, rest: copyPt.blocksOtherCategories },
   );
   const list = payablesOf(range);
   return {
@@ -87,140 +110,26 @@ export function useCategoriesBlock(range: MonthRange, enabled: boolean): Placed 
         href={list}
         meta={CATEGORIES}
       >
-        <RankBars
+        <Donut
+          format={reais}
           label={CATEGORIES.title}
-          rows={rows.map((row) => {
-            const part = shares.get(row.key);
-            const listed = part !== undefined && row.key !== UNNAMED;
-            return {
-              key: row.key,
-              label: row.label,
-              detail: part === undefined ? undefined : share(part),
-              size: row.cents,
-              value: reais(row.cents),
-              tone: row.key === "rest" ? "quiet" : "spent",
-              href: listed ? `${list}&motivo=${encodeURIComponent(row.key)}` : undefined,
-            };
-          })}
-        />
-      </Block>
-    ),
-  };
-}
-
-export function useSuppliersBlock(range: MonthRange, enabled: boolean): Placed {
-  const query = trpc.finance.largestExpenses.useQuery(range, {
-    enabled,
-    placeholderData: keepPreviousData,
-  });
-  if (!enabled) return null;
-  if (!query.data) return unsettled(SUPPLIERS, readOf(query));
-  if (query.data.length === 0) return null;
-  const list = payablesOf(range);
-  return {
-    id: SUPPLIERS.id,
-    card: (
-      <Block
-        actions={
-          <CatalogExportButton
-            header
-            request={largestExpensesExport(range)}
-            stale={query.isFetching}
-          />
-        }
-        busy={query.isFetching}
-        href={list}
-        meta={SUPPLIERS}
-      >
-        <RankBars
-          label={SUPPLIERS.title}
-          rows={query.data.slice(0, SUPPLIER_ROWS).map((row) => ({
-            key: `${row.supplier}-${row.category}`,
-            label: row.supplier,
-            detail: row.category,
-            size: row.dueCents,
-            value: reais(row.dueCents),
-            tone: "spent",
+          size="large"
+          slices={rows.map((row, index) => ({
+            key: row.key,
+            label: row.label,
+            value: row.cents,
+            color: row.key === REST ? REST_COLOR : (SLICE_COLORS[index] ?? REST_COLOR),
             href:
-              row.category === UNNAMED
+              row.key === REST || row.key === UNNAMED
                 ? undefined
-                : `${list}&fornecedor=${encodeURIComponent(row.supplier)}&motivo=${encodeURIComponent(row.category)}`,
+                : `${list}&motivo=${encodeURIComponent(row.key)}`,
           }))}
+          total={rows.reduce((sum, row) => sum + row.cents, 0)}
+          unit={copyPt.overThePeriod}
         />
-      </Block>
-    ),
-  };
-}
-
-const LATE = /em atraso$/u;
-
-/** The bands of `payablesPosition` overlap (30 days hold the first 7): here each stands apart. */
-export function payableBands(rows: readonly { band: string; openCents: number }[]): {
-  late: number;
-  today: number;
-  week: number;
-  month: number;
-} {
-  const of = (band: string): number => rows.find((row) => row.band === band)?.openCents ?? 0;
-  const week = of("Próximos 7 dias");
-  return {
-    late: rows.filter((row) => LATE.test(row.band)).reduce((sum, row) => sum + row.openCents, 0),
-    today: of("Hoje"),
-    week,
-    month: of("Próximos 30 dias") - week,
-  };
-}
-
-export function usePayablesBlock(today: string, enabled: boolean): Placed {
-  const query = trpc.finance.payablesPosition.useQuery(undefined, { enabled });
-  if (!enabled) return null;
-  if (!query.data) return unsettled(PAYABLES, readOf(query));
-  const { late, today: now, week, month } = payableBands(query.data);
-  const total = late + now + week + month;
-  if (total === 0) return null;
-  const until = (from: number, to: number): string => {
-    const dates = overdueDates(today, { from: -to, to: -from });
-    return `/parcelas-a-pagar?de=${dates.from}&ate=${dates.to}`;
-  };
-  const bars: { key: string; label: string; cents: number; tone: BarTone; href: string }[] = [
-    {
-      key: "late",
-      label: copyPt.blocksLate,
-      cents: late,
-      tone: "band4",
-      href: `/parcelas-a-pagar?ate=${overdueDates(today, { from: 1, to: null }).to}`,
-    },
-    { key: "today", label: copyPt.blocksToday, cents: now, tone: "spent", href: until(0, 0) },
-    { key: "week", label: copyPt.blocksNext7, cents: week, tone: "spent", href: until(1, 7) },
-    {
-      key: "month",
-      label: copyPt.blocksNext8To30,
-      cents: month,
-      tone: "spent",
-      href: until(8, 30),
-    },
-  ];
-  return {
-    id: PAYABLES.id,
-    card: (
-      <Block
-        actions={<CatalogExportButton header request={payablesExport()} stale={query.isFetching} />}
-        busy={query.isFetching}
-        figures={
-          <>
-            <Figure format={reais} label={copyPt.blocksToPayIn30} lead value={now + week + month} />
-            {late > 0 ? (
-              <Figure format={reais} label={copyPt.blocksLate} tone="negative" value={late} />
-            ) : null}
-          </>
-        }
-        href="/parcelas-a-pagar"
-        meta={PAYABLES}
-      >
-        <RankBars
-          label={PAYABLES.title}
-          rows={bars.map(({ cents, ...bar }) => ({ ...bar, size: cents, value: reais(cents) }))}
-        />
+        {suppliers.data && suppliers.data.length > 0 ? (
+          <Suppliers list={list} rows={suppliers.data} />
+        ) : null}
       </Block>
     ),
   };

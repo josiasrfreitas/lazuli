@@ -60,13 +60,11 @@ export function Shortcuts({
               <Link
                 className={variant === "chips" ? styles.chip : styles.shortcut}
                 href={shortcut.href}
+                title={shortcut.hint}
               >
                 <Icon aria-hidden="true" className={styles.shortcutIcon} />
                 <span className={styles.shortcutText}>
                   <span className={styles.shortcutLabel}>{shortcut.label}</span>
-                  {variant === "list" ? (
-                    <span className={styles.shortcutHint}>{shortcut.hint}</span>
-                  ) : null}
                 </span>
                 {variant === "list" ? (
                   <ArrowUpRight aria-hidden="true" className={styles.shortcutArrow} />

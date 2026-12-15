@@ -3,9 +3,9 @@
 import type { ReactElement } from "react";
 
 import copyPt from "../../../i18n/pt";
-import { BlockGrid, type Placed } from "../../analytics/blocks/block";
+import { BlockGrid } from "../../analytics/blocks/block";
 import { useOverdueBlock } from "../../analytics/blocks/balance-blocks";
-import { monthMoneyBlock } from "../../analytics/blocks/money-blocks";
+import { HOME_MONTHS, monthMoneyBlock } from "../../analytics/blocks/money-blocks";
 import {
   useAgesBlock,
   usePlacesBlock,
@@ -25,25 +25,30 @@ import styles from "./overview.module.css";
  * pins comes under the blocks and never moves them.
  */
 
-const MONTHS = 12;
 /** Stages drawn: two columns under the money, one tall column where the block is half the page. */
 const STAGES_WIDE = 6;
 const STAGES_TALL = 9;
 
 function AdministrationBlocks({ today }: { today: string }): ReactElement {
-  const money = useMoneySeries(MONTHS);
+  const money = useMoneySeries(HOME_MONTHS);
   const overdue = useOverdueBlock(today, { enabled: true, compact: true });
   const reenrollment = useReenrollmentBlock({ limit: STAGES_WIDE });
   const ages = useAgesBlock();
-  return <BlockGrid blocks={[monthMoneyBlock(money), overdue, reenrollment, ages]} layout="home" />;
+  return (
+    <BlockGrid
+      fill
+      rows={[
+        { weight: "lead", blocks: [monthMoneyBlock(money), overdue] },
+        { weight: "lead", blocks: [reenrollment, ages] },
+      ]}
+    />
+  );
 }
 
 function PeopleBlocks(): ReactElement {
-  const blocks: Placed[] = [
-    useReenrollmentBlock({ limit: STAGES_TALL }),
-    usePlacesBlock({ limit: STAGES_TALL }),
-  ];
-  return <BlockGrid blocks={blocks} layout="home" />;
+  const reenrollment = useReenrollmentBlock({ limit: STAGES_TALL });
+  const places = usePlacesBlock({ limit: STAGES_TALL });
+  return <BlockGrid fill rows={[{ blocks: [reenrollment, places] }]} />;
 }
 
 export function Overview({ kit }: { kit: HomeKit }): ReactElement {

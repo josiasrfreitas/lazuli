@@ -161,3 +161,10 @@ export function overdueDates(
     new Date(Date.parse(today) - days * DAY_MS).toISOString().slice(0, today.length);
   return { from: to === null ? null : before(to), to: before(from) };
 }
+
+const LATE = /em atraso$/u;
+
+/** What is already late of the bills to pay; the late bands of `payablesPosition` do not overlap. */
+export function latePayables(rows: readonly { band: string; openCents: number }[]): number {
+  return rows.filter((row) => LATE.test(row.band)).reduce((sum, row) => sum + row.openCents, 0);
+}

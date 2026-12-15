@@ -5,15 +5,10 @@ import type { ReactElement } from "react";
 import { useStaffAccess } from "~/lib/staff-access-context";
 
 import { BlockGrid } from "./block";
-import {
-  useCategoriesBlock,
-  useDebtorsBlock,
-  useOverdueBlock,
-  usePayablesBlock,
-  useSuppliersBlock,
-} from "./balance-blocks";
+import { useCategoriesBlock, useDebtorsBlock, useOverdueBlock } from "./balance-blocks";
 import { expensesBlock, receiptsBlock, resultBlock } from "./money-blocks";
 import { rollingMonths, type PeriodMonths } from "./money-model";
+import { useUpcomingBlock } from "./upcoming-block";
 import { useMoneySeries } from "./use-money";
 
 /**
@@ -32,21 +27,15 @@ export function MoneySection({
   const range = { from: months[0]!, to: months.at(-1)! };
   const money = useMoneySeries(period, expenses);
   const categories = useCategoriesBlock(range, expenses);
-  const suppliers = useSuppliersBlock(range, expenses);
-  const payables = usePayablesBlock(today, expenses);
+  const upcoming = useUpcomingBlock(expenses);
   const overdue = useOverdueBlock(today, { enabled: true });
   const debts = useDebtorsBlock(today, true);
   return (
     <BlockGrid
-      blocks={[
-        receiptsBlock(money),
-        resultBlock(money),
-        expensesBlock(money),
-        categories,
-        suppliers,
-        payables,
-        overdue,
-        debts,
+      rows={[
+        { weight: "lead", blocks: [receiptsBlock(money, period), resultBlock(money, period)] },
+        { blocks: [expensesBlock(money, period), categories] },
+        { blocks: [upcoming, overdue, debts] },
       ]}
     />
   );

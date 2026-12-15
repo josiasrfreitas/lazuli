@@ -28,6 +28,7 @@ export function Block({
   figures,
   legend,
   note,
+  since = null,
   children,
 }: {
   meta: BlockMeta;
@@ -37,6 +38,8 @@ export function Block({
   actions?: ReactNode;
   figures?: ReactNode;
   legend?: ReactNode;
+  /** From when there are records, where the period asked for starts before them. */
+  since?: string | null | undefined;
   /** A limit of the numbers the reader must see beside them. */
   note?: string | undefined;
   children: ReactNode;
@@ -54,7 +57,10 @@ export function Block({
           <h2 className={styles.title} id={headingId}>
             {meta.title}
           </h2>
-          <p className={styles.caption}>{meta.caption}</p>
+          <p className={styles.caption}>
+            <span>{meta.caption}</span>
+            {since ? <span> {since}</span> : null}
+          </p>
         </div>
         <div className={styles.actions}>
           {actions}
@@ -164,23 +170,43 @@ export type Quiet = { id: string; text: string; action: string; href: string };
 /** A block ready to place: a card, or a line when there is nothing to draw; null leaves it out. */
 export type Placed = { id: string; card: ReactElement } | { id: string; quiet: Quiet } | null;
 
+/**
+ * One line of the page: `lead` gives the first block twice the width of the second, `even` shares
+ * it. A block the person may not see, or without records, leaves and the others take its room.
+ */
+export type BlockRow = { weight?: "lead" | "even"; blocks: readonly Placed[] };
+
 export function BlockGrid({
-  blocks,
-  layout = "pairs",
+  rows,
+  fill = false,
 }: {
-  blocks: readonly Placed[];
-  /** `home` fills one screen, its first block the largest; `pairs` is two equal columns. */
-  layout?: "pairs" | "home";
+  rows: readonly BlockRow[];
+  /** The Início: the rows share the height of one screen, so nothing has to be scrolled. */
+  fill?: boolean;
 }): ReactElement {
-  const cards = blocks.flatMap((block) => (block && "card" in block ? [block] : []));
-  const quiet = blocks.flatMap((block) => (block && "quiet" in block ? [block.quiet] : []));
+  const shown = rows.flatMap(({ weight = "even", blocks }) => {
+    const cards = blocks.flatMap((block) => (block && "card" in block ? [block] : []));
+    return cards.length > 0 ? [{ weight, cards }] : [];
+  });
+  const quiet = rows.flatMap(({ blocks }) =>
+    blocks.flatMap((block) => (block && "quiet" in block ? [block.quiet] : [])),
+  );
   return (
     <div className={styles.section}>
-      {cards.length > 0 ? (
-        <div className={styles.grid} data-count={cards.length} data-layout={layout}>
-          {cards.map((block) => (
-            <div className={styles.slot} key={block.id}>
-              {block.card}
+      {shown.length > 0 ? (
+        <div className={styles.rows} data-fill={fill}>
+          {shown.map(({ weight, cards }) => (
+            <div
+              className={styles.row}
+              data-count={cards.length}
+              data-weight={weight}
+              key={cards.map((block) => block.id).join()}
+            >
+              {cards.map((block) => (
+                <div className={styles.slot} key={block.id}>
+                  {block.card}
+                </div>
+              ))}
             </div>
           ))}
         </div>
