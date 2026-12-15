@@ -89,6 +89,8 @@ export function Figure({
   detail,
   lead = false,
   tone,
+  mark,
+  href,
 }: {
   label: string;
   value: number;
@@ -96,10 +98,18 @@ export function Figure({
   detail?: ReactNode;
   lead?: boolean;
   tone?: "received" | "spent" | "negative" | undefined;
+  /** The colour this number has in the drawing, shown as a dot beside its label. */
+  mark?: "confirmed" | "pending" | "quiet" | undefined;
+  /** The list that holds exactly this number. */
+  href?: string | undefined;
 }): ReactElement {
+  const name = href && value > 0 ? <Link href={href}>{label}</Link> : label;
   return (
     <div className={styles.figure} data-lead={lead} data-tone={tone}>
-      <dt>{label}</dt>
+      <dt>
+        {mark ? <i aria-hidden="true" data-mark={mark} /> : null}
+        {name}
+      </dt>
       <dd>
         <TweenedValue format={format} value={value} />
       </dd>
@@ -154,13 +164,20 @@ export type Quiet = { id: string; text: string; action: string; href: string };
 /** A block ready to place: a card, or a line when there is nothing to draw; null leaves it out. */
 export type Placed = { id: string; card: ReactElement } | { id: string; quiet: Quiet } | null;
 
-export function BlockGrid({ blocks }: { blocks: readonly Placed[] }): ReactElement {
+export function BlockGrid({
+  blocks,
+  layout = "pairs",
+}: {
+  blocks: readonly Placed[];
+  /** `home` fills one screen, its first block the largest; `pairs` is two equal columns. */
+  layout?: "pairs" | "home";
+}): ReactElement {
   const cards = blocks.flatMap((block) => (block && "card" in block ? [block] : []));
   const quiet = blocks.flatMap((block) => (block && "quiet" in block ? [block.quiet] : []));
   return (
     <div className={styles.section}>
       {cards.length > 0 ? (
-        <div className={styles.grid}>
+        <div className={styles.grid} data-count={cards.length} data-layout={layout}>
           {cards.map((block) => (
             <div className={styles.slot} key={block.id}>
               {block.card}

@@ -7,6 +7,8 @@ import {
   GraduationCap,
   HandCoins,
   Layers,
+  Puzzle,
+  Receipt,
   UserPlus,
   Users,
   type LucideIcon,
@@ -67,6 +69,18 @@ const ALL: Readonly<Record<string, Shortcut>> = {
     hint: copyPt.inicioShortcutPlanningHint,
     icon: ClipboardList,
   },
+  formacao: {
+    href: "/turmas/formacao",
+    label: copyPt.classSetup,
+    hint: copyPt.homeShortcutFormationHint,
+    icon: Puzzle,
+  },
+  despesas: {
+    href: "/despesas",
+    label: copyPt.expenses,
+    hint: copyPt.homeShortcutExpensesHint,
+    icon: Receipt,
+  },
   recebiveis: {
     href: "/recebiveis",
     label: copyPt.inicioShortcutReceivables,
@@ -77,9 +91,9 @@ const ALL: Readonly<Record<string, Shortcut>> = {
 
 /** What each profile reaches for first, in its order. */
 const BY_PROFILE: Readonly<Record<"full" | "coordination" | "office", readonly string[]>> = {
-  full: ["alunos", "turmas", "recebiveis", "interessados", "aulas", "avaliacoes"],
-  coordination: ["turmas", "aulas", "avaliacoes", "planejamento", "alunos", "recebiveis"],
-  office: ["alunos", "interessados", "turmas", "aulas", "estagios", "avaliacoes"],
+  full: ["alunos", "turmas", "recebiveis", "despesas", "interessados", "aulas", "avaliacoes"],
+  coordination: ["formacao", "turmas", "aulas", "avaliacoes", "planejamento", "alunos"],
+  office: ["interessados", "alunos", "turmas", "aulas", "formacao", "estagios"],
 };
 
 function profileOf(role: StaffRole): keyof typeof BY_PROFILE {

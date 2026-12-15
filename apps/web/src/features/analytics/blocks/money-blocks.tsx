@@ -160,6 +160,97 @@ export function receiptsBlock(money: Read<MoneySeries>): Placed {
   };
 }
 
+const MONTH_MONEY = {
+  id: "dinheiro-mes",
+  title: copyPt.blocksMonthMoney,
+  caption: copyPt.blocksMonthMoneyCaption,
+};
+
+function MonthMoney({ series, rows, busy }: Drawn): ReactElement {
+  const { current, previous, previousThrough, through } = series;
+  const spent = splitPartial(rows, paidCents);
+  const until = dayMonth(through);
+  return (
+    <Block
+      busy={busy}
+      figures={
+        <>
+          <Figure
+            detail={
+              <SameDays
+                current={current.receivedCents}
+                previous={receivedCents({ ...previous, partial: false })}
+                until={previousThrough}
+              />
+            }
+            format={reais}
+            label={formatMessage(copyPt.blocksReceivedUntil, until)}
+            lead
+            tone="received"
+            value={current.receivedCents}
+          />
+          <Figure format={reais} label={copyPt.blocksDueInMonth} value={current.expectedCents} />
+          {current.hasExpenses ? (
+            <Figure
+              format={reais}
+              label={formatMessage(copyPt.blocksPaidUntil, until)}
+              value={current.paidCents}
+            />
+          ) : null}
+        </>
+      }
+      href="/analytics?modulo=financeiro"
+      legend={
+        <Legend
+          items={[
+            { label: copyPt.received, mark: "line", tone: "received" },
+            ...(spent.some((row) => row.closed !== null || row.partial !== null)
+              ? [{ label: copyPt.blocksExpensesPaid, mark: "column", tone: "spent" } as const]
+              : []),
+            { label: copyPt.blocksMonthInProgress, mark: "open", tone: "received" },
+          ]}
+        />
+      }
+      meta={MONTH_MONEY}
+    >
+      <MonthChart
+        label={MONTH_MONEY.title}
+        labels={{ value: copyPt.received }}
+        rows={splitPartial(rows, receivedCents).map((point, index) => {
+          const row = rows[index]!;
+          return {
+            ...point,
+            spentClosed: spent[index]!.closed,
+            spentPartial: spent[index]!.partial,
+            details: [
+              { label: copyPt.blocksDueInMonth, cents: row.expectedCents },
+              ...(row.hasExpenses
+                ? [{ label: copyPt.blocksExpensesPaid, cents: row.paidCents }]
+                : []),
+            ],
+          };
+        })}
+        shape="line"
+        today={through}
+        tone="received"
+        withSpent
+      />
+    </Block>
+  );
+}
+
+/** The month's money on the Início: what came in, what is due and what was paid out. */
+export function monthMoneyBlock(money: Read<MoneySeries>): Placed {
+  const series = money.data;
+  if (!series) return unsettled(MONTH_MONEY, money);
+  const rows = moneyMonths(series);
+  if (rows.length === 0) return receiptsBlock(money);
+  return {
+    id: MONTH_MONEY.id,
+    card: <MonthMoney busy={money.busy} rows={rows} series={series} />,
+  };
+}
+
 function Result({ series, rows, busy }: Drawn): ReactElement {
   const total = closedTotal(rows, resultCents);
   const current = rows.at(-1)!;

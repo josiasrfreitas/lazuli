@@ -32,6 +32,9 @@ export type MonthRow = {
   partial: number | null;
   /** What falls due in the month; absent on the result chart. */
   due?: number | undefined;
+  /** What went out in the month, drawn as a column behind the line. */
+  spentClosed?: number | null | undefined;
+  spentPartial?: number | null | undefined;
   /** Extra lines of the tooltip and the table, already in words. */
   details?: readonly { label: string; cents: number }[] | undefined;
   /** Said in the place of an amount when the month has none. */
@@ -46,6 +49,8 @@ type MonthChartProps = {
   shape: "line" | "columns" | "balance";
   tone: "received" | "spent";
   label: string;
+  /** Draws `spentClosed` and `spentPartial` behind the line. */
+  withSpent?: boolean;
 };
 
 const COLOR = { received: "var(--chart-received)", spent: "var(--chart-2)" } as const;
@@ -194,8 +199,25 @@ function columnMarks(
   ));
 }
 
+/** What went out, behind the line of what came in; the month in progress pale. */
+function spentMarks(motion: Motion): ReactElement[] {
+  return (["spentClosed", "spentPartial"] as const).map((key) => (
+    <Bar
+      {...motion}
+      dataKey={key}
+      fill={COLOR.spent}
+      fillOpacity={key === "spentPartial" ? PALE : 1}
+      key={key}
+      maxBarSize={MAX_COLUMN}
+      radius={[CORNER, CORNER, 0, 0]}
+      stackId="spent"
+      stroke={key === "spentPartial" ? COLOR.spent : "none"}
+    />
+  ));
+}
+
 export function MonthChart(props: MonthChartProps): ReactElement {
-  const { rows, today, labels, shape, tone, label } = props;
+  const { rows, today, labels, shape, tone, label, withSpent = false } = props;
   const motion = drawIn(useChartMotion());
   const color = COLOR[tone];
   return (
@@ -209,7 +231,9 @@ export function MonthChart(props: MonthChartProps): ReactElement {
               dataKey="month"
               interval="equidistantPreserveStart"
               minTickGap={MIN_TICK_GAP}
-              padding={shape === "line" ? { left: 12, right: 12 } : { left: 0, right: 0 }}
+              padding={
+                shape === "line" && !withSpent ? { left: 12, right: 12 } : { left: 0, right: 0 }
+              }
               tick={tickStyle}
               tickFormatter={rows.length > YEAR_MONTHS ? axisMonthYear : axisMonth}
               tickLine={false}
@@ -239,6 +263,7 @@ export function MonthChart(props: MonthChartProps): ReactElement {
             />
             {shape === "balance" ? <ReferenceLine stroke="var(--border-strong)" y={0} /> : null}
             {shape === "line" ? null : columnMarks({ rows, shape }, { color, motion })}
+            {withSpent ? spentMarks(motion) : null}
             {labels.due ? (
               <Line
                 {...motion}

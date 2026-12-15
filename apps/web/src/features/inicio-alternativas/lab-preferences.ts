@@ -5,7 +5,6 @@ import {
   INDICATORS,
   DEMAND,
   COMPOSITION,
-  profileOf,
   viewPinId,
   type HomePreferences,
   type Pin,
@@ -103,8 +102,13 @@ const DENSE_PINS: Readonly<Record<"full" | "coordination" | "office", readonly P
   ],
 };
 
+function profileOf(role: StaffRole): keyof typeof DENSE_PINS {
+  if (role === "COORDINATOR") return "coordination";
+  return role === "SECRETARY" || role === "TEACHER" ? "office" : "full";
+}
+
 export function scenarioPreferences(kind: ScenarioKind, role: StaffRole): HomePreferences {
-  const defaults = defaultPreferences(role);
+  const defaults = defaultPreferences();
   if (kind === "sparse") return { ...defaults, pins: [] };
   return { ...defaults, pins: [...DENSE_PINS[profileOf(role)]] };
 }

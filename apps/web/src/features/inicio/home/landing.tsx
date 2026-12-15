@@ -10,14 +10,10 @@ import { trpc } from "~/lib/trpc";
 import copyPt from "../../../i18n/pt";
 import { HomeArrival } from "../../admin-home/home-arrival";
 import { ViewLoading } from "../../catalog-blocks/result-states";
-import {
-  framesPending,
-  HomeBody,
-  type Alternative,
-  type HomeKit,
-} from "../../inicio-alternativas/compositions";
+import type { HomeKit } from "../../inicio-alternativas/compositions";
 import { InicioFrame, usePendingState } from "../inicio-frame";
 import styles from "../inicio.module.css";
+import { Overview } from "./overview";
 import { PersonalizeBar, PersonalizeButton } from "./personalize";
 import { offeredPinnable } from "./pinnable";
 import { useHomePreferences } from "./preferences-store";
@@ -31,7 +27,6 @@ import {
   type HomePerson,
 } from "./shared";
 
-const HOME_COMPOSITION: Alternative = "visao";
 const ChatHome = lazy(() =>
   import("../chat-home").then(({ ChatHome: Component }) => ({ default: Component })),
 );
@@ -222,12 +217,12 @@ function Content({
       context={greetingContext(person)}
       kit={kit}
       person={person}
-      withPending={framesPending(HOME_COMPOSITION)}
+      withPending
     >
-      {(openPending) => (
+      {() => (
         <>
           {failed ? <p role="alert">{copyPt.inicioChatStatusFailed}</p> : null}
-          <HomeBody alternative={HOME_COMPOSITION} kit={kit} onOpenPending={openPending} />
+          <Overview kit={kit} />
         </>
       )}
     </HomeFrame>

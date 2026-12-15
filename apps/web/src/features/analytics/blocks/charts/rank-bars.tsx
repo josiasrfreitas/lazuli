@@ -13,7 +13,16 @@ import styles from "../blocks.module.css";
  * list that holds the same amount. Widths are SVG attributes, so they glide without inline styles.
  */
 
-export type BarTone = "received" | "spent" | "band1" | "band2" | "band3" | "band4" | "quiet";
+export type BarTone =
+  | "received"
+  | "spent"
+  | "band1"
+  | "band2"
+  | "band3"
+  | "band4"
+  | "quiet"
+  | "confirmed"
+  | "pending";
 
 export type RankRow = {
   key: string;

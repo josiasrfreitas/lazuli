@@ -34,7 +34,7 @@ export function MoneySection({
   const categories = useCategoriesBlock(range, expenses);
   const suppliers = useSuppliersBlock(range, expenses);
   const payables = usePayablesBlock(today, expenses);
-  const overdue = useOverdueBlock(today, true);
+  const overdue = useOverdueBlock(today, { enabled: true });
   const debts = useDebtorsBlock(today, true);
   return (
     <BlockGrid

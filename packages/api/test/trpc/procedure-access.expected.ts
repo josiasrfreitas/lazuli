@@ -471,6 +471,7 @@ dashboard.receiptTypes                       query     -     yes           yes  
 dashboard.placementDemand                    query     -     yes           yes    yes          yes        -        -                    -
 dashboard.reenrollment                       query     -     yes           yes    yes          yes        -        -                    -
 dashboard.home                               query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
+dashboard.studentAges                        query     -     yes           yes    yes          yes        -        -                    -
 dashboard.activeStudentCount                 query     -     yes           yes    yes          yes        -        -                    -
 dashboard.pendingWork                        query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables,revenue-totals,teacher-performance
 dashboard.pending                            query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables

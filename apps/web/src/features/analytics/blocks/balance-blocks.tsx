@@ -235,7 +235,10 @@ const BANDS: readonly { tone: BarTone; from: number; to: number | null }[] = [
 
 const OVERDUE_LIST = "/recebiveis?status=vencidas";
 
-export function useOverdueBlock(today: string, enabled: boolean): Placed {
+export function useOverdueBlock(
+  today: string,
+  { enabled, compact = false }: { enabled: boolean; compact?: boolean },
+): Placed {
   const year = Number.parseInt(today, 10);
   const query = trpc.finance.analytics.useQuery({ year }, { enabled });
   if (!enabled) return null;
@@ -255,7 +258,11 @@ export function useOverdueBlock(today: string, enabled: boolean): Placed {
     id: OVERDUE.id,
     card: (
       <Block
-        actions={<CatalogExportButton header request={agingExport()} stale={query.isFetching} />}
+        actions={
+          compact ? null : (
+            <CatalogExportButton header request={agingExport()} stale={query.isFetching} />
+          )
+        }
         busy={query.isFetching}
         figures={
           <>

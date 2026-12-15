@@ -17,7 +17,7 @@ import type { Block } from "../../catalog-blocks/spec";
  * - `hiddenSuggestions`: starting questions the person dismissed.
  * - `semester`: the semester the pinned charts follow; null is the current one.
  *
- * Nobody starts empty: until a person changes something, the page uses `defaultPreferences(role)`.
+ * Until a person changes something, the page uses `defaultPreferences()`.
  * The functions here are pure; `preferences-store.ts` keeps the value.
  */
 
@@ -56,56 +56,18 @@ export const DEMAND = "pedagogico.espera";
 
 export const COMPOSITION = "pedagogico.composicao";
 
-type ViewPinDefault = { view: string; size: PinSize };
-
-/**
- * Default pins per role. Each is composed for what the role may read, so no default is ever
- * refused: Coordenação sees pedagogy and the one receivables view it may read (oldest overdue
- * installments, `contracts-receivables`), never revenue totals; Secretaria sees pedagogy only.
- * A default the listing does not offer is skipped at render, so a stricter server still wins.
- */
-const DEFAULT_PINS: Readonly<
-  Record<"full" | "coordination" | "office", readonly ViewPinDefault[]>
-> = {
-  full: [
-    { view: INDICATORS, size: "wide" },
-    { view: "financeiro.posicao", size: "wide" },
-    { view: COMPOSITION, size: "normal" },
-    { view: DEMAND, size: "normal" },
-  ],
-  coordination: [
-    { view: INDICATORS, size: "wide" },
-    { view: DEMAND, size: "normal" },
-    { view: COMPOSITION, size: "normal" },
-    { view: "financeiro.parcelas", size: "wide" },
-  ],
-  office: [
-    { view: INDICATORS, size: "wide" },
-    { view: DEMAND, size: "normal" },
-    { view: COMPOSITION, size: "normal" },
-    { view: "pedagogico.permanencia", size: "wide" },
-  ],
-};
-
-export function profileOf(role: StaffRole): "full" | "coordination" | "office" {
-  if (role === "COORDINATOR") return "coordination";
-  if (role === "SECRETARY" || role === "TEACHER") return "office";
-  return "full";
-}
-
 export function viewPinId(view: string): string {
   return `view:${view}`;
 }
 
-export function defaultPreferences(role: StaffRole): HomePreferences {
+/**
+ * Nothing pinned: the page already opens with the blocks of the role (`overview.tsx`), and a pin is
+ * what the person adds under them.
+ */
+export function defaultPreferences(): HomePreferences {
   return {
     version: 1,
-    pins: DEFAULT_PINS[profileOf(role)].map(({ view, size }) => ({
-      id: viewPinId(view),
-      kind: "view",
-      view,
-      size,
-    })),
+    pins: [],
     pendingOrder: [],
     pendingCollapsed: [],
     hiddenSuggestions: [],

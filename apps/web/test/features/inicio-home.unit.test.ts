@@ -19,6 +19,7 @@ import {
 import type { Block } from "../../src/features/catalog-blocks/spec.js";
 import { translate } from "../../src/i18n/english.js";
 import { WrappedTick } from "../../src/features/inicio/answer/answer-chart.js";
+import { readsSchoolMoney } from "../../src/features/inicio/home/profile-blocks.js";
 import { offeredPinnable } from "../../src/features/inicio/home/pinnable.js";
 import {
   addPin,
@@ -53,32 +54,18 @@ import { denseAnswerResults } from "../../src/features/inicio-alternativas/scena
 
 const ROLES: StaffRole[] = ["ADMIN", "COORDINATOR", "SECRETARY"];
 
-function views(role: StaffRole): string[] {
-  return defaultPreferences(role).pins.flatMap((pin) => (pin.kind === "view" ? [pin.view] : []));
-}
-
 function view(id: string): Pin {
   return { id: viewPinId(id), kind: "view", view: id, size: "normal" };
 }
 
-void describe("default pins per profile", () => {
-  for (const role of ROLES) {
-    void it(`${role} starts only with charts Analytics allows`, () => {
-      const offered = new Set<string>(offeredPinnable(role).map((view) => view.id));
-      const pins = defaultPreferences(role).pins;
-      assert.ok(pins.length >= 3, "a profile never starts empty");
-      for (const pin of pins) {
-        assert.equal(pin.kind, "view");
-        if (pin.kind === "view") assert.ok(offered.has(pin.view), `${role}: ${pin.view}`);
-      }
-    });
-  }
+void describe("what each profile opens to", () => {
+  void it("shows the school's money only to who reads both its receipts and its expenses", () => {
+    const readers = (["SYSTEM_ADMIN", ...ROLES, "TEACHER"] as const).filter(readsSchoolMoney);
+    assert.deepEqual(readers, ["SYSTEM_ADMIN", "ADMIN"]);
+  });
 
-  void it("Secretaria starts without finance and Coordenação with receivables, not revenue", () => {
-    assert.ok(!views("SECRETARY").some((view) => view.startsWith("financeiro.")));
-    assert.ok(views("COORDINATOR").includes("financeiro.parcelas"));
-    assert.ok(!views("COORDINATOR").includes("financeiro.posicao"));
-    assert.ok(views("ADMIN").includes("financeiro.posicao"));
+  void it("pins nothing: the blocks of the profile are the page", () => {
+    assert.deepEqual(defaultPreferences().pins, []);
   });
 
   void it("a SYSTEM_ADMIN's preview offers exactly what the previewed role is listed", () => {
@@ -95,7 +82,14 @@ void describe("default pins per profile", () => {
 });
 
 void describe("preference operations", () => {
-  const base = defaultPreferences("SECRETARY");
+  const base: HomePreferences = {
+    ...defaultPreferences(),
+    pins: [
+      view("pedagogico.indicadores"),
+      view("pedagogico.espera"),
+      view("pedagogico.composicao"),
+    ],
+  };
 
   void it("adds once, removes, and stops at the limit", () => {
     const added = addPin(base, view("saude"));
@@ -346,8 +340,11 @@ void describe("dense scenario pinned answer", () => {
 });
 
 void it("frees a retired pin's slot before moving and adding visible cards", () => {
-  const base = defaultPreferences("ADMIN");
-  const answers = Array.from({ length: 3 }, (_item, index) => ({
+  const base: HomePreferences = {
+    ...defaultPreferences(),
+    pins: ["pedagogico.indicadores", "pedagogico.espera"].map((id) => view(id)),
+  };
+  const answers = Array.from({ length: MAX_PINS - base.pins.length - 1 }, (_item, index) => ({
     ...DENSE_ANSWER_PIN,
     id: `answer:${index}`,
   }));

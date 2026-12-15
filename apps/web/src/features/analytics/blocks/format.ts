@@ -21,6 +21,9 @@ export const reais = (cents: number): string => whole.format(Math.round(cents / 
 
 export const share = (value: number): string => percent.format(value);
 
+/** A count of people, whole while it counts up. */
+export const people = (value: number): string => Math.round(value).toLocaleString("pt-BR");
+
 /** An axis value in reais: exact below a thousand, so small amounts never read "0 mil". */
 export function axisMoney(cents: number): string {
   const value = cents / CENTS;
