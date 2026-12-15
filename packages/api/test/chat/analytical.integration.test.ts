@@ -34,7 +34,11 @@ void it("executes forty analytical questions through the single chat read", asyn
       chatRequest({ question }),
     );
     const body = await response.text();
-    assert.deepEqual(reads, [{ dataset: "recebiveis", ...input }], origin);
+    // The model proposes enrollment for these current student counts.
+    const expected = ["BI1", "BI18", "OP4"].includes(origin)
+      ? { ...input, measures: ["aluno.total"] }
+      : input;
+    assert.deepEqual(reads, [{ dataset: "recebiveis", ...expected }], origin);
     assert.equal(store.records.at(-1)?.toolCalls[0]?.outcome, "ok", origin);
     assert.match(body, /"analysis"/u, origin);
     assert.equal(model.doStreamCalls.length, 1);

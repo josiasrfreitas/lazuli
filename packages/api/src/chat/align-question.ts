@@ -26,7 +26,8 @@ function enrollmentBySchoolAxis({ period, expressions, measures, groupBy }: Inpu
     Array.isArray(groupBy) &&
     groupBy.length > 0 &&
     groupBy.every(
-      (axis) => typeof axis === "string" && ["estagio", "trilha", "turma"].includes(axis),
+      (axis) =>
+        typeof axis === "string" && ["estagio", "trilha", "turma", "faixa_etaria"].includes(axis),
     )
   );
 }
@@ -64,7 +65,7 @@ export async function alignQuestion(
     .replaceAll(/\s+/gu, " ");
   if (
     enrollmentBySchoolAxis(input) &&
-    /\bativos? (?:hoje )?por (?:estagio|trilha|turma)s?\b/u.test(text) &&
+    /\bativos?(?: temos)?(?: hoje)?,? por (?:estagio|trilha|turma)s?\b/u.test(text) &&
     !/matricul|inscrit|semestre|\d{4}/u.test(text)
   )
     return studentCount(input);
