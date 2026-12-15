@@ -38,7 +38,7 @@ void describe("discard guard rule", () => {
 
   void it("asks for five words typed in one free text", () => {
     const note = (after: string, before = ""): Parameters<typeof isMeaningfulWork>[0] => [
-      { before, after, multiline: true },
+      { before, after, freeText: true },
     ];
     assert.equal(isMeaningfulWork(note("Prefere aulas à noite")), false);
     assert.equal(isMeaningfulWork(note("Prefere aulas à noite sempre")), true);

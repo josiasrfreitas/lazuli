@@ -109,7 +109,7 @@ function losesWork(grades: GradeDraft[], baseline: GradeDraft[]): boolean {
   const notes = grades.map((grade, index) => ({
     before: baseline[index]!.notes,
     after: grade.notes,
-    multiline: true,
+    freeText: true,
   }));
   return scoreChanged || isMeaningfulWork(notes);
 }

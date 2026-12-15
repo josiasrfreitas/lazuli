@@ -95,6 +95,23 @@ void describe("work typed in a dialog", () => {
     assert.equal(hasMeaningfulInput(dialog), true);
   });
 
+  void it("takes a single-line note for free text, but not a name, a street or a search", () => {
+    const dialog = mount(
+      '<input name="trial-notes" /><input name="lead-name" /><input name="street" /><input name="teacher" role="combobox" />',
+    );
+    type("lead-name", "Maria Eduarda dos Santos Pires Calado");
+    assert.equal(hasMeaningfulInput(dialog), false);
+    type("lead-name", "");
+    type("street", "Rua das Flores da Ponta Verde");
+    assert.equal(hasMeaningfulInput(dialog), false);
+    type("street", "");
+    type("teacher", "Rafael da Costa Lima Menezes");
+    assert.equal(hasMeaningfulInput(dialog), false);
+    type("teacher", "");
+    type("trial-notes", "Levar material da unidade dois");
+    assert.equal(hasMeaningfulInput(dialog), true);
+  });
+
   void it("ignores fields the system fills, even when the person visits them", () => {
     const dialog = mount(
       '<input name="city" /><input name="neighborhood" /><input name="email" />',

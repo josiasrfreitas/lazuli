@@ -31,6 +31,7 @@ import {
   Label,
   Switch,
 } from "@lazuli/ui";
+import { DiscardRegistrationDialog } from "~/features/shared/discard-registration-dialog";
 import { maskPhoneBR } from "~/lib/masks";
 import { PersonDocumentField } from "~/components/person-document-field";
 import { TeacherEmploymentFields } from "./teacher-employment-fields";
@@ -59,11 +60,14 @@ export function TeacherDialog({
     documentSessionId: documents.session?.id,
   });
   const busy = pending || documents.busy;
+  const [discarding, setDiscarding] = useState(false);
+  // The shared rule decides whether to ask; with nothing real to lose it closes at once.
+  const requestClose = (): void => setDiscarding(true);
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+        if (!open && !busy) requestClose();
       }}
     >
       <DialogPortal>
@@ -110,9 +114,17 @@ export function TeacherDialog({
           <FormDialogFooter
             form="teacher-form"
             pending={busy}
-            onCancel={onClose}
+            onCancel={requestClose}
             label={teacher ? copyPt.saveChanges : copyPt.registerStaffMember}
           />
+          {discarding && (
+            <DiscardRegistrationDialog
+              // Files of an existing record are already linked to it; those of a new one are lost.
+              significant={!teacher && documents.files.length > 0}
+              onKeep={() => setDiscarding(false)}
+              onDiscard={onClose}
+            />
+          )}
         </DialogContent>
       </DialogPortal>
     </Dialog>

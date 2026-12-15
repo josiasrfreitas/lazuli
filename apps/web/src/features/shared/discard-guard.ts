@@ -21,15 +21,18 @@ export const MEANINGFUL_TEXT_LENGTH = 3;
 export const MEANINGFUL_NUMBER_LENGTH = 7;
 /** Two filled fields are work worth keeping; one, even a full name, is not. */
 export const MEANINGFUL_FIELD_COUNT = 2;
-/** A multi-line text with this many words is worth keeping on its own. */
+/** A free text with this many words is worth keeping on its own. */
 export const MEANINGFUL_WORD_COUNT = 5;
 
 const DATE_OR_TIME = /^\d{1,2}(?:\/\d{0,2}(?:\/\d{0,4})?|:\d{0,2})$/;
 const TEXT_INPUT_TYPES = new Set(["", "text", "email", "tel", "url"]);
 const SURFACE_SELECTOR = '[data-slot="dialog-content"], [data-slot="sheet-content"]';
 
-/** One field before and after the person typed in it. */
-export type TextEdit = { before: string; after: string; multiline?: boolean };
+/** A full name or a street can have many words and is still one field. */
+const SINGLE_VALUE_FIELD = /name|street/i;
+
+/** One field before and after the person typed in it. `freeText` is prose: not a name, street or search. */
+export type TextEdit = { before: string; after: string; freeText?: boolean };
 
 function wordLength(value: string): number {
   return value.match(WORD_CHARACTER)?.length ?? 0;
@@ -68,7 +71,7 @@ export function isFilledField({ before, after }: TextEdit): boolean {
 }
 
 function isSeveralWords(edit: TextEdit): boolean {
-  if (!edit.multiline) return false;
+  if (!edit.freeText) return false;
   const { removed, added } = changedText(edit);
   return Math.max(wordCount(removed), wordCount(added)) >= MEANINGFUL_WORD_COUNT;
 }
@@ -101,6 +104,13 @@ function isTextField(element: EventTarget | null): element is Field {
     return TEXT_INPUT_TYPES.has(element.type);
   }
   return element instanceof HTMLElement && element.isContentEditable;
+}
+
+function isFreeText(field: Field): boolean {
+  if (!(field instanceof HTMLInputElement)) return true;
+  return (
+    field.getAttribute("role") !== "combobox" && !SINGLE_VALUE_FIELD.test(field.name || field.id)
+  );
 }
 
 function fieldValue(field: Field): string {
@@ -143,8 +153,7 @@ function rememberValue(event: Event): void {
   const value = fieldValue(field);
   const known = draft.get(key);
   const before = known && sameContent(known.after, value) ? known.before : value;
-  const multiline = !(field instanceof HTMLInputElement);
-  draft.set(key, { element: field, before, after: value, multiline });
+  draft.set(key, { element: field, before, after: value, freeText: isFreeText(field) });
   searching = field.getAttribute("role") === "combobox" ? { draft, key } : null;
 }
 
