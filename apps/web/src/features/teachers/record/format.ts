@@ -10,7 +10,7 @@ export type NextLesson = RouterOutputs["teachers"]["nextLessons"]["upcoming"][nu
 /** What a piece needs from its query; a tRPC query result fits as it is. */
 export type Read<Data> = { data: Data | undefined; isError: boolean; refetch: () => void };
 
-const WEEKDAYS: readonly [RecordClass["schedule"][number]["weekday"], string][] = [
+export const WEEKDAYS: readonly [RecordClass["schedule"][number]["weekday"], string][] = [
   ["MONDAY", copyPt.monday],
   ["TUESDAY", copyPt.tuesday],
   ["WEDNESDAY", copyPt.wednesday],

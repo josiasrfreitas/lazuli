@@ -1,0 +1,281 @@
+.health,
+.levels,
+.rows,
+.days,
+.notes,
+.waiting,
+.key,
+.strip {
+  composes: rhythm from "./rhythm.module.css";
+}
+.health {
+  display: grid;
+  gap: var(--block) calc(var(--edge) * 2);
+}
+.levels {
+  display: grid;
+  align-content: start;
+  gap: var(--fact);
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+.levels > p strong {
+  display: block;
+  color: var(--heading);
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-h2);
+  font-weight: 500;
+  line-height: var(--lz-leading-h2);
+}
+.levels dl {
+  display: grid;
+  gap: var(--tight);
+}
+.levels dl > div:not([hidden]) {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--block);
+}
+.levels dt {
+  display: flex;
+  align-items: center;
+  gap: var(--pair);
+}
+.levels dd {
+  color: var(--heading);
+  font-weight: 600;
+}
+.levels i {
+  width: var(--pair);
+  height: var(--pair);
+  border-radius: var(--lz-radius-full);
+  background: color-mix(in oklab, var(--muted-foreground) 35%, var(--card));
+}
+/* The healthy share steps back, so the eye lands on who needs support. */
+.levels i[data-tone="success"] {
+  background: color-mix(in oklab, var(--success) 45%, var(--card));
+}
+.health li > svg > rect:nth-of-type(4) {
+  fill: color-mix(in oklab, var(--success) 45%, var(--card));
+}
+/* No data is an absence, not a level: it stays near the track. */
+.health li > svg > rect:nth-of-type(5) {
+  fill: color-mix(in oklab, var(--muted-foreground) 35%, var(--card));
+}
+.levels i[data-tone="warning"] {
+  background: var(--warning);
+}
+.levels i[data-tone="danger"] {
+  background: var(--destructive);
+}
+
+/* One line per class: name and schedule, the mark, the number. */
+.rows {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--fact);
+}
+.rows > ul {
+  display: grid;
+  width: 100%;
+  gap: var(--fact);
+}
+.rows > ul > li {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(4rem, 1fr) 5rem;
+  align-items: center;
+  gap: var(--block);
+  font-size: var(--lz-text-control);
+}
+.rows > ul > li > :last-child {
+  justify-self: end;
+}
+.rows a,
+.rowLines {
+  display: grid;
+  min-width: 0;
+}
+.rows a,
+.people a,
+.notes a {
+  color: var(--heading);
+  font-weight: 500;
+}
+.rows a:hover,
+.people a:hover,
+.notes a:hover {
+  color: var(--interactive);
+  text-decoration: underline;
+}
+.rows a:focus-visible,
+.people a:focus-visible,
+.notes a:focus-visible {
+  border-radius: var(--lz-radius-sm);
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.rows small {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cutBar {
+  position: relative;
+  display: block;
+}
+.cutBar > svg:last-child {
+  position: absolute;
+  inset: calc(-1 * var(--tight)) 0;
+  width: 100%;
+  height: calc(100% + 2 * var(--tight));
+  overflow: visible;
+}
+.cutBar line {
+  stroke: var(--foreground);
+  stroke-width: 2px;
+}
+.people,
+.key,
+.count {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pair);
+}
+.key > i {
+  width: 2px;
+  height: var(--fact);
+  background: var(--foreground);
+}
+.key > i[data-confirmed],
+.key > i[data-missing] {
+  width: var(--fact);
+  border-radius: calc(var(--tight) * 0.75);
+  background: var(--chart-1);
+}
+.key > i[data-missing],
+.strip > li[data-missing] {
+  border: 2px solid var(--warning);
+  background: transparent;
+}
+.key > i[data-missing] {
+  margin-inline-start: var(--pair);
+}
+.strip {
+  display: flex;
+  gap: var(--tight);
+}
+.strip > li {
+  flex: 0 1 var(--icon-size);
+  height: var(--icon-size);
+  border-radius: calc(var(--tight) * 0.75);
+  background: var(--chart-1);
+}
+.count {
+  white-space: nowrap;
+}
+.count[data-alert] {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.days {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--fact);
+}
+.days > li {
+  display: grid;
+  grid-template-rows: var(--edge) calc(var(--lz-space-unit) * 20) auto;
+  gap: var(--tight);
+  font-size: var(--lz-text-caption);
+  text-align: center;
+}
+.days > li > span:first-child {
+  color: var(--heading);
+  font-weight: 600;
+}
+.days svg {
+  width: 100%;
+  height: 100%;
+  max-width: calc(var(--lz-space-unit) * 14);
+  margin-inline: auto;
+  border-block-end: 2px solid var(--border);
+}
+.days rect {
+  fill: var(--chart-1);
+}
+.days small {
+  color: var(--muted-foreground);
+}
+
+.notes > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 7.5rem;
+  align-items: center;
+  gap: var(--block);
+  padding-block: var(--pair);
+  font-size: var(--lz-text-control);
+}
+.notes > li + li,
+.waiting > div + div {
+  border-block-start: 1px solid var(--border-subtle);
+}
+.notes small,
+.notes time {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+.notes small {
+  display: block;
+}
+.notes > li > :last-child {
+  justify-self: end;
+}
+
+.waiting {
+  font-size: var(--lz-text-control);
+}
+.waiting > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--block);
+  padding-block: var(--pair);
+}
+.waiting dt {
+  color: var(--heading);
+  font-weight: 500;
+}
+.waiting dd {
+  color: var(--muted-foreground);
+}
+
+@container analytics-card (min-width: 44rem) {
+  .health {
+    grid-template-columns: 13rem minmax(0, 1fr);
+  }
+}
+@container analytics-card (max-width: 30rem) {
+  .rows > ul > li,
+  .notes > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .rows > ul > li > :nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .notes > li > :last-child {
+    grid-column: 1;
+    justify-self: start;
+  }
+}

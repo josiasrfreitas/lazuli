@@ -60,6 +60,8 @@ function AttentionBody({
     ) : (
       <AttentionLoading />
     );
+  if (items.length === 0 && read.data?.classes.length === 0)
+    return <p className={cn(styles.quiet, motion.enter)}>{copyPt.noCurrentClassToFollow}</p>;
   if (items.length === 0)
     return (
       <p className={cn(styles.quiet, motion.enter)}>

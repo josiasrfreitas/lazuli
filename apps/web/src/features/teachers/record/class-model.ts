@@ -13,7 +13,7 @@ import {
 
 /** Above this share of missed minutes, or below PASS, a number asks for attention. */
 export const ABSENCE_LIMIT = 25;
-const HEALTHY_FROM = 80;
+export const HEALTHY_FROM = 80;
 const FULL = 100;
 type NextLessonsData = { today: string; byClass: NextLesson[] };
 type Student = TeacherRecord["students"][number];
@@ -130,6 +130,8 @@ export function classAlerts(row: RecordClass): {
   score: string | undefined;
   grades: string | undefined;
   presence: string | undefined;
+  /** Of the absences in this teacher's lessons, makeups not discounted. */
+  absence: string | undefined;
 } {
   const below = (limit: number): string => formatMessage(copyPt.formatBelowValue, limit);
   const { average } = row.presence;
@@ -141,6 +143,10 @@ export function classAlerts(row: RecordClass): {
     presence:
       average !== null && average < FULL - ABSENCE_LIMIT
         ? formatMessage(copyPt.formatBelowValue, percent(FULL - ABSENCE_LIMIT))
+        : undefined,
+    absence:
+      (row.attendance.percent ?? 0) > ABSENCE_LIMIT
+        ? formatMessage(copyPt.formatAbovePercent, ABSENCE_LIMIT)
         : undefined,
   };
 }

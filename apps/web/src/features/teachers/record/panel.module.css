@@ -48,6 +48,7 @@
   align-items: center;
   gap: var(--pair) var(--fact);
   color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
 }
 .quiet svg,
 .tasks > li > svg {
@@ -88,7 +89,7 @@
   font-weight: 600;
 }
 .lessons > li {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(6rem, auto);
   min-height: var(--lz-control-md);
   font-variant-numeric: tabular-nums;
 }
@@ -96,6 +97,9 @@
 .lessons small {
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
+}
+.lessons > li > :nth-child(3) {
+  justify-self: end;
 }
 .lessons a {
   overflow: hidden;

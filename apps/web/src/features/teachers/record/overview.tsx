@@ -1,10 +1,14 @@
 "use client";
 import type { ReactElement } from "react";
 import { prefersReducedMotion } from "~/features/catalog-blocks/use-motion";
-import { TeacherMetrics } from "../teacher-metrics";
+import copyPt from "../../../i18n/pt";
 import type { AttentionTarget } from "./attention";
 import { AttentionList } from "./attention-list";
+import { incidentsHeading } from "./indicator-card";
+import { IndicatorsBoard } from "./indicators-board";
+import { IndicatorsLoading } from "./indicators-loading";
 import { NextLessons } from "./next-lessons";
+import { PanelError, RecordPanel } from "./panel";
 import { useTeacherMetrics, useTeacherNextLessons } from "./queries";
 import styles from "./page.module.css";
 
@@ -13,12 +17,10 @@ export type OverviewTarget = Exclude<AttentionTarget, "incidents"> | "week";
 /** What needs someone now, what comes next and, below, one card per question. */
 export function TeacherOverview({
   id,
-  name,
   back,
   onGo,
 }: {
   id: string;
-  name: string | null;
   back: string;
   onGo: (target: OverviewTarget) => void;
 }): ReactElement {
@@ -34,13 +36,29 @@ export function TeacherOverview({
         />
         <NextLessons read={lessons} record={metrics.data} back={back} onWeek={() => onGo("week")} />
       </div>
-      <TeacherMetrics teacherName={name} id={id} onStudents={() => onGo("students")} />
+      {metrics.isPending && <IndicatorsLoading />}
+      {metrics.isError && !metrics.data && (
+        <RecordPanel title={copyPt.indicators}>
+          <PanelError
+            message={copyPt.couldNotLoadIndicators}
+            retry={() => void metrics.refetch()}
+          />
+        </RecordPanel>
+      )}
+      {metrics.data && metrics.data.classes.length > 0 && (
+        <IndicatorsBoard
+          data={metrics.data}
+          id={id}
+          back={back}
+          onStudents={() => onGo("students")}
+        />
+      )}
     </div>
   );
 }
 
 function showIncidents(): void {
-  document.querySelector("#ocorrencias-do-docente")?.scrollIntoView({
+  document.querySelector(`#${incidentsHeading}`)?.scrollIntoView({
     block: "center",
     behavior: prefersReducedMotion() ? "auto" : "smooth",
   });

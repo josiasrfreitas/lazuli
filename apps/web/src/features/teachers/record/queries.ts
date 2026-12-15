@@ -12,3 +12,5 @@ export const useTeacherNextLessons = (id: string): QueryResult<Teachers["nextLes
   trpc.teachers.nextLessons.useQuery({ id }, OPTIONS);
 export const useTeacherAgenda = (id: string): QueryResult<Teachers["agenda"]> =>
   trpc.teachers.agenda.useQuery({ id }, OPTIONS);
+export const useTeacherMonthlyHours = (id: string): QueryResult<Teachers["monthlyHours"]> =>
+  trpc.teachers.monthlyHours.useQuery({ id }, OPTIONS);

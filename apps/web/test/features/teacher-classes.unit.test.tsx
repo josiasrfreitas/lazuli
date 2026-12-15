@@ -22,6 +22,7 @@ const classRow = (id: string, fields: Partial<Row> = {}): Row =>
     studentIds: [],
     score: null,
     grades: null,
+    attendance: { percent: null },
     calls: { due: 0, confirmed: 0 },
     lessons: [],
     presence: { average: null, students: [] },
