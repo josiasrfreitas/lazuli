@@ -28,7 +28,11 @@ export type PaymentReceipt = ReturnType<typeof draftReceipts>[number] & {
   lines: PaymentLine[];
 };
 
-export function chargeLabel(row: FinanceInstallmentRow): string {
+type LabelledCharge = Pick<
+  FinanceInstallmentRow,
+  "material" | "origin" | "scheduleTotal" | "sequenceNumber"
+>;
+export function chargeLabel(row: LabelledCharge): string {
   const position = row.scheduleTotal > 1 ? `${row.sequenceNumber}/${row.scheduleTotal}` : "";
   if (row.material) return [row.material.name, position].filter(Boolean).join(" · ");
   return [originLabel(row.origin), position].filter(Boolean).join(" ");
@@ -38,8 +42,8 @@ export function studentNames(row: FinanceInstallmentRow): string {
   return row.beneficiaries.map((person) => person.fullName).join(", ") || row.payer.name;
 }
 
-/** Counted on the date of receipt, like the interest, not on the day of registration. */
-function overdueOn(dueDate: string, date: string | null): number {
+/** Whole days past the due date on a given date; none without a valid date. */
+export function overdueOn(dueDate: string, date: string | null): number {
   if (!date) return 0;
   return Math.max(0, (Date.parse(date) - Date.parse(dueDate)) / MILLISECONDS_PER_DAY);
 }
@@ -58,6 +62,7 @@ function paymentLine(item: DraftItem, state: PaymentFormState): PaymentLine {
     material: line?.materialReceipt,
     ...typedAmount(item, quote),
     error: lineError(item, { preview, error: state.error }),
+    // On the date of receipt, like the interest, not on the day of registration.
     overdueDays: overdueOn(item.row.dueDate, parseDateBR(state.draft.date)),
   };
 }

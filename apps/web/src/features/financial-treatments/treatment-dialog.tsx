@@ -1,10 +1,11 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { useEffect, useRef, type ReactElement } from "react";
-import { ArrowRight, Check, Handshake } from "lucide-react";
+import { Check } from "lucide-react";
 import {
-  ToastAlert,
   Button,
+  cn,
   Dialog,
   DialogBackdrop,
   DialogBody,
@@ -16,12 +17,17 @@ import {
   DialogTitle,
 } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
+import { Value } from "~/features/installments/payment/payment-parts";
+import shared from "~/features/installments/payment/payment.module.css";
 import { FinancialDialogLoading } from "./financial-dialog-loading";
-import { TreatmentConditions, TreatmentInstallments } from "./treatment-fields";
-import { TreatmentReviewPanel } from "./treatment-review";
+import { ChargesChoice, NewDueDate, Reason } from "./treatment-conditions";
+import { TreatmentParcels } from "./treatment-parcels";
+import { MIN_REASON_LENGTH } from "./treatment-request";
 import { useTreatment, type TreatmentState } from "./use-treatment";
+import styles from "./treatment.module.css";
 
 export const TREATMENT_FORM_ID = "financial-treatment";
+const FIRST_FIELD = 'input[name="charges-mode"]:checked, #treatment-until, [data-slot="checkbox"]';
 export type TreatmentDialogProps = {
   studentId?: string;
   initialIds?: string[];
@@ -37,12 +43,10 @@ export function TreatmentDialog({
   const state = useTreatment({ studentId, initialIds, onClose, onConfirmed });
   const content = useRef<HTMLDivElement>(null);
   const initialized = useRef(false);
-  const firstField = (): HTMLElement | null =>
-    content.current?.querySelector<HTMLElement>(
-      state.showAll
-        ? '[data-slot="checkbox"]'
-        : '#treatment-until, input[name^="reduction-"], [data-slot="checkbox"]',
-    ) ?? content.current;
+  const firstField = (): HTMLElement | null => firstTreatmentField(content.current);
+  const close = (): void => {
+    if (!state.isLocked()) onClose();
+  };
   useEffect(() => {
     if (state.available.isPending || initialized.current) return;
     initialized.current = true;
@@ -52,148 +56,182 @@ export function TreatmentDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !state.isLocked()) onClose();
+        if (!open) close();
       }}
     >
       <DialogPortal>
         <DialogBackdrop />
         <DialogContent
           ref={content}
-          className="md:max-w-5xl"
+          className="gap-0 md:max-w-[60rem]"
           initialFocus={firstField}
           data-student-dialog-motion
         >
-          <TreatmentHeader review={Boolean(state.review)} />
-          <DialogBody ref={state.body}>
-            {state.available.isPending ? (
-              <FinancialDialogLoading />
-            ) : (
-              <TreatmentForm state={state} />
-            )}
-            {state.error && <ToastAlert variant="destructive">{state.error}</ToastAlert>}
-          </DialogBody>
-          <TreatmentFooter state={state} onClose={onClose} />
+          <DialogHeader>
+            <DialogTitle>{copyPt.negotiateInstallments}</DialogTitle>
+            <DialogDescription>{whoNegotiates(state)}</DialogDescription>
+          </DialogHeader>
+          <TreatmentForm state={state} onClose={close} />
         </DialogContent>
       </DialogPortal>
     </Dialog>
   );
 }
-function TreatmentHeader({ review }: { review: boolean }): ReactElement {
+
+/** The date field stays in the page while closed, so what is hidden must be skipped. */
+function firstTreatmentField(content: HTMLElement | null): HTMLElement | null {
+  const fields = [...(content?.querySelectorAll<HTMLElement>(FIRST_FIELD) ?? [])].filter(
+    (field) => !field.closest("[inert]"),
+  );
   return (
-    <DialogHeader>
-      <DialogTitle>
-        <span className="flex items-center gap-2">
-          <Handshake className="size-5 text-muted-foreground" aria-hidden />
-          {review ? copyPt.reviewAgreement2 : copyPt.financialTreatment}
-        </span>
-      </DialogTitle>
-      <DialogDescription>
-        {review
-          ? copyPt.checkTheEffectOnEachInstallmentBeforeConfirming
-          : copyPt.selectOverdueInstallmentsSetConditionsCombinedResponsible}
-      </DialogDescription>
-    </DialogHeader>
+    fields.find((field) => field.matches('input[name="charges-mode"]')) ??
+    fields.find((field) => field.id === "treatment-until") ??
+    fields[0] ??
+    content
   );
 }
-export function TreatmentForm({ state }: { state: TreatmentState }): ReactElement {
+
+function whoNegotiates({ chosen, available }: TreatmentState): string {
+  if (available.isPending) return copyPt.loadingProgress;
+  const people = new Map(chosen.map((row) => [row.party.key, row.party.name]));
+  if (people.size === 0) return copyPt.treatmentChooseParcels;
+  return people.size === 1
+    ? ([...people.values()][0] ?? "")
+    : formatMessage(copyPt.formatTreatmentStudents, people.size);
+}
+
+export function TreatmentForm({
+  state,
+  onClose,
+}: {
+  state: TreatmentState;
+  onClose: () => void;
+}): ReactElement {
   return (
     <form
       id={TREATMENT_FORM_ID}
       noValidate
+      className={shared.form}
       onSubmit={(event) => {
         event.preventDefault();
         void state.submit();
       }}
     >
-      <fieldset disabled={state.pending} className="min-w-0">
+      <fieldset disabled={state.pending || state.uncertain} className="contents">
         <legend className="sr-only">{copyPt.conditionsOfFinancialTreatment}</legend>
-        {state.review ? (
-          <TreatmentReviewPanel
-            review={state.review}
-            onEdit={state.edit}
-            locked={state.uncertain}
-          />
-        ) : (
-          <div className="grid min-w-0 gap-5 md:grid-cols-2 md:gap-6">
-            <TreatmentInstallments state={state} />
-            <div className="min-w-0 border-t border-border pt-5 md:border-t-0 md:border-l md:pt-0 md:pl-6">
-              <TreatmentConditions state={state} />
+        <DialogBody ref={state.body} className="flex flex-col gap-1 pt-4 pb-2">
+          {state.available.isPending ? (
+            <FinancialDialogLoading />
+          ) : (
+            <div className={styles.columns}>
+              <div className={styles.left}>
+                <TreatmentParcels state={state} />
+                {state.charges > 0 && <ChargesChoice state={state} />}
+              </div>
+              <div className={styles.right}>
+                <NewDueDate state={state} />
+                <Reason state={state} />
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </DialogBody>
       </fieldset>
+      {state.error && (
+        <div
+          className={cn(shared.notice, shared.enter)}
+          data-error={state.uncertain ? undefined : true}
+        >
+          <p role="alert">{state.error}</p>
+        </div>
+      )}
+      <TreatmentFooter state={state} onClose={onClose} />
     </form>
   );
 }
-export function TreatmentFooter({
+
+function TreatmentFooter({
   state,
   onClose,
 }: {
   state: TreatmentState;
   onClose: () => void;
 }): ReactElement {
-  const total = state.review?.result.lines.reduce(
-    (sum, line) => sum + line.resultingBalanceCents,
-    0,
-  );
+  const { available, chosen, pending, uncertain } = state;
+  const ready = !available.isPending && !available.isError && chosen.length > 0 && state.acts;
   return (
-    <DialogFooter>
-      <div className="mr-auto self-center text-caption text-muted-foreground" aria-live="polite">
-        {state.review ? (
-          <>
-            {copyPt.balanceAfterAgreement}{" "}
-            <strong className="font-numeric text-foreground">{money(total ?? 0)}</strong>
-          </>
-        ) : (
-          copyPt.theDealIsRegisteredInTheStudentsHistory
-        )}
+    <DialogFooter className="mt-0 items-center border-t border-border pt-3.5 max-md:flex-col max-md:items-stretch max-md:gap-2.5">
+      {available.isPending ? <div className={shared.totals} /> : <Outcome state={state} />}
+      <div className={shared.footerButtons}>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={pending || uncertain}
+          onClick={onClose}
+        >
+          {copyPt.cancel}
+        </Button>
+        <Button type="submit" size="sm" disabled={pending || (!uncertain && !ready)}>
+          {submitLabel(state)} <Check aria-hidden />
+        </Button>
       </div>
-      <TreatmentActions state={state} onClose={onClose} />
     </DialogFooter>
   );
 }
 
-function TreatmentActions({
-  state,
-  onClose,
-}: {
-  state: TreatmentState;
-  onClose: () => void;
-}): ReactElement {
+function submitLabel({ pending, uncertain }: TreatmentState): string {
+  if (pending) return copyPt.pleaseWait;
+  return uncertain ? copyPt.checkConfirmation : copyPt.confirmAgreement;
+}
+
+/** Replaces the separate review step: the same sentence, updated while the agreement is written. */
+function Outcome({ state }: { state: TreatmentState }): ReactElement {
+  const count = state.chosen.length;
   return (
-    <div className="flex justify-end gap-2">
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        disabled={state.pending || state.uncertain}
-        onClick={() => {
-          if (!state.isLocked()) onClose();
-        }}
-      >
-        {copyPt.cancel}
-      </Button>
-      <Button
-        type="submit"
-        form={TREATMENT_FORM_ID}
-        size="sm"
-        disabled={
-          state.pending ||
-          (!state.review &&
-            (state.available.isPending || state.available.isError || state.rows.length === 0))
-        }
-      >
-        {state.pending ? copyPt.pleaseWait : treatmentLabel(state)}
-        {state.review ? (
-          <Check className="size-4" aria-hidden />
-        ) : (
-          <ArrowRight className="size-4" aria-hidden />
-        )}
-      </Button>
-    </div>
+    <p className={cn(shared.totals, styles.outcome)} aria-live="polite">
+      {count > 0 && (
+        <>
+          <span className={shared.meta}>
+            {count === 1
+              ? copyPt.treatmentOneBecomes
+              : formatMessage(copyPt.formatTreatmentManyBecome, count)}
+          </span>{" "}
+          <Value className={styles.outcomeValue}>{money(state.balance - state.reduction)}</Value>
+        </>
+      )}
+      {state.validUntil && (
+        <span className={cn(shared.meta, shared.enter)}>
+          {formatMessage(copyPt.formatTreatmentToPayUntil, state.validUntil)}
+        </span>
+      )}
+      <StillMissing state={state} />
+    </p>
   );
 }
-function treatmentLabel(state: TreatmentState): string {
-  if (state.uncertain) return copyPt.checkConfirmation;
-  return state.review ? copyPt.confirmAgreement : copyPt.reviewAgreement;
+
+/** Why the agreement cannot be confirmed yet; on a phone the reason field is below the fold. */
+function StillMissing({ state }: { state: TreatmentState }): ReactElement | null {
+  if (state.uncertain || state.rows.length === 0) return null;
+  if (state.chosen.length === 0)
+    return <span className={styles.missing}>{copyPt.treatmentChooseOne}</span>;
+  if (!state.acts)
+    return (
+      <span key="acts" className={styles.missing}>
+        {copyPt.treatmentNeedsChange}
+      </span>
+    );
+  if (state.reason.trim().length >= MIN_REASON_LENGTH) return null;
+  return (
+    <span key="reason" className={styles.missing}>
+      <Button
+        type="button"
+        size="inline"
+        variant="link"
+        disabled={state.pending}
+        onClick={() => document.querySelector<HTMLElement>("#treatment-reason")?.focus()}
+      >
+        {copyPt.treatmentReasonMissing}
+      </Button>
+    </span>
+  );
 }

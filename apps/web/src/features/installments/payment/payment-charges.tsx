@@ -52,7 +52,7 @@ export function SingleCharge({ line, state }: LineProps): ReactElement {
         <div className="min-w-0">
           <p className={styles.singleName}>{line.student}</p>
           <p className={styles.meta}>
-            {line.label} · <Due line={line} />
+            {line.label} · <Due dueDate={line.row.dueDate} overdueDays={line.overdueDays} />
           </p>
         </div>
         <div className={styles.singleAmount}>
@@ -115,7 +115,7 @@ function ChargeRow({ line, state }: LineProps): ReactElement {
             </span>
           </p>
           <p className={cn(styles.meta, styles.rowDue)}>
-            <Due line={line} short />
+            <Due dueDate={line.row.dueDate} overdueDays={line.overdueDays} short />
           </p>
           <p
             id={effectId(line)}

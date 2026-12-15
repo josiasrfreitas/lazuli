@@ -145,6 +145,25 @@ void it("rejects stale or principal-reducing previews and serializes command col
   assert.match(String(rejected.reason), /outra tratativa/);
   assert.equal(await db.installmentAgreement.count({ where: { commandId: command.commandId } }), 1);
 });
+const postponed = (ids: string[]): Promise<{ lines: object[] }> =>
+  finance(db, ADMIN.id).previewTreatment(
+    {
+      rows: ids.map((id) => ({ installmentId: id, reductionCents: 0, forgiveCharges: false })),
+      newDueDate: "2026-04-30",
+    },
+    NOW,
+  );
+void it("refuses installments that are not overdue, alone or inside a batch", async () => {
+  const overdue = await paymentFixture(PREFIX);
+  const upcoming = await createInstallmentOrder({ installmentCount: 1, dueDate: "2026-03-31" });
+  const today = await createInstallmentOrder({ installmentCount: 1, dueDate: "2026-02-10" });
+  const [upcomingId, todayId] = [upcoming.installmentIds[0], today.installmentIds[0]];
+  assert.ok(upcomingId && todayId);
+  for (const ids of [[upcomingId], [todayId], [overdue.installmentId, upcomingId]])
+    await assert.rejects(postponed(ids), /Só parcelas vencidas/);
+  const accepted = await postponed([overdue.installmentId]);
+  assert.equal(accepted.lines.length, 1);
+});
 void it("paginates scoped choices and finds initial selections outside the first page without leaking a shared payer", async () => {
   const target = await createInstallmentOrder({ installmentCount: 51, dueDate: "2026-01-31" });
   const other = await createInstallmentOrder({ installmentCount: 3, dueDate: "2026-01-31" });

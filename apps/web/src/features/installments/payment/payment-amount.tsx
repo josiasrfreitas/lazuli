@@ -9,9 +9,16 @@ import type { PaymentLine } from "./payment-lines";
 import { Value } from "./payment-parts";
 import styles from "./payment.module.css";
 
-export function Due({ line, short = false }: { line: PaymentLine; short?: boolean }): ReactElement {
-  const date = formatDateOnlyBR(line.row.dueDate);
-  const days = line.overdueDays;
+export function Due({
+  dueDate,
+  overdueDays: days,
+  short = false,
+}: {
+  dueDate: string;
+  overdueDays: number;
+  short?: boolean;
+}): ReactElement {
+  const date = formatDateOnlyBR(dueDate);
   const verb = days > 0 ? copyPt.formatPayWasDue : copyPt.formatPayIsDue;
   return (
     <span className="font-numeric">

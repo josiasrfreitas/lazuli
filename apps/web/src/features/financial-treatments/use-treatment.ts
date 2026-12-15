@@ -1,20 +1,21 @@
 "use client";
 import copyPt from "../../i18n/pt";
-import { useState, type RefObject } from "react";
+import { useRef, useState, type RefObject } from "react";
 import type { RouterOutputs } from "@lazuli/api";
-import { type FinancialTreatmentPreview } from "@lazuli/validators";
+import { saoPauloDateOnly } from "@lazuli/domain";
+import { parseDateBR } from "~/lib/masks";
 import { trpc } from "~/lib/trpc";
 import { useScrollToError } from "~/lib/scroll-to-error";
-import { treatmentRequest, type TreatmentErrors } from "./treatment-request";
+import {
+  treatmentReduction,
+  treatmentRequest,
+  type TreatmentErrors,
+  type TreatmentMode,
+} from "./treatment-request";
 import { TreatmentConfirmation } from "./treatment-confirmation";
 
 export type TreatmentRow = RouterOutputs["finance"]["treatmentInstallments"]["rows"][number];
-export type TreatmentReview = {
-  request: FinancialTreatmentPreview;
-  result: RouterOutputs["finance"]["previewTreatment"];
-  reason: string;
-  commandId: string;
-};
+type TreatmentPreview = RouterOutputs["finance"]["previewTreatment"];
 type Available = {
   isPending: boolean;
   isError: boolean;
@@ -30,29 +31,35 @@ export type TreatmentState = {
   chosen: TreatmentRow[];
   selected: string[];
   showAll: boolean;
-  amounts: Record<string, string>;
+  mode: TreatmentMode;
+  amounts: Record<string, number | null>;
   suspension: boolean;
   suspensionOnly: boolean;
   until: string;
+  /** The typed date, once it is one the agreement can use. */
+  validUntil: string | null;
   reason: string;
   errors: TreatmentErrors;
   error: string | undefined;
   pending: boolean;
   uncertain: boolean;
   isLocked: () => boolean;
-  review: TreatmentReview | undefined;
   body: RefObject<HTMLDivElement | null>;
   balance: number;
   charges: number;
+  /** What the choice on screen forgives, over every chosen installment. */
+  reduction: number;
+  /** Something changes: a reduction or a new due date. */
+  acts: boolean;
   submit: () => Promise<void>;
   toggle: (id: string, checked: boolean) => void;
   toggleAll: (checked: boolean) => void;
-  showAllRows: () => void;
-  changeAmount: (id: string, value: string) => void;
+  toggleShowAll: () => void;
+  changeMode: (value: TreatmentMode) => void;
+  changeAmount: (id: string, value: number | null) => void;
   changeSuspension: (value: boolean) => void;
   changeUntil: (value: string) => void;
   changeReason: (value: string) => void;
-  edit: () => void;
 };
 function useTreatmentRows(
   studentId: string | undefined,
@@ -93,8 +100,12 @@ function useTreatmentRows(
 function useTreatmentDraft(initialIds: string[]): {
   selected: string[];
   setSelected: (ids: string[] | ((current: string[]) => string[])) => void;
-  amounts: Record<string, string>;
-  setAmounts: (value: (current: Record<string, string>) => Record<string, string>) => void;
+  mode: TreatmentMode;
+  setMode: (value: TreatmentMode) => void;
+  amounts: Record<string, number | null>;
+  setAmounts: (
+    value: (current: Record<string, number | null>) => Record<string, number | null>,
+  ) => void;
   suspend: boolean;
   setSuspend: (value: boolean) => void;
   until: string;
@@ -103,13 +114,16 @@ function useTreatmentDraft(initialIds: string[]): {
   setReason: (value: string) => void;
 } {
   const [selected, setSelected] = useState(initialIds);
-  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [mode, setMode] = useState<TreatmentMode>("keep");
+  const [amounts, setAmounts] = useState<Record<string, number | null>>({});
   const [suspend, setSuspend] = useState(false);
   const [until, setUntil] = useState("");
   const [reason, setReason] = useState("");
   return {
     selected,
     setSelected,
+    mode,
+    setMode,
     amounts,
     setAmounts,
     suspend,
@@ -120,8 +134,8 @@ function useTreatmentDraft(initialIds: string[]): {
     setReason,
   };
 }
+type Draft = Parameters<typeof treatmentRequest>[0];
 type TreatmentFlow = {
-  review: TreatmentReview | undefined;
   error: string | undefined;
   pending: boolean;
   uncertain: boolean;
@@ -129,17 +143,18 @@ type TreatmentFlow = {
   body: RefObject<HTMLDivElement | null>;
   errors: TreatmentErrors;
   clear: (...names: string[]) => void;
-  edit: () => void;
-  submit: (draft: Parameters<typeof treatmentRequest>[0]) => Promise<void>;
+  submit: (draft: Draft) => Promise<void>;
 };
-function useTreatmentConfirmation(
-  onClose: () => void,
-  onConfirmed?: () => void,
-): {
+type Confirmation = {
   save: ReturnType<typeof trpc.finance.confirmTreatment.useMutation>;
   attempt: TreatmentConfirmation;
   uncertain: boolean;
-} {
+};
+function useTreatmentConfirmation(input: {
+  refetch: () => Promise<void>;
+  onClose: () => void;
+  onConfirmed: (() => void) | undefined;
+}): Confirmation {
   const utils = trpc.useUtils();
   const [attempt] = useState(() => new TreatmentConfirmation());
   const [uncertain, setUncertain] = useState(false);
@@ -148,51 +163,96 @@ function useTreatmentConfirmation(
       attempt.complete();
       setUncertain(false);
       void Promise.all([utils.finance.invalidate(), utils.students.list.invalidate()]);
-      onConfirmed?.();
-      onClose();
+      input.onConfirmed?.();
+      input.onClose();
     },
     onError: (error) => {
       attempt.reject(error.data?.code);
       setUncertain(attempt.uncertain);
+      // Refused for good: show what the installments are worth now before another try.
+      if (!attempt.uncertain) void input.refetch();
     },
   });
   return { save, attempt, uncertain };
 }
-function useTreatmentReview(onClose: () => void, onConfirmed?: () => void): TreatmentFlow {
+
+/** The server must agree with every number on screen before anything is written. */
+export function previewMatches(preview: TreatmentPreview, draft: Draft): boolean {
+  const shown = new Map(draft.chosen.map((row) => [row.id, row]));
+  return (
+    preview.lines.length === shown.size &&
+    preview.lines.every((line) => {
+      const row = shown.get(line.installmentId);
+      return (
+        row !== undefined &&
+        line.balanceCents === row.balanceCents &&
+        line.chargesCents === row.chargesCents &&
+        line.reductionCents === treatmentReduction(row, draft)
+      );
+    })
+  );
+}
+
+function useTreatmentFlow(input: Parameters<typeof useTreatmentConfirmation>[0]): TreatmentFlow {
   const utils = trpc.useUtils();
-  const [review, setReview] = useState<TreatmentReview>();
   const [error, setError] = useState<string>();
   const [errors, setErrors] = useState<TreatmentErrors>({});
   const [loading, setLoading] = useState(false);
+  const checking = useRef(false);
   const [revision, setRevision] = useState(0);
   const body = useScrollToError(revision);
-  const { save, attempt, uncertain } = useTreatmentConfirmation(onClose, onConfirmed);
+  const { save, attempt, uncertain } = useTreatmentConfirmation(input);
 
+  const confirm = async (draft: Draft): Promise<void> => {
+    const { request, errors: found } = treatmentRequest(draft);
+    if (Object.keys(found).length > 0 || !request) {
+      setErrors(found);
+      setRevision((value) => value + 1);
+      return;
+    }
+    const preview = await utils.finance.previewTreatment.fetch(request, { staleTime: 0 });
+    if (!previewMatches(preview, draft)) {
+      await input.refetch();
+      setError(copyPt.treatmentValuesChanged);
+      return;
+    }
+    const command = attempt.begin({
+      ...request,
+      reason: draft.reason.trim(),
+      version: preview.version,
+      commandId: crypto.randomUUID(),
+    });
+    if (command) save.mutate(command);
+  };
   return {
-    review,
     error: uncertain
       ? copyPt.couldNotConfirmResultCheckConfirmationOrClosingAgreement
       : (error ?? save.error?.message),
     uncertain,
-    isLocked: () => loading || attempt.locked,
+    isLocked: () => checking.current || attempt.locked,
     pending: loading || save.isPending,
     body,
     errors,
-    submit: (draft) =>
-      submitTreatment({
-        draft,
-        loading,
-        review,
-        save,
-        attempt,
-        utils,
-        body,
-        setError,
-        setErrors,
-        setRevision,
-        setLoading,
-        setReview,
-      }),
+    submit: async (draft) => {
+      if (checking.current || attempt.pending) return;
+      const lost = attempt.resume();
+      if (lost) {
+        save.mutate(lost);
+        return;
+      }
+      checking.current = true;
+      setError(undefined);
+      save.reset();
+      setLoading(true);
+      try {
+        await confirm(draft);
+      } catch (error_) {
+        setError(error_ instanceof Error ? error_.message : copyPt.couldNotPrepareTheTreatise);
+      } finally {
+        checking.current = false;
+        setLoading(false);
+      }
+    },
     clear: (...names) => {
       setErrors((current) =>
         Object.fromEntries(Object.entries(current).filter(([key]) => !names.includes(key))),
@@ -200,77 +260,9 @@ function useTreatmentReview(onClose: () => void, onConfirmed?: () => void): Trea
       setError(undefined);
       save.reset();
     },
-    edit: () => {
-      if (attempt.locked) return;
-      setReview(undefined);
-      save.reset();
-    },
   };
 }
 
-type SubmitContext = {
-  draft: Parameters<typeof treatmentRequest>[0];
-  loading: boolean;
-  review: TreatmentReview | undefined;
-  save: ReturnType<typeof trpc.finance.confirmTreatment.useMutation>;
-  attempt: TreatmentConfirmation;
-  utils: ReturnType<typeof trpc.useUtils>;
-  body: RefObject<HTMLDivElement | null>;
-  setError: (error: string | undefined) => void;
-  setErrors: (errors: TreatmentErrors) => void;
-  setRevision: (updater: (value: number) => number) => void;
-  setLoading: (value: boolean) => void;
-  setReview: (value: TreatmentReview) => void;
-};
-async function submitTreatment(context: SubmitContext): Promise<void> {
-  const {
-    draft,
-    loading,
-    save,
-    attempt,
-    review,
-    utils,
-    body,
-    setError,
-    setErrors,
-    setRevision,
-    setLoading,
-    setReview,
-  } = context;
-  if (loading || attempt.pending) return;
-  setError(undefined);
-  if (review) {
-    const command = attempt.begin({
-      ...review.request,
-      reason: review.reason,
-      version: review.result.version,
-      commandId: review.commandId,
-    });
-    if (command) save.mutate(command);
-    return;
-  }
-  const result = treatmentRequest(draft);
-  if (Object.keys(result.errors).length > 0 || !result.request) {
-    setErrors(result.errors);
-    setRevision((value) => value + 1);
-    return;
-  }
-  setLoading(true);
-  try {
-    const preview = await utils.finance.previewTreatment.fetch(result.request);
-    setReview({
-      request: result.request,
-      result: preview,
-      reason: draft.reason.trim(),
-      commandId: crypto.randomUUID(),
-    });
-    body.current?.scrollTo({ top: 0 });
-  } catch (error_) {
-    setError(error_ instanceof Error ? error_.message : copyPt.couldNotPrepareTheTreatise);
-  } finally {
-    setLoading(false);
-  }
-}
 export function useTreatment({
   studentId,
   initialIds,
@@ -284,13 +276,17 @@ export function useTreatment({
 }): TreatmentState {
   const { available, rows } = useTreatmentRows(studentId, initialIds);
   const draft = useTreatmentDraft(initialIds);
-  const flow = useTreatmentReview(onClose, onConfirmed);
+  const flow = useTreatmentFlow({ refetch: available.refetch, onClose, onConfirmed });
   const [showAll, setShowAll] = useState(!studentId || initialIds.length === 0);
   const chosen = rows.filter((row) => draft.selected.includes(row.id));
   const charges = chosen.reduce((sum, row) => sum + row.chargesCents, 0);
   const balance = chosen.reduce((sum, row) => sum + row.balanceCents, 0);
   const suspensionOnly = chosen.length > 0 && charges === 0;
   const suspension = draft.suspend || suspensionOnly;
+  const reduction = chosen
+    .map((row) => ({ wanted: treatmentReduction(row, draft), limit: row.chargesCents }))
+    .reduce((sum, { wanted, limit }) => sum + (wanted > limit ? 0 : wanted), 0);
+  const until = parseDateBR(draft.until);
   return {
     ...draft,
     ...flow,
@@ -303,12 +299,15 @@ export function useTreatment({
     balance,
     suspension,
     suspensionOnly,
+    reduction,
+    acts: reduction > 0 || suspension,
+    validUntil: suspension && until && until > saoPauloDateOnly(new Date()) ? draft.until : null,
     submit: async () => {
-      if (flow.review || (!available.isPending && !available.isError))
+      if (flow.uncertain || (!available.isPending && !available.isError))
         await flow.submit({ ...draft, studentId, chosen, suspension });
     },
     ...treatmentActions({ draft, flow, rows }),
-    showAllRows: () => setShowAll(true),
+    toggleShowAll: () => setShowAll((current) => !current),
   };
 }
 
@@ -323,7 +322,13 @@ function treatmentActions({
   rows: TreatmentRow[];
 }): Pick<
   TreatmentState,
-  "toggle" | "toggleAll" | "changeAmount" | "changeSuspension" | "changeUntil" | "changeReason"
+  | "toggle"
+  | "toggleAll"
+  | "changeMode"
+  | "changeAmount"
+  | "changeSuspension"
+  | "changeUntil"
+  | "changeReason"
 > {
   return {
     toggle: (id, checked) => {
@@ -335,6 +340,10 @@ function treatmentActions({
     toggleAll: (checked) => {
       draft.setSelected(checked ? rows.slice(0, MAX_SELECTION).map((row) => row.id) : []);
       flow.clear("selection", "action", "until");
+    },
+    changeMode: (value) => {
+      draft.setMode(value);
+      flow.clear("action", ...rows.map((row) => row.id));
     },
     changeAmount: (id, value) => {
       draft.setAmounts((current) => ({ ...current, [id]: value }));
