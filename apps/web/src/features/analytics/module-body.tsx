@@ -11,23 +11,23 @@ import type { AnalyticsModule } from "./modules";
 
 const MoneySection = dynamic(
   () => import("./blocks/money-section").then((module) => module.MoneySection),
-  { loading: () => <ModuleLoading /> },
+  { loading: () => <ModuleLoading module="financeiro" /> },
 );
 const StudentsSection = dynamic(
   () => import("./blocks/people-sections").then((module) => module.StudentsSection),
-  { loading: () => <ModuleLoading /> },
+  { loading: () => <ModuleLoading module="alunos" /> },
 );
 const PlacesSection = dynamic(
   () => import("./blocks/people-sections").then((module) => module.PlacesSection),
-  { loading: () => <ModuleLoading /> },
+  { loading: () => <ModuleLoading module="turmas" /> },
 );
 const LeadsSection = dynamic(
   () => import("./blocks/people-sections").then((module) => module.LeadsSection),
-  { loading: () => <ModuleLoading /> },
+  { loading: () => <ModuleLoading module="captacao" /> },
 );
 const ClassroomSection = dynamic(
   () => import("./blocks/people-sections").then((module) => module.ClassroomSection),
-  { loading: () => <ModuleLoading /> },
+  { loading: () => <ModuleLoading module="aula" /> },
 );
 
 export function ModuleBody({

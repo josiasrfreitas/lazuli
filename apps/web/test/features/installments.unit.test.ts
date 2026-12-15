@@ -402,7 +402,7 @@ void test("civil dates and due-today warnings respect Sao Paulo and settled stat
 void test("one payer is filtered by identity, kept in the address and cleared alone", () => {
   const payerId = "66666666-6666-4666-8666-666666666666";
   const filters = normalizeFilters(
-    { ...blankParams, status: "vencidas", payerId },
+    { ...blankParams, status: "vencidas", search: null, payerId },
     { page: 1, pageSize: 25 },
   );
   assert.equal(hasInstallmentFilters(filters), true);

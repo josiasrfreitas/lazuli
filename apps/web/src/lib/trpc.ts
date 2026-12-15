@@ -33,8 +33,24 @@ export type ClientError = TRPCClientErrorLike<AppRouter>;
 
 export type TRPCClient = ReturnType<typeof trpc.createClient>;
 
-// The home shell, chat composer and queue panel can each finish independently.
+// The home shell, chat composer, queue panel and every fixed block can each finish
+// independently: in one batch the slowest read would hold all the drawings back.
 const independentReads = new Set([
+  "classes.openSeats",
+  "dashboard.activeStudents",
+  "dashboard.leadOrigins",
+  "dashboard.pedagogicalDemand",
+  "dashboard.pedagogicalIndicators",
+  "dashboard.reenrollment",
+  "dashboard.studentAges",
+  "dashboard.teachingActivity",
+  "finance.analytics",
+  "finance.expenseCategories",
+  "finance.largestExpenses",
+  "finance.moneySeries",
+  "finance.overdueList",
+  "finance.payablesPosition",
+  "finance.upcoming",
   "dashboard.pedagogicalRetention",
   "teachers.metrics",
   "dashboard.pendingWork",

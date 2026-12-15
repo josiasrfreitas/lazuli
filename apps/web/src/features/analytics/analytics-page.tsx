@@ -15,6 +15,7 @@ import { useAddressParam } from "./use-address-param";
 import { periodFrom, type PeriodMonths } from "./blocks/money-model";
 import { PeriodControl } from "./blocks/period-control";
 import { ModuleBody } from "./module-body";
+import { ModuleLoading } from "./module-loading";
 import {
   MODULE_LABEL,
   MODULE_TITLE,
@@ -34,6 +35,32 @@ import { useAnalyticsPreferences, type UpdatePreferences } from "./use-preferenc
  * The sections a profile may open come from `modules.ts`, derived from the capabilities the API
  * enforces, so the page never offers a section whose reads the server would refuse.
  */
+
+/**
+ * The page while the server answers: its title at once, with the section the address names. A
+ * section only remembered is not known yet, and none is guessed.
+ */
+export function AnalyticsArriving(): ReactElement {
+  const { role } = useStaffAccess();
+  const requested = requestedModule(useSearchParams());
+  const offered = role === null ? [] : modulesFor(role);
+  const module = offered.find((name) => name === requested);
+  return (
+    <div className={styles.hub} data-heading="page">
+      <header className={styles.header}>
+        <h1 className={styles.title}>{copyPt.analytics}</h1>
+        {module ? <ModuleSwitch modules={offered} value={module} /> : null}
+      </header>
+      {module ? (
+        <div className={styles.module}>
+          <ModuleLoading module={module} />
+        </div>
+      ) : (
+        <div aria-busy="true" className={styles.pending} />
+      )}
+    </div>
+  );
+}
 
 type HubProps = {
   personId: string;
@@ -67,13 +94,13 @@ function ModuleSwitch({
 }: {
   modules: readonly AnalyticsModule[];
   value: AnalyticsModule;
-  onChange: (module: AnalyticsModule) => void;
+  onChange?: (module: AnalyticsModule) => void;
 }): ReactElement {
   if (modules.length === 1) return <h2 className={styles.single}>{MODULE_LABEL[value]}</h2>;
   return (
     <div className={styles.switch}>
       <Tabs
-        onValueChange={(next) => onChange(next as AnalyticsModule)}
+        onValueChange={(next) => onChange?.(next as AnalyticsModule)}
         value={value}
         variant="underline"
       >

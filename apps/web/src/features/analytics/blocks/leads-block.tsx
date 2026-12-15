@@ -7,25 +7,14 @@ import { trpc } from "~/lib/trpc";
 
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { Block, Figure, type Placed, type ShapedMeta } from "./block";
+import { Block, Figure, type Placed } from "./block";
+import { LEADS } from "./metas";
 import { StackRows, type StackRow } from "./charts/stack-bars";
 import { dayMonth, people, share } from "./format";
 import { unsettled } from "./money-blocks";
 import { sumOf } from "./people-model";
 import { readOf } from "./use-money";
 
-const LEADS: ShapedMeta = {
-  id: "captacao",
-  title: copyPt.blocksLeads,
-  caption: copyPt.blocksLeadsCaption,
-  shape: {
-    figures: [
-      { value: 2, label: 22 },
-      { value: 1, label: 17 },
-    ],
-    body: { kind: "bars", rows: 5, columns: true },
-  },
-};
 const EVERY_STATUS = "WAITING,ENROLLED,ARCHIVED";
 
 type Origin = RouterOutputs["dashboard"]["leadOrigins"]["origins"][number];

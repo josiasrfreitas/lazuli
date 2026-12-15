@@ -11,6 +11,7 @@ import motion from "../../catalog-blocks/motion.module.css";
 import { ReadError } from "../../catalog-blocks/result-states";
 import { TweenedValue } from "../card-frame";
 import { ShapeBody, type Shape } from "./block-loading";
+import type { BlockMeta, ShapedMeta } from "./metas";
 import styles from "./blocks.module.css";
 
 /*
@@ -18,8 +19,6 @@ import styles from "./blocks.module.css";
  * it counts, at most two headline numbers, the drawing, and the way to the list that resolves it.
  * A block without records is not a card: it becomes one line (`QuietLines`) with what to do.
  */
-
-export type BlockMeta = { id: string; title: string; caption: string };
 
 function OpenList({ href, title }: { href: string; title: string }): ReactElement {
   return (
@@ -156,9 +155,6 @@ export function Legend({
     </ul>
   );
 }
-
-/** A block that has a shape to hold its place while its read is on the way. */
-export type ShapedMeta = BlockMeta & { shape: Shape };
 
 function ReservedActions({ shape }: { shape: Shape }): ReactElement {
   return (

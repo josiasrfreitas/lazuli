@@ -4,7 +4,8 @@ import { trpc } from "~/lib/trpc";
 
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { Block, Figure, type Placed, type ShapedMeta } from "./block";
+import { Block, Figure, type Placed } from "./block";
+import { REENROLLMENT, PLACES, AGES, AGES_STACKED } from "./metas";
 import { Donut } from "./charts/donut";
 import { PairBars } from "./charts/pair-bars";
 import { StackBar, StackRows, type Segment } from "./charts/stack-bars";
@@ -17,45 +18,6 @@ import { readOf } from "./use-money";
  * The school's people: who answered for the next semester, who waits for a class and where there is
  * room, and who studies here. Counts only; a name is one click away, in the list each block opens.
  */
-
-const REENROLLMENT: ShapedMeta = {
-  id: "rematricula",
-  title: copyPt.reEnrollment,
-  caption: copyPt.blocksReenrollmentCaption,
-  shape: {
-    figures: [
-      { value: 3, label: 13 },
-      { value: 2, label: 18 },
-      { value: 2, label: 14 },
-    ],
-    body: { kind: "bars", rows: 6, columns: true, total: true },
-  },
-};
-const PLACES: ShapedMeta = {
-  id: "espera-vagas",
-  title: copyPt.blocksPlaces,
-  caption: copyPt.blocksPlacesCaption,
-  shape: {
-    figures: [
-      { value: 2, label: 19 },
-      { value: 2, label: 13 },
-      { value: 1, label: 10 },
-      { value: 1, label: 18 },
-    ],
-    body: { kind: "pairs", rows: 5 },
-  },
-};
-const AGES: ShapedMeta = {
-  id: "idades",
-  title: copyPt.studentsByAgeGroup,
-  caption: copyPt.blocksAgesCaption,
-  shape: { body: { kind: "ring", size: "small", parts: 3 } },
-};
-
-const AGES_STACKED: ShapedMeta = {
-  ...AGES,
-  shape: { body: { kind: "ring", size: "stacked", parts: 3 } },
-};
 
 export const PENDING_STUDENTS = "/alunos?rematricula=pendente";
 const ACTIVE_STUDENTS = "/alunos?situacoes=active";

@@ -4,25 +4,12 @@ import { trpc } from "~/lib/trpc";
 
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { Block, Figure, type Placed, type ShapedMeta } from "./block";
+import { Block, Figure, type Placed } from "./block";
+import { CLASSES } from "./metas";
 import { RankBars } from "./charts/rank-bars";
 import { people } from "./format";
 import { unsettled } from "./money-blocks";
 import { readOf } from "./use-money";
-
-const CLASSES: ShapedMeta = {
-  id: "turmas-com-vaga",
-  title: copyPt.blocksOpenClasses,
-  caption: copyPt.blocksOpenClassesCaption,
-  shape: {
-    figures: [
-      { value: 1, label: 14 },
-      { value: 3, label: 15 },
-      { value: 2, label: 13 },
-    ],
-    body: { kind: "bars", rows: 5, columns: true },
-  },
-};
 
 /** The semester running today; null in the recess, when no class has anyone in it. */
 function useCurrentSemester(): {

@@ -7,7 +7,8 @@ import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { inAgeOrder } from "../age-order";
-import { Block, Figure, type Placed, type ShapedMeta } from "./block";
+import { Block, Figure, type Placed } from "./block";
+import { LESSONS, PRESENCE, GRADES } from "./metas";
 import { CountChart } from "./charts/count-chart";
 import { RankBars } from "./charts/rank-bars";
 import { dayMonth, people, share } from "./format";
@@ -20,36 +21,6 @@ import { readOf } from "./use-money";
  * only when at least half of the students have a record; before that one line says what is missing.
  */
 
-const LESSONS: ShapedMeta = {
-  id: "aulas-sem-chamada",
-  title: copyPt.blocksUnmarkedLessons,
-  caption: copyPt.blocksUnmarkedLessonsCaption,
-  shape: {
-    figures: [
-      { value: 1, label: 20 },
-      { value: 1, label: 24 },
-    ],
-    body: { kind: "bars", rows: 1 },
-  },
-};
-const PRESENCE: ShapedMeta = {
-  id: "presenca",
-  title: copyPt.attendance3,
-  caption: copyPt.blocksPresenceCaption,
-  shape: {
-    figures: [{ value: 3, label: 23, detail: copyPt.blocksStudentsCovered }],
-    body: { kind: "plot" },
-  },
-};
-const GRADES: ShapedMeta = {
-  id: "notas",
-  title: copyPt.grades,
-  caption: copyPt.blocksGradesCaption,
-  shape: {
-    figures: [{ value: 4, label: 19, detail: copyPt.blocksStudentsCovered }],
-    body: { kind: "bars", rows: 3 },
-  },
-};
 const CLASS_ROWS = 12;
 const TOP_GRADE = 100;
 const grade = (value: number): string =>

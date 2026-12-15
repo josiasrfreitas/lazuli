@@ -4,7 +4,8 @@ import { trpc } from "~/lib/trpc";
 
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { Block, Figure, type Placed, type ShapedMeta } from "./block";
+import { Block, Figure, type Placed } from "./block";
+import { UPCOMING } from "./metas";
 import { RankBars, type RankRow } from "./charts/rank-bars";
 import { reais } from "./format";
 import { latePayables, overdueDates } from "./money-model";
@@ -16,18 +17,6 @@ import { readOf } from "./use-money";
  * the shorter, so the rows are compared in pairs and never added up.
  */
 
-const UPCOMING: ShapedMeta = {
-  id: "a-vencer",
-  title: copyPt.blocksUpcoming,
-  caption: copyPt.blocksUpcomingCaption,
-  shape: {
-    figures: [
-      { value: 8, label: 27 },
-      { value: 7, label: 9 },
-    ],
-    body: { kind: "bars", rows: 4 },
-  },
-};
 const WEEK = 7;
 const MONTH = 30;
 

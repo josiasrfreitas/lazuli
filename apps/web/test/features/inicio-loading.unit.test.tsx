@@ -113,12 +113,18 @@ void it("keeps chat and queues in independent HTTP responses", async (context) =
     client.chat.models.query(),
     client.chat.myUsage.query(),
     client.dashboard.pendingWork.query(),
+    client.dashboard.reenrollment.query(),
+    client.finance.moneySeries.query({ months: 12 }),
+    client.classes.openSeats.query({ semesterId: "fixture" }),
   ]);
   assert.deepEqual(requests.toSorted(), [
     "/api/trpc/chat.models",
     "/api/trpc/chat.myUsage",
     "/api/trpc/chat.status",
+    "/api/trpc/classes.openSeats",
     "/api/trpc/dashboard.pendingWork",
+    "/api/trpc/dashboard.reenrollment",
+    "/api/trpc/finance.moneySeries",
   ]);
 });
 

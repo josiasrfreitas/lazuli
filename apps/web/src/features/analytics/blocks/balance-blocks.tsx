@@ -12,7 +12,8 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { agingExport, expenseCategoriesExport, largestOverdueExport } from "../exports";
 import styles from "./blocks.module.css";
-import { Block, Figure, type Placed, type ShapedMeta } from "./block";
+import { Block, Figure, type Placed } from "./block";
+import { CATEGORIES, OVERDUE, DEBTORS } from "./metas";
 import { Donut } from "./charts/donut";
 import { RankBars, type BarTone } from "./charts/rank-bars";
 import { reais } from "./format";
@@ -29,32 +30,6 @@ const SUPPLIER_ROWS = 3;
 const DEBTOR_ROWS = 5;
 const REST = "rest";
 const UNNAMED = "Sem categoria";
-
-const CATEGORIES: ShapedMeta = {
-  id: "categorias",
-  title: copyPt.blocksCategories,
-  caption: copyPt.blocksCategoriesCaption,
-  shape: { body: { kind: "ring", size: "large", parts: 6, detail: 3 }, exports: true },
-};
-const OVERDUE: ShapedMeta = {
-  id: "vencido",
-  title: copyPt.blocksOverdue,
-  caption: copyPt.blocksOverdueCaption,
-  shape: {
-    figures: [
-      { value: 8, label: 10 },
-      { value: 2, label: 17 },
-    ],
-    body: { kind: "bars", rows: 4 },
-    exports: true,
-  },
-};
-const DEBTORS: ShapedMeta = {
-  id: "maiores-saldos",
-  title: copyPt.blocksDebtors,
-  caption: copyPt.blocksDebtorsCaption,
-  shape: { body: { kind: "bars", rows: 5 }, exports: true },
-};
 
 /** The largest categories in order of size, then what is left of them in grey. */
 const SLICE_COLORS = [

@@ -2,7 +2,7 @@ import type { TransactionClient } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
 
 import { currentEnrollmentWhere } from "./read.js";
-import { structuralClassName } from "./read-labels.js";
+import { labelFields, structuralClassName } from "./read-labels.js";
 
 type OpenClass = { id: string; name: string; occupancy: number; capacity: number };
 type OpenSeats = {
@@ -50,16 +50,8 @@ export async function readOpenSeats(
   const classes = await db.class.findMany({
     where: { deletedAt: null, semesterId, scheduleType: "REGULAR", status: "ACTIVE" },
     select: {
-      id: true,
+      ...labelFields,
       capacity: true,
-      scheduleType: true,
-      format: true,
-      sharedStage: { select: { internalCode: true, track: { select: { name: true } } } },
-      scheduleSlots: {
-        where: { deletedAt: null },
-        select: { weekday: true, startTime: true, endTime: true },
-        orderBy: [{ weekday: "asc" }, { startTime: "asc" }],
-      },
       _count: {
         select: {
           enrollments: { where: currentEnrollmentWhere(new Date(saoPauloDateOnly(now))) },

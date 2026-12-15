@@ -883,6 +883,8 @@ a.pair:focus-visible {
 
 /* The shape of a block on its way. It waits a moment, so a fast read never blinks it. */
 .ghosts {
+  /* Over the card in either theme; the muted surface is darker than the card in the dark one. */
+  --ghost: color-mix(in oklab, var(--foreground) 8%, var(--card));
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -912,13 +914,15 @@ a.pair:focus-visible {
 
 .ghost {
   border-radius: 0.25rem;
-  background: var(--muted);
+  background: var(--ghost);
   color: transparent;
   user-select: none;
+  /* A hair of space between a number and its label, without changing their size. */
+  clip-path: inset(2px 0 round 0.25rem);
 }
 
 .ghosts i {
-  --mark: var(--muted);
+  --mark: var(--ghost);
 }
 
 .ghosts .rankLabel {
@@ -928,19 +932,19 @@ a.pair:focus-visible {
 .ghosts .pairBar,
 .ghosts .track {
   border-radius: 0.25rem;
-  background: var(--surface-sunken);
+  background: var(--ghost);
 }
 
 .ghostRing {
   position: absolute;
   inset: 1%;
   border-radius: 50%;
-  background: var(--muted);
+  background: var(--ghost);
   mask: radial-gradient(closest-side, transparent 74%, black 75%);
 }
 
 .ghostColumn {
-  fill: var(--muted);
+  fill: var(--ghost);
 }
 
 .ghostExport {

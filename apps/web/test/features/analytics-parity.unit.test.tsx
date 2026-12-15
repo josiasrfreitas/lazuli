@@ -327,8 +327,8 @@ void describe("downloads wait for current data", () => {
     assert.match(html, /disabled/u);
   });
 
-  void it("the route shows a skeleton while the server reads the year", () => {
-    assert.match(source("app/(app)/analytics/loading.tsx"), /ModuleLoading/u);
+  void it("the route shows the page's title while the server answers", () => {
+    assert.match(source("app/(app)/analytics/loading.tsx"), /AnalyticsArriving/u);
   });
 });
 
