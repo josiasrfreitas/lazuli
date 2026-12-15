@@ -19,7 +19,7 @@ import {
 import { DEFAULT_ROW_LIMIT, describeIssues, inputSchema, type CatalogInput } from "./input.js";
 import type { CatalogReads } from "./reads.js";
 import { finishRows, resultColumns } from "./result.js";
-import { modelView, type ModelView, type ResultColumn } from "./shape.js";
+import { modelReceivesRows, modelView, type ModelView, type ResultColumn } from "./shape.js";
 
 /**
  * Who runs an item: the person proven by the session, the client they act through, and the read
@@ -230,10 +230,12 @@ function nonAdditiveColumns(
   {
     columns,
     client,
-    count,
-  }: { columns: ResultColumn[]; client: CatalogSession["client"]; count: number },
+    rows,
+  }: { columns: ResultColumn[]; client: CatalogSession["client"]; rows: Row[] },
 ): string[] {
-  if (client !== "chat" || count <= 1) return [];
+  if (client !== "chat") return [];
+  // A single visible row is its own summary. Hidden groups still need explicit additivity.
+  if (rows.length === 1 && modelReceivesRows({ aggregated: true, columns, rows })) return [];
   return columns.filter((field) => !item.measures[field.name]?.additive).map((field) => field.name);
 }
 
@@ -274,7 +276,7 @@ async function executeItem(
     model: modelView({
       item: item.key,
       includeAllGroups: session.client === "chat",
-      nonAdditive: nonAdditiveColumns(item, { columns, client: session.client, count: all.length }),
+      nonAdditive: nonAdditiveColumns(item, { columns, client: session.client, rows: all }),
       period: output.period,
       aggregated:
         (groupBy.length > 0 || item.scalar === true) &&
