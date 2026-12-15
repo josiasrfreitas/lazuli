@@ -46,6 +46,11 @@
   --rank-row: auto;
   --rank-align: stretch;
   grid-auto-rows: auto;
+}
+
+/* The lines under the blocks are part of that screen. */
+.section:has(> .rows[data-fill="true"]) {
+  grid-template-rows: 1fr;
   min-height: calc(100dvh - 8.25rem);
 }
 
@@ -53,7 +58,6 @@
   .rows[data-fill="true"] {
     --plot-min: 12.5rem;
     grid-auto-rows: auto;
-    min-height: 0;
   }
 
   .row,
@@ -1021,6 +1025,13 @@ a.pair:focus-visible {
 .period {
   margin-inline-start: auto;
   align-self: center;
+}
+
+@media (max-width: 1023px) {
+  .section:has(> .rows[data-fill="true"]) {
+    grid-template-rows: auto;
+    min-height: 0;
+  }
 }
 
 /* A narrow card: the legend goes under the ring instead of being cut beside it. */
