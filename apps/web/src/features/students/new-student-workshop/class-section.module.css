@@ -1,0 +1,101 @@
+.week {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+/* The classes as lines: schedule first, because that is what the family asks about. */
+.list {
+  display: grid;
+  border-top: 1px solid var(--border);
+}
+
+.item {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(11rem, 1.1fr) minmax(0, 1.4fr) minmax(0, 0.8fr) 5rem;
+  align-items: center;
+  gap: 1rem;
+  min-height: 3.25rem;
+  border-bottom: 1px solid var(--border);
+  padding-inline: 0.75rem;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font-size: var(--lz-text-control);
+  text-align: left;
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+.item > strong {
+  color: var(--foreground);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.item:hover {
+  background: var(--row-hover);
+}
+
+.item[aria-pressed="true"] {
+  background: var(--row-selected);
+  color: var(--foreground);
+}
+
+.item:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.item > :last-child {
+  text-align: right;
+}
+
+.mark {
+  display: grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  place-items: center;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-full);
+  background: var(--field);
+  transition: background-color var(--lz-duration-base) var(--lz-ease-standard);
+}
+
+.item[aria-pressed="true"] .mark {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+@media (max-width: 40rem) {
+  .week {
+    border: 0;
+  }
+
+  .item {
+    grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+    gap: 0.125rem 0.75rem;
+    padding-block: 0.625rem;
+  }
+
+  .item > :nth-child(3) {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .item > :nth-child(4) {
+    display: none;
+  }
+
+  .item > :nth-child(5) {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item,
+  .mark {
+    transition: none;
+  }
+}

@@ -1,0 +1,113 @@
+.charges {
+  container-type: inline-size;
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.head > h3 {
+  color: var(--heading);
+  font-size: var(--lz-text-h3);
+  font-weight: 600;
+  line-height: var(--lz-leading-h3);
+}
+
+.head > p,
+.empty {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+}
+
+.head strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--lz-text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  height: 1.875rem;
+  padding-inline: 0.25rem;
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table thead {
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+
+.table tr > :first-child {
+  width: 6rem;
+  padding-left: 0;
+  color: var(--muted-foreground);
+  text-align: left;
+}
+
+.table tr > :last-child {
+  width: 7rem;
+  padding-right: 0;
+}
+
+.table td[data-empty] {
+  color: var(--muted-foreground);
+}
+
+.table tr[data-strong] > * {
+  border-top: 1px solid var(--border);
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.list {
+  display: none;
+}
+
+.list > li {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  padding-block: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.list > li:last-child {
+  border-bottom: 0;
+}
+
+.list strong {
+  color: var(--foreground);
+  font-size: var(--lz-text-control);
+  font-weight: 600;
+}
+
+/* A month needs about 3.75rem; below that the calendar turns into a list. */
+@container (max-width: 58rem) {
+  .table {
+    display: none;
+  }
+
+  .list {
+    display: grid;
+  }
+}

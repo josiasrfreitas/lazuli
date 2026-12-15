@@ -1,0 +1,408 @@
+/*
+ * One grid for every section: twelve tracks, four visual columns. The canvas is the container, so
+ * the same section fits the wide modal, the full screen and half of the page.
+ */
+.canvas {
+  container-type: inline-size;
+  display: grid;
+  align-content: start;
+  gap: 2rem;
+  min-width: 0;
+}
+
+.canvas[data-tight] {
+  gap: 1.5rem;
+}
+
+.canvas[data-tight] .section {
+  gap: 0.75rem;
+}
+
+.section {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  min-height: 2rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  color: var(--heading);
+  font-size: var(--lz-text-h3);
+  font-weight: 600;
+  line-height: var(--lz-leading-h3);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+
+.s1 {
+  grid-column: span 1;
+}
+.s2 {
+  grid-column: span 2;
+}
+.s3 {
+  grid-column: span 3;
+}
+.s4 {
+  grid-column: span 4;
+}
+.s5 {
+  grid-column: span 5;
+}
+.s6 {
+  grid-column: span 6;
+}
+.s7 {
+  grid-column: span 7;
+}
+.s9 {
+  grid-column: span 9;
+}
+.s12 {
+  grid-column: 1 / -1;
+}
+
+.suffix {
+  position: relative;
+}
+
+.suffix > span {
+  position: absolute;
+  inset: 0 0.75rem 0 auto;
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+  pointer-events: none;
+}
+
+.fill {
+  width: 100%;
+}
+
+/* A person: the name on its line, then birth, CPF, RG, phone and e-mail on the next one. */
+.people > :last-child {
+  grid-column: span 4;
+}
+
+/* Facts in one line: who pays, the linked lead, what a rule means now. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+  line-height: 1.5;
+}
+
+/* Who pays, already registered: the name and its papers, with the one action at the end. */
+.payer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.125rem 1rem;
+  font-size: var(--lz-text-control);
+  line-height: 1.5;
+}
+
+.payer > strong {
+  font-weight: 600;
+}
+
+.payer > span {
+  grid-column: 1;
+  color: var(--muted-foreground);
+}
+
+.payer > span > span {
+  display: inline-block;
+  margin-right: 1.25rem;
+}
+
+.payer > button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.facts strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+/* A quiet action at the end of a line: its text closes on the same edge as the fields. */
+.flush {
+  margin-right: -0.75rem;
+}
+
+.outcome {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+}
+
+.outcome strong {
+  margin-inline: 0.25rem;
+  color: var(--foreground);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pedagogical choices: one line of controls, then the classes. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem 1.5rem;
+}
+
+.filters > * {
+  width: auto;
+}
+
+.filters > .stage {
+  width: 15rem;
+}
+
+.filters > .grow {
+  flex: 1 1 12rem;
+  max-width: 20rem;
+}
+
+.notice {
+  /* The secondary button is as grey as this surface: here it takes the tone of the page sheet. */
+  --secondary: var(--card);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  border-radius: var(--radius-lg);
+  background: var(--muted);
+  padding: 1rem 1.25rem;
+  font-size: var(--lz-text-control);
+  line-height: 1.5;
+}
+
+.notice > svg {
+  flex-shrink: 0;
+  color: var(--interactive);
+}
+
+.notice > div {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.notice strong {
+  display: block;
+  font-weight: 600;
+}
+
+.notice p {
+  max-width: 70ch;
+  color: var(--muted-foreground);
+}
+
+/* Books: one header, one line per book, one line per installment, on the same tracks. */
+.books {
+  --tracks: minmax(0, 1fr) 8.5rem 5.5rem 5.5rem 8.5rem 12.5rem 2rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.bookHead,
+.bookRow,
+.lineRow {
+  display: grid;
+  grid-template-columns: var(--tracks);
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.bookHead {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
+.book {
+  display: grid;
+  gap: 0.375rem;
+  border-bottom: 1px solid var(--border);
+  padding-block: 0.5rem 0.875rem;
+}
+
+.book:last-child {
+  border-bottom: 0;
+}
+
+.lineName {
+  grid-column: 1;
+  justify-self: end;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.lineAmount {
+  grid-column: 2;
+}
+
+.lineDue {
+  grid-column: 5;
+}
+
+.lineMethod {
+  grid-column: 6;
+}
+
+.cellLabel {
+  display: none;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
+.gap {
+  color: var(--destructive);
+  font-size: var(--lz-text-caption);
+}
+
+/* With the method split per installment, the trash stays on the last track. */
+.cellRemove {
+  grid-column: -2;
+  justify-self: end;
+}
+
+/* Beside the rail: the five filters still share one line. */
+@container (max-width: 68rem) {
+  .filters {
+    column-gap: 1rem;
+  }
+
+  .filters > .stage {
+    width: 11.5rem;
+  }
+
+  .filters > .grow {
+    flex-basis: 10rem;
+  }
+}
+
+/* Half of the page: the book keeps one line, its date and method go to the next. */
+@container (max-width: 50rem) {
+  .people > * {
+    grid-column: span 4;
+  }
+
+  .people > :last-child {
+    grid-column: span 8;
+  }
+
+  .people[data-without-birth] > :last-child {
+    grid-column: 1 / -1;
+  }
+
+  .bookHead {
+    display: none;
+  }
+
+  .bookRow {
+    grid-template-columns: minmax(0, 1fr) 8rem 4.75rem 4.75rem 2rem;
+    align-items: end;
+  }
+
+  .bookRow > .cellRemove {
+    grid-column: -2;
+    grid-row: 1;
+    padding-bottom: 0.25rem;
+  }
+
+  .bookRow > .cellMethod {
+    grid-column: 2 / -1;
+  }
+
+  .cellLabel {
+    display: block;
+    margin-bottom: 0.375rem;
+    color: var(--foreground);
+    font-weight: 500;
+  }
+
+  .lineRow {
+    grid-template-columns: 1.5rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr);
+  }
+
+  .lineRow > * {
+    grid-column: auto;
+    justify-self: stretch;
+  }
+
+  .lineRow > .s12 {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 30rem) {
+  .filters > .stage,
+  .filters > .grow {
+    width: 100%;
+    max-width: none;
+    flex-basis: 100%;
+  }
+
+  .row {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .s3,
+  .s2,
+  .s1,
+  .people > * {
+    grid-column: span 3;
+  }
+
+  .s5,
+  .s6,
+  .s7,
+  .s9,
+  .people > :last-child {
+    grid-column: 1 / -1;
+  }
+
+  .bookRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bookRow > .cellBook {
+    grid-column: 1 / -1;
+    padding-right: 2.75rem;
+  }
+
+  .bookRow > .cellMethod {
+    grid-column: auto;
+  }
+
+  .lineRow > .lineMethod {
+    grid-column: 2 / -1;
+  }
+
+  .lineRow {
+    grid-template-columns: 1.5rem minmax(0, 1fr) minmax(0, 1fr);
+  }
+}

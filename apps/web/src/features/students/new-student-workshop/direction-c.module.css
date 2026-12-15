@@ -1,0 +1,166 @@
+.page {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  padding: 0.5rem 1.5rem 1.5rem;
+}
+
+.header {
+  display: flex;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.header > h1 {
+  color: var(--heading);
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-page-title);
+  font-weight: 500;
+  line-height: var(--lz-leading-page-title);
+}
+
+.sheet {
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+
+.block + .block {
+  border-top: 1px solid var(--border);
+}
+
+.block > h2 > button {
+  display: grid;
+  width: 100%;
+  min-height: 2.75rem;
+  grid-template-columns: 1.5rem auto minmax(0, 1fr) 1rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding-inline: 1.5rem;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font-size: var(--lz-text-control);
+  text-align: left;
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+.block > h2 > button:hover {
+  background: var(--row-hover);
+}
+
+.block > h2 > button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.marker {
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  place-items: center;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-full);
+  font-size: var(--lz-text-caption);
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color var(--lz-duration-base) var(--lz-ease-standard),
+    border-color var(--lz-duration-base) var(--lz-ease-standard);
+}
+
+.block[data-done] .marker {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.block[data-current="true"] .marker {
+  border-color: var(--primary);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-weight: 600;
+}
+
+.block[data-current="true"] .name,
+.block[data-done] .name {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.outcome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outcome > span {
+  display: inline;
+}
+
+.chevron {
+  width: 1rem;
+  height: 1rem;
+  transition: transform var(--lz-duration-slow) var(--lz-ease-standard);
+}
+
+.block[data-current="true"] .chevron {
+  transform: rotate(180deg);
+}
+
+.fields {
+  padding: 0.25rem 1.5rem 0.5rem;
+}
+
+.actions {
+  padding: 0.5rem 1.5rem 1.25rem;
+}
+
+/* Two halves on the same lines: who and who answers for them; contract and books. */
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1.5rem 3rem;
+}
+
+.pair > * {
+  container-type: inline-size;
+}
+
+.closing {
+  display: grid;
+  gap: 2rem;
+}
+
+/* The action stays close to the name of the missing paper. */
+.closing > :first-child {
+  max-width: 34rem;
+}
+
+@media (max-width: 64rem) {
+  .page {
+    padding-inline: 1rem;
+  }
+
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .block > h2 > button,
+  .fields,
+  .actions {
+    padding-inline: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .block > h2 > button,
+  .marker,
+  .chevron {
+    transition: none;
+  }
+}
