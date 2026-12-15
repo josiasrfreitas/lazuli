@@ -394,6 +394,7 @@ finance.payablesPosition                     query     -     yes           yes  
 finance.largestExpenses                      query     -     yes           yes    -            -          -        -                    expenses
 finance.expenseRevenue                       query     -     yes           yes    -            -          -        -                    expenses,revenue-totals
 finance.moneySeries                          query     -     yes           yes    -            -          -        -                    expenses,revenue-totals
+finance.upcoming                             query     -     yes           yes    -            -          -        -                    expenses,revenue-totals
 finance.expenses                             query     -     yes           yes    -            -          -        -                    expenses
 finance.payables                             query     -     yes           yes    -            -          -        -                    expenses
 finance.supplierPaymentHistory               query     -     yes           yes    -            -          -        -                    expenses
@@ -470,6 +471,7 @@ dashboard.teachingActivity                   query     -     yes           yes  
 dashboard.receiptTypes                       query     -     yes           yes    -            -          -        -                    revenue-totals
 dashboard.placementDemand                    query     -     yes           yes    yes          yes        -        -                    -
 dashboard.reenrollment                       query     -     yes           yes    yes          yes        -        -                    -
+dashboard.activeStudents                     query     -     yes           yes    yes          yes        -        -                    -
 dashboard.home                               query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 dashboard.studentAges                        query     -     yes           yes    yes          yes        -        -                    -
 dashboard.activeStudentCount                 query     -     yes           yes    yes          yes        -        -                    -
