@@ -108,7 +108,7 @@ Permission and privacy refusals, personal filters, execution failures and a resu
 ### Amendment of 2026-12-15
 
 The owner requested analysis before publication. A single cut can be insufficient, so allow
-three sequential successful fact reads, one structural correction and a final decision within
+three sequential successful catalog or fact reads, one structural correction and a final decision within
 five provider requests and the same two-minute timeout. Reserve all five before admission.
 After each success, send the permitted aggregate view, never the draft or rejected arguments.
 The model chooses the cuts to show and may answer in text alone. Server labels, numerical
@@ -117,8 +117,8 @@ last valid cut and a neutral explanation. Fixed queries use the same review, pri
 Legacy blocks still undergo local validation. The cacheable instructions describe the school,
 money, enrollment and semester transitions. The role, authorized subjects, first known dates
 and active and next semesters come from access checks and a read-only metadata query.
-An admin fixture with 4,600 history bytes and four monthly measures serialized to 24,629
-bytes initially and 29,455 on review, exceeding the previous 20,000-byte limit. The new
+An admin fixture with 4,600 history bytes and four monthly measures serialized to 22,965
+bytes initially and 27,560 on review, exceeding the previous 20,000-byte limit. The new
 36,000-byte ceiling allows for larger questions and escaped JSON. At Luna prices the
 five-step reservation is USD 0.02575 including output and the conservative cache write estimate.
 

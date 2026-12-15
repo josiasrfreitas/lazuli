@@ -533,7 +533,7 @@ void it("admits only one of two concurrent Luna answers under a three-cent schoo
     assert.equal(rows.length, 1);
     assert.equal(rows[0]?.inputTokens, 10_000);
     // A settled 10k-token step alone leaves room for another reservation.
-    await db.chatUsage.update({ where: { id: rows[0]!.id }, data: { uncertainUsd: 0.004 } });
+    await db.chatUsage.update({ where: { id: rows[0].id }, data: { uncertainUsd: 0.004 } });
     const blocked = await send();
     assert.equal(blocked.status, 429);
     assert.equal(await db.chatSession.count({ where: { staffUserId: systemAdmin.id } }), 1);

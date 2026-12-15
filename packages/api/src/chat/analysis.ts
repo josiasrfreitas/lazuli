@@ -36,6 +36,7 @@ const decision = z.object({
 const sentences = new Intl.Segmenter("pt-BR", { granularity: "sentence" });
 const numbers =
   /(?<currency>R\$\s*)?(?<amount>[−+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?)(?<suffix>\s*(?:%|milhões\b|milhão\b|mil\b))?/giu;
+const maxPrecision = 12;
 const percent = 100;
 const thousand = 1000;
 const million = 1_000_000;
@@ -81,6 +82,7 @@ function supported(match: RegExpExecArray, values: Map<string, Set<number>>): bo
   if (suffix.includes("mil")) scale = suffix.trim() === "mil" ? thousand : million;
   const target = Number(amount.replaceAll(".", "").replace(",", ".").replace("−", "-"));
   const digits = amount.split(",")[1]?.length ?? 0;
+  if (!Number.isFinite(target) || digits > maxPrecision) return false;
   const matches = (value: number): boolean => Number((value / scale).toFixed(digits)) === target;
   const claim = { matches, currency: Boolean(currency), share: suffix.includes("%") };
   return [...values].some((group) => supportsGroup(group, claim));

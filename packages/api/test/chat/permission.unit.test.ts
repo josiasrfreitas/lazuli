@@ -135,10 +135,7 @@ function instructions(staffUser: StaffUser): string {
 
 function assertGap(staff: StaffUser): void {
   const prompt = instructions(staff);
-  assert.ok(
-    prompt.includes('um único bloco text contendo exatamente "Ainda não tenho esse recorte."'),
-    staff.role,
-  );
+  assert.ok(prompt.includes("Se o recorte não estiver disponível"), staff.role);
   assert.doesNotMatch(prompt, /Sem acesso aos dados financeiros|pelo título/u);
 }
 
@@ -167,6 +164,8 @@ void it("never offers or runs pending reads for a chat administrator", async () 
     client.list().items.some((item) => item.provenance.kind === "new-pending"),
     false,
   );
+  assert.match(instructions(SYSTEM_ADMIN), /Despesas mensais/u);
+  assert.doesNotMatch(instructions(chatAccessFor(SYSTEM_ADMIN, "operations")), /Despesas mensais/u);
   const hidden = await client.run("despesas_mensais");
   assert.equal(hidden.status, "invalid");
 });
@@ -361,7 +360,7 @@ void it("keeps the fact registry in the 20 KB prompt and narrows discovery by pr
       plan: { access, read: undefined, selected: false },
     });
     assert.ok(Buffer.byteLength(prompt) < 20_000);
-    assert.match(prompt, /sem chamar a ferramenta/u);
+    assert.match(prompt, /Sem chamar a ferramenta/u);
     assert.match(prompt, /recuse relatos individuais, dados pessoais e envio de listas nominais/u);
     assert.match(prompt, /Não substitua o pedido por outros dados ou agregados/u);
     assert.doesNotMatch(prompt, /Use consultar e|usando consultar|Para dados, consulte uma vez/u);
@@ -406,10 +405,7 @@ void it("sends an Anthropic object root and OpenAI-compatible nested alternative
     (entry) => entry.type === "function" && entry.name === "consultar",
   );
   assert.strictEqual(tool?.type, "function");
-  assert.match(
-    tool.description ?? "",
-    /aluno.total.*matricula.ativos.*interessado.total.*chamada.frequencia/su,
-  );
+  assert.match(tool.description ?? "", /Prefira fatos.*consultas prontas.*filters.*groupBy/su);
   const schema = tool.inputSchema as ToolSchema;
   assert.equal(schema.type, "object");
   assert.deepEqual(schema.required, ["pedido"]);
@@ -873,6 +869,7 @@ void it("keeps person rows out of review and history across two fixture populati
     );
     const copy = JSON.stringify([model.doStreamCalls[1]?.prompt, history]);
     assert.match(copy, /withheld/u);
+    assert.doesNotMatch(copy, /omitted[^0-9]*-\d/u);
     assert.match(copy, /200/u);
     assert.doesNotMatch(copy, /Fixture|professor_id/u);
     copies.push(copy);

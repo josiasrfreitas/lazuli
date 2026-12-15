@@ -72,7 +72,7 @@ export function evidenceFor(
         ),
       ),
     rows,
-    omitted: model.rowCount - rows.length - withheld,
+    omitted: Math.max(0, model.rowCount - rows.length - withheld),
     withheld,
   };
 }
