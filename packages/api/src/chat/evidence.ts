@@ -1,3 +1,4 @@
+import type { Offer } from "./continuation.js";
 import { authorizedFixed, type FixedRequest } from "./fixed-evidence.js";
 import type { ModelMessage } from "ai";
 import {
@@ -17,6 +18,7 @@ export type Evidence = {
   request: FactRequest | FixedRequest;
   today: string;
   displayed: boolean;
+  offered?: Offer;
   fields: { name: string; label: string; unit: string; scope: string }[];
   axes: { name: string; label: string }[];
   totals: Record<string, number>;
@@ -29,6 +31,7 @@ export type Evidence = {
 export type Reading = {
   result: Success;
   evidence: Evidence;
+  offers?: Offer[];
 
   fixed?: { title: string; input: Record<string, JsonValue>; callId: string };
 };
@@ -109,6 +112,11 @@ export function historyEvidence(messages: ModelMessage[]): Evidence[] {
 export function authorizedEvidence(value: string, access: StaffUser): Evidence | null {
   try {
     const data = JSON.parse(value) as Evidence;
+    if (
+      data.offered &&
+      !validateFacts({ staffUser: access, client: "chat" }, data.offered.plan as JsonValue)
+    )
+      return null;
     if (data.request.dataset === "fixed")
       return authorizedFixed(data.request, access) ? data : null;
     const request = validateFacts({ staffUser: access, client: "chat" }, data.request as JsonValue);

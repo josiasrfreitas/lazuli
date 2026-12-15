@@ -2,6 +2,7 @@ import type { Evidence } from "./evidence.js";
 import { resolveQuantity, type CellSource, type Sources } from "./quantities.js";
 
 const segments = new Intl.Segmenter("pt-BR", { granularity: "sentence" });
+const maxFacts = 2;
 const references = /\{\{([^{}]+)\}\}/gu;
 
 export function sourceMap(current: Evidence[], history: Evidence[]): Sources {
@@ -77,13 +78,18 @@ export function checkSentences(
 ): Fragment {
   const context = { sources, question };
   const result: Fragment = { text: "", sources: [], dropped: 0 };
-  const parts = raw.trim().split(/(?<=[.!?]\s)(?=\{\{)/u);
+  const normalized = raw
+    .trim()
+    .replaceAll(/(\{\{abertura:[a-z]+\}\})\s+(?=\{\{)/gu, "$1. ")
+    .replaceAll(/(\}\})\s+(?=\{\{)/gu, "$1. ");
+  const parts = normalized.split(/(?<=[.!?]\s)(?=\{\{)/u);
   for (const { segment } of parts.flatMap((part) => [...segments.segment(part)])) {
     const part = sentence(segment, context);
     if (!part) {
       result.dropped++;
       continue;
     }
+    if (part.sources.length + result.sources.length > maxFacts) continue;
     for (const entry of part.sources)
       result.sources.push({ ...entry, start: entry.start + result.text.length });
     result.text += part.text;

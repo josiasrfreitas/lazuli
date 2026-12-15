@@ -10,6 +10,7 @@ type Cell = {
   name: string;
   group: string;
   population: string;
+  scope: string;
   additive: boolean;
   detail: string;
 };
@@ -31,7 +32,7 @@ const operations = new Map([
 ]);
 function period(item: Evidence): string {
   const dates = item.request.period;
-  if (!dates) return "base completa em " + item.today;
+  if (!dates) return "base em " + item.today;
   return dates.from === dates.to ? dates.from : dates.from + " a " + dates.to;
 }
 function cell(key: string, sources: Sources): Cell {
@@ -52,7 +53,8 @@ function cell(key: string, sources: Sources): Cell {
     additive: canSum(item, field),
     name: field.name,
     group,
-    population: detail.replace(group || "Escola", "grupos retornados"),
+    population: group ? detail.replace(group, "grupos retornados") : detail,
+    scope: field.scope,
     detail,
   };
 }
@@ -74,7 +76,20 @@ function describe(
     index === "total"
       ? "Total"
       : item.axes.map((axis) => axis.label + " " + String(row[axis.name] ?? "—")).join(", ");
-  const filters = item.request.filters
+  const filters = filterLabel(item);
+  const detail = [
+    field.label,
+    item.omitted && index !== "total" ? "recorte limitado a " + item.rows.length + " grupos" : "",
+    group,
+    period(item),
+    filters,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return { group, detail };
+}
+function filterLabel(item: Evidence): string {
+  return item.request.filters
     .map((filter) => {
       if (filter.column === "dias_abertos") return "mais de " + filter.value + " dias em aberto";
       if (filter.column === "situacao")
@@ -82,17 +97,16 @@ function describe(
       return filter.column.replaceAll("_", " ") + " = " + filter.value;
     })
     .join(", ");
-  const detail = [
-    field.label,
-    item.omitted && index !== "total" ? "recorte limitado a " + item.rows.length + " grupos" : "",
-    group || "Escola",
+}
+export function cutLabel(item: Evidence): string {
+  return [
+    item.fields.map((field) => field.label).join(", "),
+    item.axes.map((axis) => axis.label).join(", "),
     period(item),
-    field.scope,
-    filters,
+    filterLabel(item),
   ]
     .filter(Boolean)
     .join(" · ");
-  return { group, detail };
 }
 function inputs(raw: string, sources: Sources): Cell[] {
   const parts = raw.split(",");
@@ -186,7 +200,12 @@ export function resolveQuantity(body: string, sources: Sources): Quantity {
     label,
     value,
     cells,
-    detail: description + " · " + detail,
+    detail:
+      description +
+      " · " +
+      detail +
+      " · " +
+      [...new Set(cells.map((entry) => entry.scope))].join(" / "),
   };
 }
 

@@ -1,3 +1,6 @@
+import { offersFor, definition, selectedOffer } from "./continuation.js";
+import { cutLabel } from "./quantities.js";
+import type { StaffUser } from "../trpc/context.js";
 import { checkSentences, sourceMap } from "./claims.js";
 import type { Block } from "../agent-data/index.js";
 import { z } from "zod";
@@ -8,6 +11,8 @@ const decision = z.object({
   text: z.string(),
   show: z.array(z.enum(["1", "2", "3"])),
   repeat: z.boolean().optional(),
+  note: z.string().optional(),
+  offer: z.string().optional(),
   forms: z
     .record(
       z.string(),
@@ -72,8 +77,12 @@ export function needsRepair(raw: string, review: Review): boolean {
       checkSentences(text, { question: review.check?.question ?? "", sources }).dropped > 0,
   );
 }
-export function reviewMessage(readings: Reading[]): string {
+export function reviewMessage(readings: Reading[], access: StaffUser): string {
+  const latest = readings.at(-1)!;
+  latest.offers = offersFor(latest.evidence, access);
   return JSON.stringify({
+    offers: latest.offers.map(({ key, question }) => ({ key, question })),
+    notes: latest.result.analysis?.measures.map((field) => field.name),
     resultados: readings.map(({ evidence }, index) => ({
       id: String(index + 1),
       rowCount: evidence.rows.length + evidence.omitted + evidence.withheld,
@@ -114,12 +123,15 @@ function selectReadings(
 export function publishAnalysis(review: Review, raw: string): string {
   const { writer, readings } = review;
   if (readings.every((reading) => emptyRead(reading))) {
-    const reason = "Não encontrei registros nesse recorte.";
+    const reason =
+      "Não encontrei registros nesse recorte. " +
+      readings.map((item) => cutLabel(item.evidence)).join(" / ") +
+      ".";
     sendText(writer, reason);
     return reason;
   }
   const parsed = parse(raw);
-  let text = parsed ? publication(parsed.text, review) : "";
+  let text = parsed ? publication(factualPart(parsed.text), review) : "";
   const selected = selectReadings(review, {
     show: text && parsed ? parsed.show : [String(readings.length)],
     repeat: parsed?.repeat ?? false,
@@ -128,6 +140,10 @@ export function publishAnalysis(review: Review, raw: string): string {
   const detail = selected.some(({ evidence }) => evidence.withheld > 0);
   if (!text) text = fallback(selected);
   text = withLimits(text, { readings, detail });
+  const latest = readings.at(-1);
+  text = [text, definition(latest, parsed?.note), selectedOffer(latest, parsed?.offer)]
+    .filter(Boolean)
+    .join("\n");
   sendText(writer, text);
   publishSelected(review, selected);
   return text;
@@ -206,4 +222,15 @@ function withLimits(
     text += " Há alunos fora da contagem por falta de estágio.";
   if (detail && !/tabela/iu.test(text)) text += " Os detalhes estão na tabela.";
   return text;
+}
+
+// Offers after a read must name a server-validated continuation, never an arbitrary question.
+function factualPart(text: string): string {
+  const segments = new Intl.Segmenter("pt-BR", { granularity: "sentence" });
+  return [...segments.segment(text)]
+    .map(({ segment }) => segment)
+    .filter((segment) => !segment.trimEnd().endsWith("?"))
+    .join("")
+    .replaceAll("{{abertura:limite}}", "")
+    .trim();
 }

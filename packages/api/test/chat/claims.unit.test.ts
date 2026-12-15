@@ -367,3 +367,16 @@ for (const historical of [false, true]) {
     },
   );
 }
+
+void it("separa abertura e fato, concentra a resposta e mantém os dados da fonte", () => {
+  const sources = sourceMap([evidence()], []);
+  const answer = checkSentences(
+    "{{abertura:dados}} {{1:0:parcela.previsto}}. {{1:1:parcela.previsto}}. {{1:0:parcela.previsto}}.",
+    { sources, question: "" },
+  );
+  assert.match(answer.text, /^Aqui estão os dados\. Previsto/u);
+  assert.equal(answer.sources.length, 2);
+  for (const source of answer.sources)
+    assert.equal(answer.text.slice(source.start, source.start + source.value.length), source.value);
+  assert.ok(answer.text.length < 200);
+});

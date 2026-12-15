@@ -37,6 +37,7 @@ import type { ChatStore, ChatToolCallRecord } from "./store.js";
 import {
   reviewInstructions,
   chatInstructions,
+  planningInstructions,
   createChatTools,
   type Writer,
   type ChatUIMessage,
@@ -163,6 +164,8 @@ function provider(
   };
 
   const instructions = chatInstructions(run.today, { client, plan });
+  const initial =
+    run.messages.length === 1 ? planningInstructions(run.today, { client, plan }) : instructions;
   const model = guardProvider(run.model, counts);
   const signal = context.signal;
 
@@ -178,7 +181,10 @@ function provider(
       ...(tools ? { tools } : {}),
       abortSignal: signal,
       maxRetries: 0,
-      ...providerOptions(run, before ? reviewInstructions(instructions) : instructions),
+      ...providerOptions(
+        run,
+        before ? reviewInstructions(instructions) : repair ? instructions : initial,
+      ),
       stopWhen: [() => plan.selected, isStepCount(repair || before || plan.correcting ? 1 : 2)],
       maxOutputTokens: MAX_OUTPUT_TOKENS,
       onStepStart: () => markPending(totals),
@@ -326,7 +332,7 @@ async function generateAnswer(run: ChatRun, context: Generation): Promise<void> 
         ids.length = 0;
         plan.selected = false;
         await generate(
-          [...run.messages, { role: "user", content: reviewMessage(readings) }],
+          [...run.messages, { role: "user", content: reviewMessage(readings, run.access) }],
           false,
         );
         return;
