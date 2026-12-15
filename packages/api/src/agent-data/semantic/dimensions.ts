@@ -1,4 +1,4 @@
-import { noClass, multipleClasses, noStage, noTrack } from "./class-attributes.js";
+import { noClass, multipleClasses, multipleStages, noStage, noTrack } from "./class-attributes.js";
 import { sql, type RawBuilder } from "kysely";
 import { terms, dimension } from "./definitions.js";
 export const classAttributes = [
@@ -241,7 +241,7 @@ export const keys = {
 // An explicit enrollment fixes the class. A charge has no enrollment and must never fan out.
 export function classAtDate(
   day: RawBuilder<Date> = sql<Date>`event.day`,
-  membership = sql`event.enrollment_id is null or e.id=event.enrollment_id`,
+  scope: "event" | "campaign" = "event",
 ): RawBuilder<{
   turma: string;
   estagio: string | null;
@@ -251,13 +251,22 @@ export function classAtDate(
   track_id: string | null;
   matches: number;
 }> {
+  const membership =
+    scope === "campaign"
+      ? sql`e.id=any(event.enrollment_ids)`
+      : sql`event.enrollment_id is null or e.id=event.enrollment_id`;
+  const singleStage = scope === "campaign" ? sql`count(distinct stage.id)=1` : sql`count(*)=1`;
+  const ambiguousStage =
+    scope === "campaign"
+      ? sql`when count(distinct stage.id)>1 then ${sql.lit(multipleStages)}`
+      : sql``;
   return sql`
     select count(*)::int matches, array_agg(distinct c.id) class_ids,
     case count(distinct c.id) when 0 then ${sql.lit(noClass)} when 1 then min(c.id::text) else ${sql.lit(multipleClasses)} end turma,
     case when count(*)=1 then min(p.start_date) end start_date,
-    case when count(*)=1 then min(stage.id::text) end stage_id,
+    case when ${singleStage} then min(stage.id::text) end stage_id,
     case when count(*)=1 then min(track.id::text) end track_id,
-    case when count(*)=1 then min(stage.internal_code) end estagio,
+    case when ${singleStage} then min(stage.internal_code) ${ambiguousStage} end estagio,
     case when count(*)=1 then min(track.name) end trilha
     from "Enrollment" e join "Class" c on c.id=e.class_id and c.deleted_at is null
     join "Semester" p on p.id=c.semester_id and p.deleted_at is null

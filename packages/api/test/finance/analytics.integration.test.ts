@@ -126,3 +126,48 @@ void it("excludes today and overdue balances and includes the seventh and thirti
     await db.$disconnect();
   }
 });
+
+void it("keeps the current full forecast distinct from matured face value and partially paid balances", async () => {
+  await ensureAdminUser();
+  try {
+    const { payerId, installmentIds } = await createInstallmentOrder({
+      installmentCount: 2,
+      amountCents: 10000,
+      dueDate: "2094-02-15",
+    });
+    const [today, future] = installmentIds;
+    assert.ok(today && future);
+    await db.installment.update({
+      where: { id: future },
+      data: { dueDate: new Date("2094-02-22") },
+    });
+    await db.paymentEntry.create({
+      data: {
+        payerId,
+        date: new Date("2094-02-14"),
+        amountCents: 5000,
+        method: "PIX",
+        allocations: {
+          create: [
+            { installmentId: today, amountCents: 3000 },
+            { installmentId: future, amountCents: 2000 },
+          ],
+        },
+      },
+    });
+    const before = createCaller(contextFor(ADMIN, new Date("2094-02-15T02:59:59.999Z"))).finance;
+    const after = createCaller(contextFor(ADMIN, new Date("2094-02-15T03:00:00Z"))).finance;
+    const yesterday = await before.moneySeries({ months: 12 });
+    const series = await after.moneySeries({ months: 12 });
+    assert.equal(yesterday.current.maturedCents, 0);
+    assert.equal(series.current.expectedCents, 20000);
+    assert.equal(series.current.maturedCents, 10000);
+    assert.equal(series.current.receivedCents, 5000);
+    const due = await after.upcoming();
+    assert.equal(due.days7.receivableCents, 8000);
+    assert.equal(due.days30.receivableCents, 8000);
+  } finally {
+    await cleanInstallmentsTestData();
+    await db.$disconnect();
+  }
+});

@@ -34,7 +34,7 @@ type Group = Counts & { id: string | null; label: string };
 type Summary = { semesterName: string | null; totals: Counts; byStage: Group[]; byClass: Group[] };
 export async function reenrollment(db: TransactionClient, now: Date): Promise<Summary> {
   const { classAtDate } = await import("../agent-data/index.js");
-  const school = classAtDate(sql<Date>`event.origin_end`, sql`e.id=any(event.enrollment_ids)`);
+  const school = classAtDate(sql<Date>`event.origin_end`, "campaign");
   const result = await sql<Group & { kind: string; semesterName: string | null }>`
     ${await campaign(db, now)},
     members as (

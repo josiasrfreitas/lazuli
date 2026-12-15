@@ -24,12 +24,15 @@ export const pedagogicalDemand = adminProcedure
       FROM (${allocationQueue}) a
       GROUP BY a.stage_id
       UNION ALL
-      SELECT a.stage_id,0,0,0,count(DISTINCT e.student_id)::int FROM "AdmissionCandidate" a
-      JOIN "Enrollment" e ON e.id=a.enrollment_id AND e.deleted_at IS NULL AND e.exit_reason IS DISTINCT FROM 'CORRECTION'
+      SELECT progress.stage_id,0,0,0,count(DISTINCT e.student_id)::int
+      FROM "Enrollment" e
       JOIN "Class" c ON c.id=e.class_id AND c.deleted_at IS NULL AND c.schedule_type='PERSONALIZED'
-      JOIN "Semester" p ON p.id=${input.periodId ?? null}::uuid AND p.deleted_at IS NULL
-      WHERE a.deleted_at IS NULL AND e.entry_date BETWEEN p.start_date AND least(p.end_date,${today}::date)
-      GROUP BY a.stage_id
+      JOIN "Semester" p ON p.id=c.semester_id AND p.deleted_at IS NULL
+      LEFT JOIN "PedagogicalProgress" progress ON progress.enrollment_id=e.id AND progress.deleted_at IS NULL
+        AND progress.start_date<=e.entry_date AND (progress.end_date IS NULL OR progress.end_date>e.entry_date)
+      WHERE p.id=${input.periodId ?? null}::uuid AND e.deleted_at IS NULL AND e.exit_reason IS DISTINCT FROM 'CORRECTION'
+        AND e.entry_date BETWEEN p.start_date AND least(p.end_date,${today}::date)
+      GROUP BY progress.stage_id
     ) SELECT coalesce(s.id::text,'unknown') AS id,coalesce(s.name,'Sem estágio definido') AS label,
       sum(waiting)::int AS waiting,sum(unspecified)::int AS unspecified,sum(waiting_ppt)::int AS "waitingPpt",sum(ppt)::int AS ppt
       FROM counts LEFT JOIN "Stage" s ON s.id=counts.stage_id GROUP BY s.id,s.name
