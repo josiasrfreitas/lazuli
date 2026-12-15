@@ -1,9 +1,17 @@
 "use client";
 import type { ReactElement } from "react";
-import { Badge, Button, InlineSkeleton } from "@lazuli/ui";
-import type { StudentHealthIndicator } from "@lazuli/domain";
+import {
+  Badge,
+  Button,
+  InlineSkeleton,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@lazuli/ui";
+import { studentHealthLevel, type StudentHealthIndicator } from "@lazuli/domain";
 import { CardFrame, TweenedValue } from "~/features/analytics/card-frame";
-import { Meter } from "~/features/analytics/meter";
+import { Meter, type Tone } from "~/features/analytics/meter";
 import { healthFor, scoreParts, type Health, type ScorePart } from "./score-model";
 import type { Pedagogy } from "./pedagogy-model";
 import styles from "./score.module.css";
@@ -26,6 +34,13 @@ const LINKS: Record<StudentHealthIndicator, string> = {
   grades: "Ver notas",
   occurrences: "Ver ocorrências",
   interventions: "Ver ocorrências",
+};
+/** The same bands as the score, so a bar only warns where the score itself would. */
+const TONES: Record<keyof typeof LEVELS, Tone> = {
+  HEALTHY: "info",
+  ATTENTION: "warning",
+  PRIORITY: "danger",
+  INSUFFICIENT_DATA: "muted",
 };
 const number = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 const whole = (value: number): string => String(Math.round(value));
@@ -53,16 +68,18 @@ export function ScoreCard({
       }}
       period="Semestre atual"
       busy={loading}
+      actions={<Cause {...{ parts, health, loading, onInspect }} />}
     >
       <div className={styles.score}>
         <Reading health={health} loading={loading} />
-        <ul className={styles.parts}>
-          {parts.map((part) => (
-            <Part key={part.key} {...{ part, health, loading }} heaviest={worst(parts)?.key} />
-          ))}
-        </ul>
+        <TooltipProvider delay={150}>
+          <ul className={styles.parts}>
+            {parts.map((part) => (
+              <Part key={part.key} {...{ part, health, loading }} />
+            ))}
+          </ul>
+        </TooltipProvider>
       </div>
-      <Cause {...{ parts, health, loading, onInspect }} />
     </CardFrame>
   );
 }
@@ -98,54 +115,57 @@ function Part({
   part,
   health,
   loading,
-  heaviest,
 }: {
   part: ScorePart;
   health: Health;
   loading: boolean;
-  heaviest: StudentHealthIndicator | undefined;
 }): ReactElement {
-  const { key, score, max, lost } = part;
+  const { key, score, weight, max, lost } = part;
   const missing = score === null;
   return (
     <li data-missing={missing || undefined}>
-      <p className={styles.points}>
-        <span>{LABELS[key]}</span>
-        {loading ? (
-          <InlineSkeleton className="w-14" />
-        ) : (
-          <span>
-            {missing ? (
-              "sem dado"
-            ) : (
-              <>
-                <strong>
-                  <TweenedValue value={max - lost} format={whole} />
-                </strong>{" "}
-                de {max} pontos
-              </>
-            )}
-          </span>
-        )}
-      </p>
+      <Tooltip>
+        <TooltipTrigger
+          render={<button type="button" />}
+          className={styles.points}
+          disabled={loading}
+        >
+          <span>{LABELS[key]}</span>
+          {loading ? <InlineSkeleton className="w-14" /> : <Points part={part} />}
+        </TooltipTrigger>
+        <TooltipContent>{calculation(part)}</TooltipContent>
+      </Tooltip>
       <Meter
         value={loading || missing ? null : (max - lost) / max}
-        tone={key === heaviest ? "warning" : "info"}
+        tone={TONES[studentHealthLevel(score)]}
       />
       <p className={styles.fact}>
         {loading ? <InlineSkeleton className="w-40 max-w-full" /> : fact(key, health)}
-      </p>
-      <p className={styles.grade}>
-        {loading ? <InlineSkeleton className="w-32 max-w-full" /> : grade(part)}
+        {!loading && !missing && max !== weight && (
+          <small>
+            Peso {max}%, era {weight}%
+          </small>
+        )}
       </p>
     </li>
   );
 }
 
-function grade({ score, weight, max, lost }: ScorePart): string {
-  if (score === null) return `Peso ${weight}%, fora da conta`;
-  const moved = max === weight ? "" : ` (era ${weight}%)`;
-  return `Nota ${number.format(score)} · peso ${max}%${moved} · ${lost === 0 ? "não tira" : `tira ${lost}`}`;
+function Points({ part: { score, max, lost } }: { part: ScorePart }): ReactElement {
+  if (score === null) return <span>sem dado</span>;
+  return (
+    <span>
+      <strong>
+        <TweenedValue value={max - lost} format={whole} />
+      </strong>{" "}
+      de {max} pontos
+    </span>
+  );
+}
+
+function calculation({ score, weight, max, lost }: ScorePart): string {
+  if (score === null) return `Peso de ${weight}%, fora da conta enquanto não há dado`;
+  return `Nota ${number.format(score)} · peso ${max}% · ${lost === 0 ? "não tira pontos" : `tira ${plural(lost, "ponto", "pontos")}`}`;
 }
 
 function fact(key: StudentHealthIndicator, health: Health): string {
@@ -184,39 +204,39 @@ function Cause({
 }): ReactElement {
   if (loading)
     return (
-      <p className={styles.cause}>
+      <div className={styles.cause}>
         <InlineSkeleton className="w-80 max-w-full" />
-      </p>
+      </div>
     );
   if (health.score === null)
     return (
-      <p className={styles.cause}>
-        Ainda não há score. Ele aparece com a primeira chamada confirmada ou a primeira nota.
-      </p>
+      <div className={styles.cause}>
+        <p>O score aparece com a primeira chamada confirmada ou a primeira nota.</p>
+      </div>
     );
   const target = worst(parts);
   const missing = parts.filter((part) => part.score === null);
   return (
-    <p className={styles.cause}>
+    <div className={styles.cause}>
       {target ? (
-        <span>
+        <p>
           O que mais puxa para baixo:{" "}
           <strong>{LABELS[target.key].toLocaleLowerCase("pt-BR")}</strong>, menos{" "}
           {plural(target.lost, "ponto", "pontos")}.{" "}
           <Button size="inline" variant="text" onClick={() => onInspect(target.key)}>
             {LINKS[target.key]}
           </Button>
-        </span>
+        </p>
       ) : (
-        <span>Nenhum indicador tira pontos.</span>
+        <p>Nenhum indicador tira pontos.</p>
       )}
       {missing.length > 0 && (
-        <span>
+        <p>
           {parts.length - missing.length} de {parts.length} indicadores. O peso de{" "}
           {missing.map((part) => LABELS[part.key].toLocaleLowerCase("pt-BR")).join(" e ")} foi
           dividido entre os outros.
-        </span>
+        </p>
       )}
-    </p>
+    </div>
   );
 }
