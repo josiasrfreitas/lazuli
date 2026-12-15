@@ -18,6 +18,7 @@ const ALLOWED_IMPORTS = new Set([
 ]);
 
 const READ_ROUTERS = new Set([
+  "../calendar/router.js",
   "../classes/router.js",
   "../semester-organization/router.js",
   "../teachers/router.js",

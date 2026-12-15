@@ -1,3 +1,5 @@
+import type { AnyTRPCQueryProcedure } from "@trpc/server";
+import { calendarRouter } from "../calendar/router.js";
 import type { ApiClient } from "@lazuli/auth/capabilities";
 
 import { classesRouter } from "../classes/router.js";
@@ -84,4 +86,18 @@ export type CatalogReads = QueriesOnly<
 /** The read procedures, called on behalf of `context`'s person through `client`. */
 export function catalogReads(context: Context, client: ApiClient): CatalogReads {
   return createReadCaller(catalogReadContext(context, client));
+}
+
+// Flat keys match appRouter. This router has no dynamic fallback to the application router.
+export const schoolQueries = {
+  "classes.list": classesRouter.list,
+  "classes.openSeats": classesRouter.openSeats,
+  "classes.roster": classesRouter.roster,
+  "teachers.directory": teachersRouter.directory,
+  "teachers.agenda": teachersRouter.agenda,
+  "calendar.academic.year": calendarRouter.academic.year,
+} satisfies Record<string, AnyTRPCQueryProcedure>;
+const schoolCaller = createCallerFactory(router(schoolQueries));
+export function schoolReads(context: Context): ReturnType<typeof schoolCaller> {
+  return schoolCaller(catalogReadContext(context, "chat"));
 }

@@ -37,7 +37,7 @@ type ListInput = z.infer<typeof classListInputSchema>;
 const classInclude = {
   teacher: responsibilitySelect.teacher,
   teacherAssignments: responsibilitySelect.teacherAssignments,
-  semester: { select: { id: true, name: true, endDate: true } },
+  semester: { select: { id: true, name: true, startDate: true, endDate: true } },
   sharedStage: {
     select: { id: true, name: true, internalCode: true, track: { select: { name: true } } },
   },

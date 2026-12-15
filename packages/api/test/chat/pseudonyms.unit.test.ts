@@ -71,9 +71,15 @@ test("restaura em qualquer corte, descarta frase desconhecida ou sem acesso", as
   for (let i = 0; i < text.length; i++) {
     const parts = vault.unmaskStream([text.slice(0, i), text.slice(i)], async () => person.name);
     assert.equal(
-      (await Array.fromAsync(parts)).join(""),
+      (await collect(parts)).join(""),
       "De " + person.name + "'s. " + person.name + "! Fim.",
     );
   }
-  assert.deepEqual(await Array.fromAsync(vault.unmaskStream([text], async () => null)), [" Fim."]);
+  assert.deepEqual(await collect(vault.unmaskStream([text], async () => null)), [" Fim."]);
 });
+
+async function collect(stream: AsyncIterable<string>): Promise<string[]> {
+  const chunks: string[] = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  return chunks;
+}
