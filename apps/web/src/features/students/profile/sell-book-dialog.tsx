@@ -15,7 +15,11 @@ import {
   ToastAlert,
 } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
-import { addContractMaterialInputSchema, type ContractMaterialInput } from "@lazuli/validators";
+import {
+  addContractMaterialInputSchema,
+  type AddContractMaterialInput,
+  type ContractMaterialInput,
+} from "@lazuli/validators";
 import { CalendarDatePicker } from "~/features/class-records/calendar-date-picker";
 import { SelectControl } from "~/features/classes/form-controls";
 import { BookScholarship } from "~/features/contracts/book-scholarship";
@@ -37,6 +41,7 @@ import {
 import {
   firstDueSuggestion,
   plannedFor,
+  saleCents,
   saleFitsContract,
   saleLines,
   saleTerms,
@@ -187,15 +192,10 @@ function useSale({
     scholarshipPct: undefined,
     scholarshipAgreement: undefined,
   });
-  const stage = catalog.find((item) => item.id === stageId);
-  const planned =
-    target.planned ?? (stage && plannedFor(books.planned, { contractId: contract.id, stageId }));
-  const agreed = planned?.agreedPriceCents ?? null;
-  const list = stage && (stage.track.ageGroup === "CHILD" ? prices.child : prices.adult).cashCents;
-  const shown = { ...draft, cents: agreed ?? draft.cents ?? list ?? null };
+  const planned = target.planned ?? plannedFor(books.planned, { contractId: contract.id, stageId });
+  const { shown, terms } = currentTerms(draft, { planned, catalog, stageId, prices });
   const firstDue = parseDateBR(dueText);
-  const terms = stage && shown.cents ? saleTerms(shown, { stage, prices }) : null;
-  const { lines, error } = saleOutcome(terms, { contract, prices, firstDue });
+  const outcome = saleOutcome(terms, { contract, prices, firstDue });
   return {
     stageId,
     chooseStage: (id) => {
@@ -209,9 +209,25 @@ function useSale({
     firstDue,
     planned,
     terms,
-    lines,
-    error,
+    ...outcome,
   };
+}
+
+function currentTerms(
+  draft: SaleDraft,
+  {
+    planned,
+    catalog,
+    stageId,
+    prices,
+  }: { planned: Planned | undefined; catalog: Catalog; stageId: string; prices: Prices },
+): { shown: SaleDraft; terms: ContractMaterialInput | null } {
+  const stage = catalog.find((item) => item.id === stageId);
+  const agreed = (stage && planned?.agreedPriceCents) ?? null;
+  const shown = { ...draft, cents: saleCents(draft.cents, { agreed, stage, prices }) };
+  const terms =
+    stage && shown.cents ? saleTerms(shown, { stage, prices, agreed: agreed !== null }) : null;
+  return { shown, terms };
 }
 
 function saleOutcome(
@@ -241,6 +257,60 @@ function saleOutcome(
   }
 }
 
+/** Creates the charge once: a retry of the same sale keeps its identity. */
+function useSaleSubmit({
+  sale,
+  contractId,
+  name,
+  setPending,
+  onSold,
+}: {
+  sale: SaleState;
+  contractId: string;
+  name: string;
+  setPending: (value: boolean) => void;
+  onSold: SaleProps["onSold"];
+}): { submit: () => void; error: string } {
+  const command = useRef({ id: crypto.randomUUID(), of: "" });
+  const mutation = trpc.finance.addContractMaterial.useMutation();
+  const utils = trpc.useUtils();
+  async function send(input: AddContractMaterialInput): Promise<void> {
+    setPending(true);
+    try {
+      const { orderId } = await mutation.mutateAsync(input);
+      await Promise.all([
+        utils.finance.invalidate(),
+        utils.students.invalidate(),
+        utils.dashboard.invalidate(),
+      ]);
+      onSold({ orderId, name });
+    } catch {
+      // The mutation keeps the message shown in the form.
+    } finally {
+      setPending(false);
+    }
+  }
+  return {
+    error: mutation.error?.message ?? "",
+    submit: () => {
+      if (!sale.terms || !sale.firstDue || sale.error) return;
+      const values = {
+        contractId,
+        ...(sale.planned && { semester: sale.planned.semester }),
+        firstDueDate: sale.firstDue,
+        material: sale.terms,
+      };
+      const of = JSON.stringify(values);
+      if (command.current.of !== of) command.current = { id: crypto.randomUUID(), of };
+      const input = addContractMaterialInputSchema.safeParse({
+        ...values,
+        commandId: command.current.id,
+      });
+      if (input.success) void send(input.data);
+    },
+  };
+}
+
 function SaleForm({
   onSold,
   pending,
@@ -252,44 +322,16 @@ function SaleForm({
   pending: boolean;
   setPending: (value: boolean) => void;
 }): ReactElement {
-  const { target, catalog, books } = props;
   const sale = useSale(props);
   const [tried, setTried] = useState(false);
-  const command = useRef({ id: crypto.randomUUID(), of: "" });
-  const mutation = trpc.finance.addContractMaterial.useMutation();
-  const utils = trpc.useUtils();
+  const { submit, error } = useSaleSubmit({
+    sale,
+    contractId: props.target.contract.id,
+    name: props.catalog.find((stage) => stage.id === sale.stageId)?.name ?? "",
+    setPending,
+    onSold,
+  });
   useArrivalFocus();
-  const name = catalog.find((stage) => stage.id === sale.stageId)?.name ?? "";
-  function submit(): void {
-    setTried(true);
-    if (!sale.terms || !sale.firstDue || sale.error) return;
-    const values = {
-      contractId: target.contract.id,
-      ...(sale.planned && { semester: sale.planned.semester }),
-      firstDueDate: sale.firstDue,
-      material: sale.terms,
-    };
-    // A retry of the same sale keeps its identity; different terms are another sale.
-    const of = JSON.stringify(values);
-    if (command.current.of !== of) command.current = { id: crypto.randomUUID(), of };
-    const input = addContractMaterialInputSchema.safeParse({
-      ...values,
-      commandId: command.current.id,
-    });
-    if (!input.success) return;
-    setPending(true);
-    mutation.mutate(input.data, {
-      onSuccess: async ({ orderId }) => {
-        await Promise.all([
-          utils.finance.invalidate(),
-          utils.students.invalidate(),
-          utils.dashboard.invalidate(),
-        ]);
-        onSold({ orderId, name });
-      },
-      onSettled: () => setPending(false),
-    });
-  }
   return (
     <>
       <RecordDialogBody>
@@ -298,35 +340,15 @@ function SaleForm({
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
+            setTried(true);
             if (!pending) submit();
           }}
         >
           <fieldset disabled={pending} className={styles.sale}>
-            <SaleBook
-              {...{ catalog, sale, tried }}
-              sold={books.soldStageIds}
-              fixed={Boolean(target.planned?.stageId)}
-            />
-            <SalePrice sale={sale} tried={tried} />
-            <SelectControl
-              name="sale-installments"
-              label={copyPt.installments}
-              value={String(sale.draft.count)}
-              onChange={(value) => sale.change({ count: Number(value) })}
-              choices={Array.from({ length: MAX_INSTALLMENTS }, (_slot, index) => ({
-                value: String(index + 1),
-                label:
-                  index === 0
-                    ? copyPt.upfront
-                    : formatMessage(copyPt.formatInstallments, index + 1),
-              }))}
-            />
-            <DueDateField sale={sale} today={props.today} tried={tried} />
-            <SaleScholarship sale={sale} tried={tried} />
-            <SalePreview lines={sale.lines} />
-            {mutation.isError && (
+            <SaleFields {...props} {...{ sale, tried }} />
+            {error && (
               <p role="alert" className={styles.alert}>
-                {mutation.error.message}
+                {error}
               </p>
             )}
           </fieldset>
@@ -342,6 +364,43 @@ function SaleForm({
             : copyPt.createCharge}
         </Button>
       </RecordDialogFooter>
+    </>
+  );
+}
+
+function SaleFields({
+  target,
+  books,
+  today,
+  catalog,
+  sale,
+  tried,
+}: Omit<SaleProps, "onSold"> & {
+  catalog: Catalog;
+  sale: SaleState;
+  tried: boolean;
+}): ReactElement {
+  return (
+    <>
+      <SaleBook
+        {...{ catalog, sale, tried }}
+        sold={books.soldStageIds}
+        fixed={Boolean(target.planned?.stageId)}
+      />
+      <SalePrice sale={sale} tried={tried} />
+      <SelectControl
+        name="sale-installments"
+        label={copyPt.installments}
+        value={String(sale.draft.count)}
+        onChange={(value) => sale.change({ count: Number(value) })}
+        choices={Array.from({ length: MAX_INSTALLMENTS }, (_slot, index) => ({
+          value: String(index + 1),
+          label: index === 0 ? copyPt.upfront : formatMessage(copyPt.formatInstallments, index + 1),
+        }))}
+      />
+      <DueDateField {...{ sale, today, tried }} />
+      <SaleScholarship sale={sale} tried={tried} />
+      <SalePreview lines={sale.lines} />
     </>
   );
 }

@@ -50,25 +50,24 @@ export type ChargeActions = {
   onManageContract: (contractId: string) => void;
 };
 
-/** The student's charges: books grouped on top, everything else in the paginated table. */
-export function StudentCharges({
-  state,
-  actions,
-  opened,
-  highlighted,
-  onToggle,
-  onCharge,
-  onReceipt,
-}: {
-  state: StudentFinanceState;
-  actions: ChargeActions;
+type BookListProps = {
   opened: ReadonlySet<string>;
   highlighted: boolean;
   onToggle: (orderId: string) => void;
   onCharge: (book: PlannedBook) => void;
+};
+
+/** The student's charges: books grouped on top, everything else in the paginated table. */
+export function StudentCharges({
+  state,
+  actions,
+  onReceipt,
+  ...list
+}: BookListProps & {
+  state: StudentFinanceState;
+  actions: ChargeActions;
   onReceipt: ChargeHandlers["onReceipt"];
 }): ReactElement {
-  const { situations } = state;
   const books = state.books.data;
   const ready = Boolean(books && state.data);
   const arrival = useArrival(ready);
@@ -78,7 +77,7 @@ export function StudentCharges({
     onNegotiate: (row) => actions.onNegotiate([row.installmentId]),
     onReceipt,
   };
-  const empty = ready && situations.length === 0 && state.data?.total === 0 && !hasBooks(books);
+  const empty = ready && nothingCharged(state);
   return (
     <section className={styles.charges} aria-labelledby="student-charges-heading">
       <ChargesHeader
@@ -87,30 +86,46 @@ export function StudentCharges({
           !empty && (
             <>
               <FinanceActions state={state} actions={actions} />
-              <SituationFilter selected={situations} onChange={state.setSituations} />
+              <SituationFilter selected={state.situations} onChange={state.setSituations} />
             </>
           )
         }
       />
       <div className={`${styles.charges} ${arrival ?? ""}`}>
-        {books && (ready || state.query.isError) && (
-          <StudentBookGroups
-            {...{ books, situations, opened, highlighted, onToggle, onCharge, handlers }}
-          />
-        )}
-        {!ready && !state.books.isError && !state.query.isError && <BookGroupsLoading />}
-        {state.books.isError && (
-          <ToastAlert variant="destructive">
-            {copyPt.failedToLoadBooks}{" "}
-            <Button variant="link" onClick={() => void state.books.refetch()}>
-              {copyPt.tryAgain2}
-            </Button>
-          </ToastAlert>
-        )}
-        {!empty && <ChargesTable {...{ state, handlers, books }} ready={ready} />}
+        <ChargedBooks {...list} {...{ state, handlers, ready }} />
+        {!empty && <ChargesTable {...{ state, handlers, books, ready }} />}
       </div>
     </section>
   );
+}
+
+function ChargedBooks({
+  state,
+  handlers,
+  ready,
+  ...list
+}: BookListProps & {
+  state: StudentFinanceState;
+  handlers: ChargeHandlers;
+  ready: boolean;
+}): ReactElement | null {
+  const { books, query, situations } = state;
+  if (books.data && (ready || query.isError))
+    return <StudentBookGroups {...list} {...{ situations, handlers }} books={books.data} />;
+  if (books.isError)
+    return (
+      <ToastAlert variant="destructive">
+        {copyPt.failedToLoadBooks}{" "}
+        <Button variant="link" onClick={() => void books.refetch()}>
+          {copyPt.tryAgain2}
+        </Button>
+      </ToastAlert>
+    );
+  return query.isError ? null : <BookGroupsLoading />;
+}
+
+function nothingCharged({ situations, data, books }: StudentFinanceState): boolean {
+  return situations.length === 0 && data?.total === 0 && !hasBooks(books.data);
 }
 
 function hasBooks(books: StudentBooks | undefined): boolean {

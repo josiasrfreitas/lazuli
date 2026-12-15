@@ -16,7 +16,16 @@ const contentTypes = {
 type Format = keyof typeof contentTypes;
 /** Printing generates the same PDF and hands it to the browser instead of saving it. */
 export type DownloadKind = Format | "print";
-type Client = ReturnType<typeof trpc.useUtils>["client"];
+type Finance = ReturnType<typeof trpc.useUtils>["client"]["finance"];
+/** The four calls a download makes, and nothing else of the API. */
+type Client = {
+  finance: {
+    requestContractPreviewPdf: Pick<Finance["requestContractPreviewPdf"], "mutate">;
+    requestContractPreviewDocx: Pick<Finance["requestContractPreviewDocx"], "mutate">;
+    contractPreviewPdfStatus: Pick<Finance["contractPreviewPdfStatus"], "query">;
+    contractPreviewDocxStatus: Pick<Finance["contractPreviewDocxStatus"], "query">;
+  };
+};
 type DownloadState = "idle" | "pending" | "downloaded" | "failed" | "conflict";
 const POLL_MS = 1500;
 const TIMEOUT_MS = 180_000;

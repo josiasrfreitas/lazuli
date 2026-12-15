@@ -197,7 +197,7 @@ void it("tells how a paid book was received and whether a proof is attached", as
     };
     const { hasProof, id } = await row();
     assert.equal(hasProof, false);
-    const context = { ...contextFor(ADMIN, NOW), db: tx as unknown as typeof db };
+    const context = { ...contextFor(ADMIN, NOW), db: tx as typeof db };
     const { rows } = await installmentPayments(context, id);
     const payment = rows[0]!;
     assert.equal(payment.amountCents, 50_000);
@@ -216,6 +216,7 @@ void it("tells how a paid book was received and whether a proof is attached", as
         key: randomUUID(),
       },
     });
-    assert.equal((await row()).hasProof, true);
+    const attached = await row();
+    assert.equal(attached.hasProof, true);
   });
 });

@@ -184,9 +184,9 @@ function CurrentSummary({
       title={
         <Link
           href={`/turmas/${row.class.id}?voltar=${back}`}
-          title={formatMessage(copyPt.formatOpenClass3, row.class.name)}
+          title={copyPt.openClass}
         >
-          {stage?.stage ?? row.class.name}
+          {stage?.stage ?? copyPt.stageTbd}
           <ArrowUpRight aria-hidden="true" />
         </Link>
       }

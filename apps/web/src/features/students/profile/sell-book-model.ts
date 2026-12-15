@@ -18,7 +18,9 @@ export type SaleContract = {
   firstDueDate: string | null;
 };
 
-function saleContract(contract: Summary["contracts"][number]): SaleContract[] {
+type ContractDates = Pick<Summary["contracts"][number], "id" | "startsOn" | "endsOn" | "schedules">;
+
+function saleContract(contract: ContractDates): SaleContract[] {
   const { id, startsOn, endsOn, schedules } = contract;
   if (!startsOn || !endsOn) return [];
   const tuition = schedules.find((schedule) => schedule.kind === "TUITION");
@@ -26,16 +28,20 @@ function saleContract(contract: Summary["contracts"][number]): SaleContract[] {
 }
 
 /** A book is sold inside a contract in force today, the newest one when there are several. */
-export function sellingContract(summary: Summary): SaleContract | null {
+export function sellingContract(summary: {
+  asOf: string;
+  contracts: readonly ContractDates[];
+}): SaleContract | null {
   const current = summary.contracts
     .flatMap((contract) => saleContract(contract))
-    .filter(({ startsOn, endsOn }) => startsOn <= summary.asOf && endsOn >= summary.asOf);
-  return current[0] ?? null;
+    .find(({ startsOn, endsOn }) => startsOn <= summary.asOf && endsOn >= summary.asOf);
+  return current ?? null;
 }
 
 export function contractById(summary: Summary, id: string): SaleContract | null {
   return (
-    summary.contracts.filter((row) => row.id === id).flatMap((row) => saleContract(row))[0] ?? null
+    summary.contracts.flatMap((row) => saleContract(row)).find((contract) => contract.id === id) ??
+    null
   );
 }
 
@@ -70,13 +76,26 @@ export type SaleDraft = {
   scholarshipAgreement: string | null | undefined;
 };
 
-/** Selling only plans the charge: nominal value, no method and no card fee. */
+/** A price agreed in the contract comes first, then the one typed, then the list. */
+export function saleCents(
+  typed: number | null,
+  { agreed, stage, prices }: { agreed: number | null; stage: Stage | undefined; prices: Prices },
+): number | null {
+  if (agreed !== null) return agreed;
+  if (typed !== null || !stage) return typed;
+  return (stage.track.ageGroup === "CHILD" ? prices.child : prices.adult).cashCents;
+}
+
+/**
+ * Selling only plans the charge: nominal value, no method and no card fee. An agreed price is
+ * always sent, even when it equals the list, because the server checks it against the contract.
+ */
 export function saleTerms(
   draft: SaleDraft,
-  { stage, prices }: { stage: Stage; prices: Prices },
+  { stage, prices, agreed = false }: { stage: Stage; prices: Prices; agreed?: boolean },
 ): ContractMaterialInput {
   const base = initialBookTerms(stage, prices);
-  const custom = draft.cents !== null && draft.cents !== base.expectedTotalCents;
+  const custom = agreed || draft.cents !== base.expectedTotalCents;
   return {
     ...base,
     receivedMethod: undefined,

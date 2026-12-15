@@ -6,8 +6,20 @@ import { downloadContract } from "../../src/features/students/profile/contract-d
 
 type Options = Parameters<typeof downloadContract>[1];
 const request = { contractId: "contract", studentId: "student" } as Options["request"];
-const input = {
-  student: {},
+const blankParty = {
+  name: null,
+  phone: null,
+  address: null,
+  cityState: null,
+  cpf: null,
+  birthDate: null,
+  email: null,
+};
+const input: StudentContractPreviewInput = {
+  student: blankParty,
+  classLabel: null,
+  contractualObservations: "",
+  imageClause: null,
   contractingParty: null,
   stages: [],
   materialOffers: [],
@@ -19,15 +31,15 @@ const input = {
   onTimeMonthlyCents: null,
   firstTuitionDueDate: null,
   issuedOn: null,
-} as unknown as StudentContractPreviewInput;
+};
 
 let calls: string[] = [];
 const restore: (() => void)[] = [];
 
-function replace(target: object, values: Record<string, unknown>): void {
-  for (const [key, value] of Object.entries(values)) {
+function replace(target: object, values: object): void {
+  for (const [key, replacement] of Object.entries(Object.getOwnPropertyDescriptors(values))) {
     const previous = Object.getOwnPropertyDescriptor(target, key);
-    Object.defineProperty(target, key, { configurable: true, writable: true, value });
+    Object.defineProperty(target, key, { ...replacement, configurable: true });
     restore.push(() => {
       if (previous) Object.defineProperty(target, key, previous);
       else Reflect.deleteProperty(target, key);
@@ -35,22 +47,25 @@ function replace(target: object, values: Record<string, unknown>): void {
   }
 }
 
-function endpoint(name: string, result: unknown): Record<string, () => Promise<unknown>> {
-  const call = (): Promise<unknown> => {
+function endpoint<Result>(
+  name: string,
+  result: Result,
+): { mutate: () => Promise<Result>; query: () => Promise<Result> } {
+  const call = (): Promise<Result> => {
     calls.push(name);
     return Promise.resolve(result);
   };
   return { mutate: call, query: call };
 }
 
-const client = {
+const client: Parameters<typeof downloadContract>[0] = {
   finance: {
     requestContractPreviewPdf: endpoint("request pdf", { id: "file" }),
     requestContractPreviewDocx: endpoint("request docx", { id: "file" }),
-    contractPreviewPdfStatus: endpoint("status pdf", "ready"),
-    contractPreviewDocxStatus: endpoint("status docx", "ready"),
+    contractPreviewPdfStatus: endpoint("status pdf", "ready" as const),
+    contractPreviewDocxStatus: endpoint("status docx", "ready" as const),
   },
-} as unknown as Parameters<typeof downloadContract>[0];
+};
 
 beforeEach(() => {
   calls = [];
@@ -66,14 +81,14 @@ beforeEach(() => {
     },
     setTimeout: () => 0,
   });
-  replace(URL, { createObjectURL: () => "about:blank", revokeObjectURL: () => undefined });
+  replace(URL, { createObjectURL: () => "about:blank", revokeObjectURL: () => {} });
   replace(window.HTMLAnchorElement.prototype, {
     click(this: HTMLAnchorElement) {
       calls.push(`save ${this.download}`);
     },
   });
   replace(window.HTMLIFrameElement.prototype, {
-    contentWindow: { focus: () => undefined, print: () => calls.push("print") },
+    contentWindow: { focus: () => {}, print: () => calls.push("print") },
   });
 });
 afterEach(() => {

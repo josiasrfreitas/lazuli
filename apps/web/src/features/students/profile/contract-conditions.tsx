@@ -158,36 +158,45 @@ function settledLabel({ kind, collection }: FinanceSchedule): string {
     .join(" · ");
 }
 
+function paymentLabel(item: FinanceSchedule, free: boolean): string {
+  const card = item.material?.payment === "INSTALLMENTS" && !free;
+  return card ? `${paymentTerms(item)} ${copyPt.onTheCard}` : paymentTerms(item);
+}
+
+function plannedPaymentLabel(
+  line: NonNullable<FinanceSchedule["plannedPayments"]>[number],
+): string {
+  return [
+    formatDateOnlyBR(line.dueDate),
+    line.method ?? copyPt.methodChosenAtPayment,
+    line.externalInstallments > 1 &&
+      formatMessage(copyPt.formatInInstallments2, line.externalInstallments),
+    money(line.amountCents + line.feeCents),
+    line.feeCents > 0 && `${copyPt.fee} ${line.feePct}% (${money(line.feeCents)})`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** When a book still owed is due, unless its planned payments already say it. */
+function materialForecast(item: FinanceSchedule): string | null {
+  const owed = item.kind === "MATERIAL" && item.collection.balanceCents > 0;
+  return owed && !item.plannedPayments?.length ? item.firstDueDate : null;
+}
+
 function ItemTerms({ item }: { item: FinanceSchedule }): ReactElement {
   const free = item.material?.scholarshipPct === FULL_SCHOLARSHIP_PCT;
-  const card = item.material?.payment === "INSTALLMENTS" && !free;
   const fee = item.material?.cardFeeCents ?? 0;
-  const due =
-    item.kind === "MATERIAL" && !free && item.collection.balanceCents > 0 && item.firstDueDate;
+  const forecast = free ? null : materialForecast(item);
   return (
     <div className={styles.lineTerms}>
-      <span>
-        {[`${paymentTerms(item)}${card ? ` ${copyPt.onTheCard}` : ""}`, settledLabel(item)]
-          .filter(Boolean)
-          .join(" · ")}
-      </span>
+      <span>{[paymentLabel(item, free), settledLabel(item)].filter(Boolean).join(" · ")}</span>
       {item.plannedPayments?.map((line, index) => (
-        <span key={index}>
-          {[
-            formatDateOnlyBR(line.dueDate),
-            line.method ?? copyPt.methodChosenAtPayment,
-            line.externalInstallments > 1 &&
-              formatMessage(copyPt.formatInInstallments2, line.externalInstallments),
-            money(line.amountCents + line.feeCents),
-            line.feeCents > 0 && `${copyPt.fee} ${line.feePct}% (${money(line.feeCents)})`,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </span>
+        <span key={index}>{plannedPaymentLabel(line)}</span>
       ))}
-      {due && !item.plannedPayments?.length && (
+      {forecast && (
         <span>
-          {copyPt.forecastOn} {formatDateOnlyBR(due)}
+          {copyPt.forecastOn} {formatDateOnlyBR(forecast)}
         </span>
       )}
       {fee > 0 && (
@@ -214,6 +223,22 @@ function Adjustment({ label, cents }: { label: string; cents: number }): ReactEl
   );
 }
 
+function TuitionScholarship({ contract }: { contract: FinanceContract }): ReactElement {
+  return (
+    <p>
+      {contract.scholarshipPct === FULL_SCHOLARSHIP_PCT
+        ? copyPt.fullScholarship
+        : formatMessage(
+            copyPt.formatScholarship,
+            contract.scholarshipPct.toLocaleString("pt-BR"),
+          )}{" "}
+      {copyPt.bulletMonthly} {money(contract.monthlyAmountCents ?? 0)}.{" "}
+      {copyPt.beforeTheScholarship} {money(contract.baseMonthlyAmountCents ?? 0)}.{" "}
+      {contract.scholarshipAgreement}
+    </p>
+  );
+}
+
 /** Scholarships and agreements that explain the prices above. */
 function ContractNotes({ contract }: { contract: FinanceContract }): ReactElement | null {
   const latest = contract.renegotiations?.[0];
@@ -222,19 +247,7 @@ function ContractNotes({ contract }: { contract: FinanceContract }): ReactElemen
   if (contract.scholarshipPct <= 0 && material.length === 0 && !latest) return null;
   return (
     <div className={styles.notes}>
-      {contract.scholarshipPct > 0 && (
-        <p>
-          {contract.scholarshipPct === FULL_SCHOLARSHIP_PCT
-            ? copyPt.fullScholarship
-            : formatMessage(
-                copyPt.formatScholarship,
-                contract.scholarshipPct.toLocaleString("pt-BR"),
-              )}{" "}
-          {copyPt.bulletMonthly} {money(contract.monthlyAmountCents ?? 0)}.{" "}
-          {copyPt.beforeTheScholarship} {money(contract.baseMonthlyAmountCents ?? 0)}.{" "}
-          {contract.scholarshipAgreement}
-        </p>
-      )}
+      {contract.scholarshipPct > 0 && <TuitionScholarship contract={contract} />}
       {material.map((row) => (
         <p key={row.id}>
           {copyPt.materialsScholarshipLabel} {row.material?.scholarshipPct.toLocaleString("pt-BR")}

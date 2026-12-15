@@ -17,7 +17,6 @@ export function ContractWording({ file }: { file: ContractFile }): ReactElement 
   // Without a fee on record the file cannot be generated, so the question starts in view.
   const [open, setOpen] = useState(asksFee);
   const id = useId();
-  const draft = previewStudentContract(file.input);
   return (
     <section className={styles.adjust}>
       <Button
@@ -33,24 +32,7 @@ export function ContractWording({ file }: { file: ContractFile }): ReactElement 
       <div id={id} className={motion.expand} data-open={open} inert={!open}>
         <div>
           <div className={styles.adjustBody}>
-            {asksFee && (
-              <label>
-                <Checkbox
-                  checked={options.waived}
-                  onCheckedChange={(waived) => setOptions({ ...options, waived })}
-                />
-                {copyPt.iConfirmTheReEnrollmentFeeWaiver}
-              </label>
-            )}
-            <label>
-              <Checkbox
-                checked={options.includeImageClause}
-                onCheckedChange={(includeImageClause) =>
-                  setOptions({ ...options, includeImageClause })
-                }
-              />
-              {copyPt.includeClauseOnTheUseOfImageAndVoice}
-            </label>
+            <WordingChoices file={file} />
             <Field>
               <Label>{copyPt.contractNotes}</Label>
               <Textarea
@@ -63,39 +45,67 @@ export function ContractWording({ file }: { file: ContractFile }): ReactElement 
                 onChange={(event) => setOptions({ ...options, observations: event.target.value })}
               />
             </Field>
-            <div className={styles.review}>
-              <p>
-                {[
-                  draft.classLabel && formatMessage(copyPt.formatFileClass, draft.classLabel),
-                  draft.material && formatMessage(copyPt.formatFileBooks, draft.material.payment),
-                  draft.nominalMonthly &&
-                    draft.onTimeMonthly &&
-                    formatMessage(
-                      copyPt.formatFileMonthly,
-                      draft.nominalMonthly,
-                      draft.onTimeMonthly,
-                    ),
-                ]
-                  .filter(Boolean)
-                  .join(". ")}
-              </p>
-              {draft.materialConditions.map((line) => (
-                <p key={line}>{line}</p>
-              ))}
-              {draft.clauseReview.length > 0 && (
-                <>
-                  <p>{copyPt.clausesToCheckBeforeSigning}</p>
-                  <ul>
-                    {draft.clauseReview.map((note) => (
-                      <li key={note}>{note}</li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </div>
+            <WordingReview file={file} />
           </div>
         </div>
       </div>
     </section>
+  );
+}
+
+function WordingChoices({ file }: { file: ContractFile }): ReactElement {
+  const { options, setOptions, terms } = file;
+  return (
+    <>
+      {terms.enrollmentFeeCents === null && (
+        <label>
+          <Checkbox
+            checked={options.waived}
+            onCheckedChange={(waived) => setOptions({ ...options, waived })}
+          />
+          {copyPt.iConfirmTheReEnrollmentFeeWaiver}
+        </label>
+      )}
+      <label>
+        <Checkbox
+          checked={options.includeImageClause}
+          onCheckedChange={(includeImageClause) => setOptions({ ...options, includeImageClause })}
+        />
+        {copyPt.includeClauseOnTheUseOfImageAndVoice}
+      </label>
+    </>
+  );
+}
+
+/** What the file will say from the record, to check before signing. */
+function WordingReview({ file }: { file: ContractFile }): ReactElement {
+  const draft = previewStudentContract(file.input);
+  return (
+    <div className={styles.review}>
+      <p>
+        {[
+          draft.classLabel && formatMessage(copyPt.formatFileClass, draft.classLabel),
+          draft.material && formatMessage(copyPt.formatFileBooks, draft.material.payment),
+          draft.nominalMonthly &&
+            draft.onTimeMonthly &&
+            formatMessage(copyPt.formatFileMonthly, draft.nominalMonthly, draft.onTimeMonthly),
+        ]
+          .filter(Boolean)
+          .join(". ")}
+      </p>
+      {draft.materialConditions.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      {draft.clauseReview.length > 0 && (
+        <>
+          <p>{copyPt.clausesToCheckBeforeSigning}</p>
+          <ul>
+            {draft.clauseReview.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }

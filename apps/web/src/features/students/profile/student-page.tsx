@@ -172,19 +172,34 @@ function StudentSections({ id, profile, pedagogyWorkspacePreview }: SectionsProp
           content,
         }}
       />
-      {contract.requested && (
-        <StudentContractDialog
-          open={contract.open}
-          profile={profile}
-          summary={finance}
-          onClose={contract.close}
-          onFinance={() => {
-            contract.close();
-            navigate("financeiro");
-          }}
-        />
-      )}
+      <LinkedContract {...{ contract, profile, finance, navigate }} />
     </>
+  );
+}
+
+function LinkedContract({
+  contract,
+  profile,
+  finance,
+  navigate,
+}: {
+  contract: ReturnType<typeof useContractLink>;
+  profile: SectionsProps["profile"];
+  finance: ReturnType<typeof useStudentSectionData>["finance"];
+  navigate: (section: "financeiro") => void;
+}): ReactElement | null {
+  if (!contract.requested) return null;
+  return (
+    <StudentContractDialog
+      open={contract.open}
+      profile={profile}
+      summary={finance}
+      onClose={contract.close}
+      onFinance={() => {
+        contract.close();
+        navigate("financeiro");
+      }}
+    />
   );
 }
 

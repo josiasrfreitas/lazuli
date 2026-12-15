@@ -123,6 +123,11 @@ function Planned({
   );
 }
 
+/** Splitting a total leaves cents of difference between installments that read as equal. */
+const CENTS_PER_REAL = 100;
+/** The rows arrive with their book, so this table never fails on its own. */
+const noRetry = (): void => {};
+
 type Standing = {
   status: string;
   tone: Tone;
@@ -146,7 +151,7 @@ function terms({ rows }: BookGroup): string {
   if (!last) return copyPt.noCharge;
   if (rows.length === 1) return copyPt.upfront;
   const even = rows.every(
-    (row) => Math.abs(row.originalAmountCents - last.originalAmountCents) < 100,
+    (row) => Math.abs(row.originalAmountCents - last.originalAmountCents) < CENTS_PER_REAL,
   );
   return even
     ? formatMessage(copyPt.formatInstallmentsOf2, rows.length, money(rows[0]!.originalAmountCents))
@@ -222,7 +227,7 @@ function Book({
               label={formatMessage(copyPt.formatInstallmentsOf, name)}
               columns={chargeColumns(handlers, { situations, book: true })}
               state={{ kind: "data", rows }}
-              onRetry={() => undefined}
+              onRetry={noRetry}
               errorTitle=""
               empty={{ title: "", description: "" }}
             />

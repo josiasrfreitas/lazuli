@@ -6,14 +6,17 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogPortal,
   DialogTitle,
 } from "@lazuli/ui";
+export { DialogFooter as RecordDialogFooter } from "@lazuli/ui";
 import styles from "./record-dialog.module.css";
 
 const CONTROL = ':is(button, input, textarea, [role="radio"][tabindex="0"]):not(:disabled)';
+
+/** Where an answer is already being given: arriving content must not pull the focus out of it. */
+const ANSWERABLE = '[data-slot="dialog-body"], [data-slot="dialog-footer"]';
 
 /**
  * The control that matters first: inside `data-record-focus` when the dialog marks one, else the
@@ -33,9 +36,13 @@ function firstControl(): HTMLElement | null {
 /** Content that arrives after the dialog opened takes the focus the dialog was holding for it. */
 export function useArrivalFocus(): void {
   useEffect(() => {
-    // Grouped controls only become reachable after their own effects.
-    const frame = requestAnimationFrame(() => {
-      if (document.activeElement?.matches('[data-slot="dialog-content"]')) firstControl()?.focus();
+    // Grouped controls only become reachable after their own effects, and when the waiting content
+    // held the focus the dialog takes it back one frame after that content leaves.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        // Waiting left the focus on the frame, on "Fechar" or nowhere, never in a field.
+        if (!document.activeElement?.closest(ANSWERABLE)) firstControl()?.focus();
+      });
     });
     return () => cancelAnimationFrame(frame);
   }, []);
@@ -88,5 +95,3 @@ export function RecordDialogBody({ children }: { children: ReactNode }): ReactEl
     </DialogBody>
   );
 }
-
-export { DialogFooter as RecordDialogFooter };

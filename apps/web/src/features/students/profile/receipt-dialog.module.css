@@ -4,8 +4,11 @@
   display: grid;
   min-width: 0;
 }
+/* The last button keeps its focus ring inside the scrolling body. */
 .receipts {
   gap: 1.25rem;
+  padding: 0.25rem;
+  margin-inline: -0.25rem;
 }
 .receipt {
   gap: 1rem;

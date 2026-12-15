@@ -54,17 +54,9 @@ export function StudentFinanceSection({
     sell: sale.start,
   });
   const data = state.summary.data;
-  const noContract = data?.contracts.length === 0;
-  const hasHistory = Boolean(data?.installmentCount);
   return (
     <div className="grid min-w-0 gap-6">
-      {noContract && (
-        <>
-          {!hasHistory && <ContractTerminationNotice termination={data.latestTermination} />}
-          <NoContract onCreate={() => setOverlay({ kind: "create" })} />
-        </>
-      )}
-      {(!noContract || hasHistory) && <FinanceOverview state={state} profile={profile} />}
+      <FinanceStanding {...{ state, profile }} onCreate={() => setOverlay({ kind: "create" })} />
       <StudentCharges
         {...{ state, opened, highlighted }}
         actions={{
@@ -77,29 +69,70 @@ export function StudentFinanceSection({
         onCharge={sale.charge}
         onReceipt={receipt.show}
       />
-      <StudentFinanceDialogs {...{ id, profile, state, overlay, setOverlay }} />
+      <NewStudentContract {...{ id, profile, overlay, setOverlay }} />
+      <StudentFinanceDialogs {...{ id, state, overlay, setOverlay }} />
       {receipt.shown && (
         <ReceiptDialog {...receipt.shown} open={receipt.open} onClose={receipt.close} />
       )}
-      {sale.target && state.books.data && data && (
-        <SellBookDialog
-          open={sale.open}
-          target={sale.target}
-          books={state.books.data}
-          today={data.asOf}
-          onClose={sale.close}
-          finalFocus={sale.returnFocus}
-          onSold={({ orderId, name }) => {
-            sale.close();
-            setOpened((now) => new Set([...now, orderId]));
-            toastManager.add({
-              title: formatMessage(copyPt.formatChargeForCreated, name),
-              type: "success",
-            });
-          }}
-        />
-      )}
+      <StudentBookSale
+        {...{ sale, state }}
+        onSold={(orderId) => setOpened((now) => new Set([...now, orderId]))}
+      />
     </div>
+  );
+}
+
+/** What the student owes; without a contract, the way to start one comes first. */
+function FinanceStanding({
+  state,
+  profile,
+  onCreate,
+}: {
+  state: StudentFinanceState;
+  profile: StudentProfile | undefined;
+  onCreate: () => void;
+}): ReactElement {
+  const data = state.summary.data;
+  if (data?.contracts.length !== 0) return <FinanceOverview state={state} profile={profile} />;
+  const hasHistory = data.installmentCount > 0;
+  return (
+    <>
+      {!hasHistory && <ContractTerminationNotice termination={data.latestTermination} />}
+      <NoContract onCreate={onCreate} />
+      {hasHistory && <FinanceOverview state={state} profile={profile} />}
+    </>
+  );
+}
+
+function StudentBookSale({
+  sale,
+  state,
+  onSold,
+}: {
+  sale: BookSale;
+  state: StudentFinanceState;
+  onSold: (orderId: string) => void;
+}): ReactElement | null {
+  const books = state.books.data;
+  const summary = state.summary.data;
+  if (!sale.target || !books || !summary) return null;
+  return (
+    <SellBookDialog
+      open={sale.open}
+      target={sale.target}
+      books={books}
+      today={summary.asOf}
+      onClose={sale.close}
+      finalFocus={sale.returnFocus}
+      onSold={({ orderId, name }) => {
+        sale.close();
+        onSold(orderId);
+        toastManager.add({
+          title: formatMessage(copyPt.formatChargeForCreated, name),
+          type: "success",
+        });
+      }}
+    />
   );
 }
 
@@ -214,40 +247,53 @@ function NoContract({ onCreate }: { onCreate: () => void }): ReactElement {
   );
 }
 
-function StudentFinanceDialogs({
+function NewStudentContract({
   id,
   profile,
-  state,
   overlay,
   setOverlay,
 }: {
   id: string;
   profile: StudentProfile | undefined;
-  state: StudentFinanceState;
   overlay: Overlay;
   setOverlay: (next: Overlay) => void;
 }): ReactElement {
   const utils = trpc.useUtils();
+  return (
+    <NewContractDialog
+      open={overlay?.kind === "create"}
+      initialFields={{
+        studentMode: "existing",
+        studentId: id,
+        studentName: profile?.contact.fullName ?? "",
+      }}
+      onOpenChange={(open) => setOverlay(open ? { kind: "create" } : null)}
+      onCreated={() => {
+        setOverlay(null);
+        void Promise.all([
+          utils.finance.invalidate(),
+          utils.students.invalidate(),
+          utils.dashboard.invalidate(),
+        ]);
+      }}
+    />
+  );
+}
+
+function StudentFinanceDialogs({
+  id,
+  state,
+  overlay,
+  setOverlay,
+}: {
+  id: string;
+  state: StudentFinanceState;
+  overlay: Overlay;
+  setOverlay: (next: Overlay) => void;
+}): ReactElement {
   const close = (): void => setOverlay(null);
   return (
     <>
-      <NewContractDialog
-        open={overlay?.kind === "create"}
-        initialFields={{
-          studentMode: "existing",
-          studentId: id,
-          studentName: profile?.contact.fullName ?? "",
-        }}
-        onOpenChange={(open) => setOverlay(open ? { kind: "create" } : null)}
-        onCreated={() => {
-          close();
-          void Promise.all([
-            utils.finance.invalidate(),
-            utils.students.invalidate(),
-            utils.dashboard.invalidate(),
-          ]);
-        }}
-      />
       {overlay?.kind === "manage" && (
         <ContractRenegotiationDialog contractId={overlay.contractId} onClose={close} />
       )}

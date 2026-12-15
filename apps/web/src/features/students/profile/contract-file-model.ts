@@ -122,6 +122,89 @@ async function commitProfiles(
   return result && signer === "guardian" ? commit(signer, values.guardian) : result;
 }
 
+type Persistence = ReturnType<typeof useDraftSave>;
+type Download = ReturnType<typeof useContractDownload>;
+type DocumentSettings = Parameters<typeof documentInput>[1];
+
+/** Saves what was typed, checks what the file still lacks and only then asks for it. */
+function useContractGeneration({
+  contractId,
+  draft: { profile, people, values },
+  settings,
+  persistence,
+  download,
+  onInvalid,
+  onMissing,
+}: {
+  contractId: string;
+  draft: { profile: StudentProfile; people: Signer[]; values: DraftValues };
+  settings: DocumentSettings;
+  persistence: Persistence;
+  download: Download;
+  onInvalid: () => void;
+  onMissing: (fields: string[]) => void;
+}): Pick<ContractFile, "checking" | "generate"> {
+  const [checking, setChecking] = useState(false);
+  const { signer, options, today } = settings;
+  async function generate(kind: DownloadKind): Promise<void> {
+    if (checking || download.state === "pending") return;
+    if (hasInvalidFields(profile, { people, values, today })) {
+      onInvalid();
+      return;
+    }
+    setChecking(true);
+    try {
+      const saved = await commitProfiles(persistence.commit, { values, signer });
+      if (!saved) return;
+      const input = documentInput(saved, settings);
+      const missing = missingStudentContractFields(input);
+      onMissing(missing);
+      if (missing.length > 0) return;
+      void download.download(kind, {
+        input,
+        request: {
+          contractId,
+          studentId: profile.id,
+          signer,
+          studentValues: {},
+          partyValues: signer === "other" ? otherParty(values.other) : {},
+          ...options,
+        },
+      });
+    } finally {
+      setChecking(false);
+    }
+  }
+  return { checking, generate };
+}
+
+function initialValues(contract: FinanceContract): DraftValues {
+  return {
+    ...blankValues(),
+    other: contract.payerRole === "other" ? { name: contract.payerName } : {},
+  };
+}
+
+/** Who signs: the suggestion of the record until someone picks another person. */
+function useSigner(
+  contract: FinanceContract,
+  profile: StudentProfile,
+): Pick<ContractFile, "signer" | "suggested" | "people"> & { setPicked: (next: Signer) => void } {
+  const [picked, setPicked] = useState<Signer | null>(null);
+  const suggested = suggestedContractSigner({
+    minor: contract.studentMinor,
+    hasGuardian: Boolean(profile.guardian),
+    payer: contract.payerRole,
+  });
+  const signer = picked ?? suggested;
+  return {
+    signer,
+    suggested,
+    people: signer === "student" ? ["student"] : ["student", signer],
+    setPicked,
+  };
+}
+
 /** One contract's file: who signs, what the record lacks, the wording and the download. */
 export function useContractFile({
   profile: current,
@@ -136,12 +219,8 @@ export function useContractFile({
 }): ContractFile {
   // Saving a field updates the record; the fields asked here must not disappear while typing.
   const [profile] = useState(current);
-  const [initial] = useState<DraftValues>(() => ({
-    ...blankValues(),
-    other: contract.payerRole === "other" ? { name: contract.payerName } : {},
-  }));
+  const [initial] = useState(() => initialValues(contract));
   const [values, setValues] = useState(initial);
-  const [picked, setPicked] = useState<Signer | null>(null);
   const [options, setOptions] = useState<DocumentOptions>({
     observations: "",
     includeImageClause: false,
@@ -149,51 +228,24 @@ export function useContractFile({
   });
   const [issues, setIssues] = useState<string[]>([]);
   const [revision, setRevision] = useState(0);
-  const [checking, setChecking] = useState(false);
   const persistence = useDraftSave(profile, today);
   const download = useContractDownload();
-  const suggested = suggestedContractSigner({
-    minor: contract.studentMinor,
-    hasGuardian: Boolean(profile.guardian),
-    payer: contract.payerRole,
-  });
-  const signer = picked ?? suggested;
-  const people: Signer[] = signer === "student" ? ["student"] : ["student", signer];
+  const { signer, suggested, people, setPicked } = useSigner(contract, profile);
   const settings = { signer, other: values.other, terms, today, options };
 
   function changed(): void {
     setIssues([]);
     download.reset();
   }
-  async function generate(kind: DownloadKind): Promise<void> {
-    if (checking || download.state === "pending") return;
-    if (hasInvalidFields(profile, { people, values, today })) {
-      setRevision((count) => count + 1);
-      return;
-    }
-    setChecking(true);
-    try {
-      const saved = await commitProfiles(persistence.commit, { values, signer });
-      if (!saved) return;
-      const input = documentInput(saved, settings);
-      const missing = missingStudentContractFields(input);
-      setIssues(missing);
-      if (missing.length > 0) return;
-      void download.download(kind, {
-        input,
-        request: {
-          contractId: contract.id,
-          studentId: profile.id,
-          signer,
-          studentValues: {},
-          partyValues: signer === "other" ? otherParty(values.other) : {},
-          ...options,
-        },
-      });
-    } finally {
-      setChecking(false);
-    }
-  }
+  const { checking, generate } = useContractGeneration({
+    contractId: contract.id,
+    draft: { profile, people, values },
+    settings,
+    persistence,
+    download,
+    onInvalid: () => setRevision((count) => count + 1),
+    onMissing: setIssues,
+  });
 
   return {
     profile,
