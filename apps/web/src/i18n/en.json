@@ -8017,5 +8017,6 @@
   "noStudentInCurrentClasses": "No student in a current class",
   "formatTeacherLeftOn": "Left on {0}. The indicators follow current classes only; the class history is below.",
   "couldNotLoadTheStudents": "The students could not be loaded.",
-  "loadingStudentsOfTheTeacher": "Loading the teacher's students"
+  "loadingStudentsOfTheTeacher": "Loading the teacher's students",
+  "viewTeacherClasses": "See classes"
 }

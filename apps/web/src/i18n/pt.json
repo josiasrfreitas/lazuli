@@ -8017,5 +8017,6 @@
   "noStudentInCurrentClasses": "Nenhum aluno em turma atual",
   "formatTeacherLeftOn": "Saiu em {0}. Os indicadores acompanham só turmas atuais; abaixo fica o histórico de turmas.",
   "couldNotLoadTheStudents": "Não foi possível carregar os alunos.",
-  "loadingStudentsOfTheTeacher": "Carregando alunos do docente"
+  "loadingStudentsOfTheTeacher": "Carregando alunos do docente",
+  "viewTeacherClasses": "Ver turmas"
 }

@@ -52,7 +52,7 @@ function callItems(data: TeacherRecord, back: string): AttentionItem[] {
       tone: "warning",
       title: formatMessage(copyPt.formatCallsUnconfirmedInClasses, total, waiting.length),
       detail: joined(waiting.map(({ row, lessons }) => `${className(row)} (${lessons.length})`)),
-      action: { label: copyPt.inicioShortcutClasses, target: "classes" },
+      action: { label: copyPt.viewTeacherClasses, target: "classes" },
     },
   ];
 }
