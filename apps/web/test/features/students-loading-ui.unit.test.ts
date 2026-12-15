@@ -69,6 +69,7 @@ const filters: StudentsFilters = {
   scheduleType: undefined,
   classIds: [],
   teacherIds: [],
+  pendingReenrollment: false,
   pending: [],
   pendingMatch: "any",
   scholarship: [],

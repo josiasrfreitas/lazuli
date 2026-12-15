@@ -1,11 +1,12 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
 import type { Context } from "../trpc/context.js";
 
-type AgeGroup = { id: string; label: string; count: number };
+type AgeGroupId = "children" | "teens" | "adults" | "unknown";
+type AgeGroup = { id: AgeGroupId; label: string; count: number };
 const DATE_ONLY_LENGTH = 10;
 const YEAR_LENGTH = 4;
 const MONTH_DAY_START = 5;
-const AGE_BANDS = [
+const AGE_BANDS: readonly { id: AgeGroupId; label: string; maximum: number }[] = [
   { id: "children", label: "Crianças", maximum: 11 },
   { id: "teens", label: "Adolescentes", maximum: 17 },
   { id: "adults", label: "Adultos", maximum: Infinity },
@@ -27,7 +28,7 @@ export async function readStudentAges(
     where: activeStudents,
     _count: { _all: true },
   });
-  const groups = [
+  const groups: AgeGroup[] = [
     ...AGE_BANDS.map(({ id, label }) => ({ id, label, count: 0 })),
     { id: "unknown", label: "Não informada", count: 0 },
   ];

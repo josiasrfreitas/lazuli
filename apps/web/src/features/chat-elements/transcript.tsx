@@ -1,5 +1,5 @@
 "use client";
-import { SourcedText } from "./sourced-text";
+import { sourcedText } from "./sourced-text";
 
 import type { ChatUIMessage } from "@lazuli/api";
 import {
@@ -180,10 +180,8 @@ function answerBlock(
   { streaming, message }: { streaming: boolean; message: ChatUIMessage },
 ): ReactElement | null {
   if (part.type === "text") {
-    const source = message.parts.find(
-      (entry) => entry.type === "data-sources" && part.text.startsWith(entry.data.text),
-    );
-    if (source?.type === "data-sources") return <SourcedText {...source.data} text={part.text} />;
+    const sourced = sourcedText(message, part.text);
+    if (sourced) return sourced;
   }
   if (part.type === "data-chart-placeholder")
     return (

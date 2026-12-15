@@ -8,6 +8,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@lazuli/ui/components/select";
+import { cn } from "@lazuli/ui/lib/utils";
+import { Sparkles } from "lucide-react";
 import type { ReactElement } from "react";
 
 import { formatMessage } from "../../i18n/format-message";
@@ -48,14 +50,18 @@ export function modelPriceLabel(model: ChatModelOption): string {
  * design system does not have, and a single choice among three options is what `Select` is for.
  */
 export function ModelSelect({
+  compact = false,
   models,
   onChange,
   value,
 }: {
+  /** Without the field's frame and, on a narrow screen, only its icon; the menu is the same. */
+  compact?: boolean;
   models: ChatModelOption[];
   onChange: (modelId: ChatModelOption["id"]) => void;
   value: ChatModelOption["id"];
 }): ReactElement {
+  const selected = models.find((model) => model.id === value);
   return (
     <Select<ChatModelOption["id"]>
       items={models.map((model) => ({
@@ -67,8 +73,16 @@ export function ModelSelect({
       }}
       value={value}
     >
-      <SelectTrigger aria-label={elementsCopy.model} size="sm">
-        <SelectValue />
+      <SelectTrigger
+        aria-label={elementsCopy.model}
+        size="sm"
+        title={selected ? `${modelLabel(selected.id)} · ${modelPriceLabel(selected)}` : undefined}
+        variant={compact ? "quiet" : "field"}
+      >
+        {compact ? <Sparkles aria-hidden="true" className="size-4 sm:hidden" /> : null}
+        <span className={cn("min-w-0 flex-1 truncate", compact && "max-sm:sr-only")}>
+          <SelectValue />
+        </span>
       </SelectTrigger>
       <SelectContent side="top">
         {models.map((model) => (

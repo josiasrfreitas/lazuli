@@ -10,7 +10,7 @@ const multipleFormats = "Vários formatos";
 const noSchedule = "Sem horário";
 const multipleSchedules = "Vários horários";
 export const noStage = "Sem estágio";
-const multipleStages = "Vários estágios";
+export const multipleStages = "Vários estágios";
 export const noTrack = "Sem trilha";
 const multipleTracks = "Várias trilhas";
 const noPayer = "Sem pagador";
@@ -25,7 +25,7 @@ export const residualLabels = new Map<string, readonly string[]>([
   ["estagio_turma", [noClass, noStage, multipleStages]],
   ["trilha_turma", [noClass, noTrack, multipleTracks]],
   ["pagador_contrato", [noPayer, multiplePayers]],
-  ["estagio", [noStage]],
+  ["estagio", [noStage, multipleStages]],
   ["trilha", [noTrack]],
 ]);
 

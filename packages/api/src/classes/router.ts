@@ -10,11 +10,13 @@ import {
   classListInputSchema,
   classRelatedListInputSchema,
   classRosterInputSchema,
+  z,
 } from "@lazuli/validators";
 import {
   requestSessionGeneration,
   dispatchSessionGeneration,
 } from "../session-generation/requests.js";
+import { readOpenSeats } from "./open-seats.js";
 import { readClassGeneration, readClassSessions } from "../session-generation/read.js";
 
 import { badRequest } from "../trpc/errors.js";
@@ -45,6 +47,11 @@ export const classesRouter = router({
     .input(classListInputSchema)
     .query(({ ctx, input }) =>
       listClasses({ database: ctx.db, values: input, now: ctx.now ?? new Date() }),
+    ),
+  openSeats: adminProcedure
+    .input(z.object({ semesterId: z.string().uuid() }).strict())
+    .query(({ ctx, input }) =>
+      readOpenSeats(ctx.db, { semesterId: input.semesterId, now: ctx.now ?? new Date() }),
     ),
   byId: adminProcedure
     .input(classIdInputSchema)

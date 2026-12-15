@@ -13,7 +13,6 @@ import { rankCommands } from "../../src/features/command-palette/model.js";
 import {
   activeStages,
   DemandCard,
-  demandDetailHref,
   DemandView,
 } from "../../src/features/analytics/cards/demand-card.js";
 import { OverdueCard, OverdueView } from "../../src/features/analytics/cards/overdue-card.js";
@@ -21,18 +20,15 @@ import { RetentionCard } from "../../src/features/analytics/cards/retention-card
 import type { CardPeriod } from "../../src/features/analytics/card-props.js";
 import {
   agingExport,
-  annualRevenueExport,
   compositionExport,
   coverageExport,
   demandExport,
   indicatorsExport,
-  methodsExport,
-  monthlyRevenueExport,
   oldestOverdueExport,
   positionExport,
   retentionExport,
 } from "../../src/features/analytics/exports.js";
-import { parsePreferences } from "../../src/features/analytics/layout.js";
+import { parsePreferences } from "../../src/features/analytics/preferences.js";
 import {
   addressFor,
   memoryStep,
@@ -107,28 +103,7 @@ void describe("spreadsheets: the requests of the former views, on the panels tha
     });
   });
 
-  void it("financial items: months to the current one, the year as a filter, series and sort", () => {
-    assert.deepEqual(monthlyRevenueExport({ year: 2026, today: "2026-05-14" }), {
-      key: "receita_mensal",
-      input: { period: { from: "2026-01", to: "2026-05" } },
-      title: copyPt.analyticsExpectedAndReceivedByMonth,
-      chart: {
-        category: "mes",
-        series: [
-          { column: "previsto", kind: "bar" },
-          { column: "recebido", kind: "line" },
-        ],
-      },
-    });
-    assert.deepEqual(monthlyRevenueExport({ year: 2025, today: "2026-05-14" }).input, {
-      period: { from: "2025-01", to: "2025-12" },
-    });
-    assert.deepEqual(annualRevenueExport(2026), {
-      key: "receita_anual",
-      input: { filters: { ano: "2026" } },
-      title: copyPt.analyticsAnnualChargesAndSettlements,
-      chart: null,
-    });
+  void it("financial items: the balance by age and the position, series and title", () => {
     assert.deepEqual(agingExport(), {
       key: "atraso_por_faixa",
       input: {},
@@ -147,22 +122,9 @@ void describe("spreadsheets: the requests of the former views, on the panels tha
       title: copyPt.analyticsReceivablesOverview,
       chart: null,
     });
-    assert.deepEqual(methodsExport(2025), {
-      key: "meios_pagamento",
-      input: { filters: { ano: "2025" }, sort: { column: "recebido", direction: "desc" } },
-      title: copyPt.analyticsReceiptsByPaymentMethod,
-      chart: { category: "metodo", series: [{ column: "recebido", kind: "bar" }] },
-    });
   });
 
-  void it("the panels send these requests, and Caixa keeps its own table export", () => {
-    const finance = source("features/finance-analytics/finance-analytics-page.tsx");
-    assert.match(finance, /annualRevenueExport\(data\.year\)/u);
-    assert.match(finance, /monthlyRevenueExport\(\{ year: data\.year, today \}\)/u);
-    assert.match(finance, /<TableExportButton/u);
-    const details = source("features/finance-analytics/analytics-details.tsx");
-    assert.match(details, /request=\{agingExport\(\)\}/u);
-    assert.match(details, /request=\{methodsExport\(data\.year\)\}/u);
+  void it("the cards send these requests", () => {
     const cards = ["indicators", "composition", "retention", "position"].map((name) =>
       source(`features/analytics/cards/${name}-card.tsx`),
     );
@@ -199,7 +161,7 @@ void describe("waiting list (Espera e PPT)", () => {
     assert.match(html, /0 na fila · 0 PPT · 7 a definir/u);
   });
 
-  void it("orders stages by everyone waiting and links the rest in the same semester and mode", () => {
+  void it("orders stages by everyone waiting", () => {
     const rows = [
       { id: "a", label: "A", waiting: 2, ppt: 0, unspecified: 0 },
       { id: "b", label: "B", waiting: 0, ppt: 0, unspecified: 5 },
@@ -208,10 +170,6 @@ void describe("waiting list (Espera e PPT)", () => {
       activeStages(rows).map((row) => row.id),
       ["b", "a"],
     );
-    const link = new URL(demandDetailHref({ periodId: "p-1", demo: true }), "http://x");
-    assert.equal(link.searchParams.get("secao"), "espera");
-    assert.equal(link.searchParams.get("periodo"), "p-1");
-    assert.equal(link.searchParams.get("demo"), "1");
   });
 
   void it("the card's download sends the former view's request for a named semester", () => {
@@ -271,88 +229,64 @@ void describe("oldest overdue instalments", () => {
   });
 });
 
-void describe("Coordenação keeps what it could reach", () => {
-  void it("the students-in-arrears panel stays inside the totals of /financeiro", () => {
-    const page = source("features/finance-analytics/finance-analytics-page.tsx");
-    assert.doesNotMatch(page, /OverdueStudents/u);
-    assert.match(source("features/finance-analytics/analytics-details.tsx"), /<OverdueStudents/u);
-  });
-});
-
-void describe("module address and memory", () => {
-  void it("pins the module into the entry being left, so going back returns to it", () => {
-    assert.equal(
-      pinnedAddress("http://x/analytics", "pedagogico"),
-      "http://x/analytics?modulo=pedagogico",
-    );
-    assert.equal(pinnedAddress("http://x/analytics?modulo=pedagogico", "pedagogico"), null);
+void describe("section address and memory", () => {
+  void it("pins the section into the entry being left, so going back returns to it", () => {
+    assert.equal(pinnedAddress("http://x/analytics", "turmas"), "http://x/analytics?modulo=turmas");
+    assert.equal(pinnedAddress("http://x/analytics?modulo=turmas", "turmas"), null);
   });
 
-  void it("opens a module with its remembered parameters and drops those of the module left", () => {
+  void it("opens a section with its remembered period and drops those of the one left", () => {
     const next = new URL(
-      addressFor("http://x/analytics?modulo=pedagogico&periodo=p1&secao=espera&demo=1&outro=1", {
+      addressFor("http://x/analytics?modulo=turmas&periodo=p1&secao=espera&demo=1&outro=1", {
         module: "financeiro",
-        params: { ano: "2025", secao: "cobranca" },
+        params: { meses: "24" },
       }),
     );
-    assert.equal(next.searchParams.get("modulo"), "financeiro");
-    assert.equal(next.searchParams.get("ano"), "2025");
-    assert.equal(next.searchParams.get("secao"), "cobranca");
-    assert.equal(next.searchParams.get("periodo"), null);
-    assert.equal(next.searchParams.get("demo"), null);
-    assert.equal(next.searchParams.get("outro"), "1");
-    assert.deepEqual(moduleParams(new URLSearchParams("periodo=p1&demo=1")), { periodo: "p1" });
+    assert.deepEqual(Object.fromEntries(next.searchParams), {
+      modulo: "financeiro",
+      meses: "24",
+      outro: "1",
+    });
+    assert.deepEqual(moduleParams(new URLSearchParams("periodo=p1&meses=24")), { meses: "24" });
   });
 
-  void it("brings back the year when Analytics opens from the menu, then remembers changes", () => {
+  void it("brings back the period when Analytics opens from the menu, then remembers changes", () => {
     const base = { module: "financeiro" as const, remembered: "financeiro" as const };
     const arrival = memoryStep({
       ...base,
       href: "http://x/analytics",
       search: new URLSearchParams(""),
-      saved: { ano: "2025" },
+      saved: { meses: "24" },
       first: true,
     });
-    assert.equal(arrival.replace, "http://x/analytics?modulo=financeiro&ano=2025");
+    assert.equal(arrival.replace, "http://x/analytics?modulo=financeiro&meses=24");
     const later = memoryStep({
       ...base,
-      href: "http://x/analytics?modulo=financeiro&ano=2024",
-      search: new URLSearchParams("modulo=financeiro&ano=2024"),
-      saved: { ano: "2025" },
+      href: "http://x/analytics?modulo=financeiro&meses=12",
+      search: new URLSearchParams("modulo=financeiro&meses=12"),
+      saved: { meses: "24" },
       first: false,
     });
-    assert.deepEqual(later, { replace: null, remember: { ano: "2024" } });
-    const demo = memoryStep({
-      ...base,
-      href: "http://x/analytics?demo=1",
-      search: new URLSearchParams("demo=1"),
-      saved: { ano: "2025" },
-      first: true,
-    });
-    assert.deepEqual(demo, { replace: null, remember: null });
+    assert.deepEqual(later, { replace: null, remember: { meses: "12" } });
     const refused = memoryStep({
-      module: "pedagogico",
-      remembered: "pedagogico",
-      href: "http://x/analytics?modulo=financeiro&ano=2025",
-      search: new URLSearchParams("modulo=financeiro&ano=2025"),
+      module: "turmas",
+      remembered: "turmas",
+      href: "http://x/analytics?modulo=financeiro&meses=24",
+      search: new URLSearchParams("modulo=financeiro&meses=24"),
       saved: undefined,
       first: true,
     });
-    assert.deepEqual(refused, {
-      replace: "http://x/analytics?modulo=pedagogico",
-      remember: null,
-    });
+    assert.deepEqual(refused, { replace: "http://x/analytics?modulo=turmas", remember: null });
   });
 
-  void it("remembers each module's semester, year and subject, and drops malformed ones", () => {
+  void it("remembers each section's period, and drops malformed ones", () => {
     const stored = parsePreferences(
       JSON.stringify({
         module: "financeiro",
-        layouts: {},
-        addresses: { financeiro: { ano: "2025" }, pedagogico: { periodo: 3 }, outro: { ano: "1" } },
+        addresses: { financeiro: { meses: "24" }, turmas: { meses: 3 }, outro: { meses: "1" } },
       }),
     );
-    assert.deepEqual(stored.addresses, { financeiro: { ano: "2025" } });
+    assert.deepEqual(stored.addresses, { financeiro: { meses: "24" } });
   });
 
   void it("returns nothing of the previous person while the next one's preferences are read", () => {
@@ -375,7 +309,7 @@ void describe("indicators card", () => {
 });
 
 void describe("demonstration", () => {
-  void it("the retention card follows the scenario the module shows", () => {
+  void it("the retention card follows the scenario it is given", () => {
     const demo: CardPeriod = { semester, year: 2026, today: "2026-05-14", demo: true };
     const reference = renderWithQueries(<RetentionCard period={demo} size="normal" />);
     const rise = renderWithQueries(
@@ -391,14 +325,10 @@ void describe("downloads wait for current data", () => {
       <CatalogExportAction download={() => {}} stale state="idle" title="Receita" />,
     );
     assert.match(html, /disabled/u);
-    assert.match(
-      source("features/finance-analytics/finance-analytics-page.tsx"),
-      /stale=\{query\.isPlaceholderData \|\| query\.isError\}/u,
-    );
   });
 
-  void it("the route shows a skeleton while the server reads the year", () => {
-    assert.match(source("app/(app)/analytics/loading.tsx"), /ModuleLoading/u);
+  void it("the route shows the page's title while the server answers", () => {
+    assert.match(source("app/(app)/analytics/loading.tsx"), /AnalyticsArriving/u);
   });
 });
 
@@ -411,14 +341,7 @@ void describe("command palette and dictionaries", () => {
     assert.equal(destination, "/analytics?modulo=financeiro");
   });
 
-  void it("the cards and the laboratory take their words from the dictionaries", () => {
+  void it("the cards take their words from the dictionaries", () => {
     assert.doesNotMatch(source("features/analytics/cards/indicators-card.tsx"), />Score</u);
-    const lab = source("features/analytics/volume-lab.tsx");
-    for (const text of ["Muitos dados", "Dados ausentes", "Carregando e falha", "Nada aqui vem"])
-      assert.equal(lab.includes(text), false, text);
-    assert.match(
-      source("app/(app)/laboratorio/analytics-volume/page.tsx"),
-      /copyPt\.analyticsLabTitle/u,
-    );
   });
 });

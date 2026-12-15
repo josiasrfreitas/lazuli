@@ -358,6 +358,7 @@
 }
 
 .shortcut:focus-visible,
+.tile:focus-visible,
 .chip:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -396,6 +397,48 @@
   transition: transform var(--lz-duration-fast) var(--lz-ease-standard);
 }
 
+.tiles {
+  display: grid;
+  grid-auto-rows: minmax(2.75rem, 1fr);
+  height: 100%;
+  margin: 0 -0.625rem;
+  padding: 0;
+  list-style: none;
+}
+
+.tiles > li {
+  display: grid;
+  padding-block: 0.1875rem;
+}
+
+.tiles > li + li {
+  border-top: 1px solid var(--border);
+}
+
+/* Wide enough for the name in one line, whatever height the column gives it. */
+.tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: var(--radius-md);
+  color: var(--foreground);
+  text-decoration: none;
+  transition:
+    background-color var(--lz-duration-fast) var(--lz-ease-standard),
+    transform var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+.tile:hover {
+  background: var(--accent);
+}
+
+.tile:active {
+  transform: scale(0.99);
+}
+
+.tile:hover .shortcutArrow,
 .shortcut:hover .shortcutArrow {
   transform: translate(2px, -2px);
 }
