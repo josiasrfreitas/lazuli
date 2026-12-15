@@ -1,7 +1,7 @@
 "use client";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { ChevronDown, GraduationCap, PanelRightClose, PanelRightOpen } from "lucide-react";
-import { Button } from "@lazuli/ui";
+import { Button, InlineSkeleton } from "@lazuli/ui";
 import { CardFrame, CardLoading } from "~/features/analytics/card-frame";
 import cards from "~/features/analytics/cards.module.css";
 import motion from "~/features/catalog-blocks/motion.module.css";
@@ -59,7 +59,7 @@ export function PedagogySection({
   const Layout = LAYOUTS[direction];
   return (
     <div className={styles.section}>
-      <EnrollmentLine data={data} />
+      {scenario === "carregando" ? <TopLoading /> : <EnrollmentLine data={data} />}
       <Layout
         key={direction}
         data={data}
@@ -71,6 +71,19 @@ export function PedagogySection({
         }}
       />
       <PedagogyDialogs dialog={dialog} data={data} onClose={() => setDialog(null)} />
+    </div>
+  );
+}
+
+/** Same two lines of the enrollment, so nothing moves when it arrives. */
+function TopLoading(): ReactElement {
+  return (
+    <div className={styles.enrollment} aria-busy="true">
+      <InlineSkeleton className="size-5" />
+      <div className="grid h-11 content-center gap-2">
+        <InlineSkeleton className="h-4 w-72" />
+        <InlineSkeleton className="h-3 w-56" />
+      </div>
     </div>
   );
 }
@@ -150,7 +163,14 @@ function AnalyticsCard({
 function Board({ data, loading, open, follow }: LayoutProps): ReactElement {
   return (
     <>
-      <FollowUpSection entries={data.followUp} initialOpen={false} {...follow} />
+      {loading ? (
+        <div className={styles.followLoading} aria-busy="true">
+          <InlineSkeleton className="h-4 w-52" />
+          <InlineSkeleton className="h-3 w-96 max-w-full" />
+        </div>
+      ) : (
+        <FollowUpSection entries={data.followUp} initialOpen={false} {...follow} />
+      )}
       <div className={cards.board}>
         <div className={`${cards.grid} ${motion.stagger}`}>
           {(["attendance", "grades", "evolution", "stage"] as const).map((id) => (
@@ -183,7 +203,7 @@ function SideBySide({ data, loading, open, follow }: LayoutProps): ReactElement 
         <header>
           <div>
             <h2>Acompanhamento</h2>
-            <p>{summaryLine(data.followUp)}</p>
+            <p>{loading ? <InlineSkeleton className="h-3 w-48" /> : summaryLine(data.followUp)}</p>
           </div>
           <Button
             size="icon-sm"
@@ -195,8 +215,8 @@ function SideBySide({ data, loading, open, follow }: LayoutProps): ReactElement 
             <Icon aria-hidden="true" />
           </Button>
         </header>
-        <FollowUpButtons entries={data.followUp} {...follow} />
-        {shown && (
+        {!loading && <FollowUpButtons entries={data.followUp} {...follow} />}
+        {shown && !loading && (
           <ul className={`${styles.entries} ${motion.stagger}`}>
             {data.followUp.map((entry) => (
               <Entry key={entry.id} entry={entry} />

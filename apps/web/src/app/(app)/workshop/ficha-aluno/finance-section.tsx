@@ -303,6 +303,12 @@ function FinanceLoading(): ReactElement {
   return (
     <div className={styles.section}>
       <FinanceOverviewLoading />
+      <div className={styles.chargesHeader}>
+        <div>
+          <h2>Cobranças</h2>
+          <p>Livros agrupados e, abaixo, as mensalidades.</p>
+        </div>
+      </div>
       <DataTable
         label="Cobranças do aluno"
         columns={chargeColumns(

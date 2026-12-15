@@ -166,9 +166,7 @@ function RecordHeader({ scenario }: { scenario: Scenario }): ReactElement {
       title={
         loading ? <InlineSkeleton shape="block" className="h-7 w-48 sm:w-64" /> : student.shortName
       }
-      leading={
-        loading ? <InlineSkeleton className="size-10" /> : <Avatar name={student.fullName} />
-      }
+      leading={loading ? <InlineSkeleton className="size-8" /> : <Avatar name={student.fullName} />}
       metadata={
         <>
           {loading ? (

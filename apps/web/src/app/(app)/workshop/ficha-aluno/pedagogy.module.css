@@ -202,6 +202,15 @@
   border-radius: var(--radius-lg);
   background: var(--card);
 }
+.followLoading {
+  display: grid;
+  height: 4rem;
+  align-content: center;
+  gap: 0.5rem;
+  padding-inline: 1.25rem;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
 .followHeader {
   display: flex;
   flex-wrap: wrap;
