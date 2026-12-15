@@ -1,10 +1,9 @@
 import type { TransactionClient } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
-import { sql } from "kysely";
-import { rematricula } from "../agent-data/semantic/facts/rematricula.js";
-import { classAtDate } from "../agent-data/semantic/dimensions.js";
+import { sql, type RawBuilder } from "kysely";
 
-function campaign(db: TransactionClient, now: Date) {
+async function campaign(db: TransactionClient, now: Date): Promise<RawBuilder<unknown>> {
+  const { rematricula } = await import("../agent-data/index.js");
   const today = saoPauloDateOnly(now);
   const source = rematricula.source({
     today,
@@ -12,13 +11,13 @@ function campaign(db: TransactionClient, now: Date) {
     request: { filters: [], groupBy: [] },
   });
   return sql`with target as (
- select id,name from "Semester" where deleted_at is null and start_date>${today}::date order by start_date,id limit 1
- ), campaign as (select event.* from ${source} join target on target.id=event.id)`;
+    select id,name from "Semester" where deleted_at is null and start_date>${today}::date order by start_date,id limit 1
+    ), campaign as (select event.* from ${source} join target on target.id=event.id)`;
 }
 
 export async function pendingReenrollmentIds(db: TransactionClient, now: Date): Promise<string[]> {
-  const result = await sql<{ student_id: string }>`${campaign(db, now)}
- select student_id from campaign where situacao_rematricula='Pendente'`.execute(db.$kysely);
+  const result = await sql<{ student_id: string }>`${await campaign(db, now)}
+    select student_id from campaign where situacao_rematricula='Pendente'`.execute(db.$kysely);
   return result.rows.map((row) => row.student_id);
 }
 
@@ -26,28 +25,29 @@ type Counts = { confirmed: number; pending: number; notContinuing: number; total
 type Group = Counts & { id: string | null; label: string };
 type Summary = { semesterName: string | null; totals: Counts; byStage: Group[]; byClass: Group[] };
 export async function reenrollment(db: TransactionClient, now: Date): Promise<Summary> {
+  const { classAtDate } = await import("../agent-data/index.js");
   const school = classAtDate(sql<Date>`event.origin_end`, sql`e.id=any(event.enrollment_ids)`);
   const result = await sql<
     Group & { kind: string; semesterName: string | null }
-  >`${campaign(db, now)},
- members as (
- select event.situacao_rematricula as status,school.stage_id,coalesce(school.estagio,'Sem estágio') stage,
- c.id::text class_id,coalesce(c.portal_class_name,school.turma) class_name
- from campaign event join "Student" student on student.id=event.student_id
- cross join lateral (${school}) school left join "Class" c on c.id::text=school.turma
- )
- select (select name from target) as "semesterName",
- case when grouping(stage)=0 then 'stage' when grouping(class_name)=0 then 'class' else 'total' end kind,
- coalesce(stage_id,class_id) id,coalesce(stage,class_name,'') label,
- count(*) filter(where status='Confirmou')::int confirmed,count(*) filter(where status='Pendente')::int pending,
- count(*) filter(where status='Não continua')::int "notContinuing",count(*)::int total
- from members group by grouping sets((),(stage_id,stage),(class_id,class_name)) order by label,id`.execute(
+  >`${await campaign(db, now)},
+    members as (
+    select event.situacao_rematricula as status,school.stage_id,coalesce(school.estagio,'Sem estágio') stage,
+    c.id::text class_id,coalesce(c.portal_class_name,school.turma) class_name
+    from campaign event join "Student" student on student.id=event.student_id
+    cross join lateral (${school}) school left join "Class" c on c.id::text=school.turma
+    )
+    select (select name from target) as "semesterName",
+    case when grouping(stage)=0 then 'stage' when grouping(class_name)=0 then 'class' else 'total' end kind,
+    coalesce(stage_id,class_id) id,coalesce(stage,class_name,'') label,
+    count(*) filter(where status='Confirmou')::int confirmed,count(*) filter(where status='Pendente')::int pending,
+    count(*) filter(where status='Não continua')::int "notContinuing",count(*)::int total
+    from members group by grouping sets((),(stage_id,stage),(class_id,class_name)) order by label,id`.execute(
     db.$kysely,
   );
   const { semesterName, confirmed, pending, notContinuing, total } = result.rows.find(
     (row) => row.kind === "total",
   )!;
-  const groups = (kind: string) =>
+  const groups = (kind: string): Group[] =>
     result.rows
       .filter((row) => row.kind === kind)
       .map(({ kind: _kind, semesterName: _semester, ...group }) => group);

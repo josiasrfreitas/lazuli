@@ -1,4 +1,4 @@
-import { sql } from "kysely";
+import { sql, type AliasedRawBuilder } from "kysely";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { ledgerQuery } from "./installments-query.js";
 import { payableBalances } from "./payable-balances.js";
@@ -11,9 +11,12 @@ export async function upcoming(
   now: Date,
 ): Promise<{ today: string; days7: Window; days30: Window }> {
   const today = saoPauloDateOnly(now);
-  const through = (days: number) => sql<string>`(${today}::date+${days}::int)::text`;
-  const sums = (amount: "openCents" | "collectibleBalanceCents") => [
-    sql<number>`coalesce(sum(${sql.ref(amount)}) filter(where "dueDate"<=${through(7)}),0)::float8`.as(
+  const week = sql<string>`(${today}::date+7)::text`;
+  const month = sql<string>`(${today}::date+30)::text`;
+  const sums = (
+    amount: "openCents" | "collectibleBalanceCents",
+  ): [AliasedRawBuilder<number, "week">, AliasedRawBuilder<number, "month">] => [
+    sql<number>`coalesce(sum(${sql.ref(amount)}) filter(where "dueDate"<=${week}),0)::float8`.as(
       "week",
     ),
     sql<number>`coalesce(sum(${sql.ref(amount)}),0)::float8`.as("month"),
@@ -21,14 +24,14 @@ export async function upcoming(
   const incoming = await ledgerQuery({ kysely: db.$kysely, businessDate: today, search: undefined })
     .selectFrom("ledger")
     .where("dueDate", ">", today)
-    .where("dueDate", "<=", through(30))
+    .where("dueDate", "<=", month)
     .where("status", "!=", "WAIVED")
     .where("collectibleBalanceCents", ">", 0)
     .select(sums("collectibleBalanceCents"))
     .executeTakeFirstOrThrow();
   const outgoing = await payableBalances(db)
     .where("dueDate", ">", today)
-    .where("dueDate", "<=", through(30))
+    .where("dueDate", "<=", month)
     .where("openCents", ">", 0)
     .select(sums("openCents"))
     .executeTakeFirstOrThrow();

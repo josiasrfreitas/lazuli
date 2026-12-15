@@ -76,6 +76,7 @@ export function demoDemand(period: Period | undefined): Demand[] {
       id: "foundations",
       label: "Foundations",
       waiting: 8,
+      waitingPpt: 0,
       unspecified: 1,
       waitingPpt: 0,
       ...(current
@@ -86,6 +87,7 @@ export function demoDemand(period: Period | undefined): Demand[] {
       id: "elementary",
       label: "Elementary",
       waiting: 5,
+      waitingPpt: 0,
       unspecified: 0,
       waitingPpt: 0,
       ppt: 2,
@@ -96,6 +98,7 @@ export function demoDemand(period: Period | undefined): Demand[] {
       id: "intermediate",
       label: "Intermediate",
       waiting: 2,
+      waitingPpt: 0,
       unspecified: 1,
       waitingPpt: 0,
       ppt: 0,

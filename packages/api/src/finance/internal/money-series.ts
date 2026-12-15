@@ -23,10 +23,14 @@ type Series = {
 /** Full forecast by due date. Cash and matured amounts stop on the civil cutoff. */
 export async function moneySeries(
   db: FinanceDatabase,
-  now: Date,
-  months: 12 | 24,
+  { now, months }: { now: Date; months: number },
 ): Promise<Series> {
-  const { months: keys, through, previousThrough } = homePeriod(now, { seriesMonths: months });
+  const {
+    months: keys,
+    through,
+    previousThrough,
+    previousMonth,
+  } = homePeriod(now, { seriesMonths: months });
   const from = keys[0] + "-01";
   const ledger = ledgerQuery({ kysely: db.$kysely, businessDate: through, search: undefined });
   const charges = await ledger
@@ -82,8 +86,8 @@ export async function moneySeries(
       if (!item.day.startsWith(month) || item.day > cut) continue;
       row.hasRevenue ||= item.received !== null;
       row.hasExpenses ||= item.paid !== null;
-      row.receivedCents += item.received ?? 0;
-      row.paidCents += item.paid ?? 0;
+      row.receivedCents += Number(item.received);
+      row.paidCents += Number(item.paid);
     }
     return row;
   }
@@ -92,6 +96,6 @@ export async function moneySeries(
     previousThrough,
     closed: keys.slice(0, -1).map((key) => summarize(key, through)),
     current: summarize(keys.at(-1)!, through),
-    previous: summarize(keys.at(-2)!, previousThrough),
+    previous: summarize(previousMonth, previousThrough),
   };
 }

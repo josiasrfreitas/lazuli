@@ -66,6 +66,8 @@ const MAX_PLANNED_MATERIAL_LINES = 120;
 const CREATE_ORDER_ACTION = "finance.createOrder";
 const processLogger = createServiceLogger("web");
 const expensesProcedure = capabilityProcedure("expenses");
+const ONE_YEAR = 12;
+const TWO_YEARS = 24;
 const screenExpenses = expensesProcedure.use(({ ctx, next }) => {
   if ((ctx.staffUser.client ?? "app") !== "app") throw new TRPCError({ code: "FORBIDDEN" });
   return next();
@@ -94,8 +96,10 @@ export const financeRouter = router({
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).expenseFilterOptions(input)),
   upcoming: screenComparison.query(({ ctx }) => upcoming(ctx.db, ctx.now ?? new Date())),
   moneySeries: screenComparison
-    .input(z.object({ months: z.union([z.literal(12), z.literal(24)]) }))
-    .query(({ ctx, input }) => moneySeries(ctx.db, ctx.now ?? new Date(), input.months)),
+    .input(z.object({ months: z.union([z.literal(ONE_YEAR), z.literal(TWO_YEARS)]) }))
+    .query(({ ctx, input }) =>
+      moneySeries(ctx.db, { now: ctx.now ?? new Date(), months: input.months }),
+    ),
   expenseMonths: screenExpenses.input(contractClosingsInputSchema).query(({ ctx, input }) =>
     ctx.db.$transaction(
       (tx) =>
