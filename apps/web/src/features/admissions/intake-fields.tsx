@@ -15,6 +15,7 @@ export function IntakeStageSelect({
   error,
   labelIcon,
   openOnFocus = true,
+  shortValue = false,
 }: {
   value: string | null;
   onChange: (id: string | null) => void;
@@ -23,6 +24,8 @@ export function IntakeStageSelect({
   error?: string | undefined;
   labelIcon?: ReactNode;
   openOnFocus?: boolean;
+  /** Shows the chosen stage without its track, for a field too narrow for both. */
+  shortValue?: boolean;
 }): ReactJSX.Element {
   const stages = trpc.admissions.stages.useQuery();
   const [query, setQuery] = useState("");
@@ -37,7 +40,14 @@ export function IntakeStageSelect({
         showSearchIcon
         placeholder={copyPt.searchStage}
         query={query}
-        value={selected ? { id: selected.id, label: `${selected.track} · ${selected.name}` } : null}
+        value={
+          selected
+            ? {
+                id: selected.id,
+                label: shortValue ? selected.name : `${selected.track} · ${selected.name}`,
+              }
+            : null
+        }
         options={stageOptions({ rows: stages.data ?? [], initialOnly, query })}
         loading={stages.isPending}
         failed={stages.isError}

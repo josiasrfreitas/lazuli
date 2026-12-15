@@ -12,8 +12,17 @@ export const atrasoPorFaixa = defineCatalogItem({
   groupBy: { default: ["faixa"], min: 1, max: 1 },
   filters: {},
   measures: {
-    saldo: { label: "Saldo", type: "money" },
-    parcelas: { label: "Parcelas em atraso", type: "number" },
+    saldo: {
+      label: "Saldo",
+      humanDescription:
+        "É o que ainda falta receber das parcelas nesta faixa de atraso. Entram vencimentos de qualquer ano.",
+      type: "money",
+    },
+    parcelas: {
+      label: "Parcelas em atraso",
+      humanDescription: "São as parcelas que continuam em atraso hoje. Um pagador pode ter várias.",
+      type: "number",
+    },
   },
   export: { listing: "Recebíveis" },
   run: async (request, reads) => {

@@ -12,12 +12,39 @@ export const recebiveisPagador = defineCatalogItem({
   groupBy: { default: [], min: 0, max: 0 },
   filters: { situacao: { label: "Situação", values: ["todas", "vencidas"] } },
   measures: {
-    pagador: { label: "Pagador", type: "text", identifiesPerson: true },
-    beneficiarios: { label: "Beneficiários", type: "text", identifiesPerson: true },
-    parcelas: { label: "Parcelas", type: "number" },
-    pago: { label: "Pago", type: "money" },
-    saldo: { label: "Saldo", type: "money" },
-    maior_atraso: { label: "Maior atraso em dias", type: "number" },
+    pagador: {
+      label: "Pagador",
+      humanDescription: "É a pessoa responsável pelas parcelas.",
+      type: "text",
+      identifiesPerson: true,
+    },
+    beneficiarios: {
+      label: "Beneficiários",
+      humanDescription: "São as pessoas atendidas pelos pedidos desse pagador.",
+      type: "text",
+      identifiesPerson: true,
+    },
+    parcelas: {
+      label: "Parcelas",
+      humanDescription: "É a quantidade de parcelas do pagador que atendem aos filtros.",
+      type: "number",
+    },
+    pago: {
+      label: "Pago",
+      humanDescription:
+        "É o valor já pago nas parcelas do grupo. Na consulta só de vencidas, esse campo fica em branco.",
+      type: "money",
+    },
+    saldo: {
+      label: "Saldo",
+      humanDescription: "É o que ainda pode ser cobrado nas parcelas do grupo.",
+      type: "money",
+    },
+    maior_atraso: {
+      label: "Maior atraso em dias",
+      humanDescription: "É o número de dias de atraso da parcela mais atrasada do grupo.",
+      type: "number",
+    },
   },
   export: { listing: "Recebíveis" },
   run: async (request, reads) => {

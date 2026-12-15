@@ -11,6 +11,11 @@ import { ArrowLeft, ArrowUpRight, MessagesSquare, RefreshCw } from "lucide-react
 export type Occurrence = RouterOutputs["occurrences"]["byId"];
 export type Intervention = RouterOutputs["interventions"]["byId"];
 export type OccurrenceRow = RouterOutputs["occurrences"]["list"]["rows"][number];
+/**
+ * The desk mounts its panes once the lists have settled. Reading a failed list again on mount would
+ * send the desk back to loading, unmount the pane and start over; the failure offers its own retry.
+ */
+export const KEEP_FAILURE = { retryOnMount: false } as const;
 export const OCCURRENCE_STATUS = {
   OPEN: copyPt.openFeminine,
   FOLLOWING_UP: copyPt.inFollowUp,

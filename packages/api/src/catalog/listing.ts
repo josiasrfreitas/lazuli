@@ -51,7 +51,7 @@ export type CatalogListing = {
   items: (CatalogEntry & { allowed: boolean })[];
 };
 
-function listed(name: string, column: CatalogItem["measures"][string]): ListedColumn {
+function listed(name: string, column: CatalogItem["dimensions"][string]): ListedColumn {
   return {
     name,
     label: column.label,

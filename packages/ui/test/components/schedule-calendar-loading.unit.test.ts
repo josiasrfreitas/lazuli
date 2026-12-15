@@ -22,7 +22,7 @@ const props: ScheduleCalendarProps = {
   toolbar: false,
 };
 
-void test("loading preserves weekday headings and time slots, with a skeleton sweep instead of stale events", () => {
+void test("loading preserves weekday headings and time slots, with a loading veil instead of stale events", () => {
   const html = renderToStaticMarkup(
     createElement(ScheduleCalendar, { ...props, status: "loading" }),
   );

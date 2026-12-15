@@ -50,24 +50,6 @@ html.dark:not([data-area="teacher"]) [data-top-bar] {
 main:has(> [data-page-scroll="internal"]) {
   overflow-y: hidden;
 }
-/* Enrollment dialog changes width when the document panel opens. */
-.enrollment-dialog-motion {
-  transition-property: opacity, transform, max-width;
-  transition-duration: 220ms;
-  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-}
-@media (prefers-reduced-motion: reduce) {
-  .enrollment-dialog-motion {
-    transition-property: opacity;
-    transition-duration: 80ms;
-  }
-}
-@media (min-width: 901px) {
-  .enrollment-dialog-motion[data-step="student"][data-documents="true"] {
-    max-height: calc(100dvh - 2rem);
-    gap: 1rem;
-  }
-}
 
 .profile-photo-viewer {
   width: min(22rem, calc(100dvw - 2rem));

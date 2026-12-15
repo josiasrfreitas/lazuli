@@ -47,6 +47,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 1rem;
+  /* An error in one column must not stretch the field beside it apart from its label. */
+  align-items: start;
 }
 @media (max-width: 600px) {
   .personalRow {

@@ -12,6 +12,10 @@ const MAX_PAGE_SIZE = 100;
 const DEFAULT_PAGE_SIZE = 25;
 
 const cpf = z.string().transform((value, context) => {
+  if (!value.trim()) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: "Informe o CPF." });
+    return z.NEVER;
+  }
   const document = detectPersonDocument(value);
   if (document.documentType !== "CPF") {
     context.addIssue({ code: z.ZodIssueCode.custom, message: "CPF inválido." });
@@ -29,7 +33,9 @@ const teacherFields = z
     email: z
       .string()
       .trim()
-      .email("E-mail inválido.")
+      .min(1, "Informe o e-mail.")
+      // Piped so an empty field reports only that it is missing, not also that it is invalid.
+      .pipe(z.string().email("E-mail inválido."))
       .transform((value) => value.toLowerCase()),
     isEnabled: z.boolean().default(false),
     documentSessionId: id.optional(),

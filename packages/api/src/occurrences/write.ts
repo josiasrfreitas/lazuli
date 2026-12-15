@@ -158,6 +158,7 @@ export async function createIntervention(
   });
   if (!student) invalid("Aluno não encontrado.");
   await requireCurrentEnrollment(context, studentId);
+  if (occurrences.length === 0) await assertHasOccurrence(context, studentId);
   await assertEligibleResponsible(context, input.responsibleId);
   if (input.performedOn > saoPauloDateOnly(context.now))
     invalid("Informe a data de uma tratativa já realizada.");
@@ -183,6 +184,15 @@ export async function createIntervention(
     },
   });
   return { id: row.id };
+}
+/** An intervention answers something already observed, even when it is not linked to one report. */
+async function assertHasOccurrence(context: FollowUpContext, studentId: string): Promise<void> {
+  const occurrence = await context.database.pedagogicalOccurrence.findFirst({
+    where: { studentId, deletedAt: null },
+    select: { id: true },
+  });
+  if (!occurrence)
+    invalid("Registre uma ocorrência antes da intervenção. Este aluno ainda não tem nenhuma.");
 }
 export async function addInterventionFollowUp(
   context: FollowUpContext,

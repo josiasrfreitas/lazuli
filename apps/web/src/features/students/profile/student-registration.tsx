@@ -9,29 +9,36 @@ import { RegistrationDocuments } from "./registration-documents";
 import styles from "./student-overview.module.css";
 
 export function StudentRegistrationSection({
+  studentId,
   profile,
   onBusyChange,
 }: {
-  profile: StudentProfile;
+  studentId: string;
+  /** Absent while the record loads; documents are read alongside it. */
+  profile: StudentProfile | undefined;
   onBusyChange: (busy: boolean) => void;
 }): ReactElement {
   const [editing, setEditing] = useState<RegistrationEditTarget | null>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
   return (
     <div className={styles.registration}>
-      <section className={styles.registrationFacts} aria-label={copyPt.registrationInformation}>
+      <section
+        className={styles.registrationFacts}
+        aria-label={copyPt.registrationInformation}
+        aria-busy={!profile || undefined}
+      >
         <RegistrationFactsSections profile={profile} onEdit={setEditing} />
       </section>
       <div className={styles.registrationDocuments} aria-busy={uploadBusy}>
         <RegistrationDocuments
-          studentId={profile.id}
+          studentId={studentId}
           onBusyChange={(busy) => {
             setUploadBusy(busy);
             onBusyChange(busy);
           }}
         />
       </div>
-      {editing && (
+      {profile && editing && (
         <RegistrationEditDialog
           profile={profile}
           target={editing}

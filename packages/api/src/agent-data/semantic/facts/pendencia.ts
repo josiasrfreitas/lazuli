@@ -57,6 +57,7 @@ export const pendencia = {
       "count",
       "count",
       "Um item atual das filas permitidas do Início, sem histórico ou série temporal",
+      "É a quantidade de itens nas filas que você pode consultar hoje. Uma pessoa pode ter várias pendências.",
       sql<number>`count(*)::int`,
     ]),
     measure("pendencia.dias_abertos", [
@@ -65,6 +66,7 @@ export const pendencia = {
       "count",
       "avg",
       "Dias em aberto com data conhecida (média ou máximo)",
+      "É a média de dias que as pendências estão em aberto. Só entram as que têm data conhecida.",
       sql<number>`avg(event.days)::float8`,
     ]),
     measure("pendencia.alunos_afetados", [
@@ -73,6 +75,7 @@ export const pendencia = {
       "people",
       "count_distinct",
       "Alunos distintos vinculados diretamente às pendências",
+      "São os alunos ligados diretamente às pendências. Cada aluno conta uma vez, mesmo com várias pendências.",
       sql<number>`count(distinct event.student_id)::int`,
     ]),
   ],

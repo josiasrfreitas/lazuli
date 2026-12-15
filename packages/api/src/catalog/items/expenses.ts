@@ -8,8 +8,17 @@ const pending = {
   filters: {},
   export: {},
 } as const;
-const scheduled = { label: "Valor com vencimento no período", type: "money" } as const;
-const paid = { label: "Pago", type: "money" } as const;
+const scheduled = {
+  label: "Valor com vencimento no período",
+  humanDescription: "É o total das despesas com vencimento no período, mesmo que já estejam pagas.",
+  type: "money",
+} as const;
+const paid = {
+  label: "Pago",
+  humanDescription:
+    "É o total pago a fornecedores pela data de pagamento. Só entram pagamentos válidos.",
+  type: "money",
+} as const;
 const category = { label: "Categoria", type: "category", source: "free-text" } as const;
 const monthly = {
   ...pending,
@@ -72,7 +81,12 @@ export const expenseItems = [
     groupBy: { default: ["categoria"], min: 1, max: 1 },
     measures: {
       previsto: scheduled,
-      participacao: { label: "Participação no total", type: "percent" },
+      participacao: {
+        label: "Participação no total",
+        humanDescription:
+          "É a porcentagem das despesas do período que corresponde a essa categoria. Vale a data de vencimento.",
+        type: "percent",
+      },
     },
     run: async (request, reads) => {
       const period = months(request);
@@ -96,7 +110,14 @@ export const expenseItems = [
     period: "none",
     dimensions: { faixa: { label: "Prazo", type: "category", source: "controlled" } },
     groupBy: { default: ["faixa"], min: 1, max: 1 },
-    measures: { saldo: { label: "Saldo em aberto", type: "money" } },
+    measures: {
+      saldo: {
+        label: "Saldo em aberto",
+        humanDescription:
+          "É o que ainda falta pagar nessa faixa de prazo. Os próximos trinta dias incluem os próximos sete.",
+        type: "money",
+      },
+    },
     run: async (_request, reads) => {
       const values = await reads.finance.payablesPosition();
       return {
@@ -141,7 +162,14 @@ export const expenseItems = [
     description: "Pagamentos válidos a fornecedores e receita recebida no mesmo mês, em R$.",
     requires: ["expenses", "revenue-totals"],
     export: { listing: "Fluxo de caixa" },
-    measures: { pago: paid, recebido: { label: "Recebido", type: "money" } },
+    measures: {
+      pago: paid,
+      recebido: {
+        label: "Recebido",
+        humanDescription: "É o que entrou no caixa da escola no mês, já descontados os estornos.",
+        type: "money",
+      },
+    },
     run: (request, reads) =>
       series(request, async (year) => {
         const values = await reads.finance.expenseRevenue({ year });

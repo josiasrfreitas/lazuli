@@ -24,7 +24,7 @@ type Input = {
   now: Date;
 };
 const PAGE_SIZE = 25;
-const enrollmentSelect = {
+export const historyEnrollmentSelect = {
   id: true,
   classId: true,
   entryDate: true,
@@ -36,8 +36,8 @@ const enrollmentSelect = {
     },
   },
 } satisfies Prisma.EnrollmentSelect;
-type Enrollment = Prisma.EnrollmentGetPayload<{ select: typeof enrollmentSelect }>;
-type HistoryWindow = { enrollment: Enrollment; startDate: Date; endDate: Date };
+type Enrollment = Prisma.EnrollmentGetPayload<{ select: typeof historyEnrollmentSelect }>;
+export type HistoryWindow = { enrollment: Enrollment; startDate: Date; endDate: Date };
 const historySessionSelect = {
   id: true,
   classId: true,
@@ -62,7 +62,7 @@ const historySessionSelect = {
 type HistorySession = Prisma.ClassSessionGetPayload<{ select: typeof historySessionSelect }>;
 type HistoryAttendance = HistorySession["attendanceRows"][number];
 type HistoryStatus = Exclude<AttendanceFilter, "ALL">;
-type HistoryRow = {
+export type HistoryRow = {
   id: string;
   sessionId: string;
   date: string;
@@ -105,7 +105,7 @@ export async function readStudentAttendanceHistory(input: Input): Promise<Histor
   const enrollments = await input.database.enrollment.findMany({
     where: { studentId: input.id, deletedAt: null, class: { deletedAt: null } },
     orderBy: [{ entryDate: "desc" }, { id: "asc" }],
-    select: enrollmentSelect,
+    select: historyEnrollmentSelect,
   });
   if (input.enrollmentId && !enrollments.some((row) => row.id === input.enrollmentId)) {
     throw notFound(ENROLLMENT_NOT_FOUND_MESSAGE);
@@ -121,8 +121,8 @@ export async function readStudentAttendanceHistory(input: Input): Promise<Histor
   return summarizeHistory(input, { enrollments, today, rows: historyRows(sessions, windows) });
 }
 
-async function loadHistorySessions(
-  input: Input,
+export async function loadHistorySessions(
+  input: Pick<Input, "database">,
   windows: HistoryWindow[],
 ): Promise<HistorySession[]> {
   if (windows.length === 0) return [];
@@ -152,7 +152,7 @@ async function loadHistorySessions(
   });
 }
 
-function historyRows(sessions: HistorySession[], windows: HistoryWindow[]): HistoryRow[] {
+export function historyRows(sessions: HistorySession[], windows: HistoryWindow[]): HistoryRow[] {
   return sessions.flatMap((session) =>
     windows
       .filter(
@@ -257,7 +257,7 @@ function summarizeHistory(
   };
 }
 
-function historyWindow(
+export function historyWindow(
   enrollment: Enrollment,
   today: string,
 ): { startDate: Date; endDate: Date } | null {

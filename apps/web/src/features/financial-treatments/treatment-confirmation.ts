@@ -14,6 +14,10 @@ export class TreatmentConfirmation {
     this.command ??= command;
     return this.command;
   }
+  /** After a lost answer, the same command again: the server recognizes it and does not repeat it. */
+  resume(): FinancialTreatmentConfirm | undefined {
+    return this.command && this.begin(this.command);
+  }
   reject(code?: string): void {
     this.pending = false;
     const definitive = code === "BAD_REQUEST" || code === "CONFLICT" || code === "FORBIDDEN";

@@ -65,6 +65,11 @@ void it("uses the full groups before limit and never projects the hidden payer c
   const rows = [{ mes: "2020-01", saldo: 120, pagadores: 5 }];
   const five = projectDataset(input, rows);
   assert.equal(five.status, "ok");
+  assert.deepEqual(
+    five.definitions?.map((field) => field.name),
+    ["saldo"],
+  );
+  assert.match(five.definitions[0]!.description, /falta receber/u);
   assert.deepEqual(five.model.rows, [{ mes: "2020-01", saldo: 120 }]);
   rows.push({ mes: "2020-02", saldo: 10, pagadores: 4 });
   const mixed = projectDataset(input, rows);

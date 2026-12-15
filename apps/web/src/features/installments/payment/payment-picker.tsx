@@ -1,130 +1,160 @@
+"use client";
+import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { useId, useState, type ReactElement } from "react";
-import { ListChecks, Plus, Search, X } from "lucide-react";
-import { Button, Field, Input, Label } from "@lazuli/ui";
+import { useId, useRef, useState, type ReactElement } from "react";
+import { Plus, Search, Trash2, X } from "lucide-react";
+import { Button, cn, Input } from "@lazuli/ui";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
-import { formatBRLFromCents as money } from "~/lib/format";
+import { firstTwoNames, formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { usePaymentSearch, type PaymentFormState } from "./logic";
-import { paymentDateLabel } from "./draft";
-import { originLabel } from "../view-model";
+import { chargeLabel, studentNames } from "./payment-lines";
+import { PlainButton, Reveal } from "./payment-parts";
+import styles from "./payment.module.css";
 
-function SearchField({
-  value,
-  onChange,
+const OPEN_MS = 300;
+
+/** Starts open when nothing was chosen yet: finding the charge is then the first thing to do. */
+export function PaymentPicker({
+  state,
+  onRemoveOnly,
 }: {
-  value: string;
-  onChange: (value: string) => void;
+  state: PaymentFormState;
+  /** With a single charge there is no row to open, so taking it off is offered here. */
+  onRemoveOnly: (() => void) | undefined;
 }): ReactElement {
+  const [open, setOpen] = useState(state.draft.items.length === 0);
+  const searchId = useId();
+  const panel = useRef<HTMLDivElement>(null);
+  const toggle = (): void => {
+    setOpen(!open);
+    if (open) return;
+    // After the panel has its height, so a long list scrolls to the whole of it.
+    globalThis.setTimeout(() => {
+      panel.current?.querySelector("input")?.focus({ preventScroll: true });
+      panel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }, OPEN_MS);
+  };
   return (
-    <Field>
-      <Label className="sr-only">{copyPt.searchPerPayerOrStudent}</Label>
-      <div className="relative">
-        <Search
-          aria-hidden="true"
-          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-        />
+    <div className={styles.addLine}>
+      <div className={styles.addButtons}>
+        <PlainButton aria-controls={searchId} aria-expanded={open} onClick={toggle}>
+          {open ? <X aria-hidden /> : <Plus aria-hidden />}
+          {open ? copyPt.closeSearch : copyPt.addCharge}
+        </PlainButton>
+        {onRemoveOnly && (
+          <PlainButton onClick={onRemoveOnly}>
+            <Trash2 aria-hidden /> {copyPt.payTakeOffList}
+          </PlainButton>
+        )}
+      </div>
+      <div ref={panel} id={searchId} className={styles.addPanel}>
+        <Reveal open={open}>
+          <ChargeSearch state={state} enabled={open} />
+        </Reveal>
+      </div>
+    </div>
+  );
+}
+
+/** Starts with what the same payer still owes; typing searches everyone. */
+function ChargeSearch({
+  state,
+  enabled,
+}: {
+  state: PaymentFormState;
+  enabled: boolean;
+}): ReactElement {
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const payers = new Map(state.draft.items.map(({ row }) => [row.payer.id, row.payer.name]));
+  const [payer] = payers.values();
+  const suggested = payers.size === 1 && payer ? payer : "";
+  const query = usePaymentSearch({ search: search.trim() || suggested, page, enabled });
+  const { data } = query;
+  return (
+    <div className={styles.search}>
+      <div className={styles.searchField}>
+        <Search aria-hidden />
         <Input
           name="search"
           autoComplete="off"
-          placeholder={copyPt.nameOfThePayerOrStudent}
           size="sm"
           className="pl-9"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
+          aria-label={copyPt.paySearchPlaceholder}
+          placeholder={copyPt.paySearchPlaceholder}
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setPage(1);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.preventDefault();
+          }}
         />
       </div>
-    </Field>
+      {query.isError ? (
+        <div>
+          <Button type="button" size="sm" variant="secondary" onClick={() => void query.refetch()}>
+            {copyPt.searchFailedTryAgain}
+          </Button>
+        </div>
+      ) : (
+        <SearchResults
+          rows={data && (data.view === "all" || data.view === "paid") ? data.rows : null}
+          state={state}
+          payers={payers}
+          fetching={query.isFetching}
+        />
+      )}
+      <SearchPagination page={page} pages={data?.pageCount ?? 1} setPage={setPage} />
+    </div>
   );
 }
 
-export function PaymentPicker({ state }: { state: PaymentFormState }): ReactElement {
-  const [open, setOpen] = useState(state.draft.items.length === 0);
-  const searchId = useId();
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
-  const query = usePaymentSearch({ search, page, enabled: open });
-  const data = query.data;
-  const rows = data && (data.view === "all" || data.view === "paid") ? data.rows : [];
-  return (
-    <div className="grid min-w-0 grid-cols-1 gap-2">
-      <PickerHeader
-        count={state.draft.items.length}
-        open={open}
-        searchId={searchId}
-        onToggle={() => setOpen(!open)}
-      />
-      {open && (
-        <div id={searchId} className="grid gap-2 rounded-md border border-border bg-muted/20 p-3">
-          <SearchField
-            value={search}
-            onChange={(value) => {
-              setSearch(value);
-              setPage(1);
-            }}
-          />
-          <SearchStatus query={query} />
-          <SearchResults
-            rows={rows}
-            state={state}
-            loading={query.isFetching}
-            onAdded={() => setOpen(false)}
-          />
-          <SearchPagination page={page} pages={data?.pageCount ?? 1} setPage={setPage} />
-        </div>
-      )}
-    </div>
-  );
-}
 function SearchResults({
   rows,
   state,
-  loading,
-  onAdded,
+  payers,
+  fetching,
 }: {
-  rows: FinanceInstallmentRow[];
+  rows: FinanceInstallmentRow[] | null;
   state: PaymentFormState;
-  loading: boolean;
-  onAdded: () => void;
+  payers: ReadonlyMap<string, string>;
+  fetching: boolean;
 }): ReactElement {
-  const availableRows = rows.filter((row) => isAvailable(row, state));
+  const available = rows?.filter((row) => isAvailable(row, state));
+  if (!available)
+    return (
+      <p role="status" className={styles.searchStatus}>
+        {copyPt.searchingForReceptibles}
+      </p>
+    );
   return (
-    <div className="max-h-48 space-y-1 overflow-y-auto">
-      {!loading && availableRows.length === 0 && (
-        <p className="text-caption">{copyPt.noHitsFound}</p>
-      )}
-      {availableRows.map((row) => (
-        <div
-          className="flex items-center gap-3 border-b border-border py-2 last:border-0"
-          key={row.installmentId}
-        >
-          <div className="min-w-0 flex-1 break-words text-caption">
-            <p>
-              {row.payer.name} · {row.beneficiaries.map((person) => person.fullName).join(", ")}
-            </p>
-            <p className="text-muted-foreground">
-              {originLabel(row.origin)} ·{" "}
-              {row.origin === "MATERIAL"
-                ? copyPt.singleCollection
-                : `${row.sequenceNumber}/${row.scheduleTotal}`}{" "}
-              · {paymentDateLabel(row.dueDate)} · {money(row.collectibleBalanceCents)}
-            </p>
-          </div>
-          <Button
+    <ul className={styles.results} aria-busy={fetching} data-loading={fetching || undefined}>
+      {available.length === 0 && <li className={styles.meta}>{copyPt.payNoOtherCharge}</li>}
+      {available.map((row) => (
+        <li key={row.installmentId}>
+          <button
             type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              state.dispatch({ type: "add", row, receiptId: crypto.randomUUID() });
-              onAdded();
-            }}
+            onClick={() => state.dispatch({ type: "add", row, receiptId: crypto.randomUUID() })}
           >
-            {copyPt.add}
-          </Button>
-        </div>
+            <Plus aria-hidden />
+            <span className={styles.resultName}>
+              {chargeLabel(row)}{" "}
+              <span className={styles.meta}>
+                {firstTwoNames(studentNames(row))}
+                {!payers.has(row.payer.id) && ` · ${row.payer.name}`}
+              </span>
+            </span>
+            <span className={cn(styles.meta, "font-numeric")}>{formatDateOnlyBR(row.dueDate)}</span>
+            <span className="font-numeric">{money(row.collectibleBalanceCents)}</span>
+          </button>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
+
 function SearchPagination({
   page,
   pages,
@@ -133,10 +163,10 @@ function SearchPagination({
   page: number;
   pages: number;
   setPage: (page: number) => void;
-}): ReactElement {
-  if (pages <= 1) return <></>;
+}): ReactElement | null {
+  if (pages <= 1) return null;
   return (
-    <div className="flex items-center justify-end gap-2">
+    <div className={styles.searchPages}>
       <Button
         type="button"
         size="sm"
@@ -146,9 +176,7 @@ function SearchPagination({
       >
         {copyPt.previous}
       </Button>
-      <span className="text-caption">
-        {copyPt.page} {page}
-      </span>
+      <span className={styles.meta}>{formatMessage(copyPt.formatPayPage, page, pages)}</span>
       <Button
         type="button"
         size="sm"
@@ -162,73 +190,9 @@ function SearchPagination({
   );
 }
 
-function SearchStatus({ query }: { query: ReturnType<typeof usePaymentSearch> }): ReactElement {
-  return (
-    <>
-      {query.isFetching && (
-        <p role="status" className="text-caption">
-          {copyPt.searchingForReceptibles}
-        </p>
-      )}
-      {query.isError && (
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          onClick={() => {
-            void query.refetch();
-          }}
-        >
-          {copyPt.searchFailedTryAgain}
-        </Button>
-      )}
-    </>
-  );
-}
-
 function isAvailable(row: FinanceInstallmentRow, state: PaymentFormState): boolean {
   return (
     row.collectibleBalanceCents > 0 &&
     !state.draft.items.some((item) => item.row.installmentId === row.installmentId)
-  );
-}
-
-function PickerHeader({
-  count,
-  open,
-  searchId,
-  onToggle,
-}: {
-  count: number;
-  open: boolean;
-  searchId: string;
-  onToggle: () => void;
-}): ReactElement {
-  return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-control font-semibold">
-          <ListChecks className="size-4" aria-hidden /> {copyPt.charges}
-          {count > 0 ? ` (${count})` : ""}
-        </h3>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="shrink-0"
-          aria-controls={searchId}
-          aria-expanded={open}
-          onClick={onToggle}
-        >
-          {open ? <X aria-hidden="true" /> : <Plus aria-hidden="true" />}
-          {open ? copyPt.closeSearch : copyPt.addCharge}
-        </Button>
-      </div>
-      {count === 0 && (
-        <p className="text-caption text-muted-foreground">
-          {copyPt.searchAndAddTheReceiptsToRegister}
-        </p>
-      )}
-    </>
   );
 }

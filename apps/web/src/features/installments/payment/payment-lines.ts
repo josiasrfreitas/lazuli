@@ -1,0 +1,135 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
+import type { FinanceInstallmentRow } from "@lazuli/validators";
+import { parseDateBR } from "~/lib/masks";
+import { originLabel } from "../view-model";
+import { receiptFee, type ReceiptFee } from "./card-fee";
+import { draftReceipts, type DraftItem, type PaymentDraft, type PreviewRow } from "./draft";
+import type { PaymentFormState } from "./logic";
+
+const MILLISECONDS_PER_DAY = 86_400_000;
+type PreviewLine = NonNullable<PreviewRow["line"]>;
+
+/** One charge as the form shows it: what was typed over what the server quoted. */
+export type PaymentLine = {
+  item: DraftItem;
+  row: FinanceInstallmentRow;
+  label: string;
+  student: string;
+  quote: PreviewLine["quote"] | undefined;
+  interest: PreviewLine["interestDetails"];
+  amount: number | null;
+  invalid: boolean;
+  error: string | null;
+  overdueDays: number;
+};
+export type PaymentReceipt = ReturnType<typeof draftReceipts>[number] & {
+  payer: string;
+  lines: PaymentLine[];
+  fee: ReceiptFee | null;
+  /** What goes through the card: the fee included when the student bears it. */
+  chargedCents: number;
+};
+
+type LabelledCharge = Pick<
+  FinanceInstallmentRow,
+  "material" | "origin" | "scheduleTotal" | "sequenceNumber"
+>;
+export function chargeLabel(row: LabelledCharge): string {
+  const position = row.scheduleTotal > 1 ? `${row.sequenceNumber}/${row.scheduleTotal}` : "";
+  if (row.material) return [row.material.name, position].filter(Boolean).join(" · ");
+  return [originLabel(row.origin), position].filter(Boolean).join(" ");
+}
+
+export function studentNames(row: FinanceInstallmentRow): string {
+  return row.beneficiaries.map((person) => person.fullName).join(", ") || row.payer.name;
+}
+
+/** Whole days past the due date on a given date; none without a valid date. */
+export function overdueOn(dueDate: string, date: string | null): number {
+  if (!date) return 0;
+  return Math.max(0, (Date.parse(date) - Date.parse(dueDate)) / MILLISECONDS_PER_DAY);
+}
+
+function paymentLine(item: DraftItem, state: PaymentFormState): PaymentLine {
+  const preview = state.preview.find((row) => row.installmentId === item.row.installmentId);
+  const line = preview?.line ?? undefined;
+  const quote = line?.quote;
+  return {
+    item,
+    row: item.row,
+    label: chargeLabel(item.row),
+    student: studentNames(item.row),
+    quote,
+    interest: line?.interestDetails,
+    ...typedAmount(item, quote),
+    error: lineError(item, { preview, error: state.error }),
+    // On the date of receipt, like the interest, not on the day of registration.
+    overdueDays: overdueOn(item.row.dueDate, parseDateBR(state.draft.date)),
+  };
+}
+
+/** Until somebody types, the field follows the quote; an emptied field is an error, not zero. */
+function typedAmount(
+  item: DraftItem,
+  quote: PaymentLine["quote"],
+): Pick<PaymentLine, "amount" | "invalid"> {
+  if (item.amount === null) return { amount: null, invalid: true };
+  const amount = item.amount ?? quote?.receivedCents ?? null;
+  if (amount === null) return { amount, invalid: false };
+  const most = quote?.settlementCents ?? Number.POSITIVE_INFINITY;
+  return { amount, invalid: amount <= 0 || amount > most };
+}
+
+function lineError(
+  item: DraftItem,
+  input: { preview: PreviewRow | undefined; error: string | null },
+): string | null {
+  if (input.preview?.error) return input.preview.error;
+  return input.error?.includes(item.row.installmentId)
+    ? copyPt.reviewThisBillAndUpdateThePreview
+    : null;
+}
+
+export function paymentReceipts(state: PaymentFormState): PaymentReceipt[] {
+  return draftReceipts(state.draft, state.preview).map((receipt) => {
+    const items = state.draft.items.filter((item) => item.receiptId === receipt.commandId);
+    const times = receipt.externalInstallments ?? 1;
+    const fee = receiptFee(receipt, { draft: state.draft, preview: state.preview, times });
+    return {
+      ...receipt,
+      payer: items[0]?.row.payer.name ?? "",
+      lines: items.map((item) => paymentLine(item, state)),
+      fee,
+      chargedCents: fee?.chargedCents ?? receipt.amountCents,
+    };
+  });
+}
+
+/** The receipt a separated charge can go back to; a proof already says what was paid together. */
+export function receiptToJoin(
+  item: DraftItem,
+  { draft, proofs }: { draft: PaymentDraft; proofs: PaymentFormState["proofs"] },
+): string | null {
+  if (proofs[item.receiptId]?.file) return null;
+  const alone = draft.items.filter((other) => other.receiptId === item.receiptId).length === 1;
+  const target = draft.items.find(
+    (other) =>
+      other.receiptId !== item.receiptId &&
+      other.row.payer.id === item.row.payer.id &&
+      !proofs[other.receiptId]?.file,
+  );
+  return alone ? (target?.receiptId ?? null) : null;
+}
+
+export const isLocked = (state: PaymentFormState): boolean =>
+  state.submitting || state.uncertain || state.registered;
+
+export function whoPaid(receipts: PaymentReceipt[]): string {
+  const payers = new Map(receipts.map((receipt) => [receipt.payerId, receipt.payer]));
+  const [only] = payers.values();
+  if (!only) return copyPt.paySearchPaidCharge;
+  return payers.size === 1
+    ? formatMessage(copyPt.formatPayPayerIs, only)
+    : formatMessage(copyPt.formatPayPayers, payers.size);
+}

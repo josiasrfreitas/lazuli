@@ -2,6 +2,7 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
+import { formatClassScheduleType } from "@lazuli/domain";
 import { Badge, DataTable, type DataTableColumn } from "@lazuli/ui";
 import { formatAttendancePercent, formatDateOnlyBR } from "~/lib/format";
 import type { StudentEnrollment } from "./logic";
@@ -110,7 +111,10 @@ function HistoryClass({
         className="font-medium text-interactive hover:underline"
         href={`/turmas/${row.class.id}?voltar=${encodeURIComponent(`/alunos/${studentId}`)}`}
       >
-        {row.class.name}
+        {/* The stage follows below, and a class shows its code or its details, never both. */}
+        {row.class.scheduleType === "PERSONALIZED"
+          ? formatClassScheduleType(row.class.scheduleType)
+          : row.class.name}
       </Link>
       <span className="text-caption text-muted-foreground">{row.class.semester}</span>
       {row.class.scheduleType === "PERSONALIZED" ? (

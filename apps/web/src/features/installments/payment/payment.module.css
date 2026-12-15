@@ -1,0 +1,588 @@
+/* Motion: entrances, changed values and openings share one curve. */
+@keyframes enter {
+  from {
+    opacity: 0;
+    translate: 0 0.25rem;
+  }
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    translate: 0 0.35em;
+    filter: blur(2px);
+  }
+}
+@keyframes row-in {
+  from {
+    opacity: 0;
+    grid-template-rows: 0fr;
+  }
+}
+.value {
+  display: inline-block;
+  white-space: nowrap;
+  animation: settle var(--lz-duration-slow) var(--lz-ease-standard);
+}
+.enter {
+  animation: enter var(--lz-duration-slow) var(--lz-ease-standard);
+}
+.reveal {
+  display: grid;
+  min-width: 0;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--lz-duration-slow) var(--lz-ease-standard),
+    opacity var(--lz-duration-base) var(--lz-ease-standard),
+    visibility 0s var(--lz-duration-slow);
+}
+.reveal > div {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.reveal[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows var(--lz-duration-slow) var(--lz-ease-standard),
+    opacity var(--lz-duration-slow) var(--lz-ease-standard),
+    visibility 0s;
+}
+/* Once open, focus rings may leave the box. */
+.reveal[data-open] > div {
+  margin: -4px;
+  padding: 4px;
+}
+
+/* Numbers from the previous preview stay, dimmed, only when the new one takes long enough to notice. */
+.quote {
+  transition: opacity var(--lz-duration-base) var(--lz-ease-standard);
+}
+.form[data-loading] .quote {
+  opacity: 0.5;
+  transition-delay: 180ms;
+}
+
+/* Dialog frame */
+.form {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.notice {
+  display: grid;
+  flex-shrink: 0;
+  justify-items: start;
+  gap: 0.25rem;
+  margin-bottom: 0.625rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  font-size: var(--lz-text-caption);
+}
+.notice[data-error] > [role="alert"] {
+  color: var(--destructive);
+}
+.footerButtons {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.totals {
+  min-width: 0;
+  margin-inline-end: auto;
+}
+.label {
+  color: var(--foreground);
+  font-size: var(--lz-text-caption);
+  font-weight: 500;
+  line-height: 1rem;
+}
+.meta {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+.late {
+  white-space: nowrap;
+  color: var(--destructive);
+}
+
+/* Single charge */
+.single {
+  display: grid;
+  gap: 0.5rem;
+}
+.singleTop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9.5rem;
+  align-items: center;
+  gap: 1rem;
+}
+.singleName {
+  font-size: var(--lz-text-body);
+  font-weight: 600;
+  text-wrap: balance;
+}
+.singleAmount {
+  position: relative;
+  display: grid;
+}
+.effect {
+  font-size: var(--lz-text-caption);
+  text-align: right;
+}
+.effect:not(:empty) {
+  padding-top: 0.25rem;
+}
+.singleCalc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+.calculation {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  font-size: var(--lz-text-caption);
+}
+.calculation > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+.calculation dt {
+  color: var(--muted-foreground);
+}
+.calculation dd {
+  font-variant-numeric: tabular-nums;
+}
+.chevron {
+  transition: rotate var(--lz-duration-base) var(--lz-ease-standard);
+}
+.chevron[data-open] {
+  rotate: 180deg;
+}
+
+/* Many charges */
+.list {
+  display: grid;
+  gap: 1rem;
+  container-type: inline-size;
+}
+.group {
+  container-type: inline-size;
+}
+.groupHeading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0 0.5rem;
+  min-height: 2rem;
+}
+.groupHeading > h3 {
+  overflow: hidden;
+  font-size: var(--lz-text-caption);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.groupTotal {
+  min-width: 5.5rem;
+  padding-inline-end: 2.75rem;
+  font-size: var(--lz-text-caption);
+  font-weight: 600;
+  text-align: right;
+}
+.groupCard {
+  order: 2;
+  grid-column: 1 / -1;
+}
+.groupCard .methodsLoading {
+  width: 27rem;
+  max-width: 100%;
+  height: 2rem;
+  border-radius: 999px;
+  background: var(--muted);
+  animation: enter var(--lz-duration-slow) var(--lz-ease-standard);
+}
+.row {
+  display: grid;
+  grid-template-rows: 1fr;
+  border-top: 1px solid var(--border);
+  animation: row-in var(--lz-duration-slow) var(--lz-ease-standard);
+  transition:
+    background-color var(--lz-duration-fast) var(--lz-ease-standard),
+    grid-template-rows var(--lz-duration-base) var(--lz-ease-standard),
+    opacity var(--lz-duration-base) var(--lz-ease-standard);
+}
+.row > div {
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+}
+.row[data-leaving] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.row[data-leaving] > div {
+  overflow: hidden;
+}
+.rowLine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8.75rem 7.5rem 7.5rem 2rem;
+  align-items: center;
+  gap: 0 0.75rem;
+  padding-block: 0.25rem;
+}
+.rowName {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: var(--lz-text-control);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.rowName > span:last-child {
+  overflow: hidden;
+  min-width: 0;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+.rowDue {
+  white-space: nowrap;
+}
+.rowExtra {
+  text-align: right;
+  white-space: nowrap;
+}
+.rowDetail {
+  display: grid;
+  gap: 0.25rem;
+  padding-bottom: 0.5rem;
+}
+.rowActions {
+  display: flex;
+  padding-inline-end: 0.75rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem 1.25rem;
+}
+@container (max-width: 38rem) {
+  .rowLine {
+    grid-template-columns: minmax(0, 1fr) auto 7.25rem 2rem;
+    gap: 0 0.5rem;
+    padding-block: 0.375rem;
+  }
+  .rowName {
+    grid-area: 1 / 1 / 2 / 3;
+  }
+  .rowDue {
+    grid-area: 2 / 1;
+  }
+  .rowExtra {
+    grid-area: 2 / 2;
+  }
+  .rowLine > .rowAmount {
+    grid-area: 1 / 3 / 3 / 4;
+  }
+  .rowLine > button {
+    grid-area: 1 / 4 / 3 / 5;
+  }
+}
+@container (max-width: 24rem) {
+  .rowName {
+    flex-wrap: wrap;
+    gap: 0 0.5rem;
+  }
+  .rowName > span:first-child {
+    white-space: normal;
+  }
+  .rowDue {
+    grid-area: 2 / 1 / 3 / 3;
+  }
+  .rowExtra {
+    grid-area: 3 / 1 / 4 / 3;
+    text-align: left;
+  }
+  .rowLine > .rowAmount {
+    grid-row: 1 / 4;
+  }
+  .rowLine > button {
+    grid-row: 1 / 4;
+  }
+}
+
+.rowError {
+  padding-bottom: 0.375rem;
+  color: var(--destructive);
+  font-size: var(--lz-text-caption);
+  text-align: right;
+}
+
+/* Add a charge */
+.addLine {
+  display: grid;
+  justify-items: start;
+}
+.addButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+.addPanel {
+  container-type: inline-size;
+  width: 100%;
+}
+.search {
+  display: grid;
+  margin-top: 0.375rem;
+  gap: 0.375rem;
+  padding: 0.5rem;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+}
+.searchField {
+  position: relative;
+}
+.searchField > svg {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 0.75rem;
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+  pointer-events: none;
+  translate: 0 -50%;
+}
+.results {
+  overflow-y: auto;
+  max-height: 11rem;
+}
+.results > li {
+  animation: enter var(--lz-duration-base) var(--lz-ease-standard);
+}
+.results > li:not(:has(button)) {
+  padding: 0.5rem;
+}
+.results button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1rem minmax(0, 1fr) auto 5.5rem;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--lz-text-caption);
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.results button > svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--muted-foreground);
+}
+@container (max-width: 24rem) {
+  .results button {
+    grid-template-columns: 1rem minmax(0, 1fr) auto;
+    gap: 0 0.5rem;
+  }
+  .results button > span:nth-of-type(2) {
+    grid-area: 2 / 2;
+  }
+  .results button > span:last-child {
+    grid-area: 1 / 3 / 3 / 4;
+  }
+}
+.results button > span:last-child {
+  text-align: right;
+}
+.results button:hover {
+  background: var(--popover-hover);
+}
+.results button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.resultName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.results {
+  transition: opacity var(--lz-duration-base) var(--lz-ease-standard);
+}
+.results[data-loading] {
+  opacity: 0.6;
+  transition-delay: 180ms;
+}
+.searchStatus {
+  padding: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+.searchPages {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* When and how */
+.band {
+  display: grid;
+  flex-shrink: 0;
+  gap: 0.5rem;
+  padding-block: 0.875rem 0.5rem;
+  border-top: 1px solid var(--border);
+}
+.bandFields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem 1.25rem;
+}
+.dateField {
+  flex-shrink: 0;
+  width: 8.5rem;
+}
+.dateField [data-slot="field-error"] {
+  white-space: nowrap;
+}
+.methodField {
+  display: grid;
+  min-width: 0;
+  gap: 0.375rem;
+}
+.methodRow {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+/* Optional facts */
+.extras {
+  display: grid;
+  min-width: 0;
+}
+.extraButtons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+.extras:not(.extrasCompact) > .extraButtons {
+  gap: 0.25rem 1.25rem;
+}
+.extrasCompact {
+  display: contents;
+}
+.extrasCompact > .extraButtons {
+  flex-wrap: nowrap;
+}
+.extrasCompact > .reveal {
+  order: 1;
+  grid-column: 1 / -1;
+}
+/* The message is repeated below with room for it; here it would sit under a 2rem icon. */
+.extraButtons :global(.file-upload__error),
+.rowActions :global(.file-upload__error) {
+  display: none;
+}
+.proofStatus {
+  padding-block: 0.125rem 0.25rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+.proofStatus[data-error] {
+  color: var(--destructive);
+}
+.thirdParty {
+  max-width: 20rem;
+  padding-block: 0.25rem 0.5rem;
+}
+.proof {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 16rem;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline-start: 0.5rem;
+  font-size: var(--lz-text-caption);
+  animation: enter var(--lz-duration-slow) var(--lz-ease-standard);
+}
+.extras:not(.extrasCompact) .proof {
+  padding-inline-start: 0;
+}
+.proof > svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+}
+.proof > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .bandFields > .methodField,
+  .methodField {
+    width: 100%;
+  }
+  .methodRow {
+    position: relative;
+  }
+  .methodRow:not(:has([data-slot="segmented-control-item"]:nth-child(6))) > button {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: calc(100% / 3);
+  }
+  .methodRow > [data-slot="segmented-control"] {
+    display: grid;
+    flex: 1;
+    /* The third column is as wide as the slot "Outra" takes; long names get what is left. */
+    grid-template-columns: auto auto calc(100% / 3);
+  }
+  .methodRow [data-slot="segmented-control-item"] {
+    padding-inline: 0.5rem;
+  }
+  .singleTop {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .value,
+  .enter,
+  .row,
+  .proof,
+  .methodsLoading,
+  .results > li {
+    animation: none;
+  }
+  .reveal,
+  .reveal[data-open],
+  .row,
+  .chevron,
+  .quote,
+  .results,
+  .results button {
+    transition: none;
+  }
+}

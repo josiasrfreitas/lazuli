@@ -12,11 +12,33 @@ export const ocupacaoTurmas = defineCatalogItem({
   groupBy: { default: ["turma"], min: 1, max: 1 },
   filters: { ano: { label: "Ano (AAAA)" } },
   measures: {
-    ativos: { label: "Alunos matriculados na turma", type: "number" },
-    capacidade: { label: "Vagas totais", type: "number" },
-    pendencias: { label: "Aulas pendentes", type: "number" },
-    presencas: { label: "Presenças", type: "number" },
-    marcacoes: { label: "Marcações", type: "number" },
+    ativos: {
+      label: "Alunos matriculados na turma",
+      humanDescription:
+        "São os alunos da turma hoje ou no último dia do semestre, se ele já terminou. Cada aluno conta uma vez.",
+      type: "number",
+    },
+    capacidade: {
+      label: "Vagas totais",
+      humanDescription: "É a capacidade total da turma, incluindo as vagas ocupadas.",
+      type: "number",
+    },
+    pendencias: {
+      label: "Aulas pendentes",
+      humanDescription:
+        "São as aulas da turma sem chamada confirmada no ano até ontem. Aulas canceladas ficam de fora.",
+      type: "number",
+    },
+    presencas: {
+      label: "Presenças",
+      humanDescription: "São as presenças da turma no ano até ontem.",
+      type: "number",
+    },
+    marcacoes: {
+      label: "Marcações",
+      humanDescription: "É a soma das presenças e faltas da turma no ano até ontem.",
+      type: "number",
+    },
   },
   export: { listing: "Turmas" },
   run: async (request, reads) => {

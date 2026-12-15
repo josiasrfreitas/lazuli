@@ -12,14 +12,40 @@ export const pagamentoContratos = defineCatalogItem({
   groupBy: { default: [], min: 0, max: 0 },
   filters: {},
   measures: {
-    aluno: { label: "Aluno", type: "text", identifiesPerson: true },
-    pagador: { label: "Pagador", type: "text", identifiesPerson: true },
-    inicio: { label: "Início", type: "date" },
-    fim: { label: "Fim", type: "date" },
-    parcelas: { label: "Parcelas", type: "number" },
-    pagas: { label: "Pagas", type: "number" },
-    dispensadas: { label: "Dispensadas", type: "number" },
-    canceladas: { label: "Canceladas", type: "number" },
+    aluno: {
+      label: "Aluno",
+      humanDescription: "É o aluno atendido pelo contrato.",
+      type: "text",
+      identifiesPerson: true,
+    },
+    pagador: {
+      label: "Pagador",
+      humanDescription: "É a pessoa responsável pelos pagamentos do contrato.",
+      type: "text",
+      identifiesPerson: true,
+    },
+    inicio: { label: "Início", humanDescription: "É a data de início do contrato.", type: "date" },
+    fim: { label: "Fim", humanDescription: "É a data de término do contrato.", type: "date" },
+    parcelas: {
+      label: "Parcelas",
+      humanDescription: "É a quantidade total de parcelas do contrato.",
+      type: "number",
+    },
+    pagas: {
+      label: "Pagas",
+      humanDescription: "São as parcelas que constam como pagas hoje.",
+      type: "number",
+    },
+    dispensadas: {
+      label: "Dispensadas",
+      humanDescription: "São as parcelas que a escola dispensou do pagamento.",
+      type: "number",
+    },
+    canceladas: {
+      label: "Canceladas",
+      humanDescription: "São as parcelas canceladas do contrato.",
+      type: "number",
+    },
   },
   export: { listing: "Contratos" },
   run: async (_request, reads) => {

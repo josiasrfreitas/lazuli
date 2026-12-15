@@ -18,7 +18,10 @@ type Scenario = {
   errors: string[];
   context: Context;
 };
-function scenario(step: "student" | "pedagogy" | "contract", complete = false): Scenario {
+function scenario(
+  step: "student" | "pedagogy" | "contract" | "review",
+  complete = false,
+): Scenario {
   const confirmations: Scenario["confirmations"] = [];
   const persisted: SavedInput[] = [];
   const errors: string[] = [];
@@ -143,4 +146,23 @@ void it("closing a partial address permits optional empty fields", () => {
   assert.equal(state.request(false, true), true);
   assert.equal(state.confirmations.length, 1);
   assert.deepEqual(state.errors, [""]);
+});
+
+void it("finishes from the review at once, because everything pending was already on the screen", () => {
+  const state = scenario("review", true);
+  assert.equal(state.request(true), true);
+  assert.equal(state.persisted.length, 1);
+  assert.deepEqual(state.confirmations, []);
+});
+
+void it("still asks when the review is closed or has something that blocks", () => {
+  const closing = scenario("review", true);
+  assert.equal(closing.request(false, true), true);
+  assert.deepEqual(closing.persisted, []);
+  assert.equal(closing.confirmations.length, 1);
+  const blocked = scenario("review");
+  blocked.context.identity.state.fields.fullName = "";
+  assert.equal(blocked.request(true), true);
+  assert.deepEqual(blocked.persisted, []);
+  assert.equal(blocked.confirmations[0]?.blocking[0]?.field, "fullName");
 });

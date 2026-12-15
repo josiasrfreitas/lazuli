@@ -17,6 +17,7 @@ import {
   exportForRead,
   fixedReply,
   ReadState,
+  BlockDefinitions,
   type ReadProgress,
 } from "../../chat-elements/catalog-answer";
 import { ChatProgress } from "../../chat-elements/chat-progress";
@@ -259,6 +260,7 @@ export function AnswerCard({
           results={parts.results}
         />
       ) : null}
+      <BlockDefinitions blocks={parts.blocks} results={parts.results} />
       <AnswerFooter exports={exportSlot ?? readExports(parts)} pin={pin} />
     </section>
   );

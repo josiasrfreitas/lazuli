@@ -1,3 +1,4 @@
+import { CARD_FEE_BEARERS } from "@lazuli/domain";
 import { z } from "zod";
 import { civilDateSchema } from "./civil-date.js";
 import { paymentMethodSchema } from "./finance.js";
@@ -16,6 +17,22 @@ export const paymentPreviewSchema = z
       .max(MAX_ITEMS),
   })
   .strict();
+const PCT_PRECISION = 10_000;
+const FULL_PCT = 100;
+/** The card operator's fee on the books of a credit receipt, as agreed on screen. */
+const cardFee = z
+  .object({
+    pct: z
+      .number()
+      .min(0)
+      .lt(FULL_PCT)
+      .refine((value) => Math.round(value * PCT_PRECISION) / PCT_PRECISION === value, {
+        message: "Use até quatro casas decimais na taxa do cartão.",
+      }),
+    bearer: z.enum(CARD_FEE_BEARERS),
+    feeCents: z.number().int().min(0).max(MAX_CENTS),
+  })
+  .strict();
 export const paymentOperationSchema = z
   .object({
     operationId: z.string().uuid(),
@@ -30,6 +47,7 @@ export const paymentOperationSchema = z
             thirdPartyName: z.string().trim().min(1).max(MAX_THIRD_PARTY_NAME_LENGTH).optional(),
             amountCents: money,
             externalInstallments: z.number().int().min(1).max(MAX_CENTS).optional(),
+            cardFee: cardFee.optional(),
             allocations: z
               .array(allocation.extend({ version: z.string().min(1) }))
               .min(1)
@@ -53,4 +71,5 @@ export const paymentOperationSchema = z
     }
   });
 export type PaymentPreviewInput = z.infer<typeof paymentPreviewSchema>;
+export type PaymentCardFee = z.infer<typeof cardFee>;
 export type PaymentOperationInput = z.infer<typeof paymentOperationSchema>;

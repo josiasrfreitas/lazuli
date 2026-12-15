@@ -13,10 +13,29 @@ export const continuidadeAnual = defineCatalogItem({
   filters: { ano: { label: "Ano (AAAA)" } },
   scalar: true,
   measures: {
-    elegiveis: { label: "Elegíveis na continuidade anual", type: "number" },
-    matriculados: { label: "Matriculados", type: "number" },
-    recusas: { label: "Recusas", type: "number" },
-    corte: { label: "Corte", type: "date" },
+    elegiveis: {
+      label: "Elegíveis na continuidade anual",
+      humanDescription:
+        "São os alunos com proposta de continuidade do ano anterior para o ano escolhido.",
+      type: "number",
+    },
+    matriculados: {
+      label: "Matriculados",
+      humanDescription:
+        "São os alunos com proposta que entraram em turma no ano escolhido até a data de corte.",
+      type: "number",
+    },
+    recusas: {
+      label: "Recusas",
+      humanDescription:
+        "São os alunos que recusaram todas as propostas e não entraram em turma no ano escolhido até a data de corte.",
+      type: "number",
+    },
+    corte: {
+      label: "Corte",
+      humanDescription: "É o último dia do ano escolhido ou hoje, se o ano ainda não terminou.",
+      type: "date",
+    },
   },
   export: {},
   run: async (request, reads) => {

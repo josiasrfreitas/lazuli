@@ -65,6 +65,7 @@ export type CatalogResult =
       rows: Row[];
       period: AppliedPeriod;
       model: ModelView;
+      definitions?: { name: string; label: string; description: string }[];
       analysis?: {
         asOf?: string;
         truncated?: boolean;
@@ -80,7 +81,7 @@ export type CatalogResult =
           unit: MeasureUnit;
           description: string;
         }[];
-        formulas: { name: string; formula: string; unit: MeasureUnit }[];
+        formulas: { name: string; formula: string; description: string; unit: MeasureUnit }[];
       };
     }
   | { status: "denied"; dataClass: DeniedClass }
@@ -273,6 +274,10 @@ async function executeItem(
     columns,
     rows,
     period: output.period,
+    definitions: columns.flatMap(({ name, label }) => {
+      const field = item.measures[name] ?? item.derived?.[name];
+      return field ? [{ name, label, description: field.humanDescription }] : [];
+    }),
     model: modelView({
       item: item.key,
       includeAllGroups: session.client === "chat",

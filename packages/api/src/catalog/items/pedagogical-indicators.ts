@@ -26,11 +26,36 @@ export const pedagogicalIndicators = defineCatalogItem({
   groupBy: { default: ["faixa_etaria"], min: 1, max: 1 },
   filters: {},
   measures: {
-    alunos: { label: "Alunos", type: "number", additive: true },
-    frequencia_pct: { label: "Frequência", type: "percent" },
-    nota_media: { label: "Nota média", type: "number" },
-    saude_media: { label: "Saúde média", type: "number" },
-    ocorrencias: { label: "Ocorrências", type: "number", additive: true },
+    alunos: {
+      label: "Alunos",
+      humanDescription: "São os alunos do grupo no semestre.",
+      type: "number",
+      additive: true,
+    },
+    frequencia_pct: {
+      label: "Frequência",
+      humanDescription:
+        "É a porcentagem de presenças entre todas as presenças e faltas registradas no grupo.",
+      type: "percent",
+    },
+    nota_media: {
+      label: "Nota média",
+      humanDescription: "É a média das notas médias de cada aluno. Quem não tem nota fica de fora.",
+      type: "number",
+    },
+    saude_media: {
+      label: "Saúde média",
+      humanDescription:
+        "É a média dos índices de saúde escolar dos alunos com pontuação disponível.",
+      type: "number",
+    },
+    ocorrencias: {
+      label: "Ocorrências",
+      humanDescription:
+        "É a soma das ocorrências registradas no grupo. Um mesmo aluno pode ter várias.",
+      type: "number",
+      additive: true,
+    },
   },
   export: {},
   run: async (request, reads) => {

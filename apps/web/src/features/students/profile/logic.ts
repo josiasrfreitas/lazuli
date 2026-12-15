@@ -17,10 +17,13 @@ export function useStudentSectionData(
   {
     section,
     canViewFinance,
+    contractOpen,
   }: {
     section: string;
     /** Whether the profile sees the student's contracts and receivables. */
     canViewFinance: boolean;
+    /** The contract opens over any section and reads the same summary. */
+    contractOpen: boolean;
   },
 ): {
   pedagogy: QueryResult<StudentPedagogy>;
@@ -28,6 +31,11 @@ export function useStudentSectionData(
   hasPpt: boolean;
 } {
   const pedagogy = useStudentPedagogy(id, needsStudentPedagogy(section));
+  // The follow-up desk mounts after the enrollment is known. Reading its records in the same
+  // request spares the section a second round of loading.
+  const followUp = { studentId: id, search: "", page: 1 };
+  trpc.occurrences.list.useQuery(followUp, { enabled: section === "pedagogico" });
+  trpc.interventions.list.useQuery(followUp, { enabled: section === "pedagogico" });
   const hasPpt = Boolean(
     pedagogy.data?.enrollments.some((row) => row.class.scheduleType === "PERSONALIZED"),
   );
@@ -36,10 +44,11 @@ export function useStudentSectionData(
     {
       enabled:
         canViewFinance &&
-        needsStudentFinanceSummary(section, {
-          ready: Boolean(pedagogy.data),
-          hasPersonalizedEnrollment: hasPpt,
-        }),
+        (contractOpen ||
+          needsStudentFinanceSummary(section, {
+            ready: Boolean(pedagogy.data),
+            hasPersonalizedEnrollment: hasPpt,
+          })),
     },
   );
   return { pedagogy, finance, hasPpt };

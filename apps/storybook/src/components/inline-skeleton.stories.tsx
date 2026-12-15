@@ -9,7 +9,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Placeholder for one fetched value. Keep known labels and the final layout visible; use text for lines and block for headings, badges or numeric readings. Size placeholders to their content, not the containing panel. The placeholder is hidden from assistive technology: label its loading region and set aria-busy there. Motion respects prefers-reduced-motion.",
+          "Placeholder for one fetched value. Keep known labels and the final layout visible; use text for lines and block for headings, badges or numeric readings. Size placeholders to their content, not the containing panel. The placeholder is hidden from assistive technology: label its loading region and set aria-busy there. Blocks wait briefly before appearing and breathe on one shared clock; give the value that replaces them the class from useArrival. Motion respects prefers-reduced-motion.",
       },
     },
   },

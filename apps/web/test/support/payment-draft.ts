@@ -26,6 +26,7 @@ export const PAYMENT_DRAFT: PaymentDraft = {
   thirdPartyNames: {},
   externalFinancing: false,
   externalInstallments: {},
+  cardFees: {},
   items: [{ row: PAYMENT_ROW, receiptId: "receipt-one", amount: undefined }],
 };
 export const PAYMENT_PREVIEW: PreviewRow[] = [

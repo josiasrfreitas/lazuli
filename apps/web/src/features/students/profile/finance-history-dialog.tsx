@@ -2,7 +2,9 @@
 import copyPt from "../../../i18n/pt";
 import type { ComponentProps, JSX as ReactJSX } from "react";
 import { useState } from "react";
-import { History, Paperclip } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight, History } from "lucide-react";
+import type { StudentFinanceSummary } from "@lazuli/domain";
 import {
   Button,
   Dialog,
@@ -17,26 +19,21 @@ import {
   InlineSkeleton,
   SegmentedControl,
   SegmentedControlItem,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
 } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { ActivityTimeline } from "~/features/activity/activity-timeline";
 import { StudentTreatments } from "~/features/financial-treatments/student-treatments";
+import { PaymentBehavior } from "./payment-behavior";
 import { StudentPayments } from "./student-payments";
-
-const PAYMENTS_LABEL = copyPt.paymentsAndSupportingDocuments;
-const HISTORY_LABEL = copyPt.financialHistory;
 
 export function FinanceHistoryDialog({
   studentId,
   studentName,
-  payments = false,
+  history,
 }: {
   studentId: string;
-  studentName?: string | undefined;
-  payments?: boolean;
+  studentName: string;
+  history: StudentFinanceSummary["history"];
 }): ReactJSX.Element {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -48,7 +45,9 @@ export function FinanceHistoryDialog({
         else setOpen(next);
       }}
     >
-      <FinanceHistoryTrigger payments={payments} />
+      <DialogTrigger render={<Button variant="ghost" size="sm" />}>
+        <History aria-hidden="true" /> {copyPt.history}
+      </DialogTrigger>
       <DialogPortal>
         <DialogBackdrop />
         <DialogContent
@@ -57,16 +56,15 @@ export function FinanceHistoryDialog({
           showCloseButton={!pending}
         >
           <DialogHeader>
-            <DialogTitle>{payments ? PAYMENTS_LABEL : HISTORY_LABEL}</DialogTitle>
+            <DialogTitle>{copyPt.financialHistory}</DialogTitle>
             <DialogDescription>
-              {studentName ?? copyPt.student}{" "}
-              {copyPt.bulletContractsCollectionsPaymentsAndTreatatives}
+              {studentName} {copyPt.bulletContractsCollectionsPaymentsAndTreatatives}
             </DialogDescription>
           </DialogHeader>
           {open && (
             <FinanceHistoryContent
               studentId={studentId}
-              payments={payments}
+              history={history}
               pending={pending}
               onPendingChange={setPending}
             />
@@ -77,47 +75,18 @@ export function FinanceHistoryDialog({
   );
 }
 
-function FinanceHistoryTrigger({ payments }: { payments: boolean }): ReactJSX.Element {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <DialogTrigger
-            render={
-              <Button
-                variant="ghost"
-                size={payments ? "sm" : "icon-sm"}
-                aria-label={payments ? PAYMENTS_LABEL : HISTORY_LABEL}
-              />
-            }
-          />
-        }
-      >
-        {payments ? (
-          <>
-            <Paperclip aria-hidden="true" /> {copyPt.receipts}
-          </>
-        ) : (
-          <History aria-hidden="true" />
-        )}
-      </TooltipTrigger>
-      <TooltipContent>{payments ? PAYMENTS_LABEL : HISTORY_LABEL}</TooltipContent>
-    </Tooltip>
-  );
-}
-
 function FinanceHistoryContent({
   studentId,
-  payments,
+  history: punctuality,
   pending,
   onPendingChange,
 }: {
   studentId: string;
-  payments: boolean;
+  history: StudentFinanceSummary["history"];
   pending: boolean;
   onPendingChange: (pending: boolean) => void;
 }): ReactJSX.Element {
-  const [tab, setTab] = useState(payments ? "payments" : "activity");
+  const [tab, setTab] = useState("payments");
   const history = trpc.activity.list.useInfiniteQuery(
     { financialStudentId: studentId, area: "FINANCIAL", period: "ALL", pageSize: 25 },
     { getNextPageParam: (page) => page.nextCursor },
@@ -130,6 +99,7 @@ function FinanceHistoryContent({
         <FinanceHistoryBody
           tab={tab}
           studentId={studentId}
+          punctuality={punctuality}
           onPendingChange={onPendingChange}
           activity={
             <FinanceActivityList
@@ -168,8 +138,8 @@ function FinanceHistoryTabs({
           if (value) onChange(value);
         }}
       >
+        <SegmentedControlItem value="payments">{copyPt.receipts2}</SegmentedControlItem>
         <SegmentedControlItem value="activity">{copyPt.allActivities}</SegmentedControlItem>
-        <SegmentedControlItem value="payments">{PAYMENTS_LABEL}</SegmentedControlItem>
         <SegmentedControlItem value="treatments">
           {copyPt.detailsOfTheTreatises}
         </SegmentedControlItem>
@@ -181,16 +151,32 @@ function FinanceHistoryTabs({
 function FinanceHistoryBody({
   tab,
   studentId,
+  punctuality,
   onPendingChange,
   activity,
 }: {
   tab: string;
   studentId: string;
+  punctuality: StudentFinanceSummary["history"];
   onPendingChange: (pending: boolean) => void;
   activity: ReactJSX.Element;
 }): ReactJSX.Element {
   if (tab === "payments")
-    return <StudentPayments studentId={studentId} onPendingChange={onPendingChange} />;
+    return (
+      <div className="grid gap-4 pb-2">
+        <StudentPayments studentId={studentId} onPendingChange={onPendingChange} />
+        {punctuality.settledCount > 0 && <PaymentBehavior history={punctuality} />}
+        <Button
+          className="justify-self-end"
+          variant="link"
+          size="inline"
+          nativeButton={false}
+          render={<Link href={`/recebiveis?aluno=${studentId}`} />}
+        >
+          {copyPt.seeRecoveriesInReceipts} <ArrowUpRight aria-hidden="true" />
+        </Button>
+      </div>
+    );
   if (tab === "treatments") return <StudentTreatments studentId={studentId} />;
   return activity;
 }

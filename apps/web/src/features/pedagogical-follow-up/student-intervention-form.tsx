@@ -81,7 +81,11 @@ function useInterventionModel({
   const router = useRouter();
   const save = trpc.interventions.create.useMutation({
     onSuccess: async (result) => {
-      await Promise.all([utils.interventions.invalidate(), utils.occurrences.invalidate()]);
+      await Promise.all([
+        utils.interventions.invalidate(),
+        utils.occurrences.invalidate(),
+        utils.students.health.invalidate(),
+      ]);
       onClose();
       if (onCreated) onCreated(result.id);
       else router.push(studentFollowUpHref(student.id, { kind: "intervention", id: result.id }));

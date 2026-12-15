@@ -12,12 +12,37 @@ export const cargaDocente = defineCatalogItem({
   groupBy: { default: [], min: 0, max: 0 },
   filters: {},
   measures: {
-    docente: { label: "Docente", type: "text", identifiesPerson: true },
-    turmas: { label: "Turmas", type: "number" },
-    aulas_previstas: { label: "Aulas previstas (min)", type: "number" },
-    aulas_dadas: { label: "Aulas realizadas (min)", type: "number" },
-    atendimentos_previstos: { label: "Atendimentos previstos (min)", type: "number" },
-    atendimentos_realizados: { label: "Atendimentos realizados (min)", type: "number" },
+    docente: {
+      label: "Docente",
+      humanDescription: "É o professor responsável pelas atividades da linha.",
+      type: "text",
+      identifiesPerson: true,
+    },
+    turmas: {
+      label: "Turmas",
+      humanDescription: "É a quantidade de turmas atuais do professor.",
+      type: "number",
+    },
+    aulas_previstas: {
+      label: "Aulas previstas (min)",
+      humanDescription: "São os minutos de aula previstos para este mês.",
+      type: "number",
+    },
+    aulas_dadas: {
+      label: "Aulas realizadas (min)",
+      humanDescription: "São os minutos de aula já realizados neste mês.",
+      type: "number",
+    },
+    atendimentos_previstos: {
+      label: "Atendimentos previstos (min)",
+      humanDescription: "São os minutos de atendimento previstos para este mês.",
+      type: "number",
+    },
+    atendimentos_realizados: {
+      label: "Atendimentos realizados (min)",
+      humanDescription: "São os minutos de atendimento já realizados neste mês.",
+      type: "number",
+    },
   },
   export: { listing: "Docentes" },
   run: async (_request, reads) => {

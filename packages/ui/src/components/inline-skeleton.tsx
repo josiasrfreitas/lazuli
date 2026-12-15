@@ -1,5 +1,14 @@
-import { forwardRef, type ComponentPropsWithoutRef } from "react";
+"use client";
 
+import {
+  forwardRef,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  type ComponentPropsWithoutRef,
+} from "react";
+
+import { joinSkeletonClock } from "../lib/skeleton-clock";
 import { cn } from "../lib/utils";
 
 export type InlineSkeletonProps = ComponentPropsWithoutRef<"span"> & {
@@ -9,19 +18,24 @@ export type InlineSkeletonProps = ComponentPropsWithoutRef<"span"> & {
 
 /** Placeholder for one fetched value inside otherwise-static copy or controls. */
 export const InlineSkeleton = forwardRef<HTMLSpanElement, InlineSkeletonProps>(
-  ({ className, shape = "text", ...props }, ref) => (
-    <span
-      {...props}
-      aria-hidden="true"
-      className={cn(
-        "inline-block h-3 w-6 shrink-0 animate-pulse bg-muted-foreground/20 align-middle motion-reduce:animate-none",
-        shape === "block" ? "rounded-sm" : "rounded-full",
-        className,
-      )}
-      data-slot="inline-skeleton"
-      ref={ref}
-    />
-  ),
+  ({ className, shape = "text", ...props }, ref) => {
+    const block = useRef<HTMLSpanElement>(null);
+    useImperativeHandle<HTMLSpanElement | null, HTMLSpanElement | null>(ref, () => block.current);
+    useLayoutEffect(() => (block.current ? joinSkeletonClock(block.current) : undefined), []);
+    return (
+      <span
+        {...props}
+        aria-hidden="true"
+        className={cn(
+          "lz-skeleton inline-block h-3 w-6 shrink-0 bg-muted-foreground/20 align-middle",
+          shape === "block" ? "rounded-sm" : "rounded-full",
+          className,
+        )}
+        data-slot="inline-skeleton"
+        ref={block}
+      />
+    );
+  },
 );
 
 InlineSkeleton.displayName = "InlineSkeleton";

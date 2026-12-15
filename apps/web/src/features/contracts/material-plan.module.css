@@ -54,15 +54,6 @@
   flex: 0 0 9.5rem;
   min-width: 0;
 }
-.mode {
-  display: grid;
-  gap: 0.375rem;
-  justify-items: start;
-}
-.modeLabel {
-  font-size: var(--text-control);
-  font-weight: 500;
-}
 .removeBook {
   margin-top: 1.625rem;
   margin-left: auto;
@@ -72,10 +63,6 @@
   display: grid;
   gap: 0.875rem;
   min-width: 0;
-}
-.bookBody:has(> [data-slot="field"]) {
-  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
-  align-items: end;
 }
 
 .quiet {
@@ -247,12 +234,8 @@
     order: 1;
     margin-left: 0;
   }
-  .price,
-  .mode {
+  .price {
     order: 2;
-  }
-  .bookBody:has(> [data-slot="field"]) {
-    grid-template-columns: minmax(0, 1fr);
   }
   .columns {
     display: none;

@@ -19,9 +19,22 @@ export const aulasSemRegistro = defineCatalogItem({
   groupBy: { default: ["professor"], min: 1, max: 1 },
   filters: {},
   measures: {
-    total: { label: "Total", type: "number" },
-    prioridade_alta: { label: "Prioridade alta", type: "number" },
-    prioridade_baixa: { label: "Prioridade baixa", type: "number" },
+    total: {
+      label: "Total",
+      humanDescription:
+        "São as aulas sem registro completo que terminaram há pelo menos três dias.",
+      type: "number",
+    },
+    prioridade_alta: {
+      label: "Prioridade alta",
+      humanDescription: "São as aulas sem registro completo há sete dias ou mais.",
+      type: "number",
+    },
+    prioridade_baixa: {
+      label: "Prioridade baixa",
+      humanDescription: "São as aulas sem registro completo há três a seis dias.",
+      type: "number",
+    },
   },
   export: {},
   run: async (_request, reads) => {

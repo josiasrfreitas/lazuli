@@ -38,6 +38,7 @@ export const aluno = {
       "people",
       "count_distinct",
       "Cadastros ativos não excluídos hoje com ou sem turma, novos por entrada, sem período. Não agrupar por mês ou ano. A fila de primeira turma tem critérios próprios.",
+      "São os alunos com cadastro ativo hoje. Entram mesmo sem turma.",
       sql<number>`count(distinct event.student_id)::int`,
       "igual à tela Início",
     ]),

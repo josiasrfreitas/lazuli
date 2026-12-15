@@ -16,6 +16,7 @@ import type {
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { readContract } from "./internal/contract-detail.js";
 import { addContractMaterial, contractMaterialOptions } from "./internal/contract-materials.js";
+import { readStudentBooks } from "./internal/student-books.js";
 import { readStudentMaterials } from "./internal/student-materials.js";
 import type { AddContractMaterialInput } from "@lazuli/validators";
 import {
@@ -120,6 +121,7 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     studentSummary: (values) => readStudentSummary(db, values),
     contractInstallments: (values) => readContractInstallments(db, values),
     studentMaterials: (values) => readStudentMaterials(db, values),
+    studentBooks: (values) => readStudentBooks(db, values),
     ...renegotiationFinance(db, staffUserId),
     contractClosings: async (year, now) => {
       const asOf = saoPauloDateOnly(now);
@@ -196,6 +198,7 @@ export interface FinanceModule
     studentId: string;
     now: Date;
   }) => ReturnType<typeof readStudentMaterials>;
+  studentBooks: (values: { studentId: string; now: Date }) => ReturnType<typeof readStudentBooks>;
   previewTermination: (id: string, now: Date) => ReturnType<typeof previewContractTermination>;
   confirmTermination: (
     values: ContractTerminationConfirm,

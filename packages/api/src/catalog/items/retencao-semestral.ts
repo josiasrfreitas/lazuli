@@ -33,19 +33,84 @@ export const retencaoSemestral = defineCatalogItem({
     ate: { label: "Renovações até (AAAA-MM-DD)" },
   },
   measures: {
-    anterior: { label: "Anterior", type: "category", source: "controlled" },
-    ate: { label: "Renovações até", type: "date" },
-    base: { label: "Base", type: "number" },
-    transferencias: { label: "Transferências", type: "number" },
-    nos_dois: { label: "Nos dois", type: "number" },
-    entradas: { label: "Entradas", type: "number" },
-    saidas_novas: { label: "Saídas entre novos", type: "number" },
-    apenas_origem: { label: "Apenas origem", type: "number" },
-    saidas: { label: "Saídas", type: "number" },
-    sem_confirmacao: { label: "Sem confirmação", type: "number" },
-    rescisoes: { label: "Rescisões", type: "number" },
-    vencimentos: { label: "Alunos com vencimento", type: "number" },
-    renovacoes: { label: "Alunos que renovaram", type: "number" },
+    anterior: {
+      label: "Anterior",
+      humanDescription: "É o semestre anterior usado na comparação.",
+      type: "category",
+      source: "controlled",
+    },
+    ate: {
+      label: "Renovações até",
+      humanDescription:
+        "É a data limite para contar vencimentos e renovações de contratos. Ela não muda a contagem de matrículas e saídas.",
+      type: "date",
+    },
+    base: {
+      label: "Base",
+      humanDescription:
+        "São os alunos matriculados no fim do semestre anterior. Quem concluiu ou se transferiu no último dia também conta.",
+      type: "number",
+    },
+    transferencias: {
+      label: "Transferências",
+      humanDescription:
+        "São os alunos da base que se transferiram no semestre ou saíram da turma anterior por transferência no recesso. A transferência no último dia do semestre anterior só vale para a base.",
+      type: "number",
+    },
+    nos_dois: {
+      label: "Nos dois",
+      humanDescription:
+        "São os alunos da base que tiveram matrícula no semestre analisado. Contam as entradas até o fim do semestre ou até hoje, se ainda estiver em andamento.",
+      type: "number",
+    },
+    entradas: {
+      label: "Entradas",
+      humanDescription:
+        "São os alunos que entraram no semestre analisado e não faziam parte da base anterior. Entradas futuras ficam de fora.",
+      type: "number",
+    },
+    saidas_novas: {
+      label: "Saídas entre novos",
+      humanDescription:
+        "São os alunos de fora da base que entraram no semestre analisado e depois desistiram. Só contam os que não voltaram até o fim do semestre ou até hoje, se ainda estiver em andamento.",
+      type: "number",
+    },
+    apenas_origem: {
+      label: "Apenas origem",
+      humanDescription:
+        "São os alunos da base sem matrícula no semestre analisado. A conta vai até o fim do semestre ou até hoje, se ainda estiver em andamento.",
+      type: "number",
+    },
+    saidas: {
+      label: "Saídas",
+      humanDescription:
+        "São os alunos da base que desistiram e não voltaram até o fim do semestre analisado ou até hoje, se ainda estiver em andamento.",
+      type: "number",
+    },
+    sem_confirmacao: {
+      label: "Sem confirmação",
+      humanDescription:
+        "São os alunos da base sem nova matrícula, saída confirmada ou contrato em vigor. Vale o fim do semestre analisado ou hoje, se ainda estiver em andamento.",
+      type: "number",
+    },
+    rescisoes: {
+      label: "Rescisões",
+      humanDescription:
+        "São os alunos da base que desistiram com rescisão de contrato. Só entram os que não voltaram até o fim do semestre analisado ou até hoje, se ainda estiver em andamento.",
+      type: "number",
+    },
+    vencimentos: {
+      label: "Alunos com vencimento",
+      humanDescription:
+        "São os alunos com contrato que vence no semestre até a data indicada em “Renovações até”. Cada aluno conta uma vez.",
+      type: "number",
+    },
+    renovacoes: {
+      label: "Alunos que renovaram",
+      humanDescription:
+        "São os alunos desse grupo de vencimentos que renovaram o contrato até a data indicada em “Renovações até”.",
+      type: "number",
+    },
   },
   export: {},
   run: async (request, reads) => {

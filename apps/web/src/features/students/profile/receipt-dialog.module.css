@@ -1,0 +1,76 @@
+.receipts,
+.receipt,
+.attach {
+  display: grid;
+  min-width: 0;
+}
+/* The last button keeps its focus ring inside the scrolling body. */
+.receipts {
+  gap: 1.25rem;
+  padding: 0.25rem;
+  margin-inline: -0.25rem;
+}
+.receipt {
+  gap: 1rem;
+}
+.receipt + .receipt {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border-subtle);
+}
+.attach {
+  gap: 0.75rem;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem 1.5rem;
+}
+.facts > div {
+  display: grid;
+}
+.facts dt {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+.facts dd {
+  color: var(--heading);
+  font-size: var(--lz-text-control);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.proofs {
+  display: grid;
+  gap: 0.5rem;
+}
+.proofs a {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  font-size: var(--lz-text-control);
+  outline: none;
+  transition: color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.proofs a:hover {
+  color: var(--interactive);
+}
+.proofs a:focus-visible {
+  outline: 2px solid var(--ring);
+}
+.proofs svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--icon);
+}
+.proofs strong {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.proofs small {
+  color: var(--muted-foreground);
+}

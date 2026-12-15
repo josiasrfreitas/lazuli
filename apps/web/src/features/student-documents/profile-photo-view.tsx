@@ -12,6 +12,7 @@ import {
   DialogPortal,
   DialogTitle,
   FileUpload,
+  cn,
   toastManager,
 } from "@lazuli/ui";
 import { RegistrationDocumentLoading } from "~/features/students/profile/registration-document-preview";
@@ -22,6 +23,8 @@ export type ProfilePhotoViewProps = {
   maxSize: number;
   onPhotoError?: () => void;
   name: string;
+  /** Entrance of the trigger when it replaces a loading block. */
+  className?: string | undefined;
   photoUrl: string | undefined;
   loaded: boolean;
   busy: boolean;
@@ -44,6 +47,7 @@ export function ProfilePhotoView(props: ProfilePhotoViewProps): ReactElement {
 
 function PhotoTrigger({
   name,
+  className,
   subjectLabel,
   photoUrl,
   setLoaded,
@@ -53,7 +57,7 @@ function PhotoTrigger({
   return (
     <button
       type="button"
-      className={styles.profilePhotoTrigger}
+      className={cn(styles.profilePhotoTrigger, className)}
       data-has-photo={Boolean(photoUrl)}
       aria-label={
         photoUrl

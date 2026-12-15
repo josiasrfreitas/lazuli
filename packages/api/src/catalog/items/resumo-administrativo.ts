@@ -13,9 +13,22 @@ export const resumoAdministrativo = defineCatalogItem({
   filters: {},
   scalar: true,
   measures: {
-    ativos: { label: "Alunos ativos", type: "number" },
-    novos: { label: "Novos", type: "number" },
-    sem_chamada: { label: "Sem chamada", type: "number" },
+    ativos: {
+      label: "Alunos ativos",
+      humanDescription: "São os alunos com cadastro ativo hoje.",
+      type: "number",
+    },
+    novos: {
+      label: "Novos",
+      humanDescription: "São os alunos ativos hoje que foram cadastrados neste mês.",
+      type: "number",
+    },
+    sem_chamada: {
+      label: "Sem chamada",
+      humanDescription:
+        "São as aulas agendadas que já deveriam ter chamada e continuam sem registro.",
+      type: "number",
+    },
   },
   export: {},
   run: async (_request, reads) => {

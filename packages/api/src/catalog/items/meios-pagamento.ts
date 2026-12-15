@@ -12,8 +12,18 @@ export const meiosPagamento = defineCatalogItem({
   groupBy: { default: ["metodo"], min: 1, max: 1 },
   filters: { ano: { label: "Ano (AAAA)" } },
   measures: {
-    recebido: { label: "Recebido", type: "money" },
-    pagamentos: { label: "Pagamentos", type: "number" },
+    recebido: {
+      label: "Recebido",
+      humanDescription:
+        "É o valor recebido por esse meio no ano até a data consultada. Os estornos já foram descontados.",
+      type: "money",
+    },
+    pagamentos: {
+      label: "Pagamentos",
+      humanDescription:
+        "É a quantidade de pagamentos registrados por esse meio no ano até a data consultada. Pagamentos totalmente estornados ficam de fora.",
+      type: "number",
+    },
   },
   export: { listing: "Fluxo de caixa" },
   run: async (request, reads) => {

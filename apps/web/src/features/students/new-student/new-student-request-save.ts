@@ -109,7 +109,10 @@ export function createRequestSave(
       return false;
     }
     flow.setError("");
-    flow.setConfirmation({ input: parsed.input, items, blocking: [] });
+    // The last step already showed everything that is pending: there is nothing left to confirm.
+    if (flow.step === "review" && withContract && !closing)
+      void context.persistence.persist(parsed.input);
+    else flow.setConfirmation({ input: parsed.input, items, blocking: [] });
     return true;
   };
 }
