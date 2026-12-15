@@ -29,7 +29,7 @@ type PedagogyProps = {
 
 export function StudentPedagogySection(props: PedagogyProps): ReactElement {
   return props.query ? (
-    <StudentPedagogyContent {...props} query={props.query} />
+    <StudentPedagogyWithClasses {...props} query={props.query} />
   ) : (
     <StudentPedagogyWithQuery {...props} />
   );
@@ -37,17 +37,22 @@ export function StudentPedagogySection(props: PedagogyProps): ReactElement {
 
 function StudentPedagogyWithQuery(props: PedagogyProps): ReactElement {
   const query = useStudentPedagogy(props.profile.id);
-  const enrollments = query.data?.enrollments ?? [];
+  return <StudentPedagogyWithClasses {...props} query={query} />;
+}
+
+type LoadedProps = PedagogyProps & { query: ReturnType<typeof useStudentPedagogy> };
+
+/** Records name their class in words here, or not at all when the header already says it. */
+function StudentPedagogyWithClasses(props: LoadedProps): ReactElement {
+  const enrollments = props.query.data?.enrollments ?? [];
   return (
     <OccurrenceClassContext value={({ id }) => classOutsideHeader(enrollments, id)}>
-      <StudentPedagogyContent {...props} query={query} />
+      <StudentPedagogyContent {...props} />
     </OccurrenceClassContext>
   );
 }
 
-function StudentPedagogyContent(
-  props: PedagogyProps & { query: ReturnType<typeof useStudentPedagogy> },
-): ReactElement {
+function StudentPedagogyContent(props: LoadedProps): ReactElement {
   const { profile, pedagogyWorkspacePreview, query } = props;
   const id = profile.id;
   const [choosingClass] = useQueryState("definirTurma");
