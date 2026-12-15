@@ -14,7 +14,6 @@ void it("reconciles scheduled installments, active payments, categories, aging a
   const owner = {
     ...ADMIN,
     id,
-    role: "SYSTEM_ADMIN" as const,
     email: `expense-${id}@example.test`,
   };
   const finance = createCaller(contextFor(owner, new Date("2092-02-02T02:59:59.999Z"))).finance;

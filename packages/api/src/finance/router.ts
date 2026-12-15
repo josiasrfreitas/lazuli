@@ -63,17 +63,15 @@ const INSTALLMENTS_TRANSACTION_TIMEOUT_MS = 15_000;
 const MAX_PLANNED_MATERIAL_LINES = 120;
 const CREATE_ORDER_ACTION = "finance.createOrder";
 const processLogger = createServiceLogger("web");
-// Pending validation also protects direct app calls outside the catalog.
-const pendingExpenses = systemAdminProcedure.use(({ ctx, next }) => {
+const expensesProcedure = capabilityProcedure("expenses");
+const screenExpenses = expensesProcedure.use(({ ctx, next }) => {
   if ((ctx.staffUser.client ?? "app") !== "app") throw new TRPCError({ code: "FORBIDDEN" });
-  assertCapability(ctx.staffUser, "expenses");
   return next();
 });
-const pendingComparison = pendingExpenses.use(({ ctx, next }) => {
+const screenComparison = screenExpenses.use(({ ctx, next }) => {
   assertCapability(ctx.staffUser, "revenue-totals");
   return next();
 });
-const expensesProcedure = capabilityProcedure("expenses");
 const contractsProcedure = capabilityProcedure("contracts-receivables");
 const totalsProcedure = capabilityProcedure("revenue-totals");
 
@@ -92,7 +90,7 @@ export const financeRouter = router({
   expenseFilterOptions: expensesProcedure
     .input(expenseFilterOptionsSchema)
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).expenseFilterOptions(input)),
-  expenseMonths: pendingExpenses.input(contractClosingsInputSchema).query(({ ctx, input }) =>
+  expenseMonths: screenExpenses.input(contractClosingsInputSchema).query(({ ctx, input }) =>
     ctx.db.$transaction(
       (tx) =>
         finance(tx, ctx.staffUser.id).expenseMonths({
@@ -102,16 +100,16 @@ export const financeRouter = router({
       { isolationLevel: "RepeatableRead" },
     ),
   ),
-  expenseCategories: pendingExpenses
+  expenseCategories: screenExpenses
     .input(monthRange)
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).expenseCategories(input)),
-  payablesPosition: pendingExpenses.query(({ ctx }) =>
+  payablesPosition: screenExpenses.query(({ ctx }) =>
     finance(ctx.db, ctx.staffUser.id).payablesPosition(ctx.now ?? new Date()),
   ),
-  largestExpenses: pendingExpenses
+  largestExpenses: screenExpenses
     .input(monthRange)
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).largestExpenses(input)),
-  expenseRevenue: pendingComparison.input(contractClosingsInputSchema).query(({ ctx, input }) =>
+  expenseRevenue: screenComparison.input(contractClosingsInputSchema).query(({ ctx, input }) =>
     ctx.db.$transaction(
       (tx) =>
         finance(tx, ctx.staffUser.id).expenseRevenue({
