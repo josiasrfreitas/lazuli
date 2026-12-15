@@ -10,12 +10,17 @@
 }
 
 .card[data-waiting] .words {
-  background: var(--muted);
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
   color: transparent;
 }
 
 .card[data-waiting]:disabled {
   cursor: progress;
+}
+
+/* Over the field, where the muted tone disappears in the dark theme. */
+.option {
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

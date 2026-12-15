@@ -142,10 +142,11 @@ export function SuggestionList({
 export function ModelOptionsLoading({ compact }: { compact: boolean }): ReactElement {
   return (
     <div aria-hidden="true" className="flex items-center gap-2" data-model-loading>
-      <span className={cn("size-control-sm shrink-0 rounded-sm bg-muted", motion.shimmer)} />
+      <span className={cn("size-control-sm shrink-0 rounded-sm", opening.option, motion.shimmer)} />
       <span
         className={cn(
-          "h-control-sm shrink-0 rounded-sm bg-muted",
+          "h-control-sm shrink-0 rounded-sm",
+          opening.option,
           compact ? "w-8 sm:w-28" : "w-44",
           motion.shimmer,
         )}

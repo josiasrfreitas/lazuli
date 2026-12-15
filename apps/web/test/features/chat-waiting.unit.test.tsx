@@ -34,6 +34,8 @@ void it("holds the answer's place from the question until the answer has somethi
     assert.match(html, /data-answer-pending/u);
     assert.match(html, /role="status"/u);
     assert.match(html, /data-answer-outline="chart"/u);
+    // Only the question and the held place: an empty answer would push it down.
+    assert.equal(html.match(/data-slot="message"/gu)?.length, 2);
   }
   const begun = transcript([question, answer([{ type: "text", text: "São 19." }])], "streaming");
   assert.doesNotMatch(begun, /data-answer-pending/u);
