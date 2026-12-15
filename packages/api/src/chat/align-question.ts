@@ -68,7 +68,7 @@ export async function alignQuestion(
     !/matricul|inscrit|semestre|\d{4}/u.test(text)
   )
     return studentCount(input);
-  if (!input.period || typeof input.period !== "object") return input;
+
   const semester = schoolSemester(text);
   if (!semester) return input;
   const period = await resolve(semester);

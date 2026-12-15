@@ -20,7 +20,7 @@ const labels: Record<string, string> = {
   PAID: "Paga",
   OVERDUE: "Vencida",
   UPCOMING: "A vencer",
-  DUE_THIS_MONTH: "Neste mês",
+  DUE_THIS_MONTH: "A vencer neste mês, sem vencidas",
   TUITION: "Mensalidade",
   MATERIAL: "Material",
   ENROLLMENT_FEE: "Matrícula",

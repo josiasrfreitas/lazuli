@@ -137,7 +137,7 @@ export function AnalyticalAnswer({
       <EnrollmentNotice count={analysis.excludedStudents} />
       {analysis.coverage && <CoverageNotice coverage={analysis.coverage} />}
       {data.rows.length === 0 ? (
-        <p>Nenhuma pendência neste recorte.</p>
+        <p>Nenhum resultado neste recorte.</p>
       ) : (
         <Answer result={data} form={form} />
       )}

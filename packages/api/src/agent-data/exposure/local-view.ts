@@ -130,6 +130,8 @@ export function projectFacts(input: Projection, all: Row[]): CatalogResult {
     cuts: input.filters
       .filter((filter) => !redundantCut(input, filter))
       .map((filter) => {
+        if (filter.column === "situacao" && filter.value === "DUE_THIS_MONTH")
+          return "A vencer neste mês, sem vencidas";
         if (filter.column === "pagador") return "pagador";
         if (filter.column === "dias_abertos") return "Mais de " + filter.value + " dias em aberto";
         if (filter.column === "vencimento_mes") return "Vencimento em " + filter.value;

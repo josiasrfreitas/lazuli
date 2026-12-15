@@ -87,3 +87,23 @@ void it("keeps stage labels tied to the fact and relationship", () => {
     assert.equal(result.analysis?.dimensions[0]?.label, label);
   }
 });
+
+void it("distinguishes open installments still due this month from the full month", () => {
+  const request = validateFacts(identity, {
+    ...input,
+    measures: ["parcela.saldo"],
+    groupBy: [],
+    filters: [{ column: "situacao", operator: "eq", value: "DUE_THIS_MONTH" }],
+  });
+  assert.ok(request);
+  const result = projectFacts(request, []);
+  assert.ok(result.status === "ok");
+  assert.deepEqual(result.analysis?.cuts, ["A vencer neste mês, sem vencidas"]);
+});
+void it("honors a named school semester even if the plan omits its period", async () => {
+  const query = { measures: ["parcela.previsto"], groupBy: [] };
+  assert.deepEqual(
+    await alignQuestion(query, { ...context, question: "Receita no semestre 2026.2" }),
+    { ...query, period: await calendar() },
+  );
+});
