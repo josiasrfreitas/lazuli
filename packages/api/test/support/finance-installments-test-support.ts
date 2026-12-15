@@ -26,7 +26,14 @@ export type InstallmentOrderFixture = {
 type OptionalFilters = Partial<
   Pick<
     FinanceInstallmentsInput,
-    "statuses" | "origins" | "dueFrom" | "dueTo" | "amountFromCents" | "amountToCents" | "studentId"
+    | "statuses"
+    | "origins"
+    | "dueFrom"
+    | "dueTo"
+    | "amountFromCents"
+    | "amountToCents"
+    | "studentId"
+    | "payerId"
   >
 >;
 
