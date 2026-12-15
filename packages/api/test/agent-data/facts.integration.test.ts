@@ -803,7 +803,7 @@ void it("counts only events inside both inclusive semester boundaries", async ()
   ]);
   assert.deepEqual(result.period, {
     kind: "semester",
-    name: "Último semestre",
+    name: "12/02/2020 a 15/06/2020",
     start: "2020-02-12",
     end: "2020-06-15",
   });
