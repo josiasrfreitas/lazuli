@@ -7,6 +7,7 @@ import {
   createCatalogClientForRequest,
 } from "@lazuli/api";
 import { db } from "@lazuli/db";
+import { projectFacts, readFacts, validateFacts } from "../../src/agent-data/index.js";
 import {
   chatRequest,
   datasetStep,
@@ -624,7 +625,11 @@ void it("keeps private student groups byte-identical to an empty database for th
     ]);
     const views: string[] = [];
     store.dataset = async ({ staffUser }, raw) => {
-      const result = await runDataset({ db, client: "chat", staffUser, now }, raw);
+      const request = validateFacts({ staffUser, client: "chat" }, raw);
+      assert.ok(request);
+      // Scope only the seed read. A period on the projection would itself hide the rows.
+      const rows = await readFacts({ db: db.$kysely, today, request: { ...request, period } });
+      const result = projectFacts(request, rows);
       assert.equal(result.status, "ok");
       assert.equal(result.rows.length, expected);
       views.push(JSON.stringify(result.model));

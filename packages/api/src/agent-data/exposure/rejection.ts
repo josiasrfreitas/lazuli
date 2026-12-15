@@ -15,15 +15,17 @@ export function explain(access: StaffUser, input: JsonValue): Explanation {
   if (!input || typeof input !== "object" || Array.isArray(input)) return rejection("invalid");
   const visible = available(access);
   if (!access.isEnabled || visible.fields.length === 0) return rejection("not_permitted");
-  const { measures, groupBy, period } = input;
+  const { measures, groupBy } = input;
   if (!Array.isArray(measures) || !Array.isArray(groupBy)) return rejection("invalid");
-  const issue = explainSelection(visible, { ...input, measures, groupBy });
-  return issue ?? explainAxes(visible, { measures, groupBy, period });
+  const query = { ...input, measures, groupBy };
+  return explainSelection(visible, query) ?? explainAxes({ ...visible, access }, query);
 }
+
+type Query = Record<string, JsonValue> & { measures: JsonValue[]; groupBy: JsonValue[] };
 
 function explainSelection(
   visible: ReturnType<typeof available>,
-  input: Record<string, JsonValue> & { measures: JsonValue[]; groupBy: JsonValue[] },
+  input: Query,
 ): ReturnType<typeof rejection> | undefined {
   if (
     input.measures.some(
@@ -58,13 +60,10 @@ function explainSelection(
   return undefined;
 }
 function explainAxes(
-  { fields, sources, axes: allowed }: ReturnType<typeof available>,
-  {
-    measures,
-    groupBy,
-    period,
-  }: { measures: JsonValue[]; groupBy: JsonValue[]; period: JsonValue | undefined },
+  { fields, sources, axes: allowed, access }: ReturnType<typeof available> & { access: StaffUser },
+  query: Query,
 ): Explanation {
+  const { measures, groupBy, period } = query;
   if (measures.includes("ticket") && !groupBy.includes("mes"))
     return rejection("measure_needs_axis");
   if (measures.some((name) => !fields.some((field) => field.name === name)))
@@ -85,30 +84,42 @@ function explainAxes(
         selected.every((source) => source.dimensions.some((axis) => axis.name === name)),
     );
   axes.push(...pathsFor(axes));
-  if (
-    groupBy.some(
-      (name) =>
-        typeof name !== "string" || !axes.includes(name === "origem" ? "tipo_cobranca" : name),
-    )
-  ) {
-    return unknownAxis(axes, allowed);
+  const valid = groupBy.filter(
+    (name) => typeof name === "string" && axes.includes(name === "origem" ? "tipo_cobranca" : name),
+  );
+  if (valid.length !== groupBy.length) {
+    return unknownAxis(axes, {
+      allowed,
+      accepts: (name) =>
+        Boolean(
+          validateFacts(
+            { staffUser: access, client: "chat" },
+            { ...query, groupBy: [...valid, name] },
+          ),
+        ),
+    });
   }
   return rejection("not_permitted");
 }
 
 const MAX_SUGGESTIONS = 5;
 
-function unknownAxis(axes: string[], allowed: ReturnType<typeof available>["axes"]): Explanation {
+function unknownAxis(
+  axes: string[],
+  {
+    allowed,
+    accepts,
+  }: { allowed: ReturnType<typeof available>["axes"]; accepts: (name: string) => boolean },
+): Explanation {
   const issue = rejection("unknown_axis", axes);
   const preferred = ["turma", "professor", "estagio", "mes", "tipo_cobranca"];
-  const labels = [...new Set([...preferred, ...axes])]
-    .filter((name) => axes.includes(name))
-    .flatMap((name) =>
-      allowed
-        .filter((axis) => axis.name === name)
-        .map((axis) => axis.label.toLocaleLowerCase("pt-BR")),
-    )
-    .slice(0, MAX_SUGGESTIONS);
+  const labels: string[] = [];
+  for (const name of new Set([...preferred, ...axes])) {
+    const axis = allowed.find((item) => item.name === name);
+    if (!axis || !axes.includes(name) || !accepts(name)) continue;
+    labels.push(axis.label.toLocaleLowerCase("pt-BR"));
+    if (labels.length === MAX_SUGGESTIONS) break;
+  }
   const options = new Intl.ListFormat("pt-BR", { type: "disjunction" }).format(labels);
   return {
     ...issue,

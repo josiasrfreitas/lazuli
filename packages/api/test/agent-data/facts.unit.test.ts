@@ -377,3 +377,70 @@ void it("orders time before teacher labels and places residual teachers last wit
     ["Zélia", "Sem turma (sem professor)", "Vários professores", "Ana"],
   );
 });
+
+void it("selects the limited groups before ordering the display and reports the partial result", () => {
+  const request = validateFacts(
+    { client: "chat", staffUser: staff("ADMIN") },
+    { dataset: "recebiveis", groupBy: ["turma"], measures: ["parcela.previsto"], limit: 1 },
+  );
+  assert.ok(request);
+  const rows = [
+    { turma: "Sem turma", "parcela.previsto": 1 },
+    { turma: "Zulu", "parcela.previsto": 2 },
+  ];
+  const view = projectFacts(request, rows);
+  assert.equal(view.status, "ok");
+  assert.deepEqual(view.rows, [{ turma: "Sem turma", "parcela.previsto": 1 }]);
+  assert.equal(view.analysis?.truncated, true);
+  assert.equal(view.model.rowCount, 2);
+  assert.equal(view.model.truncated, true);
+  assert.equal(rows[0]?.turma, "Sem turma");
+});
+
+for (const [axis, residuals] of [
+  ["turma", ["Sem turma", "Várias turmas"]],
+  ["turma.professor", ["Sem turma (sem professor)", "Sem professor", "Vários professores"]],
+  ["turma.estagio", ["Sem turma", "Sem estágio", "Vários estágios"]],
+  ["turma.estagio.trilha", ["Sem turma", "Sem trilha", "Várias trilhas"]],
+  ["turma.semestre", ["Sem turma", "Vários semestres"]],
+  ["turma.formato", ["Sem turma", "Vários formatos"]],
+  ["turma.horario", ["Sem turma", "Sem horário", "Vários horários"]],
+  ["pagador_contrato", ["Sem pagador", "Vários pagadores"]],
+  ["estagio", ["Sem estágio"]],
+  ["trilha", ["Sem trilha"]],
+] as const) {
+  void it("places every absence and ambiguity last for " + axis, () => {
+    const request = validateFacts(
+      { client: "chat", staffUser: staff("ADMIN") },
+      { dataset: "recebiveis", groupBy: [axis], measures: ["parcela.previsto"] },
+    );
+    assert.ok(request);
+    const view = projectFacts(
+      request,
+      [...residuals, "Zulu"].map((label) => ({ [axis]: label })),
+    );
+    assert.equal(view.status, "ok");
+    assert.equal(view.rows[0]?.[axis], "Zulu");
+  });
+}
+
+void it("suggests only authorized replacements for the complete query before limiting labels", async () => {
+  const { executeChatDataset } = await import("../../src/agent-data/index.js");
+  for (const measure of ["parcela.saldo", "parcela.parcelas"]) {
+    const input = { dataset: "recebiveis", measures: [measure], groupBy: ["desconhecido"] };
+    const plan = { access: staff("COORDINATOR"), read: undefined };
+    const result = await executeChatDataset(plan, { input, calls: [], simulate: false });
+    assert.equal(result.forInterface.status, "invalid");
+    assert.equal(
+      result.forInterface.message,
+      "Agrupamento indisponível. Nesta consulta você pode agrupar por pagador.",
+    );
+    const blocked = await executeChatDataset(plan, {
+      input: { ...input, sort: { column: "turma", direction: "asc" } },
+      calls: [],
+      simulate: false,
+    });
+    assert.equal(blocked.forInterface.status, "invalid");
+    assert.equal(blocked.forInterface.message, "Agrupamento indisponível nesta consulta.");
+  }
+});
