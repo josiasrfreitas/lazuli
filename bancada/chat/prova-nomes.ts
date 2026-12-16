@@ -171,6 +171,19 @@ try {
   assert.ok((await g.question("e " + remembered.parts[0] + " agora?")).includes(remembered.t));
   const { consultar } = await import("./consultar.js");
   const all = await consultar(g, "lista_alunos", {});
+  for (const [key, list] of [
+    ["aluno", "lista_alunos"],
+    ["professor", "lista_professores"],
+  ] as const) {
+    const ref = String(all.rows.find((r) => r[key])![key]);
+    for (const value of [ref, "BUSCA_" + ref]) {
+      const found = await consultar(g, list, { campoNome: key, nomeContem: value });
+      assert.ok(found.total > 0 && found.rows.every((r) => r[key] === ref));
+      assert.equal(found.filters[key], ref);
+      const exact = await consultar(g, list, { [key]: value });
+      assert.deepEqual(exact.rows, found.rows);
+    }
+  }
   const suffixes = new Map<string, number>();
   for (const student of students) {
     const part = student.parts.at(-1)!;

@@ -272,6 +272,17 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
   const { nomeContem, nomeComeca, campoNome, ...rest } = filters;
   const schema = schemas[name]!;
   const groups = new Map<string, Set<string>>();
+  const fragments = new Map<string, string>();
+  for (const [field, value] of Object.entries(rest)) {
+    if (typeof value !== "string" || !personColumn(field) || !Object.hasOwn(schema, field))
+      continue;
+    const ref = g.personRef(value);
+    if (ref) rest[field] = ref;
+    else if (/^BUSCA_\d+$/.test(value)) {
+      fragments.set(field, value);
+      delete rest[field];
+    }
+  }
   for (const [field, id] of Object.entries(rest)) {
     if (typeof id !== "string" || !id.startsWith("GRUPO_")) continue;
     const members = g.groupMembers.get(id);
@@ -395,6 +406,12 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
   }
   let rows = result.rows;
   const applied = { ...filters };
+  for (const [field, value] of Object.entries(rest))
+    if (personColumn(field)) applied[field] = value;
+  for (const [field, term] of fragments) {
+    rows = rows.filter((r) => g.matchesName(r[field], term, false));
+    applied[field] = [...new Set(rows.map((r) => r[field]))];
+  }
   for (const [key, members] of groups) {
     rows = rows.filter((r) => members.has(String(r[key])));
     applied[key] = [
@@ -426,7 +443,14 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
     rows = rows.filter((r) => !String(r.turmas_em_conflito).split(",").includes(origin));
   if (typeof campoNome === "string") {
     const term = String(nomeComeca ?? nomeContem);
+    const ref = g.personRef(term);
     rows = rows.filter((r) => g.matchesName(r[campoNome], term, nomeComeca !== undefined));
+    if (ref) {
+      delete applied.nomeContem;
+      delete applied.nomeComeca;
+      delete applied.campoNome;
+      applied[campoNome] = ref;
+    }
   }
   return { ...result, rows, total: rows.length, filters: applied };
 }

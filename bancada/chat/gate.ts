@@ -73,7 +73,20 @@ export async function gate(role = "ADMIN") {
   const shown = new Set<string>();
   const searches = new Map<string, string>();
   const groups = nameGroups(people, token);
+  function personRef(value: string) {
+    const ref = value.replace(/^BUSCA_(?=[A-Z]+_\d+$)/, "");
+    if (
+      !/^(?:ALUNO|PROFESSOR|RESPONSAVEL|INTERESSADO|PAGADOR|CONTATO|FORNECEDOR|COLABORADOR)_\d+$/.test(
+        ref,
+      )
+    )
+      return undefined;
+    if (!ids.has(ref)) throw new Feedback("Referência de pessoa inválida para esta conversa.");
+    return ref;
+  }
   function matchesName(value: unknown, term: string, prefix: boolean) {
+    const ref = personRef(term);
+    if (ref) return typeof value === "string" && ids.get(value) === ids.get(ref);
     if (/^GRUPO_/.test(term)) {
       const members = groups.values.get(term);
       if (!members) throw new Feedback("Grupo inválido.");
@@ -219,6 +232,7 @@ export async function gate(role = "ADMIN") {
   });
   const current = periods.find((p) => p.startDate <= now && p.endDate >= new Date(today));
   function resolve(value: string) {
+    value = personRef(value) ?? value;
     if (ids.has(value)) return ids.get(value)!;
     const matches = names.get(norm(value));
     if (matches?.size === 1) return ids.get([...matches][0]!)!;
@@ -325,6 +339,7 @@ export async function gate(role = "ADMIN") {
     if (Array.isArray(v)) return v.map((item) => convert(item, key));
     if (v && typeof v === "object")
       return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, convert(x, k)]));
+    if (typeof v === "string") v = personRef(v) ?? v;
     if (typeof v === "string" && ids.has(v))
       return /search|query/i.test(key) ? labels.get(v) : ids.get(v);
     return v;
@@ -472,6 +487,7 @@ export async function gate(role = "ADMIN") {
     resolve,
     unmask,
     matchesName,
+    personRef,
     groupMembers: groups.values,
     question,
     query,
