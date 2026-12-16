@@ -10,7 +10,7 @@ const alias: Record<string, string> = {
   saturday: "sabado|sab",
   sunday: "domingo|dom",
   cash: "dinheiro",
-  recurringcredit: "credito recorrente|credito",
+  recurring_credit: "credito recorrente|credito",
   debit: "debito",
   present: "presente|compareceu",
   absent: "ausente|faltou|falta",

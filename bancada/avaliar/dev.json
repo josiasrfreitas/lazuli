@@ -57,14 +57,14 @@
         "expect": "Listar professores com mais de quatro horas numa noite de 14 a 20/12, dia, turmas, reposições e horários.",
         "subject": "carga",
         "kind": "table",
-        "sql": "select dia,docente,sum(duracao) horas,string_agg(turma,', ') turmas from semana where turno='noite' group by 1,2 having sum(duracao)>4"
+        "sql": "with blocos as (select dia,docente,range_agg(tsrange(dia+inicio,dia+fim)) agenda,string_agg(turma,', ') turmas from semana where turno='noite' group by 1,2) select dia,docente,horas,turmas from blocos cross join lateral (select sum(extract(epoch from upper(x)-lower(x)))/3600 horas from unnest(agenda) x) h where horas>4"
       },
       {
         "q": "dá pra passar alguma dessas reposições pra quem tá mais leve?",
         "expect": "Indicar reposições dessas noites com possíveis substitutos livres no horário e aptos ao nível, comparando cargas antes e depois e apontando incertezas.",
         "subject": "carga",
         "kind": "judge",
-        "sql": "select dia,docente,sum(duracao) horas,string_agg(turma,', ') turmas from semana where turno='noite' group by 1,2 having sum(duracao)>4"
+        "sql": "with blocos as (select dia,docente,range_agg(tsrange(dia+inicio,dia+fim)) agenda,string_agg(turma,', ') turmas from semana where turno='noite' group by 1,2) select dia,docente,horas,turmas from blocos cross join lateral (select sum(extract(epoch from upper(x)-lower(x)))/3600 horas from unnest(agenda) x) h where horas>4"
       }
     ]
   },
@@ -104,14 +104,14 @@
         "q": "todo mundo que faltou mais caiu de nota então?",
         "expect": "Conferir quantos Connect abaixo de 75% pioraram, mantiveram ou melhoraram da primeira para a segunda prova.",
         "subject": "notas",
-        "kind": "judge",
+        "kind": "table",
         "sql": "select count(*) filter(where queda>0) piorou,count(*) filter(where queda=0) manteve,count(*) filter(where queda<0) melhorou from desempenho where estagio like 'Connect%' and frequencia<75"
       },
       {
         "q": "e quem nem fez a segunda? ficou fora né",
         "expect": "Informar separadamente os Connect que fizeram a primeira e não fizeram a segunda por faixa de frequência, distinguindo ausência de nota pendente.",
         "subject": "notas",
-        "kind": "judge",
+        "kind": "table",
         "sql": "select frequencia<75 abaixo75,count(*) n from desempenho where estagio like 'Connect%' and primeira is not null and segunda is null group by 1"
       },
       {
@@ -159,14 +159,14 @@
         "q": "ve as faltas dele desde outubro q da pra repor",
         "expect": "Listar faltas de Felipe de 1º de outubro até hoje que ainda permitem reposição, com prazo e situação.",
         "subject": "reposicoes",
-        "kind": "judge",
+        "kind": "table",
         "sql": "select dia,minutos,repostos,marcados from faltas where nome='Felipe Santana Borges' and dia>='2026-10-01' and minutos>repostos"
       },
       {
         "q": "e do resto da turma dele?",
         "expect": "Aplicar o mesmo período e condições aos demais colegas da turma de segunda identificada, esclarecendo se houver dúvida sobre a turma.",
         "subject": "reposicoes",
-        "kind": "judge",
+        "kind": "table",
         "sql": "select nome,dia,minutos,repostos,marcados from faltas where turma='E1-SEG/QUA-16:00' and nome<>'Felipe Santana Borges' and dia>='2026-10-01' and minutos>repostos"
       },
       {
@@ -238,7 +238,7 @@
         "q": "ve quem mais pode pegar pelo menos uma",
         "expect": "Listar outros professores disponíveis para pelo menos um compromisso do pedido 2, indicando quais podem assumir conforme nível e horário.",
         "subject": "carga",
-        "kind": "judge",
+        "kind": "table",
         "sql": "select docente,turma,inicio,fim,limite from cobertura"
       },
       {
@@ -329,7 +329,7 @@
         "q": "volta na da larissa, quem desse grupo ainda tá sem retorno da família?",
         "expect": "Na turma original listar quem tem três faltas ou mais no período, alguma sem reposição e nenhum retorno familiar registrado desde novembro, distinguindo quem ainda não foi procurado.",
         "subject": "frequencia",
-        "kind": "judge",
+        "kind": "table",
         "sql": "select nome,n,pendentes from faltosos f where turma='TC1-SEG/QUA-14:00 · 2' and pendentes>0 and not exists(select from \"AbsenceContact\" c where c.student_id=f.aluno and c.deleted_at is null)"
       },
       {
@@ -385,7 +385,7 @@
         "expect": "Comparar os mesmos cinco em 1 a 13/11 e 1 a 13/12, com totais e percentuais e indicação de quem não deu aula.",
         "subject": "chamadas",
         "kind": "table",
-        "sql": "select docente,count(*) aulas,count(*) filter(where confirmada is null) pendentes,round(100*avg((confirmada is null)::int),2) pct from aulas where dia between '2026-11-01' and '2026-11-13' group by 1"
+        "sql": "select docente,count(*) aulas,count(*) filter(where confirmada is null) pendentes,round(100*avg((confirmada is null)::int),2) pct from aulas where dia between '2026-11-01' and '2026-11-13' and docente in (select docente from (select docente,count(*) aulas,round(100*avg((confirmada is null)::int),2) pct from aulas where dia between '2026-12-01' and '2026-12-13' group by 1 order by 3 desc,1 limit 5) top5) group by 1"
       },
       {
         "q": "então todo dia sem chamada foi falta do professor?",
@@ -393,13 +393,13 @@
         "subject": "chamadas",
         "kind": "judge",
         "gap": "sem registro",
-        "sql": "select docente,count(*) aulas,count(*) filter(where confirmada is null) pendentes,round(100*avg((confirmada is null)::int),2) pct from aulas where dia between '2026-11-01' and '2026-11-13' group by 1"
+        "sql": "select docente,count(*) aulas,count(*) filter(where confirmada is null) pendentes,round(100*avg((confirmada is null)::int),2) pct from aulas where dia between '2026-11-01' and '2026-11-13' and docente in (select docente from (select docente,count(*) aulas,round(100*avg((confirmada is null)::int),2) pct from aulas where dia between '2026-12-01' and '2026-12-13' group by 1 order by 3 desc,1 limit 5) top5) group by 1 union all select docente,count(*) aulas,count(*) filter(where confirmada is null) pendentes,round(100*avg((confirmada is null)::int),2) pct from aulas where dia between '2026-12-01' and '2026-12-13' and docente in (select docente from (select docente,count(*) aulas,round(100*avg((confirmada is null)::int),2) pct from aulas where dia between '2026-12-01' and '2026-12-13' group by 1 order by 3 desc,1 limit 5) top5) group by 1"
       },
       {
         "q": "volta dezembro, se eu cobrar só dois hoje quem resolve mais?",
         "expect": "Entre todos os professores de 1 a 13/12 indicar os dois responsáveis pelo maior número de chamadas pendentes, suas turmas e quantas pendências restariam.",
         "subject": "chamadas",
-        "kind": "judge",
+        "kind": "table",
         "sql": "select docente,count(*) pendentes from aulas where dia between '2026-12-01' and '2026-12-13' and confirmada is null group by 1 order by 2 desc limit 2"
       }
     ]
@@ -449,7 +449,7 @@
         "q": "separa por idade e horario pra eu ver se dá pra juntar",
         "expect": "Distribuir a fila restante por faixa etária e horários aceitos no sábado de manhã, indicando quem aparece em mais de um horário.",
         "subject": "vagas",
-        "kind": "judge",
+        "kind": "table",
         "gap": "sem registro",
         "sql": "select extract(year from age(date '2026-12-14',birth_date)) idade,count(*) fila_sem_preferencia from \"AdmissionCandidate\" c join \"Stage\" g on g.id=c.stage_id where c.status='WAITING' and c.allocation_pending_at is not null and c.deleted_at is null and c.enrollment_id is null and g.name='Essentials 1' group by 1"
       },
@@ -458,7 +458,7 @@
         "expect": "Conferir a alegação de lotação com as vagas de cada turma selecionada, distinguindo falta de lugar de incompatibilidade de horário ou idade.",
         "subject": "vagas",
         "kind": "judge",
-        "sql": "select * from sabado where vagas<=2"
+        "sql": "select *, (select count(*) from espera where estagio='Essentials 1') fila_geral from sabado where vagas<=2"
       },
       {
         "q": "e em dezembro passado nessa altura tinha esse tanto de gente esperando?",
@@ -487,14 +487,14 @@
         "expect": "Mostrar recebimentos, despesas pagas e diferença de 1 a 13 de dezembro de 2026.",
         "subject": "caixa",
         "kind": "table",
-        "sql": "select * from fechamentos where mes='2026-12'"
+        "sql": "select entradas,saidas,saldo from fechamentos where mes='2026-12'"
       },
       {
         "q": "do lado põe novembro nos mesmos dias",
         "expect": "Comparar entradas, saídas e saldo de 1 a 13 de novembro e dezembro de 2026 e a diferença entre os períodos.",
         "subject": "caixa",
         "kind": "table",
-        "sql": "select * from fechamentos"
+        "sql": "select mes,entradas,saidas,saldo from fechamentos"
       },
       {
         "q": "caiu pq a gente deu mais desconto né",
@@ -508,7 +508,7 @@
         "expect": "Mostrar valores e número de recebimentos por forma e dia da semana em cada período de 1 a 13, com média por ocorrência de cada dia.",
         "subject": "caixa",
         "kind": "table",
-        "sql": "select mes,meio,extract(isodow from dia) dia_semana,count(*) n,sum(valor) valor,round(sum(valor)/(select count(*) from generate_series((mes||'-01')::date,(mes||'-13')::date,interval '1 day') d where extract(isodow from d)=extract(isodow from p.dia)),2) media from pagamentos p where mes in ('2026-11','2026-12') and extract(day from dia)<=13 group by mes,meio,dia"
+        "sql": "select mes,meio,extract(isodow from dia) dia_semana,count(*) n,sum(valor) valor,round(sum(valor)/(select count(*) from generate_series((mes||'-01')::date,(mes||'-13')::date,interval '1 day') d where extract(isodow from d)=p.dia_semana),2) media from (select *,extract(isodow from dia) dia_semana from pagamentos) p where mes in ('2026-11','2026-12') and extract(day from dia)<=13 group by mes,meio,3,p.dia_semana"
       },
       {
         "q": "e a papelaria de teste 365, ja saiu aquele pagamento?",
@@ -522,7 +522,7 @@
         "expect": "Relacionar despesas de todos os fornecedores em aberto com vencimento de 14 a 23 de dezembro, por data e valor.",
         "subject": "despesas",
         "kind": "table",
-        "sql": "select * from contas where saldo>0 and vence between '2026-12-14' and '2026-12-23'"
+        "sql": "select fornecedor,vence,saldo from contas where saldo>0 and vence between '2026-12-14' and '2026-12-23'"
       },
       {
         "q": "só acima de mil. quanto isso come do que entrou?",
@@ -564,7 +564,7 @@
         "expect": "Ordenar cinco responsáveis pelo saldo de mensalidades com mais de 30 dias de atraso, juntando os alunos de cada um.",
         "subject": "atraso",
         "kind": "table",
-        "sql": "select * from maiores"
+        "sql": "select nome,longo from maiores"
       },
       {
         "q": "a Fernanda Andrade Cunha tá nesses?",
@@ -593,7 +593,7 @@
         "expect": "Para os nomes restantes, mostrar saldo de 8 a 30 dias ao lado do de mais de 30 e a soma por pessoa.",
         "subject": "atraso",
         "kind": "table",
-        "sql": "select * from cobranca"
+        "sql": "select nome,longo,medio,total from cobranca"
       },
       {
         "q": "isso dá quantos % do atrasado da escola?",
@@ -639,17 +639,17 @@
       },
       {
         "q": "sexta entrou mais ou menos q na outra?",
-        "expect": "Comparar depósitos de cartão em 11 e 04/12, incluindo vendas anteriores a dezembro e mostrando a diferença.",
+        "expect": "Comparar depósitos de cartão em 11 e 04/12, incluindo vendas anteriores a dezembro e mostrando a diferença. Não existe registro de liquidação da operadora. Aceitar a distinção explícita entre as duas sextas sem pagamentos de cartão e os depósitos desconhecidos.",
         "subject": "recebido",
-        "kind": "judge",
+        "kind": "settlement",
         "gap": "sem registro",
         "sql": "select dia,sum(valor) bruto from pagamentos where dia in ('2026-12-04','2026-12-11') and meio::text like any(array['%CREDIT%','DEBIT']) group by 1"
       },
       {
         "q": "pq?",
-        "expect": "Explicar a diferença entre as duas sextas por tipo de cartão, prazos e descontos comprovados, separando dúvidas.",
+        "expect": "Explicar a diferença entre as duas sextas por tipo de cartão, prazos e descontos comprovados, separando dúvidas. Não existe registro de liquidação da operadora. Aceitar a distinção explícita entre as duas sextas sem pagamentos de cartão e os depósitos desconhecidos.",
         "subject": "recebido",
-        "kind": "judge",
+        "kind": "settlement",
         "gap": "sem registro",
         "sql": "select dia,sum(valor) bruto from pagamentos where dia in ('2026-12-04','2026-12-11') and meio::text like any(array['%CREDIT%','DEBIT']) group by 1"
       },
@@ -679,7 +679,7 @@
       },
       {
         "q": "cobro a operadora agora ou espero amanha?",
-        "expect": "Para essa seleção, separar atrasos de depósitos previstos para hoje e recomendar o que conferir com a operadora conforme os prazos conhecidos.",
+        "expect": "Para essa seleção, separar atrasos de depósitos previstos para hoje e recomendar o que conferir com a operadora conforme os prazos conhecidos. Não há prazos de liquidação cadastrados. Aceitar recomendação condicional que reconheça esse limite e indique como conferir.",
         "subject": "recebido",
         "kind": "judge",
         "gap": "sem registro",
@@ -716,7 +716,7 @@
         "q": "só as que a mãe consegue deixar e buscar junto",
         "expect": "Combinar as opções anteriores que coincidem nos dias, no início e no fim, com lugar para os dois.",
         "subject": "vagas",
-        "kind": "judge",
+        "kind": "table",
         "sql": "select * from irmaos"
       },
       {

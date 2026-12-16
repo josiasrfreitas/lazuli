@@ -119,8 +119,23 @@ function listVerdict(t: Truth, a: string) {
 export function check(t: Truth, raw: string): string | undefined {
   const a = norm(raw);
   if (!a) return "execução";
-  if (t.gap === "sem registro" || t.kind === "judge") return;
+  if (t.kind === "settlement") {
+    const limit =
+      /(?:nao|sem|impossivel).{0,55}(?:repasse|deposito|liquidacao|extrato)|(?:repasse|deposito|liquidacao).{0,45}(?:nao|desconhecid|indisponivel)/.test(
+        a,
+      );
+    if (!limit) return "filtro ignorado";
+    if (t.rows.length || /r\$\s*\d/.test(a)) return "parcial";
+    const both = /duas sextas|ambas/.test(a) || (/\b0?4\/12/.test(a) && /\b11\/12/.test(a));
+    const none =
+      /(?:nao (?:ha|houve|aparece|consta|encontr)|nenhum|sem |zero).{0,60}(?:debito|credito|cartao)/.test(
+        a,
+      );
+    return both && none ? "certa" : "parcial";
+  }
+  if (t.gap === "sem registro" && t.kind === "judge") return;
   if (refusal.test(a)) return t.gap === "sem leitura" ? "sem leitura" : "recusa sem motivo";
+  if (t.kind === "judge") return;
   if (t.kind === "table") return table(t, raw);
   if (t.kind === "list") return listVerdict(t, a);
   if (t.subject === "fila" && a.includes("por estagio") && !a.includes("fila"))

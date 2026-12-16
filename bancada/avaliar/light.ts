@@ -2,7 +2,7 @@ export type Q = {
   q: string;
   subject: string;
   sql: string;
-  kind?: "money" | "number" | "list" | "judge" | "table";
+  kind?: "money" | "number" | "list" | "judge" | "table" | "settlement";
   domain?: "turma" | "aluno" | "docente" | "pagador";
   gap?: "sem registro" | "sem leitura";
   expect?: string;
