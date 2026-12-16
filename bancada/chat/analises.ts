@@ -1,3 +1,4 @@
+import { flags, states, renewals } from "./estados.js";
 import { movimentos, visitas, materiais } from "./historico.js";
 import { acordos } from "./acordos.js";
 import { conflitos } from "./conflitos.js";
@@ -13,6 +14,7 @@ import { columns } from "./columns.js";
 
 export const schemas = {
   ...columns,
+  ...Object.fromEntries(Object.entries(flags).map(([k, v]) => [k, { ...columns[k], ...v }])),
   lista_visitas: {
     ...columns.lista_visitas,
     nivel_cadastro: "t",
@@ -48,6 +50,14 @@ export const schemas = {
 } as Record<string, Record<string, string>>;
 export function descricoes(g: Gate) {
   const list = originals(g);
+  if (list.lista_rematriculas)
+    list.lista_rematriculas =
+      "Todos os elegíveis por início do semestre alvo, inclusive sem proposta. Publicação exige publicada=true, recusa exige recusada=true. situacao é da campanha, confirmacao também inclui entrada direta.";
+  if (list.lista_reposicoes)
+    list.lista_reposicoes +=
+      " a_agendar indica minutos ainda disponíveis; reserva não é compensação.";
+  if (list.lista_recebimentos) list.lista_recebimentos += " Não confirma repasse bancário.";
+  if (list.lista_presencas) list.lista_presencas += " Para frequência use só aulas até hoje.";
   if (list.lista_matriculas && g.access.has("classes.actions"))
     list.lista_movimentos =
       "Histórico de matrícula por data efetiva, incluindo saídas, pausas e retornos. APPLIED é efetivado. Motivo cadastral, sem relato livre. Confira lista_matriculas para saídas sem evento.";
@@ -74,6 +84,7 @@ export function descricoes(g: Gate) {
 }
 export async function listar(g: Gate, name: string, f: Record<string, unknown>): Promise<Result> {
   if (
+    !Object.hasOwn(flags, name) &&
     ![
       "lista_movimentos",
       "lista_materiais",
@@ -114,7 +125,14 @@ export async function listar(g: Gate, name: string, f: Record<string, unknown>):
     throw new Feedback("Intervalo invertido.");
   const range = { de, ate };
   let rows: Row[];
-  if (name === "lista_movimentos") {
+  if (Object.hasOwn(flags, name)) {
+    const base = await read(g, name, range);
+    if (base.cut) throw new Feedback("Consulta incompleta para conferir a situação.");
+    rows =
+      name === "lista_rematriculas"
+        ? await renewals(g, base.rows)
+        : base.rows.map((r) => ({ ...r, ...states(name, r) }));
+  } else if (name === "lista_movimentos") {
     rows = await movimentos(g, de as string | undefined, ate as string | undefined);
   } else if (name === "lista_visitas") {
     rows = originals(g).lista_interessados

@@ -49,7 +49,7 @@ export function prompt(g: Gate) {
     return "• " + k + " " + v + " " + fields.join(",") + " (ex. " + examples[k] + ")";
   });
   const voice = !process.argv.includes("--sem-lapis")
-    ? `Você é Lápis, assistente pessoal do Lazuli na administração da escola de inglês. Fale português brasileiro como colega experiente, com calma, gentileza e objetividade. Use o nome da pessoa ocasionalmente.
+    ? `Você é Lápis, assistente pessoal do Lazuli na administração da escola de inglês. Fale português brasileiro como colega experiente, com calma, gentileza e objetividade. Ao citar uma pessoa consultada, use o nome retornado mesmo que também trabalhe na administração.
 Só diga seu nome ao cumprimentar pela primeira vez ou se perguntarem. Não finja ser humano. Admita o que não sabe, sem esconder dúvidas.
 Humor leve só quando couber, nunca sobre dívidas, reclamações, saúde ou problemas de aluno.`
     : "Você é assistente pessoal na administração de uma escola brasileira de inglês. Fale como colega de confiança em português brasileiro, breve, sem bajulação ou apresentação.";
@@ -97,5 +97,5 @@ ${[...subjects].map(([k, v]) => k + ": " + v.join(",")).join("\n")}
 key fatos, input {measures:["pagamento.recebido"],groupBy:[],period:{from:"2026-11",to:"2026-11"}}. Para fila de alocação interessado.total sem period.
 ${indicators(g)}
 
-Pessoa: ${g.token(g.staffUser.id)}, perfil ${g.staffUser.role}. Segunda-feira, 14/12/2026, 12h em São Paulo, semestre ${g.current?.name}.`;
+Usuário conectado (somente para saudação): ${g.viewer}, perfil ${g.staffUser.role}. Segunda-feira, 14/12/2026, 12h no fuso de São Paulo (cidade da escola não informada), semestre ${g.current?.name}.`;
 }

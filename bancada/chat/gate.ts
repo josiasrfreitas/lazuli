@@ -150,7 +150,7 @@ export async function gate(role = "ADMIN") {
   function unmask(s: string) {
     remember(s);
     return s.replace(
-      /\b(LIVRO|PESSOA_NAO_LOCALIZADA|PESSOA_AMBIGUA|ALUNO|PROFESSOR|PAGADOR|RESPONSAVEL|COLABORADOR|INTERESSADO|FORNECEDOR|TURMA|SEMESTRE|TELEFONE|EMAIL|DOCUMENTO|REF)_\d+\b/g,
+      /\b(USUARIO|LIVRO|PESSOA_NAO_LOCALIZADA|PESSOA_AMBIGUA|ALUNO|PROFESSOR|PAGADOR|RESPONSAVEL|COLABORADOR|INTERESSADO|FORNECEDOR|TURMA|SEMESTRE|TELEFONE|EMAIL|DOCUMENTO|REF)_\d+\b/g,
       (key) => labels.get(key) ?? "[referência]",
     );
   }
@@ -169,7 +169,7 @@ export async function gate(role = "ADMIN") {
   async function question(value: string): Promise<string> {
     value = value
       .replaceAll("§", " ")
-      .replace(/\b(?:PESSOA_NAO_LOCALIZADA|PESSOA_AMBIGUA|LIVRO)_\d+\b/gi, "[oculto]");
+      .replace(/\b(?:PESSOA_NAO_LOCALIZADA|PESSOA_AMBIGUA|USUARIO|LIVRO)_\d+\b/gi, "[oculto]");
     const directory = people;
     if (/\b(?:deixa|esquece|muda de assunto|outra coisa)\b/.test(norm(value))) {
       mentioned.clear();
@@ -399,9 +399,11 @@ export async function gate(role = "ADMIN") {
     }
     return row;
   }
+  labels.set("USUARIO_001", staffUser.name);
   return {
     db,
     staffUser,
+    viewer: "USUARIO_001",
     access,
     periods,
     current,
