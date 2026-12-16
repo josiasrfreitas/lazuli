@@ -1,0 +1,90 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+
+import { calculate } from "../../src/assistant/calculation/index.js";
+import type { Results } from "../../src/assistant/result.js";
+
+function sources(): Results {
+  return new Map([
+    [
+      "r1",
+      {
+        name: "lista_parcelas",
+        filters: { de: "2026-01-01", ate: "2026-01-31" },
+        cut: false,
+        columns: [
+          { name: "aluno", type: "text" },
+          { name: "parcela", type: "text" },
+          { name: "valor_reais", type: "number" },
+          { name: "data", type: "date" },
+        ],
+        rows: [
+          { aluno: "A", parcela: "P1", valor_reais: 0.1, data: "2026-01-01" },
+          { aluno: "A", parcela: "P2", valor_reais: 0.2, data: "2026-01-02" },
+          { aluno: "B", parcela: "P3", valor_reais: 1, data: "2026-01-02" },
+        ],
+        total: 3,
+      },
+    ],
+  ]);
+}
+
+it("intersects a group with the source and keeps currency, totals and contributing installments", async () => {
+  const result = await calculate(
+    {
+      ids: ["r1"],
+      steps: JSON.stringify([
+        { op: "filter", column: "aluno", test: "eq", value: "GRUPO_1" },
+        { op: "group", by: ["aluno"], metrics: { total: "sum:valor_reais" } },
+      ]),
+    },
+    sources(),
+    "steps",
+    new Map([["GRUPO_1", new Set(["A", "C"])]]),
+  );
+  assert.deepEqual(result.rows, [{ aluno: "A", total_reais: 0.3 }]);
+  assert.deepEqual(result.totals, { total_reais: 0.3 });
+  assert.deepEqual(result.installments, ["P1", "P2"]);
+  assert.equal(result.columns[1]?.unit, "reais");
+});
+
+it("rejects a date outside the original scope after projection", async () => {
+  const results = sources();
+  results.set(
+    "r2",
+    await calculate(
+      { ids: ["r1"], steps: [{ op: "select", columns: ["data"] }] },
+      results,
+      "steps",
+    ),
+  );
+  await assert.rejects(
+    async () =>
+      calculate(
+        { ids: ["r2"], steps: [{ op: "filter", column: "data", test: "eq", value: "2026-02-01" }] },
+        results,
+        "steps",
+      ),
+    /Fora do recorte não significa zero/,
+  );
+});
+
+it("rejects a sum inflated by a many-to-many join", async () => {
+  const results = sources();
+  results.set("r2", sources().get("r1")!);
+  await assert.rejects(
+    async () =>
+      calculate(
+        {
+          ids: ["r1", "r2"],
+          steps: [
+            { op: "join", right: "r2", by: ["aluno"] },
+            { op: "group", by: [], metrics: { total: "sum:valor_reais" } },
+          ],
+        },
+        results,
+        "steps",
+      ),
+    /A junção repetiu linhas de valor_reais/,
+  );
+});
