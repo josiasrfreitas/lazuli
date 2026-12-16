@@ -80,7 +80,7 @@ async function splitPayment(tx: TransactionClient): Promise<{
       createdById: actor.id,
       paymentEntryId: payment.id,
       kind: "REFUND",
-      refundMethod: "PIX",
+      refundMethod: "CASH",
       occurredOn: new Date("2085-02-01T00:00:00Z"),
       amountCents: 1250,
       allocations: {
@@ -90,6 +90,43 @@ async function splitPayment(tx: TransactionClient): Promise<{
   });
   return { payment, order, actor };
 }
+
+void it("dates daily cash at São Paulo midnight and attributes cash refunds to the original Pix", async () => {
+  const rollback = new Error("rollback");
+  await assert.rejects(
+    db.$transaction(async (tx) => {
+      const { actor } = await splitPayment(tx);
+      const reports = finance(tx, actor.id);
+      // Read daily cash through the public year-to-date series at each boundary.
+      for (const [instant, january, february] of [
+        ["2085-01-05T02:59:59Z", 0, 0],
+        ["2085-01-05T03:00:00Z", 10000, 0],
+        ["2085-02-01T02:59:59Z", 10000, 0],
+        ["2085-02-01T03:00:00Z", 10000, -1250],
+        ["2085-02-02T03:00:00Z", 10000, -1250],
+      ] as const) {
+        const input = { year: 2085, now: new Date(instant) };
+        const series = await reports.expenseRevenue(input);
+        assert.deepEqual(
+          series.slice(0, 2).map((row) => row.receivedCents),
+          [january, february],
+        );
+      }
+      const before = await reports.analytics({ year: 2085, now: new Date("2085-02-01T02:59:59Z") });
+      const afterMidnight = await reports.analytics({
+        year: 2085,
+        now: new Date("2085-02-01T03:00:00Z"),
+      });
+      assert.equal(before.receivedCents, 10000);
+      assert.deepEqual(
+        afterMidnight.methods.map(({ method, receivedCents }) => [method, receivedCents]),
+        [["PIX", 8750]],
+      );
+      throw rollback;
+    }),
+    (error) => error === rollback,
+  );
+});
 
 void it("reconciles split payments and refunds and backdated cancellations with independent SQL", async () => {
   const rollback = new Error("rollback");
