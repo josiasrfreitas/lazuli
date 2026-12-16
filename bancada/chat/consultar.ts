@@ -154,7 +154,7 @@ async function groups(g: Gate, f: Params, slots = false) {
       turma: g.token(c.id),
       professor: c.currentTeacher ? g.token(c.currentTeacher.id) : null,
       estagio: c.sharedStage?.internalCode ?? null,
-      nivel: c.sharedStage?.name ?? null,
+
       trilha: c.sharedStage?.track.name ?? null,
       capacidade: c.capacity,
       alunos: c.occupancy,

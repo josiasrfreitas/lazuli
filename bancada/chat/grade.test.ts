@@ -20,7 +20,7 @@ test("estágio de origem e dias de aula independem da data e do destino", async 
       data: "2026-12-11",
       dias_da_turma: "terça, quinta",
       estagio_destino: "B",
-      estagio_atual: "A",
+      estagio: "A",
     },
   ]);
   const results = new Map([["r1", table("lista_rematriculas", rows, {})]]);

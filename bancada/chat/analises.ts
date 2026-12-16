@@ -20,13 +20,13 @@ export const schemas = {
     ...Object.fromEntries(Object.entries(columns.lista_alunos!).filter(([k]) => k !== "entrada")),
     ...flags.lista_alunos,
     professor: "t",
-    nivel: "t",
+    estagio_turma: "t",
     trilha: "t",
   },
   lista_visitas: {
     ...columns.lista_visitas,
     matriculado: "b",
-    nivel_cadastro: "t",
+    estagio_cadastro: "t",
     situacao_cadastro: "t",
     aluno: "t",
   },
@@ -42,7 +42,7 @@ export const schemas = {
       .map((f) => f.split(":")),
   ),
   lista_destinos: Object.fromEntries(
-    "data:d mes:t dia_semana:t hora:t turno:t fim:t professor:t aula:t turma:t estagio:t nivel:t trilha:t vagas:n formato:t aluno:t turmas_em_conflito:t"
+    "data:d mes:t dia_semana:t hora:t turno:t fim:t professor:t aula:t turma:t estagio:t trilha:t vagas:n formato:t aluno:t turmas_em_conflito:t"
       .split(" ")
       .map((f) => f.split(":")),
   ),
@@ -57,21 +57,26 @@ export const schemas = {
       .concat([["situacao_chamada", "t"]]),
   ),
 } as Record<string, Record<string, string>>;
+for (const name of ["lista_turmas", "lista_horarios"]) {
+  const { nivel, ...schema } = schemas[name]!;
+  schemas[name] = schema;
+}
 for (const name of registros) {
   const { dia_semana, ...fields } = schemas[name]!;
   schemas[name] = {
     ...fields,
     dias_da_turma: "t",
-    ...(name === "lista_rematriculas" ? { estagio_atual: "t" } : {}),
+    ...(name === "lista_rematriculas" ? { estagio: "t" } : {}),
   };
 }
 export function descricoes(g: Gate) {
   const list = originals(g);
   if (list.lista_alunos)
-    list.lista_alunos += " Professor, nível, trilha e dias são da turma atual.";
+    list.lista_alunos +=
+      " estagio é a progressão individual ou o estágio da turma quando não há progressão. estagio_turma, professor, trilha e dias são da turma atual.";
   if (list.lista_rematriculas)
     list.lista_rematriculas =
-      "Turma e estagio_atual são da origem. Todos os elegíveis por início do semestre alvo, inclusive sem proposta. Publicação exige publicada=true, recusa exige recusada=true. situacao é da campanha, confirmacao também inclui entrada direta.";
+      "Turma e estagio são da origem. Todos os elegíveis por início do semestre alvo, inclusive sem proposta. Publicação exige publicada=true, recusa exige recusada=true. situacao é da campanha, confirmacao também inclui entrada direta.";
   if (list.lista_reposicoes)
     list.lista_reposicoes +=
       " a_agendar indica minutos ainda disponíveis; reserva não é compensação.";
@@ -92,7 +97,7 @@ export function descricoes(g: Gate) {
       "Aula por data. Base de chamadas: todas até o corte, conte chamada_confirmada=false. situacao_chamada confirmada, faltando (encerrada sem chamada) ou futura.";
   if (list.lista_visitas)
     list.lista_visitas +=
-      " estagio é o nível do teste; nivel_cadastro é a indicação na ficha, mesmo sem correção. Sem confirmação da família.";
+      " estagio é o nível do teste; estagio_cadastro é a indicação na ficha, mesmo sem correção. Sem confirmação da família.";
   if (list.lista_notas)
     list.lista_notas +=
       " Pareie blocos pela mesma avaliacao, mesmo se o aluno mudou de nível. Última prova pela data da prova.";
@@ -215,7 +220,7 @@ export async function listar(g: Gate, name: string, f: Record<string, unknown>):
           aula: g.token(r.id),
           turma,
           estagio: c.estagio,
-          nivel: c.nivel,
+
           trilha: c.trilha,
           vagas: c.vagas,
           formato: r.format,
@@ -323,7 +328,18 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
   }
   const text: Record<string, string> = {};
   // Validate categories against the same source, before intersecting valid filters.
-  const partial = new Set(["trilha", "estagio", "nivel"]);
+  const partial = new Set([
+    "trilha",
+    "estagio",
+    "estagio_cadastro",
+    "estagio_turma",
+    "estagio_destino",
+  ]);
+  if ("nivel" in rest || "nivel_cadastro" in rest || "estagio_atual" in rest)
+    throw new Feedback(
+      "Use estagio com código ou nome. Colunas disponíveis: " +
+        Object.keys(schema).filter(indexed).join(", "),
+    );
   for (const k of Object.keys(rest)) {
     if (
       schema[k] !== "t" ||
@@ -350,8 +366,8 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
   if (registros.has(name))
     for (const field of [
       "dias_da_turma",
-      ...(name === "lista_rematriculas" ? ["estagio_atual"] : []),
-      ...(name === "lista_alunos" ? ["professor", "nivel", "trilha"] : []),
+      ...(name === "lista_rematriculas" ? ["estagio"] : []),
+      ...(name === "lista_alunos" ? ["professor", "estagio_turma", "trilha"] : []),
     ]) {
       if (Object.hasOwn(rest, field)) {
         if (rest[field] !== null && typeof rest[field] !== "string")
@@ -373,9 +389,9 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
     if (
       (!schedule && "dias_da_turma" in special) ||
       (!classes &&
-        ("estagio_atual" in special ||
+        ((name === "lista_rematriculas" && ("estagio" in special || "estagio" in text)) ||
           (name === "lista_alunos" &&
-            ["professor", "nivel", "trilha"].some(
+            ["professor", "estagio_turma", "trilha"].some(
               (k) => k in special || k in text || groups.has(k) || campoNome === k,
             ))))
     )
@@ -404,6 +420,22 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
       }));
     result = { ...out, meaning: result.meaning };
   }
+  if ("estagio" in schema) {
+    const codes = new Map<string, string | null>();
+    for (const [code, label] of g.stages) {
+      const key = norm(label);
+      codes.set(key, codes.has(key) ? null : code);
+    }
+    const fields = Object.keys(schema).filter((k) => k === "estagio" || k.startsWith("estagio_"));
+    for (const row of result.rows) {
+      delete row.nivel;
+      for (const key of fields) {
+        const v = row[key];
+        if (typeof v === "string" && !g.stages.has(v)) row[key] = codes.get(norm(v)) ?? v;
+      }
+    }
+    result.columns = result.columns.filter((c) => c.name !== "nivel");
+  }
   let rows = result.rows;
   const applied = { ...filters };
   for (const [field, value] of Object.entries(rest))
@@ -422,7 +454,9 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
     const options = [
       ...new Set(result.rows.map((r) => r[k]).filter((v): v is string => typeof v === "string")),
     ];
-    const exact = options.filter((v) => norm(v) === term);
+    const stage = k === "estagio" || k.startsWith("estagio_");
+    const label = (v: string) => (stage ? (g.stages.get(v) ?? v) : v);
+    const exact = options.filter((v) => norm(v) === term || norm(label(v)) === term);
     const phrase = (v: string) =>
       " " +
       norm(v)
@@ -433,7 +467,9 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
     const matches =
       exact.length || !partial.has(k)
         ? exact
-        : options.filter((v) => phrase(term).trim() !== "" && phrase(v).includes(phrase(term)));
+        : options.filter(
+            (v) => phrase(term).trim() !== "" && phrase(label(v)).includes(phrase(term)),
+          );
     if (options.length && !matches.length)
       throw new Feedback("Confira " + k + " entre " + options.slice(0, 30).join(", "));
     rows = rows.filter((r) => matches.includes(String(r[k])));

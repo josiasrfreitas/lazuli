@@ -200,8 +200,15 @@ try {
   const expected = all.rows.filter((r) => members.has(String(r.aluno)));
   assert.deepEqual(group.rows, expected);
   const sample = expected.find(
-    (r) => r.professor && r.estagio && r.dias_da_turma && r.nivel && r.trilha,
+    (r) => r.professor && r.estagio && r.dias_da_turma && r.estagio_turma && r.trilha,
   )!;
+  const stageName = g.stages.get(String(sample.estagio));
+  assert.ok(stageName);
+  const byName = await consultar(g, "lista_alunos", { estagio: stageName });
+  const byCode = await consultar(g, "lista_alunos", { estagio: sample.estagio });
+  assert.ok(byName.total > 0);
+  assert.deepEqual(byName.rows, byCode.rows);
+  assert.ok(all.rows.every((r) => !("nivel" in r)));
   const day = String(sample.dias_da_turma).split(", ").at(-1)!;
   const actual = await consultar(g, "lista_alunos", {
     aluno: ref,

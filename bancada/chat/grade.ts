@@ -25,13 +25,13 @@ export function grade(name: string, rows: Row[], schedule: Row[], classes: Row[]
     ...(name === "lista_alunos"
       ? {
           professor: classesById.get(r.turma)?.professor ?? null,
-          nivel: classesById.get(r.turma)?.nivel ?? null,
+          estagio_turma: classesById.get(r.turma)?.estagio ?? null,
           trilha: classesById.get(r.turma)?.trilha ?? null,
         }
       : {}),
     dias_da_turma: [...(days.get(String(r.turma)) ?? [])].join(", ") || null,
     ...(name === "lista_rematriculas"
-      ? { estagio_atual: classesById.get(r.turma)?.estagio ?? null }
+      ? { estagio: classesById.get(r.turma)?.estagio ?? null }
       : {}),
   }));
 }

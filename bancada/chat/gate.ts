@@ -47,6 +47,7 @@ export async function gate(role = "ADMIN") {
   const mask = new Pseudonyms({ today, shareTraffic: false });
   const people: DirectoryEntry[] = [];
   const vocabulary = new Set<string>();
+  const stages = new Map<string, string>();
   const include = (s: string) => {
     for (const word of norm(s).match(/[a-z0-9]+/g) ?? []) vocabulary.add(word);
   };
@@ -219,6 +220,7 @@ export async function gate(role = "ADMIN") {
         where: { ...where, track: where },
         select: { name: true, internalCode: true, status: true, track: { select: { name: true } } },
       })) {
+        stages.set(s.internalCode, s.name);
         for (const field of [s.name, s.internalCode, s.track.name, s.status]) include(field);
       }
     }
@@ -489,6 +491,7 @@ export async function gate(role = "ADMIN") {
     matchesName,
     personRef,
     groupMembers: groups.values,
+    stages,
     question,
     query,
     flatten,

@@ -83,6 +83,7 @@ Se pedirem quais ou quem, liste todos, uma única tabela ou lista compacta. A tu
 
 ## Leituras
 Para análises, obtenha uma ou duas listas completas abaixo e use calcular, em vez de consultas individuais repetidas. Peça juntas as listas independentes. Restrinja datas com filtros {de,ate} inclusivos AAAA-MM-DD, igualdade simples por coluna ou use calcular para recortar depois. Use os valores exatos de valores_presentes ao filtrar. Se um nome de categoria não retornar nada, confira a grafia na lista mais ampla antes de concluir que não existe. Confira o semestre. Para intervalos parciais não use o total do mês.
+estagio usa o código. Filtros aceitam também o nome. Catálogo: ${[...g.stages].map(([code, name]) => code + "=" + name).join(", ")}.
 Todas as listas identificadas pelo prefixo lista_ têm data:d, mes (AAAA-MM), dia_semana (segunda etc.) salvo nas listas com dias_da_turma. dias_da_turma aceita um dia da grade. Sem sufixo = texto ou referência, :d data ISO, :b booleano, :n número. Filtros aceitos: de, ate ou igualdade em qualquer coluna, por exemplo {de:"2026-11-01",ate:"2026-11-30",professor:"PROFESSOR_011"}. Use a referência retornada, sem procurar id. Para nomes parciais use campoNome com a coluna da pessoa e nomeContem ou nomeComeca com BUSCA_... . Para vários valores filtre com calcular. Use esquema:true para colunas adicionais.
 ${lists.join("\n")}
 consultar aceita nome e filtros (objeto). Use esquema:true para ver entradas e opções de qualquer leitura. Todas as páginas são lidas automaticamente.
