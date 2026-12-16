@@ -260,3 +260,88 @@ test("motor combinado permite omitir motivo e explica opções de correção", a
   });
   assert.deepEqual(a.rows, b.rows);
 });
+
+for (const engine of ["sql", "steps"] as const) {
+  test(engine + " recusa zero de outro recorte, inclusive após derivação", async () => {
+    const results = fixture([
+      {
+        data: "2026-10-09",
+        professor: "A",
+        turma: "X",
+        semestre: "2026.2",
+        estagio: "E4",
+        situacao: "ativa",
+        aluno: "Y",
+      },
+    ]);
+    const t = results.get("r1")!;
+    t.name = "lista_presencas";
+    t.filters = {
+      de: "2026-10-09",
+      ate: "2026-10-09",
+      professor: "A",
+      turma: "X",
+      semestre: "2026.2",
+      estagio: "E4",
+      situacao: "ativa",
+    };
+    const run = async (id: string, column: string, value: string) =>
+      calcular(
+        {
+          ids: [id],
+          sql: "SELECT * FROM " + id + " WHERE " + column + " = '" + value + "'",
+          steps: JSON.stringify([{ op: "filter", column, test: "eq", value }]),
+        },
+        results,
+        engine,
+      );
+    const same = await run("r1", "data", "2026-10-09");
+    assert.equal(same.total, 1);
+    results.set("r2", same);
+    for (const id of ["r1", "r2"]) {
+      await assert.rejects(
+        run(id, "data", "2026-10-08"),
+        /09\/10\/2026.*lista_presencas.*de=2026-10-08 ate=2026-10-08/,
+      );
+      for (const k of ["professor", "turma", "semestre", "estagio", "situacao"])
+        await assert.rejects(run(id, k, "outra"), /Fora do recorte/);
+      assert.equal((await run(id, "aluno", "Z")).total, 0);
+    }
+  });
+}
+test("SQL composto rejeita apenas zero incompatível e expõe fontes", async () => {
+  const results = fixture([{ data: "2026-09-14", aluno: "A" }]);
+  results.get("r1")!.filters = { de: "2026-09-14", ate: "2026-09-14" };
+  const run = async (sql: string) => calcular({ ids: ["r1"], sql }, results, "sql");
+  await assert.rejects(
+    run("SELECT COUNT(*) AS n FROM r1 WHERE date(data)='2026-09-13'"),
+    /Fora do recorte/,
+  );
+  const r = await run("SELECT COUNT(*) AS n FROM r1 WHERE data='2026-09-14' OR data='2026-09-13'");
+  assert.equal(r.rows[0]?.n, 1);
+  assert.equal(r.coverage?.[0]?.filters.de, "2026-09-14");
+  await assert.rejects(
+    run("SELECT * FROM r1 WHERE data BETWEEN '2026-09-13' AND '2026-09-14'"),
+    /Fora do recorte/,
+  );
+});
+
+test("cobertura estreita no derivado sem alterar a fonte", async () => {
+  const results = fixture([
+    { data: "2026-02-20", turma: "A" },
+    { data: "2026-02-21", turma: "B" },
+  ]);
+  results.get("r1")!.filters = { de: "2026-02-01", ate: "2026-02-28" };
+  const subset = await calcular(
+    { ids: ["r1"], sql: "SELECT * FROM r1 WHERE turma='A'" },
+    results,
+    "sql",
+  );
+  results.set("r2", subset);
+  const steps = JSON.stringify([{ op: "filter", column: "turma", test: "eq", value: "B" }]);
+  await assert.rejects(
+    async () => calcular({ ids: ["r2"], steps }, results, "steps"),
+    /Fora do recorte/,
+  );
+  assert.equal((await calcular({ ids: ["r1"], steps }, results, "steps")).total, 1);
+});

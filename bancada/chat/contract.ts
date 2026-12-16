@@ -6,7 +6,9 @@ export type Column = {
   unit?: string;
   description?: string;
 };
+export type Coverage = { id: string; name: string; filters: Record<string, unknown> };
 export type Result = {
+  coverage?: Coverage[];
   meaning?: string;
   name: string;
   columns: Column[];
@@ -32,7 +34,10 @@ export type Turn = {
     input: unknown;
     id?: string;
     total?: number;
-    result?: Pick<Result, "rows" | "columns" | "cut" | "total" | "filters" | "meaning">;
+    result?: Pick<
+      Result,
+      "rows" | "columns" | "cut" | "total" | "filters" | "meaning" | "coverage"
+    >;
     error?: string;
     ms: number;
   }[];

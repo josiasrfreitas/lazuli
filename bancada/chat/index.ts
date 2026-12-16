@@ -42,6 +42,7 @@ const view = (id: string, r: Result) => {
     ),
     total: r.total,
     filtros: r.filters,
+    cobertura: r.coverage,
     corte: r.cut,
     ...(small ? { linhas: r.rows } : { amostra: r.rows.slice(0, 4) }),
   };
@@ -143,6 +144,7 @@ export async function conversar(
               total: result.total,
               filters: result.filters,
               meaning: result.meaning,
+              coverage: result.coverage,
             };
             const lists = (result.children ?? []).map((child) => {
               const childId = "r" + (results.size + 1);

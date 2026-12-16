@@ -1,3 +1,4 @@
+import { coverage, OutOfScope, source } from "./cobertura.js";
 import { sqlUnits, label, type Units } from "./units.js";
 import type { Calcular, Column, Engine, Result, Row } from "../chat/contract.js";
 import { Workspace } from "./workspace.js";
@@ -72,6 +73,7 @@ export const calcular: Calcular = async (input, results, engine) => {
   try {
     return await execute(input, results, motor);
   } catch (error) {
+    if (error instanceof OutOfScope) throw error;
     const message = error instanceof Error ? error.message : "Falha de cálculo.";
     if (!both(engine) || message.includes("foi cortado") || message.includes("ids presentes"))
       throw error;
@@ -98,8 +100,9 @@ const execute: Calcular = async (input, results, engine) => {
       throw Error(
         id + " foi cortado. Refaça a leitura com filtros mais específicos ou use indicadores.",
       );
-    return { ...t, name: id };
+    return { ...t, name: id, coverage: source(t, id) };
   });
+  let covered = coverage(input, tables, engine);
   let known: Units;
   let rows: Row[],
     names: string[],
@@ -134,6 +137,7 @@ const execute: Calcular = async (input, results, engine) => {
     if (result.truncated) throw Error("Resultado grande demais. Agrupe ou restrinja o período.");
     known = sqlUnits(input.sql, tables);
     rows = result.rows;
+    covered = coverage(input, tables, engine, rows);
     names = result.columns;
   } else {
     ({ rows, names, descriptions, known } = steps(input.steps, tables));
@@ -146,6 +150,7 @@ const execute: Calcular = async (input, results, engine) => {
   for (const c of columns) if (descriptions.has(c.name)) c.description = descriptions.get(c.name)!;
   return {
     name: "calcular",
+    coverage: covered,
     ...label(columns, rows, known),
     total: rows.length,
     cut: false,
