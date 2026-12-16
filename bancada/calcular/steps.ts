@@ -146,6 +146,10 @@ export function steps(raw: unknown, tables: Result[]) {
     )
       included = parcelas(rows);
     if (op === "filter") {
+      if (c === "dia_semana" && !names.includes(c) && names.includes("dias_da_turma"))
+        throw Error(
+          "dia_semana não existe aqui. Use dias_da_turma para o dia de aula, dia_da_semana_do_registro para a data do registro e estagio_atual para a turma de origem.",
+        );
       columns([c]);
       check(
         ["eq", "ne", "in", "contains", "gt", "gte", "lt", "lte"].includes(test) &&
@@ -168,6 +172,20 @@ export function steps(raw: unknown, tables: Result[]) {
       }
       rows = rows.filter((r) => {
         const v = r[c] ?? null;
+        if (c === "dias_da_turma" && typeof v === "string" && ["in", "eq", "ne"].includes(test)) {
+          const normalize = (x: string) =>
+            x
+              .normalize("NFD")
+              .replace(/\p{M}/gu, "")
+              .toLowerCase()
+              .trim()
+              .replace(/[- ]feira$/, "");
+          const days = v.split(",").map(normalize);
+          const match = (test === "in" ? value : [value]).some(
+            (d: unknown) => typeof d === "string" && (v === d || days.includes(normalize(d))),
+          );
+          return test === "ne" ? !match : match;
+        }
         if (test === "in") return value.includes(v);
         if (test === "contains") return typeof v === "string" && v.includes(value);
         if (test === "eq") return v === value;

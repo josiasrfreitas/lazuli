@@ -39,6 +39,7 @@ function outside(s: Coverage, { column, op, value }: Predicate) {
     )
       return true;
   }
+  if (column === "dias_da_turma") return false;
   if (!Object.hasOwn(f, column)) return false;
   const v = f[column];
   if (column === "data" && !day.test(String(v))) return false;

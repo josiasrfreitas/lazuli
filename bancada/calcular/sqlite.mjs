@@ -94,6 +94,14 @@ function read(db, sql) {
   // Multiplication has the same precedence as division. Promote only the
   // dividend, leaving integer counts intact outside division and literals untouched.
   sql = sql.replace(/'(?:''|[^'])*'|\//g, (token) => (token === "/" ? " * 1.0 / " : token));
+  // Match one weekday in a comma-separated class schedule, preserving quoted text.
+  sql = sql.replace(
+    /'(?:''|[^'])*'|\b(dias_da_turma)\s*(=|<>|!=)\s*'(segunda|terça|quarta|quinta|sexta|sábado|domingo)'/giu,
+    (text, column, op, day) =>
+      column
+        ? column + (op === "=" ? " LIKE " : " NOT LIKE ") + "'%" + day.toLowerCase() + "%'"
+        : text,
+  );
   const statement = db.prepare("SELECT * FROM (" + sql + ") LIMIT " + (maxRows + 1));
   const columns = statement.columns().map((column) => column.name);
   if (

@@ -1,3 +1,4 @@
+import { registros, grade, weekday, schoolDay } from "./grade.js";
 import { flags, states, renewals, entradas } from "./estados.js";
 import { movimentos, visitas, materiais } from "./historico.js";
 import { acordos, classify } from "./acordos.js";
@@ -53,11 +54,20 @@ export const schemas = {
       .concat([["situacao_chamada", "t"]]),
   ),
 } as Record<string, Record<string, string>>;
+for (const name of registros) {
+  const { dia_semana, ...fields } = schemas[name]!;
+  schemas[name] = {
+    ...fields,
+    [weekday]: "t",
+    dias_da_turma: "t",
+    ...(name === "lista_rematriculas" ? { estagio_atual: "t" } : {}),
+  };
+}
 export function descricoes(g: Gate) {
   const list = originals(g);
   if (list.lista_rematriculas)
     list.lista_rematriculas =
-      "Todos os elegíveis por início do semestre alvo, inclusive sem proposta. Publicação exige publicada=true, recusa exige recusada=true. situacao é da campanha, confirmacao também inclui entrada direta.";
+      "Turma e estagio_atual são da origem. Todos os elegíveis por início do semestre alvo, inclusive sem proposta. Publicação exige publicada=true, recusa exige recusada=true. situacao é da campanha, confirmacao também inclui entrada direta.";
   if (list.lista_reposicoes)
     list.lista_reposicoes +=
       " a_agendar indica minutos ainda disponíveis; reserva não é compensação.";
@@ -295,7 +305,60 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
       delete rest[k];
     }
   }
-  const result = await listar(g, name, rest);
+  if (registros.has(name) && Object.hasOwn(rest, "dia_semana"))
+    throw new Feedback(
+      "Use dias_da_turma para o dia de aula ou dia_da_semana_do_registro para a data do registro.",
+    );
+  const special: Record<string, unknown> = {};
+  if (registros.has(name))
+    for (const field of [
+      weekday,
+      "dias_da_turma",
+      ...(name === "lista_rematriculas" ? ["estagio_atual"] : []),
+    ]) {
+      if (Object.hasOwn(rest, field)) {
+        if (rest[field] !== null && typeof rest[field] !== "string")
+          throw new Feedback("Filtro inválido em " + field);
+        special[field] = rest[field];
+        delete rest[field];
+      }
+    }
+  let result = await listar(g, name, rest);
+  if (registros.has(name)) {
+    const allowed = originals(g);
+    const schedule = allowed.lista_horarios ? await read(g, "lista_horarios", {}) : undefined;
+    const classes =
+      name === "lista_rematriculas" && allowed.lista_turmas
+        ? await read(g, "lista_turmas", {})
+        : undefined;
+    if (schedule?.cut || classes?.cut || result.cut)
+      throw new Feedback("Lista incompleta para cruzar a grade.");
+    if ((!schedule && "dias_da_turma" in special) || (!classes && "estagio_atual" in special))
+      throw new Feedback("Sem acesso à grade da turma.");
+    const comparison = special.dias_da_turma != null ? schoolDay(special.dias_da_turma) : null;
+    const selected = grade(name, result.rows, schedule?.rows ?? [], classes?.rows ?? []).filter(
+      (row) =>
+        Object.entries(special).every(([key, value]) => {
+          if (key === "dias_da_turma" && comparison)
+            return String(row[key])
+              .split(", ")
+              .some((d) => norm(d) === comparison);
+          return (
+            row[key] === value ||
+            (typeof value === "string" &&
+              typeof row[key] === "string" &&
+              norm(row[key]) === norm(value))
+          );
+        }),
+    );
+    const out = table(name, selected, filters);
+    if (!selected.length)
+      out.columns = Object.entries(schemas[name]!).map(([name, t]) => ({
+        name,
+        type: t === "n" ? "number" : t === "d" ? "date" : t === "b" ? "boolean" : "text",
+      }));
+    result = { ...out, meaning: result.meaning };
+  }
   let rows = result.rows;
   const applied = { ...filters };
   for (const [k, term] of Object.entries(text)) {
