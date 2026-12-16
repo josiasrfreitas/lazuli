@@ -48,6 +48,11 @@ async function groups(g: Gate, f: Params, slots = false) {
     "trilha",
   ]);
   const p = semester(g, f.semestre);
+  if ("hora" in f) {
+    const time = /^([01]?\d|2[0-3])(?:h(?:([0-5]\d))?|:([0-5]\d))?$/i.exec(String(f.hora).trim());
+    if (!time) throw new Feedback("Hora inválida. Use HH:mm.");
+    f = { ...f, hora: time[1].padStart(2, "0") + ":" + (time[2] ?? time[3] ?? "00") };
+  }
   const dia = f.dia ? one(f.dia, days) : undefined;
   const turno =
     f.turno || f.periodo ? one(f.turno ?? f.periodo, ["manhã", "tarde", "noite"]) : undefined;
