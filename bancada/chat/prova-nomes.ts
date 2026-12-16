@@ -196,6 +196,7 @@ try {
   const ref = safeGroup.match(/GRUPO_\d+/)?.[0];
   assert.ok(ref && !norm(safeGroup).includes(fragment));
   const members = new Set(students.filter((p) => norm(p.name).includes(fragment)).map((p) => p.t));
+  assert.equal(g.unmask(ref), fragment);
   assert.ok(members.size > 8);
   assert.deepEqual(g.groupMembers.get(ref), members);
   const group = await consultar(g, "lista_alunos", { aluno: ref });

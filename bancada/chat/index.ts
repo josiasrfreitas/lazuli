@@ -314,7 +314,7 @@ export async function conversar(
       turn.transcricao = transcricao(text, results);
       turn.answer = g.unmask(text) || "Não consegui concluir a consulta.";
     } catch (e: any) {
-      if (e instanceof Feedback) turn.answer = e.message;
+      if (e instanceof Feedback) turn.answer = g.unmask(e.message);
       else {
         console.error(
           "Falha",

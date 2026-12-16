@@ -1,3 +1,4 @@
+import { deliver } from "./entrega.js";
 import { nameGroups } from "./grupos-nomes.js";
 import { currentEnrollmentWhere } from "../../packages/api/src/classes/read.js";
 import { personSpans } from "./person.js";
@@ -244,9 +245,13 @@ export async function gate(role = "ADMIN") {
   }
   function unmask(s: string) {
     remember(s);
-    return s.replace(
-      /\b(CONTATO|USUARIO|LIVRO|PESSOA_NAO_LOCALIZADA|PESSOA_AMBIGUA|ALUNO|PROFESSOR|PAGADOR|RESPONSAVEL|COLABORADOR|INTERESSADO|FORNECEDOR|TURMA|SEMESTRE|TELEFONE|EMAIL|DOCUMENTO|REF)_\d+\b/g,
-      (key) => labels.get(key) ?? "[referência]",
+    return deliver(
+      s,
+      (key) =>
+        groups.literals.get(key) ??
+        searches.get(key) ??
+        labels.get(key) ??
+        (key.startsWith("BUSCA_") ? labels.get(key.slice(6)) : undefined),
     );
   }
   let unresolved: string | undefined;

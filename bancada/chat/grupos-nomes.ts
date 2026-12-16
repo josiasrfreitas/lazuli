@@ -2,6 +2,7 @@ import type { DirectoryEntry } from "./pseudonyms.js";
 const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 export function nameGroups(directory: DirectoryEntry[], token: (id: string) => string) {
   const values = new Map<string, Set<string>>();
+  const literals = new Map<string, string>();
   const keys = new Map<string, string>();
   let previousRole: string | undefined;
   function observe(text: string) {
@@ -59,6 +60,7 @@ export function nameGroups(directory: DirectoryEntry[], token: (id: string) => s
     const members = new Set(
       matches.filter((m) => !field || m.kind === field).map((m) => token(m.id)),
     );
+    literals.set(id, literal);
     keys.set(key, id);
     values.set(id, members);
     if (field) previousRole = field;
@@ -80,6 +82,7 @@ export function nameGroups(directory: DirectoryEntry[], token: (id: string) => s
   return {
     group,
     values,
+    literals,
     observe,
     reset: () => {
       previousRole = undefined;
