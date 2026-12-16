@@ -1,3 +1,9 @@
+import { readOverdueContracts } from "../../src/finance/internal/overdue-contracts.js";
+import {
+  financialPendingStudentWhere,
+  financialPendingStudentFacts,
+} from "../../src/finance/internal/pending-students.js";
+import { overdueStudents } from "../../src/finance/internal/overdue-students.js";
 import assert from "node:assert/strict";
 import { after, beforeEach, it } from "node:test";
 import { db } from "@lazuli/db";
@@ -141,4 +147,30 @@ void it("excludes deleted monetary facts and visibility scopes without multiplyi
   });
   await db.student.update({ where: { id: studentId }, data: { deletedAt: now } });
   assert.equal(await hasActiveOrder(), false);
+});
+
+void it("shows an overdue termination order for its beneficiary across student and home reads", async () => {
+  const { studentIds } = await createInstallmentOrder({ kind: "OTHER", dueDate: "2026-02-25" });
+  const studentId = studentIds[0]!;
+  const home = (await readOverdueContracts(db, now)).filter((row) => row.studentId === studentId);
+  const where = await financialPendingStudentWhere(db, { kind: "overdue", now });
+  const facts = await financialPendingStudentFacts(db, { kinds: ["overdue"], studentIds, now });
+  const students = await overdueStudents(db, now);
+  const [row] = await finance(db, "balances-test-admin").studentOverdueTotals({ studentIds, now });
+  assert.deepEqual(
+    {
+      home: home.map((item) => item.balanceCents),
+      matches: await db.student.count({ where: { AND: [where, { id: studentId }] } }),
+      pending: facts.overdue.get(studentId),
+      dashboard: students.find((item) => item.id === studentId)?.balance,
+      row: row?.overdueCents,
+    },
+    {
+      home: [10000],
+      matches: 1,
+      pending: { balanceCents: 10000, maxOverdueDays: 3, installmentCount: 1 },
+      dashboard: 10000,
+      row: 10000,
+    },
+  );
 });
