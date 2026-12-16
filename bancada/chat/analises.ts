@@ -83,21 +83,35 @@ export function descricoes(g: Gate) {
   if (list.lista_reposicoes)
     list.lista_reposicoes =
       "Falta por data da aula perdida. Minutos perdidos = repostos + agendados + livres. Por realizar = agendados + livres. a_agendar indica minutos livres.";
-  if (list.lista_recebimentos) list.lista_recebimentos += " Não confirma repasse bancário.";
+  if (list.lista_recebimentos)
+    list.lista_recebimentos += " Boleto é meio de pagamento. Não confirma repasse bancário.";
+  if (list.lista_pagamentos)
+    list.lista_pagamentos +=
+      " metodo=BOLETO identifica o meio de pagamento histórico, tipo=TUITION identifica mensalidade. São filtros independentes.";
+  if (list.lista_parcelas) list.lista_parcelas += " Mensalidade não indica pagamento por boleto.";
+  for (const key of [
+    "lista_alunos",
+    "lista_interessados",
+    "lista_parcelas",
+    "lista_contratos",
+    "lista_rematriculas",
+  ]) {
+    if (list[key]) list[key] += " A situação atual não comprova a situação na data filtrada.";
+  }
   if (list.lista_presencas) list.lista_presencas += " Para frequência use só aulas até hoje.";
   if (list.lista_matriculas && g.access.has("classes.actions"))
     list.lista_movimentos =
       "Histórico de matrícula por data efetiva, incluindo saídas, pausas e retornos. APPLIED é efetivado. Motivo cadastral, sem relato livre. Confira lista_matriculas para saídas sem evento.";
   if (list.lista_parcelas && list.lista_contratos)
     list.lista_acordos =
-      "Renegociação por data do acordo e parcela afetada. Não confunda com contrato novo ou parcelamento comum. Saldo e atraso atuais. Mensalidades normais do pagador fora de acordos: conte só uma vez por pagador.";
+      "Renegociação por data do acordo e parcela afetada. tipo_acordo=parcela refere-se à parcela existente. Adiar o vencimento não comprova parcelamento nem contrato novo. Saldo e atraso atuais. Mensalidades normais do pagador fora de acordos: conte só uma vez por pagador.";
   if (list.lista_turmas && list.lista_aulas && g.access.has("appointments.destinations"))
     list.lista_destinos =
       "Reposição em turma: aula futura elegível por data, de e ate obrigatórios. Com aluno exclui conflitos da grade e atendimentos dele. Para grupo use filtro turma_origem para excluir automaticamente a própria turma e as simultâneas. Vagas atuais, não garanta encaixes.";
   if (list.lista_materiais) list.lista_materiais += " Não há registro de estoque ou entrega.";
   if (list.lista_aulas)
     list.lista_aulas =
-      "Aula não cancelada por data. Base de chamadas: todas até o corte, conte chamada_confirmada=false. situacao_chamada confirmada, faltando (encerrada sem chamada) ou futura.";
+      "Aula não cancelada por data. A próxima aula é a primeira que começa depois de agora, inclusive hoje. Experiência do professor no estágio exige aula dada (registro_com_chamada=true), só agendamento não basta. Base de chamadas: todas até o corte, conte chamada_confirmada=false. situacao_chamada confirmada, faltando (encerrada sem chamada) ou futura.";
   if (list.lista_visitas)
     list.lista_visitas +=
       " estagio é o nível do teste; estagio_cadastro é a indicação na ficha, mesmo sem correção. Sem confirmação da família.";
@@ -123,7 +137,7 @@ export async function listar(g: Gate, name: string, f: Record<string, unknown>):
       "lista_destinos",
     ].includes(name)
   )
-    return read(g, name, f);
+    return { ...(await read(g, name, f)), meaning: descricoes(g)[name] };
   const meaning = descricoes(g)[name];
   if (!meaning) throw new Feedback("Sem acesso a esta lista.");
   const { de, ate, ...eq } = f;
