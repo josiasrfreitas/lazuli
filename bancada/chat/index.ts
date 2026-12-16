@@ -223,11 +223,13 @@ export async function conversar(
       ),
     };
     try {
-      const safe = await g.question(question).catch((error: unknown) => {
-        if (!(error instanceof Feedback)) throw error;
-        turn.answer = g.unmask(error.message);
-        return undefined;
-      });
+      const safe = await g
+        .question(question, savedArchive.at(-1)?.answer)
+        .catch((error: unknown) => {
+          if (!(error instanceof Feedback)) throw error;
+          turn.answer = g.unmask(error.message);
+          return undefined;
+        });
       if (safe !== undefined) {
         phase = "modelo";
         const before = results.size;

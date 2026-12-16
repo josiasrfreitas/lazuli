@@ -273,7 +273,7 @@ export async function gate(role = "ADMIN") {
     }
     return references.get(name)!;
   }
-  async function question(value: string): Promise<string> {
+  async function question(value: string, previousAnswer = ""): Promise<string> {
     value = value
       .replaceAll("§", " ")
       .replace(
@@ -282,6 +282,7 @@ export async function gate(role = "ADMIN") {
       );
     const directory = people;
     if (/\b(?:deixa|esquece|muda de assunto|outra coisa)\b/.test(norm(value))) {
+      previousAnswer = "";
       groups.reset();
       mentioned.clear();
       shown.clear();
@@ -319,6 +320,14 @@ export async function gate(role = "ADMIN") {
       {
         directory,
         group: groups.group,
+        missingTeacher:
+          unresolved &&
+          previousAnswer.includes(unresolved) &&
+          /\b(?:professor[a]?|docente)\b/i.test(previousAnswer)
+            ? labels.get(unresolved)
+            : undefined,
+        teacherContext:
+          /\bPROFESSOR_\d+\b/.test(previousAnswer) && !/\bALUNO_\d+\b/.test(previousAnswer),
         vocabulary,
         families,
         links,

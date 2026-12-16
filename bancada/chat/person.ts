@@ -17,6 +17,8 @@ const messages = JSON.parse(
 );
 const portuguese = new Set(norm(Object.values(messages).join(" ")).match(/[a-z]+/g));
 type Context = {
+  teacherContext?: boolean;
+  missingTeacher?: string;
   directory: DirectoryEntry[];
   vocabulary?: Set<string>;
   group?: (name: string, left: string, right: string) => { id: string; note: string } | undefined;
@@ -116,11 +118,18 @@ function build(ctx: Context) {
   cache.set(ctx.directory, index);
   return index;
 }
+function explicitRole(prefix: string) {
+  if (/\b(prof\.?|professora?|docente)$/.test(prefix)) return "PROFESSOR";
+  if (/\b(alun[oa]|estudante)$/.test(prefix)) return "ALUNO";
+  if (/\bpagadora?$/.test(prefix)) return "PAGADOR";
+  if (/\bresponsavel$/.test(prefix)) return "RESPONSAVEL";
+  if (/\binteressad[oa]$/.test(prefix)) return "INTERESSADO";
+}
 function roleFor(prefix: string, value: string) {
-  if (/\b(prof|professor[a]?|docente)$/.test(prefix)) return "PROFESSOR";
-  if (/\b(alun[oa]|estudante|irma[oa]|filh[oa])$/.test(prefix)) return "ALUNO";
-  if (/\b(pagador[a]?)$/.test(prefix)) return "PAGADOR";
-  if (/\b(responsavel|mae|pai)$/.test(prefix)) return "RESPONSAVEL";
+  const named = explicitRole(prefix);
+  if (named) return named;
+  if (/\b(irma[oa]|filh[oa])$/.test(prefix)) return "ALUNO";
+  if (/\b(mae|pai)$/.test(prefix)) return "RESPONSAVEL";
   if (/\b(prof|professor[a]?|docente)\b/.test(value)) return "PROFESSOR";
   if (/telefone|contato/.test(value)) return "CONTATO";
   if (/visita|nivelamento|interessad/.test(value)) return "INTERESSADO";
@@ -321,7 +330,31 @@ export function personSpans(value: string, ctx: Context, refs: Map<string, strin
       cursor = m.end;
       continue;
     }
-    let options = m.choices;
+    const prefix = norm(value.slice(0, m.start));
+    const teacherScope =
+      (ctx.teacherContext && /\b(?:turmas?|aulas?) d[oa]$/.test(prefix)) ||
+      (ctx.missingTeacher && norm(m.literal) === norm(ctx.missingTeacher));
+    const requested = explicitRole(prefix) ?? (teacherScope ? "PROFESSOR" : undefined);
+    const roles = new Set(m.choices.flatMap((p) => p.roles.map((r) => r.kind)));
+    if (requested && roles.size && !roles.has(requested)) {
+      const key = "§" + refs.size + "§";
+      const ref = ctx.reference(m.literal, false);
+      refs.set(key, ref);
+      notes.push(
+        ref +
+          " sem correspondência como " +
+          requested +
+          ". Esse nome só consta como " +
+          [...roles].join(", ") +
+          ". Informe a diferença e não atribua dados de outro papel.",
+      );
+      out += value.slice(cursor, m.start) + key;
+      cursor = m.end;
+      continue;
+    }
+    let options = requested
+      ? m.choices.filter((p) => p.roles.some((r) => r.kind === requested))
+      : m.choices;
     const narrow = (f: (p: Person) => boolean) => {
       const keep = options.filter(f);
       if (keep.length) options = keep;
@@ -342,7 +375,7 @@ export function personSpans(value: string, ctx: Context, refs: Map<string, strin
       notes.push("Referência anterior sem correspondência: " + prior);
     if (options.length === 1) {
       const p = options[0]!;
-      replacement = token(p, m.role);
+      replacement = token(p, requested ?? m.role);
       ctx.priorMissing?.delete(m.first);
       selected.push(...p.roles.map((r) => r.id));
       if (p.roles.some((r) => r.kind === "CONTATO"))
@@ -370,6 +403,17 @@ export function personSpans(value: string, ctx: Context, refs: Map<string, strin
         replacement +
           (options.length ? " ambíguo, opções: " : " sem correspondência, parecidos: ") +
           (choices.join("; ") || "nenhum"),
+      );
+    }
+    if (
+      !requested &&
+      roles.has("ALUNO") &&
+      !roles.has("PROFESSOR") &&
+      (!m.full || /\bturmas?\b/.test(context))
+    ) {
+      notes.push(
+        replacement +
+          " tem registro de aluno. Nenhum professor acessível com esse nome. Se o assunto for docência, esclareça isso sem usar dados do aluno.",
       );
     }
     const key = "§" + refs.size + "§";

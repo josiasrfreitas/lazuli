@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { personSpans } from "./person.js";
 import type { DirectoryEntry } from "./pseudonyms.js";
 
-function conversation() {
+function conversation(teacherContext = false, missingTeacher?: string) {
   const directory: DirectoryEntry[] = [
     { id: "1", kind: "ALUNO", name: "Rita Maria Faria" },
     { id: "2", kind: "PAGADOR", name: "Rita Maria Faria" },
@@ -23,6 +23,8 @@ function conversation() {
       value,
       {
         directory,
+        teacherContext,
+        missingTeacher,
         mentioned,
         shown: new Set(),
         families,
@@ -115,4 +117,34 @@ test("verbos e palavras comuns não são nomes desconhecidos, mas o cadastro pre
   assert.equal(q("os de segunda").trim(), "os de segunda");
   assert.match(q("e os pagamentos do Paulo Dias?"), /ALUNO_6/);
   assert.match(q("a aluna Zélia Silva veio?"), /AUSENTE/);
+});
+
+test("a requested teacher cannot resolve to a student, even after a prior mention", () => {
+  const ask = conversation();
+  assert.match(ask("a aluna Rita Freitas veio?"), /ALUNO_3/);
+  const mismatch = ask("a professora Rita Freitas deu aula?");
+  assert.match(mismatch, /AUSENTE.*sem correspondência como PROFESSOR.*ALUNO/);
+  assert.doesNotMatch(mismatch, /ALUNO_3/);
+  assert.match(ask("e o professor Paulo?"), /PROFESSOR_5/);
+});
+
+test("ambiguous classroom ownership records the absence of a teacher without losing the student", () => {
+  const ask = conversation();
+  assert.match(ask("qual a turma de Paulo Dias?"), /ALUNO_6.*Nenhum professor/);
+  assert.doesNotMatch(ask("quem é o aluno Paulo Dias?"), /Nenhum professor/);
+});
+
+test("a teacher table disambiguates class ownership without overriding an explicit student", () => {
+  const ask = conversation(true);
+  const mismatch = ask("e a turma da Rita?");
+  assert.match(mismatch, /AUSENTE.*PROFESSOR/);
+  assert.doesNotMatch(mismatch, /ALUNO_\d/);
+  assert.match(ask("e a turma do Paulo?"), /PROFESSOR_5/);
+  assert.match(ask("e a turma da aluna Rita Freitas?"), /ALUNO_3/);
+});
+
+test("a repeated missing teacher name stays unresolved unless the role changes", () => {
+  const ask = conversation(false, "Rita Freitas");
+  assert.doesNotMatch(ask("e a Rita Freitas?"), /ALUNO_3/);
+  assert.match(ask("e a aluna Rita Freitas?"), /ALUNO_3/);
 });
