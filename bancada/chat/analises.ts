@@ -1,3 +1,6 @@
+import { movimentos, visitas, materiais } from "./historico.js";
+import { acordos } from "./acordos.js";
+import { conflitos } from "./conflitos.js";
 import { withChatToolRead } from "../../packages/api/src/chat/tool-read.js";
 import { academico } from "../listas/academico.js";
 import { data, hora } from "../listas/base.js";
@@ -10,13 +13,30 @@ import { columns } from "./columns.js";
 
 export const schemas = {
   ...columns,
+  lista_visitas: {
+    ...columns.lista_visitas,
+    nivel_cadastro: "t",
+    situacao_cadastro: "t",
+    aluno: "t",
+  },
+  lista_materiais: { ...columns.lista_materiais, titulos: "t" },
+  lista_movimentos: Object.fromEntries(
+    "data:d mes:t dia_semana:t movimento:t aluno:t matricula:t turma:t turma_anterior:t tipo:t situacao:t motivo:t data_anterior:d"
+      .split(" ")
+      .map((f) => f.split(":")),
+  ),
+  lista_acordos: Object.fromEntries(
+    "data:d mes:t dia_semana:t acordo:t tipo_acordo:t negociador:t pagador:t aluno:t contrato:t parcela:t numero:n vencimento_anterior:d vencimento_acordado:d vencimento:d situacao:t quitacao:d dias_atraso:n saldo_reais:n proximo_vencimento:d mensalidades_abertas_reais:n mensalidades_atrasadas_reais:n"
+      .split(" ")
+      .map((f) => f.split(":")),
+  ),
   lista_destinos: Object.fromEntries(
-    "data:d mes:t dia_semana:t hora:t turno:t fim:t professor:t aula:t turma:t estagio:t nivel:t trilha:t vagas:n formato:t"
+    "data:d mes:t dia_semana:t hora:t turno:t fim:t professor:t aula:t turma:t estagio:t nivel:t trilha:t vagas:n formato:t aluno:t turmas_em_conflito:t"
       .split(" ")
       .map((f) => f.split(":")),
   ),
   lista_carga: Object.fromEntries(
-    "data:d mes:t dia_semana:t professor:t turno:t hora:t fim:t horas:n turma:t estagio:t horas_turma:n horas_reposicao:n horas_teste:n atividades:n tipos:t"
+    "data:d mes:t dia_semana:t professor:t turno:t hora:t fim:t horas:n turma:t estagio:t horas_turma:n horas_reposicao_fora_da_aula:n horas_teste:n horas_outros:n atendimentos_durante_a_aula:n atividades:n tipos:t"
       .split(" ")
       .map((f) => f.split(":")),
   ),
@@ -28,24 +48,43 @@ export const schemas = {
 } as Record<string, Record<string, string>>;
 export function descricoes(g: Gate) {
   const list = originals(g);
-  if (list.lista_turmas && g.access.has("appointments.destinations"))
+  if (list.lista_matriculas && g.access.has("classes.actions"))
+    list.lista_movimentos =
+      "Histórico de matrícula por data efetiva, incluindo saídas, pausas e retornos. APPLIED é efetivado. Motivo cadastral, sem relato livre. Confira lista_matriculas para saídas sem evento.";
+  if (list.lista_parcelas && list.lista_contratos)
+    list.lista_acordos =
+      "Renegociação por data do acordo e parcela afetada. Não confunda com contrato novo ou parcelamento comum. Saldo e atraso atuais. Mensalidades normais do pagador fora de acordos: conte só uma vez por pagador.";
+  if (list.lista_turmas && list.lista_aulas && g.access.has("appointments.destinations"))
     list.lista_destinos =
-      "Reposição em turma: aula futura elegível por data, de e ate obrigatórios. Vagas pela ocupação atual, sem garantir compatibilidade individual.";
+      "Reposição em turma: aula futura elegível por data, de e ate obrigatórios. Com aluno exclui conflitos da grade e atendimentos dele. Para grupo use filtro turma_origem para excluir automaticamente a própria turma e as simultâneas. Vagas atuais, não garanta encaixes.";
   if (list.lista_materiais) list.lista_materiais += " Não há registro de estoque ou entrega.";
   if (list.lista_aulas)
     list.lista_aulas =
       "Aula por data. Base de chamadas: todas até o corte, conte chamada_confirmada=false. situacao_chamada confirmada, faltando (encerrada sem chamada) ou futura. registro_com_chamada exige ambos.";
-  if (list.lista_visitas) list.lista_visitas += " Sem confirmação da família.";
+  if (list.lista_visitas)
+    list.lista_visitas +=
+      " estagio é o nível do teste; nivel_cadastro é a indicação na ficha, mesmo sem correção. Sem confirmação da família.";
   if (list.lista_notas)
     list.lista_notas +=
       " Pareie blocos pela mesma avaliacao, mesmo se o aluno mudou de nível. Última prova pela data da prova.";
   if (list.lista_aulas && list.lista_agendamentos)
     list.lista_carga =
-      "Carga docente datada. Intervalos por professor sem duplicar simultâneos. Some horas para total de relógio; horas por tipo podem se sobrepor. Inclui aulas e atendimentos, não visitas. Sem teto contratual.";
+      "Carga docente datada. Intervalos por professor sem duplicar simultâneos. Some horas para total de relógio; parcelas de horas exclusivas, atendimento dentro da aula não aumenta carga. Inclui aulas e atendimentos, não visitas. Sem teto contratual.";
   return list;
 }
 export async function listar(g: Gate, name: string, f: Record<string, unknown>): Promise<Result> {
-  if (!["lista_carga", "lista_aulas", "lista_presencas", "lista_destinos"].includes(name))
+  if (
+    ![
+      "lista_movimentos",
+      "lista_materiais",
+      "lista_visitas",
+      "lista_acordos",
+      "lista_carga",
+      "lista_aulas",
+      "lista_presencas",
+      "lista_destinos",
+    ].includes(name)
+  )
     return read(g, name, f);
   const meaning = descricoes(g)[name];
   if (!meaning) throw new Feedback("Sem acesso a esta lista.");
@@ -75,7 +114,17 @@ export async function listar(g: Gate, name: string, f: Record<string, unknown>):
     throw new Feedback("Intervalo invertido.");
   const range = { de, ate };
   let rows: Row[];
-  if (name === "lista_presencas") {
+  if (name === "lista_movimentos") {
+    rows = await movimentos(g, de as string | undefined, ate as string | undefined);
+  } else if (name === "lista_visitas") {
+    rows = originals(g).lista_interessados
+      ? await visitas(g, range)
+      : (await read(g, name, range)).rows;
+  } else if (name === "lista_materiais") {
+    rows = await materiais(g, range);
+  } else if (name === "lista_acordos") {
+    rows = await acordos(g, de as string | undefined, ate as string | undefined);
+  } else if (name === "lista_presencas") {
     rows = await withChatToolRead(g.db, async (tx) => {
       await g.auth(tx);
       return academico.lista_presencas.read({
@@ -91,7 +140,20 @@ export async function listar(g: Gate, name: string, f: Record<string, unknown>):
   } else if (name === "lista_destinos") {
     if (typeof de !== "string" || typeof ate !== "string")
       throw new Feedback("Informe de e ate em AAAA-MM-DD para os destinos.");
-    const classes = await read(g, "lista_turmas", {});
+    const aluno = eq.aluno;
+    if (
+      aluno !== undefined &&
+      (typeof aluno !== "string" || !aluno.startsWith("ALUNO_") || !g.ids.has(aluno))
+    )
+      throw new Feedback("Informe uma referência de aluno válida.");
+    const [classes, lessons, enrollments, appointments] = await Promise.all([
+      read(g, "lista_turmas", {}),
+      read(g, "lista_aulas", range),
+      aluno ? read(g, "lista_matriculas", { aluno }) : null,
+      aluno ? read(g, "lista_agendamentos", { ...range, aluno }) : null,
+    ]);
+    if ([classes, lessons, enrollments, appointments].some((t) => t?.cut))
+      throw new Feedback("Grade incompleta para conferir conflitos.");
     const index = new Map(classes.rows.map((r) => [r.turma, r]));
     rows = [];
     // Preserve the app's seven-day window, responsibility and eligibility rules.
@@ -123,6 +185,13 @@ export async function listar(g: Gate, name: string, f: Record<string, unknown>):
       if (end >= ate) break;
       date = new Date(Date.parse(end) + 86400000).toISOString().slice(0, 10);
     }
+    rows = conflitos(
+      rows,
+      lessons.rows,
+      enrollments?.rows ?? [],
+      appointments?.rows ?? [],
+      aluno as string | undefined,
+    );
   } else if (name === "lista_carga") {
     const [lessons, appointments] = await Promise.all([
       read(g, "lista_aulas", range),
@@ -163,6 +232,12 @@ export async function listar(g: Gate, name: string, f: Record<string, unknown>):
 export async function consultList(g: Gate, name: string, filters: Record<string, unknown>) {
   const { nomeContem, nomeComeca, campoNome, ...rest } = filters;
   const schema = schemas[name]!;
+  const origin = name === "lista_destinos" ? rest.turma_origem : undefined;
+  if (origin !== undefined) {
+    if (typeof origin !== "string" || !origin.startsWith("TURMA_") || !g.ids.has(origin))
+      throw new Feedback("Informe referência válida da turma de origem.");
+    delete rest.turma_origem;
+  }
   if (nomeComeca !== undefined || nomeContem !== undefined || campoNome !== undefined) {
     const term = nomeComeca ?? nomeContem;
     if (
@@ -215,6 +290,8 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
     rows = rows.filter((r) => matches.includes(String(r[k])));
     applied[k] = matches.length > 1 ? matches : (matches[0] ?? filters[k]);
   }
+  if (typeof origin === "string")
+    rows = rows.filter((r) => !String(r.turmas_em_conflito).split(",").includes(origin));
   if (typeof campoNome === "string") {
     const term = String(nomeComeca ?? nomeContem);
     rows = rows.filter((r) => g.matchesName(r[campoNome], term, nomeComeca !== undefined));

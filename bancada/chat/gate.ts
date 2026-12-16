@@ -1,3 +1,4 @@
+import { personSpans } from "./person.js";
 import { fixture, now, today } from "./fixture.js";
 import { Pseudonyms, type DirectoryEntry, type Person } from "./pseudonyms.js";
 import { withChatToolRead } from "../../packages/api/src/chat/tool-read.js";
@@ -149,51 +150,31 @@ export async function gate(role = "ADMIN") {
   function unmask(s: string) {
     remember(s);
     return s.replace(
-      /\b(ALUNO|PROFESSOR|PAGADOR|RESPONSAVEL|COLABORADOR|INTERESSADO|FORNECEDOR|TURMA|SEMESTRE|TELEFONE|EMAIL|DOCUMENTO|REF)_\d+\b/g,
+      /\b(LIVRO|PESSOA_NAO_LOCALIZADA|PESSOA_AMBIGUA|ALUNO|PROFESSOR|PAGADOR|RESPONSAVEL|COLABORADOR|INTERESSADO|FORNECEDOR|TURMA|SEMESTRE|TELEFONE|EMAIL|DOCUMENTO|REF)_\d+\b/g,
       (key) => labels.get(key) ?? "[referência]",
     );
   }
-  let pending: { text: string; choices: { item: DirectoryEntry; details: string }[] } | undefined;
+  const priorMissing = new Map<string, string>();
+  const references = new Map<string, string>();
+  function reference(text: string, ambiguous: boolean) {
+    const key = ambiguous ? "PESSOA_AMBIGUA_" : "PESSOA_NAO_LOCALIZADA_";
+    const name = key + norm(text);
+    if (!references.has(name)) {
+      const ref = key + (references.size + 1);
+      references.set(name, ref);
+      labels.set(ref, text);
+    }
+    return references.get(name)!;
+  }
   async function question(value: string): Promise<string> {
-    let directory = people;
-    if (/\b(?:deixa|esquece|voltando|muda de assunto|outra coisa)\b/.test(norm(value)))
-      pending = undefined;
-    if (pending) {
-      const hint = norm(value)
-        .split(/[^a-z0-9]+/)
-        .filter(
-          (x) =>
-            x.length >= 2 &&
-            ![
-              "do",
-              "da",
-              "de",
-              "dos",
-              "das",
-              "uma",
-              "com",
-              "que",
-              "turma",
-              "anos",
-              "aluno",
-              "aluna",
-            ].includes(x),
-        );
-      const matches = pending.choices.filter((c) =>
-        hint.some((word) =>
-          norm(c.details + " " + c.item.name)
-            .split(/[^a-z0-9]+/)
-            .includes(word),
-        ),
-      );
-      if (matches.length === 1) {
-        const chosen = matches[0].item;
-        directory = people.filter(
-          (p) => !pending!.choices.some((x) => x.item === p) || p === chosen,
-        );
-        value = pending.text;
-      }
-      pending = undefined;
+    value = value
+      .replaceAll("§", " ")
+      .replace(/\b(?:PESSOA_NAO_LOCALIZADA|PESSOA_AMBIGUA|LIVRO)_\d+\b/gi, "[oculto]");
+    const directory = people;
+    if (/\b(?:deixa|esquece|muda de assunto|outra coisa)\b/.test(norm(value))) {
+      mentioned.clear();
+      shown.clear();
+      priorMissing.clear();
     }
     // Match codes before names (some personalized codes include a teacher).
     const refs = new Map<string, string>();
@@ -266,70 +247,17 @@ export async function gate(role = "ADMIN") {
         return article + " " + placeholder;
       },
     );
-    let safe = mask.maskText(value, directory);
-    if (safe.choices) {
-      const context = norm(value);
-      const role = /pagador|debitad|pagamento|\bpix\b|cobran[cç]a|divida/.test(context)
-        ? "PAGADOR"
-        : /visita|nivelamento|interessad/.test(context)
-          ? "INTERESSADO"
-          : /professor|docente/.test(context)
-            ? "PROFESSOR"
-            : /turma|alun|estud|matricul|estagio|boletim|falt/.test(context)
-              ? "ALUNO"
-              : undefined;
-      const chosen = safe.choices.filter((c) => c.kind === role);
-      let candidates = chosen.length ? chosen : safe.choices;
-      const relatives = new Set([...mentioned].map((id) => families.get(id)).filter(Boolean));
-      const siblings = candidates.filter(
-        (c) => families.has(c.id) && relatives.has(families.get(c.id)) && !mentioned.has(c.id),
-      );
-      const named = candidates.filter((c) => mentioned.has(c.id));
-      const visible = candidates.filter((c) => shown.has(c.id));
-      if (/\birma[oa]s?\b/.test(context) && siblings.length === 1) candidates = siblings;
-      else if (named.length === 1) candidates = named;
-      else if (visible.length === 1) candidates = visible;
-      if (candidates.length === 1) {
-        const others = safe.choices.filter((x) => x !== candidates[0]);
-        safe = mask.maskText(
-          value,
-          directory.filter((p) => !others.includes(p)),
-        );
-      }
-      if (safe.choices) {
-        const choices = [];
-        for (const item of candidates.slice(0, 10)) {
-          let details = String(item.kind).toLowerCase();
-          if (item.kind === "ALUNO") {
-            const { raw } = await query("students.byId", { id: item.id });
-            const { rows } = await query("students.list", { search: item.name });
-            const c = rows.find((r) => r.id === item.id)?.enrollment?.classCode;
-            const birth = raw.contact.birthDate;
-            const age = birth
-              ? Number(today.slice(0, 4)) -
-                Number(birth.slice(0, 4)) -
-                Number(today.slice(5) < birth.slice(5))
-              : null;
-            details =
-              [c, age != null ? age + " anos" : null, raw.guardian?.fullName]
-                .filter(Boolean)
-                .join(", ") || details;
-          }
-          choices.push({ item, details });
-        }
-        pending = { text: value, choices };
-        throw new Feedback(
-          "Qual destas pessoas?\n" +
-            choices.map((c) => "- " + c.item.name + " (" + c.details + ")").join("\n"),
-        );
-      }
-    }
-    if (!safe.text) throw new Feedback("Qual pessoa você procura?");
-    let result = safe.text;
-    for (const [key, item] of Object.entries(mask.snapshot()))
-      result = result.replaceAll(key, token(item.id));
+    const spans = personSpans(
+      value,
+      { directory, families, mentioned, shown, token, reference, priorMissing },
+      refs,
+    );
+    const safe = mask.maskText(spans.value, []);
+    let result = safe.text ?? "";
     for (const [placeholder, key] of refs) result = result.replaceAll(placeholder, key);
     remember(result, mentioned);
+    for (const id of spans.selected) mentioned.add(id);
+    if (spans.notes.length) result += "\n[Referências locais] " + spans.notes.join(". ");
     return result;
   }
   function convert(v: any, key = ""): any {

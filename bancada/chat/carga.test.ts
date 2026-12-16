@@ -11,6 +11,18 @@ test("carga une sobreposição parcial, reposições simultâneas e preserva dia
   const sum = (key: string) => rows.reduce((s, r) => s + Number(r[key]), 0);
   assert.equal(sum("horas"), 3.5);
   assert.equal(sum("horas_turma"), 3);
-  assert.equal(sum("horas_reposicao"), 1);
+  assert.equal(sum("horas_reposicao_fora_da_aula"), 0.5);
+  assert.equal(sum("atendimentos_durante_a_aula"), 2);
+  for (const key of new Set(rows.map((r) => r.professor + "/" + r.data))) {
+    const subset = rows.filter((r) => r.professor + "/" + r.data === key);
+    const total = (k: string) => subset.reduce((s, r) => s + Number(r[k]), 0);
+    assert.equal(
+      total("horas"),
+      total("horas_turma") +
+        total("horas_reposicao_fora_da_aula") +
+        total("horas_teste") +
+        total("horas_outros"),
+    );
+  }
   assert.equal(rows.filter((r) => r.atividades === 3).length, 1);
 });

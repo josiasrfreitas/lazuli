@@ -37,8 +37,12 @@ export function carga(lessons: Row[], appointments: Row[]) {
         turma: lesson?.turma ?? null,
         estagio: lesson?.estagio ?? null,
         horas_turma: lesson ? hours : 0,
-        horas_reposicao: makeup ? hours : 0,
-        horas_teste: test ? hours : 0,
+        horas_reposicao_fora_da_aula: !lesson && makeup ? hours : 0,
+        atendimentos_durante_a_aula: lesson
+          ? active.filter((r) => r.agendamento && r.hora === start).length
+          : 0,
+        horas_teste: !lesson && !makeup && test ? hours : 0,
+        horas_outros: !lesson && !makeup && !test ? hours : 0,
         atividades: active.length,
         tipos: [...new Set(active.map((r) => r.tipo ?? "turma"))].sort().join("+"),
       });
