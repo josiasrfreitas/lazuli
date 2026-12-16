@@ -77,7 +77,7 @@ function selectEngine(input: Input, engine: Engine): "sql" | "steps" {
 
   return selected;
 }
-export async function calculate(input: Input, context: Context): Promise<Result> {
+export function calculate(input: Input, context: Context): Result {
   const { signal, engine } = context;
   signal?.throwIfAborted();
   const selected = selectEngine(input, engine);
@@ -86,7 +86,7 @@ export async function calculate(input: Input, context: Context): Promise<Result>
 
     const raw = intersect(input.steps, { tables, groups: context.groups });
     const covered = coverage({ ...input, steps: raw ?? null }, { tables, engine: selected });
-    return Promise.resolve(assemble(steps(raw, tables), { tables, covered }));
+    return assemble(steps(raw, tables), { tables, covered });
   } catch (error) {
     if (signal?.aborted) throw error;
     if (!(error instanceof Error)) {

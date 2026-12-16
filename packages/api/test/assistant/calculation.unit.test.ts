@@ -29,8 +29,8 @@ function sources(): Results {
   ]);
 }
 
-void it("intersects a group with the source and keeps currency, totals and contributing installments", async () => {
-  const result = await calculate(
+void it("intersects a group with the source and keeps currency, totals and contributing installments", () => {
+  const result = calculate(
     {
       ids: ["r1"],
       steps: JSON.stringify([
@@ -46,17 +46,17 @@ void it("intersects a group with the source and keeps currency, totals and contr
   assert.equal(result.columns[1]?.unit, "reais");
 });
 
-void it("rejects a date outside the original scope after projection", async () => {
+void it("rejects a date outside the original scope after projection", () => {
   const results = sources();
   results.set(
     "r2",
-    await calculate(
+    calculate(
       { ids: ["r1"], steps: [{ op: "select", columns: ["data"] }] },
       { results, engine: "steps" },
     ),
   );
-  await assert.rejects(
-    async () =>
+  assert.throws(
+    () =>
       calculate(
         { ids: ["r2"], steps: [{ op: "filter", column: "data", test: "eq", value: "2026-02-01" }] },
         { results, engine: "steps" },
@@ -65,11 +65,11 @@ void it("rejects a date outside the original scope after projection", async () =
   );
 });
 
-void it("rejects a sum inflated by a many-to-many join", async () => {
+void it("rejects a sum inflated by a many-to-many join", () => {
   const results = sources();
   results.set("r2", sources().get("r1")!);
-  await assert.rejects(
-    async () =>
+  assert.throws(
+    () =>
       calculate(
         {
           ids: ["r1", "r2"],
@@ -84,8 +84,8 @@ void it("rejects a sum inflated by a many-to-many join", async () => {
   );
 });
 
-void it("uses ISO dates to group installments by month", async () => {
-  const result = await calculate(
+void it("uses ISO dates to group installments by month", () => {
+  const result = calculate(
     {
       ids: ["r1"],
       steps: [
