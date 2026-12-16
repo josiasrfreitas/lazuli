@@ -4,6 +4,7 @@ import { transcricao } from "./transcricao.js";
 import { streamText, tool, jsonSchema } from "../../packages/api/node_modules/ai/dist/index.js";
 import { createOpenAI } from "../../packages/integrations/node_modules/@ai-sdk/openai/dist/index.js";
 import { fixture, shutdown } from "./fixture.js";
+import { MissingReference, checkRewrite } from "./entrega.js";
 import { failTurn } from "./falha.js";
 import { reserve, SpendingLimit } from "./cost.js";
 import type { Engine, Turn, Result, Results } from "./contract.js";
@@ -240,84 +241,109 @@ export async function conversar(
           ),
         });
         const deadline = AbortSignal.timeout(120000);
-        const run = streamText({
-          model,
-          messages: history,
-          tools,
-          reasoning: process.argv.includes("--medium") ? "medium" : "low",
-          providerOptions: {
-            openai: {
-              instructions,
-              store: false,
-              parallelToolCalls: true,
-              promptCacheKey: "lazuli-bancada-" + g.staffUser.role + "-" + engine,
+        const generate = async (correction?: string) => {
+          const run = streamText({
+            model,
+            messages: correction ? [...history, { role: "user", content: correction }] : history,
+            ...(correction ? {} : { tools }),
+            reasoning: process.argv.includes("--medium") ? "medium" : "low",
+            providerOptions: {
+              openai: {
+                instructions,
+                store: false,
+                parallelToolCalls: true,
+                promptCacheKey: "lazuli-bancada-" + g.staffUser.role + "-" + engine,
+              },
             },
-          },
-          maxRetries: 0,
-          maxOutputTokens: 4500,
-          abortSignal: deadline,
-          stopWhen: ({ steps }) => steps.length >= 11,
-          prepareStep: ({ stepNumber }) => ({ toolChoice: stepNumber >= 10 ? "none" : "auto" }),
-          onStepStart: () => {
-            try {
-              pending = reserve();
-            } catch (error) {
-              fatal = error;
-              throw error;
-            }
-            started = performance.now();
-            first = 0;
-            headersMs = 0;
-          },
-          onChunk: ({ chunk }) => {
-            if (
-              !first &&
-              ["text-delta", "tool-input-delta", "tool-call", "reasoning-delta"].includes(
-                chunk.type,
+            maxRetries: 0,
+            maxOutputTokens: 4500,
+            abortSignal: deadline,
+            stopWhen: ({ steps }) => steps.length >= (correction ? 1 : 11),
+            prepareStep: ({ stepNumber }) => ({
+              toolChoice: correction || stepNumber >= 10 ? "none" : "auto",
+            }),
+            onStepStart: () => {
+              try {
+                pending = reserve();
+              } catch (error) {
+                fatal = error;
+                throw error;
+              }
+              started = performance.now();
+              first = 0;
+              headersMs = 0;
+            },
+            onChunk: ({ chunk }) => {
+              if (
+                !first &&
+                ["text-delta", "tool-input-delta", "tool-call", "reasoning-delta"].includes(
+                  chunk.type,
+                )
               )
-            )
-              first = performance.now();
-          },
-          onStepEnd: (step) => {
-            const end = performance.now();
-            (turn.timings ??= []).push({
-              firstMs: first ? Math.round(first - started) : null,
-              stepMs: Math.round(end - started),
-              headersMs,
-              reasoningTokens: step.usage.outputTokenDetails?.reasoningTokens,
-              outputTokens: step.usage.outputTokens,
-            });
-            started = 0;
-            const u = step.usage;
-            const cached = u.inputTokenDetails?.cacheReadTokens ?? 0;
-            turn.inputTokens = (turn.inputTokens ?? 0) + (u.inputTokens ?? 0);
-            turn.cachedTokens = (turn.cachedTokens ?? 0) + cached;
-            if (u.inputTokens !== undefined && u.outputTokens !== undefined) {
-              const cost =
-                ((u.inputTokens - cached) * 0.1 + cached * 0.01 + u.outputTokens * 0.5) / 1e6;
-              pending?.(cost);
-              turn.cost += cost;
-              pending = undefined;
-            }
-          },
-          onError: ({ error }: any) => {
-            failure = error;
-            if (error?.statusCode >= 400 && error.statusCode < 500) {
-              pending?.(0);
-              pending = undefined;
-            }
-          },
-        });
-        for await (const part of run.fullStream) {
-          if (part.type === "error") throw failure ?? part.error ?? Error("provider");
-          if (part.type === "abort") throw deadline.reason ?? Error("Resposta interrompida.");
-        }
-        if (fatal || failure) throw fatal ?? failure;
-        const steps = await run.steps;
+                first = performance.now();
+            },
+            onStepEnd: (step) => {
+              const end = performance.now();
+              (turn.timings ??= []).push({
+                firstMs: first ? Math.round(first - started) : null,
+                stepMs: Math.round(end - started),
+                headersMs,
+                reasoningTokens: step.usage.outputTokenDetails?.reasoningTokens,
+                outputTokens: step.usage.outputTokens,
+              });
+              started = 0;
+              const u = step.usage;
+              const cached = u.inputTokenDetails?.cacheReadTokens ?? 0;
+              turn.inputTokens = (turn.inputTokens ?? 0) + (u.inputTokens ?? 0);
+              turn.cachedTokens = (turn.cachedTokens ?? 0) + cached;
+              if (u.inputTokens !== undefined && u.outputTokens !== undefined) {
+                const cost =
+                  ((u.inputTokens - cached) * 0.1 + cached * 0.01 + u.outputTokens * 0.5) / 1e6;
+                pending?.(cost);
+                turn.cost += cost;
+                pending = undefined;
+              }
+            },
+            onError: ({ error }: any) => {
+              failure = error;
+              if (error?.statusCode >= 400 && error.statusCode < 500) {
+                pending?.(0);
+                pending = undefined;
+              }
+            },
+          });
+          for await (const part of run.fullStream) {
+            if (part.type === "error") throw failure ?? part.error ?? Error("provider");
+            if (part.type === "abort") throw deadline.reason ?? Error("Resposta interrompida.");
+          }
+          if (fatal || failure) throw fatal ?? failure;
+          const steps = await run.steps;
+          const text = steps.at(-1)?.text ?? "";
+          if (!text.trim()) throw Error("Resposta vazia.");
+          return { steps, text };
+        };
+        const firstDraft = await generate();
         phase = "entrega";
-        for (const step of steps) history.push(...step.response.messages);
-        const text = steps.at(-1)?.text ?? "";
-        if (!text.trim()) throw Error("Resposta vazia.");
+        for (const step of firstDraft.steps) history.push(...step.response.messages);
+        let text = firstDraft.text;
+        try {
+          turn.answer = g.unmask(text);
+        } catch (error) {
+          if (!(error instanceof MissingReference)) throw error;
+          phase = "reescrita";
+          const ref = error.reference ? " " + error.reference : "";
+          const rewrite = await generate(
+            "A referência" +
+              ref +
+              " não existe para exibição. Reescreva só a resposta final com os dados já obtidos. Omita códigos internos. Use apenas referências de pessoas já fornecidas, sem adivinhar nomes ou identificadores.",
+          );
+          text = rewrite.text;
+          checkRewrite(text, JSON.stringify(history.slice(0, -1)));
+          phase = "entrega";
+          turn.answer = g.unmask(text);
+          // Keep the original tool exchanges, never the rejected draft or the repair instruction.
+          history[history.length - 1] = { role: "assistant", content: text };
+        }
         archive.push({
           question: safe,
           answer: text,
@@ -351,7 +377,6 @@ export async function conversar(
           history.push(...recent);
         }
         turn.transcricao = transcricao(text, results);
-        turn.answer = g.unmask(text);
         savedHistory = history;
         savedArchive = archive;
         savedResults = results;

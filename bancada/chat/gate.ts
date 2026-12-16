@@ -48,6 +48,7 @@ export async function gate(role = "ADMIN") {
   const mask = new Pseudonyms({ today, shareTraffic: false });
   const people: DirectoryEntry[] = [];
   const vocabulary = new Set<string>();
+  const codes = new Set<string>();
   const stages = new Map<string, string>();
   const include = (s: string) => {
     for (const word of norm(s).match(/[a-z0-9]+/g) ?? []) vocabulary.add(word);
@@ -213,6 +214,8 @@ export async function gate(role = "ADMIN") {
       select: { id: true, portalClassName: true, status: true, scheduleType: true, format: true },
     })) {
       token(row.id, row.portalClassName, "TURMA");
+      if (access.has("classes.list") && row.portalClassName)
+        codes.add(row.portalClassName.toUpperCase());
       if (access.has("classes.list"))
         for (const field of [row.status, row.scheduleType, row.format]) include(field);
     }
@@ -222,6 +225,7 @@ export async function gate(role = "ADMIN") {
         select: { name: true, internalCode: true, status: true, track: { select: { name: true } } },
       })) {
         stages.set(s.internalCode, s.name);
+        codes.add(s.internalCode.toUpperCase());
         for (const field of [s.name, s.internalCode, s.track.name, s.status]) include(field);
       }
     }
@@ -251,6 +255,7 @@ export async function gate(role = "ADMIN") {
         searches.get(key) ??
         labels.get(key) ??
         (key.startsWith("BUSCA_") ? labels.get(key.slice(6)) : undefined),
+      codes,
     );
     remember(s);
     return rendered;

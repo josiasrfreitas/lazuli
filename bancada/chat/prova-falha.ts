@@ -7,6 +7,7 @@ import { SpendingLimit } from "./cost.js";
 
 let n = 0;
 const histories: string[] = [];
+const withoutTools: number[] = [];
 mock.module("../../packages/api/node_modules/ai/dist/index.js", {
   namedExports: {
     ...(await import("../../packages/api/node_modules/ai/dist/index.js")),
@@ -15,8 +16,17 @@ mock.module("../../packages/api/node_modules/ai/dist/index.js", {
     streamText({ messages, tools, onStepEnd }: any) {
       histories.push(JSON.stringify(messages));
       n++;
-      const text = n === 1 ? "Primeira resposta." : n === 3 ? "GRUPO_999999" : "Fim.";
-      if (n === 5) throw new SpendingLimit();
+      if (!tools) withoutTools.push(n);
+      const text = [
+        "Primeira resposta.",
+        "",
+        "GRUPO_999999",
+        "ALUNO_999999",
+        "Veja r12.",
+        "Resposta corrigida.",
+        "Fim.",
+      ][n - 1];
+      if (n === 8) throw new SpendingLimit();
       return {
         fullStream: (async function* () {
           if (n === 2) {
@@ -32,14 +42,33 @@ mock.module("../../packages/api/node_modules/ai/dist/index.js", {
 });
 const { conversar, shutdown } = await import("./index.js");
 try {
-  const turns = await conversar(["Quantas aulas?", "E ontem?", "E amanhã?", "E hoje?"]);
+  const { gate } = await import("./gate.js");
+  const g = await gate();
+  const safe = await g.question("Alunos com sobrenome Costa");
+  const marker = safe.match(/(?:BUSCA|GRUPO)_\d+/)?.[0];
+  assert.ok(marker);
+  await g.question("E as turmas?");
+  assert.equal(g.unmask(marker), "Costa");
+  const turns = await conversar([
+    "Quantas aulas?",
+    "E ontem?",
+    "E amanhã?",
+    "E hoje?",
+    "E na semana?",
+  ]);
   assert.deepEqual(
     turns.map((t) => !!t.executionFailed),
-    [false, true, true, false],
+    [false, true, true, false, false],
   );
   assert.equal(turns[1]!.calls[0]?.id, "r1");
-  assert.match(histories[3]!, /Primeira resposta/);
-  assert.doesNotMatch(histories[3]!, /GRUPO_|ontem|amanhã|\br1\b/);
+  assert.deepEqual(withoutTools, [4, 6]);
+  assert.match(histories[3]!, /referência GRUPO_999999/);
+  assert.match(histories[5]!, /referência r12/);
+  assert.equal(turns[3]!.answer, "Resposta corrigida.");
+  assert.match(histories[6]!, /Resposta corrigida/);
+  assert.doesNotMatch(histories[6]!, /r12|Reescreva/);
+  assert.match(histories[4]!, /Primeira resposta/);
+  assert.doesNotMatch(histories[4]!, /GRUPO_|ontem|amanhã|\br1\b/);
   const failed = turns.slice(1, 3);
   for (const t of failed) {
     assert.match(t.answer, /tentar de novo/);
@@ -79,7 +108,7 @@ try {
     /DADO_PRIVADO|GRUPO_|lista_aulas|Primeira resposta|ontem/,
   );
   await assert.rejects(conversar(["E hoje?", "E amanhã?"]), SpendingLimit);
-  assert.equal(n, 5);
+  assert.equal(n, 8);
   console.log("OK: interrupção, entrega, histórico, nota, diagnóstico e limite");
 } finally {
   await shutdown();
