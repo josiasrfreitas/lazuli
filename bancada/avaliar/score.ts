@@ -245,33 +245,70 @@ export async function assess(item: Dialog, truths: Truth[], turns: Turn[]) {
     answer: turns[i]?.answer ?? "",
     kind: check(t, turns[i]?.answer ?? ""),
   }));
-  const pending = grades.flatMap((g, i) => (g.kind ? [] : [i]));
+  const assistant = /^H\d+$/.test(item.id);
+  const pending = grades.flatMap((g, i) =>
+    assistant || (g.kind !== "certa" && g.kind !== "execução") ? [i] : [],
+  );
+  let review: Awaited<ReturnType<typeof judge>> | undefined;
   if (pending.length) {
-    const review = await judge(item, truths, turns, pending);
-    const missing = pending.filter((i) => !review[i]);
-    if (missing.length) Object.assign(review, await judge(item, truths, turns, missing));
-    if (review[-1]) grades[grades.length - 1].goal = review[-1];
-    for (const i of pending) grades[i]!.kind = review[i] ?? "execução";
+    try {
+      review = await judge(item, truths, turns, pending);
+    } catch (e) {
+      console.error(
+        item.id,
+        "juiz indisponível",
+        e instanceof SyntaxError
+          ? "JSON"
+          : e instanceof Error
+            ? e.message.slice(0, 40)
+            : "execução",
+      );
+    }
   }
-  if (/^H\d+$/.test(item.id)) {
-    const all = grades.map((_, i) => i);
-    const service = await judge(item, truths, turns, all, true);
-    const missing = all.filter((i) => !service[-2 - i]);
-    if (missing.length) Object.assign(service, await judge(item, truths, turns, missing, true));
-    grades.forEach((grade, i) =>
-      Object.assign(grade, {
-        satisfaction: Number(service[-2 - i] ?? 0),
-        faults: service[-1000 - i] ?? "",
-      }),
-    );
-  }
-  for (const grade of grades)
-    Object.assign(grade, {
-      points: grade.kind === "certa" ? 1 : grade.kind === "parcial" ? 0.5 : 0,
-      wrongNumber: grade.kind === "número errado",
-    });
-  grades[grades.length - 1].goal ??= grades.every((g) => g.kind === "certa") ? "sim" : "não";
-  return grades;
+  const scored = grades.map((g, i) => {
+    const n = review?.notas.find((note) => note.turno === i + 1);
+    const fixed = g.kind === "certa" || g.kind === "execução";
+    const wrongNumber = !fixed && !!n?.numeroFalso;
+    const kind = fixed
+      ? g.kind
+      : !n
+        ? "execução"
+        : wrongNumber
+          ? "número errado"
+          : n.classe === "certa"
+            ? "certa"
+            : n.classe === "util incompleta"
+              ? "parcial"
+              : [
+                    "ferramenta errada",
+                    "filtro ignorado",
+                    "cálculo errado",
+                    "contexto perdido",
+                    "recusa sem motivo",
+                    "inventou",
+                    "sem leitura",
+                  ].includes(n.causa)
+                ? n.causa
+                : "errada";
+    return {
+      ...g,
+      kind,
+      points: kind === "certa" ? 1 : kind === "parcial" ? 0.5 : 0,
+      wrongNumber,
+      reason: fixed
+        ? g.kind === "certa"
+          ? "Conferência determinística com SQL"
+          : "Sem resposta"
+        : (n?.motivo ?? "Sem nota válida"),
+      ...(assistant
+        ? { satisfaction: n?.satisfacao ?? 0, faults: n?.falhas?.join(", ") ?? "" }
+        : {}),
+      ...(i === grades.length - 1
+        ? { goal: (review?.objetivo ?? grades.every((g) => g.kind === "certa")) ? "sim" : "não" }
+        : {}),
+    };
+  });
+  return scored;
 }
 const short = (s: string) => s.replace(/\s+/g, " ").slice(0, 105);
 export function report(stage: string, scores: any, prev: any) {

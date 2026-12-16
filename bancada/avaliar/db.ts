@@ -9,7 +9,13 @@ export async function oracle(items: Dialog[]) {
   await verifyOrigin(db);
   return db.$transaction(
     async (tx) => {
-      const statements = readFileSync(new URL("./views.sql", import.meta.url), "utf8")
+      const files =
+        process.env.EVAL_NAME === "chat_eval_completa365"
+          ? ["views.sql", "amostra.sql"]
+          : ["views.sql"];
+      const statements = files
+        .map((file) => readFileSync(new URL(file, import.meta.url), "utf8"))
+        .join("\n")
         .split(";")
         .filter((s) => s.trim());
       for (const s of statements)

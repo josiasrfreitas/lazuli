@@ -21,6 +21,11 @@ const months = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "
 function has(s: string, value: any) {
   if (value === null) return true;
   if (typeof value === "number") {
+    if (
+      Number.isInteger(value * 60) &&
+      s.includes(Math.floor(value) + "h" + String(Math.round((value % 1) * 60)).padStart(2, "0"))
+    )
+      return true;
     const strings = s.match(/-?\d+(?:[,.]\d+)*/g) ?? [];
     return strings.some((word) => {
       const br = word.replaceAll(".", "").replace(",", ".");
