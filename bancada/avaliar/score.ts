@@ -92,6 +92,11 @@ export function quantities(a: string) {
 }
 function listVerdict(t: Truth, a: string) {
   const expected = t.rows.map((row) => norm(String(Object.values(row)[0])));
+  if (t.domain === "aluno")
+    a = a
+      .split("\n")
+      .filter((line) => !/(?:nenhum minuto disponivel|\|\s*0\s*\|$)/.test(line))
+      .join("\n");
   const foreign = t.forbid.map(norm);
   const found = new Set<string>();
   let rest = a;
@@ -150,8 +155,14 @@ export function check(t: Truth, raw: string): string | undefined {
     if (!new RegExp("\\b" + row.horas + "\\s*(?:horas?|h)\\b").test(a)) return "número errado";
     return refusal.test(a) ? "parcial" : "certa";
   }
-  if (row && "bloco" in row && "nota" in row && /(?:nota|bloco|media)/.test(a)) {
+  if (row && "bloco" in row && "nota" in row && /(?:nota|bloco|media|tirou|escrita)/.test(a)) {
     return quantities(a).includes(Number(row.nota)) ? "certa" : "número errado";
+  }
+  if (row && "alunos" in row && "primeira" in row && "segunda" in row && /media|prova/.test(a)) {
+    const values = quantities(a);
+    if (values.includes(Number(row.primeira)) && values.includes(Number(row.segunda)))
+      return "certa";
+    if (values.filter((n) => !Number.isInteger(n)).length >= 2) return "número errado";
   }
   if (row && "entradas" in row && "saidas" in row && /previsto/.test(a) && !/saida/.test(a)) {
     return t.rows.every((r) => quantities(a).includes(Number(r.entradas)))
@@ -197,7 +208,7 @@ export function check(t: Truth, raw: string): string | undefined {
   if (refusal.test(a) && !(t.kind === "table" && /r\$/.test(a)))
     return t.gap === "sem leitura" ? "sem leitura" : "recusa sem motivo";
   if (t.kind === "table") return table(t, raw);
-  if (t.kind === "list") return listVerdict(t, a);
+  if (t.kind === "list") return listVerdict(t, raw.split("\n").map(norm).join("\n"));
   if (t.subject === "fila" && a.includes("por estagio") && !a.includes("fila"))
     return "ferramenta errada";
   if (
@@ -248,7 +259,10 @@ export async function assess(item: Dialog, truths: Truth[], turns: Turn[]) {
     const missing = all.filter((i) => !service[-2 - i]);
     if (missing.length) Object.assign(service, await judge(item, truths, turns, missing, true));
     grades.forEach((grade, i) =>
-      Object.assign(grade, { satisfaction: Number(service[-2 - i] ?? 0) }),
+      Object.assign(grade, {
+        satisfaction: Number(service[-2 - i] ?? 0),
+        faults: service[-1000 - i] ?? "",
+      }),
     );
   }
   for (const grade of grades)
@@ -270,6 +284,7 @@ export function report(stage: string, scores: any, prev: any) {
   );
   let satisfied = true;
   if (stage === "assistente") {
+    for (const g of rows) if (g.faults) console.log(g.key, g.faults);
     const values = rows.map((g) => g.satisfaction);
     const min = Math.min(...values);
     const mean = values.reduce((s, n) => s + n, 0) / values.length;

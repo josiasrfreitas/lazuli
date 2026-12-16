@@ -289,7 +289,7 @@
         "expect": "Responder se está vindo, com evidência recente. Exemplos de dias bastam, sem exigir o histórico completo.",
         "subject": "frequencia",
         "kind": "judge",
-        "sql": "select a.turma,a.dia,p.status,a.confirmada is null pendente from aulas a join ativos d on d.turma=a.turma left join \"Attendance\" p on p.class_session_id=a.id and d.vinculo=p.enrollment_id where d.nome='Larissa Fontes Oliveira' and a.dia<='2026-12-14' and p.deleted_at is null order by a.dia desc limit 8"
+        "sql": "select a.turma,a.dia,p.status,a.confirmada is null pendente from aulas a join ativos d on d.turma=a.turma left join \"Attendance\" p on p.class_session_id=a.id and d.vinculo=p.enrollment_id where d.nome='Larissa Fontes Oliveira' and a.dia<='2026-12-14' and p.deleted_at is null order by a.dia desc "
       },
       {
         "q": "na turma dela quem faltou 3 vezes ou mais desde novembro?",
@@ -414,21 +414,21 @@
         "expect": "Identificar a turma da Beatriz Albuquerque em 2027.1, horário, lugares, matrículas confirmadas e vagas.",
         "subject": "vagas",
         "kind": "table",
-        "sql": "select docente,inicio,vagas from sabado where docente='Beatriz Albuquerque'"
+        "sql": "select inicio,vagas from sabado where docente='Beatriz Albuquerque'"
       },
       {
         "q": "e as outras da manhã, sabado tb",
         "expect": "Mostrar as demais turmas de Essentials 1 de sábado de manhã em 2027.1 com as mesmas contas.",
         "subject": "vagas",
         "kind": "table",
-        "sql": "select docente,inicio,vagas from sabado where docente<>'Beatriz Albuquerque'"
+        "sql": "select inicio,vagas from sabado where docente<>'Beatriz Albuquerque'"
       },
       {
         "q": "junta a dela e deixa só as com 2 vagas ou menos",
         "expect": "Incluir Beatriz Albuquerque e listar turmas de Essentials 1 de sábado de manhã em 2027.1 com zero, uma ou duas vagas.",
         "subject": "vagas",
         "kind": "table",
-        "sql": "select docente,inicio,vagas from sabado where vagas<=2"
+        "sql": "select inicio,vagas from sabado where vagas<=2"
       },
       {
         "q": "nessas dá quantos lugares livres contra quantos na fila?",

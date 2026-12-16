@@ -28,8 +28,9 @@ try {
     includeNextSemester: true,
     skipFiles: true,
   });
-  await database.$transaction(async (tx) => {
-    const inserted = await tx.$executeRaw`
+  await database.$transaction(
+    async (tx) => {
+      const inserted = await tx.$executeRaw`
       insert into "SemesterPlacement" (id,updated_at,semester_id,student_id,mode,recorded_by_id,
         source_enrollment_id,source_progress_id,declined_at,declined_reason)
       select gen_random_uuid(),now(),target.id,e.student_id,'CONTINUE',actor.id,
@@ -43,19 +44,25 @@ try {
       where target.name='2027.1' and origin.name='2026.2' and actor.role='SYSTEM_ADMIN'
         and not exists(select from "SemesterPlacement" p where p.semester_id=target.id and p.student_id=s.id)
       order by c.portal_class_name collate "C",s.full_name collate "C" limit 1`;
-    if (inserted !== 1) throw new Error("Desistência ausente");
-    for (const statement of readFileSync(new URL("./extend.sql", import.meta.url), "utf8")
-      .split(";")
-      .filter((s) => s.trim()))
-      await tx.$executeRawUnsafe(statement);
-    await tx.$executeRawUnsafe("create schema chat_eval");
-    await tx.$executeRawUnsafe(`create table chat_eval.snapshot as
+      if (inserted !== 1) throw new Error("Desistência ausente");
+      for (const statement of readFileSync(new URL("./extend.sql", import.meta.url), "utf8")
+        .split(";")
+        .filter((s) => s.trim()))
+        await tx.$executeRawUnsafe(statement);
+      if (name === "chat_eval_completa365") {
+        for (const statement of readFileSync(new URL("./ampliar.sql", import.meta.url), "utf8")
+          .split(";")
+          .filter((s) => s.trim()))
+          await tx.$executeRawUnsafe(statement);
+      }
+      await tx.$executeRawUnsafe("create schema chat_eval");
+      await tx.$executeRawUnsafe(`create table chat_eval.snapshot as
       select current_database() as database_name,oid as database_oid, 2 as version
       from pg_database where datname=current_database()`);
-    // Even a write outside the measured aggregates invalidates this snapshot.
-    await tx.$executeRawUnsafe(`create function chat_eval.invalidate() returns trigger
+      // Even a write outside the measured aggregates invalidates this snapshot.
+      await tx.$executeRawUnsafe(`create function chat_eval.invalidate() returns trigger
       language plpgsql as $$begin delete from chat_eval.snapshot; return null; end$$`);
-    await tx.$executeRawUnsafe(`do $$
+      await tx.$executeRawUnsafe(`do $$
       declare relation text;
       begin
         for relation in select tablename from pg_tables where schemaname='public' loop
@@ -63,7 +70,9 @@ try {
             for each statement execute function chat_eval.invalidate()',relation);
         end loop;
       end $$`);
-  });
+    },
+    { timeout: 60000 },
+  );
 } finally {
   await database.$disconnect();
 }

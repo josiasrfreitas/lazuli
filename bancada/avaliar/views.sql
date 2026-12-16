@@ -75,10 +75,10 @@ create temp view semana as select * from horas where dia between '2026-12-14' an
 create temp view noites as select docente,tipo,sum(case when dia<'2026-12-14' then duracao else 0 end) anterior,sum(case when dia>='2026-12-14' then duracao else 0 end) atual from horas where dia between '2026-12-07' and '2026-12-20' and turno='noite' group by 1,2;
 create temp view quarta as select * from semana where docente='Renata Cavalcanti' and dia='2026-12-16' and fim>'15:00';
 create temp view cobertura as select u.name docente,t.weekly_hours limite,q.turma,q.inicio,q.fim,q.duracao from "TeacherProfile" t join "User" u on u.id=t.user_id cross join quarta q where t.deleted_at is null and u.name<>q.docente and not exists(select 1 from semana w where w.docente=u.name and w.dia=q.dia and w.inicio<q.fim and w.fim>q.inicio);
-create temp view provas as select s.student_id aluno,g.competence habilidade,g.phase bloco,g.score nota,g.assessed_on dia from "StageAssessment" s join "AssessmentGrade" g on g.assessment_id=s.id where s.deleted_at is null and g.deleted_at is null and g.assessed_on between '2026-08-24' and '2026-12-14';
-create temp view boletim as select aluno,habilidade,max(nota) filter(where bloco='BLOCK_ONE') primeira,max(nota) filter(where bloco='BLOCK_TWO') segunda,max(nota) filter(where bloco='RECOVERY') recuperacao from provas group by 1,2;
+create temp view provas as select s.id avaliacao,s.student_id aluno,g.competence habilidade,g.phase bloco,g.score nota,g.assessed_on dia from "StageAssessment" s join "AssessmentGrade" g on g.assessment_id=s.id where s.deleted_at is null and g.deleted_at is null and g.assessed_on between '2026-08-24' and '2026-12-14';
+create temp view boletim as select avaliacao,aluno,habilidade,max(nota) filter(where bloco='BLOCK_ONE') primeira,max(nota) filter(where bloco='BLOCK_TWO') segunda,max(nota) filter(where bloco='RECOVERY') recuperacao from provas group by 1,2,3;
 create temp view desempenho as select a.*,b.primeira,b.segunda,b.primeira-b.segunda queda,f.frequencia,x.baixa,x.completas from ativos a
-left join boletim b on a.aluno=b.aluno and b.habilidade='WRITTEN'
+left join lateral (select * from boletim b where a.aluno=b.aluno and b.habilidade='WRITTEN' order by segunda is not null desc, primeira is not null desc,avaliacao limit 1) b on true
 left join lateral(select round(100*avg(presente),2) frequencia from presencas p where p.aluno=a.aluno) f on true
 left join lateral(select bool_or(coalesce(recuperacao,(primeira+segunda)/2)<60) baixa,count((primeira+segunda)/2) completas from boletim where aluno=a.aluno) x on true;
 create temp view quedas as select * from desempenho where estagio like 'Connect%' and frequencia>=75 and queda>0 order by queda desc,nome limit 5;
