@@ -17,6 +17,7 @@ export const schemas = {
   ...Object.fromEntries(Object.entries(flags).map(([k, v]) => [k, { ...columns[k], ...v }])),
   lista_visitas: {
     ...columns.lista_visitas,
+    matriculado: "b",
     nivel_cadastro: "t",
     situacao_cadastro: "t",
     aluno: "t",

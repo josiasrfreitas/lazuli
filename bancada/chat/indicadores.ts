@@ -1,3 +1,4 @@
+import { matriculados } from "./estados.js";
 import { debtGroups } from "./grupo.js";
 import { listar } from "./analises.js";
 import { factIndex, runDataset, chatCatalog } from "../../packages/api/src/agent-data/index.js";
@@ -84,11 +85,23 @@ export async function indicadores(
       meaning: "Saldo por vencimento. Normal, acordo e outra são grupos exclusivos por parcela.",
     };
   }
+  const dimensions: string[] = input.groupBy ?? [];
+  const defaultTarget =
+    key === "fatos" &&
+    input.measures?.length === 1 &&
+    input.measures[0] === "rematricula.alunos" &&
+    !input.period &&
+    !input.filters?.some((f: any) => f.column === "semestre_alvo");
+  const target = defaultTarget ? g.periods.filter((p) => p.startDate > now).at(-1) : undefined;
+  if (defaultTarget && !target) throw new Feedback("Sem semestre de destino cadastrado.");
+  const request = target
+    ? { ...input, groupBy: [...new Set([...dimensions, "aluno", "semestre_alvo"])] }
+    : input;
   const r =
     key === "fatos"
       ? await runDataset(
           { db: g.db, client: "chat", staffUser: g.staffUser, now },
-          { ...input, dataset: "recebiveis" },
+          { ...request, dataset: "recebiveis" },
         )
       : await client.run(key, input);
   if (r.status !== "ok")
@@ -124,6 +137,30 @@ export async function indicadores(
     ...(item ? { groupBy: input.groupBy ?? item.groupBy.default } : {}),
     ...("period" in r ? { period: r.period } : {}),
   };
+  if (target) {
+    if (r.analysis?.truncated ?? r.model.truncated)
+      throw new Feedback("Resultado incompleto para o semestre alvo.");
+    const active = await matriculados(g);
+    const grouped = new Map<string, { fields: Row; students: Set<string> }>();
+    if (!dimensions.length) grouped.set("{}", { fields: {}, students: new Set() });
+    for (const row of rows) {
+      if (row.semestre_alvo !== g.token(target.id) && row.semestre_alvo !== target.name) continue;
+      if (!active.has(String(row.aluno))) continue;
+      const fields = Object.fromEntries(dimensions.map((d) => [d, row[d] ?? null]));
+      const id = JSON.stringify(fields);
+      const group = grouped.get(id) ?? { fields, students: new Set<string>() };
+      group.students.add(String(row.aluno));
+      grouped.set(id, group);
+    }
+    const totals = [...grouped.values()].map((group) => ({
+      ...group.fields,
+      "rematricula.alunos": group.students.size,
+    }));
+    return {
+      ...table(key, totals, { ...applied, semestre_alvo: target.name, matriculado: true }),
+      meaning: "Rematrícula de alunos com matrícula vigente, semestre alvo " + target.name,
+    };
+  }
   return {
     ...table(key, rows, applied, r.analysis?.truncated ?? r.model.truncated, r.model.rowCount),
     meaning: item?.description ?? "Medidas oficiais por combinação dos eixos solicitados",

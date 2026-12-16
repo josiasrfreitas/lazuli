@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { states, renewal } from "./estados.js";
 test("elegibilidade, proposta, recusa e publicação são estados diferentes", () => {
   assert.equal(renewal().resposta, "não publicada");
+  assert.equal(renewal().tem_proposta, false);
+  assert.equal(renewal({ published: [], declined: [] }).tem_proposta, true);
   assert.equal(renewal({ published: [], declined: [] }).resposta, "sem resposta");
   const declined = renewal({ published: [], declined: ["2026-10-01"] });
   assert.equal(declined.publicada, false);

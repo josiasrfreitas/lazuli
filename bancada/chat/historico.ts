@@ -61,6 +61,7 @@ export async function visitas(g: Gate, range: Record<string, unknown>) {
   const index = new Map(people.rows.map((p) => [p.interessado, p]));
   return visits.rows.map((r) => ({
     ...r,
+    matriculado: !!index.get(r.interessado)?.matricula,
     nivel_cadastro: index.get(r.interessado)?.estagio ?? null,
     situacao_cadastro: index.get(r.interessado)?.situacao ?? null,
     aluno: index.get(r.interessado)?.aluno ?? null,

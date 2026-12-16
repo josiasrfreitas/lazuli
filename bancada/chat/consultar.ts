@@ -1,3 +1,4 @@
+import { matriculados } from "./estados.js";
 import { schemas as columns, descricoes, consultList } from "./analises.js";
 import { norm, table, Feedback, type Gate } from "./gate.js";
 import { schema } from "./reads.js";
@@ -241,6 +242,7 @@ export async function consultar(
       f.semestre ?? g.periods.filter((p) => p.startDate > new Date(today)).at(-1)?.name,
     );
     const { raw } = await g.query("semesterOrganization.detail", { semesterId: p.id });
+    const active = await matriculados(g);
     return table(
       name,
       raw.placements
@@ -249,6 +251,9 @@ export async function consultar(
           aluno: g.token(row.studentId),
           origem: row.sourceClassId ? g.token(row.sourceClassId) : null,
           modo: row.mode,
+          matriculado: active.has(g.token(row.studentId)),
+          tem_proposta: true,
+          resposta: row.publishedAt ? "aceita" : row.declinedAt ? "recusada" : "sem resposta",
           publicada: !!row.publishedAt,
           recusada: !!row.declinedAt,
           estagio: row.stageCode,

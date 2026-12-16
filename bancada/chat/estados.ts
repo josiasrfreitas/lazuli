@@ -1,3 +1,4 @@
+import { currentEnrollmentWhere } from "../../packages/api/src/classes/read.js";
 import type { Row } from "./contract.js";
 import { today } from "./fixture.js";
 import { withChatToolRead } from "../../packages/api/src/chat/tool-read.js";
@@ -6,6 +7,8 @@ import type { Gate } from "./gate.js";
 
 export const flags: Record<string, Record<string, string>> = {
   lista_rematriculas: {
+    matriculado: "b",
+    tem_proposta: "b",
     publicada: "b",
     publicada_em: "d",
     recusada: "b",
@@ -14,8 +17,8 @@ export const flags: Record<string, Record<string, string>> = {
   },
   lista_agendamentos: { atendido: "b", cancelado: "b" },
   lista_reposicoes: { a_agendar: "b", compensada: "b" },
-  lista_alunos: { matriculado_agora: "b" },
-  lista_interessados: { com_matricula: "b" },
+  lista_alunos: { matriculado_agora: "b", matriculado: "b" },
+  lista_interessados: { com_matricula: "b", matriculado: "b" },
   lista_despesas: { em_aberto: "b", vencida_em_aberto: "b" },
   lista_parcelas: { grupo: "t", em_aberto: "b", vencida_em_aberto: "b" },
   lista_pagamentos: { estorno_integral: "b" },
@@ -32,9 +35,9 @@ export function states(name: string, row: Row): Row {
         compensada: Number(row.realizados) >= Number(row.minutos),
       };
     case "lista_alunos":
-      return { matriculado_agora: !!row.matricula };
+      return { matriculado_agora: !!row.matricula, matriculado: !!row.matricula };
     case "lista_interessados":
-      return { com_matricula: !!row.matricula };
+      return { com_matricula: !!row.matricula, matriculado: !!row.matricula };
     case "lista_parcelas":
       return {
         em_aberto: Number(row.saldo_reais) > 0,
@@ -59,6 +62,7 @@ export function renewal(e?: Evidence): Row {
   const publicada_em = e?.published.sort()[0] ?? null;
   const recusada_em = e?.declined.sort()[0] ?? null;
   return {
+    tem_proposta: !!e,
     publicada: !!publicada_em,
     publicada_em,
     recusada: !!recusada_em,
@@ -74,6 +78,16 @@ export function renewal(e?: Evidence): Row {
 }
 // Future app query. Same target semester and São Paulo day cutoff as the campaign read.
 // Departure or an independent enrollment does not prove a proposal was declined or published.
+export async function matriculados(g: Gate) {
+  return withChatToolRead(g.db, async (tx) => {
+    await g.auth(tx);
+    const rows = await tx.enrollment.findMany({
+      where: currentEnrollmentWhere(new Date(today)),
+      select: { studentId: true },
+    });
+    return new Set(rows.map((r) => g.token(r.studentId)));
+  });
+}
 export async function renewals(g: Gate, rows: Row[]) {
   const proposals = await withChatToolRead(g.db, async (tx) => {
     await g.auth(tx);
@@ -97,5 +111,10 @@ export async function renewals(g: Gate, rows: Row[]) {
       item.declined.push(saoPauloDateOnly(p.declinedAt));
     index.set(key, item);
   }
-  return rows.map((r) => ({ ...r, ...renewal(index.get(r.aluno + "/" + r.semestre)) }));
+  const active = await matriculados(g);
+  return rows.map((r) => ({
+    ...r,
+    matriculado: active.has(String(r.aluno)),
+    ...renewal(index.get(r.aluno + "/" + r.semestre)),
+  }));
 }
