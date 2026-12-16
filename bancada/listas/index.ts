@@ -1,3 +1,4 @@
+import { operacao } from "./operacao.js";
 import { escola } from "./escola.js";
 import { financeiro } from "./financeiro.js";
 import { withChatToolRead } from "../../packages/api/src/chat/tool-read.js";
@@ -6,7 +7,12 @@ import { Feedback, table, norm, type Gate } from "../chat/gate.js";
 import type { Result } from "../chat/contract.js";
 import type { lista } from "./base.js";
 import { academico } from "./academico.js";
-const listas: Record<string, ReturnType<typeof lista>> = { ...academico, ...financeiro, ...escola };
+const listas: Record<string, ReturnType<typeof lista>> = {
+  ...academico,
+  ...financeiro,
+  ...escola,
+  ...operacao,
+};
 export function descricoes(g: Gate): Record<string, string> {
   return Object.fromEntries(
     Object.entries(listas)

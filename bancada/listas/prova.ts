@@ -141,6 +141,73 @@ async function prova() {
   const totals = (await g.query("dashboard.reenrollment")).raw.totals;
   assert.equal(rem.filter((r) => r.situacao === "Confirmou").length, totals.confirmed);
   assert.equal(rem.filter((r) => r.situacao === "Pendente").length, totals.pending);
+  const ag = (await check("agendamentos", '"PedagogicalAppointment" where deleted_at is null'))[0];
+  assert.ok(
+    (await g.query("appointments.list", { from: ag.data, through: ag.data })).rows.some(
+      (r) => r.id === raw(ag.agendamento) && r.purpose === ag.tipo,
+    ),
+  );
+  const leads = await check("interessados", '"AdmissionCandidate" where deleted_at is null');
+  assert.equal(leads.length, (await g.query("admissions.list", { statuses: [] })).total);
+  for (const queue of ["regular", "ppt", "unspecified"])
+    assert.equal(
+      leads.filter((r) => r.fila === queue).length,
+      (await g.query("admissions.list", { queue })).total,
+    );
+  const v = (await check("visitas", '"EntryVisit" where deleted_at is null'))[0];
+  assert.ok(
+    (await g.query("admissions.byId", { id: v.interessado })).raw.visits.some(
+      (r: any) => r.id === raw(v.visita) && r.kind === v.tipo,
+    ),
+  );
+  const oc = await check("ocorrencias", '"PedagogicalOccurrence" where deleted_at is null');
+  assert.equal(oc.length, (await g.query("occurrences.list")).total);
+  const interv = await check("intervencoes", '"PedagogicalIntervention" where deleted_at is null');
+  assert.equal(interv.length, (await g.query("interventions.list")).total);
+  const ac = (await check("acompanhamentos", '"PedagogicalFollowUp" where deleted_at is null'))[0];
+  assert.ok(
+    (await g.query("interventions.byId", { id: ac.intervencao })).raw.followUps.some(
+      (r: any) => r.id === raw(ac.acompanhamento),
+    ),
+  );
+  const mat = (
+    await check(
+      "materiais",
+      '"MaterialOrder" m join "Order" o on o.id=m.order_id where o.cancelled_at is null and o.deleted_at is null',
+    )
+  )[0];
+  assert.ok(
+    (await g.query("finance.studentMaterials", { studentId: mat.aluno })).raw.acquisitions.some(
+      (r: any) => r.id === raw(mat.pedido) && r.chargedCents / 100 === mat.valor_reais,
+    ),
+  );
+  const cal = await check(
+    "calendario",
+    '(select id from "Semester" where deleted_at is null union all select id from "SchoolClosedDay" where deleted_at is null union all select id from "AcademicEvent" where deleted_at is null union all select id from "AcademicInterruption" where deleted_at is null) x',
+  );
+  const ano = (await g.query("calendar.academic.year", { year: 2026 })).raw;
+  assert.equal(
+    cal.filter((r) => r.tipo === "fechado" && String(r.data).startsWith("2026")).length,
+    ano.closedDays.length,
+  );
+  const pend = await check(
+    "pendencias",
+    `"PedagogicalOccurrence" where deleted_at is null and status in ('OPEN','FOLLOWING_UP')`,
+    { tipo: "occurrences" },
+  );
+  assert.equal(pend.length, (await g.query("dashboard.pending", { kind: "occurrences" })).total);
+  const t = performance.now();
+  const all = await listar(g, "lista_pendencias");
+  console.log("pendencias todas", all.total, Math.round(performance.now() - t), "ms");
+  for (const kind of new Set(all.rows.map((r) => r.tipo)))
+    assert.equal(
+      all.rows.filter((r) => r.tipo === kind).length,
+      (await g.query("dashboard.pending", { kind })).total,
+    );
+  const sec = await gate("SECRETARY");
+  assert.ok(!(await listar(sec, "lista_pendencias")).rows.some((r) => r.area === "finance"));
+  await assert.rejects(listar(g, "lista_aulas", { atrasada: true }), Feedback);
+  await assert.rejects(listar(g, "lista_aulas", { de: "2026-02-30" }), Feedback);
 }
 prova()
   .catch((e) => {

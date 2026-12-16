@@ -1,6 +1,9 @@
+import { sessionEndInstant } from "../../packages/domain/src/session-time.js";
+import { teachingMinutes } from "../../packages/domain/src/teacher-schedule.js";
+import { listAppointments } from "../../packages/api/src/appointments/read.js";
 import { Feedback } from "../chat/gate.js";
-import { lista, data, hora, idade, iso } from "./base.js";
-import { today } from "../chat/fixture.js";
+import { lista, data, hora } from "./base.js";
+import { today, now } from "../chat/fixture.js";
 import {
   responsibilitySelect,
   usualTeacherOn,
@@ -12,9 +15,35 @@ const turma = {
 };
 const scheduled = { deletedAt: null, status: "SCHEDULED", class: { deletedAt: null } } as const;
 export const academico = {
+  lista_agendamentos: lista(
+    "appointments.list",
+    "Atendimento por data agendada, tipo, professor, minutos previstos e realizados. Aula destino pode coincidir com carga da turma.",
+    async ({ tx, g, id, de, ate }) => {
+      const rows = await listAppointments(
+        { database: tx, staffUser: g.staffUser, now },
+        { from: de ?? "0001-01-01", through: ate ?? "9999-12-31" },
+      );
+      return rows.map((r) => ({
+        ...data(r.date),
+        ...hora(r.startTime),
+        fim: r.endTime,
+        agendamento: id(r.id),
+        aluno: id(r.student.id),
+        professor: id(r.teacher?.id),
+        matricula: id(r.enrollmentId),
+        aula: id(r.targetClassSessionId),
+        tipo: r.purpose,
+        situacao: r.status,
+        formato: r.format,
+        previstos_min: teachingMinutes(r),
+        realizados_min: r.performedMinutes,
+        atrasado: r.overdue,
+      }));
+    },
+  ),
   lista_aulas: lista(
     "classes.sessions classRecords.list",
-    "Aula não cancelada por data da aula. Realizada exige registro e chamada confirmada.",
+    "Aula não cancelada por data. Base da chamada = TODAS até o corte, faltante se chamada_confirmada=false. Não filtre realizada (exige registro e confirmação).",
     async ({ tx, id, range }) => {
       const rows = await tx.classSession.findMany({
         where: { ...scheduled, date: range },
@@ -52,6 +81,7 @@ export const academico = {
           substituto: id(substituto),
           realizada: !!record && !!a.attendanceConfirmedAt,
           chamada_confirmada: !!a.attendanceConfirmedAt,
+          chamada_pendente: !a.attendanceConfirmedAt && sessionEndInstant(a) <= now,
         };
       });
     },
