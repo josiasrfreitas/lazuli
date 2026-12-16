@@ -1,3 +1,4 @@
+import { cashMovements } from "./cash-movements.js";
 import { Prisma } from "@lazuli/db/prisma";
 import { homePeriod } from "../../dashboard/home-insights.js";
 
@@ -27,11 +28,7 @@ export async function dailyCash(
 ): Promise<CashDay[]> {
   return db.$queryRaw<CashDay[]>`
     WITH movements(day,received,paid) AS (
-      SELECT date,amount_cents,null::int FROM "PaymentEntry" WHERE deleted_at IS NULL
-      UNION ALL
-      SELECT CASE WHEN r.kind='CANCELLATION' THEN p.date ELSE r.occurred_on END,-r.amount_cents,null
-      FROM payment_reversals r JOIN "PaymentEntry" p ON p.id=r.payment_entry_id
-      WHERE r.deleted_at IS NULL AND p.deleted_at IS NULL
+      SELECT day,cents,null::int FROM (${cashMovements}) cash
       UNION ALL
       SELECT p."paidOn",null,a."amountCents" FROM "SupplierPayment" p
       JOIN "SupplierPaymentAllocation" a ON a."paymentId"=p.id

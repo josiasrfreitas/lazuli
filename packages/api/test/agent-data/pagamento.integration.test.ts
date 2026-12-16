@@ -1,3 +1,4 @@
+import { finance } from "../../src/finance/index.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, it } from "node:test";
@@ -9,7 +10,11 @@ import { staff } from "../support/catalog-probes.js";
 void after(() => db.$disconnect());
 const date = new Date("2085-01-05T00:00:00Z");
 const period = { from: "2085-01", to: "2085-02" };
-async function splitPayment(tx: TransactionClient): Promise<void> {
+async function splitPayment(tx: TransactionClient): Promise<{
+  payment: { id: string; payerId: string; allocations: { id: string }[] };
+  order: { id: string };
+  actor: { id: string };
+}> {
   const payer = await tx.payer.create({ data: { name: "Fixture pagamento analítico" } });
   const order = await tx.order.create({
     data: {
@@ -83,6 +88,7 @@ async function splitPayment(tx: TransactionClient): Promise<void> {
       },
     },
   });
+  return { payment, order, actor };
 }
 
 void it("reconciles split payments and refunds and backdated cancellations with independent SQL", async () => {
@@ -203,6 +209,59 @@ void it("reproduces T1 at 65.09% including advance and late payments only throug
         const rows = await readFacts({ request, db: tx.$kysely, today });
         assert.equal(rows[0]?.["parcela.taxa_recebimento"], expected);
       }
+      throw rollback;
+    }),
+    (error) => error === rollback,
+  );
+});
+void it("keeps unallocated cash and dates refunds independently of order and payer visibility", async () => {
+  const rollback = new Error("rollback");
+  await assert.rejects(
+    db.$transaction(async (tx) => {
+      const { payment, order, actor } = await splitPayment(tx);
+      await tx.paymentEntry.create({
+        data: { payerId: payment.payerId, date, method: "PIX", amountCents: 500 },
+      });
+      await tx.paymentReversal.create({
+        data: {
+          commandId: randomUUID(),
+          commandFingerprint: randomUUID(),
+          createdById: actor.id,
+          paymentEntryId: payment.id,
+          kind: "REFUND",
+          refundMethod: "PIX",
+          occurredOn: new Date("2085-01-20"),
+          amountCents: 1000,
+          allocations: {
+            create: { paymentAllocationId: payment.allocations[1]!.id, amountCents: 1000 },
+          },
+        },
+      });
+      await tx.order.update({ where: { id: order.id }, data: { deletedAt: date } });
+      await tx.payer.update({ where: { id: payment.payerId }, data: { deletedAt: date } });
+      const dashboard = await finance(tx, actor.id).analytics({
+        year: 2085,
+        now: new Date("2085-02-01T03:00:00Z"),
+      });
+      assert.deepEqual(
+        dashboard.months.slice(0, 2).map((month) => month.receivedCents),
+        [9500, -1250],
+      );
+      const request = validateFacts(
+        { client: "chat", staffUser: staff("ADMIN") },
+        {
+          dataset: "recebiveis",
+          period,
+          groupBy: ["mes"],
+          measures: ["pagamento.recebido"],
+        },
+      );
+      assert.ok(request);
+      const rows = await readFacts({ request, db: tx.$kysely, today: "2085-02-01" });
+      assert.deepEqual(
+        rows.map((row) => row["pagamento.recebido"]),
+        [95, -12.5],
+      );
       throw rollback;
     }),
     (error) => error === rollback,
