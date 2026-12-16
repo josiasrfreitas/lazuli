@@ -1,3 +1,4 @@
+import type { JsonValue } from "../catalog/definition.js";
 export type Cell = string | number | boolean | null;
 export type Row = Record<string, Cell>;
 export type Column = {
@@ -6,7 +7,7 @@ export type Column = {
   unit?: string;
   description?: string;
 };
-export type Coverage = { id: string; name: string; filters: Record<string, unknown> };
+export type Coverage = { id: string; name: string; filters: Record<string, JsonValue> };
 export type Result = {
   coverage?: Coverage[];
   installments?: string[];
@@ -16,7 +17,7 @@ export type Result = {
   columns: Column[];
   rows: Row[];
   total: number;
-  filters: Record<string, unknown>;
+  filters: Record<string, JsonValue>;
   cut: boolean;
   children?: Result[];
 };

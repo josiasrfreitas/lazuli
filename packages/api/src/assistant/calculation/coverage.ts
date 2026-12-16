@@ -1,9 +1,10 @@
+import type { JsonValue } from "../../catalog/definition.js";
 import type { Result, Row, Coverage } from "../result.js";
 
 type Predicate = {
   column: string;
   op: string;
-  value: unknown;
+  value: JsonValue;
   source?: string | undefined;
   uncertain?: boolean;
 };
@@ -152,7 +153,7 @@ function sqlFilters(input: unknown, tables: Result[]): Predicate[] {
   };
   const literal = (s: string) =>
     s.startsWith("@")
-      ? literals[Number(s.slice(1))]
+      ? literals[Number(s.slice(1))]!
       : s === "true"
         ? true
         : s === "false"
