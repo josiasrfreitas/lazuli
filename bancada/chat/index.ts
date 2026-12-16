@@ -1,3 +1,4 @@
+import { transcricao } from "./transcricao.js";
 import { streamText, tool, jsonSchema } from "../../packages/api/node_modules/ai/dist/index.js";
 import { createOpenAI } from "../../packages/integrations/node_modules/@ai-sdk/openai/dist/index.js";
 import { fixture, shutdown } from "./fixture.js";
@@ -322,6 +323,7 @@ export async function conversar(
         }
         history.push(...recent);
       }
+      turn.transcricao = transcricao(text, results);
       turn.answer = g.unmask(text) || "Não consegui concluir a consulta.";
     } catch (e: any) {
       if (e instanceof Feedback) turn.answer = e.message;
