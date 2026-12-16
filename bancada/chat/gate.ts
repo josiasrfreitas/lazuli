@@ -43,6 +43,15 @@ export async function gate(role = "ADMIN") {
   const access = listing(staffUser);
   const mask = new Pseudonyms({ today, shareTraffic: false });
   const people: DirectoryEntry[] = [];
+  const families = new Map<string, string>();
+  const mentioned = new Set<string>();
+  const shown = new Set<string>();
+  function remember(text: string, target = shown) {
+    for (const ref of text.match(/\b[A-Z]+_\d+\b/g) ?? []) {
+      const id = ids.get(ref);
+      if (id && labels.has(ref)) target.add(id);
+    }
+  }
   const labels = new Map<string, string>();
   const ids = new Map<string, string>();
   const tokens = new Map<string, string>();
@@ -76,7 +85,9 @@ export async function gate(role = "ADMIN") {
     function add(kind: Person, list: { id: string; fullName: string }[]) {
       for (const row of list) people.push({ kind, id: row.id, name: row.fullName });
     }
-    add("ALUNO", await tx.student.findMany({ where, select }));
+    const students = await tx.student.findMany({ where, select: { ...select, guardianId: true } });
+    add("ALUNO", students);
+    for (const s of students) if (s.guardianId) families.set(s.id, s.guardianId);
     add(
       "RESPONSAVEL",
       await tx.guardian.findMany({ where: { ...where, students: { some: where } }, select }),
@@ -122,6 +133,7 @@ export async function gate(role = "ADMIN") {
     );
   }
   function unmask(s: string) {
+    remember(s);
     return s.replace(
       /\b(ALUNO|PROFESSOR|PAGADOR|RESPONSAVEL|COLABORADOR|INTERESSADO|FORNECEDOR|TURMA|SEMESTRE|TELEFONE|EMAIL|DOCUMENTO|REF)_\d+\b/g,
       (key) => labels.get(key) ?? "[referência]",
@@ -179,6 +191,52 @@ export async function gate(role = "ADMIN") {
         placeholder,
       );
     }
+    // Resolve short forms only among people already named in this conversation.
+    value = value.replace(
+      /\b(da|do|a|o|prof)\s+([\p{L}]{2,3})(?![\p{L}])/giu,
+      (whole, article, part) => {
+        if (
+          [
+            "de",
+            "da",
+            "do",
+            "no",
+            "na",
+            "em",
+            "com",
+            "que",
+            "dia",
+            "mes",
+            "ano",
+            "dos",
+            "das",
+            "por",
+            "pra",
+            "tur",
+            "tem",
+            "vai",
+            "foi",
+            "ja",
+            "so",
+            "ate",
+          ].includes(norm(part))
+        )
+          return whole;
+        const options = directory.filter(
+          (p) =>
+            (mentioned.has(p.id) || shown.has(p.id)) &&
+            norm(p.name).split(" ")[0].startsWith(norm(part)),
+        );
+        if (
+          options.length !== 1 ||
+          directory.some((p) => norm(p.name).split(" ")[0] === norm(part))
+        )
+          return whole;
+        const placeholder = "§" + refs.size + "§";
+        refs.set(placeholder, token(options[0].id));
+        return article + " " + placeholder;
+      },
+    );
     let safe = mask.maskText(value, directory);
     if (safe.choices) {
       const context = norm(value);
@@ -190,7 +248,16 @@ export async function gate(role = "ADMIN") {
             ? "ALUNO"
             : undefined;
       const chosen = safe.choices.filter((c) => c.kind === role);
-      const candidates = chosen.length ? chosen : safe.choices;
+      let candidates = chosen.length ? chosen : safe.choices;
+      const relatives = new Set([...mentioned].map((id) => families.get(id)).filter(Boolean));
+      const siblings = candidates.filter(
+        (c) => families.has(c.id) && relatives.has(families.get(c.id)) && !mentioned.has(c.id),
+      );
+      const named = candidates.filter((c) => mentioned.has(c.id));
+      const visible = candidates.filter((c) => shown.has(c.id));
+      if (/\birma[oa]s?\b/.test(context) && siblings.length === 1) candidates = siblings;
+      else if (named.length === 1) candidates = named;
+      else if (visible.length === 1) candidates = visible;
       if (candidates.length === 1) {
         const others = safe.choices.filter((x) => x !== candidates[0]);
         safe = mask.maskText(
@@ -231,6 +298,7 @@ export async function gate(role = "ADMIN") {
     for (const [key, item] of Object.entries(mask.snapshot()))
       result = result.replaceAll(key, token(item.id));
     for (const [placeholder, key] of refs) result = result.replaceAll(placeholder, key);
+    remember(result, mentioned);
     return result;
   }
   function convert(v: any, key = ""): any {

@@ -1,3 +1,4 @@
+import { descricoes, listar } from "../listas/index.js";
 import { norm, table, Feedback, type Gate } from "./gate.js";
 import { schema } from "./reads.js";
 import { today } from "./fixture.js";
@@ -75,6 +76,13 @@ async function groups(g: Gate, f: Params, slots = false) {
   if (f.tipo) search.scheduleTypes = [one(f.tipo, ["REGULAR", "PERSONALIZED", "VIP"])];
   if (f.formato) search.formats = [one(f.formato, ["ONLINE", "IN_PERSON"])];
   const result = await g.query("classes.list", search);
+  const tracks = [...new Set(result.rows.map((c) => c.sharedStage?.track.name).filter(Boolean))];
+  if (f.trilha && tracks.length && !tracks.some((t) => norm(t) === norm(f.trilha)))
+    throw new Feedback(
+      "Trilha desconhecida. Opções: " +
+        tracks.join(", ") +
+        ". Para o nível use estagio com o nome completo ou código.",
+    );
   const estagios = new Set<string>();
   if (f.estagio) {
     const matches = new Set(
@@ -126,6 +134,7 @@ async function groups(g: Gate, f: Params, slots = false) {
       turma: g.token(c.id),
       professor: c.currentTeacher ? g.token(c.currentTeacher.id) : null,
       estagio: c.sharedStage?.internalCode ?? null,
+      nivel: c.sharedStage?.name ?? null,
       trilha: c.sharedStage?.track.name ?? null,
       capacidade: c.capacity,
       alunos: c.occupancy,
@@ -166,6 +175,18 @@ export async function consultar(
   f: Params = {},
   describe = false,
 ): Promise<Result> {
+  if (name === "calendar.academic") name = "calendar.academic.year";
+  if (name.startsWith("lista_")) {
+    const lists = descricoes(g);
+    if (!Object.hasOwn(lists, name))
+      throw new Feedback("Nome inválido. Listas disponíveis: " + Object.keys(lists).join(", "));
+    if (describe)
+      throw new Feedback(
+        lists[name] +
+          " Use de e ate inclusivos ou igualdade em coluna. Para conhecer colunas consulte sem igualdade.",
+      );
+    return listar(g, name, f);
+  }
   const school =
     "semestre (AAAA.N), dia (" +
     days.join(", ") +
@@ -188,7 +209,8 @@ export async function consultar(
     );
   if (describe) {
     if (direct.has(name)) throw new Feedback("Filtros de " + name + ": " + direct.get(name));
-    if (!g.access.has(name)) throw new Feedback("Use nome exato de uma consulta disponível.");
+    if (!g.access.has(name))
+      throw new Feedback("Nome desconhecido. Confira o nome completo no índice.");
     throw new Feedback(g.access.get(name) + " " + JSON.stringify(schema(name)));
   }
   if (name === "turmas" || name === "horarios") return groups(g, f, name === "horarios");

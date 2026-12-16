@@ -17,6 +17,7 @@ const view = (id: string, r: Result) => {
   return {
     id,
     nome: r.name,
+    significado: r.meaning,
     colunas: r.columns.map(
       (c) => c.name + (c.unit ? ":" + c.unit : "") + (c.description ? " " + c.description : ""),
     ),
@@ -53,6 +54,7 @@ export async function conversar(
   const model = createOpenAI().responses("gpt-6-luna");
   const engine = options.engine ?? "ladder";
   const history: any[] = [];
+  const archive: { question: string; answer: string; ids: string[] }[] = [];
   const results: Results = new Map();
   const turns: Turn[] = [];
   for (const question of questions) {
@@ -75,12 +77,27 @@ export async function conversar(
           const call: Turn["calls"][number] = { tool: name, input: data, ms: 0 };
           turn.calls.push(call);
           try {
-            if (turn.calls.length > 10) throw new Feedback("Limite de leituras atingido.");
             if (name === "calcular")
               await (
                 await import("../../packages/api/src/chat/tool-read.js")
               ).withChatToolRead(g.db, g.auth);
             const result = await read(data);
+            result.meaning ??=
+              g.access.get(result.name) ??
+              (
+                {
+                  turmas: "Turma do semestre, não encontro semanal",
+                  horarios: "Encontro semanal recorrente, não aula datada",
+                  matriculas: "Matrícula na turma pela situação selecionada",
+                  contatos: "Contato cadastrado de aluno",
+                  aulas: "Sessão não cancelada pela data da aula",
+                  chamada: "Aluno em chamada confirmada pela data da aula",
+                  contratos: "Contrato pela data de término prevista, não assinatura ou parcela",
+                  rematriculas: "Proposta de renovação no semestre de destino, não todos os alunos",
+                  devedores: "Aluno com saldo vencido hoje",
+                } as Record<string, string>
+              )[result.name] ??
+              "Resultado calculado sobre as fontes indicadas";
             const id = "r" + (results.size + 1);
             results.set(id, result);
             call.id = id;
@@ -91,6 +108,9 @@ export async function conversar(
               return {
                 id: childId,
                 nome: child.name,
+                significado: (child.meaning = "Item de " + child.name + " ligado por linha_pai"),
+                filtros: child.filters,
+                corte: child.cut,
                 total: child.total,
                 colunas: child.columns.map((c) => c.name),
                 amostra: child.rows.slice(0, 1),
@@ -130,13 +150,21 @@ export async function conversar(
     };
     try {
       const safe = await g.question(question);
+      const before = results.size;
       history.push({ role: "user", content: safe });
       const run = streamText({
         model,
         messages: history,
         tools,
         reasoning: "low",
-        providerOptions: { openai: { instructions, store: false, parallelToolCalls: false } },
+        providerOptions: {
+          openai: {
+            instructions,
+            store: false,
+            parallelToolCalls: true,
+            promptCacheKey: "lazuli-bancada-" + g.staffUser.role + "-" + engine,
+          },
+        },
         maxRetries: 0,
         maxOutputTokens: 4500,
         abortSignal: AbortSignal.timeout(120000),
@@ -173,6 +201,29 @@ export async function conversar(
       const steps = await run.steps;
       for (const step of steps) history.push(...step.response.messages);
       const text = steps.at(-1)?.text ?? "";
+      archive.push({ question: safe, answer: text, ids: Array.from(results.keys()).slice(before) });
+      // Keep exact recent exchanges. Earlier questions retain a table index and their displayed answer.
+      if (archive.length >= 3 && JSON.stringify(history).length > 32000) {
+        const latest = history.findLastIndex((m) => m.role === "user");
+        const recent = history.splice(latest);
+        history.length = 0;
+        for (const entry of archive.slice(0, -1)) {
+          const index = entry.ids.map((id) => {
+            const r = results.get(id)!;
+            const fields = r.columns.map((c) => c.name).join(",");
+            const filters =
+              r.name === "calcular" ? Object.keys(r.filters).join(",") : JSON.stringify(r.filters);
+            return [id, r.name, filters, r.total, r.cut ? "incompleto" : "", fields]
+              .filter((x) => x !== "")
+              .join(" ");
+          });
+          history.push(
+            { role: "user", content: entry.question },
+            { role: "assistant", content: [entry.answer.slice(0, 1500), ...index].join("\n") },
+          );
+        }
+        history.push(...recent);
+      }
       turn.answer = g.unmask(text) || "Não consegui concluir a consulta.";
     } catch (e: any) {
       if (e instanceof Feedback) turn.answer = e.message;
