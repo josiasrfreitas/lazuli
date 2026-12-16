@@ -1,14 +1,14 @@
-import { displayGroups } from "./groups.js";
-
+import type { JsonValue } from "../../catalog/definition.js";
+import type { Column, Result, Row, Results } from "../result.js";
 import { coverage, OutOfScope, source } from "./coverage.js";
+import { steps, guide, type Output } from "./steps.js";
+import { displayGroups } from "./groups.js";
 import { label } from "./units.js";
-import type { Column, Result, Row } from "../result.js";
-import type { Calculate, Engine } from "./contract.js";
+import type { Context, Engine, Input } from "./contract.js";
 
-import { steps, guide } from "./steps.js";
-
-const both = (engine: Engine) => engine !== "sql" && engine !== "steps";
-export function description(engine: Engine) {
+const maxInputs = 10;
+const both = (engine: Engine): boolean => engine !== "sql" && engine !== "steps";
+export function description(engine: Engine): string {
   const common =
     "Calcule nas linhas completas dos ids lidos. Confira recorte e unidade. _reais já é R$, nunca divida por 100. Preserve sufixos. ";
   const closed =
@@ -24,7 +24,7 @@ export function description(engine: Engine) {
     sql
   );
 }
-export function schema(engine: Engine) {
+export function schema(engine: Engine): Record<string, JsonValue> {
   const ids = { type: "array", items: { type: "string" }, minItems: 1, maxItems: 10 };
   const steps = { type: "string", description: "Array de passos em texto JSON." };
   const sql = { type: "string", description: "SELECT SQLite." };
@@ -46,81 +46,114 @@ export function schema(engine: Engine) {
     additionalProperties: false,
   };
 }
-export function infer(rows: Row[], names: string[], base: Column[]): Column[] {
+
+function infer({ rows, names }: Output, base: Column[]): Column[] {
   return names.map((name) => {
-    const old = base.find((c) => c.name === name);
-    const value = rows.find((r) => r[name] != null)?.[name];
-    const type =
-      typeof value === "number"
-        ? "number"
-        : typeof value === "boolean"
-          ? "boolean"
-          : typeof value === "string"
-            ? "text"
-            : (old?.type ?? "text");
+    const old = base.find((column) => column.name === name);
+    const value = rows.find((record) => (record[name] ?? null) !== null)?.[name];
+
+    const type = cellType(value, old);
     return old && (old.type === type || (old.type === "date" && type === "text"))
       ? { ...old }
       : { name, type };
   });
 }
-export const calculate: Calculate = async (input, results, engine, groups) => {
+
+function cellType(value: Row[string] | undefined, old?: Column): Column["type"] {
+  if (typeof value === "number") return "number";
+  if (typeof value === "boolean") return "boolean";
+  if (typeof value === "string") return "text";
+  return old?.type ?? "text";
+}
+function selectEngine(input: Input, engine: Engine): "sql" | "steps" {
   const selected = both(engine) ? input.motor : engine;
-  if (selected !== "steps") throw Error("Escolha motor steps ou sql. Comece por steps.");
-  const permitted = ["ids", selected, ...(both(engine) ? ["motor", "motivo"] : [])];
-  const extra = Object.keys(input).filter((k) => !permitted.includes(k));
-  if (extra.length)
-    throw Error(
+  if (selected !== "steps") throw new Error("Escolha motor steps ou sql. Comece por steps.");
+  const permitted = new Set(["ids", selected, ...(both(engine) ? ["motor", "motivo"] : [])]);
+  const extra = Object.keys(input).filter((field) => !permitted.has(field));
+  if (extra.length > 0)
+    throw new Error(
       "Campo não aplicado: " + extra.join(", ") + ". Passe os filtros dentro de " + selected + ".",
     );
-  try {
-    return await execute(input, results, selected, groups);
-  } catch (error) {
-    if (error instanceof OutOfScope) throw error;
-    const message = error instanceof Error ? error.message : "Falha de cálculo.";
-    if (!both(engine) || message.includes("foi cortado") || message.includes("ids presentes"))
-      throw error;
 
-    throw Error(
+  return selected;
+}
+export async function calculate(input: Input, context: Context): Promise<Result> {
+  const { signal, engine } = context;
+  signal?.throwIfAborted();
+  const selected = selectEngine(input, engine);
+  try {
+    const tables = loadTables(input, context.results);
+
+    const raw = intersect(input.steps, { tables, groups: context.groups });
+    const covered = coverage({ ...input, steps: raw ?? null }, { tables, engine: selected });
+    return Promise.resolve(assemble(steps(raw, tables), { tables, covered }));
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (!(error instanceof Error)) {
+      if (!both(engine)) throw error;
+      return explain(new Error("Falha de cálculo.", { cause: error }), { engine, selected });
+    }
+    return explain(error, { engine, selected });
+  }
+}
+function explain(error: Error, { engine, selected }: { engine: Engine; selected: Engine }): never {
+  if (error instanceof OutOfScope) throw error;
+  const message = error.message;
+  if (!both(engine) || message.includes("foi cortado") || message.includes("ids presentes"))
+    throw error;
+  if (selected === "steps")
+    throw new Error(
       message +
         " Corrija steps. Se a operação não couber ou já falhou duas vezes, use motor sql. " +
         guide,
+      { cause: error },
     );
-  }
-};
-const execute: Calculate = (input, results, engine, groups) => {
+  throw new Error(message + " Corrija o SELECT ou use motor steps com os mesmos ids.", {
+    cause: error,
+  });
+}
+
+function loadTables(input: Input, results: Results): Result[] {
   const { ids } = input;
-  if (!Array.isArray(ids) || !ids.length || ids.length > 10 || new Set(ids).size !== ids.length)
-    throw Error("Informe ids uma vez cada, de r1 até o último resultado disponível.");
-  const tables = ids.map((id): Result => {
-    const t = typeof id === "string" && /^r[1-9]\d*$/u.test(id) ? results.get(id) : undefined;
-    if (!t)
-      throw Error(
+  if (
+    !Array.isArray(ids) ||
+    ids.length === 0 ||
+    ids.length > maxInputs ||
+    new Set(ids).size !== ids.length
+  )
+    throw new Error("Informe ids uma vez cada, de r1 até o último resultado disponível.");
+  return ids.map((id): Result => {
+    const table = typeof id === "string" && /^r[1-9]\d*$/u.test(id) ? results.get(id) : undefined;
+    if (!table || typeof id !== "string")
+      throw new Error(
         "Use somente ids presentes nesta conversa. Disponíveis: " + [...results.keys()].join(", "),
       );
-    if (t.cut || t.total > t.rows.length)
-      throw Error(
+    if (table.cut || table.total > table.rows.length)
+      throw new Error(
         id + " foi cortado. Refaça a leitura com filtros mais específicos ou use indicadores.",
       );
-    return { ...t, name: id, coverage: source(t, id) };
+    return { ...table, name: id, coverage: source(table, id) };
   });
-  input = { ...input, steps: intersect(input.steps, tables, groups) };
-  const covered = coverage(input, tables, engine);
-  const { rows, names, descriptions, known, included, grand, groupKeys } = steps(
-    input.steps,
-    tables,
-  );
+}
+function assemble(
+  output: Output,
+  { tables, covered }: { tables: Result[]; covered: NonNullable<Result["coverage"]> },
+): Result {
+  const { rows, names, descriptions, known, grand, groupKeys, included } = output;
   const columns = infer(
-    rows,
-    names,
-    tables.flatMap((t) => t.columns),
+    output,
+    tables.flatMap((table) => table.columns),
   );
-  for (const c of columns) if (descriptions.has(c.name)) c.description = descriptions.get(c.name)!;
+  for (const column of columns)
+    if (descriptions.has(column.name)) column.description = descriptions.get(column.name)!;
   const labeled = label(
-    columns,
-    displayGroups(
-      rows,
-      groupKeys.filter((k) => names.includes(k)),
-    ),
+    {
+      columns,
+      rows: displayGroups(
+        rows,
+        groupKeys.filter((field) => names.includes(field)),
+      ),
+    },
     known,
   );
   const totals = grand
@@ -141,38 +174,52 @@ const execute: Calculate = (input, results, engine, groups) => {
     total: rows.length,
     cut: false,
     filters: {
-      ...Object.fromEntries(tables.map((t) => [t.name, t.filters])),
-      ...(descriptions.size ? { pivo: Object.fromEntries(descriptions) } : {}),
+      ...Object.fromEntries(tables.map((table) => [table.name, table.filters])),
+      ...(descriptions.size > 0 ? { pivo: Object.fromEntries(descriptions) } : {}),
     },
   };
-};
+}
 
-function intersect(raw: unknown, tables: Result[], groups: Parameters<Calculate>[3]) {
-  let list;
+function isGroup(value: JsonValue): value is string {
+  return typeof value === "string" && /^GRUPO_\d+$/i.test(value);
+}
+function isFilter(step: JsonValue): step is Input & { column: string } {
+  return (
+    !!step &&
+    typeof step === "object" &&
+    !Array.isArray(step) &&
+    step.op === "filter" &&
+    typeof step.column === "string"
+  );
+}
+function intersect(
+  raw: JsonValue | undefined,
+  { tables, groups }: { tables: Result[]; groups: Context["groups"] },
+): JsonValue | undefined {
+  let list: JsonValue | undefined;
   try {
-    list = typeof raw === "string" ? JSON.parse(raw) : raw;
+    list = typeof raw === "string" ? (JSON.parse(raw) as JsonValue) : raw;
   } catch {
     return raw;
   }
   if (!Array.isArray(list)) return raw;
   return list.map((step) => {
-    if (step?.op !== "filter" || typeof step.column !== "string") return step;
-    const values: unknown[] = Array.isArray(step.value) ? step.value : [step.value];
-    const group = (v: unknown): v is string => typeof v === "string" && /^GRUPO_\d+$/i.test(v);
-    if (!values.some(group)) return step;
-    if (!["eq", "contains", "in"].includes(step.test))
-      throw Error("Para selecionar um grupo use eq ou in.");
+    if (!isFilter(step)) return step;
+    const values: JsonValue[] = Array.isArray(step.value) ? step.value : [step.value ?? null];
+    if (!values.some((value) => isGroup(value))) return step;
+    if (typeof step.test !== "string" || !["eq", "contains", "in"].includes(step.test))
+      throw new Error("Para selecionar um grupo use eq ou in.");
     const [, id, field] = /^(r\d+)_(.+)$/.exec(step.column) ?? [];
     const name = field ?? step.column;
     const table = tables.find(
-      (t) => (!id || id === t.name) && t.columns.some((c) => c.name === name),
+      (table) => (!id || id === table.name) && table.columns.some((column) => column.name === name),
     );
-    if (!table) throw Error("Use uma coluna de pessoa da lista original para filtrar o grupo.");
-    const present = new Set(table.rows.map((r) => r[name]));
-    const selected = values.flatMap((v) => {
-      if (!group(v)) return [v];
-      const members = groups?.get(v.toUpperCase());
-      if (!members) throw Error("Grupo desconhecido nesta conversa.");
+    if (!table) throw new Error("Use uma coluna de pessoa da lista original para filtrar o grupo.");
+    const present = new Set(table.rows.map((record) => record[name]));
+    const selected = values.flatMap<JsonValue>((itemValue) => {
+      if (!isGroup(itemValue)) return [itemValue];
+      const members = groups?.get(itemValue.toUpperCase());
+      if (!members) throw new Error("Grupo desconhecido nesta conversa.");
       return [...members].filter((member) => present.has(member));
     });
     return { ...step, test: "in", value: [...new Set(selected)] };

@@ -1,8 +1,10 @@
-import type { Result, Results } from "../result.js";
+import type { JsonValue } from "../../catalog/definition.js";
+import type { Results } from "../result.js";
+export type Input = Record<string, JsonValue>;
 export type Engine = "sql" | "steps" | "ladder";
-export type Calculate = (
-  input: Record<string, unknown>,
-  results: Results,
-  engine: Engine,
-  groups?: ReadonlyMap<string, ReadonlySet<string>>,
-) => Promise<Result> | Result;
+export type Context = {
+  results: Results;
+  engine: Engine;
+  groups?: ReadonlyMap<string, ReadonlySet<string>>;
+  signal?: AbortSignal;
+};

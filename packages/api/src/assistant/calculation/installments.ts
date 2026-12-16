@@ -1,5 +1,9 @@
 import type { Row } from "../result.js";
 
-export function installments(rows: Row[]) {
-  return [...new Set(rows.flatMap((r) => (typeof r.parcela === "string" ? [r.parcela] : [])))];
+export function installments(rows: Row[]): string[] {
+  return [
+    ...new Set(
+      rows.flatMap((record) => (typeof record.parcela === "string" ? [record.parcela] : [])),
+    ),
+  ];
 }

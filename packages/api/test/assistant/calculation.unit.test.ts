@@ -29,7 +29,7 @@ function sources(): Results {
   ]);
 }
 
-it("intersects a group with the source and keeps currency, totals and contributing installments", async () => {
+void it("intersects a group with the source and keeps currency, totals and contributing installments", async () => {
   const result = await calculate(
     {
       ids: ["r1"],
@@ -38,9 +38,7 @@ it("intersects a group with the source and keeps currency, totals and contributi
         { op: "group", by: ["aluno"], metrics: { total: "sum:valor_reais" } },
       ]),
     },
-    sources(),
-    "steps",
-    new Map([["GRUPO_1", new Set(["A", "C"])]]),
+    { results: sources(), engine: "steps", groups: new Map([["GRUPO_1", new Set(["A", "C"])]]) },
   );
   assert.deepEqual(result.rows, [{ aluno: "A", total_reais: 0.3 }]);
   assert.deepEqual(result.totals, { total_reais: 0.3 });
@@ -48,28 +46,26 @@ it("intersects a group with the source and keeps currency, totals and contributi
   assert.equal(result.columns[1]?.unit, "reais");
 });
 
-it("rejects a date outside the original scope after projection", async () => {
+void it("rejects a date outside the original scope after projection", async () => {
   const results = sources();
   results.set(
     "r2",
     await calculate(
       { ids: ["r1"], steps: [{ op: "select", columns: ["data"] }] },
-      results,
-      "steps",
+      { results, engine: "steps" },
     ),
   );
   await assert.rejects(
     async () =>
       calculate(
         { ids: ["r2"], steps: [{ op: "filter", column: "data", test: "eq", value: "2026-02-01" }] },
-        results,
-        "steps",
+        { results, engine: "steps" },
       ),
     /Fora do recorte não significa zero/,
   );
 });
 
-it("rejects a sum inflated by a many-to-many join", async () => {
+void it("rejects a sum inflated by a many-to-many join", async () => {
   const results = sources();
   results.set("r2", sources().get("r1")!);
   await assert.rejects(
@@ -82,9 +78,22 @@ it("rejects a sum inflated by a many-to-many join", async () => {
             { op: "group", by: [], metrics: { total: "sum:valor_reais" } },
           ],
         },
-        results,
-        "steps",
+        { results, engine: "steps" },
       ),
     /A junção repetiu linhas de valor_reais/,
   );
+});
+
+void it("uses ISO dates to group installments by month", async () => {
+  const result = await calculate(
+    {
+      ids: ["r1"],
+      steps: [
+        { op: "period", column: "data", unit: "month", as: "mes" },
+        { op: "group", by: ["mes"], metrics: { amount: "sum:valor_reais" } },
+      ],
+    },
+    { results: sources(), engine: "steps" },
+  );
+  assert.deepEqual(result.rows, [{ mes: "2026-01", amount_reais: 1.3 }]);
 });
