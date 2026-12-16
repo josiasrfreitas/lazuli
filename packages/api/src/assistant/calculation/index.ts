@@ -131,12 +131,13 @@ const execute: Calculate = (input, results, engine, groups) => {
         ]),
       )
     : undefined;
+  const installments = included ?? (tables.length === 1 ? tables[0]?.installments : undefined);
   return {
     name: "calcular",
     coverage: covered,
-    installments: included ?? (tables.length === 1 ? tables[0]?.installments : undefined),
+    ...(installments ? { installments } : {}),
     ...labeled,
-    totals,
+    ...(totals ? { totals } : {}),
     total: rows.length,
     cut: false,
     filters: {

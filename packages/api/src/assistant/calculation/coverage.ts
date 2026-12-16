@@ -4,7 +4,7 @@ type Predicate = {
   column: string;
   op: string;
   value: unknown;
-  source?: string;
+  source?: string | undefined;
   uncertain?: boolean;
 };
 const day = /^\d{4}-\d\d-\d\d$/;
