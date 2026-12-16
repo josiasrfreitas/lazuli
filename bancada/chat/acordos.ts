@@ -1,3 +1,4 @@
+import { grupo } from "./grupo.js";
 import { withChatToolRead } from "../../packages/api/src/chat/tool-read.js";
 import { data, iso } from "../listas/base.js";
 import { listar } from "../listas/index.js";
@@ -7,8 +8,8 @@ import type { Row } from "./contract.js";
 
 // Future app query. Keep the authorized finance projection as the source of balances.
 // No free-text agreement reasons or snapshots leave the database.
-export async function acordos(g: Gate, de?: string, ate?: string): Promise<Row[]> {
-  const events = await withChatToolRead(g.db, async (tx) => {
+async function eventsFor(g: Gate) {
+  return withChatToolRead(g.db, async (tx) => {
     await g.auth(tx);
     const individual = await tx.installmentAgreement.findMany({
       where: { installment: { deletedAt: null, order: { deletedAt: null, cancelledAt: null } } },
@@ -60,6 +61,13 @@ export async function acordos(g: Gate, de?: string, ate?: string): Promise<Row[]
       ),
     ];
   });
+}
+export async function classify(g: Gate, rows: Row[]) {
+  const negotiated = new Set((await eventsFor(g)).map((e) => g.token(e.id)));
+  return rows.map((r) => ({ ...r, grupo: grupo(r, negotiated) }));
+}
+export async function acordos(g: Gate, de?: string, ate?: string): Promise<Row[]> {
+  const events = await eventsFor(g);
   if (!events.length) return [];
   const all = await listar(g, "lista_parcelas", {});
   if (all.cut) throw new Feedback("Parcelas incompletas para conferir acordos.");
@@ -74,8 +82,7 @@ export async function acordos(g: Gate, de?: string, ate?: string): Promise<Row[]
       (r) =>
         r.pagador === p.pagador &&
         p.pagador &&
-        r.tipo === "TUITION" &&
-        !negotiated.has(String(r.parcela)) &&
+        grupo(r, negotiated) === "normal" &&
         Number(r.saldo_reais) > 0,
     );
     const overdue = normal.filter((r) => Number(r.dias_atraso) > 0);

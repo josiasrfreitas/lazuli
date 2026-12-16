@@ -1,3 +1,5 @@
+import { debtGroups } from "./grupo.js";
+import { listar } from "./analises.js";
 import { factIndex, runDataset, chatCatalog } from "../../packages/api/src/agent-data/index.js";
 import { withChatToolRead } from "../../packages/api/src/chat/tool-read.js";
 import { now } from "./fixture.js";
@@ -37,6 +39,51 @@ export async function indicadores(
   }
   if (Object.hasOwn(input, "dataset")) throw new Feedback("Informe medidas sem dataset.");
   await withChatToolRead(g.db, g.auth);
+  if (
+    key === "fatos" &&
+    input.measures?.length === 1 &&
+    input.measures[0] === "parcela.saldo" &&
+    Array.isArray(input.groupBy) &&
+    input.groupBy.includes("grupo")
+  ) {
+    const dimensions: string[] = input.groupBy;
+    if (
+      Object.keys(input).some((k) => !["measures", "groupBy", "period", "filters"].includes(k)) ||
+      dimensions.some(
+        (k) => !["grupo", "pagador", "tipo_cobranca", "mes", "situacao", "aluno"].includes(k),
+      )
+    )
+      throw new Feedback("Eixo ou filtro não aplicado ao saldo por grupo.");
+    const filters: Record<string, unknown> = {};
+    for (const filter of input.filters ?? []) {
+      const key = filter.column === "tipo_cobranca" ? "tipo" : filter.column;
+      if (
+        filter.operator !== "eq" ||
+        !["grupo", "pagador", "tipo", "mes", "situacao", "aluno"].includes(key) ||
+        Object.hasOwn(filters, key)
+      )
+        throw new Feedback("Filtro de saldo não aplicado.");
+      filters[key] = filter.value;
+    }
+    if (input.period) {
+      const { from, to } = input.period;
+      if (
+        !/^\d{4}-(0[1-9]|1[012])$/.test(from) ||
+        !/^\d{4}-(0[1-9]|1[012])$/.test(to) ||
+        Object.keys(input.period).some((k) => !["from", "to"].includes(k))
+      )
+        throw new Feedback("Use meses AAAA-MM em from e to.");
+      filters.de = from + "-01";
+      filters.ate = new Date(Date.UTC(Number(to.slice(0, 4)), Number(to.slice(5)), 0))
+        .toISOString()
+        .slice(0, 10);
+    }
+    const data = await listar(g, "lista_parcelas", filters);
+    return {
+      ...table(key, debtGroups(data.rows, dimensions), input),
+      meaning: "Saldo por vencimento. Normal, acordo e outra são grupos exclusivos por parcela.",
+    };
+  }
   const r =
     key === "fatos"
       ? await runDataset(

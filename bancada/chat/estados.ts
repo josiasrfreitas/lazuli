@@ -17,7 +17,7 @@ export const flags: Record<string, Record<string, string>> = {
   lista_alunos: { matriculado_agora: "b" },
   lista_interessados: { com_matricula: "b" },
   lista_despesas: { em_aberto: "b", vencida_em_aberto: "b" },
-  lista_parcelas: { em_aberto: "b", vencida_em_aberto: "b" },
+  lista_parcelas: { grupo: "t", em_aberto: "b", vencida_em_aberto: "b" },
   lista_pagamentos: { estorno_integral: "b" },
   lista_turmas: { com_vaga: "b" },
   lista_horarios: { com_vaga: "b" },

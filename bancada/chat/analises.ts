@@ -1,6 +1,6 @@
 import { flags, states, renewals } from "./estados.js";
 import { movimentos, visitas, materiais } from "./historico.js";
-import { acordos } from "./acordos.js";
+import { acordos, classify } from "./acordos.js";
 import { conflitos } from "./conflitos.js";
 import { withChatToolRead } from "../../packages/api/src/chat/tool-read.js";
 import { academico } from "../listas/academico.js";
@@ -132,6 +132,7 @@ export async function listar(g: Gate, name: string, f: Record<string, unknown>):
       name === "lista_rematriculas"
         ? await renewals(g, base.rows)
         : base.rows.map((r) => ({ ...r, ...states(name, r) }));
+    if (name === "lista_parcelas") rows = await classify(g, rows);
   } else if (name === "lista_movimentos") {
     rows = await movimentos(g, de as string | undefined, ate as string | undefined);
   } else if (name === "lista_visitas") {
