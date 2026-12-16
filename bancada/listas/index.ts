@@ -1,10 +1,11 @@
+import { financeiro } from "./financeiro.js";
 import { withChatToolRead } from "../../packages/api/src/chat/tool-read.js";
 import { reachesAll } from "../../packages/api/src/trpc/rbac.js";
 import { Feedback, table, norm, type Gate } from "../chat/gate.js";
 import type { Result } from "../chat/contract.js";
 import type { lista } from "./base.js";
 import { academico } from "./academico.js";
-const listas: Record<string, ReturnType<typeof lista>> = { ...academico };
+const listas: Record<string, ReturnType<typeof lista>> = { ...academico, ...financeiro };
 export function descricoes(g: Gate): Record<string, string> {
   return Object.fromEntries(
     Object.entries(listas)

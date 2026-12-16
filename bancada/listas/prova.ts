@@ -61,6 +61,44 @@ async function prova() {
     onlyOpen: false,
   });
   assert.equal(f.filter((r) => r.mes === "2026-11").length, faltas.total);
+  const parcelas = await check(
+    "parcelas",
+    '"Installment" i join "Order" o on o.id=i.order_id where i.deleted_at is null and o.deleted_at is null and o.cancelled_at is null',
+  );
+  const tela = await g.query("finance.installments", { dueFrom: nov.de, dueTo: nov.ate });
+  assert.equal(parcelas.filter((r) => r.mes === "2026-11").length, tela.total);
+  for (const r of tela.rows)
+    assert.equal(
+      parcelas.find((a) => raw(a.parcela) === r.installmentId)?.saldo_reais,
+      r.collectibleBalanceCents / 100,
+    );
+  const pagamentos = await check("pagamentos", '"PaymentAllocation" where deleted_at is null');
+  const pg = pagamentos[0];
+  assert.ok(
+    (await g.query("finance.installmentPayments", { installmentId: pg.parcela })).rows.some(
+      (r) => r.id === raw(pg.pagamento) && r.amountCents / 100 === pg.valor_reais,
+    ),
+  );
+  const despesas = await check("despesas", '"PayableInstallment" where deleted_at is null');
+  const pagar = await g.query("finance.payables", { status: "todas" });
+  assert.equal(pagar.total, despesas.length);
+  for (const r of pagar.rows)
+    assert.equal(despesas.find((d) => raw(d.parcela) === r.id)?.saldo_reais, r.openCents / 100);
+  const contratos = await check(
+    "contratos",
+    '"Contract" where deleted_at is null and command_id is not null',
+  );
+  const c = contratos[0];
+  assert.ok(
+    (await g.query("finance.listContracts", { studentId: c.aluno })).rows.some(
+      (r) => r.id === raw(c.contrato) && r.status === c.situacao,
+    ),
+  );
+  for (const role of ["SECRETARY", "COORDINATOR"]) {
+    const viewer = await gate(role);
+    assert.ok(!descricoes(viewer).lista_despesas);
+    await assert.rejects(listar(viewer, "lista_despesas"), Feedback);
+  }
 }
 prova()
   .catch((e) => {
