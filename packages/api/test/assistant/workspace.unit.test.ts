@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 
 import { calculate } from "../../src/assistant/calculation/index.js";
-import { Busy, Slots } from "../../src/assistant/calculation/slots.js";
+import { Busy } from "../../src/assistant/calculation/busy.js";
+import { Slots } from "../../src/assistant/calculation/slots.js";
 import { Workspace, withinLimits } from "../../src/assistant/calculation/workspace.js";
 import type { Result } from "../../src/assistant/result.js";
 
@@ -27,27 +28,29 @@ for (const sql of [
   "WITH RECURSIVE t(x) AS (SELECT 1 FROM r1 UNION ALL SELECT x+1 FROM t) SELECT * FROM t",
   "SELECT * FROM r1; DELETE FROM r1",
 ]) {
-  it("denies " + sql.split(" ").slice(0, 2).join(" "), async () => {
+  void it("denies " + sql.split(" ").slice(0, 2).join(" "), async () => {
     assert.deepEqual(await new Workspace([table]).query(sql), { status: "denied" });
   });
 }
 
-it("limits SQL, input tables and output text", async () => {
+void it("limits SQL, input tables and output text", async () => {
   assert.equal(withinLimits(Array.from({ length: 11 }, () => table)), false);
-  assert.equal(withinLimits([{ ...table, rows: Array(30001).fill({}) }]), false);
-  assert.equal(withinLimits([{ ...table, columns: Array(257).fill(table.columns[0]) }]), false);
+  assert.equal(
+    withinLimits([{ ...table, rows: Array.from({ length: 30001 }, () => ({})) }]),
+    false,
+  );
+  assert.equal(
+    withinLimits([{ ...table, columns: Array.from({ length: 257 }, () => table.columns[0]!) }]),
+    false,
+  );
   const workspace = new Workspace([table]);
-  assert.equal(
-    (await workspace.query("SELECT '" + "a".repeat(10000) + "' AS big FROM r1")).status,
-    "denied",
-  );
-  assert.equal(
-    (await workspace.query("SELECT '" + "a".repeat(4097) + "' AS big FROM r1")).status,
-    "columns",
-  );
+  const longQuery = await workspace.query("SELECT '" + "a".repeat(10000) + "' AS big FROM r1");
+  const longCell = await workspace.query("SELECT '" + "a".repeat(4097) + "' AS big FROM r1");
+  assert.equal(longQuery.status, "denied");
+  assert.equal(longCell.status, "columns");
 });
 
-it("reports the unknown column without echoing the statement", async () => {
+void it("reports the unknown column without echoing the statement", async () => {
   const result = await new Workspace([table]).query("SELECT missing FROM r1 WHERE parcela='P1'");
   assert.deepEqual(result, {
     status: "invalid",
@@ -55,18 +58,17 @@ it("reports the unknown column without echoing the statement", async () => {
   });
 });
 
-it("preserves currency and traces installments from the filtered rows", async () => {
+void it("preserves currency and traces installments from the filtered rows", async () => {
   const result = await calculate(
     { ids: ["r1"], sql: "SELECT SUM(valor_reais) AS total FROM r1 WHERE valor_reais > 3" },
-    new Map([["r1", table]]),
-    "sql",
+    { results: new Map([["r1", table]]), engine: "sql" },
   );
   assert.deepEqual(result.rows, [{ total_reais: 5 }]);
   assert.deepEqual(result.installments, ["P2"]);
 });
 
-it("cancels and expires queued queries without borrowing a third slot", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+void it("cancels and expires queued queries without borrowing a third slot", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
   const slots = new Slots();
   let release!: () => void;
   const held = new Promise<void>((resolve) => {
@@ -75,25 +77,30 @@ it("cancels and expires queued queries without borrowing a third slot", async (t
   const first = slots.run(undefined, () => held);
   const second = slots.run(undefined, () => held);
   const controller = new AbortController();
-  const queued = slots.run(controller.signal, async () => 3);
+  const queued = slots.run(controller.signal, () => Promise.resolve(3));
   controller.abort();
   await assert.rejects(queued, { name: "AbortError" });
-  const expired = slots.run(undefined, async () => 4);
-  t.mock.timers.tick(2000);
+  const expired = slots.run(undefined, () => Promise.resolve(4));
+  context.mock.timers.tick(2000);
   await assert.rejects(expired, Busy);
-  const next = slots.run(undefined, async () => 5);
+  const next = slots.run(undefined, () => Promise.resolve(5));
   release();
   await Promise.all([first, second]);
   assert.equal(await next, 5);
 });
 
-it("aborts a running child and accepts another query", async () => {
+void it("aborts a running child and accepts another query", async () => {
   const controller = new AbortController();
   const running = new Workspace([table], controller.signal).query("SELECT * FROM r1");
   controller.abort();
   await assert.rejects(running, { name: "AbortError" });
   const next = await new Workspace([table]).query(
-    "WITH source AS (SELECT * FROM r1) SELECT COUNT(*) AS n FROM source",
+    "WITH source AS (SELECT * FROM r1) SELECT COUNT(*) AS total FROM source",
   );
-  assert.deepEqual(next, { status: "ok", rows: [{ n: 2 }], columns: ["n"], truncated: false });
+  assert.deepEqual(next, {
+    status: "ok",
+    rows: [{ total: 2 }],
+    columns: ["total"],
+    truncated: false,
+  });
 });

@@ -1,11 +1,12 @@
 // The worker has no app imports, provider credentials or connection to PostgreSQL.
 // Its parent can kill this entire process, even when SQLite is busy in native code.
 import { isMainThread, Worker, parentPort } from "node:worker_threads";
+import { URL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 
-const heap = 32 * 1024 * 1024;
-const maxRows = 30000;
-const maxBytes = 12000000;
+const heap = 33_554_432;
+const maxRows = 30_000;
+const maxBytes = 12_000_000;
 const maxColumns = 256;
 const maxCell = 4096;
 if (isMainThread) {
@@ -48,23 +49,24 @@ if (isMainThread) {
         "ambiguous column name": "Coluna ambígua. Qualifique com o nome da tabela",
         "no such function": "Função ausente no SQLite. Troque a função",
       };
-      const hint = match
-        ? tips[match[1]] + ": " + match[2]
-        : /same number of result columns/.test(error.message)
-          ? "Use o mesmo número de colunas em cada SELECT da união."
-          : /misuse of (aggregate|window)/.test(error.message)
-            ? "Calcule a agregação ou janela em uma subconsulta antes de filtrar."
-            : undefined;
+      const hint = match ? tips[match[1]] + ": " + match[2] : diagnostic(error.message);
       parentPort.postMessage({ status: "invalid", hint });
     }
   });
+}
+function diagnostic(message) {
+  if (/same number of result columns/.test(message))
+    return "Use o mesmo número de colunas em cada SELECT da união.";
+  if (/misuse of (aggregate|window)/.test(message))
+    return "Calcule a agregação ou janela em uma subconsulta antes de filtrar.";
+  return;
 }
 function identifier(name) {
   if (!/^[a-zA-Z_][a-zA-Z0-9_.]{0,127}$/u.test(name)) throw new Error("Invalid column");
   return '"' + name + '"';
 }
 function load(db, { name, columns, rows }) {
-  if (!columns.length && !rows.length) {
+  if (columns.length === 0 && rows.length === 0) {
     db.exec("CREATE TABLE " + identifier(name) + " (_vazio INTEGER)");
     return;
   }
@@ -93,14 +95,16 @@ function load(db, { name, columns, rows }) {
 function read(db, sql) {
   // Multiplication has the same precedence as division. Promote only the
   // dividend, leaving integer counts intact outside division and literals untouched.
-  sql = sql.replace(/'(?:''|[^'])*'|\//g, (token) => (token === "/" ? " * 1.0 / " : token));
+  sql = sql.replaceAll(/'(?:''|[^'])*'|\//g, (token) => (token === "/" ? " * 1.0 / " : token));
   // Match one weekday in a comma-separated class schedule, preserving quoted text.
-  sql = sql.replace(
+  sql = sql.replaceAll(
     /'(?:''|[^'])*'|\b(dias_da_turma)\s*(=|<>|!=)\s*'(segunda|terça|quarta|quinta|sexta|sábado|domingo)'/giu,
-    (text, column, op, day) =>
-      column
+    (text, ...captures) => {
+      const [column, op, day] = captures;
+      return column
         ? column + (op === "=" ? " LIKE " : " NOT LIKE ") + "'%" + day.toLowerCase() + "%'"
-        : text,
+        : text;
+    },
   );
   const statement = db.prepare("SELECT * FROM (" + sql + ") LIMIT " + (maxRows + 1));
   const columns = statement.columns().map((column) => column.name);
@@ -109,6 +113,9 @@ function read(db, sql) {
     columns.some((name) => !/^[a-zA-Z_][a-zA-Z0-9_.]{0,127}$/u.test(name))
   )
     return { status: "columns" };
+  return collect(statement, columns);
+}
+function collect(statement, columns) {
   const result = { status: "ok", columns, rows: [], truncated: false };
   let bytes = Buffer.byteLength(JSON.stringify(result));
   for (const row of statement.iterate()) {

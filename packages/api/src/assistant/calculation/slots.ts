@@ -1,16 +1,12 @@
-export class Busy extends Error {
-  constructor() {
-    super("Os cálculos estão ocupados. Tente novamente em instantes.");
-  }
-}
-
+import { Busy } from "./busy.js";
+const queueTimeout = 2000;
 export class Slots {
   private active = 0;
   private readonly waiting = new Set<() => void>();
 
   constructor(
     private readonly capacity = 2,
-    private readonly waitMs = 2000,
+    private readonly waitMs = queueTimeout,
   ) {}
 
   async run<T>(signal: AbortSignal | undefined, task: () => Promise<T>): Promise<T> {
@@ -29,18 +25,18 @@ export class Slots {
 
   private wait(signal?: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
-      const cleanup = () => {
+      const cleanup = (): void => {
         clearTimeout(timer);
         signal?.removeEventListener("abort", cancel);
         this.waiting.delete(admit);
       };
-      const admit = () => {
+      const admit = (): void => {
         cleanup();
         resolve();
       };
-      const cancel = () => {
+      const cancel = (): void => {
         cleanup();
-        reject(signal?.reason ?? new Busy());
+        reject(signal?.reason instanceof Error ? signal.reason : new Busy());
       };
       const timer = setTimeout(cancel, this.waitMs);
       this.waiting.add(admit);

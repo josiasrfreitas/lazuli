@@ -40,11 +40,10 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PNPM_CONFIG_VERIFY_DEPS_BEFORE
     SENTRY_WEB_DSN=$SENTRY_WEB_DSN \
     SENTRY_RELEASE=$SENTRY_RELEASE
 USER node
-ENV LAZULI_SQLITE_CHILD=/app/packages/api/src/assistant/calculation/sqlite.mjs
 # Verify the unbundled SQLite child as the final runtime user.
 RUN node --input-type=module <<'JS'
 import { fork } from "node:child_process";
-const child = fork(process.env.LAZULI_SQLITE_CHILD, [], {
+const child = fork("/app/packages/api/src/assistant/calculation/sqlite.mjs", [], {
   env: {},
   execArgv: ["--no-warnings", "--max-old-space-size=64"],
   timeout: 5000,

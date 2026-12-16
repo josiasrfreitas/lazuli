@@ -1,0 +1,60 @@
+import type { Coverage } from "../result.js";
+import type { Input, SqlRequest } from "./contract.js";
+import { coverage } from "./coverage.js";
+import type { Output } from "./steps.js";
+import { Workspace } from "./workspace.js";
+import { sqlUnits } from "./units.js";
+import { checkJoin } from "./sql-lineage.js";
+import { sqlTotals } from "./sql-groups.js";
+import { sqlInstallments } from "./sql-installments.js";
+const hintLimit = 1500;
+export async function runSql(
+  input: Input,
+  request: SqlRequest,
+): Promise<{ output: Output; covered: Coverage[] }> {
+  const { tables, signal, sql } = request;
+  const result = await new Workspace(tables, signal).query(sql.trim().replace(/;$/u, ""));
+  const hints = {
+    invalid: "Confira sintaxe, tabelas e colunas.",
+    denied:
+      "Use SELECT ou WITH com FROM e JOIN nos nomes exatos " +
+      tables.map((table) => table.name).join(", ") +
+      ". Não renumere. Use nomes sem acentos ou espaços, sem comentários ou comandos externos.",
+    columns: "Use AS nome em cada expressão, sem espaços ou duplicatas.",
+    limit: "Reduza as linhas ou colunas.",
+    timeout: "Consulta longa. Agregue antes da junção.",
+    load: "Reduza as colunas e use nomes simples.",
+    partial: "Leia o recorte completo.",
+  };
+  if (result.status !== "ok")
+    throw new Error(
+      (result.hint ?? hints[result.status]) +
+        " " +
+        tables
+          .map(
+            (table) =>
+              table.name + "(" + table.columns.map((column) => column.name).join(",") + ")",
+          )
+          .join(" ")
+          .slice(0, hintLimit),
+    );
+  if (result.truncated) throw new Error("Resultado grande demais. Agrupe ou restrinja o período.");
+
+  await checkJoin(request);
+  const { rows, columns: names } = result;
+  const covered = coverage(input, { tables, engine: "sql", rows });
+  const summary = await sqlTotals(request);
+  const included = await sqlInstallments(request, { rows, names });
+  return {
+    covered,
+    output: {
+      rows,
+      names,
+      included,
+      known: sqlUnits(sql, tables),
+      descriptions: new Map(),
+      groupKeys: summary.grouped ? names : [],
+      grand: summary.grand,
+    },
+  };
+}
