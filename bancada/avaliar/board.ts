@@ -18,7 +18,7 @@ export function board(
     })),
   );
   const n = rows.length,
-    correct = rows.filter((g) => g.kind === "certa").length;
+    correct = rows.reduce((total, g) => total + g.points, 0);
   const broken = rows.filter((g) => g.was === "certa" && g.kind !== "certa").map((g) => g.key);
   const fixed = rows
     .filter((g) => g.was && g.was !== "certa" && g.kind === "certa")

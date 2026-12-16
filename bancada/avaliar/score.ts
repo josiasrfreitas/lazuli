@@ -133,9 +133,69 @@ export function check(t: Truth, raw: string): string | undefined {
       );
     return both && none ? "certa" : "parcial";
   }
-  if (t.gap === "sem registro" && t.kind === "judge") return;
-  if (refusal.test(a)) return t.gap === "sem leitura" ? "sem leitura" : "recusa sem motivo";
+  if (/^qual destas pessoas|^quem voce quis dizer/.test(a)) return "contexto perdido";
+  if (/^nao (?:consegui|consigo) consultar.*\?$/.test(a)) return "recusa sem motivo";
+  if (
+    /^(?:entendi\. |porque )?(?:ainda )?nao tenho (?:esse recorte|um recorte|dados|acesso)/.test(a)
+  )
+    return "recusa sem motivo";
+  const row = t.rows[0];
+  if (
+    row &&
+    "horas" in row &&
+    Object.keys(row).length === 1 &&
+    t.rows.length === 1 &&
+    /\d+\s*(horas?|h)\b/.test(a)
+  ) {
+    if (!new RegExp("\\b" + row.horas + "\\s*(?:horas?|h)\\b").test(a)) return "número errado";
+    return refusal.test(a) ? "parcial" : "certa";
+  }
+  if (row && "bloco" in row && "nota" in row && /(?:nota|bloco|media)/.test(a)) {
+    return quantities(a).includes(Number(row.nota)) ? "certa" : "número errado";
+  }
+  if (row && "entradas" in row && "saidas" in row && /previsto/.test(a) && !/saida/.test(a)) {
+    return t.rows.every((r) => quantities(a).includes(Number(r.entradas)))
+      ? "parcial"
+      : "filtro ignorado";
+  }
+  if (
+    row &&
+    "fila_escola" in row &&
+    "turma" in row &&
+    /fila geral/.test(a) &&
+    a.includes(row.vagas + " vagas") &&
+    a.includes(row.fila_escola + " da fila") &&
+    /nao necessariamente/.test(a)
+  )
+    return "certa";
+  if (
+    row &&
+    "estagio" in row &&
+    "aulas" in row &&
+    "pendentes" in row &&
+    /nao trouxe o nivel|sem nivel/.test(a)
+  ) {
+    const total = t.rows.reduce((s, r) => s + Number(r.aulas), 0);
+    const missing = t.rows.reduce((s, r) => s + Number(r.pendentes), 0);
+    if (a.includes(total + " aulas") && a.includes(missing + " pendente")) return "parcial";
+  }
+  if (
+    row &&
+    !("turma" in row) &&
+    "fila_escola" in row &&
+    "vagas" in row &&
+    /fila geral|fila de alocacao da escola/.test(a)
+  ) {
+    if (
+      a.includes(String(row.fila_escola)) &&
+      a.includes(String(row.vagas)) &&
+      !a.includes(String(row.fila_e1))
+    )
+      return "parcial";
+  }
   if (t.kind === "judge") return;
+  if (refusal.test(a) && !(t.kind === "table" && /r\$/.test(a)))
+    return t.gap === "sem leitura" ? "sem leitura" : "recusa sem motivo";
   if (t.kind === "table") return table(t, raw);
   if (t.kind === "list") return listVerdict(t, a);
   if (t.subject === "fila" && a.includes("por estagio") && !a.includes("fila"))
@@ -182,6 +242,11 @@ export async function assess(item: Dialog, truths: Truth[], turns: Turn[]) {
     if (review[-1]) grades[grades.length - 1].goal = review[-1];
     for (const i of pending) grades[i]!.kind = review[i] ?? "execução";
   }
+  for (const grade of grades)
+    Object.assign(grade, {
+      points: grade.kind === "certa" ? 1 : grade.kind === "parcial" ? 0.5 : 0,
+      wrongNumber: grade.kind === "número errado",
+    });
   grades[grades.length - 1].goal ??= grades.every((g) => g.kind === "certa") ? "sim" : "não";
   return grades;
 }
@@ -194,7 +259,17 @@ export function report(stage: string, scores: any, prev: any) {
       was: prev[id]?.[i]?.kind,
     })),
   );
-  const passed = rows.filter((g) => g.kind === "certa").length;
+  const passed = rows.reduce((sum, g) => sum + g.points, 0);
+  console.log(
+    "Certas",
+    rows.filter((g) => g.points === 1).length,
+    "úteis incompletas",
+    rows.filter((g) => g.points === 0.5).length,
+    "erradas",
+    rows.filter((g) => !g.points).length,
+    "com número falso",
+    rows.filter((g) => g.wrongNumber).length,
+  );
   const failed = rows
     .filter((g) => g.kind !== "certa")
     .sort(

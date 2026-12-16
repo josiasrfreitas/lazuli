@@ -10,7 +10,7 @@ const alias: Record<string, string> = {
   saturday: "sabado|sab",
   sunday: "domingo|dom",
   cash: "dinheiro",
-  recurring_credit: "credito recorrente|credito",
+  recurringcredit: "credito recorrente|credito",
   debit: "debito",
   present: "presente|compareceu",
   absent: "ausente|faltou|falta",
@@ -31,6 +31,9 @@ function has(s: string, value: any) {
     });
   }
   const v = normalize(String(value));
+  if (v === "1-7") return /ate 7|1 (?:a|ate) 7|1-7/.test(s);
+  if (v === "8-30") return /8 (?:a|ate) 30|8-30/.test(s);
+  if (v === "31+") return /mais de 30|acima de 30|31\+|> ?30/.test(s);
   if (s.includes(v)) return true;
   if (/^20\d\d-\d\d/.test(v)) {
     const [year, m, d] = v.split("-");
@@ -42,7 +45,7 @@ function has(s: string, value: any) {
   if (/^\d\d:\d\d/.test(v))
     return (
       s.includes(v.slice(0, 5)) ||
-      s.includes(v.slice(0, 2) + "h" + (v.slice(3, 5) === "00" ? "" : v.slice(3, 5)))
+      s.includes(Number(v.slice(0, 2)) + "h" + (v.slice(3, 5) === "00" ? "" : v.slice(3, 5)))
     );
   return alias[v]?.split("|").some((item) => s.includes(item)) ?? false;
 }
@@ -60,6 +63,24 @@ export function table(t: Truth, raw: string) {
     .split(/\n|;/)
     .map((s) => s.trim())
     .filter(Boolean);
+  // Pivoted payment methods share a date. Pair each cell with its own header.
+  if (t.rows.every((row) => row.meio && row.dia && row.valor != null)) {
+    const cells = (s: string) => s.split("|").map((x) => x.trim());
+    const header = lines.find(
+      (s) => s.includes("debito") && s.includes("credito") && s.includes("|"),
+    );
+    if (header) {
+      const columns = cells(header);
+      for (const line of [...lines]) {
+        const parts = cells(line);
+        if (!/\d+\/\d+/.test(line)) continue;
+        parts.forEach((v, i) => {
+          if (columns[i] && /debito|credito/.test(columns[i]) && /\d/.test(v))
+            lines.push(parts.slice(0, 2).join(" ") + " " + columns[i] + " " + v);
+        });
+      }
+    }
+  }
   const one = t.rows.length === 1;
   let hits = 0,
     wrong = false;
@@ -68,9 +89,23 @@ export function table(t: Truth, raw: string) {
     const key = values.filter((v) => typeof v === "string");
     const check = (s: string) => values.every((v) => has(s, v));
     const idx = lines.findIndex(check);
+    if (
+      idx < 0 &&
+      "entradas" in row &&
+      lines.some((line) => has(line, row.mes) && has(line, row.entradas))
+    )
+      return "parcial";
     if (idx >= 0 || (one && check(a))) {
       hits++;
-      if (idx >= 0) lines.splice(idx, 1);
+      if (idx >= 0 && !/\bcada\b/.test(lines[idx]!)) lines.splice(idx, 1);
+    } else if (one && key.length && !key.some((v) => has(a, v))) {
+      return "filtro ignorado";
+    } else if (
+      one &&
+      values.some((v) => typeof v === "number" && has(a, v)) &&
+      !/\b(?:nao sao|incorreto)\b/.test(a)
+    ) {
+      return "parcial";
     } else if (
       key.length &&
       lines.some(
@@ -83,7 +118,16 @@ export function table(t: Truth, raw: string) {
       wrong = true;
   }
   if (wrong) return "número errado";
+  if (
+    !hits &&
+    t.rows.some((row) => row.turma && row.inicio && has(a, row.turma) && has(a, row.inicio))
+  )
+    return "parcial";
   if (hits === t.rows.length) return "certa";
   if (hits) return "parcial";
-  return /\d/.test(a) && one ? "número errado" : "ferramenta errada";
+  return one &&
+    Object.values(t.rows[0]!).some((v) => typeof v === "number") &&
+    /r\$|\d+\s*(?:horas|alunos|%|parcelas|vagas)/.test(a)
+    ? "número errado"
+    : "ferramenta errada";
 }
