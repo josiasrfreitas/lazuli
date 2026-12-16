@@ -1,4 +1,4 @@
-import { flags, states, renewals } from "./estados.js";
+import { flags, states, renewals, entradas } from "./estados.js";
 import { movimentos, visitas, materiais } from "./historico.js";
 import { acordos, classify } from "./acordos.js";
 import { conflitos } from "./conflitos.js";
@@ -15,6 +15,10 @@ import { columns } from "./columns.js";
 export const schemas = {
   ...columns,
   ...Object.fromEntries(Object.entries(flags).map(([k, v]) => [k, { ...columns[k], ...v }])),
+  lista_alunos: {
+    ...Object.fromEntries(Object.entries(columns.lista_alunos!).filter(([k]) => k !== "entrada")),
+    ...flags.lista_alunos,
+  },
   lista_visitas: {
     ...columns.lista_visitas,
     matriculado: "b",
@@ -133,6 +137,7 @@ export async function listar(g: Gate, name: string, f: Record<string, unknown>):
       name === "lista_rematriculas"
         ? await renewals(g, base.rows)
         : base.rows.map((r) => ({ ...r, ...states(name, r) }));
+    if (name === "lista_alunos") rows = await entradas(g, rows);
     if (name === "lista_parcelas") rows = await classify(g, rows);
   } else if (name === "lista_movimentos") {
     rows = await movimentos(g, de as string | undefined, ate as string | undefined);

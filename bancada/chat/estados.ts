@@ -17,7 +17,12 @@ export const flags: Record<string, Record<string, string>> = {
   },
   lista_agendamentos: { atendido: "b", cancelado: "b" },
   lista_reposicoes: { a_agendar: "b", compensada: "b" },
-  lista_alunos: { matriculado_agora: "b", matriculado: "b" },
+  lista_alunos: {
+    entrada_na_turma: "d",
+    primeira_entrada_na_escola: "d",
+    matriculado_agora: "b",
+    matriculado: "b",
+  },
   lista_interessados: { com_matricula: "b", matriculado: "b" },
   lista_despesas: { em_aberto: "b", vencida_em_aberto: "b" },
   lista_parcelas: { grupo: "t", em_aberto: "b", vencida_em_aberto: "b" },
@@ -116,5 +121,31 @@ export async function renewals(g: Gate, rows: Row[]) {
     ...r,
     matriculado: active.has(String(r.aluno)),
     ...renewal(index.get(r.aluno + "/" + r.semestre)),
+  }));
+}
+
+// Future app query. First valid enrollment in the school, irrespective of later class changes.
+export async function entradas(g: Gate, rows: Row[]) {
+  const earliest = await withChatToolRead(g.db, async (tx) => {
+    await g.auth(tx);
+    return tx.enrollment.groupBy({
+      by: ["studentId"],
+      where: {
+        deletedAt: null,
+        studentId: { in: rows.map((r) => g.resolve(String(r.aluno))) },
+        class: { deletedAt: null },
+        entryDate: { lte: new Date(today) },
+        OR: [{ exitReason: null }, { exitReason: { not: "CORRECTION" } }],
+      },
+      _min: { entryDate: true },
+    });
+  });
+  const first = new Map(
+    earliest.map((e) => [g.token(e.studentId), e._min.entryDate?.toISOString().slice(0, 10)]),
+  );
+  return rows.map(({ entrada, ...row }) => ({
+    ...row,
+    entrada_na_turma: entrada,
+    primeira_entrada_na_escola: first.get(String(row.aluno)) ?? null,
   }));
 }
