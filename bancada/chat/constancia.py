@@ -33,6 +33,21 @@ def compare(level, stamps):
         calls = [c for t in turns for c in t['calls']]
         errors = sum(bool(c.get('error')) and (not c['input'].get('esquema') or bool(re.search('desconhecido|indisponível|acesso negado|não existe|não autorizad',c['error'],re.I))) for c in calls)
         print(f"| {stamp} | {points:g} | {correct} | {false} | {median(times):.2f} | {max(times):.2f} | {sum(x>12 for x in times)} | {sum(x>20 for x in times)} | {errors}/{len(calls)} ({errors/len(calls):.1%}) | {sum(t['cost'] for t in turns):.5f} |")
+    print("\n| Gravação | Prompt fixo estimado | Entrada | Cache | Raciocínio | Saída sem raciocínio | Etapas | HTTP s | Primeiro conteúdo s | Ferramentas s | Total s |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+    for stamp, run in zip(stamps,runs):
+        ts = [turn for grade,turn in run.values()]
+        steps = [step for t in ts for step in t['timings']]
+        reasoning = sum(s.get('reasoningTokens') or 0 for s in steps)
+        output = sum(s['outputTokens'] for s in steps) - reasoning
+        total = sum(t['ms'] for t in ts)/1000
+        tools = sum(c['ms'] for t in ts for c in t['calls'])/1000
+        first = sum(s['firstMs'] or 0 for s in steps)/1000
+        http = sum(s['headersMs'] for s in steps)/1000
+        inputs = sum(t['inputTokens'] for t in ts)
+        cached = sum(t['cachedTokens'] for t in ts)
+        print(f"| {stamp} | {sum(ts[0]['promptTokens'].values())} | {inputs} | {cached/inputs:.1%} | {reasoning} | {output} | {len(steps)} | {http:.1f} | {first:.1f} | {tools:.1f} | {total:.1f} |")
+    print("\nSegundos acumulados sobre 105 turnos. Espera HTTP até os cabeçalhos já está incluída na espera pelo primeiro conteúdo. Não separam fila, rede e processamento. Chamadas paralelas podem se sobrepor.")
     groups = [[],[],[],[]]
     false_ids=[]
     varied=[]
