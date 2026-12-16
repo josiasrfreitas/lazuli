@@ -244,8 +244,7 @@ export async function gate(role = "ADMIN") {
     );
   }
   function unmask(s: string) {
-    remember(s);
-    return deliver(
+    const rendered = deliver(
       s,
       (key) =>
         groups.literals.get(key) ??
@@ -253,6 +252,8 @@ export async function gate(role = "ADMIN") {
         labels.get(key) ??
         (key.startsWith("BUSCA_") ? labels.get(key.slice(6)) : undefined),
     );
+    remember(s);
+    return rendered;
   }
   let unresolved: string | undefined;
   const priorMissing = new Map<string, string>();

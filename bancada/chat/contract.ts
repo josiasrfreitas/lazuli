@@ -29,6 +29,7 @@ export type Calcular = (
   groups?: ReadonlyMap<string, ReadonlySet<string>>,
 ) => Promise<Result> | Result;
 export type Turn = {
+  executionFailed?: true;
   requests?: unknown[];
   transcricao?: { checked: number; misses: number[] };
   question: string;

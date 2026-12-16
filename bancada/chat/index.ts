@@ -4,7 +4,8 @@ import { transcricao } from "./transcricao.js";
 import { streamText, tool, jsonSchema } from "../../packages/api/node_modules/ai/dist/index.js";
 import { createOpenAI } from "../../packages/integrations/node_modules/@ai-sdk/openai/dist/index.js";
 import { fixture, shutdown } from "./fixture.js";
-import { reserve } from "./cost.js";
+import { failTurn } from "./falha.js";
+import { reserve, SpendingLimit } from "./cost.js";
 import type { Engine, Turn, Result, Results } from "./contract.js";
 export { fixture, shutdown };
 const str = { type: "string" };
@@ -102,16 +103,22 @@ export async function conversar(
     },
   }).responses("gpt-6-luna");
   const engine = options.engine ?? "ladder";
-  const history: any[] = [];
-  const archive: { question: string; answer: string; ids: string[] }[] = [];
-  const results: Results = new Map();
+  let savedHistory: any[] = [];
+  let savedArchive: { question: string; answer: string; ids: string[] }[] = [];
+  let savedResults: Results = new Map();
   const turns: Turn[] = [];
   for (const question of questions) {
     const start = performance.now();
+    // Publish only complete exchanges. A late tool completion stays in the discarded map.
+    const history = savedHistory.slice();
+    const archive = savedArchive.slice();
+    const results = new Map(savedResults);
     requests = [];
     const turn: Turn = { requests, promptTokens, question, calls: [], answer: "", ms: 0, cost: 0 };
     let pending: ReturnType<typeof reserve> | undefined;
-    let failure = "";
+    let failure: unknown;
+    let fatal: unknown;
+    let phase = "pergunta";
     let started = 0,
       first = 0;
     function wrap(
@@ -215,114 +222,152 @@ export async function conversar(
       ),
     };
     try {
-      const safe = await g.question(question);
-      const before = results.size;
-      history.push({ role: "user", content: contexto(safe, archive, results, turns) });
-      const run = streamText({
-        model,
-        messages: history,
-        tools,
-        reasoning: process.argv.includes("--medium") ? "medium" : "low",
-        providerOptions: {
-          openai: {
-            instructions,
-            store: false,
-            parallelToolCalls: true,
-            promptCacheKey: "lazuli-bancada-" + g.staffUser.role + "-" + engine,
-          },
-        },
-        maxRetries: 0,
-        maxOutputTokens: 4500,
-        abortSignal: AbortSignal.timeout(120000),
-        stopWhen: ({ steps }) => steps.length >= 11,
-        prepareStep: ({ stepNumber }) => ({ toolChoice: stepNumber >= 10 ? "none" : "auto" }),
-        onStepStart: () => {
-          pending = reserve();
-          started = performance.now();
-          first = 0;
-          headersMs = 0;
-        },
-        onChunk: ({ chunk }) => {
-          if (
-            !first &&
-            ["text-delta", "tool-input-delta", "tool-call", "reasoning-delta"].includes(chunk.type)
-          )
-            first = performance.now();
-        },
-        onStepEnd: (step) => {
-          const end = performance.now();
-          (turn.timings ??= []).push({
-            firstMs: first ? Math.round(first - started) : null,
-            stepMs: Math.round(end - started),
-            headersMs,
-            reasoningTokens: step.usage.outputTokenDetails?.reasoningTokens,
-            outputTokens: step.usage.outputTokens,
-          });
-          const u = step.usage;
-          const cached = u.inputTokenDetails?.cacheReadTokens ?? 0;
-          turn.inputTokens = (turn.inputTokens ?? 0) + (u.inputTokens ?? 0);
-          turn.cachedTokens = (turn.cachedTokens ?? 0) + cached;
-          if (u.inputTokens !== undefined && u.outputTokens !== undefined) {
-            const cost =
-              ((u.inputTokens - cached) * 0.1 + cached * 0.01 + u.outputTokens * 0.5) / 1e6;
-            pending?.(cost);
-            turn.cost += cost;
-            pending = undefined;
-          }
-        },
-        onError: ({ error }: any) => {
-          failure =
-            error?.name + " " + (error?.statusCode ?? "") + " " + (error?.data?.error?.code ?? "");
-          if (error?.statusCode >= 400 && error.statusCode < 500) {
-            pending?.(0);
-            pending = undefined;
-          }
-        },
+      const safe = await g.question(question).catch((error: unknown) => {
+        if (!(error instanceof Feedback)) throw error;
+        turn.answer = g.unmask(error.message);
+        return undefined;
       });
-      for await (const part of run.fullStream) {
-        if (part.type === "error") throw Error("provider");
-      }
-      const steps = await run.steps;
-      for (const step of steps) history.push(...step.response.messages);
-      const text = steps.at(-1)?.text ?? "";
-      archive.push({ question: safe, answer: text, ids: Array.from(results.keys()).slice(before) });
-      // Keep exact recent exchanges. Earlier questions retain a table index and their displayed answer.
-      if (archive.length >= 3 && JSON.stringify(history).length > 32000) {
-        const latest = history.findLastIndex((m) => m.role === "user");
-        const recent = history.splice(latest);
-        history.length = 0;
-        for (const entry of archive.slice(0, -1)) {
-          const index = entry.ids.map((id) => {
-            const r = results.get(id)!;
-            const fields = r.columns
-              .filter((c) => !r.name.startsWith("lista_") || indexed(c.name))
-              .map((c) => c.name)
-              .join(",");
-            const filters =
-              r.name === "calcular" ? Object.keys(r.filters).join(",") : JSON.stringify(r.filters);
-            return [id, r.name, filters, r.total, r.cut ? "incompleto" : "", fields]
-              .filter((x) => x !== "")
-              .join(" ");
-          });
-          history.push(
-            { role: "user", content: entry.question },
-            { role: "assistant", content: [entry.answer.slice(0, 1500), ...index].join("\n") },
-          );
+      if (safe !== undefined) {
+        phase = "modelo";
+        const before = results.size;
+        history.push({
+          role: "user",
+          content: contexto(
+            safe,
+            archive,
+            results,
+            turns.filter((t) => !t.executionFailed),
+          ),
+        });
+        const deadline = AbortSignal.timeout(120000);
+        const run = streamText({
+          model,
+          messages: history,
+          tools,
+          reasoning: process.argv.includes("--medium") ? "medium" : "low",
+          providerOptions: {
+            openai: {
+              instructions,
+              store: false,
+              parallelToolCalls: true,
+              promptCacheKey: "lazuli-bancada-" + g.staffUser.role + "-" + engine,
+            },
+          },
+          maxRetries: 0,
+          maxOutputTokens: 4500,
+          abortSignal: deadline,
+          stopWhen: ({ steps }) => steps.length >= 11,
+          prepareStep: ({ stepNumber }) => ({ toolChoice: stepNumber >= 10 ? "none" : "auto" }),
+          onStepStart: () => {
+            try {
+              pending = reserve();
+            } catch (error) {
+              fatal = error;
+              throw error;
+            }
+            started = performance.now();
+            first = 0;
+            headersMs = 0;
+          },
+          onChunk: ({ chunk }) => {
+            if (
+              !first &&
+              ["text-delta", "tool-input-delta", "tool-call", "reasoning-delta"].includes(
+                chunk.type,
+              )
+            )
+              first = performance.now();
+          },
+          onStepEnd: (step) => {
+            const end = performance.now();
+            (turn.timings ??= []).push({
+              firstMs: first ? Math.round(first - started) : null,
+              stepMs: Math.round(end - started),
+              headersMs,
+              reasoningTokens: step.usage.outputTokenDetails?.reasoningTokens,
+              outputTokens: step.usage.outputTokens,
+            });
+            started = 0;
+            const u = step.usage;
+            const cached = u.inputTokenDetails?.cacheReadTokens ?? 0;
+            turn.inputTokens = (turn.inputTokens ?? 0) + (u.inputTokens ?? 0);
+            turn.cachedTokens = (turn.cachedTokens ?? 0) + cached;
+            if (u.inputTokens !== undefined && u.outputTokens !== undefined) {
+              const cost =
+                ((u.inputTokens - cached) * 0.1 + cached * 0.01 + u.outputTokens * 0.5) / 1e6;
+              pending?.(cost);
+              turn.cost += cost;
+              pending = undefined;
+            }
+          },
+          onError: ({ error }: any) => {
+            failure = error;
+            if (error?.statusCode >= 400 && error.statusCode < 500) {
+              pending?.(0);
+              pending = undefined;
+            }
+          },
+        });
+        for await (const part of run.fullStream) {
+          if (part.type === "error") throw failure ?? part.error ?? Error("provider");
+          if (part.type === "abort") throw deadline.reason ?? Error("Resposta interrompida.");
         }
-        history.push(...recent);
+        if (fatal || failure) throw fatal ?? failure;
+        const steps = await run.steps;
+        phase = "entrega";
+        for (const step of steps) history.push(...step.response.messages);
+        const text = steps.at(-1)?.text ?? "";
+        if (!text.trim()) throw Error("Resposta vazia.");
+        archive.push({
+          question: safe,
+          answer: text,
+          ids: Array.from(results.keys()).slice(before),
+        });
+        // Keep exact recent exchanges. Earlier questions retain a table index and their displayed answer.
+        if (archive.length >= 3 && JSON.stringify(history).length > 32000) {
+          const latest = history.findLastIndex((m) => m.role === "user");
+          const recent = history.splice(latest);
+          history.length = 0;
+          for (const entry of archive.slice(0, -1)) {
+            const index = entry.ids.map((id) => {
+              const r = results.get(id)!;
+              const fields = r.columns
+                .filter((c) => !r.name.startsWith("lista_") || indexed(c.name))
+                .map((c) => c.name)
+                .join(",");
+              const filters =
+                r.name === "calcular"
+                  ? Object.keys(r.filters).join(",")
+                  : JSON.stringify(r.filters);
+              return [id, r.name, filters, r.total, r.cut ? "incompleto" : "", fields]
+                .filter((x) => x !== "")
+                .join(" ");
+            });
+            history.push(
+              { role: "user", content: entry.question },
+              { role: "assistant", content: [entry.answer.slice(0, 1500), ...index].join("\n") },
+            );
+          }
+          history.push(...recent);
+        }
+        turn.transcricao = transcricao(text, results);
+        turn.answer = g.unmask(text);
+        savedHistory = history;
+        savedArchive = archive;
+        savedResults = results;
       }
-      turn.transcricao = transcricao(text, results);
-      turn.answer = g.unmask(text) || "Não consegui concluir a consulta.";
-    } catch (e: any) {
-      if (e instanceof Feedback) turn.answer = g.unmask(e.message);
-      else {
-        console.error(
-          "Falha",
-          failure || e.name,
-          e.message === "Limite de US$ 15 da bancada" ? "limite" : "",
-        );
-        throw Error("Falha na execução da bancada");
-      }
+    } catch (error) {
+      if (fatal) throw fatal;
+      if (error instanceof SpendingLimit) throw error;
+      const end = performance.now();
+      turn.ms = Math.round(end - start);
+      failTurn(
+        failure ?? error,
+        turn,
+        turns.length + 1,
+        phase,
+        started ? Math.round(end - started) : undefined,
+      );
     }
     turn.ms = Math.round(performance.now() - start);
     turns.push(turn);

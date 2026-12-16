@@ -3,10 +3,16 @@ const db = new DatabaseSync("/mnt/data/lazuli-365/bancada-custo.db");
 db.exec(
   "pragma busy_timeout=10000; create table if not exists usage(id integer primary key, name text, reserved real, actual real, at text default current_timestamp)",
 );
+export class SpendingLimit extends Error {
+  constructor() {
+    super("Limite de US$ 15 da bancada");
+    this.name = "SpendingLimit";
+  }
+}
 export function reserve(name = "leitor", amount = 0.05) {
   db.exec("begin immediate");
   try {
-    if (!(amount > 0) || spent().ceiling + amount > 15) throw Error("Limite de US$ 15 da bancada");
+    if (!(amount > 0) || spent().ceiling + amount > 15) throw new SpendingLimit();
     const id = db
       .prepare("insert into usage(name,reserved) values (?,?)")
       .run(name, amount).lastInsertRowid;

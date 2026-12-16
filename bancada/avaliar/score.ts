@@ -261,11 +261,11 @@ export async function assess(item: Dialog, truths: Truth[], turns: Turn[]) {
     subject: t.subject,
     expected: JSON.stringify(t.rows),
     answer: turns[i]?.answer ?? "",
-    kind: check(t, turns[i]?.answer ?? ""),
+    kind: turns[i]?.executionFailed ? "execução" : check(t, turns[i]?.answer ?? ""),
   }));
   const assistant = /^H\d+$/.test(item.id);
   const pending = grades.flatMap((g, i) =>
-    assistant || (g.kind !== "certa" && g.kind !== "execução") ? [i] : [],
+    g.kind !== "execução" && (assistant || g.kind !== "certa") ? [i] : [],
   );
   let review: Awaited<ReturnType<typeof judge>> | undefined;
   if (pending.length) {
@@ -284,7 +284,7 @@ export async function assess(item: Dialog, truths: Truth[], turns: Turn[]) {
     }
   }
   const scored = grades.map((g, i) => {
-    const share = cumulativeShare(truths[i]!.rows, g.answer);
+    const share = g.kind !== "execução" && cumulativeShare(truths[i]!.rows, g.answer);
     if (share) g.kind = share;
     const n = review?.notas.find((note) => note.turno === i + 1);
     const fixed = !!share || g.kind === "certa" || g.kind === "execução";
@@ -321,7 +321,9 @@ export async function assess(item: Dialog, truths: Truth[], turns: Turn[]) {
           : fixed
             ? g.kind === "certa"
               ? "Conferência determinística com SQL"
-              : "Sem resposta"
+              : turns[i]?.executionFailed
+                ? "Falha de execução no turno"
+                : "Sem resposta"
             : (n?.motivo ?? "Sem nota válida"),
       ...(assistant
         ? { satisfaction: n?.satisfacao ?? 0, faults: n?.falhas?.join(", ") ?? "" }

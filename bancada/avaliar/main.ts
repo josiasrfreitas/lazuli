@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { board } from "./board.js";
 import { fixture, shutdown } from "../chat/fixture.js";
-import { spent } from "../chat/cost.js";
+import { spent, SpendingLimit } from "../chat/cost.js";
 import { light, type Dialog } from "./light.js";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import type { Turn } from "../chat/contract.js";
@@ -115,6 +115,7 @@ async function run() {
               )
             : await production(item);
       } catch (err) {
+        if (err instanceof SpendingLimit) throw err;
         console.error(item.id, "erro de execução", err instanceof Error ? err.name : "");
       }
       return [item.id, turns] as const;
