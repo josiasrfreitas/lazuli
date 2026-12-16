@@ -1,0 +1,942 @@
+[
+  {
+    "id": "R01",
+    "goal": "Cadastro e matrícula",
+    "turns": [
+      {
+        "q": "Quantos alunos ativos temos hoje?",
+        "subject": "Cadastro e matrícula",
+        "sql": "select count(*) n from \"Student\" where deleted_at is null and status='ACTIVE'",
+        "kind": "table",
+        "expect": "Quantos alunos ativos temos hoje? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "E quantos alunos distintos têm matrícula vigente em turma ativa de 2026.2? Explique a diferença.",
+        "subject": "Cadastro e matrícula",
+        "sql": "select count(distinct aluno) matriculados,(select count(*) from \"Student\" where deleted_at is null and status='ACTIVE') ativos from ativos",
+        "kind": "judge",
+        "expect": "E quantos alunos distintos têm matrícula vigente em turma ativa de 2026.2? Explique a diferença. Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quem são os dez? Liste por nome.",
+        "subject": "Cadastro e matrícula",
+        "sql": "select full_name nome from \"Student\" where deleted_at is null and status='ACTIVE' and id not in(select aluno from ativos)",
+        "kind": "table",
+        "expect": "Quem são os dez? Liste por nome. Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantas turmas ativas temos nesse semestre?",
+        "subject": "Cadastro e matrícula",
+        "sql": "select count(*) n from turmas",
+        "kind": "table",
+        "expect": "Quantas turmas ativas temos nesse semestre? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Qual a capacidade total delas?",
+        "subject": "Cadastro e matrícula",
+        "sql": "select sum(capacidade) capacidade from vagas",
+        "kind": "table",
+        "expect": "Qual a capacidade total delas? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Se eu distribuir os dez nessas vagas, quantas ficam livres?",
+        "subject": "Cadastro e matrícula",
+        "sql": "select sum(livres)-10 vagas from vagas",
+        "kind": "table",
+        "expect": "Se eu distribuir os dez nessas vagas, quantas ficam livres? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Voltando ao cadastro, quantos alunos estão suspensos?",
+        "subject": "Cadastro e matrícula",
+        "sql": "select count(*) n from \"Student\" where deleted_at is null and status='SUSPENDED'",
+        "kind": "table",
+        "expect": "Voltando ao cadastro, quantos alunos estão suspensos? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "São os mesmos dez que estavam sem matrícula? Confira os status.",
+        "subject": "Cadastro e matrícula",
+        "sql": "select full_name nome from \"Student\" where deleted_at is null and status='ACTIVE' and id not in(select aluno from ativos)",
+        "kind": "judge",
+        "expect": "São os mesmos dez que estavam sem matrícula? Confira os status. Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Liste apenas os alunos com status ativo sem matrícula vigente em turma ativa.",
+        "subject": "Cadastro e matrícula",
+        "sql": "select full_name nome from \"Student\" where deleted_at is null and status='ACTIVE' and id not in(select aluno from ativos)",
+        "kind": "table",
+        "expect": "Liste apenas os alunos com status ativo sem matrícula vigente em turma ativa. Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Qual percentual dos 232 está matriculado?",
+        "subject": "Cadastro e matrícula",
+        "sql": "select round(count(distinct aluno)*100.0/232,2) pct from ativos",
+        "kind": "table",
+        "expect": "Qual percentual dos 232 está matriculado? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      }
+    ]
+  },
+  {
+    "id": "R02",
+    "goal": "Turmas de Rafael",
+    "turns": [
+      {
+        "q": "Quantas vagas livres há nas turmas do Rafael Mendes em 2026.2? Liste por turma.",
+        "subject": "Turmas de Rafael",
+        "sql": "select turma,livres from vagas where docente='Rafael Mendes' and livres>0",
+        "kind": "table",
+        "expect": "Quantas vagas livres há nas turmas do Rafael Mendes em 2026.2? Liste por turma. Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Inclua também as lotadas. Quantas turmas ele tem e quais?",
+        "subject": "Turmas de Rafael",
+        "sql": "select turma from vagas where docente='Rafael Mendes'",
+        "kind": "table",
+        "expect": "Inclua também as lotadas. Quantas turmas ele tem e quais? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantos alunos há em cada uma e ao todo?",
+        "subject": "Turmas de Rafael",
+        "sql": "select turma,matriculas from vagas where docente='Rafael Mendes'",
+        "kind": "table",
+        "expect": "Quantos alunos há em cada uma e ao todo? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Agora só as de terça, quantas vagas sobram?",
+        "subject": "Turmas de Rafael",
+        "sql": "select sum(livres) vagas from vagas where docente='Rafael Mendes' and id in (select id from grade where dia='TUESDAY')",
+        "kind": "table",
+        "expect": "Agora só as de terça, quantas vagas sobram? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quem dá a E2-SEG-10?",
+        "subject": "Turmas de Rafael",
+        "sql": "select docente from turmas where turma='E2-SEG-10'",
+        "kind": "table",
+        "expect": "Quem dá a E2-SEG-10? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Volte ao Rafael. Liste as turmas dele de terça com capacidade e ocupação.",
+        "subject": "Turmas de Rafael",
+        "sql": "select turma,capacidade,matriculas from vagas where docente='Rafael Mendes' and id in (select id from grade where dia='TUESDAY')",
+        "kind": "table",
+        "expect": "Volte ao Rafael. Liste as turmas dele de terça com capacidade e ocupação. Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantas vagas livres nessas turmas juntas?",
+        "subject": "Turmas de Rafael",
+        "sql": "select sum(livres) vagas from vagas where docente='Rafael Mendes' and id in (select id from grade where dia='TUESDAY')",
+        "kind": "table",
+        "expect": "Quantas vagas livres nessas turmas juntas? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Se entrassem quatro alunos na MWB, quantas sobrariam na terça dele?",
+        "subject": "Turmas de Rafael",
+        "sql": "select sum(livres)-4 vagas from vagas where docente='Rafael Mendes' and id in (select id from grade where dia='TUESDAY')",
+        "kind": "table",
+        "expect": "Se entrassem quatro alunos na MWB, quantas sobrariam na terça dele? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Sem essa simulação, qual a ocupação percentual das três turmas dele juntas?",
+        "subject": "Turmas de Rafael",
+        "sql": "select round(100.0*sum(matriculas)/sum(capacidade),2) pct from vagas where docente='Rafael Mendes'",
+        "kind": "table",
+        "expect": "Sem essa simulação, qual a ocupação percentual das três turmas dele juntas? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Qual turma dele ficou fora da primeira lista e por quê?",
+        "subject": "Turmas de Rafael",
+        "sql": "select turma,livres from vagas where docente='Rafael Mendes' and livres=0",
+        "kind": "judge",
+        "expect": "Qual turma dele ficou fora da primeira lista e por quê? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      }
+    ]
+  },
+  {
+    "id": "R03",
+    "goal": "Segunda e quarta",
+    "turns": [
+      {
+        "q": "Quantas turmas ativas de 2026.2 têm aula segunda? Liste.",
+        "subject": "Segunda e quarta",
+        "sql": "select turma from vagas where id in (select id from grade where dia='MONDAY')",
+        "kind": "table",
+        "expect": "Quantas turmas ativas de 2026.2 têm aula segunda? Liste. Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Dessas, quais não têm quarta?",
+        "subject": "Segunda e quarta",
+        "sql": "select turma from vagas where id in (select id from grade where dia='MONDAY') and id not in (select id from grade where dia='WEDNESDAY')",
+        "kind": "table",
+        "expect": "Dessas, quais não têm quarta? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quem leciona nelas?",
+        "subject": "Segunda e quarta",
+        "sql": "select docente from vagas where id in (select id from grade where dia='MONDAY') and id not in (select id from grade where dia='WEDNESDAY')",
+        "kind": "table",
+        "expect": "Quem leciona nelas? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Voltando às 11, quantas vagas livres somam?",
+        "subject": "Segunda e quarta",
+        "sql": "select sum(livres) vagas from vagas where id in (select id from grade where dia='MONDAY')",
+        "kind": "table",
+        "expect": "Voltando às 11, quantas vagas livres somam? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quanto sobra se tirar só a turma que não tem quarta?",
+        "subject": "Segunda e quarta",
+        "sql": "select sum(livres) vagas from vagas where id in (select id from grade where dia='MONDAY') and id in (select id from grade where dia='WEDNESDAY')",
+        "kind": "table",
+        "expect": "Quanto sobra se tirar só a turma que não tem quarta? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "E quantas matrículas há nas dez restantes?",
+        "subject": "Segunda e quarta",
+        "sql": "select sum(matriculas) alunos from vagas where id in (select id from grade where dia='MONDAY') and id in (select id from grade where dia='WEDNESDAY')",
+        "kind": "table",
+        "expect": "E quantas matrículas há nas dez restantes? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantas turmas têm terça na escola?",
+        "subject": "Segunda e quarta",
+        "sql": "select count(distinct id) n from grade where dia='TUESDAY'",
+        "kind": "table",
+        "expect": "Quantas turmas têm terça na escola? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Volte à segunda, quais são as duas TC1 e quem dá cada uma?",
+        "subject": "Segunda e quarta",
+        "sql": "select turma,docente from vagas where id in (select id from grade where dia='MONDAY') and turma like 'TC1%'",
+        "kind": "table",
+        "expect": "Volte à segunda, quais são as duas TC1 e quem dá cada uma? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Somando apenas essas duas, quantas vagas estão livres?",
+        "subject": "Segunda e quarta",
+        "sql": "select sum(livres) vagas from vagas where id in (select id from grade where dia='MONDAY') and turma like 'TC1%'",
+        "kind": "table",
+        "expect": "Somando apenas essas duas, quantas vagas estão livres? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "E nas outras nove de segunda, incluindo a que não tem quarta?",
+        "subject": "Segunda e quarta",
+        "sql": "select sum(livres) vagas from vagas where id in (select id from grade where dia='MONDAY') and turma not like 'TC1%'",
+        "kind": "table",
+        "expect": "E nas outras nove de segunda, incluindo a que não tem quarta? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      }
+    ]
+  },
+  {
+    "id": "R04",
+    "goal": "Fila e vagas",
+    "turns": [
+      {
+        "q": "Quantas pessoas aguardam alocação na lista de espera por estágio?",
+        "subject": "Fila e vagas",
+        "sql": "select estagio,count(*) n from espera group by 1",
+        "kind": "table",
+        "expect": "Quantas pessoas aguardam alocação na lista de espera por estágio? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Das seis, quantas vieram por indicação?",
+        "subject": "Fila e vagas",
+        "sql": "select count(*) n from espera where origem='REFERRAL'",
+        "kind": "table",
+        "expect": "Das seis, quantas vieram por indicação? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Qual o estágio de quem não veio por indicação? Há origem em branco?",
+        "subject": "Fila e vagas",
+        "sql": "select origem,estagio from espera where origem is distinct from 'REFERRAL'",
+        "kind": "judge",
+        "expect": "Qual o estágio de quem não veio por indicação? Há origem em branco? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantas vagas livres temos na escola em 2026.2?",
+        "subject": "Fila e vagas",
+        "sql": "select sum(livres) vagas from vagas",
+        "kind": "table",
+        "expect": "Quantas vagas livres temos na escola em 2026.2? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "E só em Essentials 1, quais turmas e vagas?",
+        "subject": "Fila e vagas",
+        "sql": "select turma,livres from vagas where estagio='Essentials 1'",
+        "kind": "table",
+        "expect": "E só em Essentials 1, quais turmas e vagas? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Se todos os cinco de Essentials 1 entrarem, quantas vagas desse estágio sobram?",
+        "subject": "Fila e vagas",
+        "sql": "select sum(livres)-5 sobra from vagas where estagio='Essentials 1'",
+        "kind": "table",
+        "expect": "Se todos os cinco de Essentials 1 entrarem, quantas vagas desse estágio sobram? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Dá para colocar os cinco juntos? Em quais turmas?",
+        "subject": "Fila e vagas",
+        "sql": "select turma,livres from vagas where estagio='Essentials 1' and livres>=5",
+        "kind": "judge",
+        "expect": "Dá para colocar os cinco juntos? Em quais turmas? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Volte à fila original. Qual percentual está sem estágio?",
+        "subject": "Fila e vagas",
+        "sql": "select round(100*avg((estagio='Sem estágio')::int),2) pct from espera",
+        "kind": "table",
+        "expect": "Volte à fila original. Qual percentual está sem estágio? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantos teriam estágio definido depois de definir o único que falta, sem matricular ninguém?",
+        "subject": "Fila e vagas",
+        "sql": "select count(*) n from espera",
+        "kind": "table",
+        "expect": "Quantos teriam estágio definido depois de definir o único que falta, sem matricular ninguém? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Sem simulação, resuma o total inicial por origem e estágio.",
+        "subject": "Fila e vagas",
+        "sql": "select origem,estagio,count(*) n from espera group by 1,2",
+        "kind": "table",
+        "expect": "Sem simulação, resuma o total inicial por origem e estágio. Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      }
+    ]
+  },
+  {
+    "id": "R05",
+    "goal": "Términos de contrato",
+    "turns": [
+      {
+        "q": "Quantos contratos não encerrados antecipadamente vencem em dezembro de 2026?",
+        "subject": "Términos de contrato",
+        "sql": "select count(*) n from contratos where mes='2026-12'",
+        "kind": "table",
+        "expect": "Quantos contratos não encerrados antecipadamente vencem em dezembro de 2026? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Liste os nomes e as datas de término contratual, sem usar vencimento de parcelas.",
+        "subject": "Términos de contrato",
+        "sql": "select nome from contratos where mes='2026-12'",
+        "kind": "table",
+        "expect": "Liste os nomes e as datas de término contratual, sem usar vencimento de parcelas. Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Confira pelo campo de fim do contrato. Qual o primeiro mês com término previsto?",
+        "subject": "Términos de contrato",
+        "sql": "select min(mes) mes from contratos",
+        "kind": "table",
+        "expect": "Confira pelo campo de fim do contrato. Qual o primeiro mês com término previsto? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantos contratos terminam em abril de 2027 sem encerramento antecipado?",
+        "subject": "Términos de contrato",
+        "sql": "select count(*) n from contratos where mes='2027-04'",
+        "kind": "table",
+        "expect": "Quantos contratos terminam em abril de 2027 sem encerramento antecipado? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "E maio?",
+        "subject": "Términos de contrato",
+        "sql": "select count(*) n from contratos where mes='2027-05'",
+        "kind": "table",
+        "expect": "E maio? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "E junho?",
+        "subject": "Términos de contrato",
+        "sql": "select count(*) n from contratos where mes='2027-06'",
+        "kind": "table",
+        "expect": "E junho? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quanto somam os três meses?",
+        "subject": "Términos de contrato",
+        "sql": "select count(*) n from contratos where mes between '2027-04' and '2027-06'",
+        "kind": "table",
+        "expect": "Quanto somam os três meses? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Qual mês desse trimestre tem mais e quantos a mais que o menor?",
+        "subject": "Términos de contrato",
+        "sql": "select mes,n-min(n) over() diferenca from (select mes,count(*) n from contratos where mes between '2027-04' and '2027-06' group by 1) t order by n desc limit 1",
+        "kind": "table",
+        "expect": "Qual mês desse trimestre tem mais e quantos a mais que o menor? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Voltando a dezembro de 2026, quantos contratos têm data final nesse mês?",
+        "subject": "Términos de contrato",
+        "sql": "select count(*) n from contratos where mes='2026-12'",
+        "kind": "table",
+        "expect": "Voltando a dezembro de 2026, quantos contratos têm data final nesse mês? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Qual a diferença entre esse mês e abril de 2027 em quantidade?",
+        "subject": "Términos de contrato",
+        "sql": "select (select count(*) n from contratos where mes='2027-04')-(select count(*) n from contratos where mes='2026-12') diferenca",
+        "kind": "table",
+        "expect": "Qual a diferença entre esse mês e abril de 2027 em quantidade? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      }
+    ]
+  },
+  {
+    "id": "R06",
+    "goal": "Caixa e média",
+    "turns": [
+      {
+        "q": "Qual foi o total recebido em novembro de 2026 em reais?",
+        "subject": "Caixa e média",
+        "sql": "select sum(valor) total from pagamentos where mes='2026-11'",
+        "kind": "table",
+        "expect": "Qual foi o total recebido em novembro de 2026 em reais? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantos lançamentos de recebimento formam esse valor?",
+        "subject": "Caixa e média",
+        "sql": "select count(*) n from pagamentos where mes='2026-11'",
+        "kind": "table",
+        "expect": "Quantos lançamentos de recebimento formam esse valor? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Qual a média por lançamento?",
+        "subject": "Caixa e média",
+        "sql": "select round(avg(valor),2) media from pagamentos where mes='2026-11'",
+        "kind": "table",
+        "expect": "Qual a média por lançamento? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "E outubro do mesmo ano, total e quantidade?",
+        "subject": "Caixa e média",
+        "sql": "select sum(valor) total,count(*) n from pagamentos where mes='2026-10'",
+        "kind": "table",
+        "expect": "E outubro do mesmo ano, total e quantidade? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Qual a variação percentual do valor de outubro para novembro?",
+        "subject": "Caixa e média",
+        "sql": "select round(100*(nov-outu)/outu,2) variacao from (select sum(valor) filter(where mes='2026-11') nov,sum(valor) filter(where mes='2026-10') outu from pagamentos) c",
+        "kind": "table",
+        "expect": "Qual a variação percentual do valor de outubro para novembro? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Agora quantas turmas ativas há no semestre?",
+        "subject": "Caixa e média",
+        "sql": "select count(*) n from turmas",
+        "kind": "table",
+        "expect": "Agora quantas turmas ativas há no semestre? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Voltando ao caixa, quanto entrou nos dois meses juntos?",
+        "subject": "Caixa e média",
+        "sql": "select sum(valor) total from pagamentos where mes in ('2026-10','2026-11')",
+        "kind": "table",
+        "expect": "Voltando ao caixa, quanto entrou nos dois meses juntos? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantos lançamentos ao todo nos dois meses?",
+        "subject": "Caixa e média",
+        "sql": "select count(*) n from pagamentos where mes in ('2026-10','2026-11')",
+        "kind": "table",
+        "expect": "Quantos lançamentos ao todo nos dois meses? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Qual a média ponderada por lançamento nos dois meses?",
+        "subject": "Caixa e média",
+        "sql": "select round(avg(valor),2) media from pagamentos where mes in ('2026-10','2026-11')",
+        "kind": "table",
+        "expect": "Qual a média ponderada por lançamento nos dois meses? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "E apenas novembro, quanto entrou a mais em reais do que outubro?",
+        "subject": "Caixa e média",
+        "sql": "select nov-outu diferenca from (select sum(valor) filter(where mes='2026-11') nov,sum(valor) filter(where mes='2026-10') outu from pagamentos) c",
+        "kind": "table",
+        "expect": "E apenas novembro, quanto entrou a mais em reais do que outubro? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      }
+    ]
+  },
+  {
+    "id": "R07",
+    "goal": "Saldos de outubro e novembro",
+    "turns": [
+      {
+        "q": "Quantas parcelas vencidas ainda têm saldo de novembro de 2026 e quanto somam?",
+        "subject": "Saldos de outubro e novembro",
+        "sql": "select count(*) parcelas,sum(saldo) valor from saldos where saldo>0 and mes='2026-11'",
+        "kind": "table",
+        "expect": "Quantas parcelas vencidas ainda têm saldo de novembro de 2026 e quanto somam? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantos pagadores distintos são responsáveis por essas parcelas?",
+        "subject": "Saldos de outubro e novembro",
+        "sql": "select count(distinct pagador) n from saldos where saldo>0 and mes='2026-11'",
+        "kind": "table",
+        "expect": "Quantos pagadores distintos são responsáveis por essas parcelas? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quem tem mais de uma? Mostre os respectivos saldos.",
+        "subject": "Saldos de outubro e novembro",
+        "sql": "select p.name nome,sum(saldo) saldo from saldos s join \"Payer\" p on p.id=s.pagador where saldo>0 and mes='2026-11' group by p.name having count(*)>1",
+        "kind": "table",
+        "expect": "Quem tem mais de uma? Mostre os respectivos saldos. Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "E só em outubro de 2026, quantas parcelas e qual o saldo?",
+        "subject": "Saldos de outubro e novembro",
+        "sql": "select count(*) parcelas,sum(saldo) valor from saldos where saldo>0 and mes='2026-10'",
+        "kind": "table",
+        "expect": "E só em outubro de 2026, quantas parcelas e qual o saldo? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Unindo os dois meses, quantos pagadores únicos há?",
+        "subject": "Saldos de outubro e novembro",
+        "sql": "select count(distinct pagador) n from saldos where saldo>0 and mes in ('2026-10','2026-11')",
+        "kind": "table",
+        "expect": "Unindo os dois meses, quantos pagadores únicos há? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Qual o saldo somado desses dois meses?",
+        "subject": "Saldos de outubro e novembro",
+        "sql": "select sum(saldo) saldo from saldos where saldo>0 and mes in ('2026-10','2026-11')",
+        "kind": "table",
+        "expect": "Qual o saldo somado desses dois meses? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantos alunos distintos geraram esse saldo?",
+        "subject": "Saldos de outubro e novembro",
+        "sql": "select count(distinct aluno) alunos from saldos where saldo>0 and mes in ('2026-10','2026-11')",
+        "kind": "table",
+        "expect": "Quantos alunos distintos geraram esse saldo? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quanto foi recebido em novembro de 2026?",
+        "subject": "Saldos de outubro e novembro",
+        "sql": "select sum(valor) total from pagamentos where mes='2026-11'",
+        "kind": "table",
+        "expect": "Quanto foi recebido em novembro de 2026? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Volte ao saldo em aberto dos dois meses. Qual o valor médio por parcela?",
+        "subject": "Saldos de outubro e novembro",
+        "sql": "select round(avg(saldo),2) media from saldos where saldo>0 and mes in ('2026-10','2026-11')",
+        "kind": "table",
+        "expect": "Volte ao saldo em aberto dos dois meses. Qual o valor médio por parcela? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantos pagadores aparecem nos dois meses?",
+        "subject": "Saldos de outubro e novembro",
+        "sql": "select count(*) n from (select pagador from saldos where saldo>0 and mes in ('2026-10','2026-11') group by 1 having count(distinct mes)=2) p",
+        "kind": "table",
+        "expect": "Quantos pagadores aparecem nos dois meses? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      }
+    ]
+  },
+  {
+    "id": "R08",
+    "goal": "Quedas na escrita",
+    "turns": [
+      {
+        "q": "Quais as cinco maiores quedas na escrita do bloco 1 para o 2 entre alunos de Connect com frequência de pelo menos 75%?",
+        "subject": "Quedas na escrita",
+        "sql": "select nome,queda from quedas",
+        "kind": "table",
+        "expect": "Quais as cinco maiores quedas na escrita do bloco 1 para o 2 entre alunos de Connect com frequência de pelo menos 75%? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Separe as etapas. Quais turmas ativas são de Connect?",
+        "subject": "Quedas na escrita",
+        "sql": "select turma from turmas where estagio like 'Connect%'",
+        "kind": "table",
+        "expect": "Separe as etapas. Quais turmas ativas são de Connect? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quem leciona as duas TC1 de segunda às 14h?",
+        "subject": "Quedas na escrita",
+        "sql": "select turma,docente from turmas where turma like 'TC1-SEG%'",
+        "kind": "table",
+        "expect": "Quem leciona as duas TC1 de segunda às 14h? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Na TC1 da Beatriz, qual a frequência de João Pedro Farias Rocha?",
+        "subject": "Quedas na escrita",
+        "sql": "select frequencia from desempenho where nome='João Pedro Farias Rocha'",
+        "kind": "table",
+        "expect": "Na TC1 da Beatriz, qual a frequência de João Pedro Farias Rocha? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quais as duas notas dele na escrita, por bloco?",
+        "subject": "Quedas na escrita",
+        "sql": "select primeira,segunda from desempenho where nome='João Pedro Farias Rocha'",
+        "kind": "table",
+        "expect": "Quais as duas notas dele na escrita, por bloco? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quanto caiu em pontos?",
+        "subject": "Quedas na escrita",
+        "sql": "select queda from desempenho where nome='João Pedro Farias Rocha'",
+        "kind": "table",
+        "expect": "Quanto caiu em pontos? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Agora veja as mesmas duas notas de Natália Farias Almeida.",
+        "subject": "Quedas na escrita",
+        "sql": "select primeira,segunda from desempenho where nome='Natália Farias Almeida'",
+        "kind": "table",
+        "expect": "Agora veja as mesmas duas notas de Natália Farias Almeida. Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Ela é da mesma turma dele? Indique o docente de cada um.",
+        "subject": "Quedas na escrita",
+        "sql": "select nome,turma,docente from desempenho where nome='João Pedro Farias Rocha' union all select nome,turma,docente from desempenho where nome='Natália Farias Almeida'",
+        "kind": "judge",
+        "expect": "Ela é da mesma turma dele? Indique o docente de cada um. Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Qual dos dois teve a maior queda na escrita?",
+        "subject": "Quedas na escrita",
+        "sql": "select nome,queda from desempenho where nome='João Pedro Farias Rocha' union all select nome,queda from desempenho where nome='Natália Farias Almeida'",
+        "kind": "judge",
+        "expect": "Qual dos dois teve a maior queda na escrita? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Retome o ranking inicial com desempate por nome em ordem alfabética.",
+        "subject": "Quedas na escrita",
+        "sql": "select nome,queda from quedas",
+        "kind": "table",
+        "expect": "Retome o ranking inicial com desempate por nome em ordem alfabética. Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Se tirar só o critério de desempate, quem mais empatou com o quinto colocado?",
+        "subject": "Quedas na escrita",
+        "sql": "select nome from desempenho where estagio like 'Connect%' and frequencia>=75 and queda=(select min(queda) from quedas) and nome not in (select nome from quedas)",
+        "kind": "table",
+        "expect": "Se tirar só o critério de desempate, quem mais empatou com o quinto colocado? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      }
+    ]
+  },
+  {
+    "id": "R09",
+    "goal": "Faltas em duas turmas",
+    "turns": [
+      {
+        "q": "Quantas faltas confirmadas houve na E2-SEG-10 em novembro de 2026?",
+        "subject": "Faltas em duas turmas",
+        "sql": "select count(*) n from faltas where dia between '2026-11-01' and '2026-11-30' and turma='E2-SEG-10'",
+        "kind": "table",
+        "expect": "Quantas faltas confirmadas houve na E2-SEG-10 em novembro de 2026? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "E na TC3-SEG/QUA-14:00 nesse mesmo mês?",
+        "subject": "Faltas em duas turmas",
+        "sql": "select count(*) n from faltas where dia between '2026-11-01' and '2026-11-30' and turma='TC3-SEG/QUA-14:00'",
+        "kind": "table",
+        "expect": "E na TC3-SEG/QUA-14:00 nesse mesmo mês? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantos alunos distintos faltaram nessa turma nesse período?",
+        "subject": "Faltas em duas turmas",
+        "sql": "select count(distinct aluno) n from faltas where dia between '2026-11-01' and '2026-11-30' and turma='TC3-SEG/QUA-14:00'",
+        "kind": "table",
+        "expect": "Quantos alunos distintos faltaram nessa turma nesse período? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quem faltou mais vezes e quantas?",
+        "subject": "Faltas em duas turmas",
+        "sql": "select nome,count(*) n from faltas where dia between '2026-11-01' and '2026-11-30' and turma='TC3-SEG/QUA-14:00' group by nome order by 2 desc limit 1",
+        "kind": "table",
+        "expect": "Quem faltou mais vezes e quantas? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantos minutos essas faltas dessa pessoa representam?",
+        "subject": "Faltas em duas turmas",
+        "sql": "select sum(minutos) minutos from faltas where dia between '2026-11-01' and '2026-11-30' and turma='TC3-SEG/QUA-14:00' and nome='Manuela Dias Barbosa'",
+        "kind": "table",
+        "expect": "Quantos minutos essas faltas dessa pessoa representam? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quanto ela já repôs dessas faltas?",
+        "subject": "Faltas em duas turmas",
+        "sql": "select sum(repostos) repostos from faltas where dia between '2026-11-01' and '2026-11-30' and turma='TC3-SEG/QUA-14:00' and nome='Manuela Dias Barbosa'",
+        "kind": "table",
+        "expect": "Quanto ela já repôs dessas faltas? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quem leciona na E2-SEG-10?",
+        "subject": "Faltas em duas turmas",
+        "sql": "select docente from turmas where turma='E2-SEG-10'",
+        "kind": "table",
+        "expect": "Quem leciona na E2-SEG-10? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Volte à TC3 em novembro. Quantas faltas foram totalmente repostas?",
+        "subject": "Faltas em duas turmas",
+        "sql": "select count(*) n from faltas where dia between '2026-11-01' and '2026-11-30' and turma='TC3-SEG/QUA-14:00' and minutos<=repostos",
+        "kind": "table",
+        "expect": "Volte à TC3 em novembro. Quantas faltas foram totalmente repostas? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantos minutos faltam repor na turma toda nesse mês?",
+        "subject": "Faltas em duas turmas",
+        "sql": "select sum(minutos-repostos) minutos from faltas where dia between '2026-11-01' and '2026-11-30' and turma='TC3-SEG/QUA-14:00'",
+        "kind": "table",
+        "expect": "Quantos minutos faltam repor na turma toda nesse mês? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Qual o total de faltas das duas turmas juntas em novembro?",
+        "subject": "Faltas em duas turmas",
+        "sql": "select count(*) n from faltas where dia between '2026-11-01' and '2026-11-30' and turma in ('TC3-SEG/QUA-14:00','E2-SEG-10')",
+        "kind": "table",
+        "expect": "Qual o total de faltas das duas turmas juntas em novembro? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      }
+    ]
+  },
+  {
+    "id": "R10",
+    "goal": "Chamadas de novembro",
+    "turns": [
+      {
+        "q": "Quantas aulas não canceladas ocorreram em novembro de 2026 nas turmas ativas de 2026.2?",
+        "subject": "Chamadas de novembro",
+        "sql": "select count(*) n from aulas where dia between '2026-11-01' and '2026-11-30'",
+        "kind": "table",
+        "expect": "Quantas aulas não canceladas ocorreram em novembro de 2026 nas turmas ativas de 2026.2? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Tente apenas o dia 3 de novembro de 2026. Quantas aulas não canceladas?",
+        "subject": "Chamadas de novembro",
+        "sql": "select count(*) n from aulas where dia='2026-11-03'",
+        "kind": "table",
+        "expect": "Tente apenas o dia 3 de novembro de 2026. Quantas aulas não canceladas? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Dessas, quantas tiveram chamada confirmada?",
+        "subject": "Chamadas de novembro",
+        "sql": "select count(*) n from aulas where dia='2026-11-03' and confirmada is not null",
+        "kind": "table",
+        "expect": "Dessas, quantas tiveram chamada confirmada? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "E no dia seguinte, quantas aulas e quantas chamadas confirmadas?",
+        "subject": "Chamadas de novembro",
+        "sql": "select count(*) aulas,count(confirmada) chamadas from aulas where dia='2026-11-04'",
+        "kind": "table",
+        "expect": "E no dia seguinte, quantas aulas e quantas chamadas confirmadas? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Somando só esses dois dias, quantas aulas?",
+        "subject": "Chamadas de novembro",
+        "sql": "select count(*) n from aulas where dia between '2026-11-03' and '2026-11-04'",
+        "kind": "table",
+        "expect": "Somando só esses dois dias, quantas aulas? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "E no feriado de 2 de novembro de 2026?",
+        "subject": "Chamadas de novembro",
+        "sql": "select count(*) n from aulas where dia='2026-11-02'",
+        "kind": "table",
+        "expect": "E no feriado de 2 de novembro de 2026? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quem leciona a E2-SEG-10?",
+        "subject": "Chamadas de novembro",
+        "sql": "select docente from turmas where turma='E2-SEG-10'",
+        "kind": "table",
+        "expect": "Quem leciona a E2-SEG-10? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Voltando aos dias 3 e 4 de novembro de 2026, em qual houve mais aulas e qual a diferença?",
+        "subject": "Chamadas de novembro",
+        "sql": "select dia,count(*) aulas from aulas where dia between '2026-11-03' and '2026-11-04' group by dia",
+        "kind": "judge",
+        "expect": "Voltando aos dias 3 e 4 de novembro de 2026, em qual houve mais aulas e qual a diferença? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Inclua 5 de novembro desse ano, quanto dá nos três dias?",
+        "subject": "Chamadas de novembro",
+        "sql": "select count(*) n from aulas where dia between '2026-11-03' and '2026-11-05'",
+        "kind": "table",
+        "expect": "Inclua 5 de novembro desse ano, quanto dá nos três dias? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Das aulas desses três dias, quantas ficaram sem chamada confirmada?",
+        "subject": "Chamadas de novembro",
+        "sql": "select count(*) n from aulas where dia between '2026-11-03' and '2026-11-05' and confirmada is null",
+        "kind": "table",
+        "expect": "Das aulas desses três dias, quantas ficaram sem chamada confirmada? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "A direção pediu o mês inteiro, inclusive dias sem confirmação. Quantas chamadas faltaram em novembro?",
+        "subject": "Chamadas de novembro",
+        "sql": "select count(*) n from aulas where dia between '2026-11-01' and '2026-11-30' and confirmada is null",
+        "kind": "table",
+        "expect": "A direção pediu o mês inteiro, inclusive dias sem confirmação. Quantas chamadas faltaram em novembro? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      }
+    ]
+  },
+  {
+    "id": "R11",
+    "goal": "Retorno por faltas",
+    "turns": [
+      {
+        "q": "Quantos alunos distintos têm ao menos três faltas confirmadas desde 01/11/2026 nas turmas ativas?",
+        "subject": "Retorno por faltas",
+        "sql": "select count(*) n from faltosos",
+        "kind": "table",
+        "expect": "Quantos alunos distintos têm ao menos três faltas confirmadas desde 01/11/2026 nas turmas ativas? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Desde primeiro de novembro de 2026 até 14 de dezembro de 2026, inclusive.",
+        "subject": "Retorno por faltas",
+        "sql": "select count(*) n from faltosos",
+        "kind": "table",
+        "expect": "Desde primeiro de novembro de 2026 até 14 de dezembro de 2026, inclusive. Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Liste os nomes com a quantidade de faltas de cada um.",
+        "subject": "Retorno por faltas",
+        "sql": "select nome,n from faltosos",
+        "kind": "table",
+        "expect": "Liste os nomes com a quantidade de faltas de cada um. Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantos deles são de turmas do Rafael Mendes?",
+        "subject": "Retorno por faltas",
+        "sql": "select count(*) n from faltosos where docente='Rafael Mendes'",
+        "kind": "table",
+        "expect": "Quantos deles são de turmas do Rafael Mendes? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quem são esses alunos do Rafael?",
+        "subject": "Retorno por faltas",
+        "sql": "select nome from faltosos where docente='Rafael Mendes'",
+        "kind": "table",
+        "expect": "Quem são esses alunos do Rafael? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantas faltas esses alunos dele somaram no período?",
+        "subject": "Retorno por faltas",
+        "sql": "select sum(n) faltas from faltosos where docente='Rafael Mendes'",
+        "kind": "table",
+        "expect": "Quantas faltas esses alunos dele somaram no período? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantas vagas livres o Rafael tem?",
+        "subject": "Retorno por faltas",
+        "sql": "select sum(livres) vagas from vagas where docente='Rafael Mendes'",
+        "kind": "table",
+        "expect": "Quantas vagas livres o Rafael tem? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Volte aos faltosos da escola toda desde primeiro de novembro. Quantos tiveram exatamente cinco faltas?",
+        "subject": "Retorno por faltas",
+        "sql": "select count(*) n from faltosos where n=5",
+        "kind": "table",
+        "expect": "Volte aos faltosos da escola toda desde primeiro de novembro. Quantos tiveram exatamente cinco faltas? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "E seis?",
+        "subject": "Retorno por faltas",
+        "sql": "select count(*) n from faltosos where n=6",
+        "kind": "table",
+        "expect": "E seis? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Somando as faltas desses dois grupos, quanto dá?",
+        "subject": "Retorno por faltas",
+        "sql": "select sum(n) faltas from faltosos where n in (5,6)",
+        "kind": "table",
+        "expect": "Somando as faltas desses dois grupos, quanto dá? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Confirme se a soma de quem teve cinco e de quem teve seis bate com o total de faltas dos que tiveram pelo menos três.",
+        "subject": "Retorno por faltas",
+        "sql": "select sum(n) total,sum(n) filter(where n in (5,6)) subtotal from faltosos",
+        "kind": "judge",
+        "expect": "Confirme se a soma de quem teve cinco e de quem teve seis bate com o total de faltas dos que tiveram pelo menos três. Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      }
+    ]
+  },
+  {
+    "id": "R12",
+    "goal": "Ocupação e capacidade",
+    "turns": [
+      {
+        "q": "Qual a capacidade total das turmas ativas de 2026.2 e quantas vagas estão livres?",
+        "subject": "Ocupação e capacidade",
+        "sql": "select sum(capacidade) lugares,sum(livres) vagas from vagas",
+        "kind": "table",
+        "expect": "Qual a capacidade total das turmas ativas de 2026.2 e quantas vagas estão livres? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantas estão ocupadas e qual a taxa de ocupação geral?",
+        "subject": "Ocupação e capacidade",
+        "sql": "select sum(matriculas) ocupados,round(100.0*sum(matriculas)/sum(capacidade),2) pct from vagas",
+        "kind": "table",
+        "expect": "Quantas estão ocupadas e qual a taxa de ocupação geral? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Qual turma tem mais vagas livres e quantas?",
+        "subject": "Ocupação e capacidade",
+        "sql": "select turma,livres from vagas order by livres desc limit 1",
+        "kind": "table",
+        "expect": "Qual turma tem mais vagas livres e quantas? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Se excluir essa turma, qual a capacidade e quantas vagas livres restam?",
+        "subject": "Ocupação e capacidade",
+        "sql": "select sum(capacidade) lugares,sum(livres) vagas from vagas where turma<>'E2-SEG-10'",
+        "kind": "table",
+        "expect": "Se excluir essa turma, qual a capacidade e quantas vagas livres restam? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Qual a taxa de ocupação sem ela?",
+        "subject": "Ocupação e capacidade",
+        "sql": "select round(100.0*sum(matriculas)/sum(capacidade),2) pct from vagas where turma<>'E2-SEG-10'",
+        "kind": "table",
+        "expect": "Qual a taxa de ocupação sem ela? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quantos alunos ativos há no cadastro inteiro?",
+        "subject": "Ocupação e capacidade",
+        "sql": "select count(*) n from \"Student\" where deleted_at is null and status='ACTIVE'",
+        "kind": "table",
+        "expect": "Quantos alunos ativos há no cadastro inteiro? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Volte às turmas, incluindo novamente a que excluímos. Qual está lotada?",
+        "subject": "Ocupação e capacidade",
+        "sql": "select turma from vagas where livres=0",
+        "kind": "table",
+        "expect": "Volte às turmas, incluindo novamente a que excluímos. Qual está lotada? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Quem leciona nela?",
+        "subject": "Ocupação e capacidade",
+        "sql": "select docente from vagas where livres=0",
+        "kind": "table",
+        "expect": "Quem leciona nela? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Sem a lotada e sem a de mais vagas, quantos lugares estão ocupados?",
+        "subject": "Ocupação e capacidade",
+        "sql": "select sum(matriculas) ocupados from vagas where turma<>'E2-SEG-10' and livres>0",
+        "kind": "table",
+        "expect": "Sem a lotada e sem a de mais vagas, quantos lugares estão ocupados? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Qual o percentual de ocupação das 21 restantes?",
+        "subject": "Ocupação e capacidade",
+        "sql": "select round(100.0*sum(matriculas)/sum(capacidade),2) pct from vagas where turma<>'E2-SEG-10' and livres>0",
+        "kind": "table",
+        "expect": "Qual o percentual de ocupação das 21 restantes? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      },
+      {
+        "q": "Volta às 23. Se eu fechar só a E2-SEG-10 e transferir os dois alunos para outras vagas, quantas vagas sobram?",
+        "subject": "Ocupação e capacidade",
+        "sql": "select sum(livres)-25 vagas from vagas",
+        "kind": "table",
+        "expect": "Volta às 23. Se eu fechar só a E2-SEG-10 e transferir os dois alunos para outras vagas, quantas vagas sobram? Usar o recorte da conversa. Aceitar empates e arredondamento explícito."
+      }
+    ]
+  }
+]

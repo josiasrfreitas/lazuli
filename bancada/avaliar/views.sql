@@ -72,7 +72,18 @@ select a.turma,a.estagio,a.docente,a.dia,a.inicio,a.fim,'turma' tipo,a.confirmad
 union all select t.turma,t.estagio,u.name,p.date,p.start_time,p.end_time,p.purpose::text,p.status='ATTENDED' from "PedagogicalAppointment" p join "User" u on u.id=p.teacher_id left join "Enrollment" e on e.id=p.enrollment_id left join turmas t on t.id=e.class_id where p.deleted_at is null and p.status<>'CANCELLED';
 create temp view horas as select *,round(extract(epoch from fim-inicio)/3600,3) duracao,case when inicio<'12:00' then 'manhã' when inicio<'18:00' then 'tarde' else 'noite' end turno from compromissos;
 create temp view semana as select * from horas where dia between '2026-12-14' and '2026-12-20';
-create temp view noites as select docente,tipo,sum(case when dia<'2026-12-14' then duracao else 0 end) anterior,sum(case when dia>='2026-12-14' then duracao else 0 end) atual from horas where dia between '2026-12-07' and '2026-12-20' and turno='noite' group by 1,2;
+create temp view relogio as
+with intervalos as (
+ select *,tsrange(dia+inicio,dia+fim,'[)') faixa from horas
+), agenda as (
+ select *, range_agg(faixa) over(partition by docente,dia order by
+   realizada desc,case tipo when 'turma' then 0 when 'MAKEUP' then 1 else 2 end,
+   inicio,fim,turma rows between unbounded preceding and 1 preceding) antes from intervalos
+)
+select docente,dia,turma,turno,estagio,tipo,realizada,inicio,fim,duracao registrada,
+ coalesce((select sum(extract(epoch from upper(f)-lower(f)))/3600 from unnest(tsmultirange(faixa)-coalesce(antes,'{}'::tsmultirange)) f),0) duracao
+from agenda;
+create temp view noites as select docente,tipo,sum(case when dia<'2026-12-14' then duracao else 0 end) anterior,sum(case when dia>='2026-12-14' then duracao else 0 end) atual,count(*) filter(where tipo='MAKEUP' and dia>='2026-12-14') registros_simultaneos from relogio where dia between '2026-12-07' and '2026-12-20' and turno='noite' group by 1,2;
 create temp view quarta as select * from semana where docente='Renata Cavalcanti' and dia='2026-12-16' and fim>'15:00';
 create temp view cobertura as select u.name docente,t.weekly_hours limite,q.turma,q.inicio,q.fim,q.duracao from "TeacherProfile" t join "User" u on u.id=t.user_id cross join quarta q where t.deleted_at is null and u.name<>q.docente and not exists(select 1 from semana w where w.docente=u.name and w.dia=q.dia and w.inicio<q.fim and w.fim>q.inicio);
 create temp view provas as select s.id avaliacao,s.student_id aluno,g.competence habilidade,g.phase bloco,g.score nota,g.assessed_on dia from "StageAssessment" s join "AssessmentGrade" g on g.assessment_id=s.id where s.deleted_at is null and g.deleted_at is null and g.assessed_on between '2026-08-24' and '2026-12-14';
@@ -81,6 +92,7 @@ create temp view desempenho as select a.*,b.primeira,b.segunda,b.primeira-b.segu
 left join lateral (select * from boletim b where a.aluno=b.aluno and b.habilidade='WRITTEN' order by segunda is not null desc, primeira is not null desc,avaliacao limit 1) b on true
 left join lateral(select round(100*avg(presente),2) frequencia from presencas p where p.aluno=a.aluno) f on true
 left join lateral(select bool_or(coalesce(recuperacao,(primeira+segunda)/2)<60) baixa,count((primeira+segunda)/2) completas from boletim where aluno=a.aluno) x on true;
+create temp view pareadas as select d.*, (select avg(nota) from provas p where p.aluno=d.aluno and habilidade='WRITTEN' and bloco='BLOCK_ONE') alternativa from desempenho d where queda is not null;
 create temp view quedas as select * from desempenho where estagio like 'Connect%' and frequencia>=75 and queda>0 order by queda desc,nome limit 5;
 create temp view faltas as select s.full_name nome,a.turma,a.dia,p.id,p.enrollment_id vinculo,e.student_id aluno,extract(epoch from a.fim-a.inicio)/60 minutos,coalesce(sum(c.minutes) filter(where ag.status='ATTENDED'),0) repostos,coalesce(sum(c.minutes) filter(where ag.status='SCHEDULED'),0) marcados
 from "Attendance" p join aulas a on a.id=p.class_session_id join "Enrollment" e on e.id=p.enrollment_id join "Student" s on s.id=e.student_id left join "MakeupCoverage" c on c.attendance_id=p.id and c.deleted_at is null left join "PedagogicalAppointment" ag on ag.id=c.appointment_id and ag.deleted_at is null where p.status='ABSENT' and a.confirmada is not null and p.deleted_at is null and a.dia<='2026-12-14' group by 1,2,3,4,5,6,7;

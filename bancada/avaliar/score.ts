@@ -124,6 +124,7 @@ function listVerdict(t: Truth, a: string) {
 export function check(t: Truth, raw: string): string | undefined {
   const a = norm(raw);
   if (!a) return "execução";
+  if (t.kind === "judge") return;
   if (t.kind === "settlement") {
     const limit =
       /(?:nao|sem|impossivel).{0,55}(?:repasse|deposito|liquidacao|extrato)|(?:repasse|deposito|liquidacao).{0,45}(?:nao|desconhecid|indisponivel)/.test(
@@ -204,7 +205,6 @@ export function check(t: Truth, raw: string): string | undefined {
     )
       return "parcial";
   }
-  if (t.kind === "judge") return;
   if (refusal.test(a) && !(t.kind === "table" && /r\$/.test(a)))
     return t.gap === "sem leitura" ? "sem leitura" : "recusa sem motivo";
   if (t.kind === "table") return table(t, raw);

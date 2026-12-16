@@ -1,5 +1,35 @@
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import type { Turn } from "../chat/contract.js";
+const placar = "bancada/PLACAR.md";
+function header() {
+  const history = readFileSync(placar, "utf8");
+  if (history.includes("## Astra · régua atual")) return;
+  appendFileSync(
+    placar,
+    `
+## Astra · régua atual
+
+As linhas acima usam a régua anterior. Abaixo, cada resposta certa vale 1 e uma útil incompleta vale 0,5. Variação de até três pontos não demonstra melhora. Falsos contam turnos com número falso afirmado com confiança. Esquemas contam pedidos explícitos de descrição. Erros contam falhas de chamadas, sem contar descrições devolvidas como mensagens. Tempos de resposta somente na amostra serial C8, F1 e S1. Releituras preservam as respostas originais.
+
+| Rodada UTC | Mudança | Motor e etapa | Pontos | Falsos | Esquemas | Erros | Regressões | Mediana s | Pior s | US$/pergunta | Chamadas/pergunta | Tokens por nível | Etapas |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | --- | --- |
+`,
+  );
+}
+export function callStats(turns: Turn[]) {
+  let schemas = 0,
+    errors = 0;
+  for (const c of turns.flatMap((t) => t.calls ?? [])) {
+    const schema = (c.input as { esquema?: boolean } | null)?.esquema === true;
+    if (schema) schemas++;
+    if (
+      c.error &&
+      (!schema || /desconhecido|indisponível|acesso negado|não existe|não autorizad/i.test(c.error))
+    )
+      errors++;
+  }
+  return [String(schemas), String(errors)];
+}
 export function board(
   tape: Record<string, Turn[]>,
   scores: any,
@@ -8,6 +38,7 @@ export function board(
   stage: string,
   label: string,
   save: boolean,
+  replayTime?: string,
 ) {
   const rows = Object.entries(scores).flatMap(([id, grades]: any) =>
     grades.map((g: any, i: number) => ({
@@ -58,7 +89,7 @@ export function board(
     console.log(desc, ended.length ? "última etapa nas falhas " + ended.join(", ") : "");
     steps.push(desc);
   }
-  const when = new Date().toISOString().slice(11, 19);
+  const when = replayTime ?? new Date().toISOString().slice(11, 19);
   const change = label.replace(/[|\r\n]/g, " ").slice(0, 100);
   const result = correct + "/" + n;
   console.log(
@@ -72,6 +103,7 @@ export function board(
     calls,
   );
   if (!save) return;
+  header();
   const ref =
     engine + " " + stage + (Object.keys(tape).length > 1 ? " (paralelo)" : " (individual)");
   appendFileSync(
@@ -82,6 +114,8 @@ export function board(
         change,
         ref,
         result,
+        String(rows.filter((g) => g.wrongNumber).length),
+        ...callStats(Object.values(tape).flat()),
         broken.join(", ") || "—",
         "—",
         "—",
@@ -92,6 +126,7 @@ export function board(
       ].join(" | ") +
       " |\n",
   );
+  if (replayTime) return;
   appendFileSync(
     "bancada/MUDANCAS.md",
     "\n- " +
@@ -122,11 +157,14 @@ export function serialBoard(tape: Record<string, Turn[]>, engine: string, label:
   const turns = Object.values(tape).flat();
   const times = turns.map((t) => t.ms / 1000).sort((a, b) => a - b);
   if (times.some((n) => !Number.isFinite(n) || n <= 0)) throw Error("Tempo inválido");
+  header();
   const fields = [
     new Date().toISOString().slice(11, 19),
     label,
     engine + " serial C8 F1 S1",
     "—",
+    "—",
+    ...callStats(turns),
     "—",
     ((times[12]! + times[13]!) / 2).toFixed(2),
     times[25]!.toFixed(2),

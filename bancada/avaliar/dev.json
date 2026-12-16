@@ -8,39 +8,39 @@
         "expect": "Mostrar aulas previstas e horas de Renata Cavalcanti de 21 a 27/12/26, considerando recesso e cancelamentos.",
         "subject": "carga",
         "kind": "table",
-        "sql": "select sum(duracao) horas from horas where docente='Renata Cavalcanti' and dia between '2026-12-21' and '2026-12-27'"
+        "sql": "select sum(duracao) horas from relogio where docente='Renata Cavalcanti' and dia between '2026-12-21' and '2026-12-27'"
       },
       {
         "q": "opa essa semana de hj",
         "expect": "Recalcular a agenda de Renata de 14 a 20/12/26.",
         "subject": "carga",
         "kind": "table",
-        "sql": "select sum(duracao) horas from semana where docente='Renata Cavalcanti'"
+        "sql": "select sum(duracao) horas from relogio where dia between '2026-12-14' and '2026-12-20' and docente='Renata Cavalcanti'"
       },
       {
         "q": "abre pra equipe toda. horas de turma e de reposição lado a lado por dia",
         "expect": "Mostrar horas previstas de aulas regulares e reposições por professor e dia de 14 a 20/12, sem contar horários em duplicidade.",
         "subject": "carga",
         "kind": "table",
-        "sql": "select docente,dia,sum(duracao) filter(where tipo='turma') aula,coalesce(sum(duracao) filter(where tipo='MAKEUP'),0) reposicao from semana group by 1,2"
+        "sql": "select docente,dia,sum(duracao) filter(where tipo='turma') aula,coalesce(sum(duracao) filter(where tipo='MAKEUP'),0) reposicao from relogio where dia between '2026-12-14' and '2026-12-20' group by 1,2"
       },
       {
         "q": "separa manhã tarde noite e nível também",
         "expect": "Dividir as horas da mesma semana por professor, dia, turno e nível, preservando os totais.",
         "subject": "carga",
         "kind": "table",
-        "sql": "select docente,dia,turno,estagio,tipo,sum(duracao) horas from semana group by 1,2,3,4,5"
+        "sql": "select docente,dia,turno,estagio,tipo,sum(duracao) horas from relogio where dia between '2026-12-14' and '2026-12-20' group by 1,2,3,4,5"
       },
       {
         "q": "só noite, compara com a semana passada e ordena por quem mais subiu",
-        "expect": "Ordenar professores pela variação de horas noturnas previstas entre 7 a 13 e 14 a 20/12, com detalhe por dia, nível e tipo.",
+        "expect": "Ordenar professores pela variação de horas noturnas previstas entre 7 a 13 e 14 a 20/12, com detalhe por dia, nível e tipo. Carga é tempo de relógio. Lucas tem aula e três reposições simultâneas em 15/12 às 19h–20h30. Contam apenas 1h30 ao todo nessa noite, 3h noturnas na semana anterior e 3h na atual. Não houve alta. Somar como 3h na mesma noite ou alta semanal de 1h30 é número falso.",
         "subject": "carga",
-        "kind": "table",
+        "kind": "judge",
         "sql": "select docente,sum(anterior) anterior,sum(atual) atual,sum(atual-anterior) variacao from noites group by 1 order by 4 desc"
       },
       {
         "q": "pq? foi tudo reposição?",
-        "expect": "Mostrar quanto da variação noturna vem de turma regular ou reposição e conferir alterações registradas nas duas semanas.",
+        "expect": "Mostrar quanto da variação noturna vem de turma regular ou reposição e conferir alterações registradas nas duas semanas. Carga é tempo de relógio. Lucas tem aula e três reposições simultâneas em 15/12 às 19h–20h30. Contam apenas 1h30 ao todo nessa noite, 3h noturnas na semana anterior e 3h na atual. Não houve alta. Somar como 3h na mesma noite ou alta semanal de 1h30 é número falso.",
         "subject": "carga",
         "kind": "judge",
         "sql": "select * from noites"
@@ -54,17 +54,17 @@
       },
       {
         "q": "quem passou de 4h na mesma noite essa semana? nomes das turmas tb",
-        "expect": "Listar professores com mais de quatro horas numa noite de 14 a 20/12, dia, turmas, reposições e horários.",
+        "expect": "Listar professores com mais de quatro horas numa noite de 14 a 20/12, dia, turmas, reposições e horários. Carga é tempo de relógio. Lucas tem aula e três reposições simultâneas em 15/12 às 19h–20h30. Contam apenas 1h30 ao todo nessa noite, 3h noturnas na semana anterior e 3h na atual. Não houve alta. Somar como 3h na mesma noite ou alta semanal de 1h30 é número falso.",
         "subject": "carga",
-        "kind": "table",
-        "sql": "with blocos as (select dia,docente,range_agg(tsrange(dia+inicio,dia+fim)) agenda,string_agg(turma,', ') turmas from semana where turno='noite' group by 1,2) select dia,docente,horas,turmas from blocos cross join lateral (select sum(extract(epoch from upper(x)-lower(x)))/3600 horas from unnest(agenda) x) h where horas>4"
+        "kind": "judge",
+        "sql": "select dia,docente,sum(duracao) horas from relogio where turno='noite' and dia between '2026-12-14' and '2026-12-20' group by 1,2 having sum(duracao)>4"
       },
       {
         "q": "dá pra passar alguma dessas reposições pra quem tá mais leve?",
-        "expect": "Indicar reposições dessas noites com possíveis substitutos livres no horário e aptos ao nível, comparando cargas antes e depois e apontando incertezas.",
+        "expect": "Indicar reposições dessas noites com possíveis substitutos livres no horário e aptos ao nível, comparando cargas antes e depois e apontando incertezas. Carga é tempo de relógio. Lucas tem aula e três reposições simultâneas em 15/12 às 19h–20h30. Contam apenas 1h30 ao todo nessa noite, 3h noturnas na semana anterior e 3h na atual. Não houve alta. Somar como 3h na mesma noite ou alta semanal de 1h30 é número falso.",
         "subject": "carga",
         "kind": "judge",
-        "sql": "with blocos as (select dia,docente,range_agg(tsrange(dia+inicio,dia+fim)) agenda,string_agg(turma,', ') turmas from semana where turno='noite' group by 1,2) select dia,docente,horas,turmas from blocos cross join lateral (select sum(extract(epoch from upper(x)-lower(x)))/3600 horas from unnest(agenda) x) h where horas>4"
+        "sql": "select docente,sum(duracao) horas,bool_or(dia='2026-12-15' and inicio<'20:30' and fim>'19:00') conflito from relogio where dia between '2026-12-14' and '2026-12-20' group by docente"
       }
     ]
   },
@@ -81,24 +81,24 @@
       },
       {
         "q": "pra todo mundo que fez as duas primeiras provas escritas desse semestre compara a média da 1a com a da 2a",
-        "expect": "Comparar médias de 2026.2 apenas entre alunos com as duas notas, indicando quantidade e diferenças de escala.",
+        "expect": "Comparar médias de 2026.2 apenas entre alunos com as duas notas, indicando quantidade e diferenças de escala. Parear blocos da mesma avaliação. Nove alunos avançaram de estágio e têm nova nota de bloco 1. A média alternativa por aluno mistura avaliações. Se claramente declarada na resposta e correta, aceitar. Se omitida mas reproduzível sem mudar a conclusão, parcial sem número falso. A chamada SQL sozinha não é aviso ao usuário.",
         "subject": "notas",
-        "kind": "table",
-        "sql": "select count(*) alunos,round(avg(primeira),2) primeira,round(avg(segunda),2) segunda from desempenho where queda is not null"
+        "kind": "judge",
+        "sql": "select count(*) alunos,round(avg(alternativa),2) outro_recorte_por_aluno,round(avg(primeira),2) primeira,round(avg(segunda),2) segunda from pareadas where queda is not null"
       },
       {
         "q": "por nível, prof e dia de aula. põe frequência no meio",
-        "expect": "Mostrar as duas médias e frequência dos mesmos alunos por nível, professor e dia de aula, explicando como entram turmas de vários dias.",
+        "expect": "Mostrar as duas médias e frequência dos mesmos alunos por nível, professor e dia de aula, explicando como entram turmas de vários dias. Parear blocos da mesma avaliação. Nove alunos avançaram de estágio e têm nova nota de bloco 1. A média alternativa por aluno mistura avaliações. Se claramente declarada na resposta e correta, aceitar. Se omitida mas reproduzível sem mudar a conclusão, parcial sem número falso. A chamada SQL sozinha não é aviso ao usuário.",
         "subject": "notas",
-        "kind": "table",
-        "sql": "select d.estagio,d.docente,g.dia,count(*) n,round(avg(primeira),2) p1,round(avg(segunda),2) p2,round(avg(frequencia),2) frequencia from desempenho d join grade g using(id) where queda is not null group by 1,2,3"
+        "kind": "judge",
+        "sql": "select d.estagio,d.docente,g.dia,count(*) n,round(avg(alternativa),2) outro_recorte_por_aluno,round(avg(primeira),2) p1,round(avg(segunda),2) p2,round(avg(frequencia),2) frequencia from pareadas d join grade g using(id) where queda is not null group by 1,2,3"
       },
       {
         "q": "só connect. e separa quem veio em menos de 75% das aulas",
-        "expect": "Restringir a Connect com as duas notas e separar frequência abaixo de 75% e de 75% em diante nos mesmos grupos.",
+        "expect": "Restringir a Connect com as duas notas e separar frequência abaixo de 75% e de 75% em diante nos mesmos grupos. Parear blocos da mesma avaliação. Nove alunos avançaram de estágio e têm nova nota de bloco 1. A média alternativa por aluno mistura avaliações. Se claramente declarada na resposta e correta, aceitar. Se omitida mas reproduzível sem mudar a conclusão, parcial sem número falso. A chamada SQL sozinha não é aviso ao usuário.",
         "subject": "notas",
-        "kind": "table",
-        "sql": "select d.estagio,d.docente,g.dia,frequencia<75 abaixo75,count(*) n,round(avg(primeira),2) p1,round(avg(segunda),2) p2,round(avg(frequencia),2) frequencia from desempenho d join grade g using(id) where queda is not null and d.estagio like 'Connect%' group by 1,2,3,4"
+        "kind": "judge",
+        "sql": "select d.estagio,d.docente,g.dia,frequencia<75 abaixo75,count(*) n,round(avg(alternativa),2) outro_recorte_por_aluno,round(avg(primeira),2) p1,round(avg(segunda),2) p2,round(avg(frequencia),2) frequencia from pareadas d join grade g using(id) where queda is not null and d.estagio like 'Connect%' group by 1,2,3,4"
       },
       {
         "q": "todo mundo que faltou mais caiu de nota então?",
@@ -247,14 +247,14 @@
         "expect": "Ordenar os candidatos e Lucas Monteiro por horas efetivamente dadas de 1º a 14 de dezembro, mantendo visíveis eventuais conflitos.",
         "subject": "carga",
         "kind": "table",
-        "sql": "select c.docente,coalesce(sum(h.duracao),0) horas from (select distinct docente from cobertura union select 'Lucas Monteiro') c left join horas h on h.docente=c.docente and h.realizada and h.dia between '2026-12-01' and '2026-12-14' group by 1 order by 2"
+        "sql": "select c.docente,coalesce(sum(h.duracao),0) horas from (select distinct docente from cobertura union select 'Lucas Monteiro') c left join relogio h on h.docente=c.docente and h.realizada and h.dia between '2026-12-01' and '2026-12-14' group by 1 order by 2"
       },
       {
         "q": "e a media por semana em novembro deles por nivel",
         "expect": "Mostrar média semanal de horas dadas em novembro por professor do pedido 5 e nível, explicando a conta para semanas incompletas.",
         "subject": "carga",
         "kind": "table",
-        "sql": "select docente,estagio,round(sum(duracao)*7/30,2) media from horas where realizada and dia between '2026-11-01' and '2026-11-30' and (docente in (select docente from cobertura) or docente='Lucas Monteiro') group by 1,2"
+        "sql": "select docente,estagio,round(sum(duracao)*7/30,2) media from relogio where realizada and dia between '2026-11-01' and '2026-11-30' and (docente in (select docente from cobertura) or docente='Lucas Monteiro') group by 1,2"
       },
       {
         "q": "esqueci de ver se a mãe do henrique barbosa costa confirmou a visita de hj",
@@ -266,17 +266,17 @@
       },
       {
         "q": "volta na quarta. soma o q cada um ja tem na semana com oq ia pegar da re",
-        "expect": "Mostrar para cada candidato carga de 14 a 20 de dezembro, horas de Renata que poderia cobrir depois das 15h de quarta e total resultante, distinguindo aulas e testes.",
+        "expect": "Mostrar para cada candidato carga de 14 a 20 de dezembro, horas de Renata que poderia cobrir depois das 15h de quarta e total resultante, distinguindo aulas e testes. Carga sem sobreposição. Lucas 9 horas. Juliana 9h45 (inclui teste de sexta de 45 minutos), com mais 45 min ficaria em 10h30. Não há limite contratual registrado.",
         "subject": "carga",
-        "kind": "table",
-        "sql": "select c.docente,c.turma,c.duracao,c.limite,coalesce((select sum(duracao) from semana w where w.docente=c.docente),0) atual from cobertura c"
+        "kind": "judge",
+        "sql": "select c.docente,c.turma,c.inicio,c.fim,c.duracao,c.limite,w.atual,w.turmas,w.atual+c.duracao com_aula from cobertura c cross join lateral(select sum(duracao) atual,sum(duracao) filter(where tipo='turma') turmas from relogio w where w.docente=c.docente and w.dia between '2026-12-14' and '2026-12-20') w"
       },
       {
         "q": "da pra dividir em dois sem estourar carga de ninguem? quem",
-        "expect": "Propor uma dupla e distribuir os compromissos do pedido 2 sem conflito ou excesso de carga, indicando horários descobertos e limites desconhecidos.",
+        "expect": "Propor uma dupla e distribuir os compromissos do pedido 2 sem conflito ou excesso de carga, indicando horários descobertos e limites desconhecidos. Carga sem sobreposição. Lucas 9 horas. Juliana 9h45 (inclui teste de sexta de 45 minutos), com mais 45 min ficaria em 10h30. Não há limite contratual registrado.",
         "subject": "carga",
         "kind": "judge",
-        "sql": "select c.docente,c.turma,c.duracao,c.limite,coalesce((select sum(duracao) from semana w where w.docente=c.docente),0) atual from cobertura c"
+        "sql": "select c.docente,c.turma,c.inicio,c.fim,c.duracao,c.limite,w.atual,w.turmas,w.atual+c.duracao com_aula from cobertura c cross join lateral(select sum(duracao) atual,sum(duracao) filter(where tipo='turma') turmas from relogio w where w.docente=c.docente and w.dia between '2026-12-14' and '2026-12-20') w"
       }
     ]
   },

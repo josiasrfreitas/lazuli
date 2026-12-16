@@ -50,8 +50,8 @@ async function run() {
   const { production } = await import("./prod.js");
   const { assess, report } = await import("./score.js");
   const start = Date.now();
-  for (const stage of ["relampago", "rapida", "completa", "assistente", "estresse"]) {
-    if (!arg("etapa") && ["assistente", "estresse"].includes(stage)) continue;
+  for (const stage of ["relampago", "rapida", "completa", "assistente", "estresse", "regressao"]) {
+    if (!arg("etapa") && ["assistente", "estresse", "regressao"].includes(stage)) continue;
     if (arg("etapa") && arg("etapa") !== stage) continue;
     const version = engine + (arg("sem") ? "-sem-" + arg("sem") : "");
     const path = dir + "/" + version + "-" + stage;
@@ -59,7 +59,7 @@ async function run() {
     const all: Dialog[] =
       stage === "relampago"
         ? light
-        : ["assistente", "estresse"].includes(stage)
+        : ["assistente", "estresse", "regressao"].includes(stage)
           ? JSON.parse(readFileSync(new URL("./" + stage + ".json", import.meta.url), "utf8"))
           : (await import("./dev.js")).dev;
     let items =
@@ -115,11 +115,11 @@ async function run() {
         ),
       ),
     );
-    if (args.includes("--piloto"))
+    if (!recorded || args.includes("--piloto"))
       writeFileSync(
         (arg("reler")?.startsWith(dir + "/")
           ? arg("reler")!.replace(/\.json$/, "") + ".astra"
-          : path + "-" + from) + ".notas.json",
+          : path + "-" + from + ".astra") + ".notas.json",
         JSON.stringify(scores),
         { mode: 0o600 },
       );
