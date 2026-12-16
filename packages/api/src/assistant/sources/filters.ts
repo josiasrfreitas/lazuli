@@ -1,22 +1,45 @@
+import type { JsonValue } from "../../catalog/definition.js";
 import type { Cell, Row } from "../result.js";
-import { normalize, SourceError, weekdayLabels, type Source, type References } from "./contract.js";
+import {
+  dateLength,
+  normalize,
+  SourceError,
+  weekdayLabels,
+  type Source,
+  type Column,
+  type References,
+} from "./contract.js";
 
-type Filters = Record<string, unknown>;
-const dateValue = (value: unknown) => {
-  if (value === undefined) return undefined;
+type Filters = Record<string, JsonValue>;
+type Context = { source: Source; refs: References };
+type Selection = { base: Row[]; rows: Row[]; filters: Filters };
+type Plan = {
+  from: string | undefined;
+  to: string | undefined;
+  select: (rows: Row[]) => Selection;
+};
+type Criteria = {
+  applied: Filters;
+  tests: ((row: Row) => boolean)[];
+  categories: Map<string, string>;
+  searches: Map<string, (cell: Cell) => boolean>;
+};
+const maxOptions = 30;
+const dateValue = (value: JsonValue | undefined): string | undefined => {
+  if (value === undefined) return;
   if (
     typeof value !== "string" ||
     !/^\d{4}-\d\d-\d\d$/u.test(value) ||
     !Number.isFinite(Date.parse(value)) ||
-    new Date(value).toISOString().slice(0, 10) !== value
+    new Date(value).toISOString().slice(0, dateLength) !== value
   )
     throw new SourceError("Use de e ate em AAAA-MM-DD.");
   return value;
 };
-const equals = (left: Cell | undefined, right: unknown) =>
+const equals = (left: Cell | undefined, right: JsonValue | undefined): boolean =>
   left === right ||
   (typeof left === "string" && typeof right === "string" && normalize(left) === normalize(right));
-function dayFilter(value: string) {
+function dayFilter(value: string): (cell: Cell) => boolean {
   const day = normalize(value).replace(/[- ]feira$/u, "");
   if (!weekdayLabels.some((label) => normalize(label) === day))
     throw new SourceError("Informe um dia, por exemplo terça, em dias_da_turma.");
@@ -24,40 +47,49 @@ function dayFilter(value: string) {
     typeof cell === "string" && cell.split(", ").some((label) => normalize(label) === day);
 }
 
-function labelFilter(options: string[], term: string, stages?: ReadonlyMap<string, string>) {
-  const label = (value: string) => normalize(stages?.get(value) ?? value);
+const phrase = (value: string): string =>
+  " " +
+  value
+    .split(/[^a-z0-9]+/u)
+    .filter(Boolean)
+    .join(" ") +
+  " ";
+function labelFilter(
+  options: string[],
+  { term, stages }: { term: string; stages: ReadonlyMap<string, string> | undefined },
+): string[] {
+  const label = (value: string): string => normalize(stages?.get(value) ?? value);
   const key = normalize(term);
   const exact = options.filter((value) => normalize(value) === key || label(value) === key);
-  if (exact.length || !stages) return exact;
-  const phrase = (value: string) =>
-    " " +
-    value
-      .split(/[^a-z0-9]+/u)
-      .filter(Boolean)
-      .join(" ") +
-    " ";
+  if (exact.length > 0 || !stages) return exact;
   return options.filter(
     (value) => phrase(key).trim() !== "" && phrase(label(value)).includes(phrase(key)),
   );
 }
 
-function nameFilter(source: Source, filters: Filters, applied: Filters, refs: References) {
-  const { nomeComeca, nomeContem, campoNome } = filters;
-  if (nomeComeca === undefined && nomeContem === undefined && campoNome === undefined)
-    return undefined;
+const invalidName = "Use campoNome com a coluna de pessoa e um filtro nomeComeca ou nomeContem.";
+function nameTerm({ nomeComeca, nomeContem, campoNome }: Filters): string | null {
+  if (nomeComeca === undefined && nomeContem === undefined && campoNome === undefined) return null;
   const term = nomeComeca ?? nomeContem;
-  const ref = typeof term === "string" ? refs.personRef(term) : undefined;
-  const field = campoNome ?? ref?.split("_")[0]?.toLowerCase();
   if (
-    typeof field !== "string" ||
-    source.columns[field]?.filter !== "person" ||
     typeof term !== "string" ||
     !term.trim() ||
     (nomeComeca !== undefined && nomeContem !== undefined)
   )
-    throw new SourceError(
-      "Use campoNome com a coluna de pessoa e um filtro nomeComeca ou nomeContem.",
-    );
+    throw new SourceError(invalidName);
+  return term;
+}
+function nameFilter(
+  { source, refs }: Context,
+  applied: Filters,
+): ((row: Row) => boolean) | undefined {
+  const term = nameTerm(applied);
+  if (!term) return;
+  const { campoNome, nomeComeca } = applied;
+  const ref = refs.personRef(term);
+  const field = campoNome ?? ref?.split("_")[0]?.toLowerCase();
+  if (typeof field !== "string" || source.columns[field]?.filter !== "person")
+    throw new SourceError(invalidName);
   if (ref) {
     delete applied.nomeContem;
     delete applied.nomeComeca;
@@ -67,71 +99,99 @@ function nameFilter(source: Source, filters: Filters, applied: Filters, refs: Re
   return (row: Row) => refs.matchesName(row[field] ?? null, term, nomeComeca !== undefined);
 }
 
-export function planFilters(source: Source, filters: Filters, refs: References) {
+function validate({ source }: Context, [field, value]: [string, JsonValue]): Column {
+  const column = source.columns[field];
+  if (
+    !column ||
+    !Object.hasOwn(source.columns, field) ||
+    (value !== null &&
+      typeof value !== (column.type === "date" || column.type === "text" ? "string" : column.type))
+  )
+    throw new SourceError(
+      "Filtro não aplicado: " +
+        field +
+        ". Use de, ate ou igualdade em " +
+        Object.keys(source.columns).join(", "),
+    );
+  return column;
+}
+function addCriterion(context: Context & Criteria, [field, value]: [string, JsonValue]): void {
+  const { refs, tests, applied, searches, categories } = context;
+  const column = validate(context, [field, value]);
+  if (typeof value !== "string") {
+    tests.push((row) => equals(row[field], value));
+    return;
+  }
+  if (column.filter === "person") {
+    const ref = refs.personRef(value);
+    if (!ref && /^(BUSCA|GRUPO)_\d+$/u.test(value)) {
+      searches.set(field, (cell) => refs.matchesName(cell, value, false));
+      return;
+    }
+    applied[field] = ref ?? value;
+  }
+  if (column.filter === "weekday") {
+    const test = dayFilter(value);
+    tests.push((row) => test(row[field] ?? null));
+  } else if (column.filter === "label" || column.filter === "stage") {
+    categories.set(field, value);
+  } else tests.push((row) => equals(row[field], applied[field]));
+}
+function selectCategories(
+  context: Context & Criteria,
+  { base, rows }: { base: Row[]; rows: Row[] },
+): Row[] {
+  const { source, refs, categories, applied } = context;
+  let selected = rows;
+  for (const [field, term] of categories) {
+    const options = [
+      ...new Set(base.map((row) => row[field]).filter((value) => typeof value === "string")),
+    ];
+    const matches = labelFilter(options, {
+      term,
+      stages: source.columns[field]?.filter === "stage" ? refs.stages : undefined,
+    });
+    if (options.length > 0 && matches.length === 0)
+      throw new SourceError(
+        "Confira " + field + " entre " + options.slice(0, maxOptions).join(", "),
+      );
+    selected = selected.filter((row) => matches.includes(String(row[field])));
+    applied[field] = matches.length > 1 ? matches : (matches[0] ?? term);
+  }
+
+  return selected;
+}
+export function planFilters(context: Context, filters: Filters): Plan {
   const from = dateValue(filters.de);
   const to = dateValue(filters.ate);
   if (from && to && from > to) throw new SourceError("Intervalo invertido.");
   const applied = { ...filters };
-  const byName = nameFilter(source, filters, applied, refs);
-  const tests: ((row: Row) => boolean)[] = [];
-  const categories = new Map<string, string>();
-  const searches = new Map<string, (value: Cell) => boolean>();
-  for (const [field, value] of Object.entries(filters)) {
-    if (["de", "ate", "campoNome", "nomeContem", "nomeComeca"].includes(field)) continue;
-    const column = source.columns[field];
-    if (
-      !column ||
-      !Object.hasOwn(source.columns, field) ||
-      (value !== null &&
-        typeof value !==
-          (column.type === "date" || column.type === "text" ? "string" : column.type))
-    )
-      throw new SourceError(
-        "Filtro não aplicado: " +
-          field +
-          ". Use de, ate ou igualdade em " +
-          Object.keys(source.columns).join(", "),
-      );
-    if (typeof value === "string" && column.filter === "person") {
-      const ref = refs.personRef(value);
-      if (!ref && /^(BUSCA|GRUPO)_\d+$/u.test(value)) {
-        searches.set(field, (cell) => refs.matchesName(cell, value, false));
-        continue;
-      }
-      applied[field] = ref ?? value;
-    }
-    if (typeof value === "string" && column.filter === "weekday") {
-      const test = dayFilter(value);
-      tests.push((row) => test(row[field] ?? null));
-    } else if (
-      typeof value === "string" &&
-      (column.filter === "label" || column.filter === "stage")
-    ) {
-      categories.set(field, value);
-    } else tests.push((row) => equals(row[field], applied[field]));
+  const byName = nameFilter(context, applied);
+  const criteria: Criteria & Context = {
+    ...context,
+    applied,
+    tests: [],
+    categories: new Map(),
+    searches: new Map(),
+  };
+  for (const entry of Object.entries(filters)) {
+    if (!["de", "ate", "campoNome", "nomeContem", "nomeComeca"].includes(entry[0]))
+      addCriterion(criteria, entry);
   }
-  function select(rows: Row[]) {
+  const { tests, searches } = criteria;
+  function select(rows: Row[]): Selection {
     const base = rows.filter((row) => tests.every((test) => test(row)));
     let selected = base;
     for (const [field, test] of searches) {
       selected = selected.filter((row) => test(row[field] ?? null));
-      applied[field] = [...new Set(selected.map((row) => row[field]))];
+      applied[field] = [...new Set(selected.map((row) => row[field] ?? null))];
     }
-    for (const [field, term] of categories) {
-      const options = [
-        ...new Set(base.map((row) => row[field]).filter((value) => typeof value === "string")),
-      ];
-      const matches = labelFilter(
-        options,
-        term,
-        source.columns[field]?.filter === "stage" ? refs.stages : undefined,
-      );
-      if (options.length && !matches.length)
-        throw new SourceError("Confira " + field + " entre " + options.slice(0, 30).join(", "));
-      selected = selected.filter((row) => matches.includes(String(row[field])));
-      applied[field] = matches.length > 1 ? matches : (matches[0] ?? term);
-    }
-    return { base, rows: byName ? selected.filter(byName) : selected, filters: applied };
+    selected = selectCategories(criteria, { base, rows: selected });
+    return {
+      base,
+      rows: byName ? selected.filter((row) => byName(row)) : selected,
+      filters: applied,
+    };
   }
   return { from, to, select };
 }

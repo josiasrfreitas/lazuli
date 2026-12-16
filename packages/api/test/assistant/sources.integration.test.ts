@@ -23,7 +23,7 @@ const session = {
     token: () => {
       throw new Error("Unexpected reference");
     },
-    personRef: () => undefined,
+    personRef: () => null,
     matchesName: () => false,
   },
   authorize: () => Promise.resolve({ actor, paths }),
@@ -98,7 +98,7 @@ void it("records a read failure once without exposing database errors, filter va
     },
   ]);
 });
-function assertDuration(event: object | undefined) {
+function assertDuration(event: object | undefined): number {
   assert.ok(
     event &&
       "duration_ms" in event &&
@@ -143,11 +143,10 @@ void it("rejects unknown filters before reading the source and never logs unknow
 void it("matches the recorded source description byte for byte", async () => {
   const error =
     'Turma de qualquer semestre por início da turma ou do semestre, ocupação hoje. Use de e ate inclusivos ou igualdade em coluna. {"data":"d","mes":"t","turma":"t","semestre":"t","professor":"t","estagio":"t","trilha":"t","situacao":"t","capacidade":"n","alunos":"n","vagas":"n","tipo":"t","formato":"t","com_vaga":"b","dias_da_turma":"t"}';
-  const replay = await compareRead(
-    session,
-    { input: { nome: "lista_turmas", esquema: true }, error },
-    error,
-  );
+  const replay = await compareRead(session, {
+    call: { input: { nome: "lista_turmas", esquema: true }, error },
+    expected: error,
+  });
   assert.deepEqual(replay, { recorded: true, full: true });
 });
 

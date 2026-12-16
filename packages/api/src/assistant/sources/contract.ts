@@ -78,8 +78,10 @@ export type Source = {
 
 export class SourceError extends Error {}
 export const limit = 5000;
-export function dateFields(date: string | null) {
-  return { data: date, mes: date?.slice(0, 7) ?? null };
+export const dateLength = 10;
+const monthLength = 7;
+export function dateFields(date: string | null): { data: string | null; mes: string | null } {
+  return { data: date, mes: date?.slice(0, monthLength) ?? null };
 }
 
 export const weekdayLabels = [
@@ -91,6 +93,6 @@ export const weekdayLabels = [
   "sexta",
   "sábado",
 ] as const;
-export function normalize(text: string) {
-  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+export function normalize(text: string): string {
+  return text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase().trim();
 }

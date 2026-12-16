@@ -2,6 +2,7 @@ import { classListInputSchema } from "@lazuli/validators";
 import { listClasses } from "../../classes/read.js";
 import {
   dateFields,
+  dateLength,
   day,
   month,
   label,
@@ -28,7 +29,24 @@ const weekdayIndex = {
   SATURDAY: 6,
 } as const;
 
-export async function classRows({ tx, now, references }: ReadContext) {
+type ClassRow = {
+  data: string | null;
+  mes: string | null;
+  turma: string;
+  semestre: string;
+  professor: string | null;
+  estagio: string | null;
+  trilha: string | null;
+  situacao: string;
+  capacidade: number;
+  alunos: number;
+  vagas: number;
+  tipo: string;
+  formato: string;
+  com_vaga: boolean;
+  dias_da_turma: string | null;
+};
+export async function classRows({ tx, now, references }: ReadContext): Promise<ClassRow[]> {
   const { rows, total } = await listClasses({
     database: tx,
     now,
@@ -36,25 +54,26 @@ export async function classRows({ tx, now, references }: ReadContext) {
   });
   if (total > limit) throw new SourceError("Mais de 5000 turmas.");
   const missing = rows.filter((row) => !row.startDate).map((row) => row.semesterId);
-  const periods = missing.length
-    ? await tx.period.findMany({
-        where: { deletedAt: null, id: { in: missing } },
-        select: { id: true, startDate: true },
-      })
-    : [];
+  const periods =
+    missing.length > 0
+      ? await tx.period.findMany({
+          where: { deletedAt: null, id: { in: missing } },
+          select: { id: true, startDate: true },
+        })
+      : [];
   const starts = new Map(periods.map((period) => [period.id, period.startDate]));
-  let slots = 0;
+  const slots = rows.reduce((sum, row) => sum + row.scheduleSlots.length, 0);
+  if (slots > limit)
+    throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).");
+  const startDay = (row: (typeof rows)[number]): string | null =>
+    (row.startDate ?? starts.get(row.semesterId))?.toISOString().slice(0, dateLength) ?? null;
   return rows.map((row) => {
-    slots += row.scheduleSlots.length;
-    if (slots > limit)
-      throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).");
-    const start = row.startDate ?? starts.get(row.semesterId);
     const vacancies = Math.max(0, row.capacity - row.occupancy);
     const days = new Set(
       row.scheduleSlots.map((slot) => weekdayLabels[weekdayIndex[slot.weekday]]),
     );
     return {
-      ...dateFields(start?.toISOString().slice(0, 10) ?? null),
+      ...dateFields(startDay(row)),
       turma: references.token(row.id),
       semestre: row.semester.name,
       professor: row.currentTeacher ? references.token(row.currentTeacher.id) : null,

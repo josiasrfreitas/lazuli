@@ -49,7 +49,7 @@ export const installments: Source = {
     vencida_em_aberto: flag,
   },
   async query({ tx, now, from, to, references }) {
-    const rows = await installmentSnapshot(tx, now, from, to);
+    const rows = await installmentSnapshot(tx, { now, dueFrom: from, dueTo: to });
     if (!rows) throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate.");
     const details = await installmentDetails(
       tx,
@@ -59,6 +59,7 @@ export const installments: Source = {
       const extra = details.get(item.installmentId);
       if (!extra) throw new Error("Missing installment");
       const [only] = item.beneficiaries;
+      const regular = item.origin === "TUITION" ? "normal" : "outra";
       const open = item.collectibleBalanceCents > 0;
       return {
         ...dateFields(item.dueDate),
@@ -82,7 +83,7 @@ export const installments: Source = {
         quitacao: item.paidOn ?? null,
         em_aberto: open,
         vencida_em_aberto: open && item.overdueDays > 0,
-        grupo: extra.negotiated ? "acordo" : item.origin === "TUITION" ? "normal" : "outra",
+        grupo: extra.negotiated ? "acordo" : regular,
       };
     });
   },

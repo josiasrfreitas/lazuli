@@ -1,7 +1,10 @@
 import type { FinanceDatabase } from "./shared.js";
 
 // Batch only the extra fields for the authorized installment page.
-export async function installmentDetails(database: FinanceDatabase, ids: string[]) {
+export async function installmentDetails(
+  database: FinanceDatabase,
+  ids: string[],
+): Promise<Map<string, { contractId: string | null; discountCents: number; negotiated: boolean }>> {
   const selected = { in: ids };
   const details = await database.installment.findMany({
     where: { id: selected },

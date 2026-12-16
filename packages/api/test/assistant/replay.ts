@@ -12,9 +12,8 @@ type Call = {
 // re-executed fixture read. Never include cell values or tool arguments in failures.
 export async function compareRead(
   session: Parameters<typeof readSource>[0],
-  call: Call,
-  expected: Result | string,
-) {
+  { call, expected }: { call: Call; expected: Result | string },
+): Promise<{ recorded: boolean; full: boolean }> {
   const reply = await readSource(session, call.input);
   if (reply.status !== "ok") {
     return { recorded: reply.message === call.error, full: expected === reply.message };

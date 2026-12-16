@@ -4,6 +4,8 @@ import { buildStudentListWhere } from "../../students/list-query.js";
 import { classRows } from "./classes.js";
 import {
   dateFields,
+  dateLength,
+  type ReadContext,
   day,
   month,
   label,
@@ -20,14 +22,20 @@ import {
   type Source,
 } from "./contract.js";
 
-function age(birth: Date | null, today: string) {
+const yearLength = 4;
+const monthOffset = 5;
+function age(birth: Date | null, today: string): number | null {
   if (!birth) return null;
-  const date = birth.toISOString().slice(0, 10);
+  const date = birth.toISOString().slice(0, dateLength);
   return (
-    Number(today.slice(0, 4)) - Number(date.slice(0, 4)) - Number(today.slice(5) < date.slice(5))
+    Number(today.slice(0, yearLength)) -
+    Number(date.slice(0, yearLength)) -
+    Number(today.slice(monthOffset) < date.slice(monthOffset))
   );
 }
-function stageCodes(stages: ReadonlyMap<string, string>) {
+function stageCodes(
+  stages: ReadonlyMap<string, string>,
+): (name: string | undefined) => string | null {
   const codes = new Map<string, string | null>();
   for (const [code, name] of stages) {
     const key = normalize(name);
@@ -37,6 +45,42 @@ function stageCodes(stages: ReadonlyMap<string, string>) {
     name && !stages.has(name) ? (codes.get(normalize(name)) ?? name) : (name ?? null);
 }
 
+async function firstEntries(
+  { tx, now }: ReadContext,
+  ids: string[],
+): Promise<Map<string, string | undefined>> {
+  const cutoff = new Date(saoPauloDateOnly(now));
+  const earliest = await tx.enrollment.groupBy({
+    by: ["studentId"],
+    where: {
+      deletedAt: null,
+      studentId: { in: ids },
+      class: { deletedAt: null },
+      entryDate: { lte: cutoff },
+      OR: [{ exitReason: null }, { exitReason: { not: "CORRECTION" } }],
+    },
+    _min: { entryDate: true },
+  });
+  return new Map(
+    earliest.map((entry) => [
+      entry.studentId,
+      entry._min.entryDate?.toISOString().slice(0, dateLength),
+    ]),
+  );
+}
+function classFields(group: Awaited<ReturnType<typeof classRows>>[number] | undefined): {
+  professor: string | null;
+  estagio_turma: string | null;
+  trilha: string | null;
+  dias_da_turma: string | null;
+} {
+  return {
+    professor: group?.professor ?? null,
+    estagio_turma: group?.estagio ?? null,
+    trilha: group?.trilha ?? null,
+    dias_da_turma: group?.dias_da_turma ?? null,
+  };
+}
 export const students: Source = {
   key: "lista_alunos",
   example: "idade=12",
@@ -108,22 +152,17 @@ export const students: Source = {
     });
     if (rows.length > limit)
       throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).");
-    const earliest = await tx.enrollment.groupBy({
-      by: ["studentId"],
-      where: {
-        deletedAt: null,
-        studentId: { in: rows.map((row) => row.id) },
-        class: { deletedAt: null },
-        entryDate: { lte: cutoff },
-        OR: [{ exitReason: null }, { exitReason: { not: "CORRECTION" } }],
-      },
-      _min: { entryDate: true },
-    });
-    const first = new Map(
-      earliest.map((entry) => [entry.studentId, entry._min.entryDate?.toISOString().slice(0, 10)]),
+    const first = await firstEntries(
+      context,
+      rows.map((row) => row.id),
     );
-    const groups = new Map((await classRows(context)).map((group) => [group.turma, group]));
+    const classes = await classRows(context);
+    const groups = new Map(classes.map((group) => [group.turma, group]));
     const code = stageCodes(references.stages);
+    const stageOf = (
+      current: (typeof rows)[number]["enrollments"][number] | undefined,
+    ): string | null =>
+      code(current?.progressRecords[0]?.stage.name ?? current?.class.sharedStage?.name);
     return rows.map((row) => {
       const current = row.enrollments[0];
       const group = current ? groups.get(references.token(current.classId)) : undefined;
@@ -135,15 +174,12 @@ export const students: Source = {
         situacao: row.status,
         matricula: current ? references.token(current.id) : null,
         turma: current ? references.token(current.classId) : null,
-        estagio: code(current?.progressRecords[0]?.stage.name ?? current?.class.sharedStage?.name),
+        estagio: stageOf(current),
         matriculado_agora: !!current,
         matriculado: !!current,
-        entrada_na_turma: current?.entryDate.toISOString().slice(0, 10) ?? null,
+        entrada_na_turma: current?.entryDate.toISOString().slice(0, dateLength) ?? null,
         primeira_entrada_na_escola: first.get(row.id) ?? null,
-        professor: group?.professor ?? null,
-        estagio_turma: group?.estagio ?? null,
-        trilha: group?.trilha ?? null,
-        dias_da_turma: group?.dias_da_turma ?? null,
+        ...classFields(group),
       };
     });
   },

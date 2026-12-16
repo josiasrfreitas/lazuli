@@ -11,13 +11,13 @@ const references = {
     throw new Error("Unexpected database id");
   },
   personRef: (value: string) => (value.startsWith("ALUNO_") ? value : undefined),
-  matchesName: (cell: unknown, value: string) => cell === value,
+  matchesName: (cell: string | number | boolean | null, value: string) => cell === value,
 };
 
 void it("combines weekday membership, stage label and typed filters without changing the input", () => {
   const filters = { dias_da_turma: "terça-feira", estagio: "etapa inicial", com_vaga: true };
   const first = { dias_da_turma: "terça, quinta", estagio: "E1", com_vaga: true };
-  const plan = planFilters(classes, filters, references);
+  const plan = planFilters({ source: classes, refs: references }, filters);
   const result = plan.select([
     first,
     { ...first, com_vaga: false },
@@ -29,26 +29,31 @@ void it("combines weekday membership, stage label and typed filters without chan
 });
 
 void it("checks dates, types and filter names even before an empty read", () => {
-  for (const filters of [
+  const invalid: Record<string, string>[] = [
     { de: "2026-02-29" },
     { de: "2026-01-02", ate: "2026-01-01" },
     { com_vaga: "true" },
     { constructor: "x" },
-  ]) {
+  ];
+  for (const filters of invalid) {
     assert.throws(
-      () => planFilters(classes, filters, references),
+      () => planFilters({ source: classes, refs: references }, filters),
       /Use de|Intervalo invertido|Filtro não aplicado/u,
     );
   }
 });
 
 void it("matches a person reference only in a declared person column", () => {
-  const plan = planFilters(students, { nomeContem: "ALUNO_001" }, references);
+  const plan = planFilters({ source: students, refs: references }, { nomeContem: "ALUNO_001" });
   const result = plan.select([{ aluno: "ALUNO_001" }, { aluno: "ALUNO_002" }]);
   assert.deepEqual(result.rows, [{ aluno: "ALUNO_001" }]);
   assert.deepEqual(result.filters, { aluno: "ALUNO_001" });
   assert.throws(
-    () => planFilters(students, { campoNome: "turma", nomeContem: "ALUNO_001" }, references),
+    () =>
+      planFilters(
+        { source: students, refs: references },
+        { campoNome: "turma", nomeContem: "ALUNO_001" },
+      ),
     /coluna de pessoa/u,
   );
 });
