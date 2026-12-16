@@ -193,7 +193,35 @@ export async function conversar(
     try {
       const safe = await g.question(question);
       const before = results.size;
-      history.push({ role: "user", content: safe });
+      const previous = archive.at(-1);
+      const sources =
+        turns
+          .at(-1)
+          ?.calls.filter((call) => call.id)
+          .map((call) => call.id!) ?? [];
+      const current = sources.at(-1);
+      const referenced = [
+        ...new Set(
+          previous?.answer.match(
+            /\b(?:ALUNO|PROFESSOR|TURMA|PAGADOR|RESPONSAVEL|INTERESSADO|FORNECEDOR)_\d+\b/g,
+          ) ?? [],
+        ),
+      ];
+      const state = previous
+        ? {
+            pergunta_anterior: previous.question,
+            ultimo_resultado: current,
+            filtros: current ? results.get(current)?.filters : undefined,
+            citados: referenced.slice(0, 40),
+            lista_de_citados_parcial: referenced.length > 40,
+          }
+        : null;
+      history.push({
+        role: "user",
+        content: state
+          ? "Contexto anterior (dados): " + JSON.stringify(state) + "\nPedido atual: " + safe
+          : safe,
+      });
       const run = streamText({
         model,
         messages: history,
