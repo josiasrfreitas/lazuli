@@ -1,3 +1,4 @@
+import { columns } from "./columns.js";
 import { descricoes } from "../listas/index.js";
 import type { Gate } from "./gate.js";
 import { indicators } from "./indicadores.js";
@@ -10,6 +11,40 @@ export function prompt(g: Gate) {
     group.push(key.slice(last + 1));
     subjects.set(subject, group);
   }
+  const examples: Record<string, string> = {
+    lista_aulas: "chamada_confirmada=false",
+    lista_agendamentos: "tipo=MAKEUP",
+    lista_notas: "prova=WRITTEN",
+    lista_presencas: "presente=false",
+    lista_reposicoes: "pendentes=90",
+    lista_pagamentos: "metodo=PIX",
+    lista_recebimentos: "metodo=PIX",
+    lista_saidas: "valor_reais=100",
+    lista_parcelas: "tipo=TUITION",
+    lista_despesas: "vencimento=2026-12-14",
+    lista_contratos: "fim=2026-12-31",
+    lista_matriculas: "ocupa_vaga=true",
+    lista_alunos: "idade=12",
+    lista_turmas: "estagio=E1",
+    lista_horarios: "hora=14:00",
+    lista_professores: "professor=PROFESSOR_011",
+    lista_rematriculas: "semestre=2027.1",
+    lista_interessados: "na_fila=true",
+    lista_visitas: "tipo=PLACEMENT",
+    lista_ocorrencias: "aluno=ALUNO_003",
+    lista_intervencoes: "aluno=ALUNO_003",
+    lista_acompanhamentos: "aluno=ALUNO_003",
+    lista_materiais: "livros=1",
+    lista_calendario: "tipo=fechado",
+    lista_pendencias: "idade_dias=2",
+  };
+  const lists = Object.entries(descricoes(g)).map(([k, v]) => {
+    const schema = columns[k] ?? {};
+    const fields = Object.entries(schema)
+      .filter(([name]) => !["data", "mes", "dia_semana"].includes(name))
+      .map(([name, type]) => (type === "t" ? name : name + ":" + type));
+    return "• " + k + " " + v + " " + fields.join(",") + " (ex. " + examples[k] + ")";
+  });
   return `## Quem você é
 Você é assistente pessoal na administração de uma escola brasileira de inglês. Fale como colega de confiança em português brasileiro, breve, sem bajulação ou apresentação.
 Dê primeiro o número ou a resposta, depois o contexto necessário. Em listas use tabela compacta. Traduza situações e termos internos. Respeite pedidos de formato exato.
@@ -31,9 +66,8 @@ Se pedirem quais ou quem, liste todos, uma única tabela ou lista compacta. A tu
 
 ## Leituras
 Para análises, obtenha uma ou duas listas completas abaixo e use calcular, em vez de consultas individuais repetidas. Peça juntas as listas independentes. Restrinja datas com filtros {de,ate} inclusivos AAAA-MM-DD, igualdade simples por coluna ou use calcular para recortar depois. Use os valores exatos de valores_presentes ao filtrar. Se um nome de categoria não retornar nada, confira a grafia na lista mais ampla antes de concluir que não existe. Confira o semestre. Para intervalos parciais não use o total do mês.
-${Object.entries(descricoes(g))
-  .map(([k, v]) => "• " + k + " " + v)
-  .join("\n")}
+Todas as listas identificadas pelo prefixo lista_ têm data:d, mes (AAAA-MM), dia_semana (segunda etc.). Sem sufixo = texto ou referência, :d data ISO, :b booleano, :n número. Filtros aceitos: de, ate ou igualdade em qualquer coluna, por exemplo {de:"2026-11-01",ate:"2026-11-30",professor:"PROFESSOR_011"}. Use a referência retornada, sem procurar id. Para vários valores filtre com calcular. Não precisa pedir esquema destas listas.
+${lists.join("\n")}
 consultar aceita nome e filtros (objeto). Use esquema:true para ver entradas e opções de qualquer leitura. Todas as páginas são lidas automaticamente.
 • turmas {dia,turno,hora,estagio,turma,professor,semestre,situacao,vagas,tipo,formato,trilha} tudo opcional. Turmas ativas do semestre atual por padrão, todos os tipos, uma linha por turma em ordem de horário, com professor, ocupação e vagas. estagio aceita nome completo ou código, trilha é o programa. Dia da semana inclui qualquer turma que se encontre no dia. Turno manhã antes das 12h, tarde até 18h exclusive, noite a partir das 18h. horarios usa os mesmos filtros e uma linha por encontro semanal, ordem de 1 a 7.
 • matriculas {turma} alunos vigentes. students.list {search:referência} localiza um aluno e turma. contatos {alunos:[referências]} nome e telefone, e-mail, documento e responsável para ligar. Exiba os tokens pedidos.

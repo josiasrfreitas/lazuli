@@ -237,10 +237,10 @@ for (const engine of ["sql", "steps"] as const) {
     assert.equal(r.columns[0]!.unit, "reais");
   });
 }
-test("motor combinado exige motivo e explica opções de correção", async () => {
+test("motor combinado permite omitir motivo e explica opções de correção", async () => {
   const run = async (input: Record<string, unknown>) =>
     calcular({ ids: ["r1"], ...input }, data, "ladder");
-  await assert.rejects(run({ motor: "sql", sql: "SELECT * FROM r1" }), /motivo/);
+  assert.equal((await run({ motor: "sql", sql: "SELECT aluno FROM r1" })).total, 2);
   await assert.rejects(
     run({ motor: "steps", steps: [{ op: "sort", column: "valor", semestre: "2026.2" }] }),
     /semestre.*motor sql/,

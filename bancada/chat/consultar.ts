@@ -1,3 +1,4 @@
+import { columns } from "./columns.js";
 import { descricoes, listar } from "../listas/index.js";
 import { norm, table, Feedback, type Gate } from "./gate.js";
 import { schema } from "./reads.js";
@@ -191,7 +192,8 @@ export async function consultar(
     if (describe)
       throw new Feedback(
         lists[name] +
-          " Use de e ate inclusivos ou igualdade em coluna. Para conhecer colunas consulte sem igualdade.",
+          " Use de e ate inclusivos ou igualdade em coluna. " +
+          JSON.stringify(columns[name]),
       );
     return listar(g, name, f);
   }

@@ -8,13 +8,13 @@ export function description(engine: Engine) {
   const common =
     "Calcule nas linhas completas dos ids lidos. Confira recorte e unidade. _reais já é R$, nunca divida por 100. Preserve sufixos. ";
   const closed =
-    'steps é texto com array JSON ordenado a partir de ids[0]. Ex.: [{"op":"group","by":["turma"],"metrics":{"n":"distinct:aluno","total_reais":"sum:saldo_reais"}},{"op":"sort","column":"total_reais","direction":"desc","limit":5}]. Para cruzar: [{"op":"join","right":"r2","by":["aluno"]}].';
+    'steps é texto com array JSON ordenado a partir de ids[0]. Filtro test eq/ne/in/contains/gt/gte/lt/lte. Ex.: [{"op":"filter","column":"saldo_reais","test":"gt","value":0},{"op":"group","by":["turma"],"metrics":{"n":"distinct:aluno","total_reais":"sum:saldo_reais"}},{"op":"sort","column":"total_reais","direction":"desc","limit":5}]. Para cruzar, ids ["r4","r7"]: [{"op":"join","right":"r7","by":["aluno"]}].';
   const sql =
-    "sql é SELECT SQLite sobre os ids, sem comentários. Nomeie expressões com AS e use 100.0 nas divisões. Ex.: SELECT mes, SUM(valor_reais) AS total_reais FROM r1 GROUP BY mes.";
+    'sql é SELECT SQLite usando exatamente os ids, sem renumerar ou comentar. Nomeie expressões com AS sem espaços ou acentos e use 100.0 nas divisões. Ex.: SELECT mes, SUM(valor_reais) AS total_reais FROM r8 GROUP BY mes para ids ["r8"].';
   if (!both(engine)) return common + (engine === "sql" ? sql : closed);
   return (
     common +
-    "Prefira motor steps. Use motor sql se os passos não cobrem tudo ou falharam duas vezes. Informe motivo ao passar a SQL. " +
+    "Prefira motor steps. Use motor sql se os passos não cobrem tudo ou falharam duas vezes. " +
     closed +
     " " +
     sql
@@ -69,8 +69,6 @@ export const calcular: Calcular = async (input, results, engine) => {
     throw Error(
       "Campo não aplicado: " + extra.join(", ") + ". Passe os filtros dentro de " + motor + ".",
     );
-  if (both(engine) && motor === "sql" && (typeof input.motivo !== "string" || !input.motivo.trim()))
-    throw Error("Informe motivo para usar SQL ou use steps.");
   try {
     return await execute(input, results, motor);
   } catch (error) {
@@ -80,7 +78,7 @@ export const calcular: Calcular = async (input, results, engine) => {
     if (motor === "steps")
       throw Error(
         message +
-          " Corrija steps. Se a operação não couber ou já falhou duas vezes, use motor sql com motivo. " +
+          " Corrija steps. Se a operação não couber ou já falhou duas vezes, use motor sql. " +
           guide,
       );
     throw Error(message + " Corrija o SELECT ou use motor steps com os mesmos ids.");
@@ -115,7 +113,9 @@ const execute: Calcular = async (input, results, engine) => {
     const hints = {
       invalid: "Confira sintaxe, tabelas e colunas.",
       denied:
-        "Use um único SELECT ou WITH com FROM r1 (ou outro id informado), sem comentários ou comandos externos.",
+        "Use SELECT ou WITH com FROM e JOIN nos nomes exatos " +
+        ids.join(", ") +
+        ". Não renumere. Use nomes sem acentos ou espaços, sem comentários ou comandos externos.",
       columns: "Use AS nome em cada expressão, sem espaços ou duplicatas.",
       limit: "Reduza as linhas ou colunas.",
       timeout: "Consulta longa. Agregue antes da junção.",
