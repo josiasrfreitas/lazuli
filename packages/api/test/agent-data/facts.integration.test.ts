@@ -914,3 +914,48 @@ void it("attributes late payment to the new class for cash and the class at matu
     { mes: "2020-03", turma: TEST_PREFIX + "Portal Destino", "pagamento.recebido": 25 },
   ]);
 });
+void it("counts only confirmed marks in the original class through São Paulo today", async () => {
+  const { orders, classId, semesterId, stageId } = await seed(2);
+  await db.student.update({
+    where: { id: orders[0]!.studentIds[0]! },
+    data: { deletedAt: now },
+  });
+  const studentId = orders[1]!.studentIds[0]!;
+  const nextClass = await seedClass({
+    code: "Transfer",
+    semesterId,
+    stageId,
+    teacherId: TEACHER.id,
+  });
+  const old = await db.enrollment.findFirstOrThrow({ where: { studentId, classId } });
+  const session = await seedSession({
+    classId: nextClass,
+    date: "2020-02-10",
+    attendanceConfirmedAt: now,
+  });
+  await db.attendance.create({
+    data: { enrollmentId: old.id, classSessionId: session, status: "PRESENT" },
+  });
+
+  for (const [instant, expected] of [
+    ["2020-02-11T02:59:59Z", 2],
+    ["2020-02-11T03:00:00Z", 3],
+  ] as const) {
+    const clock = new Date(instant);
+    const weeks = await caller(undefined, clock).dashboard.weeklyAttendance({ year: 2020 });
+    assert.equal(
+      weeks.reduce((sum, row) => sum + row.marked, 0),
+      expected,
+    );
+    const result = await run(
+      {
+        dataset: "recebiveis",
+        period,
+        measures: ["chamada.marcacoes"],
+        groupBy: [],
+      },
+      clock,
+    );
+    assert.equal(result.rows[0]?.["chamada.marcacoes"], expected);
+  }
+});
