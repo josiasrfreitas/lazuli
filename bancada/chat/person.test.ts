@@ -109,3 +109,10 @@ test("grupo por sobrenome não corta oito nem mistura papéis", async () => {
   assert.ok(!first.note.includes("Ferreira"));
   assert.equal(groups.group("Ferreira", "qual é o ", "?"), undefined);
 });
+test("verbos e palavras comuns não são nomes desconhecidos, mas o cadastro prevalece", () => {
+  const q = conversation();
+  assert.equal(q("quantas faltas de aluno houve?").trim(), "quantas faltas de aluno houve?");
+  assert.equal(q("os de segunda").trim(), "os de segunda");
+  assert.match(q("e os pagamentos do Paulo Dias?"), /ALUNO_6/);
+  assert.match(q("a aluna Zélia Silva veio?"), /AUSENTE/);
+});

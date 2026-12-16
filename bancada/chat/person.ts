@@ -1,3 +1,4 @@
+import { readFileSync, existsSync } from "node:fs";
 import type { DirectoryEntry } from "./pseudonyms.js";
 
 const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
@@ -8,6 +9,13 @@ const stop = new Set(
     " ",
   ),
 );
+// The Brazilian Portuguese UI corpus covers everyday words and inflected
+// school vocabulary. The bench can run from an archived subdirectory.
+const messagesPath = new URL("../../apps/web/src/i18n/pt.json", import.meta.url);
+const messages = JSON.parse(
+  readFileSync(existsSync(messagesPath) ? messagesPath : "apps/web/src/i18n/pt.json", "utf8"),
+);
+const portuguese = new Set(norm(Object.values(messages).join(" ")).match(/[a-z]+/g));
 type Context = {
   directory: DirectoryEntry[];
   vocabulary?: Set<string>;
@@ -160,6 +168,14 @@ export function personSpans(value: string, ctx: Context, refs: Map<string, strin
     }
     return !/\b(?:chamad[oa]|nome|sobrenome|alun[oa]|professor[a]?|pagador[a]?)$/.test(before);
   }
+  const knownPart = (word: string) =>
+    !!nicknames[word] ||
+    [...(prefix.get(word) ?? [])].some((p) => p.parts.includes(word) && !link.test(word));
+  const common = (i: number) =>
+    !knownPart(word(i)) &&
+    (portuguese.has(word(i)) ||
+      (/^(?:[a-z]{4,})(?:ar|er|ir|ando|endo|indo|aram|eram|iram|aria|ariam)$/.test(word(i)) &&
+        !/^\p{Lu}/u.test(parts[i]?.[0] ?? "")));
   const proper = (i: number) =>
     /^\p{Lu}(?:\p{Ll}+|\p{Lu}{3,})/u.test(parts[i]?.[0] ?? "") && !stop.has(word(i));
   const mentions: {
@@ -190,6 +206,7 @@ export function personSpans(value: string, ctx: Context, refs: Map<string, strin
     if (
       fullEnd <= i &&
       (schoolWord(i) ||
+        common(i) ||
         (stop.has(first) &&
           ![...(prefix.get(first) ?? [])].some(
             (p) => p.parts.includes(first) && !link.test(first) && (explicit || proper(i)),
@@ -213,7 +230,13 @@ export function personSpans(value: string, ctx: Context, refs: Map<string, strin
         explicit ||
         (article && first.length <= 3),
     );
-    if (fullEnd < i && !choices.length && !explicit && !proper(i)) continue;
+    if (
+      fullEnd < i &&
+      !choices.length &&
+      !proper(i) &&
+      !(explicit && adjacent(i) && knownPart(word(i + 1)))
+    )
+      continue;
     let last = Math.max(i, fullEnd);
     if (fullEnd < i) {
       const terms = [first];
@@ -223,7 +246,7 @@ export function personSpans(value: string, ctx: Context, refs: Map<string, strin
           last++;
           continue;
         }
-        if (next.length < 2 || schoolWord(last + 1)) break;
+        if (next.length < 2 || schoolWord(last + 1) || common(last + 1)) break;
         const narrowed = choices.filter((p) => fragment(p, [...terms, next]));
         if (stop.has(next) && !choices.some((p) => p.parts.includes(next) && narrowed.includes(p)))
           break;
