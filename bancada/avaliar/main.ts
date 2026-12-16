@@ -77,17 +77,12 @@ async function run() {
         await assess(item, truths.get(item.id)!, tape[item.id] ?? []),
       ]),
     );
+    if (args.includes("--piloto"))
+      writeFileSync(path + "-" + from + ".notas.json", JSON.stringify(scores), { mode: 0o600 });
+    const publish = !args.includes("--piloto") && (!recorded || args.includes("--registrar"));
     const pass = report(stage, scores, prev);
-    board(
-      tape,
-      scores,
-      prev,
-      version,
-      stage,
-      arg("mudanca") ?? "Referência",
-      !recorded || args.includes("--registrar"),
-    );
-    if (!recorded || args.includes("--registrar"))
+    board(tape, scores, prev, version, stage, arg("mudanca") ?? "Referência", publish);
+    if (publish)
       writeFileSync(path + ".json", JSON.stringify({ ...prev, ...scores }), { mode: 0o600 });
     console.log(((Date.now() - from) / 1000).toFixed(1) + "s", recorded ? "releitura" : file);
     if (!pass) {
