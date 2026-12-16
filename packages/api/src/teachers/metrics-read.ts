@@ -1,4 +1,5 @@
-import { currentTeacherClassesWhere, currentEnrollmentWhere } from "./read.js";
+import { currentEnrollmentWhere } from "../enrollment/current.js";
+import { currentTeacherClassesWhere } from "./read.js";
 import type { Prisma } from "@lazuli/db";
 import { responsibilitySelect } from "./responsibility.js";
 import type { MetricGroup, MetricOccurrence } from "./metrics-types.js";

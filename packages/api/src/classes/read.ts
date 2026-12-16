@@ -1,3 +1,4 @@
+import { currentEnrollmentWhere } from "../enrollment/current.js";
 import { structuralClassName } from "./read-labels.js";
 import { searchIds } from "../search.js";
 import type { Prisma, TransactionClient } from "@lazuli/db";
@@ -50,17 +51,6 @@ const classInclude = {
 
 type ClassBase = Prisma.ClassGetPayload<{ include: typeof classInclude }>;
 type Page<Row> = { rows: Row[]; page: number; pageSize: number; pageCount: number; total: number };
-/** Who takes a seat today, in the list of classes and in every count of free seats. */
-export function currentEnrollmentWhere(today: Date): Prisma.EnrollmentWhereInput {
-  return {
-    deletedAt: null,
-    entryDate: { lte: today },
-    OR: [{ exitDate: null }, { exitDate: { gt: today } }],
-    actions: {
-      none: { status: "SCHEDULED", kind: { in: ["PAUSE", "EXIT"] }, effectiveDate: { lte: today } },
-    },
-  };
-}
 export async function readRosterAverages(
   database: Context["db"],
   { id, now }: { id: string; now: Date },

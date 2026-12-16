@@ -1,7 +1,7 @@
+import { currentEnrollmentWhere } from "../enrollment/current.js";
 import type { TransactionClient } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
 
-import { currentEnrollmentWhere } from "./read.js";
 import { labelFields, structuralClassName } from "./read-labels.js";
 
 type OpenClass = { id: string; name: string; occupancy: number; capacity: number };

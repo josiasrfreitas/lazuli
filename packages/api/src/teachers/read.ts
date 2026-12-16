@@ -1,3 +1,4 @@
+import { currentEnrollmentWhere } from "../enrollment/current.js";
 import { teacherAppointmentHours } from "./appointment-hours.js";
 import { teacherMonthlyHours, type MonthlyHours } from "./monthly-hours.js";
 import { searchIds } from "../search.js";
@@ -348,17 +349,6 @@ const teacherClassSelect = {
     select: { weekday: true, startTime: true, endTime: true },
   },
 } satisfies Prisma.ClassSelect;
-
-export function currentEnrollmentWhere(today: Date): Prisma.EnrollmentWhereInput {
-  return {
-    deletedAt: null,
-    entryDate: { lte: today },
-    OR: [{ exitDate: null }, { exitDate: { gt: today } }],
-    actions: {
-      none: { status: "SCHEDULED", kind: { in: ["PAUSE", "EXIT"] }, effectiveDate: { lte: today } },
-    },
-  };
-}
 
 type ListTeachersInput = {
   database: Database;

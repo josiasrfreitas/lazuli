@@ -1,9 +1,10 @@
+import { currentEnrollmentWhere } from "../enrollment/current.js";
 import type { TransactionClient } from "@lazuli/db";
 import { readStudentHealthBatch } from "@lazuli/db/student-health-batch";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { responsibilitySelect, usualTeacherOn } from "./responsibility.js";
 import { mean } from "./metric-rules.js";
-import { currentEnrollmentWhere, currentTeacherClassesWhere } from "./read.js";
+import { currentTeacherClassesWhere } from "./read.js";
 
 export async function teacherListScores(
   database: TransactionClient,

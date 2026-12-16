@@ -1,9 +1,10 @@
+import { currentEnrollmentWhere } from "../enrollment/current.js";
 import { reachesAll } from "../trpc/rbac.js";
 import { requireStudentAgreement, readStudentAgreements } from "../finance/index.js";
 import type { Prisma } from "@lazuli/db";
 import { hasFormationSignal, LOW_HEALTH_SCORE, saoPauloDateOnly } from "@lazuli/domain";
 import type { FormationCaseInput } from "@lazuli/validators";
-import { workspaceClasses, currentEnrollment } from "../teacher-workspace/read.js";
+import { workspaceClasses } from "../teacher-workspace/read.js";
 import { badRequest, notFound } from "../trpc/errors.js";
 import {
   assertVersion,
@@ -27,7 +28,7 @@ export async function teacherPlacements(
   const assigned = await workspaceClasses(context);
   const classes = assigned.filter((group) => group.current);
   const enrollment = {
-    ...currentEnrollment(today),
+    ...currentEnrollmentWhere(today),
     classId: { in: classes.map((group) => group.id) },
   };
   return context.database.semesterPlacement.findMany({
