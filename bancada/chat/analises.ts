@@ -19,6 +19,9 @@ export const schemas = {
   lista_alunos: {
     ...Object.fromEntries(Object.entries(columns.lista_alunos!).filter(([k]) => k !== "entrada")),
     ...flags.lista_alunos,
+    professor: "t",
+    nivel: "t",
+    trilha: "t",
   },
   lista_visitas: {
     ...columns.lista_visitas,
@@ -65,6 +68,8 @@ for (const name of registros) {
 }
 export function descricoes(g: Gate) {
   const list = originals(g);
+  if (list.lista_alunos)
+    list.lista_alunos += " Professor, nível, trilha e dias são da turma atual.";
   if (list.lista_rematriculas)
     list.lista_rematriculas =
       "Turma e estagio_atual são da origem. Todos os elegíveis por início do semestre alvo, inclusive sem proposta. Publicação exige publicada=true, recusa exige recusada=true. situacao é da campanha, confirmacao também inclui entrada direta.";
@@ -334,6 +339,7 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
       weekday,
       "dias_da_turma",
       ...(name === "lista_rematriculas" ? ["estagio_atual"] : []),
+      ...(name === "lista_alunos" ? ["professor", "nivel", "trilha"] : []),
     ]) {
       if (Object.hasOwn(rest, field)) {
         if (rest[field] !== null && typeof rest[field] !== "string")
@@ -347,12 +353,20 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
     const allowed = originals(g);
     const schedule = allowed.lista_horarios ? await read(g, "lista_horarios", {}) : undefined;
     const classes =
-      name === "lista_rematriculas" && allowed.lista_turmas
+      (name === "lista_rematriculas" || name === "lista_alunos") && allowed.lista_turmas
         ? await read(g, "lista_turmas", {})
         : undefined;
     if (schedule?.cut || classes?.cut || result.cut)
       throw new Feedback("Lista incompleta para cruzar a grade.");
-    if ((!schedule && "dias_da_turma" in special) || (!classes && "estagio_atual" in special))
+    if (
+      (!schedule && "dias_da_turma" in special) ||
+      (!classes &&
+        ("estagio_atual" in special ||
+          (name === "lista_alunos" &&
+            ["professor", "nivel", "trilha"].some(
+              (k) => k in special || k in text || groups.has(k) || campoNome === k,
+            ))))
+    )
       throw new Feedback("Sem acesso à grade da turma.");
     const comparison = special.dias_da_turma != null ? schoolDay(special.dias_da_turma) : null;
     const selected = grade(name, result.rows, schedule?.rows ?? [], classes?.rows ?? []).filter(
@@ -391,14 +405,17 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
       ...new Set(result.rows.map((r) => r[k]).filter((v): v is string => typeof v === "string")),
     ];
     const exact = options.filter((v) => norm(v) === term);
+    const phrase = (v: string) =>
+      " " +
+      norm(v)
+        .split(/[^a-z0-9]+/)
+        .filter(Boolean)
+        .join(" ") +
+      " ";
     const matches =
       exact.length || !partial.has(k)
         ? exact
-        : options.filter((v) =>
-            norm(v)
-              .split(/[^a-z0-9]+/)
-              .includes(term),
-          );
+        : options.filter((v) => phrase(term).trim() !== "" && phrase(v).includes(phrase(term)));
     if (options.length && !matches.length)
       throw new Feedback("Confira " + k + " entre " + options.slice(0, 30).join(", "));
     rows = rows.filter((r) => matches.includes(String(r[k])));

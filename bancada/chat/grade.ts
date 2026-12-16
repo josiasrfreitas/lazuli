@@ -13,7 +13,7 @@ export const registros = new Set([
 ]);
 export const weekday = "dia_da_semana_do_registro";
 export function grade(name: string, rows: Row[], schedule: Row[], classes: Row[]) {
-  const stages = new Map(classes.map((r) => [r.turma, r.estagio]));
+  const classesById = new Map(classes.map((r) => [r.turma, r]));
   const days = new Map<string, Set<string>>();
   for (const h of schedule) {
     if (typeof h.turma !== "string" || typeof h.dia !== "string") continue;
@@ -23,9 +23,18 @@ export function grade(name: string, rows: Row[], schedule: Row[], classes: Row[]
   }
   return rows.map(({ dia_semana, ...r }): Row => ({
     ...r,
+    ...(name === "lista_alunos"
+      ? {
+          professor: classesById.get(r.turma)?.professor ?? null,
+          nivel: classesById.get(r.turma)?.nivel ?? null,
+          trilha: classesById.get(r.turma)?.trilha ?? null,
+        }
+      : {}),
     [weekday]: dia_semana ?? null,
     dias_da_turma: [...(days.get(String(r.turma)) ?? [])].join(", ") || null,
-    ...(name === "lista_rematriculas" ? { estagio_atual: stages.get(r.turma) ?? null } : {}),
+    ...(name === "lista_rematriculas"
+      ? { estagio_atual: classesById.get(r.turma)?.estagio ?? null }
+      : {}),
   }));
 }
 export function schoolDay(value: unknown) {

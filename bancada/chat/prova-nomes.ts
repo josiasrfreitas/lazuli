@@ -169,7 +169,46 @@ try {
   await g.question("outra coisa, " + remembered.name + " hoje?");
   for (let i = 0; i < 7; i++) await g.question("e a grade?");
   assert.ok((await g.question("e " + remembered.parts[0] + " agora?")).includes(remembered.t));
+  const { consultar } = await import("./consultar.js");
+  const all = await consultar(g, "lista_alunos", {});
+  const suffixes = new Map<string, number>();
+  for (const student of students) {
+    const part = student.parts.at(-1)!;
+    suffixes.set(part, (suffixes.get(part) ?? 0) + 1);
+  }
+  const [fragment] = [...suffixes].sort((a, b) => b[1] - a[1])[0]!;
+  const safeGroup = await g.question("outra coisa, quantos alunos têm " + fragment + " no nome?");
+  const ref = safeGroup.match(/GRUPO_\d+/)?.[0];
+  assert.ok(ref && !norm(safeGroup).includes(fragment));
+  const members = new Set(students.filter((p) => norm(p.name).includes(fragment)).map((p) => p.t));
+  assert.ok(members.size > 8);
+  assert.deepEqual(g.groupMembers.get(ref), members);
+  const group = await consultar(g, "lista_alunos", { aluno: ref });
+  const expected = all.rows.filter((r) => members.has(String(r.aluno)));
+  assert.deepEqual(group.rows, expected);
+  const sample = expected.find(
+    (r) => r.professor && r.estagio && r.dias_da_turma && r.nivel && r.trilha,
+  )!;
+  const day = String(sample.dias_da_turma).split(", ").at(-1)!;
+  const actual = await consultar(g, "lista_alunos", {
+    aluno: ref,
+    professor: sample.professor,
+    estagio: sample.estagio,
+    dias_da_turma: day,
+  });
+  assert.ok(actual.total > 0);
+  assert.deepEqual(
+    actual.rows,
+    expected.filter(
+      (r) =>
+        r.professor === sample.professor &&
+        r.estagio === sample.estagio &&
+        String(r.dias_da_turma).split(", ").includes(day),
+    ),
+  );
   console.log({
+    group: members.size,
+    filtered: actual.total,
     pairs,
     relations,
     counts,
