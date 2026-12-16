@@ -1,8 +1,19 @@
-import type { TransactionClient } from "@lazuli/db";
-import { sql } from "kysely";
+import type { KyselyDatabase, TransactionClient } from "@lazuli/db";
+import { sql, type SelectQueryBuilder } from "kysely";
+
+type MarkTables = {
+  mark: KyselyDatabase["Attendance"];
+  session: KyselyDatabase["ClassSession"];
+  enrollment: KyselyDatabase["Enrollment"];
+  pupil: KyselyDatabase["Student"];
+  cohort: KyselyDatabase["Class"];
+};
 
 /** Confirmed marks in the session's own class, through an inclusive civil date. */
-export function confirmedMarksThrough(db: TransactionClient["$kysely"], through: string) {
+export function confirmedMarksThrough(
+  db: TransactionClient["$kysely"],
+  through: string,
+): SelectQueryBuilder<KyselyDatabase & MarkTables, keyof MarkTables, object> {
   return db
     .selectFrom("Attendance as mark")
     .innerJoin("ClassSession as session", "session.id", "mark.class_session_id")
