@@ -240,7 +240,7 @@ export async function gate(role = "ADMIN") {
     let safe = mask.maskText(value, directory);
     if (safe.choices) {
       const context = norm(value);
-      const role = /pagador|pagadora/.test(context)
+      const role = /pagador|debitad|pagamento|\bpix\b|cobran[cç]a|divida/.test(context)
         ? "PAGADOR"
         : /professor|docente/.test(context)
           ? "PROFESSOR"

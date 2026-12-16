@@ -183,7 +183,7 @@ export async function conversar(
         model,
         messages: history,
         tools,
-        reasoning: "low",
+        reasoning: process.argv.includes("--medium") ? "medium" : "low",
         providerOptions: {
           openai: {
             instructions,
