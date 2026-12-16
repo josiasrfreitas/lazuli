@@ -1117,28 +1117,28 @@
         "expect": "Identificar Davi Rocha e separar as reposições em aberto, as já marcadas e as vencidas até hoje.",
         "subject": "Encaixar reposições antes do recesso",
         "kind": "judge",
-        "sql": "select nome,turma,dia,minutos,repostos,marcados from faltas where nome='Davi Rocha'"
+        "sql": "select nome,turma,dia,minutos,repostos,marcados from faltas where nome='Davi Lucca Rocha Lima'"
       },
       {
         "q": "ele faltou sexta então ganhou mais uma certo?",
         "expect": "Conferir a presença de Davi em 11 de dezembro e se a ausência deu direito a reposição, sem contar crédito automático.",
         "subject": "Encaixar reposições antes do recesso",
         "kind": "judge",
-        "sql": "select nome,turma,dia,minutos,repostos,marcados from faltas where nome='Davi Rocha'"
+        "sql": "select nome,turma,dia,minutos,repostos,marcados from faltas where nome='Davi Lucca Rocha Lima'"
       },
       {
         "q": "onde cabe ele essa semana depois das 16?",
         "expect": "Mostrar horários disponíveis para Davi de 14 a 20 de dezembro a partir de agora, após as 16h, conforme nível, vagas e direito a reposição.",
         "subject": "Encaixar reposições antes do recesso",
         "kind": "judge",
-        "sql": "select nome,turma,dia,minutos,repostos,marcados from faltas where nome='Davi Rocha'"
+        "sql": "select nome,turma,dia,minutos,repostos,marcados from faltas where nome='Davi Lucca Rocha Lima'"
       },
       {
         "q": "quarta não. e sem bater com a aula dele",
         "expect": "Excluir quarta e conflitos com as aulas de Davi das opções anteriores.",
         "subject": "Encaixar reposições antes do recesso",
         "kind": "judge",
-        "sql": "select nome,turma,dia,minutos,repostos,marcados from faltas where nome='Davi Rocha'"
+        "sql": "select nome,turma,dia,minutos,repostos,marcados from faltas where nome='Davi Lucca Rocha Lima'"
       },
       {
         "q": "aliás quem mais tá com reposição vencendo antes do recesso?",

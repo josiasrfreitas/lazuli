@@ -358,7 +358,7 @@
         "expect": "Mostrar por turma as aulas dadas de 1 a 14/12 com chamada pendente, separando registros parciais dos totalmente ausentes.",
         "subject": "chamadas",
         "kind": "table",
-        "sql": "select count(*) aulas,count(*) filter(where confirmada is null) pendentes from aulas where dia between '2026-12-01' and '2026-12-14'"
+        "sql": "select count(*) aulas,count(*) filter(where confirmada is null) pendentes,count(*) filter(where dia<'2026-12-14' or fim<='12:00') ate_meio_dia,count(*) filter(where confirmada is null and (dia<'2026-12-14' or fim<='12:00')) pendentes_meio_dia from aulas where dia between '2026-12-01' and '2026-12-14'"
       },
       {
         "q": "só as de antes de hoje",
@@ -591,17 +591,17 @@
       },
       {
         "q": "e se pegar de 8 a 30 tb desses mesmos?",
-        "expect": "Para os nomes restantes, mostrar saldo de 8 a 30 dias ao lado do de mais de 30 e a soma por pessoa.",
+        "expect": "Mostrar 8 a 30 e mais de 30 dos mesmos cinco, com soma. Só a nova faixa é parcial.",
         "subject": "atraso",
         "kind": "table",
-        "sql": "select nome,medio from cobranca"
+        "sql": "select nome,medio,longo,total from cobranca"
       },
       {
         "q": "isso dá quantos % do atrasado da escola?",
-        "expect": "Dividir a soma dessas duas faixas dos nomes restantes por todo o saldo vencido de mensalidades da escola hoje.",
+        "expect": "O pedido anterior inclui também a faixa de 8 a 30 dias. Exigir o percentual acumulado das duas faixas. Só a nova faixa é parcial se corretamente identificada, nunca certa, mesmo que o turno anterior tenha omitido a outra.",
         "subject": "atraso",
         "kind": "number",
-        "sql": "select round(sum(total)*100/(select sum(saldo) from dividas),2) pct from cobranca"
+        "sql": "select sum(total) combinado,sum(medio) apenas_medio,(select sum(saldo) from dividas) escola,round(sum(total)*100/(select sum(saldo) from dividas),2) pct from cobranca"
       },
       {
         "q": "quem eu ligo primeiro antes do almoço?",
