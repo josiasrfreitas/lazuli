@@ -13,7 +13,9 @@ const spec = (properties: Record<string, unknown>, required: string[]) => ({
   additionalProperties: false,
 });
 const view = (id: string, r: Result) => {
-  const small = r.rows.length <= 35 && JSON.stringify(r.rows).length < 14000;
+  const small =
+    (r.name === "calcular" && r.rows.length <= 200) ||
+    (r.rows.length <= 35 && JSON.stringify(r.rows).length < 14000);
   const values: Record<string, string[]> = {};
   if (!small)
     for (const { name } of r.columns) {
@@ -68,7 +70,15 @@ export async function conversar(
   promptTokens.calcular = Math.ceil(
     Buffer.byteLength(calc.description(options.engine ?? "ladder")) / 3.5,
   );
-  const model = createOpenAI().responses("gpt-6-luna");
+  let headersMs = 0;
+  const model = createOpenAI({
+    fetch: async (resource, init) => {
+      const start = performance.now();
+      const response = await fetch(resource, init);
+      headersMs = Math.round(performance.now() - start);
+      return response;
+    },
+  }).responses("gpt-6-luna");
   const engine = options.engine ?? "ladder";
   const history: any[] = [];
   const archive: { question: string; answer: string; ids: string[] }[] = [];
@@ -93,7 +103,12 @@ export async function conversar(
         strict: false,
         execute: async (data: any) => {
           const t = performance.now();
-          const call: Turn["calls"][number] = { tool: name, input: data, ms: 0 };
+          const call: Turn["calls"][number] = {
+            tool: name,
+            input: data,
+            ms: 0,
+            step: (turn.timings?.length ?? 0) + 1,
+          };
           turn.calls.push(call);
           try {
             if (name === "calcular")
@@ -201,6 +216,7 @@ export async function conversar(
           pending = reserve();
           started = performance.now();
           first = 0;
+          headersMs = 0;
         },
         onChunk: ({ chunk }) => {
           if (
@@ -214,6 +230,9 @@ export async function conversar(
           (turn.timings ??= []).push({
             firstMs: first ? Math.round(first - started) : null,
             stepMs: Math.round(end - started),
+            headersMs,
+            reasoningTokens: step.usage.outputTokenDetails?.reasoningTokens,
+            outputTokens: step.usage.outputTokens,
           });
           const u = step.usage;
           const cached = u.inputTokenDetails?.cacheReadTokens ?? 0;

@@ -247,7 +247,7 @@ test("motor combinado permite omitir motivo e explica opções de correção", a
   );
   await assert.rejects(
     run({ motor: "sql", motivo: "janela", sql: "SELECT ausente FROM r1" }),
-    /motor steps/,
+    /Coluna inexistente.*ausente.*motor steps/,
   );
   const a = await run({
     motor: "steps",

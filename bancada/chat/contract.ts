@@ -28,6 +28,7 @@ export type Turn = {
   answer: string;
   calls: {
     tool: string;
+    step?: number;
     input: unknown;
     id?: string;
     total?: number;
@@ -36,7 +37,13 @@ export type Turn = {
     ms: number;
   }[];
   ms: number;
-  timings?: { firstMs: number | null; stepMs: number }[];
+  timings?: {
+    firstMs: number | null;
+    stepMs: number;
+    headersMs?: number;
+    reasoningTokens?: number;
+    outputTokens?: number;
+  }[];
   inputTokens?: number;
   cachedTokens?: number;
   promptTokens?: Record<string, number>;

@@ -13,7 +13,10 @@ export type Table = { name: string; columns: Column[]; rows: Row[] };
 export type Result = { status: "ok"; columns: string[]; rows: Row[]; truncated: boolean };
 export type Outcome =
   | Result
-  | { status: "invalid" | "columns" | "denied" | "limit" | "timeout" | "load" | "partial" };
+  | {
+      status: "invalid" | "columns" | "denied" | "limit" | "timeout" | "load" | "partial";
+      hint?: string;
+    };
 const maxBytes = 12_000_000;
 const maxRows = 30000;
 const maxSql = 10000;

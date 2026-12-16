@@ -124,7 +124,7 @@ const execute: Calcular = async (input, results, engine) => {
     };
     if (result.status !== "ok")
       throw Error(
-        hints[result.status] +
+        (result.hint ?? hints[result.status]) +
           " " +
           tables
             .map((t) => t.name + "(" + t.columns.map((c) => c.name).join(",") + ")")

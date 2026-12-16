@@ -35,8 +35,27 @@ if (isMainThread) {
     }
     try {
       parentPort.postMessage(read(db, sql));
-    } catch {
-      parentPort.postMessage({ status: "invalid" });
+    } catch (error) {
+      // Only echo identifiers in diagnostic templates, never SQL text or row values.
+      const match =
+        /^(no such column|no such table|ambiguous column name|no such function): ([a-zA-Z_][a-zA-Z0-9_.]{0,127})$/.exec(
+          error.message,
+        );
+      const tips = {
+        "no such column":
+          "Coluna inexistente. Use uma das colunas da fonte ou renomeie a expressão antes de referenciá-la",
+        "no such table": "Tabela inexistente. Confira os ids em FROM e JOIN",
+        "ambiguous column name": "Coluna ambígua. Qualifique com o nome da tabela",
+        "no such function": "Função ausente no SQLite. Troque a função",
+      };
+      const hint = match
+        ? tips[match[1]] + ": " + match[2]
+        : /same number of result columns/.test(error.message)
+          ? "Use o mesmo número de colunas em cada SELECT da união."
+          : /misuse of (aggregate|window)/.test(error.message)
+            ? "Calcule a agregação ou janela em uma subconsulta antes de filtrar."
+            : undefined;
+      parentPort.postMessage({ status: "invalid", hint });
     }
   });
 }
