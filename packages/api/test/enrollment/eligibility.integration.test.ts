@@ -147,7 +147,7 @@ void it("offers a student from the scheduled exit date onward and allows the new
     reason: "SUSPENDED",
     effectiveDate: new Date("2026-10-15"),
   });
-  const seats = (day: string) =>
+  const seats = (day: string): Promise<number> =>
     db.enrollment.count({
       where: { classId: source.id, ...currentEnrollmentWhere(new Date(day)) },
     });
