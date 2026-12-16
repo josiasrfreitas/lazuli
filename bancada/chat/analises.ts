@@ -54,7 +54,10 @@ export const schemas = {
   lista_aulas: Object.fromEntries(
     Object.entries(columns.lista_aulas!)
       .map(([k, t]) => [k === "realizada" ? "registro_com_chamada" : k, t])
-      .concat([["situacao_chamada", "t"]]),
+      .concat([
+        ["situacao_chamada", "t"],
+        ["cancelada", "b"],
+      ]),
   ),
 } as Record<string, Record<string, string>>;
 for (const name of ["lista_turmas", "lista_horarios"]) {
@@ -94,7 +97,7 @@ export function descricoes(g: Gate) {
   if (list.lista_materiais) list.lista_materiais += " Não há registro de estoque ou entrega.";
   if (list.lista_aulas)
     list.lista_aulas =
-      "Aula por data. Base de chamadas: todas até o corte, conte chamada_confirmada=false. situacao_chamada confirmada, faltando (encerrada sem chamada) ou futura.";
+      "Aula não cancelada por data. Base de chamadas: todas até o corte, conte chamada_confirmada=false. situacao_chamada confirmada, faltando (encerrada sem chamada) ou futura.";
   if (list.lista_visitas)
     list.lista_visitas +=
       " estagio é o nível do teste; estagio_cadastro é a indicação na ficha, mesmo sem correção. Sem confirmação da família.";
@@ -247,11 +250,12 @@ export async function listar(g: Gate, name: string, f: Record<string, unknown>):
       throw new Feedback("Carga incompleta, restrinja o período.");
     rows = carga(lessons.rows, appointments.rows);
   } else {
-    const { situacao_chamada, registro_com_chamada, ...direct } = eq;
+    const { situacao_chamada, registro_com_chamada, cancelada, ...direct } = eq;
     const list = await read(g, name, { ...range, ...direct });
     rows = list.rows.map(({ realizada, ...r }) => ({
       ...r,
       registro_com_chamada: realizada,
+      cancelada: false,
       situacao_chamada: r.chamada_confirmada
         ? "confirmada"
         : r.chamada_pendente
