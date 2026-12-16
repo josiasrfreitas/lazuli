@@ -146,9 +146,13 @@ export function steps(raw: unknown, tables: Result[]) {
     )
       included = parcelas(rows);
     if (op === "filter") {
-      if (c === "dia_semana" && !names.includes(c) && names.includes("dias_da_turma"))
+      if (
+        (c === "dia_semana" || c === "dia_da_semana_do_registro") &&
+        !names.includes(c) &&
+        names.includes("dias_da_turma")
+      )
         throw Error(
-          "dia_semana não existe aqui. Use dias_da_turma para o dia de aula, dia_da_semana_do_registro para a data do registro e estagio_atual para a turma de origem.",
+          "Use dias_da_turma para o dia de aula. Para o dia do registro, use period sobre data com unit weekday.",
         );
       columns([c]);
       check(

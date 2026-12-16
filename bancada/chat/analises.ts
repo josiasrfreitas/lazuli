@@ -1,4 +1,4 @@
-import { registros, grade, weekday, schoolDay } from "./grade.js";
+import { registros, grade, schoolDay } from "./grade.js";
 import { flags, states, renewals, entradas } from "./estados.js";
 import { movimentos, visitas, materiais } from "./historico.js";
 import { acordos, classify } from "./acordos.js";
@@ -61,7 +61,6 @@ for (const name of registros) {
   const { dia_semana, ...fields } = schemas[name]!;
   schemas[name] = {
     ...fields,
-    [weekday]: "t",
     dias_da_turma: "t",
     ...(name === "lista_rematriculas" ? { estagio_atual: "t" } : {}),
   };
@@ -329,14 +328,16 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
       delete rest[k];
     }
   }
-  if (registros.has(name) && Object.hasOwn(rest, "dia_semana"))
+  if (
+    registros.has(name) &&
+    (Object.hasOwn(rest, "dia_semana") || Object.hasOwn(rest, "dia_da_semana_do_registro"))
+  )
     throw new Feedback(
-      "Use dias_da_turma para o dia de aula ou dia_da_semana_do_registro para a data do registro.",
+      "Use dias_da_turma para o dia de aula. Para o dia do registro, use period sobre data com unit weekday.",
     );
   const special: Record<string, unknown> = {};
   if (registros.has(name))
     for (const field of [
-      weekday,
       "dias_da_turma",
       ...(name === "lista_rematriculas" ? ["estagio_atual"] : []),
       ...(name === "lista_alunos" ? ["professor", "nivel", "trilha"] : []),
