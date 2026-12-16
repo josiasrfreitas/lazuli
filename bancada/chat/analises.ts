@@ -307,9 +307,19 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
       );
   }
   const text: Record<string, string> = {};
-  for (const k of ["trilha", "estagio", "nivel"]) {
+  // Validate categories against the same source, before intersecting valid filters.
+  const partial = new Set(["trilha", "estagio", "nivel"]);
+  for (const k of Object.keys(rest)) {
+    if (
+      schema[k] !== "t" ||
+      ["dias_da_turma", "turma", "matricula", "aula", "mes", "hora", "fim", "hora_grade"].includes(
+        k,
+      ) ||
+      personColumn(k)
+    )
+      continue;
     const value = rest[k];
-    if (Object.hasOwn(schema, k) && typeof value === "string" && value.trim()) {
+    if (typeof value === "string" && !/^[A-Z]+_\d+$/.test(value)) {
       text[k] = norm(value);
       delete rest[k];
     }
@@ -378,16 +388,17 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
   }
   for (const [k, term] of Object.entries(text)) {
     const options = [
-      ...new Set(rows.map((r) => r[k]).filter((v): v is string => typeof v === "string")),
+      ...new Set(result.rows.map((r) => r[k]).filter((v): v is string => typeof v === "string")),
     ];
     const exact = options.filter((v) => norm(v) === term);
-    const matches = exact.length
-      ? exact
-      : options.filter((v) =>
-          norm(v)
-            .split(/[^a-z0-9]+/)
-            .includes(term),
-        );
+    const matches =
+      exact.length || !partial.has(k)
+        ? exact
+        : options.filter((v) =>
+            norm(v)
+              .split(/[^a-z0-9]+/)
+              .includes(term),
+          );
     if (options.length && !matches.length)
       throw new Feedback("Confira " + k + " entre " + options.slice(0, 30).join(", "));
     rows = rows.filter((r) => matches.includes(String(r[k])));
