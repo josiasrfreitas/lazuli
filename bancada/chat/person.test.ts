@@ -69,3 +69,27 @@ test("nome completo prevalece sobre papel inferido e duas referências ficam dis
   for (let i = 0; i < 7; i++) q("qual o horário?");
   assert.match(q("e a Rita Faria hoje?"), /ALUNO_1/);
 });
+test("termo de catálogo também pode ser sobrenome", () => {
+  const directory: DirectoryEntry[] = [{ id: "1", kind: "ALUNO", name: "Tiago Solar" }];
+  const check = (q: string) => {
+    const refs = new Map<string, string>();
+    return personSpans(
+      q,
+      {
+        directory,
+        vocabulary: new Set(["solar", "inicial"]),
+        families: new Map(),
+        mentioned: new Set(),
+        shown: new Set(),
+        token: () => "ALUNO_1",
+        reference: () => "SEM",
+      },
+      refs,
+    ).value;
+  };
+  assert.equal(check("turmas de Inicial"), "turmas de Inicial");
+  assert.equal(check("curso Solar"), "curso Solar");
+  assert.doesNotMatch(check("quem é Solar?"), /Solar/);
+  assert.doesNotMatch(check("aluno Tiago Solar"), /Tiago|Solar/);
+  assert.equal(check("professora dessa turma"), "professora dessa turma");
+});

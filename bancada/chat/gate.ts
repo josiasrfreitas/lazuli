@@ -45,6 +45,16 @@ export async function gate(role = "ADMIN") {
   const access = listing(staffUser);
   const mask = new Pseudonyms({ today, shareTraffic: false });
   const people: DirectoryEntry[] = [];
+  const vocabulary = new Set<string>();
+  const include = (s: string) => {
+    for (const word of norm(s).match(/[a-z0-9]+/g) ?? []) vocabulary.add(word);
+  };
+  const calendar = new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long",
+    month: "long",
+    timeZone: "UTC",
+  });
+  for (let i = 0; i < 12; i++) include(calendar.format(Date.UTC(2026, i, i + 1)));
   const links = new Map<string, Set<string>>();
   const classes = new Map<string, string[]>();
   function link(a: string, b: string) {
@@ -178,9 +188,20 @@ export async function gate(role = "ADMIN") {
     for (const item of people) token(item.id, item.name, item.kind);
     for (const row of await tx.class.findMany({
       where,
-      select: { id: true, portalClassName: true },
-    }))
+      select: { id: true, portalClassName: true, status: true, scheduleType: true, format: true },
+    })) {
       token(row.id, row.portalClassName, "TURMA");
+      if (access.has("classes.list"))
+        for (const field of [row.status, row.scheduleType, row.format]) include(field);
+    }
+    if (access.has("classes.list")) {
+      for (const s of await tx.stage.findMany({
+        where: { ...where, track: where },
+        select: { name: true, internalCode: true, status: true, track: { select: { name: true } } },
+      })) {
+        for (const field of [s.name, s.internalCode, s.track.name, s.status]) include(field);
+      }
+    }
     const periods = await tx.period.findMany({
       where,
       orderBy: { startDate: "desc" },
@@ -256,7 +277,18 @@ export async function gate(role = "ADMIN") {
     );
     const spans = personSpans(
       value,
-      { directory, families, links, classes, mentioned, shown, token, reference, priorMissing },
+      {
+        directory,
+        vocabulary,
+        families,
+        links,
+        classes,
+        mentioned,
+        shown,
+        token,
+        reference,
+        priorMissing,
+      },
       refs,
     );
     const safe = mask.maskText(spans.value, []);

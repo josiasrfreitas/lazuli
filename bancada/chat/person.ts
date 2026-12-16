@@ -10,6 +10,7 @@ const stop = new Set(
 );
 type Context = {
   directory: DirectoryEntry[];
+  vocabulary?: Set<string>;
   links?: Map<string, Set<string>>;
   classes?: Map<string, string[]>;
   families: Map<string, string>;
@@ -140,6 +141,24 @@ export function personSpans(value: string, ctx: Context, refs: Map<string, strin
   const end = (i: number) => parts[i]!.index + parts[i]![0].length;
   const adjacent = (i: number) =>
     i + 1 < parts.length && /^[\s'-]+$/u.test(value.slice(end(i), parts[i + 1]!.index));
+  function schoolWord(i: number) {
+    const term = word(i);
+    // Portuguese contractions inherit the function of their demonstrative.
+    if (
+      /^(?:d|n)(?:ess|est|aquel)(?:es?|as?|o)$/.test(term) ||
+      /^(?:d|n)(?:isto|isso|aquilo)$/.test(term)
+    )
+      return !prefix.has(term);
+    if (!ctx.vocabulary?.has(term)) return false;
+    const before = norm(value.slice(0, parts[i]!.index));
+    if (prefix.has(term) || nicknames[term]) {
+      return (
+        /\b(?:trilha|curso|nivel|estagio|programa|turmas?)$/.test(before) &&
+        !(adjacent(i) && prefix.has(word(i + 1)))
+      );
+    }
+    return !/\b(?:chamad[oa]|nome|sobrenome|alun[oa]|professor[a]?|pagador[a]?)$/.test(before);
+  }
   const proper = (i: number) =>
     /^\p{Lu}(?:\p{Ll}+|\p{Lu}{3,})/u.test(parts[i]?.[0] ?? "") && !stop.has(word(i));
   const mentions: {
@@ -169,7 +188,11 @@ export function personSpans(value: string, ctx: Context, refs: Map<string, strin
     }
     if (
       fullEnd <= i &&
-      stop.has(first) &&
+      (schoolWord(i) ||
+        (stop.has(first) &&
+          ![...(prefix.get(first) ?? [])].some(
+            (p) => p.parts.includes(first) && !link.test(first) && (explicit || proper(i)),
+          ))) &&
       !(
         adjacent(i) &&
         [...(prefix.get(first) ?? [])].some(
@@ -199,7 +222,7 @@ export function personSpans(value: string, ctx: Context, refs: Map<string, strin
           last++;
           continue;
         }
-        if (next.length < 2) break;
+        if (next.length < 2 || schoolWord(last + 1)) break;
         const narrowed = choices.filter((p) => fragment(p, [...terms, next]));
         if (stop.has(next) && !choices.some((p) => p.parts.includes(next) && narrowed.includes(p)))
           break;
