@@ -1,6 +1,5 @@
-import { currentEnrollmentWhere } from "../enrollment/current.js";
 import { currentTeacherClassesWhere } from "./read.js";
-import type { Prisma } from "@lazuli/db";
+import { enrolledOn, type Prisma } from "@lazuli/db";
 import { responsibilitySelect } from "./responsibility.js";
 import type { MetricGroup, MetricOccurrence } from "./metrics-types.js";
 const gradeSelect = {
@@ -30,7 +29,7 @@ export async function readMetricGroups(
       },
       semester: { select: { startDate: true, endDate: true, name: true } },
       enrollments: {
-        where: { ...currentEnrollmentWhere(today), student: { deletedAt: null } },
+        where: { ...enrolledOn(today), student: { deletedAt: null } },
         select: {
           id: true,
           classId: true,

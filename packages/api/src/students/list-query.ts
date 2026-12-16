@@ -1,7 +1,6 @@
-import { currentEnrollmentWhere } from "../enrollment/current.js";
 import { currentScholarshipContractWhere } from "./scholarship.js";
 import { searchIds } from "../search.js";
-import type { Prisma, TransactionClient } from "@lazuli/db";
+import { enrolledOn, type Prisma, type TransactionClient } from "@lazuli/db";
 import type { Weekday } from "@lazuli/domain";
 import { effectiveTeacherId, saoPauloDateOnly, saoPauloMidnightToInstant } from "@lazuli/domain";
 import type { StudentListInput, StudentListStatusFilter } from "@lazuli/validators";
@@ -112,7 +111,7 @@ type StudentListWhereInput = {
 };
 
 function currentEnrollmentFilter(now: Date): Prisma.EnrollmentWhereInput {
-  return currentEnrollmentWhere(new Date(saoPauloDateOnly(now)));
+  return enrolledOn(new Date(saoPauloDateOnly(now)));
 }
 function pageSelect(now: Date): typeof studentPageSelect {
   return {

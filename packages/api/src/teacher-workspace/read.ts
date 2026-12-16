@@ -1,5 +1,4 @@
-import { currentEnrollmentWhere } from "../enrollment/current.js";
-import type { Prisma } from "@lazuli/db";
+import { enrolledOn, type Prisma } from "@lazuli/db";
 import { saoPauloDateOnly, sessionEndInstant } from "@lazuli/domain";
 import { responsibilitySelect, usualTeacherOn } from "../teachers/responsibility.js";
 import {
@@ -224,7 +223,7 @@ async function loadWorkspaceStudentRows(
   }: { today: Date; classes: WorkspaceClass[]; appointments: WorkspaceAppointment[] },
 ): Promise<WorkspaceStudentRow[]> {
   const enrollment = {
-    ...currentEnrollmentWhere(today),
+    ...enrolledOn(today),
     classId: { in: classes.map((row) => row.id) },
   };
   return context.database.student.findMany({

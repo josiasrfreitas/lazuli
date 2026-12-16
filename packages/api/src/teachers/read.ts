@@ -1,9 +1,8 @@
-import { currentEnrollmentWhere } from "../enrollment/current.js";
 import { teacherAppointmentHours } from "./appointment-hours.js";
 import { teacherMonthlyHours, type MonthlyHours } from "./monthly-hours.js";
 import { searchIds } from "../search.js";
 import { teacherIdentityWhere } from "./identity.js";
-import type { Prisma } from "@lazuli/db";
+import { enrolledOn, type Prisma } from "@lazuli/db";
 import { responsibleTeacherId, saoPauloDateOnly } from "@lazuli/domain";
 import type { teacherListInputSchema, z } from "@lazuli/validators";
 import { notFound } from "../trpc/errors.js";
@@ -252,7 +251,7 @@ export async function teacherClasses({
     orderBy: [{ year: "desc" }, { internalCode: "asc" }],
     select: {
       ...teacherClassSelect,
-      _count: { select: { enrollments: { where: currentEnrollmentWhere(today) } } },
+      _count: { select: { enrollments: { where: enrolledOn(today) } } },
     },
   });
   return {
@@ -285,7 +284,7 @@ export async function teacherCurrentCohort({
       scheduleType: true,
       ...responsibilitySelect,
       enrollments: {
-        where: { ...currentEnrollmentWhere(today), student: { deletedAt: null } },
+        where: { ...enrolledOn(today), student: { deletedAt: null } },
         select: { studentId: true },
       },
     },

@@ -1,5 +1,4 @@
-import { currentEnrollmentWhere } from "../enrollment/current.js";
-import type { TransactionClient } from "@lazuli/db";
+import { enrolledOn, type TransactionClient } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
 
 import { labelFields, structuralClassName } from "./read-labels.js";
@@ -54,7 +53,7 @@ export async function readOpenSeats(
       capacity: true,
       _count: {
         select: {
-          enrollments: { where: currentEnrollmentWhere(new Date(saoPauloDateOnly(now))) },
+          enrollments: { where: enrolledOn(new Date(saoPauloDateOnly(now))) },
         },
       },
     },

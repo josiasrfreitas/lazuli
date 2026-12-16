@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, it } from "node:test";
 import { createCaller } from "@lazuli/api";
-import { db } from "@lazuli/db";
-import { currentEnrollmentWhere } from "../../src/enrollment/current.js";
+import { db, enrolledOn } from "@lazuli/db";
 import { gre30Enrollment } from "../support/enrollment.js";
 
 const {
@@ -149,7 +148,7 @@ void it("offers a student from the scheduled exit date onward and allows the new
   });
   const seats = (day: string): Promise<number> =>
     db.enrollment.count({
-      where: { classId: source.id, ...currentEnrollmentWhere(new Date(day)) },
+      where: { classId: source.id, ...enrolledOn(new Date(day)) },
     });
   assert.equal(await seats("2026-10-14"), 1);
   assert.equal(await seats("2026-10-15"), 0);

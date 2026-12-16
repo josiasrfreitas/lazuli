@@ -1,7 +1,6 @@
-import { currentEnrollmentWhere } from "../enrollment/current.js";
 import { structuralClassName } from "./read-labels.js";
 import { searchIds } from "../search.js";
-import type { Prisma, TransactionClient } from "@lazuli/db";
+import { enrolledOn, type Prisma, type TransactionClient } from "@lazuli/db";
 import { findNextStageInTrack, saoPauloDateOnly } from "@lazuli/domain";
 import type { classListInputSchema, z } from "@lazuli/validators";
 import {
@@ -61,7 +60,7 @@ export async function readRosterAverages(
       semester: { select: { startDate: true, endDate: true } },
       enrollments: {
         where: {
-          ...currentEnrollmentWhere(new Date(saoPauloDateOnly(now))),
+          ...enrolledOn(new Date(saoPauloDateOnly(now))),
           student: { deletedAt: null },
         },
         select: { id: true, classId: true, entryDate: true, exitDate: true, studentId: true },
@@ -116,7 +115,7 @@ export async function listClasses(input: ListClassesInput): Promise<
         _count: {
           select: {
             enrollments: {
-              where: currentEnrollmentWhere(today),
+              where: enrolledOn(today),
             },
           },
         },
@@ -163,7 +162,7 @@ export async function readClass(input: ReadClassInput): Promise<
   const today = new Date(saoPauloDateOnly(input.now));
   const [occupancy, scheduledEntries, books] = await Promise.all([
     input.database.enrollment.count({
-      where: { classId: input.id, ...currentEnrollmentWhere(today) },
+      where: { classId: input.id, ...enrolledOn(today) },
     }),
     input.database.enrollment.count({
       where: { classId: input.id, deletedAt: null, entryDate: { gt: today } },
@@ -243,7 +242,7 @@ type RosterInput = {
 };
 function rosterWhere(input: RosterInput, today: Date): Prisma.EnrollmentWhereInput {
   const situations: Record<RosterInput["situations"][number], Prisma.EnrollmentWhereInput> = {
-    CURRENT: currentEnrollmentWhere(today),
+    CURRENT: enrolledOn(today),
     SCHEDULED: { entryDate: { gt: today } },
     PAUSED: { exitReason: "SUSPENDED", exitDate: { lte: today } },
     ENDED: {
