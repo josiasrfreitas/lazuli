@@ -182,3 +182,33 @@ Códigos de estágio e turma cadastrados passam fora dos formatos reservados. Um
 - `f5569445d` respeita o papel explícito antes da proximidade com outras pessoas. Para turmas e aulas, considera o quadro anterior de docentes. A prova local com nomes de alunos sem professor correspondente verificou a distinção de papéis sem oferecer o identificador de aluno como resposta à busca de professor.
 
 Passaram 70 testes e 8.697 frases de nomes. RELÂMPAGO low com 20/20 nas três rodadas, sem erros de execução nem números falsos, por US$ 0,027234. Não houve nova medição das 201 perguntas.
+
+## 16/12 · Memória de grupos na bancada
+
+Ative com `--group-memory` no CLI ou `conversar(perguntas, { groupMemory: true })`.
+O motor já guardava as linhas por conversa e aceitava os IDs em calcular. Agora
+os mesmos resultados registram a unidade, a sequência dos filtros e a hora das
+leituras. O modelo escolhe o ID e pode revê-lo em consultar pelo campo nome.
+A lista dos cinco últimos resultados principais aparece só na pergunta atual.
+
+Em seis conversas próprias de `chat/group-memory.jsonl`, Luna 6 low respondeu
+17 perguntas por configuração por US$ 0,014831 no total. A lista acrescentou
+em média 121 tokens por pergunta (zero na abertura, 187 nas continuações,
+máximo 258), estimados em `promptTokens.grupos` por bytes ÷ 3,5. Com as repetições
+da lista nos passos da mesma pergunta, a média foi 296. Isso exclui os horários
+nas respostas das ferramentas e as variações nas chamadas escolhidas pelo modelo.
+
+Exemplo na base fictícia, semestre 2026.2
+
+| Pergunta                                              | Desligado       | Ligado          |
+| ----------------------------------------------------- | --------------- | --------------- |
+| Quantas turmas ativas são presenciais neste semestre? | 22              | 22              |
+| Dessas, quantas são VIP?                              | 0               | 0               |
+| E só as com vagas?                                    | 21 (perdeu VIP) | 0 (manteve VIP) |
+
+A amostra não mede acurácia. Houve divergência de 45 para 44 aulas na primeira
+pergunta de outra conversa e uma resposta contraditória sobre sábado com memória.
+Uma leitura vazia pode vir sem colunas, o que limita cálculos posteriores.
+Depois da amostra, consultar passou a aceitar também esquema com ID, verificado
+sem modelo. A prova com `node --experimental-test-module-mocks --import tsx bancada/chat/prova-memoria.ts`
+compara os corpos HTTP simulados com a assinatura da base 3706e3d28.

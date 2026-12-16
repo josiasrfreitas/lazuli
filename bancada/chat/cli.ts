@@ -19,6 +19,7 @@ try {
         const id = next++;
         await conversar(list[id], {
           engine,
+          groupMemory: process.argv.includes("--group-memory"),
           onTurn: (t) => console.log(JSON.stringify({ conversation: id, ...t })),
         });
       }

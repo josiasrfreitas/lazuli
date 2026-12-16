@@ -8,6 +8,7 @@ export type Column = {
 };
 export type Coverage = { id: string; name: string; filters: Record<string, unknown> };
 export type Result = {
+  group?: { child?: boolean; readAt: string[]; unit: string; history: Record<string, string> };
   coverage?: Coverage[];
   parcelas?: string[];
   totals?: Row;

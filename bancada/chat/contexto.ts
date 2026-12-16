@@ -4,7 +4,8 @@ const refs = (text: string) =>
   text.match(
     /\b(?:ALUNO|PAGADOR|RESPONSAVEL|PROFESSOR|INTERESSADO|CONTATO|COLABORADOR|FORNECEDOR)_\d+\b/g,
   ) ?? [];
-const short = (text: string, n: number) => (text.length > n ? text.slice(0, n - 1) + "…" : text);
+export const short = (text: string, n: number) =>
+  text.length > n ? text.slice(0, n - 1) + "…" : text;
 const term = (x: unknown) =>
   String(x)
     .replace(/^(\d{4})-(\d\d)-(\d\d)$/, "$3/$2/$1")
@@ -21,6 +22,16 @@ function filters(fields: Record<string, unknown>) {
     if (v === undefined || (typeof v === "object" && !Array.isArray(v) && v !== null)) return [];
     return [term(k) + " " + term(v)];
   });
+}
+export function stepFilter(step: { column: string; test: string; value: unknown }) {
+  return (
+    term(step.column) +
+    " " +
+    (({ eq: "", gt: "> ", lt: "< ", lte: "≤ ", gte: "≥ ", ne: "≠ " } as Record<string, string>)[
+      step.test
+    ] ?? step.test + " ") +
+    term(step.value)
+  );
 }
 function conditions(call: Turn["calls"][number] | undefined) {
   const input = call?.input as { sql?: string; steps?: string } | undefined;
@@ -48,19 +59,7 @@ function conditions(call: Turn["calls"][number] | undefined) {
   if (typeof input?.steps === "string") {
     try {
       const list = JSON.parse(input.steps);
-      for (const step of list)
-        if (step.op === "filter")
-          terms.push(
-            term(step.column) +
-              " " +
-              ((
-                { eq: "", gt: "> ", lt: "< ", lte: "≤ ", gte: "≥ ", ne: "≠ " } as Record<
-                  string,
-                  string
-                >
-              )[step.test] ?? step.test + " ") +
-              term(step.value),
-          );
+      for (const step of list) if (step.op === "filter") terms.push(stepFilter(step));
     } catch {}
   }
   return terms;
@@ -84,7 +83,10 @@ function countZero(call: Turn["calls"][number] | undefined, result: Result) {
 export function contexto(safe: string, archive: Exchange[], results: Results, turns: Turn[]) {
   if (!archive.length) return safe;
   const calls = new Map(
-    turns.flatMap((turn) => turn.calls.filter((c) => c.id).map((c) => [c.id, c] as const)),
+    // Looking up a group repeats its id. Keep the original operation for its filters.
+    turns
+      .flatMap((turn) => turn.calls.filter((c) => c.id).map((c) => [c.id, c] as const))
+      .reverse(),
   );
   const entries = archive.flatMap((e) =>
     e.ids

@@ -1,3 +1,4 @@
+import { remember, groupList } from "./group-memory.js";
 import { personColumn, indexed, visibleRows } from "./columns.js";
 import { contexto } from "./contexto.js";
 import { transcricao } from "./transcricao.js";
@@ -70,7 +71,12 @@ const view = (id: string, r: Result) => {
 };
 export async function conversar(
   questions: string[],
-  options: { engine?: Engine; role?: string; onTurn?: (t: Turn) => void } = {},
+  options: {
+    groupMemory?: boolean;
+    engine?: Engine;
+    role?: string;
+    onTurn?: (t: Turn) => void;
+  } = {},
 ): Promise<Turn[]> {
   await fixture();
   const [{ gate, Feedback }, { consultar }, { indicadores }, { prompt }, calc] = await Promise.all([
@@ -142,10 +148,26 @@ export async function conversar(
           };
           turn.calls.push(call);
           try {
-            if (name === "calcular")
+            const reuse =
+              options.groupMemory && name === "consultar" && /^r[1-9]\d*$/.test(data.nome);
+            if (name === "calcular" || reuse)
               await (
                 await import("../../packages/api/src/chat/tool-read.js")
               ).withChatToolRead(g.db, g.auth);
+            if (reuse) {
+              const saved = results.get(data.nome);
+              if (!saved?.group) throw new Feedback("Grupo indisponível nesta conversa.");
+              if (Object.keys(data.filtros ?? {}).length)
+                throw new Feedback("Para filtrar este grupo, use calcular com o id.");
+              call.id = data.nome;
+              call.total = saved.total;
+              const { linhas, amostra, ...schema } = view(data.nome, saved);
+              return {
+                ...schema,
+                ...(data.esquema ? {} : { linhas, amostra }),
+                leituras_brasilia: saved.group.readAt,
+              };
+            }
             const result = await read(data);
             result.meaning ??=
               g.access.get(result.name) ??
@@ -164,6 +186,7 @@ export async function conversar(
               )[result.name] ??
               "Resultado calculado sobre as fontes indicadas";
             const id = "r" + (results.size + 1);
+            if (options.groupMemory) remember(id, result, call, results);
             results.set(id, result);
             call.id = id;
             call.total = result.total;
@@ -178,11 +201,22 @@ export async function conversar(
             };
             const lists = (result.children ?? []).map((child) => {
               const childId = "r" + (results.size + 1);
+              child.meaning = "Item de " + child.name + " ligado por linha_pai";
+              if (result.group)
+                child.group = {
+                  ...result.group,
+                  child: true,
+                  unit: child.meaning,
+                  history: {
+                    ...result.group.history,
+                    [childId]: child.name + " " + JSON.stringify(child.filters),
+                  },
+                };
               results.set(childId, child);
               return {
                 id: childId,
                 nome: child.name,
-                significado: (child.meaning = "Item de " + child.name + " ligado por linha_pai"),
+                significado: child.meaning,
                 filtros: child.filters,
                 corte: child.cut,
                 total: child.total,
@@ -190,7 +224,11 @@ export async function conversar(
                 amostra: child.rows.slice(0, 1),
               };
             });
-            return { ...view(id, result), ...(lists.length ? { listas: lists } : {}) };
+            return {
+              ...view(id, result),
+              ...(result.group ? { leituras_brasilia: result.group.readAt } : {}),
+              ...(lists.length ? { listas: lists } : {}),
+            };
           } catch (error: any) {
             call.error =
               error instanceof Feedback || name === "calcular"
@@ -233,7 +271,13 @@ export async function conversar(
       if (safe !== undefined) {
         phase = "modelo";
         const before = results.size;
-        history.push({
+        const groups = options.groupMemory ? groupList(results) : "";
+        if (options.groupMemory)
+          turn.promptTokens = {
+            ...promptTokens,
+            grupos: Math.ceil(Buffer.byteLength(groups) / 3.5),
+          };
+        const current = {
           role: "user",
           content: contexto(
             safe,
@@ -241,7 +285,9 @@ export async function conversar(
             results,
             turns.filter((t) => !t.executionFailed),
           ),
-        });
+        };
+        history.push(groups ? { ...current, content: groups + current.content } : current);
+        const questionIndex = history.length - 1;
         const deadline = AbortSignal.timeout(120000);
         const generate = async (correction?: string) => {
           const run = streamText({
@@ -347,6 +393,7 @@ export async function conversar(
           // Keep the original tool exchanges, never the rejected draft or the repair instruction.
           history[history.length - 1] = { role: "assistant", content: text };
         }
+        history[questionIndex] = current;
         archive.push({
           question: safe,
           answer: text,
