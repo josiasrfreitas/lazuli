@@ -144,3 +144,15 @@ Carga docente passou a contar a união dos intervalos por dia. Em 15/12 as três
 - 21:08:05 UTC · ladder relampago (paralelo) · e2fcf0deb low, entrega de referências, nomes, reposições, aulas e interseção de grupos · 20/20. Corrigidas nenhuma. Regressões nenhuma.
 
 - 21:08:23 UTC · ladder relampago (paralelo) · e2fcf0deb low, entrega de referências, nomes, reposições, aulas e interseção de grupos · 20/20. Corrigidas nenhuma. Regressões nenhuma.
+
+- 22:26:12 UTC · ladder relampago (paralelo) · e2148b33b low, falhas por turno e significados de aulas e finanças · 20/20. Corrigidas nenhuma. Regressões nenhuma.
+
+- 22:26:27 UTC · ladder relampago (paralelo) · e2148b33b low, falhas por turno e significados de aulas e finanças · 20/20. Corrigidas nenhuma. Regressões nenhuma.
+
+- 22:26:41 UTC · ladder relampago (paralelo) · e2148b33b low, falhas por turno e significados de aulas e finanças · 20/20. Corrigidas nenhuma. Regressões nenhuma.
+
+## 16/12 · Falhas por turno e significado das consultas
+
+A prova local em `chat/prova-falha.ts` simulou interrupção após uma consulta e referência sem tradução. Os dois turnos receberam zero por execução. A resposta anterior continuou no histórico e a conversa prosseguiu. O limite de gasto continuou fatal. O diagnóstico local em `/mnt/data/lazuli-365/chat-falhas.jsonl` guarda tempos, etapas e posições da pilha. Mensagens externas desconhecidas ficam ocultas por privacidade. A causa das três falhas antigas segue desconhecida.
+
+As descrições distinguem aula dada de agenda, próxima aula pelo início, adiamento de parcelamento, meio de pagamento de tipo de cobrança e estado atual de situação histórica. A régua curta passou três vezes. As 201 perguntas de médio e alto ainda não foram medidas com essas mudanças.
