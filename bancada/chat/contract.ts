@@ -7,6 +7,7 @@ export type Column = {
   description?: string;
 };
 export type Result = {
+  meaning?: string;
   name: string;
   columns: Column[];
   rows: Row[];

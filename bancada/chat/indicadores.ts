@@ -7,7 +7,11 @@ const catalog = (g: Gate) =>
   chatCatalog({ staffUser: g.staffUser, now }, (read) => withChatToolRead(g.db, read));
 export function indicators(g: Gate) {
   const items = catalog(g).list("model").items;
-  return factIndex(g.staffUser) + "\nFixos por key: " + items.map((item) => item.key).join(", ");
+  return (
+    factIndex(g.staffUser) +
+    "\nFixos por key: " +
+    items.map((item) => "\n• " + item.key + " — " + item.description).join("")
+  );
 }
 export async function indicadores(
   g: Gate,
@@ -16,12 +20,22 @@ export async function indicadores(
   describe = false,
 ): Promise<Result> {
   const client = catalog(g);
+  const item = client.list("model").items.find((i) => i.key === key);
   if (describe) {
-    const item = client.list("model").items.find((i) => i.key === key);
     throw new Feedback(
       item ? JSON.stringify(item) : "Use fatos com measures, groupBy, period e filters.",
     );
   }
+  if (item) {
+    const unknown = Object.keys(input.filters ?? {}).filter(
+      (k) => !item.filters.some((f) => f.name === k),
+    );
+    if (unknown.length)
+      throw new Feedback(
+        "Filtros indisponíveis em " + key + ": " + unknown.join(", ") + ". Use consultar.",
+      );
+  }
+  if (Object.hasOwn(input, "dataset")) throw new Feedback("Informe medidas sem dataset.");
   await withChatToolRead(g.db, g.auth);
   const r =
     key === "fatos"
@@ -58,5 +72,13 @@ export async function indicadores(
         row[name + "_reais"] = row[name] ?? null;
         delete row[name];
       }
-  return table(key, rows, input, r.analysis?.truncated ?? r.model.truncated, r.model.rowCount);
+  const applied = {
+    ...input,
+    ...(item ? { groupBy: input.groupBy ?? item.groupBy.default } : {}),
+    ...("period" in r ? { period: r.period } : {}),
+  };
+  return {
+    ...table(key, rows, applied, r.analysis?.truncated ?? r.model.truncated, r.model.rowCount),
+    meaning: item?.description ?? "Medidas oficiais por combinação dos eixos solicitados",
+  };
 }

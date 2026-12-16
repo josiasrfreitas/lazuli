@@ -4,157 +4,157 @@ import { missingCapability } from "../../packages/api/src/catalog/run.js";
 import { zodSchema } from "../../packages/api/node_modules/ai/dist/index.js";
 import type { StaffUser } from "../../packages/api/src/trpc/context.js";
 const descriptions = `
-studentAttendance status Situação da frequência do aluno
-classRecords experimentalSessions Aulas experimentais
-classRecords progress Andamento dos registros
-classRecords pending Registros de aula pendentes
-classRecords list Registros de aulas
-classRecords detail Detalhe do registro
-planning contexts Contextos do planejamento pedagógico
-planning detail Planejamento por etapa
-planning history Histórico dos planos
-teachingPrograms directory Programas de ensino
-teachingPrograms detail Detalhe de programa
-teachingPrograms catalog Estágios, livros e trilhas
-semesterOrganization caseHistory Histórico do caso
-semesterOrganization caseFinance Financeiro do caso
-semesterOrganization undatedIntakes Entradas sem data
-semesterOrganization studentIntent Intenção de rematrícula
-semesterOrganization semesters Semestres
-semesterOrganization detail Organização de turmas
-semesterOrganization students Alunos da organização
-semesterOrganization student Colocação de aluno
-semesterOrganization history Histórico de organização
-students healthBatch Saúde pedagógica de vários alunos
-students health Acompanhamento individual
-students agenda Agenda de aluno
-students pendingActions Ações pendentes de aluno
-students intakeOptions Opções de entrada
-students listFilterOptions Filtros disponíveis de alunos
-students list Alunos, situação e turma
-students pedagogy Pedagógico do aluno
-students pedagogyCards Cartões pedagógicos
-students attendanceHistory Histórico de frequência
-students byId Ficha do aluno
-students search Localizar aluno
-classes generation Situação da geração de aulas
-classes sessions Aulas de uma turma
-classes list Turmas, horários, professor, ocupação e vagas
-classes openSeats Resumo de vagas regulares do semestre
-classes byId Ficha da turma
-classes rosterAverages Médias de nota e presença
-classes roster Alunos da turma
-classes actions Histórico de matrículas
-classes formOptions Professores, estágios e semestres disponíveis
-teachers listScores Indicadores dos docentes
-teachers metrics Métricas do professor
-teachers classes Turmas de professor
-teachers options Docentes disponíveis
-teachers directory Diretório docente e turmas atuais
-teachers agenda Grade recorrente de professor
-teachers week Semana de professor
-teachers uncovered Aulas sem cobertura
-admissions visitCalendar Calendário de visitas
-admissions stages Estágios de admissão
-admissions placementCalendar Agenda de nivelamento
-admissions guests Visitantes
-admissions list Interessados e fila de espera
-admissions byId Ficha do interessado
-admissions matches Turmas compatíveis com interessado
-admissions meetings Encontros de admissão
-calendar.academic year Calendário, semestres, fechamentos, eventos e interrupções
-enrollment searchCandidates Candidatos à matrícula
-enrollment pausedSearch Matrículas pausadas
-attendance sessionRoster Chamada e reposições da aula
-attendance sessionRates Taxas da aula
-attendance enrollmentSemesterPercent Presença semestral
-appointments academicDay Dia letivo ou fechado
-appointments forStudent Agendamentos do aluno
-appointments list Compromissos agendados
-appointments detail Detalhe do compromisso
-appointments student Opções do aluno
-appointments availability Horários disponíveis
-appointments destinations Destinos de reposição
-appointments absences Faltas
-assessments classes Turmas avaliadas
-assessments byProgress Avaliação por progresso
-assessments student Avaliações de aluno
-assessments class Avaliações da turma
-occurrences pendingForClass Ocorrências pendentes da turma
-occurrences recentForClass Ocorrências recentes da turma
-occurrences list Ocorrências
-occurrences byId Detalhe de ocorrência
-occurrences forStudent Ocorrências de aluno
-occurrences sessions Aulas de ocorrências
-occurrences roster Participantes da ocorrência
-interventions list Intervenções
-interventions byId Detalhe da intervenção
-interventions staff Equipe de intervenções
-interventions formOptions Opções de intervenção
-activity list Atividade administrativa
-activity actors Autores de atividades
-finance expenseReasons Motivos de despesa
-finance suppliers Fornecedores
-finance expenseFilterOptions Opções de despesa
-finance expenseMonths Despesas por mês
-finance expenseCategories Despesas por categoria
-finance payablesPosition Posição de contas a pagar
-finance largestExpenses Maiores despesas
-finance expenseRevenue Despesas e receitas
-finance moneySeries Série financeira
-finance upcoming Próximos vencimentos
-finance expenses Despesas
-finance payables Contas a pagar
-finance supplierPaymentHistory Histórico de pagamento ao fornecedor
-finance contractInstallments Parcelas do contrato
-finance installmentPayments Pagamentos da parcela
-finance studentPayments Pagamentos do aluno
-finance paymentMethods Formas de pagamento
-finance renewalTerms Condições de renovação
-finance treatmentInstallments Parcelas de negociação
-finance treatmentHistory Histórico de negociação
-finance studentBooks Livros do aluno
-finance studentMaterials Materiais do aluno
-finance studentSummary Financeiro do aluno
-finance analytics Indicadores financeiros
-finance contractClosings Assinaturas de contratos por agreedOn. Para vencimento use contratos.
-finance readMaterialPrice Preço do material
-finance readContract Detalhe do contrato
-finance contractMaterialOptions Materiais para contrato
-finance listContracts Vigência sobreposta ao intervalo. Para vencimento use contratos.
-finance searchContractParties Alunos e pagadores
-finance readContractOffer Oferta de contrato
-finance receivablesSnapshot Posição de recebíveis
-finance overdueList Lista em atraso
-finance installments Parcelas a receber ou pagas
-dashboard pedagogicalPeriods Períodos pedagógicos
-dashboard pedagogicalRetention Retenção pedagógica
-dashboard pedagogicalRetentionTeachers Docentes de retenção
-dashboard pedagogicalDemand Demanda pedagógica
-dashboard pedagogicalIndicators Indicadores pedagógicos
-dashboard overdueStudents Alunos com dívida vencida por contrato
-dashboard weeklyAttendance Frequência semanal
-dashboard classTickets Ticket por turma
-dashboard leadOrigins Origem dos interessados
-dashboard leadPerformance Conversão de interessados
-dashboard enrollmentProduction Produção de matrículas
-dashboard schoolRetention Retenção da escola
-dashboard teachingActivity Atividade docente
-dashboard receiptTypes Tipos de recebimento
-dashboard placementDemand Demanda de colocação
-dashboard reenrollment Rematrículas
-dashboard activeStudents Série de matrículas ativas
-dashboard home Resumo do Início
-dashboard studentAges Idades de alunos
-dashboard activeStudentCount Alunos ativos agora
-dashboard pendingWork Trabalho pendente
-dashboard pending Pendências do Início
-dashboard pendingLessons Aulas pendentes
-dashboard pendingLessonSummaries Resumo de aulas pendentes
-dashboard pendingLessonPage Página de aulas pendentes
-dashboard overdueContracts Contratos em atraso
-dashboard business Negócios
-dashboard adminMetrics Métricas administrativas`;
+studentAttendance status Situação de frequência individual, não chamada da turma
+classRecords experimentalSessions Aula experimental pela data da aula entre from e to, não visita
+classRecords progress Progresso de preenchimento dos registros, não presença
+classRecords pending Aula com registro pendente, não falta de aluno
+classRecords list Registro pela data da aula entre from e to, não pela edição
+classRecords detail Ficha de um registro de aula
+planning contexts Contexto disponível para planejar, não aula realizada
+planning detail Plano de uma etapa, não execução
+planning history Versão histórica do planejamento
+teachingPrograms directory Programa de ensino cadastrado, não turma
+teachingPrograms detail Ficha de um programa com suas etapas
+teachingPrograms catalog Catálogo de estágios, livros e trilhas, sem ocupação
+semesterOrganization caseHistory Evento no histórico de um caso de organização
+semesterOrganization caseFinance Posição financeira do caso, não caixa da escola
+semesterOrganization undatedIntakes Entrada sem data definida, não matrícula efetivada
+semesterOrganization studentIntent Intenção de rematrícula individual, não contrato
+semesterOrganization semesters Semestre cadastrado com datas letivas
+semesterOrganization detail Quadro de organização do semestre escolhido, não grade realizada
+semesterOrganization students Aluno na organização do semestre escolhido
+semesterOrganization student Colocação individual no semestre escolhido
+semesterOrganization history Histórico da organização, não histórico de presença
+students healthBatch Saúde pedagógica por aluno selecionado
+students health Indicadores pedagógicos individuais, não dados clínicos
+students agenda Agenda individual por data de compromisso entre from e to
+students pendingActions Pendência individual atual, não histórico
+students intakeOptions Opção de entrada no período e janela de datas, não matrícula
+students listFilterOptions Opções de filtro do cadastro, sem contagem
+students list Aluno por situação atual. registeredFrom/To filtram cadastro, não entrada em turma
+students pedagogy Ficha pedagógica individual, não financeiro
+students pedagogyCards Cartões de acompanhamento individual
+students attendanceHistory Histórico individual de frequência, não agenda futura
+students byId Ficha cadastral individual
+students search Aluno localizado pelo texto, não lista completa
+classes generation Estado da geração de aulas, não aulas dadas
+classes sessions Sessão datada de uma turma, não horário recorrente
+classes list Turma dos semestres selecionados com horários e ocupação, não encontro semanal
+classes openSeats Resumo de vagas regulares do semestre, não todas as modalidades
+classes byId Ficha de uma turma, não lista de alunos
+classes rosterAverages Médias da turma em nota e presença, não notas individuais
+classes roster Matrícula na turma com entrada e saída, não aluno único na escola
+classes actions Movimentação de matrícula na turma, não chamada
+classes formOptions Opções de professor, estágio e semestre, não disponibilidade
+teachers listScores Indicadores comparáveis por docente, não folha de pagamento
+teachers metrics Resumo pedagógico de um docente
+teachers classes Turma vinculada ao docente, não aula avulsa
+teachers options Professor disponível para seleção na data, não aula agendada
+teachers directory Docente cadastrado e turmas atuais
+teachers agenda Grade semanal recorrente do professor, sem exceções de uma semana específica
+teachers week Agenda datada do docente na semana de week, não grade recorrente
+teachers uncovered Aula sem cobertura docente, não falta de aluno
+admissions visitCalendar Agenda por data da visita entre from e through, não cadastro
+admissions stages Estágio para admissão, não vaga
+admissions placementCalendar Agenda por data de nivelamento entre from e through
+admissions guests Visitante na data escolhida, não interessado único no funil
+admissions list Interessado por situação atual. arrivedFrom usa chegada, fila indica alocação pendente
+admissions byId Ficha individual do interessado, não matrícula
+admissions matches Turma compatível na data, não vaga reservada
+admissions meetings Encontro de admissão na data, não conversão
+calendar.academic year Fechamento, semestre, evento ou interrupção do ano, não aula
+enrollment searchCandidates Candidato disponível na data de entrada, não matrícula efetiva
+enrollment pausedSearch Matrícula pausada encontrada, não cancelamento
+attendance sessionRoster Aluno ou reposição na chamada de uma sessão
+attendance sessionRates Taxas de uma aula, não frequência semestral
+attendance enrollmentSemesterPercent Presença da matrícula no semestre, não chamada de uma aula
+appointments academicDay Situação letiva da data, não agenda
+appointments forStudent Agendamento de um aluno, não presença realizada
+appointments list Compromisso pela data agendada entre from e through, não data de criação
+appointments detail Ficha de um compromisso agendado
+appointments student Opções de agendamento individual, não reserva
+appointments availability Horário disponível na janela semanal, não compromisso marcado
+appointments destinations Destino possível de reposição na janela de datas
+appointments absences Falta pela data da aula entre from e through, não reposição realizada
+assessments classes Turma para avaliação, não nota individual
+assessments byProgress Avaliação ligada a um progresso pedagógico
+assessments student Avaliação de um aluno, não média da turma
+assessments class Avaliações da turma, não frequência
+occurrences pendingForClass Ocorrência pendente da turma, não todas
+occurrences recentForClass Ocorrência recente da turma, histórico parcial
+occurrences list Ocorrência no intervalo from/to, não intervenção
+occurrences byId Ficha de uma ocorrência
+occurrences forStudent Ocorrência vinculada ao aluno
+occurrences sessions Aula para registro de ocorrência, não ocorrência registrada
+occurrences roster Participante elegível, não ocorrência confirmada
+interventions list Intervenção pedagógica, não ocorrência
+interventions byId Ficha de uma intervenção
+interventions staff Integrante da equipe de intervenções
+interventions formOptions Opções para intervenção, não ações registradas
+activity list Ação administrativa pelo período de atividade, não data do fato escolar
+activity actors Autor de atividade, não evento
+finance expenseReasons Motivo cadastrado de despesa, não valor lançado
+finance suppliers Fornecedor cadastrado, não despesa
+finance expenseFilterOptions Opção de filtro de despesa, sem totais
+finance expenseMonths Mês do ano com parcelas por vencimento e pagamentos por data de pagamento
+finance expenseCategories Motivo de despesa por vencimento entre from e to, não caixa
+finance payablesPosition Posição atual a pagar por prazo de vencimento, não pagamentos
+finance largestExpenses Maiores despesas por vencimento entre from e to, lista limitada
+finance expenseRevenue Mês do ano por data de pagamento e recebimento, não competência
+finance moneySeries Série mensal financeira na janela de months, não lançamentos
+finance upcoming Próximos vencimentos, não pagamentos realizados
+finance expenses Despesa lançada, não parcela
+finance payables Parcela a pagar por vencimento dueFrom/dueTo, não pagamento
+finance supplierPaymentHistory Pagamento de uma parcela de fornecedor
+finance contractInstallments Parcela de um pedido, não movimento de caixa
+finance installmentPayments Pagamento vinculado à parcela
+finance studentPayments Pagamento do aluno, não parcela em aberto
+finance paymentMethods Forma de pagamento disponível, não recebimento
+finance renewalTerms Condições de renovação do contrato, não renovação confirmada
+finance treatmentInstallments Parcela vinculada à negociação do aluno
+finance treatmentHistory Evento de negociação do aluno, não contrato novo
+finance studentBooks Livro do aluno, não pagamento
+finance studentMaterials Material do aluno, não recebimento
+finance studentSummary Posição financeira individual, não movimento mensal
+finance analytics Resumo financeiro anual, veja a data de cada série
+finance contractClosings Contratos por mês do acordo agreedOn no ano, não término nem recebimento
+finance readMaterialPrice Preço atual do material, não preço histórico pago
+finance readContract Ficha de um contrato, não parcela
+finance contractMaterialOptions Opção de material para contrato, não venda
+finance listContracts Contrato com vigência sobreposta ao intervalo ou grupo se grouped. Para término use contratos
+finance searchContractParties Pessoa candidata como aluno ou pagador, não contrato
+finance readContractOffer Condições de oferta, não contrato assinado
+finance receivablesSnapshot Posição atual de recebíveis, não caixa do período
+finance overdueList Atrasos atuais, não histórico de inadimplência
+finance installments Parcela por vencimento dueFrom/dueTo. grouped e overdue agrupam por pagador, overdue só vencidas
+dashboard pedagogicalPeriods Período pedagógico disponível, não turma
+dashboard pedagogicalRetention Retenção do período até through pelo grupo selecionado, não renovação contratual
+dashboard pedagogicalRetentionTeachers Professor disponível no filtro de retenção, não desligamento
+dashboard pedagogicalDemand Demanda por estágio no período, não capacidade
+dashboard pedagogicalIndicators Indicadores do período por grupo, não ficha individual
+dashboard overdueStudents Dívida vencida atual de aluno por contrato, não pagador único
+dashboard weeklyAttendance Frequência por semana das aulas do ano, não agenda
+dashboard classTickets Ticket por turma na referência escolhida, não parcela individual
+dashboard leadOrigins Distribuição por origem do interessado, não matrícula
+dashboard leadPerformance Conversão por ano e trimestre de chegada, não entrada
+dashboard enrollmentProduction Matrículas por mês de entrada no ano, não cadastro
+dashboard schoolRetention Continuidade escolar até through no ano, não vigência contratual
+dashboard teachingActivity Atividade docente do ano, não jornada contratual
+dashboard receiptTypes Recebimentos por tipo no ano, não vencimentos
+dashboard placementDemand Demanda de alocação atual, não vagas
+dashboard reenrollment Resumo de rematrículas, não contratos renovados
+dashboard activeStudents Série de alunos ativos, não entradas no período
+dashboard home Resumo do Início, não lista completa
+dashboard studentAges Distribuição etária atual, não idade na matrícula
+dashboard activeStudentCount Total de alunos ativos hoje, não matrículas
+dashboard pendingWork Resumo de pendências atuais, não histórico
+dashboard pending Pendência do tipo e período escolhidos
+dashboard pendingLessons Aula com registro pendente hoje, não ausência
+dashboard pendingLessonSummaries Resumo de registros pendentes, não aula individual
+dashboard pendingLessonPage Aula pendente por docente, não total de docentes
+dashboard overdueContracts Contrato em atraso hoje, não fim contratual
+dashboard business Resumo comercial atual, não lista de vendas
+dashboard adminMetrics Indicadores administrativos atuais, não histórico`;
 const access = new Map(
   PROCEDURE_ACCESS_TABLE.trim()
     .split("\n")
