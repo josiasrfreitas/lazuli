@@ -156,3 +156,15 @@ Carga docente passou a contar a união dos intervalos por dia. Em 15/12 as três
 A prova local em `chat/prova-falha.ts` simulou interrupção após uma consulta e referência sem tradução. Os dois turnos receberam zero por execução. A resposta anterior continuou no histórico e a conversa prosseguiu. O limite de gasto continuou fatal. O diagnóstico local em `/mnt/data/lazuli-365/chat-falhas.jsonl` guarda tempos, etapas e posições da pilha. Mensagens externas desconhecidas ficam ocultas por privacidade. A causa das três falhas antigas segue desconhecida.
 
 As descrições distinguem aula dada de agenda, próxima aula pelo início, adiamento de parcelamento, meio de pagamento de tipo de cobrança e estado atual de situação histórica. A régua curta passou três vezes. As 201 perguntas de médio e alto ainda não foram medidas com essas mudanças.
+
+- 22:42:17 UTC · ladder relampago (paralelo) · cd6de97f4 low, códigos cadastrados e uma reescrita sem ferramentas · 20/20. Corrigidas nenhuma. Regressões nenhuma.
+
+- 22:42:25 UTC · ladder relampago (paralelo) · cd6de97f4 low, códigos cadastrados e uma reescrita sem ferramentas · 20/20. Corrigidas nenhuma. Regressões nenhuma.
+
+- 22:42:34 UTC · ladder relampago (paralelo) · cd6de97f4 low, códigos cadastrados e uma reescrita sem ferramentas · 20/20. Corrigidas nenhuma. Regressões nenhuma.
+
+## 16/12 · Entrega de referências
+
+As pilhas de L2 mostram duas buscas sem tradução em N12.2 e N11.8, antes da verificação do texto traduzido. O formato original não foi salvo. Cinco reproduções com Luna low de cada sequência até o turno afetado custaram US$ 0,037724. Nos 50 turnos, 17 marcadores de aluno, três de professor e dois de turma tinham tradução. Nenhuma referência inventada, id de resultado, colisão com código escolar ou máscara perdida apareceu na entrega. Os dois casos originais permanecem sem classificação.
+
+Códigos de estágio e turma cadastrados passam fora dos formatos reservados. Uma referência sem tradução permite só uma reescrita, sem ferramentas e sem adivinhar novas identidades. A fita registra a categoria em `referenceIssue`. A prova local cobriu máscara anterior, recuperação e segunda falha. Passaram 63 testes. Nas três rodadas acima, 60 turnos sem reescrita, erro de execução ou número falso, por US$ 0,021225.
