@@ -1,3 +1,4 @@
+import { personColumn } from "./columns.js";
 import { schemas as columns, descricoes } from "./analises.js";
 import type { Gate } from "./gate.js";
 import { indicators } from "./indicadores.js";
@@ -45,7 +46,9 @@ export function prompt(g: Gate) {
     const schema = columns[k] ?? {};
     const fields = Object.entries(schema)
       .filter(([name]) => !["data", "mes", "dia_semana"].includes(name))
-      .map(([name, type]) => (type === "t" ? name : name + ":" + type));
+      .map(([name, type]) =>
+        type === "t" ? name + (personColumn(name) ? ":nome" : "") : name + ":" + type,
+      );
     return "• " + k + " " + v + " " + fields.join(",") + " (ex. " + examples[k] + ")";
   });
   const voice = !process.argv.includes("--sem-lapis")

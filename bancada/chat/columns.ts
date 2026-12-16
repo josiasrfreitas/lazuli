@@ -35,3 +35,9 @@ export const columns: Record<string, Record<string, string>> = Object.fromEntrie
       return [name, Object.fromEntries(fields.map((field) => field.split(":")))];
     }),
 );
+
+// Keep the actual join/filter keys identical in every read and derived table.
+export const personColumn = (key: string) =>
+  /^(?:r\d+_)?(?:aluno|professor|titular|substituto|pagador|responsavel|interessado|fornecedor|colaborador|contato)$/.test(
+    key,
+  );

@@ -1,3 +1,4 @@
+import { personColumn } from "./columns.js";
 import { contexto } from "./contexto.js";
 import { transcricao } from "./transcricao.js";
 import { streamText, tool, jsonSchema } from "../../packages/api/node_modules/ai/dist/index.js";
@@ -40,7 +41,10 @@ const view = (id: string, r: Result) => {
     nome: r.name,
     significado: r.meaning,
     colunas: r.columns.map(
-      (c) => c.name + (c.unit ? ":" + c.unit : "") + (c.description ? " " + c.description : ""),
+      (c) =>
+        c.name +
+        (c.type === "text" && personColumn(c.name) ? ":nome" : c.unit ? ":" + c.unit : "") +
+        (c.description ? " " + c.description : ""),
     ),
     total: r.total,
     filtros: r.filters,
