@@ -33,6 +33,7 @@ export type {
   Student,
   Track,
 } from "./generated/prisma/client.js";
+export { enrolledOn } from "./enrollment-on.js";
 export { effectiveEnrollmentHistory } from "./enrollment-history.js";
 export { returnSemesterPlacementToReview } from "./semester-placement-review.js";
 export { ArtifactKind, InstallmentAdjustmentType, OrderKind } from "./generated/prisma/enums.js";
