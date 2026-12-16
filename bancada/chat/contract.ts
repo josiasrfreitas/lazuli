@@ -28,6 +28,7 @@ export type Calcular = (
   engine: Engine,
 ) => Promise<Result> | Result;
 export type Turn = {
+  requests?: unknown[];
   transcricao?: { checked: number; misses: number[] };
   question: string;
   answer: string;

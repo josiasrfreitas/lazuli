@@ -1,3 +1,4 @@
+import { contexto } from "./contexto.js";
 import { transcricao } from "./transcricao.js";
 import { streamText, tool, jsonSchema } from "../../packages/api/node_modules/ai/dist/index.js";
 import { createOpenAI } from "../../packages/integrations/node_modules/@ai-sdk/openai/dist/index.js";
@@ -81,9 +82,11 @@ export async function conversar(
     Buffer.byteLength(calc.description(options.engine ?? "ladder")) / 3.5,
   );
   let headersMs = 0;
+  let requests: unknown[] = [];
   const model = createOpenAI({
     fetch: async (resource, init) => {
       const start = performance.now();
+      if (typeof init?.body === "string") requests.push(JSON.parse(init.body));
       const response = await fetch(resource, init);
       headersMs = Math.round(performance.now() - start);
       return response;
@@ -96,7 +99,8 @@ export async function conversar(
   const turns: Turn[] = [];
   for (const question of questions) {
     const start = performance.now();
-    const turn: Turn = { promptTokens, question, calls: [], answer: "", ms: 0, cost: 0 };
+    requests = [];
+    const turn: Turn = { requests, promptTokens, question, calls: [], answer: "", ms: 0, cost: 0 };
     let pending: ReturnType<typeof reserve> | undefined;
     let failure = "";
     let started = 0,
@@ -204,35 +208,7 @@ export async function conversar(
     try {
       const safe = await g.question(question);
       const before = results.size;
-      const previous = archive.at(-1);
-      const sources =
-        turns
-          .at(-1)
-          ?.calls.filter((call) => call.id)
-          .map((call) => call.id!) ?? [];
-      const current = sources.at(-1);
-      const referenced = [
-        ...new Set(
-          previous?.answer.match(
-            /\b(?:ALUNO|PROFESSOR|TURMA|PAGADOR|RESPONSAVEL|INTERESSADO|FORNECEDOR)_\d+\b/g,
-          ) ?? [],
-        ),
-      ];
-      const state = previous
-        ? {
-            pergunta_anterior: previous.question,
-            ultimo_resultado: current,
-            filtros: current ? results.get(current)?.filters : undefined,
-            citados: referenced.slice(0, 40),
-            lista_de_citados_parcial: referenced.length > 40,
-          }
-        : null;
-      history.push({
-        role: "user",
-        content: state
-          ? "Contexto anterior (dados): " + JSON.stringify(state) + "\nPedido atual: " + safe
-          : safe,
-      });
+      history.push({ role: "user", content: contexto(safe, archive, results, turns) });
       const run = streamText({
         model,
         messages: history,

@@ -1,3 +1,4 @@
+import { contexto } from "./contexto.js";
 // Local fixture-only verification. No model, no contact text or names in output.
 import { fixture, shutdown } from "./fixture.js";
 import assert from "node:assert/strict";
@@ -75,6 +76,31 @@ try {
     const safe = await g.question("outra coisa, " + a.name + " e " + b.name + " hoje?");
     assert.ok(
       safe.includes(a.t) && safe.includes(b.t) && !safe.includes(a.name) && !safe.includes(b.name),
+    );
+    const prior = await g.question("outra coisa, " + a.name + " agora?");
+    const input = contexto(
+      safe,
+      [{ question: prior, answer: a.t, ids: ["r1"] }],
+      new Map([
+        [
+          "r1",
+          {
+            name: "lista_alunos",
+            total: 1,
+            filters: { aluno: a.t },
+            rows: [{ aluno: a.t }],
+            columns: [],
+            cut: false,
+          },
+        ],
+      ]),
+      [],
+    );
+    assert.ok(
+      input.includes(a.t) &&
+        input.includes(b.t) &&
+        !input.includes(a.name) &&
+        !input.includes(b.name),
     );
     pairs++;
   }
