@@ -30,6 +30,12 @@ export type Calcular = (
 ) => Promise<Result> | Result;
 export type Turn = {
   executionFailed?: true;
+  referenceIssue?:
+    | "private-label"
+    | "result-id"
+    | "unlabelled-id"
+    | "unknown-reference"
+    | "word-number";
   requests?: unknown[];
   transcricao?: { checked: number; misses: number[] };
   question: string;

@@ -61,6 +61,8 @@ try {
     [false, true, true, false, false],
   );
   assert.equal(turns[1]!.calls[0]?.id, "r1");
+  assert.equal(turns[2]!.referenceIssue, "unknown-reference");
+  assert.equal(turns[3]!.referenceIssue, "result-id");
   assert.deepEqual(withoutTools, [4, 6]);
   assert.match(histories[3]!, /referência GRUPO_999999/);
   assert.match(histories[5]!, /referência r12/);

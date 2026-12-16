@@ -330,7 +330,8 @@ export async function conversar(
           turn.answer = g.unmask(text);
         } catch (error) {
           if (!(error instanceof MissingReference)) throw error;
-          phase = "reescrita";
+          phase = "rewrite";
+          turn.referenceIssue = error.shape(g.ids);
           const ref = error.reference ? " " + error.reference : "";
           const rewrite = await generate(
             "A referência" +

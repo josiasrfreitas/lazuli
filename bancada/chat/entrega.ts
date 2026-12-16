@@ -6,6 +6,14 @@ const internal =
 const normalize = (word: string) => word.replaceAll("\\", "").toUpperCase();
 
 export class MissingReference extends Error {
+  shape(ids: ReadonlyMap<string, string>) {
+    if (!this.reference) return "private-label";
+    const key = normalize(this.reference);
+    if (/^R\d+$/.test(key)) return "result-id";
+    if (ids.has(key)) return "unlabelled-id";
+    return internal.test(key) ? "unknown-reference" : "word-number";
+  }
+
   constructor(readonly reference?: string) {
     super("Referência não traduzida na resposta.");
   }

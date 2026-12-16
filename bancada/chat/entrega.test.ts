@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deliver, checkRewrite } from "./entrega.js";
+import { deliver, checkRewrite, MissingReference } from "./entrega.js";
 test("entrega resolve inclusive grupos, busca e marcação Markdown", () => {
   const labels = new Map([
     ["GRUPO_001", "Costa"],
@@ -30,7 +30,7 @@ test("referência sem tradução nunca chega à tela", () => {
   );
 });
 
-test("somente códigos cadastrados e fora dos espaços de referências são exibidos", () => {
+test("only registered school codes outside reserved namespaces may pass unchanged", () => {
   const codes = new Set(["INGLES_12", "EJA_2", "R12", "ALUNO_001", "REF_003"]);
   assert.equal(
     deliver("ingles_12 e EJA_2", () => undefined, codes),
@@ -44,12 +44,20 @@ test("somente códigos cadastrados e fora dos espaços de referências são exib
     assert.throws(() => deliver(ref, () => undefined, codes), /Referência/);
 });
 
-test("o erro só identifica o marcador do modelo, nunca o valor de uma tradução", () => {
+test("the error identifies only the model marker and never a private label", () => {
   assert.throws(() => deliver("r12", () => undefined), { reference: "r12" });
   assert.throws(() => deliver("TURMA_002", () => "REF_333"), { reference: undefined });
 });
 
-test("a reescrita não pode adivinhar outra pessoa do cadastro", () => {
+test("the rewrite cannot guess a different person", () => {
   checkRewrite("ALUNO_004", "BUSCA_ALUNO_004");
   assert.throws(() => checkRewrite("ALUNO_040", "ALUNO_004"), /Referência/);
+});
+
+test("the diagnostic distinguishes an existing id without a label from an unknown id", () => {
+  const ids = new Map([["REF_001", "id"]]);
+  assert.equal(new MissingReference("REF_001").shape(ids), "unlabelled-id");
+  assert.equal(new MissingReference("REF_002").shape(ids), "unknown-reference");
+  assert.equal(new MissingReference("SCHOOL_42").shape(ids), "word-number");
+  assert.equal(new MissingReference().shape(ids), "private-label");
 });
