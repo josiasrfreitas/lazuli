@@ -188,10 +188,10 @@ void it("projects the authorized ledger in reais without exposing payer or benef
   const order = await createInstallmentOrder({
     dueDate: date,
     amountCents: 12345,
-    beneficiaryNames: ["A", "B"],
   });
   const tokens = new Map([
     [order.payerId, "PAGADOR_001"],
+    [order.studentIds[0], "ALUNO_001"],
     [order.orderId, "REF_002"],
     [order.installmentIds[0], "REF_003"],
   ]);
@@ -213,8 +213,8 @@ void it("projects the authorized ledger in reais without exposing payer or benef
     numero: 1,
     tipo: "TUITION",
     pagador: "PAGADOR_001",
-    aluno: null,
-    beneficiarios: 2,
+    aluno: "ALUNO_001",
+    beneficiarios: 1,
     original_reais: 123.45,
     liquido_reais: 123.45,
     desconto_reais: 0,
