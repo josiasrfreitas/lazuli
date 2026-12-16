@@ -1,0 +1,231 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { db } from "@lazuli/db";
+import { day, label, teacher, type Source } from "../../src/assistant/sources/contract.js";
+import { createRegistry } from "../../src/assistant/sources/registry.js";
+import { readSource, sources } from "../../src/assistant/sources/index.js";
+import { compareRead } from "./replay.js";
+
+import {
+  cleanInstallmentsTestData,
+  createInstallmentOrder,
+} from "../support/finance-installments-test-support.js";
+
+const now = new Date("2026-12-14T15:00:00Z");
+const actor = { id: "fixture", role: "ADMIN", client: "chat" } as const;
+const paths = new Set(sources.flatMap((source) => source.paths));
+const session = {
+  db,
+  now,
+  requestId: "example",
+  references: {
+    stages: new Map<string, string>(),
+    token: () => {
+      throw new Error("Unexpected reference");
+    },
+    personRef: () => undefined,
+    matchesName: () => false,
+  },
+  authorize: () => Promise.resolve({ actor, paths }),
+};
+
+const extra: Source = {
+  key: "lista_exemplo",
+  meaning: "Um evento por dia.",
+  example: "tipo=A",
+  date: { basis: "event", meaning: "Dia do evento", column: "inicio" },
+  paths: ["classes.list"],
+  capabilities: [],
+  columns: { inicio: day, tipo: label },
+  async query({ tx }) {
+    const [state] = await tx.$queryRaw<
+      { readonly: string; isolation: string }[]
+    >`SELECT current_setting('transaction_read_only') AS readonly,current_setting('transaction_isolation') AS isolation`;
+    if (state?.readonly !== "on" || state.isolation !== "repeatable read")
+      throw new Error("Unsafe transaction");
+    return [
+      { inicio: "2026-12-13", tipo: "A" },
+      { inicio: "2026-12-14", tipo: "A" },
+      { inicio: "2026-12-14", tipo: "B" },
+    ];
+  },
+};
+
+void it("adds a source by registering a definition and reads the declared event date in a read-only snapshot", async () => {
+  const read = createRegistry([...sources, extra]);
+  const filters = { de: "2026-12-14", ate: "2026-12-14", tipo: "a" };
+  const reply = await read(session, { nome: extra.key, filtros: filters });
+  assert.deepEqual(reply, {
+    status: "ok",
+    result: {
+      name: "lista_exemplo",
+      meaning: "Um evento por dia.",
+      rows: [{ inicio: "2026-12-14", tipo: "A" }],
+      columns: [
+        { name: "inicio", type: "date" },
+        { name: "tipo", type: "text" },
+      ],
+      total: 1,
+      cut: false,
+      filters: { ...filters, tipo: "A" },
+    },
+  });
+});
+
+void it("records a read failure once without exposing database errors, filter values or input text", async () => {
+  const reports: object[] = [];
+  const read = createRegistry(
+    [
+      {
+        ...extra,
+        query: () => Promise.reject(Object.assign(new Error("private"), { code: "P2024" })),
+      },
+    ],
+    (event) => reports.push(event),
+  );
+  const result = await read(session, { nome: extra.key, filtros: { tipo: "private" } });
+  assert.deepEqual(result, {
+    status: "error",
+    message: "Consulta inválida. Peça esquema:true ou reveja os filtros.",
+  });
+  assert.equal(reports.length, 1);
+  assert.deepEqual(reports, [
+    {
+      source: "lista_exemplo",
+      request_id: "example",
+      error_code: "P2024",
+      duration_ms: assertDuration(reports[0]),
+    },
+  ]);
+});
+function assertDuration(event: object | undefined) {
+  assert.ok(
+    event &&
+      "duration_ms" in event &&
+      typeof event.duration_ms === "number" &&
+      event.duration_ms >= 0,
+  );
+  return event.duration_ms;
+}
+
+void it("refuses restricted profiles and missing query paths before schema discovery", async () => {
+  const reports: string[] = [];
+  const read = createRegistry(sources, (event) => reports.push(event.error_code));
+  const request = { nome: "lista_parcelas", esquema: true };
+  for (const role of ["SECRETARY", "TEACHER"] as const) {
+    const reply = await read(
+      { ...session, authorize: () => Promise.resolve({ actor: { ...actor, role }, paths }) },
+      request,
+    );
+    assert.deepEqual(reply, { status: "feedback", message: "Sem acesso." });
+  }
+  const denied = await read(
+    { ...session, authorize: () => Promise.resolve({ actor, paths: new Set<string>() }) },
+    request,
+  );
+  assert.deepEqual(denied, { status: "feedback", message: "Sem acesso." });
+  assert.deepEqual(reports, ["FORBIDDEN", "FORBIDDEN", "FORBIDDEN"]);
+});
+
+void it("rejects unknown filters before reading the source and never logs unknown names", async () => {
+  const events: string[] = [];
+  const read = createRegistry([extra], (event) => events.push(event.source));
+  const invalid = await read(session, { nome: extra.key, filtros: { unknown: true } });
+  assert.deepEqual(invalid, {
+    status: "feedback",
+    message: "Filtro não aplicado: unknown. Use de, ate ou igualdade em inicio, tipo",
+  });
+  const denied = await read(session, { nome: "private" });
+  assert.deepEqual(denied, { status: "feedback", message: "Sem acesso." });
+  assert.deepEqual(events, ["lista_exemplo", "unknown"]);
+});
+
+void it("matches the recorded source description byte for byte", async () => {
+  const error =
+    'Turma de qualquer semestre por início da turma ou do semestre, ocupação hoje. Use de e ate inclusivos ou igualdade em coluna. {"data":"d","mes":"t","turma":"t","semestre":"t","professor":"t","estagio":"t","trilha":"t","situacao":"t","capacidade":"n","alunos":"n","vagas":"n","tipo":"t","formato":"t","com_vaga":"b","dias_da_turma":"t"}';
+  const replay = await compareRead(
+    session,
+    { input: { nome: "lista_turmas", esquema: true }, error },
+    error,
+  );
+  assert.deepEqual(replay, { recorded: true, full: true });
+});
+
+void it("removes a restricted grouping axis before discovery, filtering and calculation", async () => {
+  const read = createRegistry(
+    [
+      {
+        ...extra,
+        columns: { inicio: day, professor: teacher },
+        query: () => Promise.resolve([{ inicio: "2026-12-14", professor: "PROFESSOR_001" }]),
+      },
+    ],
+    () => {},
+  );
+  const restricted = {
+    ...session,
+    authorize: () => Promise.resolve({ actor: { ...actor, role: "SECRETARY" as const }, paths }),
+  };
+  const request = { nome: extra.key };
+  const schema = await read(restricted, { ...request, esquema: true });
+  assert.deepEqual(schema, {
+    status: "feedback",
+    message: 'Um evento por dia. Use de e ate inclusivos ou igualdade em coluna. {"inicio":"d"}',
+  });
+  const reply = await read(restricted, request);
+  assert.equal(reply.status, "ok");
+  assert.deepEqual(reply.result.rows, [{ inicio: "2026-12-14" }]);
+  assert.deepEqual(reply.result.columns, [{ name: "inicio", type: "date" }]);
+  const refused = await read(restricted, { ...request, filtros: { professor: "PROFESSOR_001" } });
+  assert.deepEqual(refused, {
+    status: "feedback",
+    message: "Filtro não aplicado: professor. Use de, ate ou igualdade em inicio",
+  });
+});
+
+void it("projects the authorized ledger in reais without exposing payer or beneficiary identities", async (context) => {
+  context.after(cleanInstallmentsTestData);
+  const date = "2026-04-10";
+  const order = await createInstallmentOrder({
+    dueDate: date,
+    amountCents: 12345,
+    beneficiaryNames: ["A", "B"],
+  });
+  const tokens = new Map([
+    [order.payerId, "PAGADOR_001"],
+    [order.orderId, "REF_002"],
+    [order.installmentIds[0], "REF_003"],
+  ]);
+  const references = { ...session.references, token: (id: string) => tokens.get(id) ?? "REF_004" };
+  const response = await readSource(
+    { ...session, references },
+    { nome: "lista_parcelas", filtros: { de: date, ate: date, pagador: "PAGADOR_001" } },
+  );
+  assert.equal(response.status, "ok");
+  assert.equal(response.result.total, 1);
+  assert.deepEqual(response.result.rows[0], {
+    data: date,
+    mes: "2026-04",
+    dia_semana: "sexta",
+    vencimento: date,
+    parcela: "REF_003",
+    contrato: null,
+    pedido: "REF_002",
+    numero: 1,
+    tipo: "TUITION",
+    pagador: "PAGADOR_001",
+    aluno: null,
+    beneficiarios: 2,
+    original_reais: 123.45,
+    liquido_reais: 123.45,
+    desconto_reais: 0,
+    pago_reais: 0,
+    saldo_reais: 123.45,
+    situacao: "OVERDUE",
+    dias_atraso: 248,
+    quitacao: null,
+    em_aberto: true,
+    vencida_em_aberto: true,
+    grupo: "normal",
+  });
+});
