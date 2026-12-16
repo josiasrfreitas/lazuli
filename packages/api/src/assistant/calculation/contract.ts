@@ -5,4 +5,5 @@ export type Calculate = (
   results: Results,
   engine: Engine,
   groups?: ReadonlyMap<string, ReadonlySet<string>>,
+  signal?: AbortSignal,
 ) => Promise<Result> | Result;

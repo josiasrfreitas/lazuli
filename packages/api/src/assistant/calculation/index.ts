@@ -1,10 +1,12 @@
-import { displayGroups } from "./groups.js";
-
+import { Busy } from "./slots.js";
+import { checkJoin } from "./lineage.js";
+import { sqlTotals, displayGroups } from "./groups.js";
+import { sqlInstallments } from "./installments.js";
 import { coverage, OutOfScope, source } from "./coverage.js";
-import { label } from "./units.js";
+import { sqlUnits, label, type Units } from "./units.js";
 import type { Column, Result, Row } from "../result.js";
 import type { Calculate, Engine } from "./contract.js";
-
+import { Workspace } from "./workspace.js";
 import { steps, guide } from "./steps.js";
 
 const both = (engine: Engine) => engine !== "sql" && engine !== "steps";
@@ -63,9 +65,11 @@ export function infer(rows: Row[], names: string[], base: Column[]): Column[] {
       : { name, type };
   });
 }
-export const calculate: Calculate = async (input, results, engine, groups) => {
+export const calculate: Calculate = async (input, results, engine, groups, signal) => {
+  signal?.throwIfAborted();
   const selected = both(engine) ? input.motor : engine;
-  if (selected !== "steps") throw Error("Escolha motor steps ou sql. Comece por steps.");
+  if (selected !== "steps" && selected !== "sql")
+    throw Error("Escolha motor steps ou sql. Comece por steps.");
   const permitted = ["ids", selected, ...(both(engine) ? ["motor", "motivo"] : [])];
   const extra = Object.keys(input).filter((k) => !permitted.includes(k));
   if (extra.length)
@@ -73,21 +77,23 @@ export const calculate: Calculate = async (input, results, engine, groups) => {
       "Campo não aplicado: " + extra.join(", ") + ". Passe os filtros dentro de " + selected + ".",
     );
   try {
-    return await execute(input, results, selected, groups);
+    return await execute(input, results, selected, groups, signal);
   } catch (error) {
-    if (error instanceof OutOfScope) throw error;
+    if (signal?.aborted || error instanceof Busy || error instanceof OutOfScope) throw error;
     const message = error instanceof Error ? error.message : "Falha de cálculo.";
     if (!both(engine) || message.includes("foi cortado") || message.includes("ids presentes"))
       throw error;
-
-    throw Error(
-      message +
-        " Corrija steps. Se a operação não couber ou já falhou duas vezes, use motor sql. " +
-        guide,
-    );
+    if (selected === "steps")
+      throw Error(
+        message +
+          " Corrija steps. Se a operação não couber ou já falhou duas vezes, use motor sql. " +
+          guide,
+      );
+    throw Error(message + " Corrija o SELECT ou use motor steps com os mesmos ids.");
   }
 };
-const execute: Calculate = (input, results, engine, groups) => {
+const execute: Calculate = async (input, results, engine, groups, signal) => {
+  signal?.throwIfAborted();
   const { ids } = input;
   if (!Array.isArray(ids) || !ids.length || ids.length > 10 || new Set(ids).size !== ids.length)
     throw Error("Informe ids uma vez cada, de r1 até o último resultado disponível.");
@@ -103,12 +109,54 @@ const execute: Calculate = (input, results, engine, groups) => {
       );
     return { ...t, name: id, coverage: source(t, id) };
   });
-  input = { ...input, steps: intersect(input.steps, tables, groups) };
-  const covered = coverage(input, tables, engine);
-  const { rows, names, descriptions, known, included, grand, groupKeys } = steps(
-    input.steps,
-    tables,
-  );
+  if (engine === "steps") input = { ...input, steps: intersect(input.steps, tables, groups) };
+  else if (typeof input.sql === "string" && /GRUPO_\d+/i.test(input.sql))
+    throw Error("Para recortar um grupo use steps filter com test eq sobre o resultado anterior.");
+  let covered = coverage(input, tables, engine);
+  let grand: Row | undefined;
+  let groupKeys: string[] = [];
+  let included: string[] | undefined;
+  let known: Units;
+  let rows: Row[],
+    names: string[],
+    descriptions = new Map<string, string>();
+  if (engine === "sql") {
+    if (typeof input.sql !== "string") throw Error("Informe sql com SELECT sobre os ids.");
+    const result = await new Workspace(tables, signal).query(input.sql.trim().replace(/;$/u, ""));
+    const hints = {
+      invalid: "Confira sintaxe, tabelas e colunas.",
+      denied:
+        "Use SELECT ou WITH com FROM e JOIN nos nomes exatos " +
+        ids.join(", ") +
+        ". Não renumere. Use nomes sem acentos ou espaços, sem comentários ou comandos externos.",
+      columns: "Use AS nome em cada expressão, sem espaços ou duplicatas.",
+      limit: "Reduza as linhas ou colunas.",
+      timeout: "Consulta longa. Agregue antes da junção.",
+      load: "Reduza as colunas e use nomes simples.",
+      partial: "Leia o recorte completo.",
+    };
+    if (result.status !== "ok")
+      throw Error(
+        (result.hint ?? hints[result.status]) +
+          " " +
+          tables
+            .map((t) => t.name + "(" + t.columns.map((c) => c.name).join(",") + ")")
+            .join(" ")
+            .slice(0, 1500),
+      );
+    if (result.truncated) throw Error("Resultado grande demais. Agrupe ou restrinja o período.");
+    await checkJoin(input.sql, tables, signal);
+    known = sqlUnits(input.sql, tables);
+    rows = result.rows;
+    covered = coverage(input, tables, engine, rows);
+    names = result.columns;
+    const summary = await sqlTotals(input.sql, tables, signal);
+    if (summary.grouped) groupKeys = names;
+    grand = summary.grand;
+    included = await sqlInstallments(input.sql, tables, rows, names, signal);
+  } else {
+    ({ rows, names, descriptions, known, included, grand, groupKeys } = steps(input.steps, tables));
+  }
   const columns = infer(
     rows,
     names,

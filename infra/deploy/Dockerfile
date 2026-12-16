@@ -40,5 +40,21 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PNPM_CONFIG_VERIFY_DEPS_BEFORE
     SENTRY_WEB_DSN=$SENTRY_WEB_DSN \
     SENTRY_RELEASE=$SENTRY_RELEASE
 USER node
+ENV LAZULI_SQLITE_CHILD=/app/packages/api/src/assistant/calculation/sqlite.mjs
+# Verify the unbundled SQLite child as the final runtime user.
+RUN node --input-type=module <<'JS'
+import { fork } from "node:child_process";
+const child = fork(process.env.LAZULI_SQLITE_CHILD, [], {
+  env: {},
+  execArgv: ["--no-warnings", "--max-old-space-size=64"],
+  timeout: 5000,
+});
+process.exitCode = 1;
+child.once("message", result => {
+  if (result.rows?.[0]?.n === 1) process.exitCode = 0;
+  child.kill();
+});
+child.send({ tables: [], sql: "SELECT 1 AS n" });
+JS
 EXPOSE 3000
 CMD ["pnpm", "start:remote"]
