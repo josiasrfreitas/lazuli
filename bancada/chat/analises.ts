@@ -77,7 +77,10 @@ export function descricoes(g: Gate) {
   const list = originals(g);
   if (list.lista_alunos)
     list.lista_alunos +=
-      " estagio é a progressão individual ou o estágio da turma quando não há progressão. estagio_turma, professor, trilha e dias são da turma atual.";
+      " Alunos ativos no Início: cadastro_ativo=true (situação ACTIVE), mesmo sem turma. Em Análises: matriculado_no_semestre_atual=true (matrícula vigente hoje em semestre em curso). matriculado e matriculado_agora verificam só vigência, sem restringir semestre. estagio é a progressão individual ou o estágio da turma quando não há progressão. estagio_turma, professor, trilha e dias são da turma atual.";
+  if (list.lista_matriculas)
+    list.lista_matriculas +=
+      " Para a base de um semestre, selecione semestre e conte alunos distintos, não cadastros ativos. ocupa_vaga vale hoje.";
   if (list.lista_rematriculas)
     list.lista_rematriculas =
       "Turma e estagio são da origem. Todos os elegíveis por início do semestre alvo, inclusive sem proposta. Publicação exige publicada=true, recusa exige recusada=true. situacao é da campanha, confirmacao também inclui entrada direta.";

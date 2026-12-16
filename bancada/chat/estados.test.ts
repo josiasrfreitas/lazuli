@@ -41,3 +41,10 @@ test("por realizar inclui a reserva e o saldo livre", () => {
     compensada: false,
   });
 });
+
+test("active registration does not imply enrollment", () => {
+  const row = states("lista_alunos", { situacao: "ACTIVE", matricula: null });
+  assert.equal(row.cadastro_ativo, true);
+  assert.equal(row.matriculado_agora, false);
+  assert.equal(states("lista_alunos", { situacao: "INACTIVE" }).cadastro_ativo, false);
+});

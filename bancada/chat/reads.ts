@@ -143,10 +143,10 @@ dashboard teachingActivity Atividade docente do ano, não jornada contratual
 dashboard receiptTypes Recebimentos por tipo no ano, não vencimentos
 dashboard placementDemand Demanda de alocação atual, não vagas
 dashboard reenrollment Resumo de rematrículas, não contratos renovados
-dashboard activeStudents Série de alunos ativos, não entradas no período
+dashboard activeStudents Análises: alunos distintos com matrícula vigente no corte dentro do semestre, independentemente da situação cadastral
 dashboard home Resumo do Início, não lista completa
 dashboard studentAges Distribuição etária atual, não idade na matrícula
-dashboard activeStudentCount Total de alunos ativos hoje, não matrículas
+dashboard activeStudentCount Início: cadastros de aluno ACTIVE hoje, inclusive sem matrícula
 dashboard pendingWork Resumo de pendências atuais, não histórico
 dashboard pending Pendência do tipo e período escolhidos
 dashboard pendingLessons Aula com registro pendente hoje, não ausência

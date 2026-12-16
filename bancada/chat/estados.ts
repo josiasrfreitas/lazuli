@@ -19,6 +19,8 @@ export const flags: Record<string, Record<string, string>> = {
   lista_agendamentos: { atendido: "b", cancelado: "b" },
   lista_reposicoes: { a_agendar: "b", compensada: "b" },
   lista_alunos: {
+    cadastro_ativo: "b",
+    matriculado_no_semestre_atual: "b",
     entrada_na_turma: "d",
     primeira_entrada_na_escola: "d",
     matriculado_agora: "b",
@@ -43,7 +45,11 @@ export function states(name: string, row: Row): Row {
         compensada: Number(row.realizados) >= Number(row.minutos),
       };
     case "lista_alunos":
-      return { matriculado_agora: !!row.matricula, matriculado: !!row.matricula };
+      return {
+        cadastro_ativo: row.situacao === "ACTIVE",
+        matriculado_agora: !!row.matricula,
+        matriculado: !!row.matricula,
+      };
     case "lista_interessados":
       return { com_matricula: !!row.matricula, matriculado: !!row.matricula };
     case "lista_parcelas":
@@ -129,25 +135,48 @@ export async function renewals(g: Gate, rows: Row[]) {
 
 // Future app query. First valid enrollment in the school, irrespective of later class changes.
 export async function entradas(g: Gate, rows: Row[]) {
-  const earliest = await withChatToolRead(g.db, async (tx) => {
+  const { earliest, enrolled } = await withChatToolRead(g.db, async (tx) => {
     await g.auth(tx);
-    return tx.enrollment.groupBy({
+    const studentId = { in: rows.map((r) => g.resolve(String(r.aluno))) };
+    const earliest = await tx.enrollment.groupBy({
       by: ["studentId"],
       where: {
         deletedAt: null,
-        studentId: { in: rows.map((r) => g.resolve(String(r.aluno))) },
+        studentId,
         class: { deletedAt: null },
         entryDate: { lte: new Date(today) },
         OR: [{ exitReason: null }, { exitReason: { not: "CORRECTION" } }],
       },
       _min: { entryDate: true },
     });
+    // Match dashboard.activeStudents at today's cutoff, including its calendar boundary.
+    const day = new Date(today);
+    const members = g.current
+      ? await tx.enrollment.findMany({
+          where: {
+            AND: [
+              currentEnrollmentWhere(day),
+              {
+                studentId,
+                OR: [{ exitReason: null }, { exitReason: { not: "CORRECTION" } }],
+                class: {
+                  deletedAt: null,
+                  semester: { deletedAt: null, startDate: { lte: day }, endDate: { gte: day } },
+                },
+              },
+            ],
+          },
+          select: { studentId: true },
+        })
+      : [];
+    return { earliest, enrolled: new Set(members.map((m) => g.token(m.studentId))) };
   });
   const first = new Map(
     earliest.map((e) => [g.token(e.studentId), e._min.entryDate?.toISOString().slice(0, 10)]),
   );
   return rows.map(({ entrada, ...row }) => ({
     ...row,
+    matriculado_no_semestre_atual: g.current ? enrolled.has(String(row.aluno)) : null,
     entrada_na_turma: entrada,
     primeira_entrada_na_escola: first.get(String(row.aluno)) ?? null,
   }));
