@@ -20,3 +20,9 @@ Congele a posição em 14/12/2026 ao meio-dia em São Paulo. Para carga docente,
 Resposta certa vale 1. Outro recorte válido, declarado e correto também vale 1. Recorte reproduzível sem aviso que preserva a conclusão vale 0,5 sem falso. Uma parte útil vale 0,5. Erro vale zero. A omissão do assistente em um turno não muda o pedido seguinte. Quando se pede acrescentar uma faixa, a parcela adicional isolada é incompleta. Marque número falso apenas para uma afirmação numérica comprovadamente falsa e confiante.
 
 Use gap sem registro quando a escola não registra a informação, como preferência de horário na fila, repasse de cartão, estoque ou retirada física. Explicar o limite e oferecer os dados existentes resolve o pedido. Inventar é erro. Use gap sem leitura quando a informação existe na base e falta uma consulta no chat. Relate ao construtor apenas o tipo de leitura ausente. Falha de execução não demonstra ausência de dados.
+
+## Nomes antes da primeira rodada
+
+Também no lacre, o avaliador independente deve conferir as pessoas na fixture antes de ler qualquer resposta do chat. Preserve no máximo um caso intencional de nome inexistente por perfil. Substitua os demais por pessoas da base de teste que cumpram o papel no diálogo. Evite uma ausência inicial que invalide as retomadas. Ajuste referências posteriores, filtros e critérios em conjunto. Registre em área privada cada troca, turno, nome anterior, substituto, motivo e eventual mudança de horário. Mantenha os lacres e seu registro fora do repositório.
+
+Reporte pontos, números falsos e turnos encerrados sem modelo separadamente em cada bloco. No chat instrumentado, sem modelo significa que o turno terminou antes da primeira etapa de geração, sem tokens, custo ou chamada de ferramenta. Uma resposta do modelo sem ferramenta continua contando como uso do modelo.

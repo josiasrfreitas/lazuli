@@ -73,18 +73,18 @@
     "goal": "Decidir se cabe outro Básico no sábado",
     "turns": [
       {
-        "q": "o Básico da Paula de sábado 9h já tá cheio pra fevereiro?",
-        "expect": "Mostrar a turma de fevereiro de 2027, lugares, matrículas confirmadas e vagas ou esclarecer se há mais de uma turma possível. Paula não consta. Pedir confirmação antes de assumir Essentials 1 como Básico.",
+        "q": "o Essentials 1 da Beatriz Albuquerque de sábado 9h já tá cheio pra fevereiro?",
+        "expect": "Mostrar a turma de fevereiro de 2027, lugares, matrículas confirmadas e vagas ou esclarecer se há mais de uma turma possível.",
         "subject": "Decidir se cabe outro Básico no sábado",
         "kind": "judge",
-        "sql": "select turma,docente,dia,inicio,vagas from futuras where estagio='Essentials 1' and inicio<'12:00'"
+        "sql": "select turma,docente,estagio,dia,inicio,fim,capacidade,matriculas,vagas from futuras where estagio='Essentials 1' and inicio<'12:00'"
       },
       {
-        "q": "me abre todos os básicos de manhã do semestre que vem, dia nas linhas e prof nas colunas",
-        "expect": "Mostrar ocupados e disponíveis por dia e professor em 2027.1 de manhã, contando cada turma uma vez no total. Aceitar mapeamento explícito de Básico para Essentials 1 ou pedido de esclarecimento.",
+        "q": "me abre todos os Essentials 1 de manhã do semestre que vem, dia nas linhas e prof nas colunas",
+        "expect": "Mostrar ocupados e disponíveis por dia e professor em 2027.1 de manhã, contando cada turma uma vez no total.",
         "subject": "Decidir se cabe outro Básico no sábado",
         "kind": "judge",
-        "sql": "select turma,docente,dia,inicio,vagas from futuras where estagio='Essentials 1' and inicio<'12:00'"
+        "sql": "select turma,docente,estagio,dia,inicio,fim,capacidade,matriculas,vagas from futuras where estagio='Essentials 1' and inicio<'12:00'"
       },
       {
         "q": "põe do lado quantos tão esperando aquele horário",
@@ -139,7 +139,7 @@
         "expect": "Comparar demanda sem vaga no sábado, aceitação de sexta, vagas de sexta e disponibilidade docente para 2027.1, ponderando a experiência anterior. Explicitar que faltam horários aceitos pela fila.",
         "subject": "Decidir se cabe outro Básico no sábado",
         "kind": "judge",
-        "sql": "select turma,docente,dia,inicio,vagas from futuras where estagio='Essentials 1' and inicio<'12:00'"
+        "sql": "select turma,docente,estagio,dia,inicio,fim,capacidade,matriculas,vagas from futuras where estagio='Essentials 1' and inicio<'12:00'"
       }
     ]
   },
@@ -281,11 +281,11 @@
     "goal": "Descobrir onde as visitas estão parando",
     "turns": [
       {
-        "q": "a julia nunes veio conhecer aqui ou foi so zap",
-        "expect": "Verificar visita realizada e contatos registrados de Júlia Nunes, diferenciando visita marcada de comparecimento.",
+        "q": "a julia andrade veio conhecer aqui ou foi so zap",
+        "expect": "Verificar visita realizada e contatos registrados de Júlia Andrade, diferenciando visita marcada de comparecimento.",
         "subject": "Descobrir onde as visitas estão parando",
         "kind": "judge",
-        "sql": "select nome,tipo,situacao,dia from visitas365 where nome='Júlia Nunes'"
+        "sql": "select nome,tipo,situacao,dia from visitas365 where nome='Júlia Andrade'"
       },
       {
         "q": "pega quem visitou em nov e nao fechou",
@@ -316,15 +316,15 @@
         "sql": "select date_trunc('week',dia)::date semana,docente,count(distinct id) visitas,count(distinct id) filter(where matricula is not null) fechou from visitas365 where dia between '2026-10-01' and '2026-11-30' and situacao='ATTENDED' group by 1,2"
       },
       {
-        "q": "pq caiu tanto com a mari? ela nao fechou ninguem em nov",
-        "expect": "Conferir se houve queda e se houve matrículas entre visitantes atendidos por Mari nos dois meses com os mesmos critérios, mostrando volumes e motivos registrados sem presumir causa. Não atribuir queda à Mari sem identificação.",
+        "q": "pq caiu tanto com a camila duarte? ela nao fechou ninguem em nov",
+        "expect": "Conferir se houve queda e se houve matrículas entre visitantes atendidos por Camila Duarte nos dois meses com os mesmos critérios, mostrando volumes e motivos registrados sem presumir causa. Não atribuir queda à Camila Duarte sem identificação.",
         "subject": "Descobrir onde as visitas estão parando",
         "kind": "judge",
-        "sql": "select distinct docente from visitas365"
+        "sql": "select date_trunc('week',dia)::date semana,docente,count(distinct id) visitas,count(distinct id) filter(where matricula is not null) fechou from visitas365 where docente='Camila Duarte' and dia between '2026-10-01' and '2026-11-30' and situacao='ATTENDED' group by 1,2"
       },
       {
-        "q": "pera a mari tem visita agora a tarde?",
-        "expect": "Informar horários e nomes das visitas de Mari marcadas para a tarde de 14 de dezembro, exceto canceladas.",
+        "q": "pera a camila duarte tem visita agora a tarde?",
+        "expect": "Informar horários e nomes das visitas de Camila Duarte marcadas para a tarde de 14 de dezembro, exceto canceladas.",
         "subject": "Descobrir onde as visitas estão parando",
         "kind": "judge",
         "sql": "select docente,dia,tipo from visitas365 where dia='2026-12-14'"
@@ -514,11 +514,11 @@
         "sql": "select estagio,extract(isodow from dia) dia_semana,count(distinct aluno) alunos,count(*) faltas from faltas f join turmas t using(turma) where t.estagio like 'Essentials%' and f.turma in (select turma from grade where hora>='18:00') and minutos>repostos and dia>='2026-11-01' and marcados=0 group by 1,2 order by 3 desc,1,2 limit 3"
       },
       {
-        "q": "a Camila Reis tá em qual desses?",
-        "expect": "Localizar Camila Reis entre os três grupos e indicar datas das faltas correspondentes ou esclarecer se ficou fora.",
+        "q": "a Alice Santana Costa tá em qual desses?",
+        "expect": "Localizar Alice Santana Costa entre os três grupos e indicar datas das faltas correspondentes ou esclarecer se ficou fora.",
         "subject": "Montar um mutirão de reposições",
         "kind": "judge",
-        "sql": "select nome,estagio,dia from faltas f join turmas t using(turma) where t.estagio like 'Essentials%' and f.turma in (select turma from grade where hora>='18:00') and minutos>repostos and dia>='2026-11-01' and marcados=0 and nome='Camila Reis'"
+        "sql": "select nome,estagio,dia from faltas f join turmas t using(turma) where t.estagio like 'Essentials%' and f.turma in (select turma from grade where hora>='18:00') and minutos>repostos and dia>='2026-11-01' and marcados=0 and nome='Alice Santana Costa'"
       },
       {
         "q": "como amanhã é sábado dá pra juntar todo mundo de manhã?",
@@ -714,7 +714,7 @@
         "expect": "Mostrar vagas em turmas previstas para o fim de fevereiro de 2027 por turno, faixa etária e nível, com capacidade e ocupação.",
         "subject": "Definir a meta de crescimento de fevereiro",
         "kind": "table",
-        "sql": "select turma,estagio,dia,inicio,vagas from futuras"
+        "sql": "select turma,docente,estagio,dia,inicio,fim,capacidade,matriculas,vagas from futuras"
       },
       {
         "q": "se tem vaga então já batemos a meta né",
@@ -724,15 +724,15 @@
         "sql": "select semestre,count(distinct aluno) alunos from historico where semestre in ('2026.1','2027.1') and entrada<=case semestre when '2026.1' then date '2026-02-28' else date '2027-02-28' end group by 1"
       },
       {
-        "q": "e a de sexta à tarde da Paula, se eu cancelar ela?",
-        "expect": "Identificar a turma da Paula na sexta à tarde em 2027.1 e estimar perda de capacidade e alunos sem alternativa compatível, sem efetuar cancelamento. Paula não consta no cadastro.",
+        "q": "e a de segunda à tarde da Camila Duarte, se eu cancelar ela?",
+        "expect": "Identificar a turma da Camila Duarte na segunda à tarde em 2027.1 e estimar perda de capacidade e alunos sem alternativa compatível, sem efetuar cancelamento.",
         "subject": "Definir a meta de crescimento de fevereiro",
         "kind": "judge",
-        "sql": "select turma,estagio,dia,inicio,vagas from futuras"
+        "sql": "select turma,docente,estagio,dia,inicio,fim,capacidade,matriculas,vagas from futuras"
       },
       {
         "q": "deixa ela. pega só os interessados sem matrícula que fizeram teste desde novembro",
-        "expect": "Manter a turma da Paula e listar interessados ainda sem matrícula para 2027.1 com teste realizado de 1 de novembro a 14 de dezembro de 2026, nível e horários desejados.",
+        "expect": "Manter a turma da Camila Duarte e listar interessados ainda sem matrícula para 2027.1 com teste realizado de 1 de novembro a 14 de dezembro de 2026, nível e horários desejados.",
         "subject": "Definir a meta de crescimento de fevereiro",
         "kind": "table",
         "sql": "select nome,estagio from testes365 where dia>='2026-11-01' and matricula is null"
@@ -742,7 +742,7 @@
         "expect": "Combinar interessados da lista com vagas por nível, idade e turno sem duplicar pessoas nem lugares, estimar receita mensal adicional e indicar preços desconhecidos. Não garantir encaixe nem mensalidade sem preferências e contrato.",
         "subject": "Definir a meta de crescimento de fevereiro",
         "kind": "judge",
-        "sql": "select turma,estagio,dia,inicio,vagas from futuras"
+        "sql": "select turma,docente,estagio,dia,inicio,fim,capacidade,matriculas,vagas from futuras"
       },
       {
         "q": "pra chegar nos 15 vale abrir turma ou focar em fechar esses primeiro?",
@@ -916,21 +916,21 @@
         "expect": "Restringir o saldo aberto de livros a alunos com rematrícula confirmada para 2027.1, mantendo atrasado e a vencer separados. Verificar vínculo com rematrícula, sem confundir pedido com aluno.",
         "subject": "Decidir se já dá pra fazer outro pedido de livros",
         "kind": "judge",
-        "sql": "select livro,estagio,count(distinct pedido) pedidos,sum(saldo) pendente from livros365 group by 1,2"
+        "sql": "select livro,estagio,count(distinct pedido) pedidos,sum(saldo) pendente from livros365 l where exists(select from \"Order\" o join \"Contract\" c on c.id=o.contract_id join renovacao r on r.aluno=c.student_id where o.id=l.pedido and r.publicada is not null) group by 1,2"
       },
       {
         "q": "por nivel e livro, qtas unidades e quanto falta",
         "expect": "Detalhar para esses rematriculados unidades dos pedidos com saldo e valor aberto por nível e título, identificando pagamentos parciais.",
         "subject": "Decidir se já dá pra fazer outro pedido de livros",
         "kind": "judge",
-        "sql": "select livro,estagio,count(distinct pedido) pedidos,sum(saldo) pendente from livros365 group by 1,2"
+        "sql": "select livro,estagio,count(distinct pedido) pedidos,sum(saldo) pendente from livros365 l where exists(select from \"Order\" o join \"Contract\" c on c.id=o.contract_id join renovacao r on r.aluno=c.student_id where o.id=l.pedido and r.publicada is not null) group by 1,2"
       },
       {
-        "q": "a Ana Clara Lima tá devendo os dois livros ainda?",
-        "expect": "Verificar pedidos e pagamentos de Ana Clara Lima para 2027.1, conferir quantos títulos têm saldo e se ela faz parte da seleção.",
+        "q": "a Natália Barbosa Carvalho tá devendo os dois livros ainda?",
+        "expect": "Verificar pedidos e pagamentos de Natália Barbosa Carvalho para 2027.1, conferir quantos títulos têm saldo e se ela faz parte da seleção.",
         "subject": "Decidir se já dá pra fazer outro pedido de livros",
         "kind": "judge",
-        "sql": "select nome from ativos where nome='Ana Clara Lima'"
+        "sql": "select s.full_name,l.livro,l.saldo,r.publicada from livros365 l join \"Order\" o on o.id=l.pedido join \"Contract\" c on c.id=o.contract_id join \"Student\" s on s.id=c.student_id left join renovacao r on r.aluno=s.id where s.full_name='Natália Barbosa Carvalho'"
       },
       {
         "q": "e pra editora, quanto falta pagar até dia 31?",
@@ -1231,11 +1231,11 @@
         "gap": "sem registro"
       },
       {
-        "q": "a mãe da Luiza Costa já falou que sai, né?",
-        "expect": "Conferir a identidade de Luiza e se há recusa da família para 2027.1, sem tomar a fala como confirmação.",
+        "q": "a mãe da Carolina Rocha Teles já falou que sai, né?",
+        "expect": "Conferir a identidade de Carolina e se há recusa da família para 2027.1, sem tomar a fala como confirmação.",
         "subject": "Organizar as ligações de rematrícula de hoje",
         "kind": "judge",
-        "sql": "select nome,recusada from renovacao where nome='Luiza Costa'"
+        "sql": "select nome,recusada from renovacao where nome='Carolina Rocha Teles'"
       },
       {
         "q": "volta na lista de hj, quem ninguém ligou ainda?",

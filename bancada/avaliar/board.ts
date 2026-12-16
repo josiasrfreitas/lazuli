@@ -16,6 +16,11 @@ As linhas acima usam a régua anterior. Abaixo, cada resposta certa vale 1 e uma
 `,
   );
 }
+export function withoutModel(turns: Turn[]) {
+  return turns.filter(
+    (t) => !t.timings?.length && !t.inputTokens && !t.calls.length && t.cost === 0,
+  ).length;
+}
 export function callStats(turns: Turn[]) {
   let schemas = 0,
     errors = 0;
@@ -102,6 +107,8 @@ export function board(
     "chamadas",
     calls,
   );
+  const skipped = engine === "prod" ? "n/d" : withoutModel(Object.values(tape).flat());
+  console.log("Sem modelo", skipped);
   if (!save) return;
   header();
   const ref =
@@ -112,7 +119,7 @@ export function board(
       [
         when,
         change,
-        ref,
+        ref + " · sem modelo " + skipped,
         result,
         String(rows.filter((g) => g.wrongNumber).length),
         ...callStats(Object.values(tape).flat()),
@@ -161,7 +168,7 @@ export function serialBoard(tape: Record<string, Turn[]>, engine: string, label:
   const fields = [
     new Date().toISOString().slice(11, 19),
     label,
-    engine + " serial C8 F1 S1",
+    engine + " serial C8 F1 S1 · sem modelo " + withoutModel(turns),
     "—",
     "—",
     ...callStats(turns),
