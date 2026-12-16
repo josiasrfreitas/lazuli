@@ -1,3 +1,4 @@
+import { columns } from "../chat/columns.js";
 import { operacao } from "./operacao.js";
 import { escola } from "./escola.js";
 import { financeiro } from "./financeiro.js";
@@ -47,7 +48,7 @@ export async function listar(
   });
   for (const [k, v] of Object.entries(eq)) {
     if (
-      !Object.hasOwn(rows[0] ?? {}, k) ||
+      !Object.hasOwn(rows[0] ?? columns[nome] ?? {}, k) ||
       (!["string", "number", "boolean"].includes(typeof v) && v !== null)
     )
       throw new Feedback(
@@ -66,5 +67,14 @@ export async function listar(
   );
   if (rows.length > 5000)
     throw new Feedback("Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).");
-  return { ...table(nome, rows, filtros), meaning: spec.meaning };
+  const result = table(nome, rows, filtros);
+  if (!rows.length) {
+    const types = { d: "date", n: "number", b: "boolean", t: "text" } as const;
+    result.columns = Object.entries(columns[nome]).map(([name, code]) => ({
+      name,
+      type: types[code as keyof typeof types],
+      ...(/_reais$/.test(name) ? { unit: "reais" } : {}),
+    }));
+  }
+  return { ...result, meaning: spec.meaning };
 }

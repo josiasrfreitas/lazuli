@@ -1,3 +1,5 @@
+import { columns } from "../chat/columns.js";
+import { consultar } from "../chat/consultar.js";
 import assert from "node:assert/strict";
 import { withChatToolRead } from "../../packages/api/src/chat/tool-read.js";
 import { gate, Feedback } from "../chat/gate.js";
@@ -8,14 +10,35 @@ async function prova() {
   const raw = (v: any) => g.ids.get(v);
   async function check(n: string, sql: string, filters = {}) {
     const t = performance.now();
-    const r = await listar(g, "lista_" + n, filters);
+    const r = await consultar(g, "lista_" + n, filters);
     const elapsed = performance.now() - t;
+    assert.equal(r.cut, false);
+    assert.deepEqual(
+      Object.keys(columns[r.name]).sort(),
+      r.columns.map((c) => c.name).sort(),
+      r.name,
+    );
+    assert.equal(r.total, r.rows.length);
+    assert.ok(
+      !/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(JSON.stringify(r.rows)),
+      n,
+    );
     const rows = await withChatToolRead(g.db, (tx) =>
       tx.$queryRawUnsafe<{ n: bigint }[]>("select count(*) n from " + sql),
     );
     assert.equal(r.total, Number(rows[0].n), n);
     console.log(n, r.total, Math.round(elapsed), "ms");
     return r.rows;
+  }
+  for (const [nome, key] of [
+    ["lista_presencas", "aluno"],
+    ["lista_parcelas", "pagador"],
+    ["lista_aulas", "turma"],
+  ]) {
+    const empty = await consultar(g, nome, { de: "2099-01-01", ate: "2099-01-02", [key]: null });
+    assert.equal(empty.total, 0);
+    assert.ok(empty.columns.some((c) => c.name === key));
+    await assert.rejects(consultar(g, nome, { de: "2099-01-01", inexistente: true }), Feedback);
   }
   const nov = { de: "2026-11-01", ate: "2026-11-30" };
   const aulas = await check(

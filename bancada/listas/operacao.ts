@@ -284,7 +284,7 @@ export const operacao = {
             pendencia: id("pendencia:" + kind + ":" + item.id),
             aluno: id(
               extra?.studentId ??
-                (kind === "health" || kind === "students"
+                (["health", "students", "documents", "contracts"].includes(kind)
                   ? item.id
                   : item.action.kind === "appointment"
                     ? item.action.studentId
@@ -293,7 +293,9 @@ export const operacao = {
             professor: id(extra?.teacherId),
             turma: id(extra?.classId),
             aula: id(item.action.kind === "lesson" ? item.action.id : null),
-            interessado: id(kind === "allocation" ? item.id : null),
+            contrato: id(kind === "renewals" ? item.id : null),
+            agendamento: id(item.action.kind === "appointment" ? item.action.id : null),
+            interessado: id(kind === "allocation" || kind === "placement" ? item.id : null),
             ocorrencia: id(kind === "occurrences" ? item.id : null),
             idade_dias: item.ageDays ?? null,
           });

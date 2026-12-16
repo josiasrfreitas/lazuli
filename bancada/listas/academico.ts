@@ -1,17 +1,22 @@
 import { sessionEndInstant } from "../../packages/domain/src/session-time.js";
 import { teachingMinutes } from "../../packages/domain/src/teacher-schedule.js";
 import { listAppointments } from "../../packages/api/src/appointments/read.js";
+import {
+  recordSessionInclude,
+  responsibleTeacher,
+} from "../../packages/api/src/class-records/data.js";
 import { Feedback } from "../chat/gate.js";
 import { lista, data, hora } from "./base.js";
 import { today, now } from "../chat/fixture.js";
-import {
-  responsibilitySelect,
-  usualTeacherOn,
-} from "../../packages/api/src/teachers/responsibility.js";
+import { usualTeacherOn } from "../../packages/api/src/teachers/responsibility.js";
 import { listAbsences } from "../../packages/api/src/appointments/absences.js";
 const stage = { select: { name: true, track: { select: { name: true } } } };
 const turma = {
-  select: { ...responsibilitySelect, sharedStage: stage, semester: { select: { name: true } } },
+  select: {
+    ...recordSessionInclude.class.select,
+    sharedStage: stage,
+    semester: { select: { name: true } },
+  },
 };
 const scheduled = { deletedAt: null, status: "SCHEDULED", class: { deletedAt: null } } as const;
 export const academico = {
@@ -50,18 +55,18 @@ export const academico = {
         include: {
           class: turma,
           scheduleSlot: { select: { startTime: true } },
-          classRecord: { select: { deletedAt: true, teachingTeacherId: true } },
-          substitutions: {
-            where: { deletedAt: null, revokedAt: null },
-            select: { teacherId: true },
-          },
+          classRecord: recordSessionInclude.classRecord,
         },
       });
       return rows.map((a) => {
         const titular = a.responsibilityFrozenAt
           ? a.usualTeacherId
           : usualTeacherOn(a.class, a.date)?.id;
-        const substituto = a.substitutions[0]?.teacherId;
+        const substituto = a.class.substitutions.find(
+          (s) =>
+            +s.date === +a.date &&
+            (a.scheduleSlotId ? s.scheduleSlotId === a.scheduleSlotId : s.classSessionId === a.id),
+        )?.teacherId;
         const record = a.classRecord?.deletedAt ? null : a.classRecord;
         const hora_grade = a.scheduleSlot ? hora(a.scheduleSlot.startTime).hora : null;
         return {
@@ -76,7 +81,7 @@ export const academico = {
           semestre: a.class.semester.name,
           estagio: a.class.sharedStage?.name ?? null,
           trilha: a.class.sharedStage?.track.name ?? null,
-          professor: id(record?.teachingTeacherId ?? substituto ?? titular),
+          professor: id(responsibleTeacher({ ...a, classRecord: record })?.id),
           titular: id(titular),
           substituto: id(substituto),
           realizada: !!record && !!a.attendanceConfirmedAt,
