@@ -1,3 +1,4 @@
+import { describeProofs, withProofs } from "./proofs.js";
 import { registros, grade, schoolDay } from "./grade.js";
 import { flags, states, reposicao, renewals, entradas } from "./estados.js";
 import { movimentos, visitas, materiais } from "./historico.js";
@@ -121,6 +122,7 @@ export function descricoes(g: Gate) {
   if (list.lista_aulas && list.lista_agendamentos)
     list.lista_carga =
       "Carga docente datada. Intervalos por professor sem duplicar simultâneos. Some horas para total de relógio; parcelas de horas exclusivas, atendimento dentro da aula não aumenta carga. Inclui aulas e atendimentos, não visitas. Sem teto contratual.";
+  describeProofs(g, list);
   return list;
 }
 export async function listar(g: Gate, name: string, f: Record<string, unknown>): Promise<Result> {
@@ -177,6 +179,7 @@ export async function listar(g: Gate, name: string, f: Record<string, unknown>):
           : base.rows.map((r) => ({ ...r, ...states(name, r) }));
     if (name === "lista_alunos") rows = await entradas(g, rows);
     if (name === "lista_parcelas") rows = await classify(g, rows);
+    rows = await withProofs(g, name, rows);
   } else if (name === "lista_movimentos") {
     rows = await movimentos(g, de as string | undefined, ate as string | undefined);
   } else if (name === "lista_visitas") {
