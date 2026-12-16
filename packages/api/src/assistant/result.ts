@@ -1,0 +1,23 @@
+export type Cell = string | number | boolean | null;
+export type Row = Record<string, Cell>;
+export type Column = {
+  name: string;
+  type: "text" | "number" | "boolean" | "date";
+  unit?: string;
+  description?: string;
+};
+export type Coverage = { id: string; name: string; filters: Record<string, unknown> };
+export type Result = {
+  coverage?: Coverage[];
+  installments?: string[];
+  totals?: Row;
+  meaning?: string;
+  name: string;
+  columns: Column[];
+  rows: Row[];
+  total: number;
+  filters: Record<string, unknown>;
+  cut: boolean;
+  children?: Result[];
+};
+export type Results = Map<string, Result>;
