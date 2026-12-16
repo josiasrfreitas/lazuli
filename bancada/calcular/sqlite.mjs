@@ -72,7 +72,12 @@ function load(db, { name, columns, rows }) {
     (column) =>
       identifier(column.name) +
       " " +
-      { number: "NUMERIC", boolean: "INTEGER", text: "TEXT", date: "TEXT" }[column.type],
+      {
+        number: /_reais$/i.test(column.name) ? "REAL" : "NUMERIC",
+        boolean: "INTEGER",
+        text: "TEXT",
+        date: "TEXT",
+      }[column.type],
   );
   db.exec("CREATE TABLE " + identifier(name) + " (" + fields.join(",") + ")");
   const statement = db.prepare(
@@ -86,6 +91,9 @@ function load(db, { name, columns, rows }) {
     );
 }
 function read(db, sql) {
+  // Multiplication has the same precedence as division. Promote only the
+  // dividend, leaving integer counts intact outside division and literals untouched.
+  sql = sql.replace(/'(?:''|[^'])*'|\//g, (token) => (token === "/" ? " * 1.0 / " : token));
   const statement = db.prepare("SELECT * FROM (" + sql + ") LIMIT " + (maxRows + 1));
   const columns = statement.columns().map((column) => column.name);
   if (

@@ -461,3 +461,19 @@ test("junção não duplica medidas da origem em nenhum motor", async () => {
   );
   assert.equal(other.rows[0]?.n, 7);
 });
+test("SQL preserva frações em médias, taxas e percentuais e barras em textos", async () => {
+  const tables = fixture([
+    { valor_reais: 1, ok: 1 },
+    { valor_reais: 1, ok: 0 },
+    { valor_reais: 2, ok: 0 },
+  ]);
+  const r = await calcular(
+    {
+      ids: ["r1"],
+      sql: "SELECT SUM(valor_reais)/COUNT(*) AS media, COUNT(DISTINCT ok)/COUNT(*) AS taxa, 100*SUM(ok)/COUNT(*) AS pct, '15/12' AS data,COUNT(*) AS n FROM r1",
+    },
+    tables,
+    "sql",
+  );
+  assert.deepEqual(r.rows[0], { media: 4 / 3, taxa: 2 / 3, pct: 100 / 3, data: "15/12", n: 3 });
+});
