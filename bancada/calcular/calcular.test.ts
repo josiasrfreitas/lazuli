@@ -345,3 +345,32 @@ test("cobertura estreita no derivado sem alterar a fonte", async () => {
   );
   assert.equal((await calcular({ ids: ["r1"], steps }, results, "steps")).total, 1);
 });
+for (const engine of ["steps", "sql"] as const) {
+  test(engine + " preserva só as parcelas incluídas no plano calculado", async () => {
+    const results = fixture([
+      { parcela: "P1", saldo_reais: 30 },
+      { parcela: "P2", saldo_reais: 0 },
+      { parcela: "P3", saldo_reais: 50 },
+    ]);
+    const plan = await calcular(
+      {
+        ids: ["r1"],
+        sql: "SELECT SUM(saldo_reais) AS saldo_reais FROM r1 WHERE saldo_reais>0",
+        steps: JSON.stringify([
+          { op: "filter", column: "saldo_reais", test: "gt", value: 0 },
+          { op: "group", by: [], metrics: { saldo_reais: "sum:saldo_reais" } },
+        ]),
+      },
+      results,
+      engine,
+    );
+    assert.deepEqual(plan.parcelas, ["P1", "P3"]);
+    results.set("r2", plan);
+    const derived = await calcular(
+      { ids: ["r2"], sql: "SELECT saldo_reais / 4.0 AS valor FROM r2" },
+      results,
+      "sql",
+    );
+    assert.deepEqual(derived.parcelas, plan.parcelas);
+  });
+}

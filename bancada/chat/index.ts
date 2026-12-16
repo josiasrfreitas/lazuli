@@ -43,6 +43,13 @@ const view = (id: string, r: Result) => {
     total: r.total,
     filtros: r.filters,
     cobertura: r.coverage,
+    parcelas_incluidas: r.parcelas?.length
+      ? {
+          total: r.parcelas.length,
+          referencias: r.parcelas.slice(0, 100),
+          corte: r.parcelas.length > 100,
+        }
+      : undefined,
     corte: r.cut,
     ...(small ? { linhas: r.rows } : { amostra: r.rows.slice(0, 4) }),
   };

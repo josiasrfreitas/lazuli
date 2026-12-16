@@ -1,3 +1,4 @@
+import { sqlParcelas } from "./parcelas.js";
 import { coverage, OutOfScope, source } from "./cobertura.js";
 import { sqlUnits, label, type Units } from "./units.js";
 import type { Calcular, Column, Engine, Result, Row } from "../chat/contract.js";
@@ -103,6 +104,7 @@ const execute: Calcular = async (input, results, engine) => {
     return { ...t, name: id, coverage: source(t, id) };
   });
   let covered = coverage(input, tables, engine);
+  let included: string[] | undefined;
   let known: Units;
   let rows: Row[],
     names: string[],
@@ -139,8 +141,9 @@ const execute: Calcular = async (input, results, engine) => {
     rows = result.rows;
     covered = coverage(input, tables, engine, rows);
     names = result.columns;
+    included = await sqlParcelas(input.sql, tables, rows, names);
   } else {
-    ({ rows, names, descriptions, known } = steps(input.steps, tables));
+    ({ rows, names, descriptions, known, included } = steps(input.steps, tables));
   }
   const columns = infer(
     rows,
@@ -151,6 +154,7 @@ const execute: Calcular = async (input, results, engine) => {
   return {
     name: "calcular",
     coverage: covered,
+    parcelas: included ?? (tables.length === 1 ? tables[0]?.parcelas : undefined),
     ...label(columns, rows, known),
     total: rows.length,
     cut: false,

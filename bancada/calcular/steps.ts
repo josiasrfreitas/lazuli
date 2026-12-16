@@ -1,3 +1,4 @@
+import { parcelas } from "./parcelas.js";
 import { metricUnit, units } from "./units.js";
 // Generalização dos passos de chat-compoe (#424) para as linhas de consultar.
 import type { Cell, Result, Row } from "../chat/contract.js";
@@ -82,6 +83,7 @@ export function steps(raw: unknown, tables: Result[]) {
   const descriptions = new Map<string, string>();
   const first = tables[0]!;
   const known = units(first.columns);
+  let included: string[] | undefined;
   let names = first.columns.map((c) => c.name);
   let rows = first.rows.map((row) => pick(row, names));
   function source(id: string) {
@@ -132,6 +134,13 @@ export function steps(raw: unknown, tables: Result[]) {
       );
     }
     const { op, column: c, value, test } = s;
+    if (
+      names.includes("parcela") &&
+      (["group", "pivot", "totals"].includes(op) ||
+        (op === "select" && !s.columns?.includes("parcela")) ||
+        (op === "distinct" && !s.by?.includes("parcela")))
+    )
+      included = parcelas(rows);
     if (op === "filter") {
       columns([c]);
       check(
@@ -345,5 +354,11 @@ export function steps(raw: unknown, tables: Result[]) {
       "Nomes de saída repetidos ou mais de 256 colunas. Renomeie as métricas.",
     );
   }
-  return { rows, names, descriptions, known };
+  return {
+    rows,
+    names,
+    descriptions,
+    known,
+    included: names.includes("parcela") ? parcelas(rows) : included,
+  };
 }
