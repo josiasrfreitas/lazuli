@@ -151,12 +151,22 @@ export class Pseudonyms {
   }
   maskText(text: string, directory: readonly DirectoryEntry[]) {
     const index = aliases(directory);
+    // Separate conventional business values before the broad phone/document matcher.
+    const values: string[] = [];
     const clean = text
+      .replace(/[\uE000\uE001]/gu, " ")
+
       .replaceAll(marker, "[oculto]")
       .replaceAll(
-        /\S+@\S+|\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b|\S+\.[a-z]{2,5}\b|(?:\+?\d[\s()./-]*){7,}/giu,
+        /\S+@\S+|\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b|\S+\.[a-z]{2,5}\b/giu,
         "[oculto]",
       )
+      .replaceAll(
+        /(?<![\d./-])(?:\d{4}-\d{2}-\d{2}|\d{1,2}([/-])\d{1,2}(?:\1(?:\d{4}|\d{2}))?|20\d{2}\.[12]|\d{1,2}(?:h|:)\d{2}|R\$\s*(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{2})?|(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}|\d+(?:,\d+)?%)(?!\d|[./-]\d)/giu,
+        (value) => "\uE000" + (values.push(value) - 1) + "\uE001",
+      )
+      .replaceAll(/(?:\+?\d[\s()./-]*){6,}\d/gu, "[oculto]")
+      .replaceAll(/\uE000(\d+)\uE001/gu, (_, i) => values[Number(i)]!)
       .replaceAll(/\b(?:rua|avenida|av\.|travessa|alameda|rodovia)\s+[^;!?\n]+/giu, "[oculto]");
     const matches = [...clean.matchAll(words)];
     let output = "",
