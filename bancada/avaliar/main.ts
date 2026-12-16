@@ -29,12 +29,18 @@ async function run() {
   const { production } = await import("./prod.js");
   const { assess, report } = await import("./score.js");
   const start = Date.now();
-  for (const stage of ["relampago", "rapida", "completa"]) {
+  for (const stage of ["relampago", "rapida", "completa", "assistente"]) {
+    if (!arg("etapa") && stage === "assistente") continue;
     if (arg("etapa") && arg("etapa") !== stage) continue;
     const version = engine + (arg("sem") ? "-sem-" + arg("sem") : "");
     const path = dir + "/" + version + "-" + stage;
     const prev = existsSync(path + ".json") ? JSON.parse(readFileSync(path + ".json", "utf8")) : {};
-    const all: Dialog[] = stage === "relampago" ? light : (await import("./dev.js")).dev;
+    const all: Dialog[] =
+      stage === "relampago"
+        ? light
+        : stage === "assistente"
+          ? JSON.parse(readFileSync(new URL("./" + stage + ".json", import.meta.url), "utf8"))
+          : (await import("./dev.js")).dev;
     let items = stage === "rapida" ? all.slice(0, 12) : all;
     if (arg("id")) items = items.filter((i) => i.id === arg("id"));
     if (arg("tema")) items = items.filter((i) => i.turns.some((t) => t.subject === arg("tema")));

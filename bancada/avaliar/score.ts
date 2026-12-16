@@ -242,6 +242,15 @@ export async function assess(item: Dialog, truths: Truth[], turns: Turn[]) {
     if (review[-1]) grades[grades.length - 1].goal = review[-1];
     for (const i of pending) grades[i]!.kind = review[i] ?? "execução";
   }
+  if (/^H\d+$/.test(item.id)) {
+    const all = grades.map((_, i) => i);
+    const service = await judge(item, truths, turns, all, true);
+    const missing = all.filter((i) => !service[-2 - i]);
+    if (missing.length) Object.assign(service, await judge(item, truths, turns, missing, true));
+    grades.forEach((grade, i) =>
+      Object.assign(grade, { satisfaction: Number(service[-2 - i] ?? 0) }),
+    );
+  }
   for (const grade of grades)
     Object.assign(grade, {
       points: grade.kind === "certa" ? 1 : grade.kind === "parcial" ? 0.5 : 0,
@@ -259,6 +268,14 @@ export function report(stage: string, scores: any, prev: any) {
       was: prev[id]?.[i]?.kind,
     })),
   );
+  let satisfied = true;
+  if (stage === "assistente") {
+    const values = rows.map((g) => g.satisfaction);
+    const min = Math.min(...values);
+    const mean = values.reduce((s, n) => s + n, 0) / values.length;
+    console.log("Satisfação", min ? mean.toFixed(2) : "incompleta", "mínima", min);
+    satisfied = mean >= 4 && min >= 3;
+  }
   const passed = rows.reduce((sum, g) => sum + g.points, 0);
   console.log(
     "Certas",
@@ -310,5 +327,5 @@ export function report(stage: string, scores: any, prev: any) {
       "|",
       short(g.answer),
     );
-  return passed >= 0.9 * rows.length && !rows.some((g) => g.kind === "execução");
+  return satisfied && passed >= 0.9 * rows.length && !rows.some((g) => g.kind === "execução");
 }

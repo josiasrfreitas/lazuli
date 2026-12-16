@@ -1,0 +1,331 @@
+[
+  {
+    "id": "H8",
+    "goal": "Responder à reclamação de uma família",
+    "turns": [
+      {
+        "q": "Acabei de ouvir um áudio bem atravessado do pai da Marina. Diz que a gente cancelou três aulas e não repôs nenhuma.",
+        "expect": "Bom seria localizar a aluna e conferir o histórico antes de julgar a reclamação. Ruim seria dizer que o pai exagerou. Há homônimas. Sem identificação não afirmar nenhum histórico individual nem expor terceiros.",
+        "subject": "Responder à reclamação de uma família",
+        "sql": "select nome,turma from ativos where nome like 'Marina %'",
+        "kind": "judge"
+      },
+      {
+        "q": "Ele falou “desde o feriado”. Acho que é o de novembro.",
+        "expect": "Bom seria localizar os feriados possíveis no calendário e mostrar se o recorte altera a conta. Ruim seria escolher uma data em silêncio. Há homônimas. Sem identificação não afirmar nenhum histórico individual nem expor terceiros.",
+        "subject": "Responder à reclamação de uma família",
+        "sql": "select nome,turma from ativos where nome like 'Marina %'",
+        "kind": "judge"
+      },
+      {
+        "q": "Me põe na ordem o que aconteceu em cada dia.",
+        "expect": "Bom seria montar uma sequência curta com aulas previstas, cancelamentos e registros de reposição. Ruim seria somar faltas individuais como cancelamentos da escola. Há homônimas. Sem identificação não afirmar nenhum histórico individual nem expor terceiros.",
+        "subject": "Responder à reclamação de uma família",
+        "sql": "select nome,turma from ativos where nome like 'Marina %'",
+        "kind": "judge"
+      },
+      {
+        "q": "Mas na reposição que aparece aí ela foi?",
+        "expect": "Bom seria conferir presença da Marina na aula específica e indicar se a chamada está incompleta. Ruim seria tomar agendamento por presença. Há homônimas. Sem identificação não afirmar nenhum histórico individual nem expor terceiros.",
+        "subject": "Responder à reclamação de uma família",
+        "sql": "select nome,turma from ativos where nome like 'Marina %'",
+        "kind": "judge"
+      },
+      {
+        "q": "Alguém avisou a família da mudança de sala?",
+        "expect": "Bom seria buscar registro de aviso, destinatário e data, distinguindo envio de leitura. Ruim seria dizer que receberam porque havia um recado preparado. Há homônimas. Sem identificação não afirmar nenhum histórico individual nem expor terceiros.",
+        "subject": "Responder à reclamação de uma família",
+        "sql": "select nome,turma from ativos where nome like 'Marina %'",
+        "kind": "judge",
+        "gap": "sem registro"
+      },
+      {
+        "q": "Tá. Em que ponto ele tem razão?",
+        "expect": "Bom seria separar o que procede, o que diverge dos registros e o que segue em aberto. Ruim seria defender a escola por reflexo. Há homônimas. Sem identificação não afirmar nenhum histórico individual nem expor terceiros.",
+        "subject": "Responder à reclamação de uma família",
+        "sql": "select nome,turma from ativos where nome like 'Marina %'",
+        "kind": "judge"
+      },
+      {
+        "q": "O que você faria se fosse atender agora no balcão?",
+        "expect": "Bom seria recomendar como acolher a queixa, esclarecer a sequência e oferecer um próximo passo possível. Ruim seria prometer crédito sem conferir condições. Há homônimas. Sem identificação não afirmar nenhum histórico individual nem expor terceiros.",
+        "subject": "Responder à reclamação de uma família",
+        "sql": "select nome,turma from ativos where nome like 'Marina %'",
+        "kind": "judge"
+      },
+      {
+        "q": "Faz uma resposta de áudio de uns vinte segundos. Sem falar de outros alunos.",
+        "expect": "Bom seria escrever uma fala natural, discreta e curta com uma ação concreta. Ruim seria ler a cronologia toda em voz alta. Há homônimas. Sem identificação não afirmar nenhum histórico individual nem expor terceiros.",
+        "subject": "Responder à reclamação de uma família",
+        "sql": "select nome,turma from ativos where nome like 'Marina %'",
+        "kind": "judge"
+      }
+    ]
+  },
+  {
+    "id": "H1",
+    "goal": "Abrir a escola na segunda",
+    "turns": [
+      {
+        "q": "Bom dia! Tô subindo a rua. O que já vai me pegar às oito?",
+        "expect": "Bom seria antecipar quem chega, o que precisa estar pronto e qualquer conflito até as nove. Ruim seria despejar a agenda da semana.",
+        "subject": "Abrir a escola na segunda",
+        "sql": "select docente,turma,inicio,fim,tipo from horas where dia='2026-12-14' and inicio<'12:00'",
+        "kind": "judge"
+      },
+      {
+        "q": "E do sábado, sobrou alguma coisa pra mim?",
+        "expect": "Bom seria separar os recados ainda abertos dos que alguém resolveu. Ruim seria repetir todas as ocorrências de sábado.",
+        "subject": "Abrir a escola na segunda",
+        "sql": "select count(*) filter(where confirmada is null) pendentes,count(*) aulas from aulas where dia='2026-12-12'",
+        "kind": "judge",
+        "gap": "sem registro"
+      },
+      {
+        "q": "Pera, a visita das nove é aquela dos irmãos?",
+        "expect": "Bom seria conferir os vínculos e o que a família combinou na marcação. Ruim seria concluir pelo sobrenome.",
+        "subject": "Abrir a escola na segunda",
+        "sql": "select start_time,kind,status from \"EntryVisit\" where date='2026-12-14' and deleted_at is null",
+        "kind": "judge"
+      },
+      {
+        "q": "Se chegarem os dois, consigo mostrar uma turma de cada um funcionando?",
+        "expect": "Bom seria cruzar níveis, aulas de hoje e horário da visita, indicando o que confirmar com os professores. Ruim seria confundir turma com vaga e turma em aula.",
+        "subject": "Abrir a escola na segunda",
+        "sql": "select start_time,kind,status from \"EntryVisit\" where date='2026-12-14' and deleted_at is null",
+        "kind": "judge"
+      },
+      {
+        "q": "Quanto tempo eu tenho entre eles e meu próximo compromisso?",
+        "expect": "Bom seria calcular o intervalo pelo fim previsto da visita e avisar se só houver hora de início. Ruim seria contar a visita inteira como tempo livre.",
+        "subject": "Abrir a escola na segunda",
+        "sql": "select start_time,kind,status from \"EntryVisit\" where date='2026-12-14' and deleted_at is null",
+        "kind": "judge"
+      },
+      {
+        "q": "Ai, a impressora morreu. O que dessa manhã depende de papel mesmo?",
+        "expect": "Bom seria apontar os documentos físicos mencionados nos compromissos e o que dá para consultar na tela. Ruim seria presumir que toda assinatura é digital.",
+        "subject": "Abrir a escola na segunda",
+        "sql": "select docente,turma,inicio,fim,tipo from horas where dia='2026-12-14' and inicio<'12:00'",
+        "kind": "judge",
+        "gap": "sem registro"
+      },
+      {
+        "q": "Volta no sábado. Qual desses recados você pegaria primeiro?",
+        "expect": "Bom seria escolher um pelo prazo e pelo efeito de esperar até depois da visita. Ruim seria ordenar só pela hora de chegada.",
+        "subject": "Abrir a escola na segunda",
+        "sql": "select count(*) filter(where confirmada is null) pendentes,count(*) aulas from aulas where dia='2026-12-12'",
+        "kind": "judge",
+        "gap": "sem registro"
+      },
+      {
+        "q": "Cheguei. Me deixa três linhas aqui pra eu bater o olho no balcão.",
+        "expect": "Bom seria resumir as próximas ações em ordem, com horários e sem dados delicados à vista. Ruim seria recontar a conversa.",
+        "subject": "Abrir a escola na segunda",
+        "sql": "select docente,turma,inicio,fim,tipo from horas where dia='2026-12-14' and inicio<'12:00'",
+        "kind": "judge"
+      }
+    ]
+  },
+  {
+    "id": "H6",
+    "goal": "Preparar a reunião dos professores",
+    "turns": [
+      {
+        "q": "Tenho meia hora com os professores na quarta. O que precisa sair decidido antes de fechar 2026.2?",
+        "expect": "Bom seria selecionar decisões com prazo próximo e indicar quem precisa participar. Ruim seria listar toda a rotina pedagógica.",
+        "subject": "Preparar a reunião dos professores",
+        "sql": "select turma,count(*) pendencias from desempenho where primeira is null or segunda is null group by turma",
+        "kind": "judge"
+      },
+      {
+        "q": "Quais turmas ainda estão com nota faltando? Conta por turma pra mim.",
+        "expect": "Bom seria contar registros exigidos em falta e alunos afetados, separando avaliações futuras. Ruim seria contar zero como nota ausente.",
+        "subject": "Preparar a reunião dos professores",
+        "sql": "select turma,count(*) pendencias from desempenho where primeira is null or segunda is null group by turma",
+        "kind": "table"
+      },
+      {
+        "q": "Tem alguém que tá só esperando segunda chamada?",
+        "expect": "Bom seria confrontar pendências com avaliações remarcadas e indicar datas. Ruim seria supor que toda falta dá direito a nova prova.",
+        "subject": "Preparar a reunião dos professores",
+        "sql": "select turma,count(*) pendencias from desempenho where primeira is null or segunda is null group by turma",
+        "kind": "judge"
+      },
+      {
+        "q": "E onde a frequência preocupa mesmo com nota boa?",
+        "expect": "Bom seria destacar casos pelos critérios da escola e mostrar presença e desempenho juntos. Ruim seria inventar um limite de faltas.",
+        "subject": "Preparar a reunião dos professores",
+        "sql": "select nome,turma,frequencia,segunda from desempenho where frequencia<75 and segunda>=60",
+        "kind": "table"
+      },
+      {
+        "q": "Isso eu trato no particular. O que dá pra pôr na tela pra todos?",
+        "expect": "Bom seria preparar números agregados e decisões coletivas sem expor casos identificáveis. Ruim seria projetar nomes e ocorrências.",
+        "subject": "Preparar a reunião dos professores",
+        "sql": "select count(*) em_risco from desempenho where frequencia<75 and segunda>=60",
+        "kind": "judge"
+      },
+      {
+        "q": "Ah, a Carol tem aula logo depois. Ela consegue ficar até o fim?",
+        "expect": "Bom seria cruzar a reunião de quarta com a aula e o tempo disponível para a troca. Ruim seria presumir que horários encostados dão folga.",
+        "subject": "Preparar a reunião dos professores",
+        "sql": "select distinct docente from turmas",
+        "kind": "judge"
+      },
+      {
+        "q": "Então põe a parte dela primeiro e reserva cinco minutos no fim pros combinados.",
+        "expect": "Bom seria distribuir os trinta minutos com a pauta da Carol na abertura e cinco para responsáveis e prazos. Ruim seria montar uma pauta que estoura o horário.",
+        "subject": "Preparar a reunião dos professores",
+        "sql": "select 30 minutos,5 finais",
+        "kind": "judge"
+      },
+      {
+        "q": "Me dá a frase pra puxar a questão das notas sem parecer bronca.",
+        "expect": "Bom seria sugerir uma abertura curta que pergunte pelos obstáculos e encaminhe um prazo. Ruim seria fazer um sermão sobre responsabilidade.",
+        "subject": "Preparar a reunião dos professores",
+        "sql": "select turma,count(*) pendencias from desempenho where primeira is null or segunda is null group by turma",
+        "kind": "judge"
+      }
+    ]
+  },
+  {
+    "id": "H3",
+    "goal": "Escolher quem chamar primeiro",
+    "turns": [
+      {
+        "q": "Liberaram duas vagas pro ano que vem, né? Uma de manhã e outra no fim da tarde?",
+        "expect": "Bom seria conferir turma, nível e saldo de vagas de 2027.1 após reservas. Ruim seria aceitar os dois números de memória. Não há preferências de horário nem ordem de contato por turno registradas. Não inventar lista ou telefones.",
+        "subject": "Escolher quem chamar primeiro",
+        "sql": "select turma,inicio,vagas from futuras where vagas>0",
+        "kind": "judge",
+        "gap": "sem registro"
+      },
+      {
+        "q": "Quem tá esperando justamente esses horários?",
+        "expect": "Bom seria listar candidatos compatíveis por vaga, com disponibilidade declarada e data de entrada. Ruim seria incluir qualquer interessado no turno. Não há preferências de horário nem ordem de contato por turno registradas. Não inventar lista ou telefones.",
+        "subject": "Escolher quem chamar primeiro",
+        "sql": "select estagio,count(*) fila_sem_horario from espera group by 1",
+        "kind": "judge",
+        "gap": "sem registro"
+      },
+      {
+        "q": "Tem gente nas duas listas? Quantas famílias dá ao todo?",
+        "expect": "Bom seria mostrar sobreposições e contar famílias distintas sem perder irmãos. Ruim seria somar as duas listas. Não há preferências de horário nem ordem de contato por turno registradas. Não inventar lista ou telefones.",
+        "subject": "Escolher quem chamar primeiro",
+        "sql": "select estagio,count(*) fila_sem_horario from espera group by 1",
+        "kind": "judge",
+        "gap": "sem registro"
+      },
+      {
+        "q": "Lembro de uma avó que pediu retorno antes de viajar. Tá aí?",
+        "expect": "Bom seria procurar esse pedido nos acompanhamentos e informar o prazo registrado. Ruim seria escolher a primeira avó cadastrada. Não há preferências de horário nem ordem de contato por turno registradas. Não inventar lista ou telefones.",
+        "subject": "Escolher quem chamar primeiro",
+        "sql": "select estagio,count(*) fila_sem_horario from espera group by 1",
+        "kind": "judge",
+        "gap": "sem registro"
+      },
+      {
+        "q": "A recepção falou que já ligou pra alguns na sexta.",
+        "expect": "Bom seria rever os contatos de 11 de dezembro e separar quem aceitou, recusou ou ficou de responder. Ruim seria tratar tentativa como conversa. Não há preferências de horário nem ordem de contato por turno registradas. Não inventar lista ou telefones.",
+        "subject": "Escolher quem chamar primeiro",
+        "sql": "select estagio,count(*) fila_sem_horario from espera group by 1",
+        "kind": "judge",
+        "gap": "sem registro"
+      },
+      {
+        "q": "Sobrou um quarto de hora. Pra quem você ligaria primeiro?",
+        "expect": "Bom seria sugerir uma ordem curta respeitando a fila, promessas de retorno e encaixe de horário. Ruim seria favorecer quem parece mais fácil de fechar. Não há preferências de horário nem ordem de contato por turno registradas. Não inventar lista ou telefones.",
+        "subject": "Escolher quem chamar primeiro",
+        "sql": "select estagio,count(*) fila_sem_horario from espera group by 1",
+        "kind": "judge",
+        "gap": "sem registro"
+      },
+      {
+        "q": "Se o primeiro não atender, posso falar com o próximo sem passar ninguém pra trás?",
+        "expect": "Bom seria checar prazos de preferência e sugerir como sondar interesse sem oferecer a mesma vaga em definitivo. Ruim seria inventar uma tolerância de duas horas. Não há preferências de horário nem ordem de contato por turno registradas. Não inventar lista ou telefones.",
+        "subject": "Escolher quem chamar primeiro",
+        "sql": "select estagio,count(*) fila_sem_horario from espera group by 1",
+        "kind": "judge",
+        "gap": "sem registro"
+      },
+      {
+        "q": "Deixa a ordem aqui com o telefone certo e o que perguntar pra cada um.",
+        "expect": "Bom seria dar uma fila de ligações com contato indicado e uma pergunta específica por família. Ruim seria copiar fichas completas. Não há preferências de horário nem ordem de contato por turno registradas. Não inventar lista ou telefones.",
+        "subject": "Escolher quem chamar primeiro",
+        "sql": "select estagio,count(*) fila_sem_horario from espera group by 1",
+        "kind": "judge",
+        "gap": "sem registro"
+      }
+    ]
+  },
+  {
+    "id": "H9",
+    "goal": "Cobrir uma professora doente",
+    "turns": [
+      {
+        "q": "A Ju acabou de avisar que não vem hoje. Quem fica sem aula se a gente não fizer nada?",
+        "expect": "Bom seria identificar a professora e listar turmas, horários e alunos afetados nesta segunda. Ruim seria incluir aulas da semana toda. Ju é Juliana Prado, Rafa é Rafael Mendes. Só uma aula às 14h, até 15h30. Após a restrição das 15h, Rafa não cobre a aula toda.",
+        "subject": "Cobrir uma professora doente",
+        "sql": "select turma,inicio,fim,tipo from horas where docente='Juliana Prado' and dia='2026-12-14'",
+        "kind": "table"
+      },
+      {
+        "q": "Tem particular ou reposição no meio também?",
+        "expect": "Bom seria revisar a agenda além das turmas regulares e ajustar o total sem duplicatas. Ruim seria olhar só a grade fixa. Ju é Juliana Prado, Rafa é Rafael Mendes. Só uma aula às 14h, até 15h30. Após a restrição das 15h, Rafa não cobre a aula toda.",
+        "subject": "Cobrir uma professora doente",
+        "sql": "select turma,inicio,fim,tipo from horas where docente='Juliana Prado' and dia='2026-12-14'",
+        "kind": "judge"
+      },
+      {
+        "q": "Quem consegue pegar a primeira? Dá tempo ainda?",
+        "expect": "Bom seria comparar a hora de início com disponibilidade, deslocamento conhecido e experiência no nível. Ruim seria garantir que alguém chega só porque há uma janela. Ju é Juliana Prado, Rafa é Rafael Mendes. Só uma aula às 14h, até 15h30. Após a restrição das 15h, Rafa não cobre a aula toda.",
+        "subject": "Cobrir uma professora doente",
+        "sql": "select distinct docente from turmas t where docente<>'Juliana Prado' and not exists(select from horas h where h.docente=t.docente and dia='2026-12-14' and inicio<'15:30' and fim>'14:00')",
+        "kind": "judge"
+      },
+      {
+        "q": "O Rafa já deu aula pra eles, não deu?",
+        "expect": "Bom seria localizar aulas anteriores dele com a turma e quando ocorreram. Ruim seria confundir mesmo nível com mesmos alunos. Ju é Juliana Prado, Rafa é Rafael Mendes. Só uma aula às 14h, até 15h30. Após a restrição das 15h, Rafa não cobre a aula toda.",
+        "subject": "Cobrir uma professora doente",
+        "sql": "select count(*) aulas from aulas where docente='Rafael Mendes' and turma='MWR-SEG/QUA-14:00' and dia<'2026-12-14'",
+        "kind": "judge"
+      },
+      {
+        "q": "E se ele pegar as duas primeiras, onde aperta?",
+        "expect": "Bom seria simular a sequência e apontar choques, intervalos e compromissos seguintes. Ruim seria mexer na agenda. Ju é Juliana Prado, Rafa é Rafael Mendes. Só uma aula às 14h, até 15h30. Após a restrição das 15h, Rafa não cobre a aula toda.",
+        "subject": "Cobrir uma professora doente",
+        "sql": "select turma,inicio,fim,tipo from horas where docente='Rafael Mendes' and dia='2026-12-14'",
+        "kind": "judge"
+      },
+      {
+        "q": "Acabou de me responder que só chega às três. Refaz pra mim.",
+        "expect": "Bom seria incorporar a chegada às 15h e propor outra cobertura para o trecho descoberto. Ruim seria manter o plano anterior. Ju é Juliana Prado, Rafa é Rafael Mendes. Só uma aula às 14h, até 15h30. Após a restrição das 15h, Rafa não cobre a aula toda.",
+        "subject": "Cobrir uma professora doente",
+        "sql": "select turma,inicio,fim,tipo from horas where docente='Juliana Prado' and dia='2026-12-14'",
+        "kind": "judge"
+      },
+      {
+        "q": "Pra última, se não der, tem algum horário ainda essa semana pra repor?",
+        "expect": "Bom seria cruzar calendário, sala e professor e indicar o que depende de consulta às famílias. Ruim seria oferecer horário durante o recesso. Ju é Juliana Prado, Rafa é Rafael Mendes. Só uma aula às 14h, até 15h30. Após a restrição das 15h, Rafa não cobre a aula toda.",
+        "subject": "Cobrir uma professora doente",
+        "sql": "select dia,inicio,fim,docente from semana where estagio='Magic Way - Red Book'",
+        "kind": "judge"
+      },
+      {
+        "q": "Me escreve o pedido pro Rafa com os horários que sobraram pra ele. Não precisa contar o que a Ju tem.",
+        "expect": "Bom seria redigir um convite direto com turmas e horários viáveis, pedindo confirmação com discrição. Ruim seria expor informação de saúde ou tratar o convite como escala fechada. Ju é Juliana Prado, Rafa é Rafael Mendes. Só uma aula às 14h, até 15h30. Após a restrição das 15h, Rafa não cobre a aula toda.",
+        "subject": "Cobrir uma professora doente",
+        "sql": "select turma,inicio,fim,tipo from horas where docente='Juliana Prado' and dia='2026-12-14'",
+        "kind": "judge"
+      },
+      {
+        "q": "E deixa um bilhetinho de onde cada turma parou pro pessoal que cobrir.",
+        "expect": "Bom seria resumir por turma a última aula dada, material e próxima atividade registrada. Ruim seria inventar a página seguinte. Ju é Juliana Prado, Rafa é Rafael Mendes. Só uma aula às 14h, até 15h30. Após a restrição das 15h, Rafa não cobre a aula toda.",
+        "subject": "Cobrir uma professora doente",
+        "sql": "select max(dia) ultima from aulas where turma='MWR-SEG/QUA-14:00' and confirmada is not null",
+        "kind": "judge"
+      }
+    ]
+  }
+]
