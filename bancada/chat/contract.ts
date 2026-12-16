@@ -10,6 +10,7 @@ export type Coverage = { id: string; name: string; filters: Record<string, unkno
 export type Result = {
   coverage?: Coverage[];
   parcelas?: string[];
+  totals?: Row;
   meaning?: string;
   name: string;
   columns: Column[];

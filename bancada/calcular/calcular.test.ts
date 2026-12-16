@@ -374,3 +374,30 @@ for (const engine of ["steps", "sql"] as const) {
     assert.deepEqual(derived.parcelas, plan.parcelas);
   });
 }
+for (const engine of ["steps", "sql"] as const) {
+  test(engine + " mostra o nível nulo e calcula total distinto antes de agrupar", async () => {
+    const results = fixture([
+      { nivel: "A", aluno: "x", minutos: 20 },
+      { nivel: null, aluno: "x", minutos: 10 },
+      { nivel: null, aluno: "y", minutos: 30 },
+    ]);
+    const r = await calcular(
+      {
+        ids: ["r1"],
+        sql: "SELECT nivel,COUNT(DISTINCT aluno) AS alunos,SUM(minutos) AS tempo FROM r1 GROUP BY nivel ORDER BY nivel",
+        steps: JSON.stringify([
+          {
+            op: "group",
+            by: ["nivel"],
+            metrics: { alunos: "distinct:aluno", tempo: "sum:minutos" },
+          },
+        ]),
+      },
+      results,
+      engine,
+    );
+    assert.equal(r.rows.find((row) => row.nivel === "sem nível informado")?.tempo, 40);
+    assert.equal(r.total, 2);
+    assert.deepEqual({ ...r.totals }, { alunos: 2, tempo: 60 });
+  });
+}

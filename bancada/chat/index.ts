@@ -43,6 +43,7 @@ const view = (id: string, r: Result) => {
     total: r.total,
     filtros: r.filters,
     cobertura: r.coverage,
+    total_geral_antes_do_agrupamento: r.totals,
     parcelas_incluidas: r.parcelas?.length
       ? {
           total: r.parcelas.length,

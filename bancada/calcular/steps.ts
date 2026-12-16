@@ -83,6 +83,8 @@ export function steps(raw: unknown, tables: Result[]) {
   const descriptions = new Map<string, string>();
   const first = tables[0]!;
   const known = units(first.columns);
+  let grand: Row | undefined;
+  let groupKeys: string[] = [];
   let included: string[] | undefined;
   let names = first.columns.map((c) => c.name);
   let rows = first.rows.map((row) => pick(row, names));
@@ -238,6 +240,10 @@ export function steps(raw: unknown, tables: Result[]) {
         );
         return [name, () => fn(t.rows)] as const;
       });
+      groupKeys = by;
+      grand = by.length
+        ? Object.fromEntries(metrics.map(([name, fn]) => [name, fn(rows)]))
+        : undefined;
       rows = grouped(rows, by).map((g) => ({
         ...pick(g[0] ?? {}, by),
         ...Object.fromEntries(metrics.map(([name, fn]) => [name, fn(g)])),
@@ -359,6 +365,8 @@ export function steps(raw: unknown, tables: Result[]) {
     names,
     descriptions,
     known,
+    grand,
+    groupKeys,
     included: names.includes("parcela") ? parcelas(rows) : included,
   };
 }

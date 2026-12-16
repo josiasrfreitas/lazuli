@@ -1,3 +1,4 @@
+import { sqlTotals, displayGroups } from "./grupos.js";
 import { sqlParcelas } from "./parcelas.js";
 import { coverage, OutOfScope, source } from "./cobertura.js";
 import { sqlUnits, label, type Units } from "./units.js";
@@ -104,6 +105,8 @@ const execute: Calcular = async (input, results, engine) => {
     return { ...t, name: id, coverage: source(t, id) };
   });
   let covered = coverage(input, tables, engine);
+  let grand: Row | undefined;
+  let groupKeys: string[] = [];
   let included: string[] | undefined;
   let known: Units;
   let rows: Row[],
@@ -141,9 +144,12 @@ const execute: Calcular = async (input, results, engine) => {
     rows = result.rows;
     covered = coverage(input, tables, engine, rows);
     names = result.columns;
+    const summary = await sqlTotals(input.sql, tables);
+    if (summary.grouped) groupKeys = names;
+    grand = summary.grand;
     included = await sqlParcelas(input.sql, tables, rows, names);
   } else {
-    ({ rows, names, descriptions, known, included } = steps(input.steps, tables));
+    ({ rows, names, descriptions, known, included, grand, groupKeys } = steps(input.steps, tables));
   }
   const columns = infer(
     rows,
@@ -151,11 +157,28 @@ const execute: Calcular = async (input, results, engine) => {
     tables.flatMap((t) => t.columns),
   );
   for (const c of columns) if (descriptions.has(c.name)) c.description = descriptions.get(c.name)!;
+  const labeled = label(
+    columns,
+    displayGroups(
+      rows,
+      groupKeys.filter((k) => names.includes(k)),
+    ),
+    known,
+  );
+  const totals = grand
+    ? Object.fromEntries(
+        Object.entries(grand).map(([key, value]) => [
+          labeled.columns[names.indexOf(key)]?.name ?? key,
+          value,
+        ]),
+      )
+    : undefined;
   return {
     name: "calcular",
     coverage: covered,
     parcelas: included ?? (tables.length === 1 ? tables[0]?.parcelas : undefined),
-    ...label(columns, rows, known),
+    ...labeled,
+    totals,
     total: rows.length,
     cut: false,
     filters: {
