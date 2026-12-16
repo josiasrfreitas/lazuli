@@ -9,6 +9,83 @@ function complete(total: number) {
   if (total >= limit) throw new Feedback("Mais de 5000 linhas. Restrinja o período com de e ate.");
 }
 export const financeiro = {
+  lista_saidas: lista(
+    "finance.payables finance.supplierPaymentHistory",
+    "Alocação não estornada por dia do pagamento efetivo ao fornecedor.",
+    async ({ tx, id, range }) => {
+      const rows = await tx.supplierPaymentAllocation.findMany({
+        where: {
+          deletedAt: null,
+          payment: {
+            deletedAt: null,
+            paidOn: range,
+            OR: [{ reversal: null }, { reversal: { deletedAt: { not: null } } }],
+          },
+        },
+        select: {
+          paymentId: true,
+          installmentId: true,
+          amountCents: true,
+          payment: { select: { paidOn: true, supplierId: true, method: true } },
+          installment: { select: { dueDate: true, expenseId: true } },
+        },
+      });
+      return rows.map((r) => ({
+        ...data(r.payment.paidOn),
+        pagamento: id(r.paymentId),
+        parcela: id(r.installmentId),
+        fornecedor: id(r.payment.supplierId),
+        despesa: id(r.installment.expenseId),
+        vencimento: iso(r.installment.dueDate),
+        metodo: r.payment.method,
+        valor_reais: r.amountCents / 100,
+      }));
+    },
+  ),
+  lista_recebimentos: lista(
+    "finance.studentPayments",
+    "Recebimento por lançamento, com taxa e líquido antes de estornos. Sem previsão de repasse.",
+    async ({ tx, id, range }) => {
+      const rows = await tx.paymentEntry.findMany({
+        where: {
+          deletedAt: null,
+          date: range,
+          allocations: {
+            some: {
+              deletedAt: null,
+              installment: {
+                order: {
+                  OR: [
+                    { contractId: { not: null } },
+                    { beneficiaries: { some: { deletedAt: null } } },
+                  ],
+                },
+              },
+            },
+          },
+        },
+        select: {
+          id: true,
+          date: true,
+          amountCents: true,
+          method: true,
+          cardFeeCents: true,
+          payerId: true,
+          reversals: { where: { deletedAt: null }, select: { amountCents: true } },
+        },
+      });
+      return rows.map((r) => ({
+        ...data(r.date),
+        pagamento: id(r.id),
+        pagador: id(r.payerId),
+        metodo: r.method,
+        valor_reais: r.amountCents / 100,
+        taxa_reais: r.cardFeeCents / 100,
+        liquido_reais: (r.amountCents - r.cardFeeCents) / 100,
+        estorno_reais: r.reversals.reduce((s, a) => s + a.amountCents, 0) / 100,
+      }));
+    },
+  ),
   lista_parcelas: lista(
     "finance.installments",
     "Parcela por vencimento. Valor líquido após ajustes, desconto lançado e saldo cobrável. Aluno nulo se múltiplo.",

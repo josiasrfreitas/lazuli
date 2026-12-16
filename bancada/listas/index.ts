@@ -1,3 +1,4 @@
+import { escola } from "./escola.js";
 import { financeiro } from "./financeiro.js";
 import { withChatToolRead } from "../../packages/api/src/chat/tool-read.js";
 import { reachesAll } from "../../packages/api/src/trpc/rbac.js";
@@ -5,7 +6,7 @@ import { Feedback, table, norm, type Gate } from "../chat/gate.js";
 import type { Result } from "../chat/contract.js";
 import type { lista } from "./base.js";
 import { academico } from "./academico.js";
-const listas: Record<string, ReturnType<typeof lista>> = { ...academico, ...financeiro };
+const listas: Record<string, ReturnType<typeof lista>> = { ...academico, ...financeiro, ...escola };
 export function descricoes(g: Gate): Record<string, string> {
   return Object.fromEntries(
     Object.entries(listas)
@@ -47,6 +48,10 @@ export async function listar(
         "Use de, ate ou igualdade simples nas colunas retornadas. Filtro não aplicado: " + k,
       );
   }
+  if (de || ate)
+    rows = rows.filter(
+      (r) => typeof r.data === "string" && (!de || r.data >= de) && (!ate || r.data <= ate),
+    );
   rows = rows.filter((r) =>
     Object.entries(eq).every(
       ([k, v]) =>

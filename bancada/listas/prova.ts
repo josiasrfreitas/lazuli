@@ -99,6 +99,48 @@ async function prova() {
     assert.ok(!descricoes(viewer).lista_despesas);
     await assert.rejects(listar(viewer, "lista_despesas"), Feedback);
   }
+  const s = (await check("saidas", '"SupplierPaymentAllocation" where deleted_at is null'))[0];
+  assert.ok(
+    (await g.query("finance.supplierPaymentHistory", { installmentId: s.parcela })).rows.some(
+      (r) => r.id === raw(s.pagamento) && r.paidOn === s.data,
+    ),
+  );
+  const rec = await check("recebimentos", '"PaymentEntry" where deleted_at is null');
+  const aluno = parcelas.find((r) => r.aluno && r.pago_reais)!;
+  const recibo = (await g.query("finance.studentPayments", { studentId: aluno.aluno })).rows[0];
+  assert.equal(
+    rec.find((r) => raw(r.pagamento) === recibo.id)?.taxa_reais,
+    recibo.cardFeeCents / 100,
+  );
+  const m = (await check("matriculas", '"Enrollment" where deleted_at is null'))[0];
+  assert.ok(
+    (await g.query("classes.roster", { id: m.turma, situations: [] })).rows.some(
+      (r) => r.id === raw(m.matricula) && r.exitReason === m.motivo,
+    ),
+  );
+  const alunos = await check("alunos", '"Student" where deleted_at is null');
+  const alunosTela = await g.query("students.list");
+  assert.equal(alunosTela.total, alunos.length);
+  for (const r of alunosTela.rows)
+    assert.equal(alunos.find((a) => raw(a.aluno) === r.id)?.situacao, r.status);
+  const turmas = await check("turmas", '"Class" where deleted_at is null');
+  const horarios = await check("horarios", '"ClassScheduleSlot" where deleted_at is null');
+  for (const r of (await g.query("classes.list")).rows) {
+    assert.equal(turmas.find((a) => raw(a.turma) === r.id)?.alunos, r.occupancy);
+    assert.equal(horarios.filter((a) => raw(a.turma) === r.id).length, r.scheduleSlots.length);
+  }
+  const professores = await check(
+    "professores",
+    '"TeacherProfile" where deleted_at is null and departure_date is null',
+  );
+  assert.equal(professores.length, (await g.query("teachers.directory")).total);
+  const rem = await check(
+    "rematriculas",
+    `(select distinct student_id from "Enrollment" e join "Class" c on c.id=e.class_id join "Semester" h on h.id=c.semester_id where h.name='2026.2' and e.deleted_at is null and e.entry_date<=h.end_date and (e.exit_date is null or e.exit_date>h.end_date)) x`,
+  );
+  const totals = (await g.query("dashboard.reenrollment")).raw.totals;
+  assert.equal(rem.filter((r) => r.situacao === "Confirmou").length, totals.confirmed);
+  assert.equal(rem.filter((r) => r.situacao === "Pendente").length, totals.pending);
 }
 prova()
   .catch((e) => {
