@@ -1,3 +1,4 @@
+import { isFutureLesson } from "../../src/teachers/lesson-time.js";
 import assert from "node:assert/strict";
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { db } from "@lazuli/db";
@@ -222,6 +223,14 @@ void describe("teacher page reads", () => {
       const lessons = await caller(ADMIN, new Date(now)).teachers.nextLessons({ id: TEACHER.id });
       return lessons.upcoming[0]?.date;
     };
+    const nextStart = async (instant: string): Promise<string | undefined> => {
+      const now = new Date(instant);
+      const lessons = await caller(ADMIN, now).teachers.nextLessons({ id: TEACHER.id });
+      return lessons.upcoming.find((lesson) => isFutureLesson(lesson, now))?.date;
+    };
+    assert.equal(await nextStart("2084-05-02T16:59:59Z"), "2084-05-02");
+    assert.equal(await nextStart("2084-05-02T17:00:00Z"), "2084-05-09");
+    assert.equal(await nextStart("2084-05-02T18:59:00Z"), "2084-05-09");
     // 15:59 and 16:00 in São Paulo, on a lesson from 14:00 to 16:00.
     assert.equal(await first("2084-05-02T18:59:00Z"), "2084-05-02");
     assert.equal(await first("2084-05-02T19:00:00Z"), "2084-05-09");

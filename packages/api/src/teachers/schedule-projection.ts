@@ -1,4 +1,5 @@
-import { sessionEndInstant, teachingMinutes, type TeacherCommitment } from "@lazuli/domain";
+import { isFutureLesson } from "./lesson-time.js";
+import { teachingMinutes, type TeacherCommitment } from "@lazuli/domain";
 import { dateToTimeString } from "../classes/time.js";
 import { usualTeacherOn } from "./responsibility.js";
 import type { ScheduleClass, ScheduleSession, ScheduleSubstitution } from "./schedule-data.js";
@@ -123,7 +124,7 @@ export function projectMeeting(
     editable: false,
   };
   row.minutes = teachingMinutes(row);
-  row.editable = !recorded && sessionEndInstant({ date, endTime: row.startTime }) > context.now;
+  row.editable = !recorded && isFutureLesson(row, context.now);
   return row;
 }
 
