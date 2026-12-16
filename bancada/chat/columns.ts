@@ -41,3 +41,18 @@ export const personColumn = (key: string) =>
   /^(?:r\d+_)?(?:aluno|professor|titular|substituto|pagador|responsavel|interessado|fornecedor|colaborador|contato)$/.test(
     key,
   );
+
+const schemaOnly = new Set([
+  "publicada_em",
+  "recusada_em",
+  "vencimento_anterior",
+  "vencimento_acordado",
+  "registro_com_chamada",
+  "situacao_cadastro",
+]);
+export const indexed = (field: string) => !schemaOnly.has(field);
+export function visibleRows<T extends Record<string, unknown>>(rows: T[]) {
+  return rows.map((row) =>
+    Object.fromEntries(Object.entries(row).filter(([field]) => indexed(field))),
+  );
+}

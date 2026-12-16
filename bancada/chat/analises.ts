@@ -11,7 +11,7 @@ import { descricoes as originals, listar as read } from "../listas/index.js";
 import { carga } from "./carga.js";
 import { table, Feedback, norm, type Gate } from "./gate.js";
 import type { Result, Row } from "./contract.js";
-import { columns, personColumn } from "./columns.js";
+import { columns, personColumn, indexed } from "./columns.js";
 
 export const schemas = {
   ...columns,
@@ -89,7 +89,7 @@ export function descricoes(g: Gate) {
   if (list.lista_materiais) list.lista_materiais += " Não há registro de estoque ou entrega.";
   if (list.lista_aulas)
     list.lista_aulas =
-      "Aula por data. Base de chamadas: todas até o corte, conte chamada_confirmada=false. situacao_chamada confirmada, faltando (encerrada sem chamada) ou futura. registro_com_chamada exige ambos.";
+      "Aula por data. Base de chamadas: todas até o corte, conte chamada_confirmada=false. situacao_chamada confirmada, faltando (encerrada sem chamada) ou futura.";
   if (list.lista_visitas)
     list.lista_visitas +=
       " estagio é o nível do teste; nivel_cadastro é a indicação na ficha, mesmo sem correção. Sem confirmação da família.";
@@ -128,7 +128,7 @@ export async function listar(g: Gate, name: string, f: Record<string, unknown>):
         "Filtro não aplicado: " +
           key +
           ". Use de, ate ou igualdade em " +
-          Object.keys(schemas[name]!).join(", "),
+          Object.keys(schemas[name]!).filter(indexed).join(", "),
       );
   }
   for (const value of [de, ate])

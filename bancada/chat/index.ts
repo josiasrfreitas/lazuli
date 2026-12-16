@@ -1,4 +1,4 @@
-import { personColumn } from "./columns.js";
+import { personColumn, indexed, visibleRows } from "./columns.js";
 import { contexto } from "./contexto.js";
 import { transcricao } from "./transcricao.js";
 import { streamText, tool, jsonSchema } from "../../packages/api/node_modules/ai/dist/index.js";
@@ -19,6 +19,9 @@ const view = (id: string, r: Result) => {
   const small =
     (r.name === "calcular" && r.rows.length <= 200) ||
     (r.rows.length <= 35 && JSON.stringify(r.rows).length < 14000);
+  const core = r.name.startsWith("lista_");
+  const rows = small ? r.rows : r.rows.slice(0, 4);
+  const shown = core && r.columns.some((c) => !indexed(c.name)) ? visibleRows(rows) : rows;
   const values: Record<string, string[]> = {};
   if (!small)
     for (const { name } of r.columns) {
@@ -40,12 +43,14 @@ const view = (id: string, r: Result) => {
     id,
     nome: r.name,
     significado: r.meaning,
-    colunas: r.columns.map(
-      (c) =>
-        c.name +
-        (c.type === "text" && personColumn(c.name) ? ":nome" : c.unit ? ":" + c.unit : "") +
-        (c.description ? " " + c.description : ""),
-    ),
+    colunas: r.columns
+      .filter((c) => !core || indexed(c.name))
+      .map(
+        (c) =>
+          c.name +
+          (c.type === "text" && personColumn(c.name) ? ":nome" : c.unit ? ":" + c.unit : "") +
+          (c.description ? " " + c.description : ""),
+      ),
     total: r.total,
     filtros: r.filters,
     cobertura: r.coverage,
@@ -58,7 +63,7 @@ const view = (id: string, r: Result) => {
         }
       : undefined,
     corte: r.cut,
-    ...(small ? { linhas: r.rows } : { amostra: r.rows.slice(0, 4) }),
+    ...(small ? { linhas: shown } : { amostra: shown }),
   };
 };
 export async function conversar(
@@ -289,7 +294,10 @@ export async function conversar(
         for (const entry of archive.slice(0, -1)) {
           const index = entry.ids.map((id) => {
             const r = results.get(id)!;
-            const fields = r.columns.map((c) => c.name).join(",");
+            const fields = r.columns
+              .filter((c) => !r.name.startsWith("lista_") || indexed(c.name))
+              .map((c) => c.name)
+              .join(",");
             const filters =
               r.name === "calcular" ? Object.keys(r.filters).join(",") : JSON.stringify(r.filters);
             return [id, r.name, filters, r.total, r.cut ? "incompleto" : "", fields]
