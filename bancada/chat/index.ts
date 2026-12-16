@@ -14,7 +14,24 @@ const spec = (properties: Record<string, unknown>, required: string[]) => ({
 });
 const view = (id: string, r: Result) => {
   const small = r.rows.length <= 35 && JSON.stringify(r.rows).length < 14000;
+  const values: Record<string, string[]> = {};
+  if (!small)
+    for (const { name } of r.columns) {
+      if (
+        !/^(trilha|estagio|bloco|prova|situacao|metodo|tipo|turno|formato|status|dia_semana)$/.test(
+          name,
+        )
+      )
+        continue;
+      const distinct = [
+        ...new Set(
+          r.rows.map((row) => row[name]).filter((v): v is string => typeof v === "string"),
+        ),
+      ];
+      if (distinct.length && distinct.length <= 16) values[name] = distinct;
+    }
   return {
+    ...(Object.keys(values).length ? { valores_presentes: values } : {}),
     id,
     nome: r.name,
     significado: r.meaning,

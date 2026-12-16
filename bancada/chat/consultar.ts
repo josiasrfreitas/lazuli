@@ -77,12 +77,20 @@ async function groups(g: Gate, f: Params, slots = false) {
   if (f.formato) search.formats = [one(f.formato, ["ONLINE", "IN_PERSON"])];
   const result = await g.query("classes.list", search);
   const tracks = [...new Set(result.rows.map((c) => c.sharedStage?.track.name).filter(Boolean))];
-  if (f.trilha && tracks.length && !tracks.some((t) => norm(t) === norm(f.trilha)))
-    throw new Feedback(
-      "Trilha desconhecida. Opções: " +
-        tracks.join(", ") +
-        ". Para o nível use estagio com o nome completo ou código.",
+  if (f.trilha && tracks.length && !tracks.some((t) => norm(t) === norm(f.trilha))) {
+    const matches = tracks.filter((t) =>
+      norm(t)
+        .split(/[^a-z0-9]+/)
+        .includes(norm(f.trilha)),
     );
+    if (matches.length === 1) f = { ...f, trilha: matches[0] };
+    else
+      throw new Feedback(
+        "Trilha desconhecida. Opções: " +
+          tracks.join(", ") +
+          ". Para o nível use estagio com o nome completo ou código.",
+      );
+  }
   const estagios = new Set<string>();
   if (f.estagio) {
     const matches = new Set(

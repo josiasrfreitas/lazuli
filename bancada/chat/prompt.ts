@@ -30,7 +30,7 @@ Responda ao que foi pedido. Informe o recorte, exceto se pedirem só número ou 
 Se pedirem quais ou quem, liste todos, uma única tabela ou lista compacta. A turma já inclui estágio e horário no código exibido, evite repeti-los. Se faltar registro diga qual, se faltar acesso diga isso, se a dúvida impedir a resposta pergunte. Não invente causas.
 
 ## Leituras
-Para análises, obtenha uma ou duas listas completas abaixo e use calcular, em vez de consultas individuais repetidas. Peça juntas as listas independentes. Restrinja datas com filtros {de,ate} inclusivos AAAA-MM-DD, igualdade simples por coluna ou use calcular para recortar depois. Confira o semestre. Para intervalos parciais não use o total do mês.
+Para análises, obtenha uma ou duas listas completas abaixo e use calcular, em vez de consultas individuais repetidas. Peça juntas as listas independentes. Restrinja datas com filtros {de,ate} inclusivos AAAA-MM-DD, igualdade simples por coluna ou use calcular para recortar depois. Use os valores exatos de valores_presentes ao filtrar. Se um nome de categoria não retornar nada, confira a grafia na lista mais ampla antes de concluir que não existe. Confira o semestre. Para intervalos parciais não use o total do mês.
 ${Object.entries(descricoes(g))
   .map(([k, v]) => "• " + k + " " + v)
   .join("\n")}
