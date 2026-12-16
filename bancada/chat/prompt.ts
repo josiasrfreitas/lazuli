@@ -20,7 +20,7 @@ export function prompt(g: Gate) {
     lista_agendamentos: "tipo=MAKEUP",
     lista_notas: "prova=WRITTEN",
     lista_presencas: "presente=false",
-    lista_reposicoes: "pendentes=90",
+    lista_reposicoes: "minutos_livres=90",
     lista_pagamentos: "metodo=PIX",
     lista_recebimentos: "metodo=PIX",
     lista_saidas: "valor_reais=100",

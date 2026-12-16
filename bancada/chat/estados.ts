@@ -149,3 +149,16 @@ export async function entradas(g: Gate, rows: Row[]) {
     primeira_entrada_na_escola: first.get(String(row.aluno)) ?? null,
   }));
 }
+
+export function reposicao(row: Row): Row {
+  const { minutos, realizados, agendados, pendentes, ...rest } = row;
+  return {
+    ...rest,
+    minutos_perdidos: minutos,
+    minutos_repostos: realizados,
+    minutos_agendados: agendados,
+    minutos_livres: pendentes,
+    minutos_por_realizar: Number(agendados) + Number(pendentes),
+    ...states("lista_reposicoes", row),
+  };
+}

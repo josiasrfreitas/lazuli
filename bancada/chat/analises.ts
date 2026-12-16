@@ -1,5 +1,5 @@
 import { registros, grade, schoolDay } from "./grade.js";
-import { flags, states, renewals, entradas } from "./estados.js";
+import { flags, states, reposicao, renewals, entradas } from "./estados.js";
 import { movimentos, visitas, materiais } from "./historico.js";
 import { acordos, classify } from "./acordos.js";
 import { conflitos } from "./conflitos.js";
@@ -78,8 +78,8 @@ export function descricoes(g: Gate) {
     list.lista_rematriculas =
       "Turma e estagio são da origem. Todos os elegíveis por início do semestre alvo, inclusive sem proposta. Publicação exige publicada=true, recusa exige recusada=true. situacao é da campanha, confirmacao também inclui entrada direta.";
   if (list.lista_reposicoes)
-    list.lista_reposicoes +=
-      " a_agendar indica minutos ainda disponíveis; reserva não é compensação.";
+    list.lista_reposicoes =
+      "Falta por data da aula perdida. Minutos perdidos = repostos + agendados + livres. Por realizar = agendados + livres. a_agendar indica minutos livres.";
   if (list.lista_recebimentos) list.lista_recebimentos += " Não confirma repasse bancário.";
   if (list.lista_presencas) list.lista_presencas += " Para frequência use só aulas até hoje.";
   if (list.lista_matriculas && g.access.has("classes.actions"))
@@ -155,7 +155,9 @@ export async function listar(g: Gate, name: string, f: Record<string, unknown>):
     rows =
       name === "lista_rematriculas"
         ? await renewals(g, base.rows)
-        : base.rows.map((r) => ({ ...r, ...states(name, r) }));
+        : name === "lista_reposicoes"
+          ? base.rows.map(reposicao)
+          : base.rows.map((r) => ({ ...r, ...states(name, r) }));
     if (name === "lista_alunos") rows = await entradas(g, rows);
     if (name === "lista_parcelas") rows = await classify(g, rows);
   } else if (name === "lista_movimentos") {

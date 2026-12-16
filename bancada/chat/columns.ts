@@ -4,7 +4,7 @@ lista_agendamentos data:d mes:t dia_semana:t hora:t turno:t fim:t agendamento:t 
 lista_aulas data:d mes:t dia_semana:t hora:t turno:t hora_grade:t alterada:b fim:t horas:n aula:t turma:t semestre:t estagio:t trilha:t professor:t titular:t substituto:t realizada:b chamada_confirmada:b chamada_pendente:b
 lista_presencas data:d mes:t dia_semana:t hora:t turno:t aluno:t matricula:t turma:t aula:t situacao:t presente:b
 lista_notas data:d mes:t dia_semana:t aluno:t avaliacao:t turma:t estagio:t trilha:t bloco:t prova:t nota:n
-lista_reposicoes data:d mes:t dia_semana:t hora:t turno:t aluno:t turma:t aula:t matricula:t minutos:n agendados:n realizados:n pendentes:n
+lista_reposicoes data:d mes:t dia_semana:t hora:t turno:t aluno:t turma:t aula:t matricula:t minutos_perdidos:n minutos_repostos:n minutos_agendados:n minutos_livres:n minutos_por_realizar:n
 lista_saidas data:d mes:t dia_semana:t pagamento:t parcela:t fornecedor:t despesa:t vencimento:d metodo:t valor_reais:n
 lista_recebimentos data:d mes:t dia_semana:t pagamento:t pagador:t metodo:t valor_reais:n taxa_reais:n liquido_reais:n estorno_reais:n
 lista_parcelas data:d mes:t dia_semana:t vencimento:d parcela:t contrato:t pedido:t numero:n tipo:t pagador:t aluno:t beneficiarios:n original_reais:n liquido_reais:n desconto_reais:n pago_reais:n saldo_reais:n situacao:t dias_atraso:n quitacao:d

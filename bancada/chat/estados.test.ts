@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { states, renewal } from "./estados.js";
+import { states, reposicao, renewal } from "./estados.js";
 test("elegibilidade, proposta, recusa e publicação são estados diferentes", () => {
   assert.equal(renewal().resposta, "não publicada");
   assert.equal(renewal().tem_proposta, false);
@@ -27,5 +27,17 @@ test("reserva não quita reposição, vencimento passado não prova dívida aber
   assert.deepEqual(states("lista_despesas", { saldo_reais: 15, vencimento: "2026-12-14" }), {
     em_aberto: true,
     vencida_em_aberto: false,
+  });
+});
+
+test("por realizar inclui a reserva e o saldo livre", () => {
+  assert.deepEqual(reposicao({ minutos: 90, realizados: 30, agendados: 45, pendentes: 15 }), {
+    minutos_perdidos: 90,
+    minutos_repostos: 30,
+    minutos_agendados: 45,
+    minutos_livres: 15,
+    minutos_por_realizar: 60,
+    a_agendar: true,
+    compensada: false,
   });
 });
