@@ -53,7 +53,19 @@ async function run() {
   for (const stage of ["relampago", "rapida", "completa", "assistente", "estresse", "regressao"]) {
     if (!arg("etapa") && ["assistente", "estresse", "regressao"].includes(stage)) continue;
     if (arg("etapa") && arg("etapa") !== stage) continue;
-    const version = engine + (arg("sem") ? "-sem-" + arg("sem") : "");
+    const selection = arg("ids")?.split(",");
+    if (
+      selection &&
+      (!arg("etapa") ||
+        arg("id") ||
+        arg("tema") ||
+        !selection.every((id) => /^[A-Z]+[0-9]+$/.test(id)))
+    )
+      throw Error("Use --ids com uma etapa e sem outros filtros de seleção");
+    const version =
+      engine +
+      (arg("sem") ? "-sem-" + arg("sem") : "") +
+      (selection ? "-" + selection.join("-") : "");
     const path = dir + "/" + version + "-" + stage;
     const prev = existsSync(path + ".json") ? JSON.parse(readFileSync(path + ".json", "utf8")) : {};
     const all: Dialog[] =
@@ -71,6 +83,10 @@ async function run() {
       process.env.EVAL_NAME !== "chat_eval_completa365"
     )
       throw Error("Use a base ampliada");
+    if (selection) {
+      items = items.filter((item) => selection.includes(item.id));
+      if (items.length !== selection.length) throw Error("Identificador ausente ou duplicado");
+    }
     if (arg("id")) items = items.filter((i) => i.id === arg("id"));
     if (arg("tema")) items = items.filter((i) => i.turns.some((t) => t.subject === arg("tema")));
     if (args.includes("--falhas"))
