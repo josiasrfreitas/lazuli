@@ -168,3 +168,17 @@ As descrições distinguem aula dada de agenda, próxima aula pelo início, adia
 As pilhas de L2 mostram duas buscas sem tradução em N12.2 e N11.8, antes da verificação do texto traduzido. O formato original não foi salvo. Cinco reproduções com Luna low de cada sequência até o turno afetado custaram US$ 0,037724. Nos 50 turnos, 17 marcadores de aluno, três de professor e dois de turma tinham tradução. Nenhuma referência inventada, id de resultado, colisão com código escolar ou máscara perdida apareceu na entrega. Os dois casos originais permanecem sem classificação.
 
 Códigos de estágio e turma cadastrados passam fora dos formatos reservados. Uma referência sem tradução permite só uma reescrita, sem ferramentas e sem adivinhar novas identidades. A fita registra a categoria em `referenceIssue`. A prova local cobriu máscara anterior, recuperação e segunda falha. Passaram 63 testes. Nas três rodadas acima, 60 turnos sem reescrita, erro de execução ou número falso, por US$ 0,021225.
+
+- 22:48:26 UTC · ladder relampago (paralelo) · f5569445d low, comprovantes, bases de alunos ativos e papéis na conversa · 20/20. Corrigidas nenhuma. Regressões nenhuma.
+
+- 22:48:34 UTC · ladder relampago (paralelo) · f5569445d low, comprovantes, bases de alunos ativos e papéis na conversa · 20/20. Corrigidas nenhuma. Regressões nenhuma.
+
+- 22:48:46 UTC · ladder relampago (paralelo) · f5569445d low, comprovantes, bases de alunos ativos e papéis na conversa · 20/20. Corrigidas nenhuma. Regressões nenhuma.
+
+## 16/12 · Comprovantes, alunos ativos e papel da pessoa
+
+- `d63e6438c` acrescenta presença e quantidade de comprovantes dos pagamentos vinculados à parcela ou ao pagamento. A consulta de contagem deve virar leitura do produto. Não lê arquivos, nomes nem links. Usa as permissões de `paymentProofStaff`. Na base ampliada de novembro, ADMIN leu as cinco listas, COORDINATOR leu parcelas, pagamentos e recebimentos, e SECRETARY não leu nenhuma das cinco. O período não tinha comprovantes. Teste local com duas alocações verificou o caso positivo com contagens simuladas.
+- `6a42273bc` mantém as duas definições do produto. O Início usa `dashboard.activeStudentCount` e `cadastro_ativo` retornou os mesmos 232 alunos. O gráfico de Análises usa `dashboard.activeStudents` e `matriculado_no_semestre_atual` retornou os mesmos 222 alunos na data de corte. Dez cadastros ativos estavam fora da segunda base.
+- `f5569445d` respeita o papel explícito antes da proximidade com outras pessoas. Para turmas e aulas, considera o quadro anterior de docentes. A prova local com nomes de alunos sem professor correspondente verificou a distinção de papéis sem oferecer o identificador de aluno como resposta à busca de professor.
+
+Passaram 70 testes e 8.697 frases de nomes. RELÂMPAGO low com 20/20 nas três rodadas, sem erros de execução nem números falsos, por US$ 0,027234. Não houve nova medição das 201 perguntas.
