@@ -86,6 +86,32 @@ export async function listInstallments(input: {
     : { view: "all", ...response, ...(studentFilter ? { studentFilter } : {}) };
 }
 
+/** The same ordered ledger as the all-installments screen, without receipt metadata. */
+export async function installmentSnapshot(
+  database: FinanceDatabase,
+  now: Date,
+  dueFrom: string | undefined,
+  dueTo: string | undefined,
+) {
+  const pageSize = 5001;
+  const rows = await loadInstallmentPage({
+    kysely: database.$kysely,
+    businessDate: saoPauloDateOnly(now),
+    search: undefined,
+    view: "all",
+    page: 1,
+    pageSize,
+    dueFrom,
+    dueTo,
+  });
+  if (rows.length === pageSize) return null;
+  const beneficiaries = await loadBeneficiaries(
+    database,
+    rows.map((row) => row.orderId),
+  );
+  return rows.map((row) => toPublicRow(row, beneficiaries));
+}
+
 function installmentQueryInput(
   input: Parameters<typeof listInstallments>[0],
 ): Parameters<typeof loadInstallmentCounts>[0] {
