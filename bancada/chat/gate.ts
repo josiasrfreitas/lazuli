@@ -205,6 +205,7 @@ export async function gate(role = "ADMIN") {
       (key) => labels.get(key) ?? "[referência]",
     );
   }
+  let unresolved: string | undefined;
   const priorMissing = new Map<string, string>();
   const references = new Map<string, string>();
   function reference(text: string, ambiguous: boolean) {
@@ -226,6 +227,7 @@ export async function gate(role = "ADMIN") {
       mentioned.clear();
       shown.clear();
       priorMissing.clear();
+      unresolved = undefined;
     }
     // Match codes before names (some personalized codes include a teacher).
     const refs = new Map<string, string>();
@@ -260,6 +262,15 @@ export async function gate(role = "ADMIN") {
     const safe = mask.maskText(spans.value, []);
     let result = safe.text ?? "";
     for (const [placeholder, key] of refs) result = result.replaceAll(placeholder, key);
+    const missing = result.match(/\bPESSOA_NAO_LOCALIZADA_\d+\b/g);
+    if (missing || spans.selected.length || result.includes("PESSOA_AMBIGUA_")) {
+      unresolved = missing?.length === 1 && !spans.selected.length ? missing[0] : undefined;
+    } else if (unresolved) {
+      result = result.replace(
+        /\b(ele|ela|dele|dela)\b/gi,
+        (_, pronoun) => pronoun + " (" + unresolved + ")",
+      );
+    }
     remember(result, mentioned);
     for (const id of spans.selected) mentioned.add(id);
     if (spans.notes.length) result += "\n[Referências locais] " + spans.notes.join(". ");

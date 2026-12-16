@@ -130,6 +130,13 @@ try {
     );
     relations++;
   }
+  const absent = await g.question("outra coisa, o aluno Zélio Semcadastro foi o segundo?");
+  const absentId = absent.match(/PESSOA_NAO_LOCALIZADA_\d+/)?.[0];
+  assert.ok(absentId);
+  g.unmask(students[1]!.t);
+  assert.ok((await g.question("e ele tem mensalidade em aberto?")).includes(absentId));
+  await g.question(students[2]!.name);
+  assert.ok(!(await g.question("e ele?")).includes(absentId));
   const remembered = students.find(
     (p) => students.filter((a) => a.parts[0] === p.parts[0]).length > 1,
   )!;
