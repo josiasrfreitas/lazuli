@@ -11,6 +11,7 @@ const stop = new Set(
 type Context = {
   directory: DirectoryEntry[];
   vocabulary?: Set<string>;
+  group?: (name: string, left: string, right: string) => { id: string; note: string } | undefined;
   links?: Map<string, Set<string>>;
   classes?: Map<string, string[]>;
   families: Map<string, string>;
@@ -288,6 +289,15 @@ export function personSpans(value: string, ctx: Context, refs: Map<string, strin
   let out = "",
     cursor = 0;
   for (const m of mentions) {
+    const members = ctx.group?.(m.literal, value.slice(0, m.start), value.slice(m.end));
+    if (members) {
+      const key = "§" + refs.size + "§";
+      refs.set(key, members.id);
+      notes.push(members.note);
+      out += value.slice(cursor, m.start) + key;
+      cursor = m.end;
+      continue;
+    }
     let options = m.choices;
     const narrow = (f: (p: Person) => boolean) => {
       const keep = options.filter(f);

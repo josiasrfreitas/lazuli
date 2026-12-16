@@ -11,7 +11,7 @@ import { descricoes as originals, listar as read } from "../listas/index.js";
 import { carga } from "./carga.js";
 import { table, Feedback, norm, type Gate } from "./gate.js";
 import type { Result, Row } from "./contract.js";
-import { columns } from "./columns.js";
+import { columns, personColumn } from "./columns.js";
 
 export const schemas = {
   ...columns,
@@ -267,6 +267,15 @@ export async function listar(g: Gate, name: string, f: Record<string, unknown>):
 export async function consultList(g: Gate, name: string, filters: Record<string, unknown>) {
   const { nomeContem, nomeComeca, campoNome, ...rest } = filters;
   const schema = schemas[name]!;
+  const groups = new Map<string, Set<string>>();
+  for (const [field, id] of Object.entries(rest)) {
+    if (typeof id !== "string" || !id.startsWith("GRUPO_")) continue;
+    const members = g.groupMembers.get(id);
+    if (!members || !Object.hasOwn(schema, field) || !personColumn(field))
+      throw new Feedback("Use um grupo válido em uma coluna de pessoa.");
+    groups.set(field, members);
+    delete rest[field];
+  }
   const origin = name === "lista_destinos" ? rest.turma_origem : undefined;
   if (origin !== undefined) {
     if (typeof origin !== "string" || !origin.startsWith("TURMA_") || !g.ids.has(origin))
@@ -361,6 +370,12 @@ export async function consultList(g: Gate, name: string, filters: Record<string,
   }
   let rows = result.rows;
   const applied = { ...filters };
+  for (const [key, members] of groups) {
+    rows = rows.filter((r) => members.has(String(r[key])));
+    applied[key] = [
+      ...new Set(result.rows.map((r) => r[key]).filter((v) => members.has(String(v)))),
+    ];
+  }
   for (const [k, term] of Object.entries(text)) {
     const options = [
       ...new Set(rows.map((r) => r[k]).filter((v): v is string => typeof v === "string")),

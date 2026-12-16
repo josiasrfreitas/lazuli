@@ -93,3 +93,19 @@ test("termo de catálogo também pode ser sobrenome", () => {
   assert.doesNotMatch(check("aluno Tiago Solar"), /Tiago|Solar/);
   assert.equal(check("professora dessa turma"), "professora dessa turma");
 });
+test("grupo por sobrenome não corta oito nem mistura papéis", async () => {
+  const { nameGroups } = await import("./grupos-nomes.js");
+  const directory: DirectoryEntry[] = Array.from({ length: 12 }, (_, i) => ({
+    kind: "ALUNO",
+    id: String(i),
+    name: "Pessoa " + i + " Ferreira",
+  }));
+  directory.push({ kind: "PAGADOR", id: "x", name: "Outra Ferreira" });
+  const groups = nameGroups(directory, (id) => id);
+  groups.observe("todos os alunos das duas turmas");
+  const first = groups.group("Ferreira", "quantos têm ", " no nome?")!;
+  assert.equal(groups.values.get(first.id)?.size, 12);
+  assert.ok(!groups.values.get(first.id)?.has("x"));
+  assert.ok(!first.note.includes("Ferreira"));
+  assert.equal(groups.group("Ferreira", "qual é o ", "?"), undefined);
+});

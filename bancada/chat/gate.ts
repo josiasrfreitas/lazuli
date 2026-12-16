@@ -1,3 +1,4 @@
+import { nameGroups } from "./grupos-nomes.js";
 import { currentEnrollmentWhere } from "../../packages/api/src/classes/read.js";
 import { personSpans } from "./person.js";
 import { fixture, now, today } from "./fixture.js";
@@ -71,7 +72,13 @@ export async function gate(role = "ADMIN") {
   const mentioned = new Set<string>();
   const shown = new Set<string>();
   const searches = new Map<string, string>();
+  const groups = nameGroups(people, token);
   function matchesName(value: unknown, term: string, prefix: boolean) {
+    if (/^GRUPO_/.test(term)) {
+      const members = groups.values.get(term);
+      if (!members) throw new Feedback("Grupo inválido.");
+      return typeof value === "string" && members.has(value);
+    }
     const part = norm(searches.get(term) ?? term);
     const name = typeof value === "string" ? norm(labels.get(value)) : "";
     if (!part || (/^BUSCA_/.test(term) && !searches.has(term)))
@@ -242,14 +249,19 @@ export async function gate(role = "ADMIN") {
   async function question(value: string): Promise<string> {
     value = value
       .replaceAll("§", " ")
-      .replace(/\b(?:PESSOA_NAO_LOCALIZADA|PESSOA_AMBIGUA|USUARIO|LIVRO)_\d+\b/gi, "[oculto]");
+      .replace(
+        /\b(?:GRUPO|BUSCA|PESSOA_NAO_LOCALIZADA|PESSOA_AMBIGUA|USUARIO|LIVRO)_\d+\b/gi,
+        "[oculto]",
+      );
     const directory = people;
     if (/\b(?:deixa|esquece|muda de assunto|outra coisa)\b/.test(norm(value))) {
+      groups.reset();
       mentioned.clear();
       shown.clear();
       priorMissing.clear();
       unresolved = undefined;
     }
+    groups.observe(value);
     // Match codes before names (some personalized codes include a teacher).
     const refs = new Map<string, string>();
     for (const [key, label] of [...labels].sort((a, b) => b[1].length - a[1].length)) {
@@ -279,6 +291,7 @@ export async function gate(role = "ADMIN") {
       value,
       {
         directory,
+        group: groups.group,
         vocabulary,
         families,
         links,
@@ -459,6 +472,7 @@ export async function gate(role = "ADMIN") {
     resolve,
     unmask,
     matchesName,
+    groupMembers: groups.values,
     question,
     query,
     flatten,
