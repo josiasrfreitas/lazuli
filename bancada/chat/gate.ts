@@ -1,3 +1,4 @@
+import { currentEnrollmentWhere } from "../../packages/api/src/classes/read.js";
 import { personSpans } from "./person.js";
 import { fixture, now, today } from "./fixture.js";
 import { Pseudonyms, type DirectoryEntry, type Person } from "./pseudonyms.js";
@@ -44,6 +45,18 @@ export async function gate(role = "ADMIN") {
   const access = listing(staffUser);
   const mask = new Pseudonyms({ today, shareTraffic: false });
   const people: DirectoryEntry[] = [];
+  const links = new Map<string, Set<string>>();
+  const classes = new Map<string, string[]>();
+  function link(a: string, b: string) {
+    for (const [x, y] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const group = links.get(x) ?? new Set<string>();
+      group.add(y);
+      links.set(x, group);
+    }
+  }
   const families = new Map<string, string>();
   const mentioned = new Set<string>();
   const shown = new Set<string>();
@@ -99,16 +112,54 @@ export async function gate(role = "ADMIN") {
     }
     const students = await tx.student.findMany({ where, select: { ...select, guardianId: true } });
     add("ALUNO", students);
-    for (const s of students) if (s.guardianId) families.set(s.id, s.guardianId);
+    for (const s of students)
+      if (s.guardianId) {
+        families.set(s.id, s.guardianId);
+        link(s.id, s.guardianId);
+      }
+    if (access.has("classes.roster")) {
+      for (const e of await tx.enrollment.findMany({
+        where: currentEnrollmentWhere(new Date(today)),
+        select: { studentId: true, classId: true },
+      })) {
+        const list = classes.get(e.studentId) ?? [];
+        list.push(e.classId);
+        classes.set(e.studentId, list);
+      }
+    }
     add(
       "RESPONSAVEL",
       await tx.guardian.findMany({ where: { ...where, students: { some: where } }, select }),
     );
-    add("INTERESSADO", await tx.admissionCandidate.findMany({ where, select }));
+    if (access.has("admissions.byId")) {
+      const candidates = await tx.admissionCandidate.findMany({
+        where,
+        select: { ...select, contactName: true, studentId: true },
+      });
+      add("INTERESSADO", candidates);
+      for (const c of candidates) {
+        if (c.studentId) link(c.id, c.studentId);
+        if (c.contactName && norm(c.contactName) !== norm(c.fullName)) {
+          const id = "contact:" + c.id;
+          people.push({ kind: "CONTATO", id, name: c.contactName });
+          link(id, c.id);
+        }
+      }
+    }
     const named = { id: true, name: true };
     if (holdsCapability(staffUser, "contracts-receivables"))
       for (const row of await tx.payer.findMany({ where, select: named }))
         people.push({ ...row, kind: "PAGADOR" });
+    if (access.has("finance.listContracts")) {
+      for (const r of await tx.contract.findMany({
+        where,
+        select: { payerId: true, studentId: true },
+      })) {
+        link(r.studentId, r.payerId);
+        const guardian = families.get(r.studentId);
+        if (guardian) link(guardian, r.payerId);
+      }
+    }
     if (holdsCapability(staffUser, "expenses"))
       for (const row of await tx.supplier.findMany({ where, select: named }))
         people.push({ ...row, kind: "FORNECEDOR" });
@@ -150,7 +201,7 @@ export async function gate(role = "ADMIN") {
   function unmask(s: string) {
     remember(s);
     return s.replace(
-      /\b(USUARIO|LIVRO|PESSOA_NAO_LOCALIZADA|PESSOA_AMBIGUA|ALUNO|PROFESSOR|PAGADOR|RESPONSAVEL|COLABORADOR|INTERESSADO|FORNECEDOR|TURMA|SEMESTRE|TELEFONE|EMAIL|DOCUMENTO|REF)_\d+\b/g,
+      /\b(CONTATO|USUARIO|LIVRO|PESSOA_NAO_LOCALIZADA|PESSOA_AMBIGUA|ALUNO|PROFESSOR|PAGADOR|RESPONSAVEL|COLABORADOR|INTERESSADO|FORNECEDOR|TURMA|SEMESTRE|TELEFONE|EMAIL|DOCUMENTO|REF)_\d+\b/g,
       (key) => labels.get(key) ?? "[referência]",
     );
   }
@@ -201,55 +252,9 @@ export async function gate(role = "ADMIN") {
         return verb + " " + placeholder;
       },
     );
-    // Resolve short forms only among people already named in this conversation.
-    value = value.replace(
-      /\b(da|do|a|o|prof)\s+([\p{L}]{2,3})(?![\p{L}])/giu,
-      (whole, article, part) => {
-        if (
-          [
-            "de",
-            "da",
-            "do",
-            "no",
-            "na",
-            "em",
-            "com",
-            "que",
-            "dia",
-            "mes",
-            "ano",
-            "dos",
-            "das",
-            "por",
-            "pra",
-            "tur",
-            "tem",
-            "vai",
-            "foi",
-            "ja",
-            "so",
-            "ate",
-          ].includes(norm(part))
-        )
-          return whole;
-        const options = directory.filter(
-          (p) =>
-            (mentioned.has(p.id) || shown.has(p.id)) &&
-            norm(p.name).split(" ")[0].startsWith(norm(part)),
-        );
-        if (
-          options.length !== 1 ||
-          directory.some((p) => norm(p.name).split(" ")[0] === norm(part))
-        )
-          return whole;
-        const placeholder = "§" + refs.size + "§";
-        refs.set(placeholder, token(options[0].id));
-        return article + " " + placeholder;
-      },
-    );
     const spans = personSpans(
       value,
-      { directory, families, mentioned, shown, token, reference, priorMissing },
+      { directory, families, links, classes, mentioned, shown, token, reference, priorMissing },
       refs,
     );
     const safe = mask.maskText(spans.value, []);

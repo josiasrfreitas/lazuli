@@ -7,6 +7,7 @@ const people = [
   "PROFESSOR",
   "COLABORADOR",
   "INTERESSADO",
+  "CONTATO",
   "FORNECEDOR",
 ] as const;
 const references = ["turma", "semestre", "aula", "parcela", "contrato"] as const;

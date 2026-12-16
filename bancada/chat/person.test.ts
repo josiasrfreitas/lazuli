@@ -62,3 +62,10 @@ test("homônimo, docente e parcial único", () => {
   assert.match(q("o professor Paulo veio?"), /PROFESSOR_5/);
   assert.match(q("e a Rita Freitas?"), /ALUNO_3/);
 });
+test("nome completo prevalece sobre papel inferido e duas referências ficam distintas", () => {
+  const q = conversation();
+  assert.match(q("qual a turma da Rita Maria Faria agora?"), /ALUNO_1/);
+  assert.match(q("Rita Faria e Rita Freitas"), /ALUNO_1 e ALUNO_3/);
+  for (let i = 0; i < 7; i++) q("qual o horário?");
+  assert.match(q("e a Rita Faria hoje?"), /ALUNO_1/);
+});
