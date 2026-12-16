@@ -1,3 +1,4 @@
+import { Lineage } from "./multiplicidade.js";
 import { parcelas } from "./parcelas.js";
 import { metricUnit, units } from "./units.js";
 // Generalização dos passos de chat-compoe (#424) para as linhas de consultar.
@@ -87,6 +88,7 @@ export function steps(raw: unknown, tables: Result[]) {
   let groupKeys: string[] = [];
   let included: string[] | undefined;
   let names = first.columns.map((c) => c.name);
+  let lineage = new Lineage();
   let rows = first.rows.map((row) => pick(row, names));
   function source(id: string) {
     const t = tables.find((t) => t.name === id);
@@ -187,7 +189,7 @@ export function steps(raw: unknown, tables: Result[]) {
       names = columns(op === "select" ? s.columns : s.by);
       check(names.length, "Escolha ao menos uma coluna.");
       if (op === "distinct") rows = grouped(rows, names).map((g) => g[0]!);
-      rows = rows.map((r) => pick(r, names));
+      rows = rows.map((r) => lineage.copy(r, pick(r, names)));
     } else if (op === "join") {
       const right = source(s.right),
         by = columns(s.by),
@@ -207,15 +209,18 @@ export function steps(raw: unknown, tables: Result[]) {
         if (!lookup.has(k)) lookup.set(k, []);
         lookup.get(k)!.push(row);
       }
+      const trace = lineage.join(extras);
       const joined: Row[] = [];
       for (const row of rows) {
         const matches = lookup.get(key(row, by)) ?? (s.kind === "left" ? [{} as Row] : []);
         check(joined.length + matches.length <= 30000, "Junção grande. Agrupe antes pelas chaves.");
         for (const match of matches)
-          joined.push({
-            ...row,
-            ...Object.fromEntries(extras.map(([n, out]) => [out, match[n] ?? null])),
-          });
+          joined.push(
+            trace(row, match, {
+              ...row,
+              ...Object.fromEntries(extras.map(([n, out]) => [out, match[n] ?? null])),
+            }),
+          );
       }
       rows = joined;
       const rightUnits = units(right.columns);
@@ -231,7 +236,10 @@ export function steps(raw: unknown, tables: Result[]) {
       );
       const metrics = Object.entries(s.metrics).map(([name, spec]) => {
         check(safe(name) && typeof spec === "string", "Use nome simples e métrica textual.");
-        if (!totals) return [name, metric(spec, names)] as const;
+        if (!totals) {
+          lineage.check(rows, spec);
+          return [name, metric(spec, names)] as const;
+        }
         const [id, ...parts] = spec.split(":");
         const t = source(id!);
         const fn = metric(
@@ -240,6 +248,7 @@ export function steps(raw: unknown, tables: Result[]) {
         );
         return [name, () => fn(t.rows)] as const;
       });
+      lineage = new Lineage();
       groupKeys = by;
       grand = by.length
         ? Object.fromEntries(metrics.map(([name, fn]) => [name, fn(rows)]))
@@ -264,6 +273,8 @@ export function steps(raw: unknown, tables: Result[]) {
       columns([...by, s.axis]);
       check(by.length <= 3, "Use até três eixos de linha e um de coluna.");
       const fn = metric(s.metric, names);
+      lineage.check(rows, s.metric);
+      lineage = new Lineage();
       const labels = [...new Set(rows.map((r) => r[s.axis] ?? null))];
       check(
         labels.length && labels.length <= 128,
@@ -292,7 +303,7 @@ export function steps(raw: unknown, tables: Result[]) {
       );
       rows = rows.map((row) => {
         const v = row[c];
-        if (v == null) return { ...row, [out]: null };
+        if (v == null) return lineage.copy(row, { ...row, [out]: null });
         check(typeof v === "string" && /^\d{4}-\d{2}-\d{2}/u.test(v), "Use uma data ISO.");
         const date = v.slice(0, 10);
         const day = new Date(date);
@@ -300,7 +311,7 @@ export function steps(raw: unknown, tables: Result[]) {
           Number.isFinite(day.getTime()) && day.toISOString().startsWith(date),
           "Data inválida. Use uma data ISO.",
         );
-        return {
+        return lineage.copy(row, {
           ...row,
           [out]:
             s.unit === "month"
@@ -308,7 +319,7 @@ export function steps(raw: unknown, tables: Result[]) {
               : ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"][
                   day.getUTCDay()
                 ]!,
-        };
+        });
       });
       names = [...names, out];
     } else if (["share", "diff", "variation"].includes(op)) {
@@ -349,7 +360,7 @@ export function steps(raw: unknown, tables: Result[]) {
           );
         }
       }
-      rows = rows.map((r) => ({ ...r, [out]: computed.get(r)! }));
+      rows = rows.map((r) => lineage.copy(r, { ...r, [out]: computed.get(r)! }));
       names = [...names, out];
     } else
       throw Error(

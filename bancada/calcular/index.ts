@@ -1,3 +1,4 @@
+import { checkJoin } from "./multiplicidade.js";
 import { sqlTotals, displayGroups } from "./grupos.js";
 import { sqlParcelas } from "./parcelas.js";
 import { coverage, OutOfScope, source } from "./cobertura.js";
@@ -140,6 +141,7 @@ const execute: Calcular = async (input, results, engine) => {
             .slice(0, 1500),
       );
     if (result.truncated) throw Error("Resultado grande demais. Agrupe ou restrinja o período.");
+    await checkJoin(input.sql, tables);
     known = sqlUnits(input.sql, tables);
     rows = result.rows;
     covered = coverage(input, tables, engine, rows);

@@ -401,3 +401,63 @@ for (const engine of ["steps", "sql"] as const) {
     assert.deepEqual({ ...r.totals }, { alunos: 2, tempo: 60 });
   });
 }
+test("junção não duplica medidas da origem em nenhum motor", async () => {
+  const tables = fixture(
+    [
+      { aluno: "A", valor: 20 },
+      { aluno: "B", valor: 20 },
+    ],
+    [
+      { aluno: "A", turma: "X", horas: 2 },
+      { aluno: "A", turma: "Y", horas: 3 },
+      { aluno: "B", turma: "X", horas: 2 },
+    ],
+  );
+  const ids = ["r1", "r2"];
+  const join = { op: "join", right: "r2", by: ["aluno"] };
+  for (const fn of ["count", "sum"]) {
+    await assert.rejects(
+      async () =>
+        calcular(
+          { ids, steps: [join, { op: "group", metrics: { n: fn + ":valor" } }] },
+          tables,
+          "steps",
+        ),
+      /junção repetiu/,
+    );
+    await assert.rejects(
+      async () =>
+        calcular(
+          { ids, sql: "SELECT " + fn + "(a.valor) AS n FROM r1 a JOIN r2 b ON a.aluno=b.aluno" },
+          tables,
+          "sql",
+        ),
+      /junção repetiu/,
+    );
+  }
+  const one = await calcular(
+    {
+      ids,
+      steps: [
+        join,
+        { op: "distinct", by: ["aluno", "valor"] },
+        { op: "group", metrics: { n: "sum:valor" } },
+      ],
+    },
+    tables,
+    "steps",
+  );
+  assert.equal(one.rows[0]?.n, 40);
+  const two = await calcular(
+    { ids, sql: "SELECT sum(valor) AS n FROM r1 JOIN r2 ON r1.aluno=r2.aluno WHERE turma='X'" },
+    tables,
+    "sql",
+  );
+  assert.equal(two.rows[0]?.n, 40);
+  const other = await calcular(
+    { ids, steps: [join, { op: "group", metrics: { n: "sum:horas" } }] },
+    tables,
+    "steps",
+  );
+  assert.equal(other.rows[0]?.n, 7);
+});
