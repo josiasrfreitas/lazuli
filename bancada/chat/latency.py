@@ -31,8 +31,26 @@ def report(low,medium):
     print("Ambas as rodadas usam 12 conversas paralelas. Os tempos em segundos somam a experiência de cada turno e não representam duração de parede. Ferramentas simultâneas podem se sobrepor. O primeiro conteúdo pode ser chamada, texto ou raciocínio. A espera até ele inclui rede, fila e processamento interno do provedor. A gravação não permite separar esses três componentes.\n")
     print("| Nível | Gravação | Turnos | Mediana | Pior | >12 s | Soma | Até primeiro conteúdo de cada etapa | Etapas | Chamadas | Ferramentas | US$ |")
     print("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
-    summary("low",low)
+    simple=summary("low",low)
     rows=summary("medium",medium)
+    def detail(key,steps,calls):
+        first=sum(s["firstMs"] or 0 for s in steps)/1000
+        headers=sum(s["headersMs"] for s in steps)/1000
+        reason=sum(s.get("reasoningTokens") or 0 for s in steps)
+        output=sum(s["outputTokens"] for s in steps)-reason
+        final=steps[-1]
+        errors=sum(bool(c.get("error")) and not c["input"].get("esquema") for c in calls)
+        print(f"| {key} | {headers:.2f} | {first:.2f} | {reason} | {output} | {final['outputTokens']-(final.get('reasoningTokens') or 0)} | {errors}/{len(calls)} |")
+    if all("headersMs" in step for _,t in simple+rows for step in t["timings"]):
+        print("\n## Onde o tempo foi gasto\n")
+        print("Tempos cumulativos em segundos até os cabeçalhos HTTP e o primeiro conteúdo por etapa. A saída inclui argumentos de ferramentas e texto, excluindo raciocínio. A resposta final conta só a última etapa do turno. Erros excluem pedidos de esquema.\n")
+        print("| Nível e turno | HTTP | Primeiro conteúdo | Tokens de raciocínio | Saída | Resposta final | Erros/chamadas |")
+        print("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
+        slow={k for k,_ in sorted(rows,key=lambda p:-p[1]["ms"])[:10]} | {"A6.4","S3.9"}
+        for level,measurements in [("low",simple),("medium",rows)]:
+            for key,t in measurements:
+                if key in slow and t["timings"]:
+                    detail(level+" "+key,t["timings"],t["calls"])
     print("\n## Dez maiores tempos em medium\n")
     print("Cada par indica segundos até o primeiro conteúdo e segundos totais da etapa. A lista de chamadas segue a ordem de início. ? indica consulta de esquema e ! indica erro.\n")
     for key,t in sorted(rows,key=lambda p:-p[1]["ms"])[:10]:
