@@ -46,6 +46,14 @@ export async function gate(role = "ADMIN") {
   const families = new Map<string, string>();
   const mentioned = new Set<string>();
   const shown = new Set<string>();
+  const searches = new Map<string, string>();
+  function matchesName(value: unknown, term: string, prefix: boolean) {
+    const part = norm(searches.get(term) ?? term);
+    const name = typeof value === "string" ? norm(labels.get(value)) : "";
+    if (!part || (/^BUSCA_/.test(term) && !searches.has(term)))
+      throw new Feedback("Trecho de nome inválido.");
+    return prefix ? name.startsWith(part) : name.includes(part);
+  }
   function remember(text: string, target = shown) {
     for (const ref of text.match(/\b[A-Z]+_\d+\b/g) ?? []) {
       const id = ids.get(ref);
@@ -58,7 +66,10 @@ export async function gate(role = "ADMIN") {
   const names = new Map<string, Set<string>>();
   function token(id: string, label?: string, kind = "REF") {
     if (!tokens.has(id)) {
-      const value = kind + "_" + String(tokens.size + 1).padStart(3, "0");
+      const value =
+        kind +
+        "_" +
+        String(tokens.size + 1).padStart(Math.max(3, String(people.length).length), "0");
       tokens.set(id, value);
       ids.set(value, id);
     }
@@ -109,6 +120,9 @@ export async function gate(role = "ADMIN") {
         id: row.id,
         name: row.name,
       });
+    // Within a role, ordering the opaque references now preserves pt-BR name order.
+    const collator = new Intl.Collator("pt-BR", { sensitivity: "base" });
+    people.sort((a, b) => collator.compare(a.name, b.name) || a.id.localeCompare(b.id));
     for (const item of people) token(item.id, item.name, item.kind);
     for (const row of await tx.class.findMany({
       where,
@@ -142,6 +156,8 @@ export async function gate(role = "ADMIN") {
   let pending: { text: string; choices: { item: DirectoryEntry; details: string }[] } | undefined;
   async function question(value: string): Promise<string> {
     let directory = people;
+    if (/\b(?:deixa|esquece|voltando|muda de assunto|outra coisa)\b/.test(norm(value)))
+      pending = undefined;
     if (pending) {
       const hint = norm(value)
         .split(/[^a-z0-9]+/)
@@ -191,6 +207,19 @@ export async function gate(role = "ADMIN") {
         placeholder,
       );
     }
+    // Keep literal name fragments local, including first names shared by several people.
+    value = value.replace(
+      /\b(come[cç](?:a|am|ando) com|inicia(?:m)? com|cont[eé]m|nome com|sobrenome)\s+["“']?([\p{L}]+)["”']?/giu,
+      (whole, verb, fragment) => {
+        if (!/nome|alun|profess|docente|pagador|respons[aá]vel|fornecedor|interessad/iu.test(value))
+          return whole;
+        const key = "BUSCA_" + String(searches.size + 1).padStart(3, "0");
+        searches.set(key, fragment);
+        const placeholder = "§" + refs.size + "§";
+        refs.set(placeholder, key);
+        return verb + " " + placeholder;
+      },
+    );
     // Resolve short forms only among people already named in this conversation.
     value = value.replace(
       /\b(da|do|a|o|prof)\s+([\p{L}]{2,3})(?![\p{L}])/giu,
@@ -242,11 +271,13 @@ export async function gate(role = "ADMIN") {
       const context = norm(value);
       const role = /pagador|debitad|pagamento|\bpix\b|cobran[cç]a|divida/.test(context)
         ? "PAGADOR"
-        : /professor|docente/.test(context)
-          ? "PROFESSOR"
-          : /turma|alun|estud|matricul|estagio|boletim|falt/.test(context)
-            ? "ALUNO"
-            : undefined;
+        : /visita|nivelamento|interessad/.test(context)
+          ? "INTERESSADO"
+          : /professor|docente/.test(context)
+            ? "PROFESSOR"
+            : /turma|alun|estud|matricul|estagio|boletim|falt/.test(context)
+              ? "ALUNO"
+              : undefined;
       const chosen = safe.choices.filter((c) => c.kind === role);
       let candidates = chosen.length ? chosen : safe.choices;
       const relatives = new Set([...mentioned].map((id) => families.get(id)).filter(Boolean));
@@ -315,6 +346,23 @@ export async function gate(role = "ADMIN") {
     const spec = schema(path) as any;
     const fields = spec.properties ?? {};
     const args = convert(filters);
+    for (const [alias, key] of [
+      ["aluno", "studentId"],
+      ["professor", "teacherId"],
+      ["pagador", "payerId"],
+      ["turma", "classId"],
+      ["search", "query"],
+    ] as const) {
+      if (
+        Object.hasOwn(args, alias) &&
+        !Object.hasOwn(fields, alias) &&
+        Object.hasOwn(fields, key) &&
+        !Object.hasOwn(args, key)
+      ) {
+        args[key] = args[alias];
+        delete args[alias];
+      }
+    }
     const unknown = Object.keys(args).filter((key) => !Object.hasOwn(fields, key));
     if (unknown.length)
       throw new Feedback(
@@ -432,6 +480,7 @@ export async function gate(role = "ADMIN") {
     token,
     resolve,
     unmask,
+    matchesName,
     question,
     query,
     flatten,

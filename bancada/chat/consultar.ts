@@ -1,5 +1,4 @@
-import { columns } from "./columns.js";
-import { descricoes, listar } from "../listas/index.js";
+import { schemas as columns, descricoes, consultList } from "./analises.js";
 import { norm, table, Feedback, type Gate } from "./gate.js";
 import { schema } from "./reads.js";
 import { today } from "./fixture.js";
@@ -103,7 +102,18 @@ async function groups(g: Gate, f: Params, slots = false) {
         )
         .map((c) => c.sharedStageId),
     );
-    if (matches.size !== 1)
+    if (!matches.size) {
+      for (const c of result.rows) {
+        if (
+          c.sharedStageId &&
+          norm(c.sharedStage?.name)
+            .split(/[^a-z0-9]+/)
+            .includes(norm(f.estagio))
+        )
+          matches.add(c.sharedStageId);
+      }
+    }
+    if (!matches.size)
       throw new Feedback(
         "Estágios: " +
           [...new Set(result.rows.map((c) => c.sharedStage?.internalCode).filter(Boolean))].join(
@@ -195,7 +205,7 @@ export async function consultar(
           " Use de e ate inclusivos ou igualdade em coluna. " +
           JSON.stringify(columns[name]),
       );
-    return listar(g, name, f);
+    return consultList(g, name, f);
   }
   const school =
     "semestre (AAAA.N), dia (" +
