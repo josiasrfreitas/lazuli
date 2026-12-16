@@ -180,6 +180,8 @@ try {
       const found = await consultar(g, list, { campoNome: key, nomeContem: value });
       assert.ok(found.total > 0 && found.rows.every((r) => r[key] === ref));
       assert.equal(found.filters[key], ref);
+      const inferred = await consultar(g, list, { nomeContem: value });
+      assert.deepEqual(inferred.rows, found.rows);
       const exact = await consultar(g, list, { [key]: value });
       assert.deepEqual(exact.rows, found.rows);
     }

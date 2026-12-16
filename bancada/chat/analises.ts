@@ -274,7 +274,11 @@ export async function listar(g: Gate, name: string, f: Record<string, unknown>):
 
 // Apply display-name and curriculum searches only to records returned by the permitted read.
 export async function consultList(g: Gate, name: string, filters: Record<string, unknown>) {
-  const { nomeContem, nomeComeca, campoNome, ...rest } = filters;
+  const { nomeContem, nomeComeca, campoNome: requestedField, ...rest } = filters;
+  const fragment = nomeComeca ?? nomeContem;
+  const inferred =
+    typeof fragment === "string" ? g.personRef(fragment)?.split("_")[0]?.toLowerCase() : undefined;
+  const campoNome = requestedField === undefined ? inferred : requestedField;
   const schema = schemas[name]!;
   const groups = new Map<string, Set<string>>();
   const fragments = new Map<string, string>();
