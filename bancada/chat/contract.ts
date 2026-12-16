@@ -26,6 +26,7 @@ export type Calcular = (
   input: Record<string, unknown>,
   results: Results,
   engine: Engine,
+  groups?: ReadonlyMap<string, ReadonlySet<string>>,
 ) => Promise<Result> | Result;
 export type Turn = {
   requests?: unknown[];

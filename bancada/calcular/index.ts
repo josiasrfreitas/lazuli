@@ -63,7 +63,7 @@ export function infer(rows: Row[], names: string[], base: Column[]): Column[] {
       : { name, type };
   });
 }
-export const calcular: Calcular = async (input, results, engine) => {
+export const calcular: Calcular = async (input, results, engine, groups) => {
   const motor = both(engine) ? input.motor : engine;
   if (motor !== "steps" && motor !== "sql")
     throw Error("Escolha motor steps ou sql. Comece por steps.");
@@ -74,7 +74,7 @@ export const calcular: Calcular = async (input, results, engine) => {
       "Campo não aplicado: " + extra.join(", ") + ". Passe os filtros dentro de " + motor + ".",
     );
   try {
-    return await execute(input, results, motor);
+    return await execute(input, results, motor, groups);
   } catch (error) {
     if (error instanceof OutOfScope) throw error;
     const message = error instanceof Error ? error.message : "Falha de cálculo.";
@@ -89,7 +89,7 @@ export const calcular: Calcular = async (input, results, engine) => {
     throw Error(message + " Corrija o SELECT ou use motor steps com os mesmos ids.");
   }
 };
-const execute: Calcular = async (input, results, engine) => {
+const execute: Calcular = async (input, results, engine, groups) => {
   const { ids } = input;
   if (!Array.isArray(ids) || !ids.length || ids.length > 10 || new Set(ids).size !== ids.length)
     throw Error("Informe ids uma vez cada, de r1 até o último resultado disponível.");
@@ -105,6 +105,9 @@ const execute: Calcular = async (input, results, engine) => {
       );
     return { ...t, name: id, coverage: source(t, id) };
   });
+  if (engine === "steps") input = { ...input, steps: intersect(input.steps, tables, groups) };
+  else if (typeof input.sql === "string" && /GRUPO_\d+/i.test(input.sql))
+    throw Error("Para recortar um grupo use steps filter com test eq sobre o resultado anterior.");
   let covered = coverage(input, tables, engine);
   let grand: Row | undefined;
   let groupKeys: string[] = [];
@@ -189,3 +192,35 @@ const execute: Calcular = async (input, results, engine) => {
     },
   };
 };
+
+function intersect(raw: unknown, tables: Result[], groups: Parameters<Calcular>[3]) {
+  let list;
+  try {
+    list = typeof raw === "string" ? JSON.parse(raw) : raw;
+  } catch {
+    return raw;
+  }
+  if (!Array.isArray(list)) return raw;
+  return list.map((step) => {
+    if (step?.op !== "filter" || typeof step.column !== "string") return step;
+    const values: unknown[] = Array.isArray(step.value) ? step.value : [step.value];
+    const group = (v: unknown): v is string => typeof v === "string" && /^GRUPO_\d+$/i.test(v);
+    if (!values.some(group)) return step;
+    if (!["eq", "contains", "in"].includes(step.test))
+      throw Error("Para selecionar um grupo use eq ou in.");
+    const [, id, field] = /^(r\d+)_(.+)$/.exec(step.column) ?? [];
+    const name = field ?? step.column;
+    const table = tables.find(
+      (t) => (!id || id === t.name) && t.columns.some((c) => c.name === name),
+    );
+    if (!table) throw Error("Use uma coluna de pessoa da lista original para filtrar o grupo.");
+    const present = new Set(table.rows.map((r) => r[name]));
+    const selected = values.flatMap((v) => {
+      if (!group(v)) return [v];
+      const members = groups?.get(v.toUpperCase());
+      if (!members) throw Error("Grupo desconhecido nesta conversa.");
+      return [...members].filter((member) => present.has(member));
+    });
+    return { ...step, test: "in", value: [...new Set(selected)] };
+  });
+}

@@ -76,7 +76,7 @@ export function nameGroups(directory: DirectoryEntry[], token: (id: string) => s
         (field?.toLowerCase() ?? "campo de pessoa") +
         "=" +
         id +
-        " na lista.",
+        " na lista nova. Para recortar uma lista anterior, use calcular steps filter com test eq e esse grupo no resultado anterior.",
     };
   }
   return {

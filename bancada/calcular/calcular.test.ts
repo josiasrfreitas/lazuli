@@ -477,3 +477,26 @@ test("SQL preserva frações em médias, taxas e percentuais e barras em textos"
   );
   assert.deepEqual(r.rows[0], { media: 4 / 3, taxa: 2 / 3, pct: 100 / 3, data: "15/12", n: 3 });
 });
+
+test("grupo recorta somente pessoas já presentes no resultado", async () => {
+  const prior = fixture([{ aluno: "ALUNO_001" }, { aluno: "ALUNO_002" }]);
+  prior.get("r1")!.filters = { aluno: ["ALUNO_001", "ALUNO_002"] };
+  const groups = new Map([
+    ["GRUPO_001", new Set(["ALUNO_002", "ALUNO_003"])],
+    ["GRUPO_002", new Set(["ALUNO_004"])],
+  ]);
+  const run = async (value: string) =>
+    execute(
+      {
+        ids: ["r1"],
+        steps: JSON.stringify([{ op: "filter", column: "aluno", test: "eq", value }]),
+      },
+      prior,
+      "steps",
+      groups,
+    );
+  assert.deepEqual((await run("GRUPO_001")).rows, [{ aluno: "ALUNO_002" }]);
+  assert.equal((await run("GRUPO_002")).total, 0);
+  await assert.rejects(run("GRUPO_999"), /Grupo desconhecido/);
+  assert.equal(prior.get("r1")!.rows.length, 2);
+});

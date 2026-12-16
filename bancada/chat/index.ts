@@ -211,7 +211,7 @@ export async function conversar(
         (x) => indicadores(g, x.key, x.input, x.esquema),
       ),
       calcular: wrap("calcular", calc.description(engine), calc.schema(engine), (x) =>
-        calc.calcular(x, results, engine),
+        calc.calcular(x, results, engine, g.groupMembers),
       ),
     };
     try {
