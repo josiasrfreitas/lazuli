@@ -237,6 +237,24 @@ export function check(t: Truth, raw: string): string | undefined {
     return "número errado";
   }
 }
+// A correct subtotal is partial credit when the question requests a cumulative share.
+export function cumulativeShare(rows: Truth["rows"], answer: string) {
+  const row = rows[0];
+  if (!row || !("combinado" in row && "apenas_medio" in row && "escola" in row)) return;
+  const rates = [...norm(answer).matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)];
+  if (rates.length !== 1) return;
+  const rate = Number(rates[0]![1]!.replace(",", "."));
+  const money = [...norm(answer).matchAll(/r\$\s*([\d.]+(?:,\d+)?)/g)].map((m) =>
+    numberValue(m[1]!),
+  );
+  for (const field of ["combinado", "apenas_medio"]) {
+    const part = Number(row[field]);
+    if (!money.includes(part) || money.some((m) => m !== part && m !== Number(row.escola)))
+      continue;
+    if (Math.abs(rate - (part * 100) / Number(row.escola)) <= 0.05)
+      return field === "combinado" ? "certa" : "parcial";
+  }
+}
 export async function assess(item: Dialog, truths: Truth[], turns: Turn[]) {
   const grades = truths.map((t, i) => ({
     q: t.q,
@@ -266,8 +284,10 @@ export async function assess(item: Dialog, truths: Truth[], turns: Turn[]) {
     }
   }
   const scored = grades.map((g, i) => {
+    const share = cumulativeShare(truths[i]!.rows, g.answer);
+    if (share) g.kind = share;
     const n = review?.notas.find((note) => note.turno === i + 1);
-    const fixed = g.kind === "certa" || g.kind === "execução";
+    const fixed = !!share || g.kind === "certa" || g.kind === "execução";
     const wrongNumber = !fixed && !!n?.numeroFalso;
     const kind = fixed
       ? g.kind
@@ -295,11 +315,14 @@ export async function assess(item: Dialog, truths: Truth[], turns: Turn[]) {
       kind,
       points: kind === "certa" ? 1 : kind === "parcial" ? 0.5 : 0,
       wrongNumber,
-      reason: fixed
-        ? g.kind === "certa"
-          ? "Conferência determinística com SQL"
-          : "Sem resposta"
-        : (n?.motivo ?? "Sem nota válida"),
+      reason:
+        share === "parcial"
+          ? "Percentual só da parcela adicional, sem acumular as faixas"
+          : fixed
+            ? g.kind === "certa"
+              ? "Conferência determinística com SQL"
+              : "Sem resposta"
+            : (n?.motivo ?? "Sem nota válida"),
       ...(assistant
         ? { satisfaction: n?.satisfacao ?? 0, faults: n?.falhas?.join(", ") ?? "" }
         : {}),
