@@ -31,10 +31,12 @@ export type Turn = {
     input: unknown;
     id?: string;
     total?: number;
+    result?: Pick<Result, "rows" | "columns" | "cut" | "total" | "filters" | "meaning">;
     error?: string;
     ms: number;
   }[];
   ms: number;
+  timings?: { firstMs: number | null; stepMs: number }[];
   inputTokens?: number;
   cachedTokens?: number;
   promptTokens?: Record<string, number>;

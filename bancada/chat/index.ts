@@ -79,6 +79,8 @@ export async function conversar(
     const turn: Turn = { promptTokens, question, calls: [], answer: "", ms: 0, cost: 0 };
     let pending: ReturnType<typeof reserve> | undefined;
     let failure = "";
+    let started = 0,
+      first = 0;
     function wrap(
       name: string,
       description: string,
@@ -119,6 +121,14 @@ export async function conversar(
             results.set(id, result);
             call.id = id;
             call.total = result.total;
+            call.result = {
+              rows: result.rows.slice(0, 3),
+              columns: result.columns,
+              cut: result.cut,
+              total: result.total,
+              filters: result.filters,
+              meaning: result.meaning,
+            };
             const lists = (result.children ?? []).map((child) => {
               const childId = "r" + (results.size + 1);
               results.set(childId, child);
@@ -189,8 +199,22 @@ export async function conversar(
         prepareStep: ({ stepNumber }) => ({ toolChoice: stepNumber >= 10 ? "none" : "auto" }),
         onStepStart: () => {
           pending = reserve();
+          started = performance.now();
+          first = 0;
+        },
+        onChunk: ({ chunk }) => {
+          if (
+            !first &&
+            ["text-delta", "tool-input-delta", "tool-call", "reasoning-delta"].includes(chunk.type)
+          )
+            first = performance.now();
         },
         onStepEnd: (step) => {
+          const end = performance.now();
+          (turn.timings ??= []).push({
+            firstMs: first ? Math.round(first - started) : null,
+            stepMs: Math.round(end - started),
+          });
           const u = step.usage;
           const cached = u.inputTokenDetails?.cacheReadTokens ?? 0;
           turn.inputTokens = (turn.inputTokens ?? 0) + (u.inputTokens ?? 0);
