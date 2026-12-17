@@ -7,7 +7,7 @@ import { decode } from "./parts.js";
 import { emit, createAssistant } from "./engine.js";
 import { AssistantError } from "./failure.js";
 import { input, headers, streamAnswer } from "./http.js";
-import { begin, enabled, finish, modelId, reserve } from "./ledger.js";
+import { PeriodClosed, begin, enabled, finish, modelId, reserve } from "./ledger.js";
 import { meter } from "./meter.js";
 import { restore, serialize, type Active } from "./persistence.js";
 import {
@@ -63,6 +63,16 @@ async function generate(
     },
     signal,
   );
+  if (denied instanceof PeriodClosed)
+    return [
+      {
+        type: "text",
+        position: 0,
+        delta:
+          "O período de uso mudou durante a resposta. Envie a pergunta de novo para usar o saldo do novo período.",
+      },
+      { type: "failed", reason: "budget" },
+    ];
   if (denied) throw denied;
   signal.throwIfAborted();
   return pending;

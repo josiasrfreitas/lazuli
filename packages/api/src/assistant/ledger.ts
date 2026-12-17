@@ -1,3 +1,5 @@
+import { saoPauloMonthInstantBounds } from "@lazuli/domain";
+import { saoPauloWeekBounds } from "../chat/limits.js";
 import type { TransactionClient } from "@lazuli/db";
 import { admissionLimit } from "../chat/budget.js";
 import { chatModelPrice } from "../chat/models.js";
@@ -129,6 +131,19 @@ export async function begin(session: Session, admission: Admission): Promise<Lea
     return { sessionId, messageId, started: now };
   });
 }
+export class PeriodClosed extends AssistantError {
+  constructor() {
+    super("budget");
+    this.name = "PeriodClosed";
+  }
+}
+export function checkPeriod(start: Date, { now, exempt }: { now: Date; exempt: boolean }): void {
+  const month = saoPauloMonthInstantBounds(start);
+  if (now < month.startInstant || now >= month.endExclusiveInstant) throw new PeriodClosed();
+  if (exempt) return;
+  const week = saoPauloWeekBounds(start);
+  if (now < week.start || now >= week.end) throw new PeriodClosed();
+}
 // An in-flight request remains charged at its ceiling even after a process crash.
 // Reported usage replaces the hold in the same update as the token counters.
 export function reserve(session: Session, lease: Lease): Reserve {
@@ -144,6 +159,7 @@ export function reserve(session: Session, lease: Lease): Reserve {
         now.getTime() - lease.started.getTime() >= leaseMs
       )
         throw new Error("Unavailable");
+      checkPeriod(lease.started, { now, exempt: staffUser.role === "SYSTEM_ADMIN" });
       const settings = await readChatSettings(tx);
       const limits = await readLimits(
         { store: usageReader(tx), staffUser, now, modelId },

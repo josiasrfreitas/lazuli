@@ -168,3 +168,24 @@ void it("does not repeat paid sends for a 429, a dropped request or a duplicate 
   assert.equal(send.mock.callCount(), 2);
   assert.equal(await db.assistantTurn.count({ where: { sessionId: turn } }), 0);
 });
+
+void it("keeps a second reservation in the period of its ledger row or refuses it", async () => {
+  await db.user.update({ where, data: { chatVersion: "LAPIS" } });
+  const clock = { ...session, now: new Date("2044-05-01T02:59:59.000Z") };
+  const lease = await begin(clock, { sessionId: crypto.randomUUID(), fresh: true });
+  const hold = reserve(clock, lease);
+  const settle = await hold(0.01);
+  await settle(0.001, {
+    inputTokens: 10,
+    cachedInputTokens: 0,
+    outputTokens: 5,
+    reasoningTokens: 0,
+  });
+  clock.now = new Date("2044-05-01T03:00:00.000Z");
+  await assert.rejects(hold(0.01), /period/i);
+  await finish(clock, { lease, aborted: false });
+  const usage = await db.chatUsage.findUniqueOrThrow({ where: { messageId: lease.messageId } });
+  assert.equal(usage.modelRequests, 1);
+  assert.equal(usage.inputTokens, 10);
+  assert.equal(usage.uncertainUsd, null);
+});
