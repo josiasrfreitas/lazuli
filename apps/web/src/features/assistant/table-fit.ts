@@ -40,8 +40,6 @@ const TEXT_LEAST = 84;
 const NAME_LEAST = 190;
 /** Once the table scrolls anyway, texts get a comfortable measure back. */
 const TEXT_SCROLLING = 176;
-/** A short table does not spread its columns apart to fill a card. */
-const MAX_SPREAD = 80;
 /** The first column stays put while the others scroll: it leaves them most of the room. */
 const PINNED_SHARE = 0.42;
 const PINNED_LEAST = 112;
@@ -199,14 +197,25 @@ function shareOut(texts: readonly Measured[], room: number): number[] {
   return given;
 }
 
-/** What is left over is spread a little between the columns. */
+/** What is left over is shared by the columns, so the rows reach both edges of the card. */
 function spread(widths: readonly number[], spare: number): number[] {
-  const more = Math.min(Math.max(spare, 0) / widths.length, MAX_SPREAD);
-  return widths.map((width) => Math.floor(width + more));
+  const more = Math.max(spare, 0) / widths.length;
+  const shared = widths.map((width) => Math.floor(width + more));
+  const rounding = Math.floor(sum(widths) + Math.max(spare, 0)) - sum(shared);
+  return shared.map((width, index) => (index === 0 ? width + rounding : width));
 }
 
 export function neededWidth(columns: readonly Measured[]): number {
   return sum(columns.map(({ full }) => full));
+}
+
+/** The same with every heading in two lines: nothing is shortened yet. */
+export function brokenWidth(columns: readonly Measured[]): number {
+  return sum(brokenWidths(columns));
+}
+
+function brokenWidths(columns: readonly Measured[]): number[] {
+  return columns.map(({ flow, full, least }) => (flow === "kept" ? least : full));
 }
 
 const NOBODY: ReadonlySet<string> = new Set();
@@ -221,7 +230,7 @@ export function fitColumns(columns: readonly Measured[], available: number): Fit
   const all = columns.map(({ full }) => full);
   if (spare >= 0) return { widths: spread(all, spare), shortened: NOBODY, scrolls: false };
 
-  const broken = columns.map(({ flow, full, least }) => (flow === "kept" ? least : full));
+  const broken = brokenWidths(columns);
   const left = available - sum(broken);
   if (left >= 0) return { widths: spread(broken, left), shortened: NOBODY, scrolls: false };
 

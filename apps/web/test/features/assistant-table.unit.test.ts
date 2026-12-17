@@ -49,6 +49,11 @@ void it("shortens nothing where everything fits", () => {
   assert.ok(total(fit) <= neededWidth(measured) + 30);
 });
 
+void it("fills the card to its edges when the columns need less", () => {
+  for (const room of [neededWidth(measured) + 301, neededWidth(measured)])
+    assert.equal(total(fitColumns(measured, room)), room);
+});
+
 void it("shortens names and texts before it scrolls, and never a value", () => {
   const room = 420;
   const fit = fitColumns(measured, room);
@@ -88,10 +93,28 @@ void it("takes the narrowest card that holds the table", () => {
     { columns: [owed], rows, bars: [], strong: null, totals: {}, ambiguous: new Set() },
     ruler,
   );
-  const room = { width: 1152, rem: 16, half: false };
+  const room = { width: 1088, rem: 16, half: false };
   assert.equal(spanFor(short, { ...room, paged: false }), "narrow");
-  assert.equal(spanFor(short, { ...room, paged: true }), "reading");
+  assert.equal(spanFor(short, { ...room, paged: true }), "medium");
   assert.equal(spanFor(short, { ...room, paged: false, half: true }), "wide");
+});
+
+void it("leaves the column only when the columns do not fit with their headings in two lines", () => {
+  const card = { width: 1088, rem: 16, half: false, paged: false };
+  const heading = "Valor original da parcela";
+  const many = (count: number): AssistantColumn[] =>
+    Array.from({ length: count }, (_column, index) => ({
+      ...owed,
+      name: `valor_${String(index)}`,
+      label: heading,
+    }));
+  const spanOf = (count: number): string => {
+    const asked = many(count);
+    const row = Object.fromEntries(asked.map((column) => [column.name, 1234.5]));
+    const shape = { columns: asked, rows: [row], bars: [], strong: null, totals: {} };
+    return spanFor(measureColumns({ ...shape, ambiguous: new Set() }, ruler), card);
+  };
+  assert.deepEqual([2, 5, 8].map(spanOf), ["narrow", "column", "wide"]);
 });
 
 void it("names a group again on the page where it goes on, with its whole count", () => {

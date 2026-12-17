@@ -1,7 +1,7 @@
 import type { AssistantColumn as Column, AssistantRow as Row } from "@lazuli/api";
 
 import { amount, formatCell } from "./columns";
-import { neededWidth, type Measured } from "./table-fit";
+import { brokenWidth, neededWidth, type Measured } from "./table-fit";
 
 /** A line of the body: a row, or the heading of the group that begins there. */
 export type Line = { type: "row"; row: Row } | { type: "group"; label: string; count: number };
@@ -46,16 +46,17 @@ export function scaleOf(rows: readonly Row[], column: Column): { min: number; ma
 
 /*
  * A card takes one of a few widths, so the edges of an answer line up instead of following each
- * table's own sum. In rem, the same as in the CSS; text reads at the second one.
+ * table's own sum. In rem, the same as in the CSS. The conversation's column is `column`; only what
+ * does not fit in it goes on to `wide`, to both sides of the column.
  */
-export const SPANS = { narrow: 30, reading: 45, medium: 58, wide: 72 } as const;
+export const SPANS = { narrow: 30, medium: 40, column: 52, wide: 68 } as const;
 export type Span = keyof typeof SPANS;
-const ORDER = ["narrow", "reading", "medium", "wide"] as const satisfies readonly Span[];
+const ORDER = ["narrow", "medium", "column", "wide"] as const satisfies readonly Span[];
 /** The card's own padding at both sides, less the cells' that reach into it, and the frame. */
 const CARD_ROOM = 6;
 
 /** The most columns each card is expected to hold. */
-const USUAL = { narrow: 2, reading: 4, medium: 5, wide: Infinity } as const;
+const USUAL = { narrow: 2, medium: 4, column: 6, wide: Infinity } as const;
 
 /** What the card will probably take, before its rows are here: the number of columns says it. */
 export function expectedSpan(columns: number): Span {
@@ -67,8 +68,8 @@ export function roomIn(span: Span, { width, rem }: { width: number; rem: number 
 }
 
 /**
- * The narrowest card in which nothing is shortened, or the widest there is. Beside another part,
- * the half it was given is the card.
+ * The narrowest card in which nothing is shortened. Before it leaves the column, a table breaks its
+ * headings in two. Beside another part, the half it was given is the card.
  */
 export function spanFor(
   columns: readonly Measured[],
@@ -78,5 +79,7 @@ export function spanFor(
   const needed = neededWidth(columns);
   // The pager needs more than the narrowest card.
   const spans = paged ? ORDER.slice(1) : ORDER;
-  return spans.find((span) => roomIn(span, { width, rem }) >= needed) ?? "wide";
+  const whole = spans.find((span) => roomIn(span, { width, rem }) >= needed);
+  if (whole && whole !== "wide") return whole;
+  return roomIn("column", { width, rem }) >= brokenWidth(columns) ? "column" : "wide";
 }

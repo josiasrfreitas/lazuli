@@ -161,14 +161,15 @@
 /* ── The conversation's width ────────────────────────────────────────────────── */
 
 /*
- * Two measures on one left edge: text reads at 45rem, and what has columns may go on to 72rem. The
- * question, the answer and the composer share both edges of the wider one, so nothing moves
- * sideways between asking and being answered. The scroller takes the whole page, gutters included,
- * so the wheel works anywhere and the button down has a place beside the data.
+ * One centred column of 52rem. The question, the answer and the composer share both its edges, so
+ * nothing moves sideways between asking and being answered; prose keeps to 45rem of it. Only a
+ * table whose columns do not fit leaves the column, to both sides at once. The scroller takes the
+ * whole page, gutters included, so the wheel works anywhere and the button down has its place.
  */
 .screen {
   --lapis-reading: 45rem;
-  --lapis-wide: 72rem;
+  --lapis-column: 52rem;
+  --lapis-widest: 68rem;
   --lapis-gutter: 1.5rem;
   --lapis-measure: var(--lapis-reading);
   display: flex;
@@ -182,7 +183,7 @@
 }
 
 .screen[data-talking] {
-  --lapis-measure: var(--lapis-wide);
+  --lapis-measure: var(--lapis-column);
 }
 
 .screen > :not(.transcript) {
@@ -198,7 +199,7 @@
 
 /* The way down never covers a pager: it stands in the gutter, or on a strip of its own. */
 .transcript [data-slot="message-scroller-button"] {
-  right: max(0.75rem, (50% - var(--lapis-wide) / 2) / 2 - 1rem);
+  right: max(0.75rem, (50% - var(--lapis-widest) / 2) / 2 - 1rem);
   left: auto;
   translate: 0 0;
 }
@@ -207,7 +208,7 @@
   translate: 0 0.5rem;
 }
 
-@container lapis-screen (max-width: 79rem) {
+@container lapis-screen (max-width: 75rem) {
   .transcript:has([data-slot="message-scroller-button"][data-active="true"])
     [data-slot="message-scroller-viewport"] {
     height: calc(100% - 2.75rem);
@@ -241,19 +242,24 @@
 }
 
 .part[data-part="text"],
-.part[data-part="omitted"],
-.part[data-span="reading"] {
+.part[data-part="omitted"] {
   max-width: 45rem;
-}
-
-.part[data-span="medium"] {
-  max-width: 58rem;
 }
 
 @container lapis-screen (min-width: 48rem) {
   .part[data-width="half"] {
     grid-column: span 1;
     max-width: none;
+  }
+
+  .part[data-width="half"] .place {
+    width: 100%;
+    margin-inline: 0;
+  }
+
+  .part[data-width="half"] .card[data-span] {
+    width: 100%;
+    margin-inline: 0;
   }
 }
 
@@ -264,30 +270,46 @@
   padding: 0.75rem;
 }
 
+/*
+ * All the room a table may take: the column and what it can grow by on each side. The card inside
+ * keeps to the column, and only the widest one fills this. `useRoom` measures it.
+ */
 .place {
-  min-width: 0;
+  --place: min(var(--lapis-widest), 100cqi - 2 * var(--lapis-gutter));
+  width: var(--place);
+  margin-inline: calc((100% - var(--place)) / 2);
 }
 
 /* The same steps as in `table-view.ts`, which picks one. */
 .card[data-span] {
   width: min(100%, var(--span));
-  transition: width var(--lz-duration-base) var(--lz-ease-standard);
+  transition:
+    width var(--lz-duration-base) var(--lz-ease-standard),
+    margin var(--lz-duration-base) var(--lz-ease-standard);
+}
+
+.place > .card[data-span] {
+  margin-inline-start: calc((100% - min(100%, var(--lapis-column))) / 2);
 }
 
 .card[data-span="narrow"] {
   --span: 30rem;
 }
 
-.card[data-span="reading"] {
-  --span: 45rem;
+.card[data-span="medium"] {
+  --span: 40rem;
 }
 
-.card[data-span="medium"] {
-  --span: 58rem;
+.card[data-span="column"] {
+  --span: 52rem;
 }
 
 .card[data-span="wide"] {
-  --span: 72rem;
+  --span: 68rem;
+}
+
+.place > .card[data-span="wide"] {
+  margin-inline-start: 0;
 }
 
 /* ── Formatted text ──────────────────────────────────────────────────────────── */
