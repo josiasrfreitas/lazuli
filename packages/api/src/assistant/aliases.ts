@@ -1,5 +1,11 @@
 import { classDirectory, classNameFields } from "./class-names.js";
-import { components, fragments, minimumNameLength } from "./name-parts.js";
+import {
+  components,
+  fragments,
+  minimumNameLength,
+  namesSomebody,
+  personalName,
+} from "./name-parts.js";
 import { createHmac, randomBytes } from "node:crypto";
 import { personDocuments } from "../students/documents.js";
 import type { TransactionClient } from "@lazuli/db";
@@ -248,7 +254,9 @@ export class Aliases implements References {
   containsName(code: string): boolean {
     this.protectedTerms ??= new Set(
       [...this.entries.values()].flatMap((entry) =>
-        entry.kind === "TURMA" || entry.kind === "DOCUMENTO" ? [] : components(entry.name),
+        entry.kind === "TURMA" || entry.kind === "DOCUMENTO"
+          ? []
+          : components(personalName(entry.name)),
       ),
     );
     const terms = this.protectedTerms;
@@ -408,7 +416,7 @@ function roleAtEnd(
   kinds: ReadonlySet<Entry["kind"] | undefined>,
 ): PersonKind | undefined {
   if (/\bnegociadora?$/u.test(before)) return kinds.has("PROFESSOR") ? "PROFESSOR" : "COLABORADOR";
-  if (/\b(?:professora?|prof|docente)$/u.test(before)) return "PROFESSOR";
+  if (/\b(?:professora?|profa?\.?|docente)$/u.test(before)) return "PROFESSOR";
   if (/\b(?:alun[oa]|estudante)$/u.test(before)) return "ALUNO";
   if (/\binteressad[oa]$/u.test(before)) return "INTERESSADO";
   if (/\bpagadora?$/u.test(before)) return "PAGADOR";
@@ -479,7 +487,7 @@ function matchingTerms(entries: Directory, text: string): Map<string, Set<string
       ...searchTerms(entry),
       ...(entry.formerNames ?? []).flatMap((name) => searchTerms({ ...entry, name })),
     ];
-    if (entry.kind !== "TURMA") terms.push(...partial(entry.name));
+    if (entry.kind !== "TURMA") terms.push(...partial(personalName(entry.name)));
     for (const term of terms) {
       const key = compact(term ?? "");
       if (!key) continue;
@@ -501,12 +509,8 @@ function ordinaryWord({ before, literal }: Mention): boolean {
 
 function searchTerms(entry: Entry): (string | null)[] {
   const terms = [...(entry.documents ?? [])];
-  if (
-    entry.kind === "TURMA" ||
-    components(entry.name).some((part) => part.length >= minimumNameLength)
-  )
-    terms.push(entry.name);
-  const [first, ...rest] = entry.name.match(/[\p{L}\p{M}]+/gu) ?? [];
+  if (entry.kind === "TURMA" || namesSomebody(entry.name)) terms.push(entry.name);
+  const [first, ...rest] = personalName(entry.name).match(/[\p{L}\p{M}]+/gu) ?? [];
   if (first && entry.kind !== "TURMA") {
     if (first.length >= minimumNameLength) terms.push(first);
     for (const last of rest)
