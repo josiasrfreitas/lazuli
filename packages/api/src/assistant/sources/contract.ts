@@ -10,8 +10,10 @@ type Access = {
   group: readonly Capability[];
 };
 const inherited: Access = { read: [], filter: [], group: [] };
-export type Column = {
-  acceptedValues?: readonly string[];
+type Category =
+  | { acceptedValues: readonly string[]; valueLabels: Readonly<Record<string, string>> }
+  | { acceptedValues?: never; valueLabels?: never };
+type Template = Category & {
   access: Access;
   type: "number" | "text" | "date" | "boolean";
   unit:
@@ -33,12 +35,19 @@ export type Column = {
     | "ordinal";
   filter: "equal" | "document" | "person" | "stage" | "weekday" | "label";
 };
+export type Column = Template & { label: string };
+export function field(name: string, template: Template): Column {
+  return { ...template, label: name };
+}
 export const day = { access: inherited, type: "date", unit: "day", filter: "equal" } as const;
 export const month = { access: inherited, type: "text", unit: "month", filter: "equal" } as const;
 export const label = { access: inherited, type: "text", unit: "label", filter: "label" } as const;
 export const stage = { ...label, filter: "stage" } as const;
-export function category(acceptedValues: readonly string[]): Column {
-  return { ...label, acceptedValues };
+export function category<const Value extends string>(
+  acceptedValues: readonly Value[],
+  valueLabels: Record<NoInfer<Value>, string>,
+): Template {
+  return { ...label, acceptedValues, valueLabels };
 }
 export function isReference(value: Cell | undefined): boolean {
   return typeof value === "string" && /^[A-Z]+_\d+$/u.test(value);
@@ -69,7 +78,7 @@ export function quantity(
     | "reais"
     | "days"
     | "ordinal",
-): Column {
+): Template {
   return { access: inherited, type: "number", unit, filter: "equal" };
 }
 
@@ -96,6 +105,7 @@ export type ReadContext = {
 };
 export type Source = {
   key: string;
+  subject: string;
   meaning: string;
   example: string;
   date: { column: string; basis: "snapshot" | "event"; meaning: string };
@@ -123,11 +133,16 @@ export const weekdayNames = {
   SATURDAY: "sábado",
 } as const satisfies Record<Weekday, string>;
 export const weekdayLabels = Object.values(Weekday).map((day) => weekdayNames[day]);
+export const weekdayDisplay = Object.fromEntries(weekdayLabels.map((day) => [day, day])) as Record<
+  (typeof weekdayLabels)[number],
+  string
+>;
 export const weekdays = {
   ...label,
   unit: "weekday",
   filter: "weekday",
   acceptedValues: weekdayLabels,
+  valueLabels: weekdayDisplay,
 } as const;
 export function normalize(text: string): string {
   return text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase().trim();
