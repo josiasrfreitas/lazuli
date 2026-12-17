@@ -213,8 +213,8 @@ export async function appendCaseEvent(
   if (!row) throw notFound("Proposta indisponível para acompanhamento.");
   await checkTeacherAccess(context, { row, kind: input.kind });
   const entry = eventData(input, { placementId: row.id, recordedById: context.staffUser.id });
-  await checkRiskNote(context, { input, studentId: row.studentId });
   if (await alreadyRecorded(context, { id: input.eventId, entry })) return;
+  await checkRiskNote(context, { input, studentId: row.studentId });
   const change = stateChange(row, input);
   if ("reference" in input && input.reference)
     await requireStudentAgreement(context.database, {
