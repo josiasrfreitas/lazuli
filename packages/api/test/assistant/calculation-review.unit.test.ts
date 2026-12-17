@@ -242,6 +242,9 @@ void it("warns instead of counting rows excluded by a saved top result", () => {
     "r3",
     run({ ids: ["r1"], steps: [{ op: "sort", column: "valor_reais", limit: 1 }] }, results),
   );
+  const saved = JSON.stringify(results.get("r3"));
+  results.set("r3", JSON.parse(saved) as Result);
+  assert.equal(results.get("r3")?.coverage?.[0]?.filters.recorte_parcial, undefined);
   assert.throws(
     () =>
       run(
@@ -253,7 +256,7 @@ void it("warns instead of counting rows excluded by a saved top result", () => {
       ),
     /recorte/,
   );
-  assert.equal(results.get("r3")?.coverage?.[0]?.filters.recorte_parcial, true);
+  assert.equal(results.get("r3")?.partial, true);
 });
 void it("compares instants as business days in filters", () => {
   const results = sources();

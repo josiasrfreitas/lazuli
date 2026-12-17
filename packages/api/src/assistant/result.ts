@@ -11,6 +11,8 @@ export type Coverage = { id: string; name: string; filters: Record<string, JsonV
 export type Result = {
   // Internal only. Never expose join provenance to the model or UI.
   joined?: true;
+  // Internal only. The source omitted rows that its public coverage cannot describe.
+  partial?: true;
   coverage?: Coverage[];
   installments?: string[];
   totals?: Row;

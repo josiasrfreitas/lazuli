@@ -117,9 +117,7 @@ class StepRunner {
     private readonly tables: Result[],
     private readonly signal: AbortSignal | undefined,
   ) {
-    this.partial = tables.some((table) =>
-      table.coverage?.some((scope) => scope.filters.recorte_parcial === true),
-    );
+    this.partial = tables.some((table) => table.partial);
     const first = tables[0]!;
     this.names = first.columns.map((column) => column.name);
     this.known = units(first.columns);
