@@ -311,18 +311,21 @@ void it("keeps the identity of distinct projected rows when switching engines", 
   assert.equal(total.rows[0]?.total_reais, 300);
   assert.equal(total.joined, undefined);
 });
-function run(input: Input, results: Results): Promise<Result> {
+function runSteps(input: Input, results: Results): Promise<Result> {
   return calculate(input, { engine: "steps", groups, results });
 }
 for (const serialized of [0, 1]) {
   void it("guards share denominators on a saved join, JSON=" + String(serialized), async () => {
     const results = sources();
-    const saved = await run({ ids: ["r1", "r2"], steps: [join] }, results);
+    const saved = await runSteps({ ids: ["r1", "r2"], steps: [join] }, results);
     const wire = JSON.stringify(saved);
     results.set("r3", [saved, JSON.parse(wire) as Result][serialized]!);
     await assert.rejects(
       () =>
-        run({ ids: ["r3"], steps: [{ op: "share", column: "valor_reais", as: "pct" }] }, results),
+        runSteps(
+          { ids: ["r3"], steps: [{ op: "share", column: "valor_reais", as: "pct" }] },
+          results,
+        ),
       /repetiu|identidade/,
     );
   });
@@ -331,12 +334,12 @@ void it("accepts a member of a saved group without disclosing the member", async
   const results = sources();
   results.set(
     "r3",
-    await run(
+    await runSteps(
       { ids: ["r1"], steps: [{ op: "filter", column: "aluno", test: "eq", value: "GRUPO_1" }] },
       results,
     ),
   );
-  const member = await run(
+  const member = await runSteps(
     { ids: ["r3"], steps: [{ op: "filter", column: "aluno", test: "eq", value: "A" }, count] },
     results,
   );
@@ -347,14 +350,17 @@ void it("warns instead of counting rows excluded by a saved top result", async (
   const results = sources();
   results.set(
     "r3",
-    await run({ ids: ["r1"], steps: [{ op: "sort", column: "valor_reais", limit: 1 }] }, results),
+    await runSteps(
+      { ids: ["r1"], steps: [{ op: "sort", column: "valor_reais", limit: 1 }] },
+      results,
+    ),
   );
   const saved = JSON.stringify(results.get("r3"));
   results.set("r3", JSON.parse(saved) as Result);
   assert.equal(results.get("r3")?.coverage?.[0]?.filters.recorte_parcial, undefined);
   await assert.rejects(
     () =>
-      run(
+      runSteps(
         {
           ids: ["r3"],
           steps: [{ op: "filter", column: "data", test: "eq", value: "2026-01-22" }, count],
@@ -368,14 +374,14 @@ void it("warns instead of counting rows excluded by a saved top result", async (
 void it("compares instants as business days in filters", async () => {
   const results = sources();
   results.get("r1")!.rows[0]!.data = "2026-02-01T01:00:00Z";
-  const result = await run(
+  const result = await runSteps(
     { ids: ["r1"], steps: [{ op: "filter", column: "data", test: "eq", value: "2026-01-31" }] },
     results,
   );
   assert.equal(result.rows.length, 1);
 });
 void it("retains only contributing installments after distinct and filter", async () => {
-  const result = await run(
+  const result = await runSteps(
     {
       ids: ["r1"],
       steps: [
@@ -393,7 +399,7 @@ void it("checks abort during a single long step", async (context) => {
   results.get("r1")!.rows = Array.from({ length: 2048 }, () => ({ aluno: "A" }));
   let calls = 0;
   context.mock.method(controller.signal, "throwIfAborted", () => {
-    if (++calls === 5) {
+    if (++calls === 2100) {
       controller.abort();
       throw controller.signal.reason;
     }
@@ -410,7 +416,10 @@ void it("checks abort during a single long step", async (context) => {
 void it("keeps the contributors of collapsed distinct rows", async () => {
   const results = sources();
   results.get("r1")!.rows[1]!.aluno = "A";
-  const result = await run({ ids: ["r1"], steps: [{ op: "distinct", by: ["aluno"] }] }, results);
+  const result = await runSteps(
+    { ids: ["r1"], steps: [{ op: "distinct", by: ["aluno"] }] },
+    results,
+  );
   assert.deepEqual(result.installments, ["P1", "P2"]);
 });
 function query(
@@ -487,4 +496,116 @@ void it("does not mark a nonrestrictive limit or expression as a subset", async 
     results: sources(),
   });
   assert.equal(result.partial, undefined);
+});
+void it("protects partial rows even if a later date still matches", async () => {
+  const results = sources();
+  results.get("r1")!.rows[1]!.data = "2026-01-10";
+  const saved = await runSteps(
+    { ids: ["r1"], steps: [{ op: "sort", column: "valor_reais", direction: "desc", limit: 1 }] },
+    results,
+  );
+  results.set("r3", saved);
+  const sum = { op: "group", by: [], metrics: { total_reais: "sum:valor_reais" } };
+  await assert.rejects(
+    () =>
+      runSteps(
+        {
+          ids: ["r3"],
+          steps: [{ op: "filter", column: "data", test: "eq", value: "2026-01-10" }, sum],
+        },
+        results,
+      ),
+    /recorte/,
+  );
+  await assert.rejects(
+    () => runSteps({ ids: ["r3"], steps: [{ ...sum, by: ["aluno"] }] }, results),
+    /recorte/,
+  );
+  const subtotal = await runSteps({ ids: ["r3"], steps: [sum] }, results);
+  assert.equal(subtotal.rows[0]?.total_reais, 200);
+});
+const member = (value: string): Input => ({ op: "filter", column: "aluno", test: "eq", value });
+void it("does not treat the remaining group member as the full group", async () => {
+  const results = sources();
+
+  results.set("r3", await runSteps({ ids: ["r1"], steps: [member("GRUPO_1")] }, results));
+  results.set("r4", await runSteps({ ids: ["r3"], steps: [member("A")] }, results));
+  await assert.rejects(
+    () => runSteps({ ids: ["r4"], steps: [member("B"), count] }, results),
+    /recorte/,
+  );
+});
+void it("drops obsolete grand totals when groups are filtered", async () => {
+  const result = await runSteps(
+    {
+      ids: ["r1"],
+      steps: [
+        { op: "group", by: ["aluno"], metrics: { total_reais: "sum:valor_reais" } },
+        { op: "filter", column: "aluno", test: "eq", value: "A" },
+      ],
+    },
+    sources(),
+  );
+  assert.equal(result.rows[0]?.total_reais, 100);
+  assert.equal(result.totals, undefined);
+});
+void it("tracks both operands of a right side difference", async () => {
+  const results = sources();
+  const table = results.get("r1")!;
+  table.columns.push({ name: "desconto_reais", type: "number" });
+  for (const row of table.rows) row.desconto_reais = 20;
+  await assert.rejects(
+    () =>
+      runSteps(
+        {
+          ids: ["r2", "r1"],
+          steps: [
+            { ...join, right: "r1" },
+            { op: "diff", column: "valor_reais", base: "desconto_reais", as: "net_reais" },
+            { op: "group", by: [], metrics: { total_reais: "sum:net_reais" } },
+          ],
+        },
+        results,
+      ),
+    /junção/,
+  );
+});
+void it("checks the projected side of a CTE independently of join order", async () => {
+  await assert.rejects(
+    query(
+      "WITH items AS (SELECT r1.valor_reais FROM r2 JOIN r1 ON r1.aluno=r2.aluno) SELECT SUM(valor_reais) AS total_reais FROM items",
+      { results: sources(), ids: ["r1", "r2"] },
+    ),
+    /junção/,
+  );
+});
+void it("keeps identities after a join on pre-aggregated amounts", async () => {
+  const results = sources();
+  const first = await query(
+    "WITH totals AS (SELECT aluno, SUM(valor_reais) AS total_reais FROM r1 GROUP BY aluno) SELECT totals.aluno, totals.total_reais, r2.item FROM totals JOIN r2 ON totals.aluno=r2.aluno",
+    { results, ids: ["r1", "r2"] },
+  );
+  results.set("r5", first);
+  await assert.rejects(
+    query("SELECT SUM(total_reais) AS total_reais FROM r5", { results, ids: ["r5"] }),
+    /junção/,
+  );
+  assert.equal(first.joined, true);
+});
+for (const predicate of ["data <> '2026-01-10'", "data NOT IN ('2026-01-10')"]) {
+  void it("warns after date exclusion with " + predicate, async () => {
+    const results = sources();
+    results.set("r5", await query("SELECT * FROM r1 WHERE " + predicate, { results }));
+    await assert.rejects(
+      query("SELECT COUNT(*) AS n FROM r5 WHERE data='2026-01-10'", { results, ids: ["r5"] }),
+      /recorte/,
+    );
+  });
+}
+void it("limits join multiplicity checks to contributors of the aggregate filter", async () => {
+  const out = await query(
+    "SELECT SUM(r1.valor_reais) FILTER (WHERE item IN (0,3)) AS total_reais" + relation,
+    { results: sources(), ids: ["r1", "r2"] },
+  );
+  assert.equal(out.rows[0]?.total_reais, 300);
 });

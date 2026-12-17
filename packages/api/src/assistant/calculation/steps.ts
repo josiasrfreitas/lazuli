@@ -1,6 +1,6 @@
 import { civilDate } from "./dates.js";
 import type { JsonValue } from "../../catalog/definition.js";
-import { checkMeasure, copy, joinOrigins, distinctRow } from "./lineage.js";
+import { checkMeasure, copy, joinOrigins, distinctRow, derive } from "./lineage.js";
 import { installments, tracksInstallments } from "./installments.js";
 import { metricUnit, units } from "./units.js";
 
@@ -114,6 +114,7 @@ class StepRunner {
   private tracking: boolean;
   private rows: Row[];
   private partial = false;
+  private excluded = false;
   constructor(
     private readonly tables: Result[],
     private readonly signal: AbortSignal | undefined,
@@ -131,7 +132,7 @@ class StepRunner {
   output(): Output {
     return {
       rows: this.rows,
-      partial: this.partial,
+      partial: this.partial || this.excluded,
       names: this.names,
       known: this.known,
       descriptions: this.descriptions,
@@ -157,6 +158,7 @@ class StepRunner {
 
   apply(step: Step, index: number): void {
     validate(step, index);
+    if (this.partial) checkSubsetStep(step);
     if (this.tracking && ["group", "pivot", "totals"].includes(step.op)) {
       this.included = installments(this.rows);
       this.tracking = false;
@@ -230,14 +232,23 @@ class StepRunner {
     this.columns([columnName]);
     validateFilter(step, this.rows);
     const filter = onBusinessDay(step);
+    const previous = this.rows.length;
     this.rows = this.rows.filter((record) => {
       this.checkCancellation();
       return matchesFilter(filter, record);
     });
-    if (this.partial && this.rows.length === 0)
-      throw new Error(
-        "O resultado contém apenas um recorte das linhas. Refaça a leitura completa antes de calcular.",
-      );
+    if (this.rows.length !== previous) {
+      this.grand = undefined;
+      if ((step.test === "ne" && step.value !== null) || this.groupScope(columnName))
+        this.excluded = true;
+    }
+  }
+  private groupScope(column: string): boolean {
+    return this.tables.some((table) =>
+      table.coverage?.some((scope) =>
+        /GRUPO_\d+/iu.test(JSON.stringify(scope.filters[column]) ?? ""),
+      ),
+    );
   }
   private sort(step: Extract<Step, { op: "sort" }>): void {
     const columnName = step.column;
@@ -252,7 +263,10 @@ class StepRunner {
     });
     if (step.limit !== undefined) {
       check(Number.isInteger(step.limit) && step.limit > 0, "Use limite inteiro positivo.");
-      if (this.rows.length > step.limit) this.partial = true;
+      if (this.rows.length > step.limit) {
+        this.partial = true;
+        this.grand = undefined;
+      }
       this.rows = this.rows.slice(0, step.limit);
     }
   }
@@ -261,7 +275,9 @@ class StepRunner {
     this.names = this.columns(op === "select" ? step.columns : step.by);
     check(this.names.length, "Escolha ao menos uma coluna.");
     if (op === "distinct")
-      this.rows = grouped(this.rows, this.names).map((groupRows) => distinctRow(groupRows));
+      this.rows = grouped(this.rows, { by: this.names, signal: this.signal }).map((groupRows) =>
+        distinctRow(groupRows),
+      );
     this.rows = this.rows.map((record) => copy(record, pick(record, this.names)));
   }
   private checkCancellation(): void {
@@ -341,7 +357,7 @@ class StepRunner {
       by.length > 0
         ? Object.fromEntries(metrics.map(([name, fn]) => [name, fn(this.rows)]))
         : undefined;
-    this.rows = grouped(this.rows, by).map((groupRows) => ({
+    this.rows = grouped(this.rows, { by, signal: this.signal }).map((groupRows) => ({
       ...pick(groupRows[0] ?? {}, by),
       ...Object.fromEntries(metrics.map(([name, fn]) => [name, fn(groupRows)])),
     }));
@@ -370,7 +386,7 @@ class StepRunner {
       "Restrinja os valores do eixo de coluna a 1–128.",
     );
     const aliases = labels.map((_label, position) => "p" + position);
-    this.rows = grouped(this.rows, by).map((groupRows) => ({
+    this.rows = grouped(this.rows, { by, signal: this.signal }).map((groupRows) => ({
       ...pick(groupRows[0] ?? {}, by),
       ...Object.fromEntries(
         labels.map((label, position) => [
@@ -427,8 +443,9 @@ class StepRunner {
     this.known.set(out, op === "diff" ? this.known.get(columnName) : "%");
     checkRelative(this.rows, step);
     const computed = this.relativeValues(step, by);
+    const inputs = operands(step);
     this.rows = this.rows.map((record) =>
-      copy(record, { ...record, [out]: computed.get(record)! }),
+      derive(record, { output: out, value: computed.get(record)!, inputs }),
     );
     this.names = [...this.names, out];
   }
@@ -436,7 +453,7 @@ class StepRunner {
     const { op, column: columnName } = step;
     const shareTotal = op === "share" && step.base === undefined;
     const computed = new Map<Row, Cell>();
-    for (const group of grouped(this.rows, by)) {
+    for (const group of grouped(this.rows, { by, signal: this.signal })) {
       const total = shareTotal ? metric("sum:" + columnName, this.names)(group) : null;
       for (const [position, record] of group.entries()) {
         this.checkCancellation();
@@ -498,4 +515,18 @@ function checkRelative(rows: Row[], step: Relative): void {
   checkMeasure(rows, { spec: "sum:" + step.column, name: step.op });
   if (step.base && step.base !== "@prev")
     checkMeasure(rows, { spec: "sum:" + step.base, name: step.op });
+}
+
+function operands({ column, base }: Relative): string[] {
+  return base && base !== "@prev" ? [column, base] : [column];
+}
+function checkSubsetStep(step: Step): void {
+  if (
+    step.op === "filter" ||
+    step.op === "pivot" ||
+    (step.op === "group" && (step.by?.length ?? 0) > 0)
+  )
+    throw new Error(
+      "O resultado contém apenas um recorte das linhas. Refaça a leitura completa antes de calcular.",
+    );
 }

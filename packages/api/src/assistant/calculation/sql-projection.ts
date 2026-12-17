@@ -1,0 +1,70 @@
+import type { Row } from "../result.js";
+import type { SqlRequest } from "./contract.js";
+import { projectOrigins, type Origin } from "./lineage.js";
+import { numbered, relations, type Relation } from "./sql-proof.js";
+import { surface, maskLiterals } from "./sql-text.js";
+import { Workspace } from "./workspace.js";
+
+// A pre-aggregated CTE has no SQLite rowid. Number each relation after it
+// has been computed and verify that adding the ids preserves every value.
+export async function traceDerivedJoin(
+  { sql, tables, signal }: SqlRequest,
+  output: Row[],
+): Promise<void> {
+  const flat = surface(sql);
+  if (!/\bjoin\b/iu.test(flat) || /\b(?:union|distinct|group\s+by)\b/iu.test(flat)) return;
+  const from = flat.search(/\bfrom\b/iu);
+  const start = flat.search(/\bselect\b/iu);
+  const relation = sql.slice(from);
+  const inputs = relations(relation);
+  const ids = inputs.map((input) => input.alias + "." + input.key);
+  const statement = sql.slice(0, from) + ", " + ids.join(",") + " " + numbered(relation, inputs);
+  const result = await new Workspace(tables, signal).query(statement);
+  if (result.status !== "ok" || result.truncated || result.rows.length !== output.length) return;
+  const fields = selectors(sql.slice(start, from), inputs);
+  if (!matches(result.rows, output)) return;
+  attach({ rows: result.rows, output }, { fields, inputs });
+}
+function matches(rows: Row[], output: Row[]): boolean {
+  return output.every((row, index) =>
+    Object.entries(row).every(([field, value]) => rows[index]?.[field] === value),
+  );
+}
+function selectors(projection: string, inputs: Relation[]): Relation[][] {
+  const masked = maskLiterals(projection).toLowerCase();
+  const indices = [
+    -1,
+    ...[...surface(projection).matchAll(/,/gu)].map((item) => item.index),
+    projection.length,
+  ];
+  return indices.slice(1).map((end, index) => {
+    const expression = masked.slice(indices[index]! + 1, end);
+    const aliases = new Set([...expression.matchAll(/\b(\w+)\./gu)].map((item) => item[1]));
+    const selected = inputs.filter((input) => aliases.has(input.alias.toLowerCase()));
+    return selected.length === 0 ? inputs : selected;
+  });
+}
+function attach(
+  { rows, output }: { rows: Row[]; output: Row[] },
+  { fields, inputs }: { fields: Relation[][]; inputs: Relation[] },
+): void {
+  const ids = new Map<string, symbol>();
+  const roots = new Map<symbol, Row>();
+  for (const [index, row] of rows.entries()) {
+    const id = (input: Relation): symbol => {
+      const key = input.key + "_" + String(row[input.key] ?? index);
+      if (!ids.has(key)) ids.set(key, Symbol());
+      return ids.get(key)!;
+    };
+    const root = id(inputs[0]!);
+    if (!roots.has(root)) roots.set(root, {});
+    const out = output[index]!;
+    const columns = new Map<string, Origin>();
+    for (const [position, name] of Object.keys(out).entries())
+      columns.set(
+        name,
+        (fields[position] ?? inputs).map((input) => id(input)),
+      );
+    projectOrigins(out, { first: roots.get(root)!, fields: columns, joined: true });
+  }
+}

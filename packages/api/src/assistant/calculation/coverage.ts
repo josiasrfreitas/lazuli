@@ -387,6 +387,7 @@ function verifyScope(
 }
 
 export function uncertainFilter(sql: string, tables: Result[]): boolean {
+  if (/<>|!=|\bnot\s+in\b/iu.test(sql)) return true;
   const predicates = sqlFilters(sql, tables);
   if (predicates.length > 0 && predicates.every((item) => !item.uncertain)) return false;
   return !simpleClauses(sql);
@@ -395,7 +396,9 @@ export function uncertainFilter(sql: string, tables: Result[]): boolean {
 // A qualified comparison or a null check restricts the named relation
 // explicitly, even when several relations participate in a join.
 function simpleClauses(sql: string): boolean {
-  const masked = sql.replaceAll(/'(?:''|[^'])*'/gu, "?");
+  const masked = sql
+    .replaceAll(/'(?:''|[^'])*'/gu, "?")
+    .replaceAll(/\b(?:not\s+)?exists\s*\(\s*select\b[^()]*\)/giu, "membership=1");
   const comparison =
     /^(?:\w+\.)?\w+\s*(?:is\s+(?:not\s+)?null|(?:<=|>=|<>|!=|==|[=<>])\s*(?:\?|[-+]?\d+(?:\.\d+)?|true|false))$/iu;
   return masked

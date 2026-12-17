@@ -28,3 +28,25 @@ export function selects(sql: string): string[] {
   }
   return result;
 }
+
+// Apply the aggregate's row predicate before counting contributors, for both
+// installment provenance and multiplicity checks.
+export function withFilter(sql: string, relation: string): string | undefined {
+  const masked = maskLiterals(sql);
+  if (!/\bfilter\s*\(/iu.test(masked)) return relation;
+  const aggregates = masked.match(/\b(?:sum|avg|count|min|max|total)\s*\(/giu);
+  const filter = /\bfilter\s*\(\s*where\b((?:[^()]|\([^()]*\))*)\)/iu.exec(masked);
+  if (!filter || aggregates?.length !== 1) return;
+  const start = filter.index + filter[0].length - filter[1]!.length - 1;
+  const condition = sql.slice(start, start + filter[1]!.length);
+  const where = maskLiterals(relation).search(/\bwhere\b/iu);
+  if (where < 0) return relation + " WHERE (" + condition + ")";
+  return (
+    relation.slice(0, where) +
+    " WHERE (" +
+    relation.slice(where + "where".length) +
+    ") AND (" +
+    condition +
+    ")"
+  );
+}

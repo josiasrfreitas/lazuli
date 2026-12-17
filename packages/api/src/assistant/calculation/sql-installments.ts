@@ -1,7 +1,7 @@
 import type { Result } from "../result.js";
 import type { SqlRequest } from "./contract.js";
 import { Workspace } from "./workspace.js";
-import { maskLiterals } from "./sql-text.js";
+import { maskLiterals, withFilter } from "./sql-text.js";
 import type { Row } from "../result.js";
 import { installments, tracksInstallments } from "./installments.js";
 function simpleRelation(sql: string): string | undefined {
@@ -51,21 +51,5 @@ function orderedReferences(rows: Row[], tables: Result[]): string[] {
 
 function installmentRelation(sql: string): string | undefined {
   const relation = simpleRelation(sql);
-  const masked = maskLiterals(sql);
-  if (!relation || !/\bfilter\s*\(/iu.test(masked)) return relation;
-  const aggregates = masked.match(/\b(?:sum|avg|count|min|max|total)\s*\(/giu);
-  const filter = /\bfilter\s*\(\s*where\b([^()]*)\)/iu.exec(masked);
-  if (!filter || aggregates?.length !== 1) return;
-  const start = filter.index + filter[0].indexOf(filter[1]!);
-  const condition = sql.slice(start, start + filter[1]!.length);
-  const where = maskLiterals(relation).search(/\bwhere\b/iu);
-  if (where < 0) return relation + " WHERE (" + condition + ")";
-  return (
-    relation.slice(0, where) +
-    " WHERE (" +
-    relation.slice(where + "where".length) +
-    ") AND (" +
-    condition +
-    ")"
-  );
+  return relation ? withFilter(sql, relation) : undefined;
 }

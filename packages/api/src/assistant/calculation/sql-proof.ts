@@ -5,7 +5,7 @@ import { Workspace } from "./workspace.js";
 const aggregate = /\b(?:(?:avg|sum|total)\s*\(|count\s*\((?!\s*distinct\b))/giu;
 const unverified =
   "Não foi possível conferir as linhas da junção. Agregue cada fonte pela chave antes de juntar.";
-type Relation = { start: number; end: number; alias: string; source: string; key: string };
+export type Relation = { start: number; end: number; alias: string; source: string; key: string };
 type Block = { projection: string; relation: string };
 
 // For derived tables, number the actual rows entering each join, after any
@@ -18,16 +18,16 @@ export async function requireProof(request: SqlRequest, proved: number): Promise
   const top = surface(sql);
   const prefix = sql.slice(0, top.search(/\bselect\b/iu));
   const blocks = selects(sql).flatMap((statement, index) => joinedBlocks(statement, index === 0));
+  const distinctRowsOnly = !/\b(?:sum|avg|total)\s*\(/iu.test(masked);
   if (blocks.length === 0) {
-    if (
-      tables.some(
-        (table) => table.joined && masked.toLowerCase().split(/\W+/u).includes(table.name),
-      )
-    )
+    if (tables.some((table) => table.joined && consumesMeasure(sql, table.name)))
       throw new Error(unverified);
     return;
   }
-  for (const block of blocks) await verify(request, prefix + probe(block));
+  for (const block of blocks) {
+    if (distinctRowsOnly && /^\s*select\s+distinct\b/iu.test(block.projection)) continue;
+    await verify(request, prefix + probe(block));
+  }
 }
 
 function joinedBlocks(statement: string, outer: boolean): Block[] {
@@ -48,7 +48,7 @@ function joinedBlocks(statement: string, outer: boolean): Block[] {
   }
   return blocks;
 }
-function relations(sql: string): Relation[] {
+export function relations(sql: string): Relation[] {
   const found: Relation[] = [];
   const pattern =
     /\b(?:from|join)\s+(\w+|\(\s*\))(?:\s+(?:as\s+)?(?!where\b|join\b|inner\b|left\b|right\b|on\b|using\b|cross\b|outer\b|full\b)(\w+))?/giu;
@@ -79,7 +79,7 @@ function contributors(projection: string, inputs: Relation[]): Relation[] {
       return inputs;
     if (names.length === 0) aliases.add(inputs[0]!.alias.toLowerCase());
   }
-  if (aliases.size === 0) return [inputs[0]!];
+  if (aliases.size === 0) return projectedSources(masked, inputs);
   const selected = inputs.filter((input) => aliases.has(input.alias.toLowerCase()));
   if (selected.length !== aliases.size) throw new Error(unverified);
   return selected;
@@ -99,6 +99,9 @@ function probe({ projection, relation }: Block): string {
     const id = alias + "." + key;
     return "count(" + id + ")-count(distinct " + id + ") AS " + key;
   });
+  return "SELECT " + checks.join(",") + " " + numbered(relation, selected);
+}
+export function numbered(relation: string, selected: Relation[]): string {
   for (const { start, end, source, alias, key } of selected.toReversed()) {
     relation =
       relation.slice(0, start) +
@@ -110,7 +113,7 @@ function probe({ projection, relation }: Block): string {
       alias +
       relation.slice(end);
   }
-  return "SELECT " + checks.join(",") + " " + relation;
+  return relation;
 }
 async function verify({ tables, signal }: SqlRequest, sql: string): Promise<void> {
   const result = await new Workspace(tables, signal).query(sql);
@@ -126,4 +129,27 @@ function hasMeasure(projection: string): boolean {
 function alreadyReduced(projection: string, outer: boolean): boolean {
   if (hasMeasure(projection)) return false;
   return outer || /\bcount\s*\(\s*distinct\b/iu.test(maskLiterals(projection));
+}
+
+// A downstream aggregate can read any projected relation, including the
+// right hand side. With unqualified columns, verify every potential source.
+function projectedSources(masked: string, inputs: Relation[]): Relation[] {
+  const terms = masked.replace(/^\s*select\s+(?:distinct\s+)?/iu, "").split(",");
+  const owners = new Set(terms.map((term) => /^\s*(\w+)\./u.exec(term)?.[1]));
+  if (owners.has(undefined)) return inputs;
+  const selected = inputs.filter((input) => owners.has(input.alias.toLowerCase()));
+  return selected.length > 0 ? selected : inputs;
+}
+
+// Ignore unrelated scalar subqueries such as MAX over a lookup table.
+export function consumesMeasure(sql: string, name: string): boolean {
+  return selects(sql).some((statement) => {
+    const flat = surface(statement).toLowerCase();
+    const source = flat.search(/\bfrom\b/u);
+    return (
+      source >= 0 &&
+      flat.slice(source).split(/\W+/u).includes(name) &&
+      hasMeasure(statement.slice(flat.search(/\bselect\b/u), source))
+    );
+  });
 }

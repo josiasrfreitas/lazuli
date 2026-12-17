@@ -1,13 +1,15 @@
-import { requireProof } from "./sql-proof.js";
+import { traceDerivedJoin } from "./sql-projection.js";
+import { requireProof, consumesMeasure } from "./sql-proof.js";
 import type { Result, Row } from "../result.js";
 import type { SqlRequest } from "./contract.js";
 import { Workspace } from "./workspace.js";
-import { maskLiterals } from "./sql-text.js";
+import { maskLiterals, surface, withFilter } from "./sql-text.js";
 import {
   requireOrigins,
   missingOrigins,
   retainJoinMarker,
-  duplicated,
+  type Origin,
+  checkIdentity,
   joined,
   origin,
   projectOrigins,
@@ -79,8 +81,7 @@ function check(rows: Row[], { source, field }: Measure): void {
     const input = original(source, row);
     if (!input || (name && (input[name] ?? null) === null)) continue;
     const identity = origin(input, name);
-    if (seen.has(identity)) duplicated(name ? source.alias + "." + field : "origem");
-    seen.add(identity);
+    checkIdentity(seen, { identity, column: name ? source.alias + "." + field : "origem" });
   }
 }
 function projection({ select, sources }: Plan, columns: string[]): Map<string, Measure> {
@@ -103,7 +104,7 @@ function remember(parsed: Plan, { rows, output }: { rows: Row[]; output: Row[] }
   for (const [index, row] of rows.entries()) {
     const first = original(sources[0]!, row);
     if (!first) continue;
-    const columns = new Map<string, symbol>();
+    const columns = new Map<string, Origin>();
     for (const [name, { source, field }] of fields) {
       const input = original(source, row);
       if (input) columns.set(name, origin(input, field));
@@ -130,13 +131,16 @@ function identityQuery({ sql }: SqlRequest, { sources, from, masked }: Plan): st
     "SELECT " +
     sources.map(({ alias, key }) => alias + "._rowid_ AS " + key).join(",") +
     " " +
-    relation
+    (withFilter(sql, relation) ?? relation)
   );
 }
 export async function checkJoin(request: SqlRequest, output: Row[]): Promise<void> {
   const parsed = await checkedPlan(request);
   preserveJoinedRows(request, output);
-  if (!parsed) return;
+  if (!parsed) {
+    if (output.some((row) => joined(row))) await traceDerivedJoin(request, output);
+    return;
+  }
   const { sources } = parsed;
   const track = trackProjection(parsed) && !sources.some(({ table }) => missingOrigins(table.rows));
   const checks = measures(parsed);
@@ -177,7 +181,14 @@ function needsCheck(sources: Source[], checks: Measure[]): boolean {
 function preserveJoinedRows({ sql, tables }: SqlRequest, rows: Row[]): void {
   const masked = maskLiterals(sql);
   if (/\b(?:sum|count|avg)\s*\(/iu.test(masked)) {
-    for (const table of tables) requireOrigins(table.rows);
+    const flat = surface(sql);
+    const outer = masked.slice(flat.search(/\bselect\b/iu));
+    if (
+      /\bjoin\b/iu.test(flat) &&
+      !/\b(?:sum|count|avg|min|max)\s*\(/iu.test(outer.split(/\bfrom\b/iu)[0]!)
+    )
+      retainJoinMarker(rows);
+    for (const table of tables) if (consumesMeasure(sql, table.name)) requireOrigins(table.rows);
     return;
   }
   if (/\b(?:min|max)\s*\(/iu.test(masked)) return;
