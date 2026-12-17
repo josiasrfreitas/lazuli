@@ -1,7 +1,7 @@
 import { EngineError } from "./engine-error.js";
 import { Output } from "ai";
 import { z } from "zod/v4";
-import { chartColumns, chartProblem, legacyForm } from "./chart.js";
+import { chartColumns, chartProblem, legacyForm, timeRequired } from "./chart.js";
 import { part, storedPart, type Candidate } from "./part-schema.js";
 import { chartProjection, tableProjection, PartError, requirePart, numbers } from "./visuals.js";
 import type { AnswerPart } from "./answer.js";
@@ -37,6 +37,7 @@ function layoutProblem(title: string, columns: string[]): string | undefined {
 export type Decoded = {
   masked: string;
   answer: (AnswerPart | null)[];
+  alternative?: boolean;
   unknown: boolean;
   problems: string[];
 };
@@ -74,8 +75,27 @@ export async function decode(
       }),
     );
   }
-  if (!unknown && !answer.some((piece) => hasContent(piece))) throw new EngineError("empty_answer");
+  if (!unknown && !answer.some((piece) => hasContent(piece))) {
+    if (stored || !parts.some((value) => visualKind.safeParse(value).success))
+      throw new EngineError("empty_answer");
+    return alternative(problems);
+  }
   return { answer, unknown, problems, masked: JSON.stringify({ parts: accepted }) };
+}
+const visualKind = z.object({ type: z.enum(["chart", "table", "numbers"]) });
+function alternative(problems: string[]): Decoded {
+  // Only fixed copy can reach the reader. Validation details may contain internal identifiers.
+  const text = problems.some((issue) => issue.endsWith(timeRequired))
+    ? timeRequired
+    : "Não consigo apresentar esses dados nesse formato. Posso resumir os valores em texto.";
+  const parts = [{ type: "text" as const, text }];
+  return {
+    answer: parts,
+    masked: JSON.stringify({ parts }),
+    unknown: false,
+    alternative: true,
+    problems,
+  };
 }
 function hasContent(piece: AnswerPart | null): boolean {
   return piece !== null && (piece.type !== "text" || Boolean(piece.text.trim()));

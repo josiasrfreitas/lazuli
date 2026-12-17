@@ -4,6 +4,8 @@ import { units } from "./calculation/units.js";
 import type { Cell, Result, Row } from "./result.js";
 
 type Chart = Extract<AnswerPart, { type: "chart" }>;
+export const timeRequired =
+  "Para mostrar a evolução, preciso de uma data ou mês para cada valor. Posso comparar as categorias em barras.";
 const maxCellsPerAxis = 24;
 const minLinePoints = 3,
   maxExtra = 3,
@@ -87,8 +89,7 @@ export function chartProblem(chart: Chart, result: Result): string | undefined {
   if (chart.extra.some((name) => measures.get(name) !== measures.get(chart.y)))
     return "use medidas de extra na mesma unidade de y.";
   if (["ring", "pie"].includes(chart.form)) return slices(chart, rows);
-  if (["line", "area"].includes(chart.form) && !temporal(rows, chart))
-    return "line e area exigem data ou mês em x (AAAA-MM-DD ou AAAA-MM). Para categorias use barras.";
+  if (["line", "area"].includes(chart.form) && !temporal(rows, chart)) return timeRequired;
   return formProblem(chart, rows) ?? series(chart, rows);
 }
 
