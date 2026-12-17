@@ -62,6 +62,10 @@ export type AnswerPart =
       style: ChartStyle | null;
       /** Calculated from all y values on the server when reference is set. */
       referenceValue?: number;
+      /** What each measure adds up to in the whole result; absent when it cannot be added up. */
+      measureTotals?: Record<string, number>;
+      /** How many series of the split are drawn by name, the largest, when the rest is added up. */
+      foldedSeries?: { shown: number; total: number };
     }
   | {
       type: "table";

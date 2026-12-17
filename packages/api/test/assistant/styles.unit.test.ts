@@ -99,6 +99,7 @@ void test("computes references from all rows without putting them or resolved na
   const mean = await read({ ...chart, style: { ...style, top: 1 } });
   assert.deepEqual(mean.answer[1], {
     ...chart,
+    measureTotals: { valor: 12 },
     style: { ...style, top: 1, subtitle: "Ana" },
     referenceValue: 4,
   });
@@ -138,7 +139,7 @@ const cells = matrix.flatMap((grupo) => matrix.map((serie) => ({ grupo, serie, v
 const heat = { ...chart, form: "heatmap", split: "serie", style: null };
 void test("accepts and reads an entire 24 by 24 heatmap", async () => {
   const decoded = await read(heat, result(cells));
-  assert.deepEqual(decoded.answer[1], heat);
+  assert.deepEqual(decoded.answer[1], { ...heat, measureTotals: { valor: 576 } });
   assert.ok(
     input.safeParse({
       type: "read",
@@ -157,7 +158,7 @@ void test("accepts a payment status palette on payment categories", async () => 
     style: { ...style, palette: "status", highlight: [], subtitle: null, reference: null },
   };
   const decoded = await read(piece, result([{ situacao: "PAID", valor: 1 }]));
-  assert.deepEqual(decoded.answer[1], piece);
+  assert.deepEqual(decoded.answer[1], { ...piece, measureTotals: { valor: 1 } });
 });
 const one = result([{ valor: 1 }]);
 const months = result(
@@ -339,12 +340,12 @@ for (const engine of ["steps", "sql"] as const) {
           ...(engine === "steps"
             ? {
                 steps: [
-                  { op: "sort", column: "grupo", limit: 2 },
+                  { op: "sort", column: "grupo" },
                   { op: "select", columns: ["grupo", "saldo_reais", "media_reais", "pessoas"] },
                 ],
               }
             : {
-                sql: "SELECT grupo, saldo_reais AS valor, media_reais, pessoas FROM r2 ORDER BY grupo LIMIT 2",
+                sql: "SELECT grupo, saldo_reais AS valor, media_reais, pessoas FROM r2 ORDER BY grupo",
               }),
         },
         { engine, results: new Map([["r2", await groupedAmounts()]]) },
@@ -360,7 +361,7 @@ for (const engine of ["steps", "sql"] as const) {
         sorted,
       );
       const piece = decoded.answer[1];
-      assert.deepEqual(piece?.type === "table" && piece.totalValues, { [name]: 3 });
+      assert.deepEqual(piece?.type === "table" && piece.totalValues, { [name]: 12 });
     },
   );
   for (const repeated of [true, false]) {

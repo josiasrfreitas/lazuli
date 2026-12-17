@@ -7,6 +7,7 @@ import type {
 import { sharesOneWhole } from "@lazuli/domain";
 import { ASSISTANT_CHART_POINTS, ASSISTANT_EVERY_ROW } from "@lazuli/validators";
 
+import copyPt from "../../i18n/pt";
 import { tick } from "../catalog-blocks/format";
 import type { ChartBlock, ChartSeries, ResultColumn } from "../catalog-blocks/spec";
 import { chartShape, orderRows } from "../inicio/answer/chart-rules";
@@ -27,7 +28,6 @@ import {
   runsInTime,
   seriesColors,
   REST,
-  totalsOf,
   isHighlighted,
   wholeOf,
   type Point,
@@ -59,8 +59,11 @@ export type ChartModel = {
   pointColors: string[];
   /** Whether the series add up to their category. */
   parts: boolean;
-  /** What each series adds up to in the whole result, with what the chart leaves out. */
-  totals: ReadonlyMap<string, number>;
+  /**
+   * What each measure adds up to in the whole result, by the server's account. Null when it did not
+   * prove that they add up: no share is written then, nor offered as another form.
+   */
+  totals: ReadonlyMap<string, number> | null;
   /** The columns of the rows, with the codes behind their names. */
   series: Series[];
   time: boolean;
@@ -243,7 +246,24 @@ function withEveryMonth(rows: readonly Point[]): Point[] {
   );
 }
 
-function factsOf({ rows, series, repeated }: Plotted, axes: Axes): ChartFacts {
+/** The server's totals, in the unit of the screen. A split read in part has incomplete categories. */
+function totalsFrom(
+  { measureTotals }: ChartRequest,
+  { window, axes }: { window: ResultWindow; axes: Axes },
+): ChartModel["totals"] {
+  if (!measureTotals || (axes.split && window.rows.length < window.total)) return null;
+  const totals = new Map<string, number>();
+  for (const [index, measure] of axes.measures.entries()) {
+    const total = amount(measureTotals[measure.name], measure);
+    if (total === null) return null;
+    totals.set(seriesColumn(index), total);
+  }
+  return totals;
+}
+
+type Measured = { axes: Axes; totals: ChartModel["totals"] };
+
+function factsOf({ rows, series, repeated }: Plotted, { axes, totals }: Measured): ChartFacts {
   const [measure] = axes.measures;
   const percent = measureKind(measure) === "percent";
   const values = rows.flatMap((row) =>
@@ -260,6 +280,7 @@ function factsOf({ rows, series, repeated }: Plotted, axes: Axes): ChartFacts {
     divided: axes.split !== null || axes.measures.length > 1,
     series: series.length,
     percent,
+    summable: totals !== null,
     oneWhole: sharesOneWhole(
       { name: measure.name, unit: percent ? "percent" : measure.unit },
       values.filter((value) => value !== null),
@@ -292,9 +313,42 @@ function liesDown({ rows, series }: Plotted, time: boolean): boolean {
   return chartShape({ labels, bars: true, time, base: 0, series: series.length }).horizontal;
 }
 
-function plottedFrom(window: ResultWindow, axes: Axes): Plotted | null {
+/** The largest series under their own names, and the others added up into one at the end. */
+function withRest(plotted: Plotted, shown: number): Plotted {
+  const { rows, series } = plotted;
+  const weight = ({ column }: Series): number =>
+    rows.reduce((sum, row) => sum + Number(row[column] ?? 0), 0);
+  const largest = new Set(
+    series.toSorted((left, right) => weight(right) - weight(left)).slice(0, shown),
+  );
+  const rest = series.filter((one) => !largest.has(one)).map(({ column }) => column);
+  const kept = series.filter((one) => largest.has(one));
+  const last = seriesColumn(kept.length);
+  return {
+    ...plotted,
+    rows: rows.map((row) => ({
+      category: row.category,
+      code: row.code,
+      ...Object.fromEntries(
+        kept.map(({ column }, index) => [seriesColumn(index), row[column] ?? null]),
+      ),
+      [last]: wholeOf(row, rest),
+    })),
+    series: [
+      ...kept.map((one, index) => ({ ...one, column: seriesColumn(index) })),
+      { column: last, label: copyPt.assistantOthers, code: REST },
+    ],
+  };
+}
+
+function plottedFrom(
+  { foldedSeries }: ChartRequest,
+  { window, axes }: { window: ResultWindow; axes: Axes },
+): Plotted | null {
   const { split } = axes;
-  return split ? splitPlotted(window, { ...axes, split }) : measuresPlotted(window, axes);
+  if (!split) return measuresPlotted(window, axes);
+  const plotted = splitPlotted(window, { ...axes, split });
+  return plotted && foldedSeries ? withRest(plotted, foldedSeries.shown) : plotted;
 }
 
 function columnsOf({ series }: Plotted, axes: Axes): ResultColumn[] {
@@ -328,10 +382,11 @@ function arranged(
 /** The form to draw, and what the data says about every other one. */
 function formOf(
   part: ChartRequest,
-  { plotted, axes, chosen }: { plotted: Plotted; axes: Axes; chosen: ChartForm | null },
+  { plotted, chosen, ...measured }: Measured & { plotted: Plotted; chosen: ChartForm | null },
 ): { form: ChartForm; asked: ChartForm } {
   const limited = { ...plotted, rows: plotted.rows.slice(0, MAX_CATEGORIES) };
-  const asked = part.form ?? formWithout(factsOf(plotted, axes), liesDown(limited, axes.time));
+  const asked =
+    part.form ?? formWithout(factsOf(plotted, measured), liesDown(limited, measured.axes.time));
   return { form: chosen ?? asked, asked };
 }
 
@@ -359,12 +414,13 @@ export function chartModel(
   { window, chosen = null }: { window: ResultWindow; chosen?: ChartForm | null },
 ): ChartModel | null {
   const axes = axesOf(part, window);
-  const plotted = axes && plottedFrom(window, axes);
+  const plotted = axes && plottedFrom(part, { window, axes });
   if (!plotted) return null;
   const asStyled = part.style ?? PLAIN;
-  const { form, asked } = formOf(part, { plotted, axes, chosen });
+  const totals = totalsFrom(part, { window, axes });
+  const { form, asked } = formOf(part, { plotted, axes, totals, chosen });
   const shown = arranged(plotted, { axes, style: asStyled, form });
-  const facts = factsOf(shown, axes);
+  const facts = factsOf(shown, { axes, totals });
   if (shown.rows.length > 0 && !canDraw(form, facts)) return null;
   const rows = drawnRows(shown, { axes, style: asStyled, form });
   const style = { ...asStyled, highlight: highlightIn(rows, asStyled) };
@@ -374,7 +430,7 @@ export function chartModel(
     columns: columnsOf(shown, axes),
     rows,
     time: axes.time,
-    totals: totalsOf(plotted.rows, plotted.series),
+    totals,
     style,
     styled: Boolean(part.style),
     reference: amount(part.referenceValue, axes.measures[0]),

@@ -5,6 +5,7 @@ import { expect, within } from "storybook/test";
 import type { ChartForm, ChartRequest } from "../../../web/src/features/assistant/chart-form";
 import { ChartPart } from "../../../web/src/features/assistant/chart-part";
 import { recordedEngine } from "../../../web/test/support/recorded-assistant/engine";
+import { recordedResults, withTotals } from "../../../web/test/support/recorded-assistant/results";
 import { AssistantSource } from "../../../web/src/features/assistant/use-result";
 
 /* Every form a Lápis chart takes, over the invented results of the recorded answers. */
@@ -15,7 +16,7 @@ function Answer({ part }: { part: ChartRequest }): ReactElement {
   return (
     <AssistantSource value={source}>
       <div className="w-[min(44.5rem,calc(100vw-3rem))]">
-        <ChartPart part={part} />
+        <ChartPart part={withTotals(part, recordedResults.get(part.result))} />
       </div>
     </AssistantSource>
   );

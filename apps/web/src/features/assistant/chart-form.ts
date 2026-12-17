@@ -50,6 +50,8 @@ export type ChartFacts = {
   split: boolean;
   series: number;
   percent: boolean;
+  /** Whether the server proved that the measures add up, and so have shares at all. */
+  summable: boolean;
   /** Whether the values can be parts of one total; percentages of different wholes cannot. */
   oneWhole: boolean;
   /** Each value drawn; null is a cell without a number. */
@@ -135,7 +137,13 @@ export function canDraw(form: ChartForm, facts: ChartFacts): boolean {
 
 /** Two measures may count the same thing twice: every seat, and the occupied ones among them. */
 function pilesUp(facts: ChartFacts): boolean {
-  return facts.split && facts.series > 1 && !facts.percent && neverNegative(facts);
+  const { split, series, percent, summable } = facts;
+  return split && series > 1 && !percent && summable && neverNegative(facts);
+}
+
+/** Averages and shortened lists have no whole, and a ring of months does not say how time went. */
+function dividesAWhole({ summable, time }: ChartFacts): boolean {
+  return summable && !time;
 }
 
 /** Whether the form also reads well, so it is worth offering to someone who did not ask for it. */
@@ -147,9 +155,8 @@ const READS: Record<ChartForm, (facts: ChartFacts) => boolean> = {
   line: ({ points }) => points >= MIN_LINE_POINTS,
   area: ({ points }) => points >= MIN_LINE_POINTS,
   combo: ({ time, series }) => time && series === 2,
-  // A pile of months does not say how time went.
-  ring: ({ time }) => !time,
-  pie: ({ time }) => !time,
+  ring: dividesAWhole,
+  pie: dividesAWhole,
   heatmap: ({ series, points }) => series > 1 && points > 1,
 };
 

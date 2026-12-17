@@ -133,11 +133,11 @@ function Reference({ model }: { model: ChartModel }): ReactElement | null {
 
 function Drawn({
   model,
-  title,
+  part: { title, foldedSeries: folded },
   cut,
 }: {
   model: ChartModel;
-  title: string;
+  part: ChartRequest;
   cut: boolean;
 }): ReactElement {
   const hintId = useId();
@@ -162,6 +162,11 @@ function Drawn({
         </Suspense>
       </div>
       <Reference model={model} />
+      {folded ? (
+        <p className={styles.notice}>
+          {formatMessage(copyPt.assistantSeriesCut, String(folded.shown), String(folded.total))}
+        </p>
+      ) : null}
       {notice ? <p className={styles.notice}>{notice}</p> : null}
     </>
   );
@@ -221,11 +226,7 @@ export function ChartPart({ part }: { part: ChartRequest }): ReactElement {
         {model ? <About model={model} onForm={choose} /> : null}
       </header>
       {part.style?.subtitle ? <p className={chart.subtitle}>{part.style.subtitle}</p> : null}
-      {window && model ? (
-        <Drawn cut={window.cut} model={model} title={part.title} />
-      ) : (
-        <ChartWaiting />
-      )}
+      {window && model ? <Drawn cut={window.cut} model={model} part={part} /> : <ChartWaiting />}
     </section>
   );
 }

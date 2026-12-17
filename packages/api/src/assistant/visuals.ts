@@ -1,8 +1,9 @@
 import { ASSISTANT_LARGEST_PAGE } from "@lazuli/validators";
-import { temporal } from "./chart.js";
+import { foldedSeries, shareProblem, temporal } from "./chart.js";
+import { cutShort, partialResult, sumProblem } from "./summable.js";
 import type { AnswerPart, ChartStyle, NumberValue } from "./answer.js";
 import { metric, round } from "./calculation/metrics.js";
-import { additiveColumns, units } from "./calculation/units.js";
+import { measures, sameUnit, units } from "./calculation/units.js";
 import type { NumberRequest } from "./part-schema.js";
 import { limit as maxChartRows } from "./sources/contract.js";
 import type { Result } from "./result.js";
@@ -44,10 +45,8 @@ function aggregate(data: number[], op: "avg" | "sum"): number {
   return checked(() => measure(data.map((value) => ({ value }))) ?? 0);
 }
 function sum(result: Result, name: string): number {
-  requirePart(
-    additiveColumns(result).includes(name),
-    "só some medidas aditivas. Use sum ou count em group, sem médias, percentuais ou contagens distintas.",
-  );
+  const problem = sumProblem(result, name);
+  if (problem) throw new PartError(problem);
   return aggregate(values(result, name), "sum");
 }
 function validSize(size: number | null, max: number): boolean {
@@ -102,14 +101,14 @@ function runsInTime(piece: Chart, { rows }: Result): boolean {
 /** Checks that a chart can be sorted and cut as asked, with what is cut added up. */
 function requireOrder(
   piece: Chart,
-  { result, style, categories }: { result: Result; style: ChartStyle; categories: number },
+  { result, style, points }: { result: Result; style: ChartStyle; points: number },
 ): void {
   const { top, sort } = style;
   requirePart(
     !runsInTime(piece, result) || (top === null && !sort.startsWith("value")),
     "line, area e combo no tempo mostram todos os períodos em ordem. Use top=null e sort=as-given, ou bar para destacar os maiores.",
   );
-  if (top !== null && top < categories) {
+  if (top !== null && top < points) {
     requirePart(
       result.rows.length <= maxChartRows,
       "agrupe antes de usar top para incluir todas as categorias em Outros.",
@@ -117,7 +116,33 @@ function requireOrder(
     for (const name of [piece.y, ...piece.extra]) sum(result, name);
   }
 }
+const percentages = new Set(["%", "percent", "ratio"]);
+/** A measure already in percent is written as it is: it has no other share to give. */
+function requireShares(piece: Chart, result: Result): void {
+  const { labels } = piece.style!;
+  const unit = units(result.columns).get(piece.y) ?? "";
+  if (!["percent", "both"].includes(labels) || percentages.has(unit)) return;
+  const problem = shareProblem(piece, result);
+  if (problem) throw new PartError("labels=" + labels + " escreve a parte de um total. " + problem);
+}
+/** The totals every share is written over. Without them, the screen offers and writes none. */
+function measureTotals(piece: Chart, result: Result): Pick<Chart, "measureTotals"> {
+  if (shareProblem(piece, result)) return {};
+  const totals = [piece.y, ...piece.extra].map((name) => {
+    const known = result.rows.map((row) => row[name]).filter((value) => typeof value === "number");
+    return [name, aggregate(known, "sum")] as const;
+  });
+  return { measureTotals: Object.fromEntries(totals) };
+}
 export function chartProjection(piece: Chart, result: Result): Chart {
+  const folded = foldedSeries(piece, result);
+  return {
+    ...styledChart(piece, result),
+    ...measureTotals(piece, result),
+    ...(folded ? { foldedSeries: folded } : {}),
+  };
+}
+function styledChart(piece: Chart, result: Result): Chart {
   const { style } = piece;
   if (!style) return piece;
   const { highlight, subtitle, top, palette } = style;
@@ -138,12 +163,16 @@ export function chartProjection(piece: Chart, result: Result): Chart {
     palette !== "status" || statusAxis(piece, result),
     "status exige situações de pagamento em x ou split. Use categorical.",
   );
+  // Without a split each row is a point, even when a category comes twice.
+  const points = piece.split === null ? result.rows.length : categories.size;
   requirePart(
-    validSize(top, categories.size),
+    validSize(top, points),
     "top deve ser inteiro positivo até o número de categorias ou null.",
   );
-  requireOrder(piece, { result, style, categories: categories.size });
+  requireOrder(piece, { result, style, points });
+  requireShares(piece, result);
   if (!style.reference) return piece;
+  requirePart(!cutShort(result), partialResult);
   return { ...piece, referenceValue: reference(values(result, piece.y), style.reference) };
 }
 
@@ -173,6 +202,18 @@ async function measure(
   const value = values(source, column)[0]!;
   return { result, column, label, value, unit: units(source.columns).get(column) ?? null };
 }
+async function comparable(
+  { compare, ...request }: NumberRequest["items"][number],
+  load: Load,
+): Promise<boolean> {
+  if (!compare) return true;
+  const unit = async ({
+    result,
+    column,
+  }: Pick<NumberValue, "result" | "column">): Promise<string | undefined> =>
+    measures(await load(result)).get(column);
+  return sameUnit(await unit(request), await unit(compare));
+}
 export async function numbers(piece: NumberRequest, load: Load): Promise<AnswerPart> {
   requirePart(piece.items.length > 0 && piece.items.length <= maxItems, "use de 1 a 4 números.");
   const items = [];
@@ -180,8 +221,8 @@ export async function numbers(piece: NumberRequest, load: Load): Promise<AnswerP
     const current = await measure(request, load);
     const compare = request.compare ? await measure(request.compare, load) : null;
     requirePart(
-      !compare || current.unit === compare.unit,
-      "compare apenas medidas na mesma unidade.",
+      !compare || (await comparable(request, load)),
+      "compare apenas medidas com a mesma unidade comprovada. Calcule as duas com sum, count ou avg da mesma medida em group, ou use compare=null.",
     );
     const difference = compare ? checked(() => current.value - compare.value) : null;
 

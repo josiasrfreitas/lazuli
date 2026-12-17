@@ -32,8 +32,14 @@ function part(form: ChartForm | null, given: Partial<ChartRequest> = {}): ChartR
     ["x"]: "faixa",
     ["y"]: "alunos",
     ...(form ? { form, extra: [], split: null } : {}),
+    measureTotals: { alunos: 173, vagas: 22, presenca: 100 },
     ...given,
   };
+}
+
+/** As the server sends what it could not prove to add up: without totals. */
+function unproven({ measureTotals: _left, ...asked }: ChartRequest): ChartRequest {
+  return asked;
 }
 
 function drawn(asked: ChartRequest, window: ResultWindow): ReturnType<typeof chartModel> {
@@ -123,6 +129,32 @@ void it("turns a split into named series, with nothing where a pair is missing",
   assert.equal(drawn(part("bar", { split: "situacao" }), twice), null);
 });
 
+void it("draws the seven largest of twelve series and adds the rest up, a nameless one included", () => {
+  const teachers = Array.from({ length: 12 }, (_item, index) =>
+    index === 11 ? null : `Professor Exemplo ${String(index + 1)}`,
+  );
+  const rows = Array.from({ length: 14 }, (_item, index) => index).flatMap((index) =>
+    teachers.map((situacao, place) => ({
+      mes: `${String(2025 + Math.floor(index / 12))}-${String((index % 12) + 1).padStart(2, "0")}`,
+      situacao,
+      alunos: place + 1,
+    })),
+  );
+  const asked = part("line", {
+    ["x"]: "mes",
+    split: "situacao",
+    foldedSeries: { shown: 7, total: 12 },
+  });
+  const model = drawn(asked, windowOf(rows));
+  const names = model?.series.map(({ label }) => label) ?? [];
+  assert.equal(names.length, 8);
+  assert.ok(names.includes("—"));
+  assert.equal(names.at(-1), "Outros");
+  // The five smallest: 1 + 2 + 3 + 4 + 5.
+  assert.ok(model?.rows.every((row) => row["value7"] === 15));
+  assert.match(model?.colors.at(-1) ?? "", /muted-foreground/u);
+});
+
 void it("names each measure in the legend, and none of them alone in the header", () => {
   const model = drawn(part("line", { ["x"]: "mes", extra: ["vagas"] }), months);
   assert.equal(model?.block.series.length, 2);
@@ -146,6 +178,12 @@ void it("offers a ring of percentages only when they make a whole", () => {
   assert.ok(!drawn(asked, shares([90, 85]))?.forms.includes("ring"));
   // Not even when the answer asks for it: the server refuses it by the same rule.
   assert.equal(drawn(part("ring", { ["y"]: "presenca" }), shares([90, 85])), null);
+});
+
+void it("offers no ring and no pile for what the server did not prove to add up", () => {
+  assert.deepEqual(drawn(unproven(part("bar")), bands)?.forms, ["bar", "bar-horizontal"]);
+  const piled = drawn(unproven(part("bar", { split: "situacao" })), split);
+  assert.deepEqual(piled?.forms, ["bar", "bar-horizontal", "heatmap"]);
 });
 
 void it("gives each category its own color and leaves the uninformed one grey", () => {

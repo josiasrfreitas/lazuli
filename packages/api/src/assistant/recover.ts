@@ -1,7 +1,7 @@
 import { SourceError } from "./sources/contract.js";
 import { z } from "zod/v4";
 import type { AnswerPart, ChartStyle, TableStyle } from "./answer.js";
-import { part } from "./part-schema.js";
+import { part, type NumberRequest } from "./part-schema.js";
 import {
   decode,
   problem,
@@ -11,9 +11,18 @@ import {
   columnLimit,
   titleLimit,
 } from "./parts.js";
-import { chartColumns, timeRequired, withoutEcho } from "./chart.js";
+import {
+  chartColumns,
+  chartProblem,
+  foldedSeries,
+  maxCategories,
+  seriesCount,
+  withoutEcho,
+} from "./chart.js";
+import { reasonFor, refusalNote, tableNote } from "./reasons.js";
 import { chartProjection, tableProjection, PartError } from "./visuals.js";
 import type { Result } from "./result.js";
+import { cutShort, sumProblem } from "./summable.js";
 
 type Visual = Extract<AnswerPart, { type: "chart" | "table" }>;
 const tableDefaults: TableStyle = {
@@ -45,6 +54,7 @@ const request = z
     ),
   })
   .passthrough();
+const tableTitle = "Dados da consulta";
 type Request = z.infer<typeof request>;
 
 function valid(input: object, source: Result): Visual | undefined {
@@ -106,7 +116,7 @@ function plainTable(input: Request, source: Result): Visual | undefined {
     {
       type: "table",
       result: input.result,
-      title: "Dados da consulta",
+      title: tableTitle,
       width: "full",
       columns,
       style: null,
@@ -116,6 +126,7 @@ function plainTable(input: Request, source: Result): Visual | undefined {
 }
 
 function totalReason(name: string, source: Result): string {
+  if (cutShort(source)) return "a lista mostra só uma parte dos registros";
   const unit = source.columns.find((column) => column.name === name)?.unit;
   if (unit === "%" || /(?:^|_)(?:percentual|porcentagem|pct|percent)(?:_|$)/iu.test(name))
     return "percentuais não se somam";
@@ -156,98 +167,132 @@ function formatTotals(reasons: Map<string, string[]>): string | undefined {
   return notes.join(" ") || undefined;
 }
 
-type Recovery = { piece: Visual; note?: string | undefined; switched?: boolean };
-function restore(
-  input: Request,
-  { source, alternative }: { source: Result; alternative: boolean },
-): Recovery | undefined {
-  const piece = simplify(input, source);
-  if (piece) return { piece, note: totalNote(input, { piece, source }) };
-  if (!alternative) return;
-  const table = plainTable(input, source);
-  if (table)
-    return {
-      piece: table,
-      switched: true,
-      note: "Esse formato não serve para estes dados. Mostro os valores em tabela.",
-    };
-}
+type Recovery = {
+  piece: Visual | NumberRequest;
+  /** Told to the person beside the piece. */
+  note?: string | undefined;
+  /** Told to the model in the next turn. */
+  remember: string;
+  switched?: boolean;
+};
 
-async function availableSource(input: Request, context: Reader): Promise<Result | undefined> {
-  if (!/^r[1-9]\d*$/u.test(input.result)) return;
+async function availableSource(id: string, context: Reader): Promise<Result | undefined> {
+  if (!/^r[1-9]\d*$/u.test(id)) return;
   try {
-    return context.results.get(input.result) ?? (await context.conversation.result(input.result));
+    return context.results.get(id) ?? (await context.conversation.result(id));
   } catch (error) {
     if (!(error instanceof SourceError)) throw error;
     return;
   }
 }
 
-function numberTable(value: object): Request | undefined {
+function asTable(
+  input: Request,
+  { source, problem }: { source: Result; problem: string },
+): Recovery | undefined {
+  const piece = plainTable(input, source);
+  if (!piece) return;
+  const remember = refusalNote(input, { problem, instead: "uma tabela" });
+  return { piece, switched: true, note: tableNote(problem), remember };
+}
+
+type Refused = { context: Reader; problem: string };
+async function stands(piece: NumberRequest, context: Reader): Promise<boolean> {
+  const { problems } = await decode(JSON.stringify({ parts: [piece] }), context);
+  return problems.length === 0;
+}
+async function repairNumbers(
+  value: object,
+  { context, problem }: Refused,
+): Promise<Recovery | undefined> {
   const piece = part.safeParse(value).data;
   if (piece?.type !== "numbers") return;
+  // Without the comparison, the numbers themselves may still stand.
+  const alone = { ...piece, items: piece.items.map((item) => ({ ...item, compare: null })) };
+  const compared = piece.items.some((item) => item.compare !== null);
+  if (compared && (await stands(alone, context)))
+    return {
+      piece: alone,
+      note: "Mostro sem a comparação porque " + reasonFor(problem) + ".",
+      remember: refusalNote(value, { problem, instead: "o quadro sem a comparação" }),
+    };
   const items = piece.items.flatMap((item) => (item.compare ? [item, item.compare] : [item]));
-  const result = items[0]?.result;
-  if (!result || items.some((item) => item.result !== result)) return;
-  return {
-    type: "table",
-    result,
-    width: "full",
-    title: "Dados da consulta",
+  const id = items[0]?.result ?? "";
+  const source = await availableSource(id, context);
+  const columns = items.filter((item) => item.result === id).map((item) => item.column);
+  const table = {
+    type: "table" as const,
+    result: id,
+    width: piece.width,
     style: null,
-    columns: [...new Set(items.map((item) => item.column))],
+    title: tableTitle,
+    columns: [...new Set(columns)],
   };
+  const fixed = source && asTable(table, { source, problem });
+  return fixed && { ...fixed, remember: refusalNote(value, { problem, instead: "uma tabela" }) };
 }
 
 async function repairPart(
   value: object,
-  { context, alternative }: { context: Reader; alternative: boolean },
+  { context, problem }: Refused,
 ): Promise<Recovery | undefined> {
   const input = request.safeParse(value).data;
-  if (!input) {
-    const table = alternative ? numberTable(value) : undefined;
-    if (!table) return;
-    const data = await availableSource(table, context);
-    const piece = data && plainTable(table, data);
-    return piece
-      ? {
-          piece,
-          switched: true,
-          note: "Estes dados não cabem em um indicador. Veja os valores em tabela.",
-        }
-      : undefined;
-  }
-  const source = await availableSource(input, context);
-  return source ? restore(input, { source, alternative }) : undefined;
+  if (!input) return repairNumbers(value, { context, problem });
+  const source = await availableSource(input.result, context);
+  if (!source) return;
+  const piece = simplify(input, source);
+  if (!piece) return asTable(input, { source, problem });
+  const remember = refusalNote(input, { problem, instead: "o mesmo conteúdo sem esse ajuste" });
+  return { piece, note: totalNote(input, { piece, source }), remember };
+}
+
+type ChartRequest = Extract<Visual, { type: "chart" }>;
+/** The refusal of a chart whose only fault is having more series than can be told apart. */
+function tooManySeries(chart: ChartRequest, source: Result): string | undefined {
+  const names = new Set(source.columns.map(({ name }) => name));
+  if (!chartColumns(chart).every((name) => names.has(name))) return;
+  if (seriesCount(chart, source.rows) <= maxCategories || foldedSeries(chart, source)) return;
+  const problem = chartProblem(chart, source);
+  return problem?.startsWith("split admite") ? problem : undefined;
+}
+
+/** Too many series of what does not add up: every cell of a heat map, or a table when not even that. */
+async function crowded(value: object, context: Reader): Promise<Recovery | undefined> {
+  const read = part.safeParse(value).data;
+  if (read?.type !== "chart" || read.split === null || read.form === "heatmap") return;
+  const source = await availableSource(read.result, context);
+  const problem = source && tooManySeries(read, source);
+  if (!source || !problem) return;
+  const count = seriesCount(read, source.rows);
+  const map = simplify({ ...read, form: "heatmap" }, source);
+  if (!map) return asTable(read, { source, problem });
+  return {
+    piece: map,
+    note: `São ${count} séries, e ${reasonFor(sumProblem(source, read.y) ?? "")}. Mostro em mapa de calor.`,
+    remember: refusalNote(read, { problem, instead: "um mapa de calor" }),
+  };
 }
 
 function addNotes(
   parts: object[],
-  { repairs, original }: { repairs: Recovery[]; original: Decoded },
+  { repairs, original }: { repairs: Recovery[]; original: Pick<Decoded, "alternative"> },
 ): void {
   const notes = new Set<string>();
   for (const fixed of repairs) {
     if (!fixed.note) continue;
-    if (fixed.switched) notes.add(fixed.note);
+    if (fixed.switched && original.alternative) notes.add(fixed.note);
     else {
       const after = parts.indexOf(fixed.piece) + 1;
       if (parts.length < partLimit) parts.splice(after, 0, { type: "text", text: fixed.note });
-      else if (!prependText(parts.slice(after), fixed.note)) {
-        // At the six-part limit, keep the notice on its own table.
+      else if (!prependText(parts.slice(after), fixed.note) && "title" in fixed.piece) {
+        // At the six-part limit, keep the notice on its own visual.
         fixed.piece.title = (fixed.piece.title + " — " + fixed.note).slice(0, titleLimit);
       }
     }
   }
-  addNote(parts, { notes, original });
+  if (notes.size > 0) addNote(parts, [...notes].join(" "));
 }
-function addNote(
-  parts: object[],
-  { notes, original }: { notes: Set<string>; original: Decoded },
-): void {
-  if (notes.size === 0) return;
-  const text = original.problems.some((issue) => issue.endsWith(timeRequired))
-    ? "Para mostrar a evolução, preciso de datas ou meses. Veja os valores em tabela."
-    : [...notes].join(" ");
+function addNote(parts: object[], text: string): void {
   if (parts.length < partLimit) {
     parts.unshift({ type: "text", text });
     return;
@@ -266,29 +311,67 @@ function prependText(parts: object[], text: string): boolean {
   return false;
 }
 
-// Keep the diagnostic for the one model rewrite. Only validated candidates go
-// back through decoding, so history never stores projected values or revealed names.
-export async function decodeResponse(raw: string, context: Reader): Promise<Decoded> {
-  const original = await decode(raw, context);
-  if (original.unknown || original.problems.length === 0) return original;
-  const { parts } = JSON.parse(raw) as { parts: object[] };
+function partsOf(raw: string): object[] {
+  const { parts } = JSON.parse(raw) as { parts?: object[] };
+  return Array.isArray(parts) && parts.length <= partLimit ? parts : [];
+}
+
+/** Settles here what has one honest answer, so that the model is not asked again for it. */
+async function adapted(
+  raw: string,
+  context: Reader,
+): Promise<{ raw: string; repairs: Recovery[] }> {
+  const parts = partsOf(raw);
   const repairs: Recovery[] = [];
   for (const [index, value] of parts.entries()) {
-    if (!original.alternative && original.answer[index] !== null) continue;
-    const fixed = await repairPart(value, { context, alternative: !!original.alternative });
+    const fixed = await crowded(value, context);
     if (!fixed) continue;
     repairs.push(fixed);
     parts[index] = fixed.piece;
   }
+  if (repairs.length === 0) return { raw, repairs };
+  addNotes(parts, { repairs, original: { alternative: false } });
+  return { raw: JSON.stringify({ parts }), repairs };
+}
+
+/** Each refused piece in its own place, as near to what was asked as the data allows. */
+async function repaired(
+  raw: string,
+  { context, original }: { context: Reader; original: Decoded },
+): Promise<{ parts: object[]; repairs: Recovery[] }> {
+  const parts = partsOf(raw);
+  const repairs: Recovery[] = [];
+  for (const [index, value] of parts.entries()) {
+    const prefix = `Peça ${index + 1} — `;
+    const problem = original.problems.find((issue) => issue.startsWith(prefix));
+    const fixed = problem === undefined ? undefined : await repairPart(value, { context, problem });
+    if (!fixed) continue;
+    repairs.push(fixed);
+    parts[index] = fixed.piece;
+  }
+  return { parts, repairs };
+}
+
+// Keep the diagnostic for the one model rewrite. Only validated candidates go
+// back through decoding, so history never stores projected values or revealed names.
+export async function decodeResponse(answered: string, context: Reader): Promise<Decoded> {
+  const { raw, repairs: settled } = await adapted(answered, context);
+  const decoded = await decode(raw, context);
+  const remembered = settled.map(({ remember }) => remember);
+  const original = { ...decoded, notes: [...remembered, ...decoded.notes] };
+  if (original.unknown || original.problems.length === 0) return original;
+  const { parts, repairs } = await repaired(raw, { context, original });
   if (repairs.length === 0) return original;
   addNotes(parts, { repairs, original });
   const recovered = await decode(JSON.stringify({ parts }), context);
   if (recovered.unknown || recovered.alternative) return original;
   return {
     ...recovered,
+    notes: [...remembered, ...repairs.map(({ remember }) => remember), ...recovered.notes],
     problems: original.problems,
+    ...(original.refused ? { refused: original.refused } : {}),
     recovered: true,
-    refusedTotal: repairs.some((fixed) => !!fixed.note && !fixed.switched),
-    alternative: repairs.some((fixed) => fixed.switched),
+    refusedTotal: repairs.some((fixed) => /ficou sem total/u.test(fixed.note ?? "")),
+    alternative: !!original.alternative && repairs.some((fixed) => fixed.switched),
   };
 }

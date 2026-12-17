@@ -8,9 +8,9 @@ import type { ChartModel } from "./chart-model";
 import { formatAmount } from "./columns";
 
 /** What the legend writes of each part; a measure in percent is its own share already. */
-function figuresOf({ style, kind }: ChartModel): Figures {
+function figuresOf({ style, kind, totals }: ChartModel): Figures {
   const { labels } = style;
-  if (kind === "percent") return { shares: false, total: true };
+  if (kind === "percent" || !totals) return { shares: false, total: true };
   return { shares: labels !== "value", values: labels !== "percent", total: true };
 }
 
@@ -36,7 +36,7 @@ export function PartsChart({ model, title }: { model: ChartModel; title: string 
         value: values[index] ?? 0,
         color: pointColors[index] ?? "var(--chart-1)",
       }))}
-      total={values.reduce((sum, value) => sum + value, 0)}
+      total={model.totals?.get("value") ?? values.reduce((sum, value) => sum + value, 0)}
       unit={copyPt.total}
     />
   );

@@ -54,6 +54,14 @@ function resultColumns(source: Source, rows: Row[]): Result["columns"] {
   });
 }
 
+/** The units the model is not told, kept so that counts and hours can be added up and compared. */
+function hiddenMeasures({ columns }: Source): NonNullable<Result["measures"]> {
+  const numbers = Object.entries(columns).filter(
+    ([, { type, unit }]) => type === "number" && unit !== "reais",
+  );
+  return Object.fromEntries(numbers.map(([name, { unit }]) => [name, unit]));
+}
+
 function validateRows(source: Source, rows: Row[]): void {
   const keys = Object.keys(source.columns);
   for (const row of rows) {
@@ -190,6 +198,7 @@ export async function querySource(
       name: source.key,
       rows,
       columns: resultColumns(visible, base),
+      measures: hiddenMeasures(visible),
       total: rows.length,
       cut: false,
       filters,

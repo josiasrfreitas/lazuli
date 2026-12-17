@@ -8034,6 +8034,7 @@
   "assistantFormLine": "Linha",
   "assistantFormRing": "Anel",
   "assistantFormPie": "Pizza",
+  "assistantSeriesCut": "{0} maiores de {1}, com o restante somado em Outros.",
   "assistantOthers": "Outros",
   "assistantFormShares": "Barras 100%",
   "assistantFormCombo": "Barras e linha",

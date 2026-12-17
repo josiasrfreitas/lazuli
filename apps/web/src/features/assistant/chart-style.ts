@@ -232,19 +232,6 @@ export function pointColors(
   });
 }
 
-/** The sum of each measure over the whole result. */
-export function totalsOf(
-  rows: readonly Point[],
-  series: readonly Series[],
-): ReadonlyMap<string, number> {
-  return new Map(
-    series.map(({ column }) => [
-      column,
-      rows.reduce((sum, row) => sum + (numberIn(row, column) ?? 0), 0),
-    ]),
-  );
-}
-
 type Kind = "money" | "percent" | "number";
 const THOUSAND = 1000;
 
@@ -262,7 +249,8 @@ export function shareText(value: number, whole: number): string {
 
 /**
  * What is written on a mark. A share is of the category when its series are parts of it, else of
- * the whole measure, drawn or not; a measure in percent has no other share to give.
+ * the whole measure by the server's total, drawn or not. Without that total there is no share, and
+ * a measure in percent has no other to give.
  */
 export function markWriter(
   labels: ChartStyle["labels"],
@@ -272,7 +260,7 @@ export function markWriter(
     series,
     parts,
   }: {
-    totals: ReadonlyMap<string, number>;
+    totals: ReadonlyMap<string, number> | null;
     kind: Kind;
     series: readonly Series[];
     parts: boolean;
@@ -284,7 +272,7 @@ export function markWriter(
     const value = numberIn(row, column);
     if (value === null) return "";
     const written = shortAmount(value, kind);
-    if (labels === "value" || kind === "percent") return written;
+    if (labels === "value" || kind === "percent" || !totals) return written;
     const whole = parts ? wholeOf(row, columns) : totals.get(column);
     const share = shareText(value, whole ?? 0);
     return labels === "percent" ? share : `${written} · ${share}`;

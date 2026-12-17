@@ -197,6 +197,11 @@ async function attempt(
   return { decoded, response: last.response.messages };
 }
 
+/** Words explain what was refused, and a valid visual of the same kind needs no explanation. */
+function settles(piece: Decoded["answer"][number], { refused = [] }: Decoded): boolean {
+  if (piece?.type === "text") return Boolean(piece.text.trim());
+  return piece !== null && refused.includes(piece.type);
+}
 function worse(first: Decoded, next: Decoded): boolean {
   if (
     first.refusedTotal &&
@@ -204,10 +209,7 @@ function worse(first: Decoded, next: Decoded): boolean {
   )
     return true;
   if (first.alternative)
-    return (
-      !next.answer.some((piece) => piece?.type === "text" && piece.text.trim()) ||
-      next.problems.length > 0
-    );
+    return next.problems.length > 0 || !next.answer.some((piece) => settles(piece, first));
   const requested = first.answer.filter((piece) => piece?.type !== "text").length;
   const delivered = next.answer.filter((piece) => piece && piece.type !== "text").length;
   return delivered < requested || next.problems.length > first.problems.length;
@@ -302,6 +304,7 @@ async function complete(
       calls,
       ids: [...calls.keys()],
       index: resultIndex([...calls.keys()], results),
+      ...(decoded.notes.length > 0 ? { notes: decoded.notes } : {}),
       table: decoded.answer.find((piece) => piece?.type === "table")?.result,
     },
   ];

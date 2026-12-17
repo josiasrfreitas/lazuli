@@ -153,6 +153,7 @@ void it("reads the heat map cell by cell, an empty one as having no record", asy
       extra: [],
       split: "dia",
       style: { ...PLAIN, labels: "both" },
+      measureTotals: { alunos: 16 },
     },
     {
       window: {

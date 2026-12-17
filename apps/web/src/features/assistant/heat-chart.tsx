@@ -132,10 +132,10 @@ function cellWriter(model: ChartModel, columns: number): (cell: Cell | null) => 
 type Reading = { title: string; label: string; value: string };
 
 /** A share is of the category in x, as in every divided chart, whichever way the map is turned. */
-function amountOf({ value, point }: Cell, { series, style, kind }: ChartModel): string {
+function amountOf({ value, point }: Cell, { series, style, kind, totals }: ChartModel): string {
   if (value === null) return copyPt.noRecord;
   const written = formatAmount({ value, type: kind });
-  if (!SHARES.has(style.labels) || kind === "percent") return written;
+  if (!SHARES.has(style.labels) || kind === "percent" || !totals) return written;
   const whole = wholeOf(
     point,
     series.map(({ column }) => column),

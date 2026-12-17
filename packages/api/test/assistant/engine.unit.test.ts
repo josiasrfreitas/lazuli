@@ -567,6 +567,7 @@ void test("changes only the chart form on agora em pizza in the same conversatio
           { name: "turma", type: "text" },
           { name: "vagas", type: "number" },
         ],
+        measures: { vagas: "seats" },
         total: 2,
         cut: false,
         filters: {},
@@ -610,6 +611,8 @@ const distribution: Conversation = {
             { faixa_etaria: "Adultos", percentual: 60 },
             { faixa_etaria: "Adolescentes", percentual: 40 },
           ],
+          // Shares of one total, as share calculates them.
+          additive: ["percentual"],
           total: 2,
           cut: false,
           filters: {},
@@ -631,6 +634,8 @@ const pie = {
   extra: [],
   split: null,
 };
+/** Sent to the screen beside the piece, and never kept. */
+const whole = { measureTotals: { percentual: 100 } };
 const tableOnly = { ...visual, type: "table", columns: ["faixa_etaria", "percentual"] };
 for (const [question, piece] of [
   ["Agora em pizza.", pie],
@@ -668,15 +673,99 @@ for (const [question, piece] of [
       new AbortController().signal,
     );
     assert.equal(calls, piece === pie ? 2 : 1);
-    assert.deepEqual(delivered, [piece]);
+    const shown = piece === pie ? { ...piece, ...whole } : piece;
+    assert.deepEqual(delivered, [shown]);
     assert.deepEqual(events.slice(-2), [
-      { type: "part", position: 0, part: piece },
+      { type: "part", position: 0, part: shown },
       { type: "done" },
     ]);
     assert.deepEqual(JSON.parse(history.archive.at(-1)!.answer), { parts: [piece] });
     assert.match(JSON.stringify(history.messages), /Inadimplentes por faixa etária/u);
   });
 }
+
+/** Invented revenue by teacher, as calcular returns it. */
+function earned(rows: object[], additive: string[]): object {
+  return {
+    name: "calcular",
+    rows,
+    total: rows.length,
+    additive,
+    columns: [
+      { name: "professor", type: "text" },
+      { name: "mes", type: "text" },
+      { name: "valor", type: "number" },
+    ],
+    filters: {},
+    cut: false,
+  };
+}
+
+void test("remembers why a chart did not appear as asked until someone asks", async () => {
+  const teachers = Array.from(
+    { length: 12 },
+    (_item, index) => "Professor Exemplo " + String(index),
+  );
+
+  const months = ["2026-01", "2026-02", "2026-03"];
+  const results: Record<string, object> = {
+    r1: earned(
+      teachers.map((professor, index) => ({ professor, mes: null, valor: index + 1 })),
+      ["valor"],
+    ),
+    r2: earned(
+      teachers.flatMap((professor) => months.map((mes) => ({ professor, mes, valor: 1 }))),
+      ["valor"],
+    ),
+  };
+  const local: Conversation = {
+    ...conversation,
+    result: (id) => Promise.resolve(results[id] as Awaited<ReturnType<Conversation["result"]>>),
+  };
+  const chart = { ...pie, title: "Receita", result: "r1", ["x"]: "professor", ["y"]: "valor" };
+  const line = { ...chart, form: "line" };
+  const replies = [
+    [{ ...chart, form: "bar" }],
+    // Refused twice: the first answer and its one correction.
+    [text, line],
+    [text, line],
+    [text, { ...line, result: "r2", ["x"]: "mes", split: "professor" }],
+    [text],
+  ];
+  const bodies: string[] = [];
+  const answer = replay((_url, init) => {
+    const parts = replies[bodies.length]!;
+    bodies.push(serializedBody(init?.body));
+    return Promise.resolve(catalogStream(false, { answer: JSON.stringify({ parts }) }));
+  });
+  const history: History = { archive: [], messages: [] };
+  const answers = [];
+  for (const question of [
+    "Receita por professor",
+    "Em linha",
+    "Mês a mês",
+    "Por que não apareceu?",
+  ])
+    answers.push(
+      await answer(
+        actor,
+        { question, history, conversation: local },
+        capture([]),
+        new AbortController().signal,
+      ),
+    );
+  assert.equal(bodies.length, 5);
+  assert.deepEqual(
+    answers.map((parts) => parts.map(({ type }) => type)),
+    [["chart"], ["text", "table", "text"], ["text", "chart"], ["text"]],
+  );
+  const asked = bodies[4]!;
+  assert.match(
+    asked,
+    /“Em linha”: Não apareceu como pedido: gráfico de linha, porque falta uma data/u,
+  );
+  assert.match(asked, /“Mês a mês”: Adaptado: gráfico de linha com 12 séries/u);
+});
 
 void test("diagnoses an empty answer without recording its rejected content", async () => {
   const failures: object[] = [];
@@ -764,11 +853,31 @@ void test("explains a refused visual and presents a compatible alternative in th
     capture([]),
     new AbortController().signal,
   );
-  assert.deepEqual(delivered, replacement);
+  assert.deepEqual(delivered, [explanation, { ...pie, form: "bar", ...whole }]);
   assert.equal(requests.length, 2);
   assert.match(requests[1]!, /data ou mês/u);
   assert.match(requests[1]!, /"tool_choice":"none"/u);
   assert.deepEqual(JSON.parse(history.archive[0]!.answer), { parts: replacement });
+});
+
+void test("takes a corrected chart sent without words over the table that stood in for it", async () => {
+  const history: History = { archive: [], messages: [] };
+  const bars = { ...pie, form: "bar" };
+  let calls = 0;
+  const answer = replay(() => {
+    calls++;
+    const parts = [calls === 1 ? { ...pie, form: "line" } : bars];
+    return Promise.resolve(catalogStream(false, { answer: JSON.stringify({ parts }) }));
+  });
+  const delivered = await answer(
+    actor,
+    { history, question: "Em linha, por favor.", conversation: distribution },
+    capture([]),
+    new AbortController().signal,
+  );
+  assert.equal(calls, 2);
+  assert.partialDeepStrictEqual(delivered, [bars]);
+  assert.deepEqual(JSON.parse(history.archive[0]!.answer), { parts: [bars] });
 });
 
 for (const retry of [invalid, pie]) {
@@ -902,7 +1011,7 @@ void test("preserves Markdown around authorized class and person references", as
   assert.deepEqual(JSON.parse(history.archive[0]!.answer), { parts });
 });
 
-async function repeatVisual(piece: object): Promise<object[]> {
+async function repeatVisual(piece: object, source = distribution): Promise<object[]> {
   let requests = 0;
   const history: History = { archive: [], messages: [] };
   const answer = replay(() => {
@@ -911,12 +1020,17 @@ async function repeatVisual(piece: object): Promise<object[]> {
   });
   const delivered = await answer(
     actor,
-    { history, question: "Mostre", conversation: distribution },
+    { history, question: "Mostre", conversation: source },
     capture([]),
     new AbortController().signal,
   );
   assert.equal(requests, 2);
-  assert.deepEqual(JSON.parse(history.archive[0]!.answer), { parts: delivered });
+  const kept = delivered.map((part) =>
+    part.type === "chart"
+      ? Object.fromEntries(Object.entries(part).filter(([key]) => key !== "measureTotals"))
+      : part,
+  );
+  assert.deepEqual(JSON.parse(history.archive[0]!.answer), { parts: kept });
   return delivered;
 }
 
@@ -930,14 +1044,18 @@ void test("keeps the table and bars when a requested total would sum percentages
     totals: ["percentual"],
     density: "compact",
   };
-  const delivered = await repeatVisual({ ...tableOnly, style });
+  const rates: Conversation = {
+    ...distribution,
+    result: async (id) => ({ ...(await distribution.result(id)), additive: [] }),
+  };
+  const delivered = await repeatVisual({ ...tableOnly, style }, rates);
   assert.deepEqual(delivered[0], { ...tableOnly, style: { ...style, totals: [] } });
   assert.match(JSON.stringify(delivered[1]), /coluna 2 porque percentuais não se somam/u);
 });
 
 void test("keeps a chart after a second invalid style without inventing a different form", async () => {
   const delivered = await repeatVisual({ ...pie, style: { palette: "invalid" } });
-  assert.deepEqual(delivered, [pie]);
+  assert.deepEqual(delivered, [{ ...pie, ...whole }]);
 });
 
 void test("explains an impossible form and gives a plain table after a second refusal", async () => {

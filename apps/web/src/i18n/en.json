@@ -8034,6 +8034,7 @@
   "assistantFormLine": "Line",
   "assistantFormRing": "Ring",
   "assistantFormPie": "Pie",
+  "assistantSeriesCut": "{0} largest of {1}, with the rest added up in Others.",
   "assistantOthers": "Others",
   "assistantFormShares": "100% stacked bars",
   "assistantFormCombo": "Bars and line",

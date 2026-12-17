@@ -24,13 +24,28 @@ function windowOf(rows: AssistantRow[]): ResultWindow {
   return { name: "r1", columns: COLUMNS, rows, total: rows.length, filters: {}, cut: false };
 }
 
+function totals(window: ResultWindow, names: string[]): Record<string, number> {
+  return Object.fromEntries(names.map((name) => [name, totalOf(window, name)]));
+}
+
+function totalOf({ rows }: ResultWindow, name: string): number {
+  return rows.reduce((sum, row) => sum + Number(row[name] ?? 0), 0);
+}
+
 function draw(
   window: ResultWindow,
-  { style, ...given }: { style?: Partial<Style> } & Omit<Partial<ChartRequest>, "style">,
+  {
+    style,
+    proven = true,
+    ...given
+  }: { style?: Partial<Style>; proven?: boolean } & Omit<Partial<ChartRequest>, "style">,
 ): ChartModel {
+  const measure = given["y"] ?? "alunos";
   const model = chartModel(
     {
       type: "chart",
+      // The server's account of the whole result.
+      ...(proven ? { measureTotals: totals(window, [measure, ...(given.extra ?? [])]) } : {}),
       result: "r1",
       title: "Alunos",
       ["x"]: "turma",
@@ -91,6 +106,22 @@ void it("writes the share of the whole result, not of the categories that fit", 
   const model = draw(many, { style: { labels: "percent" } });
   assert.equal(model.rows.length, 24);
   assert.equal(written(model)[0], "2%");
+});
+
+void it("writes shares of the server's total when only the first rows arrive", () => {
+  const first = windowOf(
+    Array.from({ length: 120 }, (_item, index) => ({ turma: `T${String(index)}`, alunos: 1 })),
+  );
+  // The row left out holds 280 of the 400.
+  const cut = { ...first, total: 121 };
+  const model = draw(cut, { measureTotals: { alunos: 400 }, style: { labels: "percent" } });
+  assert.equal(written(model)[0], "0%");
+  assert.equal(model.totals?.get("value"), 400);
+});
+
+void it("writes the value alone when the server gave no total to share", () => {
+  const model = draw(classes, { proven: false, style: { labels: "both" } });
+  assert.deepEqual(written(model), ["4", "9", "1", "6"]);
 });
 
 void it("sets the highlighted category apart, unless it went into the rest", () => {
