@@ -1,4 +1,3 @@
-import { ASSISTANT_EVERY_ROW } from "@lazuli/validators";
 import { Weekday } from "@lazuli/db/prisma";
 import type { Capability } from "@lazuli/auth/capabilities";
 import type { TransactionClient } from "@lazuli/db";
@@ -154,7 +153,7 @@ export type Source = {
 };
 
 export class SourceError extends Error {}
-export const limit = ASSISTANT_EVERY_ROW;
+export { ASSISTANT_EVERY_ROW as limit } from "@lazuli/validators";
 export const dateLength = 10;
 const monthLength = 7;
 export function dateFields(date: string | null): { data: string | null; mes: string | null } {

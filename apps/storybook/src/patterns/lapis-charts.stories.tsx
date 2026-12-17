@@ -11,12 +11,10 @@ import { AssistantSource } from "../../../web/src/features/assistant/use-result"
 
 const source = { engine: recordedEngine(0), conversation: "story", restart: () => {} };
 
-function Answer({ part, wide = false }: { part: ChartRequest; wide?: boolean }): ReactElement {
+function Answer({ part }: { part: ChartRequest }): ReactElement {
   return (
     <AssistantSource value={source}>
-      <div
-        className={wide ? "w-[min(72rem,calc(100vw-3rem))]" : "w-[min(44.5rem,calc(100vw-3rem))]"}
-      >
+      <div className="w-[min(44.5rem,calc(100vw-3rem))]">
         <ChartPart part={part} />
       </div>
     </AssistantSource>
@@ -273,7 +271,6 @@ export const HeatMapWithAHighlight: Story = {
   args: { part: styled(slots, { highlight: ["18:30"], labels: "value", legend: "hidden" }) },
 };
 
-/** The width an answer takes where there is room for it. */
-export const Wide: Story = {
-  args: { part: styled(money("combo", ["previsto_reais"]), { labels: "value" }), wide: true },
+export const FiguresOfBarsAndLine: Story = {
+  args: { part: styled(money("combo", ["previsto_reais"]), { labels: "value" }) },
 };
