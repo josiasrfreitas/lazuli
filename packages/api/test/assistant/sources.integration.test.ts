@@ -188,7 +188,7 @@ void it("removes a restricted grouping axis before discovery, filtering and calc
   const refused = await read(restricted, { ...request, filtros: { professor: "PROFESSOR_001" } });
   assert.deepEqual(refused, {
     status: "feedback",
-    message: "Filtro não aplicado: professor. Use de, ate ou igualdade em inicio",
+    message: "Sem acesso.",
   });
 });
 
