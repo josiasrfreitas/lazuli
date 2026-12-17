@@ -6,7 +6,11 @@ import { cn } from "../lib/utils";
 import { usageMeterState, type UsageMeterState } from "./usage-meter";
 
 const PERCENT = 100;
-const RADIUS = 8;
+/** One ring: 16px, in a 20-unit box. */
+const SINGLE = { centre: 10, radius: 8, strokeWidth: 3 } as const;
+/** Two rings: 22px at one unit a pixel, so the 1.75px between the tracks stays clear. */
+const OUTER = { centre: 11, radius: 9.5, strokeWidth: 2.5 } as const;
+const INNER = { centre: 11, radius: 5.25, strokeWidth: 2.5 } as const;
 
 const arcVariants = cva("lz-usage-ring-arc", {
   variants: {
@@ -33,7 +37,7 @@ const markVariants = cva(
   },
 );
 
-/** Which of two rings side by side this is; the near and reached tones win over it. */
+/** Which of two rings this is; the near and reached tones win over it. */
 export type UsageRingTone = "primary" | "alternate";
 
 export type UsageRingProps = {
@@ -56,6 +60,36 @@ export function usageRingState(fraction: number, neverBlocks = false): UsageMete
   return neverBlocks && state === "reached" ? "near" : state;
 }
 
+function shownPercent(fraction: number): number {
+  return Math.round(Math.min(Math.max(fraction, 0), 1) * PERCENT);
+}
+
+/** A track and its arc, which starts at the top and runs clockwise. */
+function RingTrack({
+  fraction,
+  neverBlocks,
+  tone,
+  shape: { centre, radius, strokeWidth },
+}: Required<Pick<UsageRingProps, "fraction" | "neverBlocks" | "tone">> & {
+  shape: { centre: number; radius: number; strokeWidth: number };
+}): ReactElement {
+  const percent = shownPercent(fraction);
+  const circle = { cx: centre, cy: centre, fill: "none", strokeWidth };
+  return (
+    <g transform={`rotate(-90 ${centre} ${centre})`}>
+      <circle {...circle} className="stroke-border-strong" r={radius} />
+      <circle
+        {...circle}
+        className={arcVariants({ state: usageRingState(fraction, neverBlocks), tone })}
+        pathLength={PERCENT}
+        r={radius}
+        strokeLinecap={percent === 0 ? "butt" : "round"}
+        style={{ "--lz-usage-ring-percent": percent } as CSSProperties}
+      />
+    </g>
+  );
+}
+
 /**
  * A small circular usage meter for tight places such as a composer's toolbar: no figure at rest,
  * only the arc and its tone (warning from 80%, blocking at the limit; never the attention gold).
@@ -68,39 +102,47 @@ export function UsageRing({
   tone = "primary",
   className,
 }: UsageRingProps): ReactElement {
-  const shown = Math.min(Math.max(fraction, 0), 1);
-  const percent = Math.round(shown * PERCENT);
   return (
     <svg
       aria-label={label}
       aria-valuemax={PERCENT}
       aria-valuemin={0}
-      aria-valuenow={percent}
+      aria-valuenow={shownPercent(fraction)}
       className={cn("lz-usage-ring size-4 shrink-0", className)}
       role="meter"
       viewBox="0 0 20 20"
     >
-      <g transform="rotate(-90 10 10)">
-        <circle
-          className="stroke-border-strong"
-          cx="10"
-          cy="10"
-          fill="none"
-          r={RADIUS}
-          strokeWidth="3"
-        />
-        <circle
-          className={arcVariants({ state: usageRingState(fraction, neverBlocks), tone })}
-          cx="10"
-          cy="10"
-          fill="none"
-          pathLength={PERCENT}
-          r={RADIUS}
-          strokeLinecap={percent === 0 ? "butt" : "round"}
-          strokeWidth="3"
-          style={{ "--lz-usage-ring-percent": percent } as CSSProperties}
-        />
-      </g>
+      <RingTrack fraction={fraction} neverBlocks={neverBlocks} shape={SINGLE} tone={tone} />
+    </svg>
+  );
+}
+
+export type UsageRingPairProps = Pick<UsageRingProps, "neverBlocks" | "className"> & {
+  /** Share of the limit on the outer ring, in the primary tone. */
+  outer: number;
+  /** Share of the limit on the inner ring, in the alternate tone. */
+  inner: number;
+  /** Text alternative with both values: an image, because a meter holds only one. */
+  label: string;
+};
+
+/** Two usage rings, one inside the other. Each warns near and at its own limit. */
+export function UsageRingPair({
+  outer,
+  inner,
+  label,
+  neverBlocks = false,
+  className,
+}: UsageRingPairProps): ReactElement {
+  return (
+    <svg
+      aria-label={label}
+      className={cn("lz-usage-ring size-5.5 shrink-0", className)}
+      role="img"
+      viewBox="0 0 22 22"
+    >
+      <RingTrack fraction={outer} neverBlocks={neverBlocks} shape={OUTER} tone="primary" />
+      <RingTrack fraction={inner} neverBlocks={neverBlocks} shape={INNER} tone="alternate" />
     </svg>
   );
 }
