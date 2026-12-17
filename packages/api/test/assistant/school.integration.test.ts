@@ -31,6 +31,7 @@ before(async () => {
 });
 after(async () => {
   const student = { fullName: { startsWith: harness.ns.prefix } };
+  await db.pedagogicalProgress.deleteMany({ where: { enrollment: { student } } });
   await db.assessmentGrade.deleteMany({ where: { assessment: { student } } });
   await db.stageAssessment.deleteMany({ where: { student } });
   await harness.clean();
@@ -123,4 +124,27 @@ void it("matches one score per assessed phase and competence from the student sc
   assert.equal(result.total, screen.flatMap((item) => item.grades).length);
   assert.ok(result.total > 0);
   assert.equal(new Set(result.rows.map((row) => row.avaliacao)).size, 1);
+});
+void it("counts a class-linked makeup once in the teacher's clock time", async () => {
+  const filters = {
+    de: targetDate,
+    ate: targetDate,
+    professor: session().references.token(harness.ns.otherTeacher.id),
+  };
+  const nome = "lista_carga";
+  const screen = await harness
+    .caller()
+    .appointments.list({ from: targetDate, through: targetDate });
+  const result = await check(nome, filters);
+  assert.equal(
+    result.rows.reduce((sum, row) => sum + Number(row.atendimentos_durante_a_aula), 0),
+    screen.length,
+  );
+  assert.equal(
+    result.rows.reduce((sum, row) => sum + Number(row.horas), 0),
+    2,
+  );
+  assert.equal(result.rows[0]?.horas_reposicao_fora_da_aula, 0);
+  const denied = await readSource(session("SECRETARY"), { nome });
+  assert.deepEqual(denied, { status: "feedback", message: "Sem acesso." });
 });
