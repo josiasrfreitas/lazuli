@@ -29,8 +29,8 @@ const TRICKY: readonly string[] = [
   "- **item** com *marca*\ntexto logo depois",
 ];
 
-for (const body of TRICKY)
-  void it(`keeps the text as it was typed: ${JSON.stringify(body)}`, () => {
+for (const [index, body] of TRICKY.entries())
+  void it(`keeps the text as it was typed, case ${index + 1}`, () => {
     assert.equal(fromDocument(toDocument(body)), body);
   });
 
