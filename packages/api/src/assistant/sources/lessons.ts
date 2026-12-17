@@ -48,8 +48,10 @@ function rollCall(
     !confirmed &&
     row.classRecord === null &&
     !isUnfinishedLesson(row, pendingClassRecordCutoff(now));
-  const unconfirmed = isUnfinishedLesson(row, now) ? "futura" : "faltando";
+  const ended = !isUnfinishedLesson(row, now);
+  const unconfirmed = ended ? "faltando" : "futura";
   return {
+    encerrado: ended,
     chamada_confirmada: confirmed,
     chamada_pendente: pending,
     registro_com_chamada: recorded && confirmed,
@@ -70,7 +72,7 @@ export const lessons: Source = {
   subject: "aulas",
   example: "chamada_pendente=true",
   meaning:
-    "Aula não cancelada por data. professor é quem deu a aula segundo o registro ou, sem registro, o responsável previsto. titular é o habitual. A próxima aula do painel inclui a em andamento até o fim. A próxima a começar exige início futuro. Agendamento não comprova experiência, use registro_com_chamada=true. Para pendências do painel use chamada_pendente=true (sem registro e sem chamada três dias após o fim). situacao_chamada=faltando inclui aulas encerradas ainda na carência. futura inclui as em andamento sem chamada.",
+    "Aula não cancelada por data. encerrado=true se o horário já terminou, false se em andamento ou futura. professor é quem deu a aula segundo o registro ou, sem registro, o responsável previsto. titular é o habitual. A próxima aula do painel inclui a em andamento até o fim. A próxima a começar exige início futuro. Agendamento não comprova experiência, use registro_com_chamada=true. Para pendências do painel use chamada_pendente=true (sem registro e sem chamada três dias após o fim). situacao_chamada=faltando inclui aulas encerradas ainda na carência. futura inclui as em andamento sem chamada.",
   date: { column: "data", basis: "event", meaning: "Data da aula." },
   paths: ["classes.sessions", "classRecords.list"],
   capabilities: [],
@@ -83,6 +85,7 @@ export const lessons: Source = {
     hora_grade: field("Hora da grade", label),
     alterada: field("Alterada", flag),
     fim: field("Fim", label),
+    encerrado: field("Intervalo encerrado", flag),
     horas: field("Horas", quantity("hours")),
     aula: field("Aula", reference),
     turma: field("Turma", classReference),

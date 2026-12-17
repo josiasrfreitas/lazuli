@@ -1,3 +1,4 @@
+import { isUnfinishedLesson } from "../../teachers/lesson-time.js";
 import { AppointmentPurpose, AppointmentStatus, ClassFormat } from "@lazuli/db/prisma";
 import { teachingMinutes } from "@lazuli/domain";
 import { listAppointments } from "../../appointments/read.js";
@@ -21,13 +22,14 @@ export const appointments: Source = {
   example: "tipo=MAKEUP",
   date: { column: "data", basis: "event", meaning: "Data agendada do atendimento." },
   meaning:
-    "Atendimento por data agendada, tipo, professor, minutos previstos e realizados. Atendimento vinculado não acrescenta horas à turma. destino_cancelado indica que a aula de destino foi cancelada.",
+    "encerrado=true se o horário já terminou, mesmo sem atendimento. Para realização use atendido=true e realizados_min. Atendimento vinculado não acrescenta horas à turma. destino_cancelado indica que a aula de destino foi cancelada.",
   paths: ["appointments.list"],
   capabilities: [],
   columns: {
     ...eventColumns,
     ...timeColumns,
     fim: field("Fim", label),
+    encerrado: field("Intervalo encerrado", flag),
     agendamento: field("Agendamento", reference),
     aluno: field("Aluno", person),
     professor: field("Professor", teacher),
@@ -81,6 +83,7 @@ export const appointments: Source = {
       ...eventDate(row.date),
       ...clock(row.startTime),
       fim: row.endTime,
+      encerrado: !isUnfinishedLesson(row, now),
       agendamento: token(row.id),
       aluno: token(row.student.id),
       professor: columns.has("professor") ? token(row.teacher?.id) : null,

@@ -80,6 +80,33 @@ async function check(nome: string, filters: Filters): Promise<Result> {
   assert.equal(empty.total, 0);
   return read(nome, filters);
 }
+void it("splits scheduled intervals exactly at their São Paulo end without assuming attendance", async () => {
+  for (const nome of ["lista_carga", "lista_agendamentos", "lista_aulas"]) {
+    for (const encerrado of [false, true]) {
+      const now = new Date(targetDate + (encerrado ? "T19:00:00Z" : "T18:59:59Z"));
+      const filtros = { de: targetDate, ate: targetDate, encerrado };
+      const match = await readSource({ ...session(), now }, { nome, filtros });
+      assert.equal(match.status, "ok", nome);
+      assert.equal(match.result.total, 1, nome);
+      assert.equal(match.result.rows[0]?.encerrado, encerrado);
+      const other = await readSource(
+        { ...session(), now },
+        {
+          nome,
+          filtros: { ...filtros, encerrado: !encerrado },
+        },
+      );
+      assert.equal(other.status, "ok");
+      assert.equal(other.result.total, 0);
+    }
+  }
+  const teacher = harness.ns.otherTeacher.id;
+  const screen = await teacherMonthlyHours(db, { teacherIds: [teacher], now: fixture.after });
+  assert.equal(screen.get(teacher)?.completedMinutes, 0);
+  const ended = await read("lista_carga", { de: targetDate, ate: targetDate, encerrado: true });
+  assert.equal(ended.rows[0]?.horas, 2);
+});
+
 void it("reconciles reserved and available minutes with the absences screen", async () => {
   const screen = await harness
     .caller()

@@ -1,3 +1,4 @@
+import { isUnfinishedLesson } from "../../teachers/lesson-time.js";
 import { responsibleTeacherId, teachingMinutes } from "@lazuli/domain";
 import { meetingsBetween } from "../../teachers/schedule.js";
 import { independentTeachingTime } from "../../teachers/appointment-hours.js";
@@ -7,6 +8,7 @@ import { catalogLabels } from "./labels.js";
 import { checkSize, clock, eventColumns, eventDate, timeColumns } from "./makeups.js";
 import {
   field,
+  flag,
   label,
   limit,
   quantity,
@@ -173,9 +175,9 @@ const hours = quantity("hours");
 export const workload: Source = {
   key: "lista_carga",
   subject: "carga docente",
-  example: "de=2026-01-01",
+  example: "encerrado=true",
   meaning:
-    "Carga docente datada. Intervalos por professor sem duplicar simultâneos. Horas de relógio em parcelas exclusivas. Atendimento dentro da aula não aumenta a carga. Inclui aulas e atendimentos, não visitas. Sem teto contratual. Inclui horários futuros da grade. Professor registrado prevalece sobre o previsto. Uma atividade pode aparecer em vários intervalos.",
+    "Carga docente datada. Intervalos por professor sem duplicar simultâneos. Horas de relógio em parcelas exclusivas. Atendimento dentro da aula não aumenta a carga. Inclui aulas e atendimentos, não visitas. Sem teto contratual. Para horas dadas use encerrado=true (intervalo já terminou), para previstas use encerrado=false. O fim do intervalo não comprova realização. Professor registrado prevalece sobre o previsto. Uma atividade pode aparecer em vários intervalos.",
   date: { column: "data", basis: "event", meaning: "Data da aula ou do atendimento." },
   paths: ["classes.sessions", "classRecords.list", "appointments.list"],
   capabilities: ["teacher-performance"],
@@ -185,6 +187,7 @@ export const workload: Source = {
     turno: timeColumns.turno,
     hora: timeColumns.hora,
     fim: field("Fim", label),
+    encerrado: field("Intervalo encerrado", flag),
     horas: field("Horas", hours),
     turma: field("Turma", classReference),
     estagio: field("Estágio", stage),
@@ -199,6 +202,12 @@ export const workload: Source = {
   async query(context) {
     const lessons = await lessonTimes(context);
     const visits = await appointments.query(context);
-    return segments([...lessons, ...workloadVisits(lessons, visits)]);
+    return segments([...lessons, ...workloadVisits(lessons, visits)]).map((row) => ({
+      ...row,
+      encerrado: !isUnfinishedLesson(
+        { date: String(row.data), endTime: String(row.fim) },
+        context.now,
+      ),
+    }));
   },
 };
