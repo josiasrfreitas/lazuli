@@ -1,0 +1,110 @@
+import type { AnswerEvent, AnswerFailure, AnswerPart } from "@lazuli/api";
+
+/*
+ * One question and its answer, as the events build it. Pure, so the order of the parts, a stop in
+ * the middle and a late event are decided here and not in the components.
+ */
+
+export type DataPart = Exclude<AnswerPart, { type: "text" }>;
+export type TurnPart = { position: number } & (AnswerPart | { type: "omitted" });
+export type Progress =
+  | { step: "understanding" | "calculating" }
+  | { step: "reading"; source: string };
+
+export type Turn = {
+  id: string;
+  question: string;
+  status: "running" | "done" | "stopped" | "failed";
+  /** What is being done now; null while the answer itself is arriving. */
+  progress: Progress | null;
+  parts: readonly TurnPart[];
+  failure: { reason: AnswerFailure; retryAfterSeconds?: number | undefined } | null;
+};
+
+export function startTurn(id: string, question: string): Turn {
+  return {
+    id,
+    question,
+    status: "running",
+    progress: { step: "understanding" },
+    parts: [],
+    failure: null,
+  };
+}
+
+function place(parts: readonly TurnPart[], part: TurnPart): TurnPart[] {
+  return [...parts.filter((one) => one.position !== part.position), part].toSorted(
+    (left, right) => left.position - right.position,
+  );
+}
+
+function appendText(turn: Turn, event: Extract<AnswerEvent, { type: "text" }>): Turn {
+  const current = turn.parts.find((part) => part.position === event.position);
+  const text = (current?.type === "text" ? current.text : "") + event.delta;
+  return {
+    ...turn,
+    progress: null,
+    parts: place(turn.parts, { type: "text", position: event.position, text }),
+  };
+}
+
+export function failTurn(turn: Turn, failure: NonNullable<Turn["failure"]>): Turn {
+  return turn.status === "running" ? { ...turn, status: "failed", progress: null, failure } : turn;
+}
+
+export function stopTurn(turn: Turn): Turn {
+  return turn.status === "running" ? { ...turn, status: "stopped", progress: null } : turn;
+}
+
+/** An answer needs words: one that ends with none is a failure, never a blank. */
+function finishTurn(turn: Turn): Turn {
+  return hasText(turn)
+    ? { ...turn, status: "done", progress: null }
+    : failTurn(turn, { reason: "failed" });
+}
+
+/** The turn after one event. A settled turn ignores whatever still arrives. */
+export function applyEvent(turn: Turn, event: AnswerEvent): Turn {
+  if (turn.status !== "running") return turn;
+  switch (event.type) {
+    case "reading": {
+      return { ...turn, progress: { step: "reading", source: event.source } };
+    }
+    case "calculating": {
+      return { ...turn, progress: { step: "calculating" } };
+    }
+    case "text": {
+      return appendText(turn, event);
+    }
+    case "part": {
+      return {
+        ...turn,
+        progress: null,
+        parts: place(turn.parts, { ...event.part, position: event.position }),
+      };
+    }
+    case "omitted": {
+      return {
+        ...turn,
+        parts: place(turn.parts, { type: "omitted", position: event.position }),
+      };
+    }
+    case "failed": {
+      return failTurn(turn, { reason: event.reason, retryAfterSeconds: event.retryAfterSeconds });
+    }
+    case "done": {
+      return finishTurn(turn);
+    }
+  }
+}
+
+export function turnText(turn: Turn): string {
+  return turn.parts
+    .flatMap((part) => (part.type === "text" ? [part.text.trim()] : []))
+    .filter((text) => text.length > 0)
+    .join("\n\n");
+}
+
+export function hasText(turn: Turn): boolean {
+  return turnText(turn).length > 0;
+}
