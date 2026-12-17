@@ -114,7 +114,10 @@ void it("leaves the column only when the columns do not fit with their headings 
     const shape = { columns: asked, rows: [row], bars: [], strong: null, totals: {} };
     return spanFor(measureColumns({ ...shape, ambiguous: new Set() }, ruler), card);
   };
-  assert.deepEqual([2, 5, 8].map(spanOf), ["narrow", "column", "wide"]);
+  assert.deepEqual(
+    [2, 5, 8].map((one) => spanOf(one)),
+    ["narrow", "column", "wide"],
+  );
 });
 
 void it("names a group again on the page where it goes on, with its whole count", () => {
