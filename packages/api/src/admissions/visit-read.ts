@@ -74,7 +74,7 @@ export async function visitMeetings(
   database: Prisma.TransactionClient,
   { rows, now }: { rows: VisitTiming[]; now: Date },
 ): Promise<(row: VisitTiming) => ResolvedVisit> {
-  const trials = rows.filter(scheduledTrial);
+  const trials = rows.filter((row) => scheduledTrial(row));
   const dates = trials.map((row) => dateOnly(row.date)).toSorted();
   const classIds = [...new Set(trials.flatMap((row) => row.classId ?? []))];
   const projected =
