@@ -4,7 +4,7 @@ import type {
   AssistantRow as Row,
 } from "@lazuli/api";
 
-import { formatCell, present } from "../columns";
+import { formatCell, present } from "../../../src/features/assistant/columns";
 
 type Order = { column: Column; direction: "asc" | "desc" };
 

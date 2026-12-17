@@ -1,11 +1,5 @@
-import {
-  components,
-  fragments,
-  minimumNameLength,
-  maskSearch,
-  maskUnknownNames,
-  roleAtEnd,
-} from "./name-parts.js";
+import { classDirectory, classNameFields } from "./class-names.js";
+import { components, fragments, minimumNameLength } from "./name-parts.js";
 import { createHmac, randomBytes } from "node:crypto";
 import { personDocuments } from "../students/documents.js";
 import type { TransactionClient } from "@lazuli/db";
@@ -57,8 +51,8 @@ export async function directory(tx: TransactionClient, sources: Source[]): Promi
       kind: "RESPONSAVEL",
       documents: [row.documentNumber, row.additionalRg],
     });
-  for (const row of await tx.class.findMany({ where, select: { id: true, internalCode: true } }))
-    entries.set(row.id, { name: row.internalCode, kind: "TURMA" });
+  const classes = await tx.class.findMany({ where, select: classNameFields });
+  for (const [id, entry] of classDirectory(classes)) entries.set(id, entry);
   if (sources.some((source) => source.columns.professor)) {
     const teachers = await tx.user.findMany({
       where: { ...where, OR: [{ role: "TEACHER" }, { teacherProfile: { is: where } }] },
@@ -264,15 +258,29 @@ export class Aliases implements References {
     return components(parts).some((part) => part.length >= minimumNameLength && terms.has(part));
   }
   mask(text: string, offered?: ReadonlySet<string>): string {
-    const clean = maskSearch(text.normalize("NFKC").replaceAll(/\S+@\S+/gu, hidden), (name) =>
-      this.marker("BUSCA", name),
-    );
+    const clean = text
+      .normalize("NFKC")
+      .replaceAll(/\S+@\S+/gu, hidden)
+      .replaceAll(
+        /\b(come[cç](?:a|am|ando) com|inicia(?:m)? com|cont[eé]m|nome com|sobrenome)\s+["“']?([\p{L}]+)["”']?/giu,
+        (...parts: string[]) => String(parts[1]) + " " + this.marker("BUSCA", parts[2] ?? ""),
+      );
     const masked = substitute(clean, {
       options: matchingTerms(this.entries, clean),
       choice: (ids, mention) => this.choice(ids, { ...mention, offered }),
     });
     return redactContacts(
-      maskUnknownNames(masked, (name) => this.marker("PESSOA_NAO_LOCALIZADA", name)),
+      masked
+        .replaceAll(
+          /\b(negociadora?)\s+(?![A-Z_]+_\d+)([\p{L}\p{M}]+(?:\s+(?!(?:em|entre|no|na|desde|durante|até|para|por|hoje)\b)[\p{L}\p{M}]+)*)/giu,
+          (...parts: string[]) =>
+            String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
+        )
+        .replaceAll(
+          /\b(alun[oa]|professora?|pagador[a]?|responsável|estudante|interessad[oa])\s+(\p{Lu}[\p{Ll}\p{M}]+(?:\s+\p{Lu}[\p{Ll}\p{M}]+)*)/gu,
+          (...parts: string[]) =>
+            String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
+        ),
     );
   }
   private marker(kind: string, literal: string): string {
@@ -395,6 +403,18 @@ function searchMatches(
   }
   return false;
 }
+function roleAtEnd(
+  before: string,
+  kinds: ReadonlySet<Entry["kind"] | undefined>,
+): PersonKind | undefined {
+  if (/\bnegociadora?$/u.test(before)) return kinds.has("PROFESSOR") ? "PROFESSOR" : "COLABORADOR";
+  if (/\b(?:professora?|prof|docente)$/u.test(before)) return "PROFESSOR";
+  if (/\b(?:alun[oa]|estudante)$/u.test(before)) return "ALUNO";
+  if (/\binteressad[oa]$/u.test(before)) return "INTERESSADO";
+  if (/\bpagadora?$/u.test(before)) return "PAGADOR";
+  if (/\bresponsavel$/u.test(before)) return "RESPONSAVEL";
+  return undefined;
+}
 function substitute(
   text: string,
   {
@@ -443,7 +463,7 @@ function redactContacts(text: string): string {
       /(?<![\d./-])(?:\d{4}-\d{2}-\d{2}|\d{1,2}([/-])\d{1,2}\1(?:\d{4}|\d{2})|R\$\s*(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{2})?|(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}|[a-z]+_\d{1,6}|r\d{1,6})(?!\d|[./-]\d)/giu,
       (value) => "\uE000" + String(values.push(value) - 1) + "\uE001",
     )
-    .replaceAll(/\+?\(?(?:\d[\s()./•·‐‑‒–—-]*){6,}\d/gu, hidden)
+    .replaceAll(/\+?\(?(?:\d[\s()./‐‑‒–—-]*){6,}\d/gu, hidden)
     .replaceAll(
       /\uE000(\d+)\uE001/gu,
       (match: string, index: string) => values[Number(index)] ?? match,

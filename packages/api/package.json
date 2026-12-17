@@ -6,7 +6,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./assistant": "./src/assistant/production.ts",
-    "./assistant-lab": "./src/assistant/lab.ts",
     "./artifact-access": "./src/reports/artifact-access.ts",
     "./catalog-export": "./src/catalog/generate.ts",
     "./listing-reads": "./src/table-exports/listing-reads.ts",

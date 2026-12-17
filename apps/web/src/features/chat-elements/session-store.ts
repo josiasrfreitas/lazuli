@@ -1,11 +1,6 @@
-import type { ChatUIMessage, ChatViewAsProfile } from "@lazuli/api";
+import type { ChatUIMessage } from "@lazuli/api";
 
 import { chatSessionKey } from "~/lib/chat-session-storage";
-
-import { elementsCopy } from "./copy";
-
-/** The conversation as kept in the tab: the messages and the simulated profile they belong to. */
-export type StoredSession = { viewAs: ChatViewAsProfile; messages: ChatUIMessage[] };
 
 const VERSION = 1;
 /**
@@ -14,32 +9,25 @@ const VERSION = 1;
  */
 export const MAX_STORED_CHARACTERS = 1_500_000;
 
-type Envelope = StoredSession & { version: number };
-
-export function isViewAsProfile(value: string): value is ChatViewAsProfile {
-  return Object.hasOwn(elementsCopy.viewAsProfiles, value);
-}
+type Envelope = { version: number; messages: ChatUIMessage[] };
 
 function isEnvelope(value: object): value is Envelope {
   return (
     "version" in value &&
     value.version === VERSION &&
-    "viewAs" in value &&
-    typeof value.viewAs === "string" &&
-    isViewAsProfile(value.viewAs) &&
     "messages" in value &&
     Array.isArray(value.messages)
   );
 }
 
 /** The conversation stored for this person, or null when there is none or it cannot be read. */
-export function readSession(personId: string): StoredSession | null {
+export function readSession(personId: string): ChatUIMessage[] | null {
   try {
     const raw = globalThis.sessionStorage.getItem(chatSessionKey(personId));
     if (raw === null) return null;
     const parsed: object | null = JSON.parse(raw) as object | null;
     if (parsed === null || !isEnvelope(parsed)) return null;
-    return { viewAs: parsed.viewAs, messages: parsed.messages.map(storable) };
+    return parsed.messages.map(storable);
   } catch {
     return null;
   }
@@ -64,11 +52,10 @@ function withoutOldestTurn(messages: ChatUIMessage[]): ChatUIMessage[] {
  * budget or the browser refuses the write. The screen keeps every turn; only what a reload brings
  * back gets shorter. Returns how many messages were stored.
  */
-export function writeSession(personId: string, session: StoredSession): number {
-  let messages = session.messages.map(storable);
-  // An empty conversation is stored too: it keeps the simulated profile across a reload.
+export function writeSession(personId: string, conversation: ChatUIMessage[]): number {
+  let messages = conversation.map((message) => storable(message));
   for (;;) {
-    const serialized = JSON.stringify({ version: VERSION, viewAs: session.viewAs, messages });
+    const serialized = JSON.stringify({ version: VERSION, messages });
     if (serialized.length <= MAX_STORED_CHARACTERS) {
       try {
         globalThis.sessionStorage.setItem(chatSessionKey(personId), serialized);

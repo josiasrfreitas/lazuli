@@ -23,7 +23,7 @@ import {
   StaleNotice,
   useChatSettingsDraft,
   type StoredChatSettings,
-} from "~/features/chat-elements/settings-editor";
+} from "~/features/chat-elements/settings-fields";
 import { sheetCopy } from "~/features/chat-elements/sheet-copy";
 import { UsageSessions } from "~/features/chat-elements/usage-sessions";
 import { ChatUsageTotals } from "~/features/chat-elements/usage-totals";
@@ -278,7 +278,7 @@ function LapisForm({
       }}
     >
       <FormPart part="acesso">
-        <OwnVersion simulating={false} />
+        <OwnVersion />
         <SettingsFields pending={pending}>
           <PeopleAccess
             chosen={draft.allowedUserIds}

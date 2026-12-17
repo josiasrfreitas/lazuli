@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 /** A number's glide and a chart's first draw: the upper bound of the motion, about 600 ms. */
-export const VALUE_MS = 600;
+const VALUE_MS = 600;
 
 export function prefersReducedMotion(): boolean {
   return globalThis.matchMedia?.(REDUCED_MOTION).matches ?? true;

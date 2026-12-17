@@ -1,4 +1,4 @@
-import type { Dimension, Form, Measure, Result } from "./contract";
+import type { Dimension, Form, Measure, Result } from "../../src/features/agent-answer/contract";
 const people: Measure = { name: "students", label: "Alunos", unit: "people" };
 const lessons: Measure = { name: "lessons", label: "Aulas", unit: "lessons" };
 const school: Dimension = { name: "level", kind: "category", cardinality: 4, label: "Nível" };
