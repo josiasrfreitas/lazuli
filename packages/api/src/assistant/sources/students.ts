@@ -6,6 +6,7 @@ import { buildStudentListWhere } from "../../students/list-query.js";
 import { classRows } from "./classes.js";
 import {
   category,
+  documentReference,
   dateFields,
   dateLength,
   type ReadContext,
@@ -87,6 +88,8 @@ export const students: Source = {
     data: day,
     mes: month,
     aluno: person,
+    cpf: documentReference,
+    cpf_responsavel: documentReference,
     idade: quantity("years"),
     responsavel: person,
     situacao: category(Object.values(StudentStatus)),
@@ -160,6 +163,8 @@ export const students: Source = {
       return {
         ...dateFields(saoPauloDateOnly(row.createdAt)),
         aluno: references.token(row.id),
+        cpf: references.document(row.id),
+        cpf_responsavel: row.guardianId ? references.document(row.guardianId) : null,
         idade: age(row.birthDate, today),
         responsavel: row.guardianId ? references.token(row.guardianId) : null,
         situacao: row.status,
