@@ -69,8 +69,8 @@ export function available(access: StaffUser): {
     sources,
     axes: dimensions.filter(
       (axis) =>
-        (axis.name !== "pagador_contrato" ||
-          !missingCapability({ staffUser: access, client: "chat" }, ["contracts-receivables"])) &&
+        (axis.requires === "administrative" ||
+          !missingCapability({ staffUser: access, client: "chat" }, [axis.requires])) &&
         sources.some((entry) => entry.dimensions.some((candidate) => candidate.name === axis.name)),
     ),
   };
@@ -92,9 +92,10 @@ export function factIndex(access: StaffUser): string {
       .join(","),
     "Caminhos por aluno ou turma: use os eixos com ponto do esquema.",
     ...(axes.some((axis) => axis.name === "turma")
-      ? [
-          "Por turma: turma (nome do portal). Por professor: professor (tabela local). semestre_turma identifica o semestre.",
-        ]
+      ? ["Por turma: turma (nome do portal). semestre_turma identifica o semestre."]
+      : []),
+    ...(axes.some((axis) => axis.name === "professor")
+      ? ["Por professor: professor (tabela local)."]
       : []),
     ...fields.map(
       (metric) => metric.name + ":" + metric.unit + " " + metric.description.split(". ")[0],

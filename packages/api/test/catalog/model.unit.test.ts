@@ -172,6 +172,15 @@ void it("accepts references for all renderers and filters interface rows", () =>
   assert.ok(accepts([chart, stat, table, { type: "text", text: "Total mensal" }], calls));
   assert.deepEqual(filterRows(result.rows, [{ column: "total", op: ">", value: 10 }]), []);
 });
+void it("limits tables and comparisons to the authorized result columns", () => {
+  const comparison = { result: "r1", column: "total", aggregate: "sum", label: "Outro" };
+  assert.ok(accepts([{ ...stat, comparison }], calls));
+  assert.ok(!accepts([{ ...table, columns: ["professor", "total"] }], calls));
+  assert.ok(!accepts([{ ...stat, comparison: { ...comparison, result: "r2" } }], calls));
+  const where = [{ column: "professor", op: "=", value: "Docente" }];
+  assert.ok(!accepts([{ ...stat, comparison: { ...comparison, where } }], calls));
+});
+
 void it("rejects missing calls, columns, inline values and excessive series or rows", () => {
   for (const block of [
     { ...table, result: "r2" },
