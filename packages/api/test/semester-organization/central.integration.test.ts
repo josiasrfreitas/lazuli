@@ -411,6 +411,20 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
     );
     const saved = await api.check({ ...scope, selection: [selected(1), selected(2)] });
     assert.equal(saved.balance?.confirmed, 3);
+    assert.deepEqual(
+      saved.changes.map(({ version }) => version),
+      [2, 2],
+    );
+    await api.decide({ ...scope, action: "undo", selection: saved.changes });
+    assert.equal(
+      await db.semesterPlacement.count({ where: { semesterId, confirmedAt: { not: null } } }),
+      1,
+    );
+    await api.decide({ ...scope, action: "confirm", selection: [selected(1, 3), selected(2, 3)] });
+    const again = await api.check(scope);
+    assert.deepEqual(again.changes, []);
+    assert.equal(again.balance?.confirmed, 3);
+    assert.equal((await api.checks(scope)).length, 2);
     await api.decide({ ...scope, action: "unconfirm", selection: [selected(0, 2)] });
     const checks = await api.checks(scope);
     assert.equal(checks[0]!.balance?.confirmed, 3);
