@@ -100,3 +100,30 @@ void it("matches confirmed marks on the weekly dashboard through today", async (
   const empty = await chat.read({ nome, filtros: { de: "2044-04-16" } });
   assert.equal(empty.result.total, 0);
 });
+
+void it("matches non-cancelled sessions and distinguishes a confirmed roll from a lesson record", async () => {
+  const nome = "lista_aulas";
+  const chat = await schoolChat(nome, true);
+  const group = await db.class.findFirstOrThrow({ where: { internalCode: CLASS_A_CODE } });
+  const page = await caller().classes.sessions({ id: group.id });
+  const period = { de: "2044-03-01", ate: "2044-03-31" };
+  const professor = await chat.mask(TEACHER_A_NAME);
+  const { result } = await chat.read({ nome, filtros: { ...period, professor } });
+  assert.equal(result.total, page.rows.filter((row) => row.status === "SCHEDULED").length);
+  assert.ok(result.total > 0);
+  assert.ok(
+    result.rows.every(
+      (row) =>
+        row.professor === professor &&
+        row.titular === professor &&
+        row.chamada_confirmada &&
+        !row.registro_com_chamada,
+    ),
+  );
+  await assert.rejects(chat.read({ nome, filtros: { situacao_chamada: "inválida" } }), SourceError);
+  assert.equal(
+    (await chat.read({ nome, filtros: { ...period, professor, registro_com_chamada: true } }))
+      .result.total,
+    0,
+  );
+});
