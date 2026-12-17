@@ -26,6 +26,8 @@ void it("matches the student's receipt history before reversals and excludes pro
   const [row] = rows;
   assert.ok(row);
   assert.equal(result.rows[0]?.valor_reais, row.amountCents / 100);
+  assert.equal(row.cardFeeCents, 0);
+  assert.equal(result.rows[0]?.liquido_reais, row.amountCents / 100);
   assert.equal(result.rows[0]?.taxa_reais, row.cardFeeCents / 100);
   assert.equal(result.rows[0]?.comprovantes, row.proofs.length);
   assert.equal(result.rows[0]?.comprovantes, 0);
@@ -40,7 +42,11 @@ void it("keeps the original school amount separate from a partial refund for eit
     await db.paymentReversal.deleteMany({ where: { paymentEntry } });
     await cleanPaymentOperations(prefix);
   });
-  for (const bearer of ["STUDENT", "SCHOOL"] as const) {
+  for (const { bearer, tuition, net } of [
+    { bearer: "STUDENT", tuition: 0, net: 90 },
+    { bearer: "SCHOOL", tuition: 0, net: 81 },
+    { bearer: "SCHOOL", tuition: 3000, net: 111 },
+  ] as const) {
     const item = await paymentFixture(prefix);
     const book = await db.order.create({
       data: {
@@ -61,18 +67,24 @@ void it("keeps the original school amount separate from a partial refund for eit
       date: "2026-01-31",
       amountCents: 9000,
     });
+    const monthly = tuition
+      ? await paymentCommand({ ...item, date: command.date, amountCents: tuition })
+      : null;
     const quote = cardFeeQuote({ priceCents: 9000, cardFeePct: 10, bearer });
     const [entry] = await confirmPaymentCommand({
       ...command,
       method: "CREDIT",
       receipts: command.receipts.map((receipt) => ({
         ...receipt,
+        amountCents: receipt.amountCents + tuition,
+        allocations: [...receipt.allocations, ...(monthly?.receipts[0]?.allocations ?? [])],
         externalInstallments: 2,
         cardFee: { pct: 10, bearer, feeCents: quote.feeCents },
       })),
     });
     assert.ok(entry);
     const options = await caller().finance.paymentReversalOptions({ paymentEntryId: entry.id });
+    assert.equal(options.allocations.length, tuition ? 2 : 1);
     await caller().finance.reversePayment({
       commandId: randomUUID(),
       paymentEntryId: entry.id,
@@ -80,7 +92,10 @@ void it("keeps the original school amount separate from a partial refund for eit
       refundMethod: "PIX",
       occurredOn: new Date("2026-02-15"),
       seenAvailableCents: options.availableAmountCents,
-      allocations: [{ paymentAllocationId: options.allocations[0]!.id, amountCents: 1500 }],
+      allocations: options.allocations.map(({ id }) => ({
+        paymentAllocationId: id,
+        amountCents: tuition ? 750 : 1500,
+      })),
     });
     const { studentId } = await db.contract.findUniqueOrThrow({ where: { id: item.contractId } });
     const {
@@ -88,13 +103,16 @@ void it("keeps the original school amount separate from a partial refund for eit
     } = await caller().finance.studentPayments({ studentId });
     assert.ok(payment);
     const list = subject({ nome: "lista_recebimentos", paths: ["finance.studentPayments"] });
-    const {
-      rows: [row],
-    } = await list.read({ pagador: list.token(item.payerId) });
-    assert.equal(row?.responsavel_taxa, payment.cardFeeBearer);
-    assert.equal(row?.taxa_reais, payment.cardFeeCents / 100);
-    assert.equal(row?.valor_reais, payment.amountCents / 100);
-    assert.equal(row?.liquido_reais, bearer === "STUDENT" ? 90 : 81);
-    assert.equal(row?.estorno_reais, payment.reversals[0]!.amountCents / 100);
+    const result = await list.read({ pagador: list.token(item.payerId) });
+    assert.equal(result.total, 1);
+    const [row] = result.rows;
+    assert.ok(row);
+    assert.equal(row.taxa_reais, quote.feeCents / 100);
+    assert.equal(row.estorno_reais, 15);
+    assert.equal(row.responsavel_taxa, payment.cardFeeBearer);
+    assert.equal(row.taxa_reais, payment.cardFeeCents / 100);
+    assert.equal(row.valor_reais, payment.amountCents / 100);
+    assert.equal(row.liquido_reais, net);
+    assert.equal(row.estorno_reais, payment.reversals[0]!.amountCents / 100);
   }
 });
