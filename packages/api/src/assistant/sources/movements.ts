@@ -13,6 +13,7 @@ import {
   month,
   person,
   reference,
+  classReference,
   weekdays,
   type Source,
 } from "./contract.js";
@@ -38,8 +39,8 @@ export const movements: Source = {
     movimento: field("Movimento", reference),
     aluno: field("Aluno", person),
     matricula: field("Matrícula", reference),
-    turma: field("Turma", reference),
-    turma_anterior: field("Turma anterior", reference),
+    turma: field("Turma", classReference),
+    turma_anterior: field("Turma anterior", classReference),
     tipo: field(
       "Tipo",
       category(Object.values(EnrollmentActionKind), {

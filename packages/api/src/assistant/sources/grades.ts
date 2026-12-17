@@ -15,6 +15,7 @@ import {
   person,
   quantity,
   reference,
+  classReference,
   stage,
   weekdays,
   type Source,
@@ -50,7 +51,7 @@ export const grades: Source = {
     mes: field("Mês", month),
     aluno: field("Aluno", person),
     avaliacao: field("Avaliação", reference),
-    turma: field("Turma", reference),
+    turma: field("Turma", classReference),
     estagio: field("Estágio", stage),
     trilha: field("Trilha", label),
     bloco: field(
