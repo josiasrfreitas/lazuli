@@ -317,6 +317,12 @@ export async function readCentral(ctx: Context, semesterId: string) {
       trackId: r.trackId,
       origin,
       roomId: room?.id ?? null,
+      exitFlow:
+        dateOnly(target.startDate) <= today
+          ? ("enrollment" as const)
+          : r.publishedAt
+            ? ("formation" as const)
+            : ("central" as const),
       sourceClassId: r.sourceEnrollment?.classId ?? null,
       publishedAt: r.publishedAt,
       confirmation,

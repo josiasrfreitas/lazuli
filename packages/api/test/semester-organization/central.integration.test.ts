@@ -213,6 +213,26 @@ test("central reads 700 students, protects scope and keeps changes atomic", asyn
   assert.equal(board.rooms.length, 60);
   const person = board.people.find((row) => row.id === selected(0).id)!;
   assert.equal(person.confirmation, null);
+  assert.equal(person.exitFlow, "central");
+  const atStart = createCaller({ db, staffUser: actor, now: new Date("2097-08-01T03:00:00Z") })
+    .semesterOrganization.central;
+  assert.equal((await atStart.person({ ...scope, id: person.id })).person.exitFlow, "enrollment");
+  await assert.rejects(
+    atStart.decide({
+      ...scope,
+      action: "exit",
+      selection: [selected(7)],
+      reason: "Mudança",
+      lastDay: "2097-08-01",
+      pending: "",
+      signed: false,
+    }),
+    { code: "BAD_REQUEST", message: /matrícula do aluno/ },
+  );
+  assert.equal(
+    (await db.semesterPlacement.findUniqueOrThrow({ where: { id: selected(7).id } })).declinedAt,
+    null,
+  );
   assert.equal(person.noteCount, 1);
   assert.equal(JSON.stringify(board).includes("texto privado"), false);
   const overdue = board.people.find((p) => p.id === selected(1).id)!;

@@ -148,7 +148,7 @@ export async function applyDecision(ctx: Context, input: Decision) {
         break;
       case "exit": {
         if (dateOnly(semester.startDate) <= saoPauloDateOnly(now))
-          throw badRequest("Registre a saída para o próximo semestre.");
+          throw badRequest("O semestre já começou. Registre a saída na matrícula do aluno.");
         data = {
           ...reset,
           declinedAt: now,
