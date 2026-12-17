@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chartForms } from "../../src/assistant/answer.js";
+import { decode, type Decoded } from "../../src/assistant/parts.js";
+import type { Result, Row } from "../../src/assistant/result.js";
+import { studentAge, ageBand } from "../../src/dashboard/home-audience.js";
+
+const legacy = { type: "chart", result: "r1", title: "Alunos", ["x"]: "mes", ["y"]: "alunos" };
+const chart = { ...legacy, form: "bar", extra: [], split: null };
+const rows: Row[] = ["2026-01", "2026-02", "2026-03"].map((mes, index) => ({
+  mes,
+  alunos: index,
+  grupo: "A",
+  outros: 1,
+}));
+const result: Result = {
+  name: "total",
+  rows,
+  total: rows.length,
+  filters: {},
+  cut: false,
+  columns: [
+    { name: "mes", type: "text" },
+    { name: "grupo", type: "text" },
+    { name: "alunos", type: "number" },
+    { name: "outros", type: "number" },
+    { name: "valor_reais", type: "number" },
+    ...["aa", "bb", "cc"].map((name) => ({ name, type: "number" as const })),
+  ],
+};
+function read(piece: object, options: { stored?: boolean; data?: Row[] } = {}): Promise<Decoded> {
+  const data = options.data ?? rows;
+  const conversation = {
+    result: () => Promise.resolve({ ...result, rows: data, total: data.length }),
+    deliver: (text: string) => Promise.resolve({ text, unknown: [] }),
+  };
+  return decode(JSON.stringify({ parts: [{ type: "text", text: "Alunos" }, piece] }), {
+    conversation,
+    results: new Map(),
+    stored: options.stored ?? false,
+  });
+}
+for (const form of chartForms) {
+  void test("preserves the requested " + form + " in delivery and storage", async () => {
+    const piece = { ...chart, form, extra: form === "stacked" ? ["outros"] : [] };
+    const decoded = await read(piece);
+    assert.deepEqual(decoded.answer[1], piece);
+    assert.deepEqual(JSON.parse(decoded.masked), { parts: decoded.answer });
+  });
+}
+void test("infers a mark only for previously stored charts without new fields", async () => {
+  const fresh = await read(legacy);
+  const months = await read(legacy, { stored: true });
+  const pair = await read(legacy, { stored: true, data: rows.slice(0, 2) });
+  const unknown = await read({ ...chart, form: "other" }, { stored: true });
+  const inline = await read({ ...chart, rows });
+  assert.equal(fresh.answer[1], null);
+  assert.deepEqual(months.answer[1], { ...chart, form: "line" });
+  assert.deepEqual(pair.answer[1], chart);
+  assert.equal(unknown.answer[1], null);
+  assert.equal(inline.answer[1], null);
+});
+const many = Array.from({ length: 9 }, (_item, index) => ({
+  mes: String(index),
+  grupo: String(index),
+  alunos: 1,
+}));
+const invalid: [object, RegExp, Row[]?][] = [
+  [{ ["y"]: "grupo" }, /numérico/],
+  [{}, /vazio/, []],
+  [{ form: "pie" }, /2 a 8/, rows.slice(0, 1)],
+  [{ form: "ring" }, /2 a 8/, many],
+  [{ form: "pie" }, /distintas/, [...rows, rows[0]!]],
+  [{ form: "ring" }, /não negativos/, many.slice(0, 2).map((row) => ({ ...row, alunos: -1 }))],
+  [{ form: "pie" }, /maior que zero/, rows.map((row) => ({ ...row, alunos: 0 }))],
+  [{ form: "pie", extra: ["outros"] }, /apenas x e y/],
+  [{ form: "ring", split: "grupo" }, /apenas x e y/],
+  [{ form: "line", ["x"]: "grupo" }, /data ou mês/],
+  [{ form: "area", ["x"]: "grupo" }, /data ou mês/],
+  [{ form: "line" }, /data ou mês/, [{ mes: "2026-02-30", alunos: 1 }]],
+  [{ form: "area" }, /data ou mês/, [{ mes: "2026-13", alunos: 1 }]],
+  [{ form: "stacked" }, /split ou extra/],
+  [{ split: "grupo", extra: ["outros"] }, /nunca os dois/],
+  [{ extra: ["outros", "aa", "bb", "cc"] }, /até 3/],
+  [{ extra: ["grupo"] }, /numéricas/],
+  [{ extra: ["valor_reais"] }, /mesma unidade/],
+  [{ extra: ["alunos"] }, /repita/],
+  [{ split: "ausente" }, /inexistente/],
+  [{ extra: ["ausente"] }, /inexistente/],
+  [{ split: "grupo" }, /até 8/, many],
+  [{ split: "grupo" }, /repetido/, [...rows, rows[0]!]],
+];
+for (const [index, [fields, reason, data = rows]] of invalid.entries()) {
+  void test(`explains chart refusal ${index}: ${reason.source}`, async () => {
+    const decoded = await read({ ...chart, ...fields }, { data });
+    assert.equal(decoded.answer[1], null);
+    assert.match(decoded.problems[0]!, reason);
+  });
+}
+void test("accepts eight categories, eight series and three extra measures at the limits", async () => {
+  const data = many.slice(0, 8).map((row) => ({ ...row, aa: 1, bb: 2, cc: 3 }));
+  for (const fields of [{ form: "pie" }, { split: "grupo" }, { extra: ["aa", "bb", "cc"] }]) {
+    const piece = { ...chart, ...fields };
+    const decoded = await read(piece, { data });
+    assert.deepEqual(decoded.answer[1], piece);
+  }
+});
+void test("allows repeated x in different series", async () => {
+  const piece = { ...chart, form: "stacked", split: "grupo" };
+  const decoded = await read(piece, { data: [...rows, { ...rows[0], grupo: "B" }] });
+  assert.deepEqual(decoded.answer[1], piece);
+});
+const band = (birth: string | null): string =>
+  ageBand(studentAge(birth ? new Date(birth) : null, "2026-12-17")).label;
+void test("matches Analytics at birthdays and for missing dates", () => {
+  assert.equal(band(null), "Não informada");
+  assert.equal(band("2026-12-18"), "Não informada");
+  assert.equal(band("2014-12-18"), "Crianças");
+  assert.equal(band("2014-12-17"), "Adolescentes");
+  assert.equal(band("2008-12-18"), "Adolescentes");
+  assert.equal(band("2008-12-17"), "Adultos");
+});

@@ -72,7 +72,7 @@ function repairRequest(decoded: Decoded): ModelMessage {
   return {
     role: "user",
     content: [
-      "Dê a resposta completa de novo à mesma pergunta, sem mencionar a tentativa anterior, a correção, tabelas, colunas ou resultados internos. Mantenha as peças visuais pedidas. Use apenas as colunas e referências existentes. Não invente nomes ou códigos.",
+      "Dê a resposta completa de novo à mesma pergunta, sem mencionar a tentativa anterior, a correção, tabelas, colunas ou resultados internos. Mantenha as peças visuais pedidas. Se outra forma de gráfico for necessária, explique o motivo para a pessoa e anuncie só a forma enviada. Use apenas as colunas e referências existentes. Não invente nomes ou códigos.",
       ...decoded.problems,
     ].join(" "),
   };

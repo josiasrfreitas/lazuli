@@ -124,7 +124,14 @@ function chart(axes: readonly [string, string], window: ResultWindow): ChartMode
     ["x", category],
     ["y", measure],
   ]);
-  const part: Omit<ChartRequest, "x" | "y"> = { type: "chart", result: "r1", title: "Valor" };
+  const part: Omit<ChartRequest, "x" | "y"> = {
+    type: "chart",
+    form: "bar",
+    extra: [],
+    split: null,
+    result: "r1",
+    title: "Valor",
+  };
   return chartModel(Object.assign(part, Object.fromEntries(named) as Axes), window);
 }
 const AXES = ["mes", "valor"] as const;
