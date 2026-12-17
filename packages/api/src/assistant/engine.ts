@@ -75,6 +75,12 @@ function repairRequest(decoded: Decoded, rewrite: boolean): ModelMessage | undef
     ].join(" "),
   };
 }
+async function consume(stream: ReturnType<typeof streamText>["fullStream"]): Promise<void> {
+  for await (const chunk of stream) {
+    if (chunk.type === "error") throw chunk.error;
+    if (chunk.type === "tool-error" || chunk.type === "abort") throw new Error("Interrupted");
+  }
+}
 async function generate(messages: ModelMessage[], runState: Run): Promise<Decoded> {
   const { model, actor, conversation, catalog, results, calls, signal, abort, events } = runState;
   const options = {
@@ -122,10 +128,7 @@ async function generate(messages: ModelMessage[], runState: Run): Promise<Decode
         toolChoice: rewrite || completed >= initialSteps - 1 ? "none" : "auto",
       }),
     });
-    for await (const chunk of run.fullStream) {
-      if (chunk.type === "error") throw chunk.error;
-      if (chunk.type === "tool-error" || chunk.type === "abort") throw new Error("Interrupted");
-    }
+    await consume(run.fullStream);
     signal.throwIfAborted();
     const steps = await run.steps;
     const last = steps.at(-1);
