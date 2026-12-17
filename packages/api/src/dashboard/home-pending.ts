@@ -476,7 +476,7 @@ async function lessonPage(
     items: rows.map((row) => {
       const teacher = responsibleTeacher(row);
       return {
-        [pendingFields]: { classId: row.class.id, teacherId: teacher?.id ?? null },
+        [pendingFields]: { classId: row.classId, teacherId: teacher?.id ?? null },
         id: row.id,
         title: row.class.portalClassName,
         detail: `${timeOnly(row.startTime)} · ${teacher?.name ?? "Docente não atribuído"}`,

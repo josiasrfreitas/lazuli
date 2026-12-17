@@ -1,7 +1,11 @@
+import { createCaller } from "@lazuli/api";
+import { timeStringToDate } from "../../src/classes/time.js";
+import { createStudentFor } from "../support/enrollment/fixtures.js";
+import { commercialClass } from "./commercial-class.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { db } from "@lazuli/db";
-import { caller } from "../support/finance-test-support.js";
+import { ADMIN, caller, ensureAdminUser } from "../support/finance-test-support.js";
 import { subject } from "./subject.js";
 
 void it("matches home queues while restricting finance and teacher metrics", async (test) => {
@@ -26,4 +30,81 @@ void it("matches home queues while restricting finance and teacher metrics", asy
   const restricted = await list.read(filters, "SECRETARY");
   assert.ok(restricted.rows.some((row) => row.tipo === "students"));
   assert.ok(restricted.rows.every((row) => row.area !== "finance" && !("professor" in row)));
+});
+
+void it("keeps material and lesson links from the home queues for authorized filters", async (test) => {
+  await ensureAdminUser();
+  const now = new Date("2071-02-10T20:00:00Z");
+  const { classId, slotId, stageId, teacherId, substituteId, prefix } = await commercialClass(
+    test,
+    "pendinglinks",
+  );
+  const dashboard = createCaller({ db, now, staffUser: ADMIN }).dashboard;
+  const student = await createStudentFor({ prefix }, { suffix: "Student" });
+  const start = new Date("2071-02-01");
+  await db.enrollment.create({
+    data: {
+      classId,
+      studentId: student.id,
+      entryDate: start,
+      progressRecords: { create: { stageId, startDate: start } },
+    },
+  });
+  await db.stagePlan.create({
+    data: {
+      classId,
+      stageId,
+      plannedStartOn: start,
+      plannedEndOn: new Date("2071-02-11"),
+      createdById: ADMIN.id,
+    },
+  });
+  const list = subject({
+    now,
+    hidden: "professor",
+    nome: "lista_pendencias",
+    paths: ["dashboard.pending", "classes.list"],
+  });
+  const materials = await dashboard.pending({ kind: "materials" });
+  const expected = materials.items.filter((item) => item.id === student.id);
+  assert.equal(expected.length, 1);
+  const result = await list.read({ tipo: "materials", aluno: list.token(student.id) });
+  assert.equal(result.total, expected.length);
+  assert.equal(result.rows[0]?.aluno, list.token(expected[0]!.id));
+  const meeting = { classId, scheduleSlotId: slotId };
+  for (const date of ["2071-02-02", "2071-02-09"]) {
+    await db.classSession.create({
+      data: {
+        ...meeting,
+        date: new Date(date),
+        startTime: timeStringToDate("14:00"),
+        endTime: timeStringToDate("15:00"),
+      },
+    });
+  }
+  await db.classSubstitution.create({
+    data: {
+      ...meeting,
+      date: new Date("2071-02-09"),
+      teacherId: substituteId,
+      recordedById: ADMIN.id,
+    },
+  });
+  const lessons = await dashboard.pending({ kind: "lessons", period: "all" });
+  const filters = { tipo: "lessons", turma: list.token(classId), dias_da_turma: "segunda" };
+  for (const [id, name] of [
+    [teacherId, "Teacher"],
+    [substituteId, "Substitute"],
+  ] as const) {
+    const page = lessons.items.filter((item) => item.detail.includes(prefix + name));
+    assert.equal(page.length, 1);
+    const selected = await list.read({ ...filters, professor: list.token(id) });
+    assert.equal(selected.total, page.length);
+    assert.equal(selected.rows[0]?.aula, list.token(page[0]!.id));
+    assert.equal(selected.rows[0]?.turma, filters.turma);
+    assert.equal(selected.rows[0]?.dias_da_turma, filters.dias_da_turma);
+  }
+  const restricted = await list.read(filters, "SECRETARY");
+  assert.equal(restricted.total, 2);
+  assert.ok(restricted.rows.every((row) => !("professor" in row)));
 });
