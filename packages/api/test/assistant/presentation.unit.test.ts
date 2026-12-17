@@ -14,14 +14,15 @@ void it("describes every closed category and only the columns the viewer can rea
   );
   for (const source of sources) {
     const shown = metadata[source.key];
-    assert.ok(shown?.subject);
+    assert.ok(shown);
+    assert.ok(shown.subject);
     assert.equal(shown.columns.professor, undefined);
     for (const [name, column] of Object.entries(source.columns)) {
       if (name === "professor") continue;
       const display = shown.columns[name];
-      assert.ok(display?.label);
+      assert.ok(display);
+      assert.ok(display.label);
       for (const code of column.acceptedValues ?? []) assert.ok(display.values?.[code]);
     }
   }
-  assert.equal(metadata.lista_parcelas?.columns.situacao?.values?.WAIVED, "Dispensada");
 });

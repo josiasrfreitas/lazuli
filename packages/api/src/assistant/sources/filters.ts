@@ -159,7 +159,7 @@ function validate({ source }: Context, [field, value]: [string, JsonValue]): Col
   )
     throw new SourceError(
       "Filtro não aplicado: " +
-        field +
+        (/^[a-z_]+$/u.test(field) ? field : "campo inválido") +
         ". Use de, ate ou igualdade em " +
         suggestions(Object.keys(source.columns)),
     );

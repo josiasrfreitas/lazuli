@@ -1,7 +1,8 @@
 import { MAX_DIMENSIONS, MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 import { validateFacts } from "./access.js";
 import { measures as knownMeasures } from "../semantic/facts/index.js";
-import { factPeriod } from "../query/request.js";
+import { dimensions } from "../semantic/dimensions.js";
+import { dimension, canonical, factPeriod } from "../query/request.js";
 import { rejection } from "../../catalog/rejection.js";
 import type { JsonValue } from "../../catalog/definition.js";
 import { available } from "../discovery/model-index.js";
@@ -11,12 +12,23 @@ import { isSnapshot } from "../query/plan.js";
 
 type Explanation = ReturnType<typeof rejection> & { retryMessage?: string };
 
+function restrictedGrouping(groupBy: JsonValue[], visible: ReturnType<typeof available>): boolean {
+  for (const name of groupBy) {
+    const axis = dimension.safeParse(name);
+    if (!axis.success) continue;
+    const field = dimensions.find((item) => item.name === canonical(axis.data));
+    if (field && field.requires !== "administrative" && !visible.axes.includes(field)) return true;
+  }
+  return false;
+}
+
 export function explain(access: StaffUser, input: JsonValue): Explanation {
   if (!input || typeof input !== "object" || Array.isArray(input)) return rejection("invalid");
   const visible = available(access);
   if (!access.isEnabled || visible.fields.length === 0) return rejection("not_permitted");
   const { measures, groupBy } = input;
   if (!Array.isArray(measures) || !Array.isArray(groupBy)) return rejection("invalid");
+  if (restrictedGrouping(groupBy, visible)) return rejection("not_permitted");
   const query = { ...input, measures, groupBy };
   return explainSelection(visible, query) ?? explainAxes({ ...visible, access }, query);
 }

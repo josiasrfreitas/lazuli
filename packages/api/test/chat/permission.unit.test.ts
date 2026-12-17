@@ -252,7 +252,7 @@ void it("plans a single local dataset answer without forwarding private rows or 
       dataset: "recebiveis",
       groupBy: input.groupBy,
       measures: input.measures,
-      dataClasses: ["revenue-totals", "revenue-totals"],
+      dataClasses: ["revenue-totals", "revenue-totals", "contracts-receivables"],
       filters: ["pagador"],
       limit: 1,
       hasPeriod: true,
@@ -279,6 +279,22 @@ void it("refuses unknown dimensions and missing permissions before reading", asy
       store,
     )(systemAdminContext(), chatRequest({ question: QUESTION, viewAs: "restricted-admin" }));
     assert.match(await response.text(), /not_permitted|unknown_axis/u);
+    assert.equal(store.records.at(-1)?.toolCalls[0]?.outcome, "denied");
+    assert.equal(model.doStreamCalls.length, 1);
+  }
+});
+
+void it("refuses teacher performance without suggesting another grouping", async () => {
+  for (const viewAs of ["restricted-admin", "operations"] as const) {
+    const store = memoryChatStore();
+    store.dataset = () => assert.fail("unexpected read");
+    const input = { groupBy: ["mes", "turma.professor"], measures: ["chamada.frequencia"] };
+    const model = scriptedChatModel([datasetStep(input, { ...USAGE, key: "fatos" })]);
+    const response = await memoryResponder(
+      { createModel: () => model, allowSimulatedProfile: true },
+      store,
+    )(systemAdminContext(), chatRequest({ question: "Qual a frequência por professor?", viewAs }));
+    assert.match(await response.text(), /Você não tem permissão para consultar esses dados/u);
     assert.equal(store.records.at(-1)?.toolCalls[0]?.outcome, "denied");
     assert.equal(model.doStreamCalls.length, 1);
   }
@@ -373,6 +389,10 @@ void it("keeps the fact registry in the 20 KB prompt and narrows discovery by pr
     assert.match(prompt, /aluno.total:people/u);
     assert.match(prompt, /interessado.alunos:people/u);
     assert.match(prompt, /pct_change/u);
+    assert.equal(
+      prompt.includes("Por professor: professor"),
+      profile === "admin" || profile === "dev",
+    );
     assert.equal(prompt.includes("parcela.previsto:"), profile === "admin" || profile === "dev");
     assert.equal(prompt.includes("parcela.saldo:"), profile !== "operations");
   }

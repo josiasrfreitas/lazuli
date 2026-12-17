@@ -110,7 +110,12 @@ type Definition = {
 type Kind = "time" | "category" | "entity";
 export type Unit = MeasureUnit;
 export type Aggregation = "sum" | "count" | "count_distinct" | "avg" | "ratio";
-type Dimension = Definition & { name: string; kind: Kind; localOnly: boolean };
+type Dimension = Definition & {
+  requires: "administrative" | "contracts-receivables" | "teacher-performance";
+  name: string;
+  kind: Kind;
+  localOnly: boolean;
+};
 type Measure = Definition & {
   humanDescription: string;
   name: string;
@@ -122,9 +127,15 @@ type Measure = Definition & {
 
 export function dimension<const Name extends string>(
   name: Name,
-  [label, kind, description, status = proposed]: [string, Kind, string, Definition["status"]?],
+  [requires, label, kind, description, status = proposed]: [
+    Dimension["requires"],
+    string,
+    Kind,
+    string,
+    Definition["status"]?,
+  ],
 ): Dimension & { name: Name } {
-  return { name, label, kind, description, status, localOnly: kind === "entity" };
+  return { name, label, kind, description, status, requires, localOnly: kind === "entity" };
 }
 export function measure<const Name extends string>(
   name: Name,
