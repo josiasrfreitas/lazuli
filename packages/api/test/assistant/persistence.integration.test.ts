@@ -9,6 +9,7 @@ import {
   forgetConversation,
   openConversation,
 } from "../../src/assistant/session.js";
+import { previousChoices } from "../../src/assistant/history.js";
 import { assistantResponse } from "../../src/assistant/production.js";
 import {
   ADMIN,
@@ -142,7 +143,7 @@ void it("replays a completed turn and refuses its concurrent duplicate before re
   const turn = crypto.randomUUID();
   const answer = JSON.stringify({
     parts: [
-      { type: "text", text: "Concluído." },
+      { type: "text", text: "Concluído (matriculado_agora=true)." },
       { type: "table", result: "r1", columns: ["turma"], title: "Turmas" },
     ],
   });
@@ -156,7 +157,8 @@ void it("replays a completed turn and refuses its concurrent duplicate before re
   assert.match(first, /"type":"omitted","position":1/);
   await saveClassList(turn);
   assert.equal(await ask(turn, replica), first);
-  assert.equal(send.mock.callCount(), 1);
+  assert.doesNotMatch(first, /matriculado_agora/u);
+  assert.equal(send.mock.callCount(), 2);
   assert.equal(await db.chatUsage.count({ where: { sessionId: turn } }), 2);
 });
 void it("does not repeat paid sends for a 429, a dropped request or a duplicate of a failed turn", async (context) => {
@@ -222,5 +224,51 @@ void it("restores a masked mention from the database without storing its literal
   const restored = await restore(session, id);
   const next = await openConversation(session, restored.local, options);
   assert.deepEqual(await next.deliver(marker), { text: "esse nome", unknown: [] });
+  await forgetConversation(session, restored.local);
+});
+
+void it("restores all masked options even when the reply only mentioned payers", async () => {
+  await db.user.update({ where, data: { chatVersion: "LAPIS" } });
+  const id = crypto.randomUUID();
+  const lease = await begin(session, { sessionId: id, fresh: true });
+  const active = await restore(session);
+  const options = { signal: new AbortController().signal };
+  const conversation = await openConversation(session, active.local, options);
+  await db.student.updateMany({
+    where: { fullName: fullNameOf("Zoe Birthday") },
+    data: { fullName: fullNameOf("Joana Other") },
+  });
+  const chosen = await conversation.mask(fullNameOf("Joana Extra"));
+  for (const suffix of ["Elisa Overdue", "Felipe Settled"]) {
+    await db.payer.updateMany({
+      where: { name: fullNameOf("Payer " + suffix) },
+      data: { name: fullNameOf("Payer " + suffix + " Extra") },
+    });
+  }
+  const question = await conversation.mask("Extra");
+  const tokens = question.match(/ALUNO_\d+/gu) ?? [];
+  assert.equal(tokens.length, 3);
+  const payers = question.match(/PAGADOR_\d+/gu) ?? [];
+  assert.equal(payers.length, 2);
+  const text = payers.join(" ou ") + "?";
+  const answer = JSON.stringify({ parts: [{ type: "text", text }] });
+  active.history.archive.push({ question, answer, table: undefined, ids: [], calls: new Map() });
+  const value = await serialize(session, active);
+  await forgetConversation(session, active.local);
+  await finish(session, { lease, checkpoint: { ordinal: active.ordinal, value }, aborted: false });
+  const restored = await restore(session, id);
+  const choices = previousChoices(restored.history);
+  assert.deepEqual(choices, new Set([...tokens, ...payers]));
+  const next = await openConversation(session, restored.local, options);
+  assert.match(await next.mask("A Joana."), /PESSOA_AMBIGUA_/u);
+  assert.equal(await next.mask("A Joana.", choices), "A " + chosen + ".");
+  restored.history.archive.push({
+    question: "Oi",
+    answer,
+    table: undefined,
+    ids: [],
+    calls: new Map(),
+  });
+  assert.equal(previousChoices(restored.history).size, 0);
   await forgetConversation(session, restored.local);
 });

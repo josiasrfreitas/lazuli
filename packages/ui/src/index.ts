@@ -299,7 +299,9 @@ export {
 export {
   UsageRing,
   UsageRingMark,
+  UsageRingPair,
   usageRingState,
+  type UsageRingPairProps,
   type UsageRingProps,
   type UsageRingTone,
 } from "./components/usage-ring";

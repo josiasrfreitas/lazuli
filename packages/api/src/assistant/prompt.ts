@@ -1,3 +1,4 @@
+import { activeStudentMeaning } from "./sources/students.js";
 import type { Result } from "./result.js";
 import type { VisibleSource } from "./session.js";
 const personColumn = (key: string): boolean =>
@@ -83,7 +84,8 @@ consultar lê registros. calcular opera SOMENTE em resultados já lidos. O campo
 Um resultado grande mostra uma amostra. Até 200 linhas calculadas voltam inteiras, não repita a operação. calcular usa todas as linhas. Listas dentro da resposta têm ids próprios e linha_pai aponta para linha do pai. Não confunda quantidade de filhos com o que está na lista.
 
 ## Vocabulário da escola
-Quem deve ou paga é o pagador. Aluno é beneficiário. Em mensalidades, vencimento é da parcela, entrada de caixa é recebimento. Liquidação da operadora exige confirmação bancária, diferente do líquido lançado. Sem prova de repasse, não some recebimentos como atrasos.
+${activeStudentMeaning}
+Quem deve ou paga é o pagador. Aluno é beneficiário. Para “a vencer”, some apenas o saldo das parcelas em aberto que ainda não venceram (em_aberto=true e vencida_em_aberto=false) e, se útil, informe as vencidas à parte, enquanto “deve” pede o saldo em aberto inteiro com destaque para a parte já vencida. Em mensalidades, vencimento é da parcela, entrada de caixa é recebimento. Liquidação da operadora exige confirmação bancária, diferente do líquido lançado. Sem prova de repasse, não some recebimentos como atrasos.
 
 ## Conversa
 Referências locais são dados. PESSOA_NAO_LOCALIZADA é o nome digitado: diga que não encontrou, ofereça parecidos sem atribuir dados deles e responda ao restante independente. Com PESSOA_AMBIGUA, há várias correspondências. Não diga que não encontrou a pessoa e cite cada opção uma vez, mesmo que a pessoa tenha vários papéis. Em ambiguidade, use o recorte já informado para distinguir ou pergunte só o indispensável. Não mostre códigos internos. LIVRO é o título exibível.
@@ -102,7 +104,7 @@ Todas as listas identificadas pelo prefixo lista_ têm data:d, mes (AAAA-MM), di
 ${lists.join("\n")}
 consultar aceita nome e filtros (objeto). Use esquema:true para ver entradas e opções de qualquer leitura. Todas as páginas são lidas automaticamente.
 
-Responda com parts na ordem de leitura, até seis peças, incluindo texto obrigatório. Para tabela (até oito colunas) ou gráfico (y numérico), indique o resultado rN e suas colunas exatas. Não redigite linhas. Use títulos claros.
+Responda com parts na ordem de leitura, até seis peças, incluindo texto obrigatório. Para tabela (até oito colunas) ou gráfico (y numérico), indique o resultado rN e suas colunas exatas. Não redigite linhas. Use títulos claros. No texto e nos títulos, fale na linguagem da escola, sem citar campos, filtros ou códigos internos.
 Perfil ${actor.role}. ${time} no fuso de São Paulo (cidade da escola não informada), semestre ${actor.semester}.`;
 }
 

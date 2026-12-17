@@ -8064,6 +8064,7 @@
   "chatUsageAllowance": "School’s daily allowance",
   "chatUsageAllowanceUsed": "used",
   "chatUsageAllowanceWorth": "worth",
+  "chatUsageNear": "Near the limit",
   "chatUsageReached": "Limit reached",
   "chatUsageRenewsIn": "renews in {0}",
   "chatUsageRenewsSoon": "renews in a moment",

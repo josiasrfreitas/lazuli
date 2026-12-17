@@ -4,7 +4,7 @@ import { Aliases, createAliasBook } from "../../src/assistant/aliases.js";
 import type { ResultWindow } from "../../src/assistant/answer.js";
 import type { Column, Coverage, Result, Row } from "../../src/assistant/result.js";
 import { page } from "../../src/assistant/window.js";
-import { sourceLabels } from "../../src/assistant/presentation.js";
+import { answerText, sourceLabels } from "../../src/assistant/presentation.js";
 import { sources } from "../../src/assistant/sources/index.js";
 import { installments } from "../../src/assistant/sources/installments.js";
 import { visibleSubjects } from "../../src/assistant/subjects.js";
@@ -119,4 +119,20 @@ void it("names only the subjects this person can ask about, and each new one by 
   assert.ok(visibleSubjects({ role: "ADMIN" }, [...sources, receipts]).includes(receipts.key));
   // Money stays out for who cannot read it.
   assert.deepEqual(visibleSubjects({ role: "SECRETARY" }), ["lista_alunos", "lista_turmas"]);
+});
+
+void it("uses visible labels only for unambiguous identifiers and removes filter annotations", () => {
+  const show = answerText(labels);
+  assert.equal(
+    show("Ativos (matriculado_agora=true). Hoje (`matriculado_agora=true`)."),
+    "Ativos. Hoje.",
+  );
+  assert.equal(show("tipo, turma e pagador (tipo = TUITION)."), "tipo, turma e pagador.");
+  assert.equal(
+    show("saldo_reais (TUITION) e matriculado_agora"),
+    "Falta pagar (Mensalidade) e Matriculado agora",
+  );
+  const plain = "matriculado, tipo, turma, pagador, ALUNO_001, áTUITION, X_TUITION (x=1)";
+  assert.equal(show(plain), plain);
+  assert.equal(answerText({})("saldo_reais (TUITION)"), "saldo_reais (TUITION)");
 });

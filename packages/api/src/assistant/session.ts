@@ -13,7 +13,7 @@ import { Aliases, createAliasBook, type AliasBook, directory, type Revealed } fr
 import { sources } from "./sources/index.js";
 import { permitted, querySource, type Request } from "./sources/registry.js";
 import { SourceError, type Column, type Source } from "./sources/contract.js";
-import { sourceLabels } from "./presentation.js";
+import { answerText, sourceLabels } from "./presentation.js";
 import { grants, page } from "./window.js";
 
 export type Session = Pick<Context, "staffUser" | "db" | "requestId" | "now"> & {
@@ -33,7 +33,7 @@ export type Conversation = {
   /** On cancellation or failure discard this turn’s ids. An id is never reassigned. */
   discard(ids: readonly string[]): Promise<void>;
   result(id: string): Promise<Result>;
-  mask(text: string): Promise<string>;
+  mask(text: string, offered?: ReadonlySet<string>): Promise<string>;
   deliver(text: string): Promise<Revealed>;
   window(request: ResultRequest): Promise<ResultWindow>;
 };
@@ -284,15 +284,16 @@ export async function openConversation(
       return Promise.resolve();
     },
     result: (id) => checked(() => Promise.resolve(saved(state, id))),
-    mask: (text) =>
+    mask: (text, offered) =>
       checked(async ({ aliases }) => {
         const directoryEntries = await aliases();
-        return directoryEntries.mask(text);
+        return directoryEntries.mask(text, offered);
       }),
     deliver: (text) =>
-      checked(async ({ aliases }) => {
+      checked(async ({ aliases, visible }) => {
         const directoryEntries = await aliases();
-        return directoryEntries.deliver(text);
+        const show = answerText(sourceLabels(visible.map((source) => describe(source))));
+        return directoryEntries.deliver(show(text));
       }),
     window: (request) =>
       checked(async ({ aliases, visible }) => {

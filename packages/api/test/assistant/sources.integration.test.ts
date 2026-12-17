@@ -234,6 +234,8 @@ void it("projects the authorized ledger in reais without exposing payer or benef
     desconto_reais: 0,
     pago_reais: 0,
     saldo_reais: 123.45,
+    saldo_vencido_reais: 123.45,
+    saldo_a_vencer_reais: 0,
     situacao: "OVERDUE",
     dias_atraso: 248,
     quitacao: null,

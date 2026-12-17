@@ -9,7 +9,13 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@lazuli/ui/components/popover";
-import { UsageRing, UsageRingMark, type UsageRingTone } from "@lazuli/ui/components/usage-ring";
+import {
+  UsageRing,
+  UsageRingMark,
+  UsageRingPair,
+  usageRingState,
+  type UsageRingTone,
+} from "@lazuli/ui/components/usage-ring";
 import Link from "next/link";
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
 
@@ -19,6 +25,7 @@ import { chatUsageCopy } from "./copy";
 import { costFormatter } from "./cost";
 import motion from "./motion.module.css";
 import { byProvider, providerNames } from "./provider";
+import { ProviderIcon } from "./provider-icon";
 import { resetLabel } from "./reset-label";
 
 type Meter = ChatOwnUsage["week"];
@@ -62,6 +69,7 @@ export function ringLabel(usage: ChatOwnUsage): string {
 
 const figureClass = `whitespace-nowrap tabular-nums ${motion.value}`;
 const reachedClass = `font-semibold text-destructive ${motion.value}`;
+const nearClass = `font-semibold text-warning ${motion.value}`;
 
 /** A figure that fades in whenever its value changes: the key makes each value a new element. */
 function Figure({ value }: { value: string }): ReactElement {
@@ -93,10 +101,11 @@ function LimitLine({
         {mark}
         <span className="font-semibold text-foreground">{name}</span> ·{" "}
         <Figure value={weekLabel(meter)} />
-        {meter.reached ? (
-          <span className={reachedClass}> · {chatUsageCopy.reached}</span>
-        ) : null} ·{" "}
-        <Figure value={resetLabel(meter.resetsAt, now)} />
+        {meter.reached ? <span className={reachedClass}> · {chatUsageCopy.reached}</span> : null}
+        {usageRingState(shownFraction(meter)) === "near" ? (
+          <span className={nearClass}> · {chatUsageCopy.near}</span>
+        ) : null}{" "}
+        · <Figure value={resetLabel(meter.resetsAt, now)} />
       </span>
       {amounts ? (
         <span className={figureClass} key={`${amounts.estimatedCostUsd}-${amounts.limitUsd}`}>
@@ -168,12 +177,13 @@ export function ChatUsageDetails(props: UsageProps): ReactElement {
               amounts={amounts && byProvider(amounts, provider)}
               key={provider}
               mark={
-                <span className="mr-2 inline-flex">
+                <span className="mr-1.5 inline-flex items-center gap-2 align-middle">
                   <UsageRingMark
                     fraction={shownFraction(week)}
                     neverBlocks={Boolean(amounts)}
                     tone={byProvider(tones, provider)}
                   />
+                  <ProviderIcon provider={provider} />
                 </span>
               }
               meter={week}
@@ -194,22 +204,19 @@ export function ChatUsageDetails(props: UsageProps): ReactElement {
   );
 }
 
-/** A ring per provider, or the one ring. The first keeps its place when a second arrives. */
+/** OpenAI outside and Anthropic inside, or the one ring. */
 function Rings({ usage, exempt }: { usage: ChatOwnUsage; exempt: boolean }): ReactElement {
   const weeks = splitWeeks(usage);
-  const first = weeks?.openai ?? usage.week;
-  return (
-    <>
-      <UsageRing fraction={shownFraction(first)} label={ringLabel(usage)} neverBlocks={exempt} />
-      {weeks ? (
-        <UsageRing
-          fraction={shownFraction(weeks.anthropic)}
-          label={ringLabel(usage)}
-          neverBlocks={exempt}
-          tone={tones.anthropic}
-        />
-      ) : null}
-    </>
+  const label = ringLabel(usage);
+  return weeks ? (
+    <UsageRingPair
+      inner={shownFraction(weeks.anthropic)}
+      label={label}
+      neverBlocks={exempt}
+      outer={shownFraction(weeks.openai)}
+    />
+  ) : (
+    <UsageRing fraction={shownFraction(usage.week)} label={label} neverBlocks={exempt} />
   );
 }
 
@@ -232,18 +239,19 @@ export function ChatUsagePopover({
       <PopoverTrigger
         delay={HOVER_DELAY_MS}
         onBlur={(event) => {
-          // Moving into the popover, to its link, keeps it open.
-          if (!content.current?.contains(event.relatedTarget)) setOpen(false);
+          // Moving into the popover, to its link, keeps it open; Tab gets there through a focus guard.
+          const next = event.relatedTarget;
+          const entering =
+            content.current?.contains(next) || next?.matches("[data-base-ui-focus-guard]");
+          if (!entering) setOpen(false);
         }}
-        onFocus={() => setOpen(true)}
+        onFocus={(event) => {
+          // Keyboard only: a tap also focuses, and its click would close what the focus opened.
+          if (event.currentTarget.matches(":focus-visible")) setOpen(true);
+        }}
         openOnHover
         render={
-          <Button
-            aria-label={ringLabel(usage)}
-            size={splitWeeks(usage) ? "sm" : "icon-sm"}
-            type="button"
-            variant="ghost"
-          />
+          <Button aria-label={ringLabel(usage)} size="icon-sm" type="button" variant="ghost" />
         }
       >
         <Rings exempt={Boolean(amounts)} usage={usage} />

@@ -74,3 +74,26 @@ export function shownColumn(
 export function wordFor(value: string, values: ShownColumn["values"]): string {
   return values && Object.hasOwn(values, value) ? (values[value] ?? value) : value;
 }
+
+/** Translate before revealing aliases so a person's name is never edited as a code. */
+export function answerText(labels: Record<string, SourceLabels>): (text: string) => string {
+  const columns = new Set<string>();
+  const words = new Map<string, string | null>();
+  function register(code: string, label: string): void {
+    words.set(code, words.has(code) && words.get(code) !== label ? null : label);
+  }
+  for (const source of Object.values(labels)) {
+    for (const [name, column] of Object.entries(source.columns)) {
+      columns.add(name);
+      if (name.includes("_")) register(name, column.label);
+      for (const [code, label] of Object.entries(column.values ?? {}))
+        if (/^[A-Z][A-Z0-9_]*$/u.test(code)) register(code, label);
+    }
+  }
+  return (text) =>
+    text
+      .replaceAll(/ ?\(\s*`?([a-z][a-z0-9_]*)\s*=[^()\n]+\)/gu, (annotation, name: string) =>
+        columns.has(name) ? "" : annotation,
+      )
+      .replaceAll(/[\p{L}\p{M}\p{N}_]+/gu, (code) => words.get(code) ?? code);
+}

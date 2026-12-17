@@ -1,3 +1,5 @@
+import { AmbiguousColumn } from "./ambiguous-column.js";
+import { UnusedResults } from "./unused-results.js";
 import type { JsonValue } from "../../catalog/definition.js";
 import type { Column, Result, Row, Results } from "../result.js";
 import { coverage, OutOfScope, source } from "./coverage.js";
@@ -106,6 +108,8 @@ export async function calculate(input: Input, context: Context): Promise<Result>
 }
 function explain(error: Error, { engine, selected }: { engine: Engine; selected: Engine }): never {
   if (
+    error instanceof AmbiguousColumn ||
+    error instanceof UnusedResults ||
     error instanceof Busy ||
     error instanceof OutOfScope ||
     error instanceof VerificationUnavailable
