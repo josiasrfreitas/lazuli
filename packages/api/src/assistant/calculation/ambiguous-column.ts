@@ -1,0 +1,24 @@
+import type { Row } from "../result.js";
+import { joined } from "./lineage.js";
+
+export class AmbiguousColumn extends Error {
+  constructor(name: string, qualified: string) {
+    super(
+      `A coluna ${name} tem valores diferentes na junção. Use ${qualified} para a fonte à direita ou SQL com o nome da tabela para escolher a origem.`,
+    );
+  }
+}
+
+// Joins preserve the left name and prefix a colliding right name with its result id.
+// Check actual contributing rows, including when reopening a saved join.
+export function rejectAmbiguous(
+  requested: string[],
+  { names, rows }: { names: string[]; rows: Row[] },
+): void {
+  if (!rows[0] || !joined(rows[0])) return;
+  for (const qualified of names) {
+    const name = /^r[1-9]\d*_([a-zA-Z_][a-zA-Z0-9_.]*)$/u.exec(qualified)?.[1];
+    if (name && requested.includes(name) && rows.some((row) => row[name] !== row[qualified]))
+      throw new AmbiguousColumn(name, qualified);
+  }
+}
