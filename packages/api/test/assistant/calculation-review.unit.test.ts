@@ -349,6 +349,9 @@ void it("warns instead of counting rows excluded by a saved top result", async (
     "r3",
     await run({ ids: ["r1"], steps: [{ op: "sort", column: "valor_reais", limit: 1 }] }, results),
   );
+  const saved = JSON.stringify(results.get("r3"));
+  results.set("r3", JSON.parse(saved) as Result);
+  assert.equal(results.get("r3")?.coverage?.[0]?.filters.recorte_parcial, undefined);
   await assert.rejects(
     () =>
       run(
@@ -360,7 +363,7 @@ void it("warns instead of counting rows excluded by a saved top result", async (
       ),
     /recorte/,
   );
-  assert.equal(results.get("r3")?.coverage?.[0]?.filters.recorte_parcial, true);
+  assert.equal(results.get("r3")?.partial, true);
 });
 void it("compares instants as business days in filters", async () => {
   const results = sources();
@@ -410,8 +413,8 @@ void it("keeps the contributors of collapsed distinct rows", async () => {
   const result = await run({ ids: ["r1"], steps: [{ op: "distinct", by: ["aluno"] }] }, results);
   assert.deepEqual(result.installments, ["P1", "P2"]);
 });
-function query(sql: string, results: Results, ids = ["r1"]): Promise<Result> {
-  return calculate({ ids, sql }, { results, engine: "sql" });
+function query(sql: string, results: Results, ...ids: string[][]): Promise<Result> {
+  return calculate({ ids: ids[0] ?? ["r1"], sql }, { results, engine: "sql" });
 }
 for (const sql of [
   "SELECT SUM(COALESCE(r1.valor_reais,0)) AS total_reais" + relation,

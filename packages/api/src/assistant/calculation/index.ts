@@ -194,7 +194,8 @@ function assemble(
   return {
     name: "calcular",
     ...joinMarker(labeled.rows),
-    coverage: partialScopes(covered, output.partial),
+    coverage: covered,
+    ...partialMarker(output),
     ...(installments ? { installments } : {}),
     ...labeled,
     ...(totals ? { totals } : {}),
@@ -269,15 +270,8 @@ function transferOrigins(output: Output, labeled: Pick<Result, "rows" | "columns
 function joinMarker(rows: Row[]): Pick<Result, "joined"> {
   return rows.some((row) => joined(row)) ? { joined: true } : {};
 }
-function partialScopes(
-  scopes: NonNullable<Result["coverage"]>,
-  partial: boolean | undefined,
-): NonNullable<Result["coverage"]> {
-  if (!partial) return scopes;
-  return scopes.map((scope) => ({
-    ...scope,
-    filters: { ...scope.filters, recorte_parcial: true },
-  }));
+function partialMarker(output: Output): Pick<Result, "partial"> {
+  return output.partial ? { partial: true } : {};
 }
 function inheritedInstallments(output: Output, tables: Result[]): string[] | undefined {
   return !output.omitInstallments && tables.length === 1 ? tables[0]?.installments : undefined;
