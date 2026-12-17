@@ -182,7 +182,7 @@ void test("keeps untyped calculation exceptions out of the next provider request
 });
 void test("does not reload the entire archive before each question", async () => {
   const reads: string[] = [];
-  const archive = Array.from({ length: 20 }, (_, index) => ({
+  const archive = Array.from({ length: 20 }, (_value, index) => ({
     ids: ["r" + (index + 1)],
     question: "oi",
     answer: "oi",

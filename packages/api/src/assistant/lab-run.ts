@@ -7,7 +7,7 @@ import { createAssistant } from "./engine.js";
 import type { History } from "./history.js";
 import { labModel } from "./lab-model.js";
 import { meter, type Reserve } from "./meter.js";
-import { openConversation, type Session } from "./session.js";
+import { openConversation, type Conversation, type Session } from "./session.js";
 
 import type { Events } from "./tools.js";
 const luna = "gpt-6-luna";
@@ -49,7 +49,7 @@ async function responder(
 export async function runLabTurn(session: Session, input: Input): Promise<AnswerPart[]> {
   if (!session.staffUser) throw new Error("Missing session");
   const { id, question, signal, history, events } = input;
-  const conversation = (combined: AbortSignal) =>
+  const conversation = (combined: AbortSignal): Promise<Conversation> =>
     openConversation(session, id, { signal: combined });
   const answer = await responder(session, input);
   return answer(await currentActor(session), { question, history, conversation }, events, signal);

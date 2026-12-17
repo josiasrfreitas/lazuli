@@ -1,12 +1,12 @@
 import { input, headers, streamAnswer } from "./http.js";
-import { createConversation, openConversation, type Session } from "./session.js";
+import { labHistory, createConversation, openConversation, type Session } from "./session.js";
 import { runLabTurn } from "./lab-run.js";
 import { labReserve } from "./lab-budget.js";
-import type { History } from "./history.js";
+
 const unauthorized = 401,
   badRequest = 400,
   conflict = 409;
-const conversations = new Map<string, History>();
+
 const running = new Set<string>();
 export async function labResponse(session: Session, request: Request): Promise<Response> {
   if (!session.staffUser) return new Response(null, { status: unauthorized });
@@ -20,14 +20,13 @@ export async function labResponse(session: Session, request: Request): Promise<R
   }
   if (running.has(id)) return new Response(null, { status: conflict });
   return streamAnswer({ id, cancel: request.signal }, async (events, signal) => {
-    const history = conversations.get(id) ?? { messages: [], archive: [] };
     running.add(id);
-    conversations.set(id, history);
+
     try {
       await runLabTurn(session, {
         id,
         question: data.question,
-        history,
+        history: await labHistory(session, id),
         signal,
         events,
         reserve: labReserve(),
