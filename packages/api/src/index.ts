@@ -88,5 +88,6 @@ export type {
   ResultRequest,
   ResultWindow,
 } from "./assistant/answer.js";
+export { visibleSubjects } from "./assistant/subjects.js";
 export type { ShownColumn as AssistantColumn } from "./assistant/presentation.js";
 export type { Cell as AssistantCell, Row as AssistantRow } from "./assistant/result.js";

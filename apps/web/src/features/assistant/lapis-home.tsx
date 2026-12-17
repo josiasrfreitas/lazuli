@@ -30,7 +30,7 @@ export default function LapisHome({
   waiting,
   configured,
   ...home
-}: Pick<ComponentProps<typeof AssistantHome>, "name" | "frame"> & {
+}: Pick<ComponentProps<typeof AssistantHome>, "name" | "frame" | "subjects"> & {
   /** The server has not said yet how the chat stands: one can write, not send. */
   waiting: boolean;
   configured: boolean;

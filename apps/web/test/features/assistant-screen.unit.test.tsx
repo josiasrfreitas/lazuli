@@ -42,11 +42,12 @@ Object.assign(globalThis, {
 after(() => window.close());
 const { createRoot } = await import("react-dom/client");
 const { AssistantHome } = await import("../../src/features/assistant/assistant-home.js");
-const { recordedEngine } = await import("../../src/features/assistant/recorded/engine.js");
+const { recordedEngine, recordedSubjects } =
+  await import("../../src/features/assistant/recorded/engine.js");
 
 type Screen = { host: HTMLElement; close: () => void };
 
-function open(engine: AssistantEngine): Screen {
+function open(engine: AssistantEngine, subjects = recordedSubjects): Screen {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -61,6 +62,7 @@ function open(engine: AssistantEngine): Screen {
           </>
         )}
         name="Pessoa Exemplo"
+        subjects={subjects}
       />,
     ),
   );
@@ -125,6 +127,28 @@ void it("opens with four questions and the promise to change nothing", () => {
     4,
   );
   screen.close();
+});
+
+function offered(subjects: string[]): string[] {
+  const screen = open(spied().engine, subjects);
+  const found = [...screen.host.querySelectorAll("li button")].map((one) => one.textContent);
+  screen.close();
+  return found;
+}
+
+void it("offers only questions about what the server says this person can ask", () => {
+  const current = ["lista_turmas", "lista_alunos", "lista_parcelas"];
+  assert.deepEqual(offered(current), [
+    SEATS,
+    OVERDUE,
+    "Quantos alunos ativos temos por estágio?",
+    "Quanto temos em parcelas a vencer este mês?",
+  ]);
+  const withReceipts = offered([...current, "lista_recebimentos"]);
+  assert.equal(withReceipts.length, 4);
+  assert.ok(withReceipts.includes("Quanto recebemos por mês neste ano?"));
+  assert.deepEqual(offered(["lista_turmas"]), [SEATS]);
+  assert.deepEqual(offered([]), []);
 });
 
 void it("asks the server for each page and for the order, and never sorts the page it has", async () => {
@@ -270,7 +294,7 @@ function spoken(): {
 }
 
 const says = (delta: string): AnswerEvent => ({ type: "text", position: 0, delta });
-const SEATS = "Quais turmas ainda têm vaga à noite?";
+const SEATS = "Quais turmas ainda têm vaga?";
 const NEW_CONVERSATION = "Começar outra conversa";
 const questions = ({ host }: Screen, text: string): number =>
   host.textContent.split(text).length - 1;

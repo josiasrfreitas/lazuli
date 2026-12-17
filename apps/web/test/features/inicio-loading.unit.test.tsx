@@ -32,6 +32,7 @@ function home(
       person={{
         mayUseChat,
         lapis,
+        subjects: ["lista_turmas", "lista_parcelas"],
         personId: "fixture",
         name: "Teste",
         role,

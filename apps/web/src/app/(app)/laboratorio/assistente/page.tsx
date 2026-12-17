@@ -1,3 +1,4 @@
+import { visibleSubjects } from "@lazuli/api";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactElement } from "react";
@@ -27,6 +28,7 @@ export default async function AssistantLabRoute(): Promise<ReactElement> {
   const now = new Date();
   return (
     <AssistantLab
+      subjects={visibleSubjects(identity)}
       person={{
         personId: identity.id,
         name: identity.name,
