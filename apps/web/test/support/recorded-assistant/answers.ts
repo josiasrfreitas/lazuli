@@ -5,7 +5,8 @@ import recorded from "./answers.json";
 /*
  * Recorded answers, chosen by a word of the question; the last one takes any other question. The
  * four examples of the opening are here, and so is each state the screen must survive: "erro",
- * "falha", "vazia", "demora" and "incompleta".
+ * "falha", "vazia", "demora" and "incompleta". Each chart form has a word too: "anel", "pizza",
+ * "colunas", "professor" (bars lying down), "empilhadas", "linha" and "área".
  */
 
 /** An event, and how many paces pass before it. A step without an event only waits. */

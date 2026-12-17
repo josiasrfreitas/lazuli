@@ -1,87 +1,342 @@
+import { sharesOneWhole } from "@lazuli/domain";
 import type { AssistantCell as Cell, AssistantColumn as Column, ResultWindow } from "@lazuli/api";
 
-import type { ChartBlock, ResultColumn, Row } from "../catalog-blocks/spec";
+import { tick } from "../catalog-blocks/format";
+import type { ChartBlock, ChartSeries, ResultColumn, Row } from "../catalog-blocks/spec";
+import { chartShape, orderRows, rangeRank } from "../inicio/answer/chart-rules";
+import {
+  canDraw,
+  formsFor,
+  formWithout,
+  isRound,
+  MAX_SERIES,
+  type ChartFacts,
+  type ChartForm,
+  type ChartRequest,
+} from "./chart-form";
 import { amount, formatCell, present } from "./columns";
-import type { DataPart } from "./turn";
+
+export type { ChartRequest } from "./chart-form";
 
 /*
- * A chart part as the product's own chart reads it. The engine names only two columns; the mark
- * follows from them: time runs in a line, everything else stands in bars.
+ * A chart part as the product's own charts read it. The engine names the columns and the form; the
+ * rows come from the checked result. A form the data cannot carry is refused, never swapped.
  */
 
 /** Past these the chart stops being readable, and the rest is said in words. */
-export const MAX_POINTS = 120;
+const MAX_POINTS = 120;
 const MAX_CATEGORIES = 24;
-/** Two months are a comparison, not a line. */
-const MIN_LINE_POINTS = 3;
+/** The longest result the server keeps. */
+const EVERY_ROW = 5000;
 const DAY_OR_MONTH = [/^\d{4}-\d{2}$/u, /^\d{4}-\d{2}-\d{2}$/u];
+/** The rank `rangeRank` gives to "não informado". */
+const UNINFORMED = 3;
 
-export type ChartRequest = Extract<DataPart, { type: "chart" }>;
+/**
+ * The system's series in order. Past the five hues come other steps of the same ones, each told
+ * apart from its neighbours under colour blindness too; a legend always names them.
+ */
+const SERIES_COLORS = [
+  "var(--chart-1)",
+  "var(--chart-2)",
+  "var(--chart-3)",
+  "var(--chart-4)",
+  "var(--chart-5)",
+  "var(--chart-gold)",
+  "color-mix(in oklab, var(--chart-1) 65%, var(--foreground))",
+  "color-mix(in oklab, var(--chart-4) 65%, var(--foreground))",
+];
+const UNINFORMED_COLOR = "color-mix(in oklab, var(--muted-foreground) 70%, var(--card))";
+
 export type ChartModel = {
   block: ChartBlock;
   columns: ResultColumn[];
   rows: Row[];
-  /** What is measured, in the reader's words. */
-  measure: string;
-  line: boolean;
+  /** What is measured, in the reader's words; null when the legend names several measures. */
+  measure: string | null;
+  kind: "money" | "percent" | "number";
+  /** One color per series of `block`, in its order. */
+  colors: string[];
+  form: ChartForm;
+  /** The forms that serve this data, the drawn one included. */
+  forms: ChartForm[];
   /** How many categories are drawn, and how many the result has. */
   shown: number;
   total: number;
 };
 
+/** The columns a part reads, in the order the server is asked for them. */
+export function chartColumns(part: ChartRequest): string[] {
+  return [part.x, part.y, ...(part.extra ?? []), ...(part.split ? [part.split] : [])];
+}
+
+/**
+ * How many rows to ask for, among the sizes the server reads. A split is read whole: its rows come
+ * in any order, and only all of them say how many categories there are and complete each one.
+ */
+export function chartRowLimit({ split }: ChartRequest): number {
+  return split ? EVERY_ROW : MAX_POINTS;
+}
+
 function isDate(value: Cell | undefined): boolean {
   return typeof value === "string" && DAY_OR_MONTH.some((pattern) => pattern.test(value));
 }
 
-function measureType(measure: Column): "money" | "percent" | "number" {
+function measureKind(measure: Column): ChartModel["kind"] {
   const { kind } = present(measure);
   return kind === "money" || kind === "percent" ? kind : "number";
 }
 
-function chartRows(
-  rows: ResultWindow["rows"],
-  { category, measure, time }: { category: Column; measure: Column; time: boolean },
-): Row[] {
-  return rows.slice(0, time ? MAX_POINTS : MAX_CATEGORIES).map((row) => {
-    const label = row[category.name];
-    return {
-      category: time ? String(label) : formatCell(label, category),
-      value: amount(row[measure.name], measure),
-    };
+/** A color for each name, in the palette's order; what nobody informed stays grey. */
+export function colorsFor(labels: readonly string[]): string[] {
+  let next = 0;
+  return labels.map((label) => {
+    if (rangeRank(label)?.group === UNINFORMED) return UNINFORMED_COLOR;
+    const color = SERIES_COLORS[next % SERIES_COLORS.length] ?? UNINFORMED_COLOR;
+    next += 1;
+    return color;
   });
 }
 
-/** Null when the result cannot be drawn: a column missing, or a measure that is not a number. */
-export function chartModel(part: ChartRequest, window: ResultWindow): ChartModel | null {
-  const category = window.columns.find((column) => column.name === part.x);
-  const measure = window.columns.find((column) => column.name === part.y);
-  if (!category || measure?.type !== "number") return null;
+type Axes = {
+  category: Column;
+  /** `y` and the other measures. */
+  measures: readonly [Column, ...Column[]];
+  split: Column | null;
+  time: boolean;
+};
+
+function axesOf(part: ChartRequest, window: ResultWindow): Axes | null {
+  const named = (name: string): Column | undefined =>
+    window.columns.find((column) => column.name === name);
+  const category = named(part.x);
+  const [first, ...others] = [part.y, ...(part.extra ?? [])].map((name) => named(name));
+  const split = part.split ? named(part.split) : null;
+  if (!category || split === undefined || first?.type !== "number") return null;
+  const measured = others.filter((column) => column?.type === "number");
+  if (measured.length < others.length) return null;
   const time = window.rows.length > 0 && window.rows.every((row) => isDate(row[part.x]));
-  const rows = chartRows(window.rows, { category, measure, time });
-  const line = time && rows.length >= MIN_LINE_POINTS;
-  const { label } = present(measure);
+  return {
+    category,
+    measures: [first, ...measured.filter((column) => column !== undefined)],
+    split,
+    time,
+  };
+}
+
+/** Rows ready to draw, each measure or split value in a column of its own. */
+type Plotted = {
+  rows: Row[];
+  series: { column: string; label: string }[];
+  total: number;
+  /** A category that comes in more than one row; two people may share a name and not be one. */
+  repeated: boolean;
+};
+
+function seriesColumn(index: number): string {
+  return index === 0 ? "value" : `value${String(index)}`;
+}
+
+function categoryCell(value: Cell | undefined, { category, time }: Axes): string {
+  return time ? String(value) : formatCell(value, category);
+}
+
+function measuresPlotted(window: ResultWindow, axes: Axes): Plotted {
+  const limit = axes.time ? MAX_POINTS : MAX_CATEGORIES;
+  return {
+    rows: window.rows.slice(0, limit).map((row) => ({
+      category: categoryCell(row[axes.category.name], axes),
+      ...Object.fromEntries(
+        axes.measures.map((measure, index) => [
+          seriesColumn(index),
+          amount(row[measure.name], measure),
+        ]),
+      ),
+    })),
+    series: axes.measures.map((measure, index) => ({
+      column: seriesColumn(index),
+      label: present(measure).label,
+    })),
+    total: window.total,
+    repeated: new Set(window.rows.map((row) => row[axes.category.name])).size < window.rows.length,
+  };
+}
+
+/** The split's values as the legend lists them: bands in their order, the rest as they came. */
+function splitSeries(
+  window: ResultWindow,
+  split: Column,
+): { value: Cell; label: string; column: string }[] {
+  const values = [...new Set(window.rows.map((row) => row[split.name] ?? null))];
+  const named = values.map((value, index) => ({ label: formatCell(value, split), index }));
+  const order = { category: "label", measure: undefined, bars: false, series: values.length };
+  return orderRows(named, order).map((row, position) => ({
+    value: values[Number(row.index)] ?? null,
+    label: String(row.label),
+    column: seriesColumn(position),
+  }));
+}
+
+/** Null when a point repeats a series or there are more series than colors. */
+function splitPlotted(window: ResultWindow, axes: Axes & { split: Column }): Plotted | null {
+  const { split } = axes;
+  const [measure] = axes.measures;
+  const series = splitSeries(window, split);
+  if (series.length > MAX_SERIES) return null;
+  // Read by value, not by name: two people may share one.
+  const points = new Map<Cell, Map<Cell, number | null>>();
+  for (const row of window.rows) {
+    const point = row[axes.category.name] ?? null;
+    const label = row[split.name] ?? null;
+    const values = points.get(point) ?? new Map<Cell, number | null>();
+    if (values.has(label)) return null;
+    points.set(point, values.set(label, amount(row[measure.name], measure)));
+  }
+  const all = axes.time
+    ? [...points].toSorted(([left], [right]) => String(left).localeCompare(String(right)))
+    : [...points];
+  return {
+    rows: all.slice(0, axes.time ? MAX_POINTS : MAX_CATEGORIES).map(([point, values]) => ({
+      category: categoryCell(point, axes),
+      ...Object.fromEntries(series.map(({ column, value }) => [column, values.get(value) ?? null])),
+    })),
+    series: series.map(({ column, label }) => ({ column, label })),
+    total: points.size,
+    repeated: false,
+  };
+}
+
+const MONTHS = 12;
+const YEAR_WIDTH = 4;
+const MONTH_WIDTH = 7;
+/** Past a lifetime of months, a gap is a mistyped date. */
+const MAX_MONTHS = 600;
+
+function monthNumber(month: string): number {
+  const [year, number] = month.split("-").map(Number);
+  return (year ?? 0) * MONTHS + (number ?? 1) - 1;
+}
+
+/** The months between two, both included, as `YYYY-MM`. */
+function monthsBetween(first: string, last: string): string[] {
+  const start = monthNumber(first);
+  const length = Math.max(0, monthNumber(last) - start + 1);
+  return Array.from({ length: Math.min(length, MAX_MONTHS) }, (_item, index) => {
+    const month = start + index;
+    const year = String(Math.floor(month / MONTHS)).padStart(YEAR_WIDTH, "0");
+    return `${year}-${String((month % MONTHS) + 1).padStart(2, "0")}`;
+  });
+}
+
+/**
+ * Months the result does not mention keep their place on the axis, with nothing drawn: whether
+ * they were zero or never recorded is not ours to say.
+ */
+function withEveryMonth({ rows, repeated }: Plotted, { time }: Axes): Row[] {
+  const months = rows.map((row) => String(row.category)).toSorted();
+  const [first, last] = [months[0], months.at(-1)];
+  const monthly = months.every((month) => month.length === MONTH_WIDTH);
+  if (!time || repeated || !monthly || !first || !last) return rows;
+  const known = new Set(months);
+  const span = monthsBetween(first, last);
+  if (span.at(-1) !== last) return rows;
+  return [
+    ...rows,
+    ...span.filter((month) => !known.has(month)).map((category) => ({ category })),
+  ].toSorted((left, right) => String(left.category).localeCompare(String(right.category)));
+}
+
+function factsOf({ rows, series, repeated }: Plotted, axes: Axes): ChartFacts {
+  const [measure] = axes.measures;
+  const percent = measureKind(measure) === "percent";
+  const values = rows.flatMap((row) =>
+    series.map(({ column }) => {
+      const value = row[column];
+      return typeof value === "number" ? value : null;
+    }),
+  );
+  return {
+    time: axes.time,
+    points: rows.length,
+    repeated,
+    split: axes.split !== null,
+    divided: axes.split !== null || axes.measures.length > 1,
+    series: series.length,
+    percent,
+    oneWhole: sharesOneWhole(
+      { name: measure.name, unit: percent ? "percent" : measure.unit },
+      values.filter((value) => value !== null),
+    ),
+    values,
+  };
+}
+
+const MARKS: Record<ChartForm, ChartSeries["mark"]> = {
+  bar: "bar",
+  "bar-horizontal": "bar",
+  stacked: "bar",
+  line: "line",
+  area: "area",
+  ring: "bar",
+  pie: "bar",
+};
+
+function liesDown({ rows, series }: Plotted, time: boolean): boolean {
+  const labels = rows.map((row) => tick(row.category ?? null));
+  return chartShape({ labels, bars: true, time, base: 0, series: series.length }).horizontal;
+}
+
+function plottedFrom(window: ResultWindow, axes: Axes): Plotted | null {
+  const { split } = axes;
+  return split ? splitPlotted(window, { ...axes, split }) : measuresPlotted(window, axes);
+}
+
+function columnsOf({ series }: Plotted, axes: Axes): ResultColumn[] {
+  const type = measureKind(axes.measures[0]);
+  return [
+    {
+      name: "category",
+      label: present(axes.category).label,
+      type: axes.time ? "date" : "category",
+      identifiesPerson: false,
+    },
+    ...series.map(({ column, label }) => ({ name: column, label, type, identifiesPerson: false })),
+  ];
+}
+
+/**
+ * Null when the chart cannot be drawn as asked: a column missing, a measure that is not a number,
+ * or a form these values cannot carry. `chosen` is the form the person picked over the asked one.
+ */
+export function chartModel(
+  part: ChartRequest,
+  { window, chosen }: { window: ResultWindow; chosen?: ChartForm | null },
+): ChartModel | null {
+  const axes = axesOf(part, window);
+  const plotted = axes && plottedFrom(window, axes);
+  if (!plotted) return null;
+  const { rows, series, total } = plotted;
+  const facts = factsOf(plotted, axes);
+  const asked = part.form ?? formWithout(facts, liesDown(plotted, axes.time));
+  const form = chosen ?? asked;
+  if (rows.length > 0 && !canDraw(form, facts)) return null;
   return {
     block: {
       type: "chart",
       result: part.result,
       title: part.title,
-      layout: "grouped",
+      layout: form === "stacked" ? "stacked" : "grouped",
       category: "category",
-      series: [{ column: "value", label, mark: line ? "line" : "bar" }],
+      series: series.map((one) => ({ ...one, mark: MARKS[form] })),
     },
-    columns: [
-      {
-        name: "category",
-        label: present(category).label,
-        type: time ? "date" : "category",
-        identifiesPerson: false,
-      },
-      { name: "value", label, type: measureType(measure), identifiesPerson: false },
-    ],
-    rows,
-    measure: label,
-    line,
+    columns: columnsOf(plotted, axes),
+    rows: isRound(form) ? rows : withEveryMonth(plotted, axes),
+    measure: axes.measures.length > 1 ? null : present(axes.measures[0]).label,
+    kind: measureKind(axes.measures[0]),
+    colors: colorsFor(series.map((one) => one.label)),
+    form,
+    forms: formsFor(facts, asked),
     shown: rows.length,
-    total: window.total,
+    total,
   };
 }

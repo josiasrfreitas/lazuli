@@ -1,10 +1,30 @@
 import type { ShownColumn } from "./presentation.js";
 import type { Result } from "./result.js";
 
+export const chartForms = [
+  "bar",
+  "bar-horizontal",
+  "stacked",
+  "line",
+  "area",
+  "ring",
+  "pie",
+] as const;
+export type ChartForm = (typeof chartForms)[number];
+
 /** One piece of an answer. A chart or table names a checked result; it never carries rows. */
 export type AnswerPart =
   | { type: "text"; text: string }
-  | { type: "chart"; result: string; x: string; y: string; title: string }
+  | {
+      type: "chart";
+      result: string;
+      x: string;
+      y: string;
+      title: string;
+      form: ChartForm;
+      extra: string[];
+      split: string | null;
+    }
   | { type: "table"; result: string; columns: string[]; title: string };
 
 /** Why an answer ended without finishing. */

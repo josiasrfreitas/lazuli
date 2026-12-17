@@ -58,7 +58,17 @@ void it("keeps what had arrived and ignores late events once stopped", () => {
   assert.equal(turnText(late), "São 19");
 });
 
-void it("treats an answer without words as a failure, never as a blank", () => {
+void it("finishes on a visual alone and rejects an omitted or blank answer", () => {
+  const visual = after([
+    {
+      type: "part",
+      position: 0,
+      part: { type: "table", result: "r1", title: "Turmas", columns: ["turma"] },
+    },
+    { type: "done" },
+  ]);
+  assert.equal(visual.status, "done");
+  assert.equal(after([text(0, "  "), { type: "done" }]).status, "failed");
   const turn = after([{ type: "omitted", position: 0 }, { type: "done" }]);
   assert.equal(turn.status, "failed");
 });
@@ -123,8 +133,12 @@ function chart(axes: readonly [string, string], window: ResultWindow): ChartMode
     ["x", category],
     ["y", measure],
   ]);
-  const part: Omit<ChartRequest, "x" | "y"> = { type: "chart", result: "r1", title: "Valor" };
-  return chartModel(Object.assign(part, Object.fromEntries(named) as Axes), window);
+  const part: Omit<ChartRequest, "x" | "y"> = {
+    type: "chart",
+    result: "r1",
+    title: "Valor",
+  };
+  return chartModel(Object.assign(part, Object.fromEntries(named) as Axes), { window });
 }
 const AXES = ["mes", "valor"] as const;
 

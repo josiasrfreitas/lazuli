@@ -1,3 +1,5 @@
+import { namesCrowd } from "@lazuli/domain";
+
 import type { CellValue, ColumnType, Row } from "../../catalog-blocks/spec";
 
 /*
@@ -189,6 +191,14 @@ export function axisDomain(
   return bars ? barDomain(extent) : lineDomain(extent);
 }
 
+/** Ticks at one nice step from end to end; undefined when the ends do not fall on it. */
+export function axisTicks({ min, max }: Domain): number[] | undefined {
+  const step = niceStep((max - min) / AXIS_DIVISIONS);
+  const count = (max - min) / step;
+  if (!Number.isInteger(count)) return undefined;
+  return Array.from({ length: count + 1 }, (_tick, index) => min + index * step);
+}
+
 type Extent = { low: number; high: number; count: number; percent: boolean };
 
 function barDomain({ low, high, count, percent }: Extent): Domain {
@@ -225,10 +235,7 @@ export type ChartShape = {
 
 const ROW_HEIGHT = 26;
 const SERIES_ROW_HEIGHT = 10;
-const SIDEWAYS_LONG = 6;
 const HORIZONTAL_PADDING = 40;
-const LONG_LABEL = 14;
-const MANY_CATEGORIES = 12;
 const MAX_LABEL_WIDTH = 176;
 const CHARACTER_WIDTH = 7;
 const MIN_LABEL_WIDTH = 64;
@@ -247,6 +254,7 @@ export function chartShape({
   base,
   series = 1,
   lines = false,
+  lying,
 }: {
   labels: readonly string[];
   bars: boolean;
@@ -256,15 +264,13 @@ export function chartShape({
   series?: number;
   /** Whether a line or area is drawn too: such a chart stays vertical, its line reads left to right. */
   lines?: boolean;
+  /** Whether bars lie down, when someone asked for one or the other; else the labels decide. */
+  lying?: boolean | undefined;
 }): ChartShape {
   let longest = 0;
   for (const label of labels) longest = Math.max(longest, label.length);
   // Labels up to two lines wrap under the bars, so only many long ones turn the chart sideways.
-  const horizontal =
-    bars &&
-    !lines &&
-    !time &&
-    (labels.length > MANY_CATEGORIES || (longest > LONG_LABEL && labels.length > SIDEWAYS_LONG));
+  const horizontal = bars && !lines && (lying ?? (!time && namesCrowd(labels)));
   if (horizontal)
     return {
       horizontal,

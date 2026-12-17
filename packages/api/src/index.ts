@@ -85,6 +85,7 @@ export type {
   AnswerEvent,
   AnswerFailure,
   AnswerPart,
+  ChartForm,
   ResultRequest,
   ResultWindow,
 } from "./assistant/answer.js";
