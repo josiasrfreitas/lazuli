@@ -5,6 +5,7 @@ import { Aliases, createAliasBook } from "../../src/assistant/aliases.js";
 const people = new Aliases(
   createAliasBook(),
   new Map([
+    ["h", { name: "Maria A. Silva", kind: "ALUNO" }],
     ["a", { name: "Ana Carolina", kind: "ALUNO" }],
     ["b", { name: "Clara Sintética", kind: "ALUNO" }],
     ["c", { name: "Vitória Inventada", kind: "ALUNO" }],
@@ -17,6 +18,17 @@ const people = new Aliases(
 
 // Brackets mark only the private span. Every surrounding word must survive.
 const privatePhrases = [
+  "Quais interessados têm sobrenome [Dias]?",
+  "nome com [dias]?",
+  "sobrenome [Hoje]?",
+  "nome com [A]?",
+  "A aluna [Ana Carolina] passou de ano?",
+  "a aluna [ana carolina] compareceu ontem?",
+  "a aluna [Ana Carolina] recebeu material?",
+  "a aluna [Ana Carolina] conseguiu acompanhar?",
+  "a aluna [Marina Alencar] passou de ano?",
+  "a aluna [marina alencar] compareceu ontem?",
+  "a aluna [Marina Alencar] recebeu material?",
   "quando vem a interessada [mariana ferraz]?",
   "quando vem a interessada [MARIANA FERRAZ]?",
   "quando vem a interessada [MaRiAnA Ferraz]?",
@@ -34,6 +46,8 @@ const privatePhrases = [
   "negociadora [lina das flores] fez quantos acordos?",
   "responsável [noé vieira] tem saldo?",
   "qual turma da aluna [ana ferraz]?",
+  "a aluna [ana ferraz] tem aula?",
+  "a aluna [mariana abreu] tem aula?",
   "a professora [lúcia d'ávila] faltou?",
   "aluno [joão-pedro costa] faltou ontem?",
   "estudante [rosa] saiu?",
@@ -44,6 +58,8 @@ const privatePhrases = [
   "qual aluno tem e-mail [exemplo@teste.invalid]?",
 ];
 const ordinaryPhrases = [
+  "Quanto a escola recebeu?",
+  "Quanto a turma deve para a escola?",
   "Uma resposta clara é uma vitória no quadro rosa.",
   "explique de forma clara",
   "li o relatório de ontem",
@@ -90,5 +106,19 @@ void it("keeps ordinary phrases intact even when common words are also names", (
   assert.deepEqual(
     ordinaryPhrases.filter((phrase) => people.mask(phrase) !== phrase),
     [],
+  );
+});
+
+void it("protects explicit searches even for ordinary words absent from the directory", () => {
+  assert.match(
+    people.mask("Quais interessados têm sobrenome Dias?"),
+    /^Quais interessados têm sobrenome BUSCA_\d+\?$/u,
+  );
+});
+
+void it("uses the longest known name and preserves the rest of the question", () => {
+  assert.equal(
+    people.mask("A aluna Ana Carolina passou de ano?"),
+    "A aluna " + people.token("a") + " passou de ano?",
   );
 });

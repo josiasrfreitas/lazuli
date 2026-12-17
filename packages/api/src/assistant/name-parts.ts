@@ -36,26 +36,65 @@ const boundaries = new Set(
   ).split(" "),
 );
 
-function nameLength(tail: string, search: boolean): number {
+type NameIndex = { full: ReadonlySet<string>; longest: number };
+
+export function nameIndex(names: readonly string[]): NameIndex {
+  const full = new Set(names.map(normalize));
+  let longest = 0;
+  for (const name of full) longest = Math.max(longest, name.length);
+  return { full, longest };
+}
+
+// Match whole words, including surnames that also happen to be everyday words.
+function knownLength(tail: string, index: NameIndex): number {
+  let end = 0;
+  for (const part of tail.matchAll(/[\p{L}\p{M}]+/gu)) {
+    const stop = part.index + part[0].length;
+    if (stop > index.longest) break;
+    const prefix = tail.slice(0, stop);
+    if (index.full.has(normalize(prefix))) end = stop;
+  }
+  return end;
+}
+
+function nameLength(tail: string, search: boolean, index: NameIndex): number {
+  const known = knownLength(tail, index);
+  // A single first name may also begin an unknown compound name.
+  if (known && (/\s/u.test(tail.slice(0, known)) || !/^\s+\p{L}/u.test(tail.slice(known))))
+    return known;
   let end = 0,
     cursor = 0;
   for (const match of tail.matchAll(/[\p{L}\p{M}\p{N}_]+/gu)) {
     if (!/^[\s'-]*$/u.test(tail.slice(cursor, match.index)) || /[\p{N}_]/u.test(match[0])) break;
     cursor = match.index + match[0].length;
     const key = normalize(match[0]);
-    if (roles.has(key) || boundaries.has(key)) {
-      if ((!end && !search) || !connector.test(key) || key === "e") break;
+    if (!end && search) {
+      end = cursor;
       continue;
     }
+    if (roles.has(key) || boundaries.has(key)) {
+      if (!end || !connector.test(key) || key === "e") break;
+      continue;
+    }
+    // A lower-case past-tense predicate followed by a complement ends an unknown mention.
+    if (
+      !search &&
+      end &&
+      tail.slice(end, match.index).trim() === "" &&
+      (known === end || /\s/u.test(tail.slice(0, end))) &&
+      /^\p{Ll}+(?:ou|eu|iu|[aei]ram)$/u.test(match[0]) &&
+      /^\s+\p{L}/u.test(tail.slice(cursor))
+    )
+      break;
     end = cursor;
   }
   return end;
 }
 
-export function maskSearch(text: string, mark: (name: string) => string): string {
+export function maskSearch(text: string, index: NameIndex, mark: (name: string) => string): string {
   const pattern =
     /\b(?:come[cç](?:a|am|ando) com|inicia(?:m)? com|cont[eé]m|nome com|sobrenome)\s+["“']?/giu;
-  return maskAfter(text, { pattern, mark, search: true });
+  return maskAfter(text, { pattern, mark, search: true, index });
 }
 
 function maskAfter(
@@ -63,15 +102,21 @@ function maskAfter(
   {
     pattern,
     mark,
+    index,
     search = false,
-  }: { pattern: RegExp; mark: (name: string, contact: boolean) => string; search?: boolean },
+  }: {
+    index: NameIndex;
+    pattern: RegExp;
+    mark: (name: string, contact: boolean) => string;
+    search?: boolean;
+  },
 ): string {
   let output = "",
     cursor = 0;
   for (const match of text.matchAll(pattern)) {
     const start = match.index + match[0].length;
     if (start <= cursor) continue;
-    const length = nameLength(text.slice(start), search);
+    const length = nameLength(text.slice(start), search, index);
     if (!length) continue;
     output +=
       text.slice(cursor, start) +
@@ -88,9 +133,10 @@ const introduction = new RegExp(
 );
 export function maskUnknownNames(
   text: string,
+  index: NameIndex,
   mark: (name: string, contact: boolean) => string,
 ): string {
-  return maskAfter(text, { pattern: introduction, mark });
+  return maskAfter(text, { pattern: introduction, mark, index });
 }
 
 function surnameContext(before: string, word: string): boolean {
@@ -139,7 +185,10 @@ export function fragments(text: string): (name: string) => string[] {
       const index = parts.indexOf(word.key);
       if (index === -1) continue;
       const term = word.key;
-      if ((term.length >= minimumNameLength && index === 0) || words.length === 1 || word.surname)
+      if (
+        (term.length >= minimumNameLength || (parts.length === 1 && term.length > 1)) &&
+        ((index === 0 && term.length >= minimumNameLength) || words.length === 1 || word.surname)
+      )
         out.push(term);
       extendName(parts, { remaining: words.slice(start + 1), term, index, out });
     }
