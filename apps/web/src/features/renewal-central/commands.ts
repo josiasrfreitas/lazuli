@@ -21,14 +21,16 @@ export type Selection = { id: string; version: number }[];
 const TOAST_MS = 6000;
 
 /** Nothing was written: say why, and bring the page up to date when someone got there first. */
-export function useFailure(): (error: Failure) => void {
+export function useFailure(
+  conflict: string = copyPt.renewalChangedMeanwhile,
+): (error: Failure) => void {
   const utils = trpc.useUtils();
   return useCallback(
     (error) => {
       const code = error.data?.code;
       if (code === "CONFLICT") {
         void utils.semesterOrganization.central.invalidate();
-        toastManager.add({ title: copyPt.renewalChangedMeanwhile, type: "error" });
+        toastManager.add({ title: conflict, type: "error" });
         return;
       }
       const { message } = error;
@@ -38,7 +40,7 @@ export function useFailure(): (error: Failure) => void {
         type: "error",
       });
     },
-    [utils],
+    [conflict, utils],
   );
 }
 

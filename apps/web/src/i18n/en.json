@@ -8312,5 +8312,6 @@
   "renewalPlaceOne": "Place 1 student in classes",
   "renewalPlaceMany": "Place {0} students in classes",
   "renewalPlacedOne": "1 student placed in classes",
-  "renewalPlacedMany": "{0} students placed in classes"
+  "renewalPlacedMany": "{0} students placed in classes",
+  "renewalCriteriaChanged": "Someone changed the criteria first. Nothing was saved: the screen was refreshed."
 }

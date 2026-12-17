@@ -8312,5 +8312,6 @@
   "renewalPlaceOne": "Colocar 1 aluno nas turmas",
   "renewalPlaceMany": "Colocar {0} alunos nas turmas",
   "renewalPlacedOne": "1 aluno colocado nas turmas",
-  "renewalPlacedMany": "{0} alunos colocados nas turmas"
+  "renewalPlacedMany": "{0} alunos colocados nas turmas",
+  "renewalCriteriaChanged": "Alguém mudou os critérios antes. Nada foi gravado: a tela foi atualizada."
 }

@@ -53,7 +53,7 @@ function useConfigure(
   settings: Settings,
 ): { busy: boolean; save: (next: { criteria?: Criteria; minimum?: number }) => void } {
   const utils = trpc.useUtils();
-  const failure = useFailure();
+  const failure = useFailure(copyPt.renewalCriteriaChanged);
   const mutation = trpc.semesterOrganization.central.configure.useMutation({
     onSuccess: () => void utils.semesterOrganization.central.invalidate(),
     onError: failure,
@@ -100,7 +100,7 @@ function Minimum({
         onBlur={commit}
         onChange={(event) => setTyped(event.currentTarget.value.replaceAll(/\D/gu, "").slice(0, 2))}
         onKeyDown={(event) => {
-          if (event.key === "Enter") commit();
+          if (event.key === "Enter") event.currentTarget.blur();
         }}
         size="sm"
         value={typed}
