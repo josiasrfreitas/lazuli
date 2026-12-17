@@ -19,16 +19,7 @@ function failure(error: Error | null): AnswerEvent {
     return { type: "failed", reason: "connection" };
   if (APICallError.isInstance(error)) {
     if (error.statusCode === rateLimited) {
-      const retry = error.responseHeaders?.["retry-after"];
-      const seconds =
-        retry && /^\d+$/.test(retry)
-          ? Number(retry)
-          : Math.ceil((Date.parse(retry ?? "") - Date.now()) / milliseconds);
-      return {
-        type: "failed",
-        reason: "busy",
-        ...(Number.isFinite(seconds) && seconds >= 0 ? { retryAfterSeconds: seconds } : {}),
-      };
+      return busy(error.responseHeaders?.["retry-after"]);
     }
     if (!error.statusCode) return { type: "failed", reason: "connection" };
   }
@@ -192,5 +183,17 @@ export function createAssistant(model: LanguageModel): Answer {
       if (!cancel.aborted) await events(failure(error instanceof Error ? error : null));
       return [];
     }
+  };
+}
+
+function busy(retry: string | undefined): AnswerEvent {
+  const seconds =
+    retry && /^\d+$/.test(retry)
+      ? Number(retry)
+      : Math.ceil((Date.parse(retry ?? "") - Date.now()) / milliseconds);
+  return {
+    type: "failed",
+    reason: "busy",
+    ...(Number.isFinite(seconds) && seconds >= 0 ? { retryAfterSeconds: seconds } : {}),
   };
 }
