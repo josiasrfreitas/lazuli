@@ -1,4 +1,4 @@
-import { isFutureLesson } from "../../src/teachers/lesson-time.js";
+import { meetingsBetween } from "../../src/teachers/schedule.js";
 import assert from "node:assert/strict";
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { db } from "@lazuli/db";
@@ -223,14 +223,25 @@ void describe("teacher page reads", () => {
       const lessons = await caller(ADMIN, new Date(now)).teachers.nextLessons({ id: TEACHER.id });
       return lessons.upcoming[0]?.date;
     };
-    const nextStart = async (instant: string): Promise<string | undefined> => {
-      const now = new Date(instant);
-      const lessons = await caller(ADMIN, now).teachers.nextLessons({ id: TEACHER.id });
-      return lessons.upcoming.find((lesson) => isFutureLesson(lesson, now))?.date;
+    const editable = async (instant: string): Promise<boolean> => {
+      const meetings = await meetingsBetween({
+        database: db,
+        classIds: [group],
+        from: "2084-05-02",
+        through: "2084-05-02",
+        now: new Date(instant),
+      });
+      assert.equal(meetings.length, 1);
+      return meetings[0]!.editable;
     };
-    assert.equal(await nextStart("2084-05-02T16:59:59Z"), "2084-05-02");
-    assert.equal(await nextStart("2084-05-02T17:00:00Z"), "2084-05-09");
-    assert.equal(await nextStart("2084-05-02T18:59:00Z"), "2084-05-09");
+    assert.equal(await editable("2084-05-02T16:59:59Z"), true);
+    assert.equal(await editable("2084-05-02T17:00:00Z"), false);
+    assert.equal(await editable("2084-05-02T18:59:00Z"), false);
+    const midnight = await caller(ADMIN, new Date("2084-05-03T00:00:00Z")).teachers.nextLessons({
+      id: TEACHER.id,
+    });
+    assert.equal(midnight.today, "2084-05-02");
+    assert.equal(midnight.upcoming[0]?.date, "2084-05-09");
     // 15:59 and 16:00 in São Paulo, on a lesson from 14:00 to 16:00.
     assert.equal(await first("2084-05-02T18:59:00Z"), "2084-05-02");
     assert.equal(await first("2084-05-02T19:00:00Z"), "2084-05-09");
