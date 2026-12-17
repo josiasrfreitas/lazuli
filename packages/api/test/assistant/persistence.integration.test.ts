@@ -9,6 +9,7 @@ import {
   forgetConversation,
   openConversation,
 } from "../../src/assistant/session.js";
+import { previousChoices } from "../../src/assistant/history.js";
 import { assistantResponse } from "../../src/assistant/production.js";
 import {
   ADMIN,
@@ -222,5 +223,44 @@ void it("restores a masked mention from the database without storing its literal
   const restored = await restore(session, id);
   const next = await openConversation(session, restored.local, options);
   assert.deepEqual(await next.deliver(marker), { text: "esse nome", unknown: [] });
+  await forgetConversation(session, restored.local);
+});
+
+void it("uses the last offered options after restoring the turn from the database", async () => {
+  await db.user.update({ where, data: { chatVersion: "LAPIS" } });
+  const id = crypto.randomUUID();
+  const lease = await begin(session, { sessionId: id, fresh: true });
+  const active = await restore(session);
+  const options = { signal: new AbortController().signal };
+  const conversation = await openConversation(session, active.local, options);
+  await db.student.updateMany({
+    where: { fullName: fullNameOf("Zoe Birthday") },
+    data: { fullName: fullNameOf("Joana Other") },
+  });
+  const chosen = await conversation.mask(fullNameOf("Joana Extra"));
+  const second = await conversation.mask(fullNameOf("Karina Extra"));
+  const question = await conversation.mask("Extra");
+  const tokens = question.match(/ALUNO_\d+/gu) ?? [];
+  assert.equal(tokens.length, 3);
+  const text = chosen + " ou " + second + "?";
+  const answer = JSON.stringify({ parts: [{ type: "text", text }] });
+  active.history.archive.push({ question, answer, table: undefined, ids: [], calls: new Map() });
+  const value = await serialize(session, active);
+  await forgetConversation(session, active.local);
+  await finish(session, { lease, checkpoint: { ordinal: active.ordinal, value }, aborted: false });
+  const restored = await restore(session, id);
+  const choices = previousChoices(restored.history);
+  assert.deepEqual(choices, new Set([chosen, second]));
+  const next = await openConversation(session, restored.local, options);
+  assert.match(await next.mask("A Joana."), /PESSOA_AMBIGUA_/u);
+  assert.equal(await next.mask("A Joana.", choices), "A " + chosen + ".");
+  restored.history.archive.push({
+    question: "Oi",
+    answer,
+    table: undefined,
+    ids: [],
+    calls: new Map(),
+  });
+  assert.equal(previousChoices(restored.history).size, 0);
   await forgetConversation(session, restored.local);
 });

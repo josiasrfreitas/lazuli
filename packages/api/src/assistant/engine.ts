@@ -8,7 +8,14 @@ import {
   APICallError,
 } from "ai";
 import type { AnswerPart, AnswerEvent } from "./answer.js";
-import { retainAccepted, resultIndex, compact, context, type History } from "./history.js";
+import {
+  previousChoices,
+  retainAccepted,
+  resultIndex,
+  compact,
+  context,
+  type History,
+} from "./history.js";
 import { instructions, type Actor } from "./prompt.js";
 import { load, tools, type Events } from "./tools.js";
 import { decode, output } from "./parts.js";
@@ -165,7 +172,7 @@ async function prepare(
   if (first && !recent.includes(first)) recent.unshift(first);
   const results = await load(conversation, { ids: recent, signal });
   signal.throwIfAborted();
-  const question = await conversation.mask(raw);
+  const question = await conversation.mask(raw, previousChoices(history));
   return {
     catalog,
     results,
