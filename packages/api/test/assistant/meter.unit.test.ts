@@ -61,7 +61,7 @@ void it("requires a reservation before the wire and charges the reported token m
     );
   };
   context.mock.method(globalThis, "fetch", send);
-  const run = (before: (bytes: number) => Promise<void>): Promise<string> =>
+  const run = (before: typeof beforeSend): Promise<string> =>
     generateText({
       model: createReservedAssistantModel(luna, {
         shareTraffic: false,
@@ -80,4 +80,45 @@ void it("requires a reservation before the wire and charges the reported token m
   assert.deepEqual(sequence, []);
   assert.equal(await run(beforeSend), "ok");
   assert.deepEqual(sequence, ["reserve", "send", "settle"]);
+});
+void it("releases a reservation when cancelled between reservation and dispatch", async (context) => {
+  const controller = new AbortController();
+  const charges: number[] = [];
+  const accounting = meter(luna, () => {
+    controller.abort();
+    return Promise.resolve((cost) => {
+      charges.push(cost);
+      return Promise.resolve();
+    });
+  });
+  const network = context.mock.method(globalThis, "fetch", () =>
+    Promise.reject(new Error("unexpected send")),
+  );
+  const model = createReservedAssistantModel(luna, {
+    shareTraffic: false,
+    source: { OPENAI_API_KEY: "offline" },
+    beforeSend: accounting.beforeSend,
+  });
+  await assert.rejects(
+    generateText({ model, prompt: "Olá", maxRetries: 0, abortSignal: controller.signal }),
+  );
+  assert.equal(network.mock.callCount(), 0);
+  assert.deepEqual(charges, [0]);
+});
+void it("counts an unreported send exactly once even if shutdown runs twice", async () => {
+  let ceiling = 0;
+  const charges: number[] = [];
+  const accounting = meter(luna, (amount) => {
+    ceiling = amount;
+    return Promise.resolve((cost) => {
+      charges.push(cost);
+      return Promise.resolve();
+    });
+  });
+  const dispatch = await accounting.beforeSend(1000);
+  dispatch.sent();
+  await accounting.close();
+  await accounting.close();
+  assert.ok(ceiling > 0);
+  assert.deepEqual(charges, [ceiling]);
 });

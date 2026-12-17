@@ -39,6 +39,7 @@ function failure(error: Error | null): AnswerEvent {
 }
 
 type Report = {
+  close?: () => Promise<void>;
   finish?: (usage: LanguageModelUsage) => Promise<void>;
   call?: (name: string, input: object) => void;
 };
@@ -235,6 +236,8 @@ export function createAssistant(model: LanguageModel, report: Report = {}): Answ
       await conversation?.discard([...calls.keys()]);
       if (!cancel.aborted) await events(failure(error instanceof Error ? error : null));
       return [];
+    } finally {
+      await report.close?.();
     }
   };
 }
