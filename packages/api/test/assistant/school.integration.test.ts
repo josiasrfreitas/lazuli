@@ -11,6 +11,7 @@ import { listClassRoster } from "../../src/classes/read.js";
 import {
   ADMIN,
   CLASS_A_CODE,
+  caller,
   cleanStudentsListFixture,
   seedStudentsListFixture,
   NOW,
@@ -71,5 +72,31 @@ void it("matches the roster for the entry period and limits access to structured
   await assert.rejects(chat.read({ nome, filtros: { observacoes: "x" } }), SourceError);
   await assert.rejects(chat.read({ nome, filtros: { ocupa_vaga: "sim" } }), SourceError);
   const empty = await chat.read({ nome, filtros: { ate: "2044-01-31", aluno } });
+  assert.equal(empty.result.total, 0);
+});
+
+void it("matches confirmed marks on the weekly dashboard through today", async () => {
+  const nome = "lista_presencas";
+  const chat = await schoolChat(nome, true);
+  const weeks = await caller().dashboard.weeklyAttendance({ year: 2044 });
+  const period = { de: "2044-01-01", ate: "2044-12-31" };
+  const { result } = await chat.read({ nome, filtros: period });
+  assert.equal(
+    result.total,
+    weeks.reduce((total, week) => total + week.marked, 0),
+  );
+  assert.equal(
+    result.rows.filter((row) => row.presente).length,
+    weeks.reduce((total, week) => total + week.present, 0),
+  );
+  const aluno = result.rows[0]?.aluno;
+  assert.ok(typeof aluno === "string");
+  const filtered = await chat.read({ nome, filtros: { ...period, aluno } });
+  assert.deepEqual(
+    filtered.result.rows,
+    result.rows.filter((row) => row.aluno === aluno),
+  );
+  await assert.rejects(chat.read({ nome, filtros: { presente: "sim" } }), SourceError);
+  const empty = await chat.read({ nome, filtros: { de: "2044-04-16" } });
   assert.equal(empty.result.total, 0);
 });
