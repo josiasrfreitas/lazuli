@@ -12,7 +12,7 @@ const questionLimit = 150,
   historyLimit = 32_000,
   summaryLimit = 1500;
 function display(value: JsonValue | undefined): string {
-  if (Array.isArray(value)) return value.map(display).join(",");
+  if (Array.isArray(value)) return value.map((item) => display(item)).join(",");
   if (value !== null && typeof value === "object") return "";
   return String(value);
 }
@@ -113,12 +113,16 @@ function countsOf(input: Input | undefined): string[] {
   if (typeof input?.sql === "string")
     for (const match of input.sql.matchAll(/\bcount\s*\([^()]+\)\s+as\s+(\w+)/gi))
       counts.push(match[1]!);
-  if (typeof input?.steps === "string")
-    for (const step of steps(input.steps)) {
-      if (step.op !== "group" || step.by?.length) continue;
-      for (const [key, metric] of Object.entries(step.metrics ?? {}))
-        if (metric === "count") counts.push(key);
-    }
+  if (typeof input?.steps === "string") counts.push(...stepCounts(input.steps));
+  return counts;
+}
+function stepCounts(raw: string): string[] {
+  const counts: string[] = [];
+  for (const step of steps(raw)) {
+    if (step.op !== "group" || step.by?.length) continue;
+    for (const [key, metric] of Object.entries(step.metrics ?? {}))
+      if (metric === "count") counts.push(key);
+  }
   return counts;
 }
 function countZero(call: Input | undefined, result: Result): string {
@@ -169,7 +173,7 @@ export function context(safe: string, { archive, results }: Context): string {
 }
 
 export type History = { messages: ModelMessage[]; archive: Exchange[] };
-export function compact(history: ModelMessage[], { archive, results }: Context): ModelMessage[] {
+export function compact(history: ModelMessage[], { archive, results }: Context): void {
   if (archive.length >= archiveThreshold && JSON.stringify(history).length > historyLimit) {
     const latest = history.findLastIndex((match) => match.role === "user");
     const recent = history.splice(latest);
@@ -193,8 +197,6 @@ export function compact(history: ModelMessage[], { archive, results }: Context):
     }
     history.push(...recent);
   }
-
-  return history;
 }
 
 function describe(

@@ -50,7 +50,7 @@ export async function decode(
   let unknown = false;
   for (const value of parts) {
     const parsed = part.safeParse(value).data;
-    if (!parsed || (parsed.type !== "text" && !valid(parsed, results))) {
+    if (!parsed || !allowed(parsed, results)) {
       answer.push(null);
       continue;
     }
@@ -65,9 +65,13 @@ export async function decode(
         : { ...parsed, title: delivered.text },
     );
   }
-  if (!unknown && !answer.some(hasText)) throw new Error("Missing text");
+  if (!unknown && !answer.some((piece) => hasText(piece))) throw new Error("Missing text");
   return { answer, unknown };
 }
 function hasText(piece: AnswerPart | null): boolean {
   return piece?.type === "text" && Boolean(piece.text.trim());
+}
+
+function allowed(piece: AnswerPart, results: Results): boolean {
+  return piece.type === "text" || valid(piece, results);
 }

@@ -20,16 +20,11 @@ export const view = (id: string, result: Result): object => {
     id,
     nome: result.name,
     significado: result.meaning ?? "Resultado calculado sobre as fontes indicadas",
-    colunas: result.columns.map(
-      (column) =>
-        column.name +
-        (column.type === "text" && personColumn(column.name)
-          ? ":nome"
-          : column.unit
-            ? ":" + column.unit
-            : "") +
-        (column.description ? " " + column.description : ""),
-    ),
+    colunas: result.columns.map((column) => {
+      const unit = column.unit ? ":" + column.unit : "";
+      const suffix = column.type === "text" && personColumn(column.name) ? ":nome" : unit;
+      return column.name + suffix + (column.description ? " " + column.description : "");
+    }),
     total: result.total,
     filtros: result.filters,
     cobertura: result.coverage,

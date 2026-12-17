@@ -59,7 +59,7 @@ function capture(events: AnswerEvent[]): (event: AnswerEvent) => Promise<void> {
 void test("keeps text, omits foreign tables and only sends the masked question", async () => {
   const events: AnswerEvent[] = [];
   const bodies: string[] = [];
-  const answer = replay((_, init) => {
+  const answer = replay((_url, init) => {
     bodies.push(serializedBody(init?.body));
     return Promise.resolve(
       catalogStream(false, { answer: JSON.stringify({ parts: [invalid, text] }) }),
@@ -90,7 +90,7 @@ void test("keeps text, omits foreign tables and only sends the masked question",
 });
 void test("rewrites an unknown alias once with tools disabled", async () => {
   const choices: string[] = [];
-  const answer = replay((_, init) => {
+  const answer = replay((_url, init) => {
     choices.push((JSON.parse(serializedBody(init?.body)) as { tool_choice: string }).tool_choice);
     return Promise.resolve(catalogStream(false, { answer: JSON.stringify({ parts: [text] }) }));
   });
@@ -126,7 +126,7 @@ void test("honors Retry-After without retry or history, and stops before a cance
 void test("requests ten tool steps and forces a final answer without tools", async () => {
   const choices: string[] = [];
   const calls = 10;
-  const answer = replay((_, init) => {
+  const answer = replay((_url, init) => {
     choices.push((JSON.parse(serializedBody(init?.body)) as { tool_choice: string }).tool_choice);
     return Promise.resolve(
       catalogStream(choices.length <= calls, { answer: JSON.stringify({ parts: [text] }) }),
@@ -139,6 +139,17 @@ void test("requests ten tool steps and forces a final answer without tools", asy
     capture(events),
     new AbortController().signal,
   );
-  assert.deepEqual(choices, [...Array<string>(calls).fill("auto"), "none"]);
+  assert.deepEqual(choices, [...new Array<string>(calls).fill("auto"), "none"]);
   assert.deepEqual(events.at(-1), { type: "done" });
+});
+void test("does not treat an interrupted model request as missing school data", async () => {
+  const answer = replay(() => Promise.reject(new TypeError("fetch failed")));
+  const events: AnswerEvent[] = [];
+  await answer(
+    actor,
+    { conversation, question: "Quem?", history: { messages: [], archive: [] } },
+    capture(events),
+    new AbortController().signal,
+  );
+  assert.deepEqual(events, [{ type: "failed", reason: "connection" }]);
 });

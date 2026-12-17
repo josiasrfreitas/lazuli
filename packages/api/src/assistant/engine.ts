@@ -15,6 +15,8 @@ const rateLimited = 429,
   deadline = 120_000,
   maxSteps = 11;
 function failure(error: Error | null): AnswerEvent {
+  if (error instanceof TypeError && /fetch failed|terminated|network error/iu.test(error.message))
+    return { type: "failed", reason: "connection" };
   if (APICallError.isInstance(error)) {
     if (error.statusCode === rateLimited) {
       const retry = error.responseHeaders?.["retry-after"];
@@ -121,37 +123,54 @@ async function emit(
 
   return answer;
 }
-type Answer = (
-  actor: Actor,
-  turn: Turn,
-  events: Events,
-  cancel: AbortSignal,
-) => Promise<AnswerPart[]>;
+type Arguments = [actor: Actor, turn: Turn, events: Events, cancel: AbortSignal];
+type Answer = (...args: Arguments) => Promise<AnswerPart[]>;
+async function prepare({ conversation, history, question: raw }: Turn): Promise<{
+  catalog: readonly VisibleSource[];
+  results: Results;
+  question: string;
+  messages: ModelMessage[];
+}> {
+  const catalog = await conversation.catalog();
+  const results = await load(
+    conversation,
+    history.archive.flatMap((entry) => entry.ids),
+  );
+  const question = await conversation.mask(raw);
+  return {
+    catalog,
+    results,
+    question,
+    messages: [
+      ...history.messages,
+      { role: "user", content: context(question, { archive: history.archive, results }) },
+    ],
+  };
+}
 export function createAssistant(model: LanguageModel): Answer {
-  return async function answer(
-    ...[actor, turn, events, cancel]: Parameters<Answer>
-  ): Promise<AnswerPart[]> {
+  return async function answer(...[actor, turn, events, cancel]: Arguments): Promise<AnswerPart[]> {
     const abort = new AbortController();
     const signal = AbortSignal.any([cancel, AbortSignal.timeout(deadline), abort.signal]);
     const calls = new Map<string, Input>();
     try {
       signal.throwIfAborted();
-      const { conversation, history } = turn;
-      const catalog = await conversation.catalog();
-      const results = await load(
-        conversation,
-        history.archive.flatMap((entry) => entry.ids),
-      );
-      const question = await conversation.mask(turn.question);
-      const messages: ModelMessage[] = [
-        ...history.messages,
-        { role: "user", content: context(question, { archive: history.archive, results }) },
-      ];
-      const state = { model, actor, conversation, catalog, results, calls, signal, abort, events };
+
+      const { catalog, results, question, messages } = await prepare(turn);
+      const state = {
+        model,
+        actor,
+        conversation: turn.conversation,
+        catalog,
+        results,
+        calls,
+        signal,
+        abort,
+        events,
+      };
       const { decoded, text } = await generate(messages, state);
       const answer = await emit(decoded, state);
       const archive = [
-        ...history.archive,
+        ...turn.history.archive,
         {
           question,
           answer: text,
@@ -160,11 +179,11 @@ export function createAssistant(model: LanguageModel): Answer {
           table: answer.find((piece) => piece.type === "table")?.result,
         },
       ];
-      const next = compact(messages, { archive, results });
+      compact(messages, { archive, results });
       signal.throwIfAborted();
       await events({ type: "done" });
-      history.messages = next;
-      history.archive = archive;
+      turn.history.messages = messages;
+      turn.history.archive = archive;
 
       return answer;
     } catch (error) {
