@@ -8298,5 +8298,15 @@
   "renewalWithPending": "{0} com pendência",
   "renewalToDecide": "{0} a decidir",
   "renewalCheckSaved": "Conferência registrada",
-  "renewalUnsignedMany": "{0} sem acordo assinado"
+  "renewalUnsignedMany": "{0} sem acordo assinado",
+  "renewalCriteria": "Critérios",
+  "renewalWarns": "Avisa",
+  "renewalHolds": "Segura",
+  "renewalNewCriterion": "Novo critério",
+  "renewalMinimumPerRoom": "Mínimo por turma",
+  "renewalGradeBelow": "Nota abaixo de {0}",
+  "renewalAttendanceBelow": "Frequência abaixo de {0}%",
+  "renewalLateInstallment": "Parcela atrasada",
+  "renewalNoMaterial": "Sem material",
+  "renewalCriteriaSaved": "Critérios salvos"
 }

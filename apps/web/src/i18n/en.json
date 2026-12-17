@@ -8298,5 +8298,15 @@
   "renewalWithPending": "{0} with pending items",
   "renewalToDecide": "{0} to decide",
   "renewalCheckSaved": "Review recorded",
-  "renewalUnsignedMany": "{0} without a signed agreement"
+  "renewalUnsignedMany": "{0} without a signed agreement",
+  "renewalCriteria": "Criteria",
+  "renewalWarns": "Warns",
+  "renewalHolds": "Holds",
+  "renewalNewCriterion": "New criterion",
+  "renewalMinimumPerRoom": "Minimum per class",
+  "renewalGradeBelow": "Grade below {0}",
+  "renewalAttendanceBelow": "Attendance below {0}%",
+  "renewalLateInstallment": "Overdue installment",
+  "renewalNoMaterial": "No material",
+  "renewalCriteriaSaved": "Criteria saved"
 }

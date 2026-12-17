@@ -30,6 +30,7 @@ import { useReorder } from "./motion";
 import { DragLayer } from "./drag";
 import { ReviewDialog, type Review } from "./review";
 import { RoomCard } from "./room-card";
+import { SettingsButton } from "./settings";
 import { UnplacedCard } from "./unplaced-card";
 
 const SKELETON_ROOMS = 12;
@@ -199,10 +200,13 @@ export function CentralPage(): ReactElement {
       }}
       ready={board !== undefined || blank}
       tools={
-        <BalanceButton
-          disabled={board === undefined}
-          onOpen={() => setReview({ title: copyPt.theWholeSchool, only: "balance" })}
-        />
+        <>
+          <BalanceButton
+            disabled={board === undefined}
+            onOpen={() => setReview({ title: copyPt.theWholeSchool, only: "balance" })}
+          />
+          <SettingsButton board={board} semesterId={semesterId} />
+        </>
       }
     >
       <Body central={central} school={school} />
