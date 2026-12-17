@@ -7,7 +7,11 @@ test("concurrent recovery leases failed uploads and retries storage failures", a
   const user = await db.user.create({
     data: { name: "cleanup", email: randomUUID() + "@example.test", role: "ADMIN" },
   });
+  const student = await db.student.create({ data: { fullName: "Cleanup" } });
   t.after(async () => {
+    await db.noteAttachment.deleteMany({ where: { note: { studentId: student.id } } });
+    await db.note.deleteMany({ where: { studentId: student.id } });
+    await db.student.delete({ where: { id: student.id } });
     await db.storedFile.deleteMany({ where: { uploaderId: user.id } });
     await db.user.delete({ where: { id: user.id } });
   });
@@ -24,6 +28,24 @@ test("concurrent recovery leases failed uploads and retries storage failures", a
       fileName: "x.pdf",
     },
   });
+  // Even stale file metadata must never override a live attachment.
+  const linked = await db.storedFile.create({
+    data: {
+      ...file,
+      id: randomUUID(),
+      key: randomUUID(),
+      state: "TRASH",
+      deletedAt: now,
+    },
+  });
+  await db.note.create({
+    data: {
+      studentId: student.id,
+      subject: "GENERAL",
+      body: "Teste",
+      attachments: { create: { fileId: linked.id } },
+    },
+  });
   let calls = 0;
   const storage = {
     async remove() {
@@ -35,6 +57,10 @@ test("concurrent recovery leases failed uploads and retries storage failures", a
   assert.equal(calls, 1);
   await cleanExpiredFiles(db, new Date(now.getTime() + 610000), storage);
   assert.equal(calls, 2);
+  assert.equal(
+    (await db.storedFile.findFirstOrThrow({ where: { id: linked.id, deletedAt: {} } })).state,
+    "TRASH",
+  );
   assert.equal(
     (await db.storedFile.findFirstOrThrow({ where: { id: file.id, deletedAt: {} } })).state,
     "PURGED",
