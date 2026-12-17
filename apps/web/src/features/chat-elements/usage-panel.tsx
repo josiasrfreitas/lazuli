@@ -20,8 +20,10 @@ import { costFormatter } from "~/features/chat-usage/cost";
 import { ChatUsageTable } from "~/features/chat-lab/usage-table";
 import { trpc } from "~/lib/trpc";
 
+import copyPt from "../../i18n/pt";
 import { elementsCopy } from "./copy";
 
+import { OwnVersion } from "./own-version";
 import { ChatSettingsEditor } from "./settings-editor";
 import { sheetCopy } from "./sheet-copy";
 import { UsageSessions } from "./usage-sessions";
@@ -32,7 +34,7 @@ import { ChatUsageTotals } from "./usage-totals";
  * kept out of the conversation's way: a header button with the caller’s weekly cost opens a side sheet
  * with the totals per person and the usage per person and day. Both refresh after each answer.
  */
-export function UsageSheet(): ReactElement {
+export function UsageSheet({ simulating = false }: { simulating?: boolean }): ReactElement {
   const cost = trpc.chat.readSettings.useQuery().data?.amounts?.week.estimatedCostUsd;
   return (
     <Sheet>
@@ -52,6 +54,13 @@ export function UsageSheet(): ReactElement {
           </SheetHeader>
           <SheetBody>
             <div className="grid gap-6 py-4">
+              {/* First, because it is the only choice here that changes the reader's own Início. */}
+              <section className="grid gap-2">
+                <h3 className="text-caption font-semibold text-muted-foreground">
+                  {copyPt.lapisOwnTitle}
+                </h3>
+                <OwnVersion simulating={simulating} />
+              </section>
               <section className="grid gap-2">
                 <h3 className="text-caption font-semibold text-muted-foreground">
                   {elementsCopy.totalsTitle}

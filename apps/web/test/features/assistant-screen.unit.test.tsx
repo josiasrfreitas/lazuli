@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { after, it } from "node:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { getQueryKey } from "@trpc/react-query";
 import type { AnswerEvent, ResultRequest } from "@lazuli/api";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 
-import type { AssistantEngine } from "../../src/features/assistant/engine.js";
+import { ExpiredConversation, type AssistantEngine } from "../../src/features/assistant/engine.js";
 
 // Install the document before Base UI and React DOM choose their browser effects.
 const dom = new JSDOM("<body></body>", { pretendToBeVisual: true });
@@ -42,11 +44,14 @@ Object.assign(globalThis, {
 after(() => window.close());
 const { createRoot } = await import("react-dom/client");
 const { AssistantHome } = await import("../../src/features/assistant/assistant-home.js");
-const { recordedEngine } = await import("../../src/features/assistant/recorded/engine.js");
+const { recordedEngine, recordedSubjects } =
+  await import("../../src/features/assistant/recorded/engine.js");
+const { createTRPCClient, trpc } = await import("../../src/lib/trpc.js");
+const { Landing } = await import("../../src/features/inicio/home/landing.js");
 
 type Screen = { host: HTMLElement; close: () => void };
 
-function open(engine: AssistantEngine): Screen {
+function open(engine: AssistantEngine, subjects = recordedSubjects): Screen {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -61,6 +66,7 @@ function open(engine: AssistantEngine): Screen {
           </>
         )}
         name="Pessoa Exemplo"
+        subjects={subjects}
       />,
     ),
   );
@@ -125,6 +131,29 @@ void it("opens with four questions and the promise to change nothing", () => {
     4,
   );
   screen.close();
+});
+
+function offered(subjects: string[]): string[] {
+  const screen = open(spied().engine, subjects);
+  const found = [...screen.host.querySelectorAll("li button")].map((one) => one.textContent);
+  screen.close();
+  return found;
+}
+
+void it("offers only questions about what the server says this person can ask", () => {
+  const current = ["lista_turmas", "lista_alunos", "lista_parcelas"];
+  assert.deepEqual(offered(current), [
+    SEATS,
+    OVERDUE,
+    "Quantos alunos ativos temos por estágio?",
+    "Quanto temos em parcelas a vencer este mês?",
+  ]);
+  const withReceipts = offered([...current, "lista_recebimentos"]);
+  assert.equal(withReceipts.length, 4);
+  assert.ok(withReceipts.includes("Quanto recebemos por mês neste ano?"));
+  assert.deepEqual(offered(["lista_turmas"]), [SEATS]);
+  assert.deepEqual(offered(["lista_horarios"]), ["Quais horários têm vaga à tarde?"]);
+  assert.deepEqual(offered([]), []);
 });
 
 void it("asks the server for each page and for the order, and never sorts the page it has", async () => {
@@ -233,20 +262,25 @@ function transitions(): { pending: () => number; land: () => Promise<void>; off:
   };
 }
 
+type Asked = { conversation: string; turn: string; question: string; signal: AbortSignal };
+
 /** An engine the test speaks through. It ignores the stop on purpose: the screen must not rely on it. */
 function spoken(): {
   engine: AssistantEngine;
-  asked: { conversation: string; question: string; signal: AbortSignal }[];
+  asked: Asked[];
   say: (index: number, ...events: AnswerEvent[]) => Promise<void>;
+  /** The connection goes: the answer ends without saying how. */
+  drop: (index: number) => Promise<void>;
 } {
-  const asked: { conversation: string; question: string; signal: AbortSignal }[] = [];
-  const queues: AnswerEvent[][] = [];
+  const asked: Asked[] = [];
+  const queues: (AnswerEvent | "drop")[][] = [];
   const wakes: (() => void)[] = [];
   const { engine } = spied(async function* (input, signal) {
     const index = asked.push({ ...input, signal }) - 1;
     const queue = (queues[index] ??= []);
     for (;;) {
       const event = queue.shift();
+      if (event === "drop") throw new Error("connection lost");
       if (event) yield event;
       else
         await new Promise<void>((resolve) => {
@@ -255,20 +289,17 @@ function spoken(): {
       if (event?.type === "done") return;
     }
   });
-  return {
-    engine,
-    asked,
-    say: (index, ...events) =>
-      act(async () => {
-        (queues[index] ??= []).push(...events);
-        wakes[index]?.();
-        await new Promise((resolve) => setTimeout(resolve, 5));
-      }),
-  };
+  const tell = (index: number, ...events: (AnswerEvent | "drop")[]): Promise<void> =>
+    act(async () => {
+      (queues[index] ??= []).push(...events);
+      wakes[index]?.();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+  return { engine, asked, say: tell, drop: (index) => tell(index, "drop") };
 }
 
 const says = (delta: string): AnswerEvent => ({ type: "text", position: 0, delta });
-const SEATS = "Quais turmas ainda têm vaga à noite?";
+const SEATS = "Quais turmas ainda têm vaga?";
 const NEW_CONVERSATION = "Começar outra conversa";
 const questions = ({ host }: Screen, text: string): number =>
   host.textContent.split(text).length - 1;
@@ -310,8 +341,84 @@ void it("retries once when the button is pressed twice", async () => {
     await Promise.resolve();
   });
   assert.equal(asked.length, 2);
+  // The server said it failed, so this is another asking.
+  assert.notEqual(asked[0]?.turn, asked[1]?.turn);
+  assert.equal(asked[0]?.conversation, asked[1]?.conversation);
   assert.equal(questions(screen, OVERDUE), 1);
   await say(1, says("Agora sim"), { type: "done" });
+  assert.match(screen.host.textContent, /Agora sim/u);
+  screen.close();
+});
+
+void it("repeats the same asking while nothing says it failed, and asks a new one only then", async () => {
+  const { engine, asked, say, drop } = spoken();
+  const screen = open(engine);
+  const turns = (): number[] => {
+    const ids = [...new Set(asked.map((one) => one.turn))];
+    return asked.map((one) => ids.indexOf(one.turn));
+  };
+  await press(screen, OVERDUE);
+  await say(0, says("Pela metade"));
+  await drop(0);
+  assert.match(screen.host.textContent, /A conexão caiu/u);
+  // Nothing is asked by itself: the person decides.
+  assert.deepEqual(turns(), [0]);
+  await press(screen, "Tentar de novo");
+  await say(1, { type: "failed", reason: "running" });
+  await press(screen, "Tentar de novo");
+  await press(screen, "Parar resposta");
+  await press(screen, "Tentar de novo");
+  assert.deepEqual(turns(), [0, 0, 0, 0]);
+  // The answer was ready on the server: it comes back, once.
+  await say(3, says("Guardada"), { type: "done" });
+  assert.match(screen.host.textContent, /Guardada/u);
+  assert.doesNotMatch(screen.host.textContent, /Pela metade/u);
+  assert.equal(questions(screen, OVERDUE), 1);
+  await write(screen, OVERDUE);
+  await press(screen, "Enviar pergunta");
+  assert.deepEqual(turns(), [0, 0, 0, 0, 1]);
+  screen.close();
+});
+
+void it("keeps the repeated turn id when the server reports a connection failure", async () => {
+  const { engine, asked, say, drop } = spoken();
+  const screen = open(engine);
+  await press(screen, OVERDUE);
+  await drop(0);
+  await press(screen, "Tentar de novo");
+  await say(1, { type: "failed", reason: "connection" });
+  assert.equal(asked.length, 2);
+  await press(screen, "Tentar de novo");
+  assert.equal(asked[2]?.turn, asked[0]?.turn);
+  screen.close();
+});
+
+void it("asks anew in the same press when the server has no answer to give back", async () => {
+  const { engine, asked, say, drop } = spoken();
+  const screen = open(engine);
+  await press(screen, OVERDUE);
+  await drop(0);
+  await press(screen, "Tentar de novo");
+  await say(1, { type: "failed", reason: "gone" });
+  assert.equal(asked.length, 3);
+  assert.equal(asked[1]?.turn, asked[0]?.turn);
+  assert.notEqual(asked[2]?.turn, asked[0]?.turn);
+  assert.doesNotMatch(screen.host.textContent, /A conexão caiu/u);
+  // The new one is also lost: it is now the one to repeat, and nothing goes on by itself.
+  await drop(2);
+  assert.equal(asked.length, 3);
+  await press(screen, "Tentar de novo");
+  assert.equal(asked[3]?.turn, asked[2]?.turn);
+  // Once the server is answering it, a failure there is not a reason to ask by itself.
+  await say(
+    3,
+    { type: "reading", source: "lista_parcelas" },
+    { type: "failed", reason: "connection" },
+  );
+  assert.equal(asked.length, 4);
+  await press(screen, "Tentar de novo");
+  await say(4, { type: "failed", reason: "gone" });
+  await say(5, says("Agora sim"), { type: "done" });
   assert.match(screen.host.textContent, /Agora sim/u);
   screen.close();
 });
@@ -558,4 +665,128 @@ void it("orders the whole result by the words on screen, across its pages", asyn
     read.toSorted((left, right) => right.localeCompare(left, "pt-BR")),
   );
   screen.close();
+});
+
+void it("offers another conversation when this one is over, never the same question", async () => {
+  for (const [reason, words] of [
+    ["expired", /Essa conversa expirou\. Comece outra\./u],
+    ["size", /atingiu o limite de tamanho/u],
+  ] as const) {
+    const { engine, asked, say } = spoken();
+    const screen = open(engine);
+    await press(screen, OVERDUE);
+    await say(0, { type: "failed", reason });
+    assert.match(screen.host.textContent, words);
+    assert.doesNotMatch(screen.host.textContent, /Tentar de novo/u);
+    const restart = screen.host.querySelector("[role=note] button");
+    assert.ok(restart instanceof window.HTMLButtonElement);
+    await act(async () => {
+      restart.click();
+      await Promise.resolve();
+    });
+    assert.match(screen.host.textContent, /não altero nada/u);
+    assert.equal(asked.length, 1);
+    screen.close();
+  }
+});
+
+void it("says the limit was reached and offers nothing that would be refused again", async () => {
+  const { engine, say } = spoken();
+  const screen = open(engine);
+  await press(screen, OVERDUE);
+  await say(0, { type: "failed", reason: "budget" });
+  assert.match(screen.host.textContent, /limite de uso do assistente foi atingido/u);
+  assert.equal(screen.host.querySelectorAll("[role=note] button").length, 0);
+  screen.close();
+});
+
+void it("says the conversation expired when a table can no longer be read", async () => {
+  const recorded = recordedEngine(0);
+  let reads = 0;
+  const screen = open({
+    answer: recorded.answer,
+    read: () => {
+      reads += 1;
+      return Promise.reject(new ExpiredConversation());
+    },
+  });
+  await press(screen, OVERDUE);
+  await until(() => screen.host.textContent.includes("Essa conversa expirou."));
+  assert.doesNotMatch(screen.host.textContent, /Tentar de novo/u);
+  assert.equal(reads, 1);
+  screen.close();
+});
+
+void it("turns the asked order around when the same column is pressed twice in a row", async () => {
+  const { engine, reads } = spied();
+  const screen = open(engine);
+  await press(screen, OVERDUE);
+  await until(() => screen.host.querySelectorAll("tbody tr").length === 25);
+  const header = [...screen.host.querySelectorAll("th button")].find((one) =>
+    one.textContent.includes("Falta pagar"),
+  );
+  assert.ok(header instanceof window.HTMLButtonElement);
+  // The second press comes before the rows of the first one.
+  for (let pressed = 0; pressed < 2; pressed += 1)
+    act(() => {
+      header.click();
+    });
+  await until(() => header.closest("th")?.getAttribute("aria-sort") === "descending");
+  assert.deepEqual(reads.at(-1)?.sort, { column: "saldo_reais", direction: "desc" });
+  screen.close();
+});
+
+void it("keeps the draft and the field itself while the server confirms the access", async (context) => {
+  // The server never answers by itself: the test says when the access is known.
+  context.mock.method(globalThis, "fetch", () => new Promise(() => {}));
+  const client = new QueryClient();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const screen: Screen = { host, close: () => act(() => root.unmount()) };
+  await act(async () => {
+    root.render(
+      <trpc.Provider client={createTRPCClient()} queryClient={client}>
+        <QueryClientProvider client={client}>
+          <Landing
+            arriving={false}
+            person={{
+              mayUseChat: true,
+              lapis: true,
+              subjects: recordedSubjects,
+              personId: "fixture",
+              name: "Teste",
+              role: "ADMIN",
+              today: "2026-12-14",
+              todayLabel: "Hoje",
+            }}
+          />
+        </QueryClientProvider>
+      </trpc.Provider>,
+    );
+    await Promise.resolve();
+  });
+  await until(() => host.querySelector("textarea") !== null);
+  const before = field(screen);
+  const draft = "E quantos alunos novos?";
+  await write(screen, draft);
+  assert.equal(button(screen, "Enviar pergunta").disabled, true);
+  await act(async () => {
+    client.setQueryData(getQueryKey(trpc.chat.status, undefined, "query"), {
+      mayUse: true,
+      configured: true,
+      available: true,
+      systemAdmin: false,
+      defaultModelId: "gpt-6-luna",
+      unavailableModelIds: [],
+      modelIds: [],
+    });
+    await Promise.resolve();
+  });
+  await until(() => !button(screen, "Enviar pergunta").disabled);
+  assert.equal(field(screen), before);
+  assert.equal(field(screen).value, draft);
+  screen.close();
+  host.remove();
+  client.clear();
 });

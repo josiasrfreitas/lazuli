@@ -120,7 +120,10 @@ export function storedPrices(row: {
   };
 }
 
-async function nextPosition(db: Pick<Db, "chatMessage">, sessionId: string): Promise<number> {
+export async function nextPosition(
+  db: Pick<Db, "chatMessage">,
+  sessionId: string,
+): Promise<number> {
   const last = await db.chatMessage.aggregate({ where: { sessionId }, _max: { position: true } });
   return (last._max.position ?? -1) + 1;
 }
@@ -132,16 +135,22 @@ async function continuedSession(
   if (turn.sessionId === undefined) return undefined;
   const session = await db.chatSession.findUnique({
     where: { id: turn.sessionId },
-    select: { staffUserId: true, role: true, simulatedProfile: true, deletedAt: true },
+    select: {
+      version: true,
+      staffUserId: true,
+      role: true,
+      simulatedProfile: true,
+      deletedAt: true,
+    },
   });
   if (session === null) return undefined;
-  if (session.staffUserId !== turn.staffUser.id) return null;
+  if (session.version !== "CURRENT" || session.staffUserId !== turn.staffUser.id) return null;
   const sameProfile =
     session.role === turn.staffUser.role && session.simulatedProfile === turn.simulatedProfile;
   return session.deletedAt === null && sameProfile ? turn.sessionId : undefined;
 }
 
-function usageReader(
+export function usageReader(
   db: Pick<Db, "user" | "chatUsage" | "chatSettings">,
 ): Pick<ChatStore, "readSettings" | "countPeople" | "limitRuns"> {
   return {

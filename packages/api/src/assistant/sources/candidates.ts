@@ -1,3 +1,4 @@
+import type { TransactionClient } from "@lazuli/db";
 import { AdmissionStatus, LeadInterest, LeadSource } from "@lazuli/db/prisma";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { allocationQueue } from "../../admissions/queue.js";
@@ -15,8 +16,34 @@ import {
   reference,
   stage,
   type Source,
+  type SourcePerson,
 } from "./contract.js";
 import { calendarDate, calendarFields, complete, instantRange } from "./events.js";
+
+async function candidatePeople(tx: TransactionClient): Promise<SourcePerson[]> {
+  const rows = await tx.admissionCandidate.findMany({
+    where: { deletedAt: null },
+    select: { id: true, fullName: true, studentId: true, contactName: true },
+  });
+  return rows.flatMap((row) => [
+    {
+      id: row.id,
+      name: row.fullName,
+      kind: "INTERESSADO" as const,
+      ...(row.studentId && { related: new Set([row.studentId]) }),
+    },
+    ...(row.contactName
+      ? [
+          {
+            id: "contact:" + row.id,
+            name: row.contactName,
+            kind: "INTERESSADO" as const,
+            maskOnly: true,
+          },
+        ]
+      : []),
+  ]);
+}
 
 export const candidates: Source = {
   subject: "interessados",
@@ -30,33 +57,9 @@ export const candidates: Source = {
   },
   paths: ["admissions.list"],
   capabilities: [],
-  async people(tx) {
-    const rows = await tx.admissionCandidate.findMany({
-      where: { deletedAt: null },
-      select: { id: true, fullName: true, studentId: true, contactName: true },
-    });
-    return rows.flatMap((row) => [
-      {
-        id: row.id,
-        name: row.fullName,
-        kind: "INTERESSADO" as const,
-        ...(row.studentId && { related: new Set([row.studentId]) }),
-      },
-      ...(row.contactName
-        ? [
-            {
-              id: "contact:" + row.id,
-              name: row.contactName,
-              kind: "INTERESSADO" as const,
-              maskOnly: true,
-            },
-          ]
-        : []),
-    ]);
-  },
   columns: {
     ...calendarFields,
-    interessado: field("Interessado", person),
+    interessado: field("Interessado", { ...person, people: candidatePeople }),
     aluno: field("Aluno", person),
     matricula: field("Matrícula", reference),
     idade: field("Idade", quantity("years")),

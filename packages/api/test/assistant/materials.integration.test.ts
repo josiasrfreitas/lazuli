@@ -22,8 +22,9 @@ void it("matches student acquisitions and uses catalog codes instead of order te
   const list = subject({ nome: "lista_materiais", paths: ["finance.studentMaterials"] });
   await list.check("observacoes", true);
   const page = await caller().finance.studentMaterials({ studentId });
-  const result = await list.read({ aluno: list.token(studentId) });
-  const pagador = list.token(payerId);
+  list.token(payerId, "PAGADOR");
+  const result = await list.read({ aluno: list.token(studentId, "ALUNO") });
+  const pagador = list.token(payerId, "PAGADOR");
   const byPayer = await list.read({ pagador });
   assert.deepEqual(byPayer.rows, result.rows);
   assert.ok(page.acquisitions.length > 0);

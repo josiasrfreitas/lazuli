@@ -64,7 +64,7 @@ void it("matches the dashboard cohort including eligible students without a prop
     result.rows.filter((row) => row.situacao === "Pendente").length,
     dashboard.totals.pending,
   );
-  const selected = await list.read({ aluno: list.token(studentId) });
+  const selected = await list.read({ aluno: list.token(studentId, "ALUNO") });
   assert.equal(dashboard.byStage.find((group) => group.id === individual.id)?.total, 1);
   assert.equal(selected.rows[0]?.estagio_atual, "E3");
   assert.equal(selected.rows[0]?.tem_proposta, false);

@@ -1,3 +1,4 @@
+import type { TransactionClient } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import {
   activeAgreementInstallment,
@@ -16,6 +17,7 @@ import {
   reference,
   SourceError,
   type Source,
+  type SourcePerson,
   type ReadContext,
 } from "./contract.js";
 import { calendarDate, calendarFields, cents, complete, dateRange } from "./events.js";
@@ -92,48 +94,48 @@ async function events(context: ReadContext): Promise<Event[]> {
   ]);
 }
 const fields = installments.columns;
+async function negotiators(tx: TransactionClient): Promise<SourcePerson[]> {
+  const individual = await tx.installmentAgreement.groupBy({
+    by: ["actorId", "actorName"],
+    where: { installment: agreementHistoryInstallment },
+    orderBy: { actorId: "asc" },
+    take: limit + 1,
+  });
+  const collective = await tx.contractRenegotiation.groupBy({
+    by: ["actorId", "actorName"],
+    where: {
+      deletedAt: null,
+      adjustments: { some: { deletedAt: null, installment: agreementHistoryInstallment } },
+    },
+    orderBy: { actorId: "asc" },
+    take: limit + 1,
+  });
+  const names = new Map<string, Set<string>>();
+  for (const { actorId, actorName } of [...individual, ...collective]) {
+    const values = names.get(actorId) ?? new Set<string>();
+    values.add(actorName);
+    names.set(actorId, values);
+  }
+  if (individual.length > limit || collective.length > limit || names.size > limit)
+    throw new SourceError("Muitos negociadores para proteger os nomes.");
+  const users = await tx.user.findMany({
+    where: { id: { in: [...names.keys()] } },
+    select: { id: true, name: true, isEnabled: true, deletedAt: true },
+    take: limit,
+  });
+  const actors = new Map(users.map((user) => [user.id, user]));
+  return Array.from(names, ([id, history]) => {
+    const actor = actors.get(id);
+    return {
+      id,
+      name: actor?.name ?? [...history][0]!,
+      formerNames: [...history],
+      maskOnly: !actor?.isEnabled || !!actor.deletedAt,
+      kind: "COLABORADOR" as const,
+    };
+  });
+}
 export const agreements: Source = {
-  async people(tx) {
-    const individual = await tx.installmentAgreement.groupBy({
-      by: ["actorId", "actorName"],
-      where: { installment: agreementHistoryInstallment },
-      orderBy: { actorId: "asc" },
-      take: limit + 1,
-    });
-    const collective = await tx.contractRenegotiation.groupBy({
-      by: ["actorId", "actorName"],
-      where: {
-        deletedAt: null,
-        adjustments: { some: { deletedAt: null, installment: agreementHistoryInstallment } },
-      },
-      orderBy: { actorId: "asc" },
-      take: limit + 1,
-    });
-    const names = new Map<string, Set<string>>();
-    for (const { actorId, actorName } of [...individual, ...collective]) {
-      const values = names.get(actorId) ?? new Set<string>();
-      values.add(actorName);
-      names.set(actorId, values);
-    }
-    if (individual.length > limit || collective.length > limit || names.size > limit)
-      throw new SourceError("Muitos negociadores para proteger os nomes.");
-    const users = await tx.user.findMany({
-      where: { id: { in: [...names.keys()] } },
-      select: { id: true, name: true, isEnabled: true, deletedAt: true },
-      take: limit,
-    });
-    const actors = new Map(users.map((user) => [user.id, user]));
-    return Array.from(names, ([id, history]) => {
-      const actor = actors.get(id);
-      return {
-        id,
-        name: actor?.name ?? [...history][0]!,
-        formerNames: [...history],
-        maskOnly: !actor?.isEnabled || !!actor.deletedAt,
-        kind: "COLABORADOR" as const,
-      };
-    });
-  },
   subject: "acordos de pagamento",
   key: "lista_acordos",
   example: "tipo_acordo=parcela",
@@ -153,7 +155,7 @@ export const agreements: Source = {
       "Tipo de acordo",
       category(["parcela", "contrato"], { parcela: "Parcela", contrato: "Contrato" }),
     ),
-    negociador: field("Negociador", person),
+    negociador: field("Negociador", { ...person, people: negotiators, personKind: "COLABORADOR" }),
     pagador: fields.pagador!,
     aluno: fields.aluno!,
     contrato: fields.contrato!,

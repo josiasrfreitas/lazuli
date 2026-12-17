@@ -1,3 +1,4 @@
+import { rejectAmbiguous } from "./ambiguous-column.js";
 import type { Cell, Result, Row } from "../result.js";
 const precision = 10;
 const centsPerReal = 100;
@@ -57,6 +58,7 @@ export function metric(spec: string, names: string[]) {
     "Use sum, avg, count, distinct, min ou max sobre uma coluna existente: " + names.join(", "),
   );
   return (rows: Row[]) => {
+    rejectAmbiguous([col], { names, rows });
     const values = rows
       .map((row) => row[col])
       .filter((itemValue) => itemValue !== null && itemValue !== undefined);

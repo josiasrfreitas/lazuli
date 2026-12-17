@@ -21,7 +21,7 @@ void it("matches the student's receipt history before reversals and excludes pro
   const list = subject({ nome: "lista_recebimentos", paths: ["finance.studentPayments"] });
   await list.check("terceiro", true);
   const { rows } = await caller().finance.studentPayments({ studentId });
-  const result = await list.read({ pagador: list.token(item.payerId) });
+  const result = await list.read({ pagador: list.token(item.payerId, "PAGADOR") });
   assert.equal(result.total, rows.length);
   const [row] = rows;
   assert.ok(row);
@@ -103,7 +103,7 @@ void it("keeps the original school amount separate from a partial refund for eit
     } = await caller().finance.studentPayments({ studentId });
     assert.ok(payment);
     const list = subject({ nome: "lista_recebimentos", paths: ["finance.studentPayments"] });
-    const result = await list.read({ pagador: list.token(item.payerId) });
+    const result = await list.read({ pagador: list.token(item.payerId, "PAGADOR") });
     assert.equal(result.total, 1);
     const [row] = result.rows;
     assert.ok(row);

@@ -11,6 +11,7 @@ import type { ReactElement } from "react";
 
 import { trpc } from "~/lib/trpc";
 
+import motion from "./motion.module.css";
 import { modelLabel } from "./model-select";
 import { sheetCopy } from "./sheet-copy";
 
@@ -28,7 +29,7 @@ export function UsageSessions(): ReactElement {
   if (people.data.length === 0)
     return <p className="text-caption text-muted-foreground">{sheetCopy.sessionsEmpty}</p>;
   return (
-    <ul className="grid gap-1">
+    <ul className={`grid gap-1 ${motion.enter}`}>
       {people.data.map((person) => (
         <li key={person.staffUserId}>
           <Collapsible>

@@ -142,6 +142,8 @@ enum ArtifactKind {
 }
 
 model User {
+  /// A separate opt-in for eligible staff. A version never grants chat access.
+  chatVersion ChatVersion @default(CURRENT) @map("chat_version")
   supplierPaymentReversals SupplierPaymentReversal[]
   supplierPayments SupplierPayment[]
   expensesRecorded Expense[]
@@ -2748,6 +2750,11 @@ model SupplierPaymentAllocation {
   @@index([installmentId])
 }
 
+enum ChatVersion {
+  CURRENT
+  LAPIS
+}
+
 /// Where a chat session was opened from.
 enum ChatClient {
   APP
@@ -2767,6 +2774,8 @@ enum ChatToolCallOutcome {
 /// One conversation of a staff member with the chat assistant. The interface shows one session
 /// per tab today; the table is shaped so a later "list or reopen my conversations" needs no change.
 model ChatSession {
+  version ChatVersion @default(CURRENT)
+  assistantTurns AssistantTurn[]
   id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
@@ -2786,6 +2795,20 @@ model ChatSession {
   usage            ChatUsage[]
 
   @@index([staffUserId, lastActiveAt])
+}
+
+/// Lápis keeps only complete, masked exchanges and their new local results for two hours
+/// after the last answer. Each use revalidates the session owner, profile and read scope.
+/// ChatMessage still holds no result data and is empty for the Lápis usage ledger.
+model AssistantTurn {
+  sessionId String @map("session_id") @db.Uuid
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  ordinal Int
+  payload Json
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+
+  @@id([sessionId, ordinal])
+  @@index([expiresAt])
 }
 
 /// One message of a session, in order. The record keeps what was asked, what was answered and

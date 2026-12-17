@@ -1,13 +1,32 @@
 import type { AnswerEvent, ResultWindow } from "@lazuli/api";
-import type { AssistantEngine } from "./engine";
+import { ExpiredConversation, type AssistantEngine } from "./engine";
 
-function post(data: object, signal: AbortSignal): Promise<Response> {
-  return fetch("/api/laboratorio/assistente", {
+const gone = 410,
+  serverError = 500;
+
+function post(
+  url: string,
+  { data, signal }: { data: object; signal: AbortSignal },
+): Promise<Response> {
+  return fetch(url, {
     method: "POST",
     signal,
     headers: { "content-type": "application/json" },
     body: JSON.stringify(data),
   });
+}
+/** Refused before anything ran. */
+function refused({ ok, status }: Response): boolean {
+  return !ok && status < serverError;
+}
+/** A proxy in trouble says nothing about the answer behind it: that one is lost, not failed. */
+function opened({ ok, headers, body }: Response): {
+  assigned: string;
+  body: ReadableStream<Uint8Array>;
+} {
+  const assigned = headers.get("x-conversation");
+  if (!ok || !assigned || !body) throw new Error("Answer lost");
+  return { assigned, body };
 }
 async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<AnswerEvent> {
   const reader = body.getReader();
@@ -25,24 +44,34 @@ async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<AnswerE
     reader.releaseLock();
   }
 }
-export function httpEngine(): AssistantEngine {
+export function httpEngine(url = "/api/laboratorio/assistente"): AssistantEngine {
   let current: { local: string; id: string } | undefined;
   return {
-    async *answer({ conversation, question }, signal) {
+    async *answer({ conversation, turn, question }, signal) {
       const id = current?.local === conversation ? current.id : undefined;
-      const response = await post({ type: "answer", question, conversation: id }, signal);
-      const assigned = response.headers.get("x-conversation");
-      if (!response.ok || !assigned || !response.body) {
+      const response = await post(url, {
+        data: { type: "answer", turn, question, conversation: id },
+        signal,
+      });
+      if (refused(response)) {
         yield { type: "failed", reason: "failed" };
         return;
       }
+      const { assigned, body } = opened(response);
       if (signal.aborted) return;
-      current = { local: conversation, id: assigned };
-      yield* events(response.body);
+      for await (const event of events(body)) {
+        if (event.type === "done" || event.type === "part")
+          current = { local: conversation, id: assigned };
+        yield event;
+      }
     },
     async read(request, signal) {
       if (current?.local !== request.conversation) throw new Error("Conversation unavailable");
-      const response = await post({ ...request, type: "read", conversation: current.id }, signal);
+      const response = await post(url, {
+        data: { ...request, type: "read", conversation: current.id },
+        signal,
+      });
+      if (response.status === gone) throw new ExpiredConversation();
       if (!response.ok) throw new Error("Result unavailable");
       return response.json() as Promise<ResultWindow>;
     },

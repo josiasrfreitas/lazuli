@@ -35,7 +35,7 @@ void it("matches candidate visits and separates placement correction from the le
   });
   await list.check("observacoes", false);
   const page = await caller().admissions.byId({ id });
-  const result = await list.read({ interessado: list.token(id) });
+  const result = await list.read({ interessado: list.token(id, "INTERESSADO") });
   assert.equal(result.total, page.visits.length);
   assert.equal(result.rows[0]?.hora, page.visits[0]?.startTime);
   assert.equal(result.rows[0]?.turno, "tarde");
@@ -72,8 +72,8 @@ void it("matches a rescheduled trial, its substitute and cancellation against th
     nome: "lista_visitas",
     paths: ["admissions.byId", "admissions.list", "classes.list"],
   });
-  const interessado = list.token(candidate.id);
-  const usual = await list.read({ interessado, professor: list.token(teacherId) });
+  const interessado = list.token(candidate.id, "INTERESSADO");
+  const usual = await list.read({ interessado, professor: list.token(teacherId, "PROFESSOR") });
   assert.equal(usual.total, 0);
   for (const cancelled of [false, true]) {
     if (cancelled)
@@ -94,7 +94,7 @@ void it("matches a rescheduled trial, its substitute and cancellation against th
     assert.ok(visit);
     const result = await list.read({
       interessado,
-      ...(cancelled ? {} : { professor: list.token(substituteId) }),
+      ...(cancelled ? {} : { professor: list.token(substituteId, "PROFESSOR") }),
     });
     assert.equal(result.total, 1);
     const [row] = result.rows;
@@ -106,7 +106,7 @@ void it("matches a rescheduled trial, its substitute and cancellation against th
     if (!cancelled) {
       assert.equal(visit.teacherName, prefix + "Substitute");
       assert.equal(visit.teacherId, substituteId);
-      assert.equal(row.professor, list.token(substituteId));
+      assert.equal(row.professor, list.token(substituteId, "PROFESSOR"));
       assert.equal(row.hora, "18:00");
       assert.equal(row.turno, "noite");
     }

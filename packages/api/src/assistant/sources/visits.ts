@@ -6,6 +6,7 @@ import { catalogLabels } from "./labels.js";
 import { candidates } from "./candidates.js";
 import {
   category,
+  classReference,
   dateFields,
   dateLength,
   day,
@@ -36,7 +37,6 @@ export const visits: Source = {
   date: { column: "data", basis: "event", meaning: "Data marcada para a visita." },
   paths: ["admissions.byId", "admissions.list", "classes.list"],
   capabilities: [],
-  people: candidates.people!,
   columns: {
     data: field("Data", day),
     mes: field("Mês", month),
@@ -44,9 +44,9 @@ export const visits: Source = {
     turno: field("Turno", label),
     fim: field("Fim", label),
     visita: field("Visita", reference),
-    interessado: field("Interessado", person),
+    interessado: candidates.columns.interessado!,
     professor: field("Professor", teacher),
-    turma: field("Turma", reference),
+    turma: field("Turma", classReference),
     aula: field("Aula", reference),
     tipo: field(
       "Tipo",

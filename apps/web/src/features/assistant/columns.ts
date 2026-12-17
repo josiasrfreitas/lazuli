@@ -4,44 +4,21 @@ import { formatValue } from "../catalog-blocks/format";
 import type { ColumnType } from "../catalog-blocks/spec";
 
 /*
- * How a result's columns read on the screen. The engine names them in the school's own words, but
- * as keys (`dias_atraso`, `saldo_reais`); the person never sees a key, a unit suffix or a status
- * code. A name nobody listed still reads well: its words, with accents, in sentence case.
+ * How a result's columns read on the screen. The server names the columns of its lists and their
+ * codes, so a new list needs nothing here. A column a calculation created (`atraso_reais`) comes
+ * without a label and is read from its own name: its words, with accents, in sentence case.
  */
 
 export type Shown = { name: string; label: string; kind: ColumnType | "boolean" };
 
-const WHOLE: ReadonlyMap<string, string> = new Map(
-  Object.entries({
-    com_vaga: "Tem vaga",
-    data: "Data",
-    dias_atraso: "Dias de atraso",
-    dias_da_turma: "Dias",
-    dia_semana: "Dia da semana",
-    estorno: "Valor estornado",
-    fila_desde: "Na fila desde",
-    idade_dias: "Dias em aberto",
-    liquido: "Valor líquido",
-    material: "Valor do material",
-    mensalidade: "Valor da mensalidade",
-    minutos_agendados: "Minutos já marcados",
-    minutos_livres: "Minutos a marcar",
-    minutos_perdidos: "Minutos perdidos",
-    minutos_por_realizar: "Minutos por realizar",
-    na_fila: "Está na fila",
-    ocupa_vaga: "Ocupa vaga",
-    original: "Valor original",
-    pago: "Valor pago",
-    saldo: "Falta pagar",
-  }),
-);
-
+/** Spelling only. What a column means is the server's to say. */
 const ACCENTS: ReadonlyMap<string, string> = new Map(
   Object.entries({
     beneficiarios: "beneficiários",
     competencia: "competência",
     confirmacao: "confirmação",
     correcao: "correção",
+    diferenca: "diferença",
     estagio: "estágio",
     frequencia: "frequência",
     historico: "histórico",
@@ -54,13 +31,14 @@ const ACCENTS: ReadonlyMap<string, string> = new Map(
     matriculas: "matrículas",
     media: "média",
     mes: "mês",
-    metodo: "forma de pagamento",
+    metodo: "método",
     minimo: "mínimo",
     maximo: "máximo",
     nivel: "nível",
     numero: "número",
     ocorrencia: "ocorrência",
     ocupacao: "ocupação",
+    participacao: "participação",
     pendencia: "pendência",
     periodo: "período",
     presencas: "presenças",
@@ -76,92 +54,7 @@ const ACCENTS: ReadonlyMap<string, string> = new Map(
     ultima: "última",
     ultimo: "último",
     usuario: "usuário",
-  }),
-);
-
-/** Status and kind codes the lists carry as they are stored. */
-const VALUES: ReadonlyMap<string, string> = new Map(
-  Object.entries({
-    ACTIVE: "Ativo",
-    ARCHIVED: "Arquivado",
-    INACTIVE: "Inativo",
-    DROPPED: "Desistente",
-    SUSPENDED: "Suspenso",
-    COMPLETED: "Concluído",
-    TRANSFERRED: "Transferido",
-    INTAKE: "Em entrada",
-    REGULAR: "Regular",
-    PERSONALIZED: "Personalizado",
-    IN_PERSON: "Presencial",
-    ONLINE: "On-line",
-    SCHEDULED: "Agendado",
-    CANCELLED: "Cancelado",
-    ATTENDED: "Realizado",
-    NO_SHOW: "Não compareceu",
-    APPLIED: "Efetivado",
-    PRESENT: "Presente",
-    ABSENT: "Ausente",
-    TUITION: "Mensalidade",
-    ENROLLMENT_FEE: "Taxa de matrícula",
-    MATERIAL: "Material",
-    OTHER: "Outro",
-    PIX: "Pix",
-    BOLETO: "Boleto",
-    CASH: "Dinheiro",
-    CREDIT: "Cartão de crédito",
-    DEBIT: "Cartão de débito",
-    BANK_TRANSFER: "Transferência",
-    PAID: "Pago",
-    PENDING: "Pendente",
-    OVERDUE: "Em atraso",
-    PARTIAL: "Pago em parte",
-    MAKEUP: "Reposição",
-    PPT_COMPLEMENT: "Complemento de PPT",
-    REINFORCEMENT: "Reforço",
-    ASSESSMENT: "Avaliação",
-    OPEN: "Aberto",
-    IN_PROGRESS: "Em andamento",
-    FOLLOWING_UP: "Em acompanhamento",
-    CONCLUDED: "Concluído",
-    CLOSED: "Encerrado",
-    ENTRY: "Entrada",
-    RETURN: "Retorno",
-    PAUSE: "Pausa",
-    EXIT: "Saída",
-    CORRECTION: "Correção",
-  }),
-);
-
-/** What each list is about, for "Consultando …". */
-const SUBJECTS: ReadonlyMap<string, string> = new Map(
-  Object.entries({
-    acompanhamentos: "acompanhamentos",
-    acordos: "negociações",
-    agendamentos: "atendimentos agendados",
-    alunos: "alunos",
-    aulas: "aulas",
-    calendario: "calendário escolar",
-    carga: "horas dos docentes",
-    contratos: "contratos",
-    destinos: "turmas para reposição",
-    horarios: "grade de horários",
-    interessados: "interessados",
-    intervencoes: "intervenções",
-    materiais: "materiais",
-    matriculas: "matrículas",
-    movimentos: "entradas e saídas de alunos",
-    notas: "notas",
-    ocorrencias: "ocorrências",
-    pagamentos: "pagamentos",
-    parcelas: "mensalidades e parcelas",
-    pendencias: "pendências",
-    presencas: "presenças",
-    professores: "docentes",
-    recebimentos: "recebimentos",
-    rematriculas: "rematrículas",
-    reposicoes: "reposições",
-    turmas: "turmas",
-    visitas: "visitas",
+    variacao: "variação",
   }),
 );
 
@@ -170,21 +63,13 @@ const CENTS = /_centavos$|Cents$/u;
 const SUFFIX = /_reais$|_centavos$|Cents$/iu;
 /** A join keeps the result's id in front of a repeated name (`r2_aluno`). */
 const JOINED = /^r\d+_/u;
-const LIST = /^lista_/u;
 const MONTH = /^\d{4}-\d{2}$/u;
 const CENTS_PER_REAL = 100;
 const PERCENT = 100;
 const ABSENT = "—";
 
-/** The subject in the person's words; an unlisted source never shows its key. */
-export function subjectOf(source: string): string {
-  return SUBJECTS.get(source.replace(LIST, "")) ?? "os registros da escola";
-}
-
 export function columnLabel(name: string): string {
   const key = name.replace(JOINED, "").replace(SUFFIX, "");
-  const whole = WHOLE.get(key);
-  if (whole) return whole;
   const words = key
     .split("_")
     .filter((word) => word.length > 0)
@@ -212,8 +97,14 @@ function kindOf(column: Column): Shown["kind"] {
   return column.unit === "month" || column.name === "mes" ? "date" : "category";
 }
 
+/** The server's label, or the column's own name read aloud. A pivot is labelled by its month. */
+function labelOf({ name, label }: Column): string {
+  if (label === undefined) return columnLabel(name);
+  return MONTH.test(label) ? formatValue({ value: label, type: "date" }) : label;
+}
+
 export function present(column: Column): Shown {
-  return { name: column.name, label: columnLabel(column.name), kind: kindOf(column) };
+  return { name: column.name, label: labelOf(column), kind: kindOf(column) };
 }
 
 /** Columns as headings; a label that repeats gains its order, so no two headings are the same. */
@@ -247,7 +138,8 @@ export function formatAmount({ value, type }: Parameters<typeof formatValue>[0])
 function formatText(value: string, column: Column): string {
   if (value === "") return ABSENT;
   if (kindOf(column) === "date" || MONTH.test(value)) return formatValue({ value, type: "date" });
-  return VALUES.get(value) ?? value;
+  const { values } = column;
+  return values && Object.hasOwn(values, value) ? (values[value] ?? value) : value;
 }
 
 export function formatCell(value: Cell | undefined, column: Column): string {

@@ -4,6 +4,24 @@ import type { TransactionClient } from "@lazuli/db";
 import type { StaffUser } from "../../trpc/context.js";
 
 import type { Cell, Row } from "../result.js";
+export const personKinds = [
+  "ALUNO",
+  "RESPONSAVEL",
+  "PROFESSOR",
+  "PAGADOR",
+  "INTERESSADO",
+  "COLABORADOR",
+] as const;
+export type PersonKind = (typeof personKinds)[number];
+export type SourcePerson = {
+  id: string;
+  name: string;
+  kind: PersonKind;
+  related?: Set<string>;
+  maskOnly?: boolean;
+  formerNames?: string[];
+};
+
 type Access = {
   read: readonly Capability[];
   filter: readonly Capability[];
@@ -14,6 +32,9 @@ type Category =
   | { acceptedValues: readonly string[]; valueLabels: Readonly<Record<string, string>> }
   | { acceptedValues?: never; valueLabels?: never };
 type Template = Category & {
+  classReference?: true;
+  people?: (tx: TransactionClient) => Promise<SourcePerson[]>;
+  personKind?: PersonKind;
   access: Access;
   type: "number" | "text" | "date" | "boolean";
   unit:
@@ -58,6 +79,7 @@ export const reference = {
   unit: "reference",
   filter: "equal",
 } as const;
+export const classReference = { ...reference, classReference: true } as const;
 export const documentReference = { ...reference, filter: "document" } as const;
 export const person = { ...reference, filter: "person" } as const;
 const performance = ["teacher-performance"] as const;
@@ -82,11 +104,23 @@ export function quantity(
   return { access: inherited, type: "number", unit, filter: "equal" };
 }
 
+const markers = [
+  ...personKinds,
+  "DOCUMENTO",
+  "TURMA",
+  "REF",
+  "BUSCA",
+  "PESSOA_AMBIGUA",
+  "PESSOA_NAO_LOCALIZADA",
+];
+export const aliasPattern = new RegExp("(?:" + markers.join("|") + ")_[0-9]+", "iu");
 export type References = {
+  containsName?: (code: string) => boolean;
   /** Stable per conversation. Catalog IDs use distinct REF_<ordinal> tokens across reads. */
   token(id: string): string;
   document(id: string): string | null;
   personIds(token: string): readonly string[];
+  equivalentPerson?(token: string, role: string): string | undefined;
   personRef(value: string): string | undefined | null;
   matchesName(value: Cell, term: string, prefix: boolean): boolean;
   stages: ReadonlyMap<string, string>;
@@ -103,19 +137,11 @@ export type ReadContext = {
   to: string | undefined;
   references: References;
 };
-export type SourcePerson = {
-  id: string;
-  name: string;
-  kind: "INTERESSADO" | "COLABORADOR";
-  related?: Set<string>;
-  maskOnly?: boolean;
-  formerNames?: string[];
-};
 export type Source = {
-  people?: (tx: TransactionClient) => Promise<SourcePerson[]>;
   key: string;
   subject: string;
   meaning: string;
+  teacherMeaning?: string;
   example: string;
   date: { column: string; basis: "snapshot" | "event"; meaning: string };
   paths: readonly string[];

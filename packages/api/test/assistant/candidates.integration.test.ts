@@ -41,7 +41,7 @@ void it("matches admissions and masks a candidate linked to a student as one per
   await list.check("observacoes", false);
   const page = await caller().admissions.list({ search: fullName });
   const result = await list.read({
-    interessado: list.token(candidate.id),
+    interessado: list.token(candidate.id, "INTERESSADO"),
     de: "2081-12-31",
     ate: "2081-12-31",
   });

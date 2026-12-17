@@ -113,6 +113,9 @@ void it("keeps hostile names and documents out of prompts and resolves exactly o
 void it("presents both namesakes without selecting one", async () => {
   const chat = await openConversation(session, await createConversation(session), options);
   const masked = await chat.mask("Quero " + duplicate + "!");
+  const marker = masked.match(/PESSOA_AMBIGUA_\d+/u)?.[0];
+  assert.ok(marker);
+  assert.deepEqual(await chat.deliver(marker), { text: duplicate, unknown: [] });
   const tokens = masked.match(/ALUNO_\d+/gu);
   assert.ok(tokens);
   assert.equal(new Set(tokens).size, 2);
@@ -193,6 +196,37 @@ void it("restores the private ledger from JSON and refuses a revoked scope", asy
     await db.user.update({ where, data: { role: "ADMIN" } });
   }
 });
+void it("grants only projected aliases and revokes discarded reads, including CPF", async () => {
+  const id = await createConversation(session);
+  const chat = await openConversation(session, id, options);
+  const empty = await chat.read({ nome: "lista_alunos", filtros: { idade: 999 } });
+  assert.equal(empty.result.total, 0);
+  const { ids } = await exportConversation(session, id);
+  const tokens = ids
+    .map(([, token]) => token)
+    .filter((token) => /^(?:ALUNO|DOCUMENTO)_/u.test(token));
+  assert.ok(tokens.some((token) => token.startsWith("DOCUMENTO_")));
+  for (const token of tokens)
+    assert.deepEqual(await chat.deliver(token), { text: "", unknown: [token] });
+  const all = await chat.read({ nome: "lista_alunos" });
+  const cpf = String(all.result.rows.find((row) => row.cpf)?.cpf);
+  const beforeDiscard = await chat.deliver(cpf);
+  assert.deepEqual(beforeDiscard.unknown, []);
+  await chat.discard([all.id]);
+  const afterDiscard = await chat.deliver(cpf);
+  assert.deepEqual(afterDiscard.unknown, [cpf]);
+  const kept = await chat.keep(all.result, [empty.id]);
+  const hidden = await chat.window({
+    conversation: id,
+    result: kept.id,
+    columns: ["cpf"],
+    offset: 0,
+    limit: 100,
+  });
+  assert.ok(hidden.rows.some((row) => row.cpf === "Referência indisponível"));
+  assert.ok(hidden.rows.every((row) => row.cpf === null || row.cpf === "Referência indisponível"));
+});
+
 void it("projects CPF aliases by value, never RG, and rechecks the document on delivery", async () => {
   const conversation = await createConversation(session);
   const chat = await openConversation(session, conversation, options);
@@ -222,4 +256,20 @@ void it("projects CPF aliases by value, never RG, and rechecks the document on d
   const refreshed = await chat.read({ nome: "lista_alunos" });
   assert.ok(refreshed.result.rows.every((row) => row.cpf === null && row.cpf_responsavel === null));
   assert.deepEqual(await chat.deliver(token), { text: "", unknown: [token] });
+});
+void it("echoes only the typed fragment for unlinked guardians and staff without granting identity", async () => {
+  const guardian = await db.guardian.create({ data: { fullName: "Ione Ficticia" } });
+  try {
+    const staff = await db.user.findUniqueOrThrow({ where: { id: ADMIN.id } });
+    const chat = await openConversation(session, await createConversation(session), options);
+    for (const name of [guardian.fullName, staff.name]) {
+      const masked = await chat.mask(name);
+      assert.notEqual(masked, name);
+      const delivered = await chat.deliver(masked);
+      assert.equal(delivered.text, name);
+      assert.doesNotMatch(masked, /(?:RESPONSAVEL|COLABORADOR)_\d+/u);
+    }
+  } finally {
+    await db.guardian.delete({ where: { id: guardian.id } });
+  }
 });

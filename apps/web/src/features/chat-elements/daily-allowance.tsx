@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 
 import { trpc } from "~/lib/trpc";
 
+import copyPt from "../../i18n/pt";
 import { sheetCopy } from "./sheet-copy";
 
 const COST_DIGITS = 4;
@@ -37,11 +38,7 @@ export function DailyAllowance(): ReactElement {
     return <p className="text-caption text-destructive">{sheetCopy.allowanceFailed}</p>;
   if (!allowance.data) return <p className="text-caption text-muted-foreground">…</p>;
   if (!allowance.data.enabled)
-    return (
-      <p className="text-caption text-muted-foreground">
-        Salve para acompanhar a cota gratuita diária.
-      </p>
-    );
+    return <p className="text-caption text-muted-foreground">{copyPt.lapisAllowanceUnsaved}</p>;
   const { groups, charged, serviceTiers } = allowance.data;
   return (
     <div className="grid gap-4">

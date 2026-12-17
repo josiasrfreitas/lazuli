@@ -79,7 +79,14 @@ export function permitted(source: Source, actor: ReadContext["actor"]): Source {
   });
   const columns = Object.fromEntries(fields);
   if (!Object.hasOwn(columns, source.date.column)) throw new TRPCError({ code: "FORBIDDEN" });
-  return { ...source, columns };
+  const { teacherMeaning, ...base } = source;
+  const meaning =
+    columns.professor && teacherMeaning ? source.meaning + " " + teacherMeaning : source.meaning;
+  return {
+    ...base,
+    columns,
+    meaning,
+  };
 }
 
 async function execute(
@@ -142,7 +149,7 @@ export async function querySource(
   const projected = range.map((row) =>
     Object.fromEntries(Object.entries(row).filter(([key]) => Object.hasOwn(visible.columns, key))),
   );
-  const { base, rows, filters } = plan.select(projected);
+  const { base, rows, filters, notes } = plan.select(projected);
   return {
     status: "ok",
     result: {
@@ -152,7 +159,7 @@ export async function querySource(
       total: rows.length,
       cut: false,
       filters,
-      meaning: source.meaning,
+      meaning: [source.meaning, ...notes].join(" "),
     },
   };
 }

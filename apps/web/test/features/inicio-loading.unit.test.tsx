@@ -22,12 +22,17 @@ function render(client: QueryClient, body: ReactElement): string {
   return renderToStaticMarkup(provided(client, body));
 }
 
-function home(role: StaffRole, mayUseChat: boolean): ReactElement {
+function home(
+  role: StaffRole,
+  { mayUseChat, lapis = false }: { mayUseChat: boolean; lapis?: boolean },
+): ReactElement {
   return (
     <Landing
       arriving={false}
       person={{
         mayUseChat,
+        lapis,
+        subjects: ["lista_turmas", "lista_parcelas"],
         personId: "fixture",
         name: "Teste",
         role,
@@ -38,9 +43,11 @@ function home(role: StaffRole, mayUseChat: boolean): ReactElement {
   );
 }
 
-async function served(role: StaffRole): Promise<string> {
+async function served(role: StaffRole, lapis = false): Promise<string> {
   const client = new QueryClient();
-  const stream = await renderToReadableStream(provided(client, home(role, true)));
+  const stream = await renderToReadableStream(
+    provided(client, home(role, { mayUseChat: true, lapis })),
+  );
   await stream.allReady;
   const html = await new Response(stream).text();
   client.clear();
@@ -49,7 +56,7 @@ async function served(role: StaffRole): Promise<string> {
 
 function landing(role: StaffRole): string {
   const client = new QueryClient();
-  const html = render(client, home(role, false));
+  const html = render(client, home(role, { mayUseChat: false }));
   client.clear();
   return html;
 }
@@ -91,6 +98,18 @@ void it("opens the conversation for pessoas escolhidas while status loads", asyn
     assert.match(html, /Visão geral/u);
     assert.match(html, /<textarea/u);
   }
+});
+
+void it("opens on Lápis, never on the other chat first, for who has it switched on", async () => {
+  const html = await served("ADMIN", true);
+  assert.match(html, /Sou o Lápis/u);
+  assert.doesNotMatch(html, /data-model-loading|data-waiting/u);
+  const field = /<textarea[^>]*>/u.exec(html)?.[0];
+  assert.ok(field);
+  // One can write while the server decides, but the examples wait for it.
+  assert.doesNotMatch(field, /\s(disabled|readonly)=/iu);
+  assert.match(html, /<button[^>]*disabled[^>]*>Quem está com mensalidade atrasada/u);
+  assert.doesNotMatch(await served("ADMIN"), /Lápis/u);
 });
 
 void it("shows no view selector to who has no chat", () => {

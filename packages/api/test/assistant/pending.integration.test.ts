@@ -24,7 +24,7 @@ void it("matches home queues while restricting finance and teacher metrics", asy
   const page = await caller().dashboard.pending({ kind: "students" });
   const result = await list.read({ tipo: "students" });
   assert.equal(result.total, page.total);
-  const filters = { aluno: list.token(student.id) };
+  const filters = { aluno: list.token(student.id, "ALUNO") };
   const selected = await list.read(filters);
   assert.ok(selected.rows.some((row) => row.area === "finance"));
   const restricted = await list.read(filters, "SECRETARY");
@@ -68,7 +68,7 @@ void it("keeps material and lesson links from the home queues for authorized fil
   const materials = await dashboard.pending({ kind: "materials" });
   const expected = materials.items.filter((item) => item.id === student.id);
   assert.equal(expected.length, 1);
-  const result = await list.read({ tipo: "materials", aluno: list.token(student.id) });
+  const result = await list.read({ tipo: "materials", aluno: list.token(student.id, "ALUNO") });
   assert.equal(result.total, expected.length);
   assert.equal(result.rows[0]?.aluno, list.token(expected[0]!.id));
   const meeting = { classId, scheduleSlotId: slotId };
@@ -91,14 +91,18 @@ void it("keeps material and lesson links from the home queues for authorized fil
     },
   });
   const lessons = await dashboard.pending({ kind: "lessons", period: "all" });
-  const filters = { tipo: "lessons", turma: list.token(classId), dias_da_turma: "segunda" };
+  const filters = {
+    tipo: "lessons",
+    turma: list.token(classId, "TURMA"),
+    dias_da_turma: "segunda",
+  };
   for (const [id, name] of [
     [teacherId, "Teacher"],
     [substituteId, "Substitute"],
   ] as const) {
     const page = lessons.items.filter((item) => item.detail.includes(prefix + name));
     assert.equal(page.length, 1);
-    const selected = await list.read({ ...filters, professor: list.token(id) });
+    const selected = await list.read({ ...filters, professor: list.token(id, "PROFESSOR") });
     assert.equal(selected.total, page.length);
     assert.equal(selected.rows[0]?.aula, list.token(page[0]!.id));
     assert.equal(selected.rows[0]?.turma, filters.turma);

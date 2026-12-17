@@ -18,7 +18,7 @@ void it("matches contracts for the selected payer and excludes private fields", 
   const list = subject({ nome: "lista_contratos", paths: ["finance.listContracts"] });
   await list.check("observacoes", true);
   const page = await finance(db, ADMIN.id).listContracts({ page: 1, payerId, now: PAYMENT_NOW });
-  const result = await list.read({ pagador: list.token(payerId) });
+  const result = await list.read({ pagador: list.token(payerId, "PAGADOR") });
   assert.equal(result.total, page.total);
   assert.equal(result.rows[0]?.inicio, page.rows[0]?.startsOn);
   assert.equal(result.rows[0]?.fim, page.rows[0]?.endsOn);

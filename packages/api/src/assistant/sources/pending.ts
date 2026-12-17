@@ -12,6 +12,7 @@ import { classRows } from "./classes.js";
 import { catalogLabels } from "./labels.js";
 import {
   category,
+  classReference,
   dateFields,
   day,
   field,
@@ -82,7 +83,6 @@ export const pending: Source = {
   },
   paths: ["dashboard.pending", "classes.list"],
   capabilities: [],
-  people: candidates.people!,
   columns: {
     data: field("Data", day),
     mes: field("Mês", month),
@@ -98,11 +98,11 @@ export const pending: Source = {
     pendencia: field("Pendência", reference),
     aluno: field("Aluno", person),
     professor: field("Professor", teacher),
-    turma: field("Turma", reference),
+    turma: field("Turma", classReference),
     aula: field("Aula", reference),
     contrato: field("Contrato", reference),
     agendamento: field("Agendamento", reference),
-    interessado: field("Interessado", person),
+    interessado: candidates.columns.interessado!,
     ocorrencia: field("Ocorrência", reference),
     idade_dias: field("Dias de espera", quantity("days")),
     dias_da_turma: field("Dias da turma", weekdays),

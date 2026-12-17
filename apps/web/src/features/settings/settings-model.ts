@@ -118,6 +118,11 @@ function fieldError(name: keyof SettingsFields, text: string): string | undefine
   return amountError({ name, text, value });
 }
 
+/** Which fee the group's message is about. */
+export function isCardFeeRateInvalid(count: number, rate: string): boolean {
+  return cardFeeRatesError(JSON.stringify({ [count]: rate })) !== undefined;
+}
+
 function cardFeeRatesError(text: string): string | undefined {
   try {
     const rates = JSON.parse(text) as Record<string, string>;

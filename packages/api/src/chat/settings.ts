@@ -3,6 +3,7 @@ import { isChatModelConfigured } from "@lazuli/integrations/chat-model";
 import { TRPCError } from "@trpc/server";
 import { z } from "@lazuli/validators";
 
+import { visibleSubjects } from "../assistant/subjects.js";
 import type { Context, StaffUser } from "../trpc/context.js";
 
 import { CLAUDE_IDS, CHAT_MODEL_IDS, type ChatModelId } from "./models.js";
@@ -229,4 +230,41 @@ export async function mayUseChatOnHome(person: ChatPerson): Promise<boolean> {
 
 export async function lockChatBudget(db: Pick<Context["db"], "$executeRaw">): Promise<void> {
   await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('chat:budget',0))`;
+}
+
+export async function chatOnHome(person: ChatPerson): Promise<{
+  mayUseChat: boolean;
+  lapis: boolean;
+  /** What Lápis can answer for this person; empty for the other chat. */
+  subjects: string[];
+}> {
+  if (!(await mayUseChatOnHome(person))) return { mayUseChat: false, lapis: false, subjects: [] };
+  const { db } = await import("@lazuli/db");
+  const user = await db.user.findUnique({
+    where: { id: person.id },
+    select: { chatVersion: true },
+  });
+  const lapis = user?.chatVersion === "LAPIS";
+  return { mayUseChat: true, lapis, subjects: lapis ? visibleSubjects(person) : [] };
+}
+
+export const ownVersionInputSchema = z.object({ version: z.enum(["CURRENT", "LAPIS"]) }).strict();
+type OwnVersion = z.infer<typeof ownVersionInputSchema>;
+
+export function readOwnVersion(
+  db: Pick<Context["db"], "user">,
+  userId: string,
+): Promise<OwnVersion> {
+  return db.user
+    .findUniqueOrThrow({ where: { id: userId }, select: { chatVersion: true } })
+    .then(({ chatVersion }) => ({ version: chatVersion }));
+}
+
+/** Choosing a version never grants the chat: who may use it is decided apart. */
+export async function saveOwnVersion(
+  db: Pick<Context["db"], "user">,
+  { userId, version }: OwnVersion & { userId: string },
+): Promise<OwnVersion> {
+  await db.user.update({ where: { id: userId }, data: { chatVersion: version } });
+  return { version };
 }
