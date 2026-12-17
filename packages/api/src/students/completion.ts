@@ -55,7 +55,11 @@ export async function persistStudentCompletion(input: {
     );
     student = contract.student;
   } else {
-    student = await createStudent({ database: input.database, values: input.values.student });
+    student = await createStudent({
+      database: input.database,
+      values: input.values.student,
+      authorId: input.staffUserId,
+    });
   }
   if (input.values.pedagogy)
     await recordStudentIntake(input.database, {

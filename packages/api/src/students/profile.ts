@@ -61,6 +61,8 @@ export type StudentProfile = {
   guardian: GuardianProfile | null;
   id: string;
   notes: string | null;
+  notesVersion?: number;
+  profileNoteId?: string | null;
   whatsAppUrl: string | null;
 };
 

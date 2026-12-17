@@ -1,3 +1,4 @@
+import { visibleNotes } from "../notes/scope.js";
 import type { Prisma } from "@lazuli/db";
 import { z } from "@lazuli/validators";
 import type { OrganizationContext } from "./data.js";
@@ -103,6 +104,8 @@ export async function caseHistory(
         recordedBy: item.recordedBy,
         kind,
         narrative,
+        noteId: null,
+        noteVersion: null,
         healthScore: null,
         riskReason: null,
         verbalReport: null,
@@ -114,7 +117,21 @@ export async function caseHistory(
       });
     previous = current;
   }
-  return [...row.caseEvents, ...legacy.toReversed()].toSorted(
+  const ids = row.caseEvents.flatMap((event) => (event.noteId ? [event.noteId] : []));
+  const notes =
+    ids.length > 0
+      ? await context.database.note.findMany({
+          where: { ...visibleNotes(context.staffUser), id: { in: ids } },
+          select: { id: true },
+        })
+      : [];
+  const visible = new Set(notes.map((note) => note.id));
+  const events = row.caseEvents.map((event) =>
+    event.noteId && visible.has(event.noteId)
+      ? event
+      : { ...event, noteId: null, noteVersion: null },
+  );
+  return [...events, ...legacy.toReversed()].toSorted(
     (left, right) => right.createdAt.getTime() - left.createdAt.getTime(),
   );
 }

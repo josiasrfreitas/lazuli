@@ -308,3 +308,4 @@ export {
   requestContractPreviewPdfSchema,
   contractPreviewSnapshotSchema,
 } from "./contract-preview.js";
+export { noteBodySchema } from "./notes.js";

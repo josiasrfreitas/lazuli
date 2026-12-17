@@ -4,6 +4,7 @@ import { ConcurrencyLimitStrategy, type getHatchetClient } from "@lazuli/integra
 import { PERIODIC_WORKFLOWS } from "@lazuli/job-contracts";
 import {
   extendExpenseForecast,
+  cleanExpiredFiles,
   processAllDueEnrollmentActions,
   refreshStudentHealthPending,
   ensureCurrentStagePlans,
@@ -31,6 +32,7 @@ export function createPeriodicTasks<Task>(hatchet: {
       await recoverAssessmentFiles(db);
       await recoverStudentDocuments(db);
       await removeExpiredExports(db);
+      await cleanExpiredFiles(db);
     },
     health: async () => {
       await refreshStudentHealthPending(db);

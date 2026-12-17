@@ -108,7 +108,7 @@ void describe("student contact input", () => {
     assert.equal(parsed.fullName, "Ana Souza");
     assert.equal(parsed.phone, "82999990000");
     assert.equal(parsed.email, null);
-    assert.equal(parsed.notes, "Observacao");
+    assert.equal(parsed.notes, " Observacao ");
     assert.equal(parsed.address?.street, "Rua A");
   });
 
@@ -202,7 +202,7 @@ void describe("student mutation input", () => {
     const status = studentSetStatusInputSchema.parse({ id: STUDENT_ID, status: "SUSPENDED" });
 
     assert.equal(search.query, "Ana");
-    assert.equal(notes.notes, "Alerta");
+    assert.equal(notes.notes, " Alerta ");
     assert.equal(status.status, "SUSPENDED");
     assert.equal(studentSearchInputSchema.safeParse({ query: "   " }).success, false);
     assert.equal(studentSearchInputSchema.safeParse({ query: LONG_QUERY }).success, false);
