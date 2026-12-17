@@ -221,7 +221,7 @@ export const workload: Source = {
   subject: "carga docente",
   example: "encerrado=false",
   meaning:
-    "Horas dadas = soma de horas_realizadas (aulas e atendimentos independentes). Cite horas_sem_chamada_confirmada à parte. Previstas = soma de horas com encerrado=false. Para o restante do mês inclua hoje e refaça a consulta se a lista terminar antes do último dia. Intervalos por professor sem duplicar horários.",
+    "Horas dadas = soma de horas_realizadas (aulas e atendimentos independentes). horas_sem_chamada_confirmada ficam fora desse total. Previstas = soma de horas com encerrado=false. Para o restante do mês inclua hoje e refaça a consulta se a lista terminar antes do último dia. Intervalos por professor sem duplicar horários.",
   date: { column: "data", basis: "event", meaning: "Data da aula ou do atendimento." },
   paths: ["classes.sessions", "classRecords.list", "appointments.list"],
   capabilities: ["teacher-performance"],
