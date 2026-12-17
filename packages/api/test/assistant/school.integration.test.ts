@@ -1,3 +1,4 @@
+import { completeGrades } from "../support/assessments.js";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
@@ -28,7 +29,12 @@ before(async () => {
   fixture = await appointmentFixture(harness);
   await harness.caller(undefined, fixture.before).appointments.schedule(fixture.input);
 });
-after(() => harness.clean());
+after(async () => {
+  const student = { fullName: { startsWith: harness.ns.prefix } };
+  await db.assessmentGrade.deleteMany({ where: { assessment: { student } } });
+  await db.stageAssessment.deleteMany({ where: { student } });
+  await harness.clean();
+});
 const book = createAliasBook();
 function session(
   role: "ADMIN" | "TEACHER" | "SECRETARY" = "ADMIN",
@@ -97,4 +103,24 @@ void it("matches the appointment screen and hides the teacher axis for the secre
   const restricted = await readSource(session("SECRETARY"), { nome, filtros: filters });
   assert.equal(restricted.status, "ok");
   assert.equal(Object.hasOwn(restricted.result.rows[0]!, "professor"), false);
+});
+void it("matches one score per assessed phase and competence from the student screen", async () => {
+  const caller = harness.caller(undefined, fixture.after);
+  const progress = await db.pedagogicalProgress.findFirstOrThrow({
+    where: { enrollmentId: fixture.enrollmentId },
+  });
+  await caller.assessments.save({
+    progressId: progress.id,
+    version: 0,
+    grades: completeGrades().map((item) => ({ ...item, assessedOn: sessionDate })),
+  });
+  const screen = await caller.assessments.student({ studentId: fixture.studentId });
+  const result = await check("lista_notas", {
+    aluno: session().references.token(fixture.studentId),
+    de: sessionDate,
+    ate: sessionDate,
+  });
+  assert.equal(result.total, screen.flatMap((item) => item.grades).length);
+  assert.ok(result.total > 0);
+  assert.equal(new Set(result.rows.map((row) => row.avaliacao)).size, 1);
 });
