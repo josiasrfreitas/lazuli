@@ -330,6 +330,34 @@ test("central reads 700 students, protects scope and keeps changes atomic", asyn
   assert.equal(after.balance?.leaving, 1);
   assert.equal(after.balance?.finishing, 1);
   const organization = createCaller({ db, staffUser: actor, now }).semesterOrganization;
+  const risk = {
+    ...scope,
+    id: selected(9).id,
+    kind: "RISK" as const,
+    eventId: randomUUID(),
+    narrative: "Mudança de horário",
+  };
+  await organization.recordCase(risk);
+  await organization.recordCase(risk);
+  const flagged = (await api.person({ ...scope, id: risk.id })).person;
+  assert.equal(flagged.riskActive, true);
+  assert.equal(flagged.gaps.includes("Motivo do risco não informado"), false);
+  const resolve = {
+    ...scope,
+    id: risk.id,
+    eventId: randomUUID(),
+    kind: "REVIEW" as const,
+    reassessment: "RESOLVED" as const,
+    version: flagged.version,
+  };
+  await assert.rejects(organization.recordCase({ ...resolve, version: 1 }), { code: "CONFLICT" });
+  await organization.recordCase(resolve);
+  assert.equal((await api.person({ ...scope, id: risk.id })).person.riskActive, false);
+  const history = await organization.caseHistory({ id: risk.id });
+  assert.equal(history.length, 2);
+  assert.equal(history.find((event) => event.id === risk.eventId)?.narrative, risk.narrative);
+  assert.equal(history.find((event) => event.id === risk.eventId)?.verbalReport, null);
+  assert.equal(history.find((event) => event.id === resolve.eventId)?.reassessment, "RESOLVED");
   await db.classScheduleSlot.createMany({
     data: [0, 3, 6].map((index) => ({
       classId: classes[index]!,

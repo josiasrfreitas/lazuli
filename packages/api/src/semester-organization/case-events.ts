@@ -158,7 +158,7 @@ function eventData(
     kind: input.kind,
     narrative: input.narrative,
     riskReason: input.kind === "RISK" ? (input.riskReason ?? null) : null,
-    verbalReport: input.kind === "RISK" ? input.verbalReport : null,
+    verbalReport: input.kind === "RISK" ? (input.verbalReport ?? null) : null,
     outcome: "outcome" in input ? input.outcome : null,
     reassessment: input.kind === "REVIEW" ? input.reassessment : null,
     nextOwner: input.kind === "HANDOFF" ? input.nextOwner : null,

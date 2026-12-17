@@ -97,7 +97,7 @@ export async function placementsFor({ database }: Context, semesterId: string, i
       sourceProgress: { select: { deletedAt: true, stage: { select: stageSelect } } },
       caseEvents: {
         where: { kind: "RISK" },
-        select: { riskReason: true, createdAt: true },
+        select: { riskReason: true, narrative: true },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: 1,
       },
@@ -268,7 +268,7 @@ export async function readCentral(ctx: Context, semesterId: string) {
     if (exit && (!exit.reason || !exit.lastDay || exit.pending === null || exit.signed === null))
       gaps.push("Registro de saída incompleto");
     if (!exit && !finished) {
-      if (r.exitRiskActive && !r.caseEvents[0]?.riskReason)
+      if (r.exitRiskActive && !r.caseEvents[0]?.riskReason && !r.caseEvents[0]?.narrative.trim())
         gaps.push("Motivo do risco não informado");
       if (!r.stageId) gaps.push("Estágio a definir");
       if (!room)

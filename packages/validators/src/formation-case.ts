@@ -36,8 +36,8 @@ export const formationRiskSchema = base.extend({
   riskReason: exitRiskReasonSchema.optional(),
   verbalReport: z.boolean({ message: "Informe se houve manifestação verbal." }),
 });
-export const formationCaseSchema = z.discriminatedUnion("kind", [
-  formationRiskSchema,
+const detailedCase = z.discriminatedUnion("kind", [
+  formationRiskSchema.partial({ verbalReport: true }),
   base.extend({ kind: z.literal("AGREEMENT"), reference }),
   base.extend({ kind: z.literal("CONTACT"), outcome: narrative }),
   base.extend({
@@ -64,4 +64,14 @@ export const formationCaseSchema = z.discriminatedUnion("kind", [
   base.extend({ version: z.number().int().positive(), kind: z.literal("BLOCK") }),
   base.extend({ version: z.number().int().positive(), kind: z.literal("UNBLOCK") }),
 ]);
+export const formationCaseSchema = detailedCase.or(
+  base
+    .omit({ narrative: true })
+    .extend({
+      kind: z.literal("REVIEW"),
+      version: z.number().int().positive(),
+      reassessment: z.literal("RESOLVED"),
+    })
+    .transform((input) => ({ ...input, narrative: "Sinalização de risco retirada pela equipe." })),
+);
 export type FormationCaseInput = z.infer<typeof formationCaseSchema>;
