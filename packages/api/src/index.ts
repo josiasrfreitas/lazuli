@@ -77,7 +77,7 @@ export {
 } from "./finance/contract-preview-pdf.js";
 export { chatResponse, type ChatRefusal } from "./chat/transport.js";
 export type { ChatOwnUsage, ChatProvider } from "./chat/usage-state.js";
-export { mayUseChatOnHome, type ChatSettingsValues } from "./chat/settings.js";
+export { chatOnHome, mayUseChatOnHome, type ChatSettingsValues } from "./chat/settings.js";
 export type { ChatModelId } from "./chat/models.js";
 export type { ChatUIMessage } from "./chat/tools.js";
 export type { ChatViewAsProfile } from "./chat/access.js";
@@ -88,9 +88,6 @@ export type {
   ResultRequest,
   ResultWindow,
 } from "./assistant/answer.js";
-export type {
-  Cell as AssistantCell,
-  Column as AssistantColumn,
-  Result as AssistantResult,
-  Row as AssistantRow,
-} from "./assistant/result.js";
+export { visibleSubjects } from "./assistant/subjects.js";
+export type { ShownColumn as AssistantColumn } from "./assistant/presentation.js";
+export type { Cell as AssistantCell, Row as AssistantRow } from "./assistant/result.js";

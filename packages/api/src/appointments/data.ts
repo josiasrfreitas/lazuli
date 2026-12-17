@@ -52,13 +52,13 @@ export function appointmentTeacher(
     : row.teacher;
 }
 export function canReadAppointment(
-  context: AppointmentContext,
+  context: AppointmentReadContext,
   row: AppointmentAssignment,
 ): boolean {
   return reachesAll(context.staffUser) || appointmentTeacher(row)?.id === context.staffUser.id;
 }
 export function appointmentRestriction(
-  context: AppointmentContext,
+  context: AppointmentReadContext,
   row: AppointmentRow,
 ): string | null {
   if (row.status === "CANCELLED")
@@ -93,7 +93,10 @@ export async function loadAppointment(
     });
   return row;
 }
-export function requireAppointmentAdmin(context: AppointmentContext): void {
+export type AppointmentReadContext = Omit<AppointmentContext, "staffUser"> & {
+  staffUser: Pick<AppointmentContext["staffUser"], "id" | "role" | "client">;
+};
+export function requireAppointmentAdmin(context: AppointmentReadContext): void {
   if (!isAdministrator(context.staffUser))
     throw new TRPCError({ code: "FORBIDDEN", message: "Esta operação é da administração." });
 }

@@ -1,3 +1,5 @@
+import { Aliases, createAliasBook } from "../../src/assistant/aliases.js";
+import { SourceError } from "../../src/assistant/sources/contract.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { scriptedChatModel, textStep } from "../support/chat-test-support.js";
@@ -6,7 +8,7 @@ import type { AnswerEvent } from "../../src/assistant/answer.js";
 import type { Conversation } from "../../src/assistant/session.js";
 import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
 import { catalogStream, serializedBody } from "../support/catalog-provider.js";
-import type { History } from "../../src/assistant/history.js";
+import { compact, type History } from "../../src/assistant/history.js";
 
 const unavailable = (): Promise<never> => Promise.reject(new Error("unexpected read"));
 const conversation: Conversation = {
@@ -14,7 +16,7 @@ const conversation: Conversation = {
   discard: () => Promise.resolve(),
   read: unavailable,
   keep: unavailable,
-  result: unavailable,
+  result: () => Promise.reject(new SourceError("Missing result")),
   window: unavailable,
   mask: (text) => Promise.resolve(text),
   deliver: (text) => Promise.resolve({ text, unknown: [] }),
@@ -41,14 +43,18 @@ void test("answers with checked text through an injected provider", async () => 
 const actor = { role: "ADMIN", now: new Date(), semester: "2026.2" };
 const text = { type: "text", text: "Confira as turmas." };
 const invalid = { type: "table", result: "r99", columns: ["turma"], title: "Turmas" };
-function replay(send: typeof fetch): ReturnType<typeof createAssistant> {
+function replay(send: typeof fetch, failures: object[] = []): ReturnType<typeof createAssistant> {
   const model = createChatLanguageModel("gpt-6.1-terra", {
     source: { OPENAI_API_KEY: "fake" },
     shareTraffic: false,
     fetch: send,
   });
   assert.ok(model);
-  return createAssistant(model);
+  return createAssistant(model, {
+    failure: (issue) => {
+      failures.push(issue);
+    },
+  });
 }
 function capture(events: AnswerEvent[]): (event: AnswerEvent) => Promise<void> {
   return (event) => {
@@ -66,17 +72,25 @@ void test("keeps text, omits foreign tables and only sends the masked question",
     );
   });
   const history: History = { messages: [], archive: [] };
+  const aliases = new Aliases(
+    createAliasBook(),
+    new Map([["first", { name: "Maria Beatriz Fagundes", kind: "ALUNO" }]]),
+  );
   const turn = {
-    conversation: { ...conversation, mask: () => Promise.resolve("ALUNO_001") },
-    question: "nome privado",
+    conversation: { ...conversation, mask: (raw: string) => Promise.resolve(aliases.mask(raw)) },
+    question: "Quanto Beatriz Fagundes deve?",
     history,
   };
   for (const question of [turn.question, "e agora?"])
     await answer(actor, { ...turn, question }, capture(events), new AbortController().signal);
-  assert.equal(bodies.length, 2);
+  assert.equal(bodies.length, 4);
+  assert.match(bodies[1]!, /tabela.*resultado r99 inexistente/iu);
   assert.equal(history.archive.length, 2);
+  assert.equal(history.archive[0]?.answer, JSON.stringify({ parts: [null, text] }));
+  assert.doesNotMatch(bodies[2]!, /r99|\[null,/u);
+  assert.doesNotMatch(JSON.stringify(history), /Beatriz|Fagundes/iu);
   for (const body of bodies) {
-    assert.doesNotMatch(body, /nome privado/);
+    assert.doesNotMatch(body, /Beatriz|Fagundes/iu);
     assert.match(body, /ALUNO_001/);
     assert.match(body, /"store":false/);
     assert.match(body, /"strict":true/);
@@ -88,11 +102,16 @@ void test("keeps text, omits foreign tables and only sends the masked question",
     { type: "done" },
   ]);
 });
-void test("rewrites an unknown alias once with tools disabled", async () => {
+void test("shares one tool-free rewrite between an unknown alias and an invalid chart", async () => {
   const choices: string[] = [];
   const answer = replay((_url, init) => {
-    choices.push((JSON.parse(serializedBody(init?.body)) as { tool_choice: string }).tool_choice);
-    return Promise.resolve(catalogStream(false, { answer: JSON.stringify({ parts: [text] }) }));
+    const body = serializedBody(init?.body);
+    choices.push((JSON.parse(body) as { tool_choice: string }).tool_choice);
+    if (choices.length === 2) assert.match(body, /gráfico.*resultado r99 inexistente/iu);
+    const chart = { type: "chart", result: "r99", title: "Turmas", ["x"]: "turma", ["y"]: "vagas" };
+    return Promise.resolve(
+      catalogStream(false, { answer: JSON.stringify({ parts: [text, chart] }) }),
+    );
   });
   const events: AnswerEvent[] = [];
   const blocked = {
@@ -123,9 +142,9 @@ void test("honors Retry-After without retry or history, and stops before a cance
   assert.deepEqual(events, [{ type: "failed", reason: "busy", retryAfterSeconds: 17 }]);
   assert.deepEqual(history, { messages: [], archive: [] });
 });
-void test("requests ten tool steps and forces a final answer without tools", async () => {
+void test("reserves step eleven for a tool-free rewrite", async () => {
   const choices: string[] = [];
-  const calls = 10;
+  const calls = 9;
   const answer = replay((_url, init) => {
     choices.push((JSON.parse(serializedBody(init?.body)) as { tool_choice: string }).tool_choice);
     return Promise.resolve(
@@ -152,4 +171,335 @@ void test("does not treat an interrupted model request as missing school data", 
     new AbortController().signal,
   );
   assert.deepEqual(events, [{ type: "failed", reason: "connection" }]);
+});
+async function calculationFeedback(
+  input: object,
+  turn: { conversation: Conversation; history: History },
+): Promise<string> {
+  const bodies: string[] = [];
+  const answer = replay(async (_url, init) => {
+    bodies.push(serializedBody(init?.body));
+    if (bodies.length > 1)
+      return catalogStream(false, { answer: JSON.stringify({ parts: [text] }) });
+    const raw = await catalogStream(true).text();
+    return new Response(
+      raw
+        .replaceAll("consultar", "calcular")
+        .replaceAll(
+          JSON.stringify(JSON.stringify({ pedido: { key: "receita_anual", input: {} } })),
+          JSON.stringify(JSON.stringify(input)),
+        ),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+  });
+  await answer(actor, { ...turn, question: "Quantas?" }, capture([]), new AbortController().signal);
+  assert.equal(bodies.length, 2);
+  return bodies[1]!;
+}
+void test("keeps untyped calculation exceptions out of the next provider request", async () => {
+  const feedback = await calculationFeedback(
+    { ids: ["r1"], motor: "steps", steps: "[]" },
+    { conversation, history: { messages: [], archive: [] } },
+  );
+  assert.match(feedback, /Não consegui concluir o cálculo/);
+});
+void test("tells the provider which id was omitted without echoing the rows", async () => {
+  const ids = ["r2", "r1"];
+  const steps = JSON.stringify([{ op: "group", by: [], metrics: { total: "count" } }]);
+  const archive = [{ ids, question: "oi", answer: "oi", calls: new Map(), table: undefined }];
+  const row = { hidden: "private-value" };
+  const result: Conversation["result"] = () =>
+    Promise.resolve({
+      name: "lista_alunos",
+      columns: [],
+      rows: [row],
+      total: 1,
+      cut: false,
+      filters: {},
+    });
+  const feedback = await calculationFeedback(
+    { ids, motor: "steps", steps },
+    { conversation: { ...conversation, result }, history: { messages: [], archive } },
+  );
+  assert.match(feedback, /r1.*uma chamada por resultado.*UNION ALL/u);
+  assert.doesNotMatch(feedback, /private-value/u);
+});
+void test("does not reload the entire archive before each question", async () => {
+  const reads: string[] = [];
+  const archive = Array.from({ length: 20 }, (_value, index) => ({
+    ids: ["r" + (index + 1)],
+    question: "oi",
+    answer: "oi",
+    calls: new Map(),
+    table: undefined,
+  }));
+  const answer = replay(() =>
+    Promise.resolve(catalogStream(false, { answer: JSON.stringify({ parts: [text] }) })),
+  );
+  await answer(
+    actor,
+    {
+      conversation: {
+        ...conversation,
+        result: (id) => {
+          reads.push(id);
+          return Promise.resolve({
+            name: "lista_turmas",
+            columns: [],
+            rows: [],
+            filters: {},
+            total: 0,
+            cut: false,
+          });
+        },
+      },
+      question: "Quantas?",
+      history: { messages: [], archive },
+    },
+    capture([]),
+    new AbortController().signal,
+  );
+  assert.deepEqual(reads, ["r17", "r18", "r19", "r20"]);
+});
+void test("opens the conversation with the engine signal and cancels it after a failure", async () => {
+  let opened: AbortSignal | undefined;
+  const answer = replay(() => Promise.reject(new TypeError("fetch failed")));
+  const open = (signal: AbortSignal): Promise<Conversation> => {
+    opened = signal;
+    return Promise.resolve(conversation);
+  };
+  await answer(
+    actor,
+    { conversation: open, question: "Quantas?", history: { messages: [], archive: [] } },
+    capture([]),
+    new AbortController().signal,
+  );
+  assert.equal(opened?.aborted, true);
+});
+void test("omits refused positions from compressed history without discarding them from replay", () => {
+  const entry = {
+    ids: [],
+    table: undefined,
+    question: "Turmas?",
+    calls: new Map(),
+    answer: JSON.stringify({ parts: [null, text] }),
+  };
+  const messages: History["messages"] = [{ role: "user", content: "A".repeat(33000) }];
+  compact(messages, { archive: [entry, entry, entry], results: new Map() });
+  assert.equal(messages[1]?.content, JSON.stringify({ parts: [text] }));
+  assert.equal(entry.answer, JSON.stringify({ parts: [null, text] }));
+});
+
+for (const [columns, reason] of [
+  [["turma", "horario"], /tabela.*horario.*turma, vagas/iu],
+  [Array.from({ length: 9 }, (_value, index) => String(index)), /tabela.*oito colunas/iu],
+] as const) {
+  void test(
+    "repairs the invalid table once before emitting any pieces: " + columns.length,
+    async () => {
+      const bodies: string[] = [];
+      const table = { ...invalid, result: "r2" };
+      const answer = replay((_url, init) => {
+        bodies.push(serializedBody(init?.body));
+        const parts = [text, bodies.length === 1 ? { ...table, columns } : table];
+        return Promise.resolve(catalogStream(false, { answer: JSON.stringify({ parts }) }));
+      });
+      const events: AnswerEvent[] = [];
+      const history: History = { messages: [], archive: [] };
+      const local: Conversation = {
+        ...conversation,
+        result: () =>
+          Promise.resolve({
+            name: "lista_turmas",
+            columns: [
+              { name: "turma", type: "text" },
+              { name: "vagas", type: "number" },
+            ],
+            rows: [{ turma: "TURMA_001", vagas: 2 }],
+            total: 1,
+            cut: false,
+            filters: {},
+          }),
+      };
+      const result = await answer(
+        actor,
+        { conversation: local, question: "Quais?", history },
+        capture(events),
+        new AbortController().signal,
+      );
+      assert.equal(bodies.length, 2);
+      assert.match(bodies[1]!, /"tool_choice":"none"/u);
+      assert.match(bodies[1]!, reason);
+      assert.deepEqual(result, [text, table]);
+      assert.deepEqual(
+        events.map((event) => event.type),
+        ["text", "part", "done"],
+      );
+      assert.doesNotMatch(JSON.stringify(history), /horario|Reescreva/u);
+    },
+  );
+}
+
+const repairCases = [
+  "provider",
+  "incomplete",
+  "missing text",
+  "unknown",
+  "worse",
+  "cancel",
+  "deadline",
+] as const;
+type RepairCase = (typeof repairCases)[number];
+
+function repairReply(reason: RepairCase, stop: AbortController): Response {
+  if (reason === "provider") throw new TypeError("fetch failed");
+  if (reason === "incomplete") return catalogStream(true);
+  if (reason === "cancel" || reason === "deadline") stop.abort();
+  const replacement = { type: "text", text: "ALUNO_999" };
+  if (reason === "missing text")
+    return catalogStream(false, { answer: JSON.stringify({ parts: [] }) });
+  const parts = reason === "worse" ? [text, invalid, invalid] : [replacement];
+  return catalogStream(false, { answer: JSON.stringify({ parts }) });
+}
+
+for (const reason of repairCases) {
+  void test(
+    "handles failed table repair without storing the rejected reply: " + reason,
+    async (context) => {
+      const stop = new AbortController();
+      if (reason === "deadline") context.mock.method(AbortSignal, "timeout", () => stop.signal);
+      let requests = 0;
+      const answer = replay(() => {
+        requests++;
+        if (requests === 1)
+          return Promise.resolve(
+            catalogStream(false, { answer: JSON.stringify({ parts: [text, invalid] }) }),
+          );
+        return Promise.resolve(repairReply(reason, stop));
+      });
+      const history: History = { messages: [], archive: [] };
+      const events: AnswerEvent[] = [];
+      const local: Conversation = {
+        ...conversation,
+        deliver: (value) =>
+          Promise.resolve(
+            value === "ALUNO_999" ? { text: "", unknown: [value] } : { text: value, unknown: [] },
+          ),
+      };
+      const result = await answer(
+        actor,
+        { conversation: local, question: "Quais?", history },
+        capture(events),
+        reason === "cancel" ? stop.signal : new AbortController().signal,
+      );
+      assert.equal(requests, 2);
+      if (reason === "cancel" || reason === "deadline") {
+        assert.deepEqual(result, []);
+        assert.deepEqual(history, { messages: [], archive: [] });
+        assert.deepEqual(events, reason === "cancel" ? [] : [{ type: "failed", reason: "failed" }]);
+        return;
+      }
+      assert.deepEqual(result, [text]);
+      assert.deepEqual(events, [
+        { type: "text", position: 0, delta: text.text },
+        { type: "omitted", position: 1 },
+        { type: "done" },
+      ]);
+      assert.equal(history.archive[0]?.answer, JSON.stringify({ parts: [text, null] }));
+      assert.match(JSON.stringify(history.messages), /Confira as turmas/u);
+      assert.doesNotMatch(JSON.stringify(history), /ALUNO_999|Reescreva|r99/u);
+    },
+  );
+}
+
+void test("keeps the first text if a repair drops the requested visual", async () => {
+  const bodies: string[] = [];
+  const answer = replay((_url, init) => {
+    bodies.push(serializedBody(init?.body));
+    const parts =
+      bodies.length === 1 ? [text, invalid] : [{ type: "text", text: "Corrigindo o resultado." }];
+    return Promise.resolve(catalogStream(false, { answer: JSON.stringify({ parts }) }));
+  });
+  const history: History = { messages: [], archive: [] };
+  const result = await answer(
+    actor,
+    { conversation, history, question: "Quais?" },
+    capture([]),
+    new AbortController().signal,
+  );
+  assert.deepEqual(result, [text]);
+  assert.match(
+    bodies[1]!,
+    /resposta completa.*mesma pergunta.*sem mencionar.*tentativa.*correção/iu,
+  );
+  assert.doesNotMatch(JSON.stringify(history), /Corrigindo/u);
+});
+
+void test("reports only safe failure fields and the actual provider step", async () => {
+  const failures: object[] = [];
+  let calls = 0;
+  const answer = replay(() => {
+    calls++;
+    if (calls === 1) return Promise.resolve(catalogStream(true));
+    return Promise.resolve(new Response("private response", { status: 503 }));
+  }, failures);
+  await answer(
+    actor,
+    { conversation, history: { messages: [], archive: [] }, question: "private question" },
+    capture([]),
+    new AbortController().signal,
+  );
+  const [issue] = failures;
+  assert.ok(
+    issue && "durationMs" in issue && typeof issue.durationMs === "number" && issue.durationMs >= 0,
+  );
+  assert.deepEqual(failures, [
+    { errorClass: "APICallError", status: 503, step: 2, durationMs: issue.durationMs },
+  ]);
+});
+
+void test("records only allowlisted nested connection codes", async () => {
+  const failures: object[] = [];
+  const cause = Object.assign(new Error("private rows"), {
+    code: "ECONNRESET",
+    name: "private name",
+  });
+  const answer = replay(() => Promise.reject(new TypeError("fetch failed", { cause })), failures);
+  await answer(
+    actor,
+    { conversation, history: { messages: [], archive: [] }, question: "private question" },
+    capture([]),
+    new AbortController().signal,
+  );
+  assert.equal(failures.length, 1);
+  assert.match(JSON.stringify(failures), /ECONNRESET/u);
+  assert.doesNotMatch(JSON.stringify(failures), /private|fetch failed/u);
+});
+
+const stageResult: Conversation["result"] = (id) =>
+  Promise.resolve({
+    name: id === "r1" ? "lista_alunos" : "lista_turmas",
+    columns: [
+      { name: "turma", type: "text" },
+      { name: "estagio", type: "text" },
+    ],
+    rows: [{ turma: "T", estagio: id === "r1" ? "private-left" : "private-right" }],
+    total: 1,
+    cut: false,
+    filters: {},
+  });
+
+void test("explains which joined column to use without exposing the conflicting values", async () => {
+  const ids = ["r1", "r2"];
+  const archive = [{ ids, question: "Turmas?", answer: "Ok", calls: new Map(), table: undefined }];
+  const steps = JSON.stringify([
+    { op: "join", right: "r2", by: ["turma"] },
+    { op: "group", by: ["estagio"], metrics: { classes: "distinct:turma" } },
+  ]);
+  const feedback = await calculationFeedback(
+    { ids, motor: "steps", steps },
+    { conversation: { ...conversation, result: stageResult }, history: { messages: [], archive } },
+  );
+  assert.match(feedback, /estagio tem valores diferentes.*r2_estagio.*SQL/u);
+  assert.doesNotMatch(feedback, /private-left|private-right/u);
 });

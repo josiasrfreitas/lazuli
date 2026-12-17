@@ -9,6 +9,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import { db } from "@lazuli/db";
 import { readSource, sources } from "../../src/assistant/sources/index.js";
 import { stageLabel, trackLabeler, semesterLabel } from "../../src/assistant/sources/labels.js";
+import type { Row } from "../../src/assistant/result.js";
 import { limit } from "../../src/assistant/sources/contract.js";
 import {
   cleanStudentsListFixture,
@@ -408,6 +409,15 @@ async function renegotiate(actorId: string, installmentId: string): Promise<void
   });
 }
 
+function assertBalanceSplit(row: Row): void {
+  const overdue = row.saldo_vencido_reais;
+  const upcoming = row.saldo_a_vencer_reais;
+  assert.ok(typeof overdue === "number" && typeof upcoming === "number");
+  assert.equal(overdue + upcoming, row.saldo_reais);
+  assert.equal(overdue, row.vencida_em_aberto ? row.saldo_reais : 0);
+  assert.equal(upcoming, row.em_aberto && !row.vencida_em_aberto ? row.saldo_reais : 0);
+}
+
 void it("dates settlement only for full payment, including reversals and renegotiation", async (context) => {
   const admin = await db.user.findFirstOrThrow({ where: { name: PREFIX + "Admin" } });
   const order = await createInstallmentOrder({ dueDate: due, installmentCount: 4 });
@@ -447,6 +457,7 @@ void it("dates settlement only for full payment, including reversals and renegot
   const actual = order.installmentIds.map((id) => {
     const row = byId.get(reader.references.token(id));
     assert.ok(row);
+    assertBalanceSplit(row);
     return [row.situacao, row.grupo, row.saldo_reais, row.quitacao, row.dias_atraso];
   });
   assert.deepEqual(actual, [
@@ -466,7 +477,7 @@ void it("retains reais for every monetary column even on an empty date range", a
   assert.equal(reply.status, "ok");
   assert.equal(reply.result.total, 0);
   const columns = reply.result.columns.filter((column) => column.name.endsWith("_reais"));
-  assert.equal(columns.length, 5);
+  assert.equal(columns.length, 7);
   for (const column of columns) assert.equal(column.unit, "reais");
 });
 
@@ -501,6 +512,7 @@ void it("excludes settled and waived balances from aging and keeps zero before m
   const actual = order.installmentIds.map((id) => {
     const row = byId.get(reader.references.token(id));
     assert.ok(row);
+    assertBalanceSplit(row);
     return [row.situacao, row.em_aberto, row.quitacao, row.dias_atraso];
   });
   assert.deepEqual(actual, [

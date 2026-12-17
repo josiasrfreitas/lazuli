@@ -1,7 +1,7 @@
 "use client";
 import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
-import { Check, ChevronDown, LocateFixed, MapPin, ShieldCheck } from "lucide-react";
+import { Check, ChevronDown, LocateFixed } from "lucide-react";
 import {
   Button,
   Field,
@@ -58,19 +58,9 @@ export function AttendanceSettingsForm({ model }: { model: SettingsModel }): Rea
       }}
     >
       <div className={styles.controls}>
-        <header className={styles.introduction}>
-          <div className={styles.titleIcon}>
-            <MapPin aria-hidden="true" />
-          </div>
-          <h2>{copyPt.schoolLocation}</h2>
-        </header>
         <SchoolAddressField model={model} search={search} busy={busy} />
         <AttendanceAreaFields model={model} radius={radius} busy={busy} />
         <AdvancedSettings model={model} disabled={busy} />
-        <div className={styles.applicationNote}>
-          <ShieldCheck aria-hidden="true" />
-          <p>{copyPt.newFaceToFaceLinksUseThisArea}</p>
-        </div>
       </div>
       <SchoolLocationMap
         point={model.point}

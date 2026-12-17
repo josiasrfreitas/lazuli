@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { db } from "@lazuli/db";
-import { day, field, label, teacher, type Source } from "../../src/assistant/sources/contract.js";
+import {
+  day,
+  field,
+  label,
+  person,
+  teacher,
+  type Source,
+} from "../../src/assistant/sources/contract.js";
 import { createRegistry } from "../../src/assistant/sources/registry.js";
 import { readSource, sources } from "../../src/assistant/sources/index.js";
 import { compareRead } from "./replay.js";
@@ -228,6 +235,8 @@ void it("projects the authorized ledger in reais without exposing payer or benef
     desconto_reais: 0,
     pago_reais: 0,
     saldo_reais: 123.45,
+    saldo_vencido_reais: 123.45,
+    saldo_a_vencer_reais: 0,
     situacao: "OVERDUE",
     dias_atraso: 248,
     quitacao: null,
@@ -288,4 +297,41 @@ void it("passes only exact authorized people to a source and still checks its re
     assert.deepEqual(reply.result.rows, [{ inicio: "2026-12-14", professor: token }]);
   }
   assert.deepEqual(seen, [[privateId], [privateId], undefined]);
+});
+
+void it("reports an absent person without disclosing a restricted column or another period", async () => {
+  const token = "ALUNO_001";
+  const context = {
+    ...session,
+    references: {
+      ...session.references,
+      personRef: (value: string) => (value === token ? token : null),
+    },
+    authorize: () => Promise.resolve({ actor: { ...actor, role: "SECRETARY" as const }, paths }),
+  };
+  const read = createRegistry([
+    {
+      ...extra,
+      columns: {
+        inicio: field("Início", day),
+        aluno: field("Aluno", person),
+        pagador: field("Pagador", person),
+        professor: field("Professor", teacher),
+      },
+      query: () =>
+        Promise.resolve([
+          { inicio: "2026-12-13", aluno: null, pagador: token, professor: null },
+          { inicio: "2026-12-14", aluno: null, pagador: null, professor: token },
+        ]),
+    },
+  ]);
+  for (const de of ["2026-12-14", "2026-12-15"]) {
+    const reply = await read(context, { nome: extra.key, filtros: { aluno: token, de } });
+    assert.equal(reply.status, "ok");
+    assert.equal(reply.result.total, 0);
+    assert.equal(
+      reply.result.meaning,
+      "Um evento por dia. ALUNO_001 não aparece neste assunto no período consultado.",
+    );
+  }
 });

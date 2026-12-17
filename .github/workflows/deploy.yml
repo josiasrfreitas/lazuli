@@ -101,7 +101,8 @@ jobs:
             echo "deploy=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          successes=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$REVISION&event=push&status=success" --jq '[.workflow_runs[] | select(.head_branch == "main")] | length')
+          # The API's status filter can omit a finished run for a long time; read its conclusion instead.
+          successes=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$REVISION&event=push" --jq '[.workflow_runs[] | select(.head_branch == "main" and .status == "completed" and .conclusion == "success")] | length')
           test "$successes" -gt 0
           git checkout --detach "$REVISION"
           echo "DEPLOY_SHA=$REVISION" >> "$GITHUB_ENV"

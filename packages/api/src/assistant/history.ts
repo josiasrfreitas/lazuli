@@ -33,6 +33,8 @@ function steps(raw: string): Step[] {
   }
 }
 export type Exchange = {
+  turn?: string;
+  index?: string[];
   calls: Map<string, Input>;
   question: string;
   answer: string;
@@ -173,26 +175,64 @@ export function context(safe: string, { archive, results }: Context): string {
 }
 
 export type History = { messages: ModelMessage[]; archive: Exchange[] };
+// The reply may mention only some of the alternatives in the last masked question.
+export function previousChoices({ archive }: History): Set<string> {
+  const last = archive.at(-1);
+  const choices = new Set<string>();
+  if (!last?.question.includes("PESSOA_AMBIGUA_")) return choices;
+  const question = last.question.replaceAll(/\[Mesma pessoa nos papéis ([^\]]+)\]/gu, "$1");
+  for (const match of question.matchAll(/PESSOA_AMBIGUA_\d+ \[Escolha entre ([^\]]+)\]/gu)) {
+    for (const token of refs(match[1]!)) choices.add(token);
+  }
+  return choices;
+}
+
+export function resultIndex(ids: string[], results: Results): string[] {
+  return ids.map((id) => {
+    const result = results.get(id)!;
+    const fields = result.columns.map((column) => column.name).join(",");
+    const filters =
+      result.name === "calcular"
+        ? Object.keys(result.filters).join(",")
+        : JSON.stringify(result.filters);
+    return [id, result.name, filters, result.total, result.cut ? "incompleto" : "", fields]
+      .filter((item) => item !== "")
+      .join(" ");
+  });
+}
+// Replay retains holes so that later results can never fill them. The model
+// only sees the accepted, still masked pieces, in the same relative order.
+function modelAnswer(raw: string): string {
+  if (!raw.includes("null")) return raw;
+  const { parts } = JSON.parse(raw) as { parts: (object | null)[] };
+  return JSON.stringify({ parts: parts.filter((piece) => piece !== null) });
+}
+export function retainAccepted(history: ModelMessage[], masked: string): void {
+  const last = history.at(-1);
+  if (last?.role !== "assistant") throw new Error("Missing assistant message");
+  const text = modelAnswer(masked);
+  const context =
+    typeof last.content === "string" ? [] : last.content.filter((piece) => piece.type !== "text");
+  history[history.length - 1] = { ...last, content: [...context, { type: "text", text }] };
+}
 export function compact(history: ModelMessage[], { archive, results }: Context): void {
   if (archive.length >= archiveThreshold && JSON.stringify(history).length > historyLimit) {
     const latest = history.findLastIndex((match) => match.role === "user");
     const recent = history.splice(latest);
     history.length = 0;
     for (const entry of archive.slice(0, -1)) {
-      const index = entry.ids.map((id) => {
-        const result = results.get(id)!;
-        const fields = result.columns.map((column) => column.name).join(",");
-        const filters =
-          result.name === "calcular"
-            ? Object.keys(result.filters).join(",")
-            : JSON.stringify(result.filters);
-        return [id, result.name, filters, result.total, result.cut ? "incompleto" : "", fields]
-          .filter((item) => item !== "")
-          .join(" ");
-      });
+      const index =
+        entry.index ??
+        resultIndex(
+          entry.ids.filter((id) => results.has(id)),
+          results,
+        );
       history.push(
         { role: "user", content: entry.question },
-        { role: "assistant", content: [entry.answer.slice(0, summaryLimit), ...index].join("\n") },
+        {
+          role: "assistant",
+          content: [modelAnswer(entry.answer).slice(0, summaryLimit), ...index].join("\n"),
+        },
       );
     }
     history.push(...recent);

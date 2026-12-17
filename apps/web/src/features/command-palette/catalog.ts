@@ -41,11 +41,36 @@ const ALIASES: Record<string, string[]> = {
   "/contratos": ["rematricula", "contrato", "contratos", "acordos", "matricula financeira"],
   "/interessados": ["lead", "interessados", "comercial", "captacao", "prospectos"],
   "/atividades": ["historico", "auditoria", "log"],
-  "/ajustes": ["configuracoes", "usuarios", "permissoes"],
+  "/ajustes": [
+    "configuracoes",
+    "usuarios",
+    "permissoes",
+    "tema",
+    "aparencia",
+    "idioma",
+    "claro",
+    "escuro",
+  ],
   "/avaliacoes": ["notas", "provas", "avaliar"],
 };
 
+/** Ajustes opens from the account menu, outside the navigation, and is open to every profile. */
+const SETTINGS_PAGE: Command = {
+  id: "page:/ajustes",
+  kind: "page",
+  title: copyPt.settings,
+  description: copyPt.system,
+  href: "/ajustes",
+  section: copyPt.system,
+  keywords: ALIASES["/ajustes"] ?? [],
+  icon: "page",
+};
+
 export function pageCommands(role: StaffRole): Command[] {
+  return [...navigationCommands(role), SETTINGS_PAGE];
+}
+
+function navigationCommands(role: StaffRole): Command[] {
   return navSectionsFor(role).flatMap((section) => {
     const pages: Pick<NavItem, "href" | "label" | "accessibleLabel">[] = section.items.flatMap(
       (item) => {

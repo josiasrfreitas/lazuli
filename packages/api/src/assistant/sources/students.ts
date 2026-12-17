@@ -17,6 +17,7 @@ import {
   limit,
   SourceError,
   stage,
+  classReference,
   reference,
   teacher,
   person,
@@ -73,6 +74,9 @@ function classFields(group: Awaited<ReturnType<typeof classRows>>[number] | unde
     dias_da_turma: group?.dias_da_turma ?? null,
   };
 }
+export const activeStudentMeaning =
+  "Aluno ativo é quem estuda hoje (matriculado_agora=true), mesmo com contrato vencido ou pagamento pendente. situacao é do cadastro. Para afirmar que está matriculado, exige-se matrícula paga, material pago e contrato assinado. O sistema não registra a assinatura. Informe o que sabe e o que falta, sem confirmar matrícula só por estar ativo ou ter lugar em turma futura.";
+
 export const students: Source = {
   subject: "alunos",
   key: "lista_alunos",
@@ -82,8 +86,10 @@ export const students: Source = {
     basis: "snapshot",
     meaning: "Data de cadastro. Idade e matrícula de hoje.",
   },
+  teacherMeaning: "professor é da turma atual.",
   meaning:
-    "Aluno por cadastro, idade hoje, responsável e matrícula atual mais recente. estagio é a progressão individual ou o estágio da turma quando não há progressão. estagio_turma, professor, trilha e dias são da turma atual.",
+    activeStudentMeaning +
+    " Aluno por cadastro, idade hoje, responsável e matrícula atual mais recente. estagio é a progressão individual ou o estágio da turma quando não há progressão. estagio_turma, trilha e dias são da turma atual.",
   paths: ["students.list", "students.byId", "classes.list"],
   capabilities: [],
   columns: {
@@ -106,7 +112,7 @@ export const students: Source = {
       }),
     ),
     matricula: field("Matrícula", reference),
-    turma: field("Turma", reference),
+    turma: field("Turma", classReference),
     estagio: field("Estágio", stage),
     entrada_na_turma: field("Entrada na turma", day),
     primeira_entrada_na_escola: field("Primeira entrada na escola", day),

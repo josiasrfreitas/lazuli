@@ -13,7 +13,7 @@ import {
 
 type Filters = Record<string, JsonValue>;
 type Context = { source: Source; refs: References; stageCodes?: ReadonlySet<string> | undefined };
-type Selection = { base: Row[]; rows: Row[]; filters: Filters };
+type Selection = { base: Row[]; rows: Row[]; filters: Filters; notes: string[] };
 type Plan = {
   people: ReadonlyMap<string, string>;
   from: string | undefined;
@@ -106,6 +106,25 @@ function labelFilter(
   );
 }
 
+function requireUnambiguous(term: string): void {
+  if (/^PESSOA_AMBIGUA_\d+$/iu.test(term.trim()))
+    throw new SourceError(
+      "Há mais de uma pessoa. Escolha uma das referências oferecidas ou pergunte a qual pessoa se refere.",
+    );
+}
+
+function forRole({ source, refs }: Context, [field, token]: [string, string]): string {
+  // A teacher can be the regular teacher, substitute or staff member on a school record.
+  const role = field === "titular" || field === "substituto" ? "PROFESSOR" : field.toUpperCase();
+  if (field === "colaborador" && token.startsWith("PROFESSOR_")) return token;
+  if (token.startsWith(role + "_")) return token;
+  const equivalent = refs.equivalentPerson?.(token, role);
+  if (equivalent) return equivalent;
+  const own = token.split("_")[0]!.toLowerCase();
+  const hint = source.columns[own]?.filter === "person" ? " Use o filtro " + own + "." : "";
+  throw new SourceError(`${token} não corresponde ao papel de ${field}.${hint}`);
+}
+
 const invalidName = "Use campoNome com a coluna de pessoa e um filtro nomeComeca ou nomeContem.";
 function nameTerm({ nomeComeca, nomeContem, campoNome }: Filters): string | null {
   if (nomeComeca === undefined && nomeContem === undefined && campoNome === undefined) return null;
@@ -118,10 +137,12 @@ function nameTerm({ nomeComeca, nomeContem, campoNome }: Filters): string | null
     throw new SourceError(invalidName);
   return term;
 }
-function planNameSearch({ source, refs, applied, searches }: Context & Criteria): void {
+function planNameSearch(context: Context & Criteria): void {
+  const { source, refs, applied, searches } = context;
   const term = nameTerm(applied);
   if (!term) return;
   const { campoNome, nomeComeca } = applied;
+  requireUnambiguous(term);
   const ref = refs.personRef(term);
   const field = campoNome ?? ref?.split("_")[0]?.toLowerCase();
   if (typeof field !== "string" || source.columns[field]?.filter !== "person")
@@ -130,7 +151,11 @@ function planNameSearch({ source, refs, applied, searches }: Context & Criteria)
   delete applied.nomeContem;
   delete applied.nomeComeca;
   delete applied.campoNome;
-  if (ref) applied[field] = ref;
+  if (ref) {
+    applied[field] = forRole(context, [field, ref]);
+    searches.set(field, (cell) => cell === applied[field]);
+    return;
+  }
   searches.set(field, (cell) => refs.matchesName(cell, term, nomeComeca !== undefined));
 }
 function selectPeople({ applied, searches }: Criteria, rows: Row[]): Row[] {
@@ -175,13 +200,14 @@ function addCriterion(context: Context & Criteria, [field, value]: [string, Json
   if (column.filter === "document" && !/^DOCUMENTO_\d{1,6}$/u.test(value))
     throw new SourceError("Use o apelido do documento ou nulo.");
   if (column.filter === "person") {
+    requireUnambiguous(value);
     const ref = refs.personRef(value);
     if (!ref) {
       delete applied[field];
       searches.set(field, (cell) => refs.matchesName(cell, value, false));
       return;
     }
-    applied[field] = ref;
+    applied[field] = forRole(context, [field, ref]);
   }
   if (column.filter === "weekday") {
     const test = dayFilter(value);
@@ -225,6 +251,27 @@ function validateReferences(source: Source, filters: Filters): void {
   }
 }
 
+// Inspect the visible period before any other criterion can hide a person's role.
+function personNotes(
+  { source, people }: Pick<Context, "source"> & Pick<Plan, "people">,
+  rows: Row[],
+): string[] {
+  const notes: string[] = [];
+  for (const [field, token] of people) {
+    const appears = (key: string): boolean => rows.some((row) => row[key] === token);
+    if (appears(field)) continue;
+    const other = Object.keys(source.columns).find(
+      (key) => source.columns[key]?.filter === "person" && appears(key),
+    );
+    if (other)
+      throw new SourceError(
+        `${token} não aparece em ${field}; aparece em ${other}. Use o filtro ${other}.`,
+      );
+    notes.push(`${token} não aparece neste assunto no período consultado.`);
+  }
+  return notes;
+}
+
 export function planFilters(context: Context, filters: Filters): Plan {
   const from = dateValue(filters.de);
   const to = dateValue(filters.ate);
@@ -244,10 +291,12 @@ export function planFilters(context: Context, filters: Filters): Plan {
       addCriterion(criteria, entry);
   }
   function select(rows: Row[]): Selection {
+    validateReferences(context.source, applied);
+    const notes = personNotes({ source: context.source, people }, rows);
     const base = rows.filter((row) => criteria.tests.every((test) => test(row)));
     const selected = selectCategories(criteria, { base, rows: selectPeople(criteria, base) });
     validateReferences(context.source, applied);
-    return { base, rows: selected, filters: applied };
+    return { base, rows: selected, filters: applied, notes };
   }
   const people = new Map<string, string>();
   for (const [key, value] of Object.entries(applied)) {

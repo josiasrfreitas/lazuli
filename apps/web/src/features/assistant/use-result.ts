@@ -3,15 +3,19 @@
 import type { ResultRequest, ResultWindow } from "@lazuli/api";
 import { createContext, useContext, useEffect, useState } from "react";
 
-import type { AssistantEngine } from "./engine";
+import { ExpiredConversation, type AssistantEngine } from "./engine";
 
-/** The engine and the conversation whose results the parts read. */
+/** The engine and the conversation whose results the parts read, and the way to begin another. */
 export const AssistantSource = createContext<{
   engine: AssistantEngine;
   conversation: string;
+  restart: () => void;
 } | null>(null);
 
 type WindowRequest = Omit<ResultRequest, "conversation">;
+
+/** Only a plain failure is worth asking again. */
+export type ReadFailure = "failed" | "expired";
 
 export type ResultState = {
   /** The last window that arrived; it stays on screen while another page loads. */
@@ -19,46 +23,51 @@ export type ResultState = {
   /** What that window answers, which is not yet what was last asked while `loading`. */
   shown: WindowRequest | null;
   loading: boolean;
-  failed: boolean;
+  failure: ReadFailure | null;
   retry: () => void;
 };
 
 /** Reads one window of a result and reads again when the request changes. */
 export function useResult(request: WindowRequest): ResultState {
-  const source = useContext(AssistantSource);
+  // Apart, so that only another conversation reads again, never a new `restart`.
+  const { engine, conversation } = useContext(AssistantSource) ?? {};
   const [attempt, setAttempt] = useState(0);
   const [settled, setSettled] = useState<{
     key: string;
     window: ResultWindow | null;
     shown: WindowRequest | null;
-    failed: boolean;
-  }>({ key: "", window: null, shown: null, failed: false });
+    failure: ReadFailure | null;
+  }>({ key: "", window: null, shown: null, failure: null });
   // The request is rebuilt on every render; its text says whether it changed.
   const wanted = JSON.stringify(request);
   const key = `${wanted}#${String(attempt)}`;
 
   useEffect(() => {
-    if (!source) return;
+    if (!engine || !conversation) return;
     const controller = new AbortController();
     const asked = JSON.parse(wanted) as WindowRequest;
-    source.engine
-      .read({ ...asked, conversation: source.conversation }, controller.signal)
+    engine
+      .read({ ...asked, conversation }, controller.signal)
       .then((window) => {
-        if (!controller.signal.aborted) setSettled({ key, window, shown: asked, failed: false });
+        if (!controller.signal.aborted) setSettled({ key, window, shown: asked, failure: null });
       })
-      .catch(() => {
+      .catch((error: Error) => {
         if (!controller.signal.aborted)
-          setSettled((current) => ({ ...current, key, failed: true }));
+          setSettled((current) => ({
+            ...current,
+            key,
+            failure: error instanceof ExpiredConversation ? "expired" : "failed",
+          }));
       });
     return () => controller.abort();
-  }, [key, source, wanted]);
+  }, [key, engine, conversation, wanted]);
 
   const loading = settled.key !== key;
   return {
     window: settled.window,
     shown: settled.shown,
     loading,
-    failed: !loading && settled.failed,
+    failure: loading ? null : settled.failure,
     retry: () => setAttempt((current) => current + 1),
   };
 }

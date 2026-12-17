@@ -10,7 +10,7 @@ import {
   month,
   label,
   stage,
-  reference,
+  classReference,
   teacher,
   quantity,
   weekdays,
@@ -81,6 +81,7 @@ export async function classRows(
       sharedStageId: true,
       scheduleSlots: {
         where: { deletedAt: null },
+        ...(context.columns.has("dias_da_turma") ? {} : { take: 0 }),
         select: { weekday: true },
         orderBy: [{ weekday: "asc" }, { startTime: "asc" }],
       },
@@ -136,7 +137,7 @@ export const classes: Source = {
   columns: {
     data: field("Data", day),
     mes: field("Mês", month),
-    turma: field("Turma", reference),
+    turma: field("Turma", classReference),
     semestre: field("Semestre", label),
     professor: field("Professor", teacher),
     estagio: field("Estágio", stage),

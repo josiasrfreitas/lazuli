@@ -124,10 +124,12 @@ studentAttendance.submit                     mutation  yes   yes           yes  
 chat.dailyAllowance                          query     -     yes           -      -            -          -        -                    -
 chat.models                                  query     -     yes           yes    yes          yes        yes      -                    -
 chat.myUsage                                 query     -     yes           yes    yes          yes        yes      -                    -
+chat.ownVersion                              query     -     yes           -      -            -          -        -                    -
 chat.people                                  query     -     yes           -      -            -          -        -                    -
 chat.readSettings                            query     -     yes           -      -            -          -        -                    -
 chat.saveSettings                            mutation  -     yes           -      -            -          -        -                    -
 chat.sessions                                query     -     yes           -      -            -          -        -                    -
+chat.setOwnVersion                           mutation  -     yes           -      -            -          -        -                    -
 chat.status                                  query     -     yes           yes    yes          yes        yes      -                    -
 chat.usageByPerson                            query     -     yes           -      -            -          -        -                    -
 chat.usageByPersonDay                         query     -     yes           -      -            -          -        -                    -
