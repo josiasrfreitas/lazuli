@@ -49,7 +49,7 @@ void it("delivers fixture counts through the three reads and a calculated chart 
   );
   const table = parts.find((piece) => piece.type === "table");
   assert.ok(table);
-  assert.equal(table.result, parts[0]?.result);
+  assert.equal(table.result, parts.find((piece) => piece.type === "chart")?.result);
   const request = {
     type: "read",
     conversation,

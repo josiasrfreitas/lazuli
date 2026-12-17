@@ -86,6 +86,11 @@ export type {
   AnswerFailure,
   AnswerPart,
   ChartForm,
+  ChartStyle,
+  TableStyle,
+  PartWidth,
+  NumberValue,
+  NumberItem,
   ResultRequest,
   ResultWindow,
 } from "./assistant/answer.js";

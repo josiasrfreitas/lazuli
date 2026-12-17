@@ -285,9 +285,9 @@ void it("replays a stored legacy chart and preserves an explicit form on the sam
   const { id } = await conversation.read({ nome: "lista_turmas" });
   const old = { type: "chart", result: id, title: "Turmas", ["x"]: "turma", ["y"]: "vagas" };
   const parts = [
-    { type: "text", text: "Turmas" },
     old,
     { ...old, form: "bar-horizontal", extra: [], split: null },
+    { type: "table", result: id, title: "Turmas", columns: ["turma"] },
   ];
   active.history.archive.push({
     turn,
@@ -304,8 +304,11 @@ void it("replays a stored legacy chart and preserves an explicit form on the sam
     Promise.reject(new Error("Unexpected provider call")),
   );
   const replayed = await ask(turn);
+  assert.doesNotMatch(replayed, /"type":"(?:failed|text)"/u);
+  assert.match(replayed, /"type":"done"/u);
   assert.match(replayed, /"form":"bar"/u);
   assert.match(replayed, /"form":"bar-horizontal"/u);
+  assert.match(replayed, /"type":"table".*"width":"full","style":null/u);
   assert.equal(send.mock.callCount(), 0);
 });
 

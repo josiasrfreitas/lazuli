@@ -86,6 +86,7 @@ function PartView({ part, streaming }: { part: TurnPart; streaming: boolean }): 
     case "table": {
       return <TablePart part={part} />;
     }
+    case "numbers":
     case "omitted": {
       return <Notice message={failureOf(part)} />;
     }
