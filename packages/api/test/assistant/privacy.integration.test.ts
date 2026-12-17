@@ -445,13 +445,13 @@ void it("dates settlement only for full payment, including reversals and renegot
   const actual = order.installmentIds.map((id) => {
     const row = byId.get(reader.references.token(id));
     assert.ok(row);
-    return [row.situacao, row.grupo, row.saldo_reais, row.quitacao];
+    return [row.situacao, row.grupo, row.saldo_reais, row.quitacao, row.dias_atraso];
   });
   assert.deepEqual(actual, [
-    ["OVERDUE", "normal", 50, null],
-    ["PAID", "normal", 0, finalPayment],
-    ["OVERDUE", "normal", 50, null],
-    ["OVERDUE", "acordo", 50, null],
+    ["OVERDUE", "normal", 50, null, 6580],
+    ["PAID", "normal", 0, finalPayment, null],
+    ["OVERDUE", "normal", 50, null, 6580],
+    ["OVERDUE", "acordo", 50, null, 6550],
   ]);
 });
 
@@ -466,4 +466,44 @@ void it("retains reais for every monetary column even on an empty date range", a
   const columns = reply.result.columns.filter((column) => column.name.endsWith("_reais"));
   assert.equal(columns.length, 5);
   for (const column of columns) assert.equal(column.unit, "reais");
+});
+
+void it("excludes settled and waived balances from aging and keeps zero before maturity", async (context) => {
+  context.after(cleanInstallmentsTestData);
+  const order = await createInstallmentOrder({ dueDate: due, installmentCount: 3 });
+  const [late, waived, future] = order.installmentIds;
+  assert.ok(late && waived && future);
+  const [payment] = await allocateInstallment({
+    payerId: order.payerId,
+    installmentId: late,
+    amounts: [half * 2],
+  });
+  assert.ok(payment);
+  const lateDate = "2026-04-15";
+  await db.paymentEntry.update({
+    where: { id: payment.paymentEntryId },
+    data: { date: new Date(lateDate) },
+  });
+  await db.installment.update({
+    where: { id: waived },
+    data: { waivedAt: NOW, waivedReason: "Fixture" },
+  });
+  await db.installment.update({ where: { id: future }, data: { dueDate: new Date("2045-02-10") } });
+  const reader = session("ADMIN");
+  const reply = await readSource(reader, {
+    nome: "lista_parcelas",
+    filtros: { pedido: reader.references.token(order.orderId) },
+  });
+  assert.equal(reply.status, "ok");
+  const byId = new Map(reply.result.rows.map((row) => [row.parcela, row]));
+  const actual = order.installmentIds.map((id) => {
+    const row = byId.get(reader.references.token(id));
+    assert.ok(row);
+    return [row.situacao, row.em_aberto, row.quitacao, row.dias_atraso];
+  });
+  assert.deepEqual(actual, [
+    ["PAID", false, lateDate, null],
+    ["WAIVED", false, null, null],
+    ["UPCOMING", true, null, 0],
+  ]);
 });
