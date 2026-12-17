@@ -65,3 +65,16 @@ void it("refuses duplicate keys and invalid date axes", () => {
     /Invalid source definition/u,
   );
 });
+
+void it("rejects invalid references in filters even without any matching row", () => {
+  for (const filters of [
+    { aluno: "ALUNO_Synthetic Example" },
+    { nomeContem: "ALUNO_Synthetic Example" },
+    { turma: "REF_Synthetic Example" },
+  ]) {
+    assert.throws(
+      () => planFilters({ source: students, refs: references }, filters).select([]),
+      /Referência inválida/u,
+    );
+  }
+});

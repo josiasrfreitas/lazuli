@@ -126,3 +126,45 @@ void it("refuses oversized student results before tokenizing a single row", asyn
     message: "Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).",
   });
 });
+
+void it("orders students by registration timestamp then id across repeated reads", async (context) => {
+  const date = "2043-11-03";
+  const early = new Date(date + "T10:00:00Z");
+  const late = new Date(date + "T11:00:00Z");
+  const prefix = PREFIX + "Order ";
+  const fixtures = [
+    { id: "00000000-0000-4000-8000-000000000001", createdAt: late, fullName: prefix + "A" },
+    { id: "00000000-0000-4000-8000-000000000003", createdAt: early, fullName: prefix + "B" },
+    { id: "00000000-0000-4000-8000-000000000002", createdAt: early, fullName: prefix + "C" },
+  ];
+  context.after(async () => {
+    await db.student.deleteMany({ where: { fullName: { startsWith: prefix } } });
+  });
+  for (const row of fixtures) {
+    await db.student.create({ data: { ...row, status: "ACTIVE" } });
+    tokens.set(row.id, "ALUNO_10" + row.id.slice(-1));
+  }
+  const request = { nome: "lista_alunos", filtros: { de: date, ate: date } };
+  const first = await readSource(session("SECRETARY"), request);
+  assert.equal(first.status, "ok");
+  assert.deepEqual(
+    first.result.rows.map((row) => row.aluno),
+    ["ALUNO_102", "ALUNO_103", "ALUNO_101"],
+  );
+  assert.deepEqual(await readSource(session("SECRETARY"), request), first);
+});
+
+void it("keeps editable semester and track labels out of rows and suggestions", async () => {
+  const reply = await readSource(session("ADMIN"), { nome: "lista_turmas" });
+  assert.equal(reply.status, "ok");
+  const fixture = reply.result.rows.find((row) => row.estagio === "GRE644STL");
+  assert.equal(fixture?.semestre, "2044-02-01 a 2044-06-30");
+  assert.equal(fixture?.trilha, null);
+  for (const field of ["semestre", "trilha"]) {
+    const miss = await readSource(session("ADMIN"), {
+      nome: "lista_turmas",
+      filtros: { [field]: "missing" },
+    });
+    assert.equal(JSON.stringify(miss).includes(PREFIX), false);
+  }
+});
