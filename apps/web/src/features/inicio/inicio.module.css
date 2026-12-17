@@ -1,6 +1,6 @@
 /*
- * The real Início (issue #365), composition A · "Conversa ao centro", from the workshop's
- * `inicio-workshop/alt-a`: one column at reading width carries the chat; Pendências is a panel that
+ * The real Início (issue #365), composition A · "Conversa ao centro", from the
+ * workshop (docs/frontend/inicio-analytics-oficina.md): one column at reading width carries the chat; Pendências is a panel that
  * pushes the page from the right. Gold is only a mark (the stripe of a group or case that needs
  * attention now, a pulsing dot on the button); the level is said in words by the case's fact.
  */
@@ -82,7 +82,7 @@
 }
 
 /*
- * Composition A's composer is one line of question over its toolbar (workshop `chat/composer`);
+ * Composition A's composer is one line of question over its toolbar (as in the workshop);
  * the shared field starts at four lines. It still grows with the text, up to the field's maximum.
  * Once the conversation has begun the field's own compact form applies.
  */
@@ -181,67 +181,6 @@
 
 .suggestion:hover .suggestionIcon {
   transform: translate(2px, -2px);
-}
-
-/* ── A2: Analytics inside the Início frame ───────────────────────────────────── */
-
-.analytics {
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.analyticsNotice {
-  max-width: 40rem;
-  padding: 0.5rem 1.5rem;
-}
-
-/* The SYSTEM_ADMIN's profile preview: laboratory tooling, quiet and grouped. */
-.preview {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  white-space: nowrap;
-  gap: 0.5rem 0.75rem;
-  padding-inline-end: 0.5rem;
-  margin-inline-end: 0.25rem;
-  border-inline-end: 1px solid var(--border);
-}
-
-.previewLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--muted-foreground);
-  font-size: var(--lz-text-caption);
-  line-height: var(--lz-leading-caption);
-}
-
-.loading {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 1rem;
-  width: 100%;
-  max-width: 48rem;
-  height: 100%;
-  margin: 0 auto;
-  padding: 0 1.5rem;
-}
-
-.loadingLine {
-  display: block;
-  width: 14rem;
-  height: 2rem;
-  border-radius: var(--radius-md);
-  background: var(--muted);
-}
-
-.loadingBlock {
-  display: block;
-  width: 100%;
-  height: 7rem;
-  border-radius: var(--radius-lg);
-  background: var(--muted);
 }
 
 /* ── Pendências: the button ──────────────────────────────────────────────────── */
@@ -627,14 +566,6 @@
   .greeting {
     font-size: var(--lz-text-h2);
     line-height: var(--lz-leading-h2);
-  }
-
-  .preview {
-    border-inline-end: 0;
-  }
-
-  .analyticsNotice {
-    padding-inline: 1rem;
   }
 }
 

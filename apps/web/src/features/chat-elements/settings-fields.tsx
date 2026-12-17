@@ -24,20 +24,7 @@ import { trpc } from "~/lib/trpc";
 import copyPt from "../../i18n/pt";
 import motion from "./motion.module.css";
 import { modelLabel } from "./model-select";
-import { PeopleAccess } from "./people-access";
 import { sheetCopy } from "./sheet-copy";
-
-/** The chat setting, read and saved by a SYSTEM_ADMIN only; mounted once the stored one loaded. */
-export function ChatSettingsEditor(): ReactElement {
-  const settings = trpc.chat.readSettings.useQuery();
-  if (settings.isError)
-    return <p className="text-caption text-destructive">{sheetCopy.settingsFailed}</p>;
-  if (!settings.data) return <p className="text-caption text-muted-foreground">…</p>;
-  // Milliseconds matter: a new version always starts a new draft, never keeps the old people.
-  return (
-    <SettingsForm initial={settings.data} key={settings.data.updatedAt?.getTime() ?? "first"} />
-  );
-}
 
 export type StoredChatSettings = ChatSettingsValues & {
   sharingAvailable: boolean;
@@ -88,76 +75,6 @@ export function StaleNotice({ onLoad }: { onLoad: () => void }): ReactElement {
       <Button onClick={onLoad} size="sm" type="button" variant="secondary">
         {sheetCopy.loadCurrent}
       </Button>
-    </div>
-  );
-}
-
-function SettingsForm({ initial }: { initial: StoredChatSettings }): ReactElement {
-  const utils = trpc.useUtils();
-  const { draft, setDraft, submit, pending, saved, stale, failed } = useChatSettingsDraft(initial);
-  return (
-    <form
-      className="grid max-w-xl gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit();
-      }}
-    >
-      <PeopleAccess
-        chosen={draft.allowedUserIds}
-        onChange={(allowedUserIds) => setDraft({ ...draft, allowedUserIds })}
-        saved={initial.allowedUserIds}
-      />
-      <PoolFields draft={draft} change={setDraft} />
-      <ModelFields draft={draft} catalog={initial.catalog} change={setDraft} />
-      <SharingFields draft={draft} setDraft={setDraft} available={initial.sharingAvailable} />
-      {stale ? <StaleNotice onLoad={() => void utils.chat.readSettings.invalidate()} /> : null}
-      <SaveRow
-        failed={failed}
-        pending={pending}
-        saved={saved}
-        updatedByName={initial.updatedByName}
-      />
-    </form>
-  );
-}
-
-const failedClass = `text-destructive ${motion.status}`;
-
-export function SaveRow({
-  pending,
-  saved,
-  failed,
-  updatedByName,
-}: {
-  pending: boolean;
-  saved: boolean;
-  failed: boolean;
-  updatedByName: string | null;
-}): ReactElement {
-  return (
-    <div className="flex items-center gap-3">
-      <Button disabled={pending} size="sm" type="submit">
-        {sheetCopy.save}
-      </Button>
-      <span aria-live="polite" className="text-caption text-muted-foreground">
-        {/* Each status is its own element, so a new one fades in instead of replacing text. */}
-        {saved ? (
-          <span className={motion.status} key="saved">
-            {sheetCopy.saved}
-          </span>
-        ) : null}
-        {failed ? (
-          <span className={failedClass} key="failed">
-            {sheetCopy.saveFailed}
-          </span>
-        ) : null}
-        {!saved && !failed && updatedByName ? (
-          <span className={motion.status} key="updated">
-            {sheetCopy.updatedBy} {updatedByName}
-          </span>
-        ) : null}
-      </span>
     </div>
   );
 }

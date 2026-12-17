@@ -50,12 +50,6 @@ export type HomePreferences = {
 /** At most this many pins: a home, not a dashboard of everything. */
 export const MAX_PINS = 8;
 
-export const INDICATORS = "pedagogico.indicadores";
-
-export const DEMAND = "pedagogico.espera";
-
-export const COMPOSITION = "pedagogico.composicao";
-
 export function viewPinId(view: string): string {
   return `view:${view}`;
 }

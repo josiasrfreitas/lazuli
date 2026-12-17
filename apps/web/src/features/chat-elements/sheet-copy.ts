@@ -2,7 +2,6 @@ import copyPt from "../../i18n/pt";
 
 /** Copy of the developer's usage sheet sections: sessions, the daily allowance and the setting. */
 export const sheetCopy = {
-  sessionsTitle: copyPt.lapisSheetSessionsTitle,
   sessionsEmpty: copyPt.lapisSheetSessionsEmpty,
   sessionsFailed: copyPt.lapisSheetSessionsFailed,
   moreSessions: copyPt.lapisSheetMoreSessions,
@@ -19,7 +18,6 @@ export const sheetCopy = {
   excess: copyPt.lapisSheetExcess,
   charged: copyPt.lapisSheetCharged,
   serviceTiers: copyPt.lapisSheetServiceTiers,
-  settingsTitle: copyPt.lapisSheetSettingsTitle,
   settingsFailed: copyPt.lapisSheetSettingsFailed,
   allowedPeople: copyPt.lapisSheetAllowedPeople,
   allowedPeopleHint: copyPt.lapisSheetAllowedPeopleHint,
