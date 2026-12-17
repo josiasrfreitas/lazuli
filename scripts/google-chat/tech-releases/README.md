@@ -22,10 +22,24 @@ Vídeo: https://example.com/video
 ```
 
 - Título: o ganho para a equipe, em uma linha de texto simples.
-- `Antes:` a dor, em uma frase.
+- `Antes:` a dor, em uma frase. É opcional.
 - De um a três itens com `- `.
 - `Vídeo:` é opcional e aceita só um link `https`.
 - Não use negrito, `<` nem links em Markdown: o Google Chat os mostra de outro jeito.
+
+Para só demonstrar algo, deixe `Antes:` de fora:
+
+```markdown
+## Novidade
+
+Conheça a agenda da semana
+
+- Veja as aulas de todas as turmas em uma tela.
+- Clique em uma aula para abrir a turma.
+
+Onde encontrar: Início > Agenda
+Vídeo: https://example.com/demo
+```
 
 O bot põe em negrito o título, `Antes:` e `Onde encontrar:`. As palavras não mudam. A seção termina
 no próximo título `#` ou `##`.
