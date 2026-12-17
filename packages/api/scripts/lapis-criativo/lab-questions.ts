@@ -69,22 +69,63 @@ function parcels(
     columns: ["total_reais"],
   };
 }
-const PERIODS = {
-  "com vencimento no semestre": "p.mes BETWEEN '2026-07' AND '2026-12'",
-  "quitadas no semestre": "p.quitacao >= '2026-07-01'",
-  "desde o começo": "1 = 1",
-};
+type Period = { when: string; from: string; to: string; accepted: boolean };
+/** The fixture's calendar has the semester from late August to February, as the school's own. */
+const SEMESTERS: readonly Period[] = [
+  { when: "de julho a dezembro", from: "2026-07-01", to: "2026-12-31", accepted: true },
+  { when: "no semestre do calendário", from: "2026-08-26", to: "2027-02-10", accepted: true },
+  // No list says this date: the model supposes it.
+  { when: "desde 1º de agosto", from: "2026-08-01", to: "2026-12-31", accepted: false },
+];
+const EVER: Period = { when: "desde o começo", from: "0000", to: "9999", accepted: true };
 const KINDS = { mensalidades: "p.tipo = 'TUITION'", "todas as parcelas": "1 = 1" };
-/** "Receita" of a class may count by due date or by payment, with or without the material. */
+const MOMENTS = { vencimento: "p.data", quitação: "p.quitacao" };
+
+/** What came in, by the date it came in: the parcel only says whose it is. */
+function receipts(by: string, where: string): Pick<Reading, "calls" | "columns"> {
+  return {
+    calls: [
+      read("lista_alunos"),
+      read("lista_parcelas"),
+      read("lista_pagamentos"),
+      sql(
+        ["r1", "r2", "r3"],
+        `SELECT a.${by}, SUM(p.valor_reais) AS total_reais FROM r3 p JOIN r2 q ON q.parcela = p.parcela JOIN r1 a ON a.aluno = q.aluno WHERE a.${by} IS NOT NULL AND ${where} GROUP BY a.${by} HAVING SUM(p.valor_reais) > 0`,
+      ),
+    ],
+    columns: ["total_reais"],
+  };
+}
+/** "Receita" may count by due date, by the date settled or by receipt, with or without material. */
 function revenue(by: string, inSemester: boolean): Reading[] {
-  return Object.entries(PERIODS).flatMap(([period, during]) =>
-    Object.entries(KINDS).map(([kind, only]) => ({
-      name: `${kind} ${period}`,
-      accepted: !inSemester || period !== "desde o começo",
-      ...parcels(by, { value: "pago_reais", where: `${during} AND ${only}` }),
-    })),
+  const periods = inSemester ? SEMESTERS : [...SEMESTERS, EVER];
+  return periods.flatMap(({ when, from, to, accepted }) =>
+    Object.entries(KINDS).flatMap(([kind, only]) => {
+      const during = (date: string): string => `${date} BETWEEN '${from}' AND '${to}' AND ${only}`;
+      const named = (moment: string): Pick<Reading, "name" | "accepted"> => ({
+        name: `${kind} por ${moment} ${when}`,
+        accepted,
+      });
+      return [
+        ...Object.entries(MOMENTS).map(([moment, date]) => ({
+          ...named(moment),
+          ...parcels(by, { value: "pago_reais", where: during(date) }),
+        })),
+        { ...named("recebimento"), ...receipts(by, during("p.data")) },
+      ];
+    }),
   );
 }
+/** What was charged for material, which is neither the revenue nor what came in. */
+const MATERIAL_ORDERS: Reading = {
+  name: "pedidos de material, pelo valor cobrado",
+  accepted: false,
+  calls: [
+    read("lista_materiais", SIX_MONTHS),
+    sql(["r1"], "SELECT estagio, SUM(valor_reais) AS total_reais FROM r1 GROUP BY estagio"),
+  ],
+  columns: ["total_reais"],
+};
 /** A student may have more than one enrollment: they count once in each class. */
 const ENROLLED = (value: string): Call[] => [
   read("lista_matriculas"),
@@ -108,7 +149,7 @@ const joins: readonly Talk[] = [
     turns: [
       {
         question: "qual é a receita por estágio neste semestre?",
-        truth: [...revenue("estagio_turma", true), ...revenue("estagio", true)],
+        truth: [...revenue("estagio_turma", true), ...revenue("estagio", true), MATERIAL_ORDERS],
       },
     ],
   },
