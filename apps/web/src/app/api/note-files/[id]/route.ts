@@ -10,5 +10,5 @@ export async function GET(
     headers: request.headers,
   });
   const { id } = await params;
-  return downloadNoteFile(ctx, id);
+  return downloadNoteFile(ctx, id, request);
 }
