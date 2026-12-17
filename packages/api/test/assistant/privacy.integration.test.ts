@@ -1,3 +1,9 @@
+import { randomUUID } from "node:crypto";
+import {
+  allocateInstallment,
+  cleanInstallmentsTestData,
+  createInstallmentOrder,
+} from "../support/finance-installments-test-support.js";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { db } from "@lazuli/db";
@@ -352,3 +358,112 @@ async function setCodes(first: string, second: string): Promise<void> {
     await db.stage.updateMany({ where: { name: PREFIX + suffix }, data: { internalCode } });
   }
 }
+
+const half = 5000;
+const due = "2026-04-10";
+const finalPayment = "2026-04-09";
+
+async function reverseLastPayment(
+  actorId: string,
+  allocation: { id: string; paymentEntryId: string },
+): Promise<void> {
+  await db.paymentReversal.create({
+    data: {
+      commandId: randomUUID(),
+      commandFingerprint: randomUUID(),
+      createdById: actorId,
+      paymentEntryId: allocation.paymentEntryId,
+      kind: "CANCELLATION",
+      occurredOn: new Date(due),
+      amountCents: half,
+      allocations: { create: { paymentAllocationId: allocation.id, amountCents: half } },
+    },
+  });
+}
+
+async function renegotiate(actorId: string, installmentId: string): Promise<void> {
+  const newDueDate = new Date("2026-05-10");
+  await db.installment.update({
+    where: { id: installmentId },
+    data: {
+      dueDate: newDueDate,
+      agreements: {
+        create: {
+          commandId: randomUUID(),
+          commandFingerprint: randomUUID(),
+          actorId,
+          actorName: "Fixture",
+          effectiveDate: new Date(due),
+          previousDueDate: new Date(due),
+          newDueDate,
+          previousChargesCents: 0,
+          reductionCents: 0,
+          previousBalanceCents: half,
+          reason: "Fixture",
+        },
+      },
+    },
+  });
+}
+
+void it("dates settlement only for full payment, including reversals and renegotiation", async (context) => {
+  const admin = await db.user.findFirstOrThrow({ where: { name: PREFIX + "Admin" } });
+  const order = await createInstallmentOrder({ dueDate: due, installmentCount: 4 });
+  context.after(async () => {
+    const where = { reversal: { createdById: admin.id } };
+    await db.paymentReversalAllocation.deleteMany({ where });
+    await db.paymentReversal.deleteMany({ where: { createdById: admin.id } });
+    await db.installmentAgreement.deleteMany({ where: { actorId: admin.id } });
+    await cleanInstallmentsTestData();
+  });
+  const [partial, paid, reversed, negotiated] = order.installmentIds;
+  assert.ok(partial && paid && reversed && negotiated);
+  for (const installmentId of order.installmentIds) {
+    await allocateInstallment({ payerId: order.payerId, installmentId, amounts: [half] });
+  }
+  for (const installmentId of [paid, reversed]) {
+    const [last] = await allocateInstallment({
+      payerId: order.payerId,
+      installmentId,
+      amounts: [half],
+    });
+    assert.ok(last);
+    await db.paymentEntry.update({
+      where: { id: last.paymentEntryId },
+      data: { date: new Date(finalPayment) },
+    });
+    if (installmentId === reversed) await reverseLastPayment(admin.id, last);
+  }
+  await renegotiate(admin.id, negotiated);
+  const reader = session("ADMIN");
+  const reply = await readSource(reader, {
+    nome: "lista_parcelas",
+    filtros: { pedido: reader.references.token(order.orderId) },
+  });
+  assert.equal(reply.status, "ok");
+  const byId = new Map(reply.result.rows.map((row) => [row.parcela, row]));
+  const actual = order.installmentIds.map((id) => {
+    const row = byId.get(reader.references.token(id));
+    assert.ok(row);
+    return [row.situacao, row.grupo, row.saldo_reais, row.quitacao];
+  });
+  assert.deepEqual(actual, [
+    ["OVERDUE", "normal", 50, null],
+    ["PAID", "normal", 0, finalPayment],
+    ["OVERDUE", "normal", 50, null],
+    ["OVERDUE", "acordo", 50, null],
+  ]);
+});
+
+void it("retains reais for every monetary column even on an empty date range", async () => {
+  const date = "2099-10-01";
+  const reply = await readSource(session("ADMIN"), {
+    nome: "lista_parcelas",
+    filtros: { de: date, ate: date },
+  });
+  assert.equal(reply.status, "ok");
+  assert.equal(reply.result.total, 0);
+  const columns = reply.result.columns.filter((column) => column.name.endsWith("_reais"));
+  assert.equal(columns.length, 5);
+  for (const column of columns) assert.equal(column.unit, "reais");
+});
