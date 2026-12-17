@@ -6,6 +6,9 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { db } from "@lazuli/db";
 import { ADMIN, caller, ensureAdminUser } from "../support/finance-test-support.js";
+import { readSource } from "../../src/assistant/sources/index.js";
+import { permitted } from "../../src/assistant/sources/registry.js";
+import { pending } from "../../src/assistant/sources/pending.js";
 import { subject } from "./subject.js";
 
 void it("matches home queues while restricting finance and teacher metrics", async (test) => {
@@ -111,4 +114,32 @@ void it("keeps material and lesson links from the home queues for authorized fil
   const restricted = await list.read(filters, "SECRETARY");
   assert.equal(restricted.total, 2);
   assert.ok(restricted.rows.every((row) => !("professor" in row)));
+});
+
+void it("denies hidden home queues before reporting an empty result or suggesting filters", async () => {
+  const nome = pending.key;
+  const list = subject({ nome, paths: [...pending.paths] });
+  const session = list.session("SECRETARY");
+  const columns = permitted(pending, { role: "SECRETARY", client: "chat", id: "fixture" }).columns;
+  assert.ok(!columns.contrato);
+  assert.ok(!columns.area?.acceptedValues?.includes("finance"));
+  const hidden = ["contracts", "renewals", "materials"];
+  for (const tipo of hidden) assert.ok(!columns.tipo?.acceptedValues?.includes(tipo));
+  const de = "2999-12-31";
+  for (const filtros of [
+    { area: "finance" },
+    { contrato: null },
+    ...hidden.map((tipo) => ({ tipo })),
+  ]) {
+    const reply = await readSource(session, { nome, filtros: { ...filtros, de } });
+    assert.deepEqual(reply, { status: "feedback", message: "Sem acesso." });
+  }
+  for (const field of ["area", "tipo"]) {
+    const invalid = await readSource(session, { nome, filtros: { [field]: "invalid", de } });
+    assert.equal(invalid.status, "feedback");
+    assert.doesNotMatch(invalid.message, /contracts|materials|renewals|finance/u);
+  }
+  const empty = await list.read({ de }, "SECRETARY");
+  assert.equal(empty.total, 0);
+  assert.ok(!empty.columns.some((column) => column.name === "contrato"));
 });

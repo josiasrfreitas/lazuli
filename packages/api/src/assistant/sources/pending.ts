@@ -36,11 +36,15 @@ function studentId({ kind, item }: PendingItem): string | null {
   if (["health", "students", "documents", "contracts"].includes(kind)) return item.id;
   return item.action.kind === "appointment" ? (item.action.studentId ?? null) : null;
 }
+function visibleGroups(actor: ReadContext["actor"]): HomeGroupKind[] {
+  return HOME_GROUPS.filter((kind) => {
+    const capability = homeGroupCapability(kind);
+    return !capability || holdsCapability(actor, capability);
+  });
+}
 async function items({ actor, tx, now }: ReadContext): Promise<PendingItem[]> {
   const rows: PendingItem[] = [];
-  for (const kind of HOME_GROUPS) {
-    const capability = homeGroupCapability(kind);
-    if (capability && !holdsCapability(actor, capability)) continue;
+  for (const kind of visibleGroups(actor)) {
     const group = await readHomePending(tx, {
       kind,
       now,
@@ -86,21 +90,26 @@ export const pending: Source = {
   columns: {
     data: field("Data", day),
     mes: field("Mês", month),
-    tipo: field("Tipo", category(Object.keys(titles), titles)),
-    area: field(
-      "Área",
-      category(["school", "admissions", "finance"], {
+    tipo: field("Tipo", { ...category(Object.keys(titles), titles), visibleValues: visibleGroups }),
+    area: field("Área", {
+      ...category(["school", "admissions", "finance"], {
         school: "Escola",
         admissions: "Admissões",
         finance: "Financeiro",
       }),
-    ),
+      visibleValues: (actor) => [
+        ...new Set(visibleGroups(actor).map((kind) => HOME_GROUP_INFO[kind].area)),
+      ],
+    }),
     pendencia: field("Pendência", reference),
     aluno: field("Aluno", person),
     professor: field("Professor", teacher),
     turma: field("Turma", classReference),
     aula: field("Aula", reference),
-    contrato: field("Contrato", reference),
+    contrato: field("Contrato", {
+      ...reference,
+      access: { read: ["contracts-receivables"], filter: [], group: [] },
+    }),
     agendamento: field("Agendamento", reference),
     interessado: candidates.columns.interessado!,
     ocorrencia: field("Ocorrência", reference),

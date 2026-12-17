@@ -33,6 +33,7 @@ type Category =
   | { acceptedValues: readonly string[]; valueLabels: Readonly<Record<string, string>> }
   | { acceptedValues?: never; valueLabels?: never };
 type Template = Category & {
+  visibleValues?: (actor: StaffUser) => readonly string[];
   classReference?: true;
   people?: (tx: TransactionClient) => Promise<SourcePerson[]>;
   personKind?: PersonKind;

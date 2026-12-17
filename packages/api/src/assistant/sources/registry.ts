@@ -6,6 +6,8 @@ import type { JsonValue } from "../../catalog/definition.js";
 import type { Result, Row } from "../result.js";
 import {
   isReference,
+  normalize,
+  type Column,
   limit,
   SourceError,
   type ReadContext,
@@ -70,6 +72,31 @@ function validateCell({ source, row }: { source: Source; row: Row }, key: string
   if (column.unit === "reference" && !isReference(value)) throw new Error("Unmasked reference");
 }
 
+function visibleColumn(column: Column, actor: ReadContext["actor"]): Column {
+  if (!column.visibleValues || !column.acceptedValues) return column;
+  const acceptedValues = column.visibleValues(actor);
+  const valueLabels = Object.fromEntries(
+    Object.entries(column.valueLabels).filter(([value]) => acceptedValues.includes(value)),
+  );
+  return { ...column, acceptedValues, valueLabels };
+}
+
+function checkFilterAccess(source: Source, visible: Source, filters: Request["filtros"]): void {
+  for (const [key, value] of Object.entries(filters ?? {})) {
+    if (!Object.hasOwn(source.columns, key)) continue;
+    const field = visible.columns[key];
+    if (!field) throw new SourceError("Sem acesso.");
+    if (!field.visibleValues || typeof value !== "string") continue;
+    const keyValue = normalize(value);
+    const original = source.columns[key]!;
+    const match = original.acceptedValues?.find(
+      (option) =>
+        normalize(option) === keyValue || normalize(original.valueLabels![option]!) === keyValue,
+    );
+    if (match && !field.acceptedValues?.includes(match)) throw new SourceError("Sem acesso.");
+  }
+}
+
 // A result is itself input to arbitrary grouping in both calculation engines.
 // Restrict it to the intersection before schema discovery, filtering or handoff.
 export function permitted(source: Source, actor: ReadContext["actor"]): Source {
@@ -77,7 +104,9 @@ export function permitted(source: Source, actor: ReadContext["actor"]): Source {
     const { read, filter, group } = column.access;
     return holdsCapability(actor, ...read, ...filter, ...group);
   });
-  const columns = Object.fromEntries(fields);
+  const columns = Object.fromEntries(
+    fields.map(([key, column]) => [key, visibleColumn(column, actor)]),
+  );
   if (!Object.hasOwn(columns, source.date.column)) throw new TRPCError({ code: "FORBIDDEN" });
   const { teacherMeaning, ...base } = source;
   const meaning =
@@ -116,6 +145,7 @@ export async function querySource(
     throw new TRPCError({ code: "FORBIDDEN" });
   const visible = permitted(source, actor);
   if (request.esquema) return { status: "feedback", message: describe(visible) };
+  checkFilterAccess(source, visible, request.filtros);
   const { references, now } = session;
   const stageCodes = new Set<string>();
   const plan = planFilters(
