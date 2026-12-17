@@ -18,6 +18,7 @@ export async function eligibility(
       (row.student.status === "ACTIVE" || row.student.status === "INTAKE") &&
       !row.student.deletedAt,
     mode: row.mode,
+    changeTrack: row.finishingDecision === "CHANGE_TRACK",
     stage:
       row.stage && !row.stage.deletedAt && row.stage.track.status === "ACTIVE"
         ? { id: row.stage.id, trackId: row.stage.trackId }

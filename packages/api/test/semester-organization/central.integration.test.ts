@@ -1,0 +1,303 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { randomUUID } from "node:crypto";
+import { db } from "@lazuli/db";
+import { createCaller, type StaffUser } from "@lazuli/api";
+
+import { entryState } from "../../src/semester-organization/central/read.js";
+test("entry requires both payments and signature", () => {
+  assert.equal(entryState(["paid", "paid", "signed"]), "ready");
+  assert.equal(entryState(["paid", "dated", "signed"]), "dated");
+  assert.equal(entryState(["paid", "paid", "unknown"]), "unknown");
+  assert.equal(entryState(["overdue", "paid", "unknown"]), "overdue");
+});
+const now = new Date("2097-04-15T15:00:00Z");
+const day = (month: string) => new Date("2097-" + month + "T00:00:00Z");
+const key = randomUUID();
+const actor = {
+  id: randomUUID(),
+  name: "Central",
+  email: key + "@example.test",
+  role: "ADMIN" as const,
+  isEnabled: true,
+};
+const caller = (role: StaffUser["role"] = "ADMIN") =>
+  createCaller({ db, staffUser: { ...actor, role }, now }).semesterOrganization.central;
+const source = randomUUID(),
+  semesterId = randomUUID(),
+  productLineId = randomUUID(),
+  trackId = randomUUID(),
+  stageId = randomUUID(),
+  nextId = randomUUID();
+const scope = { semesterId };
+const roomIds = Array.from({ length: 60 }, () => randomUUID());
+const classes = roomIds.map(() => randomUUID());
+const ids = Array.from({ length: 700 }, (_, index) => ({
+  id: randomUUID(),
+  studentId: randomUUID(),
+  enrollmentId: randomUUID(),
+  progressId: randomUUID(),
+  index,
+}));
+const selected = (index: number, version = 1) => ({ id: ids[index]!.id, version });
+
+async function clean() {
+  const studentId = { in: ids.map((row) => row.studentId) };
+  await db.centralCheck.deleteMany({ where: scope });
+  await db.centralSettings.deleteMany({ where: scope });
+  await db.semesterPlacementRevision.deleteMany({ where: { placement: scope } });
+  await db.semesterPlacement.deleteMany({ where: scope });
+  await db.semesterClassPlan.deleteMany({ where: scope });
+  await db.$transaction(async (db) => {
+    await db.pedagogicalProgress.deleteMany({ where: { enrollment: { studentId } } });
+    await db.enrollment.deleteMany({ where: { studentId } });
+  });
+  await db.note.deleteMany({ where: { studentId } });
+  await db.installment.deleteMany({ where: { orderId: key } });
+  await db.order.deleteMany({ where: { id: key } });
+  await db.contract.deleteMany({ where: { payerId: key } });
+  await db.payer.deleteMany({ where: { id: key } });
+  await db.student.deleteMany({ where: { id: studentId } });
+  await db.class.deleteMany({ where: { semesterId: source } });
+  await db.period.deleteMany({ where: { id: { in: [source, semesterId] } } });
+  await db.stage.deleteMany({ where: { trackId } });
+  await db.track.deleteMany({ where: { id: trackId } });
+  await db.productLine.deleteMany({ where: { id: productLineId } });
+  await db.user.deleteMany({ where: { id: actor.id } });
+}
+async function seed() {
+  await db.user.create({ data: actor });
+  await db.period.createMany({
+    data: [
+      { id: source, name: key + "1", startDate: day("02-01"), endDate: day("06-30") },
+      { id: semesterId, name: key + "2", startDate: day("08-01"), endDate: day("12-31") },
+    ],
+  });
+  await db.productLine.create({
+    data: {
+      id: productLineId,
+      key,
+      name: key,
+      tracks: {
+        create: {
+          id: trackId,
+          name: key,
+          stages: {
+            create: [
+              { id: stageId, name: "A", internalCode: "A", sequence: 1 },
+              { id: nextId, name: "B", internalCode: "B", sequence: 2 },
+            ],
+          },
+        },
+      },
+    },
+  });
+  await db.class.createMany({
+    data: classes.map((id, index) => ({
+      id,
+      semesterId: source,
+      internalCode: key + index,
+      teacherId: actor.id,
+      scheduleType: "REGULAR" as const,
+      format: "IN_PERSON" as const,
+      sharedStageId: index === 59 ? nextId : stageId,
+      year: 2097,
+      capacity: 25,
+      portalClassName: "Sala " + index,
+    })),
+  });
+  await db.semesterClassPlan.createMany({
+    data: roomIds.map((id, index) => ({
+      id,
+      semesterId,
+      name: "Sala " + index,
+      sourceClassId: classes[index]!,
+      sharedStageId: index === 59 ? stageId : nextId,
+      scheduleType: index === 58 ? ("VIP" as const) : ("REGULAR" as const),
+      format: "IN_PERSON" as const,
+      slots: [],
+      recordedById: actor.id,
+    })),
+  });
+  await db.student.createMany({
+    data: ids.map((r) => ({ id: r.studentId, fullName: key + r.index })),
+  });
+  await db.$transaction(async (db) => {
+    await db.enrollment.createMany({
+      data: ids.map((r) => ({
+        id: r.enrollmentId,
+        studentId: r.studentId,
+        classId: classes[r.index === 699 ? 59 : r.index % 58]!,
+        entryDate: day(r.index === 0 ? "03-01" : "02-01"),
+      })),
+    });
+    await db.pedagogicalProgress.createMany({
+      data: ids.map((r) => ({
+        id: r.progressId,
+        enrollmentId: r.enrollmentId,
+        stageId: r.index === 699 ? nextId : stageId,
+        startDate: day(r.index === 0 ? "03-01" : "02-01"),
+      })),
+    });
+  });
+  await db.note.create({
+    data: {
+      studentId: ids[0]!.studentId,
+      authorId: actor.id,
+      occurredAt: now,
+      subject: "PERSONAL",
+      body: "texto privado",
+    },
+  });
+  await db.payer.create({ data: { id: key, name: key } });
+  await db.contract.create({
+    data: {
+      payerId: key,
+      studentId: ids[1]!.studentId,
+      durationMonths: 12,
+      startsOn: new Date("2096-04-01"),
+      endsOn: day("03-31"),
+      agreedOn: new Date("2096-03-30"),
+      orders: {
+        create: {
+          id: key,
+          kind: "TUITION",
+          principalAmountCents: 10000,
+          startDate: day("03-01"),
+          dueDay: 1,
+          installments: {
+            create: { amountCents: 10000, dueDate: day("03-01"), sequenceNumber: 1 },
+          },
+        },
+      },
+    },
+  });
+  await db.semesterPlacement.createMany({
+    data: ids.map((r) => ({
+      id: r.id,
+      studentId: r.studentId,
+      sourceEnrollmentId: r.enrollmentId,
+      sourceProgressId: r.progressId,
+      semesterId,
+      trackId,
+      stageId: nextId,
+      planId: roomIds[r.index % 58]!,
+      recordedById: actor.id,
+      mode: "ADVANCE" as const,
+      exitRiskActive: r.index === 0,
+      continuityReason: r.index === 0 ? "STAY importado" : null,
+    })),
+  });
+}
+
+test("central reads 700 students, protects scope and keeps changes atomic", async (t) => {
+  t.after(clean);
+  await seed();
+  const api = caller();
+  await assert.rejects(caller("TEACHER").board(scope), { code: "FORBIDDEN" });
+  await assert.rejects(
+    caller("TEACHER").decide({ ...scope, selection: [selected(0)], action: "confirm" }),
+    { code: "FORBIDDEN" },
+  );
+  const started = performance.now();
+  const board = await api.board(scope);
+  t.diagnostic(
+    "700 students, 60 rooms: " +
+      Math.round(performance.now() - started) +
+      " ms, " +
+      Buffer.byteLength(JSON.stringify(board)) +
+      " bytes",
+  );
+  assert.equal(board.people.length, 700);
+  assert.equal(board.rooms.length, 60);
+  const person = board.people.find((row) => row.id === selected(0).id)!;
+  assert.equal(person.confirmation, null);
+  assert.equal(person.noteCount, 1);
+  assert.equal(JSON.stringify(board).includes("texto privado"), false);
+  const overdue = board.people.find((p) => p.id === selected(1).id)!;
+  assert.equal(overdue.renewal, "presumed");
+  assert.equal(overdue.finance?.lateInstallment, true);
+  assert.equal(overdue.finance?.signature.state, "unknown");
+  assert.equal(overdue.exit, null);
+  const restricted = await caller("SECRETARY").board(scope);
+  assert.equal(restricted.people.find((p) => p.id === person.id)?.noteCount, 0);
+  assert.equal(restricted.people.find((p) => p.id === person.id)?.riskActive, true);
+  assert.equal(
+    restricted.people.find((p) => p.id === overdue.id)?.financeGap,
+    "Acesso financeiro restrito",
+  );
+  assert.equal(restricted.people.find((p) => p.id === overdue.id)?.finance, null);
+  assert.equal((await api.person({ ...scope, id: person.id })).progress.length, 1);
+  assert.ok(
+    (await api.room({ ...scope, roomId: roomIds[0]! })).people.some((p) => p.id === person.id),
+  );
+  assert.equal(person.grade, null);
+  assert.equal(person.attendance, null);
+  assert.equal(person.financeGap, "Contrato não registrado");
+  assert.equal(person.hold.length, 1);
+  assert.equal(board.balance.balance?.started, 699);
+  assert.equal(board.balance.balance?.joined, 1);
+  assert.equal(board.balance.balance?.forecast, 700);
+  assert.equal(board.settings.criteria.installment, "off");
+  const confirm = { ...scope, action: "confirm" as const, selection: [selected(0)] };
+  const results = await Promise.allSettled([api.decide(confirm), api.decide(confirm)]);
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+  assert.equal(results.find((r) => r.status === "rejected")?.reason.code, "CONFLICT");
+  const confirmed = await db.semesterPlacement.findUniqueOrThrow({ where: { id: person.id } });
+  assert.equal(confirmed.confirmedById, actor.id);
+  assert.deepEqual(confirmed.confirmedAt, now);
+  assert.equal(confirmed.publishedAt, null);
+  await assert.rejects(api.decide({ ...confirm, selection: [selected(1), selected(0)] }), {
+    code: "CONFLICT",
+  });
+  assert.equal(
+    await db.semesterPlacement.count({ where: { semesterId, confirmedAt: { not: null } } }),
+    1,
+  );
+  const saved = await api.check({ ...scope, selection: [selected(1), selected(2)] });
+  assert.equal(saved.balance?.confirmed, 3);
+  await api.decide({ ...scope, action: "unconfirm", selection: [selected(0, 2)] });
+  assert.equal((await api.checks(scope))[0]!.balance?.confirmed, 3);
+  const move = {
+    ...scope,
+    action: "move" as const,
+    selection: [selected(3), selected(4)],
+    planId: roomIds[58]!,
+    planVersion: 1,
+  };
+  await assert.rejects(api.decide(move), { code: "BAD_REQUEST" });
+  await assert.rejects(api.decide({ ...move, planId: roomIds[59]! }), { code: "BAD_REQUEST" });
+  const changed = await api.decide({ ...move, planId: roomIds[5]! });
+  await api.decide({ ...scope, action: "undoMove", selection: changed });
+  assert.equal(
+    (await db.semesterPlacement.findUniqueOrThrow({ where: { id: selected(3).id } })).planId,
+    roomIds[3],
+  );
+  await assert.rejects(api.decide({ ...confirm, selection: [selected(699)] }), {
+    code: "BAD_REQUEST",
+  });
+  await api.decide({ ...scope, action: "finish", selection: [selected(699)] });
+  await api.decide({
+    ...scope,
+    action: "exit",
+    selection: [selected(6)],
+    reason: "Mudança",
+    lastDay: "2097-06-30",
+    pending: "Livro",
+    informedBy: "Família",
+    signed: false,
+  });
+  const after = await api.preview(scope);
+  assert.equal(after.balance?.forecast, 698);
+  assert.equal(after.balance?.leaving, 1);
+  assert.equal(after.balance?.finishing, 1);
+  const config = {
+    ...scope,
+    previousMinimum: 4,
+    version: 0,
+    minimum: 6,
+    criteria: { ...board.settings.criteria, grade: "warn" as const },
+  };
+  await api.configure(config);
+  await assert.rejects(api.configure(config), { code: "CONFLICT" });
+});

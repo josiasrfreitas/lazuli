@@ -338,3 +338,4 @@ export { enrollmentMaterialOutlook } from "./internal/upcoming-material.js";
 export { installmentDetails } from "./internal/installment-details.js";
 export { installmentSnapshot } from "./internal/installments.js";
 export { cashMovements } from "./internal/cash-movements.js";
+export { renewalFinance } from "./internal/central-finance.js";

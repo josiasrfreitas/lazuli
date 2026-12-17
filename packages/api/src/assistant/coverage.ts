@@ -125,4 +125,10 @@ export const coverage: Record<string, Decision> = {
   ChatToolCall: { excluded: "Internal tool payloads" },
   ChatUsage: { excluded: "Technical usage counters" },
   ChatSettings: { excluded: "Private assistant settings" },
+  Note: { excluded: "Private free text" },
+  NoteRevision: { excluded: "Private note history" },
+  StoredFile: { excluded: "Private file metadata" },
+  NoteAttachment: { excluded: "Private attachments" },
+  CentralCheck: { excluded: "Private re-enrollment review snapshots" },
+  CentralSettings: { excluded: "Internal re-enrollment criteria" },
 };

@@ -142,6 +142,9 @@ enum ArtifactKind {
 }
 
 model User {
+  confirmations SemesterPlacement[] @relation("CentralConfirmation")
+  centralChecks CentralCheck[]
+  centralSettings CentralSettings[]
   uploads StoredFile[]
   recordsNotes Note[]
   noteRevisions NoteRevision[]
@@ -387,6 +390,8 @@ model Address {
 }
 
 model Period {
+  centralChecks CentralCheck[]
+  centralSettings CentralSettings?
   formationRiskLimit Int @default(4) @map("formation_risk_limit")
   id        String    @id @default(uuid()) @db.Uuid
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
@@ -2060,6 +2065,14 @@ model SemesterClassPlan {
 }
 
 model SemesterPlacement {
+  confirmedAt DateTime? @db.Timestamptz
+  confirmedById String? @db.Uuid
+  confirmedBy User? @relation("CentralConfirmation", fields: [confirmedById], references: [id], onDelete: Restrict)
+  exitLastDay DateTime? @db.Date
+  exitInformedBy String?
+  exitPending String?
+  exitSigned Boolean?
+  finishingDecision String?
   classClosurePending Boolean @default(false) @map("class_closure_pending")
   caseEvents SemesterPlacementEvent[]
   exitRiskActive Boolean @default(false) @map("exit_risk_active")
@@ -3015,4 +3028,30 @@ model NoteAttachment {
   file StoredFile @relation(fields: [fileId], references: [id], onDelete: Restrict)
   @@unique([fileId])
   @@index([noteId])
+}
+
+model CentralCheck {
+  id String @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  semesterId String @db.Uuid
+  semester Period @relation(fields: [semesterId], references: [id], onDelete: Restrict)
+  recordedById String @db.Uuid
+  recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+  snapshot Json
+  @@index([semesterId, createdAt])
+}
+
+model CentralSettings {
+  id String @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  semesterId String @unique @db.Uuid
+  semester Period @relation(fields: [semesterId], references: [id], onDelete: Restrict)
+  recordedById String @db.Uuid
+  recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+  version Int @default(1)
+  criteria Json
 }
