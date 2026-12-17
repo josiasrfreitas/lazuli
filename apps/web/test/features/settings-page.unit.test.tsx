@@ -103,7 +103,10 @@ function queries(): QueryClient {
 
 async function render(
   element: ReactElement,
-  { search = "", check }: { search?: string; check: (host: HTMLElement) => Promise<void> | void },
+  {
+    search = "",
+    check,
+  }: { search?: string; check: (host: HTMLElement, client: QueryClient) => Promise<void> | void },
 ): Promise<void> {
   const host = document.createElement("div");
   document.body.append(host);
@@ -129,7 +132,7 @@ async function render(
         ),
       ),
     );
-    await check(host);
+    await check(host, client);
   } finally {
     await act(() => Promise.resolve(root.unmount()));
     host.remove();
@@ -343,4 +346,78 @@ void it("shows one Lápis part at a time, one draft for them all, and one table 
       assert.doesNotMatch(host.textContent ?? "", /ainda não foram salvas/u);
     },
   });
+});
+
+const settingsKey = getQueryKey(trpc.chat.readSettings, undefined, "query");
+
+/** Another administrator's save, as a reconnection would read it. */
+async function readNewer(client: QueryClient, monthlyPoolUsd: number): Promise<void> {
+  await act(async () => {
+    client.setQueryData(settingsKey, (old: object | undefined) => ({
+      ...old,
+      monthlyPoolUsd,
+      updatedAt: new Date(monthlyPoolUsd),
+    }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+}
+
+const poolField = (host: Element): HTMLInputElement | null =>
+  host.querySelector('[data-part="orcamento"] input[type="number"]');
+
+void it("keeps what was typed in Lápis when another administrator's version is read", async () => {
+  await render(<SettingsHome sections={settingsSectionsFor("SYSTEM_ADMIN")} />, {
+    search: "?secao=lapis&parte=orcamento",
+    check: async (host, client) => {
+      // Nothing typed: the newer version simply appears.
+      await readNewer(client, 110);
+      assert.equal(poolField(host)?.value, "110");
+      await type(poolField(host), "150");
+      await readNewer(client, 120);
+      assert.equal(poolField(host)?.value, "150");
+      assert.ok(host.querySelector('[role="alert"]'));
+      // Giving up the draft opens the newer version, not the one it started from.
+      await press(labelled(host, { tag: "button", text: "Descartar" }));
+      assert.equal(poolField(host)?.value, "120");
+      assert.equal(host.querySelector('[role="alert"]'), null);
+    },
+  });
+});
+
+void it("closes the Lápis fields while saving and sends the version the draft started from", async () => {
+  const original = globalThis.fetch;
+  const sent: string[] = [];
+  let answer: ((response: Response) => void) | undefined;
+  globalThis.fetch = (_input, init) => {
+    sent.push(typeof init?.body === "string" ? init.body : "");
+    return new Promise((resolve) => {
+      answer = resolve;
+    });
+  };
+  try {
+    await render(<SettingsHome sections={settingsSectionsFor("SYSTEM_ADMIN")} />, {
+      search: "?secao=lapis&parte=orcamento",
+      check: async (host, client) => {
+        await readNewer(client, 110);
+        await type(poolField(host), "150");
+        await readNewer(client, 120);
+        await press(labelled(host, { tag: "button", text: "Salvar configuração" }));
+        assert.equal(sent.length, 1);
+        assert.match(sent[0] ?? "", /"monthlyPoolUsd":150/u);
+        assert.ok(sent[0]?.includes(new Date(110).toISOString()));
+        assert.equal(poolField(host)?.matches(":disabled"), true);
+        await type(poolField(host), "999");
+        assert.equal(poolField(host)?.value, "150");
+        // A failed save gives the fields back with the draft in them.
+        await act(async () => {
+          answer?.(Response.json({}, { status: 500 }));
+          await new Promise((resolve) => setTimeout(resolve, 60));
+        });
+        assert.equal(poolField(host)?.matches(":disabled"), false);
+        assert.equal(poolField(host)?.value, "150");
+      },
+    });
+  } finally {
+    globalThis.fetch = original;
+  }
 });

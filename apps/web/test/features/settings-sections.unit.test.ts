@@ -6,6 +6,7 @@ import {
   settingsGroupsFor,
   settingsRoleSwitch,
   settingsSectionsFor,
+  settingsSwitchHref,
 } from "../../src/features/settings/sections.js";
 
 const APPEARANCE = "aparencia";
@@ -61,5 +62,19 @@ void describe("settings sections", () => {
     assert.equal(settingsRoleSwitch(null, both), null);
     for (const section of EXPECTED.SYSTEM_ADMIN)
       assert.equal(settingsRoleSwitch(section, { role: "TEACHER", roles: ["TEACHER"] }), null);
+  });
+
+  void it("returns to the same part of the section after switching profile", () => {
+    const both = { role: "TEACHER", roles: ["SYSTEM_ADMIN", "TEACHER"] } as const;
+    const destination = (asked: Parameters<typeof settingsSwitchHref>[0]): string | null =>
+      new URL(settingsSwitchHref(asked, both) ?? "", "http://localhost").searchParams.get(
+        "retorno",
+      );
+    assert.equal(
+      destination({ secao: "lapis", parte: "consumo" }),
+      "/ajustes?secao=lapis&parte=consumo",
+    );
+    assert.equal(destination({ secao: "lapis" }), "/ajustes?secao=lapis");
+    assert.equal(settingsSwitchHref({ secao: APPEARANCE, parte: "consumo" }, both), null);
   });
 });

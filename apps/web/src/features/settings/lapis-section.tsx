@@ -1,6 +1,6 @@
 "use client";
 import copyPt from "../../i18n/pt";
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import {
   Button,
   InlineSkeleton,
@@ -140,23 +140,135 @@ function SaveStatus({
   ) : null;
 }
 
-function LapisForm({
-  initial,
-  part,
-  openPart,
-  saved,
-  onSaved,
+/** A form left closed while it saves: what is typed then would not be in what was sent. */
+function SettingsFields({
+  pending,
+  children,
 }: {
+  pending: boolean;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <fieldset className="contents" disabled={pending}>
+      {children}
+    </fieldset>
+  );
+}
+
+const versionOf = (settings: StoredChatSettings): number | undefined =>
+  settings.updatedAt?.getTime();
+
+/**
+ * The version this draft started from. A newer one read meanwhile replaces it by itself only when
+ * there is nothing typed to lose; otherwise the person chooses, and saving over it is refused.
+ */
+function LapisEditor({
+  stored,
+  ...rest
+}: Omit<LapisFormProps, "initial" | "onLoad">): ReactElement {
+  const [opened, setOpened] = useState(stored);
+  return (
+    <LapisForm
+      {...rest}
+      initial={opened}
+      key={versionOf(opened) ?? "first"}
+      onLoad={setOpened}
+      stored={stored}
+    />
+  );
+}
+
+type LapisFormProps = {
   initial: StoredChatSettings;
+  stored: StoredChatSettings;
+  onLoad: (version: StoredChatSettings) => void;
   part: Part;
   openPart: (part: Part) => void;
   saved: boolean;
   onSaved: () => void;
+};
+
+type LapisDraft = ReturnType<typeof useChatSettingsDraft> & {
+  dirty: boolean;
+  loadCurrent: () => Promise<void>;
+};
+
+function useLapisDraft({
+  initial,
+  stored,
+  onLoad,
+}: Pick<LapisFormProps, "initial" | "stored" | "onLoad">): LapisDraft {
+  const utils = trpc.useUtils();
+  const form = useChatSettingsDraft(initial);
+  const { draft, setDraft, pending, saved, stale } = form;
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const newer = versionOf(stored) !== versionOf(initial);
+  const settled = !pending && (!dirty || saved);
+  useEffect(() => {
+    if (newer && settled) onLoad(stored);
+  }, [newer, settled, onLoad, stored]);
+  return {
+    ...form,
+    // Custom controls do not all follow the fieldset, so the draft itself also stays still.
+    setDraft: (values) => {
+      if (!pending) setDraft(values);
+    },
+    dirty,
+    stale: stale || (newer && !settled && !pending),
+    loadCurrent: async () => {
+      try {
+        onLoad(await utils.chat.readSettings.fetch(undefined, { staleTime: 0 }));
+      } catch {
+        // Not read: the draft and the notice stay, and the button can be pressed again.
+      }
+    },
+  };
+}
+
+function SaveBar({
+  form,
+  saved,
+  updatedByName,
+  onDiscard,
+}: {
+  form: LapisDraft;
+  saved: boolean;
+  updatedByName: string | null;
+  onDiscard: () => void;
 }): ReactElement {
-  const { draft, setDraft, submit, pending, stale, failed } = useChatSettingsDraft(initial);
-  const [baseline] = useState(initial);
+  const { dirty, failed, pending, stale, loadCurrent } = form;
+  return (
+    <div className={styles.saveBar}>
+      {stale ? <StaleNotice onLoad={() => void loadCurrent()} /> : null}
+      <span aria-live="polite" className="mr-auto text-caption text-muted-foreground">
+        <SaveStatus dirty={dirty} failed={failed} saved={saved} updatedByName={updatedByName} />
+      </span>
+      {dirty ? (
+        <span className={motion.status}>
+          <Button disabled={pending} onClick={onDiscard} size="sm" type="button" variant="ghost">
+            {copyPt.discard}
+          </Button>
+        </span>
+      ) : null}
+      <Button disabled={!dirty} loading={pending} size="sm" type="submit">
+        {sheetCopy.save}
+      </Button>
+    </div>
+  );
+}
+
+function LapisForm({
+  initial,
+  stored,
+  onLoad,
+  part,
+  openPart,
+  saved,
+  onSaved,
+}: LapisFormProps): ReactElement {
+  const form = useLapisDraft({ initial, stored, onLoad });
+  const { draft, setDraft, submit, pending, dirty } = form;
   const showInvalid = useInvalidPart(openPart);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
   return (
     <form
       noValidate
@@ -167,47 +279,32 @@ function LapisForm({
     >
       <FormPart part="acesso">
         <OwnVersion simulating={false} />
-        <PeopleAccess
-          chosen={draft.allowedUserIds}
-          onChange={(allowedUserIds) => setDraft({ ...draft, allowedUserIds })}
-          saved={initial.allowedUserIds}
-        />
+        <SettingsFields pending={pending}>
+          <PeopleAccess
+            chosen={draft.allowedUserIds}
+            onChange={(allowedUserIds) => setDraft({ ...draft, allowedUserIds })}
+            saved={initial.allowedUserIds}
+          />
+        </SettingsFields>
       </FormPart>
       <FormPart part="orcamento">
-        <PoolFields change={setDraft} draft={draft} />
+        <SettingsFields pending={pending}>
+          <PoolFields change={setDraft} draft={draft} />
+        </SettingsFields>
       </FormPart>
       <FormPart part="modelos">
-        <ModelFields catalog={initial.catalog} change={setDraft} draft={draft} />
-        <SharingFields available={initial.sharingAvailable} draft={draft} setDraft={setDraft} />
+        <SettingsFields pending={pending}>
+          <ModelFields catalog={stored.catalog} change={setDraft} draft={draft} />
+          <SharingFields available={stored.sharingAvailable} draft={draft} setDraft={setDraft} />
+        </SettingsFields>
       </FormPart>
       {part !== "consumo" || dirty ? (
-        <div className={styles.saveBar}>
-          {stale ? <StaleNotice /> : null}
-          <span aria-live="polite" className="mr-auto text-caption text-muted-foreground">
-            <SaveStatus
-              dirty={dirty}
-              failed={failed}
-              saved={saved}
-              updatedByName={initial.updatedByName}
-            />
-          </span>
-          {dirty ? (
-            <span className={motion.status}>
-              <Button
-                disabled={pending}
-                onClick={() => setDraft(baseline)}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                {copyPt.discard}
-              </Button>
-            </span>
-          ) : null}
-          <Button disabled={!dirty} loading={pending} size="sm" type="submit">
-            {sheetCopy.save}
-          </Button>
-        </div>
+        <SaveBar
+          form={form}
+          onDiscard={() => setDraft(initial)}
+          saved={saved}
+          updatedByName={initial.updatedByName}
+        />
       ) : null}
     </form>
   );
@@ -266,14 +363,12 @@ export function LapisSection(): ReactElement {
           ) : null}
           {settings.isPending ? <LapisLoading /> : null}
           {stored ? (
-            // Milliseconds matter: a new version always starts a new draft.
-            <LapisForm
-              initial={stored}
-              key={stored.updatedAt?.getTime() ?? "first"}
+            <LapisEditor
               onSaved={() => setSaved(true)}
               openPart={openPart}
               part={part}
               saved={saved}
+              stored={stored}
             />
           ) : null}
         </div>

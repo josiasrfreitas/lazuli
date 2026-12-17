@@ -8,6 +8,7 @@ import {
   SYSTEM_ADMIN_ONLY,
   type Access,
 } from "~/lib/access";
+import { experienceActivationHref } from "~/lib/staff-experience";
 
 import copyPt from "../../i18n/pt";
 
@@ -88,4 +89,21 @@ export function settingsRoleSwitch(
 
 export function settingsHref(section: SettingsSection): string {
   return `/ajustes?secao=${section}`;
+}
+
+type AddressValue = string | string[] | undefined;
+const first = (value: AddressValue): string | undefined =>
+  Array.isArray(value) ? value[0] : value;
+
+/** Where to send someone whose other profile opens what they asked for, at the same part of it. */
+export function settingsSwitchHref(
+  asked: { secao?: AddressValue; parte?: AddressValue },
+  identity: Parameters<typeof settingsRoleSwitch>[1],
+): string | null {
+  const section = knownSection(first(asked.secao));
+  const role = settingsRoleSwitch(section, identity);
+  if (!section || !role) return null;
+  const part = first(asked.parte);
+  const address = settingsHref(section) + (part ? `&${new URLSearchParams({ parte: part })}` : "");
+  return experienceActivationHref(role, address);
 }

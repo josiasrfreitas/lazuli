@@ -81,17 +81,11 @@ export function useChatSettingsDraft(initial: StoredChatSettings): {
 }
 
 /** Someone saved first: the person chooses when to give up the draft for the newer version. */
-export function StaleNotice(): ReactElement {
-  const utils = trpc.useUtils();
+export function StaleNotice({ onLoad }: { onLoad: () => void }): ReactElement {
   return (
     <div className={`flex flex-wrap items-center gap-2 ${motion.status}`} role="alert">
       <span className="text-caption text-destructive">{sheetCopy.saveStale}</span>
-      <Button
-        onClick={() => void utils.chat.readSettings.invalidate()}
-        size="sm"
-        type="button"
-        variant="secondary"
-      >
+      <Button onClick={onLoad} size="sm" type="button" variant="secondary">
         {sheetCopy.loadCurrent}
       </Button>
     </div>
@@ -99,6 +93,7 @@ export function StaleNotice(): ReactElement {
 }
 
 function SettingsForm({ initial }: { initial: StoredChatSettings }): ReactElement {
+  const utils = trpc.useUtils();
   const { draft, setDraft, submit, pending, saved, stale, failed } = useChatSettingsDraft(initial);
   return (
     <form
@@ -116,7 +111,7 @@ function SettingsForm({ initial }: { initial: StoredChatSettings }): ReactElemen
       <PoolFields draft={draft} change={setDraft} />
       <ModelFields draft={draft} catalog={initial.catalog} change={setDraft} />
       <SharingFields draft={draft} setDraft={setDraft} available={initial.sharingAvailable} />
-      {stale ? <StaleNotice /> : null}
+      {stale ? <StaleNotice onLoad={() => void utils.chat.readSettings.invalidate()} /> : null}
       <SaveRow
         failed={failed}
         pending={pending}
