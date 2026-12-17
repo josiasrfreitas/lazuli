@@ -1,6 +1,6 @@
 import type { ResultRequest, ResultWindow as Result } from "@lazuli/api";
 
-import type { AssistantEngine } from "../engine";
+import type { AssistantEngine } from "../../../src/features/assistant/engine";
 import { recordedSteps } from "./answers";
 import { recordedResults } from "./results";
 import { sortRows } from "./sort";

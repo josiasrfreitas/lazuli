@@ -3,6 +3,7 @@ import { after, it } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import { JSDOM } from "jsdom";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { act, type ReactElement } from "react";
 
 import { sharedAllowance } from "./chat-sharing-fixture.js";
@@ -16,6 +17,7 @@ Object.assign(window, { PointerEvent: window.MouseEvent });
 Object.assign(globalThis, {
   window,
   self: window,
+  location: window.location,
   document: window.document,
   Node: window.Node,
   Element: window.Element,
@@ -34,12 +36,10 @@ const { AppRouterContext } =
 const { createTRPCClient, trpc } = await import("../../src/lib/trpc.js");
 const { ModelSelect, modelLabel } =
   await import("../../src/features/chat-elements/model-select.js");
-const { LabControls } = await import("../../src/features/chat-elements/lab-controls.js");
-const { ChatElementsPage } = await import("../../src/features/chat-elements/chat-elements-page.js");
 const { PermissionRefusal } =
   await import("../../src/features/chat-elements/permission-refusal.js");
 const { ChatLimitNotice } = await import("../../src/features/chat-usage/chat-notice.js");
-const { UsageSheet } = await import("../../src/features/chat-elements/usage-panel.js");
+const { LapisSection } = await import("../../src/features/settings/lapis-section.js");
 const { PeopleAccess, matchPeople } =
   await import("../../src/features/chat-elements/people-access.js");
 const { ChatUsagePopover } = await import("../../src/features/chat-usage/usage-meters.js");
@@ -176,8 +176,14 @@ async function openOverlay(element: ReactElement, check: (dialog: Element) => vo
   });
 }
 
-void it("opens the SYSTEM_ADMIN usage sheet with the loaded settings form", async () => {
-  await openOverlay(<UsageSheet />, (dialog) => {
+const settings = (
+  <NuqsTestingAdapter>
+    <LapisSection />
+  </NuqsTestingAdapter>
+);
+
+void it("shows the SYSTEM_ADMIN the loaded Lápis settings", async () => {
+  await renderChat(settings, (dialog) => {
     assert.ok(dialog.querySelector('form [aria-label="Modelo padrão"]'));
     assert.match(dialog.textContent ?? "", /Orçamento mensal/u);
     assert.match(dialog.textContent ?? "", /Anthropic · US\$\s87,50 disponíveis de US\$\s100,00/u);
@@ -224,21 +230,6 @@ void it("opens the SYSTEM_ADMIN composer popover with the weekly cost", async ()
     assert.match(dialog.textContent ?? "", /0,0228 de .*2,1169/u);
     assert.match(dialog.textContent ?? "", /SYSTEM_ADMIN/u);
   });
-});
-
-void it("uses the same rounded weekly cost in the header and the ring", async () => {
-  await openOverlay(
-    <>
-      <ChatUsageButton />
-      <UsageSheet />
-    </>,
-    (dialog) => {
-      const cost = document.querySelector("button span.tabular-nums")?.textContent;
-      assert.ok(cost);
-      assert.match(cost, /^US\$\s0,0228$/u);
-      assert.ok(dialog.textContent?.includes(cost));
-    },
-  );
 });
 
 void it("shows relative consumption without prices in the staff model list", async () => {
@@ -297,20 +288,6 @@ void it("keeps the usage popover open on the way to its link and closes it elsew
   );
 });
 
-void it("opens the simulated profile list", async () => {
-  await openOverlay(
-    <LabControls
-      viewAs="dev"
-      simulateFailure={false}
-      onViewAsChange={() => {}}
-      onSimulateFailureChange={() => {}}
-    />,
-    (list) => {
-      assert.match(list.textContent ?? "", /Admin restrito/u);
-    },
-  );
-});
-
 void it("names the denied data in the refusal card", async () => {
   await renderChat(<PermissionRefusal dataClass="revenue-totals" />, (host) =>
     assert.match(
@@ -334,16 +311,9 @@ void it("shows when the weekly limit renews", async () => {
   );
 });
 
-void it("shows the unconfigured chat page without a composer", async () => {
-  await renderChat(<ChatElementsPage personId="admin" />, (host) => {
-    assert.match(host.textContent ?? "", /Chat não configurado/u);
-    assert.equal(host.querySelector("textarea"), null);
-  });
-});
-
 void it("disables sharing without a second project and hides the allowance and token fields", async () => {
-  await openOverlay(<UsageSheet />, (dialog) => {
-    const control = dialog.querySelector('form [role="switch"]');
+  await renderChat(settings, (dialog) => {
+    const control = dialog.querySelector('[data-part="modelos"] [role="switch"]');
     assert.ok(control);
     assert.equal(control.getAttribute("aria-checked"), "false");
     assert.ok(control.hasAttribute("disabled") || control.getAttribute("aria-disabled") === "true");
@@ -359,12 +329,9 @@ void it("disables sharing without a second project and hides the allowance and t
 });
 
 void it("shows the shared project meter and both allowances when enabled", async () => {
-  await renderChat({ shared: <UsageSheet /> }, async (host) => {
-    await act(() => Promise.resolve(host.querySelector("button")?.click()));
-    const dialog = document.querySelector('[role="dialog"]');
-    assert.ok(dialog);
+  await renderChat({ shared: settings }, (dialog) => {
     assert.equal(
-      dialog.querySelector('form [role="switch"]')?.getAttribute("aria-checked"),
+      dialog.querySelector('[data-part="modelos"] [role="switch"]')?.getAttribute("aria-checked"),
       "true",
     );
     assert.match(dialog.textContent ?? "", /34 \/ 100 tokens/u);
@@ -383,7 +350,7 @@ const successfulRead = {
       item: "receita_mensal",
       period: { kind: "none" as const },
       columns: [],
-      rows: [{ mes: "julho" }],
+      rows: [{ mes: "julho", recebido: 100 }],
       model: {
         item: "receita_mensal",
         period: { kind: "none" as const },
@@ -678,21 +645,17 @@ void it("rejects a 1 MiB paste before normalization without truncating the field
   );
 });
 
-void it("marks the lab textarea invalid and preserves line breaks on paste", async () => {
-  const { QuestionForm } = await import("../../src/features/chat-lab/chat-lab-page.js");
+void it("sends on Enter and preserves line breaks on paste", async () => {
+  const { PromptInput } = await import("../../src/features/chat-elements/prompt-input.js");
   const sent: string[] = [];
   await renderChat(
-    <QuestionForm busy={false} onAsk={(text) => sent.push(text)} onStop={() => {}} />,
+    <PromptInput busy={false} onAsk={(text) => sent.push(text)} onStop={() => {}} />,
     async (host) => {
       const field = host.querySelector("textarea");
       assert.ok(field);
       const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
       await pasteQuestion(field, "a".repeat(999) + "\nb");
       assert.equal(field.getAttribute("aria-invalid"), "true");
-      assert.equal(
-        field.getAttribute("aria-describedby"),
-        host.querySelector('[role="status"]')?.id,
-      );
       assert.ok(submit.disabled);
       const valid = "a".repeat(998) + "\r\nb";
       await pasteQuestion(field, valid);
@@ -723,11 +686,19 @@ async function checkReply(
   { text, reads = [] }: { text: string; reads?: (typeof successfulRead)[] },
   check: (host: HTMLElement) => void,
 ): Promise<void> {
-  const { LabMessage } = await import("../../src/features/chat-lab/chat-lab-page.js");
+  const { HomeTranscript } = await import("../../src/features/inicio/answer/home-transcript.js");
   const base = { id: "reply", role: "assistant" as const };
   const block = { type: "text" as const, text };
   for (const part of [block, { type: "data-blocks" as const, data: { blocks: [block] } }]) {
-    await renderChat(<LabMessage message={{ ...base, parts: [...reads, part] }} />, check);
+    await renderChat(
+      <HomeTranscript
+        error={undefined}
+        messages={[{ ...base, parts: [...reads, part] }]}
+        onRetry={() => {}}
+        status="ready"
+      />,
+      check,
+    );
   }
 }
 
@@ -821,7 +792,7 @@ void it("labels all five chat models in pickers and usage records", () => {
   assert.equal(modelLabel("claude-opus-5-5"), "Claude Opus 5.5");
 });
 
-/** The own-account switch of the open sheet, apart from the school's form. */
+/** The own-account switch, apart from the school's form. */
 function ownSwitch(): HTMLElement {
   const label = [...document.querySelectorAll("label")].find(
     (item) => item.textContent === "Usar o Lápis na minha conta",
@@ -854,8 +825,7 @@ void it("turns Lápis on for the own account, redraws the Início and goes back 
         : Response.json([{ result: { data: { json: { version: "LAPIS" } } } }]),
     );
   });
-  await renderChat(<UsageSheet />, async (host) => {
-    await act(() => Promise.resolve(host.querySelector("button")?.click()));
+  await renderChat(settings, async () => {
     assert.equal(ownSwitch().getAttribute("aria-checked"), "false");
     const before = refreshes;
     await pressOwnSwitch(/Ligado\. O Início já abre com o Lápis/u);
@@ -866,13 +836,5 @@ void it("turns Lápis on for the own account, redraws the Início and goes back 
     await pressOwnSwitch(/Não foi possível salvar\. Nada mudou/u);
     assert.equal(ownSwitch().getAttribute("aria-checked"), "true");
     assert.equal(refreshes, before + 1);
-  });
-});
-
-void it("locks the own-account switch while another profile is being viewed", async () => {
-  await openOverlay(<UsageSheet simulating />, (dialog) => {
-    const control = ownSwitch();
-    assert.ok(control.hasAttribute("disabled") || control.getAttribute("aria-disabled") === "true");
-    assert.match(dialog.textContent ?? "", /Volte ao seu próprio perfil/u);
   });
 });

@@ -26,7 +26,7 @@ const BlockChart = dynamic(() => import("./block-chart").then((module) => module
  *   the assistant).
  */
 
-export type BlockLayout = { chart?: ChartSize; stat?: StatSize; tables?: boolean };
+type BlockLayout = { chart?: ChartSize; stat?: StatSize; tables?: boolean };
 
 export type RenderBlocksProps = {
   blocks: readonly Block[];

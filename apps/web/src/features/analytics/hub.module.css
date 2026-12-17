@@ -15,12 +15,6 @@
   gap: 1rem;
 }
 
-/* Inside the Início frame: the frame already holds the title and the side padding. */
-.hub[data-heading="none"] {
-  max-width: none;
-  padding: 0 1.5rem 1.5rem;
-}
-
 .header {
   display: flex;
   flex-wrap: wrap;
@@ -68,10 +62,6 @@
 }
 
 @media (max-width: 639px) {
-  .hub[data-heading="none"] {
-    padding-inline: 1rem;
-  }
-
   .header {
     gap: 0.25rem 1rem;
   }

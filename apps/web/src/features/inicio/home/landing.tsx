@@ -7,7 +7,7 @@ import { trpc } from "~/lib/trpc";
 
 import copyPt from "../../../i18n/pt";
 import { HomeArrival } from "../../admin-home/home-arrival";
-import type { HomeKit } from "../../inicio-alternativas/compositions";
+import type { HomeKit } from "./home-kit";
 import { InicioFrame, usePendingState } from "../inicio-frame";
 import styles from "../inicio.module.css";
 import { Overview } from "./overview";
@@ -35,7 +35,7 @@ function useKit(
   person: HomePerson,
   { chat, editing, onDone }: { chat: boolean; editing: boolean; onDone: () => void },
 ): HomeKit {
-  const pending = usePendingState({ enabled: true, today: person.today });
+  const pending = usePendingState(person.today);
   const handle = useHomePreferences({
     personId: `${person.personId}:${person.role}`,
     role: person.role,
@@ -166,10 +166,8 @@ function chatFrame({
         </>
       }
       editing={kit.groupEditing}
-      pendingEnabled={false}
       pendingState={kit.pending}
       preferences={kit.handle.preferences}
-      today={person.today}
     >
       {kit.bar}
       {body}
@@ -192,11 +190,12 @@ function Content({
 }): ReactElement {
   const { handle, editing } = kit;
   const frame = chatFrame({ person, kit, actions });
+  const configured = access.status?.configured ?? false;
   // Known before the server says how the chat stands, so the other one never shows first.
   if (chat && person.lapis)
     return (
       <LapisHome
-        configured={access.status?.configured ?? false}
+        configured={configured}
         frame={frame}
         key={`${person.personId}:${person.role}`}
         name={person.name}
@@ -210,9 +209,8 @@ function Content({
         name={person.name}
         personId={`${person.personId}:${person.role}`}
         role={person.role}
-        viewAs="dev"
         waiting={access.settling}
-        configured={access.status?.configured ?? false}
+        configured={configured}
         defaultModelId={access.status?.defaultModelId ?? UNKNOWN_MODEL}
         models={access.models}
         hiddenSuggestions={handle.preferences.hiddenSuggestions}
@@ -222,19 +220,9 @@ function Content({
       />
     );
   return (
-    <HomeFrame
-      actions={actions}
-      context={greetingContext(person)}
-      kit={kit}
-      person={person}
-      withPending
-    >
-      {() => (
-        <>
-          {access.failed ? <p role="alert">{copyPt.inicioChatStatusFailed}</p> : null}
-          <Overview kit={kit} />
-        </>
-      )}
+    <HomeFrame actions={actions} context={greetingContext(person)} kit={kit}>
+      {access.failed ? <p role="alert">{copyPt.inicioChatStatusFailed}</p> : null}
+      <Overview kit={kit} />
     </HomeFrame>
   );
 }
