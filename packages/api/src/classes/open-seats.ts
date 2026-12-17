@@ -1,4 +1,5 @@
-import { enrolledOn, type TransactionClient } from "@lazuli/db";
+import type { TransactionClient } from "@lazuli/db";
+import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { saoPauloDateOnly } from "@lazuli/domain";
 
 import { labelFields, structuralClassName } from "./read-labels.js";

@@ -1,4 +1,5 @@
-import { enrolledOn, type Prisma } from "@lazuli/db";
+import type { Prisma } from "@lazuli/db";
+import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { saoPauloDateOnly, sessionEndInstant } from "@lazuli/domain";
 import { responsibilitySelect, usualTeacherOn } from "../teachers/responsibility.js";
 import {

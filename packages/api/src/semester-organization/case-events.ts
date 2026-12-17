@@ -1,6 +1,7 @@
 import { reachesAll } from "../trpc/rbac.js";
 import { requireStudentAgreement, readStudentAgreements } from "../finance/index.js";
-import { enrolledOn, type Prisma } from "@lazuli/db";
+import type { Prisma } from "@lazuli/db";
+import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { hasFormationSignal, LOW_HEALTH_SCORE, saoPauloDateOnly } from "@lazuli/domain";
 import type { FormationCaseInput } from "@lazuli/validators";
 import { workspaceClasses } from "../teacher-workspace/read.js";

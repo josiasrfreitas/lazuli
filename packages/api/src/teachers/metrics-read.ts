@@ -1,5 +1,6 @@
 import { currentTeacherClassesWhere } from "./read.js";
-import { enrolledOn, type Prisma } from "@lazuli/db";
+import type { Prisma } from "@lazuli/db";
+import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { responsibilitySelect } from "./responsibility.js";
 import type { MetricGroup, MetricOccurrence } from "./metrics-types.js";
 const gradeSelect = {

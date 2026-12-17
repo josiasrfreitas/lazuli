@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, it } from "node:test";
 import { createCaller } from "@lazuli/api";
-import { db, enrolledOn } from "@lazuli/db";
+import { db } from "@lazuli/db";
+import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { gre30Enrollment } from "../support/enrollment.js";
 
 const {
@@ -173,6 +174,13 @@ void it("offers a student from the scheduled exit date onward and allows the new
     entryDate: new Date("2026-10-15"),
   });
   assert.equal(entry.enrollment.entryDate.toISOString(), "2026-10-15T00:00:00.000Z");
+  assert.deepEqual(
+    await db.enrollment.findMany({
+      where: { studentId: student.id, ...enrolledOn(new Date("2026-10-15")) },
+      select: { classId: true },
+    }),
+    [{ classId: target.id }],
+  );
   const action = await db.enrollmentAction.findFirstOrThrow({
     where: { enrollmentId: created.enrollment.id, kind: "PAUSE" },
   });

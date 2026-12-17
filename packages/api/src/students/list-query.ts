@@ -1,6 +1,7 @@
 import { currentScholarshipContractWhere } from "./scholarship.js";
 import { searchIds } from "../search.js";
-import { enrolledOn, type Prisma, type TransactionClient } from "@lazuli/db";
+import type { Prisma, TransactionClient } from "@lazuli/db";
+import { enrolledOn } from "@lazuli/db/enrollment-on";
 import type { Weekday } from "@lazuli/domain";
 import { effectiveTeacherId, saoPauloDateOnly, saoPauloMidnightToInstant } from "@lazuli/domain";
 import type { StudentListInput, StudentListStatusFilter } from "@lazuli/validators";

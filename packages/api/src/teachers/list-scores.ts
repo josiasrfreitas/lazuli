@@ -1,4 +1,5 @@
-import { enrolledOn, type TransactionClient } from "@lazuli/db";
+import type { TransactionClient } from "@lazuli/db";
+import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { readStudentHealthBatch } from "@lazuli/db/student-health-batch";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { responsibilitySelect, usualTeacherOn } from "./responsibility.js";

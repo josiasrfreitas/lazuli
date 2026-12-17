@@ -1,4 +1,4 @@
-import { enrolledOn } from "@lazuli/db";
+import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { teacherPeriod } from "../dashboard/attendance-trend.js";
 import { workspaceClasses } from "./read.js";

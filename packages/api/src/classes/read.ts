@@ -1,6 +1,7 @@
 import { structuralClassName } from "./read-labels.js";
 import { searchIds } from "../search.js";
-import { enrolledOn, type Prisma, type TransactionClient } from "@lazuli/db";
+import type { Prisma, TransactionClient } from "@lazuli/db";
+import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { findNextStageInTrack, saoPauloDateOnly } from "@lazuli/domain";
 import type { classListInputSchema, z } from "@lazuli/validators";
 import {
