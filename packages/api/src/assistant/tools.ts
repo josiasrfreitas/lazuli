@@ -3,6 +3,7 @@ import { calculate, description, schema } from "./calculation/index.js";
 import { Busy } from "./calculation/busy.js";
 import type { Input } from "./calculation/contract.js";
 import { SourceError } from "./sources/contract.js";
+import { sourceLabels } from "./presentation.js";
 import { view } from "./prompt.js";
 import type { AnswerEvent } from "./answer.js";
 import type { Result, Results } from "./result.js";
@@ -62,7 +63,8 @@ export function tools(
       execute(request, async () => {
         if (!catalog.some((source) => source.key === request.nome))
           throw new SourceError("Ainda não consulto esse assunto.");
-        await events({ type: "reading", source: request.nome });
+        const subject = sourceLabels(catalog)[request.nome]?.subject;
+        await events({ type: "reading", source: request.nome, ...(subject ? { subject } : {}) });
         return conversation.read(request);
       }),
   });

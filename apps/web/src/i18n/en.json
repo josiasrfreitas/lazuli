@@ -8027,6 +8027,8 @@
   "assistantExampleRevenue": "How much have we received each month this year?",
   "assistantExampleMakeups": "Which makeup lessons still need to be scheduled?",
   "assistantCalculating": "Working out the numbers…",
+  "assistantAnySubject": "the school's records",
+  "assistantNoSubject": "No school subject is open to you here. Talk to the administration.",
   "assistantSlow": "This is taking longer than usual. You can stop and ask another way.",
   "assistantStopped": "Answer stopped",
   "assistantExpired": "This conversation expired. Start a new one.",

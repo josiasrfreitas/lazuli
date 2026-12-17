@@ -614,3 +614,22 @@ void it("says the conversation expired when a table can no longer be read", asyn
   assert.equal(reads, 1);
   screen.close();
 });
+
+void it("turns the asked order around when the same column is pressed twice in a row", async () => {
+  const { engine, reads } = spied();
+  const screen = open(engine);
+  await press(screen, OVERDUE);
+  await until(() => screen.host.querySelectorAll("tbody tr").length === 25);
+  const header = [...screen.host.querySelectorAll("th button")].find((one) =>
+    one.textContent.includes("Falta pagar"),
+  );
+  assert.ok(header instanceof window.HTMLButtonElement);
+  // The second press comes before the rows of the first one.
+  for (let pressed = 0; pressed < 2; pressed += 1)
+    act(() => {
+      header.click();
+    });
+  await until(() => header.closest("th")?.getAttribute("aria-sort") === "descending");
+  assert.deepEqual(reads.at(-1)?.sort, { column: "saldo_reais", direction: "desc" });
+  screen.close();
+});

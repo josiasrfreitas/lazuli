@@ -146,6 +146,37 @@ export function Landing({
   );
 }
 
+/** The Início around a conversation, the same for either chat. */
+function chatFrame({
+  person,
+  kit,
+  actions,
+}: {
+  person: HomePerson;
+  kit: HomeKit;
+  actions: ReactElement;
+}): (input: { newConversation: ReactNode; body: ReactNode }) => ReactElement {
+  return ({ newConversation, body }) => (
+    <InicioFrame
+      context={greetingContext(person)}
+      actions={
+        <>
+          {newConversation}
+          {actions}
+        </>
+      }
+      editing={kit.groupEditing}
+      pendingEnabled={false}
+      pendingState={kit.pending}
+      preferences={kit.handle.preferences}
+      today={person.today}
+    >
+      {kit.bar}
+      {body}
+    </InicioFrame>
+  );
+}
+
 function Content({
   person,
   kit,
@@ -159,34 +190,19 @@ function Content({
   access: ChatAccess;
   chat: boolean;
 }): ReactElement {
-  const { handle, editing, pending } = kit;
-  const frame = ({
-    newConversation,
-    body,
-  }: {
-    newConversation: ReactNode;
-    body: ReactNode;
-  }): ReactElement => (
-    <InicioFrame
-      context={greetingContext(person)}
-      actions={
-        <>
-          {newConversation}
-          {actions}
-        </>
-      }
-      editing={kit.groupEditing}
-      pendingEnabled={false}
-      pendingState={pending}
-      preferences={handle.preferences}
-      today={person.today}
-    >
-      {kit.bar}
-      {body}
-    </InicioFrame>
-  );
-  if (chat && person.lapis && access.admitted)
-    return <LapisHome name={person.name} frame={frame} key={person.personId + person.role} />;
+  const { handle, editing } = kit;
+  const frame = chatFrame({ person, kit, actions });
+  // Known before the server says how the chat stands, so the other one never shows first.
+  if (chat && person.lapis)
+    return (
+      <LapisHome
+        configured={access.status?.configured ?? false}
+        frame={frame}
+        key={`${person.personId}:${person.role}`}
+        name={person.name}
+        waiting={access.settling}
+      />
+    );
   if (chat)
     return (
       <ChatHome

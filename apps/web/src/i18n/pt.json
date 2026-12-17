@@ -8027,6 +8027,8 @@
   "assistantExampleRevenue": "Quanto recebemos por mês neste ano?",
   "assistantExampleMakeups": "Quais reposições ainda faltam marcar?",
   "assistantCalculating": "Fazendo as contas…",
+  "assistantAnySubject": "os registros da escola",
+  "assistantNoSubject": "Nenhum assunto da escola está liberado para você aqui. Fale com a administração.",
   "assistantSlow": "Está levando mais que o normal. Se preferir, pare e pergunte de outro jeito.",
   "assistantStopped": "Resposta interrompida",
   "assistantExpired": "Essa conversa expirou. Comece outra.",

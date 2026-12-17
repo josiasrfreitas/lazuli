@@ -271,12 +271,13 @@ export function TablePart({ part }: { part: TableRequest }): ReactElement {
   });
   const { page, sort } = placeOf(shown);
 
+  // Both follow what was asked for, which may still be on its way, not what is on screen.
   function onSort(column: string): void {
-    setAsked({ page: 1, sort: nextSort(column, sort) });
+    setAsked((current) => ({ page: 1, sort: nextSort(column, current.sort) }));
   }
 
   function onPage(next: number): void {
-    setAsked(sort ? { page: next, sort } : { page: next });
+    setAsked((current) => ({ ...current, page: next }));
   }
 
   const columns = window ? askedColumns(part, window) : null;

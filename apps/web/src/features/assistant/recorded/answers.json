@@ -2,7 +2,7 @@
   {
     "when": "erro",
     "events": [
-      { "type": "reading", "source": "lista_turmas" },
+      { "type": "reading", "source": "lista_turmas", "subject": "turmas" },
       { "type": "text", "position": 0, "delta": "Encontrei as turmas do semestre e" },
       { "type": "failed", "reason": "failed" }
     ]
@@ -10,7 +10,7 @@
   {
     "when": "falha",
     "events": [
-      { "type": "reading", "source": "lista_turmas" },
+      { "type": "reading", "source": "lista_turmas", "subject": "turmas" },
       { "type": "calculating" },
       {
         "type": "text",
@@ -49,7 +49,7 @@
   {
     "when": "vazia",
     "events": [
-      { "type": "reading", "source": "lista_reposicoes" },
+      { "type": "reading", "source": "lista_reposicoes", "subject": "reposições" },
       {
         "type": "text",
         "position": 0,
@@ -71,7 +71,7 @@
   {
     "when": "demora",
     "events": [
-      { "type": "reading", "source": "lista_presencas" },
+      { "type": "reading", "source": "lista_presencas", "subject": "presenças" },
       { "type": "hold" },
       {
         "type": "text",
@@ -84,7 +84,7 @@
   {
     "when": "incompleta",
     "events": [
-      { "type": "reading", "source": "lista_parcelas" },
+      { "type": "reading", "source": "lista_parcelas", "subject": "mensalidades e parcelas" },
       {
         "type": "text",
         "position": 0,
@@ -106,7 +106,7 @@
   {
     "when": "atrasada",
     "events": [
-      { "type": "reading", "source": "lista_parcelas" },
+      { "type": "reading", "source": "lista_parcelas", "subject": "mensalidades e parcelas" },
       { "type": "calculating" },
       {
         "type": "text",
@@ -129,7 +129,7 @@
   {
     "when": "recebemos",
     "events": [
-      { "type": "reading", "source": "lista_recebimentos" },
+      { "type": "reading", "source": "lista_recebimentos", "subject": "recebimentos" },
       { "type": "calculating" },
       {
         "type": "text",
@@ -153,8 +153,8 @@
   {
     "when": "reposições",
     "events": [
-      { "type": "reading", "source": "lista_reposicoes" },
-      { "type": "reading", "source": "lista_turmas" },
+      { "type": "reading", "source": "lista_reposicoes", "subject": "reposições" },
+      { "type": "reading", "source": "lista_turmas", "subject": "turmas" },
       { "type": "calculating" },
       {
         "type": "text",
@@ -193,7 +193,7 @@
   {
     "when": "vaga",
     "events": [
-      { "type": "reading", "source": "lista_horarios" },
+      { "type": "reading", "source": "lista_horarios", "subject": "grade de horários" },
       { "type": "calculating" },
       {
         "type": "text",
@@ -216,7 +216,7 @@
   {
     "when": "",
     "events": [
-      { "type": "reading", "source": "lista_turmas" },
+      { "type": "reading", "source": "lista_turmas", "subject": "turmas" },
       {
         "type": "text",
         "position": 0,

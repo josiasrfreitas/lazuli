@@ -29,6 +29,8 @@ async function generate(
   const { signal, send, question } = request;
   const { local, history } = active;
   const conversation = await openConversation(session, local, { signal });
+  const catalog = await conversation.catalog();
+  if (catalog.length === 0) throw new AssistantError("sources");
   const hold = reserve(session, lease);
   let denied: AssistantError | undefined;
   const accounting = meter(modelId, async (amount) => {

@@ -1,4 +1,6 @@
+import type { Column, Result } from "./result.js";
 import type { VisibleSource } from "./session.js";
+import { weekdayNames } from "./sources/contract.js";
 import { sources } from "./sources/index.js";
 
 type DisplayColumn = { label: string; values?: Readonly<Record<string, string>> };
@@ -24,8 +26,51 @@ export function sourceLabels(catalog: readonly VisibleSource[]): Record<string, 
   return labels;
 }
 
-export function displayedValue(field: { source: string; column: string }, value: string): string {
-  const source = sources.find((item) => item.key === field.source);
-  const labels = source?.columns[field.column]?.valueLabels;
-  return labels && Object.hasOwn(labels, value) ? (labels[value] ?? value) : value;
+/** A result column as the screen reads it. These words never reach the model. */
+export type ShownColumn = Column & { label?: string; values?: Readonly<Record<string, string>> };
+
+/** A join keeps the result's id in front of a repeated name (`r2_situacao`). */
+const joined = /^(r\d+)_(.+)$/u;
+
+/** The lists behind a result, the one a joined column came from first. */
+function contributors(
+  { name, coverage }: Result,
+  { labels, from }: { labels: Record<string, SourceLabels>; from: string | undefined },
+): SourceLabels[] {
+  const reads = coverage ?? [{ id: "", name }];
+  return [...reads.filter((read) => read.id === from), ...reads.filter((read) => read.id !== from)]
+    .map((read) => labels[read.name])
+    .filter((source) => source !== undefined);
+}
+
+/** Codes a calculation may carry under a name of its own; the first list to name one wins. */
+function carriedValues(sources: readonly SourceLabels[]): Record<string, string> {
+  const values: Record<string, string> = { ...weekdayNames };
+  for (const source of sources.toReversed())
+    for (const column of Object.values(source.columns)) Object.assign(values, column.values);
+  return values;
+}
+
+/**
+ * Names a column by the list it came from, read directly or through a calculation. A column the
+ * calculation created has no label; the screen reads its name.
+ */
+export function shownColumn(
+  column: Column,
+  { result, labels }: { result: Result; labels: Record<string, SourceLabels> },
+): ShownColumn {
+  const [, from, base = column.name] = joined.exec(column.name) ?? [];
+  const sources = contributors(result, { labels, from });
+  const known = sources.find((source) => Object.hasOwn(source.columns, base))?.columns[base];
+  if (known) return { ...column, ...known };
+  const values = carriedValues(sources);
+  // A pivot names its columns by position and describes each one with the value it stands for.
+  if (column.description !== undefined)
+    return { ...column, label: wordFor(column.description, values) };
+  return column.type === "text" ? { ...column, values } : column;
+}
+
+/** The words the person reads for a stored code; anything else stays as it is. */
+export function wordFor(value: string, values: ShownColumn["values"]): string {
+  return values && Object.hasOwn(values, value) ? (values[value] ?? value) : value;
 }

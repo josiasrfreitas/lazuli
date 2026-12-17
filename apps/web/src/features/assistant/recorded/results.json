@@ -2,11 +2,16 @@
   {
     "name": "overdue",
     "columns": [
-      { "name": "aluno", "type": "text" },
-      { "name": "vencimento", "type": "date" },
-      { "name": "dias_atraso", "type": "number" },
-      { "name": "situacao", "type": "text" },
-      { "name": "saldo_reais", "type": "number", "unit": "reais" }
+      { "name": "aluno", "label": "Aluno", "type": "text" },
+      { "name": "vencimento", "label": "Vencimento", "type": "date" },
+      { "name": "dias_atraso", "label": "Dias de atraso", "type": "number" },
+      {
+        "name": "situacao",
+        "label": "Situação",
+        "values": { "OVERDUE": "Em atraso", "PARTIAL": "Pago em parte" },
+        "type": "text"
+      },
+      { "name": "saldo_reais", "label": "Falta pagar", "type": "number", "unit": "reais" }
     ],
     "rows": [
       ["João Modelo", "2026-09-19", 88, "PARTIAL", 206.25],
@@ -79,11 +84,16 @@
   {
     "name": "cut",
     "columns": [
-      { "name": "aluno", "type": "text" },
-      { "name": "vencimento", "type": "date" },
-      { "name": "dias_atraso", "type": "number" },
-      { "name": "situacao", "type": "text" },
-      { "name": "saldo_reais", "type": "number", "unit": "reais" }
+      { "name": "aluno", "label": "Aluno", "type": "text" },
+      { "name": "vencimento", "label": "Vencimento", "type": "date" },
+      { "name": "dias_atraso", "label": "Dias de atraso", "type": "number" },
+      {
+        "name": "situacao",
+        "label": "Situação",
+        "values": { "OVERDUE": "Em atraso", "PARTIAL": "Pago em parte" },
+        "type": "text"
+      },
+      { "name": "saldo_reais", "label": "Falta pagar", "type": "number", "unit": "reais" }
     ],
     "rows": [
       ["João Modelo", "2026-09-19", 88, "PARTIAL", 206.25],
@@ -157,11 +167,11 @@
     "name": "seats",
     "cut": false,
     "columns": [
-      { "name": "turma", "type": "text" },
-      { "name": "estagio", "type": "text" },
-      { "name": "dias_da_turma", "type": "text" },
-      { "name": "hora", "type": "text" },
-      { "name": "vagas", "type": "number" }
+      { "name": "turma", "label": "Turma", "type": "text" },
+      { "name": "estagio", "label": "Estágio", "type": "text" },
+      { "name": "dias_da_turma", "label": "Dias", "type": "text" },
+      { "name": "hora", "label": "Hora", "type": "text" },
+      { "name": "vagas", "label": "Vagas", "type": "number" }
     ],
     "rows": [
       ["Turma Exemplo A", "Essentials 1", "segunda, quarta", "18:30", 4],
@@ -174,7 +184,7 @@
     "name": "revenue",
     "cut": false,
     "columns": [
-      { "name": "mes", "type": "text", "unit": "month" },
+      { "name": "mes", "label": "Mês", "type": "text", "unit": "month" },
       { "name": "recebido_reais", "type": "number", "unit": "reais" }
     ],
     "rows": [
@@ -195,7 +205,7 @@
     "name": "makeups_by_stage",
     "cut": false,
     "columns": [
-      { "name": "estagio", "type": "text" },
+      { "name": "estagio", "label": "Estágio", "type": "text" },
       { "name": "reposicoes", "type": "number" }
     ],
     "rows": [
@@ -209,10 +219,10 @@
     "name": "makeups",
     "cut": false,
     "columns": [
-      { "name": "aluno", "type": "text" },
-      { "name": "turma", "type": "text" },
-      { "name": "data", "type": "date" },
-      { "name": "minutos_livres", "type": "number" }
+      { "name": "aluno", "label": "Aluno", "type": "text" },
+      { "name": "turma", "label": "Turma", "type": "text" },
+      { "name": "data", "label": "Data", "type": "date" },
+      { "name": "minutos_livres", "label": "Minutos a marcar", "type": "number" }
     ],
     "rows": [
       ["Elisa Exemplo", "Turma Exemplo B", "2026-11-24", 90],
@@ -226,8 +236,8 @@
     "name": "nobody",
     "cut": false,
     "columns": [
-      { "name": "aluno", "type": "text" },
-      { "name": "data", "type": "date" }
+      { "name": "aluno", "label": "Aluno", "type": "text" },
+      { "name": "data", "label": "Data", "type": "date" }
     ],
     "rows": []
   }
