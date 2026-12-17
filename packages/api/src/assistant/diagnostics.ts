@@ -99,7 +99,8 @@ export const answerLog = {
 };
 /** Writes the line after the answer and never stops, delays or changes it. */
 export function logAnswer(details: AnswerLog): void {
-  queueMicrotask(() => {
+  // A later turn of the event loop, so the stream closes before even a slow logger runs.
+  setImmediate(() => {
     try {
       answerLog.write(details);
     } catch {

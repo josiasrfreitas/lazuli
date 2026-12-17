@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
 import { CalculationError } from "../../src/assistant/codes.js";
+import { answerLog, logAnswer } from "../../src/assistant/diagnostics.js";
 import { createAssistant } from "../../src/assistant/engine.js";
 import {
   describePiece,
@@ -226,4 +227,14 @@ void test("keeps the refused pieces of an answer that ends without any", async (
     outcome: "refused",
     code: "piece_format",
   });
+});
+
+test("writes the log only after the answer has finished its own work", async (context) => {
+  const order: string[] = [];
+  context.mock.method(answerLog, "write", () => order.push("log"));
+  logAnswer({ answer_id: "a", model: "m", outcome: "delivered", duration_ms: 1, ...newRecord() });
+  for (let step = 0; step < 50; step += 1) await Promise.resolve();
+  order.push("done");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(order, ["done", "log"]);
 });
