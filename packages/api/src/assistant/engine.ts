@@ -1,4 +1,11 @@
-import { streamText, type LanguageModel, type ModelMessage, APICallError } from "ai";
+import { outputLimit } from "./meter.js";
+import {
+  streamText,
+  type LanguageModelUsage,
+  type LanguageModel,
+  type ModelMessage,
+  APICallError,
+} from "ai";
 import type { AnswerPart, AnswerEvent } from "./answer.js";
 import { compact, context, type History } from "./history.js";
 import { instructions, type Actor } from "./prompt.js";
@@ -35,7 +42,12 @@ function failure(error: Error | null): AnswerEvent {
   return { type: "failed", reason: "failed" };
 }
 
+type Report = {
+  finish?: (usage: LanguageModelUsage) => Promise<void>;
+  call?: (name: string, input: object) => void;
+};
 type Run = {
+  report: Report;
   model: LanguageModel;
   actor: Actor;
   conversation: Conversation;
@@ -66,7 +78,7 @@ async function generate(
       },
     },
     maxRetries: 0,
-    maxOutputTokens: 4500,
+    maxOutputTokens: outputLimit,
     abortSignal: signal,
     onError: () => null,
   };
@@ -74,6 +86,13 @@ async function generate(
     const run = streamText({
       ...options,
       tools: tools(conversation, { calls, results, events, signal, abort, catalog }),
+      onStepEnd: async (step) => {
+        for (const call of step.toolCalls) {
+          if (call.input && typeof call.input === "object")
+            runState.report.call?.(call.toolName, call.input);
+        }
+        await runState.report.finish?.(step.usage);
+      },
       stopWhen: ({ steps }) => rewrite || steps.length >= maxSteps,
       prepareStep: ({ stepNumber }) => ({
         toolChoice: rewrite || stepNumber >= maxSteps - 1 ? "none" : "auto",
@@ -147,7 +166,7 @@ async function prepare({ conversation, history, question: raw }: Turn): Promise<
     ],
   };
 }
-export function createAssistant(model: LanguageModel): Answer {
+export function createAssistant(model: LanguageModel, report: Report = {}): Answer {
   return async function answer(...[actor, turn, events, cancel]: Arguments): Promise<AnswerPart[]> {
     const abort = new AbortController();
     const signal = AbortSignal.any([cancel, AbortSignal.timeout(deadline), abort.signal]);
@@ -157,6 +176,7 @@ export function createAssistant(model: LanguageModel): Answer {
 
       const { catalog, results, question, messages } = await prepare(turn);
       const state = {
+        report,
         model,
         actor,
         conversation: turn.conversation,

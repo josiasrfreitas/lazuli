@@ -118,3 +118,26 @@ export function createOfflineAssistantModel(
   const model: ChatLanguageModel = provider.responses(modelId);
   return model;
 }
+
+// The reservation covers the actual serialized bytes plus provider framing.
+// Leaving either the key or reservation out cannot fall back to a shared key.
+export function createReservedAssistantModel(
+  modelId: string,
+  options: { shareTraffic: false; beforeSend: (inputCeiling: number) => Promise<void> },
+): ChatLanguageModel {
+  const apiKey = readOpenAiApiKey(process.env, options.shareTraffic);
+  if (!apiKey || options.shareTraffic !== false) throw new Error("Private assistant unavailable");
+  const provider = createOpenAI({
+    apiKey,
+    fetch: boundedFetch(
+      async (url, init) => {
+        await options.beforeSend(chatInputCeiling(model));
+        init?.signal?.throwIfAborted();
+        return globalThis.fetch(url, init);
+      },
+      { limit: assistantInputLimit, measure: (bytes) => requestBytes.set(model, bytes) },
+    ),
+  });
+  const model: ChatLanguageModel = provider.responses(modelId);
+  return model;
+}
