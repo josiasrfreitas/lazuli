@@ -26,7 +26,8 @@ export const uploadNoteFile: AttachmentUpload = (file, { onProgress, signal }) =
     request.addEventListener("load", () => {
       const body = request.response as { id?: string; message?: string } | null;
       if (request.status >= OK && request.status < REDIRECT && body?.id)
-        resolve({ id: body.id, url: `${ENDPOINT}/${body.id}?previa=1` });
+        // The server shows a file once a note holds it; until then the draft shows the one picked.
+        resolve({ id: body.id, url: URL.createObjectURL(file) });
       else reject(new Error(body?.message ?? copyPt.fileNotSent));
     });
     request.addEventListener("error", () => reject(new Error(copyPt.fileNotSent)));
