@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { planFilters } from "../../src/assistant/sources/filters.js";
 import { classes } from "../../src/assistant/sources/classes.js";
+import { installments } from "../../src/assistant/sources/installments.js";
 import { students } from "../../src/assistant/sources/students.js";
 import { createRegistry } from "../../src/assistant/sources/registry.js";
 
@@ -104,4 +105,42 @@ void it("does not substitute a partial stage when a filter removed the exact cod
   const context = { source: students, refs: references, stageCodes: new Set(["e1", "e1-a"]) };
   const plan = planFilters(context, { estagio: "E1" });
   assert.throws(() => plan.select([{ estagio: "E1-A" }]), /Confira estagio/u);
+});
+
+for (const [source, field, valid, other] of [
+  [classes, "situacao", "ARCHIVED", "ACTIVE"],
+  [classes, "tipo", "VIP", "REGULAR"],
+  [classes, "formato", "ONLINE", "IN_PERSON"],
+  [classes, "dias_da_turma", "segunda", "terça"],
+  [students, "situacao", "SUSPENDED", "ACTIVE"],
+  [students, "dias_da_turma", "segunda", "terça"],
+  [installments, "situacao", "WAIVED", "PAID"],
+  [installments, "tipo", "OTHER", "TUITION"],
+  [installments, "grupo", "acordo", "normal"],
+  [installments, "dia_semana", "sábado", "quinta"],
+] as const) {
+  void it("accepts absent values and rejects unknown ones in " + source.key + "." + field, () => {
+    const context = { source, refs: references };
+    const filters = { [field]: valid };
+    const selection = planFilters(context, filters).select([{ [field]: other }]);
+    assert.deepEqual(selection.rows, []);
+    assert.deepEqual(selection.filters, filters);
+    const row = { [field]: valid };
+    assert.deepEqual(planFilters(context, filters).select([row]).rows, [row]);
+    assert.throws(
+      () => planFilters(context, { [field]: "invalid" }).select([]),
+      (error: Error) => error.message.includes(valid) && error.message.includes(other),
+    );
+  });
+}
+
+void it("reports the omitted suggestion count only beyond thirty", () => {
+  const context = { source: classes, refs: references };
+  const rows = Array.from({ length: 32 }, (_unused, index) => ({
+    semestre: "value-" + String(index + 1),
+  }));
+  const select = (): Row[] => planFilters(context, { semestre: "missing" }).select(rows).rows;
+  assert.throws(select, /value-30.*2 .*fora/u);
+  rows.splice(30);
+  assert.throws(select, /value-30$/u);
 });

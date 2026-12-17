@@ -232,3 +232,18 @@ void it("projects the authorized ledger in reais without exposing payer or benef
     grupo: "normal",
   });
 });
+
+void it("returns a complete zero for a valid installment status missing from the date range", async (context) => {
+  context.after(cleanInstallmentsTestData);
+  const dueDate = "2026-04-10";
+  await createInstallmentOrder({ dueDate });
+  const filtros = { de: dueDate, ate: dueDate, situacao: "WAIVED" };
+  const references = { ...session.references, token: () => "REF_001" };
+  const reply = await readSource({ ...session, references }, { nome: "lista_parcelas", filtros });
+  assert.equal(reply.status, "ok");
+  assert.deepEqual(reply.result.rows, []);
+  assert.equal(reply.result.total, 0);
+  assert.equal(reply.result.cut, false);
+  assert.equal(reply.result.partial, undefined);
+  assert.deepEqual(reply.result.filters, filtros);
+});
