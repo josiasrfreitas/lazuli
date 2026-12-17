@@ -116,7 +116,7 @@ export function Landing({
   person,
   arriving,
 }: {
-  person: HomePerson & { mayUseChat: boolean; lapis?: boolean };
+  person: HomePerson & { mayUseChat: boolean; lapis?: boolean; subjects: string[] };
   arriving: boolean;
 }): ReactElement {
   const hydrated = useHydrated();
@@ -184,7 +184,7 @@ function Content({
   access,
   chat,
 }: {
-  person: HomePerson & { lapis?: boolean };
+  person: HomePerson & { lapis?: boolean; subjects: string[] };
   kit: HomeKit;
   actions: ReactElement;
   access: ChatAccess;
@@ -200,6 +200,7 @@ function Content({
         frame={frame}
         key={`${person.personId}:${person.role}`}
         name={person.name}
+        subjects={person.subjects}
         waiting={access.settling}
       />
     );

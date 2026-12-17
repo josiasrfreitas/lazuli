@@ -6,14 +6,19 @@ import { greetingContext, useHydrated, type HomePerson } from "../../inicio/home
 import { InicioFrame } from "../../inicio/inicio-frame";
 import home from "../../inicio/inicio.module.css";
 import { AssistantHome } from "../assistant-home";
-import { recordedEngine } from "./engine";
+import { recordedEngine, recordedSubjects } from "./engine";
 import { httpEngine } from "../http-engine";
 
 /** The development screen, in the Início's own frame. */
-export function AssistantLab({ person }: { person: HomePerson }): ReactElement {
-  const [engine] = useState(() =>
-    new URLSearchParams(globalThis.location?.search).has("demo") ? recordedEngine() : httpEngine(),
-  );
+export function AssistantLab({
+  person,
+  subjects,
+}: {
+  person: HomePerson;
+  subjects: string[];
+}): ReactElement {
+  const [demo] = useState(() => new URLSearchParams(globalThis.location?.search).has("demo"));
+  const [engine] = useState(() => (demo ? recordedEngine() : httpEngine()));
   const hydrated = useHydrated();
   return (
     <div className={home.root} data-page-scroll="internal">
@@ -32,6 +37,7 @@ export function AssistantLab({ person }: { person: HomePerson }): ReactElement {
             </InicioFrame>
           )}
           name={person.name}
+          subjects={demo ? recordedSubjects : subjects}
         />
       ) : null}
     </div>

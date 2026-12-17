@@ -6,6 +6,8 @@ import type { Column, Coverage, Result, Row } from "../../src/assistant/result.j
 import { page } from "../../src/assistant/window.js";
 import { sourceLabels } from "../../src/assistant/presentation.js";
 import { sources } from "../../src/assistant/sources/index.js";
+import { installments } from "../../src/assistant/sources/installments.js";
+import { visibleSubjects } from "../../src/assistant/subjects.js";
 
 void it("describes every closed category and only the columns the viewer can read", () => {
   const metadata = sourceLabels(
@@ -106,4 +108,15 @@ void it("orders a calculation by the words on screen, not by the stored codes", 
     shown,
     shown.toSorted((left, right) => left.localeCompare(right, "pt-BR")),
   );
+});
+
+void it("names only the subjects this person can ask about, and each new one by itself", () => {
+  assert.deepEqual(
+    visibleSubjects({ role: "SYSTEM_ADMIN" }),
+    sources.map((source) => source.key),
+  );
+  const receipts = { ...installments, key: "lista_recebimentos" };
+  assert.ok(visibleSubjects({ role: "ADMIN" }, [...sources, receipts]).includes(receipts.key));
+  // Money stays out for who cannot read it.
+  assert.deepEqual(visibleSubjects({ role: "SECRETARY" }), ["lista_alunos", "lista_turmas"]);
 });
