@@ -184,28 +184,28 @@ void it("asks the server for each page and for the order, and never sorts the pa
 });
 
 void it("draws a grouped table from one read of every row, in a size the server accepts", async () => {
-  const style = {
-    sort: null,
-    rows: null,
-    totals: [],
-    bars: [],
-    emphasis: null,
-    groupBy: "situacao",
-    density: "normal",
-  } as const;
-  const { engine, reads } = spied(async function* () {
-    yield {
-      type: "part",
-      position: 0,
-      part: {
-        type: "table",
-        width: "full",
-        style,
-        result: "overdue",
-        columns: ["aluno", "situacao"],
-        title: "Por situação",
+  const grouped: AnswerEvent = {
+    type: "part",
+    position: 0,
+    part: {
+      type: "table",
+      width: "full",
+      style: {
+        sort: null,
+        rows: null,
+        totals: [],
+        bars: [],
+        emphasis: null,
+        groupBy: "situacao",
+        density: "normal",
       },
-    };
+      result: "overdue",
+      columns: ["aluno", "situacao"],
+      title: "Por situação",
+    },
+  };
+  const { engine, reads } = spied(async function* () {
+    yield grouped;
     yield { type: "done" };
     await Promise.resolve();
   });
