@@ -9,7 +9,14 @@ import type { Context, StaffUser } from "../trpc/context.js";
 import { holdsCapability, isAdministrator } from "../trpc/rbac.js";
 import type { ResultRequest, ResultWindow } from "./answer.js";
 import type { Result, Results } from "./result.js";
-import { Aliases, createAliasBook, type AliasBook, directory, type Revealed } from "./aliases.js";
+import {
+  Aliases,
+  createAliasBook,
+  type AliasBook,
+  courseWords,
+  directory,
+  type Revealed,
+} from "./aliases.js";
 import { sources } from "./sources/index.js";
 import { permitted, querySource, type Request } from "./sources/registry.js";
 import { SourceError, type Column, type Source } from "./sources/contract.js";
@@ -210,7 +217,7 @@ function reader(
           .filter((source) => holdsCapability(actor, ...source.capabilities))
           .map((source) => permitted(source, actor));
         const aliases = async (): Promise<Aliases> =>
-          new Aliases({ ...state, literals }, await directory(tx, visible));
+          new Aliases({ ...state, literals }, await directory(tx, visible), await courseWords(tx));
         const response = await run({ tx, actor, visible, aliases });
         signal.throwIfAborted();
         return response;

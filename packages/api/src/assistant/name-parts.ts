@@ -84,3 +84,53 @@ export function fragments(text: string): (name: string) => string[] {
     return out;
   };
 }
+
+// The next word when it is written as a surname: capitalized, after at most one connector. A number
+// after it makes it a code ("Essentials 1"), and an acronym is not a name.
+const surname =
+  /^(?:[ \t]+|-)(?:d(?:[aeo]|[ao]s)[ \t]+)?((?:\p{L}['’])?\p{Lu}[\p{Ll}\p{M}]+(?:-\p{Lu}[\p{Ll}\p{M}]+)*)(?![\p{L}\p{N}_])(?![ \t]+\d)/u;
+const capitalized = new Set(
+  (
+    "janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro " +
+    "segunda terca quarta quinta sexta sabado domingo seg ter qua qui sex sab dom " +
+    "pix boleto cartao credito debito dinheiro natal pascoa carnaval " +
+    "quanto quantos quantas qual quais quando como onde deve tem esta pagou faltou"
+  ).split(" "),
+);
+
+/** How far the surname of somebody else goes after a registered name; zero when there is none. */
+export function foreignSurname(
+  text: string,
+  isOther: (word: string, start: number) => boolean,
+): number {
+  let end = 0;
+  for (;;) {
+    const match = surname.exec(text.slice(end));
+    const word = match?.[1];
+    if (!match || !word || capitalized.has(normalize(word))) return end;
+    if (!isOther(word, end + match[0].length - word.length)) return end;
+    end += match[0].length;
+  }
+}
+
+const afterNegotiator =
+  "em entre no na nos nas desde durante até ate para por pelo pela hoje ontem agora este esse neste nesse " +
+  "que quem qual quais quanto quantos quanta quantas quando como onde mais menos ainda já ja não nao também tambem " +
+  "fez faz fechou fecha negociou negocia renegociou registrou recebeu recebe cobrou atendeu abriu deu conseguiu " +
+  "perdeu tem teve tinha está tá ta foi ficou vai pode deve precisa acordo acordos";
+const word = String.raw`(?![\p{L}\p{M}])`;
+const stop = `(?:(?:${afterNegotiator.replaceAll(" ", "|")})${word}|com\\s+(?:mais|menos|maior|menor|acordos?)${word})`;
+const negotiator = new RegExp(
+  String.raw`\b(negociadora?)\s+(?![A-Z_]+_\d+|(?:d[aeo]s?|e|com)${word})(?!${stop})([\p{L}\p{M}'’-]+(?:\s+(?!${stop})[\p{L}\p{M}'’-]+)*)`,
+  "giu",
+);
+const pastTense = /\s\p{Ll}+(?:ou|eu|iu|[aei]ram)(?![\p{L}\p{M}]).*$/su;
+
+/** Hides the name written after "negociador" and keeps the question that follows it. */
+export function maskNegotiator(text: string, mark: (name: string) => string): string {
+  return text.replaceAll(negotiator, (_match, role: string, words: string) => {
+    // After a capitalized name, a lowercase verb that is not in the list still ends it.
+    const name = /^\p{Lu}/u.test(words) ? words.replace(pastTense, "") : words;
+    return role + " " + mark(name) + words.slice(name.length);
+  });
+}

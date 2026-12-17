@@ -1,7 +1,9 @@
 import { classDirectory, classNameFields } from "./class-names.js";
 import {
   components,
+  foreignSurname,
   fragments,
+  maskNegotiator,
   minimumNameLength,
   namesSomebody,
   personalName,
@@ -72,6 +74,12 @@ export async function directory(tx: TransactionClient, sources: Source[]): Promi
   await addSourcePeople(tx, { sources, entries });
   await addPrivateNames(tx, entries);
   return entries;
+}
+/** The words of stages and tracks: after a name, "Upper" is a course and not a surname. */
+export async function courseWords(tx: TransactionClient): Promise<Set<string>> {
+  const named = { where: { deletedAt: null }, select: { name: true } };
+  const rows = [...(await tx.stage.findMany(named)), ...(await tx.track.findMany(named))];
+  return new Set(rows.flatMap(({ name }) => components(name)));
 }
 async function addSourcePeople(
   tx: TransactionClient,
@@ -167,6 +175,8 @@ export class Aliases implements References {
   constructor(
     readonly book: AliasBook & { literals?: Map<string, string> },
     readonly entries: Directory,
+    /** Words of the catalog's stages and tracks, which are not surnames. */
+    private readonly courseWords: ReadonlySet<string> = new Set(),
   ) {
     this.literals = book.literals ?? new Map<string, string>();
     this.indexDocuments();
@@ -273,23 +283,34 @@ export class Aliases implements References {
         /\b(come[cç](?:a|am|ando) com|inicia(?:m)? com|cont[eé]m|nome com|sobrenome)\s+["“']?([\p{L}]+)["”']?/giu,
         (...parts: string[]) => String(parts[1]) + " " + this.marker("BUSCA", parts[2] ?? ""),
       );
+    const missing = (name: string): string => this.marker("PESSOA_NAO_LOCALIZADA", name);
     const masked = substitute(clean, {
       options: matchingTerms(this.entries, clean),
       choice: (ids, mention) => this.choice(ids, { ...mention, offered }),
+      stranger: (found, matchAt) => this.stranger(found, matchAt),
+      missing,
     });
     return redactContacts(
-      masked
-        .replaceAll(
-          /\b(negociadora?)\s+(?![A-Z_]+_\d+)([\p{L}\p{M}]+(?:\s+(?!(?:em|entre|no|na|desde|durante|até|para|por|hoje)\b)[\p{L}\p{M}]+)*)/giu,
-          (...parts: string[]) =>
-            String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
-        )
-        .replaceAll(
-          /\b(alun[oa]|professora?|pagador[a]?|responsável|estudante|interessad[oa])\s+(\p{Lu}[\p{Ll}\p{M}]+(?:\s+\p{Lu}[\p{Ll}\p{M}]+)*)/gu,
-          (...parts: string[]) =>
-            String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
-        ),
+      maskNegotiator(masked, missing).replaceAll(
+        /\b(alun[oa]|professora?|pagador[a]?|responsável|estudante|interessad[oa])\s+(\p{Lu}[\p{Ll}\p{M}]+(?:\s+\p{Lu}[\p{Ll}\p{M}]+)*)/gu,
+        (...parts: string[]) => String(parts[1]) + " " + missing(parts[2] ?? ""),
+      ),
     );
+  }
+  /** The length of a surname, after the name found, that belongs to none of the people found. */
+  private stranger({ ids, rest, ...mention }: Found, matchAt: MatchAt): number {
+    const found = [...ids].flatMap((id) => this.entries.get(id) ?? []);
+    const people = found.filter(({ kind }) => kind !== "TURMA" && kind !== "DOCUMENTO");
+    if (people.length === 0 || /\p{N}/u.test(mention.literal) || ordinaryWord(mention)) return 0;
+    const own = new Set(
+      people.flatMap(({ name, formerNames = [] }) => [name, ...formerNames].flatMap(components)),
+    );
+    return foreignSurname(rest, (word, start) => {
+      const parts = components(word);
+      if (parts.some((part) => own.has(part) || this.courseWords.has(part))) return false;
+      const next = [...(matchAt(start)?.ids ?? [])];
+      return next.length === 0 || next.some((id) => this.entries.get(id)?.kind !== "TURMA");
+    });
   }
   private marker(kind: string, literal: string): string {
     const term = normalize(literal);
@@ -423,45 +444,62 @@ function roleAtEnd(
   if (/\bresponsavel$/u.test(before)) return "RESPONSAVEL";
   return undefined;
 }
-function substitute(
-  text: string,
-  {
-    options,
-    choice,
-  }: { options: Map<string, Set<string>>; choice: (ids: Set<string>, mention: Mention) => string },
-): string {
+type Match = { ids: Set<string>; end: number };
+/** What is written from a place in the rest of the text, when it is a registered name. */
+type MatchAt = (start: number) => Match | undefined;
+type Found = Omit<Mention, "offered"> & { ids: Set<string>; rest: string };
+type Choices = {
+  options: Map<string, Set<string>>;
+  choice: (ids: Set<string>, mention: Mention) => string;
+  stranger: (found: Found, matchAt: MatchAt) => number;
+  missing: (literal: string) => string;
+};
+/** The longest registered name written from each word on. */
+function matcher(text: string, options: Choices["options"]): MatchAt {
   const words = [...text.matchAll(/[\p{L}\p{M}\p{N}_]+/gu)];
-  let output = "",
-    cursor = 0;
   let longest = 0;
   for (const key of options.keys()) longest = Math.max(longest, key.length);
-  for (const [startIndex, word] of words.entries()) {
-    if (word.index < cursor) continue;
+  return (start) => {
     let key = "",
-      end = word.index,
-      found: Set<string> | undefined;
-    for (let position = startIndex; position < words.length; position++) {
-      const next = words[position]!;
-      key += compact(next[0]);
-      if (key.length > longest) break;
+      match: Match | undefined;
+    for (let position = words.findIndex(({ index }) => index === start); ; position++) {
+      const next = position < 0 ? undefined : words[position];
+      key += compact(next?.[0] ?? "");
+      if (!next || key.length > longest) return match;
       const ids = options.get(key);
-      if (ids) {
-        found = ids;
-        end = next.index + next[0].length;
-      }
+      if (ids) match = { ids, end: next.index + next[0].length };
     }
-    if (found) {
-      output +=
-        text.slice(cursor, word.index) +
-        choice(found, {
-          literal: text.slice(word.index, end),
-          before: normalize(text.slice(0, word.index)),
-        });
-      cursor = end;
-    }
+  };
+}
+function substitute(text: string, { options, choice, stranger, missing }: Choices): string {
+  const matchAt = matcher(text, options);
+  let output = "",
+    cursor = 0;
+  for (const { index } of text.matchAll(/[\p{L}\p{M}\p{N}_]+/gu)) {
+    if (index < cursor) continue;
+    const match = matchAt(index);
+    if (!match) continue;
+    const { ids, end } = match;
+    const mention = { literal: text.slice(index, end), before: normalize(text.slice(0, index)) };
+    const extra = stranger({ ids, rest: text.slice(end), ...mention }, (start) =>
+      matchAt(end + start),
+    );
+    output += text.slice(cursor, index);
+    output += extra > 0 ? missing(text.slice(index, end + extra)) : choice(ids, mention);
+    cursor = end + extra;
   }
   return output + text.slice(cursor);
 }
+// Bullets separate lists too: only the shape of a Brazilian phone, with at least one of them, is one.
+const bullet = "[•·∙‧・●]";
+const separator = String.raw`\s*(?:${bullet}|[-.])?\s*`;
+const bulletedPhone = new RegExp(
+  String.raw`(?<![\d]|\d\s*${bullet}\s*)(?=[+()\d\s.-]*${bullet})` +
+    String.raw`(?:(?:\+?55${separator})?(?:\(?\d{2}\)?${separator})?9\d{4}${separator}\d{4}` +
+    String.raw`|(?:\+?55${separator}\(?\d{2}\)?|\(\d{2}\))${separator}\d{4}${separator}\d{4})` +
+    String.raw`(?!\d|\s*${bullet}\s*\d)`,
+  "gu",
+);
 function redactContacts(text: string): string {
   // Keep dates, currency and existing references separate from adjacent phone numbers.
   const values: string[] = [];
@@ -471,6 +509,7 @@ function redactContacts(text: string): string {
       /(?<![\d./-])(?:\d{4}-\d{2}-\d{2}|\d{1,2}([/-])\d{1,2}\1(?:\d{4}|\d{2})|R\$\s*(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{2})?|(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}|[a-z]+_\d{1,6}|r\d{1,6})(?!\d|[./-]\d)/giu,
       (value) => "\uE000" + String(values.push(value) - 1) + "\uE001",
     )
+    .replaceAll(bulletedPhone, hidden)
     .replaceAll(/\+?\(?(?:\d[\s()./‐‑‒–—-]*){6,}\d/gu, hidden)
     .replaceAll(
       /\uE000(\d+)\uE001/gu,

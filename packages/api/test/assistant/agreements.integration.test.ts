@@ -253,7 +253,7 @@ void it("keeps one event per agreement and reads only the affected installments"
     }
     assert.match(
       aliases.mask("negociador desconhecido fez quantos acordos?"),
-      /^negociador PESSOA_NAO_LOCALIZADA_\d+\?$/u,
+      /^negociador PESSOA_NAO_LOCALIZADA_\d+ fez quantos acordos\?$/u,
     );
     assert.ok(!aliases.deliver(aliases.token(user.id)).text.includes(user.name));
   });
