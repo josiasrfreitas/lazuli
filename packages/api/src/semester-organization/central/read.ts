@@ -323,7 +323,7 @@ export async function readCentral(ctx: Context, semesterId: string) {
       rule(
         limits.attendance,
         "Frequência",
-        attendance !== null && attendance < limits.attendanceFloor,
+        attendance !== null && attendance < limits.attendanceFloor / 100,
       );
       rule(limits.installment, "Parcela atrasada", finance?.lateInstallment === true);
       rule(limits.material, "Material", finance?.material.state === "overdue");

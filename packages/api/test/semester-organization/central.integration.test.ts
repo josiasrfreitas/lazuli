@@ -49,11 +49,15 @@ async function clean() {
   await db.centralSettings.deleteMany({ where: scope });
   await db.semesterPlacementRevision.deleteMany({ where: { placement: scope } });
   await db.semesterPlacement.deleteMany({ where: scope });
+  await db.attendance.deleteMany({ where: { enrollment: { studentId } } });
+  await db.classSession.deleteMany({ where: { classId: { in: classes } } });
   await db.semesterClassPlan.deleteMany({ where: scope });
   await db.$transaction(async (db) => {
     await db.pedagogicalProgress.deleteMany({ where: { enrollment: { studentId } } });
     await db.enrollment.deleteMany({ where: { studentId } });
   });
+  await db.assessmentGrade.deleteMany({ where: { assessment: { studentId } } });
+  await db.stageAssessment.deleteMany({ where: { studentId } });
   await db.note.deleteMany({ where: { studentId } });
   await db.installment.deleteMany({ where: { orderId: key } });
   await db.order.deleteMany({ where: { id: key } });
@@ -67,6 +71,54 @@ async function clean() {
   await db.productLine.deleteMany({ where: { id: productLineId } });
   await db.user.deleteMany({ where: { id: actor.id } });
 }
+async function seedAcademics() {
+  const sessions = await db.classSession.createManyAndReturn({
+    data: ["03-01", "03-08", "03-15", "03-22"].map((date) => ({
+      classId: classes[12]!,
+      date: day(date),
+      startTime: new Date("1970-01-01T14:00Z"),
+      endTime: new Date("1970-01-01T15:00Z"),
+      attendanceConfirmedAt: day(date),
+    })),
+  });
+  // These students share the same source class.
+  for (const [index, present, score] of [
+    [12, 2, 61],
+    [70, 3, 60],
+    [128, 4, 59],
+  ] as const) {
+    const student = ids[index]!;
+    await db.attendance.createMany({
+      data: sessions.map((session, i) => ({
+        enrollmentId: student.enrollmentId,
+        classSessionId: session.id,
+        status: i < present ? ("PRESENT" as const) : ("ABSENT" as const),
+      })),
+    });
+    const assessment = await db.stageAssessment.create({
+      data: {
+        studentId: student.studentId,
+        stageId,
+        startedOn: day("03-01"),
+        createdById: actor.id,
+        grades: {
+          create: (["BLOCK_ONE", "BLOCK_TWO"] as const).map((phase) => ({
+            phase,
+            competence: "ORAL" as const,
+            score,
+            assessedOn: day("03-22"),
+            recordedById: actor.id,
+          })),
+        },
+      },
+    });
+    await db.pedagogicalProgress.update({
+      where: { id: student.progressId },
+      data: { assessmentId: assessment.id },
+    });
+  }
+}
+
 async function seed() {
   await db.user.create({ data: actor });
   await db.period.createMany({
@@ -195,6 +247,7 @@ async function seed() {
 test("central reads 700 students, protects scope and keeps changes atomic", async (t) => {
   t.after(clean);
   await seed();
+  await seedAcademics();
   const api = caller();
   await assert.rejects(caller("TEACHER").board(scope), { code: "FORBIDDEN" });
   await assert.rejects(
@@ -212,6 +265,14 @@ test("central reads 700 students, protects scope and keeps changes atomic", asyn
   );
   assert.equal(board.people.length, 700);
   assert.equal(board.rooms.length, 60);
+  const academicResult = (index: number) => {
+    const { attendance, grade, hold } = board.people.find((p) => p.id === selected(index).id)!;
+    return { attendance, grade, hold };
+  };
+  assert.deepEqual(academicResult(12), { attendance: 0.5, grade: 61, hold: ["Frequência"] });
+  assert.deepEqual(academicResult(70), { attendance: 0.75, grade: 60, hold: [] });
+  assert.deepEqual(academicResult(128), { attendance: 1, grade: 59, hold: ["Nota"] });
+  assert.deepEqual(academicResult(186), { attendance: null, grade: null, hold: [] });
   const person = board.people.find((row) => row.id === selected(0).id)!;
   assert.equal(person.confirmation, null);
   assert.equal(person.exitFlow, "central");
