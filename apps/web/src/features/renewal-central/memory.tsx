@@ -1,0 +1,67 @@
+"use client";
+
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
+
+type Memory = {
+  positions: Map<string, number>;
+  /** The link that opened the page on screen, to give the focus back on the way out. */
+  opened: { current: string | null };
+};
+const MemoryContext = createContext<Memory | null>(null);
+
+/** What outlives each of the three pages. The address keeps the rest. */
+export function CentralMemory({ children }: { children: ReactNode }): ReactElement {
+  const memory = useMemo<Memory>(
+    () => ({ positions: new Map<string, number>(), opened: { current: null } }),
+    [],
+  );
+  return <MemoryContext.Provider value={memory}>{children}</MemoryContext.Provider>;
+}
+
+export function useMemory(): Memory {
+  const memory = useContext(MemoryContext);
+  if (!memory) throw new Error("useMemory needs CentralMemory");
+  return memory;
+}
+
+/** The position of a list outlives its page: coming back lands where it was. */
+export function useKeptScroll(
+  box: RefObject<HTMLElement | null>,
+  { id, ready }: { id: string; ready: boolean },
+): () => void {
+  const { positions } = useMemory();
+  useLayoutEffect(() => {
+    if (box.current && ready) box.current.scrollTop = positions.get(id) ?? 0;
+  }, [box, id, positions, ready]);
+  return () => {
+    if (box.current && ready) positions.set(id, box.current.scrollTop);
+  };
+}
+
+/** Coming back, the focus returns to who was opened; arriving, it goes to the title. */
+export function useFocusOnArrival(
+  page: RefObject<HTMLElement | null>,
+  { id, ready }: { id: string; ready: boolean },
+): void {
+  const { opened } = useMemory();
+  const arrived = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ready || arrived.current === id) return;
+    arrived.current = id;
+    const from = opened.current;
+    const target =
+      (from && page.current?.querySelector<HTMLElement>(`[data-focus="${CSS.escape(from)}"]`)) ||
+      page.current?.querySelector<HTMLElement>("h1");
+    target?.focus({ preventScroll: true });
+  }, [id, opened, page, ready]);
+}

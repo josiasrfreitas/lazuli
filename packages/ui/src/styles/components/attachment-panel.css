@@ -37,6 +37,34 @@
   padding: 0.875rem 0;
   border-bottom: 1px solid var(--border);
 }
+.attachment-panel__row[data-variant="plain"] {
+  flex-wrap: wrap;
+  row-gap: 0.25rem;
+  padding: 0;
+  border: 0;
+}
+.attachment-panel__row[data-variant="plain"] .attachment-panel__copy {
+  flex: 1 1 7rem;
+}
+.attachment-panel__row[data-variant="plain"] .attachment-panel__actions {
+  margin-left: auto;
+}
+.attachment-panel__row[data-variant="plain"] strong {
+  overflow: hidden;
+  font-size: var(--lz-text-control);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attachment-panel__copy small[data-state] {
+  margin-top: 0;
+  font-size: var(--lz-text-caption);
+  font-variant-numeric: tabular-nums;
+}
+.attachment-panel__copy small[data-state="failed"],
+.attachment-panel__copy small[data-state="refused"] {
+  color: var(--destructive);
+}
 .attachment-panel__copy {
   min-width: 0;
   overflow-wrap: anywhere;

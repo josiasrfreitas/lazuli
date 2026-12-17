@@ -43,6 +43,10 @@ const risks = Prisma.sql`signals AS (
         new.declined AS declined
       FROM places old JOIN places new ON new.student_id=old.student_id AND new.ahead
         AND new.track_id IS NOT DISTINCT FROM old.track_id
+      JOIN "SemesterPlacementRevision" initial ON initial.placement_id=new.id
+        AND initial.version=1 AND initial.deleted_at IS NULL
+        AND initial.action IN ('INHERITED','CARRIED_FORWARD')
+        AND (initial.snapshot->>'exitRiskActive'='true' OR initial.snapshot->>'continuity'='LEAVING')
       WHERE old.ahead IS NOT TRUE
     )`;
 

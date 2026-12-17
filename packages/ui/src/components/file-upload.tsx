@@ -39,6 +39,8 @@ export type FileUploadProps = {
   statusLabel?: string | undefined;
   error?: string | undefined;
   onValidationError?: ((message: string) => void) | undefined;
+  /** `batch`: one bad file refuses the whole choice. `each`: only the bad ones stay out. */
+  rejection?: ("batch" | "each") | undefined;
   camera?: boolean | undefined;
   className?: string | undefined;
   /** An inline picker for files attached to an existing form row. */
@@ -66,6 +68,19 @@ function acceptsFile(file: File, accept?: string): boolean {
     if (type.endsWith("/*")) return file.type.startsWith(type.slice(0, -1));
     return file.type === type;
   });
+}
+
+export type FileLimits = Pick<FileUploadProps, "accept" | "maxSize" | "maxSizeByType">;
+export type FileProblem = "empty" | "type" | "size";
+
+const sizeLimit = (file: File, limits: FileLimits): number =>
+  Math.min(limits.maxSize, limits.maxSizeByType?.[file.type] ?? limits.maxSize);
+
+/** Why a file cannot be sent, or null. The server still decides by the bytes it receives. */
+export function fileProblem(file: File, limits: FileLimits): FileProblem | null {
+  if (file.size === 0) return "empty";
+  if (!acceptsFile(file, limits.accept)) return "type";
+  return file.size > sizeLimit(file, limits) ? "size" : null;
 }
 
 type UploadOptions = FileUploadProps & {
@@ -153,6 +168,10 @@ function useFileSelection(options: UploadOptions): FileSelection {
   function selectFiles(incoming: File[]): void {
     if (locked || incoming.length === 0) return;
     reportValidation("");
+    if (options.rejection === "each" && multiple) {
+      selectEach(incoming);
+      return;
+    }
     const error = incomingError(incoming, options);
     if (error) {
       reportValidation(error);
@@ -165,6 +184,14 @@ function useFileSelection(options: UploadOptions): FileSelection {
     }
     onValueChange(next);
   }
+  function selectEach(incoming: File[]): void {
+    const errors = incoming.flatMap((file) => fileError(file, options) ?? []);
+    const good = incoming.filter((file) => fileError(file, options) === null);
+    const next = uniqueFiles([...value, ...good]);
+    if (next.length > maxFiles) errors.push(`Selecione até ${maxFiles} arquivos por envio.`);
+    if (errors.length > 0) reportValidation(errors.join(" "));
+    if (good.length > 0) onValueChange(next.slice(0, maxFiles));
+  }
   return { validationError, reportValidation, selectFiles };
 }
 function incomingError(incoming: File[], options: UploadOptions): string | null {
@@ -176,12 +203,12 @@ function incomingError(incoming: File[], options: UploadOptions): string | null 
   return null;
 }
 function fileError(file: File, options: UploadOptions): string | null {
-  if (file.size === 0) return `“${file.name}” está vazio. Escolha outro arquivo.`;
-  if (!acceptsFile(file, options.accept))
+  const problem = fileProblem(file, options);
+  if (problem === "empty") return `“${file.name}” está vazio. Escolha outro arquivo.`;
+  if (problem === "type")
     return `“${file.name}” não está em um formato aceito. Use ${options.acceptLabel}.`;
-  const maxSize = Math.min(options.maxSize, options.maxSizeByType?.[file.type] ?? options.maxSize);
-  if (file.size > maxSize)
-    return `“${file.name}” ultrapassa ${formatFileSize(maxSize)}. Escolha um arquivo menor.`;
+  if (problem === "size")
+    return `“${file.name}” ultrapassa ${formatFileSize(sizeLimit(file, options))}. Escolha um arquivo menor.`;
   return null;
 }
 function uniqueFiles(files: File[]): File[] {

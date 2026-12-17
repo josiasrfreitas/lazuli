@@ -51,8 +51,8 @@ export { EmptyState } from "./components/empty-state";
 export type { EmptyStateProps } from "./components/empty-state";
 export { Input } from "./components/input";
 export type { InputProps, InputSize } from "./components/input";
-export { FileUpload, formatFileSize } from "./components/file-upload";
-export type { FileUploadProps } from "./components/file-upload";
+export { fileProblem, FileUpload, formatFileSize } from "./components/file-upload";
+export type { FileLimits, FileProblem, FileUploadProps } from "./components/file-upload";
 export { FileAttachmentDialog } from "./components/file-attachment-dialog";
 export type { FileAttachmentDialogProps } from "./components/file-attachment-dialog";
 export { CurrencyInput } from "./components/currency-input";
@@ -305,3 +305,30 @@ export {
   type UsageRingProps,
   type UsageRingTone,
 } from "./components/usage-ring";
+
+export { AvatarFigure, AvatarPhoto, AvatarVacant } from "./components/avatar-figure";
+export type { AvatarFigureProps, AvatarMark, AvatarVacantProps } from "./components/avatar-figure";
+export { BalanceStrip } from "./components/balance-strip";
+export type { BalanceChange, BalanceRow, BalanceTerm } from "./components/balance-strip";
+export { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/collapsible";
+export type { CollapsibleContentProps } from "./components/collapsible";
+export { IconAction } from "./components/icon-action";
+export type { IconActionProps } from "./components/icon-action";
+export { PagePath, RecordPager } from "./components/page-path";
+export type { PagePathItem, PagePathProps, RecordPagerProps } from "./components/page-path";
+
+export { AttachButton, AttachmentEditor, AttachmentList } from "./components/attachments";
+export { DOCUMENT_LIMITS } from "./components/attachments/model";
+export type {
+  AttachmentFile,
+  AttachmentLimits,
+  AttachmentState,
+} from "./components/attachments/model";
+export { AttachmentThumb } from "./components/attachments/thumb";
+export { useAttachments } from "./components/attachments/use-attachments";
+export type { Attachments, AttachmentUpload } from "./components/attachments/use-attachments";
+export { Notes } from "./components/notes";
+export type { NotesProps } from "./components/notes";
+export { NoteBody } from "./components/notes/body";
+export { NoteCount, NoteGlimpse } from "./components/notes/hint";
+export type { Note, NoteDraft, NoteSubject, NoteVersion } from "./components/notes/model";

@@ -2,6 +2,8 @@
 import copyPt from "../i18n/pt.json";
 import { useState, type ReactNode, type ReactElement } from "react";
 import { ArrowLeft, Paperclip, Plus, QrCode, X } from "lucide-react";
+import { AttachmentThumb } from "./attachments/thumb";
+import { attachmentStatus, type AttachmentFile } from "./attachments/model";
 import { Button } from "./button";
 import { FileUpload } from "./file-upload";
 import { Input } from "./input";
@@ -85,20 +87,41 @@ export function AttachmentPanel({
     </aside>
   );
 }
+export type AttachmentRowProps = {
+  title: string;
+  subtitle?: string | undefined;
+  /** Shows a thumbnail, and the state of the transfer in the place of the subtitle. */
+  file?: Pick<AttachmentFile, "type" | "url" | "state" | "progress" | "problem"> | undefined;
+  /** `plain` has no rule below it, for files inside another block. */
+  variant?: "divided" | "plain";
+  children?: ReactNode;
+};
+function AttachmentLine({
+  file,
+  subtitle,
+}: Pick<AttachmentRowProps, "file" | "subtitle">): ReactElement | null {
+  const line = (file && attachmentStatus(file)) ?? subtitle;
+  if (!line) return null;
+  const broken = file?.state === "failed" || file?.state === "refused";
+  return (
+    <small data-state={file?.state} role={broken ? "alert" : undefined}>
+      {line}
+    </small>
+  );
+}
 export function AttachmentRow({
   title,
   subtitle,
+  file,
+  variant = "divided",
   children,
-}: {
-  title: string;
-  subtitle?: string | undefined;
-  children: ReactNode;
-}): ReactElement {
+}: AttachmentRowProps): ReactElement {
   return (
-    <li className="attachment-panel__row">
+    <li className="attachment-panel__row" data-variant={variant}>
+      {file && <AttachmentThumb file={file} />}
       <div className="attachment-panel__copy">
-        <strong>{title}</strong>
-        {subtitle && <small>{subtitle}</small>}
+        <strong translate={file && "no"}>{title}</strong>
+        <AttachmentLine file={file} subtitle={subtitle} />
       </div>
       <div className="attachment-panel__actions">{children}</div>
     </li>

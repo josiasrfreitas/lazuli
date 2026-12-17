@@ -14,6 +14,7 @@ const STUDENTS_PATH = "/alunos";
 const TEACHERS_PATH = "/professores";
 const LEADS_PATH = "/interessados";
 const CLASSES_PATH = "/turmas";
+const RENEWAL_PATH = "/turmas/rematricula";
 const ASSESSMENTS_PATH = "/avaliacoes";
 const CLASS_RECORDS_PATH = "/aulas";
 const MATERIALS_PATH = "/estagios";
@@ -107,6 +108,24 @@ void describe("role-aware navigation", () => {
     assert.equal(matchesNavHref({ href: STUDENTS_PATH, pathname: "/alunos-inativos" }), false);
   });
 
+  void it("marks only Rematrícula on its pages, which live under /turmas", () => {
+    for (const pathname of [RENEWAL_PATH, `${RENEWAL_PATH}/turma/um-id`]) {
+      assert.equal(matchesNavHref({ href: CLASSES_PATH, pathname }), false);
+      assert.equal(matchesNavHref({ href: RENEWAL_PATH, pathname }), true);
+    }
+    assert.equal(matchesNavHref({ href: CLASSES_PATH, pathname: "/turmas/formacao" }), true);
+    const back = `${RENEWAL_PATH}/pessoa/um-id?filtro=atencao`;
+    const profile = { pathname: "/alunos/um-id", back };
+    assert.deepEqual(navReturnFor({ ...profile, role: "SYSTEM_ADMIN" }), {
+      href: back,
+      label: "Rematrícula",
+    });
+    assert.deepEqual(navReturnFor({ ...profile, role: "ADMIN" }), {
+      href: STUDENTS_PATH,
+      label: STUDENTS_LABEL,
+    });
+  });
+
   void it("sends administrators to home and preserves the teacher workspace", () => {
     assert.equal(homeHrefFor("ADMIN"), "/");
     assert.equal(homeHrefFor("SYSTEM_ADMIN"), "/");
@@ -166,6 +185,7 @@ void it("leaves Ajustes and the school location out of the menu: they open from 
       STUDENTS_PATH,
       TEACHERS_PATH,
       CLASSES_PATH,
+      RENEWAL_PATH,
       CLASS_RECORDS_PATH,
       MATERIALS_PATH,
       "/colaboradores",
