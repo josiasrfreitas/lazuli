@@ -23,8 +23,8 @@ const base = Object.fromEntries(
 export const schedules: Source = {
   key: "lista_horarios",
   subject: "horários",
-  meaning:
-    "Horário semanal por início da turma ou semestre, dia da grade e turno. Se o professor foi desligado e não há sucessor, a aula aparece sem professor.",
+  teacherMeaning: "Se o professor foi desligado e não há sucessor, a aula aparece sem professor.",
+  meaning: "Horário semanal por início da turma ou semestre, dia da grade e turno.",
   example: "dia=terça",
   date: classes.date,
   paths: classes.paths,

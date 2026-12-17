@@ -1,3 +1,4 @@
+import { instructions } from "../../src/assistant/prompt.js";
 import { resolveAppointmentMeeting } from "../../src/appointments/scheduling.js";
 import { readPendingLessons } from "../../src/dashboard/home-lessons.js";
 import { lessons } from "../../src/assistant/sources/lessons.js";
@@ -487,7 +488,7 @@ async function checkRestrictedStaff(chat: Conversation, nome: string): Promise<v
   assert.ok(source);
   assert.ok(source.columns.every((column) => column.name !== "colaborador"));
   const colaborador = await chat.mask(TEACHER_A_NAME);
-  assert.match(colaborador, /^COLABORADOR_\d+$/u);
+  assert.match(colaborador, /^PESSOA_NAO_LOCALIZADA_\d+$/u);
   await assert.rejects(chat.read({ nome, filtros: { colaborador } }), SourceError);
   const { id, result } = await chat.read({ nome });
   assert.ok(result.total > 0);
@@ -495,7 +496,35 @@ async function checkRestrictedStaff(chat: Conversation, nome: string): Promise<v
   const saved = await chat.result(id);
   assert.ok(saved.columns.every((column) => column.name !== "colaborador"));
 }
-void it("masks the teacher but withholds the staff axis from secretary calculations", async () => {
+void it("keeps restricted staff fields out of descriptions, examples and schemas", async () => {
+  try {
+    for (const role of ["SECRETARY", "COORDINATOR", "ADMIN", "SYSTEM_ADMIN"] as const) {
+      await db.user.update({ where: { id: ADMIN.id }, data: { role } });
+      const session = { db, staffUser: { ...ADMIN, role }, now: NOW };
+      const id = await createConversation(session);
+      const chat = await openConversation(session, id, { signal: new AbortController().signal });
+      const catalog = await chat.catalog();
+      const prompt = instructions({ role, now: NOW, semester: "2044.1" }, catalog);
+      const restricted = role === "SECRETARY" || role === "COORDINATOR";
+      const staff = /professor|titular|substituto|colaborador/iu;
+      if (restricted) assert.doesNotMatch(prompt, staff);
+      else assert.match(prompt, /titular é o habitual/u);
+      for (const item of catalog) {
+        await assert.rejects(chat.read({ nome: item.key, esquema: true }), (error: Error) => {
+          assert.ok(error instanceof SourceError);
+          assert.match(error.message, /Use de e ate/u);
+          if (restricted) assert.doesNotMatch(error.message, staff);
+          else if (item.key === "lista_aulas") assert.match(error.message, /titular/u);
+          return true;
+        });
+      }
+      await forgetConversation(session, id);
+    }
+  } finally {
+    await db.user.update({ where: { id: ADMIN.id }, data: { role: "ADMIN" } });
+  }
+});
+void it("masks staff names without granting intervention aliases to operations profiles", async () => {
   const student = await enrolledStudent();
   const teacher = await db.user.findFirstOrThrow({ where: { name: TEACHER_A_NAME } });
   const where = await createIntervention(student.id);
@@ -513,15 +542,15 @@ void it("masks the teacher but withholds the staff axis from secretary calculati
       assert.equal(result.total, 1);
       assert.equal(result.rows[0]?.colaborador, professor);
     }
-    await db.user.update({ where: { id: ADMIN.id }, data: { role: "SECRETARY" } });
-    const session = { db, staffUser: { ...ADMIN, role: "SECRETARY" as const }, now: NOW };
-    const id = await createConversation(session);
-    const chat = await openConversation(session, id, {
-      signal: new AbortController().signal,
-    });
-    await checkRestrictedStaff(chat, "lista_intervencoes");
-    await checkRestrictedStaff(chat, "lista_acompanhamentos");
-    await forgetConversation(session, id);
+    for (const role of ["SECRETARY", "COORDINATOR"] as const) {
+      await db.user.update({ where: { id: ADMIN.id }, data: { role } });
+      const session = { db, staffUser: { ...ADMIN, role }, now: NOW };
+      const id = await createConversation(session);
+      const chat = await openConversation(session, id, { signal: new AbortController().signal });
+      await checkRestrictedStaff(chat, "lista_intervencoes");
+      await checkRestrictedStaff(chat, "lista_acompanhamentos");
+      await forgetConversation(session, id);
+    }
   } finally {
     await db.user.update({ where: { id: ADMIN.id }, data: { role: "ADMIN" } });
     await db.pedagogicalFollowUp.deleteMany({ where: { interventionId } });

@@ -71,8 +71,9 @@ export const lessons: Source = {
   key: "lista_aulas",
   subject: "aulas",
   example: "chamada_pendente=true",
+  teacherMeaning: "professor é o registrado ou, sem registro, o previsto. titular é o habitual.",
   meaning:
-    "Aulas dadas = chamada_confirmada=true. encerrado indica só o fim do horário. professor é o registrado ou, sem registro, o previsto. titular é o habitual. Agendamento não comprova experiência, use registro_com_chamada=true. A próxima aula do painel inclui a em andamento. A próxima a começar exige início futuro. Para pendências use chamada_pendente=true (sem registro nem chamada após três dias).",
+    "Aulas dadas = chamada_confirmada=true. encerrado indica só o fim do horário. Agendamento não comprova experiência, use registro_com_chamada=true. A próxima aula do painel inclui a em andamento. A próxima a começar exige início futuro. Para pendências use chamada_pendente=true (sem registro nem chamada após três dias).",
   date: { column: "data", basis: "event", meaning: "Data da aula." },
   paths: ["classes.sessions", "classRecords.list"],
   capabilities: [],

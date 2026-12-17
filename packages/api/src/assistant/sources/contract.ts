@@ -140,6 +140,7 @@ export type Source = {
   key: string;
   subject: string;
   meaning: string;
+  teacherMeaning?: string;
   example: string;
   date: { column: string; basis: "snapshot" | "event"; meaning: string };
   paths: readonly string[];
