@@ -283,8 +283,8 @@ void it("leaves weekly slots unassigned after departure without a successor", as
     assert.equal(result.total, beforeDeparture.result.total);
     assert.ok(result.rows.every((row) => row.professor === null));
   } finally {
-    if (previous)
-      await db.teacherProfile.update({ where, data: { departureDate: previous.departureDate } });
-    else await db.teacherProfile.delete({ where });
+    await (previous
+      ? db.teacherProfile.update({ where, data: { departureDate: previous.departureDate } })
+      : db.teacherProfile.delete({ where }));
   }
 });
