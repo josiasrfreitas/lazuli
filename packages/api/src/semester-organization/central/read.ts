@@ -296,8 +296,6 @@ export async function readCentral(ctx: Context, semesterId: string) {
         if (!finance || finance.material.state === "unknown") gaps.push("Material sem informação");
         if (finance?.signature.state !== "signed") gaps.push("Assinatura sem informação");
       }
-      if (current && !confirmation && !r.continuityReason && !r.publishedAt)
-        gaps.push("Sem resposta da escola");
     }
     const hold: string[] = [],
       warn: string[] = [];

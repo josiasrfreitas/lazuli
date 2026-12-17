@@ -220,6 +220,9 @@ test("central reads 700 students, protects scope and keeps changes atomic", asyn
   assert.equal(overdue.finance?.lateInstallment, true);
   assert.equal(overdue.finance?.signature.state, "unknown");
   assert.equal(overdue.exit, null);
+  assert.equal(overdue.gaps.includes("Sem resposta da escola"), false);
+  assert.equal((await api.person({ ...scope, id: overdue.id })).awaitingSchoolResponse, true);
+  assert.equal((await api.person({ ...scope, id: person.id })).awaitingSchoolResponse, false);
   const signature = { contractId: overdue.finance!.contractId, version: 0, signedOn: "2097-04-14" };
   const finance = createCaller({ db, staffUser: actor, now }).finance;
   await assert.rejects(

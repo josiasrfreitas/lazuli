@@ -113,6 +113,10 @@ export const centralRouter = router({
         const board = await readCentral(context, input.semesterId);
         const person = board.people.find((r) => r.id === input.id);
         if (!person) throw notFound("Proposta não encontrada.");
+        const { continuityReason } = await context.database.semesterPlacement.findUniqueOrThrow({
+          where: { id: input.id },
+          select: { continuityReason: true },
+        });
         const history = await context.database.semesterPlacementRevision.findMany({
           where: { placementId: input.id },
           select: {
@@ -159,6 +163,13 @@ export const centralRouter = router({
         });
         return {
           person,
+          awaitingSchoolResponse:
+            !person.entry &&
+            !person.exit &&
+            person.finishing !== "done" &&
+            !person.confirmation &&
+            !continuityReason &&
+            !person.publishedAt,
           history,
           stages,
           progress: progress.map((p) => ({ ...p, academics: academics.get(p.id) ?? null })),
