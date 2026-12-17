@@ -379,13 +379,26 @@ void it("repeats the same asking while nothing says it failed, and asks a new on
   screen.close();
 });
 
-void it("asks anew in the same press when the server has no answer to give back", async () => {
+void it("keeps the repeated turn id when the server reports a connection failure", async () => {
   const { engine, asked, say, drop } = spoken();
   const screen = open(engine);
   await press(screen, OVERDUE);
   await drop(0);
   await press(screen, "Tentar de novo");
   await say(1, { type: "failed", reason: "connection" });
+  assert.equal(asked.length, 2);
+  await press(screen, "Tentar de novo");
+  assert.equal(asked[2]?.turn, asked[0]?.turn);
+  screen.close();
+});
+
+void it("asks anew in the same press when the server has no answer to give back", async () => {
+  const { engine, asked, say, drop } = spoken();
+  const screen = open(engine);
+  await press(screen, OVERDUE);
+  await drop(0);
+  await press(screen, "Tentar de novo");
+  await say(1, { type: "failed", reason: "gone" });
   assert.equal(asked.length, 3);
   assert.equal(asked[1]?.turn, asked[0]?.turn);
   assert.notEqual(asked[2]?.turn, asked[0]?.turn);
@@ -403,7 +416,7 @@ void it("asks anew in the same press when the server has no answer to give back"
   );
   assert.equal(asked.length, 4);
   await press(screen, "Tentar de novo");
-  await say(4, { type: "failed", reason: "connection" });
+  await say(4, { type: "failed", reason: "gone" });
   await say(5, says("Agora sim"), { type: "done" });
   assert.match(screen.host.textContent, /Agora sim/u);
   screen.close();

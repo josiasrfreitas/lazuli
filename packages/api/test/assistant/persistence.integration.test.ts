@@ -170,7 +170,7 @@ void it("does not repeat paid sends for a 429, a dropped request or a duplicate 
     Promise.resolve(new Response("busy", { status: 429, headers: { "retry-after": "7" } })),
   );
   assert.match(await ask(turn), /"reason":"busy","retryAfterSeconds":7/);
-  assert.match(await ask(turn), /"reason":"connection"/);
+  assert.match(await ask(turn), /"reason":"gone"/);
   assert.match(await ask(crypto.randomUUID()), /"reason":"connection"/);
   assert.equal(send.mock.callCount(), 2);
   assert.equal(await db.assistantTurn.count({ where: { sessionId: turn } }), 0);

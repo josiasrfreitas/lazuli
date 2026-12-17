@@ -11,6 +11,8 @@ export type AnswerPart =
 export type AnswerFailure =
   | "failed"
   | "connection"
+  /** The repeated turn ended without a stored answer. */
+  | "gone"
   | "busy"
   | "expired"
   | "size"

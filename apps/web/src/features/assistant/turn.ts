@@ -54,7 +54,7 @@ export function askingToRepeat({ status, failure, asking }: Turn): Asking | null
 
 /** The server's word that a repeated asking ended without an answer: only a new one helps. */
 export function isGone(event: AnswerEvent): boolean {
-  return event.type === "failed" && event.reason === "connection";
+  return event.type === "failed" && event.reason === "gone";
 }
 
 function place(parts: readonly TurnPart[], part: TurnPart): TurnPart[] {

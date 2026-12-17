@@ -88,7 +88,7 @@ async function prior(
     throw new AssistantError("expired");
   if (usage.status === "running" && now.getTime() - usage.createdAt.getTime() < leaseMs)
     throw new AssistantError("running");
-  if (usage.status !== "finished") throw new AssistantError("connection");
+  if (usage.status !== "finished") throw new AssistantError("gone");
   return { sessionId, messageId: turn, started: usage.createdAt, replay: true };
 }
 export async function begin(session: Session, admission: Admission): Promise<Lease> {

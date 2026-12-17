@@ -97,6 +97,7 @@ type Remedy = "retry" | "restart" | null;
 
 const FAILURES: Record<AnswerFailure, { message: string; remedy: Remedy }> = {
   failed: { message: copyPt.assistantFailed, remedy: "retry" },
+  gone: { message: copyPt.assistantFailed, remedy: "retry" },
   connection: { message: copyPt.assistantConnection, remedy: "retry" },
   busy: { message: copyPt.assistantBusy, remedy: "retry" },
   running: { message: copyPt.assistantRunning, remedy: "retry" },
