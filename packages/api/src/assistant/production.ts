@@ -1,3 +1,4 @@
+import { logFailure } from "./diagnostics.js";
 import { randomUUID } from "node:crypto";
 import { createReservedAssistantModel } from "@lazuli/integrations/chat-model";
 import { currentActor } from "./actor.js";
@@ -55,7 +56,7 @@ async function generate(
     shareTraffic: false,
     beforeSend: accounting.beforeSend,
   });
-  const answer = createAssistant(model, accounting);
+  const answer = createAssistant(model, { ...accounting, failure: logFailure });
   const pending: AnswerEvent[] = [];
   await answer(
     await currentActor(session),
@@ -87,7 +88,7 @@ async function replay(session: Session, { id, signal, send, turn }: RequestTurn)
     if (!entry) throw new AssistantError("expired");
     const conversation = await openConversation(session, local, { signal });
     const results = new Map<string, import("./result.js").Result>();
-    const decoded = await decode(entry.answer, { conversation, results });
+    const decoded = await decode(entry.answer, { conversation, results, stored: true });
     if (decoded.unknown) throw new AssistantError("expired");
     await emit(decoded, { signal, events: send });
     await send({ type: "done" });

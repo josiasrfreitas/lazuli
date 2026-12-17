@@ -1,3 +1,4 @@
+import { classDirectory, classNameFields } from "./class-names.js";
 import { components, fragments, minimumNameLength } from "./name-parts.js";
 import { createHmac, randomBytes } from "node:crypto";
 import { personDocuments } from "../students/documents.js";
@@ -11,6 +12,9 @@ import {
 } from "./sources/contract.js";
 
 type Entry = {
+  sourceId?: string;
+  maskOnly?: boolean;
+  formerNames?: string[];
   related?: Set<string>;
   cpf?: string | null;
   name: string;
@@ -47,8 +51,8 @@ export async function directory(tx: TransactionClient, sources: Source[]): Promi
       kind: "RESPONSAVEL",
       documents: [row.documentNumber, row.additionalRg],
     });
-  for (const row of await tx.class.findMany({ where, select: { id: true, internalCode: true } }))
-    entries.set(row.id, { name: row.internalCode, kind: "TURMA" });
+  const classes = await tx.class.findMany({ where, select: classNameFields });
+  for (const [id, entry] of classDirectory(classes)) entries.set(id, entry);
   if (sources.some((source) => source.columns.professor)) {
     const teachers = await tx.user.findMany({
       where: { ...where, OR: [{ role: "TEACHER" }, { teacherProfile: { is: where } }] },
@@ -59,8 +63,31 @@ export async function directory(tx: TransactionClient, sources: Source[]): Promi
   if (sources.some((source) => source.columns.pagador)) {
     await addPayers(tx, entries);
   }
+  await addSourcePeople(tx, { sources, entries });
   await addPrivateNames(tx, entries);
   return entries;
+}
+async function addSourcePeople(
+  tx: TransactionClient,
+  { sources, entries }: { sources: Source[]; entries: Directory },
+): Promise<void> {
+  const providers = new Set(
+    sources.flatMap((source) => Object.values(source.columns).map((column) => column.people)),
+  );
+  for (const provider of providers) {
+    if (!provider) continue;
+    for (const { id, scope, ...entry } of await provider(tx)) {
+      if (scope) {
+        entries.set(scope + ":" + id, { ...entry, sourceId: id });
+        continue;
+      }
+      const existing = entries.get(id);
+      if (!existing) entries.set(id, entry);
+      else if (entry.formerNames) {
+        existing.formerNames = entry.formerNames;
+      }
+    }
+  }
 }
 // Separate keys prevent masking-only names from becoming readable references.
 const privatePrefix = "private:";
@@ -142,7 +169,7 @@ export class Aliases implements References {
       if (token.startsWith("PESSOA_") && id.startsWith("PESSOA_"))
         this.literals.set(token, this.literals.get(token) ?? "esse nome");
       const entry = entries.get(id);
-      if (entry) this.names.set(token, entry.name);
+      if (entry) this.names.set(token, entry.maskOnly ? "Ex-colaborador" : entry.name);
     }
   }
   private indexDocuments(): void {
@@ -159,13 +186,15 @@ export class Aliases implements References {
       });
     }
   }
-  token(id: string): string {
+  token(sourceId: string, column?: string): string {
+    const scoped = column && column + ":" + sourceId;
+    const id = scoped && this.entries.has(scoped) ? scoped : sourceId;
     const entry = this.entries.get(id);
     const value =
       this.book.ids.get(id) ??
       (entry?.kind ?? "REF") + "_" + String(this.book.ids.size + 1).padStart(ordinalWidth, "0");
     this.book.ids.set(id, value);
-    if (entry) this.names.set(value, entry.name);
+    if (entry) this.names.set(value, entry.maskOnly ? "Ex-colaborador" : entry.name);
     return value;
   }
   document(id: string): string | null {
@@ -174,11 +203,32 @@ export class Aliases implements References {
   }
   personIds(token: string): readonly string[] {
     if (!this.personRef(token)) return [];
-    return [...this.book.ids].filter(([, value]) => value === token).map(([id]) => id);
+    return [...this.book.ids]
+      .filter(([, value]) => value === token)
+      .map(([id]) => this.entries.get(id)?.sourceId ?? id);
   }
   personRef(value: string): string | undefined {
     const token = value.toUpperCase();
     return this.names.has(token) && !/^(?:DOCUMENTO|TURMA|REF)_/u.test(token) ? token : undefined;
+  }
+  private granted(token: string): boolean {
+    return (
+      this.book.mentions.has(token) ||
+      [...this.book.reads.values()].some((tokens) => tokens.has(token))
+    );
+  }
+  equivalentPerson(token: string, role: string): string | undefined {
+    if (!this.granted(token)) return;
+    const id = this.personIds(token).find((key) => !key.startsWith(privatePrefix));
+    if (!id) return;
+    let match: string | undefined;
+    for (const [other, candidate] of this.book.ids) {
+      if (this.entries.get(other)?.kind !== role || other.startsWith(privatePrefix)) continue;
+      if (!this.samePerson(id, other) || !this.granted(candidate)) continue;
+      if (match) return;
+      match = candidate;
+    }
+    return match;
   }
   matchesName(...[value, term, prefix]: Parameters<References["matchesName"]>): boolean {
     const name = this.names.get(String(value));
@@ -207,7 +257,7 @@ export class Aliases implements References {
       .replaceAll(/([A-Z])([A-Z][a-z])/gu, "$1 $2");
     return components(parts).some((part) => part.length >= minimumNameLength && terms.has(part));
   }
-  mask(text: string): string {
+  mask(text: string, offered?: ReadonlySet<string>): string {
     const clean = text
       .normalize("NFKC")
       .replaceAll(/\S+@\S+/gu, hidden)
@@ -217,14 +267,20 @@ export class Aliases implements References {
       );
     const masked = substitute(clean, {
       options: matchingTerms(this.entries, clean),
-      choice: (ids, mention) => this.choice(ids, mention),
+      choice: (ids, mention) => this.choice(ids, { ...mention, offered }),
     });
     return redactContacts(
-      masked.replaceAll(
-        /\b(alun[oa]|professora?|pagador[a]?|responsável|estudante)\s+(\p{Lu}[\p{Ll}\p{M}]+(?:\s+\p{Lu}[\p{Ll}\p{M}]+)*)/gu,
-        (...parts: string[]) =>
-          String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
-      ),
+      masked
+        .replaceAll(
+          /\b(negociadora?)\s+(?![A-Z_]+_\d+)([\p{L}\p{M}]+(?:\s+(?!(?:em|entre|no|na|desde|durante|até|para|por|hoje)\b)[\p{L}\p{M}]+)*)/giu,
+          (...parts: string[]) =>
+            String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
+        )
+        .replaceAll(
+          /\b(alun[oa]|professora?|pagador[a]?|responsável|estudante|interessad[oa])\s+(\p{Lu}[\p{Ll}\p{M}]+(?:\s+\p{Lu}[\p{Ll}\p{M}]+)*)/gu,
+          (...parts: string[]) =>
+            String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
+        ),
     );
   }
   private marker(kind: string, literal: string): string {
@@ -238,14 +294,16 @@ export class Aliases implements References {
     else this.literals.set(value, literal);
     return value;
   }
-  private choice(ids: Set<string>, { before, literal }: Mention): string {
-    const visible = new Set([...ids].filter((id) => !id.startsWith(privatePrefix)));
-    if (visible.size === 0) return this.marker("PESSOA_NAO_LOCALIZADA", literal);
-    return this.select(visible, { before, literal });
+  private choice(ids: Set<string>, mention: Mention): string {
+    const visible = new Set(
+      [...ids].filter((id) => !id.startsWith(privatePrefix) && !this.entries.get(id)?.maskOnly),
+    );
+    if (visible.size === 0) return this.marker("PESSOA_NAO_LOCALIZADA", mention.literal);
+    return this.select(visible, mention);
   }
-  private select(ids: Set<string>, { before, literal }: Mention): string {
-    const requested = roleAtEnd(before);
+  private select(ids: Set<string>, { before, literal, offered }: Mention): string {
     const kinds = new Set(Array.from(ids, (id) => this.entries.get(id)?.kind));
+    const requested = roleAtEnd(before, kinds);
     if (requested && !kinds.has(requested))
       return (
         this.marker("PESSOA_NAO_LOCALIZADA", literal) +
@@ -265,7 +323,8 @@ export class Aliases implements References {
     const candidates = groups.filter(
       (group) => !requested || group.some((id) => this.entries.get(id)?.kind === requested),
     );
-    const choices = candidates.slice(0, maxChoices).map((group) => {
+    const narrowed = this.narrow(candidates, { literal, offered });
+    const choices = narrowed.slice(0, maxChoices).map((group) => {
       const tokens = group
         .map((id) => {
           const token = this.token(id);
@@ -283,6 +342,20 @@ export class Aliases implements References {
       (candidates.length > maxChoices ? " e outras opções" : "") +
       "]"
     );
+  }
+  private narrow(
+    groups: string[][],
+    { literal, offered }: Pick<Mention, "literal" | "offered">,
+  ): string[][] {
+    if (!offered?.size || groups.length < 2) return groups;
+    const exact = groups.filter((group) =>
+      group.some((id) => compact(this.entries.get(id)!.name) === compact(literal)),
+    );
+    if (exact.length === 1) return exact;
+    const matches = groups.filter((group) =>
+      group.some((id) => offered.has(this.book.ids.get(id) ?? "")),
+    );
+    return matches.length === 1 ? matches : groups;
   }
   private samePerson(left: string, right: string): boolean {
     const first = this.entries.get(left);
@@ -302,10 +375,7 @@ export class Aliases implements References {
         const token = value.toUpperCase();
         const literal = this.literals.get(token);
         if (literal) return literal;
-        const granted =
-          this.book.mentions.has(token) ||
-          [...this.book.reads.values()].some((tokens) => tokens.has(token));
-        const name = granted ? this.names.get(token) : undefined;
+        const name = this.granted(token) ? this.names.get(token) : undefined;
         if (name) return name;
         missing.add(value);
         return "";
@@ -320,7 +390,7 @@ function compact(value: string): string {
   return normalize(value.normalize("NFKC")).replaceAll(/[^\p{L}\p{N}]/gu, "");
 }
 
-type Mention = { before: string; literal: string };
+type Mention = { before: string; literal: string; offered?: ReadonlySet<string> | undefined };
 function searchMatches(
   name: string,
   { key, prefix, salt }: { key: string; prefix: boolean; salt: string },
@@ -333,9 +403,14 @@ function searchMatches(
   }
   return false;
 }
-function roleAtEnd(before: string): PersonKind | undefined {
+function roleAtEnd(
+  before: string,
+  kinds: ReadonlySet<Entry["kind"] | undefined>,
+): PersonKind | undefined {
+  if (/\bnegociadora?$/u.test(before)) return kinds.has("PROFESSOR") ? "PROFESSOR" : "COLABORADOR";
   if (/\b(?:professora?|prof|docente)$/u.test(before)) return "PROFESSOR";
   if (/\b(?:alun[oa]|estudante)$/u.test(before)) return "ALUNO";
+  if (/\binteressad[oa]$/u.test(before)) return "INTERESSADO";
   if (/\bpagadora?$/u.test(before)) return "PAGADOR";
   if (/\bresponsavel$/u.test(before)) return "RESPONSAVEL";
   return undefined;
@@ -400,7 +475,10 @@ function matchingTerms(entries: Directory, text: string): Map<string, Set<string
   const options = new Map<string, Set<string>>();
   for (const [id, entry] of entries) {
     if (entry.kind === "DOCUMENTO") continue;
-    const terms = searchTerms(entry);
+    const terms = [
+      ...searchTerms(entry),
+      ...(entry.formerNames ?? []).flatMap((name) => searchTerms({ ...entry, name })),
+    ];
     if (entry.kind !== "TURMA") terms.push(...partial(entry.name));
     for (const term of terms) {
       const key = compact(term ?? "");

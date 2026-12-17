@@ -1,0 +1,341 @@
+[
+  {
+    "name": "overdue",
+    "columns": [
+      { "name": "aluno", "label": "Aluno", "type": "text" },
+      { "name": "vencimento", "label": "Vencimento", "type": "date" },
+      { "name": "dias_atraso", "label": "Dias de atraso", "type": "number" },
+      {
+        "name": "situacao",
+        "label": "Situação",
+        "values": { "OVERDUE": "Em atraso", "PARTIAL": "Pago em parte" },
+        "type": "text"
+      },
+      { "name": "saldo_reais", "label": "Falta pagar", "type": "number", "unit": "reais" }
+    ],
+    "rows": [
+      ["João Modelo", "2026-09-19", 88, "PARTIAL", 206.25],
+      ["Clara Ensaio", "2026-09-20", 87, "PARTIAL", 227.95],
+      ["Marina Exemplo", "2026-09-22", 85, "OVERDUE", 389],
+      ["Fábio Amostra", "2026-09-23", 84, "OVERDUE", 412.5],
+      ["Olívia Ensaio", "2026-09-24", 83, "OVERDUE", 455.9],
+      ["Iara Modelo", "2026-09-26", 81, "OVERDUE", 389],
+      ["Bento Ensaio", "2026-09-27", 80, "OVERDUE", 412.5],
+      ["Lucas Exemplo", "2026-09-29", 78, "OVERDUE", 520],
+      ["Elisa Amostra", "2026-09-30", 77, "OVERDUE", 389],
+      ["Nicolas Ensaio", "2026-10-01", 76, "OVERDUE", 412.5],
+      ["Heitor Modelo", "2026-10-03", 74, "OVERDUE", 520],
+      ["Alice Ensaio", "2026-10-04", 73, "OVERDUE", 389],
+      ["Kátia Exemplo", "2026-10-06", 71, "PARTIAL", 227.95],
+      ["Davi Amostra", "2026-10-07", 70, "PARTIAL", 260.0],
+      ["Marina Ensaio", "2026-10-08", 69, "PARTIAL", 194.5],
+      ["Gabriela Modelo", "2026-10-10", 67, "OVERDUE", 455.9],
+      ["Pedro Amostra", "2026-10-11", 66, "OVERDUE", 520],
+      ["João Exemplo", "2026-10-13", 64, "OVERDUE", 412.5],
+      ["Clara Amostra", "2026-10-14", 63, "OVERDUE", 455.9],
+      ["Lucas Ensaio", "2026-10-15", 62, "OVERDUE", 520],
+      ["Fábio Modelo", "2026-10-17", 60, "OVERDUE", 412.5],
+      ["Olívia Amostra", "2026-10-18", 59, "OVERDUE", 455.9],
+      ["Iara Exemplo", "2026-10-20", 57, "OVERDUE", 389],
+      ["Bento Amostra", "2026-10-21", 56, "OVERDUE", 412.5],
+      ["Kátia Ensaio", "2026-10-22", 55, "OVERDUE", 455.9],
+      ["Elisa Modelo", "2026-10-24", 53, "PARTIAL", 194.5],
+      ["Nicolas Amostra", "2026-10-25", 52, "PARTIAL", 206.25],
+      ["Heitor Exemplo", "2026-10-27", 50, "OVERDUE", 520],
+      ["Alice Amostra", "2026-10-28", 49, "OVERDUE", 389],
+      ["João Ensaio", "2026-10-29", 48, "OVERDUE", 412.5],
+      ["Davi Modelo", "2026-10-31", 46, "OVERDUE", 520],
+      ["Marina Amostra", "2026-11-01", 45, "OVERDUE", 389],
+      ["Gabriela Exemplo", "2026-11-03", 43, "OVERDUE", 455.9],
+      ["Pedro Modelo", "2026-11-04", 42, "OVERDUE", 520],
+      ["Iara Ensaio", "2026-11-05", 41, "OVERDUE", 389],
+      ["Clara Modelo", "2026-11-07", 39, "OVERDUE", 455.9],
+      ["Lucas Amostra", "2026-11-08", 38, "OVERDUE", 520],
+      ["Fábio Exemplo", "2026-11-10", 36, "PARTIAL", 206.25],
+      ["Olívia Modelo", "2026-11-11", 35, "PARTIAL", 227.95],
+      ["Heitor Ensaio", "2026-11-12", 34, "PARTIAL", 260.0],
+      ["Bento Modelo", "2026-11-14", 32, "OVERDUE", 412.5],
+      ["Kátia Amostra", "2026-11-15", 31, "OVERDUE", 455.9],
+      ["Elisa Exemplo", "2026-11-17", 29, "OVERDUE", 389],
+      ["Nicolas Modelo", "2026-11-18", 28, "OVERDUE", 412.5],
+      ["Gabriela Ensaio", "2026-11-19", 27, "OVERDUE", 455.9],
+      ["Alice Modelo", "2026-11-21", 25, "OVERDUE", 389],
+      ["João Amostra", "2026-11-22", 24, "OVERDUE", 412.5],
+      ["Davi Exemplo", "2026-11-24", 22, "OVERDUE", 520],
+      ["Marina Modelo", "2026-11-25", 21, "OVERDUE", 389],
+      ["Fábio Ensaio", "2026-11-26", 20, "OVERDUE", 412.5],
+      ["Pedro Exemplo", "2026-11-28", 18, "PARTIAL", 260.0],
+      ["Iara Amostra", "2026-11-29", 17, "PARTIAL", 194.5],
+      ["Clara Exemplo", "2026-12-01", 15, "OVERDUE", 455.9],
+      ["Lucas Modelo", "2026-12-02", 14, "OVERDUE", 520],
+      ["Elisa Ensaio", "2026-12-03", 13, "OVERDUE", 389],
+      ["Olívia Exemplo", "2026-12-05", 11, "OVERDUE", 455.9],
+      ["Heitor Amostra", "2026-12-06", 10, "OVERDUE", 520],
+      ["Bento Exemplo", "2026-12-08", 8, "OVERDUE", 412.5],
+      ["Kátia Modelo", "2026-12-09", 7, "OVERDUE", 455.9],
+      ["Davi Ensaio", "2026-12-10", 6, "OVERDUE", 520],
+      ["Nicolas Exemplo", "2026-12-12", 4, "OVERDUE", 412.5],
+      ["Gabriela Amostra", "2026-12-13", 3, "OVERDUE", 455.9],
+      ["Alice Exemplo", "2026-12-15", 1, "PARTIAL", 194.5]
+    ],
+    "totals": { "saldo_reais": 25057.8 },
+    "cut": false
+  },
+  {
+    "name": "cut",
+    "columns": [
+      { "name": "aluno", "label": "Aluno", "type": "text" },
+      { "name": "vencimento", "label": "Vencimento", "type": "date" },
+      { "name": "dias_atraso", "label": "Dias de atraso", "type": "number" },
+      {
+        "name": "situacao",
+        "label": "Situação",
+        "values": { "OVERDUE": "Em atraso", "PARTIAL": "Pago em parte" },
+        "type": "text"
+      },
+      { "name": "saldo_reais", "label": "Falta pagar", "type": "number", "unit": "reais" }
+    ],
+    "rows": [
+      ["João Modelo", "2026-09-19", 88, "PARTIAL", 206.25],
+      ["Clara Ensaio", "2026-09-20", 87, "PARTIAL", 227.95],
+      ["Marina Exemplo", "2026-09-22", 85, "OVERDUE", 389],
+      ["Fábio Amostra", "2026-09-23", 84, "OVERDUE", 412.5],
+      ["Olívia Ensaio", "2026-09-24", 83, "OVERDUE", 455.9],
+      ["Iara Modelo", "2026-09-26", 81, "OVERDUE", 389],
+      ["Bento Ensaio", "2026-09-27", 80, "OVERDUE", 412.5],
+      ["Lucas Exemplo", "2026-09-29", 78, "OVERDUE", 520],
+      ["Elisa Amostra", "2026-09-30", 77, "OVERDUE", 389],
+      ["Nicolas Ensaio", "2026-10-01", 76, "OVERDUE", 412.5],
+      ["Heitor Modelo", "2026-10-03", 74, "OVERDUE", 520],
+      ["Alice Ensaio", "2026-10-04", 73, "OVERDUE", 389],
+      ["Kátia Exemplo", "2026-10-06", 71, "PARTIAL", 227.95],
+      ["Davi Amostra", "2026-10-07", 70, "PARTIAL", 260.0],
+      ["Marina Ensaio", "2026-10-08", 69, "PARTIAL", 194.5],
+      ["Gabriela Modelo", "2026-10-10", 67, "OVERDUE", 455.9],
+      ["Pedro Amostra", "2026-10-11", 66, "OVERDUE", 520],
+      ["João Exemplo", "2026-10-13", 64, "OVERDUE", 412.5],
+      ["Clara Amostra", "2026-10-14", 63, "OVERDUE", 455.9],
+      ["Lucas Ensaio", "2026-10-15", 62, "OVERDUE", 520],
+      ["Fábio Modelo", "2026-10-17", 60, "OVERDUE", 412.5],
+      ["Olívia Amostra", "2026-10-18", 59, "OVERDUE", 455.9],
+      ["Iara Exemplo", "2026-10-20", 57, "OVERDUE", 389],
+      ["Bento Amostra", "2026-10-21", 56, "OVERDUE", 412.5],
+      ["Kátia Ensaio", "2026-10-22", 55, "OVERDUE", 455.9],
+      ["Elisa Modelo", "2026-10-24", 53, "PARTIAL", 194.5],
+      ["Nicolas Amostra", "2026-10-25", 52, "PARTIAL", 206.25],
+      ["Heitor Exemplo", "2026-10-27", 50, "OVERDUE", 520],
+      ["Alice Amostra", "2026-10-28", 49, "OVERDUE", 389],
+      ["João Ensaio", "2026-10-29", 48, "OVERDUE", 412.5],
+      ["Davi Modelo", "2026-10-31", 46, "OVERDUE", 520],
+      ["Marina Amostra", "2026-11-01", 45, "OVERDUE", 389],
+      ["Gabriela Exemplo", "2026-11-03", 43, "OVERDUE", 455.9],
+      ["Pedro Modelo", "2026-11-04", 42, "OVERDUE", 520],
+      ["Iara Ensaio", "2026-11-05", 41, "OVERDUE", 389],
+      ["Clara Modelo", "2026-11-07", 39, "OVERDUE", 455.9],
+      ["Lucas Amostra", "2026-11-08", 38, "OVERDUE", 520],
+      ["Fábio Exemplo", "2026-11-10", 36, "PARTIAL", 206.25],
+      ["Olívia Modelo", "2026-11-11", 35, "PARTIAL", 227.95],
+      ["Heitor Ensaio", "2026-11-12", 34, "PARTIAL", 260.0],
+      ["Bento Modelo", "2026-11-14", 32, "OVERDUE", 412.5],
+      ["Kátia Amostra", "2026-11-15", 31, "OVERDUE", 455.9],
+      ["Elisa Exemplo", "2026-11-17", 29, "OVERDUE", 389],
+      ["Nicolas Modelo", "2026-11-18", 28, "OVERDUE", 412.5],
+      ["Gabriela Ensaio", "2026-11-19", 27, "OVERDUE", 455.9],
+      ["Alice Modelo", "2026-11-21", 25, "OVERDUE", 389],
+      ["João Amostra", "2026-11-22", 24, "OVERDUE", 412.5],
+      ["Davi Exemplo", "2026-11-24", 22, "OVERDUE", 520],
+      ["Marina Modelo", "2026-11-25", 21, "OVERDUE", 389],
+      ["Fábio Ensaio", "2026-11-26", 20, "OVERDUE", 412.5],
+      ["Pedro Exemplo", "2026-11-28", 18, "PARTIAL", 260.0],
+      ["Iara Amostra", "2026-11-29", 17, "PARTIAL", 194.5],
+      ["Clara Exemplo", "2026-12-01", 15, "OVERDUE", 455.9],
+      ["Lucas Modelo", "2026-12-02", 14, "OVERDUE", 520],
+      ["Elisa Ensaio", "2026-12-03", 13, "OVERDUE", 389],
+      ["Olívia Exemplo", "2026-12-05", 11, "OVERDUE", 455.9],
+      ["Heitor Amostra", "2026-12-06", 10, "OVERDUE", 520],
+      ["Bento Exemplo", "2026-12-08", 8, "OVERDUE", 412.5],
+      ["Kátia Modelo", "2026-12-09", 7, "OVERDUE", 455.9],
+      ["Davi Ensaio", "2026-12-10", 6, "OVERDUE", 520],
+      ["Nicolas Exemplo", "2026-12-12", 4, "OVERDUE", 412.5],
+      ["Gabriela Amostra", "2026-12-13", 3, "OVERDUE", 455.9],
+      ["Alice Exemplo", "2026-12-15", 1, "PARTIAL", 194.5]
+    ],
+    "totals": { "saldo_reais": 25057.8 },
+    "cut": true
+  },
+  {
+    "name": "seats",
+    "cut": false,
+    "columns": [
+      { "name": "turma", "label": "Turma", "type": "text" },
+      { "name": "estagio", "label": "Estágio", "type": "text" },
+      { "name": "dias_da_turma", "label": "Dias", "type": "text" },
+      { "name": "hora", "label": "Hora", "type": "text" },
+      { "name": "vagas", "label": "Vagas", "type": "number" }
+    ],
+    "rows": [
+      ["Turma Exemplo A", "Essentials 1", "segunda, quarta", "18:30", 4],
+      ["Turma Exemplo B", "Essentials 2", "terça, quinta", "19:00", 2],
+      ["Turma Exemplo C", "Conversation 1", "terça, quinta", "20:00", 5],
+      ["Turma Exemplo D", "Essentials 3", "segunda, quarta", "19:30", 1]
+    ]
+  },
+  {
+    "name": "revenue",
+    "cut": false,
+    "columns": [
+      { "name": "mes", "label": "Mês", "type": "text", "unit": "month" },
+      { "name": "recebido_reais", "type": "number", "unit": "reais" }
+    ],
+    "rows": [
+      ["2026-01", 48210.4],
+      ["2026-02", 51930],
+      ["2026-03", 50475.9],
+      ["2026-04", 53120.35],
+      ["2026-05", 52780],
+      ["2026-06", 47660.8],
+      ["2026-07", 44905],
+      ["2026-08", 56340.2],
+      ["2026-09", 57115],
+      ["2026-10", 58902.75],
+      ["2026-11", 57480.1]
+    ]
+  },
+  {
+    "name": "makeups_by_stage",
+    "cut": false,
+    "columns": [
+      { "name": "estagio", "label": "Estágio", "type": "text" },
+      { "name": "reposicoes", "type": "number" }
+    ],
+    "rows": [
+      ["Essentials 1", 6],
+      ["Essentials 2", 9],
+      ["Essentials 3", 3],
+      ["Conversation 1", 5]
+    ]
+  },
+  {
+    "name": "makeups",
+    "cut": false,
+    "columns": [
+      { "name": "aluno", "label": "Aluno", "type": "text" },
+      { "name": "turma", "label": "Turma", "type": "text" },
+      { "name": "data", "label": "Data", "type": "date" },
+      { "name": "minutos_livres", "label": "Minutos a marcar", "type": "number" }
+    ],
+    "rows": [
+      ["Elisa Exemplo", "Turma Exemplo B", "2026-11-24", 90],
+      ["Heitor Modelo", "Turma Exemplo B", "2026-11-26", 90],
+      ["Iara Amostra", "Turma Exemplo A", "2026-12-02", 60],
+      ["Lucas Ensaio", "Turma Exemplo C", "2026-12-03", 90],
+      ["Marina Exemplo", "Turma Exemplo D", "2026-12-07", 45]
+    ]
+  },
+  {
+    "name": "nobody",
+    "cut": false,
+    "columns": [
+      { "name": "aluno", "label": "Aluno", "type": "text" },
+      { "name": "data", "label": "Data", "type": "date" }
+    ],
+    "rows": []
+  },
+  {
+    "name": "age_bands",
+    "cut": false,
+    "columns": [
+      { "name": "faixa_etaria", "label": "Faixa etária", "type": "text" },
+      { "name": "alunos", "label": "Alunos", "type": "number" }
+    ],
+    "rows": [
+      ["Crianças", 54],
+      ["Adolescentes", 110],
+      ["Adultos", 68],
+      ["Não informada", 9]
+    ]
+  },
+  {
+    "name": "stage_by_age",
+    "cut": false,
+    "columns": [
+      { "name": "estagio", "label": "Estágio", "type": "text" },
+      { "name": "faixa_etaria", "label": "Faixa etária", "type": "text" },
+      { "name": "alunos", "label": "Alunos", "type": "number" }
+    ],
+    "rows": [
+      ["Essentials 1", "Crianças", 21],
+      ["Essentials 1", "Adolescentes", 24],
+      ["Essentials 1", "Adultos", 15],
+      ["Essentials 2", "Crianças", 18],
+      ["Essentials 2", "Adolescentes", 27],
+      ["Essentials 2", "Adultos", 12],
+      ["Essentials 3", "Crianças", 9],
+      ["Essentials 3", "Adolescentes", 22],
+      ["Essentials 3", "Adultos", 14],
+      ["Conversation 1", "Adolescentes", 21],
+      ["Conversation 1", "Adultos", 17],
+      ["Conversation 2", "Adolescentes", 16],
+      ["Conversation 2", "Adultos", 10]
+    ]
+  },
+  {
+    "name": "money_by_month",
+    "cut": false,
+    "columns": [
+      { "name": "mes", "label": "Mês", "type": "text", "unit": "month" },
+      { "name": "recebido_reais", "label": "Recebido", "type": "number", "unit": "reais" },
+      { "name": "previsto_reais", "label": "Previsto", "type": "number", "unit": "reais" }
+    ],
+    "rows": [
+      ["2026-05", 52780, 55200],
+      ["2026-06", 47660.8, 52400],
+      ["2026-07", 44905, 49800],
+      ["2026-08", 56340.2, 58100],
+      ["2026-09", 57115, 59700],
+      ["2026-10", 58902.75, 60300],
+      ["2026-11", 57480.1, 61050],
+      ["2026-12", 59310, 62400]
+    ]
+  },
+  {
+    "name": "teachers",
+    "cut": false,
+    "columns": [
+      { "name": "professor", "label": "Professor", "type": "text" },
+      { "name": "alunos", "label": "Alunos", "type": "number" }
+    ],
+    "rows": [
+      ["Ana Beatriz Exemplo Cavalcante", 41],
+      ["Bruno Henrique Modelo de Oliveira", 33],
+      ["Carla Fernanda Ensaio Monteiro", 38],
+      ["Diego Amostra dos Santos Lima", 22],
+      ["Eduarda Exemplo Vasconcelos", 29],
+      ["Felipe Augusto Modelo Figueiredo", 17],
+      ["Gabriela Ensaio Albuquerque", 35],
+      ["Henrique Amostra Nascimento", 12]
+    ]
+  },
+  {
+    "name": "lessons_by_teacher",
+    "cut": false,
+    "columns": [
+      { "name": "mes", "label": "Mês", "type": "text", "unit": "month" },
+      { "name": "professor", "label": "Professor", "type": "text" },
+      { "name": "aulas", "label": "Aulas", "type": "number" }
+    ],
+    "rows": [
+      ["2026-03", "Ana Exemplo", 14],
+      ["2026-04", "Ana Exemplo", 18],
+      ["2026-06", "Ana Exemplo", 16],
+      ["2026-08", "Ana Exemplo", 21],
+      ["2026-09", "Ana Exemplo", 19],
+      ["2026-03", "Bruno Modelo", 9],
+      ["2026-04", "Bruno Modelo", 11],
+      ["2026-05", "Bruno Modelo", 12],
+      ["2026-06", "Bruno Modelo", 10],
+      ["2026-08", "Bruno Modelo", 13],
+      ["2026-09", "Bruno Modelo", 15]
+    ]
+  }
+]

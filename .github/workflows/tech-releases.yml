@@ -1,0 +1,65 @@
+name: Tech Releases
+run-name: "Tech Releases: ${{ inputs.publicar && 'publicar' || 'prévia de' }} #${{ inputs.numero }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      numero:
+        description: Número da issue ou do PR com a seção "## Novidade"
+        required: true
+        type: string
+      publicar:
+        description: Publicar no Google Chat (desmarcado, só mostra a prévia)
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: tech-releases-${{ inputs.numero }}
+  cancel-in-progress: false
+
+jobs:
+  previa:
+    name: Mostrar prévia
+    if: ${{ !inputs.publicar }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Montar prévia
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NUMERO: ${{ inputs.numero }}
+          PUBLICAR: "false"
+        run: node scripts/google-chat/tech-releases/publish.mjs
+
+  publicar:
+    name: Publicar no Google Chat
+    if: ${{ inputs.publicar }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Writes only the comment that prevents a second post.
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Publicar texto aprovado
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MURAL_TECH_RELEASES_WEBHOOK: ${{ secrets.MURAL_TECH_RELEASES_WEBHOOK }}
+          NUMERO: ${{ inputs.numero }}
+          PUBLICAR: "true"
+        run: node scripts/google-chat/tech-releases/publish.mjs

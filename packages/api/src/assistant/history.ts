@@ -1,3 +1,4 @@
+import { EngineError } from "./engine-error.js";
 import type { JsonValue } from "../catalog/definition.js";
 import type { ModelMessage } from "ai";
 import type { Result, Results } from "./result.js";
@@ -175,6 +176,18 @@ export function context(safe: string, { archive, results }: Context): string {
 }
 
 export type History = { messages: ModelMessage[]; archive: Exchange[] };
+// The reply may mention only some of the alternatives in the last masked question.
+export function previousChoices({ archive }: History): Set<string> {
+  const last = archive.at(-1);
+  const choices = new Set<string>();
+  if (!last?.question.includes("PESSOA_AMBIGUA_")) return choices;
+  const question = last.question.replaceAll(/\[Mesma pessoa nos papéis ([^\]]+)\]/gu, "$1");
+  for (const match of question.matchAll(/PESSOA_AMBIGUA_\d+ \[Escolha entre ([^\]]+)\]/gu)) {
+    for (const token of refs(match[1]!)) choices.add(token);
+  }
+  return choices;
+}
+
 export function resultIndex(ids: string[], results: Results): string[] {
   return ids.map((id) => {
     const result = results.get(id)!;
@@ -197,7 +210,7 @@ function modelAnswer(raw: string): string {
 }
 export function retainAccepted(history: ModelMessage[], masked: string): void {
   const last = history.at(-1);
-  if (last?.role !== "assistant") throw new Error("Missing assistant message");
+  if (last?.role !== "assistant") throw new EngineError("missing_message");
   const text = modelAnswer(masked);
   const context =
     typeof last.content === "string" ? [] : last.content.filter((piece) => piece.type !== "text");

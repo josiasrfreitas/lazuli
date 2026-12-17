@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactElement } from "react";
+import { useState, type Key, type ReactElement } from "react";
 import {
   Area,
   Bar,
@@ -14,8 +14,9 @@ import {
   YAxis,
 } from "recharts";
 
-import { ChartLegend, TOOLTIP_STYLE } from "~/features/finance-analytics/chart-shared";
+import { ChartLegend, TOOLTIP_STYLE } from "../../finance-analytics/chart-shared";
 
+import copyPt from "../../../i18n/pt";
 import { formatAxis, formatValue, tick } from "../../catalog-blocks/format";
 import type {
   ChartBlock,
@@ -24,9 +25,18 @@ import type {
   ResultColumn,
   Row,
 } from "../../catalog-blocks/spec";
+import { ChartReading, type ReadingRow } from "../../analytics/blocks/charts/chart-reading";
 import { drawIn, useChartMotion } from "../../catalog-blocks/use-motion";
 import styles from "./answer.module.css";
-import { axisDomain, chartShape, orderRows, type ChartShape, type Domain } from "./chart-rules";
+import { ChartVoice } from "./chart-voice";
+import {
+  axisDomain,
+  axisTicks,
+  chartShape,
+  orderRows,
+  type ChartShape,
+  type Domain,
+} from "./chart-rules";
 
 /*
  * The chart of an answer or a pinned view, a sibling of `catalog-blocks/block-chart.tsx` that adds
@@ -57,12 +67,21 @@ const EDGE = 6;
 /** A plain number axis spanning fewer units than this keeps whole ticks. */
 const FEW_UNITS = 5;
 const CURSOR_OPACITY = 0.5;
+/** Parts of one bar: square, with the card showing between them. */
+const STACKED_PART = { radius: 0, stroke: "var(--card)", strokeWidth: 1.5 };
 
 export type AnswerChartSize = "sm" | "md" | "lg";
 const HEIGHT: Record<AnswerChartSize, number> = { sm: 168, md: 232, lg: 288 };
 
-function colorOf(index: number): string {
-  return SERIES_COLORS[index % SERIES_COLORS.length] ?? "var(--chart-1)";
+/** A form someone asked for: its colors, and whether its bars lie down. */
+export type ChartLook = {
+  colors: readonly string[];
+  /** Left out, the labels decide. */
+  lying?: boolean | undefined;
+};
+
+function colorOf(index: number, colors: readonly string[] = SERIES_COLORS): string {
+  return colors[index % colors.length] ?? "var(--chart-1)";
 }
 
 function typeOf(columns: readonly ResultColumn[], name: string): ColumnType {
@@ -78,15 +97,16 @@ function valuesOf(rows: readonly Row[], series: readonly ChartSeries[]): number[
   );
 }
 
-/** Stacked bars measure their sum per category, not each part. */
+/** Stacked bars measure their sum per category, not each part; what is negative piles downwards. */
 function stackedTotals(rows: readonly Row[], series: readonly ChartSeries[]): number[] {
-  return rows.map((row) => {
-    let sum = 0;
-    for (const one of series) {
-      const cell = row[one.column];
-      sum += typeof cell === "number" ? cell : 0;
+  return rows.flatMap((row) => {
+    let above = 0;
+    let below = 0;
+    for (const value of valuesOf([row], series)) {
+      if (value < 0) below += value;
+      else above += value;
     }
-    return sum;
+    return below < 0 ? [above, below] : [above];
   });
 }
 
@@ -109,6 +129,8 @@ type MarkOptions = {
   dense: boolean;
   label: ((value: number) => string) | null;
   horizontal: boolean;
+  /** Points with a hole on both sides, which a broken line would not show; null joins the holes. */
+  lone: ReadonlySet<number> | null;
 };
 
 type CommonProps = {
@@ -140,7 +162,8 @@ function barMark(
     color,
     label,
     horizontal,
-  }: Pick<MarkOptions, "label" | "horizontal"> & {
+    stacked,
+  }: Pick<MarkOptions, "label" | "horizontal" | "stacked"> & {
     common: CommonProps;
     color: string;
   },
@@ -151,6 +174,7 @@ function barMark(
       fill={color}
       maxBarSize={MAX_BAR}
       radius={horizontal ? [0, BAR_RADIUS, BAR_RADIUS, 0] : [BAR_RADIUS, BAR_RADIUS, 0, 0]}
+      {...(stacked ? STACKED_PART : {})}
     >
       {label ? (
         <LabelList
@@ -165,23 +189,52 @@ function barMark(
   );
 }
 
+/** Where a value stands between two missing ones. */
+function lonePoints(rows: readonly Row[], column: string): ReadonlySet<number> {
+  const given = (index: number): boolean => typeof rows[index]?.[column] === "number";
+  return new Set(
+    rows.flatMap((_row, index) =>
+      given(index) && !given(index - 1) && !given(index + 1) ? [index] : [],
+    ),
+  );
+}
+
+type Dot = {
+  key?: Key | null | undefined;
+  index?: number | undefined;
+  cx?: number | undefined;
+  cy?: number | undefined;
+};
+
+function loneDot(lone: ReadonlySet<number>, color: string): (dot: Dot) => ReactElement {
+  return function dot({ key, index = -1, cx, cy }) {
+    return lone.has(index) ? (
+      <circle cx={cx} cy={cy} fill={color} key={key} r={DOT_RADIUS} />
+    ) : (
+      <g key={key} />
+    );
+  };
+}
+
 function SeriesMark({
   series,
-  index,
+  color,
   animate,
   stacked,
   dense,
   label,
   horizontal,
-}: MarkOptions & { series: ChartSeries; index: number }): ReactElement {
+  lone,
+}: MarkOptions & { series: ChartSeries; color: string }): ReactElement {
   const common = commonProps(series, { horizontal, stacked, animate });
-  const color = colorOf(index);
-  if (series.mark === "bar") return barMark(series, { common, color, label, horizontal });
+  if (series.mark === "bar") return barMark(series, { common, color, label, horizontal, stacked });
+  const alone = lone && lone.size > 0 ? loneDot(lone, color) : false;
   if (series.mark === "area")
     return (
       <Area
         {...common}
-        connectNulls
+        connectNulls={lone === null}
+        dot={alone}
         fill={color}
         fillOpacity={AREA_OPACITY}
         stroke={color}
@@ -192,8 +245,8 @@ function SeriesMark({
   return (
     <Line
       {...common}
-      connectNulls
-      dot={dense ? false : { fill: color, strokeWidth: 0, ["r"]: DOT_RADIUS }}
+      connectNulls={lone === null}
+      dot={dense ? alone : { fill: color, strokeWidth: 0, ["r"]: DOT_RADIUS }}
       stroke={color}
       strokeWidth={LINE_WIDTH}
       type="monotone"
@@ -206,8 +259,11 @@ function valueAxis(input: {
   domain: Domain;
   type: ColumnType;
   horizontal: boolean;
+  even: boolean;
 }): ReactElement {
+  const ticks = input.even ? axisTicks(input.domain) : undefined;
   const props = {
+    ...(ticks ? { ticks } : {}),
     axisLine: false,
     domain: [input.domain.min, input.domain.max],
     fontSize: FONT_SIZE,
@@ -320,7 +376,13 @@ function chartModel(
     columns,
     rows: given,
     size,
-  }: { columns: readonly ResultColumn[]; rows: readonly Row[]; size: AnswerChartSize },
+    lying,
+  }: {
+    columns: readonly ResultColumn[];
+    rows: readonly Row[];
+    size: AnswerChartSize;
+    lying: boolean | undefined;
+  },
 ): ChartModel {
   const series = block.series;
   const bars = series.some((one) => one.mark === "bar");
@@ -339,6 +401,7 @@ function chartModel(
     base: HEIGHT[size],
     series: series.length,
     lines: series.some((one) => one.mark !== "bar"),
+    lying,
   });
   const left = series.filter((one) => (one.axis ?? "left") === "left");
   const right = series.filter((one) => one.axis === "right");
@@ -360,20 +423,137 @@ function chartModel(
 
 function sideAxis(
   id: "left" | "right",
-  { side, horizontal }: { side: ChartModel["left"]; horizontal: boolean },
+  { side, horizontal, even }: { side: ChartModel["left"]; horizontal: boolean; even: boolean },
 ): ReactElement | null {
-  return side.domain ? valueAxis({ id, domain: side.domain, type: side.type, horizontal }) : null;
+  return side.domain
+    ? valueAxis({ id, domain: side.domain, type: side.type, horizontal, even })
+    : null;
 }
 
-function ChartCaption({ series }: { series: readonly ChartSeries[] }): ReactElement | null {
+function ChartCaption({
+  series,
+  colors,
+}: {
+  series: readonly ChartSeries[];
+  colors: readonly string[] | undefined;
+}): ReactElement | null {
   if (series.length <= 1) return null;
   return (
     <figcaption className="flex flex-wrap gap-x-4 gap-y-1">
       {series.map((one, index) => (
-        <ChartLegend color={colorOf(index)} key={one.column} label={one.label ?? one.column} />
+        <ChartLegend
+          color={colorOf(index, colors)}
+          key={one.column}
+          label={one.label ?? one.column}
+        />
       ))}
     </figcaption>
   );
+}
+
+/** A rule through a line's point; over a bar it would only cut the bar in two. */
+function cursorOf(series: readonly ChartSeries[]): false | { stroke: string } {
+  return series.some((one) => one.mark !== "bar") && { stroke: "var(--border-strong)" };
+}
+
+/** What turns a row into words. */
+type Words = {
+  block: ChartBlock;
+  columns: readonly ResultColumn[];
+  format: typeof formatValue;
+  categoryType: ColumnType;
+  colors?: readonly string[] | undefined;
+};
+
+/** Every series of one category, and their sum when they are parts of one bar. */
+function readingRows(row: Row, { block, columns, format, colors }: Words): ReadingRow[] {
+  const { series, layout } = block;
+  const type = typeOf(columns, series[0]?.column ?? "");
+  const rows = series.map((one, index) => ({
+    label: one.label ?? one.column,
+    value:
+      typeof row[one.column] === "number"
+        ? format({ value: row[one.column] ?? null, type })
+        : copyPt.noRecord,
+    color: series.length > 1 ? colorOf(index, colors) : undefined,
+  }));
+  if (layout !== "stacked" || type === "percent") return rows;
+  const values = valuesOf([row], series);
+  if (values.length === 0) return rows;
+  const sum = values.reduce((total, value) => total + value, 0);
+  return [...rows, { label: copyPt.total, value: format({ value: sum, type }) }];
+}
+
+function pointName(row: Row, { block, categoryType }: Words): string {
+  return formatValue({ value: row[block.category] ?? null, type: categoryType });
+}
+
+/** The note of a point as one sentence, for who hears the chart. */
+function spoken(row: Row, words: Words): string {
+  const values = readingRows(row, words).map(({ label, value }) => `${label}: ${value}`);
+  return [pointName(row, words), ...values].join(", ");
+}
+
+/** The note of a chart someone asked for: text in the text's color, a dot for each series. */
+function lookTooltip(words: Words): ReactElement {
+  const { block } = words;
+  return (
+    <Tooltip
+      content={({ active, payload }) => {
+        const row = active ? (payload[0]?.payload as Row | undefined) : undefined;
+        if (!row) return null;
+        return (
+          <div aria-hidden="true">
+            <ChartReading rows={readingRows(row, words)} title={pointName(row, words)} />
+          </div>
+        );
+      }}
+      cursor={cursorOf(block.series)}
+      // A month without a value is still a point to read.
+      filterNull={false}
+    />
+  );
+}
+
+function plainTooltip({ block, columns, format, categoryType }: Words): ReactElement {
+  return (
+    <Tooltip
+      contentStyle={TOOLTIP_STYLE}
+      cursor={{ fill: "var(--muted)", fillOpacity: CURSOR_OPACITY }}
+      formatter={(value, name) => {
+        const one = block.series.find(
+          (candidate) => (candidate.label ?? candidate.column) === name,
+        );
+        return typeof value === "number"
+          ? format({ value, type: typeOf(columns, one?.column ?? "") })
+          : "";
+      }}
+      labelFormatter={(value) =>
+        formatValue({ value: typeof value === "string" ? value : "", type: categoryType })
+      }
+    />
+  );
+}
+
+/** Where the points are said; a chart without a look keeps the voice of its own note. */
+function VoiceRegion({
+  ref,
+  shown,
+}: {
+  ref: (element: HTMLElement | null) => void;
+  shown: boolean;
+}): ReactElement | null {
+  return shown ? <span aria-live="polite" className="sr-only" ref={ref} role="status" /> : null;
+}
+
+/** Room for values written on the bars. */
+function marginOf(written: boolean): { top: number; right: number; bottom: number; left: number } {
+  return {
+    top: written ? WRITTEN_TOP : EDGE,
+    right: written ? WRITTEN_RIGHT : EDGE,
+    bottom: 0,
+    left: 0,
+  };
 }
 
 export function AnswerChart({
@@ -383,6 +563,7 @@ export function AnswerChart({
   size = "md",
   format = formatValue,
   fitNames = false,
+  look,
 }: {
   block: ChartBlock;
   columns: readonly ResultColumn[];
@@ -392,11 +573,15 @@ export function AnswerChart({
   format?: typeof formatValue;
   /** For a line: room for its first and last names, and only as many names as the width holds. */
   fitNames?: boolean;
+  look?: ChartLook | undefined;
 }): ReactElement {
   const animate = useChartMotion();
+  const [region, setRegion] = useState<HTMLElement | null>(null);
   const series = block.series;
-  const model = chartModel(block, { columns, rows: given, size });
+  const model = chartModel(block, { columns, rows: given, size, lying: look?.lying });
   const { rows, shape, categoryType, writeValues } = model;
+  const words: Words = { block, columns, format, categoryType, colors: look?.colors };
+  const axis = { horizontal: shape.horizontal, even: look !== undefined };
   return (
     <figure className="grid min-w-0 gap-3">
       <ResponsiveContainer height={shape.height} minWidth={0} width="100%">
@@ -404,12 +589,8 @@ export function AnswerChart({
           accessibilityLayer
           data={rows}
           layout={shape.horizontal ? "vertical" : "horizontal"}
-          margin={{
-            top: writeValues ? WRITTEN_TOP : EDGE,
-            right: writeValues ? WRITTEN_RIGHT : EDGE,
-            bottom: 0,
-            left: 0,
-          }}
+          stackOffset="sign"
+          margin={marginOf(writeValues)}
         >
           <CartesianGrid
             horizontal={!shape.horizontal}
@@ -417,30 +598,18 @@ export function AnswerChart({
             vertical={shape.horizontal}
           />
           {categoryAxis(shape, { category: block.category, fitNames })}
-          {sideAxis("left", { side: model.left, horizontal: shape.horizontal })}
-          {sideAxis("right", { side: model.right, horizontal: shape.horizontal })}
-          <Tooltip
-            contentStyle={TOOLTIP_STYLE}
-            cursor={{ fill: "var(--muted)", fillOpacity: CURSOR_OPACITY }}
-            formatter={(value, name) => {
-              const one = series.find(
-                (candidate) => (candidate.label ?? candidate.column) === name,
-              );
-              return typeof value === "number"
-                ? format({ value, type: typeOf(columns, one?.column ?? "") })
-                : "";
-            }}
-            labelFormatter={(value) =>
-              formatValue({ value: typeof value === "string" ? value : "", type: categoryType })
-            }
-          />
+          {sideAxis("left", { ...axis, side: model.left })}
+          {sideAxis("right", { ...axis, side: model.right })}
+          {look ? lookTooltip(words) : plainTooltip(words)}
+          <ChartVoice region={region} say={(row) => spoken(row, words)} />
           {series.map((one, index) => (
             <SeriesMark
               animate={animate}
               dense={model.dense}
               horizontal={shape.horizontal}
-              index={index}
+              color={colorOf(index, look?.colors)}
               key={one.column}
+              lone={look ? lonePoints(rows, one.column) : null}
               label={writeValues ? (value) => format({ value, type: model.left.type }) : null}
               series={one}
               stacked={model.stacked}
@@ -448,7 +617,8 @@ export function AnswerChart({
           ))}
         </ComposedChart>
       </ResponsiveContainer>
-      <ChartCaption series={series} />
+      <VoiceRegion ref={setRegion} shown={look !== undefined} />
+      <ChartCaption colors={look?.colors} series={series} />
     </figure>
   );
 }

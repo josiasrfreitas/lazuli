@@ -1,3 +1,4 @@
+import { readStudentAges } from "../../src/dashboard/home-audience.js";
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { db, createDbClient } from "@lazuli/db";
@@ -9,6 +10,7 @@ import {
   forgetConversation,
   openConversation,
 } from "../../src/assistant/session.js";
+import { previousChoices } from "../../src/assistant/history.js";
 import { assistantResponse } from "../../src/assistant/production.js";
 import {
   ADMIN,
@@ -142,7 +144,7 @@ void it("replays a completed turn and refuses its concurrent duplicate before re
   const turn = crypto.randomUUID();
   const answer = JSON.stringify({
     parts: [
-      { type: "text", text: "Concluído." },
+      { type: "text", text: "Concluído (matriculado_agora=true)." },
       { type: "table", result: "r1", columns: ["turma"], title: "Turmas" },
     ],
   });
@@ -156,7 +158,8 @@ void it("replays a completed turn and refuses its concurrent duplicate before re
   assert.match(first, /"type":"omitted","position":1/);
   await saveClassList(turn);
   assert.equal(await ask(turn, replica), first);
-  assert.equal(send.mock.callCount(), 1);
+  assert.doesNotMatch(first, /matriculado_agora/u);
+  assert.equal(send.mock.callCount(), 2);
   assert.equal(await db.chatUsage.count({ where: { sessionId: turn } }), 2);
 });
 void it("does not repeat paid sends for a 429, a dropped request or a duplicate of a failed turn", async (context) => {
@@ -223,4 +226,104 @@ void it("restores a masked mention from the database without storing its literal
   const next = await openConversation(session, restored.local, options);
   assert.deepEqual(await next.deliver(marker), { text: "esse nome", unknown: [] });
   await forgetConversation(session, restored.local);
+});
+
+void it("restores all masked options even when the reply only mentioned payers", async () => {
+  await db.user.update({ where, data: { chatVersion: "LAPIS" } });
+  const id = crypto.randomUUID();
+  const lease = await begin(session, { sessionId: id, fresh: true });
+  const active = await restore(session);
+  const options = { signal: new AbortController().signal };
+  const conversation = await openConversation(session, active.local, options);
+  await db.student.updateMany({
+    where: { fullName: fullNameOf("Zoe Birthday") },
+    data: { fullName: fullNameOf("Joana Other") },
+  });
+  const chosen = await conversation.mask(fullNameOf("Joana Extra"));
+  for (const suffix of ["Elisa Overdue", "Felipe Settled"]) {
+    await db.payer.updateMany({
+      where: { name: fullNameOf("Payer " + suffix) },
+      data: { name: fullNameOf("Payer " + suffix + " Extra") },
+    });
+  }
+  const question = await conversation.mask("Extra");
+  const tokens = question.match(/ALUNO_\d+/gu) ?? [];
+  assert.equal(tokens.length, 3);
+  const payers = question.match(/PAGADOR_\d+/gu) ?? [];
+  assert.equal(payers.length, 2);
+  const text = payers.join(" ou ") + "?";
+  const answer = JSON.stringify({ parts: [{ type: "text", text }] });
+  active.history.archive.push({ question, answer, table: undefined, ids: [], calls: new Map() });
+  const value = await serialize(session, active);
+  await forgetConversation(session, active.local);
+  await finish(session, { lease, checkpoint: { ordinal: active.ordinal, value }, aborted: false });
+  const restored = await restore(session, id);
+  const choices = previousChoices(restored.history);
+  assert.deepEqual(choices, new Set([...tokens, ...payers]));
+  const next = await openConversation(session, restored.local, options);
+  assert.match(await next.mask("A Joana."), /PESSOA_AMBIGUA_/u);
+  assert.equal(await next.mask("A Joana.", choices), "A " + chosen + ".");
+  restored.history.archive.push({
+    question: "Oi",
+    answer,
+    table: undefined,
+    ids: [],
+    calls: new Map(),
+  });
+  assert.equal(previousChoices(restored.history).size, 0);
+  await forgetConversation(session, restored.local);
+});
+
+void it("replays a stored legacy chart and preserves an explicit form on the same result", async (context) => {
+  await db.user.update({ where, data: { chatVersion: "LAPIS" } });
+  const turn = crypto.randomUUID();
+  const lease = await begin(session, { sessionId: turn, fresh: true, turn });
+  const active = await restore(session);
+  const conversation = await openConversation(session, active.local, {
+    signal: new AbortController().signal,
+  });
+  const { id } = await conversation.read({ nome: "lista_turmas" });
+  const old = { type: "chart", result: id, title: "Turmas", ["x"]: "turma", ["y"]: "vagas" };
+  const parts = [old, { ...old, form: "bar-horizontal", extra: [], split: null }];
+  active.history.archive.push({
+    turn,
+    question: "Quantas turmas?",
+    answer: JSON.stringify({ parts }),
+    ids: [id],
+    calls: new Map([[id, { nome: "lista_turmas" }]]),
+    table: undefined,
+  });
+  const value = await serialize(session, active);
+  await forgetConversation(session, active.local);
+  await finish(session, { lease, checkpoint: { ordinal: active.ordinal, value }, aborted: false });
+  const send = context.mock.method(globalThis, "fetch", () =>
+    Promise.reject(new Error("Unexpected provider call")),
+  );
+  const replayed = await ask(turn);
+  assert.doesNotMatch(replayed, /"type":"(?:failed|text)"/u);
+  assert.match(replayed, /"type":"done"/u);
+  assert.match(replayed, /"form":"bar"/u);
+  assert.match(replayed, /"form":"bar-horizontal"/u);
+  assert.equal(send.mock.callCount(), 0);
+});
+
+void it("groups the same active student records as Analytics on the fixture date", async () => {
+  const active = await restore(session);
+  try {
+    const chat = await openConversation(session, active.local, {
+      signal: new AbortController().signal,
+    });
+    const { result } = await chat.read({ nome: "lista_alunos", filtros: { situacao: "ACTIVE" } });
+    const { total, groups } = await readStudentAges(db, NOW);
+    assert.ok(total > 0);
+    assert.equal(result.rows.length, total);
+    for (const group of groups)
+      assert.equal(
+        result.rows.filter((row) => row.faixa_etaria === group.label).length,
+        group.count,
+        group.label,
+      );
+  } finally {
+    await forgetConversation(session, active.local);
+  }
 });

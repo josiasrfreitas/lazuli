@@ -1,6 +1,6 @@
 /*
- * The Início's page frame, composition A · "Conversa ao centro" (issue #365), from the workshop's
- * `inicio-workshop/alt-a/frame-a`: a compact header with the title, an optional context line and
+ * The Início's page frame, composition A · "Conversa ao centro" (issue #365), from the
+ * workshop: a compact header with the title, an optional context line and
  * actions at the end, then a body that may open a side panel on the right (Pendências), pushing
  * the main area instead of covering it. Below 1024px the panel's owner turns it into a sheet.
  * The Início keeps its own copy so the Analytics rework can change `analytics/frame` freely.

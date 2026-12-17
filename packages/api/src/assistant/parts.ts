@@ -1,48 +1,57 @@
+import { EngineError } from "./engine-error.js";
 import { Output } from "ai";
 import { z } from "zod/v4";
-import type { AnswerPart } from "./answer.js";
+import { chartColumns, chartProblem, legacyForm, timeRequired } from "./chart.js";
+import { chartForms, type AnswerPart } from "./answer.js";
 import type { Conversation } from "./session.js";
 import { SourceError } from "./sources/contract.js";
-import type { Results } from "./result.js";
+import type { Result, Results } from "./result.js";
 
 const titleLimit = 160,
   columnLimit = 8,
   partLimit = 6;
 const field = z.string();
 const data = { result: field, title: field };
+const oldChart = z.strictObject({ type: z.literal("chart"), ...data, ["x"]: field, ["y"]: field });
 const part = z.union([
   z.strictObject({ type: z.literal("text"), text: field }),
-  z.strictObject({ type: z.literal("chart"), ...data, ["x"]: field, ["y"]: field }),
+  oldChart.extend({ form: z.enum(chartForms), extra: z.array(field), split: field.nullable() }),
   z.strictObject({ type: z.literal("table"), ...data, columns: z.array(field) }),
 ]);
 const envelope = z.strictObject({ parts: z.array(part) });
 // Ask for a strict envelope but validate each piece separately to preserve valid siblings.
 export const output = Output.object({ schema: envelope });
 
-function valid(part: Exclude<AnswerPart, { type: "text" }>, results: Results): boolean {
-  const result = results.get(part.result);
-  if (!result || !part.title.trim() || part.title.length > titleLimit) return false;
-  const fields = new Map(result.columns.map((column) => [column.name, column]));
-  if (part.type === "table") return validColumns(part.columns, fields);
-  return (
-    part.x !== part.y &&
-    fields.has(part.x) &&
-    fields.get(part.y)?.type === "number" &&
-    result.rows.length > 0
-  );
+type Visual = Exclude<AnswerPart, { type: "text" }>;
+function problem(piece: Visual, result: Result): string | undefined {
+  const columns = piece.type === "table" ? piece.columns : chartColumns(piece);
+  const issue = layoutProblem(piece.title, columns);
+  if (issue) return issue;
+  const fields = new Map(result.columns.map((column) => [column.name, column.type]));
+
+  const missing = columns.find((name) => !fields.has(name));
+  if (missing !== undefined)
+    return `coluna inexistente em ${piece.result}: ${missing}. Colunas disponíveis: ${[...fields.keys()].join(", ")}.`;
+  return piece.type === "chart" ? chartProblem(piece, result) : undefined;
 }
-function validColumns(columns: string[], fields: ReadonlyMap<string, object>): boolean {
-  return (
-    columns.length > 0 &&
-    columns.length <= columnLimit &&
-    new Set(columns).size === columns.length &&
-    columns.every((name) => fields.has(name))
-  );
+function layoutProblem(title: string, columns: string[]): string | undefined {
+  if (!title.trim() || title.length > titleLimit) return "use um título de 1 a 160 caracteres.";
+  if (columns.length === 0 || columns.length > columnLimit) return "use de uma a oito colunas.";
+  if (new Set(columns).size !== columns.length) return "não repita colunas.";
+  return undefined;
 }
-export type Decoded = { masked: string; answer: (AnswerPart | null)[]; unknown: boolean };
+export type Decoded = {
+  masked: string;
+  answer: (AnswerPart | null)[];
+  alternative?: boolean;
+  unknown: boolean;
+  problems: string[];
+};
+type Reader = { conversation: Pick<Conversation, "deliver" | "result">; results: Results };
+const storedPart = part.or(oldChart);
 export async function decode(
   raw: string,
-  { conversation, results }: { conversation: Conversation; results: Results },
+  { conversation, results, stored }: Reader & { stored?: boolean },
 ): Promise<Decoded> {
   const { parts } = z
     .strictObject({ parts: z.array(z.unknown()).max(partLimit) })
@@ -50,44 +59,83 @@ export async function decode(
   // Keep the original aliases for revalidation, but never retry an omitted position.
   const accepted: (AnswerPart | null)[] = [];
   const answer: (AnswerPart | null)[] = [];
+  const problems: string[] = [];
+  const schema = stored ? storedPart : part;
   let unknown = false;
   for (const value of parts) {
-    const parsed = part.safeParse(value).data;
-    if (!parsed || !(await allowed(parsed, { conversation, results }))) {
+    const piece = schema.safeParse(value).data;
+    const parsed = piece ? await validate(piece, { conversation, results }) : "formato inválido.";
+    if (typeof parsed === "string") {
+      problems.push(`Peça ${answer.length + 1} — ${parsed}`);
       accepted.push(null);
       answer.push(null);
       continue;
     }
 
     accepted.push(parsed);
-    const delivered = await conversation.deliver(
-      parsed.type === "text" ? parsed.text : parsed.title,
-    );
-    if (delivered.unknown.length > 0) unknown = true;
-    answer.push(
-      parsed.type === "text"
-        ? { ...parsed, text: delivered.text }
-        : { ...parsed, title: delivered.text },
-    );
+    const delivered = await reveal(parsed, conversation);
+    unknown ||= delivered.unknown;
+    answer.push(delivered.piece);
   }
-  if (!unknown && !answer.some((piece) => hasText(piece))) throw new Error("Missing text");
-  return { answer, unknown, masked: JSON.stringify({ parts: accepted }) };
+  if (!unknown && !answer.some((piece) => hasContent(piece)))
+    return alternative(problems, !stored && hasVisual(parts));
+  return { answer, unknown, problems, masked: JSON.stringify({ parts: accepted }) };
 }
-function hasText(piece: AnswerPart | null): boolean {
-  return piece?.type === "text" && Boolean(piece.text.trim());
+async function reveal(
+  piece: AnswerPart,
+  conversation: Reader["conversation"],
+): Promise<{ piece: AnswerPart; unknown: boolean }> {
+  const { text, unknown } = await conversation.deliver(
+    piece.type === "text" ? piece.text : piece.title,
+  );
+  return {
+    piece: piece.type === "text" ? { ...piece, text } : { ...piece, title: text },
+    unknown: unknown.length > 0,
+  };
+}
+const visualKind = z.object({ type: z.enum(["chart", "table"]) });
+function hasVisual(parts: Parameters<typeof visualKind.safeParse>[0][]): boolean {
+  return parts.some((value) => visualKind.safeParse(value).success);
+}
+function alternative(problems: string[], refused: boolean): Decoded {
+  // Without a refused visual there is nothing to explain.
+  if (!refused) throw new EngineError("empty_answer");
+  // Only fixed copy can reach the reader. Validation details may contain internal identifiers.
+  const text = problems.some((issue) => issue.endsWith(timeRequired))
+    ? timeRequired
+    : "Não consigo apresentar esses dados nesse formato. Posso resumir os valores em texto.";
+  const parts = [{ type: "text" as const, text }];
+  return {
+    answer: parts,
+    masked: JSON.stringify({ parts }),
+    unknown: false,
+    alternative: true,
+    problems,
+  };
+}
+function hasContent(piece: AnswerPart | null): boolean {
+  return piece !== null && (piece.type !== "text" || Boolean(piece.text.trim()));
 }
 
-async function allowed(
-  piece: AnswerPart,
-  { conversation, results }: { conversation: Conversation; results: Results },
-): Promise<boolean> {
-  if (piece.type === "text") return true;
-  if (!/^r[1-9]\d*$/u.test(piece.result)) return false;
+async function validate(
+  piece: z.infer<typeof storedPart>,
+  { conversation, results }: Reader,
+): Promise<string | AnswerPart> {
+  if (piece.type === "text") return piece;
+  const kind = piece.type === "table" ? "tabela" : "gráfico";
+  if (!/^r[1-9]\d*$/u.test(piece.result)) return kind + ": use um resultado rN existente.";
   try {
-    results.set(piece.result, await conversation.result(piece.result));
+    const result = await conversation.result(piece.result);
+    results.set(piece.result, result);
+    const visual =
+      piece.type === "chart" && !("form" in piece)
+        ? { ...piece, form: legacyForm(result.rows, piece), extra: [], split: null }
+        : piece;
+    const issue = problem(visual, result);
+    return issue ? kind + ": " + issue : visual;
   } catch (error) {
-    if (error instanceof SourceError) return false;
+    if (error instanceof SourceError)
+      return `${kind}: resultado ${piece.result} inexistente ou indisponível.`;
     throw error;
   }
-  return valid(piece, results);
 }

@@ -119,7 +119,7 @@ const availableMinutes = sql<number>`
 
 export async function listAbsences(
   database: TransactionClient,
-  input: z.infer<typeof absenceListSchema>,
+  input: z.infer<typeof absenceListSchema> & { studentIds?: readonly string[] | undefined },
 ): Promise<AbsencePage> {
   let query = database.$kysely
     .selectFrom("Attendance as a")
@@ -138,6 +138,7 @@ export async function listAbsences(
     .where((eb) => eb.or([eb("e.exit_date", "is", null), eb("e.exit_date", ">", eb.ref("s.date"))]))
     .where("s.date", ">=", new Date(input.from))
     .where("s.date", "<=", new Date(input.through));
+  if (input.studentIds) query = query.where("e.student_id", "in", input.studentIds);
   if (input.search)
     query = query.where(searchMatchKysely(sql.ref("student.full_name"), input.search));
   if (input.onlyOpen) query = query.where(availableMinutes, ">", 0);

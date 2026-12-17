@@ -94,6 +94,15 @@ function arcs(usage: ChatOwnUsage): (string | undefined)[] {
   return [...html.matchAll(/lz-usage-ring-arc (stroke-[\w-]+)/gu)].map((match) => match[1]);
 }
 
+void it("draws one ring inside the other, with both values in its name", () => {
+  const draw = (usage: ChatOwnUsage): string =>
+    renderToStaticMarkup(<ChatUsagePopover now={NOW} usage={usage} />);
+  const pair = draw(both(0.37, 0.12));
+  assert.equal(pair.match(/<svg/gu)?.length, 1);
+  assert.match(pair, /<svg[^>]+OpenAI 37% da semana, Anthropic 12% da semana[^>]+role="img"/u);
+  assert.match(draw(PERSON), /<svg[^>]+aria-valuenow="100"[^>]+role="meter"/u);
+});
+
 void it("draws a ring per provider and keeps the single ring of one provider", () => {
   assert.deepEqual(arcs(both(0.37, 0.12)), ["stroke-primary", "stroke-usage-alternate"]);
   assert.deepEqual(arcs({ ...PERSON, week: { ...FULL, fraction: 0.37, reached: false } }), [
@@ -126,7 +135,17 @@ void it("gives each provider a line, with money only for a SYSTEM_ADMIN", () => 
     text,
     /OpenAI · 37% · renova na segunda-feiraAnthropic · 100% · Limite atingido · renova na segunda-feira/u,
   );
-  assert.doesNotMatch(text, /US\$|Cota|Semana/u);
+  assert.doesNotMatch(text, /US\$|Cota|Semana|Perto/u);
+  assert.deepEqual(
+    [...staff.matchAll(/data-provider-icon="(\w+)"/gu)].map((match) => match[1]),
+    ["openai", "anthropic"],
+  );
+  const near = renderToStaticMarkup(<ChatUsageDetails now={NOW} usage={both(0.86, 0.12)} />);
+  assert.match(
+    near.replaceAll(/<[^>]+>/gu, ""),
+    /OpenAI · 86% · Perto do limite · renova.*Anthropic · 12% · renova/u,
+  );
+  assert.equal(translate("Perto do limite"), "Near the limit");
 
   const admin = renderToStaticMarkup(
     <ChatUsageDetails

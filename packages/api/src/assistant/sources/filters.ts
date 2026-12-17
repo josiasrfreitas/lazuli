@@ -113,6 +113,27 @@ function requireUnambiguous(term: string): void {
     );
 }
 
+function columnRole(source: Source, field: string): string {
+  // A teacher can be the regular teacher, substitute or staff member on a school record.
+  return (
+    source.columns[field]?.personKind ??
+    (field === "titular" || field === "substituto" ? "PROFESSOR" : field.toUpperCase())
+  );
+}
+
+function forRole({ source, refs }: Context, [field, token]: [string, string]): string {
+  const role = columnRole(source, field);
+  if (role === "COLABORADOR" && refs.personIds(token).some((id) => refs.token(id, field) !== token))
+    throw new SourceError("Sem acesso à identificação desse colaborador nesta coluna.");
+  if (role === "COLABORADOR" && token.startsWith("PROFESSOR_")) return token;
+  if (token.startsWith(role + "_")) return token;
+  const equivalent = refs.equivalentPerson?.(token, role);
+  if (equivalent) return equivalent;
+  const own = token.split("_")[0]!.toLowerCase();
+  const hint = source.columns[own]?.filter === "person" ? " Use o filtro " + own + "." : "";
+  throw new SourceError(`${token} não corresponde ao papel de ${field}.${hint}`);
+}
+
 const invalidName = "Use campoNome com a coluna de pessoa e um filtro nomeComeca ou nomeContem.";
 function nameTerm({ nomeComeca, nomeContem, campoNome }: Filters): string | null {
   if (nomeComeca === undefined && nomeContem === undefined && campoNome === undefined) return null;
@@ -125,7 +146,8 @@ function nameTerm({ nomeComeca, nomeContem, campoNome }: Filters): string | null
     throw new SourceError(invalidName);
   return term;
 }
-function planNameSearch({ source, refs, applied, searches }: Context & Criteria): void {
+function planNameSearch(context: Context & Criteria): void {
+  const { source, refs, applied, searches } = context;
   const term = nameTerm(applied);
   if (!term) return;
   const { campoNome, nomeComeca } = applied;
@@ -138,7 +160,11 @@ function planNameSearch({ source, refs, applied, searches }: Context & Criteria)
   delete applied.nomeContem;
   delete applied.nomeComeca;
   delete applied.campoNome;
-  if (ref) applied[field] = ref;
+  if (ref) {
+    applied[field] = forRole(context, [field, ref]);
+    searches.set(field, (cell) => cell === applied[field]);
+    return;
+  }
   searches.set(field, (cell) => refs.matchesName(cell, term, nomeComeca !== undefined));
 }
 function selectPeople({ applied, searches }: Criteria, rows: Row[]): Row[] {
@@ -190,7 +216,7 @@ function addCriterion(context: Context & Criteria, [field, value]: [string, Json
       searches.set(field, (cell) => refs.matchesName(cell, value, false));
       return;
     }
-    applied[field] = ref;
+    applied[field] = forRole(context, [field, ref]);
   }
   if (column.filter === "weekday") {
     const test = dayFilter(value);

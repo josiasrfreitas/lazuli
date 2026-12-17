@@ -1,3 +1,4 @@
+import type { Prisma } from "@lazuli/db";
 import { reachesAll } from "../trpc/rbac.js";
 import {
   assessmentResults,
@@ -127,6 +128,20 @@ export async function readAssessment(
   await assertProgressAccess(context, progress);
   return assessmentView(progress, context);
 }
+export function studentProgressWhere(
+  now: Date,
+  studentIds?: readonly string[],
+): Prisma.PedagogicalProgressWhereInput {
+  return {
+    deletedAt: null,
+    startDate: { lte: new Date(saoPauloDateOnly(now)) },
+    enrollment: {
+      deletedAt: null,
+      student: { deletedAt: null },
+      ...(studentIds ? { studentId: { in: [...studentIds] } } : {}),
+    },
+  };
+}
 export async function readStudentAssessments(
   context: AssessmentContext,
   { studentId, progressId }: { studentId: string; progressId?: string | undefined },
@@ -139,9 +154,7 @@ export async function readStudentAssessments(
   const progress = await context.database.pedagogicalProgress.findMany({
     where: {
       ...(progressId && { id: progressId }),
-      deletedAt: null,
-      startDate: { lte: new Date(saoPauloDateOnly(context.now)) },
-      enrollment: { studentId, deletedAt: null },
+      ...studentProgressWhere(context.now, [studentId]),
     },
     include: progressInclude,
     orderBy: [{ startDate: "desc" }, { id: "asc" }],

@@ -81,6 +81,7 @@ export async function classRows(
       sharedStageId: true,
       scheduleSlots: {
         where: { deletedAt: null },
+        ...(context.columns.has("dias_da_turma") ? {} : { take: 0 }),
         select: { weekday: true },
         orderBy: [{ weekday: "asc" }, { startTime: "asc" }],
       },

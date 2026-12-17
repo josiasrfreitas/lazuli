@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { getQueryKey } from "@trpc/react-query";
 import type { StaffRole } from "@lazuli/auth/roles";
 import type { ReactElement } from "react";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { createTRPCClient, trpc } from "../../src/lib/trpc.js";
 import { Landing } from "../../src/features/inicio/home/landing.js";
-import { KeyNumbers } from "../../src/features/inicio/home/home-parts.js";
 import { PendingContent } from "../../src/features/inicio/pending-panel.js";
 
 function provided(client: QueryClient, body: ReactElement): ReactElement {
@@ -102,7 +100,7 @@ void it("opens the conversation for pessoas escolhidas while status loads", asyn
 
 void it("opens on Lápis, never on the other chat first, for who has it switched on", async () => {
   const html = await served("ADMIN", true);
-  assert.match(html, /Sou o Lápis/u);
+  assert.match(html, /eu sou o Lápis/u);
   assert.doesNotMatch(html, /data-model-loading|data-waiting/u);
   const field = /<textarea[^>]*>/u.exec(html)?.[0];
   assert.ok(field);
@@ -118,30 +116,6 @@ void it("shows no view selector to who has no chat", () => {
     assert.doesNotMatch(html, /<textarea|segmented-control|Conversa|Resumo do dia|painel=1/u);
     assert.match(html, /Pendências/u);
   }
-});
-
-void it("shows active students and a retry for a failed semester lookup", async () => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, retryOnMount: false } },
-  });
-  await assert.rejects(
-    client.fetchQuery({
-      queryKey: getQueryKey(trpc.dashboard.pedagogicalPeriods, undefined, "query"),
-      queryFn: () => Promise.reject(new Error("fixture")),
-    }),
-    /fixture/u,
-  );
-  const html = render(
-    client,
-    <KeyNumbers
-      context={{ today: "2026-12-14", period: { semester: null, year: 2026 } }}
-      pending={{ status: "loading" }}
-    />,
-  );
-  assert.match(html, /Alunos ativos/u);
-  assert.match(html, /Semestre/u);
-  assert.match(html, /Tentar novamente/u);
-  client.clear();
 });
 
 void it("names an unavailable group instead of claiming that all queues are empty", () => {
@@ -186,36 +160,4 @@ void it("keeps chat and queues in independent HTTP responses", async (context) =
     "/api/trpc/dashboard.reenrollment",
     "/api/trpc/finance.moneySeries",
   ]);
-});
-
-void it("reports indicators and demand separately while retaining the active population", async () => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, retryOnMount: false } },
-  });
-  const periodId = "fixture";
-  client.setQueryData(getQueryKey(trpc.dashboard.pedagogicalPeriods, undefined, "query"), {
-    periods: [{ id: periodId, period: "2026.2" }],
-  });
-  client.setQueryData(getQueryKey(trpc.dashboard.activeStudentCount, undefined, "query"), 232);
-  const failed = [
-    getQueryKey(trpc.dashboard.pedagogicalIndicators, { periodId, group: "age" }, "query"),
-    getQueryKey(trpc.dashboard.pedagogicalDemand, { periodId }, "query"),
-  ];
-  for (const queryKey of failed)
-    await assert.rejects(
-      client.fetchQuery({ queryKey, queryFn: () => Promise.reject(new Error("fixture")) }),
-      /fixture/u,
-    );
-  const html = render(
-    client,
-    <KeyNumbers
-      context={{ today: "2026-12-14", period: { semester: null, year: 2026 } }}
-      pending={{ status: "loading" }}
-    />,
-  );
-  assert.match(html, /<strong>Indicadores<\/strong>/u);
-  assert.match(html, /<strong>Aguardando turma regular<\/strong>/u);
-  assert.equal(html.match(/Tentar novamente/gu)?.length, 2);
-  assert.match(html, /Alunos ativos<\/dt><dd[^>]*>232/u);
-  client.clear();
 });

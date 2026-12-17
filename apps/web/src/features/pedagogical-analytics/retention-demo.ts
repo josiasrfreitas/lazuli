@@ -2,7 +2,7 @@ import copyPt from "../../i18n/pt";
 import { demoPeriods } from "./demo";
 import type { Group, Retention } from "./model";
 
-export const scenarios = {
+const scenarios = {
   reference: copyPt.exampleOfSchool,
   rise: copyPt.highAccentuated,
   stable: copyPt.insideTheHistory,

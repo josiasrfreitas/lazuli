@@ -1,22 +1,27 @@
 "use client";
 
 import { cn } from "@lazuli/ui/lib/utils";
-import { lazy, Suspense, useId, type ReactElement } from "react";
+import { lazy, startTransition, Suspense, useId, useState, type ReactElement } from "react";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import motion from "../catalog-blocks/motion.module.css";
 import answer from "../inicio/answer/answer.module.css";
 import styles from "./assistant.module.css";
-import { chartModel, MAX_POINTS, type ChartModel } from "./chart-model";
+import { isRound, isTimeline, LYING_DOWN, type ChartForm, type ChartRequest } from "./chart-form";
+import { chartColumns, chartModel, chartRowLimit, type ChartModel } from "./chart-model";
 import { formatAmount } from "./columns";
+import { FormSelect } from "./form-select";
 import { tableNotice } from "./table-part";
 import { Notice, ReadNotice } from "./part-frame";
-import type { DataPart } from "./turn";
 import { useResult } from "./use-result";
 
 const AnswerChart = lazy(() =>
   import("../inicio/answer/answer-chart").then((module) => ({ default: module.AnswerChart })),
+);
+
+const PartsChart = lazy(() =>
+  import("./parts-chart").then((module) => ({ default: module.PartsChart })),
 );
 
 /** The height of a drawn chart, so nothing below moves when it arrives. */
@@ -39,6 +44,24 @@ function chartNotice(model: ChartModel, cut: boolean): string | null {
       model.total.toLocaleString("pt-BR"),
     );
   return cut ? tableNotice({ total: model.total, cut }) : null;
+}
+
+function Plot({ model, title }: { model: ChartModel; title: string }): ReactElement {
+  const { form } = model;
+  if (isRound(form)) return <PartsChart model={model} title={title} />;
+  return (
+    <AnswerChart
+      block={model.block}
+      columns={model.columns}
+      fitNames={isTimeline(form)}
+      format={formatAmount}
+      look={{
+        colors: model.colors,
+        lying: form === "stacked" ? undefined : form === LYING_DOWN,
+      }}
+      rows={model.rows}
+    />
+  );
 }
 
 function Drawn({
@@ -65,13 +88,10 @@ function Drawn({
           {copyPt.assistantChartHint}
         </span>
         <Suspense fallback={<ChartWaiting />}>
-          <AnswerChart
-            block={model.block}
-            columns={model.columns}
-            format={formatAmount}
-            fitNames={model.line}
-            rows={model.rows}
-          />
+          {/* Another form is another drawing: it fades in and draws itself from the start. */}
+          <div className={motion.enter} key={model.form}>
+            <Plot model={model} title={title} />
+          </div>
         </Suspense>
       </div>
       {notice ? <p className={styles.notice}>{notice}</p> : null}
@@ -79,14 +99,37 @@ function Drawn({
   );
 }
 
-export function ChartPart({ part }: { part: Extract<DataPart, { type: "chart" }> }): ReactElement {
+/** Beside the title: what is measured, and the other forms it can take. */
+function About({
+  model,
+  onForm,
+}: {
+  model: ChartModel;
+  onForm: (form: ChartForm) => void;
+}): ReactElement {
+  return (
+    <>
+      {model.measure ? <p className={cn(answer.meta, motion.fade)}>{model.measure}</p> : null}
+      {model.total > 0 && model.forms.length > 1 ? (
+        <div className={cn(styles.form, motion.fade)}>
+          <FormSelect forms={model.forms} onChange={onForm} value={model.form} />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+export function ChartPart({ part }: { part: ChartRequest }): ReactElement {
+  const [chosen, setChosen] = useState<ChartForm | null>(null);
   const { window, failure, retry } = useResult({
     result: part.result,
-    columns: [part.x, part.y],
+    columns: chartColumns(part),
     offset: 0,
-    limit: MAX_POINTS,
+    limit: chartRowLimit(part),
   });
-  const model = window ? chartModel(part, window) : null;
+  const model = window ? chartModel(part, { window, chosen }) : null;
+  // The drawing on screen stays until the next one is ready, so a switch never shows the skeleton.
+  const choose = (form: ChartForm): void => startTransition(() => setChosen(form));
   if (failure)
     return <ReadNotice failure={failure} message={copyPt.assistantChartFailed} onRetry={retry} />;
   if (window && !model) return <Notice message={copyPt.assistantChartFailed} />;
@@ -94,7 +137,7 @@ export function ChartPart({ part }: { part: Extract<DataPart, { type: "chart" }>
     <section aria-label={part.title} className={answer.card}>
       <header className={answer.header}>
         <h3 className={answer.title}>{part.title}</h3>
-        {model ? <p className={cn(answer.meta, motion.fade)}>{model.measure}</p> : null}
+        {model ? <About model={model} onForm={choose} /> : null}
       </header>
       {window && model ? (
         <Drawn cut={window.cut} model={model} title={part.title} />

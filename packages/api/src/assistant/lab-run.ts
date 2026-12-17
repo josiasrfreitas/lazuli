@@ -1,3 +1,4 @@
+import { logFailure, type FailureDetails } from "./diagnostics.js";
 import { currentActor } from "./actor.js";
 import { lunaLabEnabled } from "./config.js";
 
@@ -18,6 +19,7 @@ type Input = {
   history: History;
   events: Events;
   reserve?: Reserve;
+  failure?: (details: FailureDetails) => void;
   call?: (name: string, input: object) => void;
 };
 export async function requireLabWorkspace(): Promise<Session["db"]> {
@@ -39,12 +41,12 @@ async function responder(
   session: Session,
   input: Input,
 ): Promise<ReturnType<typeof createAssistant>> {
-  if (!lunaLabEnabled()) return createAssistant(labModel(), input);
+  if (!lunaLabEnabled()) return createAssistant(labModel(), { failure: logFailure, ...input });
   await requireLabFixture(session);
   if (!input.reserve) throw new Error("Missing reservation");
   const { beforeSend, finish, close } = meter(luna, input.reserve);
   const model = createReservedAssistantModel(luna, { beforeSend, shareTraffic: false });
-  return createAssistant(model, { ...input, finish, close });
+  return createAssistant(model, { failure: logFailure, ...input, finish, close });
 }
 export async function runLabTurn(session: Session, input: Input): Promise<AnswerPart[]> {
   if (!session.staffUser) throw new Error("Missing session");

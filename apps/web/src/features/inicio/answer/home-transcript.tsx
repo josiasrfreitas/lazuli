@@ -35,11 +35,8 @@ import motion from "../../chat-elements/motion.module.css";
 import { AnswerCard, answerParts, AnswerPending, type PinControl } from "./answer-card";
 
 /*
- * The Início's conversation: the chat laboratory's transcript (`chat-elements/transcript.tsx`,
- * PR 384) with each answer's data drawn as one framed `AnswerCard` instead of the bare blocks. The
- * scrolling, the following of a streaming answer, the anchoring of each question and the error and
- * refusal notices are the laboratory's, unchanged. Once 384 lands, `Transcript` could take an
- * `answer` render prop and this file would go.
+ * The Início's conversation: each answer's data is drawn as one framed `AnswerCard`. It scrolls by
+ * itself, follows a streaming answer, anchors each question and says errors and refusals in place.
  */
 
 const Markdown = lazy(() =>
@@ -48,7 +45,6 @@ const Markdown = lazy(() =>
 
 export type AnswerExtras = {
   pin?: (message: ChatUIMessage) => PinControl | undefined;
-  exportSlot?: (message: ChatUIMessage) => ReactNode;
 };
 
 export function HomeTranscript({
@@ -234,7 +230,6 @@ function Turn({ onRetry, live, message, streaming, extras }: TurnProps): ReactEl
           entering={live && text.length > 0}
           streaming={streaming}
           onRetry={onRetry}
-          exportSlot={extras.exportSlot?.(message)}
           message={message}
           pin={extras.pin?.(message)}
         />

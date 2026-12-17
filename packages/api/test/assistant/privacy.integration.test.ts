@@ -9,6 +9,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import { db } from "@lazuli/db";
 import { readSource, sources } from "../../src/assistant/sources/index.js";
 import { stageLabel, trackLabeler, semesterLabel } from "../../src/assistant/sources/labels.js";
+import type { Row } from "../../src/assistant/result.js";
 import { limit } from "../../src/assistant/sources/contract.js";
 import {
   cleanStudentsListFixture,
@@ -408,6 +409,15 @@ async function renegotiate(actorId: string, installmentId: string): Promise<void
   });
 }
 
+function assertBalanceSplit(row: Row): void {
+  const overdue = row.saldo_vencido_reais;
+  const upcoming = row.saldo_a_vencer_reais;
+  assert.ok(typeof overdue === "number" && typeof upcoming === "number");
+  assert.equal(overdue + upcoming, row.saldo_reais);
+  assert.equal(overdue, row.vencida_em_aberto ? row.saldo_reais : 0);
+  assert.equal(upcoming, row.em_aberto && !row.vencida_em_aberto ? row.saldo_reais : 0);
+}
+
 void it("dates settlement only for full payment, including reversals and renegotiation", async (context) => {
   const admin = await db.user.findFirstOrThrow({ where: { name: PREFIX + "Admin" } });
   const order = await createInstallmentOrder({ dueDate: due, installmentCount: 4 });
@@ -447,6 +457,7 @@ void it("dates settlement only for full payment, including reversals and renegot
   const actual = order.installmentIds.map((id) => {
     const row = byId.get(reader.references.token(id));
     assert.ok(row);
+    assertBalanceSplit(row);
     return [row.situacao, row.grupo, row.saldo_reais, row.quitacao, row.dias_atraso];
   });
   assert.deepEqual(actual, [
@@ -466,7 +477,7 @@ void it("retains reais for every monetary column even on an empty date range", a
   assert.equal(reply.status, "ok");
   assert.equal(reply.result.total, 0);
   const columns = reply.result.columns.filter((column) => column.name.endsWith("_reais"));
-  assert.equal(columns.length, 5);
+  assert.equal(columns.length, 7);
   for (const column of columns) assert.equal(column.unit, "reais");
 });
 
@@ -501,6 +512,7 @@ void it("excludes settled and waived balances from aging and keeps zero before m
   const actual = order.installmentIds.map((id) => {
     const row = byId.get(reader.references.token(id));
     assert.ok(row);
+    assertBalanceSplit(row);
     return [row.situacao, row.em_aberto, row.quitacao, row.dias_atraso];
   });
   assert.deepEqual(actual, [
@@ -508,4 +520,47 @@ void it("excludes settled and waived balances from aging and keeps zero before m
     ["WAIVED", false, null, null],
     ["UPCOMING", true, null, 0],
   ]);
+});
+
+void it("counts active students once even when a contract expired and respects contract access", async (test) => {
+  const nome = "lista_alunos";
+  const filtros = { matriculado_agora: true };
+  const read = async (): Promise<Row[]> => {
+    const reply = await readSource(session("ADMIN"), { nome, filtros });
+    assert.equal(reply.status, "ok");
+    return reply.result.rows;
+  };
+  const before = await read();
+  const studentId = [...tokens].find(([, token]) => token === "ALUNO_001")?.[0];
+  assert.ok(studentId);
+  const payer = await db.payer.create({ data: { name: PREFIX + "Contract coverage" } });
+  const payerId = payer.id;
+  test.after(async () => {
+    await db.contract.deleteMany({ where: { payerId } });
+    await db.payer.delete({ where: { id: payerId } });
+  });
+  const common = { payerId, studentId, startsOn: new Date("2044-01-01") };
+  await db.contract.createMany({
+    data: [
+      { ...common, endsOn: new Date("2044-04-14") },
+      { ...common, endsOn: new Date("2044-03-01") },
+      { ...common, startsOn: new Date("2044-04-16"), endsOn: new Date("2044-12-31") },
+    ],
+  });
+  const afterExpiry = await read();
+  assert.equal(afterExpiry.length, before.length);
+  assert.deepEqual(
+    afterExpiry.filter((row) => row.contrato_vencido).map((row) => row.aluno),
+    ["ALUNO_001"],
+  );
+  const restricted = await readSource(session("SECRETARY"), { nome, filtros });
+  assert.equal(restricted.status, "ok");
+  assert.ok(restricted.result.rows.every((row) => !("contrato_vencido" in row)));
+  const forbidden = await readSource(session("SECRETARY"), {
+    nome,
+    filtros: { contrato_vencido: true },
+  });
+  assert.equal(forbidden.status, "feedback");
+  await db.contract.create({ data: { ...common, endsOn: new Date("2044-04-15") } });
+  assert.deepEqual(await read(), before);
 });

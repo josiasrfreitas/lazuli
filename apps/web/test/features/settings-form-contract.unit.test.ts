@@ -86,6 +86,7 @@ void it("starts editing with the actual stored amounts and percentages", () => {
   ]);
   assert.match(markup, />Cancelar</u);
   assert.match(markup, />Salvar</u);
+  assert.match(markup, /24\/09\/2026, 12:00/u);
 });
 
 void it("offers named amount, percentage and installment controls with format hints and no spin buttons or autofill", () => {
@@ -126,7 +127,6 @@ void it("offers named amount, percentage and installment controls with format hi
   }
   assert.equal((markup.match(/<form\b/gu) ?? []).length, 1);
   assert.match(markup, /<button[^>]*type="submit"/u);
-  assert.match(inputs[0] ?? "", /autofocus=""/u);
 });
 
 void it("prevents edits during save so the response cannot discard later typing", () => {
