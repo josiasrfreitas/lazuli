@@ -9,6 +9,8 @@ import {
   cleanPaymentOperations,
   PAYMENT_NOW,
 } from "../support/payment-operation.js";
+import { Aliases, createAliasBook, directory } from "../../src/assistant/aliases.js";
+import { agreements } from "../../src/assistant/sources/agreements.js";
 import { subject } from "./subject.js";
 
 void it("keeps agreement balances aligned with the installment screen and omits reasons", async (test) => {
@@ -33,6 +35,8 @@ void it("keeps agreement balances aligned with the installment screen and omits 
       reason: "private",
     },
   });
+  const aliases = new Aliases(createAliasBook(), await directory(db, [agreements]));
+  assert.match(aliases.token(ADMIN.id), /^COLABORADOR_\d+$/u);
   const list = subject({
     nome: "lista_acordos",
     paths: ["finance.listContracts", "finance.installments"],

@@ -85,6 +85,27 @@ function balances(rows: Row[]): Map<string, { open: number; late: number }> {
 }
 const fields = installments.columns;
 export const agreements: Source = {
+  async people(tx) {
+    const collective = await tx.contractRenegotiation.findMany({
+      where: {
+        deletedAt: null,
+        adjustments: { some: { deletedAt: null, installment: activeAgreementInstallment } },
+      },
+      distinct: ["actorId"],
+      select: { actorId: true },
+    });
+    const actors = await tx.user.findMany({
+      where: {
+        deletedAt: null,
+        OR: [
+          { id: { in: collective.map((row) => row.actorId) } },
+          { financialTreatments: { some: { installment: activeAgreementInstallment } } },
+        ],
+      },
+      select: { id: true, name: true },
+    });
+    return actors.map((row) => ({ ...row, kind: "COLABORADOR" as const }));
+  },
   subject: "acordos de pagamento",
   key: "lista_acordos",
   example: "tipo_acordo=parcela",
