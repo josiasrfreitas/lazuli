@@ -1,5 +1,6 @@
 import type { Prisma } from "@lazuli/db";
-import { saoPauloDateOnly } from "@lazuli/domain";
+import { timeOnly } from "../class-records/data.js";
+import { saoPauloDateOnly, teachingMinutes } from "@lazuli/domain";
 import { searchIds } from "../search.js";
 import { teacherIdentityWhere } from "./identity.js";
 import { currentTeacherClassesWhere } from "./read.js";
@@ -111,4 +112,20 @@ async function currentClasses(
     byTeacher.set(teacher.id, list);
   }
   return byTeacher;
+}
+
+export function weeklyTeachingHours(classes: DirectoryClass[]): number {
+  const minutesPerHour = 60;
+  const minutes = classes
+    .flatMap((group) => group.scheduleSlots)
+    .reduce(
+      (sum, slot) =>
+        sum +
+        teachingMinutes({
+          startTime: timeOnly(slot.startTime),
+          endTime: timeOnly(slot.endTime),
+        }),
+      0,
+    );
+  return minutes / minutesPerHour;
 }

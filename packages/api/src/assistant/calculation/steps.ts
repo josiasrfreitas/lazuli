@@ -1,3 +1,5 @@
+import { rejectAmbiguous } from "./ambiguous-column.js";
+import { UnusedResults } from "./unused-results.js";
 import { civilDate } from "./dates.js";
 import type { JsonValue } from "../../catalog/definition.js";
 import { checkMeasure, copy, joinOrigins, distinctRow, derive } from "./lineage.js";
@@ -39,6 +41,7 @@ const relativeFields = "column base by as";
 type Relative = Extract<Step, { op: "share" | "diff" | "variation" }>;
 export type Output = {
   partial?: boolean;
+  splitTie?: boolean;
   omitInstallments?: boolean;
   narrowed?: boolean;
   rows: Row[];
@@ -78,6 +81,13 @@ export function steps(
 }
 function validate(step: Step, index: number): void {
   check(step && typeof step.op === "string", "Cada passo precisa de op.");
+  if (step.op === "group" && step.metrics) {
+    const expressions = Object.values(step.metrics);
+    check(
+      new Set(expressions).size === expressions.length,
+      "Duas métricas fazem a mesma conta. Filtre antes ou use a coluna própria.",
+    );
+  }
   const allowed: Record<string, string> = {
     filter: "column test value",
     sort: "column direction limit",
@@ -111,6 +121,7 @@ function validate(step: Step, index: number): void {
   }
 }
 class StepRunner {
+  private readonly used = new Set<string>();
   readonly groupColumns = new Set<string>();
   private readonly descriptions = new Map<string, string>();
   private readonly known: Map<string, string | undefined>;
@@ -121,6 +132,7 @@ class StepRunner {
   private tracking: boolean;
   private rows: Row[];
   private partial = false;
+  private splitTie = false;
   private narrowed = false;
   private excluded = false;
   constructor(
@@ -129,6 +141,7 @@ class StepRunner {
   ) {
     this.partial = tables.some((table) => table.partial);
     const first = tables[0]!;
+    this.used.add(first.name);
     this.names = first.columns.map((column) => column.name);
     this.known = units(first.columns);
     this.rows = first.rows.map((row) => {
@@ -138,9 +151,12 @@ class StepRunner {
     this.tracking = this.names.includes("parcela") || tracksInstallments(this.rows);
   }
   output(): Output {
+    const unused = this.tables.map((table) => table.name).filter((id) => !this.used.has(id));
+    if (unused.length > 0) throw new UnusedResults(unused);
     return {
       rows: this.rows,
       partial: this.partial || this.excluded,
+      splitTie: this.splitTie,
       narrowed: this.narrowed,
       names: this.names,
       known: this.known,
@@ -153,15 +169,18 @@ class StepRunner {
   private source(id: string): Result {
     const table = this.tables.find((table) => table.name === id);
     check(table, "Inclua a fonte em ids e use seu nome r1, r2 etc.");
+    this.used.add(id);
     return table;
   }
-  private columns(cols: string[], available = this.names): string[] {
+  private columns(cols: string[], right?: Result): string[] {
+    const available = right ? right.columns.map((column) => column.name) : this.names;
     check(
       Array.isArray(cols) &&
         cols.every((columnName) => available.includes(columnName)) &&
         new Set(cols).size === cols.length,
       "Use colunas sem repetição dentre " + available.join(", "),
     );
+    rejectAmbiguous(cols, { names: available, rows: right?.rows ?? this.rows });
     return cols;
   }
 
@@ -292,6 +311,9 @@ class StepRunner {
     if (step.limit !== undefined) {
       check(Number.isInteger(step.limit) && step.limit > 0, "Use limite inteiro positivo.");
       if (this.rows.length > step.limit) {
+        const last = this.rows[step.limit - 1]![columnName] ?? null;
+        const next = this.rows[step.limit]![columnName] ?? null;
+        if (compare(last, next) === 0) this.splitTie = true;
         this.partial = true;
         this.grand = undefined;
       }
@@ -325,7 +347,7 @@ class StepRunner {
     const right = this.source(step.right),
       by = this.columns(step.by),
       other = right.columns.map((columnName) => columnName.name),
-      on = this.columns(step.rightBy ?? by, other);
+      on = this.columns(step.rightBy ?? by, right);
     check(
       by.length > 0 && by.length === on.length && ["inner", "left"].includes(step.kind ?? "inner"),
       "Informe chaves correspondentes e kind inner ou left.",
@@ -367,6 +389,8 @@ class StepRunner {
     const { op } = step;
     const totals = op === "totals";
     check(!totals || index === 0, "Use totals no primeiro passo com as fontes originais.");
+    // totals replaces the starting rows with metrics over explicit source ids.
+    if (totals) this.used.clear();
     const by = totals ? [] : this.columns(step.by ?? []);
     check(
       step.metrics && typeof step.metrics === "object" && Object.keys(step.metrics).length > 0,

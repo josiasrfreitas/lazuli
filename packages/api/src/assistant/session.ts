@@ -13,7 +13,7 @@ import { Aliases, createAliasBook, type AliasBook, directory, type Revealed } fr
 import { sources } from "./sources/index.js";
 import { permitted, querySource, type Request } from "./sources/registry.js";
 import { SourceError, type Column, type Source } from "./sources/contract.js";
-import { sourceLabels } from "./presentation.js";
+import { answerText, sourceLabels } from "./presentation.js";
 import { grants, page } from "./window.js";
 
 export type Session = Pick<Context, "staffUser" | "db" | "requestId" | "now"> & {
@@ -33,11 +33,11 @@ export type Conversation = {
   /** On cancellation or failure discard this turn’s ids. An id is never reassigned. */
   discard(ids: readonly string[]): Promise<void>;
   result(id: string): Promise<Result>;
-  mask(text: string): Promise<string>;
+  mask(text: string, offered?: ReadonlySet<string>): Promise<string>;
   deliver(text: string): Promise<Revealed>;
   window(request: ResultRequest): Promise<ResultWindow>;
 };
-type State = AliasBook & { history?: History; next: number; scope: string; results: Results };
+type State = AliasBook & { next: number; scope: string; results: Results };
 /** Private server JSON. Never accept snapshots from the browser or the model. */
 export type ConversationSnapshot = {
   version: 1;
@@ -103,11 +103,6 @@ async function revalidate(session: Session, id: string): Promise<State> {
   const actor = await session.db.$transaction((tx) => identify(tx, session), { timeout });
   if (scope(actor, session) !== state.scope) deny();
   return state;
-}
-export async function labHistory(session: Session, id: string): Promise<History> {
-  const state = await revalidate(session, id);
-  state.history ??= { messages: [], archive: [] };
-  return state.history;
 }
 export async function exportConversation(
   session: Session,
@@ -284,15 +279,16 @@ export async function openConversation(
       return Promise.resolve();
     },
     result: (id) => checked(() => Promise.resolve(saved(state, id))),
-    mask: (text) =>
+    mask: (text, offered) =>
       checked(async ({ aliases }) => {
         const directoryEntries = await aliases();
-        return directoryEntries.mask(text);
+        return directoryEntries.mask(text, offered);
       }),
     deliver: (text) =>
-      checked(async ({ aliases }) => {
+      checked(async ({ aliases, visible }) => {
         const directoryEntries = await aliases();
-        return directoryEntries.deliver(text);
+        const show = answerText(sourceLabels(visible.map((source) => describe(source))));
+        return directoryEntries.deliver(show(text));
       }),
     window: (request) =>
       checked(async ({ aliases, visible }) => {

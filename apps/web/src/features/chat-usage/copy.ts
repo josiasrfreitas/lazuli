@@ -12,7 +12,7 @@ export const chatUsageCopy = {
   allowanceUsed: copyPt.chatUsageAllowanceUsed,
   allowanceWorth: copyPt.chatUsageAllowanceWorth,
   week: copyPt.week,
-  near: "Perto do limite",
+  near: copyPt.chatUsageNear,
   reached: copyPt.chatUsageReached,
   renewsIn: copyPt.chatUsageRenewsIn,
   renewsOn: "renova na",

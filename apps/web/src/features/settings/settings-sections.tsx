@@ -1,15 +1,17 @@
 "use client";
 import copyPt from "../../i18n/pt";
-import { useEffect, useState, type ReactElement } from "react";
-import { BookOpen, CalendarClock, CreditCard, Wallet } from "lucide-react";
-import { Button, Field, FieldError, FormSection, Input, Label } from "@lazuli/ui";
+import type { ReactElement, ReactNode } from "react";
+import { Field, FieldDescription, FieldError, Input, Label } from "@lazuli/ui";
 
 import {
   displaySetting,
   floorLabel,
+  isCardFeeRateInvalid,
   type SettingsErrors,
   type SettingsFields,
 } from "./settings-model";
+import page from "./settings-home.module.css";
+import styles from "./finance-settings.module.css";
 
 export type SettingsSectionProps = { fields: SettingsFields } & (
   | { readOnly: true }
@@ -22,165 +24,142 @@ export type SettingsSectionProps = { fields: SettingsFields } & (
 );
 
 type SettingName = Exclude<keyof SettingsFields, "materialCardFeeRates">;
-type SectionKey = "tuition" | "charges" | "books";
+type Setting = { name: SettingName; label: string; hint: string; placeholder: string };
 const INSTALLMENT_OPTIONS = 12;
-const INACTIVE_SECTION_CLASS = "hidden lg:block";
 
-function SettingsField({
-  name,
-  label,
-  unit,
-  placeholder,
-  autoFocus,
-  ...props
-}: SettingsSectionProps & {
-  name: SettingName;
-  label: string;
-  unit: string;
-  placeholder: string;
-  autoFocus?: boolean;
-}): ReactElement {
-  if (props.readOnly)
-    return (
-      <dl className="grid min-w-0 gap-1">
-        <dt className="text-caption text-muted-foreground">{label}</dt>
-        <dd className="font-numeric text-base font-medium tabular-nums">
-          {displaySetting(name, props.fields[name])}
-        </dd>
-      </dl>
-    );
-  return (
-    <Field name={name} disabled={props.disabled} className="min-w-0">
-      <Label>
-        {label} <span className="text-muted-foreground">({unit})</span>
-      </Label>
-      <Input
-        aria-required="true"
-        autoComplete="off"
-        autoFocus={autoFocus}
-        disabled={props.disabled}
-        inputMode="decimal"
-        invalid={props.errors[name] !== undefined}
-        name={name}
-        placeholder={`Ex.: ${placeholder}`}
-        size="xs"
-        type="text"
-        value={props.fields[name]}
-        onChange={(event) => props.onChange(name, event.target.value)}
-      />
-      {props.errors[name] && <FieldError match>{props.errors[name]}</FieldError>}
-    </Field>
-  );
-}
+const TUITION: readonly Setting[] = [
+  {
+    name: "tuitionCeilingCents",
+    label: copyPt.reference,
+    hint: copyPt.financeReferenceHint,
+    placeholder: "250,00",
+  },
+  {
+    name: "maximumDiscountPct",
+    label: copyPt.maximumDiscount,
+    hint: copyPt.financeMaximumDiscountHint,
+    placeholder: "20",
+  },
+];
+const PUNCTUALITY: Setting = {
+  name: "punctualityDiscountPct",
+  label: copyPt.punctuality,
+  hint: copyPt.financePunctualityHint,
+  placeholder: "0",
+};
+const CHARGES: readonly Setting[] = [
+  {
+    name: "interestRatePctMonthly",
+    label: copyPt.interestPerMonth,
+    hint: copyPt.financeInterestHint,
+    placeholder: "2",
+  },
+  {
+    name: "cancellationFeePct",
+    label: copyPt.fineOfWithdrawal,
+    hint: copyPt.financeCancellationHint,
+    placeholder: "10",
+  },
+];
+const BOOKS: readonly Setting[] = [
+  {
+    name: "childMaterialCashPriceCents",
+    label: copyPt.childrensProgram,
+    hint: copyPt.upfrontPrice,
+    placeholder: "664,20",
+  },
+  {
+    name: "adultMaterialCashPriceCents",
+    label: copyPt.adult,
+    hint: copyPt.upfrontPrice,
+    placeholder: "734,40",
+  },
+];
 
-function SectionTitle({
-  icon: Icon,
-  children,
-}: {
-  icon: typeof Wallet;
-  children: string;
-}): ReactElement {
+/** The unit sits inside the field, where the reading view writes it. */
+function UnitField({ unit, children }: { unit: "R$" | "%"; children: ReactNode }): ReactElement {
   return (
-    <span className="inline-flex items-center gap-2">
-      <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+    <span className={styles.unitField} data-unit={unit === "%" ? "after" : "before"}>
       {children}
+      <span aria-hidden="true">{unit}</span>
     </span>
   );
 }
 
-function TuitionSection(props: SettingsSectionProps): ReactElement {
+/** One setting per line. Reading and editing share the line, so the value becomes a field in place. */
+function SettingRow({
+  setting: { name, label, hint, placeholder },
+  ...props
+}: SettingsSectionProps & { setting: Setting }): ReactElement {
+  if (props.readOnly)
+    return (
+      <dl className={styles.row}>
+        <dt className={page.rowLabel}>{label}</dt>
+        <dd className={page.hint}>{hint}</dd>
+        <dd className={styles.value}>{displaySetting(name, props.fields[name])}</dd>
+      </dl>
+    );
+  const unit = name.endsWith("Cents") ? "R$" : "%";
+  const error = props.errors[name];
   return (
-    <FormSection
-      title={<SectionTitle icon={Wallet}>{copyPt.tuitionPayment}</SectionTitle>}
-      className="gap-2"
-    >
-      <div className="grid min-w-0 grid-cols-2 gap-3">
-        <SettingsField
-          {...props}
-          name="tuitionCeilingCents"
-          label={copyPt.reference}
-          unit="R$"
-          placeholder="250,00"
-          autoFocus
+    <Field name={name} disabled={props.disabled} render={<div className={styles.row} />}>
+      <Label>
+        {label} <span className="sr-only">({unit})</span>
+      </Label>
+      {/* The message takes the explanation's place, so an error does not push the lines below. */}
+      {error ? <FieldError match>{error}</FieldError> : <FieldDescription>{hint}</FieldDescription>}
+      <UnitField unit={unit}>
+        <Input
+          aria-required="true"
+          autoComplete="off"
+          disabled={props.disabled}
+          inputMode="decimal"
+          invalid={error !== undefined}
+          name={name}
+          placeholder={`Ex.: ${placeholder}`}
+          size="compact-responsive"
+          type="text"
+          value={props.fields[name]}
+          onChange={(event) => props.onChange(name, event.target.value)}
         />
-        <SettingsField
-          {...props}
-          name="maximumDiscountPct"
-          label={copyPt.maximumDiscount}
-          unit="%"
-          placeholder="20"
-        />
-        <SettingsField
-          {...props}
-          name="punctualityDiscountPct"
-          label={copyPt.punctuality}
-          unit="%"
-          placeholder="0"
-        />
-        <div className="grid content-start gap-1 border-l border-border pl-3">
-          <p className="text-caption text-muted-foreground">{copyPt.negotiatableFloor}</p>
-          <output className="font-numeric text-base font-semibold tabular-nums" aria-live="polite">
-            {floorLabel(props.fields)}
-          </output>
-        </div>
-      </div>
-    </FormSection>
+      </UnitField>
+    </Field>
   );
 }
 
-function ChargesSection(props: SettingsSectionProps): ReactElement {
+/** A result of the two lines above it: the same plain text while reading and while editing. */
+function FloorRow({ fields }: { fields: SettingsFields }): ReactElement {
+  const floor = floorLabel(fields);
   return (
-    <FormSection
-      title={<SectionTitle icon={CalendarClock}>{copyPt.delaysAndWithdrawals}</SectionTitle>}
-      className="gap-2"
-    >
-      <div className="grid min-w-0 grid-cols-2 gap-3">
-        <SettingsField
-          {...props}
-          name="interestRatePctMonthly"
-          label={copyPt.interestPerMonth}
-          unit="%"
-          placeholder="2"
-        />
-        <SettingsField
-          {...props}
-          name="cancellationFeePct"
-          label={copyPt.fineOfWithdrawal}
-          unit="%"
-          placeholder="10"
-        />
-      </div>
-      <p className="text-caption text-muted-foreground">
-        {copyPt.interestProportionalDaysDelayFineInstalmentsOverdue}
-      </p>
-    </FormSection>
-  );
-}
-
-function BookPrices(props: SettingsSectionProps): ReactElement {
-  return (
-    <div className="grid grid-cols-2 gap-3">
-      <div className="grid min-w-0 gap-1">
-        <p className="text-caption font-semibold">{copyPt.childrensProgram}</p>
-        <SettingsField
-          {...props}
-          name="childMaterialCashPriceCents"
-          label={copyPt.upfrontPrice}
-          unit="R$"
-          placeholder="664,20"
-        />
-      </div>
-      <div className="grid min-w-0 gap-1 border-l border-border pl-3">
-        <p className="text-caption font-semibold">{copyPt.adult}</p>
-        <SettingsField
-          {...props}
-          name="adultMaterialCashPriceCents"
-          label={copyPt.upfrontPrice}
-          unit="R$"
-          placeholder="734,40"
-        />
-      </div>
+    <div className={styles.row} data-result="">
+      <p className={page.rowLabel}>{copyPt.negotiatableFloor}</p>
+      <p className={page.hint}>{copyPt.financeFloorHint}</p>
+      <output aria-label={copyPt.negotiatableFloor} aria-live="polite" className={styles.value}>
+        <span className={styles.result} key={floor}>
+          {floor}
+        </span>
+      </output>
     </div>
+  );
+}
+
+function SettingsGroup({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <section className={styles.group}>
+      <header className={styles.groupHeader}>
+        <h3 className={styles.groupTitle}>{title}</h3>
+        {hint && <p className={page.hint}>{hint}</p>}
+      </header>
+      <div className={page.card}>{children}</div>
+    </section>
   );
 }
 
@@ -199,13 +178,18 @@ function CardFeeRates(props: SettingsSectionProps): ReactElement {
     else next[String(count)] = value;
     props.onChange("materialCardFeeRates", JSON.stringify(next));
   };
+  const error = props.readOnly ? undefined : props.errors.materialCardFeeRates;
   return (
-    <div className="grid gap-2">
-      <p className="inline-flex items-center gap-2 text-caption font-semibold">
-        <CreditCard aria-hidden="true" className="size-4 text-muted-foreground" />
-        {copyPt.cardRatePerInstallmentPercent}
-      </p>
-      <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+    <div className={styles.fees}>
+      <p className={page.rowLabel}>{copyPt.financeCardFeesLabel}</p>
+      {error ? (
+        <p role="alert" className="text-caption text-destructive">
+          {error}
+        </p>
+      ) : (
+        <p className={page.hint}>{copyPt.financeCardFeesHint}</p>
+      )}
+      <div className={styles.feeGrid}>
         {counts.map((count) => (
           <CardFeeRate
             key={count}
@@ -216,11 +200,6 @@ function CardFeeRates(props: SettingsSectionProps): ReactElement {
           />
         ))}
       </div>
-      {!props.readOnly && props.errors.materialCardFeeRates && (
-        <p role="alert" className="text-caption text-destructive">
-          {props.errors.materialCardFeeRates}
-        </p>
-      )}
     </div>
   );
 }
@@ -238,110 +217,60 @@ function CardFeeRate({
 }): ReactElement {
   if (section.readOnly)
     return (
-      <dl className="grid min-w-0 gap-0.5 rounded-sm border border-border px-2 py-1">
-        <dt className="text-caption text-muted-foreground">
+      <dl className={styles.fee}>
+        <dt>
           {count}
           {copyPt.x}
         </dt>
-        <dd className="font-numeric text-sm tabular-nums">
-          {rate === undefined ? "—" : `${rate}%`}
-        </dd>
+        <dd className={styles.value}>{rate === undefined ? "—" : `${rate}%`}</dd>
       </dl>
     );
+  // With no fee at all every field is missing one; otherwise only the wrong ones are marked.
+  const none = section.fields.materialCardFeeRates === "{}";
+  const invalid =
+    section.errors.materialCardFeeRates !== undefined &&
+    (none || (rate !== undefined && isCardFeeRateInvalid(count, rate)));
   return (
-    <Field name={`materialCardFeeRates.${count}`} className="min-w-0 gap-0.5">
+    <Field name={`materialCardFeeRates.${count}`} render={<div className={styles.fee} />}>
       <Label>
         {count}
         {copyPt.x}
       </Label>
-      <Input
-        name={`materialCardFeeRates.${count}`}
-        type="text"
-        size="xs"
-        inputMode="decimal"
-        autoComplete="off"
-        placeholder="10"
-        value={rate ?? ""}
-        disabled={section.disabled}
-        invalid={Boolean(section.errors.materialCardFeeRates)}
-        onChange={(event) => onChange(count, event.target.value)}
-      />
+      <UnitField unit="%">
+        <Input
+          name={`materialCardFeeRates.${count}`}
+          type="text"
+          size="compact-responsive"
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="10"
+          value={rate ?? ""}
+          disabled={section.disabled}
+          invalid={invalid}
+          onChange={(event) => onChange(count, event.target.value)}
+        />
+      </UnitField>
     </Field>
   );
 }
 
-function BooksSection(props: SettingsSectionProps): ReactElement {
-  return (
-    <FormSection
-      title={<SectionTitle icon={BookOpen}>{copyPt.books}</SectionTitle>}
-      className="gap-3"
-    >
-      <BookPrices {...props} />
-      <CardFeeRates {...props} />
-      <p className="text-caption text-muted-foreground">
-        {copyPt.rateChosenPassedCustomerNewPricesWorthNewSales}
-      </p>
-    </FormSection>
-  );
-}
-
-function tabForErrors(errors: SettingsErrors): SectionKey | null {
-  if (errors.tuitionCeilingCents || errors.maximumDiscountPct || errors.punctualityDiscountPct)
-    return "tuition";
-  if (errors.interestRatePctMonthly || errors.cancellationFeePct) return "charges";
-  if (
-    errors.childMaterialCashPriceCents ||
-    errors.adultMaterialCashPriceCents ||
-    errors.materialCardFeeRates
-  )
-    return "books";
-  return null;
-}
-
 export function SettingsSections(props: SettingsSectionProps): ReactElement {
-  const [active, setActive] = useState<SectionKey>("tuition");
-  const invalidTab = props.readOnly ? null : tabForErrors(props.errors);
-  useEffect(() => {
-    if (invalidTab) setActive(invalidTab);
-  }, [invalidTab]);
+  const rows = (settings: readonly Setting[]): ReactElement[] =>
+    settings.map((setting) => <SettingRow {...props} key={setting.name} setting={setting} />);
   return (
-    <div className="grid gap-3 p-3 sm:p-4">
-      <nav
-        className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1 lg:hidden"
-        aria-label={copyPt.adjustmentModules}
-      >
-        {(
-          [
-            ["tuition", copyPt.tuitionPayment],
-            ["charges", copyPt.fees],
-            ["books", copyPt.books],
-          ] as const
-        ).map(([key, label]) => (
-          <Button
-            key={key}
-            type="button"
-            size="sm"
-            variant={active === key ? "secondary" : "ghost"}
-            aria-current={active === key ? "page" : undefined}
-            onClick={() => setActive(key)}
-          >
-            {label}
-          </Button>
-        ))}
-      </nav>
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-4">
-        <div className={`grid content-start gap-3 ${active === "books" ? "hidden lg:grid" : ""}`}>
-          <div className={active === "tuition" ? "" : INACTIVE_SECTION_CLASS}>
-            <TuitionSection {...props} />
-          </div>
-          <div className={active === "charges" ? "" : INACTIVE_SECTION_CLASS}>
-            <ChargesSection {...props} />
-          </div>
-        </div>
-        <div className={active === "books" ? "" : INACTIVE_SECTION_CLASS}>
-          <BooksSection {...props} />
-        </div>
-      </div>
+    <div className={styles.groups}>
+      <SettingsGroup title={copyPt.tuitionPayment}>
+        {rows(TUITION)}
+        <FloorRow fields={props.fields} />
+        {rows([PUNCTUALITY])}
+      </SettingsGroup>
+      <SettingsGroup title={copyPt.delaysAndWithdrawals}>{rows(CHARGES)}</SettingsGroup>
+      <SettingsGroup hint={copyPt.financeBooksHint} title={copyPt.books}>
+        {rows(BOOKS)}
+      </SettingsGroup>
+      <SettingsGroup title={copyPt.card}>
+        <CardFeeRates {...props} />
+      </SettingsGroup>
     </div>
   );
 }

@@ -45,7 +45,7 @@ export const installments: Source = {
   example: "tipo=TUITION",
   date: { column: "data", basis: "snapshot", meaning: "Vencimento da parcela. Saldo de hoje." },
   meaning:
-    "Parcela por vencimento. Valor líquido após ajustes, desconto lançado e saldo cobrável. Aluno nulo se múltiplo.",
+    "Parcela por vencimento. Valor líquido após ajustes, desconto lançado e saldo cobrável. saldo_reais = saldo_vencido_reais + saldo_a_vencer_reais. Aluno nulo se múltiplo.",
   paths: ["finance.installments"],
   capabilities: ["contracts-receivables", "revenue-totals"],
   columns: {
@@ -77,6 +77,8 @@ export const installments: Source = {
     desconto_reais: field("Desconto", money),
     pago_reais: field("Valor pago", money),
     saldo_reais: field("Falta pagar", money),
+    saldo_vencido_reais: field("Saldo vencido", money),
+    saldo_a_vencer_reais: field("Saldo a vencer", money),
     situacao: field(
       "Situação",
       category(financeInstallmentStatusSchema.options, {
@@ -104,7 +106,9 @@ export const installments: Source = {
       const extra = details.get(item.installmentId);
       if (!extra) throw new Error("Missing installment");
       const [only] = item.beneficiaries;
-      const open = item.collectibleBalanceCents > 0;
+      const balance = item.collectibleBalanceCents / cents;
+      const open = balance > 0;
+      const overdue = open && item.overdueDays > 0;
       return {
         ...dateFields(item.dueDate),
         dia_semana: weekdayNames[weekdayOf(item.dueDate)],
@@ -121,12 +125,14 @@ export const installments: Source = {
         liquido_reais: item.expectedAmountCents / cents,
         desconto_reais: extra.discountCents / cents,
         pago_reais: item.paidAmountCents / cents,
-        saldo_reais: item.collectibleBalanceCents / cents,
+        saldo_reais: balance,
+        saldo_vencido_reais: overdue ? balance : 0,
+        saldo_a_vencer_reais: open && !overdue ? balance : 0,
         situacao: item.status,
         dias_atraso: open ? item.overdueDays : null,
         quitacao: settlementDate(item),
         em_aberto: open,
-        vencida_em_aberto: open && item.overdueDays > 0,
+        vencida_em_aberto: overdue,
         grupo: installmentGroup(item.origin, extra.negotiated),
       };
     });

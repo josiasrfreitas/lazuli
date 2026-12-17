@@ -155,9 +155,10 @@ colors, always with direct labels or a legend, and with a 2px gap between adjace
 mode. `financial-received` maps to `chart-1`; `financial-contracts` is `chart-gold` in light
 and lavender `#BFADF3` in dark.
 
-`usage-alternate` (`#12938D` / `#4CC3B9`, 3.76 / 7.94 on `card`) is the second usage ring in the
-chat composer, beside the `primary` one. `warning` and `destructive` replace either tone near and at
-the limit.
+`usage-alternate` (`#D97757`, 3.12 / 5.44 on `card`) is the orange Anthropic usage ring in the
+chat composer, inside the `primary` OpenAI one, and the Claude symbol beside the provider's name.
+`warning` and `destructive` replace either ring's tone near and at the limit, and the details say the
+state in words.
 
 Do not use `chart-gold` expecting gold, add a gold or status hue as a series, or name a series
 only by its color in copy.

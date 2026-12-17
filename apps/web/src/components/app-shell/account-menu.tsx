@@ -3,7 +3,8 @@ import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useRef, useState } from "react";
-import { Check, ChevronDown, GraduationCap, LogOut, Shield } from "lucide-react";
+import Link from "next/link";
+import { Check, ChevronDown, GraduationCap, LogOut, Settings, Shield } from "lucide-react";
 import type { StaffIdentity, StaffRole } from "@lazuli/auth/server";
 import { Avatar, Button, Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@lazuli/ui";
 import { activateExperience, experienceHome } from "~/lib/staff-experience";
@@ -63,6 +64,7 @@ export function AccountMenu({ identity }: { identity: StaffIdentity }): ReactJSX
           pending,
           failed,
           signOut,
+          close: () => setOpen(false),
         }}
       />
     </Popover>
@@ -114,6 +116,7 @@ type AccountMenuPanelProps = {
   pending: boolean;
   failed: boolean;
   signOut: () => Promise<void>;
+  close: () => void;
 };
 
 function AccountMenuPanel(props: AccountMenuPanelProps): ReactJSX.Element {
@@ -184,9 +187,21 @@ function AccountFooter({
   failed,
   switching,
   signOut,
+  close,
 }: AccountMenuPanelProps): ReactJSX.Element {
   return (
     <div className={styles.footer} data-menu-item>
+      <Button
+        variant="ghost"
+        className="w-full cursor-pointer justify-start"
+        disabled={switching}
+        nativeButton={false}
+        onClick={close}
+        render={<Link href="/ajustes" />}
+      >
+        <Settings aria-hidden="true" />
+        {copyPt.settings}
+      </Button>
       <Button
         variant="ghost"
         className="w-full cursor-pointer justify-start"

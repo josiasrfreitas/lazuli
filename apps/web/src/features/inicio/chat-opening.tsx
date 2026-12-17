@@ -1,6 +1,5 @@
 "use client";
 
-import type { ChatViewAsProfile } from "@lazuli/api";
 import type { StaffRole } from "@lazuli/auth/roles";
 import { cn } from "@lazuli/ui/lib/utils";
 import { ArrowUpRight, Eye, EyeOff } from "lucide-react";
@@ -10,7 +9,7 @@ import copyPt from "../../i18n/pt";
 import motion from "../catalog-blocks/motion.module.css";
 import opening from "./chat-opening.module.css";
 import styles from "./inicio.module.css";
-import { moduleLabel, shownRole, suggestionsFor } from "./profile";
+import { moduleLabel, suggestionsFor } from "./profile";
 
 /*
  * The empty conversation: greeting, composer and suggestions in their final place from the first
@@ -86,7 +85,6 @@ export function Greeting({ name }: { name: string }): ReactElement {
 
 export function SuggestionList({
   role,
-  viewAs,
   disabled,
   waiting = false,
   onAsk,
@@ -94,7 +92,6 @@ export function SuggestionList({
   onToggle,
 }: {
   role: StaffRole;
-  viewAs: ChatViewAsProfile;
   disabled: boolean;
   /** Drawn in their final shape, the words still as bars, until the chat can take a question. */
   waiting?: boolean;
@@ -104,7 +101,7 @@ export function SuggestionList({
   /** Personalizing: every suggestion shows, each toggles whether it is kept. */
   onToggle?: ((item: string) => void) | undefined;
 }): ReactElement | null {
-  const suggestions = suggestionsFor(shownRole(role, viewAs)).filter(
+  const suggestions = suggestionsFor(role).filter(
     (suggestion) => onToggle !== undefined || !hidden.includes(suggestion.item),
   );
   if (suggestions.length === 0) return null;
@@ -113,7 +110,6 @@ export function SuggestionList({
       aria-busy={waiting}
       aria-label={copyPt.inicioSuggestionsLabel}
       className={cn(styles.suggestions, motion.stagger)}
-      key={viewAs}
     >
       {suggestions.map((suggestion) => (
         <li key={suggestion.question}>

@@ -6,10 +6,23 @@ import { ArrowLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams, type ReadonlyURLSearchParams } from "next/navigation";
 import type { StaffRole } from "@lazuli/auth/server";
+import {
+  openSettingsSection,
+  SETTINGS_SECTION_LABELS,
+  settingsSectionsFor,
+} from "~/features/settings/sections";
 import { navBreadcrumbFor, navReturnFor } from "./nav-items";
 import { parseAsBoolean, parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 
 export function AppBreadcrumb({ role }: AppBreadcrumbInput): ReactNode {
+  return usePathname() === "/ajustes" ? (
+    <SettingsBreadcrumb role={role} />
+  ) : (
+    <NavigationBreadcrumb role={role} />
+  );
+}
+
+function NavigationBreadcrumb({ role }: AppBreadcrumbInput): ReactNode {
   const pathname = usePathname();
   const params = useSearchParams();
   const breadcrumb = navBreadcrumbFor(pathname, role);
@@ -37,18 +50,34 @@ export function AppBreadcrumb({ role }: AppBreadcrumbInput): ReactNode {
     return <AcademicCalendarBreadcrumb params={params} />;
   }
   return (
+    <PageBreadcrumb
+      page={breadcrumbLabel({ pathname, params, page: breadcrumb.page })}
+      section={breadcrumb.section}
+    />
+  );
+}
+
+function PageBreadcrumb({ section, page }: { section: string; page: string }): ReactElement {
+  return (
     <nav aria-label={copyPt.breadcrumb} className="min-w-0">
       <ol className="flex min-w-0 items-center gap-2 text-caption">
-        <li className="hidden text-muted-foreground sm:block">{breadcrumb.section}</li>
+        <li className="hidden text-muted-foreground sm:block">{section}</li>
         <li aria-hidden="true" className="hidden text-border-strong sm:block">
           <ChevronRight className="size-3.5" />
         </li>
         <li aria-current="page" className="min-w-0 truncate font-semibold text-foreground">
-          {breadcrumbLabel({ pathname, params, page: breadcrumb.page })}
+          {page}
         </li>
       </ol>
     </nav>
   );
+}
+
+/** Ajustes opens from the account menu, so its path comes from the open section. */
+function SettingsBreadcrumb({ role }: AppBreadcrumbInput): ReactElement {
+  const section = useSearchParams().get("secao");
+  const open = openSettingsSection(section, settingsSectionsFor(role));
+  return <PageBreadcrumb page={SETTINGS_SECTION_LABELS[open]} section={copyPt.settings} />;
 }
 
 type AppBreadcrumbInput = { role: StaffRole };
