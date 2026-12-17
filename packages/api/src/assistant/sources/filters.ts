@@ -123,6 +123,8 @@ function columnRole(source: Source, field: string): string {
 
 function forRole({ source, refs }: Context, [field, token]: [string, string]): string {
   const role = columnRole(source, field);
+  if (role === "COLABORADOR" && refs.personIds(token).some((id) => refs.token(id, field) !== token))
+    throw new SourceError("Sem acesso à identificação desse colaborador nesta coluna.");
   if (role === "COLABORADOR" && token.startsWith("PROFESSOR_")) return token;
   if (token.startsWith(role + "_")) return token;
   const equivalent = refs.equivalentPerson?.(token, role);

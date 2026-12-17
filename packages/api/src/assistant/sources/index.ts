@@ -1,5 +1,6 @@
 import { renewals } from "./renewals.js";
-import { agreements } from "./agreements.js";
+import { agreements } from "./agreement-summary.js";
+import { agreementInstallments } from "./agreements.js";
 import { receipts } from "./receipts.js";
 import { payments } from "./payments.js";
 import { contracts } from "./contracts.js";
@@ -31,6 +32,7 @@ export const sources = [
   payments,
   receipts,
   agreements,
+  agreementInstallments,
   renewals,
   enrollments,
   attendance,

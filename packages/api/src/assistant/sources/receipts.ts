@@ -1,6 +1,6 @@
-import { CARD_FEE_BEARERS, schoolReceiptCents } from "@lazuli/domain";
+import { schoolReceiptCents } from "@lazuli/domain";
 import { paymentAmounts, receiptFields, studentPaymentWhere } from "../../finance/index.js";
-import { category, dateLength, field, limit, quantity, type Source } from "./contract.js";
+import { dateLength, field, limit, quantity, type Source } from "./contract.js";
 import { calendarDate, calendarFields, cents, complete, dateRange } from "./events.js";
 import { paymentColumns } from "./payments.js";
 
@@ -9,7 +9,7 @@ export const receipts: Source = {
   key: "lista_recebimentos",
   example: "metodo=PIX",
   meaning:
-    "Valor nominal e líquido da escola antes de estornos. Só a taxa paga pela escola reduz o nominal. A taxa do aluno é adicional. Devoluções e cancelamentos aparecem separados do líquido, na data original. Não confirma repasse bancário.",
+    "Um lançamento por recebimento na data original. A taxa do pagador é adicional ao valor nominal. Líquido da escola não confirma repasse bancário.",
   date: {
     column: "data",
     basis: "snapshot",
@@ -20,12 +20,10 @@ export const receipts: Source = {
   columns: {
     ...calendarFields,
     ...paymentColumns,
-    taxa_reais: field("Taxa", quantity("reais")),
-    responsavel_taxa: field(
-      "Quem paga a taxa",
-      category(CARD_FEE_BEARERS, { STUDENT: "Aluno", SCHOOL: "Escola" }),
-    ),
-    liquido_reais: field("Líquido da escola antes de estornos", quantity("reais")),
+    taxa_escola_reais: field("Taxa da escola", quantity("reais")),
+    taxa_pagador_reais: field("Taxa do pagador", quantity("reais")),
+    liquido_antes_estornos_reais: field("Líquido antes dos estornos", quantity("reais")),
+    liquido_apos_estornos_reais: field("Líquido após estornos e devoluções", quantity("reais")),
   },
   async query(context) {
     const { tx, references, personIds } = context;
@@ -45,17 +43,22 @@ export const receipts: Source = {
       },
       take: limit + 1,
     });
-    return complete(rows).map((row) => ({
-      ...calendarDate(row.date.toISOString().slice(0, dateLength)),
-      pagamento: references.token(row.id),
-      pagador: references.token(row.payerId),
-      metodo: row.method,
-      valor_reais: row.amountCents / cents,
-      taxa_reais: row.cardFeeCents / cents,
-      responsavel_taxa: row.cardFeeBearer,
-      liquido_reais: schoolReceiptCents(row) / cents,
-      estorno_reais: paymentAmounts(row).reversed / cents,
-      comprovantes: row._count.proofs,
-    }));
+    return complete(rows).map((row) => {
+      const net = schoolReceiptCents(row);
+      const { reversed } = paymentAmounts(row);
+      return {
+        ...calendarDate(row.date.toISOString().slice(0, dateLength)),
+        pagamento: references.token(row.id),
+        pagador: references.token(row.payerId),
+        metodo: row.method,
+        valor_reais: row.amountCents / cents,
+        taxa_escola_reais: (row.amountCents - net) / cents,
+        taxa_pagador_reais: row.cardFeeBearer === "STUDENT" ? row.cardFeeCents / cents : 0,
+        liquido_antes_estornos_reais: net / cents,
+        liquido_apos_estornos_reais: (net - reversed) / cents,
+        estorno_reais: reversed / cents,
+        comprovantes: row._count.proofs,
+      };
+    });
   },
 };

@@ -1,4 +1,4 @@
-import { agreements } from "../../src/assistant/sources/agreements.js";
+import { agreements } from "../../src/assistant/sources/agreement-summary.js";
 import { instructions } from "../../src/assistant/prompt.js";
 import type { Row } from "../../src/assistant/result.js";
 import assert from "node:assert/strict";

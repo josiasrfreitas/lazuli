@@ -27,8 +27,8 @@ void it("matches the student's receipt history before reversals and excludes pro
   assert.ok(row);
   assert.equal(result.rows[0]?.valor_reais, row.amountCents / 100);
   assert.equal(row.cardFeeCents, 0);
-  assert.equal(result.rows[0]?.liquido_reais, row.amountCents / 100);
-  assert.equal(result.rows[0]?.taxa_reais, row.cardFeeCents / 100);
+  assert.equal(result.rows[0]?.liquido_antes_estornos_reais, row.amountCents / 100);
+  assert.equal(result.rows[0]?.taxa_escola_reais, row.cardFeeCents / 100);
   assert.equal(result.rows[0]?.comprovantes, row.proofs.length);
   assert.equal(result.rows[0]?.comprovantes, 0);
 });
@@ -107,12 +107,11 @@ void it("keeps the original school amount separate from a partial refund for eit
     assert.equal(result.total, 1);
     const [row] = result.rows;
     assert.ok(row);
-    assert.equal(row.taxa_reais, quote.feeCents / 100);
-    assert.equal(row.estorno_reais, 15);
-    assert.equal(row.responsavel_taxa, payment.cardFeeBearer);
-    assert.equal(row.taxa_reais, payment.cardFeeCents / 100);
+    assert.equal(row.taxa_escola_reais, bearer === "SCHOOL" ? quote.feeCents / 100 : 0);
+    assert.equal(row.taxa_pagador_reais, bearer === "STUDENT" ? payment.cardFeeCents / 100 : 0);
+    assert.equal(row.liquido_apos_estornos_reais, net - 15);
     assert.equal(row.valor_reais, payment.amountCents / 100);
-    assert.equal(row.liquido_reais, net);
+    assert.equal(row.liquido_antes_estornos_reais, net);
     assert.equal(row.estorno_reais, payment.reversals[0]!.amountCents / 100);
   }
 });

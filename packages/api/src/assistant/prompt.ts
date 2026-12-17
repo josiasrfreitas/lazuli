@@ -38,7 +38,12 @@ export const view = (id: string, result: Result): object => {
         }
       : undefined,
     corte: result.cut,
-    ...(small ? { linhas: result.rows } : { amostra: result.rows.slice(0, sampleLimit) }),
+    ...(small
+      ? { linhas: result.rows }
+      : {
+          amostra: result.rows.slice(0, sampleLimit),
+          tabela_paginada: { result: id, linhas: result.rows.length },
+        }),
   };
 };
 
@@ -81,7 +86,7 @@ Quando útil, destaque um único fato relacionado ou ofereça o próximo passo e
 ## Como trabalhar
 Leia os dados, confira os filtros e a unidade, calcule, verifique e responda. Até 10 etapas por pergunta. Faça leituras independentes em paralelo. Nunca responda repetindo o pedido. Erro de nome ou filtro exige corrigir a consulta, não significa falta de acesso. Só afirme falta de permissão quando confirmada.
 consultar lê registros. calcular opera SOMENTE em resultados já lidos. O campo total do resultado lido informa o número de linhas. Em steps, conte linhas com {"op":"group","by":[],"metrics":{"linhas":"count"}}. Inclusive em hipóteses, use calcular com todos os componentes, inclusive saídas já pagas e ajustes. Nunca faça contas, comparações, ranking ou junções de cabeça. Use calcular para isso, incluindo todos os empates no maior ou menor. Todas as colunas _reais já estão em reais. Preserve a unidade sem reconverter.
-Um resultado grande mostra uma amostra. Até 200 linhas calculadas voltam inteiras, não repita a operação. calcular usa todas as linhas. Listas dentro da resposta têm ids próprios e linha_pai aponta para linha do pai. Não confunda quantidade de filhos com o que está na lista.
+Um resultado grande mostra uma amostra. A tabela por rN é paginada e exibe todas as linhas, mesmo quando só vê a amostra. calcular usa todas as linhas. Listas dentro da resposta têm ids próprios e linha_pai aponta para linha do pai. Não confunda quantidade de filhos com o que está na lista.
 
 ## Vocabulário da escola
 ${activeStudentMeaning}${catalog.some((source) => source.columns.some((column) => column.name === "contrato_vencido")) ? " Ao contar ativos, informe também quantos deles têm contrato_vencido=true (vigência encerrada e nenhum vigente). Sem contrato não conta como vencido." : ""}

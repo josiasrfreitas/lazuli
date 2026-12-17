@@ -11,7 +11,8 @@ import {
 } from "../support/payment-operation.js";
 import { Aliases, createAliasBook, directory } from "../../src/assistant/aliases.js";
 import { interventions } from "../../src/assistant/sources/interventions.js";
-import { agreements } from "../../src/assistant/sources/agreements.js";
+import { agreements } from "../../src/assistant/sources/agreement-summary.js";
+import { readSource } from "../../src/assistant/sources/index.js";
 import { subject } from "./subject.js";
 
 import { limit, SourceError } from "../../src/assistant/sources/contract.js";
@@ -52,8 +53,9 @@ void it("keeps one event per agreement and reads only the affected installments"
       { ...data, commandId: randomUUID() },
     ],
   });
+  const summary = subject({ nome: "lista_acordos", paths: [...agreements.paths] });
   const list = subject({
-    nome: "lista_acordos",
+    nome: "lista_parcelas_acordos",
     paths: ["finance.listContracts", "finance.installments"],
   });
   await list.check("motivo", true);
@@ -121,7 +123,12 @@ void it("keeps one event per agreement and reads only the affected installments"
     assert.equal(page.view, "all");
     assert.equal(new Set(result.rows.map((row) => row.parcela)).size, page.total);
     assert.equal(result.total, 2);
-    assert.ok(!result.columns.some((column) => column.name === "saldo_reais"));
+    const totals = await summary.read({ pagador: summary.token(payerId, "PAGADOR") });
+    assert.equal(totals.total, 2);
+    assert.equal(
+      totals.rows.reduce((sum, row) => sum + Number(row.saldo_reais), 0),
+      result.rows[0]?.saldo_reais,
+    );
     assert.equal(
       result.rows.reduce((sum, row) => sum + Number(row.acordado_reais), 0),
       2000,
@@ -169,6 +176,14 @@ void it("keeps one event per agreement and reads only the affected installments"
           pagador: list.token(payerId, "PAGADOR"),
         });
         assert.equal(result.total, 2);
+        const totals = await summary.read({
+          tipo_acordo: "contrato",
+          pagador: summary.token(payerId, "PAGADOR"),
+        });
+        assert.equal(totals.total, 1);
+        assert.equal(totals.rows[0]?.parcelas, 2);
+        assert.equal(totals.rows[0]?.acordado_reais, 1000);
+        assert.equal(totals.rows[0]?.desconto_reais, 600);
         assert.equal(
           result.rows.reduce((sum, row) => sum + Number(row.acordado_reais), 0),
           1000,
@@ -215,6 +230,12 @@ void it("keeps one event per agreement and reads only the affected installments"
       assert.notEqual(actor, staff);
       assert.equal(aliases.deliver(actor).text, "Ex-colaborador");
       assert.deepEqual(aliases.personIds(actor), [user.id]);
+      const reply = await readSource(
+        { ...summary.session("ADMIN"), references: aliases },
+        { nome: agreements.key, filtros: { negociador: staff } },
+      );
+      assert.equal(reply.status, "feedback");
+      assert.match(reply.message, /Sem acesso/u);
     } finally {
       await db.pedagogicalIntervention.delete({ where: { id: record.id } });
       await db.user.update({ where: { id: user.id }, data: { deletedAt: PAYMENT_NOW } });
@@ -232,7 +253,7 @@ void it("keeps one event per agreement and reads only the affected installments"
     }
     assert.match(
       aliases.mask("negociador desconhecido fez quantos acordos?"),
-      /^negociador PESSOA_NAO_LOCALIZADA_\d+ fez quantos acordos\?$/u,
+      /^negociador PESSOA_NAO_LOCALIZADA_\d+\?$/u,
     );
     assert.ok(!aliases.deliver(aliases.token(user.id)).text.includes(user.name));
   });

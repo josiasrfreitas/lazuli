@@ -9,6 +9,7 @@ type Session = Parameters<typeof readSource>[0];
 export function subject(input: { nome: string; paths: string[]; now?: Date }): {
   token: (id: string, kind?: string) => string;
   read: (filters: NonNullable<Request["filtros"]>) => Promise<Result>;
+  session: (role: "ADMIN" | "SECRETARY") => Session;
   check: (restricted: string, financial: boolean) => Promise<void>;
 } {
   const ids: string[] = [];
@@ -52,6 +53,7 @@ export function subject(input: { nome: string; paths: string[]; now?: Date }): {
   }
   return {
     token,
+    session,
     read,
     async check(restricted, financial) {
       for (const role of [

@@ -51,6 +51,7 @@ async function events(context: ReadContext): Promise<Event[]> {
       reductionCents: true,
       installmentId: true,
       effectiveDate: true,
+      createdAt: true,
       actorId: true,
       previousDueDate: true,
       newDueDate: true,
@@ -65,6 +66,7 @@ async function events(context: ReadContext): Promise<Event[]> {
       id: true,
       newAmountCents: true,
       effectiveDate: true,
+      createdAt: true,
       actorId: true,
       adjustments: { where: active, select: { installmentId: true, amountCents: true } },
     },
@@ -91,7 +93,11 @@ async function events(context: ReadContext): Promise<Event[]> {
         agreed: newAmountCents,
       })),
     ),
-  ]);
+  ]).toSorted(
+    (left, right) =>
+      left.effectiveDate.getTime() - right.effectiveDate.getTime() ||
+      left.createdAt.getTime() - right.createdAt.getTime(),
+  );
 }
 const fields = installments.columns;
 async function negotiators(tx: TransactionClient): Promise<SourcePerson[]> {
@@ -136,12 +142,12 @@ async function negotiators(tx: TransactionClient): Promise<SourcePerson[]> {
     };
   });
 }
-export const agreements: Source = {
-  subject: "acordos de pagamento",
-  key: "lista_acordos",
+export const agreementInstallments: Source = {
+  subject: "parcelas dos acordos",
+  key: "lista_parcelas_acordos",
   example: "tipo_acordo=parcela",
   meaning:
-    "Renegociação por data do acordo e parcela afetada. Não confunda com contrato novo ou parcelamento comum. Valores históricos por parcela: saldo na tratativa individual, principal na contratual. Some acordado_reais para o valor renegociado. Para saldo atual, busque parcelas distintas em lista_parcelas por parcela; para mensalidades normais use grupo=normal por pagador.",
+    "Uma linha por parcela afetada em cada acordo, inclusive negociações sucessivas da mesma parcela.",
   date: {
     column: "data",
     basis: "snapshot",
@@ -161,6 +167,8 @@ export const agreements: Source = {
     aluno: fields.aluno!,
     contrato: fields.contrato!,
     parcela: fields.parcela!,
+    saldo_reais: fields.saldo_reais!,
+    vencida_em_aberto: fields.vencida_em_aberto!,
     numero: fields.numero!,
     vencimento_anterior: field("Vencimento anterior", day),
     vencimento_acordado: field("Vencimento acordado", day),
@@ -183,18 +191,16 @@ export const agreements: Source = {
     const byId = new Map(rows.map((row) => [row.parcela, row]));
 
     const today = saoPauloDateOnly(now);
-    const next = new Map<string, string>();
+
     const linked = selected.flatMap((event) => {
       const row = byId.get(references.token(event.installmentId));
       if (!row) {
         throw new SourceError("Não foi possível conferir todas as parcelas do acordo.");
       }
       const date = String(row.vencimento);
-      const current = next.get(event.id);
-      if (row.em_aberto && date >= today && (!current || date < current)) next.set(event.id, date);
-      return [{ event, row }];
+      return [{ event, row, next: row.em_aberto && date >= today ? date : null }];
     });
-    return linked.map(({ event, row }) => {
+    return linked.map(({ event, row, next }) => {
       return {
         ...calendarDate(event.effectiveDate.toISOString().slice(0, dateLength)),
         acordo: references.token(event.id),
@@ -204,6 +210,8 @@ export const agreements: Source = {
         aluno: row.aluno!,
         contrato: row.contrato!,
         parcela: row.parcela!,
+        saldo_reais: row.saldo_reais!,
+        vencida_em_aberto: row.vencida_em_aberto!,
         numero: row.numero!,
         vencimento_anterior: event.previousDueDate?.toISOString().slice(0, dateLength) ?? null,
         vencimento_acordado: event.newDueDate?.toISOString().slice(0, dateLength) ?? null,
@@ -214,7 +222,7 @@ export const agreements: Source = {
         anterior_reais: event.before / cents,
         acordado_reais: event.agreed / cents,
         desconto_reais: event.reduction / cents,
-        proximo_vencimento: next.get(event.id) ?? null,
+        proximo_vencimento: next,
       };
     });
   },
