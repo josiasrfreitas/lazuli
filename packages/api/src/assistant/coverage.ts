@@ -42,7 +42,7 @@ export const coverage: Record<string, Decision> = {
   Makeup: { excluded: "Legacy scheduling records superseded by appointments" },
   FinanceSettings: { excluded: "Internal billing configuration" },
   Payer: { covered: ["lista_parcelas"] },
-  Contract: { covered: ["lista_contratos"] },
+  Contract: { covered: ["lista_contratos", "lista_alunos"] },
   ContractRenegotiation: { covered: ["lista_acordos"] },
   Order: { covered: ["lista_parcelas"] },
   OrderBeneficiary: { covered: ["lista_parcelas"] },
