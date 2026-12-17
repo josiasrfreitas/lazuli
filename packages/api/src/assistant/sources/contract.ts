@@ -103,7 +103,14 @@ export type ReadContext = {
   to: string | undefined;
   references: References;
 };
+export type SourcePerson = {
+  id: string;
+  name: string;
+  kind: "INTERESSADO" | "COLABORADOR";
+  related?: Set<string>;
+};
 export type Source = {
+  people?(tx: TransactionClient): Promise<SourcePerson[]>;
   key: string;
   subject: string;
   meaning: string;
