@@ -1,10 +1,17 @@
+import { evidenceFor, type Reading } from "./evidence.js";
 import { z } from "zod";
 import { chatPeriod, closedMonths } from "./period.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import type { rejection } from "../catalog/rejection.js";
 import type { StaffUser } from "../trpc/context.js";
 import { missingCapability } from "../catalog/run.js";
-import { type OnAggregate, executeChatDataset, factIndex } from "../agent-data/index.js";
+import {
+  validateFacts,
+  type SchoolDates,
+  type OnAggregate,
+  executeChatDataset,
+  factIndex,
+} from "../agent-data/index.js";
 
 import type { JsonValue } from "../catalog/definition.js";
 import type { QueryOutputs } from "../catalog/model/query.js";
@@ -12,11 +19,16 @@ import type { ChatRun } from "./run.js";
 import type { ChatToolCallRecord } from "./store.js";
 
 export type Plan = {
+  compositionIssue?: { code: string; message: string };
+  seen?: Set<string>;
+  terminal?: string;
+  dates?: SchoolDates;
   today?: string;
   period?: (value: string, named?: boolean) => Promise<JsonValue>;
   access: StaffUser;
   read: Parameters<typeof executeChatDataset>[0]["read"];
   selected: boolean;
+  readings?: Reading[];
   rejected?: { issue: ReturnType<typeof rejection>; retryMessage: string };
   correcting?: boolean;
   calendarRead?: boolean;
@@ -63,6 +75,7 @@ export function datasetPlan(
           dataset({ staffUser: run.access, now: run.startedAt, onAggregate }, input)
       : undefined,
     selected: false,
+    readings: [],
   };
   return plan;
 }
@@ -114,8 +127,8 @@ export async function consultDataset(
   },
 ): Promise<QueryOutputs> {
   plan.selected = true;
-  const resolved = call.simulate ? {} : await resolvePeriod(plan, call.input);
-  return executeChatDataset(
+  const resolved = call.simulate ? { input: call.input } : await resolvePeriod(plan, call.input);
+  const output = await executeChatDataset(
     {
       ...plan,
       onStructural(issue, retryMessage) {
@@ -124,4 +137,19 @@ export async function consultDataset(
     },
     { ...call, ...resolved },
   );
+
+  const result = output.forInterface;
+  const request = validateFacts({ staffUser: plan.access, client: "chat" }, resolved.input);
+
+  if (
+    result.status === "ok" &&
+    request &&
+    plan.readings &&
+    !request.filters.some((filter) => filter.column === "pagador")
+  ) {
+    if (!result.analysis?.dimensions.length) request.groupBy = [];
+    const evidence = evidenceFor(request, { result, today: plan.today ?? "" });
+    plan.readings.push({ result, evidence });
+  }
+  return output;
 }

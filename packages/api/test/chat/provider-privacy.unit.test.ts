@@ -24,7 +24,7 @@ import { contextFor } from "../support/support.js";
 async function capture(
   key: string,
   {
-    answer = JSON.stringify({ blocks: [{ type: "text", text: "Resumo" }] }),
+    answer = JSON.stringify({ blocks: [{ type: "text", text: "{{abertura:resumo}}." }] }),
     viewAs = "dev",
     input = {},
     expected = "ok",
@@ -91,7 +91,7 @@ void it("sends identical provider requests whether a private filter matches or n
         series: [{ column: "recebido", mark: "bar" }],
         where: [{ column: "pagamentos", op: "=", value: 0 }],
       },
-      { type: "text", text: "Resumo" },
+      { type: "text", text: "{{abertura:resumo}}." },
     ],
   });
   const matching = await capture(meiosPagamento.key, { answer });
@@ -103,7 +103,7 @@ void it("sends identical provider requests whether a private filter matches or n
   assert.match(matching.stream, /"type":"chart"/u);
   assert.doesNotMatch(missing.stream, /"type":"chart"/u);
   assert.match(missing.stream, /data-invalid/u);
-  assert.match(missing.stream, /Resumo/u);
+  assert.match(missing.stream, /Veja o resumo/u);
 });
 
 function checkFixture(result: Extract<CatalogResult, { status: "ok" }>): void {
@@ -275,7 +275,7 @@ void it("keeps semester labels local for empty Secretary queries", async (test) 
     const run = item.run;
     test.mock.method(item, "run", (request: ItemRequest) => run(request, reads));
     const { stream, requests } = await capture(key, {
-      answer: JSON.stringify({ blocks: [{ type: "text", text: "Sem dados." }] }),
+      answer: JSON.stringify({ blocks: [{ type: "text", text: "{{abertura:resumo}}." }] }),
       viewAs: "operations",
     });
     assert.ok(stream.includes(marker));

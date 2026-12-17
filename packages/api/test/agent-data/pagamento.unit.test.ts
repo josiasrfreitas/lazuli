@@ -65,7 +65,7 @@ async function copy(
               aluno_id: name,
               pagador: name,
               pagador_id: name,
-              "pagamento.recebido": value,
+              "pagamento.recebido": 500,
               "pagamento.pagamentos": value,
               "pagamento.pagadores_distintos": value,
             },
@@ -81,7 +81,7 @@ async function copy(
   };
 }
 
-void it("keeps two copies with different people and amounts indistinguishable in model and audit", async () => {
+void it("keeps two copies with different people and identical additive totals indistinguishable in model and audit", async () => {
   for (const groupBy of [["aluno", "pagador"], ["turma.professor"], ["mes", "metodo", "pagador"]]) {
     const query = { ...input, groupBy };
     const first = await copy(query, 1);
@@ -109,7 +109,7 @@ void it("publishes configured methods only for authorized aggregate views", () =
   assert.equal(result.analysis?.measures[0]?.label, "Entradas no caixa");
   const scoped = projectFacts({ ...request, period: { from: "2026-11", to: "2026-11" } }, rows);
   assert.equal(scoped.status, "ok");
-  assert.equal(scoped.model.rows, undefined);
+  assert.deepEqual(scoped.model.rows, result.model.rows);
 });
 
 void it("offers a dedicated due-date rate only to finance", () => {

@@ -83,11 +83,14 @@ export function parseVerdict(output: string): Judgment["verdict"] {
 export function acceptedRead(
   calls: Pick<Audit["calls"][number], "outcome" | "toolName">[],
 ): boolean {
-  if (calls.length === 1) return calls[0]!.outcome === "ok";
+  const successes = calls.filter((call) => call.outcome === "ok");
+  if (successes.length === 0 || successes.length > 3) return false;
+  if (successes.length === calls.length) return true;
+  const index = calls.findIndex((call) => call.outcome !== "ok");
   return (
-    calls.length === 2 &&
-    calls.every((call) => call.toolName === "recebiveis") &&
-    calls[0]!.outcome === "denied" &&
-    calls[1]!.outcome === "ok"
+    calls.length === successes.length + 1 &&
+    calls[index]?.outcome === "denied" &&
+    calls[index]?.toolName === "recebiveis" &&
+    calls[index + 1]?.toolName === "recebiveis"
   );
 }

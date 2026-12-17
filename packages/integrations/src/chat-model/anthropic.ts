@@ -29,7 +29,7 @@ function request(model: string, options: Options): Anthropic.MessageCreateParams
   if (typeof instructions !== "string" || !options.maxOutputTokens)
     throw new Error("Missing chat instructions");
   const tools = options.tools?.map((tool): Anthropic.Tool => {
-    if (tool.type !== "function" || tool.name !== "consultar")
+    if (tool.type !== "function" || (tool.name !== "consultar" && tool.name !== "compor"))
       throw new Error("Unexpected chat tool");
     return {
       name: tool.name,

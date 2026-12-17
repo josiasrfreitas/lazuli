@@ -29,6 +29,7 @@ import { ChatRefusalNotice } from "~/features/chat-usage/chat-notice";
 import { chatRefusalOf } from "~/features/chat-usage/refusal";
 
 import { elementsCopy } from "../../chat-elements/copy";
+import { sourcedText } from "../../chat-elements/sourced-text";
 import { AnswerActions } from "../../chat-elements/message-actions";
 import { CatalogAnswer, fixedReply, readFailed } from "../../chat-elements/catalog-answer";
 import motion from "../../chat-elements/motion.module.css";
@@ -212,15 +213,19 @@ function Turn({ onRetry, live, message, streaming, extras }: TurnProps): ReactEl
         {message.parts.map((part, index) =>
           part.type === "text" ? (
             <div className={enter} key={`${message.id}-${index}`}>
-              <Suspense
-                fallback={
-                  <div className="grid min-w-0 gap-3 whitespace-pre-wrap text-body text-foreground">
+              {sourcedText(message, part.text) ?? (
+                <Suspense
+                  fallback={
+                    <div className="grid min-w-0 gap-3 whitespace-pre-wrap text-body text-foreground">
+                      {part.text}
+                    </div>
+                  }
+                >
+                  <Markdown streaming={streaming && part.state === "streaming"}>
                     {part.text}
-                  </div>
-                }
-              >
-                <Markdown streaming={streaming && part.state === "streaming"}>{part.text}</Markdown>
-              </Suspense>
+                  </Markdown>
+                </Suspense>
+              )}
             </div>
           ) : null,
         )}

@@ -23,6 +23,11 @@ export async function verify(database: typeof db, cases: Question[]): Promise<vo
         const rows = await tx.$queryRawUnsafe<{ data: Row }[]>(
           "select row_to_json(r) as data from (" + query + ") r",
         );
+        if (scenario.category === "compose") {
+          if (rows.length === 0) throw new Error("Referência SQL vazia em " + scenario.id);
+          scenario.rows = rows.map((row) => row.data);
+          continue;
+        }
         if (
           !equalRows(
             scenario.rows,

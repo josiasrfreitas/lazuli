@@ -77,6 +77,19 @@ e juiz, debita o máximo da chamada a preços de catálogo. Após o turno devolv
 apenas quando o uso está completo e o total de chamadas confere. O teto é uma estimativa local, sujeita
 a alterações de preço do provedor. A saída indica se o orçamento impediu concluir a amostra.
 
+As 16 famílias de conversa em `conversations.ts` integram apenas o desenvolvimento.
+A execução padrão testa dois turnos, presença de texto, repetição, resposta sobre
+limitações e números sem suporte. Quatro famílias adicionais verificam a projeção por vencimento, a continuidade do período, o atendimento a uma sugestão e os limites de uma explicação causal. Um juiz recebe perguntas, respostas e somente
+a projeção dos agregados já autorizada para o modelo. O campo `analysis` guarda
+o custo e cinco avaliações booleanas sobre resposta ao pedido, uso dos números,
+utilidade para a gestão, limites e fundamentação. Um resultado nulo indica falha
+no julgamento. O custo faz parte do mesmo teto. A latência exclui o juiz.
+
+Para comparar com execuções anteriores, `dataGrade` reaplica a mesma correção das
+perguntas de dados sem o texto. A nota original `grade` mantém a exigência de
+revisão da análise. As conversas não entram nessa comparação nem no replay
+de respostas individuais, pois os textos dos turnos não são gravados.
+
 O arquivo local `chat-eval-<timestamp>.jsonl` registra por tentativa o pedido validado,
 as linhas permitidas, a forma, tokens, custo e latência. O replay guarda a resposta normalizada
 da ferramenta. Na versão 3, `reply` indica apenas ausência ou presença de texto (`empty` ou
@@ -163,3 +176,17 @@ ao desenvolvimento. Os identificadores q101–q120 continuam exclusivos de `--st
 Com `--dev`, a execução reúne os dois conjuntos de desenvolvimento. Para conferir a
 reprodução de todas as notas sem expor as tentativas reservadas, use `replay-summary arquivo.jsonl`
 e confira o total de tentativas e divergências.
+
+### Montagem de resultados
+
+O seletor isolado `--dev-compose` usa apenas as 15 famílias q201 a q215. Em `verify`,
+obter as linhas esperadas diretamente do SQL versionado na base de avaliação validada.
+A nota compara as colunas pela posição, exige a ordem das linhas nos rankings e verifica
+que a reorganização do histórico não fez outra leitura. A pergunta de apelido exige que
+o nome original continue visível. O replay deste conjunto também requer a base de avaliação.
+
+Em `live openai gpt-6-luna --dev-compose --usd=5`, somente após autorização, o cálculo
+de custo inclui o julgamento de fundamentação. São duas rodadas de três tentativas por
+família sob um teto compartilhado. Relatar primeiro as respostas julgadas sem fundamento
+e em separado as não julgadas e a exatidão dos dados. O conjunto selado será fornecido
+por autor independente antes da rodada paga.

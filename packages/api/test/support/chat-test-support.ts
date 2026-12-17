@@ -224,3 +224,18 @@ export function datasetStep(
     null,
   );
 }
+
+export function composeStep(input: object, usage: StepUsage): StreamResult {
+  return step(
+    [
+      {
+        type: "tool-call",
+        toolCallId: "compose-call",
+        toolName: "compor",
+        input: JSON.stringify(input),
+      },
+      finish(usage, "tool-calls"),
+    ],
+    null,
+  );
+}

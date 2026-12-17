@@ -48,6 +48,7 @@ export function useTableSort(): { sort: TableBlock["sortBy"]; onSort: (column: s
 }
 
 type BlockTableProps = {
+  notes?: Record<string, string | undefined>;
   block: TableBlock;
   formatCell?: (cell: Parameters<typeof formatValue>[0], column: string) => ReactNode;
   onSort?: (name: string) => void;
@@ -56,6 +57,7 @@ type BlockTableProps = {
 };
 
 export function BlockTable({
+  notes,
   block,
   formatCell = formatValue,
   onSort,
@@ -75,30 +77,7 @@ export function BlockTable({
         >
           <TableHeader>
             <TableRow>
-              {shown.map((column) => (
-                <TableHead
-                  className={cn(
-                    NUMERIC.has(column.type) && "text-right",
-                    column === pinned &&
-                      column.type === "category" &&
-                      "sticky left-0 z-10 border-b border-border bg-card",
-                  )}
-                  {...(onSort
-                    ? { onSort: () => onSort(column.name), numeric: NUMERIC.has(column.type) }
-                    : {})}
-                  {...(block.sortBy?.column === column.name
-                    ? {
-                        sortDirection:
-                          block.sortBy.direction === "asc"
-                            ? ("ascending" as const)
-                            : ("descending" as const),
-                      }
-                    : {})}
-                  key={column.name}
-                >
-                  {column.label}
-                </TableHead>
-              ))}
+              <Headings {...{ shown, notes, pinned, onSort, block }} />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -127,5 +106,61 @@ export function BlockTable({
         </Table>
       </TableContainer>
     </div>
+  );
+}
+
+function hasNote(notes: BlockTableProps["notes"], name: string): boolean {
+  return Boolean(notes?.[name]);
+}
+function columnHeading(column: ResultColumn, note?: string): ReactNode {
+  if (!note) return column.label;
+  return (
+    <span className="block max-w-48 whitespace-normal py-1">
+      {column.label}
+      <span className="block text-micro font-normal">{note}</span>
+    </span>
+  );
+}
+function Headings({
+  shown,
+  notes,
+  pinned,
+  onSort,
+  block,
+}: {
+  shown: ResultColumn[];
+  notes: BlockTableProps["notes"];
+  pinned: ResultColumn | undefined;
+  onSort: BlockTableProps["onSort"];
+  block: TableBlock;
+}): ReactElement {
+  return (
+    <>
+      {shown.map((column) => (
+        <TableHead
+          className={cn(
+            NUMERIC.has(column.type) && "text-right",
+            hasNote(notes, column.name) && "min-w-40 align-top [&_button]:h-auto",
+            column === pinned &&
+              column.type === "category" &&
+              "sticky left-0 z-10 border-b border-border bg-card",
+          )}
+          {...(onSort
+            ? { onSort: () => onSort(column.name), numeric: NUMERIC.has(column.type) }
+            : {})}
+          {...(block.sortBy?.column === column.name
+            ? {
+                sortDirection:
+                  block.sortBy.direction === "asc"
+                    ? ("ascending" as const)
+                    : ("descending" as const),
+              }
+            : {})}
+          key={column.name}
+        >
+          {columnHeading(column, notes?.[column.name])}
+        </TableHead>
+      ))}
+    </>
   );
 }

@@ -25,9 +25,9 @@ export async function simulate(
 ): Promise<ReturnType<typeof grade>> {
   const usage = { input: 100, output: 20 };
   const model = scriptedChatModel(
-    tape.map((step) =>
+    tape.flatMap((step) =>
       step.plan
-        ? datasetStep(step.plan, usage)
+        ? [datasetStep(step.plan, usage), textStep("{{abertura:dados}}.", usage)]
         : textStep(
             typeof step.reply === "object"
               ? JSON.stringify({ blocks: [{ type: "text", text: "Resposta de teste." }] })
@@ -98,6 +98,9 @@ export async function simulate(
       costUsd: 0,
       verdict: { score: 2, decision: signal },
     };
+  // The original synthetic corpus tests the data and visual only.
+  if (signal === "answer" && turn.answer.text.startsWith("Aqui estão os dados."))
+    turn.answer.text = "";
   return grade(scenario, turn.answer);
 }
 

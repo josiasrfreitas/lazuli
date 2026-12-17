@@ -1,7 +1,8 @@
 import { MAX_CHAT_INPUT_TOKENS } from "@lazuli/integrations/chat-model";
 import { chatCostUsd, type ChatModelPrice } from "./models.js";
 import type { ChatLimitState } from "./limits.js";
-export const MAX_MODEL_REQUESTS = 3;
+export const MAX_MODEL_REQUESTS = 5;
+export const MAX_FACT_READS = 3;
 export const MAX_OUTPUT_TOKENS = 800;
 export const ANSWER_TIMEOUT_MS = 120_000;
 export const RESERVATION_TTL_MS = 900_000; // Fifteen minutes, well beyond the two-minute stream timeout.

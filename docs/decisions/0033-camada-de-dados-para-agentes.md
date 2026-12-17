@@ -25,7 +25,13 @@ Dentro da API, consumidores importam apenas de `agent-data/index.ts`. As entrada
 
 Preservamos o SQL específico no módulo dono. Um compilador central que reproduzisse o ledger poderia divergir do saldo financeiro. O plano usa identificadores registrados e valores parametrizados pela API pública do domínio. O executor recebe o pedido autorizado e devolve o resultado para projeção, sem depender do chat.
 
-O adaptador de chat entrega apenas a visão do modelo ao provedor. A ADR 0032 continua em vigor até substituição explícita. Em 14/12/2026, o responsável decidiu “pode deixar o modelo ver”. Totais escalares, grupos por eixos sem entidades e suas expressões entram na visão do modelo sem mínimo de pessoas. A ADR 0031 delimita os rótulos de configuração permitidos. Suprimir totais não aditivos e excluir identificadores e texto livre. Filtros, períodos ou agrupamentos privados exigem planejar blocos e encerrar a interação antes da leitura local. Nenhum resultado, erro, contagem, nova tentativa ou histórico dependente das linhas volta ao provedor, inclusive em turnos posteriores.
+O adaptador de chat entrega apenas a visão do modelo ao provedor. A ADR 0032 continua em vigor até substituição explícita. Em 14/12/2026, o responsável decidiu “pode deixar o modelo ver”. Totais escalares, grupos por eixos sem entidades e suas expressões entram na visão do modelo sem mínimo de pessoas. A ADR 0031 delimita os rótulos de configuração permitidos. Suprimir totais não aditivos e excluir identificadores e texto livre. Filtros pessoais encerram a interação antes da resolução local.
+
+### Alteração de 15/12/2026
+
+Por decisão do responsável, o modelo analisa os agregados antes de publicar. O limite da ADR 0031 passa a três leituras de fatos ou de consultas prontas e cinco pedidos ao provedor para permitir comparar recortes, reformular uma vez e responder. Incluir períodos, filtros não pessoais, eixos, rótulos, unidades e grupos na ordem exibida. Dimensionar a projeção integral antes de autorizar o envio ao provedor. Se não couber, pedir um agrupamento menor ou um limite explícito, sem enviar amostras. Em eixos pessoais enviar apenas esses totais e a contagem de linhas omitidas. Nomes, identificadores, texto livre e linhas por pessoa, mesmo com pseudônimo, ficam na escola. A mesma projeção alimenta a memória após nova validação de acesso. A memória fica na mensagem privada da conversa. A auditoria de chamadas conserva a estrutura da consulta sem valores recuperados. A listagem administrativa oculta as respostas.
+
+A mesma análise e a mesma memória autorizada valem para as consultas prontas. Usar a consulta pronta quando os fatos não expressarem o pedido. Não combinar resultados de leituras distintas em uma nova tabela.
 
 Na auditoria de chaves fixas, preservar a ADR 0031. Registrar chave quando conhecida, classificação e desfecho, mais entradas validadas e contagem de linhas no sucesso. Para datasets, registrar a estrutura validada, classe, desfecho e contagem no sucesso, sem valores dos filtros, datas ou linhas. Nunca persistir o identificador de chamada do provedor.
 
@@ -59,3 +65,28 @@ faixas financeiras de atraso_por_faixa (diferentes da idade das pendências), de
 e séries semanais. Para previsto, usar parcela.previsto por vencimento. Entradas no caixa
 usam pagamento.recebido por data do movimento, com filtro opcional por método. A taxa de
 recebimento usa parcela.taxa_recebimento sobre os vencimentos já ocorridos.
+
+### Composição no chat em 15/12/2026
+
+O modelo decide a montagem e pode chamar `compor` sobre leituras desta resposta ou
+evidências reautorizadas do histórico. A ferramenta ocupa uma das três posições de resultado.
+Mantêm-se o teto de cinco pedidos ao provedor, a reserva por etapa, o prazo e os limites de
+projeção integral da ADR 0031. Nenhuma operação consulta o banco ou executa código fornecido.
+
+A ordem é junção interna de grupos únicos nos mesmos eixos, filtro, um cálculo, ordenação
+com posição e limite opcionais e seleção das medidas. Há no máximo 500 linhas e 16 colunas.
+Uma nova composição pode usar o resultado anterior. Aritmética decimal e regras de população
+também se aplicam às citações. Totais exigem medidas aditivas. Bases nulas em divisões não
+geram zero. Recusar e explicar incompatibilidade de população, unidade ou granularidade.
+
+O servidor mantém a origem local das células por leitura, índice do grupo, coluna e operação.
+A projeção para revisão e memória não inclui linhas individuais, identificadores ou texto
+livre. Detalhes pessoais só existem na resposta corrente. Na retomada, revalidar cada origem
+com o perfil atual e descartar o histórico em caso de perda de acesso. Na auditoria de
+composição guardar operações, desfecho e contagem, sem valores, apelidos ou argumentos livres.
+A evidência de memória fica separada como nas leituras.
+
+A decisão final ordena os blocos e indica forma, título e medidas em destaque. O servidor
+restringe títulos aos rótulos do recorte, mantém o rótulo original nos apelidos e envia
+uma linha de medidas, períodos e filtros em cada bloco. Citações continuam vinculadas a
+células verificadas pelo servidor.

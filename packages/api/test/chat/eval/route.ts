@@ -1,3 +1,5 @@
+import { messageText } from "../../../src/chat/history.js";
+import { historyMessages } from "../../../src/chat/history.js";
 import { fixedResult } from "./fixed.js";
 import type { AppliedPeriod, Spec } from "../../../src/agent-data/index.js";
 import { acceptedRead, type Audit } from "./refusal.js";
@@ -29,6 +31,7 @@ type Data = {
   period?: AppliedPeriod;
   code?: Audit["codes"][number];
   rows?: Row[];
+  columns?: { label: string }[];
   analysis?: {
     form?: string;
     truncated: boolean;
@@ -60,6 +63,11 @@ function rejected(record?: RecordRun, data?: Data): boolean {
     (!!data && data.status !== "ok")
   );
 }
+function renamed(results: Data[]): boolean | undefined {
+  return results
+    .at(-1)
+    ?.columns?.some((field) => /^Restante \(Saldo cobrável\)$/iu.test(field.label));
+}
 function inspect(
   results: Data[],
   record?: RecordRun,
@@ -70,8 +78,23 @@ function inspect(
     rows: normalize(data?.rows ?? []),
     form: data ? presentation(data) : "text",
     truncated: data?.analysis?.truncated ?? false,
-    rejected: results.length > 1 || !!denied,
+    rejected: results.length > 3 || !!denied,
   };
+}
+function displayedPlan(
+  chunks: Awaited<ReturnType<typeof readUiChunks>>,
+  { plans, record }: { plans: (Plan | undefined)[]; record: RecordRun | undefined },
+): Plan | undefined {
+  const displayed = chunks.findLast((chunk) => chunk.type === "data-catalog");
+  if (!displayed || !("id" in displayed) || !record) return plans.at(-1);
+  const calls = record.toolCalls
+    .filter((call) => call.outcome === "ok")
+    .slice(0, Number(displayed.id));
+  if (calls.at(-1)?.toolName !== "recebiveis") return;
+  return (
+    plans.filter(Boolean)[calls.filter((call) => call.toolName === "recebiveis").length - 1] ??
+    plans.at(-1)
+  );
 }
 export function conversation(options: Options): (question: string) => Promise<Turn> {
   const { db, modelId, createModel } = options;
@@ -82,13 +105,19 @@ export function conversation(options: Options): (question: string) => Promise<Tu
   });
   if (options.readTool) store.readTool = options.readTool;
   const respond = memoryResponder({ createModel }, store);
-  const history: { role: "user" | "assistant"; content: string }[] = [];
+  const history: Parameters<typeof historyMessages>[0] = [];
   store.startTurn = () =>
-    Promise.resolve({ sessionId: MEMORY_SESSION_ID, messageId: "eval", history });
+    Promise.resolve({
+      sessionId: MEMORY_SESSION_ID,
+      messageId: "eval",
+      history: historyMessages(history, staff("SYSTEM_ADMIN")),
+    });
   return async (question: string) => {
     let plan: Plan | undefined;
+    const plans: (Plan | undefined)[] = [];
     store.dataset = (scope, input) => {
       plan = validateFacts({ staffUser: scope.staffUser, client: "chat" }, input) ?? undefined;
+      plans.push(plan);
       return options.dataset(scope, input);
     };
     const before = store.records.length;
@@ -106,14 +135,21 @@ export function conversation(options: Options): (question: string) => Promise<Tu
       chunk.type === "data-catalog" && chunk.data?.result ? [chunk.data.result as Data] : [],
     );
 
+    plan = displayedPlan(chunks, { plans, record });
     const fixed = plan ? undefined : projectFixed(chunks, { record, results });
     const text = record?.text ?? "";
 
-    history.push({ role: "user", content: question });
-    if (text) history.push({ role: "assistant", content: text });
+    history.unshift({ role: "USER", text: question });
+    if (record)
+      history.unshift({
+        role: "ASSISTANT",
+        text: messageText(record),
+        toolCalls: record.toolCalls,
+      });
     const answer: Answer = {
       plan,
       ...inspect(results, record),
+      renamed: renamed(results),
       visibleForecast: results[0]?.analysis?.measures.some(
         (field) => field.name === "parcela.previsto",
       ),
