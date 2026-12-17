@@ -20,12 +20,52 @@ const scheduledExit = Prisma.sql`EXISTS (SELECT FROM "EnrollmentAction" a
   WHERE a.enrollment_id=e.id AND a.deleted_at IS NULL AND a.kind='EXIT' AND a.status='SCHEDULED'
     AND coalesce(a.exit_reason,'DROPPED')='DROPPED')`;
 
+/** When each risk was raised or closed, and which places of two semesters share one. */
+const risks = Prisma.sql`signals AS (
+      SELECT ev.placement_id,ev.created_at,ev.kind='RISK' OR ev.reassessment<>'RESOLVED' AS raised
+      FROM "SemesterPlacementEvent" ev JOIN places ON places.id=ev.placement_id
+      WHERE ev.kind='RISK' OR (ev.kind='REVIEW' AND ev.reassessment IS NOT NULL)
+      UNION ALL
+      -- "Possible exit" is marked on the place itself, so its revisions say when it changed.
+      SELECT placement_id,created_at,leaving IS TRUE FROM (
+        SELECT r.placement_id,r.created_at,r.action,r.snapshot->>'continuity'='LEAVING' AS leaving,
+          lag(r.snapshot->>'continuity'='LEAVING')
+            OVER (PARTITION BY r.placement_id ORDER BY r.version) AS before,
+          r.snapshot->>'exitRiskActive'='true' AS risk
+        FROM "SemesterPlacementRevision" r JOIN places ON places.id=r.placement_id
+        WHERE r.deleted_at IS NULL
+      ) marks
+      WHERE (leaving AND action='CONTINUITY') OR (before AND leaving IS NOT TRUE AND risk IS NOT TRUE)
+    ), twins AS (
+      -- Preparing a semester copies the open risk of the same track. The copy and the original are
+      -- one risk until either is raised again: what came before the copy, either of them resolves.
+      SELECT old.id AS old_id,new.id AS new_id,new.created_at AS copied_at,
+        new.declined AS declined
+      FROM places old JOIN places new ON new.student_id=old.student_id AND new.ahead
+        AND new.track_id IS NOT DISTINCT FROM old.track_id
+      WHERE old.ahead IS NOT TRUE
+    )`;
+
+/** The latest reason chosen in a risk of the student that nobody resolved afterwards. */
+const latestReason = Prisma.sql`(
+        SELECT ev.risk_reason FROM "SemesterPlacementEvent" ev JOIN places p ON p.id=ev.placement_id
+        WHERE p.student_id=students.student_id AND ev.kind='RISK' AND ev.risk_reason IS NOT NULL
+          AND NOT EXISTS (
+            SELECT FROM signals s LEFT JOIN twins
+              ON twins.old_id=p.id AND twins.new_id=s.placement_id AND ev.created_at<=twins.copied_at
+            WHERE NOT s.raised AND s.created_at>ev.created_at
+              AND (s.placement_id=p.id OR twins.old_id IS NOT NULL)
+          )
+        ORDER BY ev.created_at DESC,ev.id DESC LIMIT 1
+      )`;
+
 /**
  * Why students leave, apart from how many continue (`continuity-forecast.ts`): neither reads the
  * other. Each student counts once, in one group only.
  *
  * Only a risk records a structured reason, so a student's reason is the latest one chosen in a
- * risk still standing. A risk resolved before the exit does not explain it. Free text is never
+ * risk still standing. A risk resolved before the exit does not explain it, and resolving the risk of
+ * one place says nothing about another place of the student. Free text is never
  * classified: without a structured reason the student counts under `null`.
  */
 export async function exitReasons(db: TransactionClient, now: Date): Promise<ExitReasons> {
@@ -39,7 +79,7 @@ export async function exitReasons(db: TransactionClient, now: Date): Promise<Exi
     }[]
   >`
     WITH ${planSemesters(today)}, places AS (
-      SELECT p.id,p.student_id,p.semester_id=(SELECT id FROM next) AS ahead,
+      SELECT p.id,p.student_id,p.track_id,p.created_at,p.semester_id=(SELECT id FROM next) AS ahead,
         p.source_progress_id IS NOT NULL AS sourced,p.declined_at IS NOT NULL AS declined,
         p.exit_risk_active OR p.continuity='LEAVING' AS risk
       FROM "SemesterPlacement" p
@@ -58,26 +98,26 @@ export async function exitReasons(db: TransactionClient, now: Date): Promise<Exi
       UNION
       SELECT student_id FROM places WHERE ahead AND sourced GROUP BY student_id
         HAVING bool_and(declined)
+    ), ${risks}, raised AS (
+      SELECT placement_id,max(created_at) AS at FROM signals WHERE raised GROUP BY placement_id
     ), at_risk AS (
-      SELECT DISTINCT p.student_id FROM places p
+      SELECT DISTINCT p.student_id FROM places p LEFT JOIN raised ON raised.placement_id=p.id
       WHERE p.risk AND NOT p.declined
-        -- A place in the next semester inherits the risk and then follows its own course.
-        AND (p.ahead IS TRUE
-          OR NOT EXISTS (SELECT FROM places n WHERE n.student_id=p.student_id AND n.ahead))
         AND p.student_id NOT IN (SELECT student_id FROM leaving)
+        AND NOT EXISTS (
+          SELECT FROM twins WHERE twins.old_id=p.id AND (twins.declined
+            OR (coalesce(raised.at,twins.copied_at)<=twins.copied_at AND EXISTS (
+              SELECT FROM signals s WHERE s.placement_id=twins.new_id AND NOT s.raised)))
+        )
+        AND NOT EXISTS (
+          SELECT FROM twins JOIN signals s ON s.placement_id=twins.old_id AND NOT s.raised
+            AND s.created_at>twins.copied_at
+          WHERE twins.new_id=p.id AND raised.at IS NULL
+        )
     ), students AS (
       SELECT student_id,true AS leaving FROM leaving UNION ALL SELECT student_id,false FROM at_risk
     ), origins AS (
-      SELECT students.leaving,(
-        SELECT ev.risk_reason FROM "SemesterPlacementEvent" ev JOIN places p ON p.id=ev.placement_id
-        WHERE p.student_id=students.student_id AND ev.kind='RISK' AND ev.risk_reason IS NOT NULL
-          AND NOT EXISTS (
-            SELECT FROM "SemesterPlacementEvent" done JOIN places d ON d.id=done.placement_id
-            WHERE d.student_id=students.student_id AND done.kind='REVIEW'
-              AND done.reassessment='RESOLVED' AND done.created_at>ev.created_at
-          )
-        ORDER BY ev.created_at DESC,ev.id DESC LIMIT 1
-      ) AS reason
+      SELECT students.leaving,${latestReason} AS reason
       FROM students
       JOIN "Student" st ON st.id=students.student_id AND st.deleted_at IS NULL
     ), totals AS (

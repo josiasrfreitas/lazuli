@@ -37,6 +37,8 @@ type Answer = Partial<
     | "declinedReason"
     | "publishedAt"
     | "mode"
+    | "createdAt"
+    | "semesterId"
   >
 >;
 const stays: Answer = { continuity: "UNDECIDED", continuityReason: "Disse que fica" };
@@ -87,6 +89,7 @@ async function entering(answer: Answer = {}): Promise<void> {
 
 async function clearPlaces(): Promise<void> {
   const student = { fullName: { startsWith: TEST_PREFIX } };
+  await db.semesterPlacementRevision.deleteMany({ where: { placement: { student } } });
   await db.semesterPlacement.deleteMany({ where: { student } });
   await db.enrollmentAction.deleteMany({ where: { enrollment: { student } } });
   await db.$transaction([
@@ -283,6 +286,84 @@ void it("does not explain an exit by a risk resolved before it", async () => {
     total: 1,
     reasons: [{ reason: null, students: 1 }],
   });
+});
+
+const march = (day: number): Date => new Date(Date.UTC(2084, 2, day));
+const atRisk = { exitRiskActive: true };
+async function riskNow(): Promise<Awaited<ReturnType<typeof reasonsNow>>["atRisk"]> {
+  const { atRisk: group } = await reasonsNow();
+  return group;
+}
+const one = (reason: "FINANCIAL" | "DISINTEREST" | null): Awaited<ReturnType<typeof riskNow>> => ({
+  total: 1,
+  reasons: [{ reason, students: 1 }],
+});
+/** A place in each semester, the next one prepared on day 5 with the risk open at the time. */
+async function prepared(inherited: Answer): Promise<[string, string]> {
+  const { places } = await coming(
+    { semesterId: seeded.current, createdAt: march(1), ...inherited },
+    { createdAt: march(5), ...inherited },
+  );
+  return [places[0]!, places[1]!];
+}
+async function resolve(placementId: string, day: number): Promise<void> {
+  await event(placementId, { day, kind: "REVIEW", reassessment: "RESOLVED" });
+  await db.semesterPlacement.update({
+    where: { id: placementId },
+    data: { exitRiskActive: false },
+  });
+}
+
+void it("counts a risk recorded in the current semester after preparing the next", async () => {
+  const [old] = await prepared({});
+  assert.deepEqual(await riskNow(), none);
+  await event(old, { day: 6, riskReason: "FINANCIAL" });
+  await db.semesterPlacement.update({ where: { id: old }, data: atRisk });
+  assert.deepEqual(await riskNow(), one("FINANCIAL"));
+  await resolve(old, 7);
+  assert.deepEqual(await riskNow(), none);
+});
+
+for (const [semester, resolved] of [
+  ["current", 0],
+  ["next", 1],
+] as const)
+  void it(`closes an inherited risk resolved in the ${semester} semester`, async () => {
+    const places = await prepared(atRisk);
+    await event(places[0], { day: 2, riskReason: "FINANCIAL" });
+    assert.deepEqual(await riskNow(), one("FINANCIAL"));
+    await resolve(places[resolved], 6);
+    assert.deepEqual(await riskNow(), none);
+  });
+
+void it("keeps a risk raised again after the inherited one was resolved", async () => {
+  const [old, next] = await prepared(atRisk);
+  await event(old, { day: 2, riskReason: "FINANCIAL" });
+  await resolve(next, 6);
+  await event(old, { day: 7, riskReason: "DISINTEREST" });
+  assert.deepEqual(await riskNow(), one("DISINTEREST"));
+});
+
+void it("closes an inherited possible exit withdrawn in the next semester", async () => {
+  const [, next] = await prepared({ continuity: "LEAVING", continuityReason: "Pensa em sair" });
+  assert.deepEqual(await riskNow(), one(null));
+  const revision = { placementId: next, recordedById: ADMIN.id };
+  await db.semesterPlacementRevision.createMany({
+    data: [
+      { ...revision, version: 1, action: "INHERITED", snapshot: { continuity: "LEAVING" } },
+      { ...revision, version: 2, action: "CONTINUITY", snapshot: { continuity: "UNDECIDED" } },
+    ],
+  });
+  await db.semesterPlacement.update({ where: { id: next }, data: stays });
+  assert.deepEqual(await riskNow(), none);
+});
+
+void it("keeps the reason of one place when the risk of another is resolved", async () => {
+  const { places } = await coming(atRisk, atRisk);
+  await event(places[0]!, { day: 1, riskReason: "FINANCIAL" });
+  await event(places[1]!, { day: 2, riskReason: "DISINTEREST" });
+  await resolve(places[1]!, 3);
+  assert.deepEqual(await riskNow(), one("FINANCIAL"));
 });
 
 void it("reads exits from the enrollments when there is no plan for the next semester", async () => {
