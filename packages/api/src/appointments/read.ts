@@ -22,6 +22,7 @@ import {
   loadAppointment,
   requireAppointmentAdmin,
   type AppointmentContext,
+  type AppointmentReadContext,
 } from "./data.js";
 import { appointmentSnapshot } from "./snapshot.js";
 import { responsibilitySelect, usualTeacherOn } from "../teachers/responsibility.js";
@@ -218,7 +219,7 @@ async function studentEnrollments(
   });
 }
 export async function appointmentDestinations(
-  context: AppointmentContext,
+  context: AppointmentReadContext,
   options: {
     date: string;
     through?: string | undefined;

@@ -93,7 +93,10 @@ export async function loadAppointment(
     });
   return row;
 }
-export function requireAppointmentAdmin(context: AppointmentContext): void {
+export type AppointmentReadContext = Omit<AppointmentContext, "staffUser"> & {
+  staffUser: Pick<AppointmentContext["staffUser"], "id" | "role" | "client">;
+};
+export function requireAppointmentAdmin(context: AppointmentReadContext): void {
   if (!isAdministrator(context.staffUser))
     throw new TRPCError({ code: "FORBIDDEN", message: "Esta operação é da administração." });
 }

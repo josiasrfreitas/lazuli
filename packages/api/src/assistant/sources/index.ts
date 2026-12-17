@@ -1,3 +1,4 @@
+import { destinations } from "./destinations.js";
 import { followUps } from "./follow-ups.js";
 import { interventions } from "./interventions.js";
 import { occurrences } from "./occurrences.js";
@@ -20,6 +21,7 @@ export const sources = [
   lessons,
   schedules,
   teachers,
+  destinations,
   followUps,
   interventions,
   occurrences,

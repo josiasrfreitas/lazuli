@@ -368,3 +368,25 @@ void it("matches follow-ups in the intervention detail on the São Paulo registr
     await db.pedagogicalIntervention.delete({ where });
   }
 });
+
+void it("matches the destination picker and excludes a student's own lesson", async () => {
+  const nome = "lista_destinos";
+  await schoolChat(nome, true);
+  const now = new Date("2044-03-01T12:00:00Z");
+  const session = { db, staffUser: ADMIN, now };
+  const chat = await openConversation(session, await createConversation(session), {
+    signal: new AbortController().signal,
+  });
+  const date = "2044-03-02";
+  const period = { de: date, ate: date };
+  const options = await caller(now).appointments.destinations({ date });
+  const { result } = await chat.read({ nome, filtros: period });
+  assert.equal(result.total, options.length);
+  assert.ok(result.total > 0);
+  assert.equal(result.rows[0]?.turmas_em_conflito, result.rows[0]?.turma);
+  const student = await enrolledStudent();
+  const aluno = await chat.mask(student.fullName);
+  const empty = await chat.read({ nome, filtros: { ...period, aluno } });
+  assert.equal(empty.result.total, 0);
+  await assert.rejects(chat.read({ nome, filtros: { de: date } }), SourceError);
+});
