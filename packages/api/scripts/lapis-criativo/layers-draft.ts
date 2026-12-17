@@ -28,6 +28,8 @@ export type Draft = {
   focus: string | null;
   /** The periods read for it, which tell a month without records from one nobody read. */
   read: readonly Bounds[];
+  /** The columns of both axes, in words. */
+  names?: { across: string; up: string };
   /** The words of each place on the axis. */
   places: ReadonlyMap<Key, string>;
 };
@@ -59,6 +61,15 @@ function requireColumns(
   requirePart(wrong === undefined, `${wrong ?? ""} precisa ser numérica.`);
   requirePart(!result.cut && result.total === result.rows.length, "use um resultado completo.");
   requirePart(result.rows.length > 0, `${id} está vazio.`);
+}
+
+/** A column in the words of the screen; one a calculation made is read from its own name. */
+function headingOf(
+  column: string,
+  { result, labels }: { result: Result } & Pick<Context, "labels">,
+): string {
+  const known = result.columns.find((item) => item.name === column);
+  return (known && shownColumn(known, { result, labels }).label) ?? column;
 }
 
 /** A cell in the words of the screen. */
@@ -171,7 +182,9 @@ function seriesOf(
     groups.set(name, [...(groups.get(name) ?? []), item]);
   }
   requirePart(groups.size <= maxSeries, "split admite até 8 valores.");
-  const shared = { measure, focus, read: periodsOf(result) };
+  const named = { result, labels: setting.labels };
+  const names = { across: headingOf(x, named), up: headingOf(y, named) };
+  const shared = { measure, focus, names, read: periodsOf(result) };
   const origins = originsOf(result, setting);
   return [...groups].map(([name, placed]) => {
     if (mark !== "point" || setting.axis !== "number")

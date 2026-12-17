@@ -53,16 +53,12 @@
   background: var(--mark);
 }
 
-.sign:is([data-shape="line"], [data-shape="dashed"], [data-shape="rule"], [data-shape="goal"]) {
+.sign:is([data-shape="line"], [data-shape="rule"], [data-shape="goal"]) {
   width: 1rem;
   height: 0;
   border-top: 2px solid var(--mark);
   border-radius: 0;
   background: none;
-}
-
-.sign[data-shape="dashed"] {
-  border-top-style: dashed;
 }
 
 .sign[data-shape="rule"] {
@@ -79,6 +75,19 @@
 
 .sign:is([data-shape="band"], [data-shape="area"]) {
   opacity: 0.35;
+}
+
+/* What a numeric chart measures on each axis, where the axis ends. */
+.up,
+.across {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: var(--lz-leading-caption);
+}
+
+.across {
+  text-align: end;
 }
 
 .notes {

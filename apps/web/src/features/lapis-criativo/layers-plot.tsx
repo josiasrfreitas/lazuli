@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactElement } from "react";
+import { Fragment, type ReactElement } from "react";
 import {
   Area,
   Bar,
@@ -24,9 +24,12 @@ import type {
 } from "../../../../../packages/api/scripts/lapis-criativo/layers-drawn";
 import { ChartReading } from "../analytics/blocks/charts/chart-reading";
 import { behind } from "../assistant/chart-style";
+import { columnLabel } from "../assistant/columns";
 import { formatAxis } from "../catalog-blocks/format";
 import { drawIn, useChartMotion } from "../catalog-blocks/use-motion";
+import answer from "../inicio/answer/answer.module.css";
 import { axisTicks } from "../inicio/answer/chart-rules";
+import styles from "./layers.module.css";
 import {
   axisType,
   columnOf,
@@ -37,7 +40,6 @@ import {
   pointAt,
   readingsAt,
   rowsOf,
-  valueText,
 } from "./layers-model";
 
 /* One panel. Bands lie at the back, then bars, then lines and points, and levels cross them all. */
@@ -58,6 +60,8 @@ const SCATTERED_OPACITY = 0.75;
 const PANEL_HEIGHT = 232;
 const SHARED_HEIGHT = 168;
 const MARGIN = { top: 20, right: 8, bottom: 0, left: 0 };
+/** Room for the lowest figure of the axis where no months are written under it. */
+const UNNAMED = { ...MARGIN, bottom: 8 };
 const DASHES = "5 4";
 const ROOM = 24;
 const DEPTH: Record<DrawnLayer["mark"], number> = {
@@ -78,7 +82,7 @@ type Seat = {
   animate: boolean;
 };
 
-/** The figure of what stands out, and the words a layer asked for. */
+/** The figure of what stands out, and the words a layer asked for. The note has the cents. */
 function writtenAt(
   layer: DrawnSeries,
   { place, seat }: { place: string | number; seat: Seat },
@@ -87,15 +91,43 @@ function writtenAt(
   if (!point || point.y === null) return "";
   if (point.label) return point.label;
   const told = point.strong && layer.points.some(({ strong }) => !strong);
-  return told ? valueText(point.y, seat.panel.kind) : "";
+  return told ? formatAxis({ value: point.y, type: axisType(seat.panel.kind) }) : "";
 }
+const CHARACTER = 6.8;
+/** How far a figure may reach past its bar before it meets the one beside it. */
+const REACH = 1.4;
+const GAP = 8;
+const HALF = 0.5;
+
 function Written({ layer, seat }: { layer: DrawnSeries; seat: Seat }): ReactElement {
+  const several = layer.points.filter(({ strong, label }) => strong ?? label).length > 1;
+  const { places } = seat.chart;
   return (
     <LabelList
-      dataKey={(row: { place: string | number }) => writtenAt(layer, { place: row.place, seat })}
-      fill="var(--foreground)"
-      fontSize={FONT_SIZE}
-      position="top"
+      content={({ x, y, width, value }) => {
+        const place = places[Number(value)]?.key;
+        const text = place === undefined ? "" : writtenAt(layer, { place, seat });
+        const room = Number(width ?? 0);
+        const crowded = several && text.length * CHARACTER > room * REACH;
+        if (text === "" || (layer.mark === "bar" && crowded)) return null;
+        return (
+          <text
+            className={answer.figureText}
+            data-clear=""
+            fill="var(--foreground)"
+            fontSize={FONT_SIZE}
+            textAnchor="middle"
+            x={Number(x ?? 0) + room * HALF}
+            y={Number(y ?? 0) - GAP}
+          >
+            {text}
+          </text>
+        );
+      }}
+      // Marks without a height are left out of the list, so a label's own index is not its place's.
+      dataKey={(row: { place: string | number }) =>
+        places.findIndex(({ key }) => key === row.place)
+      }
     />
   );
 }
@@ -117,7 +149,7 @@ function bars(layer: DrawnSeries, seat: Seat): ReactElement {
       {chart.places.map(({ key, partial }) => (
         <Cell
           fill={chosen && !pointAt(layer, key)?.strong ? behind(color) : color}
-          fillOpacity={partial ? PARTIAL_OPACITY : 1}
+          fillOpacity={partial && !layer.shifted ? PARTIAL_OPACITY : 1}
           key={String(key)}
         />
       ))}
@@ -127,20 +159,41 @@ function bars(layer: DrawnSeries, seat: Seat): ReactElement {
 }
 
 type DotProps = { cx?: number; cy?: number; payload?: { place?: string | number }; index?: number };
-function dots(layer: DrawnSeries, color: string): (props: DotProps) => ReactElement {
+function dots(layer: DrawnSeries, { color, chart }: Seat): (props: DotProps) => ReactElement {
   const dense = layer.points.length > DENSE;
   const size = (place: string | number): number => {
     if (pointAt(layer, place)?.strong) return STRONG_DOT;
     if (layer.mark === "point") return SCATTERED_DOT;
-    return dense ? 0 : DOT;
+    // A trend over scattered points has no values of its own to point at.
+    return dense || chart.axis === "number" ? 0 : DOT;
   };
+  // Another period under this month is already over.
+  const open = layer.shifted ? undefined : chart.places.find(({ partial }) => partial)?.key;
   return function Dot({ cx, cy, payload, index }) {
     const at = payload?.place;
     if (cx === undefined || cy === undefined || cy === null || at === undefined)
       return <g key={index} />;
     const opacity = layer.mark === "point" ? SCATTERED_OPACITY : 1;
-    return <circle cx={cx} cy={cy} fill={color} fillOpacity={opacity} key={index} r={size(at)} />;
+    // What is still under way is an open dot.
+    const ring = at === open ? { fill: "var(--card)", stroke: color, strokeWidth: 1.5 } : {};
+    return (
+      <circle
+        cx={cx}
+        cy={cy}
+        fill={color}
+        fillOpacity={opacity}
+        key={index}
+        r={size(at) + (at === open ? 1 : 0)}
+        {...ring}
+      />
+    );
   };
+}
+
+/** A line over bars carries a rim of the card, or it is lost where it crosses them. */
+const RIM = 5;
+function overBars({ layers }: DrawnPanel): boolean {
+  return layers.some(({ mark }) => mark === "bar");
 }
 
 function strokes(layer: DrawnSeries, seat: Seat): ReactElement {
@@ -152,10 +205,9 @@ function strokes(layer: DrawnSeries, seat: Seat): ReactElement {
     strokeWidth: LINE_WIDTH,
     // A numeric x gives each mark a row of its own, so every other row is a hole to cross.
     connectNulls: chart.axis === "number",
-    dot: dots(layer, color),
+    dot: dots(layer, seat),
     type: "linear" as const,
-    ...(layer.shifted ? { strokeDasharray: DASHES } : {}),
-    ...drawIn(animate && !layer.shifted),
+    ...drawIn(animate),
   };
   if (layer.mark === "area")
     return (
@@ -169,10 +221,24 @@ function strokes(layer: DrawnSeries, seat: Seat): ReactElement {
         <Written layer={layer} seat={seat} />
       </Area>
     );
-  return (
+  const line = (
     <Line {...common} key={columnOf(index)}>
       {chart.axis === "number" ? null : <Written layer={layer} seat={seat} />}
     </Line>
+  );
+  if (layer.mark === "point" || !overBars(seat.panel)) return line;
+  return (
+    <Fragment key={columnOf(index)}>
+      <Line
+        {...common}
+        activeDot={false}
+        dot={false}
+        stroke="var(--card)"
+        strokeWidth={RIM}
+        tooltipType="none"
+      />
+      {line}
+    </Fragment>
   );
 }
 
@@ -278,6 +344,7 @@ export function LayersPlot({
     .toSorted((left, right) => DEPTH[left.layer.mark] - DEPTH[right.layer.mark]);
   return (
     <figure aria-label={panel.title ?? chart.title} className="m-0 min-w-0">
+      {panel.names ? <p className={styles.up}>{columnLabel(panel.names.up)}</p> : null}
       <ResponsiveContainer
         height={several ? SHARED_HEIGHT : PANEL_HEIGHT}
         minWidth={0}
@@ -286,7 +353,7 @@ export function LayersPlot({
         <ComposedChart
           accessibilityLayer
           data={rowsOf(chart, panel)}
-          margin={MARGIN}
+          margin={last ? MARGIN : UNNAMED}
           {...(several ? { syncId: group } : {})}
         >
           <CartesianGrid stroke="var(--chart-grid)" vertical={chart.axis === "number"} />
@@ -295,6 +362,7 @@ export function LayersPlot({
             axisLine={false}
             domain={[domain.min, domain.max]}
             fontSize={FONT_SIZE}
+            interval={0}
             stroke="var(--muted-foreground)"
             tickFormatter={(value: number) => formatAxis({ value, type })}
             tickLine={false}
@@ -314,6 +382,7 @@ export function LayersPlot({
           )}
         </ComposedChart>
       </ResponsiveContainer>
+      {panel.names ? <p className={styles.across}>{columnLabel(panel.names.across)}</p> : null}
     </figure>
   );
 }

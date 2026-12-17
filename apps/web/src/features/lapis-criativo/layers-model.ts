@@ -38,14 +38,11 @@ export function placeText(value: CellValue, long = false): string {
   return long ? formatValue({ value, type: "date" }) : tick(value);
 }
 
-/**
- * Another period and a band are context and stay grey; the others take the palette in order, so the
- * first layer is always the same blue.
- */
+/** A band is context and stays grey; the series take the palette in order, the first one in blue. */
 export function layerColors(layers: readonly DrawnLayer[]): string[] {
-  const own = layers.filter((layer) => isSeries(layer) && !layer.shifted);
+  const own = layers.filter((layer) => isSeries(layer));
   const colors = colorsFor(own.map(({ name }) => name));
-  return layers.map((layer) => colors[own.indexOf(layer)] ?? QUIET);
+  return layers.map((layer) => (isSeries(layer) ? colors[own.indexOf(layer)] : undefined) ?? QUIET);
 }
 
 function slotOf(layer: DrawnLayer, place: string | number): Slot {
@@ -103,7 +100,11 @@ export function pointAt(layer: DrawnSeries, place: string | number): Point | und
   return layer.points.find(({ x }) => x === place);
 }
 
-const ABSENT = { unrecorded: "sem registro", unread: "fora do período consultado" } as const;
+const ABSENT = {
+  unrecorded: "sem registro",
+  unread: "fora do período consultado",
+  blank: "sem valor",
+} as const;
 export type Reading = { label: string; value: string; color?: string };
 
 function nameAt({ name }: DrawnLayer, from: string | undefined): string {
@@ -157,7 +158,8 @@ export function notesOf({ panels, places, axis, dropped }: DrawnChart): string[]
     }),
   );
   const partial = places.find((place) => place.partial);
-  if (partial && axis === "month") notes.push(`${placeText(partial.key)} ainda está em curso.`);
+  if (partial && axis === "month")
+    notes.push(`O mês de ${placeText(partial.key)} ainda está em curso.`);
   if (dropped > 0)
     notes.push(
       dropped === 1

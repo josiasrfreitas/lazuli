@@ -12,17 +12,13 @@ import type {
 import motion from "../catalog-blocks/motion.module.css";
 import answer from "../inicio/answer/answer.module.css";
 import styles from "./layers.module.css";
-import { isSeries, layerColors, notesOf, placeText, valueText } from "./layers-model";
+import { layerColors, notesOf, placeText, valueText } from "./layers-model";
 import { LayersPlot } from "./layers-plot";
 
 /* The card of a chart made of layers: title, what each mark is, the panels, and where it came from. */
 
 const FEW_PLACES = 8;
 
-function shapeOf(layer: DrawnLayer): string {
-  if (!isSeries(layer)) return layer.mark;
-  return layer.shifted && layer.mark === "line" ? "dashed" : layer.mark;
-}
 function Key({
   layer,
   color,
@@ -37,7 +33,7 @@ function Key({
       <span
         aria-hidden="true"
         className={styles.sign}
-        data-shape={shapeOf(layer)}
+        data-shape={layer.mark}
         style={{ "--mark": color } as CSSProperties}
       />
       {layer.name}

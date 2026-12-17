@@ -70,6 +70,14 @@ void test("puts the semester before under this one and leaves its missing month 
   assert.equal(previous.points[4]?.y, null);
 });
 
+void test("does not call the first months of a moving average unrecorded", async () => {
+  const average = seriesAt(await resolved("media-movel"), 1);
+  assert.deepEqual(
+    average.points.map(({ absent }) => absent),
+    ["blank", "blank", undefined, undefined, undefined, undefined],
+  );
+});
+
 void test("tells a month nobody read from a month without records", async () => {
   const chart = chartOf("indice");
   const layer = firstLayer(chart);

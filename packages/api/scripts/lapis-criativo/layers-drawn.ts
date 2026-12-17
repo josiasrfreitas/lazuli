@@ -4,8 +4,11 @@ import type { Kind } from "./layers-units.js";
 
 /* What the screen draws of a checked chart: places, values and words, nothing left to look up. */
 
-/** Why a place on the axis is empty: nobody recorded it, or nobody read that far. */
-export type Absence = "unrecorded" | "unread";
+/**
+ * Why a place on the axis is empty: nobody recorded it, nobody read that far, or the calculation
+ * has nothing to say there, as the first months of a moving average.
+ */
+export type Absence = "unrecorded" | "unread" | "blank";
 export type Point = {
   x: Key;
   y: number | null;
@@ -30,7 +33,14 @@ export type DrawnBand = Drawn & {
 };
 export type DrawnLevel = Drawn & { mark: "rule" | "goal"; value: number };
 export type DrawnLayer = DrawnSeries | DrawnBand | DrawnLevel;
-export type DrawnPanel = { title: string | null; kind: Kind; unit: string; layers: DrawnLayer[] };
+export type DrawnPanel = {
+  title: string | null;
+  kind: Kind;
+  unit: string;
+  layers: DrawnLayer[];
+  /** On a numeric x nothing else says what each axis measures. */
+  names?: { across: string; up: string };
+};
 export type DrawnChart = Pick<LayeredChart, "title" | "width" | "axis"> & {
   /** Every place on the x, with the words for it. */
   places: { key: Key; label: string; partial?: true }[];

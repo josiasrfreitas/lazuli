@@ -107,7 +107,7 @@ function fill({ layer, read }: Draft, keys: readonly Key[]): DrawnLayer {
   const back = moved?.from ? monthsBetween(String(moved.x), moved.from) : 0;
   const points = keys.map((x): Point => {
     const point = at.get(x);
-    if (point && point.y !== null) return point;
+    if (point) return point.y === null ? { ...point, absent: "blank" } : point;
     const from = back === 0 ? String(x) : shiftMonth(String(x), back);
     const absent = wasRead(from, read) ? "unrecorded" : "unread";
     return { x, ["y"]: null, absent, ...(back === 0 ? {} : { from }) };
@@ -120,10 +120,12 @@ function drawPanel(
   { keys, setting }: { keys: readonly Key[] | null; setting: Setting },
 ): DrawnPanel {
   const measure = drafts.find((draft) => draft.measure)?.measure;
+  const names = drafts.find((draft) => draft.names)?.names;
   return {
     title: title && oneLine(title) ? setting.reveal(title) : null,
     kind: measure?.kind ?? "number",
     unit: measure?.unit ?? "number",
+    ...(setting.axis === "number" && names ? { names } : {}),
     layers: drafts.map((draft) => {
       const layer = keys ? fill(draft, keys) : draft.layer;
       return { ...layer, name: setting.reveal(layer.name) };

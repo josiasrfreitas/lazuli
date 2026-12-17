@@ -1,0 +1,1470 @@
+[
+  {
+    "id": "barras-e-linha",
+    "question": "me traz em gráfico de linha + barras a receita dos últimos 6 meses",
+    "chart": {
+      "title": "Receita dos últimos 6 meses",
+      "width": "full",
+      "axis": "month",
+      "dropped": 0,
+      "places": [
+        {
+          "key": "2026-07",
+          "label": "2026-07"
+        },
+        {
+          "key": "2026-08",
+          "label": "2026-08"
+        },
+        {
+          "key": "2026-09",
+          "label": "2026-09"
+        },
+        {
+          "key": "2026-10",
+          "label": "2026-10"
+        },
+        {
+          "key": "2026-11",
+          "label": "2026-11"
+        },
+        {
+          "key": "2026-12",
+          "label": "2026-12",
+          "partial": true
+        }
+      ],
+      "panels": [
+        {
+          "title": null,
+          "kind": "money",
+          "unit": "reais",
+          "layers": [
+            {
+              "mark": "bar",
+              "name": "Recebido",
+              "stack": false,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-07",
+                  "y": 61240.5
+                },
+                {
+                  "x": "2026-08",
+                  "y": 54890
+                },
+                {
+                  "x": "2026-09",
+                  "y": 47320.4
+                },
+                {
+                  "x": "2026-10",
+                  "y": 52615
+                },
+                {
+                  "x": "2026-11",
+                  "y": 49780.9
+                },
+                {
+                  "x": "2026-12",
+                  "y": 21430
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "recebimentos por lançamento",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": []
+                }
+              ]
+            },
+            {
+              "mark": "line",
+              "name": "Líquido de taxas e estornos",
+              "stack": false,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-07",
+                  "y": 59310.2
+                },
+                {
+                  "x": "2026-08",
+                  "y": 53120.75
+                },
+                {
+                  "x": "2026-09",
+                  "y": 45980.1
+                },
+                {
+                  "x": "2026-10",
+                  "y": 50870.3
+                },
+                {
+                  "x": "2026-11",
+                  "y": 48105
+                },
+                {
+                  "x": "2026-12",
+                  "y": 20790.6
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "recebimentos por lançamento",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "media-e-melhor-mes",
+    "question": "põe a média em cima e destaca o melhor mês",
+    "chart": {
+      "title": "Receita por mês",
+      "width": "full",
+      "axis": "month",
+      "dropped": 0,
+      "places": [
+        {
+          "key": "2026-07",
+          "label": "2026-07"
+        },
+        {
+          "key": "2026-08",
+          "label": "2026-08"
+        },
+        {
+          "key": "2026-09",
+          "label": "2026-09"
+        },
+        {
+          "key": "2026-10",
+          "label": "2026-10"
+        },
+        {
+          "key": "2026-11",
+          "label": "2026-11"
+        },
+        {
+          "key": "2026-12",
+          "label": "2026-12",
+          "partial": true
+        }
+      ],
+      "panels": [
+        {
+          "title": null,
+          "kind": "money",
+          "unit": "reais",
+          "layers": [
+            {
+              "mark": "bar",
+              "name": "Recebido",
+              "stack": false,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-07",
+                  "y": 61240.5,
+                  "strong": true
+                },
+                {
+                  "x": "2026-08",
+                  "y": 54890
+                },
+                {
+                  "x": "2026-09",
+                  "y": 47320.4
+                },
+                {
+                  "x": "2026-10",
+                  "y": 52615
+                },
+                {
+                  "x": "2026-11",
+                  "y": 49780.9
+                },
+                {
+                  "x": "2026-12",
+                  "y": 21430
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "recebimentos por lançamento",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": []
+                }
+              ]
+            },
+            {
+              "mark": "rule",
+              "name": "Média dos meses completos",
+              "value": 53169.36,
+              "origins": [
+                {
+                  "subject": "recebimentos por lançamento",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "media-movel",
+    "question": "a receita está subindo ou é só um mês bom?",
+    "chart": {
+      "title": "Receita e tendência",
+      "width": "full",
+      "axis": "month",
+      "dropped": 0,
+      "places": [
+        {
+          "key": "2026-07",
+          "label": "2026-07"
+        },
+        {
+          "key": "2026-08",
+          "label": "2026-08"
+        },
+        {
+          "key": "2026-09",
+          "label": "2026-09"
+        },
+        {
+          "key": "2026-10",
+          "label": "2026-10"
+        },
+        {
+          "key": "2026-11",
+          "label": "2026-11"
+        },
+        {
+          "key": "2026-12",
+          "label": "2026-12",
+          "partial": true
+        }
+      ],
+      "panels": [
+        {
+          "title": null,
+          "kind": "money",
+          "unit": "reais",
+          "layers": [
+            {
+              "mark": "bar",
+              "name": "Recebido",
+              "stack": false,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-07",
+                  "y": 61240.5
+                },
+                {
+                  "x": "2026-08",
+                  "y": 54890
+                },
+                {
+                  "x": "2026-09",
+                  "y": 47320.4
+                },
+                {
+                  "x": "2026-10",
+                  "y": 52615
+                },
+                {
+                  "x": "2026-11",
+                  "y": 49780.9
+                },
+                {
+                  "x": "2026-12",
+                  "y": 21430
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "recebimentos por lançamento",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": []
+                }
+              ]
+            },
+            {
+              "mark": "line",
+              "name": "Média de 3 meses",
+              "stack": false,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-07",
+                  "y": null,
+                  "absent": "blank"
+                },
+                {
+                  "x": "2026-08",
+                  "y": null,
+                  "absent": "blank"
+                },
+                {
+                  "x": "2026-09",
+                  "y": 54483.63333333333
+                },
+                {
+                  "x": "2026-10",
+                  "y": 51608.46666666667
+                },
+                {
+                  "x": "2026-11",
+                  "y": 49905.43333333333
+                },
+                {
+                  "x": "2026-12",
+                  "y": 41275.299999999996
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "recebimentos por lançamento",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "meta",
+    "question": "minha meta é 50 mil por mês, em quais meses bati?",
+    "chart": {
+      "title": "Receita e meta",
+      "width": "full",
+      "axis": "month",
+      "dropped": 0,
+      "places": [
+        {
+          "key": "2026-07",
+          "label": "2026-07"
+        },
+        {
+          "key": "2026-08",
+          "label": "2026-08"
+        },
+        {
+          "key": "2026-09",
+          "label": "2026-09"
+        },
+        {
+          "key": "2026-10",
+          "label": "2026-10"
+        },
+        {
+          "key": "2026-11",
+          "label": "2026-11"
+        },
+        {
+          "key": "2026-12",
+          "label": "2026-12",
+          "partial": true
+        }
+      ],
+      "panels": [
+        {
+          "title": null,
+          "kind": "money",
+          "unit": "reais",
+          "layers": [
+            {
+              "mark": "bar",
+              "name": "Recebido",
+              "stack": false,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-07",
+                  "y": 61240.5,
+                  "strong": true
+                },
+                {
+                  "x": "2026-08",
+                  "y": 54890,
+                  "strong": true
+                },
+                {
+                  "x": "2026-09",
+                  "y": 47320.4
+                },
+                {
+                  "x": "2026-10",
+                  "y": 52615,
+                  "strong": true
+                },
+                {
+                  "x": "2026-11",
+                  "y": 49780.9
+                },
+                {
+                  "x": "2026-12",
+                  "y": 21430
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "recebimentos por lançamento",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": []
+                }
+              ]
+            },
+            {
+              "mark": "goal",
+              "name": "Meta",
+              "value": 50000,
+              "origins": []
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "faixa",
+    "question": "a frequência varia muito entre as turmas?",
+    "chart": {
+      "title": "Frequência por mês",
+      "width": "full",
+      "axis": "month",
+      "dropped": 0,
+      "places": [
+        {
+          "key": "2026-08",
+          "label": "2026-08"
+        },
+        {
+          "key": "2026-09",
+          "label": "2026-09"
+        },
+        {
+          "key": "2026-10",
+          "label": "2026-10"
+        },
+        {
+          "key": "2026-11",
+          "label": "2026-11"
+        }
+      ],
+      "panels": [
+        {
+          "title": null,
+          "kind": "percent",
+          "unit": "%",
+          "layers": [
+            {
+              "mark": "band",
+              "name": "Da menor à maior turma",
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-08",
+                  "low": 71,
+                  "high": 94
+                },
+                {
+                  "x": "2026-09",
+                  "low": 67,
+                  "high": 93
+                },
+                {
+                  "x": "2026-10",
+                  "low": 63,
+                  "high": 92
+                },
+                {
+                  "x": "2026-11",
+                  "low": 59,
+                  "high": 91
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "presenças",
+                  "from": "2026-08-01",
+                  "to": "2026-11-30",
+                  "filters": []
+                }
+              ]
+            },
+            {
+              "mark": "line",
+              "name": "Escola",
+              "stack": false,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-08",
+                  "y": 85.2
+                },
+                {
+                  "x": "2026-09",
+                  "y": 83.1
+                },
+                {
+                  "x": "2026-10",
+                  "y": 80.4
+                },
+                {
+                  "x": "2026-11",
+                  "y": 77.9
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "presenças",
+                  "from": "2026-08-01",
+                  "to": "2026-11-30",
+                  "filters": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "pontos-e-tendencia",
+    "question": "quem falta mais tira nota menor?",
+    "chart": {
+      "title": "Faltas e notas",
+      "width": "full",
+      "axis": "number",
+      "dropped": 0,
+      "places": [
+        {
+          "key": 0,
+          "label": "0"
+        },
+        {
+          "key": 1,
+          "label": "1"
+        },
+        {
+          "key": 2,
+          "label": "2"
+        },
+        {
+          "key": 3,
+          "label": "3"
+        },
+        {
+          "key": 4,
+          "label": "4"
+        },
+        {
+          "key": 5,
+          "label": "5"
+        },
+        {
+          "key": 6,
+          "label": "6"
+        },
+        {
+          "key": 7,
+          "label": "7"
+        },
+        {
+          "key": 8,
+          "label": "8"
+        }
+      ],
+      "panels": [
+        {
+          "title": null,
+          "kind": "number",
+          "unit": "number",
+          "names": {
+            "across": "faltas",
+            "up": "nota_media"
+          },
+          "layers": [
+            {
+              "mark": "point",
+              "name": "Alunos",
+              "stack": false,
+              "shifted": false,
+              "points": [
+                {
+                  "x": 0,
+                  "y": 9.4,
+                  "label": "ALUNO_001"
+                },
+                {
+                  "x": 0,
+                  "y": 8.8,
+                  "label": "ALUNO_002"
+                },
+                {
+                  "x": 1,
+                  "y": 9.1,
+                  "label": "ALUNO_003"
+                },
+                {
+                  "x": 2,
+                  "y": 8.2,
+                  "label": "ALUNO_004"
+                },
+                {
+                  "x": 3,
+                  "y": 8.5,
+                  "label": "ALUNO_005"
+                },
+                {
+                  "x": 4,
+                  "y": 7.9,
+                  "label": "ALUNO_006"
+                },
+                {
+                  "x": 4,
+                  "y": 7.1,
+                  "label": "ALUNO_007"
+                },
+                {
+                  "x": 5,
+                  "y": 7.6,
+                  "label": "ALUNO_008"
+                },
+                {
+                  "x": 6,
+                  "y": 6.4,
+                  "label": "ALUNO_009"
+                },
+                {
+                  "x": 7,
+                  "y": 6.8,
+                  "label": "ALUNO_010"
+                },
+                {
+                  "x": 8,
+                  "y": 5.9,
+                  "label": "ALUNO_011"
+                },
+                {
+                  "x": 8,
+                  "y": 5.2,
+                  "label": "ALUNO_012"
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "notas",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": []
+                }
+              ]
+            },
+            {
+              "mark": "line",
+              "name": "Tendência",
+              "stack": false,
+              "shifted": false,
+              "points": [
+                {
+                  "x": 0,
+                  "y": 9.305434782608698
+                },
+                {
+                  "x": 1,
+                  "y": 8.872826086956524
+                },
+                {
+                  "x": 2,
+                  "y": 8.44021739130435
+                },
+                {
+                  "x": 3,
+                  "y": 8.007608695652175
+                },
+                {
+                  "x": 4,
+                  "y": 7.575000000000001
+                },
+                {
+                  "x": 5,
+                  "y": 7.142391304347827
+                },
+                {
+                  "x": 6,
+                  "y": 6.709782608695653
+                },
+                {
+                  "x": 7,
+                  "y": 6.2771739130434785
+                },
+                {
+                  "x": 8,
+                  "y": 5.844565217391304
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "notas",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "empilhado-e-total",
+    "question": "como as pessoas pagam, mês a mês, e quanto dá no total?",
+    "chart": {
+      "title": "Recebimentos por forma de pagamento",
+      "width": "full",
+      "axis": "month",
+      "dropped": 0,
+      "places": [
+        {
+          "key": "2026-07",
+          "label": "2026-07"
+        },
+        {
+          "key": "2026-08",
+          "label": "2026-08"
+        },
+        {
+          "key": "2026-09",
+          "label": "2026-09"
+        },
+        {
+          "key": "2026-10",
+          "label": "2026-10"
+        },
+        {
+          "key": "2026-11",
+          "label": "2026-11"
+        },
+        {
+          "key": "2026-12",
+          "label": "2026-12",
+          "partial": true
+        }
+      ],
+      "panels": [
+        {
+          "title": null,
+          "kind": "money",
+          "unit": "reais",
+          "layers": [
+            {
+              "mark": "bar",
+              "name": "PIX",
+              "stack": true,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-07",
+                  "y": 31845.06
+                },
+                {
+                  "x": "2026-08",
+                  "y": 28542.8
+                },
+                {
+                  "x": "2026-09",
+                  "y": 24606.61
+                },
+                {
+                  "x": "2026-10",
+                  "y": 27359.8
+                },
+                {
+                  "x": "2026-11",
+                  "y": 25886.07
+                },
+                {
+                  "x": "2026-12",
+                  "y": 11143.6
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "recebimentos por lançamento",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": []
+                }
+              ]
+            },
+            {
+              "mark": "bar",
+              "name": "CREDIT_CARD",
+              "stack": true,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-07",
+                  "y": 18984.56
+                },
+                {
+                  "x": "2026-08",
+                  "y": 17015.9
+                },
+                {
+                  "x": "2026-09",
+                  "y": 14669.32
+                },
+                {
+                  "x": "2026-10",
+                  "y": 16310.65
+                },
+                {
+                  "x": "2026-11",
+                  "y": 15432.08
+                },
+                {
+                  "x": "2026-12",
+                  "y": 6643.3
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "recebimentos por lançamento",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": []
+                }
+              ]
+            },
+            {
+              "mark": "bar",
+              "name": "BOLETO",
+              "stack": true,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-07",
+                  "y": 10410.89
+                },
+                {
+                  "x": "2026-08",
+                  "y": 9331.3
+                },
+                {
+                  "x": "2026-09",
+                  "y": 8044.47
+                },
+                {
+                  "x": "2026-10",
+                  "y": 8944.55
+                },
+                {
+                  "x": "2026-11",
+                  "y": 8462.75
+                },
+                {
+                  "x": "2026-12",
+                  "y": 3643.1
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "recebimentos por lançamento",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": []
+                }
+              ]
+            },
+            {
+              "mark": "line",
+              "name": "Total",
+              "stack": false,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-07",
+                  "y": 61240.51
+                },
+                {
+                  "x": "2026-08",
+                  "y": 54890
+                },
+                {
+                  "x": "2026-09",
+                  "y": 47320.4
+                },
+                {
+                  "x": "2026-10",
+                  "y": 52615
+                },
+                {
+                  "x": "2026-11",
+                  "y": 49780.9
+                },
+                {
+                  "x": "2026-12",
+                  "y": 21430
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "recebimentos por lançamento",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "semestres",
+    "question": "compara a receita deste semestre com a do anterior e mostra a média",
+    "chart": {
+      "title": "Receita: este semestre e o anterior",
+      "width": "full",
+      "axis": "month",
+      "dropped": 0,
+      "places": [
+        {
+          "key": "2026-07",
+          "label": "2026-07"
+        },
+        {
+          "key": "2026-08",
+          "label": "2026-08"
+        },
+        {
+          "key": "2026-09",
+          "label": "2026-09"
+        },
+        {
+          "key": "2026-10",
+          "label": "2026-10"
+        },
+        {
+          "key": "2026-11",
+          "label": "2026-11"
+        },
+        {
+          "key": "2026-12",
+          "label": "2026-12",
+          "partial": true
+        }
+      ],
+      "panels": [
+        {
+          "title": null,
+          "kind": "money",
+          "unit": "reais",
+          "layers": [
+            {
+              "mark": "bar",
+              "name": "Este semestre",
+              "stack": false,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-07",
+                  "y": 61240.5
+                },
+                {
+                  "x": "2026-08",
+                  "y": 54890
+                },
+                {
+                  "x": "2026-09",
+                  "y": 47320.4
+                },
+                {
+                  "x": "2026-10",
+                  "y": 52615
+                },
+                {
+                  "x": "2026-11",
+                  "y": 49780.9
+                },
+                {
+                  "x": "2026-12",
+                  "y": 21430
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "recebimentos por lançamento",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": []
+                }
+              ]
+            },
+            {
+              "mark": "line",
+              "name": "Semestre anterior",
+              "stack": false,
+              "shifted": true,
+              "points": [
+                {
+                  "x": "2026-07",
+                  "y": 58100,
+                  "from": "2026-01"
+                },
+                {
+                  "x": "2026-08",
+                  "y": 51240.3,
+                  "from": "2026-02"
+                },
+                {
+                  "x": "2026-09",
+                  "y": 45900,
+                  "from": "2026-03"
+                },
+                {
+                  "x": "2026-10",
+                  "y": 46310.8,
+                  "from": "2026-04"
+                },
+                {
+                  "x": "2026-11",
+                  "y": null,
+                  "absent": "unrecorded",
+                  "from": "2026-05"
+                },
+                {
+                  "x": "2026-12",
+                  "y": 43875,
+                  "from": "2026-06"
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "recebimentos por lançamento",
+                  "from": "2026-01-01",
+                  "to": "2026-06-30",
+                  "filters": []
+                }
+              ]
+            },
+            {
+              "mark": "rule",
+              "name": "Média deste semestre",
+              "value": 53169.36,
+              "origins": [
+                {
+                  "subject": "recebimentos por lançamento",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "turma-e-escola",
+    "question": "a inadimplência desta turma é pior que a da escola?",
+    "chart": {
+      "title": "Parcelas de cada mês ainda em atraso hoje",
+      "width": "full",
+      "axis": "month",
+      "dropped": 0,
+      "places": [
+        {
+          "key": "2026-07",
+          "label": "2026-07"
+        },
+        {
+          "key": "2026-08",
+          "label": "2026-08"
+        },
+        {
+          "key": "2026-09",
+          "label": "2026-09"
+        },
+        {
+          "key": "2026-10",
+          "label": "2026-10"
+        },
+        {
+          "key": "2026-11",
+          "label": "2026-11"
+        },
+        {
+          "key": "2026-12",
+          "label": "2026-12",
+          "partial": true
+        }
+      ],
+      "panels": [
+        {
+          "title": null,
+          "kind": "percent",
+          "unit": "%",
+          "layers": [
+            {
+              "mark": "bar",
+              "name": "Turma",
+              "stack": false,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-07",
+                  "y": 4
+                },
+                {
+                  "x": "2026-08",
+                  "y": 6.5
+                },
+                {
+                  "x": "2026-09",
+                  "y": 9.2
+                },
+                {
+                  "x": "2026-10",
+                  "y": 14.8
+                },
+                {
+                  "x": "2026-11",
+                  "y": 21.3
+                },
+                {
+                  "x": "2026-12",
+                  "y": 30.1
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "mensalidades e parcelas",
+                  "from": "2026-07-01",
+                  "to": "2026-12-16",
+                  "filters": ["turma: T-2041"]
+                }
+              ]
+            },
+            {
+              "mark": "line",
+              "name": "Escola",
+              "stack": false,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-07",
+                  "y": 3.1
+                },
+                {
+                  "x": "2026-08",
+                  "y": 4.2
+                },
+                {
+                  "x": "2026-09",
+                  "y": 6
+                },
+                {
+                  "x": "2026-10",
+                  "y": 8.4
+                },
+                {
+                  "x": "2026-11",
+                  "y": 12.9
+                },
+                {
+                  "x": "2026-12",
+                  "y": 22.7
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "mensalidades e parcelas",
+                  "from": "2026-07-01",
+                  "to": "2026-12-16",
+                  "filters": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "paineis",
+    "question": "mostra receita e matrículas por mês juntas",
+    "chart": {
+      "title": "Receita e matrículas",
+      "width": "full",
+      "axis": "month",
+      "dropped": 0,
+      "places": [
+        {
+          "key": "2026-07",
+          "label": "2026-07"
+        },
+        {
+          "key": "2026-08",
+          "label": "2026-08"
+        },
+        {
+          "key": "2026-09",
+          "label": "2026-09"
+        },
+        {
+          "key": "2026-10",
+          "label": "2026-10"
+        },
+        {
+          "key": "2026-11",
+          "label": "2026-11"
+        },
+        {
+          "key": "2026-12",
+          "label": "2026-12",
+          "partial": true
+        }
+      ],
+      "panels": [
+        {
+          "title": "Receita",
+          "kind": "money",
+          "unit": "reais",
+          "layers": [
+            {
+              "mark": "bar",
+              "name": "Recebido",
+              "stack": false,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-07",
+                  "y": 61240.5
+                },
+                {
+                  "x": "2026-08",
+                  "y": 54890
+                },
+                {
+                  "x": "2026-09",
+                  "y": 47320.4
+                },
+                {
+                  "x": "2026-10",
+                  "y": 52615
+                },
+                {
+                  "x": "2026-11",
+                  "y": 49780.9
+                },
+                {
+                  "x": "2026-12",
+                  "y": 21430
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "recebimentos por lançamento",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Matrículas",
+          "kind": "number",
+          "unit": "number",
+          "layers": [
+            {
+              "mark": "bar",
+              "name": "Entradas em turma",
+              "stack": false,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-07",
+                  "y": 38
+                },
+                {
+                  "x": "2026-08",
+                  "y": 21
+                },
+                {
+                  "x": "2026-09",
+                  "y": 6
+                },
+                {
+                  "x": "2026-10",
+                  "y": null,
+                  "absent": "unrecorded"
+                },
+                {
+                  "x": "2026-11",
+                  "y": 4
+                },
+                {
+                  "x": "2026-12",
+                  "y": 2
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "matrículas",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": ["Transferência: não"]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "indice",
+    "question": "a receita cresce no mesmo ritmo dos alunos?",
+    "chart": {
+      "title": "Ritmo da receita e dos alunos, primeiro mês = 100",
+      "width": "full",
+      "axis": "month",
+      "dropped": 0,
+      "places": [
+        {
+          "key": "2026-08",
+          "label": "2026-08"
+        },
+        {
+          "key": "2026-09",
+          "label": "2026-09"
+        },
+        {
+          "key": "2026-10",
+          "label": "2026-10"
+        },
+        {
+          "key": "2026-11",
+          "label": "2026-11"
+        },
+        {
+          "key": "2026-12",
+          "label": "2026-12",
+          "partial": true
+        }
+      ],
+      "panels": [
+        {
+          "title": null,
+          "kind": "index",
+          "unit": "index",
+          "layers": [
+            {
+              "mark": "line",
+              "name": "Receita",
+              "stack": false,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-08",
+                  "y": 100
+                },
+                {
+                  "x": "2026-09",
+                  "y": 86.2095099289488
+                },
+                {
+                  "x": "2026-10",
+                  "y": 95.85534705775187
+                },
+                {
+                  "x": "2026-11",
+                  "y": 90.6921114957187
+                },
+                {
+                  "x": "2026-12",
+                  "y": 39.04171980324285
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "recebimentos por lançamento",
+                  "from": "2026-07-01",
+                  "to": "2026-12-31",
+                  "filters": []
+                }
+              ]
+            },
+            {
+              "mark": "line",
+              "name": "Alunos com aula",
+              "stack": false,
+              "shifted": false,
+              "points": [
+                {
+                  "x": "2026-08",
+                  "y": 100
+                },
+                {
+                  "x": "2026-09",
+                  "y": 103.30188679245283
+                },
+                {
+                  "x": "2026-10",
+                  "y": 105.66037735849056
+                },
+                {
+                  "x": "2026-11",
+                  "y": 104.24528301886792
+                },
+                {
+                  "x": "2026-12",
+                  "y": 102.35849056603773
+                }
+              ],
+              "origins": [
+                {
+                  "subject": "presenças",
+                  "from": "2026-08-01",
+                  "to": "2026-12-17",
+                  "filters": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+]
