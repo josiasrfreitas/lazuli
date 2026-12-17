@@ -119,7 +119,13 @@ function axesOf(part: ChartRequest, window: ResultWindow): Axes | null {
 }
 
 /** Rows ready to draw, each measure or split value in a column of its own. */
-type Plotted = { rows: Row[]; series: { column: string; label: string }[]; total: number };
+type Plotted = {
+  rows: Row[];
+  series: { column: string; label: string }[];
+  total: number;
+  /** A category that comes in more than one row; two people may share a name and not be one. */
+  repeated: boolean;
+};
 
 function seriesColumn(index: number): string {
   return index === 0 ? "value" : `value${String(index)}`;
@@ -146,51 +152,55 @@ function measuresPlotted(window: ResultWindow, axes: Axes): Plotted {
       label: present(measure).label,
     })),
     total: window.total,
+    repeated: new Set(window.rows.map((row) => row[axes.category.name])).size < window.rows.length,
   };
 }
 
 /** The split's values as the legend lists them: bands in their order, the rest as they came. */
-function splitLabels(labels: Iterable<string>): string[] {
-  const rows = [...new Set(labels)].map((label) => ({ label }));
-  const order = { category: "label", measure: undefined, bars: false, series: rows.length };
-  return orderRows(rows, order).map((row) => String(row.label));
+function splitSeries(
+  window: ResultWindow,
+  split: Column,
+): { value: Cell; label: string; column: string }[] {
+  const values = [...new Set(window.rows.map((row) => row[split.name] ?? null))];
+  const named = values.map((value, index) => ({ label: formatCell(value, split), index }));
+  const order = { category: "label", measure: undefined, bars: false, series: values.length };
+  return orderRows(named, order).map((row, position) => ({
+    value: values[Number(row.index)] ?? null,
+    label: String(row.label),
+    column: seriesColumn(position),
+  }));
 }
 
 /** Null when a point repeats a series or there are more series than colors. */
 function splitPlotted(window: ResultWindow, axes: Axes, split: Column): Plotted | null {
   const [measure] = axes.measures;
-  const points = new Map<string, Map<string, number | null>>();
-  const labels: string[] = [];
-  for (const row of window.rows) {
-    const point = categoryCell(row[axes.category.name], axes);
-    const label = formatCell(row[split.name], split);
-    const values = points.get(point) ?? new Map<string, number | null>();
-    if (values.has(label)) return null;
-    values.set(label, amount(row[measure.name], measure));
-    points.set(point, values);
-    labels.push(label);
-  }
-  const series = splitLabels(labels).map((label, index) => ({
-    column: seriesColumn(index),
-    label,
-  }));
+  const series = splitSeries(window, split);
   if (series.length > MAX_SERIES) return null;
-  const complete = window.rows.length >= window.total;
+  // Read by value, not by name: two people may share one.
+  const points = new Map<Cell, Map<Cell, number | null>>();
+  for (const row of window.rows) {
+    const point = row[axes.category.name] ?? null;
+    const label = row[split.name] ?? null;
+    const values = points.get(point) ?? new Map<Cell, number | null>();
+    if (values.has(label)) return null;
+    points.set(point, values.set(label, amount(row[measure.name], measure)));
+  }
   return {
     rows: [...points].slice(0, axes.time ? MAX_POINTS : MAX_CATEGORIES).map(([point, values]) => ({
-      category: point,
-      ...Object.fromEntries(series.map(({ column, label }) => [column, values.get(label) ?? null])),
+      category: categoryCell(point, axes),
+      ...Object.fromEntries(series.map(({ column, value }) => [column, values.get(value) ?? null])),
     })),
-    series,
-    total: complete ? points.size : window.total,
+    series: series.map(({ column, label }) => ({ column, label })),
+    total: window.rows.length >= window.total ? points.size : window.total,
+    repeated: false,
   };
 }
 
-function factsOf({ rows, series }: Plotted, axes: Axes): ChartFacts {
+function factsOf({ rows, series, repeated }: Plotted, axes: Axes): ChartFacts {
   return {
     time: axes.time,
     points: rows.length,
-    categories: new Set(rows.map((row) => row.category)).size,
+    repeated,
     divided: axes.split !== null || axes.measures.length > 1,
     series: series.length,
     percent: measureKind(axes.measures[0]) === "percent",

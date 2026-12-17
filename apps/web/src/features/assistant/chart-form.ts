@@ -1,16 +1,16 @@
+import type { ChartForm } from "@lazuli/api";
+
 import type { DataPart } from "./turn";
 
-/** The forms a chart part can ask for. The one asked is the one drawn, never a lookalike. */
-export type ChartForm = "bar" | "bar-horizontal" | "stacked" | "line" | "area" | "ring" | "pie";
+export type { ChartForm } from "@lazuli/api";
 
-/** A chart as it arrives. One stored before the forms existed has only its two columns. */
-export type ChartRequest = Extract<DataPart, { type: "chart" }> & {
-  form?: ChartForm;
-  /** Other measures in the unit of `y`. */
-  extra?: string[];
-  /** The category column that divides `y` into series. */
-  split?: string | null;
-};
+type ChartPart = Extract<DataPart, { type: "chart" }>;
+type FormFields = "form" | "extra" | "split";
+/**
+ * A chart as it arrives. The server completes the stored ones that predate the forms; a part that
+ * still comes with only its two columns, as from a server being replaced, opens as it used to.
+ */
+export type ChartRequest = Omit<ChartPart, FormFields> & Partial<Pick<ChartPart, FormFields>>;
 
 /** In the order the selector lists them. */
 const FORMS: readonly ChartForm[] = [
@@ -34,9 +34,9 @@ const ROUNDING = 1;
 /** What decides which forms serve a chart. */
 export type ChartFacts = {
   time: boolean;
-  /** Rows on the category axis, and how many different names they carry. */
+  /** How many stand on the category axis, and whether one of them comes more than once. */
   points: number;
-  categories: number;
+  repeated: boolean;
   /** Whether a split or another measure was asked for, and how many series came of it. */
   divided: boolean;
   series: number;
@@ -57,13 +57,13 @@ export function makesWhole(values: readonly (number | null)[]): boolean {
 }
 
 /** Whether the values are the parts of one total: each once, none negative, few enough to tell. */
-function partsOfWhole({ divided, categories, points, values }: ChartFacts): boolean {
+function partsOfWhole({ divided, repeated, points, values }: ChartFacts): boolean {
   return (
     !divided &&
-    categories === points &&
-    categories >= MIN_PARTS &&
-    categories <= MAX_PARTS &&
-    values.every((value) => value === null || value >= 0) &&
+    !repeated &&
+    points >= MIN_PARTS &&
+    points <= MAX_PARTS &&
+    values.every((value) => value !== null && value >= 0) &&
     sumOf(values) > 0
   );
 }

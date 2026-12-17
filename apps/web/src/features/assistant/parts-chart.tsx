@@ -35,7 +35,8 @@ export function PartsChart({ model, title }: { model: ChartModel; title: string 
       shares={!percent}
       size="answer"
       slices={labels.map((label, index) => ({
-        key: label,
+        // Two people may share a name.
+        key: `${String(index)}-${label}`,
         label,
         value: values[index] ?? 0,
         color: colors[index] ?? "var(--chart-1)",

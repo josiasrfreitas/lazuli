@@ -458,12 +458,12 @@ export function AnswerChart({
   const { rows, shape, categoryType, writeValues } = model;
   const reading = ({
     active,
-    label,
+    payload,
   }: {
     active?: boolean;
-    label?: unknown;
+    payload?: readonly { payload?: Row }[];
   }): ReactElement | null => {
-    const row = active ? rows.find((one) => one[block.category] === label) : undefined;
+    const row = active ? payload?.[0]?.payload : undefined;
     if (!row) return null;
     return (
       <ChartReading
