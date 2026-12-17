@@ -19,6 +19,7 @@ import copyPt from "../../i18n/pt";
 import motion from "../catalog-blocks/motion.module.css";
 import { labCopy } from "../chat-lab/copy";
 import { AnswerActions } from "../chat-elements/message-actions";
+import { TechnicalDetails } from "./technical-details";
 import styles from "./assistant.module.css";
 import { ChartPart } from "./chart-part";
 import { LapisMark, type LapisPose } from "./lapis-mark";
@@ -178,6 +179,7 @@ function Answer({
           <Ending landing={landing} onRetry={onRetry} turn={turn} />
         ) : null}
         {!running && text.length > 0 ? <AnswerActions text={text} /> : null}
+        {!running && turn.details ? <TechnicalDetails details={turn.details} /> : null}
       </MessageContent>
     </Message>
   );
