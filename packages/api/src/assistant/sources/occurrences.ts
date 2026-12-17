@@ -84,7 +84,10 @@ export const occurrences: Source = {
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
     if (rows.length > limit)
-      throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).");
+      throw new SourceError(
+        "Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).",
+        "read_too_many_rows",
+      );
     const classes = await classRows(context, {
       ids: [
         ...new Set(rows.flatMap((row) => (row.classSession ? [row.classSession.classId] : []))),

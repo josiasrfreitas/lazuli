@@ -53,7 +53,7 @@ export type ConversationSnapshot = {
 const conversations = new WorkingCopies<State>();
 const timeout = 2000;
 function deny(): never {
-  throw new SourceError("Sem acesso. Inicie uma nova conversa.");
+  throw new SourceError("Sem acesso. Inicie uma nova conversa.", "read_no_access");
 }
 async function identify(tx: TransactionClient, session: Session): Promise<StaffUser> {
   const user = session.staffUser;
@@ -166,7 +166,11 @@ export async function importConversation(
 
 function saved(state: State, id: string): Result {
   const result = state.results.get(id);
-  if (!result) throw new SourceError("Resultado indisponível. Consulte a fonte novamente.");
+  if (!result)
+    throw new SourceError(
+      "Resultado indisponível. Consulte a fonte novamente.",
+      "read_result_unavailable",
+    );
   return structuredClone(result);
 }
 function store(state: State, result: Result): Saved {

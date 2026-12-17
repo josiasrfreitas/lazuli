@@ -90,7 +90,7 @@ export async function classRows(
     orderBy: [{ internalCode: "asc" }, { id: "asc" }],
     take: limit + 1,
   });
-  if (rows.length > limit) throw new SourceError("Mais de 5000 turmas.");
+  if (rows.length > limit) throw new SourceError("Mais de 5000 turmas.", "read_too_many_rows");
   const labels = subset?.labels ?? (await catalogLabels(context));
   const teachers = await teacherReferences(
     context,

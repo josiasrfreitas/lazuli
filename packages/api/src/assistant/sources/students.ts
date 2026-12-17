@@ -17,7 +17,7 @@ import {
   month,
   label,
   limit,
-  SourceError,
+  tooManyRows,
   stage,
   classReference,
   reference,
@@ -194,8 +194,7 @@ export const students: Source = {
         },
       },
     });
-    if (rows.length > limit)
-      throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).");
+    if (rows.length > limit) throw tooManyRows();
     const { first, expired } = await studentHistory(context, rows);
     const classIds = rows.flatMap((row) => row.enrollments.map((item) => item.classId));
     const labels = await catalogLabels(context);

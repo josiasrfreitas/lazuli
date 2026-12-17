@@ -89,7 +89,7 @@ function checkFilterAccess(
   for (const [key, value] of Object.entries(filters)) {
     if (!Object.hasOwn(source.columns, key)) continue;
     const field = visible.columns[key];
-    if (!field) throw new SourceError(denied);
+    if (!field) throw new SourceError(denied, "read_no_access");
     if (!field.visibleValues || typeof value !== "string") continue;
     const keyValue = normalize(value);
     const original = source.columns[key]!;
@@ -97,7 +97,8 @@ function checkFilterAccess(
       (option) =>
         normalize(option) === keyValue || normalize(original.valueLabels[option]!) === keyValue,
     );
-    if (match && !field.acceptedValues?.includes(match)) throw new SourceError(denied);
+    if (match && !field.acceptedValues?.includes(match))
+      throw new SourceError(denied, "read_no_access");
   }
 }
 
@@ -179,7 +180,10 @@ export async function querySource(
     );
   });
   if (range.length > limit)
-    throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).");
+    throw new SourceError(
+      "Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).",
+      "read_too_many_rows",
+    );
   const projected = range.map((row) =>
     Object.fromEntries(Object.entries(row).filter(([key]) => Object.hasOwn(visible.columns, key))),
   );

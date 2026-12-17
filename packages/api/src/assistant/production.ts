@@ -1,4 +1,5 @@
-import { logFailure } from "./diagnostics.js";
+import { logAnswer, logFailure } from "./diagnostics.js";
+import { newRecord, type AnswerOutcome, type AnswerRecord } from "./record.js";
 import { randomUUID } from "node:crypto";
 import { createReservedAssistantModel } from "@lazuli/integrations/chat-model";
 import { currentActor } from "./actor.js";
@@ -31,9 +32,10 @@ type RequestTurn = {
   send: Events;
 };
 type Lease = Awaited<ReturnType<typeof begin>>;
+type Attempt = { lease: Lease; request: RequestTurn; record: AnswerRecord };
 async function generate(
   session: Session,
-  { lease, active, request }: { lease: Lease; active: Active; request: RequestTurn },
+  { lease, active, request, record }: Attempt & { active: Active },
 ): Promise<AnswerEvent[]> {
   const { signal, send, question } = request;
   const { local, history } = active;
@@ -56,7 +58,7 @@ async function generate(
     shareTraffic: false,
     beforeSend: accounting.beforeSend,
   });
-  const answer = createAssistant(model, { ...accounting, failure: logFailure });
+  const answer = createAssistant(model, { ...accounting, failure: logFailure, record });
   const pending: AnswerEvent[] = [];
   await answer(
     await currentActor(session),
@@ -96,15 +98,42 @@ async function replay(session: Session, { id, signal, send, turn }: RequestTurn)
     await forgetConversation(session, local);
   }
 }
+function outcomeOf(last: AnswerEvent | undefined): AnswerOutcome {
+  if (last?.type === "done") return "delivered";
+  return last?.type === "failed" ? last.reason : "failed";
+}
 async function respond(session: Session, request: RequestTurn): Promise<void> {
-  const { id, fresh, signal, send } = request;
-  const lease = await begin(session, { sessionId: id, fresh, turn: request.turn });
+  const { id, fresh, turn, signal } = request;
+  const lease = await begin(session, { sessionId: id, fresh, turn });
   if (lease.replay) return replay(session, request);
+  const startedAt = performance.now();
+  const record = newRecord();
+  let outcome: AnswerOutcome = "failed";
+  try {
+    outcome = await answerTurn(session, { lease, request, record });
+  } catch (error) {
+    if (error instanceof AssistantError) outcome = error.reason;
+    throw error;
+  } finally {
+    logAnswer({
+      answer_id: turn,
+      model: modelId,
+      outcome: signal.aborted && outcome !== "delivered" ? "cancelled" : outcome,
+      duration_ms: Math.round(performance.now() - startedAt),
+      ...record,
+    });
+  }
+}
+async function answerTurn(
+  session: Session,
+  { lease, request, record }: Attempt,
+): Promise<AnswerOutcome> {
+  const { id, fresh, signal, send } = request;
   let active: Active | undefined;
   let committed = false;
   try {
     active = await restore(session, fresh ? undefined : id);
-    const pending = await generate(session, { lease, active, request });
+    const pending = await generate(session, { lease, active, request, record });
     if (pending.at(-1)?.type === "done") {
       active.history.archive.at(-1)!.turn = request.turn;
       const value = await serialize(session, active);
@@ -117,6 +146,7 @@ async function respond(session: Session, request: RequestTurn): Promise<void> {
       committed = true;
     }
     for (const event of pending) await send(event);
+    return outcomeOf(pending.at(-1));
   } finally {
     try {
       if (!committed) await finish(session, { lease, aborted: signal.aborted });

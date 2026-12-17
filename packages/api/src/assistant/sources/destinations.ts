@@ -40,7 +40,7 @@ async function sessionDates({ tx }: ReadContext, date: Period): Promise<string[]
     orderBy: { date: "asc" },
     take: limit + 1,
   });
-  if (sessions.length > limit) throw new SourceError(tooMany);
+  if (sessions.length > limit) throw new SourceError(tooMany, "read_too_many_rows");
   return sessions.map((row) => dateOnly(row.date));
 }
 
