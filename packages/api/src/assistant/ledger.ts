@@ -12,7 +12,7 @@ import type { Session } from "./session.js";
 
 export const modelId = "gpt-6-luna";
 const leaseMs = 150_000,
-  maxRequests = 12; // Eleven steps plus one tool-free alias correction.
+  maxRequests = 11; // Includes the tool-free alias correction.
 type Lease = { replay?: boolean; sessionId: string; messageId: string; started: Date };
 type Reader = Pick<TransactionClient, "user" | "chatSettings">;
 export async function enabled(db: Reader, user: StaffUser): Promise<boolean> {

@@ -3,7 +3,7 @@ import { createReservedAssistantModel } from "@lazuli/integrations/chat-model";
 import { currentActor } from "./actor.js";
 import type { AnswerEvent } from "./answer.js";
 import { decode } from "./parts.js";
-import { load } from "./tools.js";
+
 import { emit, createAssistant } from "./engine.js";
 import { AssistantError } from "./failure.js";
 import { input, headers, streamAnswer } from "./http.js";
@@ -31,7 +31,8 @@ async function generate(
 ): Promise<AnswerEvent[]> {
   const { signal, send, question } = request;
   const { local, history } = active;
-  const conversation = await openConversation(session, local, { signal });
+  const conversation = (combined: AbortSignal) =>
+    openConversation(session, local, { signal: combined });
   const hold = reserve(session, lease);
   let denied: AssistantError | undefined;
   const accounting = meter(modelId, async (amount) => {
@@ -67,10 +68,7 @@ async function replay(session: Session, { id, signal, send, turn }: RequestTurn)
     const entry = history.archive.find((item) => item.turn === turn);
     if (!entry) throw new AssistantError("expired");
     const conversation = await openConversation(session, local, { signal });
-    const results = await load(
-      conversation,
-      history.archive.flatMap((item) => item.ids),
-    );
+    const results = new Map<string, import("./result.js").Result>();
     const decoded = await decode(entry.answer, { conversation, results });
     if (decoded.unknown) throw new AssistantError("expired");
     await emit(decoded, { signal, events: send });

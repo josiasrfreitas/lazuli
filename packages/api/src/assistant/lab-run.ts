@@ -49,7 +49,8 @@ async function responder(
 export async function runLabTurn(session: Session, input: Input): Promise<AnswerPart[]> {
   if (!session.staffUser) throw new Error("Missing session");
   const { id, question, signal, history, events } = input;
-  const conversation = await openConversation(session, id, { signal });
+  const conversation = (combined: AbortSignal) =>
+    openConversation(session, id, { signal: combined });
   const answer = await responder(session, input);
   return answer(await currentActor(session), { question, history, conversation }, events, signal);
 }

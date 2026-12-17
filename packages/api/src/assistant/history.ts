@@ -34,6 +34,7 @@ function steps(raw: string): Step[] {
 }
 export type Exchange = {
   turn?: string;
+  index?: string[];
   calls: Map<string, Input>;
   question: string;
   answer: string;
@@ -174,23 +175,31 @@ export function context(safe: string, { archive, results }: Context): string {
 }
 
 export type History = { messages: ModelMessage[]; archive: Exchange[] };
+export function resultIndex(ids: string[], results: Results): string[] {
+  return ids.map((id) => {
+    const result = results.get(id)!;
+    const fields = result.columns.map((column) => column.name).join(",");
+    const filters =
+      result.name === "calcular"
+        ? Object.keys(result.filters).join(",")
+        : JSON.stringify(result.filters);
+    return [id, result.name, filters, result.total, result.cut ? "incompleto" : "", fields]
+      .filter((item) => item !== "")
+      .join(" ");
+  });
+}
 export function compact(history: ModelMessage[], { archive, results }: Context): void {
   if (archive.length >= archiveThreshold && JSON.stringify(history).length > historyLimit) {
     const latest = history.findLastIndex((match) => match.role === "user");
     const recent = history.splice(latest);
     history.length = 0;
     for (const entry of archive.slice(0, -1)) {
-      const index = entry.ids.map((id) => {
-        const result = results.get(id)!;
-        const fields = result.columns.map((column) => column.name).join(",");
-        const filters =
-          result.name === "calcular"
-            ? Object.keys(result.filters).join(",")
-            : JSON.stringify(result.filters);
-        return [id, result.name, filters, result.total, result.cut ? "incompleto" : "", fields]
-          .filter((item) => item !== "")
-          .join(" ");
-      });
+      const index =
+        entry.index ??
+        resultIndex(
+          entry.ids.filter((id) => results.has(id)),
+          results,
+        );
       history.push(
         { role: "user", content: entry.question },
         { role: "assistant", content: [entry.answer.slice(0, summaryLimit), ...index].join("\n") },

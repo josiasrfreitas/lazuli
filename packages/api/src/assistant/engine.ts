@@ -7,7 +7,7 @@ import {
   APICallError,
 } from "ai";
 import type { AnswerPart, AnswerEvent } from "./answer.js";
-import { compact, context, type History } from "./history.js";
+import { resultIndex, compact, context, type History } from "./history.js";
 import { instructions, type Actor } from "./prompt.js";
 import { load, tools, type Events } from "./tools.js";
 import { decode, output } from "./parts.js";
@@ -16,11 +16,16 @@ import type { Conversation, VisibleSource } from "./session.js";
 import type { Results } from "./result.js";
 import type { Decoded } from "./parts.js";
 
-type Turn = { question: string; history: History; conversation: Conversation };
+type OpenTurn = { question: string; history: History; conversation: Conversation };
+type Turn = Omit<OpenTurn, "conversation"> & {
+  conversation: Conversation | ((signal: AbortSignal) => Promise<Conversation>);
+};
 const rateLimited = 429,
   milliseconds = 1000,
   deadline = 120_000,
-  maxSteps = 11;
+  recentResults = 4,
+  maxSteps = 11,
+  initialSteps = maxSteps - 1;
 function failure(error: Error | null): AnswerEvent {
   if (error instanceof TypeError && /fetch failed|terminated|network error/iu.test(error.message))
     return { type: "failed", reason: "connection" };
@@ -44,6 +49,7 @@ type Run = {
   conversation: Conversation;
   catalog: readonly VisibleSource[];
   results: Results;
+  previous: Set<string>;
   calls: Map<string, Input>;
   signal: AbortSignal;
   abort: AbortController;
@@ -73,20 +79,30 @@ async function generate(
     abortSignal: signal,
     onError: () => null,
   };
+  let completed = 0;
   for (const rewrite of [false, true]) {
     const run = streamText({
       ...options,
-      tools: tools(conversation, { calls, results, events, signal, abort, catalog }),
+      tools: tools(conversation, {
+        calls,
+        results,
+        events,
+        signal,
+        abort,
+        catalog,
+        previous: runState.previous,
+      }),
       onStepEnd: async (step) => {
+        completed++;
         for (const call of step.toolCalls) {
           if (call.input && typeof call.input === "object")
             runState.report.call?.(call.toolName, call.input as object);
         }
         await runState.report.finish?.(step.usage);
       },
-      stopWhen: ({ steps }) => rewrite || steps.length >= maxSteps,
-      prepareStep: ({ stepNumber }) => ({
-        toolChoice: rewrite || stepNumber >= maxSteps - 1 ? "none" : "auto",
+      stopWhen: () => rewrite || completed >= initialSteps,
+      prepareStep: () => ({
+        toolChoice: rewrite || completed >= initialSteps - 1 ? "none" : "auto",
       }),
     });
     for await (const chunk of run.fullStream) {
@@ -100,6 +116,7 @@ async function generate(
     messages.push(...steps.flatMap((step) => step.response.messages));
     const decoded = await decode(last.text, { conversation, results });
     if (decoded.unknown) {
+      if (completed >= maxSteps) break;
       messages.push({
         role: "user",
         content:
@@ -135,17 +152,23 @@ export async function emit(
 }
 type Arguments = [actor: Actor, turn: Turn, events: Events, cancel: AbortSignal];
 type Answer = (...args: Arguments) => Promise<AnswerPart[]>;
-async function prepare({ conversation, history, question: raw }: Turn): Promise<{
+async function prepare(
+  { conversation, history, question: raw }: OpenTurn,
+  signal: AbortSignal,
+): Promise<{
   catalog: readonly VisibleSource[];
   results: Results;
   question: string;
   messages: ModelMessage[];
 }> {
   const catalog = await conversation.catalog();
-  const results = await load(
-    conversation,
-    history.archive.flatMap((entry) => entry.ids),
-  );
+  signal.throwIfAborted();
+  const ids = history.archive.flatMap((entry) => entry.ids);
+  const first = history.archive.find((entry) => entry.table)?.table;
+  const recent = ids.slice(-recentResults);
+  if (first && !recent.includes(first)) recent.unshift(first);
+  const results = await load(conversation, { ids: recent, signal });
+  signal.throwIfAborted();
   const question = await conversation.mask(raw);
   return {
     catalog,
@@ -162,15 +185,24 @@ export function createAssistant(model: LanguageModel, report: Report = {}): Answ
     const abort = new AbortController();
     const signal = AbortSignal.any([cancel, AbortSignal.timeout(deadline), abort.signal]);
     const calls = new Map<string, Input>();
+    let conversation: Conversation | undefined;
     try {
       signal.throwIfAborted();
 
-      const { catalog, results, question, messages } = await prepare(turn);
+      conversation =
+        typeof turn.conversation === "function"
+          ? await turn.conversation(signal)
+          : turn.conversation;
+      const { catalog, results, question, messages } = await prepare(
+        { ...turn, conversation },
+        signal,
+      );
       const state = {
         report,
         model,
         actor,
-        conversation: turn.conversation,
+        conversation,
+        previous: new Set(turn.history.archive.flatMap((item) => item.ids)),
         catalog,
         results,
         calls,
@@ -187,6 +219,7 @@ export function createAssistant(model: LanguageModel, report: Report = {}): Answ
           answer: text,
           calls,
           ids: [...calls.keys()],
+          index: resultIndex([...calls.keys()], results),
           table: answer.find((piece) => piece.type === "table")?.result,
         },
       ];
@@ -199,7 +232,7 @@ export function createAssistant(model: LanguageModel, report: Report = {}): Answ
       return answer;
     } catch (error) {
       abort.abort(error);
-      await turn.conversation.discard([...calls.keys()]);
+      await conversation?.discard([...calls.keys()]);
       if (!cancel.aborted) await events(failure(error instanceof Error ? error : null));
       return [];
     }
