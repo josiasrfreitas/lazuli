@@ -1,0 +1,291 @@
+import assert from "node:assert/strict";
+import { after, it } from "node:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { getQueryKey } from "@trpc/react-query";
+import { JSDOM } from "jsdom";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { act, type ReactElement } from "react";
+
+import type { StaffIdentity } from "@lazuli/auth/server";
+
+// Install the document before Base UI and React DOM choose their browser effects.
+const dom = new JSDOM("<body></body>", { pretendToBeVisual: true, url: "http://localhost/" });
+const { window } = dom;
+Object.assign(window, {
+  PointerEvent: window.MouseEvent,
+  matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
+});
+Object.assign(globalThis, {
+  window,
+  self: window,
+  location: window.location,
+  document: window.document,
+  localStorage: window.localStorage,
+  addEventListener: window.addEventListener.bind(window),
+  removeEventListener: window.removeEventListener.bind(window),
+  Node: window.Node,
+  NodeFilter: window.NodeFilter,
+  Element: window.Element,
+  HTMLElement: window.HTMLElement,
+  HTMLInputElement: window.HTMLInputElement,
+  ShadowRoot: window.ShadowRoot,
+  MutationObserver: window.MutationObserver,
+  getComputedStyle: window.getComputedStyle,
+  matchMedia: window.matchMedia,
+  requestAnimationFrame: window.requestAnimationFrame,
+  cancelAnimationFrame: window.cancelAnimationFrame,
+  IS_REACT_ACT_ENVIRONMENT: true,
+});
+after(() => window.close());
+const { createRoot } = await import("react-dom/client");
+const { AppRouterContext } =
+  await import("next/dist/shared/lib/app-router-context.shared-runtime.js");
+const { PathnameContext, SearchParamsContext } =
+  await import("next/dist/shared/lib/hooks-client-context.shared-runtime.js");
+const { createTRPCClient, trpc } = await import("../../src/lib/trpc.js");
+const { LocaleProvider } = await import("../../src/i18n/locale.js");
+const { TopBar } = await import("../../src/components/app-shell/app-shell.js");
+const { SettingsHome } = await import("../../src/features/settings/settings-home.js");
+const { settingsSectionsFor } = await import("../../src/features/settings/sections.js");
+
+const router = {
+  back: () => {},
+  forward: () => {},
+  refresh: () => {},
+  push: () => {},
+  replace: () => {},
+  prefetch: () => {},
+};
+
+const MONTH = { estimatedCostUsd: 12.5, limitUsd: 75 };
+
+function queries(): QueryClient {
+  const client = new QueryClient({
+    defaultOptions: { queries: { enabled: false, gcTime: Infinity } },
+  });
+  client.setQueryData(getQueryKey(trpc.finance.readSettings, undefined, "query"), null);
+  client.setQueryData(getQueryKey(trpc.chat.ownVersion, undefined, "query"), {
+    version: "CURRENT",
+  });
+  client.setQueryData(getQueryKey(trpc.chat.people, undefined, "query"), []);
+  client.setQueryData(getQueryKey(trpc.chat.usageByPerson, undefined, "query"), [
+    {
+      staffUserId: "person-1",
+      staffName: "Ângela Exemplo",
+      questions: 1,
+      inputTokens: 10,
+      outputTokens: 20,
+      estimatedCostUsd: 0.02,
+    },
+  ]);
+  client.setQueryData(getQueryKey(trpc.chat.usageByPersonDay, { days: 30 }, "query"), []);
+  client.setQueryData(getQueryKey(trpc.chat.readSettings, undefined, "query"), {
+    shareTraffic: false,
+    sharingAvailable: false,
+    anthropicMonth: MONTH,
+    anthropicWeek: MONTH,
+    amounts: { week: MONTH, month: MONTH, people: 2, shareUsd: 37.5, ownMonthUsd: 0 },
+    allowedRoles: ["SYSTEM_ADMIN"],
+    allowedUserIds: [],
+    monthlyPoolUsd: 100,
+    overrideMonth: null,
+    overridePoolUsd: null,
+    updatedAt: null,
+    updatedByName: null,
+    catalog: ["gpt-6-luna"],
+    offeredModelIds: ["gpt-6-luna"],
+    defaultModelId: "gpt-6-luna",
+    complimentaryLargerDailyTokens: 100,
+    complimentarySmallerDailyTokens: 200,
+  });
+  return client;
+}
+
+async function render(
+  element: ReactElement,
+  { search = "", check }: { search?: string; check: (host: HTMLElement) => Promise<void> | void },
+): Promise<void> {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const client = queries();
+  try {
+    await act(() =>
+      Promise.resolve(
+        root.render(
+          <trpc.Provider client={createTRPCClient()} queryClient={client}>
+            <QueryClientProvider client={client}>
+              <AppRouterContext.Provider value={router}>
+                <PathnameContext.Provider value="/ajustes">
+                  <SearchParamsContext.Provider value={new URLSearchParams(search)}>
+                    <NuqsTestingAdapter hasMemory searchParams={search}>
+                      <LocaleProvider>{element}</LocaleProvider>
+                    </NuqsTestingAdapter>
+                  </SearchParamsContext.Provider>
+                </PathnameContext.Provider>
+              </AppRouterContext.Provider>
+            </QueryClientProvider>
+          </trpc.Provider>,
+        ),
+      ),
+    );
+    await check(host);
+  } finally {
+    await act(() => Promise.resolve(root.unmount()));
+    host.remove();
+    client.clear();
+  }
+}
+
+/** A press and the two frames the page waits before it points at a field. */
+async function press(element: Element | null | undefined): Promise<void> {
+  assert.ok(element);
+  await act(async () => {
+    (element as HTMLElement).click();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  });
+}
+
+async function type(input: Element | null, value: string): Promise<void> {
+  assert.ok(input instanceof window.HTMLInputElement);
+  await act(() => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(
+      input,
+      value,
+    );
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    return Promise.resolve();
+  });
+}
+
+function menuLink(host: Element, section: string): Element | null {
+  return host.querySelector(`nav a[href="/ajustes?secao=${section}"]`);
+}
+
+function labelled(host: Element, { tag, text }: { tag: string; text: string }): Element | null {
+  return [...host.querySelectorAll(tag)].find((node) => node.textContent?.trim() === text) ?? null;
+}
+
+function openSections(host: Element): (string | null)[] {
+  return [...host.querySelectorAll("section[aria-label]")]
+    .filter((section) => section.parentElement?.closest("section") === null)
+    .filter((section) => !(section as HTMLElement).hidden)
+    .map((section) => section.getAttribute("aria-label"));
+}
+
+const identity = (role: StaffIdentity["role"]): StaffIdentity => ({
+  id: "person-1",
+  name: "Ângela Exemplo",
+  email: "angela@example.test",
+  role,
+  isEnabled: true,
+});
+
+for (const role of ["SYSTEM_ADMIN", "SECRETARY", "TEACHER"] as const)
+  void it(`leaves theme and language out of the top bar and offers Ajustes in the account menu to ${role}`, async () => {
+    await render(<TopBar identity={identity(role)} />, {
+      check: async (host) => {
+        const bar = host.querySelector("[data-top-bar]");
+        assert.ok(bar);
+        assert.equal(bar.querySelector('[aria-label="Idioma"]'), null);
+        assert.doesNotMatch(bar.textContent ?? "", /tema|English|\bEN\b/iu);
+        assert.match(bar.textContent ?? "", /Ajustes.*Aparência e idioma/u);
+        assert.equal(host.querySelector('a[href="/ajustes"]'), null);
+        await press(bar.querySelector("[data-account-trigger]"));
+        const menu = document.querySelector("[data-account-menu]");
+        assert.ok(menu);
+        assert.match(
+          menu.textContent ?? "",
+          /Ângela Exemplo.*angela@example\.test.*Ajustes.*Sair/u,
+        );
+        assert.ok(menu.querySelector('a[href="/ajustes"]'));
+      },
+    });
+  });
+
+void it("shows a teacher only appearance and language, even from a closed section's address", async () => {
+  for (const search of ["", "?secao=localizacao", "?secao=financeiro", "?secao=lapis"])
+    await render(<SettingsHome sections={settingsSectionsFor("TEACHER")} />, {
+      search,
+      check: (host) => {
+        assert.deepEqual(openSections(host), ["Aparência e idioma"], search);
+        assert.equal(host.querySelectorAll("nav a").length, 1);
+        assert.doesNotMatch(host.textContent ?? "", /Localização|Financeiro|Lápis/u);
+      },
+    });
+});
+
+void it("applies and keeps the theme and the language as soon as they are pressed", async () => {
+  document.documentElement.dataset.theme = "dark";
+  await render(<SettingsHome sections={settingsSectionsFor("ADMIN")} />, {
+    check: async (host) => {
+      const dark = labelled(host, { tag: "button", text: "Escuro" });
+      const light = labelled(host, { tag: "button", text: "Claro" });
+      assert.equal(dark?.getAttribute("aria-pressed"), "true");
+      await press(light);
+      assert.equal(document.documentElement.dataset.theme, "light");
+      assert.equal(light?.getAttribute("aria-pressed"), "true");
+      assert.equal(localStorage.getItem("lazuli-theme"), "light");
+      await press(labelled(host, { tag: "button", text: "English" }));
+      assert.equal(localStorage.getItem("lazuli-locale"), "en");
+      await press(labelled(host, { tag: "button", text: "Português" }));
+      assert.equal(localStorage.getItem("lazuli-locale"), "pt-BR");
+    },
+  });
+});
+
+void it("opens the former finance address and keeps what was typed while another section is open", async () => {
+  await render(<SettingsHome sections={settingsSectionsFor("SYSTEM_ADMIN")} />, {
+    search: "?secao=financeiro",
+    check: async (host) => {
+      assert.deepEqual(openSections(host), ["Financeiro"]);
+      assert.equal(menuLink(host, "financeiro")?.getAttribute("aria-current"), "page");
+      await press(labelled(host, { tag: "button", text: "Configurar" }));
+      await type(host.querySelector('input[name="tuitionCeilingCents"]'), "250,00");
+      await press(menuLink(host, "aparencia"));
+      assert.deepEqual(openSections(host), ["Aparência e idioma"]);
+      await press(menuLink(host, "financeiro"));
+      assert.deepEqual(openSections(host), ["Financeiro"]);
+      const input = host.querySelector<HTMLInputElement>('input[name="tuitionCeilingCents"]');
+      assert.equal(input?.value, "250,00");
+    },
+  });
+});
+
+void it("shows one Lápis part at a time, one draft for them all, and one table in Consumo", async () => {
+  await render(<SettingsHome sections={settingsSectionsFor("SYSTEM_ADMIN")} />, {
+    search: "?secao=lapis",
+    check: async (host) => {
+      const tab = (text: string): Element | null => labelled(host, { tag: '[role="tab"]', text });
+      const openPanels = (): number =>
+        [...host.querySelectorAll<HTMLElement>('[role="tabpanel"]')].filter(
+          (panel) => !panel.hidden,
+        ).length;
+      assert.deepEqual(
+        [...host.querySelectorAll('[role="tab"]')].map((node) => node.textContent),
+        ["Acesso", "Orçamento e saldo", "Consumo", "Modelos e provedor"],
+      );
+      assert.equal(openPanels(), 1);
+      assert.equal(host.querySelectorAll("table").length, 0);
+      const save = labelled(host, { tag: "button", text: "Salvar configuração" });
+      assert.ok(save?.hasAttribute("disabled") || save?.getAttribute("aria-disabled") === "true");
+
+      await press(tab("Orçamento e saldo"));
+      const pool = host.querySelector('[data-part="orcamento"] input[type="number"]');
+      await type(pool, "0");
+      assert.match(host.textContent ?? "", /Há mudanças que ainda não foram salvas/u);
+
+      // The invalid value is in a closed part: saving opens it instead of failing in silence.
+      await press(tab("Consumo"));
+      assert.equal(openPanels(), 1);
+      assert.equal(host.querySelectorAll("table").length, 1);
+      await press(labelled(host, { tag: "button", text: "Salvar configuração" }));
+      assert.equal(tab("Orçamento e saldo")?.getAttribute("aria-selected"), "true");
+      assert.equal((pool as HTMLInputElement).value, "0");
+
+      await press(labelled(host, { tag: "button", text: "Descartar" }));
+      assert.equal((pool as HTMLInputElement).value, "100");
+      assert.doesNotMatch(host.textContent ?? "", /ainda não foram salvas/u);
+    },
+  });
+});

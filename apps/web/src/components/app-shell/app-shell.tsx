@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 
 import type { StaffIdentity } from "@lazuli/auth/server";
 
-import { LanguageToggle } from "~/i18n/language-toggle";
 import { CommandPalette } from "~/features/command-palette/command-palette";
 
 import { formatLongDateSaoPaulo } from "~/lib/format";
@@ -14,7 +13,6 @@ import { AdminMobileNotice } from "./admin-mobile-notice";
 import { MobileNavigation } from "./mobile-navigation";
 import { Sidebar } from "./sidebar";
 import styles from "./app-shell.module.css";
-import { ThemeToggle } from "./theme-toggle";
 import { SessionSync } from "./session-sync";
 import { AccountMenu } from "./account-menu";
 import { AreaAttribute } from "./area-attribute";
@@ -62,7 +60,7 @@ export function AppShell({
 
 /* The `(app)` layout reads request headers, so this renders per request and
  * the date is the secretary's current working day, not a build-time value. */
-function TopBar({ identity }: { identity: StaffIdentity }): ReactNode {
+export function TopBar({ identity }: { identity: StaffIdentity }): ReactNode {
   return (
     <header
       data-top-bar=""
@@ -87,8 +85,6 @@ function TopBar({ identity }: { identity: StaffIdentity }): ReactNode {
             {formatLongDateSaoPaulo(new Date())}
           </p>
         )}
-        <LanguageToggle compact />
-        <ThemeToggle />
         <AccountMenu identity={identity} />
       </div>
     </header>

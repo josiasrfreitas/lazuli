@@ -18,7 +18,8 @@ const EXPECTED: Record<GuardedPage, string[]> = {
   "/": ADMINISTRATIVE,
   "/acompanhamento/intervencoes/[id]": ADMINISTRATIVE_AND_TEACHER,
   "/acompanhamento/ocorrencias/[id]": ADMINISTRATIVE_AND_TEACHER,
-  "/ajustes": ADMINISTRATIVE,
+  // Teachers open it for their own appearance and language; sections are in settings-sections.
+  "/ajustes": ADMINISTRATIVE_AND_TEACHER,
   "/analytics": ADMINISTRATIVE,
   "/alunos": ADMINISTRATIVE,
   "/alunos/[id]": ADMINISTRATIVE,

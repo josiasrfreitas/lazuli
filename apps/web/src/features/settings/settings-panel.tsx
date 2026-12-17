@@ -20,6 +20,7 @@ import {
   type SettingsRow,
 } from "./settings-model";
 import { SettingsSections } from "./settings-sections";
+import styles from "./settings-home.module.css";
 
 export type SettingsMutation = {
   isPending: boolean;
@@ -207,9 +208,9 @@ export function SettingsPage(): ReactElement {
     },
   });
   return (
-    <div className="mx-auto h-full w-full max-w-6xl space-y-2 overflow-y-auto p-3 sm:p-4">
+    <div className="w-full max-w-6xl space-y-2">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="text-h3 font-semibold">{copyPt.financialSettings}</h2>
+        <h2 className={styles.heading}>{copyPt.financialSettings}</h2>
         <p className="hidden text-caption text-muted-foreground sm:block">
           {copyPt.conditionsForNewContractsAndBookPricesPerTrack}
         </p>

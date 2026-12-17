@@ -10,9 +10,11 @@ import {
   PopoverTrigger,
 } from "@lazuli/ui/components/popover";
 import { UsageRing, UsageRingMark, type UsageRingTone } from "@lazuli/ui/components/usage-ring";
-import { useState, type ReactElement, type ReactNode } from "react";
+import Link from "next/link";
+import { useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { chatUsageCopy } from "./copy";
 import { costFormatter } from "./cost";
 import motion from "./motion.module.css";
@@ -224,11 +226,15 @@ export function ChatUsagePopover({
   now = new Date(),
 }: Omit<UsageProps, "now"> & { now?: Date }): ReactElement {
   const [open, setOpen] = useState(false);
+  const content = useRef<HTMLDivElement>(null);
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger
         delay={HOVER_DELAY_MS}
-        onBlur={() => setOpen(false)}
+        onBlur={(event) => {
+          // Moving into the popover, to its link, keeps it open.
+          if (!content.current?.contains(event.relatedTarget)) setOpen(false);
+        }}
         onFocus={() => setOpen(true)}
         openOnHover
         render={
@@ -243,12 +249,20 @@ export function ChatUsagePopover({
         <Rings exempt={Boolean(amounts)} usage={usage} />
       </PopoverTrigger>
       <PopoverContent align="start" finalFocus={false} initialFocus={false} side="top" size="lg">
-        <div className="grid gap-2">
+        <div className="grid gap-2" ref={content}>
           <div className="grid gap-0.5">
             <PopoverTitle>{chatUsageCopy.heading}</PopoverTitle>
             <PopoverDescription>{chatUsageCopy.description}</PopoverDescription>
           </div>
           <ChatUsageDetails amounts={amounts} allowance={allowance} now={now} usage={usage} />
+          {amounts ? (
+            <Link
+              className="w-fit rounded-sm text-caption text-interactive hover:underline focus-visible:shadow-focus focus-visible:outline-none"
+              href="/ajustes?secao=lapis&parte=consumo"
+            >
+              {copyPt.lapisSeeUsage}
+            </Link>
+          ) : null}
         </div>
       </PopoverContent>
     </Popover>

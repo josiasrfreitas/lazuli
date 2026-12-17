@@ -15,6 +15,7 @@ const { window } = dom;
 Object.assign(window, { PointerEvent: window.MouseEvent });
 Object.assign(globalThis, {
   window,
+  self: window,
   document: window.document,
   Node: window.Node,
   Element: window.Element,

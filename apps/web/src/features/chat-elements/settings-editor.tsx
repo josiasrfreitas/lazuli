@@ -21,6 +21,7 @@ import { useState, type ReactElement } from "react";
 
 import { trpc } from "~/lib/trpc";
 
+import copyPt from "../../i18n/pt";
 import motion from "./motion.module.css";
 import { modelLabel } from "./model-select";
 import { PeopleAccess } from "./people-access";
@@ -38,16 +39,23 @@ export function ChatSettingsEditor(): ReactElement {
   );
 }
 
-function SettingsForm({
-  initial,
-}: {
-  initial: ChatSettingsValues & {
-    sharingAvailable: boolean;
-    updatedAt: Date | null;
-    updatedByName: string | null;
-    catalog: ChatModelId[];
-  };
-}): ReactElement {
+export type StoredChatSettings = ChatSettingsValues & {
+  sharingAvailable: boolean;
+  updatedAt: Date | null;
+  updatedByName: string | null;
+  catalog: ChatModelId[];
+};
+
+/** One draft of the whole setting, saved against the version it started from. */
+export function useChatSettingsDraft(initial: StoredChatSettings): {
+  draft: ChatSettingsValues;
+  setDraft: (values: ChatSettingsValues) => void;
+  submit: (onSaved?: () => void) => void;
+  pending: boolean;
+  saved: boolean;
+  stale: boolean;
+  failed: boolean;
+} {
   const utils = trpc.useUtils();
   const [draft, setDraft] = useState<ChatSettingsValues>(initial);
   const save = trpc.chat.saveSettings.useMutation({
@@ -55,12 +63,49 @@ function SettingsForm({
     onSuccess: () => utils.chat.invalidate(),
   });
 
+  const stale = save.error?.data?.code === "CONFLICT";
+  return {
+    draft,
+    setDraft,
+    submit: (onSaved) =>
+      save.mutate(
+        { ...draft, updatedAt: initial.updatedAt },
+        // Before the new version arrives, because it starts a new draft and drops this one.
+        onSaved && { onSuccess: onSaved },
+      ),
+    pending: save.isPending,
+    saved: save.isSuccess,
+    stale,
+    failed: save.isError && !stale,
+  };
+}
+
+/** Someone saved first: the person chooses when to give up the draft for the newer version. */
+export function StaleNotice(): ReactElement {
+  const utils = trpc.useUtils();
+  return (
+    <div className={`flex flex-wrap items-center gap-2 ${motion.status}`} role="alert">
+      <span className="text-caption text-destructive">{sheetCopy.saveStale}</span>
+      <Button
+        onClick={() => void utils.chat.readSettings.invalidate()}
+        size="sm"
+        type="button"
+        variant="secondary"
+      >
+        {sheetCopy.loadCurrent}
+      </Button>
+    </div>
+  );
+}
+
+function SettingsForm({ initial }: { initial: StoredChatSettings }): ReactElement {
+  const { draft, setDraft, submit, pending, saved, stale, failed } = useChatSettingsDraft(initial);
   return (
     <form
       className="grid max-w-xl gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        save.mutate({ ...draft, updatedAt: initial.updatedAt });
+        submit();
       }}
     >
       <PeopleAccess
@@ -71,23 +116,11 @@ function SettingsForm({
       <PoolFields draft={draft} change={setDraft} />
       <ModelFields draft={draft} catalog={initial.catalog} change={setDraft} />
       <SharingFields draft={draft} setDraft={setDraft} available={initial.sharingAvailable} />
-      {save.error?.data?.code === "CONFLICT" ? (
-        <div className={`flex flex-wrap items-center gap-2 ${motion.status}`} role="alert">
-          <span className="text-caption text-destructive">{sheetCopy.saveStale}</span>
-          <Button
-            onClick={() => void utils.chat.readSettings.invalidate()}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            {sheetCopy.loadCurrent}
-          </Button>
-        </div>
-      ) : null}
+      {stale ? <StaleNotice /> : null}
       <SaveRow
-        failed={save.isError && save.error.data?.code !== "CONFLICT"}
-        pending={save.isPending}
-        saved={save.isSuccess}
+        failed={failed}
+        pending={pending}
+        saved={saved}
         updatedByName={initial.updatedByName}
       />
     </form>
@@ -96,7 +129,7 @@ function SettingsForm({
 
 const failedClass = `text-destructive ${motion.status}`;
 
-function SaveRow({
+export function SaveRow({
   pending,
   saved,
   failed,
@@ -139,7 +172,7 @@ const usd = new Intl.NumberFormat("pt-BR", {
   currency: "USD",
   maximumFractionDigits: 4,
 });
-function PoolFields({
+export function PoolFields({
   draft,
   change,
 }: {
@@ -233,7 +266,7 @@ function PoolBalance({
     </p>
   );
 }
-function ModelFields({
+export function ModelFields({
   draft,
   catalog,
   change,
@@ -317,7 +350,7 @@ function TokenField({
   );
 }
 
-function SharingFields({
+export function SharingFields({
   draft,
   setDraft,
   available,
@@ -334,17 +367,10 @@ function SharingFields({
           disabled={!available && !draft.shareTraffic}
           onCheckedChange={(shareTraffic) => setDraft({ ...draft, shareTraffic })}
         />
-        Compartilhar tráfego com o provedor
+        {copyPt.lapisSharingLabel}
       </label>
-      <p className="text-caption text-muted-foreground">
-        Desligado: usa o projeto sem treinamento, pede ao provedor que não guarde as respostas e
-        cobra todos os tokens. Ligado: usa o projeto com compartilhamento e a cota gratuita diária.
-      </p>
-      {available ? null : (
-        <p className="text-caption">
-          Configure a chave do projeto com compartilhamento para ativar.
-        </p>
-      )}
+      <p className="text-caption text-muted-foreground">{copyPt.lapisSharingHint}</p>
+      {available ? null : <p className="text-caption">{copyPt.lapisSharingUnavailable}</p>}
       <CollapsibleContent motion="fade">
         <div className="grid gap-3">
           <h3 className="text-caption font-semibold">{sheetCopy.allowanceTitle}</h3>
