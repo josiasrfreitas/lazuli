@@ -32,6 +32,7 @@ const REPORTING_SCRIPTS = new Set([
   "scripts/lib/ephemeral-test-database.mjs",
   "scripts/config.mjs",
   "scripts/style-test-utils.mjs",
+  "scripts/google-chat/tech-releases/publish.mjs",
   "scripts/guardrails/hook-input.mjs",
   "scripts/guardrails/lint-edited-file.mjs",
   "scripts/guardrails/protect-files.mjs",
