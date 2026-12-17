@@ -88,15 +88,28 @@ type AppointmentDestination = {
 
 export async function listAppointments(
   context: AppointmentListContext,
-  input: z.infer<typeof appointmentListSchema> & { studentIds?: readonly string[] | undefined },
+  input: z.infer<typeof appointmentListSchema> & {
+    studentIds?: readonly string[] | undefined;
+    teacherIds?: readonly string[] | undefined;
+    take?: number;
+  },
 ): Promise<AppointmentListItem[]> {
   return readAppointments(context, {
     where: {
       deletedAt: null,
       date: { gte: new Date(input.from), lte: new Date(input.through) },
+      ...(input.teacherIds
+        ? {
+            OR: [
+              { teacherId: { in: [...input.teacherIds] } },
+              { targetClassSessionId: { not: null }, recordedAt: null },
+            ],
+          }
+        : {}),
       ...(input.studentId ? { studentId: input.studentId } : {}),
       ...(input.studentIds ? { AND: { studentId: { in: [...input.studentIds] } } } : {}),
     },
+    take: input.take,
     teacherId: input.teacherId,
   });
 }
@@ -110,11 +123,13 @@ async function readAppointments(
   context: AppointmentListContext,
   options: {
     where: Prisma.PedagogicalAppointmentWhereInput;
+    take?: number | undefined;
     teacherId?: string | undefined;
   },
 ): Promise<AppointmentListItem[]> {
   const rows = await context.database.pedagogicalAppointment.findMany({
     where: options.where,
+    ...(options.take ? { take: options.take } : {}),
     include: appointmentInclude,
     orderBy: [{ date: "asc" }, { startTime: "asc" }, { id: "asc" }],
   });

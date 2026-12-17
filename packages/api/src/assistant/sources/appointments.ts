@@ -6,6 +6,7 @@ import {
   field,
   flag,
   label,
+  limit,
   person,
   quantity,
   reference,
@@ -68,7 +69,8 @@ export const appointments: Source = {
         from: from ?? "0001-01-01",
         through: to ?? "9999-12-31",
         studentIds: personIds?.get("aluno"),
-        teacherId: teachers?.length === 1 ? teachers[0] : undefined,
+        teacherIds: teachers,
+        take: limit + 1,
       },
     );
     checkSize(rows.length);
