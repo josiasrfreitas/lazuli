@@ -786,11 +786,13 @@ function ownSwitch(): HTMLElement {
   return control;
 }
 
-async function pressOwnSwitch(): Promise<void> {
-  await act(async () => {
-    ownSwitch().click();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  });
+async function pressOwnSwitch(expected: RegExp): Promise<void> {
+  await act(() => Promise.resolve(ownSwitch().click()));
+  for (let check = 0; check < 100; check++) {
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 10)));
+    if (expected.test(document.body.textContent ?? "")) return;
+  }
+  assert.match(document.body.textContent ?? "", expected);
 }
 
 void it("turns Lápis on for the own account, redraws the Início and goes back when not saved", async (testContext) => {
@@ -809,15 +811,13 @@ void it("turns Lápis on for the own account, redraws the Início and goes back 
     await act(() => Promise.resolve(host.querySelector("button")?.click()));
     assert.equal(ownSwitch().getAttribute("aria-checked"), "false");
     const before = refreshes;
-    await pressOwnSwitch();
+    await pressOwnSwitch(/Ligado\. O Início já abre com o Lápis/u);
     assert.equal(ownSwitch().getAttribute("aria-checked"), "true");
-    assert.match(document.body.textContent ?? "", /Ligado\. O Início já abre com o Lápis/u);
     assert.equal(refreshes, before + 1);
     assert.deepEqual(sent, [JSON.stringify({ 0: { json: { version: "LAPIS" } } })]);
     refused = true;
-    await pressOwnSwitch();
+    await pressOwnSwitch(/Não foi possível salvar\. Nada mudou/u);
     assert.equal(ownSwitch().getAttribute("aria-checked"), "true");
-    assert.match(document.body.textContent ?? "", /Não foi possível salvar\. Nada mudou/u);
     assert.equal(refreshes, before + 1);
   });
 });

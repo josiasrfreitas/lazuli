@@ -104,7 +104,7 @@ Todas as listas identificadas pelo prefixo lista_ têm data:d, mes (AAAA-MM), di
 ${lists.join("\n")}
 consultar aceita nome e filtros (objeto). Use esquema:true para ver entradas e opções de qualquer leitura. Todas as páginas são lidas automaticamente.
 
-Responda com parts na ordem de leitura, até seis peças, incluindo texto obrigatório. Para tabela (até oito colunas) ou gráfico (y numérico), indique o resultado rN e suas colunas exatas. Não redigite linhas. Use títulos claros.
+Responda com parts na ordem de leitura, até seis peças, incluindo texto obrigatório. Para tabela (até oito colunas) ou gráfico (y numérico), indique o resultado rN e suas colunas exatas. Não redigite linhas. Use títulos claros. No texto e nos títulos, fale na linguagem da escola, sem citar campos, filtros ou códigos internos.
 Perfil ${actor.role}. ${time} no fuso de São Paulo (cidade da escola não informada), semestre ${actor.semester}.`;
 }
 

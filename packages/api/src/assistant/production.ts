@@ -1,3 +1,4 @@
+import { logFailure } from "./diagnostics.js";
 import { randomUUID } from "node:crypto";
 import { createReservedAssistantModel } from "@lazuli/integrations/chat-model";
 import { currentActor } from "./actor.js";
@@ -55,7 +56,7 @@ async function generate(
     shareTraffic: false,
     beforeSend: accounting.beforeSend,
   });
-  const answer = createAssistant(model, accounting);
+  const answer = createAssistant(model, { ...accounting, failure: logFailure });
   const pending: AnswerEvent[] = [];
   await answer(
     await currentActor(session),

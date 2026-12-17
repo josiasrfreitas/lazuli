@@ -1,3 +1,4 @@
+import { rejectAmbiguous } from "./ambiguous-column.js";
 import { UnusedResults } from "./unused-results.js";
 import { civilDate } from "./dates.js";
 import type { JsonValue } from "../../catalog/definition.js";
@@ -168,13 +169,15 @@ class StepRunner {
     this.used.add(id);
     return table;
   }
-  private columns(cols: string[], available = this.names): string[] {
+  private columns(cols: string[], right?: Result): string[] {
+    const available = right ? right.columns.map((column) => column.name) : this.names;
     check(
       Array.isArray(cols) &&
         cols.every((columnName) => available.includes(columnName)) &&
         new Set(cols).size === cols.length,
       "Use colunas sem repetição dentre " + available.join(", "),
     );
+    rejectAmbiguous(cols, { names: available, rows: right?.rows ?? this.rows });
     return cols;
   }
 
@@ -338,7 +341,7 @@ class StepRunner {
     const right = this.source(step.right),
       by = this.columns(step.by),
       other = right.columns.map((columnName) => columnName.name),
-      on = this.columns(step.rightBy ?? by, other);
+      on = this.columns(step.rightBy ?? by, right);
     check(
       by.length > 0 && by.length === on.length && ["inner", "left"].includes(step.kind ?? "inner"),
       "Informe chaves correspondentes e kind inner ou left.",

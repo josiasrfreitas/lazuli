@@ -172,3 +172,80 @@ void it("recognizes a join on a projected alias with a different right key", asy
   );
   assert.equal(output.total, 2);
 });
+
+function classJoin(): Results {
+  const results = sources();
+  const base = results.get("r1")!;
+  results.set("r2", {
+    ...base,
+    filters: {},
+    name: "lista_alunos",
+    columns: [
+      { name: "aluno", type: "text" },
+      { name: "turma", type: "text" },
+      { name: "estagio", type: "text" },
+      { name: "trilha", type: "text" },
+    ],
+    rows: [
+      { aluno: "A", turma: "T", estagio: "C3", trilha: "X" },
+      { aluno: "B", turma: "T", estagio: "C1", trilha: "X" },
+    ],
+    total: 2,
+  });
+  results.set("r3", {
+    ...base,
+    filters: {},
+    name: "lista_turmas",
+    columns: [
+      { name: "turma", type: "text" },
+      { name: "estagio", type: "text" },
+      { name: "trilha", type: "text" },
+    ],
+    rows: [{ turma: "T", estagio: "C1", trilha: "X" }],
+    total: 1,
+  });
+  return results;
+}
+const classIds = ["r1", "r2", "r3"];
+const joins = [
+  { op: "join", right: "r2", by: ["aluno"] },
+  { op: "join", right: "r3", by: ["turma"] },
+];
+void it("requires an explicit stage when student and class disagree but keeps equal fields usable", async () => {
+  const results = classJoin();
+  const group = {
+    op: "group",
+    by: ["turma", "estagio", "trilha"],
+    metrics: { alunos: "distinct:aluno" },
+  };
+  const input = { ids: classIds, steps: [...joins, group] };
+  await assert.rejects(calculate(input, { results, engine: "steps" }), /estagio.*r3_estagio.*SQL/u);
+  group.by = ["turma", "r3_estagio", "trilha"];
+  const grouped = await calculate(input, { results, engine: "steps" });
+  assert.deepEqual(grouped.rows, [{ turma: "T", r3_estagio: "C1", trilha: "X", alunos: 2 }]);
+  const saved = await calculate({ ids: classIds, steps: joins }, { results, engine: "steps" });
+  results.set("r4", saved);
+  await assert.rejects(
+    calculate(
+      { ids: ["r4"], steps: [{ op: "group", by: [], metrics: { alunos: "distinct:estagio" } }] },
+      { results, engine: "steps" },
+    ),
+    /r3_estagio/u,
+  );
+});
+void it("already rejects ambiguous SQL and accepts the qualified class field", async () => {
+  const results = classJoin();
+  const from =
+    " FROM r1 p JOIN r2 a ON p.aluno=a.aluno JOIN r3 t ON t.turma=a.turma GROUP BY t.turma, ";
+  const query = (field: string): string =>
+    "SELECT t.turma, " + field + ", COUNT(DISTINCT p.aluno) AS alunos" + from + field;
+  await assert.rejects(
+    calculate({ ids: classIds, sql: query("estagio") }, { results, engine: "sql" }),
+    /ambígua/u,
+  );
+  const out = await calculate(
+    { ids: classIds, sql: query("t.estagio") },
+    { results, engine: "sql" },
+  );
+  assert.deepEqual(out.rows, [{ turma: "T", estagio: "C1", alunos: 2 }]);
+});

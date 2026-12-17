@@ -5,10 +5,11 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
 import { createReservedAssistantModel } from "@lazuli/integrations/chat-model";
-import { generateText } from "ai";
+import { generateText, streamText } from "ai";
+import { failureDetails } from "../../src/assistant/diagnostics.js";
 import { labReserve } from "../../src/assistant/lab-budget.js";
 import { meter } from "../../src/assistant/meter.js";
-import { serializedBody } from "../support/catalog-provider.js";
+import { serializedBody, catalogStream } from "../support/catalog-provider.js";
 
 const luna = "gpt-6-luna";
 void it("counts outstanding reservations, settles once and refuses an overrun", async (context) => {
@@ -122,4 +123,60 @@ void it("counts an unreported send exactly once even if shutdown runs twice", as
   await accounting.close();
   assert.ok(ceiling > 0);
   assert.deepEqual(charges, [ceiling]);
+});
+
+void it("bounds each assistant stream separately across eleven requests", async (context) => {
+  let size = 600_000;
+  const send: typeof fetch = async () => {
+    const body = await catalogStream(false, { answer: "ok" }).text();
+    return new Response(":" + "x".repeat(size) + "\n\n" + body, {
+      headers: { "content-type": "text/event-stream" },
+    });
+  };
+  context.mock.method(globalThis, "fetch", send);
+  const counts: number[] = [];
+  const model = createReservedAssistantModel(luna, {
+    source: { OPENAI_API_KEY: "offline" },
+    shareTraffic: false,
+    beforeSend: (tokens) => {
+      counts.push(tokens);
+      return Promise.resolve({ sent: () => null, release: () => Promise.resolve() });
+    },
+  });
+  const read = async (): Promise<string> => {
+    const response = streamText({ model, prompt: "Teste", maxRetries: 0, onError: () => null });
+    for await (const part of response.fullStream) if (part.type === "error") throw part.error;
+    return response.text;
+  };
+  for (let index = 0; index < 11; index++) assert.equal(await read(), "ok");
+  assert.equal(counts.length, 11);
+  assert.equal(new Set(counts).size, 1);
+  size = 4_194_305;
+  await assert.rejects(
+    read,
+    (error: Error) =>
+      failureDetails(error, { step: 1, startedAt: performance.now() }).cause === "response_limit",
+  );
+});
+
+void it("reports oversized assistant input before reservation without logging the request", async () => {
+  let reserved = false;
+  const model = createReservedAssistantModel(luna, {
+    source: { OPENAI_API_KEY: "offline" },
+    shareTraffic: false,
+    beforeSend: () => {
+      reserved = true;
+      return Promise.reject(new Error("unexpected reservation"));
+    },
+  });
+  const startedAt = performance.now();
+  await assert.rejects(
+    Promise.resolve(
+      model.doStream({
+        prompt: [{ role: "user", content: [{ type: "text", text: "private".repeat(20_000) }] }],
+      }),
+    ),
+    (error: Error) => failureDetails(error, { step: 1, startedAt }).cause === "input_limit",
+  );
+  assert.equal(reserved, false);
 });
