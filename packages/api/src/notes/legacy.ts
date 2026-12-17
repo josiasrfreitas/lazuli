@@ -31,11 +31,12 @@ export async function updateProfileNote(
     where: { studentId: id, profileSlot: true, subject: "GENERAL" },
     include: { attachments: { where: { deletedAt: null }, select: { fileId: true } } },
   });
-  if (
-    input.version !== undefined &&
-    (input.version !== (current?.version ?? 0) ||
-      (input.noteId !== undefined && input.noteId !== current?.id))
-  )
+  // A profile opened before import can only update the original imported note.
+  const sameNote =
+    input.noteId === null
+      ? current?.importedFor === id
+      : input.noteId === undefined || input.noteId === current?.id;
+  if (input.version !== undefined && (input.version !== (current?.version ?? 0) || !sameNote))
     conflict();
   const body = input.notes ?? "";
   if (!current) {

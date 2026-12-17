@@ -27,14 +27,16 @@ void test("legacy cutover, overlapping writes and detachment", async (t) => {
   });
   const raw = "  <b>último</b>\n";
   await db.student.update({ where: { id }, data: { notes: raw } });
-  assert.equal((await secretary.students.byId({ id })).notes, raw);
+  const beforeImport = await secretary.students.byId({ id });
+  assert.equal(beforeImport.notes, raw);
+  const expected = { version: beforeImport.notesVersion, noteId: beforeImport.profileNoteId };
   assert.equal(await importLegacyNotes(db, id), 1);
   assert.equal(await importLegacyNotes(db, id), 0);
   const imported = await db.note.findFirstOrThrow({ where: owner });
   assert.equal(imported.body, raw);
   assert.equal(imported.authorId, null);
   assert.equal(imported.occurredAt, null);
-  await secretary.students.updateNotes({ id, notes: "segunda", version: 1 });
+  await secretary.students.updateNotes({ id, notes: "segunda", ...expected });
   await coordinator.students.updateNotes({ id, notes: "terceira" });
   await coordinator.students.updateNotes({ id, notes: "terceira" });
   await assert.rejects(secretary.students.updateNotes({ id, notes: "atrasada", version: 1 }), {
@@ -63,6 +65,9 @@ void test("legacy cutover, overlapping writes and detachment", async (t) => {
   await admin.notes.remove({ id: active[0]!.id, version: 2 });
   assert.equal((await secretary.students.byId({ id })).notes, null);
   await secretary.students.updateNotes({ id, version: 0, notes: "nova" });
+  await assert.rejects(secretary.students.updateNotes({ id, ...expected, notes: "atrasada" }), {
+    code: "CONFLICT",
+  });
   assert.equal((await secretary.students.byId({ id })).notes, "nova");
   assert.equal((await db.student.findUniqueOrThrow({ where: { id } })).notes, raw);
 });

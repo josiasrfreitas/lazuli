@@ -62,7 +62,7 @@ export type StudentProfile = {
   id: string;
   notes: string | null;
   notesVersion?: number;
-  profileNoteId?: string;
+  profileNoteId?: string | null;
   whatsAppUrl: string | null;
 };
 

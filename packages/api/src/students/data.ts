@@ -95,7 +95,7 @@ export async function readStudentProfile(input: {
       },
     ),
     notesVersion: linked?.version ?? (fallback ? 1 : 0),
-    ...(linked ? { profileNoteId: linked.id } : {}),
+    ...(linked || fallback ? { profileNoteId: linked?.id ?? null } : {}),
   };
 }
 
