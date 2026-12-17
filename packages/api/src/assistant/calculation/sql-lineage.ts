@@ -134,7 +134,7 @@ function identityQuery({ sql }: SqlRequest, { sources, from, masked }: Plan): st
   );
 }
 export async function checkJoin(request: SqlRequest, output: Row[]): Promise<void> {
-  const parsed = checkedPlan(request);
+  const parsed = await checkedPlan(request);
   preserveJoinedRows(request, output);
   if (!parsed) return;
   const { sources } = parsed;
@@ -204,13 +204,13 @@ function alignProjection(
   return output.map((row) => first.get(key(row)) ?? {});
 }
 
-function checkedPlan(request: SqlRequest): Plan | undefined {
+async function checkedPlan(request: SqlRequest): Promise<Plan | undefined> {
   const parsed = plan(request);
   const checks = parsed ? measures(parsed) : [];
   const explicit =
     parsed?.select.match(
       /\bcount\s*\(\s*\*\s*\)\s+(?:as\s+)?(?:linhas(?:_da)?_juncao|joined_rows)\b/giu,
     )?.length ?? 0;
-  requireProof(request, checks.length + explicit);
+  await requireProof(request, checks.length + explicit);
   return parsed;
 }

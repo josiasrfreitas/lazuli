@@ -275,9 +275,6 @@ export function coverage(
         (itemValue) => itemValue === 0 || itemValue === null || itemValue === false,
       ),
     );
-  if (engine === "sql" && typeof input.sql === "string") {
-    checkSubset(input.sql, { predicates, scopes: scopes.flat(), empty });
-  }
   for (const predicate of predicates) {
     if (predicate.uncertain && !empty) continue;
     const selected = tables.flatMap((table, index) =>
@@ -389,25 +386,23 @@ function verifyScope(
   throw failure({ id, scope }, term);
 }
 
-function checkSubset(
-  sql: string,
-  {
-    predicates,
-    scopes,
-    empty,
-  }: { predicates: Predicate[]; scopes: Coverage[]; empty: boolean | undefined },
-): void {
+export function uncertainFilter(sql: string, tables: Result[]): boolean {
+  const predicates = sqlFilters(sql, tables);
+  if (predicates.length > 0 && predicates.every((item) => !item.uncertain)) return false;
+  return !simpleClauses(sql);
+}
+
+// A qualified comparison or a null check restricts the named relation
+// explicitly, even when several relations participate in a join.
+function simpleClauses(sql: string): boolean {
   const masked = sql.replaceAll(/'(?:''|[^'])*'/gu, "?");
-  if (
-    empty &&
-    /\bwhere\b/iu.test(masked) &&
-    scopes.some((scope) => scope.filters.recorte_parcial === true)
-  )
-    throw new OutOfScope(
-      "O resultado contém apenas um recorte das linhas. Refaça a leitura completa antes de calcular.",
-    );
-  const terms = masked.match(/\b(?:where|and|or)\b/giu)?.length ?? 0;
-  const unknown = terms > predicates.length || predicates.some((item) => item.uncertain);
-  if (unknown || /\b(?:limit|offset|having)\b/iu.test(masked))
-    for (const scope of scopes) scope.filters.recorte_parcial = true;
+  const comparison =
+    /^(?:\w+\.)?\w+\s*(?:is\s+(?:not\s+)?null|(?:<=|>=|<>|!=|==|[=<>])\s*(?:\?|[-+]?\d+(?:\.\d+)?|true|false))$/iu;
+  return masked
+    .split(/\bwhere\b/iu)
+    .slice(1)
+    .every((part) => {
+      const condition = part.split(/\b(?:union|group|order|limit|having)\b/iu)[0]!;
+      return condition.split(/\band\b/iu).every((term) => comparison.test(term.trim()));
+    });
 }

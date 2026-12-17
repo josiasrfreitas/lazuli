@@ -413,8 +413,11 @@ void it("keeps the contributors of collapsed distinct rows", async () => {
   const result = await run({ ids: ["r1"], steps: [{ op: "distinct", by: ["aluno"] }] }, results);
   assert.deepEqual(result.installments, ["P1", "P2"]);
 });
-function query(sql: string, results: Results, ...ids: string[][]): Promise<Result> {
-  return calculate({ ids: ids[0] ?? ["r1"], sql }, { results, engine: "sql" });
+function query(
+  sql: string,
+  { results, ids }: { results: Results; ids?: string[] },
+): Promise<Result> {
+  return calculate({ ids: ids ?? ["r1"], sql }, { results, engine: "sql" });
 }
 for (const sql of [
   "SELECT SUM(COALESCE(r1.valor_reais,0)) AS total_reais" + relation,
@@ -426,27 +429,26 @@ for (const sql of [
   "SELECT SUM(valor_reais) AS total_reais FROM (SELECT r1.valor_reais" + relation + ")",
 ]) {
   void it("guards aggregate expressions in " + sql, async () => {
-    await assert.rejects(query(sql, sources(), ["r1", "r2"]), /junção/);
+    await assert.rejects(query(sql, { results: sources(), ids: ["r1", "r2"] }), /junção/);
   });
 }
 void it("allows independent aggregation before a join", async () => {
   const result = await query(
     "WITH totals AS (SELECT aluno, SUM(valor_reais) AS total_reais FROM r1 GROUP BY aluno) SELECT totals.aluno, totals.total_reais, r2.item FROM totals JOIN r2 ON totals.aluno=r2.aluno",
-    sources(),
-    ["r1", "r2"],
+    { results: sources(), ids: ["r1", "r2"] },
   );
   assert.equal(result.rows.length, 4);
 });
 void it("checks direct SQL date filters on the business day", async () => {
   const results = sources();
   results.get("r1")!.rows[0]!.data = "2026-02-01T01:00:00Z";
-  const result = await query("SELECT COUNT(*) AS n FROM r1 WHERE data='2026-01-31'", results);
+  const result = await query("SELECT COUNT(*) AS n FROM r1 WHERE data='2026-01-31'", { results });
   assert.equal(result.rows[0]?.n, 1);
 });
 void it("traces installments contributing to a filtered sum", async () => {
   const result = await query(
     "SELECT SUM(valor_reais) FILTER (WHERE valor_reais > 100) AS total_reais FROM r1",
-    sources(),
+    { results: sources() },
   );
   assert.deepEqual(result.installments, ["P2"]);
 });
@@ -457,10 +459,32 @@ for (const predicate of [
 ]) {
   void it("rejects empty results from a saved SQL subset " + predicate, async () => {
     const results = sources();
-    results.set("r3", await query("SELECT * FROM r1 " + predicate, results));
+    results.set("r3", await query("SELECT * FROM r1 " + predicate, { results }));
     await assert.rejects(
-      query("SELECT COUNT(*) AS n FROM r3 WHERE data='2026-01-10'", results, ["r3"]),
+      query("SELECT COUNT(*) AS n FROM r3 WHERE data='2026-01-10'", { results, ids: ["r3"] }),
       /recorte/,
     );
   });
 }
+void it("allows pre-aggregated joins and ignores duplication in a distinct count", async () => {
+  const result = await query(
+    "WITH n AS (SELECT COUNT(DISTINCT r1.aluno) AS students" +
+      relation +
+      "), amounts AS (SELECT SUM(valor_reais) AS total_reais FROM r1) SELECT students,total_reais FROM n CROSS JOIN amounts",
+    { results: sources(), ids: ["r1", "r2"] },
+  );
+  assert.deepEqual(result.rows, [{ students: 2, total_reais: 300 }]);
+});
+void it("checks the actual multiplicity of a filtered expression", async () => {
+  const result = await query(
+    "SELECT SUM(COALESCE(r1.valor_reais,0)) AS total_reais" + relation + " WHERE item IN (0,3)",
+    { results: sources(), ids: ["r1", "r2"] },
+  );
+  assert.equal(result.rows[0]?.total_reais, 300);
+});
+void it("does not mark a nonrestrictive limit or expression as a subset", async () => {
+  const result = await query("SELECT * FROM r1 WHERE substr(data,1,4)='2026' LIMIT 2", {
+    results: sources(),
+  });
+  assert.equal(result.partial, undefined);
+});
