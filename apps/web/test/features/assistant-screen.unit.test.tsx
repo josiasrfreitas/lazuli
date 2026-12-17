@@ -3,6 +3,7 @@ import { after, it } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import type { AnswerEvent, ResultRequest } from "@lazuli/api";
+import { ASSISTANT_EVERY_ROW, ASSISTANT_PAGE_SIZE } from "@lazuli/validators";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 
@@ -101,7 +102,7 @@ async function until(holds: () => boolean): Promise<void> {
 }
 
 /** A page of a table, and its rows without the room a last page keeps. */
-const PAGE = 15;
+const PAGE = ASSISTANT_PAGE_SIZE;
 const ROWS = "tbody tr:not([aria-hidden])";
 
 const OVERDUE = "Quem está com mensalidade atrasada?";
@@ -180,6 +181,43 @@ void it("asks the server for each page and for the order, and never sorts the pa
   await until(() => reads.at(-1)?.sort?.column === "saldo_reais");
   assert.equal(reads.at(-1)?.offset, 0);
   assert.ok(reads.every((read) => read.limit === PAGE));
+  screen.close();
+});
+
+void it("draws a grouped table from one read of every row, in a size the server accepts", async () => {
+  const grouped: AnswerEvent = {
+    type: "part",
+    position: 0,
+    part: {
+      type: "table",
+      width: "full",
+      style: {
+        sort: null,
+        rows: null,
+        totals: [],
+        bars: [],
+        emphasis: null,
+        groupBy: "situacao",
+        density: "normal",
+      },
+      result: "overdue",
+      columns: ["aluno", "situacao"],
+      title: "Por situação",
+    },
+  };
+  const { engine, reads } = spied(async function* () {
+    yield grouped;
+    yield { type: "done" };
+    await Promise.resolve();
+  });
+  const screen = open(engine);
+  await press(screen, OVERDUE);
+  await until(() => screen.host.querySelectorAll(ROWS).length > 1);
+  await press(screen, "Próxima página");
+  assert.deepEqual(
+    reads.map(({ offset, limit }) => ({ offset, limit })),
+    [{ offset: 0, limit: ASSISTANT_EVERY_ROW }],
+  );
   screen.close();
 });
 

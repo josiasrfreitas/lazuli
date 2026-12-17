@@ -1,3 +1,4 @@
+import { ASSISTANT_LARGEST_PAGE } from "@lazuli/validators";
 import { temporal } from "./chart.js";
 import type { AnswerPart, ChartStyle, NumberValue } from "./answer.js";
 import { metric, round } from "./calculation/metrics.js";
@@ -9,7 +10,7 @@ import type { Result } from "./result.js";
 type Table = Extract<AnswerPart, { type: "table" }>;
 type Chart = Extract<AnswerPart, { type: "chart" }>;
 const maxItems = 4,
-  maxRows = 25,
+  maxRows = ASSISTANT_LARGEST_PAGE,
   maxHighlights = 3,
   labelLimit = 160;
 export class PartError extends Error {}

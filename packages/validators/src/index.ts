@@ -1,3 +1,12 @@
+export {
+  ASSISTANT_CHART_POINTS,
+  ASSISTANT_EVERY_ROW,
+  ASSISTANT_LARGEST_PAGE,
+  ASSISTANT_PAGE_SIZE,
+  ASSISTANT_REACHABLE_ROWS,
+  ASSISTANT_TABLE_COLUMNS,
+  assistantReadSchema,
+} from "./assistant-read.js";
 export { chatQuestionSchema, MAX_QUESTION_LENGTH, normalizeChatQuestion } from "./chat-question.js";
 export { catalogFilterSchema, filterCatalogRows, type CatalogWhere } from "./catalog-filter.js";
 export { civilDateSchema } from "./civil-date.js";

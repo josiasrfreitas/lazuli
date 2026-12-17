@@ -5,6 +5,7 @@ import type {
   ResultWindow,
 } from "@lazuli/api";
 import { sharesOneWhole } from "@lazuli/domain";
+import { ASSISTANT_CHART_POINTS, ASSISTANT_EVERY_ROW } from "@lazuli/validators";
 
 import { tick } from "../catalog-blocks/format";
 import type { ChartBlock, ChartSeries, ResultColumn } from "../catalog-blocks/spec";
@@ -42,10 +43,8 @@ export type { ChartRequest } from "./chart-form";
  */
 
 /** Past these the chart stops being readable, and the rest is said in words. */
-const MAX_POINTS = 120;
+const MAX_POINTS = ASSISTANT_CHART_POINTS;
 const MAX_CATEGORIES = 24;
-/** The longest result the server keeps. */
-const EVERY_ROW = 5000;
 const DAY_OR_MONTH = [/^\d{4}-\d{2}$/u, /^\d{4}-\d{2}-\d{2}$/u];
 export type ChartModel = {
   block: ChartBlock;
@@ -88,7 +87,9 @@ export function chartColumns(part: ChartRequest): string[] {
  * in any order, and only all of them say how many categories there are and complete each one.
  */
 export function chartRowLimit({ split, style }: ChartRequest): number {
-  return split || style?.top || (style && style.sort !== "as-given") ? EVERY_ROW : MAX_POINTS;
+  return split || style?.top || (style && style.sort !== "as-given")
+    ? ASSISTANT_EVERY_ROW
+    : MAX_POINTS;
 }
 
 function isDate(value: Cell | undefined): boolean {

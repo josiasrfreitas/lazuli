@@ -1,4 +1,5 @@
 import type { AssistantEngine } from "../../../web/src/features/assistant/engine";
+import { assertAccepted } from "../../../web/test/support/recorded-assistant/accepted";
 
 type ResultWindow = Awaited<ReturnType<AssistantEngine["read"]>>;
 type Column = ResultWindow["columns"][number];
@@ -325,7 +326,9 @@ export const storyEngine: AssistantEngine = {
     await Promise.resolve();
     yield* eventsOf(question);
   },
-  read({ result, columns, offset, limit, sort }): Promise<ResultWindow> {
+  read(request): Promise<ResultWindow> {
+    assertAccepted(request);
+    const { result, columns, offset, limit, sort } = request;
     const found = tables.get(result);
     if (!found) return Promise.reject(new Error("Unknown result."));
     const sign = sort?.direction === "desc" ? -1 : 1;
