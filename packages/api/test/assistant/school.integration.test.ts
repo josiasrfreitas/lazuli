@@ -82,3 +82,19 @@ void it("reconciles reserved and available minutes with the absences screen", as
   });
   assert.equal(filtered.total, 1);
 });
+void it("matches the appointment screen and hides the teacher axis for the secretary", async () => {
+  const screen = await harness
+    .caller()
+    .appointments.list({ from: targetDate, through: targetDate });
+  const filters = { de: targetDate, ate: targetDate };
+  const nome = "lista_agendamentos";
+  const result = await check(nome, filters);
+  assert.equal(result.total, screen.length);
+  assert.ok(screen.length > 0);
+  const aluno = session().references.token(fixture.studentId);
+  const filtered = await read(nome, { ...filters, aluno });
+  assert.equal(filtered.total, 1);
+  const restricted = await readSource(session("SECRETARY"), { nome, filtros: filters });
+  assert.equal(restricted.status, "ok");
+  assert.equal(Object.hasOwn(restricted.result.rows[0]!, "professor"), false);
+});

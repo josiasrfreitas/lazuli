@@ -12,6 +12,9 @@ import {
 import { notFound } from "../trpc/errors.js";
 
 export type AppointmentContext = RecordContext;
+export type AppointmentListContext = Omit<RecordContext, "staffUser"> & {
+  staffUser: Pick<RecordContext["staffUser"], "id" | "role" | "client">;
+};
 const personSelect = { id: true, name: true } as const;
 export const sourceInclude = {
   enrollment: {
@@ -52,13 +55,13 @@ export function appointmentTeacher(
     : row.teacher;
 }
 export function canReadAppointment(
-  context: AppointmentContext,
+  context: AppointmentListContext,
   row: AppointmentAssignment,
 ): boolean {
   return reachesAll(context.staffUser) || appointmentTeacher(row)?.id === context.staffUser.id;
 }
 export function appointmentRestriction(
-  context: AppointmentContext,
+  context: AppointmentListContext,
   row: AppointmentRow,
 ): string | null {
   if (row.status === "CANCELLED")

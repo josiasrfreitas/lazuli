@@ -22,6 +22,7 @@ import {
   loadAppointment,
   requireAppointmentAdmin,
   type AppointmentContext,
+  type AppointmentListContext,
 } from "./data.js";
 import { appointmentSnapshot } from "./snapshot.js";
 import { responsibilitySelect, usualTeacherOn } from "../teachers/responsibility.js";
@@ -86,14 +87,15 @@ type AppointmentDestination = {
 };
 
 export async function listAppointments(
-  context: AppointmentContext,
-  input: z.infer<typeof appointmentListSchema>,
+  context: AppointmentListContext,
+  input: z.infer<typeof appointmentListSchema> & { studentIds?: readonly string[] | undefined },
 ): Promise<AppointmentListItem[]> {
   return readAppointments(context, {
     where: {
       deletedAt: null,
       date: { gte: new Date(input.from), lte: new Date(input.through) },
       ...(input.studentId ? { studentId: input.studentId } : {}),
+      ...(input.studentIds ? { AND: { studentId: { in: [...input.studentIds] } } } : {}),
     },
     teacherId: input.teacherId,
   });
@@ -105,7 +107,7 @@ export async function studentAppointments(
   return readAppointments(context, { where: { deletedAt: null, studentId } });
 }
 async function readAppointments(
-  context: AppointmentContext,
+  context: AppointmentListContext,
   options: {
     where: Prisma.PedagogicalAppointmentWhereInput;
     teacherId?: string | undefined;
