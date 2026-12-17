@@ -48,6 +48,7 @@ not rewrite history.
 | [0031 Stream chat from the web process](0031-stream-chat-from-the-web-process.md)                                         | Proposed   |
 | [0032 Parameterized read-only datasets](0032-expose-parameterized-read-only-datasets.md)                                  | Proposed   |
 | [0033 Camada de dados para agentes](0033-camada-de-dados-para-agentes.md)                                                 | Proposed   |
+| [0034 Notas com dono tipado e arquivos privados](0034-notas-e-arquivos-privados.md)                                       | Accepted   |
 
 Use this compact template:
 

@@ -142,6 +142,9 @@ enum ArtifactKind {
 }
 
 model User {
+  uploads StoredFile[]
+  recordsNotes Note[]
+  noteRevisions NoteRevision[]
   /// A separate opt-in for eligible staff. A version never grants chat access.
   chatVersion ChatVersion @default(CURRENT) @map("chat_version")
   supplierPaymentReversals SupplierPaymentReversal[]
@@ -302,6 +305,7 @@ model RateLimit {
 }
 
 model Student {
+  recordsNotes Note[]
   undatedIntake UndatedStudentIntake?
   healthPending StudentHealthPending?
   documentSessions StudentDocumentSession[]
@@ -501,6 +505,7 @@ model ProductLine {
 }
 
 model Class {
+  recordsNotes Note[]
   appointmentSeries ClassAppointmentSeries[]
   nextClasses   Class[]             @relation("ClassLineage")
   id                      String            @id @default(uuid()) @db.Uuid
@@ -2023,6 +2028,7 @@ enum SemesterPlacementMode {
 }
 
 model SemesterClassPlan {
+  recordsNotes Note[]
   startsOn DateTime? @map("starts_on") @db.Date
   closedAt DateTime? @map("closed_at") @db.Timestamptz
   waitingLeads AdmissionCandidate[]
@@ -2114,6 +2120,9 @@ enum FormationExitRiskReason {
 }
 
 model SemesterPlacementEvent {
+  noteId String? @db.Uuid
+  noteVersion Int?
+  noteRevision NoteRevision? @relation(fields: [noteId, noteVersion], references: [noteId, version], onDelete: Restrict)
   id String @id @db.Uuid
   placementId String @map("placement_id") @db.Uuid
   recordedById String @map("recorded_by_id") @db.Uuid
@@ -2921,4 +2930,89 @@ model ChatSettings {
   updatedBy                       User?      @relation("ChatSettingsUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
 
   @@index([updatedById])
+}
+
+model Note {
+  importedFor String? @unique @db.Uuid
+  profileSlot Boolean?
+  @@unique([studentId, profileSlot])
+  attachments NoteAttachment[]
+  id String @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  studentId String? @db.Uuid
+  student Student? @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  classId String? @db.Uuid
+  class Class? @relation(fields: [classId], references: [id], onDelete: Restrict)
+  planId String? @db.Uuid
+  plan SemesterClassPlan? @relation(fields: [planId], references: [id], onDelete: Restrict)
+  authorId String? @db.Uuid
+  author User? @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  occurredAt DateTime? @db.Timestamptz
+  subject String
+  body String
+  version Int @default(1)
+  revisions NoteRevision[]
+  @@index([studentId, createdAt])
+  @@index([classId, createdAt])
+  @@index([planId, createdAt])
+}
+
+model NoteRevision {
+  risks SemesterPlacementEvent[]
+  fileIds String[] @default([]) @db.Uuid
+  id String @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  noteId String @db.Uuid
+  note Note @relation(fields: [noteId], references: [id], onDelete: Restrict)
+  editorId String? @db.Uuid
+  editor User? @relation(fields: [editorId], references: [id], onDelete: Restrict)
+  subject String
+  body String
+  version Int
+  @@unique([noteId, version])
+}
+
+enum StoredFileState {
+  UPLOADING
+  READY
+  ATTACHED
+  TRASH
+  PURGING
+  PURGED
+}
+model StoredFile {
+  id String @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  uploaderId String @db.Uuid
+  uploader User @relation(fields: [uploaderId], references: [id], onDelete: Restrict)
+  bucket String
+  key String
+  fileName String
+  contentType String
+  byteLength Int
+  sha256 String
+  state StoredFileState @default(UPLOADING)
+  expiresAt DateTime? @db.Timestamptz
+  attachment NoteAttachment?
+  @@unique([bucket, key])
+  @@index([expiresAt])
+}
+
+model NoteAttachment {
+  id String @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  noteId String @db.Uuid
+  note Note @relation(fields: [noteId], references: [id], onDelete: Restrict)
+  fileId String @db.Uuid
+  file StoredFile @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  @@unique([fileId])
+  @@index([noteId])
 }

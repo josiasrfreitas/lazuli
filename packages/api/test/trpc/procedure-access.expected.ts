@@ -18,7 +18,7 @@
  *   NOT exercised by this test, which only checks that each key exists and is used.
  * - `data`: `-`, or the `DATA_CLASSES` keys, separated by commas, that the procedure returns or
  *   writes. A procedure that only checks that such data exists, without returning it, is `-`. So
- *   are global settings, which are not one of the five classes.
+ *   are global settings, which are not one of the classes.
  *
  * How `data` decides the administrative columns (`CAPABILITY_HOLDERS` says who holds each class)
  * - No marker in `handler`: the whole procedure requires every class named. A profile lacking
@@ -37,6 +37,8 @@
 
 /** Rules decided inside handlers. Each names the file that holds the check. */
 export const HANDLER_RULES = {
+  "note-subject":
+    "Current subject filters access, changes require authorship or administration (notes/router.ts)",
   "own-session":
     "TEACHER only for sessions where they are the responsible teacher, and may not rewrite a record from an earlier day; administrative profiles unrestricted (class-records/data.ts, student-attendance/review.ts)",
   "own-class":
@@ -71,6 +73,7 @@ export const HANDLER_RULES = {
 
 /** The kinds of data the owner separates by profile. Everything else is `-`. */
 export const DATA_CLASSES = {
+  "personal-notes": "personal notes, including family and health information",
   expenses: "expenses, payable installments, supplier payments and their proofs",
   "revenue-totals":
     "school-level billing: how much came in and how much is expected (finance analytics, receipts and forecast, contract closings by value, average ticket)",
@@ -83,7 +86,7 @@ export const DATA_CLASSES = {
 } as const;
 
 /**
- * The owner's decision of 13/12/2026, written out by hand: the profiles that hold each class.
+ * The owner's decisions through 17/12/2026, written out by hand: the profiles that hold each class.
  * The test compares it with the map the code uses, and with every whole-gated row of the table.
  */
 export const CAPABILITY_HOLDERS = {
@@ -92,6 +95,7 @@ export const CAPABILITY_HOLDERS = {
   "contracts-receivables": ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR"],
   "staff-records": ["SYSTEM_ADMIN", "ADMIN"],
   "teacher-performance": ["SYSTEM_ADMIN", "ADMIN"],
+  "personal-notes": ["SYSTEM_ADMIN", "ADMIN"],
 } as const;
 
 export const PROCEDURE_ACCESS_TABLE = `
@@ -237,6 +241,14 @@ students.preview                             query     -     yes           yes  
 students.pedagogy                            query     -     yes           yes    yes          yes        -        -                    -
 students.pedagogyCards                       query     -     yes           yes    yes          yes        -        -                    -
 students.attendanceHistory                   query     -     yes           yes    yes          yes        -        -                    -
+notes.subjects                               query     -     yes           yes    yes          yes        -        note-subject         -
+notes.list                                   query     -     yes           yes    yes          yes        -        note-subject,capability-part contracts-receivables,personal-notes
+notes.count                                  query     -     yes           yes    yes          yes        -        note-subject,capability-part contracts-receivables,personal-notes
+notes.history                                query     -     yes           yes    yes          yes        -        note-subject,capability-part contracts-receivables,personal-notes
+notes.create                                 mutation  -     yes           yes    yes          yes        -        note-subject,capability-part contracts-receivables,personal-notes
+notes.edit                                   mutation  -     yes           yes    yes          yes        -        note-subject,capability-part contracts-receivables,personal-notes
+notes.remove                                 mutation  -     yes           yes    yes          yes        -        note-subject,capability-part contracts-receivables,personal-notes
+notes.restore                                mutation  -     yes           yes    yes          yes        -        note-subject,capability-part contracts-receivables,personal-notes
 students.byId                                query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.search                              query     -     yes           yes    yes          yes        -        -                    -
 students.create                              mutation  -     yes           yes    yes          yes        -        -                    -

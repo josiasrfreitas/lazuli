@@ -32,6 +32,7 @@ export const exitRiskReasonLabels: Record<z.infer<typeof exitRiskReasonSchema>, 
 };
 export const formationRiskSchema = base.extend({
   kind: z.literal("RISK"),
+  note: z.object({ id, version: z.number().int().positive() }).strict().optional(),
   riskReason: exitRiskReasonSchema.optional(),
   verbalReport: z.boolean({ message: "Informe se houve manifestação verbal." }),
 });

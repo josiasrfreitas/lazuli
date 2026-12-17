@@ -1,3 +1,4 @@
+import { notesRouter } from "./notes/router.js";
 import { addressesRouter } from "./addresses/router.js";
 import { studentDocumentsRouter } from "./student-documents/router.js";
 import { studentAttendanceRouter } from "./student-attendance/router.js";
@@ -31,6 +32,7 @@ import { catalogQueries } from "./catalog/router.js";
 import { occurrencesRouter, interventionsRouter } from "./occurrences/router.js";
 
 export const appRouter = router({
+  notes: notesRouter,
   addresses: addressesRouter,
   studentDocuments: studentDocumentsRouter,
   studentAttendance: studentAttendanceRouter,

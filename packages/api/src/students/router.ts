@@ -1,3 +1,4 @@
+import { updateProfileNote } from "../notes/legacy.js";
 import { saveContractDetails } from "./contract-details.js";
 import { attachDocumentSession } from "../student-documents/router.js";
 import { enrollNewStudent, allocateIntakeStudent, resumeStudentIntake } from "./intake.js";
@@ -324,21 +325,23 @@ export const studentsRouter = router({
     .query(({ ctx, input }) =>
       readStudentAttendanceHistory({ ...input, database: ctx.db, now: ctx.now ?? new Date() }),
     ),
-  byId: adminProcedure.input(studentIdInputSchema).query(({ ctx, input }) =>
-    readStudentProfile({
+  byId: adminProcedure.input(studentIdInputSchema).query(({ ctx, input }) => {
+    if ((ctx.client ?? "app") !== "app" || (ctx.staffUser.client ?? "app") !== "app")
+      throw new TRPCError({ code: "FORBIDDEN" });
+    return readStudentProfile({
       finance: holdsCapability(ctx.staffUser, CONTRACTS),
       database: ctx.db,
       id: input.id,
       now: ctx.now ?? new Date(),
-    }),
-  ),
+    });
+  }),
   search: adminProcedure
     .input(studentSearchInputSchema)
     .query(({ ctx, input }) => searchStudents({ database: ctx.db, values: input })),
   create: adminProcedure.input(studentCreateInputSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
       action: "students.create",
-      work: (database) => createStudent({ database, values: input }),
+      work: (database) => createStudent({ database, values: input, authorId: ctx.staffUser.id }),
       describe: async (result, database) => ({
         subject: await studentSubject(database, result.id),
         deduplicationKey: `students.create:${result.id}`,
@@ -367,12 +370,7 @@ export const studentsRouter = router({
   updateNotes: adminProcedure.input(studentUpdateNotesInputSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
       action: "students.updateNotes",
-      work: (database) =>
-        database.student.update({
-          where: { id: input.id },
-          data: { notes: input.notes ?? null },
-          select: { id: true },
-        }),
+      work: (database) => updateProfileNote(database, { editorId: ctx.staffUser.id, input }),
       describe: async (_result, database) => ({
         subject: await studentSubject(database, input.id),
       }),

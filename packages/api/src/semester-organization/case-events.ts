@@ -1,3 +1,4 @@
+import { visibleNotes } from "../notes/scope.js";
 import { reachesAll } from "../trpc/rbac.js";
 import { requireStudentAgreement, readStudentAgreements } from "../finance/index.js";
 import type { Prisma } from "@lazuli/db";
@@ -121,6 +122,8 @@ function stateChange(
 
 type EventData = Pick<
   Prisma.SemesterPlacementEventUncheckedCreateInput,
+  | "noteId"
+  | "noteVersion"
   | "placementId"
   | "recordedById"
   | "kind"
@@ -136,9 +139,12 @@ type EventData = Pick<
 
 function eventReferences(
   input: FormationCaseInput,
-): Pick<EventData, "renegotiationId" | "renewalId"> {
+): Pick<EventData, "renegotiationId" | "renewalId" | "noteId" | "noteVersion"> {
   const reference = "reference" in input ? input.reference : null;
+  const note = input.kind === "RISK" ? input.note : null;
   return {
+    noteId: note ? note.id : null,
+    noteVersion: note ? note.version : null,
     renegotiationId: reference?.type === "renegotiation" ? reference.id : null,
     renewalId: reference?.type === "renewal" ? reference.id : null,
   };
@@ -207,6 +213,7 @@ export async function appendCaseEvent(
   if (!row) throw notFound("Proposta indisponível para acompanhamento.");
   await checkTeacherAccess(context, { row, kind: input.kind });
   const entry = eventData(input, { placementId: row.id, recordedById: context.staffUser.id });
+  await checkRiskNote(context, { input, studentId: row.studentId });
   if (await alreadyRecorded(context, { id: input.eventId, entry })) return;
   const change = stateChange(row, input);
   if ("reference" in input && input.reference)
@@ -241,4 +248,21 @@ export async function caseFinanceOptions(
     select: { studentId: true },
   });
   return readStudentAgreements(context.database, row.studentId);
+}
+
+async function checkRiskNote(
+  context: OrganizationContext,
+  { input, studentId }: { input: FormationCaseInput; studentId: string },
+): Promise<void> {
+  if (input.kind === "RISK" && input.note) {
+    const note = await context.database.noteRevision.findFirst({
+      where: {
+        noteId: input.note.id,
+        version: input.note.version,
+        note: { ...visibleNotes(context.staffUser), studentId },
+      },
+      select: { id: true },
+    });
+    if (!note) throw notFound("Nota não encontrada.");
+  }
 }

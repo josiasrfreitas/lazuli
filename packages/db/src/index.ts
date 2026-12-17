@@ -60,3 +60,4 @@ export {
   type FormationAcademics,
 } from "./formation.js";
 export { lockExpenseRecurrence } from "./expense-recurrence.js";
+export { importLegacyNotes } from "./legacy-notes.js";

@@ -1,3 +1,4 @@
+import { literalNote } from "../support/note-text.js";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
@@ -54,6 +55,7 @@ function registerAdultCreateTest(): void {
   void it("creates an adult student with address and reads it through byId", async () => {
     const created = await caller().students.create({
       fullName: `${TEST_PREFIX}Created Adult`,
+      notes: literalNote,
       phone: "82 98888-0000",
       email: "adult@example.com",
       birthDate: ADULT_BIRTH_DATE_OBJECT,
@@ -71,6 +73,7 @@ function registerAdultCreateTest(): void {
 
     const profile = await caller().students.byId({ id: created.id });
 
+    assert.equal(profile.notes, literalNote);
     assert.equal(profile.contact.fullName, `${TEST_PREFIX}Created Adult`);
     assert.equal(profile.contact.documentType, "CPF");
     assert.equal(profile.contact.status, "INTAKE");
@@ -178,7 +181,7 @@ function registerUpdateContactTest(): void {
     });
     await caller().students.updateNotes({
       id: created.id,
-      notes: "Prefere atendimento por WhatsApp.",
+      notes: literalNote,
     });
 
     const profile = await caller().students.byId({ id: created.id });
@@ -190,7 +193,7 @@ function registerUpdateContactTest(): void {
     assert.equal(profile.address?.postalCode, "57000002");
     assert.equal(profile.guardian?.fullName, `${TEST_PREFIX}Updated Guardian`);
     assert.equal(profile.guardian?.address?.street, "Rua GRE-20 Guardian Original");
-    assert.equal(profile.notes, "Prefere atendimento por WhatsApp.");
+    assert.equal(profile.notes, literalNote);
   });
 }
 
