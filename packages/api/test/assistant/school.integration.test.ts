@@ -159,6 +159,7 @@ void it("matches the teacher directory and sums regular weekly slots", async () 
   const page = await caller().teachers.directory({});
   const directory = await chat.read({ nome });
   assert.equal(directory.result.total, page.total);
+  assert.ok(directory.result.rows.every((row) => row.data === "2044-04-15"));
   const professor = await chat.mask(TEACHER_A_NAME);
   const { result } = await chat.read({ nome, filtros: { professor } });
   assert.equal(result.total, 1);
@@ -259,4 +260,31 @@ void it("reads substitutions only for selected sessions and dates", async () => 
   assert.ok(JSON.stringify(calls).includes(selected.id));
   assert.match(JSON.stringify(calls), /2044-03-02/u);
   assert.doesNotMatch(JSON.stringify(calls), /2044-03-23/u);
+});
+
+void it("leaves weekly slots unassigned after departure without a successor", async () => {
+  const teacher = await db.user.findFirstOrThrow({ where: { name: TEACHER_A_NAME } });
+  const nome = "lista_horarios";
+  const chat = await schoolChat(nome, true);
+  const professor = await chat.mask(teacher.name);
+  const beforeDeparture = await chat.read({ nome, filtros: { professor } });
+  const turma = beforeDeparture.result.rows[0]?.turma;
+  assert.ok(turma);
+  const where = { userId: teacher.id };
+  const previous = await db.teacherProfile.findUnique({ where });
+  const departureDate = new Date("2044-04-14");
+  await db.teacherProfile.upsert({
+    where,
+    create: { ...where, departureDate },
+    update: { departureDate },
+  });
+  try {
+    const { result } = await chat.read({ nome, filtros: { turma } });
+    assert.equal(result.total, beforeDeparture.result.total);
+    assert.ok(result.rows.every((row) => row.professor === null));
+  } finally {
+    if (previous)
+      await db.teacherProfile.update({ where, data: { departureDate: previous.departureDate } });
+    else await db.teacherProfile.delete({ where });
+  }
 });
