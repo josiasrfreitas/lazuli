@@ -95,3 +95,11 @@ export function requireOrigins(rows: Row[]): void {
       "A identidade das linhas da junção foi perdida. Refaça a junção com os resultados originais antes de somar, calcular a média ou contar.",
     );
 }
+export function distinctRow(rows: Row[]): Row {
+  const first = rows[0]!;
+  const references = rows.flatMap((row) => contributing(row) ?? []);
+  if (references.length === 0) return first;
+  const out = { ...first };
+  traces.set(out, { ...trace(first), installments: [...new Set(references)] });
+  return out;
+}

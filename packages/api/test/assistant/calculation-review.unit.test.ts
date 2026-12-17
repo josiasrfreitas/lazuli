@@ -206,3 +206,100 @@ void it("clears the join marker after a checked aggregate", () => {
   assert.equal(result.joined, undefined);
   assert.equal(result.rows.length, 1);
 });
+
+for (const serialized of [0, 1]) {
+  void it("guards share denominators on a saved join, JSON=" + String(serialized), () => {
+    const results = sources();
+    const saved = run({ ids: ["r1", "r2"], steps: [join] }, results);
+    const wire = JSON.stringify(saved);
+    results.set("r3", [saved, JSON.parse(wire) as Result][serialized]!);
+    assert.throws(
+      () =>
+        run({ ids: ["r3"], steps: [{ op: "share", column: "valor_reais", as: "pct" }] }, results),
+      /repetiu|identidade/,
+    );
+  });
+}
+void it("accepts a member of a saved group without disclosing the member", () => {
+  const results = sources();
+  results.set(
+    "r3",
+    run(
+      { ids: ["r1"], steps: [{ op: "filter", column: "aluno", test: "eq", value: "GRUPO_1" }] },
+      results,
+    ),
+  );
+  const member = run(
+    { ids: ["r3"], steps: [{ op: "filter", column: "aluno", test: "eq", value: "A" }, count] },
+    results,
+  );
+  assert.equal(member.rows[0]?.total, 1);
+  assert.equal(member.coverage?.[0]?.filters.aluno, "GRUPO_1");
+});
+void it("warns instead of counting rows excluded by a saved top result", () => {
+  const results = sources();
+  results.set(
+    "r3",
+    run({ ids: ["r1"], steps: [{ op: "sort", column: "valor_reais", limit: 1 }] }, results),
+  );
+  assert.throws(
+    () =>
+      run(
+        {
+          ids: ["r3"],
+          steps: [{ op: "filter", column: "data", test: "eq", value: "2026-01-22" }, count],
+        },
+        results,
+      ),
+    /recorte/,
+  );
+  assert.equal(results.get("r3")?.coverage?.[0]?.filters.recorte_parcial, true);
+});
+void it("compares instants as business days in filters", () => {
+  const results = sources();
+  results.get("r1")!.rows[0]!.data = "2026-02-01T01:00:00Z";
+  const result = run(
+    { ids: ["r1"], steps: [{ op: "filter", column: "data", test: "eq", value: "2026-01-31" }] },
+    results,
+  );
+  assert.equal(result.rows.length, 1);
+});
+void it("retains only contributing installments after distinct and filter", () => {
+  const result = run(
+    {
+      ids: ["r1"],
+      steps: [
+        { op: "distinct", by: ["aluno", "parcela"] },
+        { op: "filter", column: "aluno", test: "eq", value: "A" },
+      ],
+    },
+    sources(),
+  );
+  assert.deepEqual(result.installments, ["P1"]);
+});
+void it("checks abort during a single long step", (context) => {
+  const controller = new AbortController();
+  const results = sources();
+  results.get("r1")!.rows = Array.from({ length: 2048 }, () => ({ aluno: "A" }));
+  let calls = 0;
+  context.mock.method(controller.signal, "throwIfAborted", () => {
+    if (++calls === 5) {
+      controller.abort();
+      throw controller.signal.reason;
+    }
+  });
+  assert.throws(
+    () =>
+      calculate(
+        { ids: ["r1"], steps: [count] },
+        { results, engine: "steps", signal: controller.signal },
+      ),
+    { name: "AbortError" },
+  );
+});
+void it("keeps the contributors of collapsed distinct rows", () => {
+  const results = sources();
+  results.get("r1")!.rows[1]!.aluno = "A";
+  const result = run({ ids: ["r1"], steps: [{ op: "distinct", by: ["aluno"] }] }, results);
+  assert.deepEqual(result.installments, ["P1", "P2"]);
+});

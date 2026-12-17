@@ -1,4 +1,5 @@
-import { shiftDay } from "./dates.js";
+import type { Context } from "./contract.js";
+import { businessValue, shiftDay } from "./dates.js";
 import type { JsonValue } from "../../catalog/definition.js";
 import type { Result, Row, Coverage } from "../result.js";
 
@@ -255,7 +256,12 @@ function comparison(
 }
 export function coverage(
   input: Record<string, JsonValue>,
-  { tables, engine, rows }: { tables: Result[]; engine: string; rows?: Row[] },
+  {
+    tables,
+    engine,
+    rows,
+    groups,
+  }: { tables: Result[]; engine: string; rows?: Row[]; groups?: Context["groups"] },
 ): Coverage[] {
   const predicates =
     engine === "steps" ? stepsFilters(input.steps, tables) : sqlFilters(input.sql, tables);
@@ -276,13 +282,17 @@ export function coverage(
     );
     if (selected.length === 0) continue;
 
-    applyPredicate(predicate, { selected, id: predicate.source ?? tables[0]!.name });
+    applyPredicate(onCalendar(predicate), {
+      selected,
+      groups,
+      id: predicate.source ?? tables[0]!.name,
+    });
   }
   return [...new Map(scopes.flat().map((scope) => [JSON.stringify(scope), scope])).values()];
 }
 function applyPredicate(
   predicate: Predicate,
-  { selected, id }: { selected: Coverage[]; id: string },
+  { selected, id, groups }: { selected: Coverage[]; id: string; groups: Context["groups"] },
 ): void {
   const multiple = ["between", "in"].includes(predicate.op);
   const requested =
@@ -293,14 +303,14 @@ function applyPredicate(
       op: multiple ? "eq" : predicate.op,
       value: itemValue,
     };
-    if (selected.every((scope) => outside(scope, term)))
-      throw failure({ id, scope: selected[0]! }, term);
+    verifyScope(term, { selected, id, groups });
   }
   if (predicate.uncertain || selected.length !== 1) return;
   const filters = selected[0]!.filters;
 
   if (predicate.column === "data") narrowDates(filters, { predicate, requested });
-  if (["eq", "in"].includes(predicate.op)) filters[predicate.column] = predicate.value;
+  if (["eq", "in"].includes(predicate.op) && !groupReference(filters[predicate.column]))
+    filters[predicate.column] = predicate.value;
 }
 function narrowDates(
   filters: Coverage["filters"],
@@ -337,4 +347,41 @@ function inclusive(predicate: Predicate): Predicate {
   if (predicate.op === "lt")
     return { ...predicate, op: "lte", value: shiftDay(predicate.value, -1) };
   return predicate;
+}
+
+function onCalendar(predicate: Predicate): Predicate {
+  const { value } = predicate;
+  return {
+    ...predicate,
+    value: Array.isArray(value) ? value.map((item) => businessValue(item)) : businessValue(value),
+  };
+}
+function groupReference(value: JsonValue | undefined): boolean {
+  if (Array.isArray(value)) return value.some((item) => groupReference(item));
+  return typeof value === "string" && /^GRUPO_\d+$/iu.test(value);
+}
+function members(value: JsonValue, groups: Context["groups"]): JsonValue[] {
+  if (Array.isArray(value)) return value.flatMap((item) => members(item, groups));
+  if (typeof value === "string" && groupReference(value))
+    return [...(groups?.get(value.toUpperCase()) ?? [])];
+  return [value];
+}
+function verifyScope(
+  term: Predicate,
+  { selected, id, groups }: { selected: Coverage[]; id: string; groups: Context["groups"] },
+): void {
+  const { column } = term;
+  const values = members(term.value, groups);
+  const excluded = selected.every((scope) => {
+    const saved = scope.filters[column];
+    if (!groupReference(saved)) return values.every((value) => outside(scope, { ...term, value }));
+    const allowed = members(saved!, groups);
+    return values.every((value) => excludesFilter(allowed, { ...term, value }));
+  });
+  if (!excluded) return;
+  const scope = selected[0]!;
+  const saved = scope.filters[column];
+  if (groupReference(saved))
+    throw new OutOfScope(id + " só tem " + text(saved) + ". Fora do recorte não significa zero.");
+  throw failure({ id, scope }, term);
 }

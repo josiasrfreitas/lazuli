@@ -88,7 +88,7 @@ export function calculate(input: Input, context: Context): Result {
 
     assertStepLimits(tables, input.steps);
     const raw = intersect(input.steps, { tables, groups: context.groups });
-    const covered = coverage(input, { tables, engine: selected });
+    const covered = coverage(input, { tables, engine: selected, groups: context.groups });
     return assemble(steps(raw, { tables, signal }), { tables, covered });
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -173,7 +173,7 @@ function assemble(
   return {
     name: "calcular",
     ...joinMarker(labeled.rows),
-    coverage: covered,
+    coverage: partialScopes(covered, output.partial),
     ...(installments ? { installments } : {}),
     ...labeled,
     ...(totals ? { totals } : {}),
@@ -247,4 +247,14 @@ function transferOrigins(output: Output, labeled: Pick<Result, "rows" | "columns
 }
 function joinMarker(rows: Row[]): Pick<Result, "joined"> {
   return rows.some((row) => joined(row)) ? { joined: true } : {};
+}
+function partialScopes(
+  scopes: NonNullable<Result["coverage"]>,
+  partial: boolean | undefined,
+): NonNullable<Result["coverage"]> {
+  if (!partial) return scopes;
+  return scopes.map((scope) => ({
+    ...scope,
+    filters: { ...scope.filters, recorte_parcial: true },
+  }));
 }
