@@ -247,6 +247,7 @@ export function chartShape({
   base,
   series = 1,
   lines = false,
+  lying,
 }: {
   labels: readonly string[];
   bars: boolean;
@@ -256,15 +257,16 @@ export function chartShape({
   series?: number;
   /** Whether a line or area is drawn too: such a chart stays vertical, its line reads left to right. */
   lines?: boolean;
+  /** Whether bars lie down, when someone asked for one or the other; else the labels decide. */
+  lying?: boolean | undefined;
 }): ChartShape {
   let longest = 0;
   for (const label of labels) longest = Math.max(longest, label.length);
   // Labels up to two lines wrap under the bars, so only many long ones turn the chart sideways.
-  const horizontal =
-    bars &&
-    !lines &&
+  const crowded =
     !time &&
     (labels.length > MANY_CATEGORIES || (longest > LONG_LABEL && labels.length > SIDEWAYS_LONG));
+  const horizontal = bars && !lines && (lying ?? crowded);
   if (horizontal)
     return {
       horizontal,
