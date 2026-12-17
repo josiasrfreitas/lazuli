@@ -1,0 +1,219 @@
+import { outputLimit } from "./meter.js";
+import {
+  streamText,
+  type LanguageModelUsage,
+  type LanguageModel,
+  type ModelMessage,
+  APICallError,
+} from "ai";
+import type { AnswerPart, AnswerEvent } from "./answer.js";
+import { compact, context, type History } from "./history.js";
+import { instructions, type Actor } from "./prompt.js";
+import { load, tools, type Events } from "./tools.js";
+import { decode, output } from "./parts.js";
+import type { Input } from "./calculation/contract.js";
+import type { Conversation, VisibleSource } from "./session.js";
+import type { Results } from "./result.js";
+import type { Decoded } from "./parts.js";
+
+type Turn = { question: string; history: History; conversation: Conversation };
+const rateLimited = 429,
+  milliseconds = 1000,
+  deadline = 120_000,
+  maxSteps = 11;
+function failure(error: Error | null): AnswerEvent {
+  if (error instanceof TypeError && /fetch failed|terminated|network error/iu.test(error.message))
+    return { type: "failed", reason: "connection" };
+  if (APICallError.isInstance(error)) {
+    if (error.statusCode === rateLimited) {
+      return busy(error.responseHeaders?.["retry-after"]);
+    }
+    if (!error.statusCode) return { type: "failed", reason: "connection" };
+  }
+  return { type: "failed", reason: "failed" };
+}
+
+type Report = {
+  finish?: (usage: LanguageModelUsage) => Promise<void>;
+  call?: (name: string, input: object) => void;
+};
+type Run = {
+  report: Report;
+  model: LanguageModel;
+  actor: Actor;
+  conversation: Conversation;
+  catalog: readonly VisibleSource[];
+  results: Results;
+  calls: Map<string, Input>;
+  signal: AbortSignal;
+  abort: AbortController;
+  events: Events;
+};
+async function generate(
+  messages: ModelMessage[],
+  runState: Run,
+): Promise<{ decoded: Decoded; text: string }> {
+  const { model, actor, conversation, catalog, results, calls, signal, abort, events } = runState;
+  const options = {
+    model,
+    messages,
+    output,
+    reasoning: "low" as const,
+    providerOptions: {
+      openai: {
+        instructions: instructions(actor, catalog),
+        store: false,
+        parallelToolCalls: true,
+        strictJsonSchema: true,
+        promptCacheKey: "lazuli-bancada-" + actor.role + "-ladder",
+      },
+    },
+    maxRetries: 0,
+    maxOutputTokens: outputLimit,
+    abortSignal: signal,
+    onError: () => null,
+  };
+  for (const rewrite of [false, true]) {
+    const run = streamText({
+      ...options,
+      tools: tools(conversation, { calls, results, events, signal, abort, catalog }),
+      onStepEnd: async (step) => {
+        for (const call of step.toolCalls) {
+          if (call.input && typeof call.input === "object")
+            runState.report.call?.(call.toolName, call.input as object);
+        }
+        await runState.report.finish?.(step.usage);
+      },
+      stopWhen: ({ steps }) => rewrite || steps.length >= maxSteps,
+      prepareStep: ({ stepNumber }) => ({
+        toolChoice: rewrite || stepNumber >= maxSteps - 1 ? "none" : "auto",
+      }),
+    });
+    for await (const chunk of run.fullStream) {
+      if (chunk.type === "error") throw chunk.error;
+      if (chunk.type === "tool-error" || chunk.type === "abort") throw new Error("Interrupted");
+    }
+    signal.throwIfAborted();
+    const steps = await run.steps;
+    const last = steps.at(-1);
+    if (last?.finishReason !== "stop") throw new Error("Incomplete answer");
+    messages.push(...steps.flatMap((step) => step.response.messages));
+    const decoded = await decode(last.text, { conversation, results });
+    if (decoded.unknown) {
+      messages.push({
+        role: "user",
+        content:
+          "Reescreva usando somente referências existentes nos resultados. Não invente nomes ou códigos.",
+      });
+      continue;
+    }
+
+    return { decoded, text: last.text };
+  }
+  throw new Error("Unknown reference");
+}
+async function emit(
+  decoded: Decoded,
+  { signal, events }: Pick<Run, "signal" | "events">,
+): Promise<AnswerPart[]> {
+  const answer: AnswerPart[] = [];
+  for (const [position, piece] of decoded.answer.entries()) {
+    signal.throwIfAborted();
+    if (!piece) {
+      await events({ type: "omitted", position });
+      continue;
+    }
+    answer.push(piece);
+    await events(
+      piece.type === "text"
+        ? { type: "text", position, delta: piece.text }
+        : { type: "part", position, part: piece },
+    );
+  }
+
+  return answer;
+}
+type Arguments = [actor: Actor, turn: Turn, events: Events, cancel: AbortSignal];
+type Answer = (...args: Arguments) => Promise<AnswerPart[]>;
+async function prepare({ conversation, history, question: raw }: Turn): Promise<{
+  catalog: readonly VisibleSource[];
+  results: Results;
+  question: string;
+  messages: ModelMessage[];
+}> {
+  const catalog = await conversation.catalog();
+  const results = await load(
+    conversation,
+    history.archive.flatMap((entry) => entry.ids),
+  );
+  const question = await conversation.mask(raw);
+  return {
+    catalog,
+    results,
+    question,
+    messages: [
+      ...history.messages,
+      { role: "user", content: context(question, { archive: history.archive, results }) },
+    ],
+  };
+}
+export function createAssistant(model: LanguageModel, report: Report = {}): Answer {
+  return async function answer(...[actor, turn, events, cancel]: Arguments): Promise<AnswerPart[]> {
+    const abort = new AbortController();
+    const signal = AbortSignal.any([cancel, AbortSignal.timeout(deadline), abort.signal]);
+    const calls = new Map<string, Input>();
+    try {
+      signal.throwIfAborted();
+
+      const { catalog, results, question, messages } = await prepare(turn);
+      const state = {
+        report,
+        model,
+        actor,
+        conversation: turn.conversation,
+        catalog,
+        results,
+        calls,
+        signal,
+        abort,
+        events,
+      };
+      const { decoded, text } = await generate(messages, state);
+      const answer = await emit(decoded, state);
+      const archive = [
+        ...turn.history.archive,
+        {
+          question,
+          answer: text,
+          calls,
+          ids: [...calls.keys()],
+          table: answer.find((piece) => piece.type === "table")?.result,
+        },
+      ];
+      compact(messages, { archive, results });
+      signal.throwIfAborted();
+      await events({ type: "done" });
+      turn.history.messages = messages;
+      turn.history.archive = archive;
+
+      return answer;
+    } catch (error) {
+      abort.abort(error);
+      await turn.conversation.discard([...calls.keys()]);
+      if (!cancel.aborted) await events(failure(error instanceof Error ? error : null));
+      return [];
+    }
+  };
+}
+
+function busy(retry: string | undefined): AnswerEvent {
+  const seconds =
+    retry && /^\d+$/.test(retry)
+      ? Number(retry)
+      : Math.ceil((Date.parse(retry ?? "") - Date.now()) / milliseconds);
+  return {
+    type: "failed",
+    reason: "busy",
+    ...(Number.isFinite(seconds) && seconds >= 0 ? { retryAfterSeconds: seconds } : {}),
+  };
+}

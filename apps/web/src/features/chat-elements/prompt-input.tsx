@@ -45,11 +45,12 @@ export function PromptInput({
   onStop,
   options,
 }: {
-  /** True while a limit refuses new questions: the field stays editable, Send does not. */
+  /** True while new questions are refused: the field stays editable, Send does not. */
   blocked?: boolean;
   busy: boolean;
   compact?: boolean;
-  onAsk: (text: string) => void;
+  /** Sends the question. Only an explicit false says it was not taken, and keeps what was typed. */
+  onAsk: ((text: string) => void) | ((text: string) => boolean);
   onStop: () => void;
   options?: ReactNode;
 }): ReactElement {
@@ -63,7 +64,7 @@ export function PromptInput({
   function ask(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (!canSend || !text) return;
-    onAsk(text);
+    if (onAsk(text) === false) return;
     setQuestion("");
     // Sending with the button would leave the focus on a control that turns into Stop.
     fieldRef.current?.focus();

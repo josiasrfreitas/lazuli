@@ -96,6 +96,24 @@ void it("sends on Enter and breaks the line on Shift+Enter in the thin bar", () 
   close();
 });
 
+void it("clears what was sent and keeps only what was explicitly refused", () => {
+  const { host, show, close } = mount();
+  const send = (): void =>
+    act(() => {
+      host
+        .querySelector("form")
+        ?.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+    });
+  const answers = [false, true, undefined] as const;
+  for (const taken of answers) {
+    show(<PromptInput busy={false} onAsk={() => taken} onStop={() => {}} />);
+    type(field(host), "Quantas turmas?");
+    send();
+    assert.equal(field(host).value, taken === false ? "Quantas turmas?" : "");
+  }
+  close();
+});
+
 void it("keeps the model's price in the tooltip of the thin bar, not in its text", () => {
   const { host, show, close } = mount();
   show(
