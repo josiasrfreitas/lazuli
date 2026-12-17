@@ -8,7 +8,7 @@ import type { AnswerEvent } from "../../src/assistant/answer.js";
 import type { Conversation } from "../../src/assistant/session.js";
 import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
 import { catalogStream, serializedBody } from "../support/catalog-provider.js";
-import type { History } from "../../src/assistant/history.js";
+import { compact, type History } from "../../src/assistant/history.js";
 
 const unavailable = (): Promise<never> => Promise.reject(new Error("unexpected read"));
 const conversation: Conversation = {
@@ -82,6 +82,7 @@ void test("keeps text, omits foreign tables and only sends the masked question",
   assert.equal(bodies.length, 2);
   assert.equal(history.archive.length, 2);
   assert.equal(history.archive[0]?.answer, JSON.stringify({ parts: [null, text] }));
+  assert.doesNotMatch(bodies[1]!, /r99|\[null,/u);
   assert.doesNotMatch(JSON.stringify(history), /Beatriz|Fagundes/iu);
   for (const body of bodies) {
     assert.doesNotMatch(body, /Beatriz|Fagundes/iu);
@@ -238,4 +239,17 @@ void test("opens the conversation with the engine signal and cancels it after a 
     new AbortController().signal,
   );
   assert.equal(opened?.aborted, true);
+});
+void test("omits refused positions from compressed history without discarding them from replay", () => {
+  const entry = {
+    ids: [],
+    table: undefined,
+    question: "Turmas?",
+    calls: new Map(),
+    answer: JSON.stringify({ parts: [null, text] }),
+  };
+  const messages: History["messages"] = [{ role: "user", content: "A".repeat(33000) }];
+  compact(messages, { archive: [entry, entry, entry], results: new Map() });
+  assert.equal(messages[1]?.content, JSON.stringify({ parts: [text] }));
+  assert.equal(entry.answer, JSON.stringify({ parts: [null, text] }));
 });

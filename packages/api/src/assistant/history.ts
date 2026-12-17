@@ -188,6 +188,21 @@ export function resultIndex(ids: string[], results: Results): string[] {
       .join(" ");
   });
 }
+// Replay retains holes so that later results can never fill them. The model
+// only sees the accepted, still masked pieces, in the same relative order.
+function modelAnswer(raw: string): string {
+  if (!raw.includes("null")) return raw;
+  const { parts } = JSON.parse(raw) as { parts: (object | null)[] };
+  return JSON.stringify({ parts: parts.filter((piece) => piece !== null) });
+}
+export function retainAccepted(history: ModelMessage[], masked: string): void {
+  const last = history.at(-1);
+  if (last?.role !== "assistant") throw new Error("Missing assistant message");
+  const text = modelAnswer(masked);
+  const context =
+    typeof last.content === "string" ? [] : last.content.filter((piece) => piece.type !== "text");
+  history[history.length - 1] = { ...last, content: [...context, { type: "text", text }] };
+}
 export function compact(history: ModelMessage[], { archive, results }: Context): void {
   if (archive.length >= archiveThreshold && JSON.stringify(history).length > historyLimit) {
     const latest = history.findLastIndex((match) => match.role === "user");
@@ -202,7 +217,10 @@ export function compact(history: ModelMessage[], { archive, results }: Context):
         );
       history.push(
         { role: "user", content: entry.question },
-        { role: "assistant", content: [entry.answer.slice(0, summaryLimit), ...index].join("\n") },
+        {
+          role: "assistant",
+          content: [modelAnswer(entry.answer).slice(0, summaryLimit), ...index].join("\n"),
+        },
       );
     }
     history.push(...recent);

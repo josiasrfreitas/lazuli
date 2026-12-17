@@ -8,7 +8,7 @@ import {
   APICallError,
 } from "ai";
 import type { AnswerPart, AnswerEvent } from "./answer.js";
-import { resultIndex, compact, context, type History } from "./history.js";
+import { retainAccepted, resultIndex, compact, context, type History } from "./history.js";
 import { instructions, type Actor } from "./prompt.js";
 import { load, tools, type Events } from "./tools.js";
 import { decode, output } from "./parts.js";
@@ -194,6 +194,7 @@ async function complete(
       table: decoded.answer.find((piece) => piece?.type === "table")?.result,
     },
   ];
+  if (decoded.answer.includes(null)) retainAccepted(messages, decoded.masked);
   compact(messages, { archive, results });
   signal.throwIfAborted();
   conversation.checkHistory?.({ messages, archive });
