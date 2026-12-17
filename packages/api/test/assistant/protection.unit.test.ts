@@ -135,17 +135,15 @@ void it("protects ordered fragments, optional particles and ambiguous surnames",
   assert.match(masks.mask("Quanto Fagundes deve?"), /PESSOA_AMBIGUA_/u);
   assert.doesNotMatch(masks.mask("Quanto Fagundes deve?"), /Fagundes/iu);
 });
-void it("recognizes surname context without treating ordinary sentence starts as names", () => {
+void it("protects capitalized surnames while keeping ordinary lowercase words", () => {
   const masks = new Aliases(
     createAliasBook(),
     new Map([["a", { name: "Luisa Campos", kind: "ALUNO" }]]),
   );
   assert.match(masks.mask("Quanto Campos deve?"), /ALUNO_/u);
   assert.match(masks.mask("aluna campos"), /ALUNO_/u);
-  assert.equal(
-    masks.mask("Campos da tabela. Campos obrigatórios"),
-    "Campos da tabela. Campos obrigatórios",
-  );
+  assert.match(masks.mask("Campos da tabela"), /^ALUNO_\d+ da tabela$/u);
+  assert.equal(masks.mask("quais campos"), "quais campos");
   assert.equal(masks.mask("mostre os campos"), "mostre os campos");
 });
 void it("distinguishes custom codes, embedded aliases and registered names", () => {
@@ -197,5 +195,24 @@ void it("preserves function words across all middle initials", () => {
   for (const word of "a o e da do de em no na um para com por".split(" ")) {
     const text = "Quanto " + word + " escola recebeu?";
     assert.equal(aliases.mask(text), text);
+  }
+});
+
+void it("protects surnames alone or at the start of any sentence", () => {
+  const aliases = new Aliases(
+    createAliasBook(),
+    new Map([["a", { name: "Maria Beatriz Fagundes", kind: "ALUNO" }]]),
+  );
+  for (const question of [
+    "Fagundes pagou?",
+    "Outra. Fagundes pagou?",
+    "Sim! Fagundes pagou?",
+    "Quem? Fagundes pagou?",
+    "fagundes",
+    "fagundes?",
+    "FAGUNDES",
+    "FaGunDeS!",
+  ]) {
+    assert.match(aliases.mask(question), /ALUNO_\d+/u);
   }
 });
