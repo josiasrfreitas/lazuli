@@ -65,8 +65,7 @@ type Run = {
   abort: AbortController;
   events: Events;
 };
-function repairRequest(decoded: Decoded, rewrite: boolean): ModelMessage | undefined {
-  if (!decoded.unknown && (rewrite || decoded.problems.length === 0)) return undefined;
+function repairRequest(decoded: Decoded): ModelMessage {
   return {
     role: "user",
     content: [
@@ -81,7 +80,11 @@ async function consume(stream: ReturnType<typeof streamText>["fullStream"]): Pro
     if (chunk.type === "tool-error" || chunk.type === "abort") throw new Error("Interrupted");
   }
 }
-async function generate(messages: ModelMessage[], runState: Run): Promise<Decoded> {
+type Candidate = { decoded: Decoded; response: ModelMessage[] };
+async function attempt(
+  messages: ModelMessage[],
+  { state: runState, rewrite }: { state: Run; rewrite: boolean },
+): Promise<Candidate> {
   const { model, actor, conversation, catalog, results, calls, signal, abort, events } = runState;
   const options = {
     model,
@@ -103,48 +106,63 @@ async function generate(messages: ModelMessage[], runState: Run): Promise<Decode
     onError: () => null,
   };
   let completed = 0;
-  for (const rewrite of [false, true]) {
-    const run = streamText({
-      ...options,
-      tools: tools(conversation, {
-        calls,
-        results,
-        events,
-        signal,
-        abort,
-        catalog,
-        previous: runState.previous,
-      }),
-      onStepEnd: async (step) => {
-        completed++;
-        for (const call of step.toolCalls) {
-          if (call.input && typeof call.input === "object")
-            runState.report.call?.(call.toolName, call.input as object);
-        }
-        await runState.report.finish?.(step.usage);
-      },
-      stopWhen: () => rewrite || completed >= initialSteps,
-      prepareStep: () => ({
-        toolChoice: rewrite || completed >= initialSteps - 1 ? "none" : "auto",
-      }),
-    });
-    await consume(run.fullStream);
-    signal.throwIfAborted();
-    const steps = await run.steps;
-    const last = steps.at(-1);
-    if (last?.finishReason !== "stop") throw new Error("Incomplete answer");
-    messages.push(...steps.slice(0, -1).flatMap((step) => step.response.messages));
-    const decoded = await decode(last.text, { conversation, results });
-    const repair = repairRequest(decoded, rewrite);
-    if (!repair) {
-      messages.push(...last.response.messages);
-      return decoded;
+  const run = streamText({
+    ...options,
+    tools: tools(conversation, {
+      calls,
+      results,
+      events,
+      signal,
+      abort,
+      catalog,
+      previous: runState.previous,
+    }),
+    onStepEnd: async (step) => {
+      completed++;
+      for (const call of step.toolCalls) {
+        if (call.input && typeof call.input === "object")
+          runState.report.call?.(call.toolName, call.input as object);
+      }
+      await runState.report.finish?.(step.usage);
+    },
+    stopWhen: () => rewrite || completed >= initialSteps,
+    prepareStep: () => ({
+      toolChoice: rewrite || completed >= initialSteps - 1 ? "none" : "auto",
+    }),
+  });
+  await consume(run.fullStream);
+  signal.throwIfAborted();
+  const steps = await run.steps;
+  const last = steps.at(-1);
+  if (last?.finishReason !== "stop") throw new Error("Incomplete answer");
+  messages.push(...steps.slice(0, -1).flatMap((step) => step.response.messages));
+  const decoded = await decode(last.text, { conversation, results });
+  return { decoded, response: last.response.messages };
+}
+
+function worse(first: Decoded, next: Decoded): boolean {
+  const visuals = (answer: Decoded): number =>
+    answer.answer.filter((piece) => piece && piece.type !== "text").length;
+  return next.problems.length > first.problems.length || visuals(next) < visuals(first);
+}
+
+async function generate(messages: ModelMessage[], state: Run): Promise<Decoded> {
+  const first = await attempt(messages, { state, rewrite: false });
+  let chosen = first;
+  if (first.decoded.unknown || first.decoded.problems.length > 0) {
+    const retry = [...messages, ...first.response, repairRequest(first.decoded)];
+    try {
+      const second = await attempt(retry, { state, rewrite: true });
+      if (second.decoded.unknown) throw new Error("Unknown reference");
+      if (first.decoded.unknown || !worse(first.decoded, second.decoded)) chosen = second;
+    } catch (error) {
+      state.signal.throwIfAborted();
+      if (first.decoded.unknown || error instanceof AssistantError) throw error;
     }
-    if (completed >= maxSteps) break;
-    // Keep the rejected answer and its feedback out of the next turn.
-    options.messages = [...messages, ...last.response.messages, repair];
   }
-  throw new Error("Unknown reference");
+  state.signal.throwIfAborted();
+  messages.push(...chosen.response);
+  return chosen.decoded;
 }
 export async function emit(
   decoded: Decoded,

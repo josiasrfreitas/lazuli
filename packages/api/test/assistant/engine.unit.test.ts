@@ -335,3 +335,75 @@ for (const [columns, reason] of [
     },
   );
 }
+
+const repairCases = [
+  "provider",
+  "incomplete",
+  "missing text",
+  "unknown",
+  "worse",
+  "cancel",
+  "deadline",
+] as const;
+type RepairCase = (typeof repairCases)[number];
+
+function repairReply(reason: RepairCase, stop: AbortController): Response {
+  if (reason === "provider") throw new TypeError("fetch failed");
+  if (reason === "incomplete") return catalogStream(true);
+  if (reason === "cancel" || reason === "deadline") stop.abort();
+  const replacement = { type: "text", text: "ALUNO_999" };
+  if (reason === "missing text")
+    return catalogStream(false, { answer: JSON.stringify({ parts: [] }) });
+  const parts = reason === "worse" ? [text, invalid, invalid] : [replacement];
+  return catalogStream(false, { answer: JSON.stringify({ parts }) });
+}
+
+for (const reason of repairCases) {
+  void test(
+    "handles failed table repair without storing the rejected reply: " + reason,
+    async (context) => {
+      const stop = new AbortController();
+      if (reason === "deadline") context.mock.method(AbortSignal, "timeout", () => stop.signal);
+      let requests = 0;
+      const answer = replay(() => {
+        requests++;
+        if (requests === 1)
+          return Promise.resolve(
+            catalogStream(false, { answer: JSON.stringify({ parts: [text, invalid] }) }),
+          );
+        return Promise.resolve(repairReply(reason, stop));
+      });
+      const history: History = { messages: [], archive: [] };
+      const events: AnswerEvent[] = [];
+      const local: Conversation = {
+        ...conversation,
+        deliver: (value) =>
+          Promise.resolve(
+            value === "ALUNO_999" ? { text: "", unknown: [value] } : { text: value, unknown: [] },
+          ),
+      };
+      const result = await answer(
+        actor,
+        { conversation: local, question: "Quais?", history },
+        capture(events),
+        reason === "cancel" ? stop.signal : new AbortController().signal,
+      );
+      assert.equal(requests, 2);
+      if (reason === "cancel" || reason === "deadline") {
+        assert.deepEqual(result, []);
+        assert.deepEqual(history, { messages: [], archive: [] });
+        assert.deepEqual(events, reason === "cancel" ? [] : [{ type: "failed", reason: "failed" }]);
+        return;
+      }
+      assert.deepEqual(result, [text]);
+      assert.deepEqual(events, [
+        { type: "text", position: 0, delta: text.text },
+        { type: "omitted", position: 1 },
+        { type: "done" },
+      ]);
+      assert.equal(history.archive[0]?.answer, JSON.stringify({ parts: [text, null] }));
+      assert.match(JSON.stringify(history.messages), /Confira as turmas/u);
+      assert.doesNotMatch(JSON.stringify(history), /ALUNO_999|Reescreva|r99/u);
+    },
+  );
+}
