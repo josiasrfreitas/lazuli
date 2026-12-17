@@ -103,7 +103,7 @@ export const visits: Source = {
       },
       take: limit + 1,
     });
-    const resolve = await visitMeetings(tx, complete(rows), context.now);
+    const resolve = await visitMeetings(tx, { rows: complete(rows), now: context.now });
     const selected = rows
       .map((row) => ({ ...row, ...resolve(row) }))
       .filter((row) => !teachers || (row.teacherId && teachers.includes(row.teacherId)));
@@ -113,9 +113,10 @@ export const visits: Source = {
       { ids: selected.flatMap((row) => (row.classId ? [row.classId] : [])), labels },
     );
     const days = new Map(groups.map((group) => [group.turma, group.dias_da_turma]));
+    const token = (id: string | null): string | null => (id ? references.token(id) : null);
     return selected.map((row) => {
       const time = row.startTime;
-      const turma = row.classId ? references.token(row.classId) : null;
+      const turma = token(row.classId);
       return {
         ...dateFields(row.date.toISOString().slice(0, dateLength)),
         hora: time,
@@ -123,10 +124,9 @@ export const visits: Source = {
         fim: row.endTime,
         visita: references.token(row.id),
         interessado: references.token(row.candidateId),
-        professor:
-          columns.has("professor") && row.teacherId ? references.token(row.teacherId) : null,
+        professor: columns.has("professor") ? token(row.teacherId) : null,
         turma,
-        aula: row.classSessionId ? references.token(row.classSessionId) : null,
+        aula: token(row.classSessionId),
         tipo: row.kind,
         situacao: row.status,
         reagendar: row.needsReschedule,
@@ -135,7 +135,7 @@ export const visits: Source = {
         matriculado: !!row.candidate.enrollmentId,
         nivel_cadastro: labels.stage(row.candidate.stageId),
         situacao_cadastro: row.candidate.status,
-        aluno: row.candidate.studentId ? references.token(row.candidate.studentId) : null,
+        aluno: token(row.candidate.studentId),
         dias_da_turma: turma ? (days.get(turma) ?? null) : null,
       };
     });

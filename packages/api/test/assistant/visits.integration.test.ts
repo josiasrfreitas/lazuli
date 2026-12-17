@@ -73,7 +73,8 @@ void it("matches a rescheduled trial, its substitute and cancellation against th
     paths: ["admissions.byId", "admissions.list", "classes.list"],
   });
   const interessado = list.token(candidate.id);
-  assert.equal((await list.read({ interessado, professor: list.token(teacherId) })).total, 0);
+  const usual = await list.read({ interessado, professor: list.token(teacherId) });
+  assert.equal(usual.total, 0);
   for (const cancelled of [false, true]) {
     if (cancelled)
       await db.classSession.create({
@@ -97,15 +98,16 @@ void it("matches a rescheduled trial, its substitute and cancellation against th
     });
     assert.equal(result.total, 1);
     const [row] = result.rows;
-    assert.equal(row?.hora, visit.startTime);
-    assert.equal(row?.fim, visit.endTime);
-    assert.equal(row?.reagendar, visit.needsReschedule);
+    assert.ok(row);
+    assert.equal(row.hora, visit.startTime);
+    assert.equal(row.fim, visit.endTime);
+    assert.equal(row.reagendar, visit.needsReschedule);
     assert.equal(visit.needsReschedule, cancelled);
     if (!cancelled) {
       assert.equal(visit.teacherName, prefix + "Substitute");
-      assert.equal(row?.professor, list.token(substituteId));
-      assert.equal(row?.hora, "18:00");
-      assert.equal(row?.turno, "noite");
+      assert.equal(row.professor, list.token(substituteId));
+      assert.equal(row.hora, "18:00");
+      assert.equal(row.turno, "noite");
     }
   }
 });
