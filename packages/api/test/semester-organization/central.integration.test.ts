@@ -451,6 +451,7 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
       ...scope,
       action: "exit",
       selection: [selected(6)],
+      reasonCode: "OTHER",
       reason: "Mudança",
       lastDay: "2097-06-30",
       pending: "Livro",
@@ -528,6 +529,11 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
     const refreshed = await api.board(scope);
     const leaving = refreshed.people.find((candidate) => candidate.id === selected(6).id)!;
     assert.equal(leaving.exit?.informedBy, null);
+    assert.equal(leaving.exit?.reasonCode, "OTHER");
+    const revision = await db.semesterPlacementRevision.findFirstOrThrow({
+      where: { placementId: leaving.id, action: "CENTRAL_exit" },
+    });
+    assert.partialDeepStrictEqual(revision.snapshot, { exitReasonCode: "OTHER" });
     assert.deepEqual(leaving.gaps, []);
     assert.equal(
       refreshed.people.find((candidate) => candidate.id === selected(3).id)?.roomId,
@@ -578,10 +584,58 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
       });
       const updated = await api.person({ ...scope, id });
       assert.deepEqual(updated.person.exit, { ...detail.person.exit, reason: "Mudança" });
-      await api.decide({ ...scope, action: "undoExit", selection: edited });
+      await assert.rejects(api.decide({ ...scope, action: "undo", selection }), {
+        code: "CONFLICT",
+      });
+      const restored = await api.decide({ ...scope, action: "undo", selection: edited });
+      const reverted = await api.person({ ...scope, id });
+      assert.deepEqual(reverted.person.exit, detail.person.exit);
+      await api.decide({ ...scope, action: "undoExit", selection: restored });
       const row = await db.semesterPlacement.findUniqueOrThrow({ where: { id } });
       assert.equal(row.exitReasonCode, null);
       assert.equal(row.declinedReason, null);
+    },
+  );
+  const roundTrip = async (command: Parameters<typeof api.decide>[0]): Promise<void> => {
+    const where = { id: command.selection[0]!.id };
+    const before = await db.semesterPlacement.findUniqueOrThrow({ where });
+    const selection = await api.decide(command);
+    await api.decide({ ...scope, action: "undo", selection });
+    const after = await db.semesterPlacement.findUniqueOrThrow({ where });
+    assert.deepEqual(after, { ...before, updatedAt: after.updatedAt, version: before.version + 2 });
+    await assert.rejects(api.decide({ ...scope, action: "undo", selection }), { code: "CONFLICT" });
+    assert.deepEqual(await db.semesterPlacement.findUniqueOrThrow({ where }), after);
+  };
+  await context.test(
+    "undo restores confirmation, pending class closure and the prior stage",
+    async () => {
+      await roundTrip({ ...confirm, selection: [selected(26)] });
+      const selection = await api.decide({ ...confirm, selection: [selected(27)] });
+      await roundTrip({
+        ...scope,
+        selection,
+        action: "exit",
+        reasonCode: "OTHER",
+        lastDay: "2097-06-30",
+        pending: "",
+        signed: true,
+      });
+      const finished = await api.decide({
+        ...scope,
+        action: "undoExit",
+        selection: [selected(699, 2)],
+      });
+      await roundTrip({ ...scope, selection: finished, action: "finish" });
+      await db.semesterPlacement.update({
+        where: { id: selected(28).id },
+        data: { planId: null, classClosurePending: true },
+      });
+      await roundTrip({ ...move, selection: [selected(28)], planId: roomIds[5]! });
+      await db.semesterPlacement.update({
+        where: { id: selected(29).id },
+        data: { stageId: null, planId: null },
+      });
+      await roundTrip({ ...scope, selection: [selected(29)], action: "stage", stageId: nextId });
     },
   );
   const config = {
@@ -598,6 +652,13 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
     await db.track.create({ data: { id: otherTrackId, productLineId, name: key + "2" } });
     const destination = await db.stage.create({
       data: { trackId: otherTrackId, name: "C", internalCode: "C", sequence: 1 },
+    });
+    const confirmed = await api.decide({ ...confirm, selection: [selected(30)] });
+    await roundTrip({
+      ...scope,
+      action: "changeTrack",
+      selection: confirmed,
+      stageId: destination.id,
     });
     const selection = [selected(21)];
     const change = { ...scope, action: "changeTrack" as const, selection };

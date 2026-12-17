@@ -63,6 +63,13 @@ const latestReason = Prisma.sql`(
         ORDER BY ev.created_at DESC,ev.id DESC LIMIT 1
       )`;
 
+const preferredReason = Prisma.sql`coalesce((
+        SELECT p."exitReasonCode" FROM places p
+        WHERE students.leaving AND p.student_id=students.student_id AND p.declined
+          AND p."exitReasonCode" IS NOT NULL
+        ORDER BY p.declined_at DESC,p.id DESC LIMIT 1
+      ),${latestReason})`;
+
 /**
  * Why students leave, apart from how many continue (`continuity-forecast.ts`): neither reads the
  * other. Each student counts once, in one group only.
@@ -121,12 +128,7 @@ export async function exitReasons(db: TransactionClient, now: Date): Promise<Exi
     ), students AS (
       SELECT student_id,true AS leaving FROM leaving UNION ALL SELECT student_id,false FROM at_risk
     ), origins AS (
-      SELECT students.leaving,coalesce((
-        SELECT p."exitReasonCode" FROM places p
-        WHERE students.leaving AND p.student_id=students.student_id AND p.declined
-          AND p."exitReasonCode" IS NOT NULL
-        ORDER BY p.declined_at DESC,p.id DESC LIMIT 1
-      ),${latestReason}) AS reason
+      SELECT students.leaving,${preferredReason} AS reason
       FROM students
       JOIN "Student" st ON st.id=students.student_id AND st.deleted_at IS NULL
     ), totals AS (

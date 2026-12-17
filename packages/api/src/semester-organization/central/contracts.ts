@@ -50,6 +50,7 @@ const exitFields = z.object({
   signed: z.boolean(),
 });
 export const decision = z.discriminatedUnion("action", [
+  batch.extend({ action: z.literal("undo") }),
   batch.extend({ action: z.literal("confirm") }),
   batch.extend({ action: z.literal("unconfirm") }),
   batch.extend({ action: z.literal("move"), planId: id, planVersion: z.number().int().positive() }),
