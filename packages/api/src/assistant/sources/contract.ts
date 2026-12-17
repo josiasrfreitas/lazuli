@@ -14,6 +14,7 @@ type Category =
   | { acceptedValues: readonly string[]; valueLabels: Readonly<Record<string, string>> }
   | { acceptedValues?: never; valueLabels?: never };
 type Template = Category & {
+  classReference?: true;
   access: Access;
   type: "number" | "text" | "date" | "boolean";
   unit:
@@ -58,6 +59,7 @@ export const reference = {
   unit: "reference",
   filter: "equal",
 } as const;
+export const classReference = { ...reference, classReference: true } as const;
 export const documentReference = { ...reference, filter: "document" } as const;
 export const person = { ...reference, filter: "person" } as const;
 const performance = ["teacher-performance"] as const;

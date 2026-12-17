@@ -185,6 +185,35 @@ void it("restores the private ledger from JSON and refuses a revoked scope", asy
     await db.user.update({ where, data: { role: "ADMIN" } });
   }
 });
+void it("grants only projected aliases and revokes discarded reads, including CPF", async () => {
+  const id = await createConversation(session);
+  const chat = await openConversation(session, id, options);
+  const empty = await chat.read({ nome: "lista_alunos", filtros: { idade: 999 } });
+  assert.equal(empty.result.total, 0);
+  const { ids } = await exportConversation(session, id);
+  const tokens = ids
+    .map(([, token]) => token)
+    .filter((token) => /^(?:ALUNO|DOCUMENTO)_/u.test(token));
+  assert.ok(tokens.some((token) => token.startsWith("DOCUMENTO_")));
+  for (const token of tokens)
+    assert.deepEqual(await chat.deliver(token), { text: "", unknown: [token] });
+  const all = await chat.read({ nome: "lista_alunos" });
+  const cpf = String(all.result.rows.find((row) => row.cpf)?.cpf);
+  assert.deepEqual((await chat.deliver(cpf)).unknown, []);
+  await chat.discard([all.id]);
+  assert.deepEqual((await chat.deliver(cpf)).unknown, [cpf]);
+  const kept = await chat.keep(all.result, [empty.id]);
+  const hidden = await chat.window({
+    conversation: id,
+    result: kept.id,
+    columns: ["cpf"],
+    offset: 0,
+    limit: 100,
+  });
+  assert.ok(hidden.rows.some((row) => row.cpf === "Referência indisponível"));
+  assert.ok(hidden.rows.every((row) => row.cpf === null || row.cpf === "Referência indisponível"));
+});
+
 void it("projects CPF aliases by value, never RG, and rechecks the document on delivery", async () => {
   const conversation = await createConversation(session);
   const chat = await openConversation(session, conversation, options);
