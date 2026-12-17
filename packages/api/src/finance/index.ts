@@ -346,5 +346,8 @@ export {
   receiptFields,
 } from "./internal/student-payments-query.js";
 export { studentPaymentWhere } from "./internal/student-payments-query.js";
-export { activeAgreementInstallment } from "./internal/installment-details.js";
+export {
+  activeAgreementInstallment,
+  agreementHistoryInstallment,
+} from "./internal/installment-details.js";
 export { treatedBalance } from "./internal/treatment-preview.js";

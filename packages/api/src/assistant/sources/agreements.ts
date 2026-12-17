@@ -1,5 +1,9 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
-import { activeAgreementInstallment, treatedBalance } from "../../finance/index.js";
+import {
+  activeAgreementInstallment,
+  agreementHistoryInstallment,
+  treatedBalance,
+} from "../../finance/index.js";
 
 import {
   category,
@@ -92,7 +96,7 @@ export const agreements: Source = {
   async people(tx) {
     const individual = await tx.installmentAgreement.groupBy({
       by: ["actorId", "actorName"],
-      where: { installment: activeAgreementInstallment() },
+      where: { installment: agreementHistoryInstallment },
       orderBy: { actorId: "asc" },
       take: limit + 1,
     });
@@ -100,7 +104,7 @@ export const agreements: Source = {
       by: ["actorId", "actorName"],
       where: {
         deletedAt: null,
-        adjustments: { some: { deletedAt: null, installment: activeAgreementInstallment() } },
+        adjustments: { some: { deletedAt: null, installment: agreementHistoryInstallment } },
       },
       orderBy: { actorId: "asc" },
       take: limit + 1,

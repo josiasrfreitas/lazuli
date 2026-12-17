@@ -1,13 +1,18 @@
 import type { Prisma } from "@lazuli/db";
 import type { FinanceDatabase } from "./shared.js";
 
+// Historical names must remain protected after the payer leaves the ledger.
+export const agreementHistoryInstallment = {
+  deletedAt: null,
+  order: { deletedAt: null, cancelledAt: null },
+} satisfies Prisma.InstallmentWhereInput;
+
 export function activeAgreementInstallment(ids?: readonly string[]): Prisma.InstallmentWhereInput {
   const payer = { deletedAt: null, ...(ids && { id: { in: [...ids] } }) };
   return {
-    deletedAt: null,
+    ...agreementHistoryInstallment,
     order: {
-      deletedAt: null,
-      cancelledAt: null,
+      ...agreementHistoryInstallment.order,
       OR: [{ contract: { payer } }, { contractId: null, payer }],
     },
   };

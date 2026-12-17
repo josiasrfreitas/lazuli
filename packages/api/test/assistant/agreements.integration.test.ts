@@ -58,8 +58,24 @@ void it("keeps one event per agreement and reads only the affected installments"
   await list.check("motivo", true);
   await test.test("uses the ledger payer eligibility with and without a payer filter", async () => {
     const removed = await paymentFixture(prefix);
+    const exclusive = await db.user.create({
+      data: {
+        id: randomUUID(),
+        role: "ADMIN",
+        email: randomUUID() + "@example.test",
+        name: "Renata Ferraz",
+        isEnabled: false,
+        deletedAt: PAYMENT_NOW,
+      },
+    });
     await db.installmentAgreement.create({
-      data: { ...data, installmentId: removed.installmentId, commandId: randomUUID() },
+      data: {
+        ...data,
+        installmentId: removed.installmentId,
+        commandId: randomUUID(),
+        actorId: exclusive.id,
+        actorName: exclusive.name,
+      },
     });
     try {
       await db.payer.update({ where: { id: removed.payerId }, data: { deletedAt: PAYMENT_NOW } });
@@ -83,8 +99,14 @@ void it("keeps one event per agreement and reads only the affected installments"
         );
       }
       assert.equal(all.total, 2);
+      const aliases = new Aliases(createAliasBook(), await directory(db, [agreements]));
+      assert.match(
+        aliases.mask("quantos acordos foram feitos por renata ferraz?"),
+        /^quantos acordos foram feitos por (?:COLABORADOR|PESSOA_NAO_LOCALIZADA)_\d+\?$/u,
+      );
     } finally {
       await db.installmentAgreement.deleteMany({ where: { installmentId: removed.installmentId } });
+      await db.user.delete({ where: { id: exclusive.id } });
     }
   });
   await test.test("avoids summing the same balance twice", async () => {
