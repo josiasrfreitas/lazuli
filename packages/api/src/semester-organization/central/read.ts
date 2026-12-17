@@ -116,7 +116,7 @@ export async function readCentral(ctx: Context, semesterId: string): Promise<Boa
   const rooms = await roomsFor(ctx, semesterId);
   const rows = await placementsFor(ctx, { semesterId });
   const roster = await population(ctx, { start: target.startDate, today: new Date(today) });
-  const successors = await lastStages(ctx, rows);
+  const lastByStage = await lastStages(ctx, rows);
   const academic = await readFormationAcademics(db, {
     progressIds: rows.flatMap((row) => (row.sourceProgressId ? [row.sourceProgressId] : [])),
     now,
@@ -136,7 +136,7 @@ export async function readCentral(ctx: Context, semesterId: string): Promise<Boa
   });
   const people = peopleFor(rows, {
     rooms,
-    successors,
+    lastByStage,
     members,
     academic,
     hasAcademicData,

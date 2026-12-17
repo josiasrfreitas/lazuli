@@ -735,9 +735,8 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
       retired.people.find((candidate) => candidate.id === selected(699).id)?.lastStage,
       true,
     );
-    assert.equal(
-      retired.people.find((candidate) => candidate.id === selected(21).id)?.lastStage,
-      null,
-    );
+    const intermediate = retired.people.find((candidate) => candidate.id === selected(21).id)!;
+    assert.equal(intermediate.lastStage, false);
+    assert.ok(!intermediate.gaps.includes("Percurso não informado"));
   });
 });

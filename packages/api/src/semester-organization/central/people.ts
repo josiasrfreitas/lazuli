@@ -173,7 +173,7 @@ function missingInfo(row: Row, info: Situation): string[] {
 }
 type Resources = {
   rooms: Room[];
-  successors: Map<string, string | null>;
+  lastByStage: Map<string, boolean>;
   members: Set<string>;
   hasAcademicData: boolean;
   academic: Map<string, FormationAcademics>;
@@ -195,8 +195,8 @@ function exitFlow(started: boolean, publishedAt: Date | null): Person["exitFlow"
   return publishedAt ? "formation" : "central";
 }
 function proposalInfo(row: Row, resources: Resources): Omit<Situation, "roomId"> {
-  const { successors, members, academic, financial, rooms } = resources;
-  const last = isLast(row, successors);
+  const { lastByStage, members, academic, financial, rooms } = resources;
+  const last = isLast(row, lastByStage);
   const current = !!row.sourceEnrollmentId || members.has(row.studentId);
   const scores = academics(academic.get(row.sourceProgressId ?? ""));
   const status = proposalStatus(row, last);
