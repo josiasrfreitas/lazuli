@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Aliases, createAliasBook } from "../../src/assistant/aliases.js";
 import { stageLabel } from "../../src/assistant/sources/labels.js";
-import { page } from "../../src/assistant/window.js";
+import { personKinds } from "../../src/assistant/sources/contract.js";
+import { grants, page } from "../../src/assistant/window.js";
 
 function example(): Aliases {
   return new Aliases(
@@ -77,3 +78,42 @@ void it("distinguishes an unavailable alias from a missing value", () => {
   });
   assert.deepEqual(show("devedor", null, "calcular"), { devedor: null, saldo_reais: 10 });
 });
+
+for (const kind of personKinds) {
+  void it("expands only granted " + kind + " references", () => {
+    const aliases = new Aliases(
+      createAliasBook(),
+      new Map([
+        ["first", { name: "Primeira Pessoa", kind }],
+        ["other", { name: "Outra Pessoa", kind }],
+      ]),
+    );
+    const first = aliases.token("first"),
+      other = aliases.token("other");
+    const result = {
+      name: "lista_alunos",
+      columns: [{ name: "aluno", type: "text" as const }],
+      rows: [{ aluno: first }],
+      total: 1,
+      filters: {},
+      cut: false,
+    };
+    aliases.book.reads.set("r1", grants(result));
+    const window = page(
+      { conversation: "id", result: "r2", columns: ["aluno"], limit: 2, offset: 0 },
+      {
+        aliases,
+        result: {
+          ...result,
+          name: "calcular",
+          total: 2,
+          rows: [{ aluno: first }, { aluno: other }],
+        },
+      },
+    );
+    assert.deepEqual(window.rows, [
+      { aluno: "Primeira Pessoa" },
+      { aluno: "Referência indisponível" },
+    ]);
+  });
+}

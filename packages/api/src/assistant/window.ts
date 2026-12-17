@@ -3,7 +3,7 @@ import type { ResultRequest, ResultWindow } from "./answer.js";
 import type { Aliases } from "./aliases.js";
 import type { Result, Row, Cell } from "./result.js";
 import { sources } from "./sources/index.js";
-import { SourceError, type Column } from "./sources/contract.js";
+import { personKinds, SourceError, type Column } from "./sources/contract.js";
 type Role = "person" | "document" | "class" | "technical";
 function declaredRole(column: Column): Role | undefined {
   if (column.filter === "person" || column.filter === "document") return column.filter;
@@ -24,7 +24,7 @@ function role(sourceName: string, key: string): Role | undefined {
   return roles.size === 1 ? [...roles][0] : undefined;
 }
 const patterns = {
-  person: /^(?:ALUNO|RESPONSAVEL|PROFESSOR|PAGADOR)_\d+$/u,
+  person: new RegExp("^(?:" + personKinds.join("|") + ")_[0-9]+$", "u"),
   document: /^DOCUMENTO_\d+$/u,
   class: /^TURMA_\d+$/u,
   technical: /^REF_\d+$/u,

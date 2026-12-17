@@ -1,13 +1,13 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { personDocuments } from "../students/documents.js";
 import type { TransactionClient } from "@lazuli/db";
-import { normalize, type References, type Source } from "./sources/contract.js";
+import { type PersonKind, normalize, type References, type Source } from "./sources/contract.js";
 
 type Entry = {
   related?: Set<string>;
   cpf?: string | null;
   name: string;
-  kind: string;
+  kind: PersonKind | "TURMA" | "DOCUMENTO";
   documents?: (string | null)[];
 };
 type Directory = Map<string, Entry>;
@@ -287,7 +287,7 @@ function searchMatches(
   }
   return false;
 }
-function roleAtEnd(before: string): string | undefined {
+function roleAtEnd(before: string): PersonKind | undefined {
   if (/\b(?:professora?|prof|docente)$/u.test(before)) return "PROFESSOR";
   if (/\b(?:alun[oa]|estudante)$/u.test(before)) return "ALUNO";
   if (/\bpagadora?$/u.test(before)) return "PAGADOR";

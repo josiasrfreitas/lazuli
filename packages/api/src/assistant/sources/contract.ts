@@ -4,6 +4,24 @@ import type { TransactionClient } from "@lazuli/db";
 import type { StaffUser } from "../../trpc/context.js";
 
 import type { Cell, Row } from "../result.js";
+export const personKinds = [
+  "ALUNO",
+  "RESPONSAVEL",
+  "PROFESSOR",
+  "PAGADOR",
+  "INTERESSADO",
+  "COLABORADOR",
+] as const;
+export type PersonKind = (typeof personKinds)[number];
+export type SourcePerson = {
+  id: string;
+  name: string;
+  kind: PersonKind;
+  related?: Set<string>;
+  maskOnly?: boolean;
+  formerNames?: string[];
+};
+
 type Access = {
   read: readonly Capability[];
   filter: readonly Capability[];
