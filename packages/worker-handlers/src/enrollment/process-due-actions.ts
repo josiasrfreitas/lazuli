@@ -1,7 +1,7 @@
 import type { DatabaseClient, Prisma, TransactionClient } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
 
-import { canApplyEntry, suspendUncoveredMemberships } from "./contract-coverage.js";
+import { canApplyEntry } from "./contract-coverage.js";
 import { reconcileDueSemesterPlacements } from "./semester-placements.js";
 
 type Database = TransactionClient;
@@ -131,7 +131,7 @@ function exitReason(action: DueAction): "SUSPENDED" | "TRANSFERRED" | "DROPPED" 
   return action.exitReason === "TRANSFERRED" ? "TRANSFERRED" : "DROPPED";
 }
 
-/** Daily processing drains the backlog in atomic batches instead of leaving action 101 for tomorrow. */
+/** Drain scheduled actions in atomic batches. Contract expiry alone does not confirm departure. */
 export async function processAllDueEnrollmentActions(input: {
   database: DatabaseClient;
   now: Date;
@@ -148,5 +148,4 @@ export async function processAllDueEnrollmentActions(input: {
       { timeout: 30_000 },
     );
   }
-  await suspendUncoveredMemberships(input.database, today);
 }
