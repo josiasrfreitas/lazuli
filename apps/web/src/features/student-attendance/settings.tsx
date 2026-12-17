@@ -11,6 +11,10 @@ export function AttendanceSettingsPage(): ReactElement {
   const query = trpc.studentAttendance.settings.useQuery(undefined, { retry: false });
   return (
     <section className={styles.section} aria-label={copyPt.schoolLocation}>
+      <header className={styles.introduction}>
+        <h2>{copyPt.schoolLocation}</h2>
+        <p>{copyPt.newFaceToFaceLinksUseThisArea}</p>
+      </header>
       {query.error && (
         <ToastAlert variant="destructive">
           {copyPt.couldNotLoadLocation}{" "}
@@ -37,7 +41,6 @@ function LocationLoading(): ReactElement {
       aria-busy="true"
     >
       <div className={styles.controls} aria-hidden="true">
-        <InlineSkeleton shape="block" className="h-6 w-48" />
         <InlineSkeleton className="h-4 w-full" />
         <InlineSkeleton shape="block" className="h-8 w-full" />
         <InlineSkeleton className="h-4 w-32" />

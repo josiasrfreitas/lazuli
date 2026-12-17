@@ -25,7 +25,8 @@ export const PAGE_ACCESS = {
   "/": ADMINISTRATIVE,
   "/acompanhamento/intervencoes/[id]": ADMINISTRATIVE_AND_TEACHER,
   "/acompanhamento/ocorrencias/[id]": ADMINISTRATIVE_AND_TEACHER,
-  "/ajustes": ADMINISTRATIVE,
+  // Each section inside follows `features/settings/sections.ts`; teachers only get their own.
+  "/ajustes": ADMINISTRATIVE_AND_TEACHER,
   // The modules and cards inside follow `features/analytics/modules.ts` and `card-catalog.ts`.
   // The former `/pedagogico/analytics`, `/financeiro` and `/comercial/analytics` redirect here.
   "/analytics": ADMINISTRATIVE,
