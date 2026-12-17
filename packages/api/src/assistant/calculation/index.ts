@@ -201,6 +201,9 @@ function assemble(
         ]),
       )
     : undefined;
+  const additive = labeled.columns
+    .filter((_column, index) => output.additive?.includes(names[index]!))
+    .map((column) => column.name);
   const installments = included ?? inheritedInstallments(output, tables);
   return {
     name: "calcular",
@@ -209,6 +212,7 @@ function assemble(
     ...partialMarker(output, tables),
     ...(installments ? { installments } : {}),
     ...labeled,
+    ...(additive.length > 0 ? { additive } : {}),
     ...(totals ? { totals } : {}),
     total: rows.length,
     cut: false,

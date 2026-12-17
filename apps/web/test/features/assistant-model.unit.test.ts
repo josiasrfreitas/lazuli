@@ -32,7 +32,14 @@ void it("keeps the parts in their order even when one arrives late", () => {
     {
       type: "part",
       position: 1,
-      part: { type: "table", result: "r1", columns: ["aluno"], title: "Lista" },
+      part: {
+        type: "table",
+        width: "full",
+        style: null,
+        result: "r1",
+        columns: ["aluno"],
+        title: "Lista",
+      },
     },
     text(0, "Antes"),
     text(0, " disso."),
@@ -126,6 +133,8 @@ function chart(axes: readonly [string, string], window: ResultWindow): ChartMode
   ]);
   const part: Omit<ChartRequest, "x" | "y"> = {
     type: "chart",
+    width: "full",
+    style: null,
     form: "bar",
     extra: [],
     split: null,

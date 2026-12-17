@@ -184,17 +184,38 @@ void it("shows the rest of the answer when one part fails", async () => {
     {
       type: "part",
       position: 1,
-      part: { type: "table", result: "missing", columns: ["turma"], title: "Some" },
+      part: {
+        type: "table",
+        width: "full",
+        style: null,
+        result: "missing",
+        columns: ["turma"],
+        title: "Some",
+      },
     },
     {
       type: "part",
       position: 2,
-      part: { type: "table", result: "seats", columns: ["inexistente"], title: "Outra" },
+      part: {
+        type: "table",
+        width: "full",
+        style: null,
+        result: "seats",
+        columns: ["inexistente"],
+        title: "Outra",
+      },
     },
     {
       type: "part",
       position: 3,
-      part: { type: "table", result: "seats", columns: ["turma"], title: "Turmas" },
+      part: {
+        type: "table",
+        width: "full",
+        style: null,
+        result: "seats",
+        columns: ["turma"],
+        title: "Turmas",
+      },
     },
     { type: "done" },
   ];

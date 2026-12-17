@@ -288,6 +288,7 @@ void it("replays a stored legacy chart and preserves an explicit form on the sam
     { type: "text", text: "Turmas" },
     old,
     { ...old, form: "bar-horizontal", extra: [], split: null },
+    { type: "table", result: id, title: "Turmas", columns: ["turma"] },
   ];
   active.history.archive.push({
     turn,
@@ -306,6 +307,7 @@ void it("replays a stored legacy chart and preserves an explicit form on the sam
   const replayed = await ask(turn);
   assert.match(replayed, /"form":"bar"/u);
   assert.match(replayed, /"form":"bar-horizontal"/u);
+  assert.match(replayed, /"type":"table".*"width":"full","style":null/u);
   assert.equal(send.mock.callCount(), 0);
 });
 

@@ -40,6 +40,7 @@ const percent = 100;
 const relativeFields = "column base by as";
 type Relative = Extract<Step, { op: "share" | "diff" | "variation" }>;
 export type Output = {
+  additive?: string[] | undefined;
   partial?: boolean;
   omitInstallments?: boolean;
   narrowed?: boolean;
@@ -119,11 +120,15 @@ function validate(step: Step, index: number): void {
     );
   }
 }
+function additiveMetric(spec: string): boolean {
+  return spec === "count" || spec.startsWith("count:") || spec.startsWith("sum:");
+}
 class StepRunner {
   private readonly used = new Set<string>();
   readonly groupColumns = new Set<string>();
   private readonly descriptions = new Map<string, string>();
   private readonly known: Map<string, string | undefined>;
+  private additive: string[] = [];
   private grand: Row | undefined;
   private groupKeys: string[] = [];
   private included: string[] | undefined;
@@ -159,6 +164,7 @@ class StepRunner {
       known: this.known,
       descriptions: this.descriptions,
       grand: this.grand,
+      additive: this.additive,
       groupKeys: this.groupKeys,
       included: this.tracking ? installments(this.rows) : this.included,
     };
@@ -318,6 +324,7 @@ class StepRunner {
     const { op } = step;
     this.names = this.columns(op === "select" ? step.columns : step.by);
     check(this.names.length, "Escolha ao menos uma coluna.");
+    this.additive = this.additive.filter((name) => this.names.includes(name));
     if (op === "distinct") {
       const before = this.rows.length;
       this.rows = grouped(this.rows, { by: this.names, signal: this.signal }).map((groupRows) =>
@@ -406,6 +413,9 @@ class StepRunner {
       return [name, () => fn(table.rows)] as const;
     });
 
+    this.additive = Object.entries(step.metrics)
+      .filter(([, spec]) => additiveMetric(spec))
+      .map(([name]) => name);
     this.groupKeys = by;
     this.grand =
       by.length > 0
@@ -451,6 +461,7 @@ class StepRunner {
       ),
     }));
     for (const alias of aliases) this.known.set(alias, metricUnit(step.metric, this.known));
+    this.additive = additiveMetric(step.metric) ? aliases : [];
     this.names = [...by, ...aliases];
     // Return labels separately so that pivot this.columns are reusable as identifiers.
     for (let position = 0; position < labels.length; position++)

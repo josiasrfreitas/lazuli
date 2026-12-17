@@ -11,6 +11,8 @@ export type Coverage = { id: string; name: string; filters: Record<string, JsonV
 export type Result = {
   // Internal only. Never expose join provenance to the model or UI.
   joined?: true;
+  // Internal provenance for additive chart tails and table totals, never inferred from a metric alias.
+  additive?: string[];
   // Internal only. The source omitted rows that its public coverage cannot describe.
   partial?: true;
   coverage?: Coverage[];

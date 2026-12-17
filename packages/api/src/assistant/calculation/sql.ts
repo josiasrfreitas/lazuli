@@ -63,6 +63,7 @@ export async function runSql(
       descriptions: new Map(),
       groupKeys: summary.grouped ? names : [],
       grand: summary.grand,
+      additive: summary.additive,
     },
   };
 }

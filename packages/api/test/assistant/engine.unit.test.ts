@@ -42,7 +42,14 @@ void test("answers with checked text through an injected provider", async () => 
 
 const actor = { role: "ADMIN", now: new Date(), semester: "2026.2" };
 const text = { type: "text", text: "Confira as turmas." };
-const invalid = { type: "table", result: "r99", columns: ["turma"], title: "Turmas" };
+const invalid = {
+  type: "table",
+  width: "full",
+  style: null,
+  result: "r99",
+  columns: ["turma"],
+  title: "Turmas",
+};
 function replay(send: typeof fetch, failures: object[] = []): ReturnType<typeof createAssistant> {
   const model = createChatLanguageModel("gpt-6.1-terra", {
     source: { OPENAI_API_KEY: "fake" },
@@ -110,6 +117,8 @@ void test("shares one tool-free rewrite between an unknown alias and an invalid 
     if (choices.length === 2) assert.match(body, /gráfico.*resultado r99 inexistente/iu);
     const chart = {
       type: "chart",
+      width: "full",
+      style: null,
       form: "bar",
       extra: [],
       split: null,
@@ -521,6 +530,8 @@ void test("changes only the chart form on agora em pizza in the same conversatio
     bodies.push(serializedBody(init?.body));
     const chart = {
       type: "chart",
+      width: "full",
+      style: null,
       result: "r1",
       title: "Vagas",
       ["x"]: "turma",
@@ -553,15 +564,17 @@ void test("changes only the chart form on agora em pizza in the same conversatio
       });
     },
   };
-  for (const question of ["Vagas em anel", "agora em pizza"])
+  for (const question of ["Vagas em anel", "agora em pizza", "Mostre de novo"])
     await answer(
       actor,
       { question, history, conversation: shared },
       capture(events),
       new AbortController().signal,
     );
-  assert.equal(bodies.length, 2);
-  assert.match(bodies[0]!, /"required":\[[^\]]*"form","extra","split"\]/u);
+  assert.equal(bodies.length, 3);
+  assert.match(bodies[2]!, /agora em pizza/u);
+  assert.match(bodies[2]!.replaceAll("\\", ""), /"form":"pie"/u);
+  assert.match(bodies[0]!, /"required":\[[^\]]*"form","extra","split","width","style"\]/u);
   assert.match(bodies[1]!, /agora em pizza/u);
   assert.match(bodies[1]!.replaceAll("\\", ""), /"form":"ring"/u);
   assert.match(history.archive[1]!.answer, /"form":"pie"/u);
@@ -569,6 +582,6 @@ void test("changes only the chart form on agora em pizza in the same conversatio
     events
       .filter((event) => event.type === "part")
       .map((event) => event.part.type === "chart" && event.part.form),
-    ["ring", "pie"],
+    ["ring", "pie", "pie"],
   );
 });

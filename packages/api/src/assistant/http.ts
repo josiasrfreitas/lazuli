@@ -1,3 +1,4 @@
+import { limit as maxChartRows } from "./sources/contract.js";
 import { chatQuestionSchema } from "@lazuli/validators";
 import { z } from "zod";
 import { AssistantError } from "./failure.js";
@@ -5,6 +6,7 @@ import type { Events } from "./tools.js";
 const maxColumns = 8,
   maxRows = 1000,
   maxPoints = 120,
+  maxHeatmap = 576,
   pageSize = 25;
 const identifier = z.string().uuid();
 export const input = z.discriminatedUnion("type", [
@@ -20,7 +22,12 @@ export const input = z.discriminatedUnion("type", [
     result: z.string().regex(/^r[1-9]\d*$/),
     columns: z.array(z.string()).min(1).max(maxColumns),
     offset: z.number().int().nonnegative().lt(maxRows),
-    limit: z.union([z.literal(pageSize), z.literal(maxPoints)]),
+    limit: z.union([
+      z.literal(pageSize),
+      z.literal(maxPoints),
+      z.literal(maxHeatmap),
+      z.literal(maxChartRows),
+    ]),
     sort: z.object({ column: z.string(), direction: z.enum(["asc", "desc"]) }).optional(),
   }),
 ]);
