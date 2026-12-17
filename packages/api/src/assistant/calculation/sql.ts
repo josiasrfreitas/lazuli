@@ -1,4 +1,4 @@
-import { partialResult } from "./sql-subset.js";
+import { narrowsSubset, partialResult } from "./sql-subset.js";
 import { civilDate } from "./dates.js";
 import { copy } from "./lineage.js";
 import type { Result, Row } from "../result.js";
@@ -57,6 +57,7 @@ export async function runSql(
       names,
       included,
       partial: await partialResult(request, rows),
+      narrowed: narrowsSubset(request),
       omitInstallments: /\bfilter\s*\(/iu.test(sql),
       known: sqlUnits(sql, tables),
       descriptions: new Map(),

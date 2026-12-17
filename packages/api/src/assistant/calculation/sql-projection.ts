@@ -17,12 +17,19 @@ export async function traceDerivedJoin(
   const start = flat.search(/\bselect\b/iu);
   const relation = sql.slice(from);
   const inputs = relations(relation);
-  const ids = inputs.map((input) => input.alias + "." + input.key);
+  const ids = inputs.flatMap((input) => [
+    input.alias + "." + input.key,
+    input.alias + "." + input.key + "_size",
+  ]);
   const statement = sql.slice(0, from) + ", " + ids.join(",") + " " + numbered(relation, inputs);
   const result = await new Workspace(tables, signal).query(statement);
   if (result.status !== "ok" || result.truncated || result.rows.length !== output.length) return;
   const fields = selectors(sql.slice(start, from), inputs);
   if (!matches(result.rows, output)) return;
+  if (scalarLookup(result.rows, inputs)) {
+    for (const row of output) projectOrigins(row, { first: {}, fields: new Map(), joined: false });
+    return;
+  }
   attach({ rows: result.rows, output }, { fields, inputs });
 }
 function matches(rows: Row[], output: Row[]): boolean {
@@ -67,4 +74,12 @@ function attach(
       );
     projectOrigins(out, { first: roots.get(root)!, fields: columns, joined: true });
   }
+}
+
+// A scalar lookup cannot multiply rows of the other relation. Measure
+// cardinality before ON and WHERE, not just the matching key values.
+function scalarLookup(rows: Row[], inputs: Relation[]): boolean {
+  return (
+    inputs.filter((input) => rows.some((row) => Number(row[input.key + "_size"]) > 1)).length <= 1
+  );
 }

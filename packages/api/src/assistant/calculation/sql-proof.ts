@@ -51,7 +51,7 @@ function joinedBlocks(statement: string, outer: boolean): Block[] {
 export function relations(sql: string): Relation[] {
   const found: Relation[] = [];
   const pattern =
-    /\b(?:from|join)\s+(\w+|\(\s*\))(?:\s+(?:as\s+)?(?!where\b|join\b|inner\b|left\b|right\b|on\b|using\b|cross\b|outer\b|full\b)(\w+))?/giu;
+    /\b(?:from|join)\s+(\w+|\(\s*\))(?:\s+(?:as\s+)?(?!where\b|join\b|inner\b|left\b|right\b|on\b|using\b|cross\b|outer\b|full\b|order\b|group\b|limit\b|having\b)(\w+))?/giu;
   for (const match of surface(sql).matchAll(pattern)) {
     const start = match.index + match[0].indexOf(match[1]!);
     const source = sql.slice(start, start + match[1]!.length);
@@ -107,6 +107,9 @@ export function numbered(relation: string, selected: Relation[]): string {
       relation.slice(0, start) +
       "(SELECT *, row_number() OVER () AS " +
       key +
+      ", count(*) OVER () AS " +
+      key +
+      "_size" +
       " FROM " +
       source +
       ") AS " +

@@ -195,7 +195,7 @@ function assemble(
     name: "calcular",
     ...joinMarker(labeled.rows),
     coverage: covered,
-    ...partialMarker(output),
+    ...partialMarker(output, tables),
     ...(installments ? { installments } : {}),
     ...labeled,
     ...(totals ? { totals } : {}),
@@ -270,8 +270,18 @@ function transferOrigins(output: Output, labeled: Pick<Result, "rows" | "columns
 function joinMarker(rows: Row[]): Pick<Result, "joined"> {
   return rows.some((row) => joined(row)) ? { joined: true } : {};
 }
-function partialMarker(output: Output): Pick<Result, "partial"> {
-  return output.partial ? { partial: true } : {};
+function partialMarker(output: Output, tables: Result[]): Pick<Result, "partial" | "meaning"> {
+  if (!output.partial) return {};
+  const previous = tables.find(
+    (table) => table.partial && table.meaning?.startsWith("Considera só as linhas de "),
+  );
+  if (previous?.meaning) return { partial: true, meaning: previous.meaning };
+  if (!output.narrowed) return { partial: true };
+  const source = tables.find((table) => table.partial) ?? tables[0]!;
+  return {
+    partial: true,
+    meaning: "Considera só as linhas de " + source.name + ", que já era um recorte.",
+  };
 }
 function inheritedInstallments(output: Output, tables: Result[]): string[] | undefined {
   return !output.omitInstallments && tables.length === 1 ? tables[0]?.installments : undefined;

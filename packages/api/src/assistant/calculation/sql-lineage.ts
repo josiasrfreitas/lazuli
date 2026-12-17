@@ -137,10 +137,7 @@ function identityQuery({ sql }: SqlRequest, { sources, from, masked }: Plan): st
 export async function checkJoin(request: SqlRequest, output: Row[]): Promise<void> {
   const parsed = await checkedPlan(request);
   preserveJoinedRows(request, output);
-  if (!parsed) {
-    if (output.some((row) => joined(row))) await traceDerivedJoin(request, output);
-    return;
-  }
+  if (!parsed) return checkDerived(request, output);
   const { sources } = parsed;
   const track = trackProjection(parsed) && !sources.some(({ table }) => missingOrigins(table.rows));
   const checks = measures(parsed);
@@ -224,4 +221,7 @@ async function checkedPlan(request: SqlRequest): Promise<Plan | undefined> {
     )?.length ?? 0;
   await requireProof(request, checks.length + explicit);
   return parsed;
+}
+async function checkDerived(request: SqlRequest, output: Row[]): Promise<void> {
+  if (output.some((row) => joined(row))) await traceDerivedJoin(request, output);
 }

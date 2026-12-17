@@ -506,23 +506,27 @@ void it("protects partial rows even if a later date still matches", async () => 
   );
   results.set("r3", saved);
   const sum = { op: "group", by: [], metrics: { total_reais: "sum:valor_reais" } };
-  await assert.rejects(
-    () =>
-      runSteps(
-        {
-          ids: ["r3"],
-          steps: [{ op: "filter", column: "data", test: "eq", value: "2026-01-10" }, sum],
-        },
-        results,
-      ),
-    /recorte/,
+  const warning = "Considera só as linhas de r3, que já era um recorte.";
+  const filtered = await runSteps(
+    {
+      ids: ["r3"],
+      steps: [{ op: "filter", column: "data", test: "eq", value: "2026-01-10" }, sum],
+    },
+    results,
   );
-  await assert.rejects(
-    () => runSteps({ ids: ["r3"], steps: [{ ...sum, by: ["aluno"] }] }, results),
-    /recorte/,
+  assert.equal(filtered.rows[0]?.total_reais, 200);
+  assert.equal(filtered.meaning, warning);
+  const grouped = await runSteps({ ids: ["r3"], steps: [{ ...sum, by: ["aluno"] }] }, results);
+  assert.equal(grouped.meaning, warning);
+  results.set("r4", grouped);
+  const reused = await runSteps(
+    { ids: ["r4"], steps: [{ op: "select", columns: ["aluno"] }] },
+    results,
   );
+  assert.equal(reused.meaning, warning);
   const subtotal = await runSteps({ ids: ["r3"], steps: [sum] }, results);
   assert.equal(subtotal.rows[0]?.total_reais, 200);
+  assert.equal(subtotal.meaning, undefined);
 });
 const member = (value: string): Input => ({ op: "filter", column: "aluno", test: "eq", value });
 void it("does not treat the remaining group member as the full group", async () => {
@@ -608,4 +612,30 @@ void it("limits join multiplicity checks to contributors of the aggregate filter
     { results: sources(), ids: ["r1", "r2"] },
   );
   assert.equal(out.rows[0]?.total_reais, 300);
+});
+
+void it("distinguishes a partial nonempty sum from an empty relation", async () => {
+  const results = sources();
+  results.get("r1")!.rows[1]!.data = "2026-01-10";
+  results.set("r5", await query("SELECT * FROM r1 ORDER BY valor_reais DESC LIMIT 1", { results }));
+  const out = await query(
+    "SELECT SUM(valor_reais) AS total_reais FROM r5 WHERE data='2026-01-10'",
+    { results, ids: ["r5"] },
+  );
+  assert.equal(out.meaning, "Considera só as linhas de r5, que já era um recorte.");
+  assert.equal(out.rows[0]?.total_reais, 200);
+});
+void it("does not lose identity on a scalar denominator", async () => {
+  const results = sources();
+  const base = await query(
+    "WITH n AS (SELECT COUNT(*) AS amount FROM r2) SELECT r1.valor_reais*1.0/n.amount AS valor_reais FROM r1 CROSS JOIN n ORDER BY valor_reais",
+    { results, ids: ["r1", "r2"] },
+  );
+  assert.equal(base.joined, undefined);
+  results.set("r5", base);
+  const sum = await runSteps(
+    { ids: ["r5"], steps: [{ op: "group", by: [], metrics: { total_reais: "sum:valor_reais" } }] },
+    results,
+  );
+  assert.equal(sum.rows[0]?.total_reais, 75);
 });
