@@ -92,6 +92,10 @@ function PartView({ part, streaming }: { part: TurnPart; streaming: boolean }): 
 }
 
 function failureText({ failure }: Turn): string {
+  if (failure?.reason === "expired") return copyPt.assistantExpired;
+  if (failure?.reason === "size") return copyPt.assistantSize;
+  if (failure?.reason === "budget") return copyPt.assistantBudget;
+  if (failure?.reason === "running") return copyPt.assistantRunning;
   if (failure?.reason === "connection") return copyPt.assistantConnection;
   if (failure?.reason !== "busy") return copyPt.assistantFailed;
   return failure.retryAfterSeconds === undefined

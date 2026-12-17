@@ -2,7 +2,7 @@
 
 import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 import type { ChatModelId, RouterOutputs } from "@lazuli/api";
-import { lazy, useState, type ReactElement } from "react";
+import { lazy, useState, type ReactNode, type ReactElement } from "react";
 import { trpc } from "~/lib/trpc";
 
 import copyPt from "../../../i18n/pt";
@@ -26,6 +26,7 @@ import {
 
 /** Stands in until the server names the default; nothing can be asked before that. */
 const UNKNOWN_MODEL: ChatModelId = "gpt-6-luna";
+const LapisHome = lazy(() => import("../../assistant/lapis-home"));
 const ChatHome = lazy(() =>
   import("../chat-home").then(({ ChatHome: Component }) => ({ default: Component })),
 );
@@ -115,7 +116,7 @@ export function Landing({
   person,
   arriving,
 }: {
-  person: HomePerson & { mayUseChat: boolean };
+  person: HomePerson & { mayUseChat: boolean; lapis?: boolean };
   arriving: boolean;
 }): ReactElement {
   const hydrated = useHydrated();
@@ -152,13 +153,40 @@ function Content({
   access,
   chat,
 }: {
-  person: HomePerson;
+  person: HomePerson & { lapis?: boolean };
   kit: HomeKit;
   actions: ReactElement;
   access: ChatAccess;
   chat: boolean;
 }): ReactElement {
   const { handle, editing, pending } = kit;
+  const frame = ({
+    newConversation,
+    body,
+  }: {
+    newConversation: ReactNode;
+    body: ReactNode;
+  }): ReactElement => (
+    <InicioFrame
+      context={greetingContext(person)}
+      actions={
+        <>
+          {newConversation}
+          {actions}
+        </>
+      }
+      editing={kit.groupEditing}
+      pendingEnabled={false}
+      pendingState={pending}
+      preferences={handle.preferences}
+      today={person.today}
+    >
+      {kit.bar}
+      {body}
+    </InicioFrame>
+  );
+  if (chat && person.lapis && access.admitted)
+    return <LapisHome name={person.name} frame={frame} key={person.personId + person.role} />;
   if (chat)
     return (
       <ChatHome
@@ -173,25 +201,7 @@ function Content({
         hiddenSuggestions={handle.preferences.hiddenSuggestions}
         onToggleSuggestion={suggestionToggle(handle, editing)}
         extras={{ pin: (message) => pinControl(handle, message) }}
-        frame={({ newConversation, body }) => (
-          <InicioFrame
-            context={greetingContext(person)}
-            actions={
-              <>
-                {newConversation}
-                {actions}
-              </>
-            }
-            editing={kit.groupEditing}
-            pendingEnabled={false}
-            pendingState={pending}
-            preferences={handle.preferences}
-            today={person.today}
-          >
-            {kit.bar}
-            {body}
-          </InicioFrame>
-        )}
+        frame={frame}
       />
     );
   return (

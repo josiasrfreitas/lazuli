@@ -1,8 +1,11 @@
 import type { AnswerEvent, ResultWindow } from "@lazuli/api";
 import type { AssistantEngine } from "./engine";
 
-function post(data: object, signal: AbortSignal): Promise<Response> {
-  return fetch("/api/laboratorio/assistente", {
+function post(
+  url: string,
+  { data, signal }: { data: object; signal: AbortSignal },
+): Promise<Response> {
+  return fetch(url, {
     method: "POST",
     signal,
     headers: { "content-type": "application/json" },
@@ -25,24 +28,33 @@ async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<AnswerE
     reader.releaseLock();
   }
 }
-export function httpEngine(): AssistantEngine {
+export function httpEngine(url = "/api/laboratorio/assistente"): AssistantEngine {
   let current: { local: string; id: string } | undefined;
   return {
     async *answer({ conversation, question }, signal) {
       const id = current?.local === conversation ? current.id : undefined;
-      const response = await post({ type: "answer", question, conversation: id }, signal);
+      const response = await post(url, {
+        data: { type: "answer", question, conversation: id },
+        signal,
+      });
       const assigned = response.headers.get("x-conversation");
       if (!response.ok || !assigned || !response.body) {
         yield { type: "failed", reason: "failed" };
         return;
       }
       if (signal.aborted) return;
-      current = { local: conversation, id: assigned };
-      yield* events(response.body);
+      for await (const event of events(response.body)) {
+        if (event.type === "done" || event.type === "part")
+          current = { local: conversation, id: assigned };
+        yield event;
+      }
     },
     async read(request, signal) {
       if (current?.local !== request.conversation) throw new Error("Conversation unavailable");
-      const response = await post({ ...request, type: "read", conversation: current.id }, signal);
+      const response = await post(url, {
+        data: { ...request, type: "read", conversation: current.id },
+        signal,
+      });
       if (!response.ok) throw new Error("Result unavailable");
       return response.json() as Promise<ResultWindow>;
     },
