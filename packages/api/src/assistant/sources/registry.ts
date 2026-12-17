@@ -15,6 +15,7 @@ import {
   type References,
 } from "./contract.js";
 import { planFilters } from "./filters.js";
+const denied = "Sem acesso.";
 const logger = createServiceLogger("web");
 type Failure = { request_id: string; source: string; error_code: string; duration_ms: number };
 type Session = {
@@ -81,19 +82,22 @@ function visibleColumn(column: Column, actor: ReadContext["actor"]): Column {
   return { ...column, acceptedValues, valueLabels };
 }
 
-function checkFilterAccess(source: Source, visible: Source, filters: Request["filtros"]): void {
-  for (const [key, value] of Object.entries(filters ?? {})) {
+function checkFilterAccess(
+  { source, visible }: { source: Source; visible: Source },
+  filters: NonNullable<Request["filtros"]>,
+): void {
+  for (const [key, value] of Object.entries(filters)) {
     if (!Object.hasOwn(source.columns, key)) continue;
     const field = visible.columns[key];
-    if (!field) throw new SourceError("Sem acesso.");
+    if (!field) throw new SourceError(denied);
     if (!field.visibleValues || typeof value !== "string") continue;
     const keyValue = normalize(value);
     const original = source.columns[key]!;
     const match = original.acceptedValues?.find(
       (option) =>
-        normalize(option) === keyValue || normalize(original.valueLabels![option]!) === keyValue,
+        normalize(option) === keyValue || normalize(original.valueLabels[option]!) === keyValue,
     );
-    if (match && !field.acceptedValues?.includes(match)) throw new SourceError("Sem acesso.");
+    if (match && !field.acceptedValues?.includes(match)) throw new SourceError(denied);
   }
 }
 
@@ -145,7 +149,7 @@ export async function querySource(
     throw new TRPCError({ code: "FORBIDDEN" });
   const visible = permitted(source, actor);
   if (request.esquema) return { status: "feedback", message: describe(visible) };
-  checkFilterAccess(source, visible, request.filtros);
+  checkFilterAccess({ source, visible }, request.filtros ?? {});
   const { references, now } = session;
   const stageCodes = new Set<string>();
   const plan = planFilters(
@@ -232,7 +236,7 @@ export function createRegistry(
 function refusal(error: Error | null): Reply {
   if (error instanceof SourceError) return { status: "feedback", message: error.message };
   if (error instanceof TRPCError && error.code === "FORBIDDEN")
-    return { status: "feedback", message: "Sem acesso." };
+    return { status: "feedback", message: denied };
   return {
     status: "error",
     message: "Consulta inválida. Peça esquema:true ou reveja os filtros.",

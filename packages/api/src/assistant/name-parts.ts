@@ -39,7 +39,7 @@ const boundaries = new Set(
 type NameIndex = { full: ReadonlySet<string>; longest: number };
 
 export function nameIndex(names: readonly string[]): NameIndex {
-  const full = new Set(names.map(normalize));
+  const full = new Set(names.map((name) => normalize(name)));
   let longest = 0;
   for (const name of full) longest = Math.max(longest, name.length);
   return { full, longest };
@@ -57,15 +57,49 @@ function knownLength(tail: string, index: NameIndex): number {
   return end;
 }
 
-function nameLength(tail: string, search: boolean, index: NameIndex): number {
+type Masking = { index: NameIndex; mark: (name: string, contact: boolean) => string };
+
+function nameLength(
+  tail: string,
+  { search, index }: { search: boolean; index: NameIndex },
+): number {
   const known = knownLength(tail, index);
   // A single first name may also begin an unknown compound name.
   if (known && (/\s/u.test(tail.slice(0, known)) || !/^\s+\p{L}/u.test(tail.slice(known))))
     return known;
+  return inferredLength(tail, { search, known });
+}
+
+function stopsMention(key: string, end: number): boolean {
+  return !end || !connector.test(key) || key === "e";
+}
+
+// A lower-case past-tense predicate followed by a complement ends an unknown mention.
+function startsPredicate(
+  tail: string,
+  { end, known, match }: { end: number; known: number; match: RegExpExecArray },
+): boolean {
+  return (
+    end > 0 &&
+    tail.slice(end, match.index).trim() === "" &&
+    (known === end || /\s/u.test(tail.slice(0, end))) &&
+    /^\p{Ll}+(?:ou|eu|iu|[aei]ram)$/u.test(match[0]) &&
+    /^\s+\p{L}/u.test(tail.slice(match.index + match[0].length))
+  );
+}
+
+function continuesName(gap: string, word: string): boolean {
+  return /^[\s'-]*$/u.test(gap) && !/[\p{N}_]/u.test(word);
+}
+
+function inferredLength(
+  tail: string,
+  { search, known }: { search: boolean; known: number },
+): number {
   let end = 0,
     cursor = 0;
   for (const match of tail.matchAll(/[\p{L}\p{M}\p{N}_]+/gu)) {
-    if (!/^[\s'-]*$/u.test(tail.slice(cursor, match.index)) || /[\p{N}_]/u.test(match[0])) break;
+    if (!continuesName(tail.slice(cursor, match.index), match[0])) break;
     cursor = match.index + match[0].length;
     const key = normalize(match[0]);
     if (!end && search) {
@@ -73,28 +107,19 @@ function nameLength(tail: string, search: boolean, index: NameIndex): number {
       continue;
     }
     if (roles.has(key) || boundaries.has(key)) {
-      if (!end || !connector.test(key) || key === "e") break;
+      if (stopsMention(key, end)) break;
       continue;
     }
-    // A lower-case past-tense predicate followed by a complement ends an unknown mention.
-    if (
-      !search &&
-      end &&
-      tail.slice(end, match.index).trim() === "" &&
-      (known === end || /\s/u.test(tail.slice(0, end))) &&
-      /^\p{Ll}+(?:ou|eu|iu|[aei]ram)$/u.test(match[0]) &&
-      /^\s+\p{L}/u.test(tail.slice(cursor))
-    )
-      break;
+    if (!search && startsPredicate(tail, { end, known, match })) break;
     end = cursor;
   }
   return end;
 }
 
-export function maskSearch(text: string, index: NameIndex, mark: (name: string) => string): string {
+export function maskSearch(text: string, options: Masking): string {
   const pattern =
     /\b(?:come[cç](?:a|am|ando) com|inicia(?:m)? com|cont[eé]m|nome com|sobrenome)\s+["“']?/giu;
-  return maskAfter(text, { pattern, mark, search: true, index });
+  return maskAfter(text, { pattern, search: true, ...options });
 }
 
 function maskAfter(
@@ -116,7 +141,7 @@ function maskAfter(
   for (const match of text.matchAll(pattern)) {
     const start = match.index + match[0].length;
     if (start <= cursor) continue;
-    const length = nameLength(text.slice(start), search, index);
+    const length = nameLength(text.slice(start), { search, index });
     if (!length) continue;
     output +=
       text.slice(cursor, start) +
@@ -131,12 +156,8 @@ const introduction = new RegExp(
   String.raw`\b(?:${roleWords.join("|")}|chamad[oa]|contato (?:[eé]|com|de|da|do)|telefone (?:de|da|do)|quando vem [ao]|quem [eé] [ao])\s+["“']?`,
   "giu",
 );
-export function maskUnknownNames(
-  text: string,
-  index: NameIndex,
-  mark: (name: string, contact: boolean) => string,
-): string {
-  return maskAfter(text, { pattern: introduction, mark, index });
+export function maskUnknownNames(text: string, options: Masking): string {
+  return maskAfter(text, { pattern: introduction, ...options });
 }
 
 function surnameContext(before: string, word: string): boolean {

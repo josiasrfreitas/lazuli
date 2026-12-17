@@ -268,16 +268,17 @@ export class Aliases implements References {
     const index = nameIndex(
       [...this.entries.values()].flatMap((entry) => [entry.name, ...(entry.formerNames ?? [])]),
     );
-    const clean = maskSearch(
-      text.normalize("NFKC").replaceAll(/\S+@[^\s?!,;]+/gu, hidden),
+    const clean = maskSearch(text.normalize("NFKC").replaceAll(/\S+@[^\s?!,;]+/gu, hidden), {
       index,
-      (name) => this.marker("BUSCA", name),
-    );
+      mark: (name) => this.marker("BUSCA", name),
+    });
     const options = matchingTerms(this.entries, clean);
     // A partial directory match must never leave the rest of an unknown name in the question.
-    const protectedText = maskUnknownNames(clean, index, (name, contact) =>
-      !contact && options.has(compact(name)) ? name : this.marker("PESSOA_NAO_LOCALIZADA", name),
-    );
+    const protectedText = maskUnknownNames(clean, {
+      index,
+      mark: (name, contact) =>
+        !contact && options.has(compact(name)) ? name : this.marker("PESSOA_NAO_LOCALIZADA", name),
+    });
     return redactContacts(
       substitute(protectedText, {
         options,
