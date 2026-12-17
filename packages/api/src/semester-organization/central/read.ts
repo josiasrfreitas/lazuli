@@ -400,7 +400,7 @@ export async function readCentral(ctx: Context, semesterId: string) {
         studentId: e.studentId,
         name: e.student.fullName,
         classId: e.classId,
-        reason: "Prepare as propostas na Formação.",
+        reason: "Use Colocar alunos atuais para preparar as propostas.",
       })) ?? [];
   return {
     semester: {

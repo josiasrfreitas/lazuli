@@ -329,6 +329,44 @@ test("central reads 700 students, protects scope and keeps changes atomic", asyn
   assert.equal(after.balance?.forecast, 698);
   assert.equal(after.balance?.leaving, 1);
   assert.equal(after.balance?.finishing, 1);
+  const organization = createCaller({ db, staffUser: actor, now }).semesterOrganization;
+  await db.classScheduleSlot.createMany({
+    data: [0, 3, 6].map((index) => ({
+      classId: classes[index]!,
+      weekday: "MONDAY" as const,
+      startTime: new Date("1970-01-01T10:00Z"),
+      endTime: new Date("1970-01-01T11:00Z"),
+    })),
+  });
+  await api.decide({ ...move, selection: [selected(3, 3)], planId: roomIds[5]! });
+  await db.semesterPlacement.update({
+    where: { id: person.id },
+    data: {
+      continuity: "STAY",
+      revisions: {
+        create: {
+          action: "IMPORT",
+          version: 1,
+          snapshot: { continuity: "STAY" },
+          recordedById: actor.id,
+        },
+      },
+    },
+  });
+  // One missing proposal proves prepare actually traverses the source roster.
+  await db.semesterPlacement.delete({ where: { id: selected(58).id } });
+  assert.deepEqual(await organization.prepare(scope), { plans: 0, students: 1 });
+  assert.deepEqual(await organization.prepare(scope), { plans: 0, students: 0 });
+  assert.equal(await db.semesterClassPlan.count({ where: scope }), 60);
+  assert.equal(await db.semesterPlacement.count({ where: scope }), 700);
+  const refreshed = await api.board(scope);
+  assert.equal(refreshed.people.find((p) => p.id === selected(3).id)?.roomId, roomIds[5]);
+  assert.equal(refreshed.people.find((p) => p.id === selected(6).id)?.exit?.reason, "Mudança");
+  assert.equal(refreshed.people.find((p) => p.id === person.id)?.confirmation, null);
+  assert.equal(
+    (await db.semesterPlacement.findUniqueOrThrow({ where: { id: person.id } })).continuity,
+    "STAY",
+  );
   const config = {
     ...scope,
     previousMinimum: 4,
