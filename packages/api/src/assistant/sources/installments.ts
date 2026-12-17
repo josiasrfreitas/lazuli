@@ -1,3 +1,4 @@
+import type { FinanceInstallmentRow } from "@lazuli/validators";
 import { installmentSnapshot, installmentDetails } from "../../finance/index.js";
 import {
   dateFields,
@@ -14,6 +15,11 @@ import {
 } from "./contract.js";
 const money = quantity("reais");
 const cents = 100;
+
+// paidOn also exists for a partial payment or a reopened balance.
+function settlementDate(item: FinanceInstallmentRow): string | null {
+  return item.status === "PAID" ? (item.paidOn ?? null) : null;
+}
 
 export const installments: Source = {
   key: "lista_parcelas",
@@ -80,7 +86,7 @@ export const installments: Source = {
         saldo_reais: item.collectibleBalanceCents / cents,
         situacao: item.status,
         dias_atraso: item.overdueDays,
-        quitacao: item.paidOn ?? null,
+        quitacao: settlementDate(item),
         em_aberto: open,
         vencida_em_aberto: open && item.overdueDays > 0,
         grupo: extra.negotiated ? "acordo" : regular,

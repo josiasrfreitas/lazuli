@@ -43,12 +43,10 @@ function describe(source: Source): string {
 // Keep wire order and the original text fallback for all-null columns.
 function resultColumns(source: Source, rows: Row[]): Result["columns"] {
   const [first] = rows;
-  if (!first)
-    return Object.entries(source.columns).map(([name, column]) => ({ name, type: column.type }));
-  return Object.keys(first).map((name) => {
+  return Object.keys(first ?? source.columns).map((name) => {
     const column = source.columns[name];
     if (!column) throw new Error("Unknown result column");
-    const type = rows.some((row) => row[name] !== null) ? column.type : "text";
+    const type = !first || rows.some((row) => row[name] !== null) ? column.type : "text";
     return { name, type, ...(column.unit === "reais" ? { unit: "reais" } : {}) };
   });
 }
