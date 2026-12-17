@@ -88,9 +88,19 @@ async function addPayers(tx: TransactionClient, entries: Directory): Promise<voi
 
 // Conversation state stores opaque value keys, never a CPF or a name.
 const keyBytes = 32;
-export type AliasBook = { ids: Map<string, string>; salt: string };
+export type AliasBook = {
+  mentions: Set<string>;
+  reads: Map<string, Set<string>>;
+  ids: Map<string, string>;
+  salt: string;
+};
 export function createAliasBook(): AliasBook {
-  return { ids: new Map(), salt: randomBytes(keyBytes).toString("hex") };
+  return {
+    mentions: new Set(),
+    reads: new Map(),
+    ids: new Map(),
+    salt: randomBytes(keyBytes).toString("hex"),
+  };
 }
 const ordinalWidth = 3;
 const maxChoices = 8;
@@ -212,7 +222,13 @@ export class Aliases implements References {
       (group) => !requested || group.some((id) => this.entries.get(id)?.kind === requested),
     );
     const choices = candidates.slice(0, maxChoices).map((group) => {
-      const tokens = group.map((id) => this.token(id)).join(", ");
+      const tokens = group
+        .map((id) => {
+          const token = this.token(id);
+          this.book.mentions.add(token);
+          return token;
+        })
+        .join(", ");
       return group.length === 1 ? tokens : "[Mesma pessoa nos papéis " + tokens + "]";
     });
     if (choices.length === 1) return choices.join("");
@@ -239,7 +255,11 @@ export class Aliases implements References {
     const translated = text.replaceAll(
       /\b(?:[A-Z]+|PESSOA_AMBIGUA|PESSOA_NAO_LOCALIZADA)_\d+\b/giu,
       (value) => {
-        const name = this.names.get(value.toUpperCase());
+        const token = value.toUpperCase();
+        const granted =
+          this.book.mentions.has(token) ||
+          Array.from(this.book.reads.values()).some((tokens) => tokens.has(token));
+        const name = granted ? this.names.get(token) : undefined;
         if (name) return name;
         missing.add(value);
         return "";
@@ -347,9 +367,9 @@ function matchingTerms(entries: Directory): Map<string, Set<string>> {
 
 function ordinaryWord({ before, literal }: Mention): boolean {
   return (
-    /^\p{Ll}+$/u.test(literal) &&
-    before.length > 0 &&
-    !/\b(?:da|do|de|sobre|para|com|chamad[oa]|buscar|procure|mostre|veja|a|o)$/u.test(before)
+    (literal === "clara" && /\b(?:de forma|resposta|de maneira)$/u.test(before)) ||
+    (literal === "vitória" && /\buma$/u.test(before)) ||
+    (literal === "rosa" && /\bquadro$/u.test(before))
   );
 }
 

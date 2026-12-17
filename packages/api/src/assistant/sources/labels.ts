@@ -20,7 +20,11 @@ function ordinal(references: References, id: string): string {
 
 export function stageLabel(references: References, stage: Stage | null | undefined): string | null {
   if (!stage) return null;
-  if (/^(?=.*[a-zA-Z])[a-zA-Z0-9._-]{1,12}$/u.test(stage.internalCode)) return stage.internalCode;
+  if (
+    !/\b[a-z]+_\d+\b/iu.test(stage.internalCode) &&
+    /^(?=.*[a-zA-Z])[a-zA-Z0-9._-]{1,12}$/u.test(stage.internalCode)
+  )
+    return stage.internalCode;
   return "Estágio sem código " + ordinal(references, stage.id);
 }
 
