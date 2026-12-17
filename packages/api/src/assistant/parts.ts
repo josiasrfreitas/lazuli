@@ -1,7 +1,7 @@
 import { EngineError } from "./engine-error.js";
 import { Output } from "ai";
 import { z } from "zod/v4";
-import { chartColumns, chartProblem, legacyForm } from "./chart.js";
+import { chartColumns, chartProblem, legacyForm, timeRequired } from "./chart.js";
 import { part, storedPart, type Candidate } from "./part-schema.js";
 import { chartProjection, tableProjection, PartError, requirePart, numbers } from "./visuals.js";
 import type { AnswerPart } from "./answer.js";
@@ -9,7 +9,7 @@ import type { Conversation } from "./session.js";
 import { SourceError } from "./sources/contract.js";
 import type { Result, Results } from "./result.js";
 
-const titleLimit = 160,
+export const titleLimit = 160,
   columnLimit = 8,
   partLimit = 6;
 const envelope = z.strictObject({ parts: z.array(part) });
@@ -17,7 +17,7 @@ const envelope = z.strictObject({ parts: z.array(part) });
 export const output = Output.object({ schema: envelope });
 
 type Visual = Extract<AnswerPart, { type: "table" | "chart" }>;
-function problem(piece: Visual, result: Result): string | undefined {
+export function problem(piece: Visual, result: Result): string | undefined {
   const columns = piece.type === "table" ? piece.columns : chartColumns(piece);
   const issue = layoutProblem(piece.title, columns);
   if (issue) return issue;
@@ -37,10 +37,13 @@ function layoutProblem(title: string, columns: string[]): string | undefined {
 export type Decoded = {
   masked: string;
   answer: (AnswerPart | null)[];
+  alternative?: boolean;
+  recovered?: boolean;
+  refusedTotal?: boolean;
   unknown: boolean;
   problems: string[];
 };
-type Reader = { conversation: Pick<Conversation, "deliver" | "result">; results: Results };
+export type Reader = { conversation: Pick<Conversation, "deliver" | "result">; results: Results };
 
 export async function decode(
   raw: string,
@@ -74,8 +77,27 @@ export async function decode(
       }),
     );
   }
-  if (!unknown && !answer.some((piece) => hasContent(piece))) throw new EngineError("empty_answer");
+  if (!unknown && !answer.some((piece) => hasContent(piece))) {
+    if (stored || !parts.some((value) => visualKind.safeParse(value).success))
+      throw new EngineError("empty_answer");
+    return alternative(problems);
+  }
   return { answer, unknown, problems, masked: JSON.stringify({ parts: accepted }) };
+}
+const visualKind = z.object({ type: z.enum(["chart", "table", "numbers"]) });
+function alternative(problems: string[]): Decoded {
+  // Only fixed copy can reach the reader. Validation details may contain internal identifiers.
+  const text = problems.some((issue) => issue.endsWith(timeRequired))
+    ? timeRequired
+    : "Não consigo apresentar esses dados nesse formato. Posso resumir os valores em texto.";
+  const parts = [{ type: "text" as const, text }];
+  return {
+    answer: parts,
+    masked: JSON.stringify({ parts }),
+    unknown: false,
+    alternative: true,
+    problems,
+  };
 }
 function hasContent(piece: AnswerPart | null): boolean {
   return piece !== null && (piece.type !== "text" || Boolean(piece.text.trim()));

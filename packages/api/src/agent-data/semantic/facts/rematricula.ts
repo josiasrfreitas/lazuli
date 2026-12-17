@@ -35,20 +35,22 @@ function semesterRenewals({ today, request }: FactScope): AliasedExpression<Even
       group by p.id,e.student_id
     )
     select cohort.*, null::uuid enrollment_id, p.start_date as day,p.origin_end,p.semester_number,
-      p.name semestre_alvo,p.origin_name||'→'||p.name campanha, proposal.estagio_destino,
+      p.name semestre_alvo,p.origin_name||'→'||p.name campanha, proposal.estagio_destino, proposal.destination_id, proposal.has_proposal, proposal.confirmed_on, proposal.declined_on,
       least(outcome.renewed_on,proposal.confirmed_on) renewed_on,
       case when outcome.renewed_on is not null or proposal.confirmed_on is not null then 'Confirmou'
-        when proposal.declined or cohort.departing then 'Não continua' else 'Pendente' end situacao_rematricula,
+        when proposal.declined_on is not null or cohort.departing then 'Não continua' else 'Pendente' end situacao_rematricula,
       case when exists (select from "Contract" k where k.student_id=cohort.student_id
         and k.deleted_at is null and k.ends_on between p.origin_end-${campaignWindow.beforeEnd}::int
           and p.start_date+${campaignWindow.afterStart}::int) then 'Sim' else 'Não' end contrato_vence_na_virada
     from cohort join periods p on p.id=cohort.id
     cross join lateral (
-      select case when count(distinct st.id)>1 then 'Vários estágios'
+      select count(*)>0 has_proposal, case when count(distinct st.id)=1 then min(st.id::text) end destination_id,
+        case when count(distinct st.id)>1 then 'Vários estágios'
           else coalesce(min(st.internal_code),'Sem estágio') end estagio_destino,
         min((f.published_at at time zone 'America/Sao_Paulo')::date)
           filter(where (f.published_at at time zone 'America/Sao_Paulo')::date<=${cut}) confirmed_on,
-        bool_or((f.declined_at at time zone 'America/Sao_Paulo')::date<=${cut}) declined
+        min((f.declined_at at time zone 'America/Sao_Paulo')::date)
+          filter(where (f.declined_at at time zone 'America/Sao_Paulo')::date<=${cut}) declined_on
       from "SemesterPlacement" f left join "Stage" st on st.id=f.stage_id and st.deleted_at is null
       where f.student_id=cohort.student_id and f.semester_id=p.id and f.deleted_at is null
     ) proposal cross join lateral (

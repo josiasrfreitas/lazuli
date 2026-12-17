@@ -10,7 +10,6 @@ import {
   GraduationCap,
   Home,
   History,
-  Settings,
   Users,
   UserRoundPlus,
 } from "lucide-react";
@@ -22,6 +21,7 @@ import { pageAccessFor } from "~/lib/page-access";
  * Single source of which screens each role can open. The sidebar and the command palette render
  * from it, and the home route redirects by it. An item is shown by its page's entry in
  * `PAGE_ACCESS`, the rule the page guard applies, so a link never points a profile at `/403`.
+ * Ajustes is personal as well as the school's, so it opens from the account menu instead.
  */
 
 export type NavItem = {
@@ -134,11 +134,6 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         href: "/atividades",
         label: copyPt.activityLog,
         icon: History,
-      },
-      {
-        href: "/ajustes",
-        label: copyPt.settings,
-        icon: Settings,
       },
     ],
   },

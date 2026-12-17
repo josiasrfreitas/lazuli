@@ -4,6 +4,16 @@ const ISO_MONTH_LENGTH = 7;
 const MINUTE_MILLISECONDS = 60_000;
 type MonthlyHours = { plannedMinutes: number; completedMinutes: number };
 
+const independent = { targetClassSessionId: null } as const;
+export function independentTeachingTime(targetClassSessionId: string | null): boolean {
+  return targetClassSessionId === independent.targetClassSessionId;
+}
+export function completedAppointmentMinutes(
+  { status, performedMinutes }: { status: string; performedMinutes: number | null },
+  planned: number,
+): number {
+  return status === "ATTENDED" ? (performedMinutes ?? planned) : 0;
+}
 /** Class-linked appointments share the class slot and must not add teaching time twice. */
 export async function teacherAppointmentHours(
   database: Prisma.TransactionClient,
@@ -18,7 +28,7 @@ export async function teacherAppointmentHours(
     where: {
       deletedAt: null,
       teacherId: { in: teacherIds },
-      targetClassSessionId: null,
+      ...independent,
       status: { not: "CANCELLED" },
       date: { gte: from, lt: until },
     },
@@ -36,8 +46,7 @@ export async function teacherAppointmentHours(
     const planned =
       (appointment.endTime.getTime() - appointment.startTime.getTime()) / MINUTE_MILLISECONDS;
     total.plannedMinutes += planned;
-    if (appointment.status === "ATTENDED")
-      total.completedMinutes += appointment.performedMinutes ?? planned;
+    total.completedMinutes += completedAppointmentMinutes(appointment, planned);
   }
   return totals;
 }

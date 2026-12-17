@@ -143,7 +143,7 @@ function BandShares({ groups, total }: { groups: readonly Group[]; total: number
   );
 }
 
-/** The card's body for a semester's groups; exported for the volume laboratory. */
+/** The card's body for a semester's groups. */
 export function IndicatorsView({
   groups: received,
   semester,

@@ -14,6 +14,7 @@ import copyPt from "../../i18n/pt";
 import motion from "../catalog-blocks/motion.module.css";
 import answer from "../inicio/answer/answer.module.css";
 import styles from "./assistant.module.css";
+import { EVERY_ROW } from "./chart-model";
 import { formatCell, isNumeric } from "./columns";
 import { Notice, ReadNotice } from "./part-frame";
 import { ambiguousIn, fitColumns, measureColumns, writtenIn } from "./table-fit";
@@ -37,8 +38,6 @@ import { useRoom, type Room } from "./use-room";
 const PAGE_SIZE = 15;
 /** Rows one can page through; past that the answer needs a filter, not more pages. */
 const MAX_ROWS = 1000;
-/** Rows of one read when all of them are needed at once. */
-const READ_SIZE = 100;
 const WAITING_ROWS = 6;
 
 type TableRequest = Extract<DataPart, { type: "table" }>;
@@ -125,16 +124,13 @@ function useView(
 ): { view: View | null } & Omit<ResultState, "shown"> {
   const group = part.style?.groupBy ?? null;
   const { page, size, sort } = asked;
-  const result = useResult(
-    {
-      result: part.result,
-      columns: part.columns,
-      offset: group ? 0 : (page - 1) * size,
-      limit: group ? READ_SIZE : size,
-      sort,
-    },
-    group ? MAX_ROWS : size,
-  );
+  const result = useResult({
+    result: part.result,
+    columns: part.columns,
+    offset: group ? 0 : (page - 1) * size,
+    limit: group ? EVERY_ROW : size,
+    sort,
+  });
   const { window, shown } = result;
   const seen = useSeen(window);
   const view = useMemo((): View | null => {

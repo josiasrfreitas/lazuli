@@ -30,7 +30,7 @@ export type PanelGroup = {
   count: number;
   /** The server holds more cases than `rows`; the open group reads them from `source`. */
   hasMore: boolean;
-  /** Absent in the laboratory's scenarios, which have no server behind them. */
+  /** Absent when no case says where the others are read (a formation group with no plan). */
   source?: CaseSource | undefined;
   /** What the cases owe in all, when `rows` is already every case. */
   balanceCents?: number | undefined;

@@ -32,6 +32,7 @@ export type CandidateVisit = Omit<VisitRow, "startTime" | "endTime"> & {
   teacherName: string | null | undefined;
   needsReschedule: boolean;
 };
+export const activeVisit = { deletedAt: null } as const;
 export async function candidateVisits(
   database: Prisma.TransactionClient,
   {
@@ -43,44 +44,78 @@ export async function candidateVisits(
   },
 ): Promise<CandidateVisit[]> {
   const rows = await database.entryVisit.findMany({
-    where: { candidateId: id, deletedAt: null },
+    where: { candidateId: id, ...activeVisit },
     include: visitInclude,
     orderBy: [{ date: "desc" }, { startTime: "desc" }],
   });
-  const trials = rows.filter((row) => row.kind === "TRIAL" && row.status === "SCHEDULED");
+  const resolve = await visitMeetings(database, { rows, now });
+  return rows.map((row) => ({ ...row, ...resolve(row) }));
+}
+
+type VisitTiming = Pick<
+  VisitRow,
+  | "kind"
+  | "status"
+  | "date"
+  | "classId"
+  | "scheduleSlotId"
+  | "classSessionId"
+  | "startTime"
+  | "endTime"
+  | "teacherId"
+> &
+  Partial<Pick<VisitRow, "teacher">>;
+type ResolvedVisit = Pick<
+  CandidateVisit,
+  "startTime" | "endTime" | "teacherId" | "teacherName" | "needsReschedule"
+>;
+
+export async function visitMeetings(
+  database: Prisma.TransactionClient,
+  { rows, now }: { rows: VisitTiming[]; now: Date },
+): Promise<(row: VisitTiming) => ResolvedVisit> {
+  const trials = rows.filter((row) => scheduledTrial(row));
   const dates = trials.map((row) => dateOnly(row.date)).toSorted();
+  const classIds = [...new Set(trials.flatMap((row) => row.classId ?? []))];
   const projected =
     dates.length > 0
-      ? await meetingsBetween({ database, from: dates[0]!, through: dates.at(-1)!, now })
+      ? await meetingsBetween({ database, from: dates[0]!, through: dates.at(-1)!, now, classIds })
       : [];
-  return rows.map((row) => visitSummary(row, projected));
+  const meetings = new Map(projected.map((meeting) => [meetingKey(meeting), meeting]));
+  return (row) => visitSummary(row, meetings);
 }
-function scheduledTrial(row: VisitRow, meetings: TeacherMeeting[]): TeacherMeeting | undefined {
-  if (row.kind !== "TRIAL" || row.status !== "SCHEDULED") return undefined;
-  return meetings.find(
-    (item) =>
-      meetingKey(item) ===
-      meetingKey({
-        classId: row.classId!,
-        slotId: row.scheduleSlotId,
-        sessionId: row.classSessionId,
-        date: dateOnly(row.date),
-      }),
-  );
+
+function scheduledTrial(row: VisitTiming): boolean {
+  return row.kind === "TRIAL" && row.status === "SCHEDULED";
 }
-function needsReschedule(row: VisitRow, meeting: TeacherMeeting | undefined): boolean {
-  if (row.status !== "SCHEDULED" || row.kind !== "TRIAL") return false;
-  return !meeting || meeting.cancelled || !responsibleTeacherId(meeting);
-}
-function visitSummary(row: VisitRow, meetings: TeacherMeeting[]): CandidateVisit {
-  const meeting = scheduledTrial(row, meetings);
+
+function visitSummary(row: VisitTiming, meetings: Map<string, TeacherMeeting>): ResolvedVisit {
+  const scheduled = scheduledTrial(row);
+  const meeting =
+    scheduled && row.classId
+      ? meetings.get(
+          meetingKey({
+            classId: row.classId,
+            slotId: row.scheduleSlotId,
+            sessionId: row.classSessionId,
+            date: dateOnly(row.date),
+          }),
+        )
+      : undefined;
+  if (!meeting)
+    return {
+      teacherId: row.teacherId,
+      startTime: dateToTimeString(row.startTime),
+      endTime: dateToTimeString(row.endTime),
+      teacherName: row.teacher?.name,
+      needsReschedule: scheduled,
+    };
+  const teacherId = responsibleTeacherId(meeting);
   return {
-    ...row,
-    startTime: meeting?.startTime ?? dateToTimeString(row.startTime),
-    endTime: meeting?.endTime ?? dateToTimeString(row.endTime),
-    teacherName: meeting
-      ? (meeting.substituteTeacherName ?? meeting.usualTeacherName)
-      : row.teacher?.name,
-    needsReschedule: needsReschedule(row, meeting),
+    teacherId,
+    startTime: meeting.startTime,
+    endTime: meeting.endTime,
+    teacherName: meeting.substituteTeacherName ?? meeting.usualTeacherName,
+    needsReschedule: meeting.cancelled || !teacherId,
   };
 }

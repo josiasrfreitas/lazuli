@@ -42,6 +42,7 @@ type Relative = Extract<Step, { op: "share" | "diff" | "variation" }>;
 export type Output = {
   additive?: string[] | undefined;
   partial?: boolean;
+  splitTie?: boolean;
   omitInstallments?: boolean;
   narrowed?: boolean;
   rows: Row[];
@@ -128,7 +129,7 @@ class StepRunner {
   readonly groupColumns = new Set<string>();
   private readonly descriptions = new Map<string, string>();
   private readonly known: Map<string, string | undefined>;
-  private additive: string[] = [];
+  private additive: string[];
   private grand: Row | undefined;
   private groupKeys: string[] = [];
   private included: string[] | undefined;
@@ -136,6 +137,7 @@ class StepRunner {
   private tracking: boolean;
   private rows: Row[];
   private partial = false;
+  private splitTie = false;
   private narrowed = false;
   private excluded = false;
   constructor(
@@ -145,6 +147,7 @@ class StepRunner {
     this.partial = tables.some((table) => table.partial);
     const first = tables[0]!;
     this.used.add(first.name);
+    this.additive = first.additive ?? [];
     this.names = first.columns.map((column) => column.name);
     this.known = units(first.columns);
     this.rows = first.rows.map((row) => {
@@ -159,6 +162,7 @@ class StepRunner {
     return {
       rows: this.rows,
       partial: this.partial || this.excluded,
+      splitTie: this.splitTie,
       narrowed: this.narrowed,
       names: this.names,
       known: this.known,
@@ -314,6 +318,9 @@ class StepRunner {
     if (step.limit !== undefined) {
       check(Number.isInteger(step.limit) && step.limit > 0, "Use limite inteiro positivo.");
       if (this.rows.length > step.limit) {
+        const last = this.rows[step.limit - 1]![columnName] ?? null;
+        const next = this.rows[step.limit]![columnName] ?? null;
+        if (compare(last, next) === 0) this.splitTie = true;
         this.partial = true;
         this.grand = undefined;
       }
@@ -340,7 +347,8 @@ class StepRunner {
   private trackRight(rows: Row[]): void {
     this.tracking ||= tracksInstallments(rows);
   }
-  private checkJoinCardinality(matches: Row[]): void {
+  private checkJoinCardinality(matches: Row[], measures: JoinMeasures): void {
+    measures.track(matches);
     // A dropped row and a repeated row can leave the overall length unchanged.
     if (matches.length !== 1) this.grand = undefined;
   }
@@ -365,12 +373,13 @@ class StepRunner {
     const lookup = indexRows(right.rows, on);
     const trace = joinOrigins(extras);
     const joined: Row[] = [];
+    const measures = joinedMeasures(this.additive, right.additive);
     for (const row of this.rows) {
       this.checkCancellation();
       const matches = lookup.get(key(row, by)) ?? (step.kind === "left" ? [{}] : []);
-      this.checkJoinCardinality(matches);
+      this.checkJoinCardinality(matches, measures);
       check(joined.length + matches.length <= maxRows, "Junção grande. Agrupe antes pelas chaves.");
-      for (const match of matches)
+      for (const match of matches) {
         joined.push(
           trace([row, match], {
             ...row,
@@ -379,7 +388,9 @@ class StepRunner {
             ),
           }),
         );
+      }
     }
+    this.additive = measures.columns(extras);
     this.rows = joined;
     this.trackRight(right.rows);
     const rightUnits = units(right.columns);
@@ -414,7 +425,7 @@ class StepRunner {
     });
 
     this.additive = Object.entries(step.metrics)
-      .filter(([, spec]) => additiveMetric(spec))
+      .filter(([, spec]) => additiveMetric(totals ? spec.slice(spec.indexOf(":") + 1) : spec))
       .map(([name]) => name);
     this.groupKeys = by;
     this.grand =
@@ -592,4 +603,28 @@ function checkRelative(rows: Row[], step: Relative): void {
 
 function operands({ column, base }: Relative): string[] {
   return base && base !== "@prev" ? [column, base] : [column];
+}
+
+type JoinMeasures = {
+  track(matches: Row[]): void;
+  columns(extras: readonly (readonly [string, string])[]): string[];
+};
+function joinedMeasures(left: string[], right: string[] = []): JoinMeasures {
+  const seen = new Set<Row>();
+  let repeatedLeft = false;
+  let repeatedRight = false;
+  return {
+    track(matches: Row[]) {
+      repeatedLeft ||= matches.length > 1;
+      for (const match of matches) {
+        repeatedRight ||= seen.has(match);
+        seen.add(match);
+      }
+    },
+    columns(extras: readonly (readonly [string, string])[]) {
+      const kept = repeatedLeft ? [] : left;
+      if (repeatedRight) return kept;
+      return [...kept, ...extras.flatMap(([name, out]) => (right.includes(name) ? [out] : []))];
+    },
+  };
 }

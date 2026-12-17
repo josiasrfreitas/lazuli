@@ -7,7 +7,7 @@ import { steps, guide, type Output } from "./steps.js";
 import { origin, projectOrigins, joined, retainJoinMarker } from "./lineage.js";
 import { assertStepLimits } from "./limits.js";
 import { displayGroups } from "./groups.js";
-import { label } from "./units.js";
+import { additiveColumns, label } from "./units.js";
 import type { Context, Engine, Input } from "./contract.js";
 import { VerificationUnavailable } from "./verification-unavailable.js";
 import { Busy } from "./busy.js";
@@ -150,7 +150,7 @@ function loadTables(input: Input, results: Results): Result[] {
         id + " foi cortado. Refaça a leitura com filtros mais específicos ou use indicadores.",
       );
     if (table.joined) retainJoinMarker(table.rows);
-    return { ...table, name: id, coverage: source(table, id) };
+    return { ...table, additive: additiveColumns(table), name: id, coverage: source(table, id) };
   });
 }
 async function calculateSql(
@@ -209,7 +209,7 @@ function assemble(
     name: "calcular",
     ...joinMarker(labeled.rows),
     coverage: covered,
-    ...partialMarker(output, tables),
+    ...subsetWarning(output, tables),
     ...(installments ? { installments } : {}),
     ...labeled,
     ...(additive.length > 0 ? { additive } : {}),
@@ -290,6 +290,13 @@ function transferOrigins(output: Output, labeled: Pick<Result, "rows" | "columns
 }
 function joinMarker(rows: Row[]): Pick<Result, "joined"> {
   return rows.some((row) => joined(row)) ? { joined: true } : {};
+}
+function subsetWarning(output: Output, tables: Result[]): Pick<Result, "partial" | "meaning"> {
+  const marker = partialMarker(output, tables);
+  if (!output.splitTie) return marker;
+  const warning =
+    "O limite cortou um empate. Recalcule sem esse limite para incluir todos os empatados.";
+  return { ...marker, meaning: marker.meaning ? marker.meaning + " " + warning : warning };
 }
 function partialMarker(output: Output, tables: Result[]): Pick<Result, "partial" | "meaning"> {
   if (!output.partial) return {};

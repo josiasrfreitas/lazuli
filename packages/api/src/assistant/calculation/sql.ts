@@ -45,7 +45,7 @@ export async function runSql(
     );
   if (result.truncated) throw new Error("Resultado grande demais. Agrupe ou restrinja o período.");
 
-  await checkJoin(request, result.rows);
+  const projected = await checkJoin(request, result.rows);
   const { rows, columns: names } = result;
   const covered = coverage(input, { tables, engine: "sql", rows, groups: request.groups });
   const summary = await sqlTotals(request);
@@ -63,7 +63,7 @@ export async function runSql(
       descriptions: new Map(),
       groupKeys: summary.grouped ? names : [],
       grand: summary.grand,
-      additive: summary.additive,
+      additive: summary.grouped ? summary.additive : projected,
     },
   };
 }

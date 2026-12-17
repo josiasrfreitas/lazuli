@@ -27,27 +27,8 @@ export type ResultState = {
   retry: () => void;
 };
 
-/** A window, and the ones after it until `upTo` rows or the end: the server caps each read. */
-export async function readWindows(
-  read: (request: WindowRequest) => Promise<ResultWindow>,
-  { request, upTo }: { request: WindowRequest; upTo: number },
-): Promise<ResultWindow> {
-  const first = await read(request);
-  const rows = [...first.rows];
-  const wanted = Math.min(first.total - request.offset, upTo);
-  while (rows.length < wanted) {
-    const next = await read({ ...request, offset: request.offset + rows.length });
-    if (next.rows.length === 0) break;
-    rows.push(...next.rows);
-  }
-  return { ...first, rows };
-}
-
-/**
- * Reads one window of a result and reads again when the request changes. `upTo` asks for more rows
- * than one window holds.
- */
-export function useResult(request: WindowRequest, upTo = request.limit): ResultState {
+/** Reads one window of a result and reads again when the request changes. */
+export function useResult(request: WindowRequest): ResultState {
   // Apart, so that only another conversation reads again, never a new `restart`.
   const { engine, conversation } = useContext(AssistantSource) ?? {};
   const [attempt, setAttempt] = useState(0);
@@ -65,10 +46,8 @@ export function useResult(request: WindowRequest, upTo = request.limit): ResultS
     if (!engine || !conversation) return;
     const controller = new AbortController();
     const asked = JSON.parse(wanted) as WindowRequest;
-    readWindows((one) => engine.read({ ...one, conversation }, controller.signal), {
-      request: asked,
-      upTo,
-    })
+    engine
+      .read({ ...asked, conversation }, controller.signal)
       .then((window) => {
         if (!controller.signal.aborted) setSettled({ key, window, shown: asked, failure: null });
       })
@@ -81,7 +60,7 @@ export function useResult(request: WindowRequest, upTo = request.limit): ResultS
           }));
       });
     return () => controller.abort();
-  }, [key, engine, conversation, wanted, upTo]);
+  }, [key, engine, conversation, wanted]);
 
   const loading = settled.key !== key;
   return {

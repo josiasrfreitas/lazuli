@@ -78,12 +78,7 @@ function useOwnVersion(): OwnVersionState {
  * Lápis on the developer's own account. It saves at once, apart from the school's form, and the
  * server takes the account from the session: there is no one else to choose here.
  */
-export function OwnVersion({
-  simulating,
-}: {
-  /** The page is seen as another profile, whose account this is not. */
-  simulating: boolean;
-}): ReactElement {
+export function OwnVersion(): ReactElement {
   const id = useId();
   const { on, loading, saving, failed, saved, choose } = useOwnVersion();
   return (
@@ -96,16 +91,14 @@ export function OwnVersion({
             aria-busy={saving}
             aria-describedby={`${id}-hint`}
             checked={on}
-            disabled={simulating || saving || loading}
+            disabled={saving || loading}
             id={id}
             onCheckedChange={choose}
           />
         )}
         <Label htmlFor={id}>{copyPt.lapisOwnLabel}</Label>
       </div>
-      <FieldDescription id={`${id}-hint`}>
-        {simulating ? copyPt.lapisOwnSimulating : copyPt.lapisOwnHint}
-      </FieldDescription>
+      <FieldDescription id={`${id}-hint`}>{copyPt.lapisOwnHint}</FieldDescription>
       <ChangeStatus failed={failed} saved={saved} />
     </Field>
   );

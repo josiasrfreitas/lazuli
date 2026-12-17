@@ -105,12 +105,31 @@ function eligibleGrade(
   input: ProgressContext,
 ): boolean {
   const { group, enrollment, progress, periods } = input;
-  return !(
-    grade.assessedOn < group.semester.startDate ||
-    grade.assessedOn < enrollment.entryDate ||
-    (enrollment.exitDate && grade.assessedOn >= enrollment.exitDate) ||
-    grade.assessedOn < progress.startDate ||
-    (progress.endDate && grade.assessedOn > progress.endDate) ||
-    !periods.some((period) => inWindow(grade.assessedOn, period))
+  return (
+    gradeDuringEnrollment(grade.assessedOn, {
+      semesterStart: group.semester.startDate,
+      enrollment,
+      progress,
+    }) && periods.some((period) => inWindow(grade.assessedOn, period))
+  );
+}
+export function gradeDuringEnrollment(
+  day: Date,
+  {
+    semesterStart,
+    enrollment,
+    progress,
+  }: {
+    semesterStart: Date;
+    enrollment: Pick<Enrollment, "entryDate" | "exitDate">;
+    progress: Pick<Progress, "startDate" | "endDate">;
+  },
+): boolean {
+  return (
+    day >= semesterStart &&
+    day >= enrollment.entryDate &&
+    (!enrollment.exitDate || day < enrollment.exitDate) &&
+    day >= progress.startDate &&
+    (!progress.endDate || day <= progress.endDate)
   );
 }

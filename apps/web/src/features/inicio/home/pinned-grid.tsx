@@ -170,13 +170,11 @@ const SUGGESTED_TILES = 4;
  * one click, so the empty page already shows what it can hold instead of a blank band.
  */
 function EmptyPins({
-  hint,
   offered,
   onAdd,
   onPin,
   children,
 }: {
-  hint: string | undefined;
   offered: readonly PinnableView[];
   onAdd: () => void;
   onPin: (view: PinnableView) => void;
@@ -189,7 +187,7 @@ function EmptyPins({
         <ChartColumnBig aria-hidden="true" className={styles.pinsEmptyIcon} />
         <div className="grid gap-1">
           <p className={styles.pinsEmptyTitle}>{copyPt.inicioPinsEmptyTitle}</p>
-          <p className={styles.pinsEmptyText}>{hint ?? copyPt.inicioPinsEmptyText}</p>
+          <p className={styles.pinsEmptyText}>{copyPt.inicioPinsEmptyText}</p>
         </div>
         <Button onClick={onAdd} size="sm" variant="secondary">
           <Plus aria-hidden="true" />
@@ -222,16 +220,11 @@ export function PinnedGrid({
   offered,
   context,
   editing,
-  columns = "auto",
-  emptyHint,
 }: {
   handle: PreferencesHandle;
   offered: readonly PinnableView[];
   context: PinContext;
   editing: boolean;
-  /** `rail` stacks the cards in one column (a side rail); `auto` fills the width. */
-  columns?: "auto" | "rail";
-  emptyHint?: string;
 }): ReactElement {
   const { preferences, update } = handle;
   const [adding, setAdding] = useState(false);
@@ -250,7 +243,6 @@ export function PinnedGrid({
   if (pins.length === 0)
     return (
       <EmptyPins
-        hint={emptyHint}
         offered={offered}
         onAdd={() => setAdding(true)}
         onPin={(view) => update((current) => addPin(current, viewPin(view)))}
@@ -260,10 +252,7 @@ export function PinnedGrid({
     );
   return (
     <>
-      <div
-        className={cn(styles.pins, columns === "rail" && styles.pinsRail, motion.stagger)}
-        ref={grid}
-      >
+      <div className={cn(styles.pins, motion.stagger)} ref={grid}>
         {pins.map((pin, index) => (
           <PinnedCard
             context={context}

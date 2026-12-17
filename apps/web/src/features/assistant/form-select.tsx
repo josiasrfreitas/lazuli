@@ -14,8 +14,11 @@ import {
   ChartColumn,
   ChartColumnStacked,
   ChartLine,
+  ChartNoAxesCombined,
   ChartPie,
   Circle,
+  Grid3x3,
+  Percent,
   type LucideIcon,
 } from "lucide-react";
 import type { ReactElement } from "react";
@@ -30,6 +33,12 @@ const FORMS: Record<ChartForm, { label: string; icon: LucideIcon; className?: st
   line: { label: copyPt.assistantFormLine, icon: ChartLine },
   area: { label: copyPt.area, icon: ChartArea },
   ring: { label: copyPt.assistantFormRing, icon: Circle, className: "stroke-[5px]" },
+  "stacked-100": {
+    label: copyPt.assistantFormShares,
+    icon: Percent,
+  },
+  combo: { label: copyPt.assistantFormCombo, icon: ChartNoAxesCombined },
+  heatmap: { label: copyPt.assistantFormHeat, icon: Grid3x3 },
   pie: { label: copyPt.assistantFormPie, icon: ChartPie },
 };
 

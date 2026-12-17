@@ -26,7 +26,7 @@ export type Access = {
 export const ADMINISTRATIVE: Access = { capabilities: [] };
 /** Every administrative profile and the teaching profile. */
 export const ADMINISTRATIVE_AND_TEACHER: Access = { capabilities: [], teacher: true };
-/** Developer laboratories stay closed even to administrators holding every capability. */
+/** Developer-only pages stay closed even to administrators holding every capability. */
 export const SYSTEM_ADMIN_ONLY: Access = { capabilities: null, systemAdminOnly: true };
 /** Only the teaching profile. */
 export const TEACHER_ONLY: Access = { capabilities: null, teacher: true };

@@ -46,7 +46,7 @@ export function AnalyticsArriving(): ReactElement {
   const offered = role === null ? [] : modulesFor(role);
   const module = offered.find((name) => name === requested);
   return (
-    <div className={styles.hub} data-heading="page">
+    <div className={styles.hub}>
       <header className={styles.header}>
         <h1 className={styles.title}>{copyPt.analytics}</h1>
         {module ? <ModuleSwitch modules={offered} value={module} /> : null}
@@ -69,22 +69,7 @@ type HubProps = {
 };
 
 export function AnalyticsPage(props: HubProps): ReactElement {
-  return <AnalyticsHub {...props} heading="page" />;
-}
-
-/**
- * The single Analytics without the page's title: the module switch and the module's analytics.
- * The Início without chat shows it inside its own frame, beside Pendências.
- */
-export function AnalyticsWorkspace({
-  personId,
-  today,
-}: {
-  personId: string;
-  /** Today in America/Sao_Paulo, `YYYY-MM-DD`, from the server. */
-  today: string;
-}): ReactElement {
-  return <AnalyticsHub personId={personId} today={today} heading="none" />;
+  return <AnalyticsHub {...props} />;
 }
 
 function ModuleSwitch({
@@ -250,7 +235,7 @@ export function nextScope(scope: Scope, { personId, search }: Omit<Scope, "inher
   return { personId, search, inheritedFrom: left ? search : null };
 }
 
-function AnalyticsHub(props: HubProps & { heading: "page" | "none" }): ReactElement {
+function AnalyticsHub(props: HubProps): ReactElement {
   const search = useSearchParams().toString();
   const [scope, setScope] = useState<Scope>({
     personId: props.personId,
@@ -266,13 +251,12 @@ function AnalyticsHub(props: HubProps & { heading: "page" | "none" }): ReactElem
 function PersonHub({
   personId,
   today,
-  heading,
   inherited,
-}: HubProps & { heading: "page" | "none"; inherited: boolean }): ReactElement {
+}: HubProps & { inherited: boolean }): ReactElement {
   const { offered, module, preferences, update } = useHubModule(personId, inherited);
   const [months, setMonths] = useAddressParam("meses");
   const period = periodFrom(months);
-  useModuleTitle(heading === "page" ? module : null);
+  useModuleTitle(module);
   function change(next: AnalyticsModule): void {
     if (next === module || !module) return;
     // The entry left names its module, so going back returns to it.
@@ -288,9 +272,9 @@ function PersonHub({
   }
 
   return (
-    <div className={styles.hub} data-heading={heading}>
+    <div className={styles.hub}>
       <header className={cn(styles.header, motion.enter)}>
-        {heading === "page" && <h1 className={styles.title}>{copyPt.analytics}</h1>}
+        <h1 className={styles.title}>{copyPt.analytics}</h1>
         {module ? <ModuleSwitch modules={offered} onChange={change} value={module} /> : null}
         {module === "financeiro" && (
           <PeriodControl onChange={(next) => setMonths(String(next), "replace")} value={period} />

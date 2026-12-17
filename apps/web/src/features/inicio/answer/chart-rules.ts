@@ -1,3 +1,5 @@
+import { namesCrowd } from "@lazuli/domain";
+
 import type { CellValue, ColumnType, Row } from "../../catalog-blocks/spec";
 
 /*
@@ -233,20 +235,12 @@ export type ChartShape = {
 
 const ROW_HEIGHT = 26;
 const SERIES_ROW_HEIGHT = 10;
-const SIDEWAYS_LONG = 6;
 const HORIZONTAL_PADDING = 40;
-const LONG_LABEL = 14;
-const MANY_CATEGORIES = 12;
 const MAX_LABEL_WIDTH = 176;
 const CHARACTER_WIDTH = 7;
 const MIN_LABEL_WIDTH = 64;
 /** Ticks a vertical axis shows comfortably in an answer's width. */
 const MAX_TICKS = 12;
-
-/** Too many categories, or names too long, to stand side by side. */
-function crowds(count: number, longest: number): boolean {
-  return count > MANY_CATEGORIES || (longest > LONG_LABEL && count > SIDEWAYS_LONG);
-}
 
 /**
  * The chart's shape for its categories. Bars over many categories, or over long labels (teacher
@@ -276,7 +270,7 @@ export function chartShape({
   let longest = 0;
   for (const label of labels) longest = Math.max(longest, label.length);
   // Labels up to two lines wrap under the bars, so only many long ones turn the chart sideways.
-  const horizontal = bars && !lines && (lying ?? (!time && crowds(labels.length, longest)));
+  const horizontal = bars && !lines && (lying ?? (!time && namesCrowd(labels)));
   if (horizontal)
     return {
       horizontal,

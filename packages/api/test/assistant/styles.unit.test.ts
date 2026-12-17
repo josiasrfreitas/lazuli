@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ChartStyle, TableStyle } from "../../src/assistant/answer.js";
+import { decodeResponse } from "../../src/assistant/recover.js";
 import { calculate } from "../../src/assistant/calculation/index.js";
 import { decode, type Decoded } from "../../src/assistant/parts.js";
 import type { Result, Row } from "../../src/assistant/result.js";
@@ -283,4 +284,161 @@ void test("answers with numbers alone from three sources in a single totals step
   assert.equal(piece.items[2]?.unit, "reais");
   const restored = await decode(decoded.masked, { conversation, results: new Map(), stored: true });
   assert.deepEqual(restored.answer, decoded.answer);
+});
+
+async function groupedAmounts(): Promise<Result> {
+  return calculate(
+    {
+      ids: ["r1"],
+      steps: [
+        {
+          op: "group",
+          by: ["grupo"],
+          metrics: {
+            saldo: "sum:valor",
+            media: "avg:valor",
+            pessoas: "distinct:serie",
+            linhas: "count",
+          },
+        },
+      ],
+    },
+    { engine: "steps", results: new Map([["r1", result()]]) },
+  );
+}
+for (const engine of ["steps", "sql"] as const) {
+  void test(
+    "keeps additive amounts through a second " + engine + " projection and sorting",
+    async () => {
+      const sorted = await calculate(
+        {
+          ids: ["r2"],
+          ...(engine === "steps"
+            ? {
+                steps: [
+                  { op: "sort", column: "grupo", limit: 2 },
+                  { op: "select", columns: ["grupo", "saldo_reais", "media_reais", "pessoas"] },
+                ],
+              }
+            : {
+                sql: "SELECT grupo, saldo_reais AS valor, media_reais, pessoas FROM r2 ORDER BY grupo LIMIT 2",
+              }),
+        },
+        { engine, results: new Map([["r2", await groupedAmounts()]]) },
+      );
+      const name = engine === "steps" ? "saldo_reais" : "valor_reais";
+      assert.deepEqual(sorted.additive, [name]);
+      const decoded = await read(
+        {
+          ...table,
+          columns: ["grupo", name],
+          style: { ...tableStyle, sort: null, bars: [], emphasis: null, totals: [name] },
+        },
+        sorted,
+      );
+      const piece = decoded.answer[1];
+      assert.deepEqual(piece?.type === "table" && piece.totalValues, { [name]: 3 });
+    },
+  );
+  for (const repeated of [true, false]) {
+    void test(
+      engine + " join preserves only measures whose rows were not repeated: " + String(repeated),
+      async () => {
+        const right = result([
+          { grupo: "0", valor: 3 },
+          { grupo: repeated ? "0" : "1", valor: 4 },
+        ]);
+        const joined = await calculate(
+          {
+            ids: ["r2", "r3"],
+            ...(engine === "steps"
+              ? { steps: [{ op: "join", by: ["grupo"], right: "r3" }] }
+              : {
+                  sql: "SELECT a.grupo,a.saldo_reais,b.valor FROM r2 a JOIN r3 b ON a.grupo=b.grupo",
+                }),
+          },
+          {
+            engine,
+            results: new Map([
+              ["r2", await groupedAmounts()],
+              ["r3", right],
+            ]),
+          },
+        );
+        assert.equal(joined.additive?.includes("saldo_reais") ?? false, !repeated);
+        assert.ok(joined.additive?.includes("valor_reais"));
+      },
+    );
+  }
+}
+
+void test("drops only the average from mixed totals and persists the accepted sum", async () => {
+  const amounts = await groupedAmounts();
+  const style = {
+    ...tableStyle,
+    sort: null,
+    bars: [],
+    emphasis: null,
+    totals: ["saldo_reais", "media_reais"],
+  };
+  const main = { ...table, columns: ["grupo", "saldo_reais", "media_reais"], style };
+  const conversation = {
+    result: () => Promise.resolve(amounts),
+    deliver: (text: string) => Promise.resolve({ text, unknown: [] }),
+  };
+  const decoded = await decodeResponse(JSON.stringify({ parts: [main] }), {
+    conversation,
+    results: new Map(),
+  });
+  const accepted = decoded.answer[0];
+  assert.match(JSON.stringify(decoded.answer[1]), /coluna 3 porque médias não se somam/u);
+  assert.ok(accepted?.type === "table");
+  assert.deepEqual(accepted.totalValues, { saldo_reais: 12 });
+  assert.deepEqual(accepted.style?.totals, ["saldo_reais"]);
+  const restored = await decode(decoded.masked, { conversation, results: new Map(), stored: true });
+  assert.deepEqual(restored.answer, decoded.answer);
+});
+
+void test("a percentage cannot recover additivity by reusing a currency alias", async () => {
+  const amounts = await groupedAmounts();
+  const projected = await calculate(
+    { ids: ["r1"], sql: "SELECT grupo, saldo_reais * 100.0 / 12 AS saldo_reais FROM r1" },
+    { engine: "sql", results: new Map([["r1", amounts]]) },
+  );
+  assert.equal(projected.additive, undefined);
+});
+
+void test("explains unverified totals after the monthly comparison, without attributing the request to the reader", async () => {
+  const columns = ["mes", "vencido_reais", "a_vencer_reais"];
+  const source: Result = {
+    ...result([{ mes: "2026-12", vencido_reais: 100, a_vencer_reais: 200 }]),
+    name: "calcular",
+    columns: columns.map((name) => ({ name, type: name === "mes" ? "text" : "number" })),
+  };
+  const style = {
+    ...tableStyle,
+    sort: null,
+    groupBy: null,
+    emphasis: null,
+    bars: columns.slice(1),
+    totals: columns.slice(1),
+  };
+  const main = { ...table, columns, style };
+  const intro = { type: "text", text: "Comparação por mês." };
+  const conversation = {
+    result: () => Promise.resolve(source),
+    deliver: (text: string) => Promise.resolve({ text, unknown: [] }),
+  };
+  const decoded = await decodeResponse(JSON.stringify({ parts: [intro, main] }), {
+    conversation,
+    results: new Map(),
+  });
+  assert.deepEqual(decoded.answer, [
+    intro,
+    { ...main, style: { ...style, totals: [] } },
+    {
+      type: "text",
+      text: "A tabela ficou sem total nas colunas 2 e 3 porque não consegui confirmar que os valores podem ser somados sem repetição.",
+    },
+  ]);
 });

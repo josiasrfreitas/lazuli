@@ -19,6 +19,7 @@ export type SourcePerson = {
   kind: PersonKind;
   related?: Set<string>;
   maskOnly?: boolean;
+  scope?: string;
   formerNames?: string[];
 };
 
@@ -32,7 +33,10 @@ type Category =
   | { acceptedValues: readonly string[]; valueLabels: Readonly<Record<string, string>> }
   | { acceptedValues?: never; valueLabels?: never };
 type Template = Category & {
+  visibleValues?: (actor: ReadContext["actor"]) => readonly string[];
   classReference?: true;
+  people?: (tx: TransactionClient) => Promise<SourcePerson[]>;
+  personKind?: PersonKind;
   access: Access;
   type: "number" | "text" | "date" | "boolean";
   unit:
@@ -115,7 +119,7 @@ export const aliasPattern = new RegExp("(?:" + markers.join("|") + ")_[0-9]+", "
 export type References = {
   containsName?: (code: string) => boolean;
   /** Stable per conversation. Catalog IDs use distinct REF_<ordinal> tokens across reads. */
-  token(id: string): string;
+  token(id: string, column?: string): string;
   document(id: string): string | null;
   personIds(token: string): readonly string[];
   equivalentPerson?(token: string, role: string): string | undefined;
@@ -139,6 +143,7 @@ export type Source = {
   key: string;
   subject: string;
   meaning: string;
+  teacherMeaning?: string;
   example: string;
   date: { column: string; basis: "snapshot" | "event"; meaning: string };
   paths: readonly string[];

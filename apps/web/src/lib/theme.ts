@@ -18,10 +18,22 @@ export const THEME_BOOTSTRAP = `(() => {
   });
 })();`;
 
-export function toggleTheme(): void {
+export type Theme = "light" | "dark";
+
+export function currentTheme(): Theme {
+  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
+}
+
+/** Follows the theme wherever it changes: this control, another tab or the bootstrap. */
+export function watchTheme(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+  return () => observer.disconnect();
+}
+
+export function setTheme(theme: Theme): void {
   const root = document.documentElement;
-  const light = root.dataset.theme !== "light";
-  const theme = light ? "light" : "dark";
+  const light = theme === "light";
   root.classList.toggle("dark", !light);
   root.classList.toggle("light", light);
   root.dataset.theme = theme;

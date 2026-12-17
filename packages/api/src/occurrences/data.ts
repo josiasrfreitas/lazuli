@@ -31,7 +31,8 @@ export type InterventionRow = Prisma.PedagogicalInterventionGetPayload<{
 }>;
 export type FollowUpRow = Prisma.PedagogicalFollowUpGetPayload<{ include: typeof followUpInclude }>;
 
-export function occurrenceScope(context: FollowUpContext): Prisma.PedagogicalOccurrenceWhereInput {
+type ScopeContext = { staffUser: Pick<StaffUser, "id" | "role" | "client"> };
+export function occurrenceScope(context: ScopeContext): Prisma.PedagogicalOccurrenceWhereInput {
   return {
     deletedAt: null,
     ...(reachesOwnOnly(context.staffUser)
@@ -51,9 +52,7 @@ export function occurrenceScope(context: FollowUpContext): Prisma.PedagogicalOcc
       : {}),
   };
 }
-export function interventionScope(
-  context: FollowUpContext,
-): Prisma.PedagogicalInterventionWhereInput {
+export function interventionScope(context: ScopeContext): Prisma.PedagogicalInterventionWhereInput {
   return {
     deletedAt: null,
     ...(reachesOwnOnly(context.staffUser) ? { responsibleId: context.staffUser.id } : {}),

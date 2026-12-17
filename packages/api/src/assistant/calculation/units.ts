@@ -9,6 +9,13 @@ function unitOf(column: Column): string | undefined {
 export function units(columns: Column[]): Units {
   return new Map(columns.map((column) => [column.name, unitOf(column)]));
 }
+export function additiveColumns(table: Result): string[] {
+  if (table.name === "calcular") return table.additive ?? [];
+  const allowed = new Set(["reais", "centavos", "seats", "people", "count", "minutes", "hours"]);
+  return [...units(table.columns)].flatMap(([name, unit]) =>
+    unit && allowed.has(unit) ? [name] : [],
+  );
+}
 export function metricUnit(spec: string, available: Units): string | undefined {
   const [fn, name] = spec.split(":");
   return name && ["sum", "avg", "min", "max"].includes(fn!) ? available.get(name) : undefined;

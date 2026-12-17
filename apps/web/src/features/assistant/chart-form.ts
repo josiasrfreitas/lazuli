@@ -5,26 +5,38 @@ import type { DataPart } from "./turn";
 export type { ChartForm } from "@lazuli/api";
 
 type ChartPart = Extract<DataPart, { type: "chart" }>;
-type FormFields = "form" | "extra" | "split";
+type Optional = "form" | "extra" | "split" | "width" | "style";
 /**
- * A chart as it arrives. The server completes the stored ones that predate the forms; a part that
- * still comes with only its two columns, as from a server being replaced, opens as it used to.
+ * A chart as it arrives. The server completes the stored ones that predate these fields; a part
+ * that still comes with only its two columns, as from a server being replaced, opens as it used to.
  */
-export type ChartRequest = Omit<ChartPart, FormFields> & Partial<Pick<ChartPart, FormFields>>;
+export type ChartRequest = Omit<ChartPart, Optional> & Partial<Pick<ChartPart, Optional>>;
 
 /** Bars that lie down, each name at the side of its own. */
 export const LYING_DOWN = "bar-horizontal" satisfies ChartForm;
+/** Bars of one height, each part a share of it. */
+export const SHARES = "stacked-100" satisfies ChartForm;
 
 /** In the order the selector lists them. */
-const FORMS: readonly ChartForm[] = ["bar", LYING_DOWN, "stacked", "line", "area", "ring", "pie"];
-export const MAX_SERIES = 8;
+const FORMS: readonly ChartForm[] = [
+  "bar",
+  LYING_DOWN,
+  "stacked",
+  SHARES,
+  "line",
+  "area",
+  "combo",
+  "ring",
+  "pie",
+  "heatmap",
+];
+/** More than these colors are not told apart; only a heat map, which needs none, holds more. */
+const MAX_SERIES = 8;
+const MAX_CELLS = 24;
 const MIN_PARTS = 2;
 const MAX_PARTS = 8;
 /** Two months are a comparison, not a line. */
 const MIN_LINE_POINTS = 3;
-const WHOLE = 100;
-/** Shares rounded at the source still make a whole. */
-const ROUNDING = 1;
 
 /** What decides which forms serve a chart. */
 export type ChartFacts = {
@@ -34,21 +46,22 @@ export type ChartFacts = {
   repeated: boolean;
   /** Whether a split or another measure was asked for, and how many series came of it. */
   divided: boolean;
+  /** Whether the series are the values of one column, and not measures that may overlap. */
+  split: boolean;
   series: number;
   percent: boolean;
+  /** Whether the values can be parts of one total; percentages of different wholes cannot. */
+  oneWhole: boolean;
   /** Each value drawn; null is a cell without a number. */
   values: readonly (number | null)[];
+  /** The sum of each point's series. */
+  wholes: readonly (number | null)[];
 };
 
-export function sumOf(values: readonly (number | null)[]): number {
+function sumOf(values: readonly (number | null)[]): number {
   let sum = 0;
   for (const value of values) sum += value ?? 0;
   return sum;
-}
-
-/** Percentages that already add up to the whole. */
-export function makesWhole(values: readonly (number | null)[]): boolean {
-  return Math.abs(sumOf(values) - WHOLE) <= ROUNDING;
 }
 
 function neverNegative({ values }: ChartFacts): boolean {
@@ -57,8 +70,9 @@ function neverNegative({ values }: ChartFacts): boolean {
 
 /** Whether the values are the parts of one total: each once, none negative, few enough to tell. */
 function partsOfWhole(facts: ChartFacts): boolean {
-  const { divided, repeated, points, values } = facts;
+  const { divided, repeated, points, values, oneWhole } = facts;
   return (
+    oneWhole &&
     !divided &&
     !repeated &&
     points >= MIN_PARTS &&
@@ -73,29 +87,73 @@ export function isRound(form: ChartForm): boolean {
   return form === "ring" || form === "pie";
 }
 
+export function isPiled(form: ChartForm): boolean {
+  return form === "stacked" || form === SHARES;
+}
+
 export function isTimeline(form: ChartForm): boolean {
   return form === "line" || form === "area";
 }
 
-/** Whether the form can be drawn truthfully at all; the server checks the same before sending. */
-export function canDraw(form: ChartForm, facts: ChartFacts): boolean {
-  if (isRound(form)) return partsOfWhole(facts);
-  if (isTimeline(form)) return facts.time;
-  return form === "stacked" ? facts.divided : true;
+/** Whether each point has a whole that its series can be shares of. */
+function sharesOfEach(facts: ChartFacts): boolean {
+  return (
+    facts.divided &&
+    neverNegative(facts) &&
+    facts.wholes.every((whole) => whole !== null && whole > 0)
+  );
 }
 
-/** Shares of different wholes do not add up, nor does a pile of months say how time went. */
-function readsAsWhole({ time, percent, values }: ChartFacts): boolean {
-  return !time && (!percent || makesWhole(values));
+/** What each form needs of the data to tell the truth; the server checks the same before sending. */
+const CARRIES: Record<ChartForm, (facts: ChartFacts) => boolean> = {
+  bar: fewSeries,
+  [LYING_DOWN]: fewSeries,
+  stacked: (facts) => fewSeries(facts) && facts.divided,
+  [SHARES]: (facts) => fewSeries(facts) && sharesOfEach(facts),
+  line: runsInOrder,
+  area: runsInOrder,
+  combo: ({ split, series }) => !split && series === 2,
+  ring: partsOfWhole,
+  pie: partsOfWhole,
+  heatmap: ({ split, points }) => split && points <= MAX_CELLS,
+};
+
+function fewSeries({ series }: ChartFacts): boolean {
+  return series <= MAX_SERIES;
+}
+
+/** Each date once: a month that comes twice would be drawn as two. */
+function runsInOrder(facts: ChartFacts): boolean {
+  return fewSeries(facts) && facts.time && !facts.repeated;
+}
+
+/** Whether the form can be drawn truthfully at all. */
+export function canDraw(form: ChartForm, facts: ChartFacts): boolean {
+  return facts.values.some((value) => value !== null) && CARRIES[form](facts);
+}
+
+/** Two measures may count the same thing twice: every seat, and the occupied ones among them. */
+function pilesUp(facts: ChartFacts): boolean {
+  return facts.split && facts.series > 1 && !facts.percent && neverNegative(facts);
 }
 
 /** Whether the form also reads well, so it is worth offering to someone who did not ask for it. */
+const READS: Record<ChartForm, (facts: ChartFacts) => boolean> = {
+  bar: () => true,
+  [LYING_DOWN]: ({ time }) => !time,
+  stacked: pilesUp,
+  [SHARES]: pilesUp,
+  line: ({ points }) => points >= MIN_LINE_POINTS,
+  area: ({ points }) => points >= MIN_LINE_POINTS,
+  combo: ({ time }) => time,
+  // A pile of months does not say how time went.
+  ring: ({ time }) => !time,
+  pie: ({ time }) => !time,
+  heatmap: ({ series, points }) => series > 1 && points > 1,
+};
+
 function serves(form: ChartForm, facts: ChartFacts): boolean {
-  if (!canDraw(form, facts)) return false;
-  if (isRound(form)) return readsAsWhole(facts);
-  if (isTimeline(form)) return facts.points >= MIN_LINE_POINTS;
-  if (form === "stacked") return facts.series > 1 && !facts.percent && neverNegative(facts);
-  return form === "bar" || !facts.time;
+  return canDraw(form, facts) && READS[form](facts);
 }
 
 /** The forms offered for a chart. The one the answer came with is always there to return to. */
@@ -105,6 +163,6 @@ export function formsFor(facts: ChartFacts, asked: ChartForm): ChartForm[] {
 
 /** A chart without a form: a line over time, else bars, lying down when the names need it. */
 export function formWithout(facts: ChartFacts, lyingDown: boolean): ChartForm {
-  if (facts.time && facts.points >= MIN_LINE_POINTS) return "line";
+  if (canDraw("line", facts) && facts.points >= MIN_LINE_POINTS) return "line";
   return lyingDown ? LYING_DOWN : "bar";
 }
