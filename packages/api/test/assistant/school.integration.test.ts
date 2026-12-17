@@ -460,7 +460,8 @@ void it("uses the event month for both month and period filters despite later re
 });
 
 async function checkRestrictedStaff(chat: Conversation, nome: string): Promise<void> {
-  const source = (await chat.catalog()).find((item) => item.key === nome);
+  const catalog = await chat.catalog();
+  const source = catalog.find((item) => item.key === nome);
   assert.ok(source);
   assert.ok(source.columns.every((column) => column.name !== "colaborador"));
   const colaborador = await chat.mask(TEACHER_A_NAME);
@@ -504,7 +505,7 @@ void it("matches scheduling for projected classes, trials and free destinations"
     startTime: new Date("1970-01-01T19:00:00Z"),
     endTime: new Date("1970-01-01T20:00:00Z"),
   };
-  const dates = ["2044-03-07", "2044-03-08", "2044-03-10"];
+  const dates = ["2044-04-04", "2044-04-05", "2044-04-07"];
   const candidate = await db.admissionCandidate.create({
     data: {
       studentId: student.id,
@@ -514,14 +515,15 @@ void it("matches scheduling for projected classes, trials and free destinations"
     },
   });
   try {
+    const teacher = await db.user.findFirstOrThrow({ where: { name: TEACHER_A_NAME } });
     await db.entryVisit.create({
       data: {
         candidateId: candidate.id,
         kind: "INTRODUCTION",
-        teacherId: (await db.user.findFirstOrThrow({ where: { name: TEACHER_A_NAME } })).id,
+        teacherId: teacher.id,
         recordedById: ADMIN.id,
         format: "IN_PERSON",
-        date: new Date("2044-03-08"),
+        date: new Date("2044-04-05"),
         ...times,
       },
     });
@@ -533,16 +535,16 @@ void it("matches scheduling for projected classes, trials and free destinations"
       signal: new AbortController().signal,
     });
     const nome = "lista_destinos";
-    const period = { de: "2044-03-07", ate: "2044-03-10" };
+    const period = { de: "2044-04-04", ate: "2044-04-07" };
     const all = await chat.read({ nome, filtros: period });
     assert.equal(all.result.total, dates.length);
-    const monday = all.result.rows.find((row) => row.data === "2044-03-07");
+    const monday = all.result.rows.find((row) => row.data === "2044-04-04");
     assert.equal(String(monday?.turmas_em_conflito).split(",").length, 2);
     const aluno = await chat.mask(student.fullName);
     const { result } = await chat.read({ nome, filtros: { ...period, aluno } });
     assert.deepEqual(
       result.rows.map((row) => row.data),
-      ["2044-03-10"],
+      ["2044-04-07"],
     );
     for (const slot of slots) {
       const date = slot.date.toISOString().split("T")[0];
@@ -559,9 +561,12 @@ void it("matches scheduling for projected classes, trials and free destinations"
           coverages: [],
         },
       );
-      await (result.rows.some((row) => row.data === date)
-        ? assert.doesNotReject(check)
-        : assert.rejects(check, date === "2044-03-07" ? /já tem aula/u : /experimental/u));
+      if (result.rows.some((row) => row.data === date)) {
+        const resolved = await check;
+        assert.equal(resolved.targetClassSessionId, slot.id);
+      } else {
+        await assert.rejects(check, date === "2044-04-04" ? /já tem aula/u : /experimental/u);
+      }
     }
   } finally {
     await db.classSession.deleteMany({
