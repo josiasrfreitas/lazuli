@@ -61,6 +61,14 @@ function labeled(line, label) {
   return text === "" ? fail(`Falta a linha "${label}:" com texto, na ordem do modelo.`) : text;
 }
 
+// Demos have no previous pain to describe.
+function takeBefore(lines) {
+  if (!lines[0]?.startsWith("Antes:")) return [];
+  const before = labeled(lines.shift(), "Antes");
+  if (/[!.?…]\s+\p{Lu}/u.test(before)) fail('"Antes:" precisa ter uma frase só.');
+  return [`*Antes:* ${before}`, ""];
+}
+
 function takeChanges(lines) {
   const changes = [];
   while (lines[0]?.startsWith("- ")) changes.push(lines.shift());
@@ -91,8 +99,7 @@ export function formatAnnouncement(body) {
   if (title === "" || /^(?:#|>|- |Antes:|Onde encontrar:|Vídeo:)/u.test(title)) {
     fail("A primeira linha da seção precisa ser o título, em texto simples.");
   }
-  const before = labeled(lines.shift(), "Antes");
-  if (/[!.?…]\s+\p{Lu}/u.test(before)) fail('"Antes:" precisa ter uma frase só.');
+  const before = takeBefore(lines);
   const changes = takeChanges(lines);
   const location = labeled(lines.shift(), "Onde encontrar");
   const video = takeVideo(lines);
@@ -101,8 +108,7 @@ export function formatAnnouncement(body) {
   const text = [
     `*${title}*`,
     "",
-    `*Antes:* ${before}`,
-    "",
+    ...before,
     ...changes,
     "",
     `*Onde encontrar:* ${location}`,
