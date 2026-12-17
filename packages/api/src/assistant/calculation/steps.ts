@@ -50,7 +50,11 @@ export type Output = {
 };
 export function steps(
   raw: JsonValue | undefined,
-  { tables, signal }: { tables: Result[]; signal: AbortSignal | undefined },
+  {
+    tables,
+    signal,
+    groupFilters,
+  }: { tables: Result[]; signal: AbortSignal | undefined; groupFilters: ReadonlySet<object> },
 ): Output {
   let list: JsonValue | undefined;
   try {
@@ -67,6 +71,7 @@ export function steps(
   for (const [index, step] of (list as Step[]).entries()) {
     signal?.throwIfAborted();
     runner.apply(step, index);
+    if (step.op === "filter" && groupFilters.has(step)) runner.groupColumns.add(step.column);
   }
   return runner.output();
 }
@@ -105,6 +110,7 @@ function validate(step: Step, index: number): void {
   }
 }
 class StepRunner {
+  readonly groupColumns = new Set<string>();
   private readonly descriptions = new Map<string, string>();
   private readonly known: Map<string, string | undefined>;
   private grand: Row | undefined;
@@ -262,10 +268,13 @@ class StepRunner {
       this.narrowed = true;
   }
   private groupScope(column: string): boolean {
-    return this.tables.some((table) =>
-      table.coverage?.some((scope) =>
-        /GRUPO_\d+/iu.test(JSON.stringify(scope.filters[column]) ?? ""),
-      ),
+    return (
+      this.groupColumns.has(column) ||
+      this.tables.some((table) =>
+        table.coverage?.some((scope) =>
+          /GRUPO_\d+/iu.test(JSON.stringify(scope.filters[column]) ?? ""),
+        ),
+      )
     );
   }
   private sort(step: Extract<Step, { op: "sort" }>): void {
@@ -292,10 +301,13 @@ class StepRunner {
     const { op } = step;
     this.names = this.columns(op === "select" ? step.columns : step.by);
     check(this.names.length, "Escolha ao menos uma coluna.");
-    if (op === "distinct")
+    if (op === "distinct") {
+      const before = this.rows.length;
       this.rows = grouped(this.rows, { by: this.names, signal: this.signal }).map((groupRows) =>
         distinctRow(groupRows),
       );
+      if (this.rows.length !== before) this.grand = undefined;
+    }
     this.rows = this.rows.map((record) => copy(record, pick(record, this.names)));
   }
   private checkCancellation(): void {
@@ -303,6 +315,10 @@ class StepRunner {
   }
   private trackRight(rows: Row[]): void {
     this.tracking ||= tracksInstallments(rows);
+  }
+  private checkJoinCardinality(matches: Row[]): void {
+    // A dropped row and a repeated row can leave the overall length unchanged.
+    if (matches.length !== 1) this.grand = undefined;
   }
   private join(step: Extract<Step, { op: "join" }>): void {
     const right = this.source(step.right),
@@ -328,6 +344,7 @@ class StepRunner {
     for (const row of this.rows) {
       this.checkCancellation();
       const matches = lookup.get(key(row, by)) ?? (step.kind === "left" ? [{}] : []);
+      this.checkJoinCardinality(matches);
       check(joined.length + matches.length <= maxRows, "Junção grande. Agrupe antes pelas chaves.");
       for (const match of matches)
         joined.push(
@@ -398,6 +415,7 @@ class StepRunner {
     const fn = metric(step.metric, this.names);
     checkMeasure(this.rows, { spec: step.metric, name: "pivot" });
 
+    this.grand = undefined;
     const labels = [...new Set(this.rows.map((record) => record[step.axis] ?? null))];
     check(
       labels.length > 0 && labels.length <= maxLabels,
@@ -460,27 +478,34 @@ class StepRunner {
     this.checkUnits(step);
     this.known.set(out, op === "diff" ? this.known.get(columnName) : "%");
     checkRelative(this.rows, step);
-    const computed = this.relativeValues(step, by);
-    const inputs = operands(step);
-    this.rows = this.rows.map((record) =>
-      derive(record, { output: out, value: computed.get(record)!, inputs }),
-    );
+    const computed = this.relativeValues(step, { by, output: out });
+    this.rows = this.rows.map((record) => computed.get(record)!);
     this.names = [...this.names, out];
   }
-  private relativeValues(step: Relative, by: string[]): Map<Row, Cell> {
+  private relativeValues(
+    step: Relative,
+    { by, output }: { by: string[]; output: string },
+  ): Map<Row, Row> {
     const { op, column: columnName } = step;
     const shareTotal = op === "share" && step.base === undefined;
-    const computed = new Map<Row, Cell>();
+    const computed = new Map<Row, Row>();
+    const inputs = operands(step);
     for (const group of grouped(this.rows, { by, signal: this.signal })) {
       const total = shareTotal ? metric("sum:" + columnName, this.names)(group) : null;
       for (const [position, record] of group.entries()) {
         this.checkCancellation();
-        const base = step.base === "@prev" ? group[position - 1]?.[columnName] : record[step.base!];
+        const previous = step.base === "@prev" ? group[position - 1] : undefined;
+        const base = step.base === "@prev" ? previous?.[columnName] : record[step.base!];
         computed.set(
           record,
-          relativeValue(step, {
-            value: record[columnName],
-            base: shareTotal ? total : base,
+          derive(record, {
+            output,
+            inputs,
+            previous,
+            value: relativeValue(step, {
+              value: record[columnName],
+              base: shareTotal ? total : base,
+            }),
           }),
         );
       }
@@ -529,7 +554,7 @@ function indexRows(rows: Row[], on: string[]): Map<string, Row[]> {
 // share without a base sums its own denominator. Other ratios use the
 // indicated operands directly, including the preceding row for variation.
 function checkRelative(rows: Row[], step: Relative): void {
-  if (step.op === "diff") return;
+  if (step.op === "diff" && step.base !== "@prev") return;
   checkMeasure(rows, { spec: "sum:" + step.column, name: step.op });
   if (step.base && step.base !== "@prev")
     checkMeasure(rows, { spec: "sum:" + step.base, name: step.op });

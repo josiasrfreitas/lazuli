@@ -114,11 +114,19 @@ export function checkIdentity(
 }
 export function derive(
   row: Row,
-  { output, value, inputs }: { output: string; value: Row[string]; inputs: string[] },
+  {
+    output,
+    value,
+    inputs,
+    previous,
+  }: { output: string; value: Row[string]; inputs: string[]; previous?: Row | undefined },
 ): Row {
   const out: Row = { ...row, [output]: value };
   const first = trace(row);
   const fields = new Map(first.columns);
-  fields.set(output, [...new Set(inputs.flatMap((field) => origin(row, field)))]);
+  const sources = previous ? [row, previous] : [row];
+  fields.set(output, [
+    ...new Set(sources.flatMap((source) => inputs.flatMap((field) => origin(source, field)))),
+  ]);
   return projectOrigins(out, { first: row, fields, joined: first.joined });
 }

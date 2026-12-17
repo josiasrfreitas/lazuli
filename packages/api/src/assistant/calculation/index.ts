@@ -87,9 +87,10 @@ export function calculate(input: Input, context: Context): Result {
     const tables = loadTables(input, context.results);
 
     assertStepLimits(tables, input.steps);
-    const raw = intersect(input.steps, { tables, groups: context.groups });
+    const groupFilters = new Set<object>();
+    const raw = intersect(input.steps, { tables, groups: context.groups, groupFilters });
     const covered = coverage(input, { tables, engine: selected, groups: context.groups });
-    return assemble(steps(raw, { tables, signal }), { tables, covered });
+    return assemble(steps(raw, { tables, signal, groupFilters }), { tables, covered });
   } catch (error) {
     if (signal?.aborted) throw error;
     if (!(error instanceof Error)) {
@@ -201,7 +202,11 @@ function isFilter(step: JsonValue): step is Input & { column: string } {
 }
 function intersect(
   raw: JsonValue | undefined,
-  { tables, groups }: { tables: Result[]; groups: Context["groups"] },
+  {
+    tables,
+    groups,
+    groupFilters,
+  }: { tables: Result[]; groups: Context["groups"]; groupFilters: Set<object> },
 ): JsonValue | undefined {
   let list: JsonValue | undefined;
   try {
@@ -229,7 +234,9 @@ function intersect(
       if (!members) throw new Error("Grupo desconhecido nesta conversa.");
       return [...members].filter((member) => present.has(member));
     });
-    return { ...step, test: "in", value: [...new Set(selected)] };
+    const expanded = { ...step, test: "in", value: [...new Set(selected)] };
+    groupFilters.add(expanded);
+    return expanded;
   });
 }
 
