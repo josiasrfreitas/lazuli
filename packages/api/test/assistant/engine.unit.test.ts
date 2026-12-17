@@ -139,7 +139,7 @@ void test("requests ten tool steps and forces a final answer without tools", asy
     capture(events),
     new AbortController().signal,
   );
-  assert.deepEqual(choices, [...new Array<string>(calls).fill("auto"), "none"]);
+  assert.deepEqual(choices, [...Array.from({ length: calls }, () => "auto"), "none"]);
   assert.deepEqual(events.at(-1), { type: "done" });
 });
 void test("does not treat an interrupted model request as missing school data", async () => {
