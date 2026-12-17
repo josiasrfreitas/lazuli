@@ -7968,7 +7968,7 @@
   "loadingStudentsOfTheTeacher": "Loading the teacher's students",
   "viewTeacherClasses": "See classes",
   "assistantName": "Lápis",
-  "assistantIntro": "I'm Lápis. I look things up in the school's records for you and never change anything.",
+  "assistantIntro": "I'm Lápis. What would you like to know about the school today?",
   "assistantExamples": "Example questions",
   "assistantExampleOpenSlots": "Which afternoon time slots have open seats?",
   "assistantExampleSeats": "Which classes still have open seats?",

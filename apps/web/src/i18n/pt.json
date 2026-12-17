@@ -7968,7 +7968,7 @@
   "loadingStudentsOfTheTeacher": "Carregando alunos do docente",
   "viewTeacherClasses": "Ver turmas",
   "assistantName": "Lápis",
-  "assistantIntro": "Sou o Lápis. Consulto os registros da escola para você e não altero nada.",
+  "assistantIntro": "Sou o Lápis. O que você quer saber da escola hoje?",
   "assistantExamples": "Exemplos de pergunta",
   "assistantExampleOpenSlots": "Quais horários têm vaga à tarde?",
   "assistantExampleSeats": "Quais turmas ainda têm vaga?",
