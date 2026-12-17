@@ -217,7 +217,10 @@ function reader(
           .filter((source) => holdsCapability(actor, ...source.capabilities))
           .map((source) => permitted(source, actor));
         const aliases = async (): Promise<Aliases> =>
-          new Aliases({ ...state, literals }, await directory(tx, visible), await courseWords(tx));
+          new Aliases(
+            { ...state, literals, courseWords: await courseWords(tx) },
+            await directory(tx, visible),
+          );
         const response = await run({ tx, actor, visible, aliases });
         signal.throwIfAborted();
         return response;

@@ -88,8 +88,8 @@ export function fragments(text: string): (name: string) => string[] {
 // The next word when it is written as a surname: capitalized, after at most one connector. A number
 // after it makes it a code ("Essentials 1"), and an acronym is not a name.
 const surname =
-  /^(?:[ \t]+|-)(?:d(?:[aeo]|[ao]s)[ \t]+)?((?:\p{L}['’])?\p{Lu}[\p{Ll}\p{M}]+(?:-\p{Lu}[\p{Ll}\p{M}]+)*)(?![\p{L}\p{N}_])(?![ \t]+\d)/u;
-/** Words of the school's questions: never a surname, and the only ones kept after a negotiator. */
+  /^(?:[ \t]+|-)(d(?:[aeo]|[ao]s)[ \t]+)?((?:\p{L}['’])?\p{Lu}[\p{Ll}\p{M}]+(?:-\p{Lu}[\p{Ll}\p{M}]+)*)(?![\p{L}\p{N}_])(?![ \t]+\d)/u;
+/** Words of the school's questions, which are not surnames when they are capitalized. */
 const ordinary = new Set(
   (
     "janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro " +
@@ -113,45 +113,12 @@ export function foreignSurname(
   let end = 0;
   for (;;) {
     const match = surname.exec(text.slice(end));
-    const word = match?.[1];
+    const word = match?.[2];
     if (!match || !word || ordinary.has(normalize(word))) return end;
+    // "Passou de ano?" is a verb. After "de" it is a name: "de Abreu".
+    const after = text.slice(end + match[0].length);
+    if (!match[1] && /(?:ou|eu|iu)$/u.test(word) && /[\p{L}\p{N}]/u.test(after)) return end;
     if (!isOther(word, end + match[0].length - word.length)) return end;
     end += match[0].length;
   }
-}
-
-const reach =
-  /\b(negociadora?\s+)((?![A-Z_]+_\d)[\p{L}\p{M}'’-]+(?:\s+(?!(?:em|entre|no|na|desde|durante|até|para|por|hoje)\b|[A-Z_]+_\d)[\p{L}\p{M}'’-]+)*)/giu;
-const oneWord = /[\p{L}\p{M}'’-]+/gu;
-const preposition = /^d(?:[aeo]|[ao]s)$/iu;
-
-type Run = { start: number; end: number };
-/** Words that are not ordinary, joined by at most one connector: "lina das flores". */
-function unknownRuns(words: string): Run[] {
-  const runs: Run[] = [];
-  let open: Run | undefined,
-    connected = false;
-  for (const { 0: word, index } of words.matchAll(oneWord)) {
-    if (ordinary.has(normalize(word))) {
-      connected = open !== undefined && !connected && preposition.test(word);
-      if (!connected) open = undefined;
-      continue;
-    }
-    if (!open) runs.push((open = { start: index, end: index }));
-    open.end = index + word.length;
-    connected = false;
-  }
-  return runs;
-}
-/** Keeps the ordinary words that follow "negociador" and hides every run of other ones. */
-export function maskNegotiator(text: string, mark: (name: string) => string): string {
-  return text.replaceAll(reach, (_match, role: string, words: string) => {
-    let output = "",
-      cursor = 0;
-    for (const { start, end } of unknownRuns(words)) {
-      output += words.slice(cursor, start) + mark(words.slice(start, end));
-      cursor = end;
-    }
-    return role + output + words.slice(cursor);
-  });
 }

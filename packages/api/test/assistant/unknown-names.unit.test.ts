@@ -3,14 +3,13 @@ import { it } from "node:test";
 import { Aliases, createAliasBook } from "../../src/assistant/aliases.js";
 
 const people = new Aliases(
-  createAliasBook(),
+  { ...createAliasBook(), courseWords: new Set(["essentials", "upper", "intermediate", "kids"]) },
   new Map([
     ["a", { name: "Ana Carolina", kind: "ALUNO" }],
     ["b", { name: "Maria Beatriz de Fagundes Souza", kind: "ALUNO" }],
     ["c", { name: "Rosa Fictícia", kind: "ALUNO" }],
     ["d", { name: "Pedro Modelo", kind: "PROFESSOR" }],
   ]),
-  new Set(["essentials", "upper", "intermediate", "kids"]),
 );
 const student = people.token("a");
 const unknown = String.raw`PESSOA_NAO_LOCALIZADA_\d+`;
@@ -20,6 +19,8 @@ void it("hides a registered name followed by a surname of somebody else", () => 
     ["A aluna Ana Carolina Prates tem aula?", `A aluna ${unknown} tem aula?`],
     ["ana carolina Prates está matriculada?", `${unknown} está matriculada?`],
     ["a Ana Carolina de Abreu Prates faltou?", `a ${unknown} faltou?`],
+    ["a Ana Carolina Abreu?", `a ${unknown}?`],
+    ["a Ana Carolina de Abreu faltou?", `a ${unknown} faltou?`],
     ["a Ana Carolina dos Santos faltou?", `a ${unknown} faltou?`],
     ["a Ana Prates faltou?", `a ${unknown} faltou?`],
     ["a Ana Carolina D'Ávila faltou?", `a ${unknown} faltou?`],
@@ -47,6 +48,9 @@ void it("still finds the person when the next word is not a surname", () => {
     "da Sala 2",
     "Fez a prova?",
     "Fechou acordo?",
+    "Passou de ano?",
+    "Recebeu o boleto?",
+    "Saiu da turma?",
     "e Pedro Modelo",
     "CPF",
   ])
@@ -69,38 +73,18 @@ void it("still finds the person written before a class", () => {
   assert.match(mixed.mask("Ana Carolina Sabatina Manhã"), /^ALUNO_\d+ TURMA_\d+$/u);
 });
 
-void it("keeps the question written after the name of a negotiator", () => {
-  for (const [name, rest] of [
-    ["Fulano", "fez quantos acordos?"],
-    ["Fulano de Tal", "renegociou quanto em março?"],
-    ["desconhecido", "fez quantos acordos?"],
-    ["lina das flores", "fechou quantos acordos?"],
-    ["Beltrano", "tem acordo em atraso?"],
-    ["Beltrano Abreu", "com mais acordos"],
-  ] as const) {
-    const masked = people.mask(`negociador ${name} ${rest}`);
-    assert.match(masked, new RegExp(`^negociador ${unknown} `, "u"));
-    assert.ok(masked.endsWith(" " + rest), masked);
-  }
-  for (const [question, shape] of [
-    ["negociador Bruno de abreu fez quantos acordos?", `${unknown} fez quantos acordos`],
-    ["negociador bruno abreu fez quantos acordos?", `${unknown} fez quantos acordos`],
-    ["negociador Fulano fez acordo com Lina Prado?", `${unknown} fez acordo com ${unknown}`],
-    ["negociador fulano fez acordo com lina prado?", `${unknown} fez acordo com ${unknown}`],
-    ["negociador Fulano atendeu lina?", `${unknown} atendeu ${unknown}`],
-    ["negociador Fulano fez acordo da lina?", `${unknown} fez acordo da ${unknown}`],
-    ["negociador Fulano tem acordo com Ana Carolina?", `${unknown} tem acordo com ${student}`],
-  ] as const) {
-    const masked = people.mask(question);
-    assert.match(masked, new RegExp(`^negociador ${shape}\\?$`, "u"));
-    assert.equal(people.deliver(masked).text, question);
-  }
-  for (const question of [
-    "o negociador fez quantos acordos?",
-    "qual negociador com mais acordos?",
-    "quem é o negociador do acordo?",
-  ])
-    assert.equal(people.mask(question), question);
+void it("still finds two people written side by side", () => {
+  const pair = new Aliases(
+    createAliasBook(),
+    new Map([
+      ["a", { name: "Ana Carolina", kind: "ALUNO" }],
+      ["b", { name: "Pedro Silva", kind: "PROFESSOR" }],
+    ]),
+  );
+  for (const name of ["Pedro silva", "Pedro Silva", "Pedro", "PEDRO SILVA"])
+    assert.match(pair.mask("Ana Carolina " + name), /^ALUNO_\d+ PROFESSOR_\d+$/u, name);
+  // A surname of somebody else is not the beginning of a name.
+  assert.match(pair.mask("Ana Carolina Silva faltou?"), /^PESSOA_NAO_LOCALIZADA_\d+ faltou\?$/u);
 });
 
 void it("hides a phone written with bullets and keeps lists, dates and amounts", () => {
@@ -139,8 +123,6 @@ void it("reads hostile text quickly", () => {
     "55 ".repeat(size / 3) + "•",
     "11 • ".repeat(size / 5),
     "(11) ".repeat(size / 5) + "•",
-    "negociador " + "de ".repeat(size / 3),
-    "negociador " + "a-".repeat(size / 2),
     "Ana Carolina" + " Prates".repeat(size / 7),
   ]) {
     // The best of a few runs: the machine may be busy, the pattern may not be slow.

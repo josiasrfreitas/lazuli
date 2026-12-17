@@ -3,7 +3,6 @@ import {
   components,
   foreignSurname,
   fragments,
-  maskNegotiator,
   minimumNameLength,
   namesSomebody,
   personalName,
@@ -173,10 +172,12 @@ export class Aliases implements References {
   readonly names = new Map<string, string>();
   private readonly literals: Map<string, string>;
   constructor(
-    readonly book: AliasBook & { literals?: Map<string, string> },
+    readonly book: AliasBook & {
+      literals?: Map<string, string>;
+      /** Words of the catalog's stages and tracks, which are not surnames. */
+      courseWords?: ReadonlySet<string>;
+    },
     readonly entries: Directory,
-    /** Words of the catalog's stages and tracks, which are not surnames. */
-    private readonly courseWords: ReadonlySet<string> = new Set(),
   ) {
     this.literals = book.literals ?? new Map<string, string>();
     this.indexDocuments();
@@ -283,18 +284,22 @@ export class Aliases implements References {
         /\b(come[cç](?:a|am|ando) com|inicia(?:m)? com|cont[eé]m|nome com|sobrenome)\s+["“']?([\p{L}]+)["”']?/giu,
         (...parts: string[]) => String(parts[1]) + " " + this.marker("BUSCA", parts[2] ?? ""),
       );
-    const missing = (name: string): string => this.marker("PESSOA_NAO_LOCALIZADA", name);
     const masked = substitute(clean, {
       options: matchingTerms(this.entries, clean),
       choice: (ids, mention) => this.choice(ids, { ...mention, offered }),
       stranger: (found, matchAt) => this.stranger(found, matchAt),
-      missing,
+      missing: (name) => this.missing(name),
     });
     return redactContacts(
-      maskNegotiator(masked, missing).replaceAll(
-        /\b(alun[oa]|professora?|pagador[a]?|responsável|estudante|interessad[oa])\s+(\p{Lu}[\p{Ll}\p{M}]+(?:\s+\p{Lu}[\p{Ll}\p{M}]+)*)/gu,
-        (...parts: string[]) => String(parts[1]) + " " + missing(parts[2] ?? ""),
-      ),
+      masked
+        .replaceAll(
+          /\b(negociadora?)\s+(?![A-Z_]+_\d+)([\p{L}\p{M}]+(?:\s+(?!(?:em|entre|no|na|desde|durante|até|para|por|hoje)\b)[\p{L}\p{M}]+)*)/giu,
+          (...parts: string[]) => String(parts[1]) + " " + this.missing(parts[2] ?? ""),
+        )
+        .replaceAll(
+          /\b(alun[oa]|professora?|pagador[a]?|responsável|estudante|interessad[oa])\s+(\p{Lu}[\p{Ll}\p{M}]+(?:\s+\p{Lu}[\p{Ll}\p{M}]+)*)/gu,
+          (...parts: string[]) => String(parts[1]) + " " + this.missing(parts[2] ?? ""),
+        ),
     );
   }
   /** The length of a surname, after the name found, that belongs to none of the people found. */
@@ -303,13 +308,31 @@ export class Aliases implements References {
     const people = found.filter(({ kind }) => kind !== "TURMA" && kind !== "DOCUMENTO");
     if (people.length === 0 || /\p{N}/u.test(mention.literal) || ordinaryWord(mention)) return 0;
     const own = new Set(
-      people.flatMap(({ name, formerNames = [] }) => [name, ...formerNames].flatMap(components)),
+      people.flatMap(({ name, formerNames = [] }) =>
+        [name, ...formerNames].flatMap((part) => components(part)),
+      ),
     );
     return foreignSurname(rest, (word, start) => {
       const parts = components(word);
-      if (parts.some((part) => own.has(part) || this.courseWords.has(part))) return false;
-      const next = [...(matchAt(start)?.ids ?? [])];
-      return next.length === 0 || next.some((id) => this.entries.get(id)?.kind !== "TURMA");
+      if (parts.some((part) => own.has(part) || this.book.courseWords?.has(part))) return false;
+      const next = matchAt(start);
+      return !next || !this.beginsName(next, { start, word });
+    });
+  }
+  private missing(name: string): string {
+    return this.marker("PESSOA_NAO_LOCALIZADA", name);
+  }
+  /** Whether a class or somebody's name begins at this word, so that it is not a surname. */
+  private beginsName(
+    { ids, end }: Match,
+    { start, word }: { start: number; word: string },
+  ): boolean {
+    if (end > start + word.length) return true;
+    return [...ids].some((id) => {
+      const entry = this.entries.get(id);
+      if (!entry || entry.kind === "TURMA") return true;
+      const names = [entry.name, ...(entry.formerNames ?? [])];
+      return names.some((name) => components(name)[0] === components(word)[0]);
     });
   }
   private marker(kind: string, literal: string): string {
@@ -482,9 +505,10 @@ function substitute(text: string, { options, choice, stranger, missing }: Choice
     if (!match) continue;
     const { ids, end } = match;
     const mention = { literal: text.slice(index, end), before: normalize(text.slice(0, index)) };
-    const extra = stranger({ ids, rest: text.slice(end), ...mention }, (start) =>
-      matchAt(end + start),
-    );
+    const extra = stranger({ ids, rest: text.slice(end), ...mention }, (start) => {
+      const next = matchAt(end + start);
+      return next && { ids: next.ids, end: next.end - end };
+    });
     output += text.slice(cursor, index);
     output += extra > 0 ? missing(text.slice(index, end + extra)) : choice(ids, mention);
     cursor = end + extra;
