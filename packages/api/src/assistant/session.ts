@@ -13,7 +13,7 @@ import { Aliases, createAliasBook, type AliasBook, directory, type Revealed } fr
 import { sources } from "./sources/index.js";
 import { permitted, querySource, type Request } from "./sources/registry.js";
 import { SourceError, type Column, type Source } from "./sources/contract.js";
-import { sourceLabels } from "./presentation.js";
+import { answerText, sourceLabels } from "./presentation.js";
 import { grants, page } from "./window.js";
 
 export type Session = Pick<Context, "staffUser" | "db" | "requestId" | "now"> & {
@@ -290,9 +290,10 @@ export async function openConversation(
         return directoryEntries.mask(text, offered);
       }),
     deliver: (text) =>
-      checked(async ({ aliases }) => {
+      checked(async ({ aliases, visible }) => {
         const directoryEntries = await aliases();
-        return directoryEntries.deliver(text);
+        const show = answerText(sourceLabels(visible.map((source) => describe(source))));
+        return directoryEntries.deliver(show(text));
       }),
     window: (request) =>
       checked(async ({ aliases, visible }) => {

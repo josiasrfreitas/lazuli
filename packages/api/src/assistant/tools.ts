@@ -1,3 +1,4 @@
+import { AmbiguousColumn } from "./calculation/ambiguous-column.js";
 import { jsonSchema, tool, type ToolSet } from "ai";
 import { calculate, description, schema } from "./calculation/index.js";
 import { UnusedResults } from "./calculation/unused-results.js";
@@ -101,7 +102,8 @@ export function tools(
         } catch (error) {
           if (signal.aborted || error instanceof Busy || !(error instanceof Error)) throw error;
           if (error instanceof SourceError) throw error;
-          if (error instanceof UnusedResults) throw new SourceError(error.message);
+          if (error instanceof AmbiguousColumn || error instanceof UnusedResults)
+            throw new SourceError(error.message);
           throw new SourceError("Não consegui concluir o cálculo. Verifique os dados e os passos.");
         }
         return conversation.keep(result, ids);
