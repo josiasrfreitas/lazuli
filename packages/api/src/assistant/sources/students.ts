@@ -75,6 +75,19 @@ function classFields(group: Awaited<ReturnType<typeof classRows>>[number] | unde
     dias_da_turma: group?.dias_da_turma ?? null,
   };
 }
+async function studentHistory(
+  context: ReadContext,
+  rows: { id: string }[],
+): Promise<{
+  first: Map<string, string | undefined>;
+  expired: Set<string>;
+}> {
+  const ids = rows.map((row) => row.id);
+  const first = await firstEntries(context, ids);
+  const expired = await expiredContracts(context, ids);
+  return { first, expired };
+}
+
 async function expiredContracts(context: ReadContext, ids: string[]): Promise<Set<string>> {
   if (!context.columns.has("contrato_vencido")) return new Set();
   const today = new Date(saoPauloDateOnly(context.now));
@@ -184,9 +197,7 @@ export const students: Source = {
     });
     if (rows.length > limit)
       throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).");
-    const studentIds = rows.map((row) => row.id);
-    const expired = await expiredContracts(context, studentIds);
-    const first = await firstEntries(context, studentIds);
+    const { first, expired } = await studentHistory(context, rows);
     const classIds = rows.flatMap((row) => row.enrollments.map((item) => item.classId));
     const labels = await catalogLabels(context);
     const classes = await classRows(context, { ids: [...new Set(classIds)], labels });

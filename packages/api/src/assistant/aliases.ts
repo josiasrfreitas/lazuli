@@ -285,8 +285,7 @@ export class Aliases implements References {
   }
   private select(ids: Set<string>, { before, literal, offered }: Mention): string {
     const kinds = new Set(Array.from(ids, (id) => this.entries.get(id)?.kind));
-    const role = roleAtEnd(before);
-    const requested = role === "COLABORADOR" && kinds.has("PROFESSOR") ? "PROFESSOR" : role;
+    const requested = roleAtEnd(before, kinds);
     if (requested && !kinds.has(requested))
       return (
         this.marker("PESSOA_NAO_LOCALIZADA", literal) +

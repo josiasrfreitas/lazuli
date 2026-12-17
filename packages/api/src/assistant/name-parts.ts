@@ -18,8 +18,12 @@ const terms: Record<PersonKind, string[]> = {
 for (const [kind, words] of Object.entries(terms)) {
   for (const word of words) roles.set(word, kind as PersonKind);
 }
-export function roleAtEnd(before: string): PersonKind | undefined {
-  return roles.get(before.slice(before.lastIndexOf(" ") + 1));
+export function roleAtEnd(
+  before: string,
+  kinds?: ReadonlySet<PersonKind | "TURMA" | "DOCUMENTO" | undefined>,
+): PersonKind | undefined {
+  const role = roles.get(before.slice(before.lastIndexOf(" ") + 1));
+  return role === "COLABORADOR" && kinds?.has("PROFESSOR") ? "PROFESSOR" : role;
 }
 
 const boundaries = new Set(
@@ -51,10 +55,13 @@ function nameLength(tail: string): number {
 export function maskSearch(text: string, mark: (name: string) => string): string {
   const pattern =
     /\b(?:come[cç](?:a|am|ando) com|inicia(?:m)? com|cont[eé]m|nome com|sobrenome)\s+["“']?/giu;
-  return maskAfter(text, pattern, mark);
+  return maskAfter(text, { pattern, mark });
 }
 
-function maskAfter(text: string, pattern: RegExp, mark: (name: string) => string): string {
+function maskAfter(
+  text: string,
+  { pattern, mark }: { pattern: RegExp; mark: (name: string) => string },
+): string {
   let output = "",
     cursor = 0;
   for (const match of text.matchAll(pattern)) {
@@ -70,13 +77,11 @@ function maskAfter(text: string, pattern: RegExp, mark: (name: string) => string
 
 const roleWords = [...roles.keys()].map((word) => word.replace("responsavel", "respons[aá]vel"));
 const introduction = new RegExp(
-  "\\b(?:" +
-    roleWords.join("|") +
-    "|chamad[oa]|contato (?:[eé]|com|de|da|do)|telefone (?:de|da|do)|quando vem [ao]|quem [eé] [ao])\\s+[\"“']?",
+  String.raw`\b(?:${roleWords.join("|")}|chamad[oa]|contato (?:[eé]|com|de|da|do)|telefone (?:de|da|do)|quando vem [ao]|quem [eé] [ao])\s+["“']?`,
   "giu",
 );
 export function maskUnknownNames(text: string, mark: (name: string) => string): string {
-  return maskAfter(text, introduction, mark);
+  return maskAfter(text, { pattern: introduction, mark });
 }
 
 function surnameContext(before: string, word: string): boolean {
