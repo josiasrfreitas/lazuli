@@ -20,7 +20,7 @@ type ForecastState = Extract<RetentionState, { kind: "forecast" }>;
 type Counts = ForecastState["counts"];
 
 /** The balance, in the order it is worked out: today − leaving + new = expected. */
-function Balance({ next, counts }: Omit<ForecastState, "kind" | "from">): ReactElement {
+function Balance({ next, counts }: Omit<ForecastState, "kind" | "from" | "past">): ReactElement {
   return (
     <dl className={styles.stats}>
       <Stat
@@ -59,7 +59,11 @@ function undecidedNote(counts: Counts): string {
 }
 
 /** Who continues into the next semester by the plan so far: always marked as a forecast. */
-export function Forecast({ from, next, counts }: Omit<ForecastState, "kind">): ReactElement {
+export function Forecast({
+  from,
+  next,
+  counts,
+}: Omit<ForecastState, "kind" | "past">): ReactElement {
   const parts: { key: string; label: string; value: number; tone: Tone; href?: string }[] = [
     {
       key: "staying",

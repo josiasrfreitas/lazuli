@@ -10,24 +10,30 @@ export type ForecastRead = RouterOutputs["dashboard"]["continuityForecast"];
 type Next = NonNullable<ForecastRead["next"]>;
 type Counts = NonNullable<ForecastRead["counts"]>;
 
+/** The turn into a semester already started. */
+export type Comparison =
+  | { kind: "realized"; row: Retention }
+  /** The semester started and nobody is enrolled in it yet: a gap in the records, not 0%. */
+  | { kind: "unpublished" };
+
 /** What can be said about who continues, from a comparison made down to what is still missing. */
 export type RetentionState =
   | { kind: "loading" }
-  | { kind: "realized"; row: Retention }
-  /** The semester started and nobody is enrolled in it yet: a gap in the records, not 0%. */
-  | { kind: "unpublished" }
+  | Comparison
   | { kind: "empty"; previous: string }
-  | { kind: "forecast"; from: string; next: Next; counts: Counts }
+  /** The plan for the next semester, with the comparison already made kept beside it. */
+  | { kind: "forecast"; from: string; next: Next; counts: Counts; past: Comparison | null }
   | { kind: "starts"; next: Next }
   | { kind: "unregistered" }
   /** The first semester registered, chosen when later ones have already started. */
   | { kind: "first"; period: string };
 
-export function hasComparison(row: Retention | undefined, semester: Period): row is Retention {
+function hasComparison(row: Retention | undefined, semester: Period): row is Retention {
   if (!semester.previous || !row) return false;
   return row.base > 0 || row.entrants > 0 || row.due > 0;
 }
 
+/** `forecast` is undefined while it loads, and null where there is none to read. */
 export function retentionState({
   row,
   semester,
@@ -35,25 +41,42 @@ export function retentionState({
 }: {
   row: Retention | undefined;
   semester: Period;
-  forecast: ForecastRead | undefined;
+  forecast: ForecastRead | null | undefined;
 }): RetentionState {
-  if (hasComparison(row, semester)) return compared(row);
-  return forecast ? awaited(semester, forecast) : { kind: "loading" };
+  if (forecast === undefined) return { kind: "loading" };
+  const past = hasComparison(row, semester) ? compared(row) : null;
+  return planned({ semester, forecast, past }) ?? past ?? missing(semester, forecast);
 }
 
-function compared(row: Retention): RetentionState {
+function compared(row: Retention): Comparison {
   return row.base > 0 && row.both + row.entrants === 0
     ? { kind: "unpublished" }
     : { kind: "realized", row };
 }
 
-/** Before there is a comparison: the forecast, or what is still missing to have one. */
-function awaited(semester: Period, { current, next, counts }: ForecastRead): RetentionState {
-  const ahead = current?.id === semester.id;
-  if (ahead && next && counts) return { kind: "forecast", from: current.period, next, counts };
+const isCurrent = (semester: Period, forecast: ForecastRead | null): boolean =>
+  forecast?.current?.id === semester.id;
+
+/** The school plans the next semester during the current one, so a plan comes before the past. */
+function planned({
+  semester,
+  forecast,
+  past,
+}: {
+  semester: Period;
+  forecast: ForecastRead | null;
+  past: Comparison | null;
+}): RetentionState | null {
+  if (!forecast?.next || !forecast.counts || !isCurrent(semester, forecast)) return null;
+  const { next, counts } = forecast;
+  return { kind: "forecast", from: semester.period, next, counts, past };
+}
+
+/** With nothing to forecast or compare: what is still missing. */
+function missing(semester: Period, forecast: ForecastRead | null): RetentionState {
   if (semester.previous) return { kind: "empty", previous: semester.previous };
-  if (!ahead) return { kind: "first", period: semester.period };
-  return next ? { kind: "starts", next } : { kind: "unregistered" };
+  if (!isCurrent(semester, forecast)) return { kind: "first", period: semester.period };
+  return forecast?.next ? { kind: "starts", next: forecast.next } : { kind: "unregistered" };
 }
 
 /**

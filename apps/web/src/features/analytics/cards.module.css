@@ -684,6 +684,21 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+/* Two bodies in one card, the forecast over the turn already made: each keeps its own height. */
+.stacked {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.stacked .fill {
+  min-height: 0;
+}
+
+.stacked .fill > .grows {
+  flex: none;
+  grid-auto-rows: auto;
+}
+
 /* A legend read as a list: swatch, label, value at the end; rows share one rhythm. */
 .legendList {
   display: grid;
@@ -839,12 +854,14 @@
 }
 
 /* Side by side where the forecast has the whole width, one under the other in a card. */
-.forecastLegend {
+.forecastLegend,
+.stacked .grows {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: 0.5rem 2rem;
 }
 
-.forecastLegend > div + div {
+.forecastLegend > div + div,
+.stacked .grows > div + div {
   padding-top: 0.25rem;
   border-top: 0;
 }

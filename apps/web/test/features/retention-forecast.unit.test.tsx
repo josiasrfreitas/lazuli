@@ -78,14 +78,23 @@ void it("asks to publish the classes of a semester that started without enrollme
   assert.doesNotMatch(html, /Permaneceram/u);
 });
 
-void it("keeps the comparison already made, even with a plan for the next semester", () => {
-  const semester = { ...first, previous: "2026.1" };
-  const html = shown(
-    { current, next, counts },
-    { semester, retention: { ...row, base: 10, both: 7, originOnly: 3, exited: 2, pending: 1 } },
+const middle = { ...first, previous: "2026.1" };
+const made = { ...row, base: 10, both: 7, originOnly: 3, exited: 2, pending: 1 };
+
+void it("shows the forecast of three semesters first, and the turn already made apart", () => {
+  const html = shown({ current, next, counts }, { semester: middle, retention: made });
+  assert.match(html, /Previsão.*2026\.2 → 2027\.1.*Realizado.*2026\.1 → 2026\.2.*Permaneceram/su);
+});
+
+void it("keeps only the turn made without a plan, or in a semester already past", () => {
+  const unplanned = shown({ current, next, counts: null }, { semester: middle, retention: made });
+  const past = shown(
+    { current: { id: "later", period: "2027.1" }, next, counts },
+    { semester: middle, retention: made },
   );
-  assert.match(html, /Permaneceram/u);
-  assert.doesNotMatch(html, /Previsão/u);
+  assert.match(unplanned, /Permaneceram/u);
+  assert.equal(past, unplanned);
+  assert.doesNotMatch(unplanned, /Previsão/u);
 });
 
 type Exits = Parameters<typeof exitReasonsPlaced>[0];

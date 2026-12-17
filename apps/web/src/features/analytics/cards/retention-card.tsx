@@ -3,6 +3,7 @@
 import copyPt from "../../../i18n/pt";
 import { formatMessage } from "../../../i18n/format-message";
 import { CalendarClock, Users } from "lucide-react";
+import { Badge } from "@lazuli/ui/components/badge";
 import { cn } from "@lazuli/ui/lib/utils";
 import type { ReactElement } from "react";
 
@@ -12,6 +13,7 @@ import { CatalogExportButton } from "~/components/catalog-export-button";
 import { demoToday } from "../../pedagogical-analytics/demo";
 import { periodLabel, type Period, type Retention } from "../../pedagogical-analytics/model";
 import { demoRetention, type Scenario } from "../../pedagogical-analytics/retention-demo";
+import { ReadError } from "../../catalog-blocks/result-states";
 import { cardMeta } from "../card-catalog";
 import { retentionExport } from "../exports";
 import { CardEmpty, CardFrame, CardResult, Stat, integer } from "../card-frame";
@@ -19,7 +21,12 @@ import type { AnalyticsCardProps } from "../card-props";
 import styles from "../cards.module.css";
 import { Meter, Split, toneClass, type Tone } from "../meter";
 import { Forecast, ForecastMessage } from "./forecast";
-import { hasComparison, retentionState, useForecast, type RetentionState } from "./retention-state";
+import {
+  retentionState,
+  useForecast,
+  type Comparison,
+  type RetentionState,
+} from "./retention-state";
 import { useCardSemester } from "./semester";
 import { SemesterPending } from "./semester-pending";
 
@@ -27,8 +34,8 @@ import { SemesterPending } from "./semester-pending";
  * The semester's turn for the whole school: who stayed, who left and who has not confirmed, out of
  * the previous semester's base, and the renewals of contracts due. The Permanência subject shows
  * the same row (`dashboard.pedagogicalRetention`, whole school) with rates, history and cuts;
- * "stayed" is base − exits − unconfirmed, as the subject computes it. Until there is a comparison to
- * make, the card shows the forecast for the next semester (`dashboard.continuityForecast`).
+ * "stayed" is base − exits − unconfirmed, as the subject computes it. Once the next semester
+ * has a plan, its forecast (`dashboard.continuityForecast`) comes first and this comparison stays below.
  */
 
 const card = cardMeta("pedagogico.permanencia")!;
@@ -117,12 +124,30 @@ export function RetentionBody({
       );
     }
     case "forecast": {
-      return <Forecast {...state} />;
+      return (
+        <div className={styles.stacked}>
+          <Forecast counts={state.counts} from={state.from} next={state.next} />
+          {state.past && <Past semester={semester} state={state.past} />}
+        </div>
+      );
     }
     default: {
       return <ForecastMessage state={state} />;
     }
   }
+}
+
+/** The turn already made, under the forecast: marked as done, with its own two semesters. */
+function Past({ state, semester }: { state: Comparison; semester: Period }): ReactElement {
+  return (
+    <section aria-label={periodLabel(semester)} className={styles.closing}>
+      <p className={styles.forecastTag}>
+        <Badge variant="neutral">{copyPt.completed2}</Badge>
+        <strong>{periodLabel(semester)}</strong>
+      </p>
+      <RetentionBody semester={semester} state={state} />
+    </section>
+  );
 }
 
 function Realized({ row, semester }: { row: Retention; semester: Period }): ReactElement {
@@ -199,13 +224,20 @@ function Body({
       period={framePeriod(state, semester)}
     >
       <CardResult failed={failed.isError} retry={() => void failed.refetch()}>
-        {state.kind !== "loading" && <RetentionBody semester={semester} state={state} />}
+        {state.kind !== "loading" && (
+          <>
+            {forecast.isError && !forecast.data && (
+              <ReadError onRetry={() => void forecast.refetch()} />
+            )}
+            <RetentionBody semester={semester} state={state} />
+          </>
+        )}
       </CardResult>
     </CardFrame>
   );
 }
 
-/** The comparison, then the forecast only when there is no comparison to show. */
+/** Both reads of the card. When only the forecast fails, the comparison made is still shown. */
 function useRetention(
   semester: Period,
   { demo, scenario }: { demo: boolean; scenario: Scenario },
@@ -216,15 +248,19 @@ function useRetention(
   exportable: boolean;
 } {
   const { rows, query } = useRetentionRows(semester, { demo, scenario });
+  const forecast = useForecast(!demo);
   const row = rows?.find((candidate) => candidate.id === semester.id);
-  const known = semester.previous === null || rows !== undefined;
-  const forecast = useForecast(!demo && known && !hasComparison(row, semester));
-  const state: RetentionState = known
-    ? retentionState({ row, semester, forecast: forecast.data })
-    : { kind: "loading" };
-  const compares = rows !== undefined && semester.previous !== null;
-  return { query, forecast, state, exportable: compares && !demo && state.kind !== "forecast" };
+  const without = demo || (forecast.isError && row) ? null : undefined;
+  const state: RetentionState =
+    semester.previous && !rows
+      ? { kind: "loading" }
+      : retentionState({ row, semester, forecast: forecast.data ?? without });
+  const exportable = !demo && semester.previous !== null && showsComparison(state);
+  return { query, forecast, state, exportable };
 }
+
+const showsComparison = (state: RetentionState): boolean =>
+  state.kind === "forecast" ? state.past !== null : state.kind !== "loading";
 
 /** The two semesters compared, or the one chosen when there is nothing to compare. */
 function framePeriod(state: RetentionState, semester: Period): string | null {
