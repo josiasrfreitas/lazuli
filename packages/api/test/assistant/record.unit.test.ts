@@ -229,7 +229,7 @@ void test("keeps the refused pieces of an answer that ends without any", async (
   });
 });
 
-test("writes the log only after the answer has finished its own work", async (context) => {
+void test("writes the log only after the answer has finished its own work", async (context) => {
   const order: string[] = [];
   context.mock.method(answerLog, "write", () => order.push("log"));
   logAnswer({ answer_id: "a", model: "m", outcome: "delivered", duration_ms: 1, ...newRecord() });
