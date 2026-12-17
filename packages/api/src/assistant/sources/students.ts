@@ -1,3 +1,4 @@
+import { catalogLabels } from "./labels.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { buildStudentListWhere } from "../../students/list-query.js";
@@ -105,6 +106,7 @@ export const students: Source = {
     const cutoff = new Date(today);
     const rows = await tx.student.findMany({
       take: limit + 1,
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       where: buildStudentListWhere(
         { status: "all", registeredFrom: from, registeredTo: to, now },
         {},
@@ -140,19 +142,18 @@ export const students: Source = {
     });
     if (rows.length > limit)
       throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).");
-    const first = await firstEntries(
-      context,
-      rows.map((row) => row.id),
-    );
+    const studentIds = rows.map((row) => row.id);
+    const first = await firstEntries(context, studentIds);
     const classIds = rows.flatMap((row) => row.enrollments.map((item) => item.classId));
     const classes = await classRows(context, [...new Set(classIds)]);
     const groups = new Map(classes.map((group) => [group.turma, group]));
+    const labels = await catalogLabels();
     const stageOf = (
       current: (typeof rows)[number]["enrollments"][number] | undefined,
     ): string | null =>
-      current?.progressRecords[0]?.stage.internalCode ??
-      current?.class.sharedStage?.internalCode ??
-      null;
+      labels.stage(
+        current?.progressRecords[0]?.stage.internalCode ?? current?.class.sharedStage?.internalCode,
+      );
     return rows.map((row) => {
       const current = row.enrollments[0];
       const group = current ? groups.get(references.token(current.classId)) : undefined;

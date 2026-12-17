@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { db } from "@lazuli/db";
 import { readSource, sources } from "../../src/assistant/sources/index.js";
+import { catalogLabels, semesterLabel } from "../../src/assistant/sources/labels.js";
 import { limit } from "../../src/assistant/sources/contract.js";
 import {
   cleanStudentsListFixture,
@@ -20,6 +21,7 @@ const privateTerm = "Synthetic Example";
 before(async () => {
   await cleanStudentsListFixture();
   await seedStudentsListFixture();
+  await db.stage.updateMany({ where: { name: PREFIX + "Stage" }, data: { internalCode: "E1" } });
   const people = await db.user.findMany({
     where: { name: { in: [TEACHER_A_NAME, TEACHER_B_NAME] } },
     select: { id: true },
@@ -79,7 +81,7 @@ void it("uses the stage code even with an empty name directory", async () => {
     filtros: { aluno: "ALUNO_001" },
   });
   assert.equal(reply.status, "ok");
-  assert.equal(reply.result.rows[0]?.estagio, "GRE644STL");
+  assert.equal(reply.result.rows[0]?.estagio, "E1");
   const miss = await readSource(session("ADMIN"), {
     nome: "lista_alunos",
     filtros: { estagio: "missing" },
@@ -157,7 +159,7 @@ void it("orders students by registration timestamp then id across repeated reads
 void it("keeps editable semester and track labels out of rows and suggestions", async () => {
   const reply = await readSource(session("ADMIN"), { nome: "lista_turmas" });
   assert.equal(reply.status, "ok");
-  const fixture = reply.result.rows.find((row) => row.estagio === "GRE644STL");
+  const fixture = reply.result.rows.find((row) => row.estagio === "E1");
   assert.equal(fixture?.semestre, "2044-02-01 a 2044-06-30");
   assert.equal(fixture?.trilha, null);
   for (const field of ["semestre", "trilha"]) {
@@ -167,4 +169,16 @@ void it("keeps editable semester and track labels out of rows and suggestions", 
     });
     assert.equal(JSON.stringify(miss).includes(PREFIX), false);
   }
+});
+
+void it("allows only catalog labels, even when the stage code itself contains free text", async () => {
+  const labels = await catalogLabels();
+  assert.equal(labels.stage(privateTerm), null);
+  assert.equal(labels.stage("E1"), "E1");
+  const productLine = { key: "adult" };
+  assert.equal(labels.track({ productLine, name: privateTerm }), null);
+  const name = "Adultos / English Main";
+  assert.equal(labels.track({ productLine, name }), name);
+  assert.equal(labels.track({ productLine: { key: "unknown" }, name }), null);
+  assert.equal(semesterLabel({ name: "2044.1", startDate: NOW, endDate: NOW }), "2044.1");
 });

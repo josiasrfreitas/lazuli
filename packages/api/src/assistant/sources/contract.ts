@@ -32,6 +32,9 @@ export const month = { access: inherited, type: "text", unit: "month", filter: "
 export const label = { access: inherited, type: "text", unit: "label", filter: "label" } as const;
 export const stage = { ...label, filter: "stage" } as const;
 export const weekdays = { ...label, unit: "weekday", filter: "weekday" } as const;
+export function isReference(value: Cell | undefined): boolean {
+  return typeof value === "string" && /^[A-Z]+_\d+$/u.test(value);
+}
 export const reference = {
   access: inherited,
   type: "text",

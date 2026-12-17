@@ -4,7 +4,14 @@ import { TRPCError } from "@trpc/server";
 import { holdsCapability, isAdministrator } from "../../trpc/rbac.js";
 import type { JsonValue } from "../../catalog/definition.js";
 import type { Result, Row } from "../result.js";
-import { limit, SourceError, type ReadContext, type Source, type References } from "./contract.js";
+import {
+  isReference,
+  limit,
+  SourceError,
+  type ReadContext,
+  type Source,
+  type References,
+} from "./contract.js";
 import { planFilters } from "./filters.js";
 const logger = createServiceLogger("web");
 type Failure = { request_id: string; source: string; error_code: string; duration_ms: number };
@@ -62,8 +69,7 @@ function validateCell({ source, row }: { source: Source; row: Row }, key: string
   if (value === null) return;
   if (typeof value !== (column.type === "date" || column.type === "text" ? "string" : column.type))
     throw new Error("Unexpected source type");
-  if (column.unit === "reference" && !/^[A-Z]+_\d+$/u.test(String(value)))
-    throw new Error("Unmasked reference");
+  if (column.unit === "reference" && !isReference(value)) throw new Error("Unmasked reference");
 }
 
 // A result is itself input to arbitrary grouping in both calculation engines.

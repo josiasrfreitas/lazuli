@@ -1,6 +1,7 @@
 import type { JsonValue } from "../../catalog/definition.js";
 import type { Cell, Row } from "../result.js";
 import {
+  isReference,
   dateLength,
   normalize,
   SourceError,
@@ -170,6 +171,15 @@ function selectCategories(
 
   return selected;
 }
+function validateReferences(source: Source, filters: Filters): void {
+  for (const [key, value] of Object.entries(filters)) {
+    if (source.columns[key]?.unit !== "reference" || value === null) continue;
+    const values = Array.isArray(value) ? value : [value];
+    if (!values.every((item) => typeof item === "string" && isReference(item)))
+      throw new SourceError("Referência inválida.");
+  }
+}
+
 export function planFilters(context: Context, filters: Filters): Plan {
   const from = dateValue(filters.de);
   const to = dateValue(filters.ate);
@@ -191,6 +201,7 @@ export function planFilters(context: Context, filters: Filters): Plan {
   function select(rows: Row[]): Selection {
     const base = rows.filter((row) => criteria.tests.every((test) => test(row)));
     const selected = selectCategories(criteria, { base, rows: selectPeople(criteria, base) });
+    validateReferences(context.source, applied);
     return { base, rows: selected, filters: applied };
   }
   return { from, to, select };
