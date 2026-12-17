@@ -1,7 +1,19 @@
 import { timeOnly } from "../../class-records/data.js";
 import { shift, timeFields } from "./attendance.js";
+import { catalogLabels } from "./labels.js";
 import { classes, classRows } from "./classes.js";
-import { day, month, flag, field, label, weekdayNames, weekdays, type Source } from "./contract.js";
+import {
+  day,
+  month,
+  flag,
+  field,
+  label,
+  limit,
+  SourceError,
+  weekdayNames,
+  weekdays,
+  type Source,
+} from "./contract.js";
 
 const base = Object.fromEntries(
   Object.entries(classes.columns).filter(
@@ -28,11 +40,33 @@ export const schedules: Source = {
     com_vaga: field("Tem vaga", flag),
   },
   async query(context) {
-    const groups = await classRows(context);
+    const { from, to } = context;
+    const range = { ...(from && { gte: new Date(from) }), ...(to && { lte: new Date(to) }) };
     const slots = await context.tx.classScheduleSlot.findMany({
-      where: { deletedAt: null, class: { deletedAt: null } },
+      where: {
+        deletedAt: null,
+        class: {
+          deletedAt: null,
+          ...((from || to) && {
+            OR: [
+              { startDate: range },
+              { startDate: null, semester: { deletedAt: null, startDate: range } },
+            ],
+          }),
+        },
+      },
+      take: limit + 1,
       select: { classId: true, weekday: true, startTime: true, endTime: true },
       orderBy: [{ weekday: "asc" }, { startTime: "asc" }, { id: "asc" }],
+    });
+    if (slots.length > limit)
+      throw new SourceError(
+        "Mais de 5000 horários. Restrinja o período com de e ate (AAAA-MM-DD).",
+      );
+    if (slots.length === 0) return [];
+    const groups = await classRows(context, {
+      ids: [...new Set(slots.map((slot) => slot.classId))],
+      labels: await catalogLabels(context),
     });
     const byClass = new Map<string, typeof slots>();
     for (const slot of slots) {

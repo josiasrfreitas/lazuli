@@ -74,7 +74,7 @@ export const enrollments: Source = {
     });
     if (rows.length > limit)
       throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).");
-    if (!rows.length) return [];
+    if (rows.length === 0) return [];
     const current = await tx.enrollment.findMany({
       where: {
         ...enrolledOn(new Date(saoPauloDateOnly(now))),

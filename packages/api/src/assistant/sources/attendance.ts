@@ -20,7 +20,8 @@ import {
 } from "./contract.js";
 
 export function timeFields(hora: string): { hora: string; turno: string } {
-  return { hora, turno: hora < "12:00" ? "manhã" : hora < "18:00" ? "tarde" : "noite" };
+  if (hora < "12:00") return { hora, turno: "manhã" };
+  return { hora, turno: hora < "18:00" ? "tarde" : "noite" };
 }
 export const shift = field(
   "Turno",

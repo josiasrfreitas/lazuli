@@ -1,6 +1,10 @@
+import { readPendingLessons } from "../../src/dashboard/home-lessons.js";
+import { lessons } from "../../src/assistant/sources/lessons.js";
+import { schedules } from "../../src/assistant/sources/schedules.js";
+import { limit, type Source } from "../../src/assistant/sources/contract.js";
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
-import { db } from "@lazuli/db";
+import { db, type Prisma } from "@lazuli/db";
 import {
   createConversation,
   openConversation,
@@ -33,7 +37,8 @@ async function schoolChat(nome: string, operations: boolean): Promise<Conversati
     await db.user.update({ where, data: { role: "SECRETARY" } });
     const limited = { db, staffUser: { ...ADMIN, role: "SECRETARY" as const }, now: NOW };
     const restricted = await openConversation(limited, await createConversation(limited), options);
-    const source = (await restricted.catalog()).find((item) => item.key === nome);
+    const catalog = await restricted.catalog();
+    const source = catalog.find((item) => item.key === nome);
     assert.equal(Boolean(source), operations);
     if (source) {
       assert.ok(source.columns.every((column) => column.name !== "professor"));
@@ -64,7 +69,8 @@ void it("matches the roster for the entry period and limits access to structured
   const one = await chat.read({ nome, filtros: { ...period, aluno } });
   assert.equal(one.result.total, 1);
   const turma = one.result.rows[0]?.turma;
-  assert.ok(typeof turma === "string");
+  assert.ok(turma);
+  assert.match(String(turma), /^TURMA_\d+$/u);
   const { result } = await chat.read({ nome, filtros: { ...period, turma } });
   assert.equal(result.total, roster.total);
   assert.equal(result.rows.filter((row) => row.ocupa_vaga).length, current.total);
@@ -90,7 +96,8 @@ void it("matches confirmed marks on the weekly dashboard through today", async (
     weeks.reduce((total, week) => total + week.present, 0),
   );
   const aluno = result.rows[0]?.aluno;
-  assert.ok(typeof aluno === "string");
+  assert.ok(aluno);
+  assert.match(String(aluno), /^ALUNO_\d+$/u);
   const filtered = await chat.read({ nome, filtros: { ...period, aluno } });
   assert.deepEqual(
     filtered.result.rows,
@@ -121,11 +128,11 @@ void it("matches non-cancelled sessions and distinguishes a confirmed roll from 
     ),
   );
   await assert.rejects(chat.read({ nome, filtros: { situacao_chamada: "inválida" } }), SourceError);
-  assert.equal(
-    (await chat.read({ nome, filtros: { ...period, professor, registro_com_chamada: true } }))
-      .result.total,
-    0,
-  );
+  const recorded = await chat.read({
+    nome,
+    filtros: { ...period, professor, registro_com_chamada: true },
+  });
+  assert.equal(recorded.result.total, 0);
 });
 
 void it("matches the weekly slots in the class list for a teacher", async () => {
@@ -142,22 +149,114 @@ void it("matches the weekly slots in the class list for a teacher", async () => 
   assert.ok(result.total > 0);
   assert.ok(result.rows.every((row) => row.professor === professor && row.dia === row.dia_semana));
   await assert.rejects(chat.read({ nome, filtros: { dia: "inválido" } }), SourceError);
-  assert.equal((await chat.read({ nome, filtros: { professor, dia: "domingo" } })).result.total, 0);
+  const sunday = await chat.read({ nome, filtros: { professor, dia: "domingo" } });
+  assert.equal(sunday.result.total, 0);
 });
 
 void it("matches the teacher directory and sums regular weekly slots", async () => {
   const nome = "lista_professores";
   const chat = await schoolChat(nome, false);
   const page = await caller().teachers.directory({});
-  assert.equal((await chat.read({ nome })).result.total, page.total);
+  const directory = await chat.read({ nome });
+  assert.equal(directory.result.total, page.total);
   const professor = await chat.mask(TEACHER_A_NAME);
   const { result } = await chat.read({ nome, filtros: { professor } });
   assert.equal(result.total, 1);
   assert.equal(result.rows[0]?.turmas, 1);
   assert.equal(result.rows[0]?.horas_semanais, 3);
   await assert.rejects(chat.read({ nome, filtros: { turmas: "uma" } }), SourceError);
-  assert.equal(
-    (await chat.read({ nome, filtros: { professor, ate: "1900-01-01" } })).result.total,
-    0,
-  );
+  const past = await chat.read({ nome, filtros: { professor, ate: "1900-01-01" } });
+  assert.equal(past.result.total, 0);
+});
+
+void it("keeps recent missing rolls separate from dashboard pending rolls", async () => {
+  const now = new Date("2044-03-11T12:00:00Z");
+  const where = { class: { internalCode: CLASS_A_CODE } };
+  await db.classSession.updateMany({
+    where,
+    data: { attendanceConfirmedAt: null, attendanceConfirmedById: null },
+  });
+  try {
+    const session = { db, staffUser: ADMIN, now };
+    const chat = await openConversation(session, await createConversation(session), {
+      signal: new AbortController().signal,
+    });
+    const dashboard = await readPendingLessons(db, now);
+    const pending = dashboard
+      .flatMap((group) => group.lessons)
+      .filter((row) => row.missing.includes("chamada") && row.date.startsWith("2044-03"));
+    const { result } = await chat.read({
+      nome: "lista_aulas",
+      filtros: { de: "2044-03-01", ate: "2044-03-31", chamada_pendente: true },
+    });
+    assert.equal(pending.length, 1);
+    assert.equal(result.total, pending.length);
+    assert.equal(result.rows[0]?.data, pending[0]?.date);
+  } finally {
+    const teacher = await db.user.findFirstOrThrow({ where: { name: TEACHER_A_NAME } });
+    await db.classSession.updateMany({
+      where,
+      data: { attendanceConfirmedAt: NOW, attendanceConfirmedById: teacher.id },
+    });
+  }
+});
+void it("distinguishes an ongoing lesson from the next start in model guidance", () => {
+  assert.match(lessons.meaning, /em andamento/u);
+  assert.match(lessons.meaning, /próxima a começar/iu);
+  assert.equal(lessons.example, "chamada_pendente=true");
+});
+
+type ObservedRead = Prisma.ClassScheduleSlotFindManyArgs | Prisma.ClassSubstitutionFindManyArgs;
+async function inspectRead(
+  source: Source,
+  model: "classScheduleSlot" | "classSubstitution",
+): Promise<ObservedRead[]> {
+  const calls: ObservedRead[] = [];
+  await db.$transaction(async (tx) => {
+    const observed = new Proxy(tx, {
+      get(target, key) {
+        if (key !== model) return Reflect.get(target, key as keyof typeof target);
+        return {
+          findMany(input: ObservedRead) {
+            calls.push(input);
+            return Promise.resolve([]);
+          },
+        };
+      },
+    });
+    await source.query({
+      tx: observed,
+      columns: new Set(Object.keys(source.columns)),
+      actor: ADMIN,
+      now: NOW,
+      from: "2044-02-01",
+      to: "2044-03-02",
+      stageCodes: new Set(),
+      references: {
+        stages: new Map(),
+        token: () => "REF_001",
+        personIds: () => [],
+        personRef: () => null,
+        document: () => null,
+        matchesName: () => false,
+      },
+    });
+  });
+  return calls;
+}
+void it("bounds weekly slots in the database by the class start period", async () => {
+  const calls = await inspectRead(schedules, "classScheduleSlot");
+  assert.equal(calls.length, 1);
+  assert.match(JSON.stringify(calls), /startDate/u);
+  assert.equal(calls[0]?.take, limit + 1);
+});
+void it("reads substitutions only for selected sessions and dates", async () => {
+  const calls = await inspectRead(lessons, "classSubstitution");
+  const selected = await db.classSession.findFirstOrThrow({
+    where: { class: { internalCode: CLASS_A_CODE }, date: new Date("2044-03-02") },
+  });
+  assert.equal(calls.length, 1);
+  assert.ok(JSON.stringify(calls).includes(selected.id));
+  assert.match(JSON.stringify(calls), /2044-03-02/u);
+  assert.doesNotMatch(JSON.stringify(calls), /2044-03-23/u);
 });
