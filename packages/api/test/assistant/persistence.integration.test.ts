@@ -4,10 +4,15 @@ import { db, createDbClient } from "@lazuli/db";
 import { catalogStream } from "../support/catalog-provider.js";
 import { begin, enabled, finish, reserve } from "../../src/assistant/ledger.js";
 import { restore, serialize } from "../../src/assistant/persistence.js";
-import { forgetConversation, openConversation } from "../../src/assistant/session.js";
+import {
+  exportConversation,
+  forgetConversation,
+  openConversation,
+} from "../../src/assistant/session.js";
 import { assistantResponse } from "../../src/assistant/production.js";
 import {
   ADMIN,
+  fullNameOf,
   cleanStudentsListFixture,
   seedStudentsListFixture,
   NOW,
@@ -36,12 +41,14 @@ void it("requires both the existing chat grant and a separate personal opt-in", 
   assert.equal(await enabled(db, ADMIN), false);
   await db.user.update({ where, data: { chatVersion: "CURRENT" } });
 });
-async function initial(): Promise<void> {
+async function initial(): Promise<string> {
   const lease = await begin(session, { sessionId, fresh: true });
   const active = await restore(session);
   const conversation = await openConversation(session, active.local, {
     signal: new AbortController().signal,
   });
+  const alias = await conversation.mask(fullNameOf("Ana Attend"));
+  assert.match(alias, /^ALUNO_\d+$/u);
   const { id } = await conversation.read({ nome: "lista_turmas" });
   active.history.archive.push({
     question: "Turmas?",
@@ -51,18 +58,27 @@ async function initial(): Promise<void> {
     table: id,
   });
   const value = await serialize(session, active);
+  assert.ok(!value.includes(fullNameOf("Ana Attend")));
   await forgetConversation(session, active.local);
   await finish(session, { lease, checkpoint: { ordinal: 0, value }, aborted: false });
+  return alias;
 }
 void it("restores results across replicas, serializes turns and renews expiry only on completion", async () => {
   await db.user.update({ where, data: { chatVersion: "LAPIS" } });
-  await initial();
+  const alias = await initial();
   const later = { ...session, now: new Date(NOW.getTime() + hour) };
   const lease = await begin(later, { sessionId, fresh: false });
   await assert.rejects(begin(later, { sessionId, fresh: false }), /running/);
   const active = await restore(later, sessionId);
   const conversation = await openConversation(later, active.local, {
     signal: new AbortController().signal,
+  });
+  const snapshot = await exportConversation(later, active.local);
+  assert.deepEqual(snapshot.mentions, [alias]);
+  assert.deepEqual(snapshot.readIds, ["r1"]);
+  assert.deepEqual(await conversation.deliver(alias), {
+    text: fullNameOf("Ana Attend"),
+    unknown: [],
   });
   const result = await conversation.result("r1");
   assert.equal(result.name, "lista_turmas");

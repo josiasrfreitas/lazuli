@@ -29,7 +29,7 @@ export class WorkingCopies<Value> {
 }
 export function checkSize(value: object): void {
   const serialized = JSON.stringify(value, (_key, entry: object) =>
-    entry instanceof Map ? [...entry] : entry,
+    entry instanceof Map || entry instanceof Set ? [...entry] : entry,
   );
   if (Buffer.byteLength(serialized) > maxBytes) throw new AssistantError("size");
 }
