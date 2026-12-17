@@ -230,3 +230,15 @@ export async function mayUseChatOnHome(person: ChatPerson): Promise<boolean> {
 export async function lockChatBudget(db: Pick<Context["db"], "$executeRaw">): Promise<void> {
   await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('chat:budget',0))`;
 }
+
+export async function chatOnHome(
+  person: ChatPerson,
+): Promise<{ mayUseChat: boolean; lapis: boolean }> {
+  if (!(await mayUseChatOnHome(person))) return { mayUseChat: false, lapis: false };
+  const { db } = await import("@lazuli/db");
+  const user = await db.user.findUnique({
+    where: { id: person.id },
+    select: { chatVersion: true },
+  });
+  return { mayUseChat: true, lapis: user?.chatVersion === "LAPIS" };
+}
