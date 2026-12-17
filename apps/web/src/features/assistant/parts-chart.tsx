@@ -5,7 +5,6 @@ import type { ReactElement } from "react";
 import copyPt from "../../i18n/pt";
 import { Donut } from "../analytics/blocks/charts/donut";
 import { orderRows } from "../inicio/answer/chart-rules";
-import { makesWhole } from "./chart-form";
 import { colorsFor, type ChartModel } from "./chart-model";
 import { formatAmount } from "./columns";
 
@@ -29,7 +28,7 @@ export function PartsChart({ model, title }: { model: ChartModel; title: string 
       format={(value) =>
         formatAmount({ value: whole ? Math.round(value) : value, type: model.kind })
       }
-      figures={{ shares: !percent, total: !percent || makesWhole(values) }}
+      figures={{ shares: !percent, total: true }}
       hole={model.form === "ring"}
       label={title}
       readable

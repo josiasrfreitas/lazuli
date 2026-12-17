@@ -1,3 +1,4 @@
+import { sharesOneWhole } from "@lazuli/domain";
 import type { AssistantCell as Cell, AssistantColumn as Column, ResultWindow } from "@lazuli/api";
 
 import { tick } from "../catalog-blocks/format";
@@ -7,6 +8,7 @@ import {
   canDraw,
   formsFor,
   formWithout,
+  isRound,
   MAX_SERIES,
   type ChartFacts,
   type ChartForm,
@@ -22,8 +24,10 @@ export type { ChartRequest } from "./chart-form";
  */
 
 /** Past these the chart stops being readable, and the rest is said in words. */
-export const MAX_POINTS = 120;
+const MAX_POINTS = 120;
 const MAX_CATEGORIES = 24;
+/** The longest result the server keeps. */
+const EVERY_ROW = 5000;
 const DAY_OR_MONTH = [/^\d{4}-\d{2}$/u, /^\d{4}-\d{2}-\d{2}$/u];
 /** The rank `rangeRank` gives to "não informado". */
 const UNINFORMED = 3;
@@ -66,9 +70,12 @@ export function chartColumns(part: ChartRequest): string[] {
   return [part.x, part.y, ...(part.extra ?? []), ...(part.split ? [part.split] : [])];
 }
 
-/** How many rows a part needs: one for each series of each point. */
+/**
+ * How many rows to ask for, among the sizes the server reads. A split is read whole: its rows come
+ * in any order, and only all of them say how many categories there are and complete each one.
+ */
 export function chartRowLimit({ split }: ChartRequest): number {
-  return split ? MAX_POINTS * MAX_SERIES : MAX_POINTS;
+  return split ? EVERY_ROW : MAX_POINTS;
 }
 
 function isDate(value: Cell | undefined): boolean {
@@ -185,31 +192,81 @@ function splitPlotted(window: ResultWindow, axes: Axes & { split: Column }): Plo
     if (values.has(label)) return null;
     points.set(point, values.set(label, amount(row[measure.name], measure)));
   }
+  const all = axes.time
+    ? [...points].toSorted(([left], [right]) => String(left).localeCompare(String(right)))
+    : [...points];
   return {
-    rows: [...points].slice(0, axes.time ? MAX_POINTS : MAX_CATEGORIES).map(([point, values]) => ({
+    rows: all.slice(0, axes.time ? MAX_POINTS : MAX_CATEGORIES).map(([point, values]) => ({
       category: categoryCell(point, axes),
       ...Object.fromEntries(series.map(({ column, value }) => [column, values.get(value) ?? null])),
     })),
     series: series.map(({ column, label }) => ({ column, label })),
-    total: window.rows.length >= window.total ? points.size : window.total,
+    total: points.size,
     repeated: false,
   };
 }
 
+const MONTHS = 12;
+const YEAR_WIDTH = 4;
+const MONTH_WIDTH = 7;
+/** Past a lifetime of months, a gap is a mistyped date. */
+const MAX_MONTHS = 600;
+
+function monthNumber(month: string): number {
+  const [year, number] = month.split("-").map(Number);
+  return (year ?? 0) * MONTHS + (number ?? 1) - 1;
+}
+
+/** The months between two, both included, as `YYYY-MM`. */
+function monthsBetween(first: string, last: string): string[] {
+  const start = monthNumber(first);
+  const length = Math.max(0, monthNumber(last) - start + 1);
+  return Array.from({ length: Math.min(length, MAX_MONTHS) }, (_item, index) => {
+    const month = start + index;
+    const year = String(Math.floor(month / MONTHS)).padStart(YEAR_WIDTH, "0");
+    return `${year}-${String((month % MONTHS) + 1).padStart(2, "0")}`;
+  });
+}
+
+/**
+ * Months the result does not mention keep their place on the axis, with nothing drawn: whether
+ * they were zero or never recorded is not ours to say.
+ */
+function withEveryMonth({ rows, repeated }: Plotted, { time }: Axes): Row[] {
+  const months = rows.map((row) => String(row.category)).toSorted();
+  const [first, last] = [months[0], months.at(-1)];
+  const monthly = months.every((month) => month.length === MONTH_WIDTH);
+  if (!time || repeated || !monthly || !first || !last) return rows;
+  const known = new Set(months);
+  const span = monthsBetween(first, last);
+  if (span.at(-1) !== last) return rows;
+  return [
+    ...rows,
+    ...span.filter((month) => !known.has(month)).map((category) => ({ category })),
+  ].toSorted((left, right) => String(left.category).localeCompare(String(right.category)));
+}
+
 function factsOf({ rows, series, repeated }: Plotted, axes: Axes): ChartFacts {
+  const [measure] = axes.measures;
+  const percent = measureKind(measure) === "percent";
+  const values = rows.flatMap((row) =>
+    series.map(({ column }) => {
+      const value = row[column];
+      return typeof value === "number" ? value : null;
+    }),
+  );
   return {
     time: axes.time,
     points: rows.length,
     repeated,
     divided: axes.split !== null || axes.measures.length > 1,
     series: series.length,
-    percent: measureKind(axes.measures[0]) === "percent",
-    values: rows.flatMap((row) =>
-      series.map(({ column }) => {
-        const value = row[column];
-        return typeof value === "number" ? value : null;
-      }),
+    percent,
+    oneWhole: sharesOneWhole(
+      { name: measure.name, unit: percent ? "percent" : measure.unit },
+      values.filter((value) => value !== null),
     ),
+    values,
   };
 }
 
@@ -272,7 +329,7 @@ export function chartModel(
       series: series.map((one) => ({ ...one, mark: MARKS[form] })),
     },
     columns: columnsOf(plotted, axes),
-    rows,
+    rows: isRound(form) ? rows : withEveryMonth(plotted, axes),
     measure: axes.measures.length > 1 ? null : present(axes.measures[0]).label,
     kind: measureKind(axes.measures[0]),
     colors: colorsFor(series.map((one) => one.label)),

@@ -315,5 +315,27 @@
       ["Gabriela Ensaio Albuquerque", 35],
       ["Henrique Amostra Nascimento", 12]
     ]
+  },
+  {
+    "name": "lessons_by_teacher",
+    "cut": false,
+    "columns": [
+      { "name": "mes", "label": "Mês", "type": "text", "unit": "month" },
+      { "name": "professor", "label": "Professor", "type": "text" },
+      { "name": "aulas", "label": "Aulas", "type": "number" }
+    ],
+    "rows": [
+      ["2026-03", "Ana Exemplo", 14],
+      ["2026-04", "Ana Exemplo", 18],
+      ["2026-06", "Ana Exemplo", 16],
+      ["2026-08", "Ana Exemplo", 21],
+      ["2026-09", "Ana Exemplo", 19],
+      ["2026-03", "Bruno Modelo", 9],
+      ["2026-04", "Bruno Modelo", 11],
+      ["2026-05", "Bruno Modelo", 12],
+      ["2026-06", "Bruno Modelo", 10],
+      ["2026-08", "Bruno Modelo", 13],
+      ["2026-09", "Bruno Modelo", 15]
+    ]
   }
 ]

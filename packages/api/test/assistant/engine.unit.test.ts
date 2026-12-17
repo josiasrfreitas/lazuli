@@ -666,7 +666,7 @@ void test("diagnoses an empty answer without recording its rejected content", as
           answer: JSON.stringify({
             parts: [
               { type: "text", text: " " },
-              { ...invalid, title: "private title" },
+              { type: "text", title: "private title" },
             ],
           }),
         }),
@@ -723,3 +723,58 @@ void test("records a non-stop provider finish as an incomplete answer", async ()
   assert.deepEqual(events, [{ type: "failed", reason: "failed" }]);
   assert.match(JSON.stringify(failures), /incomplete_answer/u);
 });
+
+void test("explains a refused visual and presents a compatible alternative in the single rewrite", async () => {
+  const history: History = { archive: [], messages: [] };
+  const requests: string[] = [];
+  const explanation = {
+    type: "text",
+    text: "As faixas são categorias, então vou compará-las em barras.",
+  };
+  const replacement = [explanation, { ...pie, form: "bar" }];
+  const answer = replay((_url, init) => {
+    requests.push(serializedBody(init?.body));
+    const parts = requests.length === 1 ? [{ ...pie, form: "line" }] : replacement;
+    return Promise.resolve(catalogStream(false, { answer: JSON.stringify({ parts }) }));
+  });
+  const delivered = await answer(
+    actor,
+    { history, question: "Em linha, por favor.", conversation: distribution },
+    capture([]),
+    new AbortController().signal,
+  );
+  assert.deepEqual(delivered, replacement);
+  assert.equal(requests.length, 2);
+  assert.match(requests[1]!, /data ou mês/u);
+  assert.match(requests[1]!, /"tool_choice":"none"/u);
+  assert.deepEqual(JSON.parse(history.archive[0]!.answer), { parts: replacement });
+});
+
+for (const retry of [invalid, pie]) {
+  void test(
+    "offers a safe alternative after a refused table followed by " + retry.type,
+    async () => {
+      const history: History = { archive: [], messages: [] };
+      let calls = 0;
+      const answer = replay(() => {
+        calls++;
+        return Promise.resolve(
+          catalogStream(false, {
+            answer: JSON.stringify({ parts: [calls === 1 ? invalid : retry] }),
+          }),
+        );
+      });
+      const delivered = await answer(
+        actor,
+        { history, question: "Só a tabela.", conversation: distribution },
+        capture([]),
+        new AbortController().signal,
+      );
+      assert.equal(calls, 2);
+      assert.equal(delivered[0]?.type, "text");
+      assert.match(JSON.stringify(delivered), /Posso resumir/u);
+      assert.doesNotMatch(JSON.stringify(history), /r99|correção|inexistente/u);
+      assert.deepEqual(JSON.parse(history.archive[0]!.answer), { parts: delivered });
+    },
+  );
+}

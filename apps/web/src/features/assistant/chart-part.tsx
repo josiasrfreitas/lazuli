@@ -9,13 +9,7 @@ import motion from "../catalog-blocks/motion.module.css";
 import answer from "../inicio/answer/answer.module.css";
 import styles from "./assistant.module.css";
 import { isRound, isTimeline, LYING_DOWN, type ChartForm, type ChartRequest } from "./chart-form";
-import {
-  chartColumns,
-  chartModel,
-  chartRowLimit,
-  MAX_POINTS,
-  type ChartModel,
-} from "./chart-model";
+import { chartColumns, chartModel, chartRowLimit, type ChartModel } from "./chart-model";
 import { formatAmount } from "./columns";
 import { FormSelect } from "./form-select";
 import { tableNotice } from "./table-part";
@@ -127,10 +121,12 @@ function About({
 
 export function ChartPart({ part }: { part: ChartRequest }): ReactElement {
   const [chosen, setChosen] = useState<ChartForm | null>(null);
-  const { window, failure, retry } = useResult(
-    { result: part.result, columns: chartColumns(part), offset: 0, limit: MAX_POINTS },
-    chartRowLimit(part),
-  );
+  const { window, failure, retry } = useResult({
+    result: part.result,
+    columns: chartColumns(part),
+    offset: 0,
+    limit: chartRowLimit(part),
+  });
   const model = window ? chartModel(part, { window, chosen }) : null;
   // The drawing on screen stays until the next one is ready, so a switch never shows the skeleton.
   const choose = (form: ChartForm): void => startTransition(() => setChosen(form));

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactElement } from "react";
+import { useState, type Key, type ReactElement } from "react";
 import {
   Area,
   Bar,
@@ -28,6 +28,7 @@ import type {
 import { ChartReading, type ReadingRow } from "../../analytics/blocks/charts/chart-reading";
 import { drawIn, useChartMotion } from "../../catalog-blocks/use-motion";
 import styles from "./answer.module.css";
+import { ChartVoice } from "./chart-voice";
 import {
   axisDomain,
   axisTicks,
@@ -128,6 +129,8 @@ type MarkOptions = {
   dense: boolean;
   label: ((value: number) => string) | null;
   horizontal: boolean;
+  /** Points with a hole on both sides, which a broken line would not show; null joins the holes. */
+  lone: ReadonlySet<number> | null;
 };
 
 type CommonProps = {
@@ -186,6 +189,33 @@ function barMark(
   );
 }
 
+/** Where a value stands between two missing ones. */
+function lonePoints(rows: readonly Row[], column: string): ReadonlySet<number> {
+  const given = (index: number): boolean => typeof rows[index]?.[column] === "number";
+  return new Set(
+    rows.flatMap((_row, index) =>
+      given(index) && !given(index - 1) && !given(index + 1) ? [index] : [],
+    ),
+  );
+}
+
+type Dot = {
+  key?: Key | null | undefined;
+  index?: number | undefined;
+  cx?: number | undefined;
+  cy?: number | undefined;
+};
+
+function loneDot(lone: ReadonlySet<number>, color: string): (dot: Dot) => ReactElement {
+  return function dot({ key, index = -1, cx, cy }) {
+    return lone.has(index) ? (
+      <circle cx={cx} cy={cy} fill={color} key={key} r={DOT_RADIUS} />
+    ) : (
+      <g key={key} />
+    );
+  };
+}
+
 function SeriesMark({
   series,
   color,
@@ -194,14 +224,17 @@ function SeriesMark({
   dense,
   label,
   horizontal,
+  lone,
 }: MarkOptions & { series: ChartSeries; color: string }): ReactElement {
   const common = commonProps(series, { horizontal, stacked, animate });
   if (series.mark === "bar") return barMark(series, { common, color, label, horizontal, stacked });
+  const alone = lone && lone.size > 0 ? loneDot(lone, color) : false;
   if (series.mark === "area")
     return (
       <Area
         {...common}
-        connectNulls
+        connectNulls={lone === null}
+        dot={alone}
         fill={color}
         fillOpacity={AREA_OPACITY}
         stroke={color}
@@ -212,8 +245,8 @@ function SeriesMark({
   return (
     <Line
       {...common}
-      connectNulls
-      dot={dense ? false : { fill: color, strokeWidth: 0, ["r"]: DOT_RADIUS }}
+      connectNulls={lone === null}
+      dot={dense ? alone : { fill: color, strokeWidth: 0, ["r"]: DOT_RADIUS }}
       stroke={color}
       strokeWidth={LINE_WIDTH}
       type="monotone"
@@ -438,26 +471,46 @@ function readingRows(row: Row, { block, columns, format, colors }: Words): Readi
   const type = typeOf(columns, series[0]?.column ?? "");
   const rows = series.map((one, index) => ({
     label: one.label ?? one.column,
-    value: format({ value: row[one.column] ?? null, type }),
+    value:
+      typeof row[one.column] === "number"
+        ? format({ value: row[one.column] ?? null, type })
+        : copyPt.noRecord,
     color: series.length > 1 ? colorOf(index, colors) : undefined,
   }));
   if (layout !== "stacked" || type === "percent") return rows;
-  const sum = valuesOf([row], series).reduce((total, value) => total + value, 0);
+  const values = valuesOf([row], series);
+  if (values.length === 0) return rows;
+  const sum = values.reduce((total, value) => total + value, 0);
   return [...rows, { label: copyPt.total, value: format({ value: sum, type }) }];
+}
+
+function pointName(row: Row, { block, categoryType }: Words): string {
+  return formatValue({ value: row[block.category] ?? null, type: categoryType });
+}
+
+/** The note of a point as one sentence, for who hears the chart. */
+function spoken(row: Row, words: Words): string {
+  const values = readingRows(row, words).map(({ label, value }) => `${label}: ${value}`);
+  return [pointName(row, words), ...values].join(", ");
 }
 
 /** The note of a chart someone asked for: text in the text's color, a dot for each series. */
 function lookTooltip(words: Words): ReactElement {
-  const { block, categoryType } = words;
+  const { block } = words;
   return (
     <Tooltip
       content={({ active, payload }) => {
         const row = active ? (payload[0]?.payload as Row | undefined) : undefined;
         if (!row) return null;
-        const title = formatValue({ value: row[block.category] ?? null, type: categoryType });
-        return <ChartReading rows={readingRows(row, words)} title={title} />;
+        return (
+          <div aria-hidden="true">
+            <ChartReading rows={readingRows(row, words)} title={pointName(row, words)} />
+          </div>
+        );
       }}
       cursor={cursorOf(block.series)}
+      // A month without a value is still a point to read.
+      filterNull={false}
     />
   );
 }
@@ -480,6 +533,17 @@ function plainTooltip({ block, columns, format, categoryType }: Words): ReactEle
       }
     />
   );
+}
+
+/** Where the points are said; a chart without a look keeps the voice of its own note. */
+function VoiceRegion({
+  ref,
+  shown,
+}: {
+  ref: (element: HTMLElement | null) => void;
+  shown: boolean;
+}): ReactElement | null {
+  return shown ? <span aria-live="polite" className="sr-only" ref={ref} role="status" /> : null;
 }
 
 /** Room for values written on the bars. */
@@ -512,6 +576,7 @@ export function AnswerChart({
   look?: ChartLook | undefined;
 }): ReactElement {
   const animate = useChartMotion();
+  const [region, setRegion] = useState<HTMLElement | null>(null);
   const series = block.series;
   const model = chartModel(block, { columns, rows: given, size, lying: look?.lying });
   const { rows, shape, categoryType, writeValues } = model;
@@ -536,6 +601,7 @@ export function AnswerChart({
           {sideAxis("left", { ...axis, side: model.left })}
           {sideAxis("right", { ...axis, side: model.right })}
           {look ? lookTooltip(words) : plainTooltip(words)}
+          <ChartVoice region={region} say={(row) => spoken(row, words)} />
           {series.map((one, index) => (
             <SeriesMark
               animate={animate}
@@ -543,6 +609,7 @@ export function AnswerChart({
               horizontal={shape.horizontal}
               color={colorOf(index, look?.colors)}
               key={one.column}
+              lone={look ? lonePoints(rows, one.column) : null}
               label={writeValues ? (value) => format({ value, type: model.left.type }) : null}
               series={one}
               stacked={model.stacked}
@@ -550,6 +617,7 @@ export function AnswerChart({
           ))}
         </ComposedChart>
       </ResponsiveContainer>
+      <VoiceRegion ref={setRegion} shown={look !== undefined} />
       <ChartCaption colors={look?.colors} series={series} />
     </figure>
   );

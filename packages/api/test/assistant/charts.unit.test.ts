@@ -25,6 +25,8 @@ const result: Result = {
     { name: "alunos", type: "number" },
     { name: "outros", type: "number" },
     { name: "valor_reais", type: "number" },
+    { name: "parte", type: "number", unit: "%" },
+    { name: "frequencia", type: "number" },
     ...["aa", "bb", "cc"].map((name) => ({ name, type: "number" as const })),
   ],
 };
@@ -65,6 +67,8 @@ const many = Array.from({ length: 9 }, (_item, index) => ({
   grupo: String(index),
   alunos: 1,
 }));
+const twoClasses = (column: string, values: number[]): Row[] =>
+  values.map((value, index) => ({ mes: "Turma " + String(index), [column]: value }));
 const invalid: [object, RegExp, Row[]?][] = [
   [{ ["y"]: "grupo" }, /numérico/],
   [{}, /vazio/, []],
@@ -89,6 +93,12 @@ const invalid: [object, RegExp, Row[]?][] = [
   [{ extra: ["ausente"] }, /inexistente/],
   [{ split: "grupo" }, /até 8/, many],
   [{ split: "grupo" }, /repetido/, [...rows, rows[0]!]],
+  [{ form: "ring", ["y"]: "parte" }, /não somam 100%/, twoClasses("parte", [90, 85])],
+  [{ form: "pie", ["y"]: "frequencia" }, /não somam 100%/, twoClasses("frequencia", [0.9, 0.85])],
+  [{ form: "line" }, /uma vez/, [...rows, rows[0]!]],
+  [{ form: "area" }, /uma vez/, [...rows, rows[0]!]],
+  [{}, /nenhum valor/, rows.map((row) => ({ ...row, alunos: null }))],
+  [{ form: "line" }, /nenhum valor/, rows.map((row) => ({ ...row, alunos: null }))],
 ];
 for (const [index, [fields, reason, data = rows]] of invalid.entries()) {
   void test(`explains chart refusal ${index}: ${reason.source}`, async () => {
@@ -105,6 +115,30 @@ void test("accepts eight categories, eight series and three extra measures at th
     assert.deepEqual(decoded.answer[1], piece);
   }
 });
+void test("accepts percentages of one whole, a zero, and a month without a value", async () => {
+  const shares = { ...chart, form: "ring", ["y"]: "parte" };
+  const whole = await read(shares, { data: twoClasses("parte", [60, 40]) });
+  assert.deepEqual(whole.answer[1], shares);
+  const line = { ...chart, form: "line" };
+  const months = rows.map((row, index) => ({ ...row, alunos: index === 0 ? 0 : null }));
+  const sparse = await read(line, { data: months });
+  assert.deepEqual(sparse.answer[1], line);
+});
+const teachers = (count: number): Row[] =>
+  Array.from({ length: count }, (_item, index) => ({
+    mes: "Professor Exemplo " + String(index),
+    alunos: index,
+  }));
+for (const [name, data, form] of [
+  ["twenty long names", teachers(20), "bar-horizontal"],
+  ["three long names", teachers(3), "bar"],
+  ["a month that comes twice", [...rows, rows[0]!], "bar"],
+] satisfies [string, Row[], string][]) {
+  void test("opens an old chart over " + name + " as " + form, async () => {
+    const decoded = await read(legacy, { stored: true, data });
+    assert.deepEqual(decoded.answer[1], { ...chart, form });
+  });
+}
 void test("allows repeated x in different series", async () => {
   const piece = { ...chart, form: "stacked", split: "grupo" };
   const decoded = await read(piece, { data: [...rows, { ...rows[0], grupo: "B" }] });

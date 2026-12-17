@@ -74,6 +74,11 @@ function repairRequest(decoded: Decoded): ModelMessage {
     role: "user",
     content: [
       "Dê a resposta completa de novo à mesma pergunta, sem mencionar a tentativa anterior, a correção, tabelas, colunas ou resultados internos. Mantenha as peças visuais pedidas. Se outra forma de gráfico for necessária, explique o motivo para a pessoa e anuncie só a forma enviada. Use apenas as colunas e referências existentes. Não invente nomes ou códigos.",
+      ...(decoded.alternative
+        ? [
+            "Explique em uma frase simples por que os dados não permitem a apresentação pedida e mostre ou ofereça uma alternativa adequada.",
+          ]
+        : []),
       ...decoded.problems,
     ].join(" "),
   };
@@ -147,6 +152,11 @@ async function attempt(
 }
 
 function worse(first: Decoded, next: Decoded): boolean {
+  if (first.alternative)
+    return (
+      !next.answer.some((piece) => piece?.type === "text" && piece.text.trim()) ||
+      next.problems.length > 0
+    );
   const requested = first.answer.filter((piece) => piece?.type !== "text").length;
   const delivered = next.answer.filter((piece) => piece && piece.type !== "text").length;
   return delivered < requested || next.problems.length > first.problems.length;
@@ -244,7 +254,8 @@ async function complete(
       table: decoded.answer.find((piece) => piece?.type === "table")?.result,
     },
   ];
-  if (decoded.answer.includes(null)) retainAccepted(messages, decoded.masked);
+  if (decoded.alternative || decoded.answer.includes(null))
+    retainAccepted(messages, decoded.masked);
   compact(messages, { archive, results });
   signal.throwIfAborted();
   conversation.checkHistory?.({ messages, archive });

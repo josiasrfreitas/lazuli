@@ -1,7 +1,7 @@
 import { EngineError } from "./engine-error.js";
 import { Output } from "ai";
 import { z } from "zod/v4";
-import { chartColumns, chartProblem, legacyForm } from "./chart.js";
+import { chartColumns, chartProblem, legacyForm, timeRequired } from "./chart.js";
 import { chartForms, type AnswerPart } from "./answer.js";
 import type { Conversation } from "./session.js";
 import { SourceError } from "./sources/contract.js";
@@ -43,6 +43,7 @@ function layoutProblem(title: string, columns: string[]): string | undefined {
 export type Decoded = {
   masked: string;
   answer: (AnswerPart | null)[];
+  alternative?: boolean;
   unknown: boolean;
   problems: string[];
 };
@@ -72,18 +73,45 @@ export async function decode(
     }
 
     accepted.push(parsed);
-    const delivered = await conversation.deliver(
-      parsed.type === "text" ? parsed.text : parsed.title,
-    );
-    if (delivered.unknown.length > 0) unknown = true;
-    answer.push(
-      parsed.type === "text"
-        ? { ...parsed, text: delivered.text }
-        : { ...parsed, title: delivered.text },
-    );
+    const delivered = await reveal(parsed, conversation);
+    unknown ||= delivered.unknown;
+    answer.push(delivered.piece);
   }
-  if (!unknown && !answer.some((piece) => hasContent(piece))) throw new EngineError("empty_answer");
+  if (!unknown && !answer.some((piece) => hasContent(piece)))
+    return alternative(problems, !stored && hasVisual(parts));
   return { answer, unknown, problems, masked: JSON.stringify({ parts: accepted }) };
+}
+async function reveal(
+  piece: AnswerPart,
+  conversation: Reader["conversation"],
+): Promise<{ piece: AnswerPart; unknown: boolean }> {
+  const { text, unknown } = await conversation.deliver(
+    piece.type === "text" ? piece.text : piece.title,
+  );
+  return {
+    piece: piece.type === "text" ? { ...piece, text } : { ...piece, title: text },
+    unknown: unknown.length > 0,
+  };
+}
+const visualKind = z.object({ type: z.enum(["chart", "table"]) });
+function hasVisual(parts: Parameters<typeof visualKind.safeParse>[0][]): boolean {
+  return parts.some((value) => visualKind.safeParse(value).success);
+}
+function alternative(problems: string[], refused: boolean): Decoded {
+  // Without a refused visual there is nothing to explain.
+  if (!refused) throw new EngineError("empty_answer");
+  // Only fixed copy can reach the reader. Validation details may contain internal identifiers.
+  const text = problems.some((issue) => issue.endsWith(timeRequired))
+    ? timeRequired
+    : "Não consigo apresentar esses dados nesse formato. Posso resumir os valores em texto.";
+  const parts = [{ type: "text" as const, text }];
+  return {
+    answer: parts,
+    masked: JSON.stringify({ parts }),
+    unknown: false,
+    alternative: true,
+    problems,
+  };
 }
 function hasContent(piece: AnswerPart | null): boolean {
   return piece !== null && (piece.type !== "text" || Boolean(piece.text.trim()));

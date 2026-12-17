@@ -4,7 +4,7 @@ import { expect, within } from "storybook/test";
 
 import type { ChartForm, ChartRequest } from "../../../web/src/features/assistant/chart-form";
 import { ChartPart } from "../../../web/src/features/assistant/chart-part";
-import { recordedEngine } from "../../../web/src/features/assistant/recorded/engine";
+import { recordedEngine } from "../../../web/test/support/recorded-assistant/engine";
 import { AssistantSource } from "../../../web/src/features/assistant/use-result";
 
 /* Every form a Lápis chart takes, over the invented results of the recorded answers. */
@@ -84,6 +84,29 @@ export const Stacked: Story = {
 export const Line: Story = { args: { part: money("line", ["previsto_reais"]) } };
 
 export const Area: Story = { args: { part: money("area", []) } };
+
+/** One teacher has no record in May and nobody has one in July: the months stay, the lines break. */
+function lessons(form: ChartForm): ChartRequest {
+  return {
+    ...ages(form),
+    result: "lessons_by_teacher",
+    ["x"]: "mes",
+    ["y"]: "aulas",
+    split: "professor",
+    title: "Aulas dadas por mês",
+  };
+}
+
+export const LineWithMissingMonths: Story = {
+  args: { part: lessons("line") },
+  play: async ({ canvas }) => {
+    const plot = await canvas.findByRole("application");
+    plot.focus();
+    await expect(await canvas.findByRole("status")).toHaveTextContent(/Ana Exemplo: 14/u);
+  },
+};
+
+export const AreaWithMissingMonths: Story = { args: { part: lessons("area") } };
 
 export const Ring: Story = {
   args: { part: ages("ring") },

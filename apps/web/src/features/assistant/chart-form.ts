@@ -22,9 +22,6 @@ const MIN_PARTS = 2;
 const MAX_PARTS = 8;
 /** Two months are a comparison, not a line. */
 const MIN_LINE_POINTS = 3;
-const WHOLE = 100;
-/** Shares rounded at the source still make a whole. */
-const ROUNDING = 1;
 
 /** What decides which forms serve a chart. */
 export type ChartFacts = {
@@ -36,19 +33,16 @@ export type ChartFacts = {
   divided: boolean;
   series: number;
   percent: boolean;
+  /** Whether the values can be parts of one total; percentages of different wholes cannot. */
+  oneWhole: boolean;
   /** Each value drawn; null is a cell without a number. */
   values: readonly (number | null)[];
 };
 
-export function sumOf(values: readonly (number | null)[]): number {
+function sumOf(values: readonly (number | null)[]): number {
   let sum = 0;
   for (const value of values) sum += value ?? 0;
   return sum;
-}
-
-/** Percentages that already add up to the whole. */
-export function makesWhole(values: readonly (number | null)[]): boolean {
-  return Math.abs(sumOf(values) - WHOLE) <= ROUNDING;
 }
 
 function neverNegative({ values }: ChartFacts): boolean {
@@ -57,8 +51,9 @@ function neverNegative({ values }: ChartFacts): boolean {
 
 /** Whether the values are the parts of one total: each once, none negative, few enough to tell. */
 function partsOfWhole(facts: ChartFacts): boolean {
-  const { divided, repeated, points, values } = facts;
+  const { divided, repeated, points, values, oneWhole } = facts;
   return (
+    oneWhole &&
     !divided &&
     !repeated &&
     points >= MIN_PARTS &&
@@ -79,20 +74,17 @@ export function isTimeline(form: ChartForm): boolean {
 
 /** Whether the form can be drawn truthfully at all; the server checks the same before sending. */
 export function canDraw(form: ChartForm, facts: ChartFacts): boolean {
+  if (facts.values.every((value) => value === null)) return false;
   if (isRound(form)) return partsOfWhole(facts);
-  if (isTimeline(form)) return facts.time;
+  if (isTimeline(form)) return facts.time && !facts.repeated;
   return form === "stacked" ? facts.divided : true;
-}
-
-/** Shares of different wholes do not add up, nor does a pile of months say how time went. */
-function readsAsWhole({ time, percent, values }: ChartFacts): boolean {
-  return !time && (!percent || makesWhole(values));
 }
 
 /** Whether the form also reads well, so it is worth offering to someone who did not ask for it. */
 function serves(form: ChartForm, facts: ChartFacts): boolean {
   if (!canDraw(form, facts)) return false;
-  if (isRound(form)) return readsAsWhole(facts);
+  // A pile of months does not say how time went.
+  if (isRound(form)) return !facts.time;
   if (isTimeline(form)) return facts.points >= MIN_LINE_POINTS;
   if (form === "stacked") return facts.series > 1 && !facts.percent && neverNegative(facts);
   return form === "bar" || !facts.time;
@@ -105,6 +97,6 @@ export function formsFor(facts: ChartFacts, asked: ChartForm): ChartForm[] {
 
 /** A chart without a form: a line over time, else bars, lying down when the names need it. */
 export function formWithout(facts: ChartFacts, lyingDown: boolean): ChartForm {
-  if (facts.time && facts.points >= MIN_LINE_POINTS) return "line";
+  if (canDraw("line", facts) && facts.points >= MIN_LINE_POINTS) return "line";
   return lyingDown ? LYING_DOWN : "bar";
 }
