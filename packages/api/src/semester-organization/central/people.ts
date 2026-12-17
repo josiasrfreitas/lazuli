@@ -108,6 +108,7 @@ type Situation = Academic &
   Status & {
     last: boolean | null;
     current: boolean;
+    hasAcademicData: boolean;
     finance: RenewalFinance | null;
     financeGap: string | null;
     roomId: string | null;
@@ -167,8 +168,8 @@ function missingInfo(row: Row, info: Situation): string[] {
   if (finishing === "done") return [];
   const gaps = placementGaps(row, info);
   if (current) {
-    if (grade === null) gaps.push("Sem nota");
-    if (attendance === null) gaps.push("Sem frequência");
+    if (info.hasAcademicData && grade === null) gaps.push("Sem nota");
+    if (info.hasAcademicData && attendance === null) gaps.push("Sem frequência");
     if (last === null) gaps.push("Percurso não informado");
   }
   return [...gaps, ...financialGaps(info)];
@@ -177,6 +178,7 @@ type Resources = {
   rooms: Room[];
   successors: Map<string, string | null>;
   members: Set<string>;
+  hasAcademicData: boolean;
   academic: Map<string, FormationAcademics>;
   financial: Map<string, RenewalFinance> | null;
   counts: Map<string | null, number>;
@@ -204,7 +206,17 @@ function proposalInfo(row: Row, resources: Resources): Omit<Situation, "roomId">
   const finance = financial?.get(row.studentId) ?? null;
   const authorized = financial !== null;
   const financeGap = contractGap(authorized, finance);
-  return { ...scores, ...status, last, current, finance, financeGap, authorized, rooms };
+  return {
+    ...scores,
+    ...status,
+    hasAcademicData: resources.hasAcademicData,
+    last,
+    current,
+    finance,
+    financeGap,
+    authorized,
+    rooms,
+  };
 }
 function teamSignals(
   row: Row,

@@ -253,8 +253,16 @@ async function seed(): Promise<void> {
 void test("central reads 700 students, protects scope and keeps changes atomic", async (context) => {
   context.after(clean);
   await seed();
-  await seedAcademics();
   const api = caller();
+  await context.test("no academic records leave unrelated gaps intact", async () => {
+    const empty = await api.board(scope);
+    assert.equal(empty.hasAcademicData, false);
+    const current = empty.people.find((row) => row.id === selected(0).id)!;
+    assert.ok(current.gaps.includes("Motivo do risco não informado"));
+    assert.ok(!current.gaps.includes("Sem nota"));
+    assert.ok(!current.gaps.includes("Sem frequência"));
+  });
+  await seedAcademics();
   await assert.rejects(caller("TEACHER").board(scope), { code: "FORBIDDEN" });
   await assert.rejects(
     caller("TEACHER").decide({ ...scope, selection: [selected(0)], action: "confirm" }),
@@ -269,6 +277,10 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
       Buffer.byteLength(JSON.stringify(board)) +
       " bytes",
   );
+  assert.equal(board.hasAcademicData, true);
+  const missing = board.people.find((row) => row.id === selected(186).id)!;
+  assert.ok(missing.gaps.includes("Sem nota"));
+  assert.ok(missing.gaps.includes("Sem frequência"));
   assert.equal(board.people.length, 700);
   assert.equal(board.rooms.length, 60);
   const academicResult = (

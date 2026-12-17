@@ -17,7 +17,7 @@ import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { formationUrl } from "~/features/class-organization/links";
 import type { Central } from "./data";
-import { counted, type Board, type Filter } from "./model";
+import { counted, countsPeople, type Board, type Filter } from "./model";
 
 export function FormationButton({
   semesterId,
@@ -127,6 +127,33 @@ const TITLES: Record<Filter, string> = {
   prontas: copyPt.renewalNoneReady,
   faltando: copyPt.renewalNothingMissing,
 };
+
+export function FilterCount({
+  amount,
+  filter,
+  hasAcademicData,
+}: {
+  amount: number | undefined;
+  filter: Filter;
+  hasAcademicData: boolean | undefined;
+}): ReactElement {
+  if (filter === "atencao" && hasAcademicData === false)
+    return <span className="ml-1.5">{copyPt.renewalNotRated}</span>;
+  return (
+    <>
+      <span className="ml-1.5 min-w-4 text-left tabular-nums">
+        {amount !== undefined && (
+          <span key={amount} className="lz-arrive inline-block">
+            {amount}
+          </span>
+        )}
+      </span>
+      <span className="sr-only">
+        {countsPeople(filter) ? copyPt.renewalPeopleUnit : copyPt.classes2}
+      </span>
+    </>
+  );
+}
 
 /** With no grades yet, nobody at risk would be an answer the school does not have. */
 export function FilterEmpty({

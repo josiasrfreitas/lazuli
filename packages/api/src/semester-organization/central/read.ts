@@ -32,6 +32,7 @@ export type Board = {
   roster: Roster | null;
   missing: number;
   evaluated: number;
+  hasAcademicData: boolean;
 };
 async function population(
   ctx: Context,
@@ -128,11 +129,17 @@ export async function readCentral(ctx: Context, semesterId: string): Promise<Boa
 
   const counts = await noteCounts(ctx, { rooms, studentIds });
   const members = new Set(roster?.current.map((enrollment) => enrollment.studentId));
+  const hasAcademicData = rows.some(({ studentId, sourceProgressId }) => {
+    if (!members.has(studentId) || !sourceProgressId) return false;
+    const record = academic.get(sourceProgressId);
+    return record !== undefined && (record.gradeAverage !== null || record.attendance !== null);
+  });
   const people = peopleFor(rows, {
     rooms,
     successors,
     members,
     academic,
+    hasAcademicData,
     financial,
     counts,
     today,
@@ -169,6 +176,7 @@ export async function readCentral(ctx: Context, semesterId: string): Promise<Boa
       ...people.filter((person) => person.gaps.length).map((person) => person.studentId),
       ...unprepared.map((person) => person.studentId),
     ]).size,
+    hasAcademicData,
     evaluated: new Set(
       people
         .filter((person) => person.grade !== null && person.attendance !== null)
