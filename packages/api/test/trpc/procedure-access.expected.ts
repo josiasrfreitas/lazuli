@@ -492,6 +492,8 @@ dashboard.teachingActivity                   query     -     yes           yes  
 dashboard.receiptTypes                       query     -     yes           yes    -            -          -        -                    revenue-totals
 dashboard.placementDemand                    query     -     yes           yes    yes          yes        -        -                    -
 dashboard.reenrollment                       query     -     yes           yes    yes          yes        -        -                    -
+dashboard.continuityForecast                 query     -     yes           yes    yes          yes        -        -                    -
+dashboard.exitReasons                        query     -     yes           yes    yes          yes        -        -                    -
 dashboard.activeStudents                     query     -     yes           yes    yes          yes        -        -                    -
 dashboard.home                               query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 dashboard.studentAges                        query     -     yes           yes    yes          yes        -        -                    -

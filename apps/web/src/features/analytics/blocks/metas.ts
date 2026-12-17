@@ -139,6 +139,28 @@ export const REENROLLMENT: ShapedMeta = {
   },
 };
 
+export const RETENTION: ShapedMeta = {
+  id: "permanencia",
+  title: copyPt.retention,
+  caption: copyPt.analyticsRetentionBlockCaption,
+  shape: {
+    figures: [
+      { value: 3, label: 11 },
+      { value: 2, label: 5 },
+      { value: 2, label: 5 },
+      { value: 3, label: 16 },
+    ],
+    body: { kind: "bars", rows: 3 },
+  },
+};
+
+export const EXIT_REASONS: ShapedMeta = {
+  id: "motivos-saida",
+  title: copyPt.exitReasonsTitle,
+  caption: copyPt.exitReasonsCaption,
+  shape: { body: { kind: "bars", rows: 3, columns: true } },
+};
+
 export const PLACES: ShapedMeta = {
   id: "espera-vagas",
   title: copyPt.blocksPlaces,
