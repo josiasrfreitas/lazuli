@@ -4,6 +4,11 @@ type Decision =
   | { covered: Topics; pending?: Topics }
   | { pending: Topics; covered?: never };
 
+const curriculumConfiguration = "Curriculum configuration";
+const textbookContent = "Textbook content";
+const expensesAwaitingApproval = "Expenses awaiting owner approval";
+const supplierPaymentsAwaitingApproval = "Supplier payments awaiting owner approval";
+
 // Keep schema order. Coverage means a topic exposes a selected fact, never the entire model.
 // Pending topics belong to open PRs. Move them to covered when registering their sources.
 export const coverage: Record<string, Decision> = {
@@ -87,17 +92,17 @@ export const coverage: Record<string, Decision> = {
   ContractBook: { excluded: "Contract book details outside order totals" },
   MaterialOrder: { pending: ["lista_materiais"] },
   MaterialOrderItem: { pending: ["lista_materiais"] },
-  TeachingModality: { excluded: "Curriculum configuration" },
-  BookLesson: { excluded: "Textbook content" },
-  BookLessonPart: { excluded: "Textbook content" },
-  BookLessonPage: { excluded: "Textbook content" },
+  TeachingModality: { excluded: curriculumConfiguration },
+  BookLesson: { excluded: textbookContent },
+  BookLessonPart: { excluded: textbookContent },
+  BookLessonPage: { excluded: textbookContent },
   BookPageActivity: { excluded: "Textbook exercises" },
-  TeachingProgram: { excluded: "Curriculum configuration" },
-  ProgramUnit: { excluded: "Curriculum configuration" },
-  TeachingHour: { excluded: "Curriculum configuration" },
-  ProgramAssessment: { excluded: "Curriculum configuration" },
-  ProgramActivity: { excluded: "Curriculum configuration" },
-  ProgramActivityLesson: { excluded: "Curriculum configuration" },
+  TeachingProgram: { excluded: curriculumConfiguration },
+  ProgramUnit: { excluded: curriculumConfiguration },
+  TeachingHour: { excluded: curriculumConfiguration },
+  ProgramAssessment: { excluded: curriculumConfiguration },
+  ProgramActivity: { excluded: curriculumConfiguration },
+  ProgramActivityLesson: { excluded: curriculumConfiguration },
   EntryVisitCorrectedFile: { excluded: "Private placement test files" },
   StudentDocumentSession: { excluded: "Upload credentials" },
   StudentDocumentFile: { excluded: "Private student documents" },
@@ -107,13 +112,13 @@ export const coverage: Record<string, Decision> = {
   ClassAppointmentSeries: { excluded: "Appointment generation settings" },
   UndatedStudentIntake: { excluded: "Internal intake queue without a class date" },
   Supplier: { excluded: "Supplier data awaiting owner approval" },
-  ExpenseReason: { excluded: "Expenses awaiting owner approval" },
-  Expense: { excluded: "Expenses awaiting owner approval" },
-  PayableInstallment: { excluded: "Expenses awaiting owner approval" },
-  SupplierPayment: { excluded: "Supplier payments awaiting owner approval" },
-  SupplierPaymentReversal: { excluded: "Supplier payments awaiting owner approval" },
+  ExpenseReason: { excluded: expensesAwaitingApproval },
+  Expense: { excluded: expensesAwaitingApproval },
+  PayableInstallment: { excluded: expensesAwaitingApproval },
+  SupplierPayment: { excluded: supplierPaymentsAwaitingApproval },
+  SupplierPaymentReversal: { excluded: supplierPaymentsAwaitingApproval },
   SupplierPaymentProof: { excluded: "Private supplier receipts" },
-  SupplierPaymentAllocation: { excluded: "Supplier payments awaiting owner approval" },
+  SupplierPaymentAllocation: { excluded: supplierPaymentsAwaitingApproval },
   ChatSession: { excluded: "Private conversations" },
   ChatMessage: { excluded: "Private message text" },
   ChatToolCall: { excluded: "Internal tool payloads" },
