@@ -1,3 +1,4 @@
+import { materials } from "./materials.js";
 import { pending } from "./pending.js";
 import { visits } from "./visits.js";
 import { candidates } from "./candidates.js";
@@ -23,5 +24,6 @@ export const sources = [
   candidates,
   visits,
   pending,
+  materials,
 ] as const;
 export const readSource = createRegistry(sources);
