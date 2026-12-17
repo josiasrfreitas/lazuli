@@ -1,3 +1,4 @@
+import { EngineError } from "./engine-error.js";
 import { Output } from "ai";
 import { z } from "zod/v4";
 import { chartColumns, chartProblem, legacyForm } from "./chart.js";
@@ -81,11 +82,11 @@ export async function decode(
         : { ...parsed, title: delivered.text },
     );
   }
-  if (!unknown && !answer.some((piece) => hasText(piece))) throw new Error("Missing text");
+  if (!unknown && !answer.some((piece) => hasContent(piece))) throw new EngineError("empty_answer");
   return { answer, unknown, problems, masked: JSON.stringify({ parts: accepted }) };
 }
-function hasText(piece: AnswerPart | null): boolean {
-  return piece?.type === "text" && Boolean(piece.text.trim());
+function hasContent(piece: AnswerPart | null): boolean {
+  return piece !== null && (piece.type !== "text" || Boolean(piece.text.trim()));
 }
 
 async function validate(
