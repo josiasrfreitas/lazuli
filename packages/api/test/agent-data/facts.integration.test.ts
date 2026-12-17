@@ -914,3 +914,88 @@ void it("attributes late payment to the new class for cash and the class at matu
     { mes: "2020-03", turma: TEST_PREFIX + "Portal Destino", "pagamento.recebido": 25 },
   ]);
 });
+void it("counts only confirmed marks in the original class through São Paulo today", async () => {
+  const { orders, classId, semesterId, stageId } = await seed(2);
+  await db.student.update({
+    where: { id: orders[0]!.studentIds[0]! },
+    data: { deletedAt: now },
+  });
+  const studentId = orders[1]!.studentIds[0]!;
+  const nextClass = await seedClass({
+    code: "Transfer",
+    semesterId,
+    stageId,
+    teacherId: TEACHER.id,
+  });
+  const old = await db.enrollment.findFirstOrThrow({ where: { studentId, classId } });
+  const session = await seedSession({
+    classId: nextClass,
+    date: "2020-02-10",
+    attendanceConfirmedAt: now,
+  });
+  await db.attendance.create({
+    data: { enrollmentId: old.id, classSessionId: session, status: "PRESENT" },
+  });
+
+  for (const [instant, expected] of [
+    ["2020-02-11T02:59:59Z", 2],
+    ["2020-02-11T03:00:00Z", 3],
+  ] as const) {
+    const clock = new Date(instant);
+    const weeks = await caller(undefined, clock).dashboard.weeklyAttendance({ year: 2020 });
+    assert.equal(
+      weeks.reduce((sum, row) => sum + row.marked, 0),
+      expected,
+    );
+    const result = await run(
+      {
+        dataset: "recebiveis",
+        period,
+        measures: ["chamada.marcacoes"],
+        groupBy: [],
+      },
+      clock,
+    );
+    assert.equal(result.rows[0]?.["chamada.marcacoes"], expected);
+  }
+});
+
+void it("ignores existing marks on cancelled or unconfirmed sessions in both weekly and fact totals", async () => {
+  const { classId } = await seed(1);
+  const enrollment = await db.enrollment.findFirstOrThrow({ where: { classId } });
+  const cancelled = await seedSession({
+    classId,
+    date: "2020-02-12",
+    status: "CANCELLED",
+    attendanceConfirmedAt: null,
+  });
+  const pending = await seedSession({ classId, date: "2020-02-13", attendanceConfirmedAt: null });
+  for (const classSessionId of [cancelled, pending]) {
+    await db.attendance.create({
+      data: { classSessionId, enrollmentId: enrollment.id, status: "PRESENT" },
+    });
+  }
+  await assert.rejects(
+    db.classSession.update({
+      where: { id: cancelled },
+      data: { attendanceConfirmedAt: now },
+    }),
+    /ClassSession_cancel_facts_check/,
+  );
+  const weeks = await caller(undefined, now).dashboard.weeklyAttendance({ year: 2020 });
+  assert.equal(
+    weeks.reduce((sum, row) => sum + row.marked, 0),
+    3,
+  );
+  assert.equal(
+    weeks.reduce((sum, row) => sum + row.present, 0),
+    0,
+  );
+  const result = await run({
+    dataset: "recebiveis",
+    period,
+    measures: ["chamada.marcacoes", "chamada.presencas"],
+    groupBy: [],
+  });
+  assert.deepEqual(result.rows, [{ "chamada.marcacoes": 3, "chamada.presencas": 0 }]);
+});

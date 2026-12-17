@@ -91,6 +91,13 @@ void it("counts confirmed attendance only for the teacher who taught the lesson"
     );
     const longer = await teacher.analytics({ days: 180 });
     assert.equal(longer[0]?.absent, 1);
+    const coveredWeeks = await caller(OTHER_TEACHER, now).teacherWorkspace.weeklyAttendance({
+      days: 30,
+    });
+    assert.deepEqual(
+      coveredWeeks.map((row) => [row.classId, row.marked, row.present]),
+      [[group, 1, 0]],
+    );
     const weeks = await teacher.weeklyAttendance({ days: 30 });
     assert.deepEqual(
       weeks.map((row) => [row.classId, row.marked, row.present]),
