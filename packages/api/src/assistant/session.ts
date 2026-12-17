@@ -33,7 +33,7 @@ export type Conversation = {
   /** On cancellation or failure discard this turn’s ids. An id is never reassigned. */
   discard(ids: readonly string[]): Promise<void>;
   result(id: string): Promise<Result>;
-  mask(text: string): Promise<string>;
+  mask(text: string, offered?: ReadonlySet<string>): Promise<string>;
   deliver(text: string): Promise<Revealed>;
   window(request: ResultRequest): Promise<ResultWindow>;
 };
@@ -284,10 +284,10 @@ export async function openConversation(
       return Promise.resolve();
     },
     result: (id) => checked(() => Promise.resolve(saved(state, id))),
-    mask: (text) =>
+    mask: (text, offered) =>
       checked(async ({ aliases }) => {
         const directoryEntries = await aliases();
-        return directoryEntries.mask(text);
+        return directoryEntries.mask(text, offered);
       }),
     deliver: (text) =>
       checked(async ({ aliases }) => {

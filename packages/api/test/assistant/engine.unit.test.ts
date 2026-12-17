@@ -162,7 +162,10 @@ void test("does not treat an interrupted model request as missing school data", 
   );
   assert.deepEqual(events, [{ type: "failed", reason: "connection" }]);
 });
-void test("keeps untyped calculation exceptions out of the next provider request", async () => {
+async function calculationFeedback(
+  input: object,
+  turn: { conversation: Conversation; history: History },
+): Promise<string> {
   const bodies: string[] = [];
   const answer = replay(async (_url, init) => {
     bodies.push(serializedBody(init?.body));
@@ -174,19 +177,42 @@ void test("keeps untyped calculation exceptions out of the next provider request
         .replaceAll("consultar", "calcular")
         .replaceAll(
           JSON.stringify(JSON.stringify({ pedido: { key: "receita_anual", input: {} } })),
-          JSON.stringify(JSON.stringify({ ids: ["r1"], motor: "steps", steps: "[]" })),
+          JSON.stringify(JSON.stringify(input)),
         ),
       { headers: { "content-type": "text/event-stream" } },
     );
   });
-  await answer(
-    actor,
-    { conversation, question: "Quantas?", history: { messages: [], archive: [] } },
-    capture([]),
-    new AbortController().signal,
-  );
+  await answer(actor, { ...turn, question: "Quantas?" }, capture([]), new AbortController().signal);
   assert.equal(bodies.length, 2);
-  assert.match(bodies[1]!, /Não consegui concluir o cálculo/);
+  return bodies[1]!;
+}
+void test("keeps untyped calculation exceptions out of the next provider request", async () => {
+  const feedback = await calculationFeedback(
+    { ids: ["r1"], motor: "steps", steps: "[]" },
+    { conversation, history: { messages: [], archive: [] } },
+  );
+  assert.match(feedback, /Não consegui concluir o cálculo/);
+});
+void test("tells the provider which id was omitted without echoing the rows", async () => {
+  const ids = ["r2", "r1"];
+  const steps = JSON.stringify([{ op: "group", by: [], metrics: { total: "count" } }]);
+  const archive = [{ ids, question: "oi", answer: "oi", calls: new Map(), table: undefined }];
+  const row = { hidden: "private-value" };
+  const result: Conversation["result"] = () =>
+    Promise.resolve({
+      name: "lista_alunos",
+      columns: [],
+      rows: [row],
+      total: 1,
+      cut: false,
+      filters: {},
+    });
+  const feedback = await calculationFeedback(
+    { ids, motor: "steps", steps },
+    { conversation: { ...conversation, result }, history: { messages: [], archive } },
+  );
+  assert.match(feedback, /r1.*uma chamada por resultado.*UNION ALL/u);
+  assert.doesNotMatch(feedback, /private-value/u);
 });
 void test("does not reload the entire archive before each question", async () => {
   const reads: string[] = [];

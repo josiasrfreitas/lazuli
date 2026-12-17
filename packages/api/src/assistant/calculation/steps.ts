@@ -1,3 +1,4 @@
+import { UnusedResults } from "./unused-results.js";
 import { civilDate } from "./dates.js";
 import type { JsonValue } from "../../catalog/definition.js";
 import { checkMeasure, copy, joinOrigins, distinctRow, derive } from "./lineage.js";
@@ -78,6 +79,13 @@ export function steps(
 }
 function validate(step: Step, index: number): void {
   check(step && typeof step.op === "string", "Cada passo precisa de op.");
+  if (step.op === "group" && step.metrics) {
+    const expressions = Object.values(step.metrics);
+    check(
+      new Set(expressions).size === expressions.length,
+      "Duas métricas fazem a mesma conta. Filtre antes ou use a coluna própria.",
+    );
+  }
   const allowed: Record<string, string> = {
     filter: "column test value",
     sort: "column direction limit",
@@ -111,6 +119,7 @@ function validate(step: Step, index: number): void {
   }
 }
 class StepRunner {
+  private readonly used = new Set<string>();
   readonly groupColumns = new Set<string>();
   private readonly descriptions = new Map<string, string>();
   private readonly known: Map<string, string | undefined>;
@@ -129,6 +138,7 @@ class StepRunner {
   ) {
     this.partial = tables.some((table) => table.partial);
     const first = tables[0]!;
+    this.used.add(first.name);
     this.names = first.columns.map((column) => column.name);
     this.known = units(first.columns);
     this.rows = first.rows.map((row) => {
@@ -138,6 +148,8 @@ class StepRunner {
     this.tracking = this.names.includes("parcela") || tracksInstallments(this.rows);
   }
   output(): Output {
+    const unused = this.tables.map((table) => table.name).filter((id) => !this.used.has(id));
+    if (unused.length > 0) throw new UnusedResults(unused);
     return {
       rows: this.rows,
       partial: this.partial || this.excluded,
@@ -153,6 +165,7 @@ class StepRunner {
   private source(id: string): Result {
     const table = this.tables.find((table) => table.name === id);
     check(table, "Inclua a fonte em ids e use seu nome r1, r2 etc.");
+    this.used.add(id);
     return table;
   }
   private columns(cols: string[], available = this.names): string[] {
@@ -367,6 +380,8 @@ class StepRunner {
     const { op } = step;
     const totals = op === "totals";
     check(!totals || index === 0, "Use totals no primeiro passo com as fontes originais.");
+    // totals replaces the starting rows with metrics over explicit source ids.
+    if (totals) this.used.clear();
     const by = totals ? [] : this.columns(step.by ?? []);
     check(
       step.metrics && typeof step.metrics === "object" && Object.keys(step.metrics).length > 0,

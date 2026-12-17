@@ -92,3 +92,24 @@ void it("returns only the typed fragment for local markers and refuses another c
     assert.ok(!JSON.stringify([...book.ids]).includes(literal));
   }
 });
+
+void it("uses only one matching option and preserves full names and unresolved choices", () => {
+  const people = new Aliases(
+    createAliasBook(),
+    new Map([
+      ["first", { name: "Ana Beatriz Silva", kind: "ALUNO" }],
+      ["second", { name: "Ana Carla Silva", kind: "ALUNO" }],
+      ["third", { name: "Ana Beatriz Lima", kind: "ALUNO" }],
+      ["fourth", { name: "Carla Lima", kind: "ALUNO" }],
+      ["fifth", { name: "Ana Beatriz Silva Costa", kind: "ALUNO" }],
+    ]),
+  );
+  const first = people.token("first");
+  const second = people.token("second");
+  const offered = new Set([first, second]);
+  assert.equal(people.mask("A Ana Beatriz.", offered), "A " + first + ".");
+  assert.match(people.mask("Ana", offered), /PESSOA_AMBIGUA_/u);
+  assert.match(people.mask("Lima", offered), /PESSOA_AMBIGUA_/u);
+  assert.equal(people.mask("Ana Beatriz Lima", offered), people.token("third"));
+  assert.match(people.mask("A Ana Beatriz."), /PESSOA_AMBIGUA_/u);
+});

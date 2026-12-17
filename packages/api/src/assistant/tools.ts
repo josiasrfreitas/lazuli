@@ -1,5 +1,6 @@
 import { jsonSchema, tool, type ToolSet } from "ai";
 import { calculate, description, schema } from "./calculation/index.js";
+import { UnusedResults } from "./calculation/unused-results.js";
 import { Busy } from "./calculation/busy.js";
 import type { Input } from "./calculation/contract.js";
 import { SourceError } from "./sources/contract.js";
@@ -100,6 +101,7 @@ export function tools(
         } catch (error) {
           if (signal.aborted || error instanceof Busy || !(error instanceof Error)) throw error;
           if (error instanceof SourceError) throw error;
+          if (error instanceof UnusedResults) throw new SourceError(error.message);
           throw new SourceError("Não consegui concluir o cálculo. Verifique os dados e os passos.");
         }
         return conversation.keep(result, ids);

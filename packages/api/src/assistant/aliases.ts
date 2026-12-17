@@ -180,6 +180,25 @@ export class Aliases implements References {
     const token = value.toUpperCase();
     return this.names.has(token) && !/^(?:DOCUMENTO|TURMA|REF)_/u.test(token) ? token : undefined;
   }
+  private granted(token: string): boolean {
+    return (
+      this.book.mentions.has(token) ||
+      [...this.book.reads.values()].some((tokens) => tokens.has(token))
+    );
+  }
+  equivalentPerson(token: string, role: string): string | undefined {
+    if (!this.granted(token)) return;
+    const id = this.personIds(token).find((key) => !key.startsWith(privatePrefix));
+    if (!id) return;
+    let match: string | undefined;
+    for (const [other, candidate] of this.book.ids) {
+      if (this.entries.get(other)?.kind !== role || other.startsWith(privatePrefix)) continue;
+      if (!this.samePerson(id, other) || !this.granted(candidate)) continue;
+      if (match) return;
+      match = candidate;
+    }
+    return match;
+  }
   matchesName(...[value, term, prefix]: Parameters<References["matchesName"]>): boolean {
     const name = this.names.get(String(value));
     if (!name) return false;
@@ -207,7 +226,7 @@ export class Aliases implements References {
       .replaceAll(/([A-Z])([A-Z][a-z])/gu, "$1 $2");
     return components(parts).some((part) => part.length >= minimumNameLength && terms.has(part));
   }
-  mask(text: string): string {
+  mask(text: string, offered?: ReadonlySet<string>): string {
     const clean = text
       .normalize("NFKC")
       .replaceAll(/\S+@\S+/gu, hidden)
@@ -217,7 +236,7 @@ export class Aliases implements References {
       );
     const masked = substitute(clean, {
       options: matchingTerms(this.entries, clean),
-      choice: (ids, mention) => this.choice(ids, mention),
+      choice: (ids, mention) => this.choice(ids, { ...mention, offered }),
     });
     return redactContacts(
       masked.replaceAll(
@@ -238,12 +257,12 @@ export class Aliases implements References {
     else this.literals.set(value, literal);
     return value;
   }
-  private choice(ids: Set<string>, { before, literal }: Mention): string {
+  private choice(ids: Set<string>, mention: Mention): string {
     const visible = new Set([...ids].filter((id) => !id.startsWith(privatePrefix)));
-    if (visible.size === 0) return this.marker("PESSOA_NAO_LOCALIZADA", literal);
-    return this.select(visible, { before, literal });
+    if (visible.size === 0) return this.marker("PESSOA_NAO_LOCALIZADA", mention.literal);
+    return this.select(visible, mention);
   }
-  private select(ids: Set<string>, { before, literal }: Mention): string {
+  private select(ids: Set<string>, { before, literal, offered }: Mention): string {
     const requested = roleAtEnd(before);
     const kinds = new Set(Array.from(ids, (id) => this.entries.get(id)?.kind));
     if (requested && !kinds.has(requested))
@@ -265,7 +284,8 @@ export class Aliases implements References {
     const candidates = groups.filter(
       (group) => !requested || group.some((id) => this.entries.get(id)?.kind === requested),
     );
-    const choices = candidates.slice(0, maxChoices).map((group) => {
+    const narrowed = this.narrow(candidates, { literal, offered });
+    const choices = narrowed.slice(0, maxChoices).map((group) => {
       const tokens = group
         .map((id) => {
           const token = this.token(id);
@@ -283,6 +303,20 @@ export class Aliases implements References {
       (candidates.length > maxChoices ? " e outras opções" : "") +
       "]"
     );
+  }
+  private narrow(
+    groups: string[][],
+    { literal, offered }: Pick<Mention, "literal" | "offered">,
+  ): string[][] {
+    if (!offered?.size || groups.length < 2) return groups;
+    const exact = groups.filter((group) =>
+      group.some((id) => compact(this.entries.get(id)!.name) === compact(literal)),
+    );
+    if (exact.length === 1) return exact;
+    const matches = groups.filter((group) =>
+      group.some((id) => offered.has(this.book.ids.get(id) ?? "")),
+    );
+    return matches.length === 1 ? matches : groups;
   }
   private samePerson(left: string, right: string): boolean {
     const first = this.entries.get(left);
@@ -302,10 +336,7 @@ export class Aliases implements References {
         const token = value.toUpperCase();
         const literal = this.literals.get(token);
         if (literal) return literal;
-        const granted =
-          this.book.mentions.has(token) ||
-          [...this.book.reads.values()].some((tokens) => tokens.has(token));
-        const name = granted ? this.names.get(token) : undefined;
+        const name = this.granted(token) ? this.names.get(token) : undefined;
         if (name) return name;
         missing.add(value);
         return "";
@@ -320,7 +351,7 @@ function compact(value: string): string {
   return normalize(value.normalize("NFKC")).replaceAll(/[^\p{L}\p{N}]/gu, "");
 }
 
-type Mention = { before: string; literal: string };
+type Mention = { before: string; literal: string; offered?: ReadonlySet<string> | undefined };
 function searchMatches(
   name: string,
   { key, prefix, salt }: { key: string; prefix: boolean; salt: string },
