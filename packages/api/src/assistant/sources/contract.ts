@@ -108,9 +108,11 @@ export type SourcePerson = {
   name: string;
   kind: "INTERESSADO" | "COLABORADOR";
   related?: Set<string>;
+  maskOnly?: boolean;
+  formerNames?: string[];
 };
 export type Source = {
-  people?(tx: TransactionClient): Promise<SourcePerson[]>;
+  people?: (tx: TransactionClient) => Promise<SourcePerson[]>;
   key: string;
   subject: string;
   meaning: string;

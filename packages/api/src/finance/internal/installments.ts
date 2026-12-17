@@ -94,7 +94,9 @@ export async function installmentSnapshot(
     dueFrom,
     dueTo,
     payerIds,
+    installmentIds,
   }: {
+    installmentIds?: readonly string[] | undefined;
     payerIds?: readonly string[] | undefined;
     now: Date;
     dueFrom: string | undefined;
@@ -110,6 +112,7 @@ export async function installmentSnapshot(
     page: 1,
     pageSize,
     payerIds,
+    installmentIds,
     dueFrom,
     dueTo,
   });

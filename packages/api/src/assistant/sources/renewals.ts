@@ -24,6 +24,8 @@ type Campaign = {
   day: string;
   student_id: string;
   turma: string;
+  origin_stage_id: string | null;
+  origin_stage: string | null;
   name: string;
   startDate: Date;
   endDate: Date;
@@ -45,7 +47,7 @@ export const renewals: Source = {
   key: "lista_rematriculas",
   example: "situacao=Pendente",
   meaning:
-    "Turma e estagio_atual são da origem. Todos os elegíveis por início do semestre alvo, inclusive sem proposta. Publicação exige publicada=true, recusa exige recusada=true. situacao é da campanha, confirmacao também inclui entrada direta.",
+    "Turma e estagio_atual são da origem, pelo progresso individual no fim do semestre. Todos os elegíveis por início do semestre alvo, inclusive sem proposta. Publicação exige publicada=true, recusa exige recusada=true. situacao é da campanha, confirmacao também inclui entrada direta.",
   date: {
     column: "data",
     basis: "snapshot",
@@ -91,7 +93,7 @@ export const renewals: Source = {
     const school = classAtDate(sql<Date>`event.origin_end`, "campaign");
     const ids = personIds?.get("aluno");
     const result = await sql<Campaign>`
-      select event.day::text as day,event.student_id, school.turma,period.name,period.start_date "startDate",period.end_date "endDate",
+      select event.day::text as day,event.student_id, school.turma,school.stage_id origin_stage_id,school.estagio origin_stage,period.name,period.start_date "startDate",period.end_date "endDate",
       event.situacao_rematricula status,event.destination_id,event.estagio_destino destination,event.renewed_on::text confirmed,
       event.confirmed_on::text published,event.declined_on::text declined,event.has_proposal
       from ${source} join "Semester" period on period.id=event.id join "Student" student on student.id=event.student_id
@@ -133,7 +135,7 @@ export const renewals: Source = {
         recusada_em: row.declined,
         resposta: response(row),
         dias_da_turma: group?.dias_da_turma ?? null,
-        estagio_atual: group?.estagio ?? null,
+        estagio_atual: labels.stage(row.origin_stage_id) ?? row.origin_stage ?? "Sem estágio",
       };
     });
   },

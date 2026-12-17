@@ -27,13 +27,21 @@ void it("matches the dashboard cohort including eligible students without a prop
   });
   const entryDate = new Date("2084-02-01");
   const now = new Date("2084-06-15T12:00:00Z");
+  await db.class.update({
+    where: { id: classId },
+    data: { scheduleType: "PERSONALIZED", sharedStageId: null },
+  });
+  const shared = await db.stage.findUniqueOrThrow({ where: { id: ids.stageId } });
+  const individual = await db.stage.create({
+    data: { trackId: shared.trackId, sequence: 2, internalCode: "E3", name: "Individual" },
+  });
   const studentId = await seedStudent({ suffix: "Pending", createdAt: entryDate });
   await db.enrollment.create({
     data: {
       classId,
       studentId,
       entryDate,
-      progressRecords: { create: { stageId: ids.stageId, startDate: entryDate } },
+      progressRecords: { create: { stageId: individual.id, startDate: entryDate } },
     },
   });
   await db.period.create({
@@ -57,6 +65,8 @@ void it("matches the dashboard cohort including eligible students without a prop
     dashboard.totals.pending,
   );
   const selected = await list.read({ aluno: list.token(studentId) });
+  assert.equal(dashboard.byStage.find((group) => group.id === individual.id)?.total, 1);
+  assert.equal(selected.rows[0]?.estagio_atual, "E3");
   assert.equal(selected.rows[0]?.tem_proposta, false);
   assert.equal(selected.rows[0]?.resposta, "não publicada");
 });

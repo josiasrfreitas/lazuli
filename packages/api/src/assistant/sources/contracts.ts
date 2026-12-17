@@ -23,7 +23,8 @@ export const contracts: Source = {
   subject: "contratos",
   key: "lista_contratos",
   example: "situacao=EM_DIA",
-  meaning: "Contrato por data do acordo, com início e fim de vigência.",
+  meaning:
+    "Contrato por data do acordo. de e ate filtram a data do acordo. Para vigência em uma data, use calcular com inicio <= data desejada e fim >= data desejada, sem restringir de e ate.",
   date: {
     column: "data",
     basis: "snapshot",
