@@ -332,12 +332,12 @@ function Actions({
   const { board, semesterId } = model.central;
   const pool = board?.people ?? [];
   const exit = mayLeave(person) ? (
-    <ExitPopover key={person.id} people={[person]} pool={pool} semesterId={semesterId} />
+    <ExitPopover key={`exit-${person.id}`} people={[person]} pool={pool} semesterId={semesterId} />
   ) : (
     person.exit &&
     person.exitFlow === "central" && (
       <ExitPopover
-        key={person.id}
+        key={`complete-${person.id}`}
         existing={person}
         people={[person]}
         pool={pool}
@@ -347,7 +347,9 @@ function Actions({
   );
   const extra = (
     <>
-      {mayFlag(person) && <RiskFlag key={person.id} person={person} semesterId={semesterId} />}
+      {mayFlag(person) && (
+        <RiskFlag key={`risk-${person.id}`} person={person} semesterId={semesterId} />
+      )}
       {exit}
     </>
   );
