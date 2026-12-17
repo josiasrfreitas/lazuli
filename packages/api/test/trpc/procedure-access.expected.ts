@@ -438,6 +438,7 @@ finance.createPaymentMethod                  mutation  -     yes           yes  
 finance.renegotiationOptions                 query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.previewRenegotiation                 query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.confirmRenegotiation                 mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.setContractSignature                 mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.renewalTerms                         query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.previewTermination                   query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.confirmTermination                   mutation  -     yes           yes    yes          -          -        -                    contracts-receivables

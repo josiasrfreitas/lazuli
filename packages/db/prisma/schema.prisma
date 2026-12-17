@@ -142,6 +142,7 @@ enum ArtifactKind {
 }
 
 model User {
+  recordedSignatures Contract[]
   confirmations SemesterPlacement[] @relation("CentralConfirmation")
   centralChecks CentralCheck[]
   centralSettings CentralSettings[]
@@ -945,6 +946,10 @@ model Payer {
 }
 
 model Contract {
+  signedOn DateTime? @map("signed_on") @db.Date
+  signatureRecordedById String? @map("signature_recorded_by_id") @db.Uuid
+  signatureRecordedBy User? @relation(fields: [signatureRecordedById], references: [id], onDelete: Restrict)
+  signatureVersion Int @default(0) @map("signature_version")
   placementCaseEvents SemesterPlacementEvent[]
   plannedBooks ContractBook[]
   renegotiations ContractRenegotiation[]

@@ -43,6 +43,7 @@ const selected = (index: number, version = 1) => ({ id: ids[index]!.id, version 
 
 async function clean() {
   const studentId = { in: ids.map((row) => row.studentId) };
+  await db.activityEvent.deleteMany({ where: { actorId: actor.id } });
   await db.centralCheck.deleteMany({ where: scope });
   await db.centralSettings.deleteMany({ where: scope });
   await db.semesterPlacementRevision.deleteMany({ where: { placement: scope } });
@@ -219,6 +220,40 @@ test("central reads 700 students, protects scope and keeps changes atomic", asyn
   assert.equal(overdue.finance?.lateInstallment, true);
   assert.equal(overdue.finance?.signature.state, "unknown");
   assert.equal(overdue.exit, null);
+  const signature = { contractId: overdue.finance!.contractId, version: 0, signedOn: "2097-04-14" };
+  const finance = createCaller({ db, staffUser: actor, now }).finance;
+  await assert.rejects(
+    createCaller({
+      db,
+      staffUser: { ...actor, role: "SECRETARY" },
+      now,
+    }).finance.setContractSignature(signature),
+    { code: "FORBIDDEN" },
+  );
+  await assert.rejects(finance.setContractSignature({ ...signature, signedOn: "2097-04-16" }), {
+    code: "BAD_REQUEST",
+  });
+  const signed = await finance.setContractSignature(signature);
+  assert.equal(signed.recordedBy?.id, actor.id);
+  assert.equal(signed.date, signature.signedOn);
+  assert.deepEqual(
+    (await api.board(scope)).people.find((p) => p.id === overdue.id)?.finance?.signature,
+    signed,
+  );
+  await assert.rejects(finance.setContractSignature({ ...signature, signedOn: null }), {
+    code: "CONFLICT",
+  });
+  const undone = await finance.setContractSignature({
+    ...signature,
+    version: signed.version,
+    signedOn: null,
+  });
+  assert.equal(undone.state, "unknown");
+  assert.equal(undone.recordedBy, null);
+  assert.equal(
+    await db.activityEvent.count({ where: { actorId: actor.id, subjectId: signature.contractId } }),
+    2,
+  );
   const restricted = await caller("SECRETARY").board(scope);
   assert.equal(restricted.people.find((p) => p.id === person.id)?.noteCount, 0);
   assert.equal(restricted.people.find((p) => p.id === person.id)?.riskActive, true);

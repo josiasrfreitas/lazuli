@@ -1,3 +1,4 @@
+import { contractSignature, signatureSelect } from "./signature.js";
 import type { TransactionClient } from "@lazuli/db";
 import { ledgerQuery } from "./installments-query.js";
 type Item = { status: string; dueDate: string };
@@ -27,10 +28,12 @@ export async function renewalFinance(
     where: { studentId: { in: ids }, deletedAt: null, terminatedAt: null },
     select: {
       studentId: true,
+      id: true,
       startsOn: true,
       endsOn: true,
       durationMonths: true,
       agreedOn: true,
+      ...signatureSelect,
       orders: { where: { deletedAt: null, cancelledAt: null }, select: { id: true } },
     },
     orderBy: [{ endsOn: { sort: "desc", nulls: "last" } }, { id: "asc" }],
@@ -73,10 +76,8 @@ export async function renewalFinance(
           lateInstallment: tuition.length ? tuition.some((i) => i.status === "OVERDUE") : null,
           enrollment: payment(all.filter((i) => i.origin === "ENROLLMENT_FEE")),
           material,
-          signature: {
-            state: "unknown" as const,
-            reason: "O sistema ainda não registra a assinatura do contrato.",
-          },
+          contractId: row.id,
+          signature: contractSignature(row),
         },
       ] as const;
     }),
