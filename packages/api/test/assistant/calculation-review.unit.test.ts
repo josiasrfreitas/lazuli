@@ -428,6 +428,10 @@ function query(
 ): Promise<Result> {
   return calculate({ ids: ids ?? ["r1"], sql }, { results, engine: "sql" });
 }
+// The JUnit duration reader treats a literal greater-than sign as the end of a tag.
+function queryLabel(sql: string): string {
+  return sql.replaceAll("<>", "!=").replaceAll(">", " greater than ");
+}
 for (const sql of [
   "SELECT SUM(COALESCE(r1.valor_reais,0)) AS total_reais" + relation,
   "SELECT AVG(CASE WHEN item>0 THEN r1.valor_reais ELSE 0 END) AS total_reais" + relation,
@@ -437,7 +441,7 @@ for (const sql of [
     ") SELECT SUM(valor_reais) AS total_reais FROM entries",
   "SELECT SUM(valor_reais) AS total_reais FROM (SELECT r1.valor_reais" + relation + ")",
 ]) {
-  void it("guards aggregate expressions in " + sql, async () => {
+  void it("guards aggregate expressions in " + queryLabel(sql), async () => {
     await assert.rejects(query(sql, { results: sources(), ids: ["r1", "r2"] }), /junção/);
   });
 }
@@ -466,7 +470,7 @@ for (const predicate of [
   "WHERE substr(data,9,2) > '15'",
   "ORDER BY data DESC LIMIT 1",
 ]) {
-  void it("rejects empty results from a saved SQL subset " + predicate, async () => {
+  void it("rejects empty results from a saved SQL subset " + queryLabel(predicate), async () => {
     const results = sources();
     results.set("r3", await query("SELECT * FROM r1 " + predicate, { results }));
     await assert.rejects(
@@ -597,7 +601,7 @@ void it("keeps identities after a join on pre-aggregated amounts", async () => {
   assert.equal(first.joined, true);
 });
 for (const predicate of ["data <> '2026-01-10'", "data NOT IN ('2026-01-10')"]) {
-  void it("warns after date exclusion with " + predicate, async () => {
+  void it("warns after date exclusion with " + queryLabel(predicate), async () => {
     const results = sources();
     results.set("r5", await query("SELECT * FROM r1 WHERE " + predicate, { results }));
     await assert.rejects(
