@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactElement } from "react";
 
-import { AssistantLab } from "~/features/assistant/recorded/assistant-lab";
+import { loadAssistantLab } from "~/features/assistant/recorded/config";
 import copyPt from "~/i18n/pt";
-import { isDevelopment } from "~/lib/env";
 import { toDateOnlySaoPaulo } from "~/lib/format";
 import { requirePageAccess } from "~/lib/require-access";
 
@@ -22,8 +21,9 @@ const todayLabel = new Intl.DateTimeFormat("pt-BR", {
  * only: in production nobody reaches the new screen until it is switched on per person.
  */
 export default async function AssistantLabRoute(): Promise<ReactElement> {
-  if (!isDevelopment) notFound();
+  if (!loadAssistantLab) notFound();
   const identity = await requirePageAccess("/laboratorio/assistente");
+  const { AssistantLab } = await loadAssistantLab();
   const now = new Date();
   return (
     <AssistantLab

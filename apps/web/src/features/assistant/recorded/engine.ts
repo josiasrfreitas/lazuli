@@ -1,8 +1,9 @@
-import type { AssistantResult as Result, ResultRequest, AssistantRow as Row } from "@lazuli/api";
+import type { AssistantResult as Result, ResultRequest } from "@lazuli/api";
 
 import type { AssistantEngine } from "../engine";
 import { recordedSteps } from "./answers";
 import { recordedResults } from "./results";
+import { sortRows } from "./sort";
 
 /*
  * An engine that replays recorded answers over invented results. It calls no model and no server:
@@ -28,23 +29,14 @@ function pause(milliseconds: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-function sortRows(rows: readonly Row[], sort: ResultRequest["sort"]): readonly Row[] {
-  if (!sort) return rows;
-  const sign = sort.direction === "desc" ? -1 : 1;
-  return rows.toSorted((left, right) => {
-    const first = left[sort.column] ?? null;
-    const second = right[sort.column] ?? null;
-    return typeof first === "number" && typeof second === "number"
-      ? sign * (first - second)
-      : sign * String(first).localeCompare(String(second), "pt-BR");
-  });
-}
-
 function windowOf(result: Result, { columns, offset, limit, sort }: ResultRequest): Result {
+  const column = result.columns.find((one) => one.name === sort?.column);
+  const rows =
+    sort && column ? sortRows(result.rows, { column, direction: sort.direction }) : result.rows;
   return {
     ...result,
-    columns: result.columns.filter((column) => columns.includes(column.name)),
-    rows: sortRows(result.rows, sort).slice(offset, offset + limit),
+    columns: result.columns.filter((one) => columns.includes(one.name)),
+    rows: rows.slice(offset, offset + limit),
   };
 }
 

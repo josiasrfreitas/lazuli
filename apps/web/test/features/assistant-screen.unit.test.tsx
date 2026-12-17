@@ -14,8 +14,14 @@ class Observer {
   unobserve(): void {}
   disconnect(): void {}
 }
+/** Whether the person asked for less motion; only then is a change of the page immediate. */
+let reducedMotion = true;
 Object.assign(window, {
-  matchMedia: () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }),
+  matchMedia: () => ({
+    matches: reducedMotion,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }),
 });
 window.HTMLElement.prototype.scrollTo = () => {};
 Object.assign(globalThis, {
@@ -196,5 +202,203 @@ void it("stops the engine, keeps what arrived and answers again on request", asy
   await press(screen, "Tentar de novo");
   await until(() => screen.host.textContent.includes("Inteira"));
   assert.doesNotMatch(screen.host.textContent, /Pela metade/u);
+  screen.close();
+});
+
+/**
+ * Turns the view transitions on and holds each change until `land`, as a browser does: the change
+ * runs a moment after the click, and everything that happens in between must survive it.
+ */
+function transitions(): { pending: () => number; land: () => Promise<void>; off: () => void } {
+  const changes: (() => void)[] = [];
+  reducedMotion = false;
+  Object.assign(document, {
+    startViewTransition: (change: () => void) => {
+      changes.push(change);
+      const settled = Promise.resolve();
+      return { ready: settled, finished: settled, updateCallbackDone: settled };
+    },
+  });
+  return {
+    pending: () => changes.length,
+    land: () =>
+      act(async () => {
+        for (const change of changes.splice(0)) change();
+        await Promise.resolve();
+      }),
+    off: () => {
+      reducedMotion = true;
+      Reflect.deleteProperty(document, "startViewTransition");
+    },
+  };
+}
+
+/** An engine the test speaks through. It ignores the stop on purpose: the screen must not rely on it. */
+function spoken(): {
+  engine: AssistantEngine;
+  asked: { conversation: string; question: string; signal: AbortSignal }[];
+  say: (index: number, ...events: AnswerEvent[]) => Promise<void>;
+} {
+  const asked: { conversation: string; question: string; signal: AbortSignal }[] = [];
+  const queues: AnswerEvent[][] = [];
+  const wakes: (() => void)[] = [];
+  const { engine } = spied(async function* (input, signal) {
+    const index = asked.push({ ...input, signal }) - 1;
+    const queue = (queues[index] ??= []);
+    for (;;) {
+      const event = queue.shift();
+      if (event) yield event;
+      else
+        await new Promise<void>((resolve) => {
+          wakes[index] = resolve;
+        });
+      if (event?.type === "done") return;
+    }
+  });
+  return {
+    engine,
+    asked,
+    say: (index, ...events) =>
+      act(async () => {
+        (queues[index] ??= []).push(...events);
+        wakes[index]?.();
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }),
+  };
+}
+
+const says = (delta: string): AnswerEvent => ({ type: "text", position: 0, delta });
+const SEATS = "Quais turmas ainda têm vaga à noite?";
+const NEW_CONVERSATION = "Começar outra conversa";
+const questions = ({ host }: Screen, text: string): number =>
+  host.textContent.split(text).length - 1;
+
+void it("answers once when two examples are pressed before the transition lands", async () => {
+  const motion = transitions();
+  const { engine, asked, say } = spoken();
+  // Said as soon as the engine is called: the question must already be there to receive it.
+  await say(0, says("Primeira palavra"));
+  const screen = open(engine);
+  await press(screen, OVERDUE);
+  await press(screen, SEATS);
+  assert.equal(motion.pending(), 1);
+  await motion.land();
+  await until(() => screen.host.textContent.includes("Primeira palavra"));
+  assert.deepEqual(
+    asked.map((one) => one.question),
+    [OVERDUE],
+  );
+  assert.equal(questions(screen, OVERDUE), 1);
+  assert.equal(questions(screen, SEATS), 0);
+  await press(screen, "Parar resposta");
+  assert.equal(asked[0]?.signal.aborted, true);
+  await say(0, says(" e mais"), { type: "done" });
+  assert.doesNotMatch(screen.host.textContent, /e mais/u);
+  screen.close();
+  motion.off();
+});
+
+void it("retries once when the button is pressed twice", async () => {
+  const { engine, asked, say } = spoken();
+  const screen = open(engine);
+  await press(screen, OVERDUE);
+  await say(0, { type: "failed", reason: "failed" });
+  const again = button(screen, "Tentar de novo");
+  await act(async () => {
+    again.click();
+    again.click();
+    await Promise.resolve();
+  });
+  assert.equal(asked.length, 2);
+  assert.equal(questions(screen, OVERDUE), 1);
+  await say(1, says("Agora sim"), { type: "done" });
+  assert.match(screen.host.textContent, /Agora sim/u);
+  screen.close();
+});
+
+void it("keeps a late event of the old conversation out of the new one", async () => {
+  const motion = transitions();
+  const { engine, asked, say } = spoken();
+  const screen = open(engine);
+  await press(screen, OVERDUE);
+  await motion.land();
+  await say(0, says("Resposta antiga"));
+  await press(screen, NEW_CONVERSATION);
+  assert.equal(asked[0]?.signal.aborted, true);
+  // Before and after the new conversation is on screen, the old engine is still talking.
+  await say(0, says(" atrasada"));
+  await motion.land();
+  await press(screen, SEATS);
+  await motion.land();
+  await say(0, says(" fantasma"), { type: "done" });
+  await say(1, says("Resposta nova"), { type: "done" });
+  assert.match(screen.host.textContent, /Resposta nova/u);
+  assert.doesNotMatch(screen.host.textContent, /antiga|atrasada\b(?!\?)|fantasma/u);
+  assert.equal(questions(screen, OVERDUE), 0);
+  assert.notEqual(asked[0]?.conversation, asked[1]?.conversation);
+  screen.close();
+  motion.off();
+});
+
+void it("keeps a question asked while the new conversation is still landing", async () => {
+  const motion = transitions();
+  const { engine, asked, say } = spoken();
+  const screen = open(engine);
+  await press(screen, OVERDUE);
+  await motion.land();
+  await say(0, says("Resposta antiga"), { type: "done" });
+  await press(screen, NEW_CONVERSATION);
+  const field = screen.host.querySelector("textarea");
+  assert.ok(field);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set?.call(
+      field,
+      SEATS,
+    );
+    field.dispatchEvent(new window.Event("input", { bubbles: true }));
+    await Promise.resolve();
+  });
+  await press(screen, "Enviar pergunta");
+  await motion.land();
+  await say(1, says("Resposta nova"), { type: "done" });
+  assert.match(screen.host.textContent, /Resposta nova/u);
+  assert.doesNotMatch(screen.host.textContent, /Resposta antiga/u);
+  assert.equal(questions(screen, SEATS), 1);
+  assert.notEqual(asked[0]?.conversation, asked[1]?.conversation);
+  screen.close();
+  motion.off();
+});
+
+void it("orders the whole result by the words on screen, across its pages", async () => {
+  const screen = open(spied().engine);
+  await press(screen, OVERDUE);
+  await until(() => screen.host.querySelectorAll("tbody tr").length === 25);
+  const situations = (): string[] =>
+    [...screen.host.querySelectorAll("tbody tr")].map(
+      (row) => row.querySelectorAll("td, th")[3]?.textContent ?? "",
+    );
+  const header = [...screen.host.querySelectorAll("th button")].find((one) =>
+    one.textContent.includes("Situação"),
+  );
+  assert.ok(header instanceof window.HTMLButtonElement);
+  for (const _click of ["asc", "desc"])
+    await act(async () => {
+      header.click();
+      await Promise.resolve();
+    });
+  // Unsorted, the first page mixes the two; sorted, its 13 partial payments come together.
+  await until(() => situations().lastIndexOf("Pago em parte") === 12);
+  const read = situations();
+  for (const size of [25, 13]) {
+    await press(screen, "Próxima página");
+    await until(() => screen.host.textContent.includes(size === 25 ? "26–50" : "51–63"));
+    await until(() => situations().length === size && situations()[0] === "Em atraso");
+    read.push(...situations());
+  }
+  assert.equal(read.length, 63);
+  assert.deepEqual(
+    read,
+    read.toSorted((left, right) => right.localeCompare(left, "pt-BR")),
+  );
   screen.close();
 });

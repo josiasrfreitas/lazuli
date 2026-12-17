@@ -23,7 +23,10 @@ export type AnswerEvent =
   | { type: "failed"; reason: AnswerFailure; retryAfterSeconds?: number }
   | { type: "done" };
 
-/** One window of a result. The server sorts the whole result before cutting the window. */
+/**
+ * One window of a result. The server sorts the whole result before cutting the window: numbers and
+ * dates by value, everything else by the words the person reads, never by a stored code.
+ */
 export type ResultRequest = {
   conversation: string;
   result: string;
