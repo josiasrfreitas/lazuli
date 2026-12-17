@@ -79,6 +79,9 @@ async function check(ctx: OrganizationContext, input: Review) {
   });
   return { ...saved, ...result };
 }
+const snapshotFields = (snapshot: unknown): { planId?: unknown; finishingDecision?: unknown } =>
+  snapshot && typeof snapshot === "object" && !Array.isArray(snapshot) ? snapshot : {};
+
 export const centralRouter = router({
   board: app
     .input(scope)
@@ -171,16 +174,17 @@ export const centralRouter = router({
             !person.confirmation &&
             !continuityReason &&
             !person.publishedAt,
-          history: history.map(({ snapshot, ...revision }) => ({
-            ...revision,
-            changeTrack:
-              revision.action === "CENTRAL_changeTrack" ||
-              (revision.action === "CONTINUITY" &&
-                !!snapshot &&
-                typeof snapshot === "object" &&
-                !Array.isArray(snapshot) &&
-                snapshot.finishingDecision === "CHANGE_TRACK"),
-          })),
+          history: history.map(({ snapshot, ...revision }) => {
+            const state = snapshotFields(snapshot);
+            return {
+              ...revision,
+              /** Being in the proposal is not being in a class yet. */
+              placed: Boolean(state.planId),
+              changeTrack:
+                revision.action === "CENTRAL_changeTrack" ||
+                (revision.action === "CONTINUITY" && state.finishingDecision === "CHANGE_TRACK"),
+            };
+          }),
           stages,
           progress: progress.map((p) => ({ ...p, academics: academics.get(p.id) ?? null })),
           settings: board.settings,

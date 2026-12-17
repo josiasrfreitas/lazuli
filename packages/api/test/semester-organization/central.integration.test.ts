@@ -502,6 +502,7 @@ test("central reads 700 students, protects scope and keeps changes atomic", asyn
   assert.equal(detail.person.lastStage, false);
   assert.equal(detail.history[0]?.changeTrack, true);
   assert.equal(detail.history[0]?.recordedBy?.name, actor.name);
+  assert.equal(detail.history[0]?.placed, detail.person.roomId !== null);
   await db.stage.updateMany({ where: { trackId }, data: { status: "LEGACY" } });
   const retired = await api.board(scope);
   assert.equal(retired.people.find((p) => p.id === selected(699).id)?.lastStage, true);

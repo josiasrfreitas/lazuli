@@ -93,10 +93,10 @@ export function SeatLink({
         aria-current={current ? "page" : undefined}
         aria-label={[person.name, story].filter(Boolean).join(", ")}
         className={cn(
-          "grid size-8 place-items-center rounded-full outline-none transition-[transform,opacity] duration-fast ease-standard",
+          "grid size-8 place-items-center rounded-full transition-[transform,opacity] duration-fast ease-standard",
           "hover:scale-110 focus-visible:shadow-focus active:scale-95 motion-reduce:transition-none",
           dimmed && "opacity-30 hover:opacity-100 focus-visible:opacity-100",
-          current && "outline-2 outline-offset-2 outline-ring",
+          current ? "outline-2 outline-offset-2 outline-ring" : "outline-none",
         )}
         data-flip={person.id}
         data-focus={person.id}

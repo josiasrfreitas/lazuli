@@ -24,6 +24,7 @@ import {
   roomStates,
   roomTitle,
   seatKind,
+  SETTLED,
   unplacedSeats,
   unplacedUnder,
   type Person,
@@ -201,6 +202,14 @@ function Identity({
   );
 }
 
+/** "Falta" only when something is known to be owed, not when nothing is known. */
+function entryTitle({ enrollment, material, signature }: NonNullable<Person["entry"]>): string {
+  const owed = [enrollment, material, signature].some(
+    (item) => item && item.state !== "unknown" && !SETTLED.has(item.state),
+  );
+  return owed ? copyPt.renewalMissingToBecomeStudent : copyPt.renewalToBecomeStudent;
+}
+
 function Summary({ person, detail }: Pick<PersonModel, "person" | "detail">): ReactElement {
   return (
     <section aria-label={copyPt.status} className="grid gap-5 rounded-lg bg-card p-4">
@@ -216,7 +225,7 @@ function Summary({ person, detail }: Pick<PersonModel, "person" | "detail">): Re
         </div>
       )}
       {person?.entry && !person.exit && (
-        <h2 className="-mb-2 text-h3 font-semibold">{copyPt.renewalToBecomeStudent}</h2>
+        <h2 className="-mb-2 text-h3 font-semibold">{entryTitle(person.entry)}</h2>
       )}
       <Facts person={person} />
       {person && <ExitFacts person={person} />}

@@ -28,11 +28,14 @@ const ACTS = new Map<string, string>([
 
 type Act = PersonDetail["history"][number];
 /** A change of track has its own mark: the same act may come from more than one place. */
-const actLabel = ({ action, changeTrack }: Act): string | undefined =>
-  changeTrack ? copyPt.renewalActTrack : ACTS.get(action);
+function actLabel({ action, changeTrack, placed }: Act): string | undefined {
+  if (changeTrack) return copyPt.renewalActTrack;
+  const label = ACTS.get(action);
+  return label === copyPt.renewalActPlaced && !placed ? undefined : label;
+}
 
 function Semesters({ progress }: Pick<PersonDetail, "progress">): ReactElement {
-  const head = "pb-1 text-right font-normal";
+  const head = "pb-1 pl-3 text-right font-normal";
   return (
     <table className="w-full text-control">
       <thead>
@@ -50,13 +53,13 @@ function Semesters({ progress }: Pick<PersonDetail, "progress">): ReactElement {
       </thead>
       <tbody>
         {progress.map(({ id, stage, enrollment, academics }) => (
-          <tr key={id} className="h-7 tabular-nums">
-            <th className="w-14 text-left font-normal text-muted-foreground" scope="row">
+          <tr key={id} className="align-baseline tabular-nums">
+            <th className="w-14 py-1 text-left font-normal text-muted-foreground" scope="row">
               {enrollment.class.semester.name}
             </th>
-            <td>{stage.name}</td>
-            <td className="text-right">{score(academics?.gradeAverage ?? null)}</td>
-            <td className="text-right">{percent(academics?.attendance ?? null)}</td>
+            <td className="py-1">{stage.name}</td>
+            <td className="py-1 pl-3 text-right">{score(academics?.gradeAverage ?? null)}</td>
+            <td className="py-1 pl-3 text-right">{percent(academics?.attendance ?? null)}</td>
           </tr>
         ))}
       </tbody>
