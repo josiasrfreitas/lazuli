@@ -256,3 +256,4 @@ export {
 } from "./contract-preview-person.js";
 export { planMetrics, atRisk, resolveSemesterId } from "./formation-risk.js";
 export * from "./pending-urgency.js";
+export * from "./notes.js";

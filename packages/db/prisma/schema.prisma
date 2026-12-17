@@ -142,6 +142,8 @@ enum ArtifactKind {
 }
 
 model User {
+  recordsNotes Note[]
+  noteRevisions NoteRevision[]
   /// A separate opt-in for eligible staff. A version never grants chat access.
   chatVersion ChatVersion @default(CURRENT) @map("chat_version")
   supplierPaymentReversals SupplierPaymentReversal[]
@@ -302,6 +304,7 @@ model RateLimit {
 }
 
 model Student {
+  recordsNotes Note[]
   undatedIntake UndatedStudentIntake?
   healthPending StudentHealthPending?
   documentSessions StudentDocumentSession[]
@@ -501,6 +504,7 @@ model ProductLine {
 }
 
 model Class {
+  recordsNotes Note[]
   appointmentSeries ClassAppointmentSeries[]
   nextClasses   Class[]             @relation("ClassLineage")
   id                      String            @id @default(uuid()) @db.Uuid
@@ -2023,6 +2027,7 @@ enum SemesterPlacementMode {
 }
 
 model SemesterClassPlan {
+  recordsNotes Note[]
   startsOn DateTime? @map("starts_on") @db.Date
   closedAt DateTime? @map("closed_at") @db.Timestamptz
   waitingLeads AdmissionCandidate[]
@@ -2921,4 +2926,42 @@ model ChatSettings {
   updatedBy                       User?      @relation("ChatSettingsUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
 
   @@index([updatedById])
+}
+
+model Note {
+  id String @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  studentId String? @db.Uuid
+  student Student? @relation(fields:[studentId], references:[id], onDelete:Restrict)
+  classId String? @db.Uuid
+  class Class? @relation(fields:[classId], references:[id], onDelete:Restrict)
+  planId String? @db.Uuid
+  plan SemesterClassPlan? @relation(fields:[planId], references:[id], onDelete:Restrict)
+  authorId String? @db.Uuid
+  author User? @relation(fields:[authorId], references:[id], onDelete:Restrict)
+  occurredAt DateTime? @db.Timestamptz
+  subject String
+  body String
+  version Int @default(1)
+  revisions NoteRevision[]
+  @@index([studentId,createdAt])
+  @@index([classId,createdAt])
+  @@index([planId,createdAt])
+}
+
+model NoteRevision {
+  id String @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  noteId String @db.Uuid
+  note Note @relation(fields:[noteId], references:[id], onDelete:Restrict)
+  editorId String? @db.Uuid
+  editor User? @relation(fields:[editorId], references:[id], onDelete:Restrict)
+  subject String
+  body String
+  version Int
+  @@unique([noteId,version])
 }
