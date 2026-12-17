@@ -18,6 +18,7 @@ import {
 } from "./sources/contract.js";
 
 type Entry = {
+  sourceId?: string;
   maskOnly?: boolean;
   formerNames?: string[];
   related?: Set<string>;
@@ -81,12 +82,15 @@ async function addSourcePeople(
   );
   for (const provider of providers) {
     if (!provider) continue;
-    for (const { id, ...entry } of await provider(tx)) {
+    for (const { id, scope, ...entry } of await provider(tx)) {
+      if (scope) {
+        entries.set(scope + ":" + id, { ...entry, sourceId: id });
+        continue;
+      }
       const existing = entries.get(id);
       if (!existing) entries.set(id, entry);
       else if (entry.formerNames) {
         existing.formerNames = entry.formerNames;
-        if (entry.maskOnly) existing.maskOnly = true;
       }
     }
   }
@@ -188,7 +192,9 @@ export class Aliases implements References {
       });
     }
   }
-  token(id: string): string {
+  token(sourceId: string, column?: string): string {
+    const scoped = column && column + ":" + sourceId;
+    const id = scoped && this.entries.has(scoped) ? scoped : sourceId;
     const entry = this.entries.get(id);
     const value =
       this.book.ids.get(id) ??
@@ -203,7 +209,9 @@ export class Aliases implements References {
   }
   personIds(token: string): readonly string[] {
     if (!this.personRef(token)) return [];
-    return [...this.book.ids].filter(([, value]) => value === token).map(([id]) => id);
+    return [...this.book.ids]
+      .filter(([, value]) => value === token)
+      .map(([id]) => this.entries.get(id)?.sourceId ?? id);
   }
   personRef(value: string): string | undefined {
     const token = value.toUpperCase();

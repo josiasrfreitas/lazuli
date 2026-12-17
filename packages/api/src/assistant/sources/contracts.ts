@@ -1,4 +1,4 @@
-import type { ContractFinancialStatus } from "@lazuli/domain";
+import { saoPauloDateOnly, type ContractFinancialStatus } from "@lazuli/domain";
 import { contractSnapshot } from "../../finance/index.js";
 import {
   category,
@@ -24,7 +24,7 @@ export const contracts: Source = {
   key: "lista_contratos",
   example: "situacao=EM_DIA",
   meaning:
-    "Contrato por data do acordo. de e ate filtram a data do acordo. Para vigência em uma data, use calcular com inicio <= data desejada e fim >= data desejada, sem restringir de e ate.",
+    "Contrato por data do acordo. de e ate filtram a data do acordo. Vigentes hoje: vigencia=ACTIVE. No passado, use inicio <= data e fim >= data e (rescisao nula ou rescisao > data), sem limitar de e ate.",
   date: {
     column: "data",
     basis: "snapshot",
@@ -39,6 +39,15 @@ export const contracts: Source = {
     pagador: field("Pagador", person),
     inicio: field("Início", day),
     fim: field("Fim", day),
+    vigencia: field(
+      "Vigência atual",
+      category(["NOT_STARTED", "ACTIVE", "ENDED"], {
+        NOT_STARTED: "Não iniciado",
+        ACTIVE: "Vigente",
+        ENDED: "Encerrado",
+      }),
+    ),
+    rescisao: field("Data da rescisão", day),
     situacao: field("Situação financeira", category(Object.keys(statuses), statuses)),
     mensalidade_reais: field("Mensalidade", quantity("reais")),
     material_reais: field("Material", quantity("reais")),
@@ -60,6 +69,8 @@ export const contracts: Source = {
       pagador: references.token(row.payer.id),
       inicio: row.startsOn,
       fim: row.endsOn,
+      vigencia: row.serviceStatus,
+      rescisao: row.terminatedAt ? saoPauloDateOnly(row.terminatedAt) : null,
       situacao: row.status,
       mensalidade_reais: row.monthlyAmountCents / cents,
       material_reais: row.materialAmountCents / cents,

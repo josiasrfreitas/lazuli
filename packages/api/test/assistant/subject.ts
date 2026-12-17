@@ -30,7 +30,7 @@ export function subject(input: { nome: string; paths: string[]; hidden?: string;
       now: input.now ?? PAYMENT_NOW,
       requestId: "subject",
       references: {
-        token,
+        token: (id) => token(id),
         personIds,
         personRef: (value) => (personIds(value).length > 0 ? value : null),
         document: () => null,
