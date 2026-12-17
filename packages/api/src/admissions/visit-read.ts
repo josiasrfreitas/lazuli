@@ -48,40 +48,65 @@ export async function candidateVisits(
     include: visitInclude,
     orderBy: [{ date: "desc" }, { startTime: "desc" }],
   });
+  const resolve = await visitMeetings(database, rows, now);
+  return rows.map((row) => ({ ...row, ...resolve(row) }));
+}
+
+type VisitTiming = Pick<
+  VisitRow,
+  | "kind"
+  | "status"
+  | "date"
+  | "classId"
+  | "scheduleSlotId"
+  | "classSessionId"
+  | "startTime"
+  | "endTime"
+  | "teacherId"
+> &
+  Partial<Pick<VisitRow, "teacher">>;
+type ResolvedVisit = Pick<
+  CandidateVisit,
+  "startTime" | "endTime" | "teacherId" | "teacherName" | "needsReschedule"
+>;
+
+export async function visitMeetings(
+  database: Prisma.TransactionClient,
+  rows: VisitTiming[],
+  now: Date,
+): Promise<(row: VisitTiming) => ResolvedVisit> {
   const trials = rows.filter((row) => row.kind === "TRIAL" && row.status === "SCHEDULED");
   const dates = trials.map((row) => dateOnly(row.date)).toSorted();
+  const classIds = [...new Set(trials.flatMap((row) => row.classId ?? []))];
   const projected =
     dates.length > 0
-      ? await meetingsBetween({ database, from: dates[0]!, through: dates.at(-1)!, now })
+      ? await meetingsBetween({ database, from: dates[0]!, through: dates.at(-1)!, now, classIds })
       : [];
-  return rows.map((row) => visitSummary(row, projected));
+  const meetings = new Map(projected.map((meeting) => [meetingKey(meeting), meeting]));
+  return (row) => visitSummary(row, meetings);
 }
-function scheduledTrial(row: VisitRow, meetings: TeacherMeeting[]): TeacherMeeting | undefined {
-  if (row.kind !== "TRIAL" || row.status !== "SCHEDULED") return undefined;
-  return meetings.find(
-    (item) =>
-      meetingKey(item) ===
-      meetingKey({
-        classId: row.classId!,
-        slotId: row.scheduleSlotId,
-        sessionId: row.classSessionId,
-        date: dateOnly(row.date),
-      }),
-  );
-}
-function needsReschedule(row: VisitRow, meeting: TeacherMeeting | undefined): boolean {
-  if (row.status !== "SCHEDULED" || row.kind !== "TRIAL") return false;
-  return !meeting || meeting.cancelled || !responsibleTeacherId(meeting);
-}
-function visitSummary(row: VisitRow, meetings: TeacherMeeting[]): CandidateVisit {
-  const meeting = scheduledTrial(row, meetings);
+
+function visitSummary(row: VisitTiming, meetings: Map<string, TeacherMeeting>): ResolvedVisit {
+  const scheduled = row.kind === "TRIAL" && row.status === "SCHEDULED";
+  const meeting =
+    scheduled && row.classId
+      ? meetings.get(
+          meetingKey({
+            classId: row.classId,
+            slotId: row.scheduleSlotId,
+            sessionId: row.classSessionId,
+            date: dateOnly(row.date),
+          }),
+        )
+      : undefined;
+  const teacherId = meeting ? responsibleTeacherId(meeting) : row.teacherId;
   return {
-    ...row,
+    teacherId,
     startTime: meeting?.startTime ?? dateToTimeString(row.startTime),
     endTime: meeting?.endTime ?? dateToTimeString(row.endTime),
     teacherName: meeting
       ? (meeting.substituteTeacherName ?? meeting.usualTeacherName)
       : row.teacher?.name,
-    needsReschedule: needsReschedule(row, meeting),
+    needsReschedule: scheduled && (!meeting || meeting.cancelled || !teacherId),
   };
 }

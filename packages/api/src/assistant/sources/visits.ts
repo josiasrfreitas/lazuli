@@ -1,7 +1,6 @@
 import { EntryVisitKind, EntryVisitStatus } from "@lazuli/db/prisma";
 import { saoPauloDateOnly } from "@lazuli/domain";
-import { dateToTimeString } from "../../classes/time.js";
-import { activeVisit } from "../../admissions/visit-read.js";
+import { activeVisit, visitMeetings } from "../../admissions/visit-read.js";
 import { classRows } from "./classes.js";
 import { catalogLabels } from "./labels.js";
 import { candidates } from "./candidates.js";
@@ -66,6 +65,7 @@ export const visits: Source = {
         CANCELLED: "Cancelada",
       }),
     ),
+    reagendar: field("Precisa reagendar a experimental", flag),
     correcao: field("Correção", day),
     estagio: field("Estágio do teste", stage),
     matriculado: field("Matriculado", flag),
@@ -85,12 +85,12 @@ export const visits: Source = {
         date: dateRange(context),
         candidate: { deletedAt: null, ...(students && { studentId: { in: [...students] } }) },
         ...(ids && { candidateId: { in: [...ids] } }),
-        ...(teachers && { teacherId: { in: [...teachers] } }),
       },
       select: {
         id: true,
         candidateId: true,
-        teacherId: columns.has("professor"),
+        teacherId: true,
+        scheduleSlotId: true,
         classId: true,
         classSessionId: true,
         kind: true,
@@ -103,27 +103,33 @@ export const visits: Source = {
       },
       take: limit + 1,
     });
+    const resolve = await visitMeetings(tx, complete(rows), context.now);
+    const selected = rows
+      .map((row) => ({ ...row, ...resolve(row) }))
+      .filter((row) => !teachers || (row.teacherId && teachers.includes(row.teacherId)));
     const labels = await catalogLabels(context);
     const groups = await classRows(
       { ...context, columns: new Set(["dias_da_turma"]) },
-      { ids: complete(rows).flatMap((row) => (row.classId ? [row.classId] : [])), labels },
+      { ids: selected.flatMap((row) => (row.classId ? [row.classId] : [])), labels },
     );
     const days = new Map(groups.map((group) => [group.turma, group.dias_da_turma]));
-    return rows.map((row) => {
-      const time = dateToTimeString(row.startTime);
+    return selected.map((row) => {
+      const time = row.startTime;
       const turma = row.classId ? references.token(row.classId) : null;
       return {
         ...dateFields(row.date.toISOString().slice(0, dateLength)),
         hora: time,
         turno: shift(time),
-        fim: dateToTimeString(row.endTime),
+        fim: row.endTime,
         visita: references.token(row.id),
         interessado: references.token(row.candidateId),
-        professor: row.teacherId ? references.token(row.teacherId) : null,
+        professor:
+          columns.has("professor") && row.teacherId ? references.token(row.teacherId) : null,
         turma,
         aula: row.classSessionId ? references.token(row.classSessionId) : null,
         tipo: row.kind,
         situacao: row.status,
+        reagendar: row.needsReschedule,
         correcao: row.assessment?.correctedAt ? saoPauloDateOnly(row.assessment.correctedAt) : null,
         estagio: labels.stage(row.assessment?.stageId),
         matriculado: !!row.candidate.enrollmentId,
