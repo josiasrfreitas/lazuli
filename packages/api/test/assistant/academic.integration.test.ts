@@ -381,7 +381,8 @@ void it("attributes a same-day withdrawal only to the applied exit", async () =>
     PAUSE: null,
     EXIT: "DROPPED",
   });
-  assert.equal((await read("lista_movimentos", { ...filters, motivo: "DROPPED" })).total, 1);
+  const dropped = await read("lista_movimentos", { ...filters, motivo: "DROPPED" });
+  assert.equal(dropped.total, 1);
 });
 void it("keeps exam history but releases the class on the exclusive exit day", async () => {
   const { enrollmentId, studentId } = await harness.enrollStudent({

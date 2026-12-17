@@ -185,8 +185,10 @@ export async function loadScheduleData(
   },
 ): Promise<ScheduleData> {
   const scope = classIds ? { classId: { in: classIds } } : {};
-  const cap = budget ? { take: budget.take } : {};
-  const loadSubstitutions = (selection: Prisma.ClassSubstitutionWhereInput) =>
+  const cap: { take?: number } = budget ? { take: budget.take } : {};
+  const loadSubstitutions = (
+    selection: Prisma.ClassSubstitutionWhereInput,
+  ): Promise<LoadedScheduleData["substitutions"]> =>
     database.classSubstitution.findMany({
       ...cap,
       where: { date: range, ...scope, ...selection },

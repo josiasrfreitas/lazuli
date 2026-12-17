@@ -126,8 +126,21 @@ void it("names only the subjects this person can ask about, and each new one by 
     "lista_presencas",
     "lista_aulas",
     "lista_horarios",
+    "lista_agendamentos",
+    "lista_reposicoes",
+    "lista_notas",
+    "lista_calendario",
+    "lista_movimentos",
+    "lista_intervencoes",
+    "lista_acompanhamentos",
+    "lista_ocorrencias",
+    "lista_destinos",
   ])
     assert.ok(operations.includes(key));
-  assert.ok(!operations.includes("lista_professores"));
+  for (const role of ["SECRETARY", "COORDINATOR"] as const) {
+    const visible = visibleSubjects({ role });
+    assert.ok(!visible.includes("lista_professores"));
+    assert.ok(!visible.includes("lista_carga"));
+  }
   assert.ok(!operations.includes("lista_parcelas"));
 });

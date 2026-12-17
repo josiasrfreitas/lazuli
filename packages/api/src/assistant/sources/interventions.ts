@@ -55,7 +55,7 @@ export const interventions: Source = {
     const rows = await tx.pedagogicalIntervention.findMany({
       where: {
         AND: [interventionScope({ staffUser: actor })],
-        ...(ids.length && {
+        ...(ids.length > 0 && {
           OR: [
             { studentId: { in: ids } },
             ...(columns.has("colaborador") ? [{ responsibleId: { in: ids } }] : []),

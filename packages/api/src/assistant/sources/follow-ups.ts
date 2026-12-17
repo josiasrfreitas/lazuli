@@ -49,7 +49,7 @@ export const followUps: Source = {
       where: {
         deletedAt: null,
         intervention: interventionScope({ staffUser: actor }),
-        ...(ids.length && {
+        ...(ids.length > 0 && {
           OR: [
             { intervention: { studentId: { in: ids } } },
             ...(columns.has("colaborador") ? [{ recordedById: { in: ids } }] : []),

@@ -346,7 +346,10 @@ void it("matches interventions for the student and protects the responsible pers
     const { result } = await chat.read({ nome, filtros: { aluno, colaborador } });
     assert.equal(result.total, page.total);
     assert.equal(result.rows[0]?.colaborador, colaborador);
-    await assert.rejects(chat.read({ nome, filtros: { colaborador: aluno } }), /aparece em aluno/u);
+    await assert.rejects(
+      chat.read({ nome, filtros: { colaborador: aluno } }),
+      /papel de colaborador.*filtro aluno/u,
+    );
     assert.doesNotMatch(JSON.stringify(result), /private/u);
     await assert.rejects(chat.read({ nome, filtros: { de: "2044-02-31" } }), SourceError);
     const empty = await chat.read({ nome, filtros: { aluno, de: "2044-03-04" } });
@@ -378,7 +381,10 @@ void it("matches follow-ups in the intervention detail on the São Paulo registr
       filtros: { aluno, de: "2044-03-04", ate: "2044-03-04" },
     });
     assert.equal(result.total, detail.followUps.length);
-    await assert.rejects(chat.read({ nome, filtros: { colaborador: aluno } }), /aparece em aluno/u);
+    await assert.rejects(
+      chat.read({ nome, filtros: { colaborador: aluno } }),
+      /papel de colaborador.*filtro aluno/u,
+    );
     assert.match(String(result.rows[0]?.colaborador), /^COLABORADOR_\d+$/u);
     assert.doesNotMatch(JSON.stringify(result), /private/u);
     await assert.rejects(chat.read({ nome, filtros: { de: "2044-02-31" } }), SourceError);
@@ -498,6 +504,14 @@ void it("masks the teacher but withholds the staff axis from secretary calculati
     await db.pedagogicalFollowUp.create({
       data: { interventionId, recordedById: teacher.id, body: "private" },
     });
+    const admin = await adminChat(NOW);
+    const professor = await admin.mask(teacher.name);
+    assert.match(professor, /^PROFESSOR_\d+$/u);
+    for (const nome of ["lista_intervencoes", "lista_acompanhamentos"]) {
+      const { result } = await admin.read({ nome, filtros: { colaborador: professor } });
+      assert.equal(result.total, 1);
+      assert.equal(result.rows[0]?.colaborador, professor);
+    }
     await db.user.update({ where: { id: ADMIN.id }, data: { role: "SECRETARY" } });
     const session = { db, staffUser: { ...ADMIN, role: "SECRETARY" as const }, now: NOW };
     const id = await createConversation(session);
