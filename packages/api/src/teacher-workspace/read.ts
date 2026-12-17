@@ -1,4 +1,5 @@
 import type { Prisma } from "@lazuli/db";
+import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { saoPauloDateOnly, sessionEndInstant } from "@lazuli/domain";
 import { responsibilitySelect, usualTeacherOn } from "../teachers/responsibility.js";
 import {
@@ -147,17 +148,6 @@ async function loadWorkspaceClassRows(
   });
 }
 
-export function currentEnrollment(today: Date): Prisma.EnrollmentWhereInput {
-  return {
-    deletedAt: null,
-    entryDate: { lte: today },
-    OR: [{ exitDate: null }, { exitDate: { gt: today } }],
-    actions: {
-      none: { status: "SCHEDULED", kind: { in: ["PAUSE", "EXIT"] }, effectiveDate: { lte: today } },
-    },
-  };
-}
-
 export async function workspaceStudents(context: RecordContext): Promise<WorkspaceStudent[]> {
   const today = new Date(saoPauloDateOnly(context.now));
   const assignedClasses = await workspaceClasses(context);
@@ -233,7 +223,10 @@ async function loadWorkspaceStudentRows(
     appointments,
   }: { today: Date; classes: WorkspaceClass[]; appointments: WorkspaceAppointment[] },
 ): Promise<WorkspaceStudentRow[]> {
-  const enrollment = { ...currentEnrollment(today), classId: { in: classes.map((row) => row.id) } };
+  const enrollment = {
+    ...enrolledOn(today),
+    classId: { in: classes.map((row) => row.id) },
+  };
   return context.database.student.findMany({
     where: workspaceStudentWhere(context, { enrollment, appointments }),
     select: {

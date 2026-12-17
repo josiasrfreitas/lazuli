@@ -3,6 +3,7 @@ import { teacherMonthlyHours, type MonthlyHours } from "./monthly-hours.js";
 import { searchIds } from "../search.js";
 import { teacherIdentityWhere } from "./identity.js";
 import type { Prisma } from "@lazuli/db";
+import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { responsibleTeacherId, saoPauloDateOnly } from "@lazuli/domain";
 import type { teacherListInputSchema, z } from "@lazuli/validators";
 import { notFound } from "../trpc/errors.js";
@@ -251,7 +252,7 @@ export async function teacherClasses({
     orderBy: [{ year: "desc" }, { internalCode: "asc" }],
     select: {
       ...teacherClassSelect,
-      _count: { select: { enrollments: { where: currentEnrollmentWhere(today) } } },
+      _count: { select: { enrollments: { where: enrolledOn(today) } } },
     },
   });
   return {
@@ -284,7 +285,7 @@ export async function teacherCurrentCohort({
       scheduleType: true,
       ...responsibilitySelect,
       enrollments: {
-        where: { ...currentEnrollmentWhere(today), student: { deletedAt: null } },
+        where: { ...enrolledOn(today), student: { deletedAt: null } },
         select: { studentId: true },
       },
     },
@@ -348,17 +349,6 @@ const teacherClassSelect = {
     select: { weekday: true, startTime: true, endTime: true },
   },
 } satisfies Prisma.ClassSelect;
-
-export function currentEnrollmentWhere(today: Date): Prisma.EnrollmentWhereInput {
-  return {
-    deletedAt: null,
-    entryDate: { lte: today },
-    OR: [{ exitDate: null }, { exitDate: { gt: today } }],
-    actions: {
-      none: { status: "SCHEDULED", kind: { in: ["PAUSE", "EXIT"] }, effectiveDate: { lte: today } },
-    },
-  };
-}
 
 type ListTeachersInput = {
   database: Database;
