@@ -2,7 +2,7 @@ import type { JsonValue } from "../../catalog/definition.js";
 import type { Column, Result, Row, Results } from "../result.js";
 import { coverage, OutOfScope, source } from "./coverage.js";
 import { steps, guide, type Output } from "./steps.js";
-import { origin, projectOrigins } from "./lineage.js";
+import { origin, projectOrigins, joined, retainJoinMarker } from "./lineage.js";
 import { assertStepLimits } from "./limits.js";
 import { displayGroups } from "./groups.js";
 import { label } from "./units.js";
@@ -135,6 +135,7 @@ function loadTables(input: Input, results: Results): Result[] {
       throw new Error(
         id + " foi cortado. Refaça a leitura com filtros mais específicos ou use indicadores.",
       );
+    if (table.joined) retainJoinMarker(table.rows);
     return { ...table, name: id, coverage: source(table, id) };
   });
 }
@@ -171,6 +172,7 @@ function assemble(
   const installments = included ?? (tables.length === 1 ? tables[0]?.installments : undefined);
   return {
     name: "calcular",
+    ...joinMarker(labeled.rows),
     coverage: covered,
     ...(installments ? { installments } : {}),
     ...labeled,
@@ -242,4 +244,7 @@ function transferOrigins(output: Output, labeled: Pick<Result, "rows" | "columns
     );
     projectOrigins(row, { first, fields, joined: false });
   }
+}
+function joinMarker(rows: Row[]): Pick<Result, "joined"> {
+  return rows.some((row) => joined(row)) ? { joined: true } : {};
 }
