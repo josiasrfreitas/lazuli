@@ -78,6 +78,13 @@ export function steps(
 }
 function validate(step: Step, index: number): void {
   check(step && typeof step.op === "string", "Cada passo precisa de op.");
+  if (step.op === "group" && step.metrics) {
+    const expressions = Object.values(step.metrics);
+    check(
+      new Set(expressions).size === expressions.length,
+      "Duas métricas fazem a mesma conta. Filtre antes ou use a coluna própria.",
+    );
+  }
   const allowed: Record<string, string> = {
     filter: "column test value",
     sort: "column direction limit",

@@ -97,3 +97,32 @@ void it("uses ISO dates to group installments by month", async () => {
   );
   assert.deepEqual(result.rows, [{ mes: "2026-01", amount_reais: 1.3 }]);
 });
+
+void it("rejects different labels for identical group expressions", async () => {
+  const metrics = { deve_reais: "sum:valor_reais", vencido_reais: "sum:valor_reais" };
+  await assert.rejects(
+    async () =>
+      calculate(
+        { ids: ["r1"], motor: "steps", steps: JSON.stringify([{ op: "group", by: [], metrics }]) },
+        { results: sources(), engine: "ladder" },
+      ),
+    /mesma conta.*filtre antes ou use a coluna própria/iu,
+  );
+});
+
+void it("allows counts and distinct counts across different columns in one group", async () => {
+  const metrics = {
+    linhas: "count",
+    com_aluno: "count:aluno",
+    com_parcela: "count:parcela",
+    alunos: "distinct:aluno",
+    parcelas: "distinct:parcela",
+  };
+  const result = await calculate(
+    { ids: ["r1"], steps: [{ op: "group", by: [], metrics }] },
+    { results: sources(), engine: "steps" },
+  );
+  assert.deepEqual(result.rows, [
+    { linhas: 3, com_aluno: 3, com_parcela: 3, alunos: 2, parcelas: 3 },
+  ]);
+});
