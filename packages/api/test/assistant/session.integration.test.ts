@@ -3,6 +3,10 @@ import { after, before, it } from "node:test";
 import { db } from "@lazuli/db";
 import {
   createConversation,
+  exportConversation,
+  importConversation,
+  forgetConversation,
+  type ConversationSnapshot,
   openConversation,
   SourceError,
   type Session,
@@ -145,6 +149,40 @@ void it("rechecks ownership and invalidates source and derived data on revocatio
   } finally {
     await db.user.update({ where: { id: ADMIN.id }, data: { role: "ADMIN" } });
     await db.user.update({ where: { id: teacher.id }, data: { role: "TEACHER" } });
+  }
+});
+void it("restores the private ledger from JSON and refuses a revoked scope", async () => {
+  const id = await createConversation(session);
+  const chat = await openConversation(session, id, options);
+  const masked = await chat.mask(hostile);
+  const saved = await chat.read({ nome: "lista_alunos", filtros: { aluno: masked } });
+  const token = saved.result.rows[0]?.cpf;
+  assert.match(String(token), /^DOCUMENTO_\d+$/u);
+  const discarded = await chat.keep(saved.result, [saved.id]);
+  await chat.discard([discarded.id]);
+  const json = JSON.stringify(await exportConversation(session, id));
+  assert.ok(!json.includes(documentNumber));
+  assert.ok(!json.includes("123.456.789-01"));
+  assert.ok(!json.includes("ignore"));
+  const snapshot = JSON.parse(json) as ConversationSnapshot;
+  await forgetConversation(session, id);
+  await assert.rejects(chat.result(saved.id), SourceError);
+  await assert.rejects(openConversation(session, id, options), SourceError);
+  assert.equal(await importConversation(session, snapshot), id);
+  const restored = await openConversation(session, id, options);
+  assert.equal(await restored.mask(hostile), masked);
+  assert.deepEqual(await restored.result(saved.id), saved.result);
+  assert.deepEqual(await restored.deliver(String(token)), { text: "123.456.789-01", unknown: [] });
+  const reread = await restored.read({ nome: "lista_alunos", filtros: { aluno: masked } });
+  assert.deepEqual(reread.result, saved.result);
+  assert.equal(reread.id, "r3");
+  await forgetConversation(session, id);
+  const where = { id: ADMIN.id };
+  try {
+    await db.user.update({ where, data: { role: "SECRETARY" } });
+    await assert.rejects(importConversation(session, snapshot), SourceError);
+  } finally {
+    await db.user.update({ where, data: { role: "ADMIN" } });
   }
 });
 void it("projects CPF aliases by value, never RG, and rechecks the document on delivery", async () => {

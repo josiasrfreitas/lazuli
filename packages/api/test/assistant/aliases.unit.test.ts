@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { Aliases } from "../../src/assistant/aliases.js";
+import { Aliases, createAliasBook } from "../../src/assistant/aliases.js";
 
 const aliases = new Aliases(
-  new Map(),
+  createAliasBook(),
   new Map([
     [
       "first",
@@ -31,12 +31,12 @@ void it("redacts unknown contacts and preserves dates, currency and result refer
 });
 void it("keeps ordinary Portuguese words and limits ambiguous first names", () => {
   const entries = new Map(
-    ["Clara", "Vitória", "Rosa", ...new Array<string>(15).fill("Ana")].map((name, index) => [
+    ["Clara", "Vitória", "Rosa", ...Array.from({ length: 15 }, () => "Ana")].map((name, index) => [
       String(index),
       { name: name + " Teste " + String(index), kind: "ALUNO" },
     ]),
   );
-  const people = new Aliases(new Map(), entries);
+  const people = new Aliases(createAliasBook(), entries);
   const phrase = "Uma resposta clara é uma vitória no quadro rosa.";
   assert.equal(people.mask(phrase), phrase);
   const masked = people.mask("Ana");
@@ -50,7 +50,7 @@ void it("marks proven roles together and distinguishes a teacher who has the sam
   const name = "Teste Único";
   const cpf = "12345678909";
   const people = new Aliases(
-    new Map(),
+    createAliasBook(),
     new Map([
       ["a", { name, kind: "ALUNO", cpf, documents: [cpf] }],
       ["b", { name, kind: "PAGADOR", cpf, documents: [cpf] }],
@@ -62,13 +62,13 @@ void it("marks proven roles together and distinguishes a teacher who has the sam
   assert.match(people.mask(name), /PESSOA_AMBIGUA_/u);
 });
 void it("retains prefix and substring searches across turns without persisting the fragment", () => {
-  const ids = new Map<string, string>();
+  const book = createAliasBook();
   const entries = new Map([["first", { name: "Exemplo Teste", kind: "ALUNO" }]]);
-  const first = new Aliases(ids, entries);
+  const first = new Aliases(book, entries);
   const masked = first.mask("alunos com nome que começa com Exe");
   const marker = masked.match(/BUSCA_\d+/u)?.[0];
   assert.ok(marker);
-  const next = new Aliases(ids, entries);
+  const next = new Aliases(book, entries);
   assert.equal(next.matchesName(next.token("first"), marker, true), true);
-  assert.ok(!JSON.stringify([...ids]).includes("Exe"));
+  assert.ok(!JSON.stringify([...book.ids]).includes("Exe"));
 });

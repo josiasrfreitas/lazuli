@@ -88,11 +88,14 @@ async function addPayers(tx: TransactionClient, entries: Directory): Promise<voi
 
 // Conversation state stores opaque value keys, never a CPF or a name.
 const keyBytes = 32;
-const secret = randomBytes(keyBytes);
+export type AliasBook = { ids: Map<string, string>; salt: string };
+export function createAliasBook(): AliasBook {
+  return { ids: new Map(), salt: randomBytes(keyBytes).toString("hex") };
+}
 const ordinalWidth = 3;
 const maxChoices = 8;
-function documentKey(value: string): string {
-  return createHmac("sha256", secret).update(value).digest("hex");
+function documentKey(value: string, salt: string): string {
+  return createHmac("sha256", salt).update(value).digest("hex");
 }
 export class Aliases implements References {
   private readonly searches = new Map<string, string>();
@@ -100,21 +103,21 @@ export class Aliases implements References {
   readonly stages = new Map<string, string>();
   readonly names = new Map<string, string>();
   constructor(
-    readonly ids: Map<string, string>,
+    readonly book: AliasBook,
     readonly entries: Directory,
   ) {
     for (const [id, entry] of entries) {
       if (entry.kind === "PAGADOR") continue;
       const digits = entry.cpf?.normalize("NFKC").replaceAll(/\D/gu, "");
       if (!digits || !/^\d{11}$/u.test(digits)) continue;
-      const key = documentKey(digits);
+      const key = documentKey(digits, book.salt);
       this.documents.set(id, key);
       entries.set(key, {
         name: digits.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/u, "$1.$2.$3-$4"),
         kind: "DOCUMENTO",
       });
     }
-    for (const [id, token] of ids) {
+    for (const [id, token] of book.ids) {
       if (token.startsWith("BUSCA_")) this.searches.set(token, id);
       const entry = entries.get(id);
       if (entry) this.names.set(token, entry.name);
@@ -123,9 +126,9 @@ export class Aliases implements References {
   token(id: string): string {
     const entry = this.entries.get(id);
     const value =
-      this.ids.get(id) ??
-      (entry?.kind ?? "REF") + "_" + String(this.ids.size + 1).padStart(ordinalWidth, "0");
-    this.ids.set(id, value);
+      this.book.ids.get(id) ??
+      (entry?.kind ?? "REF") + "_" + String(this.book.ids.size + 1).padStart(ordinalWidth, "0");
+    this.book.ids.set(id, value);
     if (entry) this.names.set(value, entry.name);
     return value;
   }
@@ -135,7 +138,7 @@ export class Aliases implements References {
   }
   personIds(token: string): readonly string[] {
     if (!this.personRef(token)) return [];
-    return [...this.ids].filter(([, value]) => value === token).map(([id]) => id);
+    return [...this.book.ids].filter(([, value]) => value === token).map(([id]) => id);
   }
   personRef(value: string): string | undefined {
     const token = value.toUpperCase();
@@ -146,7 +149,9 @@ export class Aliases implements References {
     if (!name) return false;
     if (term.startsWith("BUSCA_")) {
       const key = this.searches.get(term);
-      return key !== undefined && searchMatches(normalize(name), { key, prefix });
+      return (
+        key !== undefined && searchMatches(normalize(name), { key, prefix, salt: this.book.salt })
+      );
     }
     if (this.personRef(term)) return value === this.personRef(term);
     return prefix
@@ -176,10 +181,11 @@ export class Aliases implements References {
   }
   private marker(kind: string, literal: string): string {
     const term = normalize(literal);
-    const key = kind + ":" + String(term.length) + ":" + documentKey(term);
+    const key = kind + ":" + String(term.length) + ":" + documentKey(term, this.book.salt);
     const value =
-      this.ids.get(key) ?? kind + "_" + String(this.ids.size + 1).padStart(ordinalWidth, "0");
-    this.ids.set(key, value);
+      this.book.ids.get(key) ??
+      kind + "_" + String(this.book.ids.size + 1).padStart(ordinalWidth, "0");
+    this.book.ids.set(key, value);
     if (kind === "BUSCA") this.searches.set(value, key);
     return value;
   }
@@ -249,12 +255,15 @@ function compact(value: string): string {
 }
 
 type Mention = { before: string; literal: string };
-function searchMatches(name: string, { key, prefix }: { key: string; prefix: boolean }): boolean {
+function searchMatches(
+  name: string,
+  { key, prefix, salt }: { key: string; prefix: boolean; salt: string },
+): boolean {
   const [, size, hash] = key.split(":");
   const length = Number(size);
   const last = prefix ? 0 : name.length - length;
   for (let start = 0; start <= last; start++) {
-    if (documentKey(name.slice(start, start + length)) === hash) return true;
+    if (documentKey(name.slice(start, start + length), salt) === hash) return true;
   }
   return false;
 }
@@ -324,14 +333,9 @@ function matchingTerms(entries: Directory): Map<string, Set<string>> {
   const options = new Map<string, Set<string>>();
   for (const [id, entry] of entries) {
     if (entry.kind === "DOCUMENTO") continue;
-    const terms = [entry.name, ...(entry.documents ?? [])];
-    const [first, ...rest] = entry.name.match(/[\p{L}\p{M}]+/gu) ?? [];
-    if (first && entry.kind !== "TURMA") {
-      terms.push(first, ...rest.map((last) => first + " " + last));
-    }
+    const terms = searchTerms(entry);
     for (const term of terms) {
-      if (!term) continue;
-      const key = compact(term);
+      const key = compact(term ?? "");
       if (!key) continue;
       const ids = options.get(key) ?? new Set<string>();
       ids.add(id);
@@ -347,4 +351,13 @@ function ordinaryWord({ before, literal }: Mention): boolean {
     before.length > 0 &&
     !/\b(?:da|do|de|sobre|para|com|chamad[oa]|buscar|procure|mostre|veja|a|o)$/u.test(before)
   );
+}
+
+function searchTerms(entry: Entry): (string | null)[] {
+  const terms = [entry.name, ...(entry.documents ?? [])];
+  const [first, ...rest] = entry.name.match(/[\p{L}\p{M}]+/gu) ?? [];
+  if (first && entry.kind !== "TURMA") {
+    terms.push(first, ...rest.map((last) => first + " " + last));
+  }
+  return terms;
 }

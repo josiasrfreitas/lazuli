@@ -7,7 +7,7 @@ import type { Context, StaffUser } from "../trpc/context.js";
 import { holdsCapability, isAdministrator } from "../trpc/rbac.js";
 import type { ResultRequest, ResultWindow } from "./answer.js";
 import type { Result, Results } from "./result.js";
-import { Aliases, directory, type Revealed } from "./aliases.js";
+import { Aliases, createAliasBook, type AliasBook, directory, type Revealed } from "./aliases.js";
 import { sources } from "./sources/index.js";
 import { permitted, querySource, type Request } from "./sources/registry.js";
 import { SourceError, type Column, type Source } from "./sources/contract.js";
@@ -33,7 +33,17 @@ export type Conversation = {
   deliver(text: string): Promise<Revealed>;
   window(request: ResultRequest): Promise<ResultWindow>;
 };
-type State = { next: number; scope: string; ids: Map<string, string>; results: Results };
+type State = AliasBook & { next: number; scope: string; results: Results };
+/** Private server JSON. Never accept snapshots from the browser or the model. */
+export type ConversationSnapshot = {
+  version: 1;
+  conversationId: string;
+  scope: string;
+  salt: string;
+  next: number;
+  ids: [string, string][];
+  results: [string, Result][];
+};
 const conversations = new Map<string, State>();
 const timeout = 2000;
 function deny(): never {
@@ -75,10 +85,60 @@ export async function createConversation(session: Session): Promise<string> {
   conversations.set(id, {
     next: 1,
     scope: scope(actor, session),
-    ids: new Map(),
+    ...createAliasBook(),
     results: new Map(),
   });
   return id;
+}
+
+async function revalidate(session: Session, id: string): Promise<State> {
+  const state = conversations.get(id);
+  if (!state) deny();
+  const actor = await session.db.$transaction((tx) => identify(tx, session), { timeout });
+  if (scope(actor, session) !== state.scope) deny();
+  return state;
+}
+export async function exportConversation(
+  session: Session,
+  conversationId: string,
+): Promise<ConversationSnapshot> {
+  const { scope: access, ids, results, salt, next } = await revalidate(session, conversationId);
+  return structuredClone({
+    version: 1,
+    conversationId,
+    scope: access,
+    salt,
+    next,
+    ids: [...ids],
+    results: [...results],
+  });
+}
+/** Drop only the local copy after the engine has committed its own transaction. */
+export async function forgetConversation(session: Session, conversationId: string): Promise<void> {
+  const state = await revalidate(session, conversationId);
+  if (conversations.get(conversationId) === state) conversations.delete(conversationId);
+}
+export async function importConversation(
+  session: Session,
+  snapshot: ConversationSnapshot,
+): Promise<string> {
+  const { conversationId, scope: access, ids, results, salt, next } = snapshot;
+  const actor = await session.db.$transaction((tx) => identify(tx, session), { timeout });
+  if (scope(actor, session) !== access || !validSnapshot(snapshot)) deny();
+  const current = conversations.get(conversationId);
+  if (current) {
+    if (current.scope !== access || current.salt !== salt || current.next < next) deny();
+    return conversationId;
+  }
+
+  conversations.set(conversationId, {
+    scope: access,
+    ids: new Map(ids),
+    results: new Map(structuredClone(results)),
+    salt,
+    next,
+  });
+  return conversationId;
 }
 
 function saved(state: State, id: string): Result {
@@ -97,7 +157,10 @@ type Read = {
   visible: Source[];
   aliases: () => Promise<Aliases>;
 };
-function reader(session: Session, options: { state: State; signal: AbortSignal }) {
+function reader(
+  session: Session,
+  options: { state: State; signal: AbortSignal; conversationId: string },
+) {
   const { state, signal } = options;
   return async <T>(run: (read: Read) => Promise<T>): Promise<T> => {
     signal.throwIfAborted();
@@ -106,12 +169,16 @@ function reader(session: Session, options: { state: State; signal: AbortSignal }
         await tx.$executeRaw`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`;
         await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
         const actor = await identify(tx, session);
-        if (scope(actor, session) !== state.scope) deny();
+        if (
+          scope(actor, session) !== state.scope ||
+          conversations.get(options.conversationId) !== state
+        )
+          deny();
         const visible = sources
           .filter((source) => holdsCapability(actor, ...source.capabilities))
           .map((source) => permitted(source, actor));
         const aliases = async (): Promise<Aliases> =>
-          new Aliases(state.ids, await directory(tx, visible));
+          new Aliases(state, await directory(tx, visible));
         const response = await run({ tx, actor, visible, aliases });
         signal.throwIfAborted();
         return response;
@@ -123,12 +190,12 @@ function reader(session: Session, options: { state: State; signal: AbortSignal }
 export async function openConversation(
   ...[session, conversationId, { signal }]: [Session, string, { signal: AbortSignal }]
 ): Promise<Conversation> {
-  const state = conversations.get(conversationId);
-  if (!state) deny();
-  const checked = reader(session, { state, signal });
-  await checked(() => Promise.resolve());
+  signal.throwIfAborted();
+  const state = await revalidate(session, conversationId);
+  const checked = reader(session, { state, signal, conversationId });
   return {
-    catalog: () => checked(({ visible }) => Promise.resolve(visible.map(describe))),
+    catalog: () =>
+      checked(({ visible }) => Promise.resolve(visible.map((source) => describe(source)))),
     async read(request) {
       const result = await checked(async ({ tx, actor, visible, aliases }) => {
         const source = visible.find((item) => item.key === request.nome);
@@ -197,4 +264,14 @@ function describe({ key, meaning, example, date, columns }: Source): VisibleSour
       ...(acceptedValues ? { acceptedValues } : {}),
     })),
   };
+}
+
+function validSnapshot({ version, results, salt, next }: ConversationSnapshot): boolean {
+  return (
+    version === 1 &&
+    /^[a-f0-9]{64}$/u.test(salt) &&
+    Number.isSafeInteger(next) &&
+    next >= 1 &&
+    results.every(([id]) => /^r[1-9]\d*$/u.test(id) && Number(id.slice(1)) < next)
+  );
 }
