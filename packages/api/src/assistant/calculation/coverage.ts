@@ -1,3 +1,4 @@
+import { shiftDay } from "./dates.js";
 import type { JsonValue } from "../../catalog/definition.js";
 import type { Result, Row, Coverage } from "../result.js";
 
@@ -313,10 +314,11 @@ function narrowDates(
     filters.de = predicate.value;
     filters.ate = predicate.value;
   }
-  if (predicate.op === "gte" && (!filters.de || text(predicate.value) > text(filters.de)))
-    filters.de = predicate.value;
-  if (predicate.op === "lte" && (!filters.ate || text(predicate.value) < text(filters.ate)))
-    filters.ate = predicate.value;
+  const boundary = inclusive(predicate);
+  if (boundary.op === "gte" && (!filters.de || text(boundary.value) > text(filters.de)))
+    filters.de = boundary.value;
+  if (boundary.op === "lte" && (!filters.ate || text(boundary.value) < text(filters.ate)))
+    filters.ate = boundary.value;
 }
 function sqlAliases(tables: Result[], sql: string): Map<string, string> {
   const aliases = new Map(tables.map((table) => [table.name, table.name]));
@@ -326,4 +328,13 @@ function sqlAliases(tables: Result[], sql: string): Map<string, string> {
   }
 
   return aliases;
+}
+
+function inclusive(predicate: Predicate): Predicate {
+  if (typeof predicate.value !== "string" || !day.test(predicate.value)) return predicate;
+  if (predicate.op === "gt")
+    return { ...predicate, op: "gte", value: shiftDay(predicate.value, 1) };
+  if (predicate.op === "lt")
+    return { ...predicate, op: "lte", value: shiftDay(predicate.value, -1) };
+  return predicate;
 }
