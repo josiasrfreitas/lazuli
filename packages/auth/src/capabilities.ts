@@ -21,6 +21,7 @@ export const CAPABILITIES = [
   "staff-records",
   /** Any metric that exposes or ranks an individual teacher. A teacher's own view is scope. */
   "teacher-performance",
+  "personal-notes",
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
@@ -96,4 +97,27 @@ export function hasCapabilitiesThrough(
 /** Whether `role` is an administrative profile. An unknown role is not. */
 export function isAdministrativeRole(role: StaffRole): boolean {
   return ADMINISTRATIVE_ROLES.includes(role);
+}
+
+export const noteSubjects = {
+  GENERAL: { label: "Geral", requires: [] },
+  PEDAGOGICAL: { label: "Pedagógico", requires: [] },
+  FINANCIAL: { label: "Financeiro", requires: [CONTRACTS_RECEIVABLES] },
+  PERSONAL: { label: "Pessoal", requires: ["personal-notes"] },
+} as const satisfies Record<string, { label: string; requires: readonly Capability[] }>;
+export type NoteSubject = keyof typeof noteSubjects;
+export function allowedSubjects(role: StaffRole): NoteSubject[] {
+  if (!isAdministrativeRole(role)) return [];
+  return (Object.keys(noteSubjects) as NoteSubject[]).filter((subject) =>
+    hasCapabilities(role, noteSubjects[subject].requires),
+  );
+}
+export function mayChangeNote(
+  actor: { id: string; role: StaffRole },
+  note: { authorId: string | null; subject: string },
+): boolean {
+  return (
+    allowedSubjects(actor.role).some((subject) => subject === note.subject) &&
+    (actor.id === note.authorId || actor.role === "ADMIN" || actor.role === "SYSTEM_ADMIN")
+  );
 }

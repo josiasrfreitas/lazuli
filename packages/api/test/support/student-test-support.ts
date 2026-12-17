@@ -92,6 +92,9 @@ export async function cleanDatabase(prefix = TEST_PREFIX): Promise<void> {
     student.addressId === null ? [] : [student.addressId],
   );
 
+  const noteOwner = { studentId: { in: students.map((student) => student.id) } };
+  await db.noteRevision.deleteMany({ where: { note: noteOwner } });
+  await db.note.deleteMany({ where: noteOwner });
   await db.student.deleteMany({ where: { id: { in: students.map((student) => student.id) } } });
   await db.guardian.deleteMany({
     where: {

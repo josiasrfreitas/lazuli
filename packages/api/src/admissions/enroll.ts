@@ -61,7 +61,12 @@ export async function enrollCandidate(input: EnrollmentInput): Promise<Enrollmen
   return { studentId, enrollmentId: created.enrollment.id, classId: choice.id };
 }
 
-async function enrollmentStudent({ database, values, now }: EnrollmentInput): Promise<string> {
+async function enrollmentStudent({
+  database,
+  values,
+  now,
+  recordedById,
+}: EnrollmentInput): Promise<string> {
   if (values.student.mode === "existing") {
     const student = await database.student.findFirst({
       where: { id: values.student.id, deletedAt: null },
@@ -73,7 +78,11 @@ async function enrollmentStudent({ database, values, now }: EnrollmentInput): Pr
   const birthDate = values.student.values.birthDate;
   if (birthDate && birthDate > new Date(saoPauloDateOnly(now)))
     throw badRequest("A data de nascimento não pode ser futura.");
-  const student = await createStudent({ database, values: values.student.values });
+  const student = await createStudent({
+    database,
+    values: values.student.values,
+    authorId: recordedById,
+  });
   return student.id;
 }
 

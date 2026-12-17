@@ -31,6 +31,8 @@ void it("keeps the teacher's signal open across contacts and a financial handoff
     await db.semesterPlacement.deleteMany({ where: { student: students } });
     await db.contractRenegotiation.deleteMany({ where: { contract: { student: students } } });
     await db.semesterClassPlan.deleteMany({ where: { name: config.prefix } });
+    await db.noteRevision.deleteMany({ where: { note: { student: students } } });
+    await db.note.deleteMany({ where: { student: students } });
     await cleanEnrollmentFixtures(config);
     await db.$disconnect();
   });
@@ -258,4 +260,41 @@ void it("keeps the teacher's signal open across contacts and a financial handoff
   assert.equal(legacy.kind, "RISK");
   assert.equal(legacy.narrative, "Relato registrado anteriormente.");
   assert.equal(legacy.verbalReport, null);
+  const admin = session("ADMIN", ENROLLMENT_ADMIN_ID);
+  const own = await admin.notes.create({
+    owner: { studentId: student.id },
+    subject: "PERSONAL",
+    body: "Equipe",
+  });
+  const foreign = await admin.notes.create({ owner: { studentId: other.id }, body: "Outra" });
+  const risk = { ...signal, eventId: randomUUID() };
+  await assert.rejects(office().recordCase({ ...risk, note: foreign }), { code: "NOT_FOUND" });
+  await office().recordCase({ ...risk, note: own });
+  const [linked] = await office().caseHistory(target);
+  assert.equal(linked?.noteId, own.id);
+  for (const role of ["SECRETARY", "COORDINATOR"] as const) {
+    const restricted = session(role, ENROLLMENT_ADMIN_ID).semesterOrganization;
+    const [hidden] = await restricted.caseHistory(target);
+    assert.equal(hidden?.id, risk.eventId);
+    assert.equal(hidden?.noteId, null);
+    await assert.rejects(restricted.recordCase({ ...risk, eventId: randomUUID(), note: own }), {
+      code: "NOT_FOUND",
+    });
+  }
+  const updated = await admin.notes.edit({ ...own, subject: "FINANCIAL", body: "Financeiro" });
+  const [financial] = await session(
+    "COORDINATOR",
+    ENROLLMENT_ADMIN_ID,
+  ).semesterOrganization.caseHistory(target);
+  const [redacted] = await session(
+    "SECRETARY",
+    ENROLLMENT_ADMIN_ID,
+  ).semesterOrganization.caseHistory(target);
+  assert.equal(financial?.noteId, own.id);
+  assert.equal(redacted?.noteId, null);
+  await admin.notes.remove(updated);
+  const [removed] = await office().caseHistory(target);
+  assert.equal(removed?.noteId, null);
+  const finalState = await state();
+  assert.equal(finalState.exitRiskActive, true);
 });

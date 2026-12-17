@@ -216,7 +216,9 @@ async function createIntakeMembership(
         newStudent: values.student,
       })
     : null;
-  const student = contract?.student ?? (await createStudent({ database, values: values.student }));
+  const student =
+    contract?.student ??
+    (await createStudent({ database, values: values.student, authorId: recordedById }));
   const enrollment = target
     ? await createEnrollment({
         database: enrollmentDatabase,

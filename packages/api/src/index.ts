@@ -97,3 +97,4 @@ export type {
 export { visibleSubjects } from "./assistant/subjects.js";
 export type { ShownColumn as AssistantColumn } from "./assistant/presentation.js";
 export type { Cell as AssistantCell, Row as AssistantRow } from "./assistant/result.js";
+export { receiveNoteFile, downloadNoteFile } from "./notes/files.js";

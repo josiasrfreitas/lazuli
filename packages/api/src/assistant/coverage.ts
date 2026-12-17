@@ -125,4 +125,8 @@ export const coverage: Record<string, Decision> = {
   ChatToolCall: { excluded: "Internal tool payloads" },
   ChatUsage: { excluded: "Technical usage counters" },
   ChatSettings: { excluded: "Private assistant settings" },
+  Note: { excluded: "Subject-restricted notes (ADR 0034)" },
+  NoteRevision: { excluded: "Private note history (ADR 0034)" },
+  StoredFile: { excluded: "Private upload metadata (ADR 0034)" },
+  NoteAttachment: { excluded: "Private note attachments (ADR 0034)" },
 };

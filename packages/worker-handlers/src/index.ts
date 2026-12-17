@@ -26,3 +26,4 @@ export type { SendPortalFailureEmailResult } from "./email/send-portal-failure-e
 export { refreshStudentHealthPending } from "./students/health-pending.js";
 export { ensureCurrentStagePlans } from "./planning/ensure-stage-plans.js";
 export { extendExpenseForecast } from "./finance/expense-forecast.js";
+export { cleanExpiredFiles } from "./file-cleanup.js";
