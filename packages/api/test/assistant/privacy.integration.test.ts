@@ -6,6 +6,7 @@ import { catalogLabels, semesterLabel } from "../../src/assistant/sources/labels
 import { limit } from "../../src/assistant/sources/contract.js";
 import {
   cleanStudentsListFixture,
+  CLASS_B_CODE,
   seedStudentsListFixture,
   NOW,
   PREFIX,
@@ -181,4 +182,64 @@ void it("allows only catalog labels, even when the stage code itself contains fr
   assert.equal(labels.track({ productLine, name }), name);
   assert.equal(labels.track({ productLine: { key: "unknown" }, name }), null);
   assert.equal(semesterLabel({ name: "2044.1", startDate: NOW, endDate: NOW }), "2044.1");
+});
+
+async function addCustomStage(): Promise<void> {
+  const current = await db.stage.findFirstOrThrow({
+    where: { name: PREFIX + "Stage" },
+    select: { id: true, track: { select: { productLineId: true } } },
+  });
+  await db.stage.update({
+    where: { id: current.id },
+    data: { name: PREFIX + "Renamed", internalCode: privateTerm },
+  });
+  const next = await db.stage.create({
+    data: {
+      name: PREFIX + "New",
+      internalCode: "New_1.2-B",
+      sequence: 1,
+      track: { create: { productLineId: current.track.productLineId, name: PREFIX + "Custom" } },
+    },
+  });
+  const group = await db.class.update({
+    where: { internalCode: CLASS_B_CODE },
+    data: { sharedStageId: next.id },
+  });
+  await db.pedagogicalProgress.updateMany({
+    where: { enrollment: { classId: group.id } },
+    data: { stageId: next.id },
+  });
+}
+
+void it("preserves custom stages and tracks across filtering, grouping and repeated turns", async () => {
+  await addCustomStage();
+  const reader = session("SECRETARY");
+  const nome = "lista_alunos";
+  const filtros = { matriculado_agora: true };
+  const reply = await readSource(reader, { nome, filtros });
+  assert.equal(reply.status, "ok");
+  const { rows, total } = reply.result;
+  assert.ok(rows.some((row) => row.estagio === "New_1.2-B"));
+  assert.ok(rows.some((row) => /^Estágio sem código \d+$/u.test(String(row.estagio))));
+  assert.ok(rows.every((row) => /^Trilha \d+$/u.test(String(row.trilha))));
+  for (const field of ["estagio", "trilha"]) {
+    const values = new Set(rows.map((row) => row[field]));
+    assert.equal(values.size, 2);
+    let count = 0;
+    for (const value of values) {
+      assert.equal(typeof value, "string");
+      const filtered = await readSource(reader, {
+        nome,
+        filtros: { ...filtros, [field]: String(value) },
+      });
+      assert.equal(filtered.status, "ok");
+      assert.deepEqual(
+        filtered.result.rows,
+        rows.filter((row) => row[field] === value),
+      );
+      count += filtered.result.total;
+    }
+    assert.equal(count, total);
+  }
+  assert.deepEqual(await readSource(reader, { nome, filtros }), reply);
 });
