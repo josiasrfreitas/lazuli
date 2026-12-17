@@ -11,7 +11,8 @@ import { cleanup, save } from "./persistence.js";
 import type { Session } from "./session.js";
 
 export const modelId = "gpt-6-luna";
-const leaseMs = 150_000;
+const leaseMs = 150_000,
+  maxRequests = 11;
 type Lease = { sessionId: string; messageId: string; started: Date };
 type Reader = Pick<TransactionClient, "user" | "chatSettings">;
 export async function enabled(db: Reader, user: StaffUser): Promise<boolean> {
@@ -127,7 +128,7 @@ export function reserve(session: Session, lease: Lease): Reserve {
       )
         throw new AssistantError("budget");
       await tx.chatUsage.update({
-        where: { ...where, uncertainUsd: null },
+        where: { ...where, uncertainUsd: null, modelRequests: { lt: maxRequests } },
         data: { uncertainUsd: amount, modelRequests: { increment: 1 } },
       });
     });
@@ -158,12 +159,14 @@ export async function finish(
     const now = session.now ?? new Date();
     const { messageId, sessionId, started } = lease;
     const durationMs = now.getTime() - started.getTime();
+    const status = checkpoint ? "finished" : "failed";
+    const reason = checkpoint ? "stop" : "error";
     await tx.chatUsage.update({
       where: { messageId, status: "running" },
       data: {
         durationMs,
-        status: aborted ? "disconnected" : checkpoint ? "finished" : "failed",
-        finishReason: aborted ? "aborted" : checkpoint ? "stop" : "error",
+        status: aborted ? "disconnected" : status,
+        finishReason: aborted ? "aborted" : reason,
         clientDisconnected: aborted,
       },
     });

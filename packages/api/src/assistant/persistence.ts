@@ -26,7 +26,7 @@ export async function cleanup(tx: TransactionClient, now: Date): Promise<void> {
  SELECT "session_id","ordinal" FROM "AssistantTurn" WHERE expires_at <= ${now}
  ORDER BY expires_at LIMIT ${cleanupBatch} FOR UPDATE SKIP LOCKED)`;
 }
-export async function restore(session: Session, sessionId: string | undefined): Promise<Active> {
+export async function restore(session: Session, sessionId?: string): Promise<Active> {
   if (!sessionId)
     return {
       local: await createConversation(session),
