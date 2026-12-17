@@ -74,7 +74,10 @@ export const enrollments: Source = {
       take: limit + 1,
     });
     if (rows.length > limit)
-      throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).");
+      throw new SourceError(
+        "Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).",
+        "read_too_many_rows",
+      );
     if (rows.length === 0) return [];
     const current = await tx.enrollment.findMany({
       where: {

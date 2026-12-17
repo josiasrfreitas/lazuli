@@ -109,7 +109,11 @@ export async function installmentRows(
     dueTo: to,
     payerIds: personIds?.get("pagador"),
   });
-  if (!rows) throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate.");
+  if (!rows)
+    throw new SourceError(
+      "Mais de 5000 linhas. Restrinja o período com de e ate.",
+      "read_too_many_rows",
+    );
   const details = await installmentDetails(
     tx,
     rows.map((item) => item.installmentId),

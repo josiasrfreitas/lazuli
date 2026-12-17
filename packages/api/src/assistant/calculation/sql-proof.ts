@@ -1,3 +1,4 @@
+import { CalculationError } from "../codes.js";
 import type { SqlRequest } from "./contract.js";
 import { maskLiterals, selects, surface } from "./sql-text.js";
 import { Workspace } from "./workspace.js";
@@ -21,7 +22,7 @@ export async function requireProof(request: SqlRequest, proved: number): Promise
   const distinctRowsOnly = !/\b(?:sum|avg|total)\s*\(/iu.test(masked);
   if (blocks.length === 0) {
     if (tables.some((table) => table.joined && consumesMeasure(sql, table.name)))
-      throw new Error(unverified);
+      throw new CalculationError("calc_join_unproven", unverified);
     return;
   }
   for (const block of blocks) {
@@ -63,7 +64,7 @@ export function relations(sql: string): Relation[] {
       key: "internal_id_" + found.length,
     });
   }
-  if (found.length < 2) throw new Error(unverified);
+  if (found.length < 2) throw new CalculationError("calc_join_unproven", unverified);
   return found;
 }
 type Catalog = { inputs: Relation[]; columns: Map<Relation, string[]> };
@@ -71,7 +72,7 @@ const qualify =
   "Não foi possível identificar a coluna da junção. Qualifique a coluna com o nome da tabela ou seu alias.";
 function owner(field: string, { inputs, columns }: Catalog): string {
   const candidates = inputs.filter((input) => columns.get(input)?.includes(field));
-  if (candidates.length !== 1) throw new Error(qualify);
+  if (candidates.length !== 1) throw new CalculationError("calc_sql_unknown_column", qualify);
   return candidates[0]!.alias.toLowerCase();
 }
 // Resolve value operands separately from the CASE condition. A condition can
@@ -109,7 +110,8 @@ function contributors(projection: string, { inputs, columns }: Catalog): Relatio
   }
   if (aliases.size === 0) return projectedSources(masked, inputs);
   const selected = inputs.filter((input) => aliases.has(input.alias.toLowerCase()));
-  if (selected.length !== aliases.size) throw new Error(unverified);
+  if (selected.length !== aliases.size)
+    throw new CalculationError("calc_join_unproven", unverified);
   return selected;
 }
 function closing(text: string): number {
@@ -118,7 +120,7 @@ function closing(text: string): number {
     if (match[0] === "(") depth++;
     else if (depth-- === 0) return match.index;
   }
-  throw new Error(unverified);
+  throw new CalculationError("calc_join_unproven", unverified);
 }
 type ProbeContext = { request: SqlRequest; prefix: string };
 // Resolve derived columns through SQLite itself, retaining the original CTE scope.
@@ -130,7 +132,7 @@ async function sourceColumns(source: string, { request, prefix }: ProbeContext):
     prefix + "SELECT * FROM " + source + " LIMIT 0",
   );
   if (result.status !== "ok" || result.truncated || result.rows.length > 0)
-    throw new Error(qualify);
+    throw new CalculationError("calc_sql_unknown_column", qualify);
   return result.columns.map((name) => name.toLowerCase());
 }
 async function probe({ projection, relation }: Block, context: ProbeContext): Promise<string> {
@@ -166,9 +168,10 @@ export function numbered(relation: string, selected: Relation[]): string {
 async function verify({ tables, signal }: SqlRequest, sql: string): Promise<void> {
   const result = await new Workspace(tables, signal).verify(sql);
   if (result.status !== "ok" || result.truncated || result.rows.length !== 1 || !result.rows[0])
-    throw new Error(unverified);
+    throw new CalculationError("calc_join_unproven", unverified);
   if (Object.values(result.rows[0]).some((value) => Number(value) > 0))
-    throw new Error(
+    throw new CalculationError(
+      "calc_join_repeats_rows",
       "A junção repetiu linhas da fonte. Agregue a outra tabela pela chave antes de juntar.",
     );
 }

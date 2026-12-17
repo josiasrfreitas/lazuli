@@ -46,7 +46,7 @@ const dateValue = (value: JsonValue | undefined): string | undefined => {
     !Number.isFinite(Date.parse(value)) ||
     new Date(value).toISOString().slice(0, dateLength) !== value
   )
-    throw new SourceError("Use de e ate em AAAA-MM-DD.");
+    throw new SourceError("Use de e ate em AAAA-MM-DD.", "read_invalid_period");
   return value;
 };
 const equals = (left: Cell | undefined, right: JsonValue | undefined): boolean =>
@@ -55,7 +55,10 @@ const equals = (left: Cell | undefined, right: JsonValue | undefined): boolean =
 function dayFilter(value: string): (cell: Cell) => boolean {
   const day = normalize(value).replace(/[- ]feira$/u, "");
   if (!weekdays.acceptedValues.some((label) => normalize(label) === day))
-    throw new SourceError("Confira dias_da_turma entre " + suggestions(weekdays.acceptedValues));
+    throw new SourceError(
+      "Confira dias_da_turma entre " + suggestions(weekdays.acceptedValues),
+      "read_unknown_value",
+    );
   return (cell: Cell) =>
     typeof cell === "string" && cell.split(", ").some((label) => normalize(label) === day);
 }
@@ -68,7 +71,10 @@ const phrase = (value: string): string =>
     .join(" ") +
   " ";
 function ambiguousStage(options: string[]): never {
-  throw new SourceError("Estágio ambíguo. Use o rótulo completo entre " + suggestions(options));
+  throw new SourceError(
+    "Estágio ambíguo. Use o rótulo completo entre " + suggestions(options),
+    "read_ambiguous_stage",
+  );
 }
 
 function uniqueStage(matches: string[]): string[] {
@@ -110,6 +116,7 @@ function requireUnambiguous(term: string): void {
   if (/^PESSOA_AMBIGUA_\d+$/iu.test(term.trim()))
     throw new SourceError(
       "Há mais de uma pessoa. Escolha uma das referências oferecidas ou pergunte a qual pessoa se refere.",
+      "read_ambiguous_person",
     );
 }
 
@@ -124,14 +131,17 @@ function columnRole(source: Source, field: string): string {
 function forRole({ source, refs }: Context, [field, token]: [string, string]): string {
   const role = columnRole(source, field);
   if (role === "COLABORADOR" && refs.personIds(token).some((id) => refs.token(id, field) !== token))
-    throw new SourceError("Sem acesso à identificação desse colaborador nesta coluna.");
+    throw new SourceError(
+      "Sem acesso à identificação desse colaborador nesta coluna.",
+      "read_no_access",
+    );
   if (role === "COLABORADOR" && token.startsWith("PROFESSOR_")) return token;
   if (token.startsWith(role + "_")) return token;
   const equivalent = refs.equivalentPerson?.(token, role);
   if (equivalent) return equivalent;
   const own = token.split("_")[0]!.toLowerCase();
   const hint = source.columns[own]?.filter === "person" ? " Use o filtro " + own + "." : "";
-  throw new SourceError(`${token} não corresponde ao papel de ${field}.${hint}`);
+  throw new SourceError(`${token} não corresponde ao papel de ${field}.${hint}`, "read_wrong_role");
 }
 
 const invalidName = "Use campoNome com a coluna de pessoa e um filtro nomeComeca ou nomeContem.";
@@ -143,7 +153,7 @@ function nameTerm({ nomeComeca, nomeContem, campoNome }: Filters): string | null
     !term.trim() ||
     (nomeComeca !== undefined && nomeContem !== undefined)
   )
-    throw new SourceError(invalidName);
+    throw new SourceError(invalidName, "read_invalid_name_search");
   return term;
 }
 function planNameSearch(context: Context & Criteria): void {
@@ -155,8 +165,8 @@ function planNameSearch(context: Context & Criteria): void {
   const ref = refs.personRef(term);
   const field = campoNome ?? ref?.split("_")[0]?.toLowerCase();
   if (typeof field !== "string" || source.columns[field]?.filter !== "person")
-    throw new SourceError(invalidName);
-  if (Object.hasOwn(applied, field)) throw new SourceError(invalidName);
+    throw new SourceError(invalidName, "read_invalid_name_search");
+  if (Object.hasOwn(applied, field)) throw new SourceError(invalidName, "read_invalid_name_search");
   delete applied.nomeContem;
   delete applied.nomeComeca;
   delete applied.campoNome;
@@ -176,7 +186,10 @@ function selectPeople({ applied, searches }: Criteria, rows: Row[]): Row[] {
     });
     if (!Object.hasOwn(applied, field)) {
       if (selected.length === 0)
-        throw new SourceError("Nenhuma pessoa encontrada para esse termo.");
+        throw new SourceError(
+          "Nenhuma pessoa encontrada para esse termo.",
+          "read_person_not_found",
+        );
       applied[field] = [...new Set(selected.map((row) => row[field] ?? null))];
     }
   }
@@ -196,6 +209,7 @@ function validate({ source }: Context, [field, value]: [string, JsonValue]): Col
         (/^[a-z_]+$/u.test(field) ? field : "campo inválido") +
         ". Use de, ate ou igualdade em " +
         suggestions(Object.keys(source.columns)),
+      "read_unknown_filter",
     );
   return column;
 }
@@ -207,7 +221,7 @@ function addCriterion(context: Context & Criteria, [field, value]: [string, Json
     return;
   }
   if (column.filter === "document" && !/^DOCUMENTO_\d{1,6}$/u.test(value))
-    throw new SourceError("Use o apelido do documento ou nulo.");
+    throw new SourceError("Use o apelido do documento ou nulo.", "read_invalid_reference");
   if (column.filter === "person") {
     requireUnambiguous(value);
     const ref = refs.personRef(value);
@@ -241,7 +255,10 @@ function selectCategories(
       stages: source.columns[field]?.filter === "stage" ? refs.stages : undefined,
     });
     if (options.length > 0 && matches.length === 0)
-      throw new SourceError("Confira " + field + " entre " + suggestions(options));
+      throw new SourceError(
+        "Confira " + field + " entre " + suggestions(options),
+        "read_unknown_value",
+      );
     selected = selected.filter((row) => {
       const value = row[field];
       return typeof value === "string" && matches.includes(value);
@@ -256,7 +273,7 @@ function validateReferences(source: Source, filters: Filters): void {
     if (source.columns[key]?.unit !== "reference" || value === null) continue;
     const values = Array.isArray(value) ? value : [value];
     if (!values.every((item) => typeof item === "string" && isReference(item)))
-      throw new SourceError("Referência inválida.");
+      throw new SourceError("Referência inválida.", "read_invalid_reference");
   }
 }
 
@@ -275,6 +292,7 @@ function personNotes(
     if (other)
       throw new SourceError(
         `${token} não aparece em ${field}; aparece em ${other}. Use o filtro ${other}.`,
+        "read_wrong_role",
       );
     notes.push(`${token} não aparece neste assunto no período consultado.`);
   }
@@ -284,7 +302,7 @@ function personNotes(
 export function planFilters(context: Context, filters: Filters): Plan {
   const from = dateValue(filters.de);
   const to = dateValue(filters.ate);
-  if (from && to && from > to) throw new SourceError("Intervalo invertido.");
+  if (from && to && from > to) throw new SourceError("Intervalo invertido.", "read_invalid_period");
   const applied = { ...filters };
 
   const criteria: Criteria & Context = {

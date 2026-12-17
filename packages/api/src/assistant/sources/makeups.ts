@@ -43,7 +43,10 @@ export function clock(start: string): { hora: string; turno: string } {
 }
 export function checkSize(count: number): void {
   if (count > limit)
-    throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).");
+    throw new SourceError(
+      "Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).",
+      "read_too_many_rows",
+    );
 }
 const minutes = quantity("minutes");
 export const makeups: Source = {

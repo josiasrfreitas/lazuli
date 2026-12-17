@@ -1,4 +1,12 @@
 import { AmbiguousColumn } from "./calculation/ambiguous-column.js";
+import {
+  describeCalculation,
+  describeRead,
+  note,
+  SchemaReply,
+  toolCode,
+  type ToolRecord,
+} from "./record.js";
 import { jsonSchema, tool, type ToolSet } from "ai";
 import { calculate, description, schema } from "./calculation/index.js";
 import { UnusedResults } from "./calculation/unused-results.js";
@@ -36,20 +44,19 @@ const readSchema: Input = {
   required: ["nome"],
   additionalProperties: false,
 };
-export function tools(
-  conversation: Conversation,
-  state: {
-    events: Events;
-    signal: AbortSignal;
-    calls: Map<string, Input>;
-    results: Results;
-    abort: AbortController;
-    catalog: readonly VisibleSource[];
-    previous: Set<string>;
-  },
-): ToolSet {
-  const { events, signal, calls, results, abort, catalog } = state;
-  async function execute(input: Input, run: () => Promise<Saved>): Promise<object> {
+type Execute = (
+  input: Input,
+  how: { run: () => Promise<Saved>; about: Pick<ToolRecord, "tool"> },
+) => Promise<object>;
+function executor(conversation: Conversation, state: State): Execute {
+  const { signal, calls, results, abort } = state;
+  return async function execute(input: Input, { run, about }) {
+    const startedAt = performance.now();
+    const record = (end: Omit<ToolRecord, "tool" | "duration_ms">): void => {
+      note(() =>
+        state.record({ ...about, ...end, duration_ms: Math.round(performance.now() - startedAt) }),
+      );
+    };
     try {
       signal.throwIfAborted();
       const { id, result } = await run();
@@ -57,24 +64,52 @@ export function tools(
       signal.throwIfAborted();
       calls.set(id, input);
       results.set(id, result);
+      record({ outcome: "ok", rows: result.total });
       return view(id, result);
     } catch (error) {
-      if (error instanceof SourceError) return { erro: error.message };
+      if (error instanceof SourceError) {
+        record(
+          error instanceof SchemaReply
+            ? { outcome: "schema" }
+            : { outcome: "refused", code: toolCode(error, "read_refused") },
+        );
+        return { erro: error.message };
+      }
+      const code = error instanceof Error ? toolCode(error) : undefined;
+      record({ outcome: "failed", ...(code ? { code } : {}) });
       abort.abort(error);
       return { erro: "Não consegui concluir." };
     }
-  }
+  };
+}
+type State = {
+  events: Events;
+  signal: AbortSignal;
+  calls: Map<string, Input>;
+  results: Results;
+  abort: AbortController;
+  catalog: readonly VisibleSource[];
+  previous: Set<string>;
+  /** Keeps what a call did, in codes, for the log. */
+  record: (call: ToolRecord) => void;
+};
+export function tools(conversation: Conversation, state: State): ToolSet {
+  const { events, signal, results, catalog } = state;
+  const execute = executor(conversation, state);
   const consultar = tool({
     description: "Leia uma lista. Esquema opcional para descobrir entradas.",
     inputSchema: jsonSchema<Request>(readSchema),
     strict: false,
     execute: (request) =>
-      execute(request, async () => {
-        if (!catalog.some((source) => source.key === request.nome))
-          throw new SourceError("Ainda não consulto esse assunto.");
-        const subject = sourceLabels(catalog)[request.nome]?.subject;
-        await events({ type: "reading", source: request.nome, ...(subject ? { subject } : {}) });
-        return conversation.read(request);
+      execute(request, {
+        about: describeRead(catalog, request),
+        run: async () => {
+          if (!catalog.some((source) => source.key === request.nome))
+            throw new SourceError("Ainda não consulto esse assunto.", "read_unknown_list");
+          const subject = sourceLabels(catalog)[request.nome]?.subject;
+          await events({ type: "reading", source: request.nome, ...(subject ? { subject } : {}) });
+          return conversation.read(request);
+        },
       }),
   });
   const calcular = tool({
@@ -82,31 +117,37 @@ export function tools(
     inputSchema: jsonSchema<Input>(schema("ladder")),
     strict: false,
     execute: (input) =>
-      execute(input, async () => {
-        await events({ type: "calculating" });
-        const ids = Array.isArray(input.ids)
-          ? input.ids.filter(
-              (id): id is string =>
-                typeof id === "string" && (results.has(id) || state.previous.has(id)),
-            )
-          : [];
-        const checked = await load(conversation, { ids, signal });
-        let result: Result;
-        try {
-          result = await calculate(input, {
-            results: checked,
-            engine: "ladder",
-            groups: new Map(),
-            signal,
-          });
-        } catch (error) {
-          if (signal.aborted || error instanceof Busy || !(error instanceof Error)) throw error;
-          if (error instanceof SourceError) throw error;
-          if (error instanceof AmbiguousColumn || error instanceof UnusedResults)
-            throw new SourceError(error.message);
-          throw new SourceError("Não consegui concluir o cálculo. Verifique os dados e os passos.");
-        }
-        return conversation.keep(result, ids);
+      execute(input, {
+        about: describeCalculation(input),
+        run: async () => {
+          await events({ type: "calculating" });
+          const ids = Array.isArray(input.ids)
+            ? input.ids.filter(
+                (id): id is string =>
+                  typeof id === "string" && (results.has(id) || state.previous.has(id)),
+              )
+            : [];
+          const checked = await load(conversation, { ids, signal });
+          let result: Result;
+          try {
+            result = await calculate(input, {
+              results: checked,
+              engine: "ladder",
+              groups: new Map(),
+              signal,
+            });
+          } catch (error) {
+            if (signal.aborted || error instanceof Busy || !(error instanceof Error)) throw error;
+            if (error instanceof SourceError) throw error;
+            if (error instanceof AmbiguousColumn || error instanceof UnusedResults)
+              throw new SourceError(error.message, toolCode(error, "calc_refused"));
+            throw new SourceError(
+              "Não consegui concluir o cálculo. Verifique os dados e os passos.",
+              toolCode(error, "calc_refused"),
+            );
+          }
+          return conversation.keep(result, ids);
+        },
       }),
   });
   return { consultar, calcular };

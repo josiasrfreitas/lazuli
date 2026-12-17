@@ -33,7 +33,10 @@ export function dateRange({ from, to }: ReadContext): { gte?: Date; lte?: Date }
 }
 export function complete<T>(rows: T[]): T[] {
   if (rows.length > limit)
-    throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate.");
+    throw new SourceError(
+      "Mais de 5000 linhas. Restrinja o período com de e ate.",
+      "read_too_many_rows",
+    );
   return rows;
 }
 export const cents = 100;

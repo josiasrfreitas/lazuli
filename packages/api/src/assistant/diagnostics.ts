@@ -1,6 +1,7 @@
 import { AssistantLimitError } from "@lazuli/integrations/chat-model";
 import { createServiceLogger } from "@lazuli/logging";
 import { EngineError } from "./engine-error.js";
+import type { AnswerOutcome, AnswerRecord } from "./record.js";
 import { APICallError } from "ai";
 
 const firstStatus = 100,
@@ -81,4 +82,29 @@ export function failureDetails(
 
 export function logFailure(details: FailureDetails): void {
   logger.error(details, "Assistant answer failed");
+}
+
+export type AnswerLog = AnswerRecord & {
+  /** The turn's id, the same one the ledger keeps. */
+  answer_id: string;
+  model: string;
+  outcome: AnswerOutcome;
+  duration_ms: number;
+};
+/** Where the line goes; a test may replace it. */
+export const answerLog = {
+  write(details: AnswerLog): void {
+    logger.info(details, "Assistant answer finished");
+  },
+};
+/** Writes the line after the answer and never stops, delays or changes it. */
+export function logAnswer(details: AnswerLog): void {
+  // A later turn of the event loop, so the stream closes before even a slow logger runs.
+  setImmediate(() => {
+    try {
+      answerLog.write(details);
+    } catch {
+      return;
+    }
+  });
 }

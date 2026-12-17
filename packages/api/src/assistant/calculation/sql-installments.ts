@@ -1,3 +1,4 @@
+import { CalculationError } from "../codes.js";
 import type { Result } from "../result.js";
 import type { SqlRequest } from "./contract.js";
 import { Workspace } from "./workspace.js";
@@ -35,7 +36,10 @@ export async function sqlInstallments(
   if (!relation) return;
   const result = await new Workspace(tables, signal).verify("SELECT DISTINCT parcela " + relation);
   if (result.status !== "ok" || result.truncated)
-    throw new Error("Não foi possível conferir as parcelas. Reveja o recorte.");
+    throw new CalculationError(
+      "calc_unavailable",
+      "Não foi possível conferir as parcelas. Reveja o recorte.",
+    );
   return installments(result.rows);
 }
 

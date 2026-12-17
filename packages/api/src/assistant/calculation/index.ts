@@ -1,3 +1,4 @@
+import { CalculationError } from "../codes.js";
 import { AmbiguousColumn } from "./ambiguous-column.js";
 import { UnusedResults } from "./unused-results.js";
 import type { JsonValue } from "../../catalog/definition.js";
@@ -74,11 +75,12 @@ function cellType(value: Row[string] | undefined, old?: Column): Column["type"] 
 function selectEngine(input: Input, engine: Engine): "sql" | "steps" {
   const selected = both(engine) ? input.motor : engine;
   if (selected !== "steps" && selected !== "sql")
-    throw new Error("Escolha motor steps ou sql. Comece por steps.");
+    throw new CalculationError("calc_engine", "Escolha motor steps ou sql. Comece por steps.");
   const permitted = new Set(["ids", selected, ...(both(engine) ? ["motor", "motivo"] : [])]);
   const extra = Object.keys(input).filter((field) => !permitted.has(field));
   if (extra.length > 0)
-    throw new Error(
+    throw new CalculationError(
+      "calc_unused_field",
       "Campo não aplicado: " + extra.join(", ") + ". Passe os filtros dentro de " + selected + ".",
     );
 
@@ -138,15 +140,20 @@ function loadTables(input: Input, results: Results): Result[] {
     ids.length > maxInputs ||
     new Set(ids).size !== ids.length
   )
-    throw new Error("Informe ids uma vez cada, de r1 até o último resultado disponível.");
+    throw new CalculationError(
+      "calc_unknown_result",
+      "Informe ids uma vez cada, de r1 até o último resultado disponível.",
+    );
   return ids.map((id): Result => {
     const table = typeof id === "string" && /^r[1-9]\d*$/u.test(id) ? results.get(id) : undefined;
     if (!table || typeof id !== "string")
-      throw new Error(
+      throw new CalculationError(
+        "calc_unknown_result",
         "Use somente ids presentes nesta conversa. Disponíveis: " + [...results.keys()].join(", "),
       );
     if (table.cut || table.total > table.rows.length)
-      throw new Error(
+      throw new CalculationError(
+        "calc_cut_result",
         id + " foi cortado. Refaça a leitura com filtros mais específicos ou use indicadores.",
       );
     if (table.joined) retainJoinMarker(table.rows);
@@ -162,12 +169,14 @@ async function calculateSql(
   }: { tables: Result[]; signal: AbortSignal | undefined; groups: Context["groups"] },
 ): Promise<Result> {
   if (typeof input.sql === "string" && /GRUPO_\d+/i.test(input.sql))
-    throw new Error(
+    throw new CalculationError(
+      "calc_group",
       "Para recortar um grupo use steps filter com test eq sobre o resultado anterior.",
     );
 
   coverage(input, { tables, engine: "sql", groups });
-  if (typeof input.sql !== "string") throw new Error("Informe sql com SELECT sobre os ids.");
+  if (typeof input.sql !== "string")
+    throw new CalculationError("calc_sql_invalid", "Informe sql com SELECT sobre os ids.");
   const { output, covered } = await runSql(input, { sql: input.sql, tables, signal, groups });
   return assemble(output, { tables, covered });
 }
@@ -251,18 +260,22 @@ function intersect(
     const values: JsonValue[] = Array.isArray(step.value) ? step.value : [step.value ?? null];
     if (!values.some((value) => isGroup(value))) return step;
     if (typeof step.test !== "string" || !["eq", "contains", "in"].includes(step.test))
-      throw new Error("Para selecionar um grupo use eq ou in.");
+      throw new CalculationError("calc_group", "Para selecionar um grupo use eq ou in.");
     const [, id, field] = /^(r\d+)_(.+)$/.exec(step.column) ?? [];
     const name = field ?? step.column;
     const table = tables.find(
       (table) => (!id || id === table.name) && table.columns.some((column) => column.name === name),
     );
-    if (!table) throw new Error("Use uma coluna de pessoa da lista original para filtrar o grupo.");
+    if (!table)
+      throw new CalculationError(
+        "calc_group",
+        "Use uma coluna de pessoa da lista original para filtrar o grupo.",
+      );
     const present = new Set(table.rows.map((record) => record[name]));
     const selected = values.flatMap<JsonValue>((itemValue) => {
       if (!isGroup(itemValue)) return [itemValue];
       const members = groups?.get(itemValue.toUpperCase());
-      if (!members) throw new Error("Grupo desconhecido nesta conversa.");
+      if (!members) throw new CalculationError("calc_group", "Grupo desconhecido nesta conversa.");
       return [...members].filter((member) => present.has(member));
     });
     const expanded = { ...step, test: "in", value: [...new Set(selected)] };

@@ -63,6 +63,7 @@ export const schedules: Source = {
     if (slots.length > limit)
       throw new SourceError(
         "Mais de 5000 horários. Restrinja o período com de e ate (AAAA-MM-DD).",
+        "read_too_many_rows",
       );
     if (slots.length === 0) return [];
     const groups = await classRows(context, {
