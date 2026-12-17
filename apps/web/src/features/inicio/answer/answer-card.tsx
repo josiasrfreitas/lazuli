@@ -27,8 +27,8 @@ import styles from "./answer.module.css";
 
 /*
  * An answer of the Início's conversation as one framed piece (issue #365), in the language of the
- * workshop's composition A (`inicio-workshop/chat/transcript.tsx`: the blocks inside one card on
- * the card tone, the spreadsheet at its foot): a header with what was read and the period it
+ * workshop's composition A (the blocks inside one card on the card tone, the spreadsheet at its
+ * foot): a header with what was read and the period it
  * covers, the body (`answer-body.tsx`), and a footer with "Fixar no Início" and "Baixar planilha".
  *
  * A sibling of `chat-elements/catalog-answer.tsx` (PR 384), reading the same message parts
@@ -222,7 +222,6 @@ export function AnswerCard({
   entering = false,
   message,
   pin,
-  exportSlot,
   ...progress
 }: {
   /** Rises into place; a card that takes over from `AnswerPending` is already there. */
@@ -230,8 +229,6 @@ export function AnswerCard({
   message: ChatUIMessage;
   /** "Fixar no Início" for an answer whose reads can run again; absent otherwise. */
   pin?: PinControl | undefined;
-  /** Replaces the spreadsheet action (the laboratory's scenario answers have no real read). */
-  exportSlot?: ReactNode;
 } & ReadProgress): ReactElement | null {
   const parts = answerParts(message);
   if (parts === null) return null;
@@ -261,7 +258,7 @@ export function AnswerCard({
         />
       ) : null}
       <BlockDefinitions blocks={parts.blocks} results={parts.results} />
-      <AnswerFooter exports={exportSlot ?? readExports(parts)} pin={pin} />
+      <AnswerFooter exports={readExports(parts)} pin={pin} />
     </section>
   );
 }

@@ -12,7 +12,8 @@ import {
 } from "../class-records/data.js";
 import { timeStringToDate } from "../classes/time.js";
 import { assertNoTeacherConflict, assertTeacherEligible } from "../teachers/availability.js";
-import { meetingsBetween } from "../teachers/schedule.js";
+import { enrolledAtMeeting } from "./availability.js";
+import { meetingsBetween, type TeacherMeeting } from "../teachers/schedule.js";
 import { badRequest, notFound } from "../trpc/errors.js";
 import type { AppointmentContext } from "./data.js";
 
@@ -163,55 +164,86 @@ async function assertEnrollmentForAppointment(
     throw badRequest("Complemento PPT exige uma matrícula PPT vigente na data.");
 }
 
+type Conflict = {
+  classes: Set<string>;
+  lesson: TeacherMeeting | undefined;
+  booked: boolean;
+};
+type Lookup = (candidate: MeetingCandidate) => Conflict;
+
+export async function studentConflicts(
+  { database, now }: Pick<AppointmentContext, "database" | "now">,
+  { studentId, from, through }: { studentId: string | undefined; from: string; through: string },
+): Promise<Lookup> {
+  const date = { gte: new Date(from), lte: new Date(through) };
+  const select = { date: true, startTime: true, endTime: true };
+  const [meetings, enrollments, appointments, visits] = await Promise.all([
+    meetingsBetween({ database, from, through, now }),
+    studentId
+      ? database.enrollment.findMany({
+          where: {
+            studentId,
+            deletedAt: null,
+            entryDate: { lte: date.lte },
+            OR: [{ exitDate: null }, { exitDate: { gt: date.gte } }],
+          },
+          select: { classId: true, entryDate: true, exitDate: true },
+        })
+      : [],
+    studentId
+      ? database.pedagogicalAppointment.findMany({
+          where: { studentId, date, deletedAt: null, status: { not: "CANCELLED" } },
+          select,
+        })
+      : [],
+    studentId
+      ? database.entryVisit.findMany({
+          where: { candidate: { studentId }, date, deletedAt: null, status: { not: "CANCELLED" } },
+          select,
+        })
+      : [],
+  ]);
+  const days = new Map<string, TeacherMeeting[]>();
+  for (const meeting of meetings) {
+    if (meeting.cancelled) continue;
+    const group = days.get(meeting.date) ?? [];
+    group.push(meeting);
+    days.set(meeting.date, group);
+  }
+  const intervals = [...appointments, ...visits].map((row) => ({
+    date: dateOnly(row.date),
+    startTime: timeOnly(row.startTime),
+    endTime: timeOnly(row.endTime),
+  }));
+  return (candidate) => {
+    const overlaps = (days.get(candidate.date) ?? []).filter((row) =>
+      intervalsOverlap(candidate, row),
+    );
+    return {
+      classes: new Set(overlaps.map((row) => row.classId)),
+      lesson: overlaps.find((row) => enrolledAtMeeting(enrollments, row)),
+      booked: intervals.some(
+        (row) => row.date === candidate.date && intervalsOverlap(candidate, row),
+      ),
+    };
+  };
+}
+
 async function assertStudentAvailable(
   context: AppointmentContext,
-  options: {
-    studentId: string;
-    candidate: {
-      date: string;
-      startTime: string;
-      endTime: string;
-    };
-  },
+  { studentId, candidate }: { studentId: string; candidate: MeetingCandidate },
 ): Promise<void> {
-  const { studentId, candidate } = options;
-
-  const { database } = context;
-  const date = new Date(candidate.date);
-  const [enrollments, appointments, visits, meetings] = await Promise.all([
-    database.enrollment.findMany({
-      where: {
-        studentId,
-        deletedAt: null,
-        entryDate: { lte: date },
-        OR: [{ exitDate: null }, { exitDate: { gt: date } }],
-      },
-      select: { classId: true },
-    }),
-    database.pedagogicalAppointment.findMany({
-      where: { studentId, date, deletedAt: null, status: { not: "CANCELLED" } },
-    }),
-    database.entryVisit.findMany({
-      where: { candidate: { studentId }, date, deletedAt: null, status: { not: "CANCELLED" } },
-    }),
-    meetingsBetween({ database, from: candidate.date, through: candidate.date, now: context.now }),
-  ]);
-  const classIds = new Set(enrollments.map((row) => row.classId));
-  const scheduledClass = meetings.find(
-    (row) => !row.cancelled && classIds.has(row.classId) && intervalsOverlap(candidate, row),
-  );
+  const conflicts = await studentConflicts(context, {
+    studentId,
+    from: candidate.date,
+    through: candidate.date,
+  });
+  const { lesson: scheduledClass, booked } = conflicts(candidate);
   if (scheduledClass)
     throw badRequest(
       `O aluno já tem aula em ${scheduledClass.classCode}, ${scheduledClass.startTime}–${scheduledClass.endTime}.`,
     );
-  if (
-    [...appointments, ...visits].some((row) =>
-      intervalsOverlap(candidate, {
-        startTime: timeOnly(row.startTime),
-        endTime: timeOnly(row.endTime),
-      }),
-    )
-  )
+  if (booked)
     throw badRequest("O aluno já tem outro atendimento ou aula experimental neste horário.");
 }
 

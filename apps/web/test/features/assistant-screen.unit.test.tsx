@@ -45,7 +45,7 @@ after(() => window.close());
 const { createRoot } = await import("react-dom/client");
 const { AssistantHome } = await import("../../src/features/assistant/assistant-home.js");
 const { recordedEngine, recordedSubjects } =
-  await import("../../src/features/assistant/recorded/engine.js");
+  await import("../support/recorded-assistant/engine.js");
 const { createTRPCClient, trpc } = await import("../../src/lib/trpc.js");
 const { Landing } = await import("../../src/features/inicio/home/landing.js");
 
@@ -152,6 +152,7 @@ void it("offers only questions about what the server says this person can ask", 
   assert.equal(withReceipts.length, 4);
   assert.ok(withReceipts.includes("Quanto recebemos por mês neste ano?"));
   assert.deepEqual(offered(["lista_turmas"]), [SEATS]);
+  assert.deepEqual(offered(["lista_horarios"]), ["Quais horários têm vaga à tarde?"]);
   assert.deepEqual(offered([]), []);
 });
 
@@ -184,17 +185,38 @@ void it("shows the rest of the answer when one part fails", async () => {
     {
       type: "part",
       position: 1,
-      part: { type: "table", result: "missing", columns: ["turma"], title: "Some" },
+      part: {
+        type: "table",
+        width: "full",
+        style: null,
+        result: "missing",
+        columns: ["turma"],
+        title: "Some",
+      },
     },
     {
       type: "part",
       position: 2,
-      part: { type: "table", result: "seats", columns: ["inexistente"], title: "Outra" },
+      part: {
+        type: "table",
+        width: "full",
+        style: null,
+        result: "seats",
+        columns: ["inexistente"],
+        title: "Outra",
+      },
     },
     {
       type: "part",
       position: 3,
-      part: { type: "table", result: "seats", columns: ["turma"], title: "Turmas" },
+      part: {
+        type: "table",
+        width: "full",
+        style: null,
+        result: "seats",
+        columns: ["turma"],
+        title: "Turmas",
+      },
     },
     { type: "done" },
   ];

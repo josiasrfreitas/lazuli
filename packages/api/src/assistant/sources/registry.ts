@@ -79,7 +79,15 @@ export function permitted(source: Source, actor: ReadContext["actor"]): Source {
   });
   const columns = Object.fromEntries(fields);
   if (!Object.hasOwn(columns, source.date.column)) throw new TRPCError({ code: "FORBIDDEN" });
-  return { ...source, columns };
+  const { teacherMeaning, people, ...base } = source;
+  const meaning =
+    columns.professor && teacherMeaning ? source.meaning + " " + teacherMeaning : source.meaning;
+  return {
+    ...base,
+    columns,
+    meaning,
+    ...(people && (!source.columns.colaborador || columns.colaborador) ? { people } : {}),
+  };
 }
 
 async function execute(

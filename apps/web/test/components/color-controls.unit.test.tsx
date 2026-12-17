@@ -2,15 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Checkbox, SegmentedControl, SegmentedControlItem, Switch, TableRow } from "@lazuli/ui";
-import { ThemeToggle } from "../../src/components/app-shell/theme-toggle.js";
 import { ProjectionCode } from "../../src/features/student-attendance/projection-code.js";
-
-void it("renders the staff theme action as a native button with both theme-specific names", () => {
-  const markup = renderToStaticMarkup(<ThemeToggle />);
-  assert.match(markup, /^<button\b[^>]*type="button"/u);
-  assert.match(markup, /Ativar tema claro/u);
-  assert.match(markup, /Ativar tema escuro/u);
-});
 
 void it("exposes row and form selection independently of fill colors", () => {
   const markup = renderToStaticMarkup(

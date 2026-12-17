@@ -211,17 +211,20 @@ function classAvailability(
   };
 }
 
-function enrolledMeetings(data: AvailabilityData): TeacherMeeting[] {
-  return data.meetings.filter(
-    (row) =>
-      !row.cancelled &&
-      data.enrollments.some(
-        (enrollment) =>
-          enrollment.classId === row.classId &&
-          dateOnly(enrollment.entryDate) <= row.date &&
-          (!enrollment.exitDate || dateOnly(enrollment.exitDate) > row.date),
-      ),
+export function enrolledAtMeeting(
+  enrollments: AvailabilityData["enrollments"],
+  row: { classId: string; date: string },
+): boolean {
+  return enrollments.some(
+    (enrollment) =>
+      enrollment.classId === row.classId &&
+      dateOnly(enrollment.entryDate) <= row.date &&
+      (!enrollment.exitDate || dateOnly(enrollment.exitDate) > row.date),
   );
+}
+
+function enrolledMeetings(data: AvailabilityData): TeacherMeeting[] {
+  return data.meetings.filter((row) => !row.cancelled && enrolledAtMeeting(data.enrollments, row));
 }
 
 function interval(row: TimedRow): Omit<BusyInterval, "label"> {

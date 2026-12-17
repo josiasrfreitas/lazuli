@@ -53,11 +53,25 @@ const TIME_END = 16;
 const civil = (value: Date): string => value.toISOString().slice(0, DATE_LENGTH);
 const time = (value: Date): string => value.toISOString().slice(TIME_START, TIME_END);
 
+export function sessionSubstitute(
+  session: Pick<EvidenceSession, "date" | "scheduleSlotId" | "id"> & {
+    class: Pick<EvidenceSession["class"], "substitutions">;
+  },
+): EvidenceSession["class"]["substitutions"][number] | undefined {
+  return session.class.substitutions.find(
+    (row) =>
+      row.date.getTime() === session.date.getTime() &&
+      (session.scheduleSlotId
+        ? row.scheduleSlotId === session.scheduleSlotId
+        : row.classSessionId === session.id),
+  );
+}
 export function evidenceSessionTeacher(
   session: Pick<
     EvidenceSession,
-    "id" | "date" | "scheduleSlotId" | "classRecord" | "responsibilityFrozenAt" | "usualTeacherId"
+    "id" | "date" | "scheduleSlotId" | "responsibilityFrozenAt" | "usualTeacherId"
   > & {
+    classRecord: Pick<NonNullable<EvidenceSession["classRecord"]>, "teachingTeacher"> | null;
     class: Pick<
       EvidenceSession["class"],
       "teacherId" | "teacher" | "teacherAssignments" | "substitutions"
@@ -65,13 +79,7 @@ export function evidenceSessionTeacher(
   },
 ): { id: string; name: string } | null {
   if (session.classRecord) return session.classRecord.teachingTeacher;
-  const substitute = session.class.substitutions.find(
-    (row) =>
-      row.date.getTime() === session.date.getTime() &&
-      (session.scheduleSlotId
-        ? row.scheduleSlotId === session.scheduleSlotId
-        : row.classSessionId === session.id),
-  );
+  const substitute = sessionSubstitute(session);
   if (substitute) return substitute.teacher;
   if (session.responsibilityFrozenAt)
     return (

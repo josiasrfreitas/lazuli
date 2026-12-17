@@ -9,7 +9,6 @@ import {
 } from "../../src/features/assistant/chart-model.js";
 import { columnLabel, formatCell, presentAll } from "../../src/features/assistant/columns.js";
 import { httpEngine } from "../../src/features/assistant/http-engine.js";
-import { sortRows } from "../../src/features/assistant/recorded/sort.js";
 import {
   applyEvent,
   startTurn,
@@ -32,7 +31,14 @@ void it("keeps the parts in their order even when one arrives late", () => {
     {
       type: "part",
       position: 1,
-      part: { type: "table", result: "r1", columns: ["aluno"], title: "Lista" },
+      part: {
+        type: "table",
+        width: "full",
+        style: null,
+        result: "r1",
+        columns: ["aluno"],
+        title: "Lista",
+      },
     },
     text(0, "Antes"),
     text(0, " disso."),
@@ -64,7 +70,14 @@ void it("finishes on a visual alone and rejects an omitted or blank answer", () 
     {
       type: "part",
       position: 0,
-      part: { type: "table", result: "r1", title: "Turmas", columns: ["turma"] },
+      part: {
+        type: "table",
+        width: "full",
+        style: null,
+        result: "r1",
+        title: "Turmas",
+        columns: ["turma"],
+      },
     },
     { type: "done" },
   ]);
@@ -136,6 +149,8 @@ function chart(axes: readonly [string, string], window: ResultWindow): ChartMode
   ]);
   const part: Omit<ChartRequest, "x" | "y"> = {
     type: "chart",
+    width: "full",
+    style: null,
     form: "bar",
     extra: [],
     split: null,
@@ -165,49 +180,6 @@ void it("says how many categories were left out and refuses what cannot be drawn
   assert.deepEqual([many?.shown, many?.total], [24, 40]);
   assert.equal(chart(["mes", "mes"], windowOf(["A"])), null);
   assert.equal(chart(["turma", "valor"], windowOf(["A"])), null);
-});
-
-function ordered(
-  column: AssistantColumn,
-  values: readonly (string | number | boolean | null)[],
-): string[] {
-  const rows = values.map((value) => ({ [column.name]: value }));
-  return sortRows(rows, { column, direction: "asc" }).map((row) =>
-    plain(formatCell(row[column.name], column)),
-  );
-}
-
-void it("sorts words as they are read, not as they are stored", () => {
-  const method: AssistantColumn = {
-    name: "metodo",
-    type: "text",
-    values: { PIX: "Pix", CASH: "Dinheiro", CREDIT: "Cartão de crédito" },
-  };
-  // Stored, CASH comes before CREDIT; read, "Cartão" comes before "Dinheiro".
-  assert.deepEqual(ordered(method, ["PIX", "CASH", null, "CREDIT"]), [
-    "Cartão de crédito",
-    "Dinheiro",
-    "Pix",
-    "—",
-  ]);
-  const rows = [{ metodo: "CASH" }, { metodo: null }, { metodo: "PIX" }];
-  assert.deepEqual(
-    sortRows(rows, { column: method, direction: "desc" }).map((row) => row.metodo),
-    ["PIX", "CASH", null],
-  );
-  assert.deepEqual(ordered({ name: "com_vaga", type: "boolean" }, [true, false]), ["Não", "Sim"]);
-});
-
-void it("sorts numbers and dates by value, not by their text", () => {
-  assert.deepEqual(ordered({ name: "vagas", type: "number" }, [10, 9, 100]), ["9", "10", "100"]);
-  assert.deepEqual(
-    ordered({ name: "data", type: "date" }, ["2026-12-01", "2026-02-20", "2025-12-31"]),
-    ["31/12/2025", "20/02/2026", "01/12/2026"],
-  );
-  assert.deepEqual(ordered({ name: "mes", type: "text", unit: "month" }, ["2026-04", "2026-01"]), [
-    plain(formatCell("2026-01", { name: "mes", type: "text" })),
-    plain(formatCell("2026-04", { name: "mes", type: "text" })),
-  ]);
 });
 
 void it("takes a refusal as certain and a proxy in trouble as an answer that may exist", async (context) => {

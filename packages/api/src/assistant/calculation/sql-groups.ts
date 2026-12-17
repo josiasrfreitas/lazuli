@@ -46,7 +46,7 @@ export async function sqlTotals({
   sql: input,
   tables,
   signal,
-}: SqlRequest): Promise<{ grouped?: boolean; grand?: Row | undefined }> {
+}: SqlRequest): Promise<{ grouped?: boolean; grand?: Row | undefined; additive?: string[] }> {
   const sql = input.trim().replace(/;$/, "");
   const masked = maskLiterals(sql);
 
@@ -68,5 +68,11 @@ export async function sqlTotals({
   const result = await new Workspace(tables, signal).verify(statement);
   if (result.status !== "ok" || result.truncated || result.rows.length !== 1)
     throw new Error("Não foi possível conferir o total geral. Reveja o agrupamento.");
-  return { grouped: true, grand: result.rows[0] };
+  const additive = metrics.flatMap((expression) => {
+    const match = /^\s*(?:count|sum)\(\s*(?:\*|(?:\w+\.)?\w+)\s*\)\s+as\s+(\w+)\s*$/iu.exec(
+      expression,
+    );
+    return match ? [match[1]!] : [];
+  });
+  return { grouped: true, grand: result.rows[0], additive };
 }

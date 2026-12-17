@@ -123,7 +123,7 @@ void it("keeps the usage totals for SYSTEM_ADMIN only", async () => {
   }
 });
 
-void it("reports the unconfigured state to the laboratory without a provider key", async (testContext) => {
+void it("reports the unconfigured state to the developer without a provider key", async (testContext) => {
   testContext.mock.property(process, "env", {});
   const db = { chatSettings: { findUnique: () => Promise.resolve(null) } };
   const caller = createCaller({ ...systemAdminContext(), db: db as object as Context["db"] });

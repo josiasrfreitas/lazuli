@@ -1,3 +1,4 @@
+import type { EnrollmentAction, Enrollment } from "@lazuli/db/prisma";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { dateOnlyUtc } from "./effective-date.js";
 import { closeActiveEnrollment, loadActiveEnrollment, type EnrollmentDatabase } from "./data.js";
@@ -58,7 +59,7 @@ export async function closeEnrollment(input: {
   await input.database.enrollmentAction.create({
     data: {
       enrollmentId: input.enrollmentId,
-      kind: input.reason === "SUSPENDED" ? "PAUSE" : "EXIT",
+      kind: closureKind(input.reason),
       status: day === today ? "APPLIED" : "SCHEDULED",
       effectiveDate,
       recordedById: input.staffUserId,
@@ -66,4 +67,23 @@ export async function closeEnrollment(input: {
   });
 
   return { enrollmentId: input.enrollmentId, exitDate: effectiveDate, exitReason: input.reason };
+}
+
+function closureKind(
+  reason: NonNullable<Enrollment["exitReason"]>,
+): "PAUSE" | "EXIT" | "CORRECTION" {
+  if (reason === "CORRECTION") return "CORRECTION";
+  return reason === "SUSPENDED" ? "PAUSE" : "EXIT";
+}
+export function appliedClosureReason(
+  action: Pick<EnrollmentAction, "kind" | "status" | "effectiveDate" | "exitReason"> & {
+    enrollment: Pick<Enrollment, "exitDate" | "exitReason">;
+  },
+): Enrollment["exitReason"] {
+  if (action.status !== "APPLIED" || action.kind === "CORRECTION") return null;
+  const { exitDate, exitReason } = action.enrollment;
+  const reason =
+    action.exitReason ??
+    (exitDate?.getTime() === action.effectiveDate.getTime() ? exitReason : null);
+  return reason && closureKind(reason) === action.kind ? reason : null;
 }
