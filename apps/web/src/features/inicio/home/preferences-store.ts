@@ -18,7 +18,7 @@ import {
  * changes. No migration was made for it.
  */
 
-export type HomePreferencesStore = {
+type HomePreferencesStore = {
   read: (personId: string) => HomePreferences | null;
   write: (personId: string, preferences: HomePreferences) => void;
   clear: (personId: string) => void;
@@ -35,7 +35,7 @@ function notify(personId: string): void {
   for (const listener of listeners.get(personId) ?? []) listener();
 }
 
-export const localPreferencesStore: HomePreferencesStore = {
+const localPreferencesStore: HomePreferencesStore = {
   read(personId) {
     try {
       return parsePreferences(globalThis.localStorage?.getItem(preferencesKey(personId)) ?? null);

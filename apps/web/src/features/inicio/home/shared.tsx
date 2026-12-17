@@ -2,11 +2,11 @@
 
 import type { ChatUIMessage } from "@lazuli/api";
 import type { StaffRole } from "@lazuli/auth/roles";
-import { useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import { useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 
 import copyPt from "../../../i18n/pt";
 import { formatMessage } from "../../../i18n/format-message";
-import type { HomeKit } from "../../inicio-alternativas/compositions";
+import type { HomeKit } from "./home-kit";
 import { answerParts, pinnedReads, type PinControl } from "../answer/answer-card";
 import { InicioFrame } from "../inicio-frame";
 import { arrangeGroups, type GroupEditing } from "../pending-groups";
@@ -76,34 +76,25 @@ export function greetingContext(person: HomePerson): ReactNode {
 }
 
 export function HomeFrame({
-  person,
   context,
   actions,
   kit,
-  withPending,
   children,
 }: {
-  person: HomePerson;
   context: ReactNode;
   actions: ReactNode;
   kit: HomeKit;
-  withPending: boolean;
-  children: (openPending: () => void) => ReactNode;
+  children: ReactNode;
 }): ReactElement {
-  const [openRequest, setOpenRequest] = useState(0);
   return (
     <InicioFrame
       actions={actions}
       context={context}
       editing={kit.groupEditing}
-      openRequest={openRequest}
-      pendingEnabled={false}
       pendingState={kit.pending}
       preferences={kit.handle.preferences}
-      today={person.today}
-      withPending={withPending}
     >
-      {children(() => setOpenRequest((current) => current + 1))}
+      {children}
     </InicioFrame>
   );
 }

@@ -14,7 +14,7 @@ import { trpc } from "~/lib/trpc";
 
 import motion from "../../catalog-blocks/motion.module.css";
 import { ReadError, ViewLoading } from "../../catalog-blocks/result-states";
-import type { CatalogResult, Results } from "../../catalog-blocks/spec";
+import type { CatalogResult } from "../../catalog-blocks/spec";
 import { AnswerBody } from "../answer/answer-body";
 import type { PinPeriod } from "./pinnable";
 import type { Pin } from "./preferences";
@@ -23,8 +23,6 @@ import styles from "./home.module.css";
 export type PinContext = {
   period: PinPeriod;
   today: string;
-  /** Laboratory scenarios hand their own results; the real page leaves this out. */
-  scenario?: ((pin: Pin) => Results | undefined) | undefined;
 };
 
 export type PinEditing = {
@@ -165,38 +163,8 @@ function ViewPin({
   editing: PinEditing | null;
 }): ReactElement | null {
   const card = cardMeta(pin.view);
-  const scenario = context.scenario?.(pin);
-  const semester = useSemester(context.period.semester, !scenario && card?.follows === "semester");
+  const semester = useSemester(context.period.semester, card?.follows === "semester");
   if (!card) return null;
-  if (scenario && card.module === "financeiro") {
-    return (
-      <Frame busy={false} editing={editing} meta={[card.description]} pin={pin} title={card.title}>
-        <AnswerBody
-          blocks={
-            card.id === "financeiro.parcelas"
-              ? [
-                  {
-                    type: "table",
-                    result: "parcelas",
-                    columns: ["pagador", "beneficiarios", "vencimento", "dias_atraso", "saldo"],
-                  },
-                ]
-              : [
-                  {
-                    type: "chart",
-                    result: "faixas",
-                    category: "faixa",
-                    series: [{ column: "saldo", mark: "bar", label: copyPt.overdueBalance }],
-                  },
-                ]
-          }
-          results={scenario}
-          label={card.title}
-          emptyWhen={copyPt.chatQueryPeriod}
-        />
-      </Frame>
-    );
-  }
   const size = pinSize(pin, card);
   return (
     <section
@@ -220,7 +188,7 @@ function ViewPin({
             semester,
             year: context.period.year,
             today: context.today,
-            demo: Boolean(scenario),
+            demo: false,
           }}
         />
       </div>
@@ -236,29 +204,23 @@ type AnswerPinData = {
   retry: () => void;
 };
 
-function useAnswerPinData(
-  pin: Extract<Pin, { kind: "answer" }>,
-  scenario: Results | undefined,
-): AnswerPinData {
+function useAnswerPinData(pin: Extract<Pin, { kind: "answer" }>): AnswerPinData {
   const queries = trpc.useQueries((client) =>
-    scenario
-      ? []
-      : pin.reads.map((read) =>
-          client.catalog.run(
-            { key: read.key, input: read.input },
-            { placeholderData: keepPreviousData },
-          ),
-        ),
+    pin.reads.map((read) =>
+      client.catalog.run(
+        { key: read.key, input: read.input },
+        { placeholderData: keepPreviousData },
+      ),
+    ),
   );
-  const results: Record<string, CatalogResult> = scenario ? { ...scenario } : {};
-  if (!scenario)
-    for (const [index, read] of pin.reads.entries()) {
-      const data = queries[index]?.data;
-      if (data) results[read.id] = data;
-    }
+  const results: Record<string, CatalogResult> = {};
+  for (const [index, read] of pin.reads.entries()) {
+    const data = queries[index]?.data;
+    if (data) results[read.id] = data;
+  }
   return {
     failed: queries.some((query) => query.isError && query.data === undefined),
-    loading: !scenario && queries.some((query) => query.data === undefined),
+    loading: queries.some((query) => query.data === undefined),
     busy: queries.some((query) => query.isFetching),
     results,
     retry: () => {
@@ -269,14 +231,12 @@ function useAnswerPinData(
 
 function AnswerPin({
   pin,
-  context,
   editing,
 }: {
   pin: Extract<Pin, { kind: "answer" }>;
-  context: PinContext;
   editing: PinEditing | null;
 }): ReactElement {
-  const data = useAnswerPinData(pin, context.scenario?.(pin));
+  const data = useAnswerPinData(pin);
   return (
     <Frame
       busy={data.busy}
@@ -324,6 +284,6 @@ export function PinnedCard({
   return pin.kind === "view" ? (
     <ViewPin context={context} editing={editing} pin={pin} />
   ) : (
-    <AnswerPin context={context} editing={editing} pin={pin} />
+    <AnswerPin editing={editing} pin={pin} />
   );
 }

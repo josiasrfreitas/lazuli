@@ -44,7 +44,7 @@ async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<AnswerE
     reader.releaseLock();
   }
 }
-export function httpEngine(url = "/api/laboratorio/assistente"): AssistantEngine {
+export function httpEngine(url: string): AssistantEngine {
   let current: { local: string; id: string } | undefined;
   return {
     async *answer({ conversation, turn, question }, signal) {

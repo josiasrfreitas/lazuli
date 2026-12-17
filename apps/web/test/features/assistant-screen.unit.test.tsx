@@ -45,7 +45,7 @@ after(() => window.close());
 const { createRoot } = await import("react-dom/client");
 const { AssistantHome } = await import("../../src/features/assistant/assistant-home.js");
 const { recordedEngine, recordedSubjects } =
-  await import("../../src/features/assistant/recorded/engine.js");
+  await import("../support/recorded-assistant/engine.js");
 const { createTRPCClient, trpc } = await import("../../src/lib/trpc.js");
 const { Landing } = await import("../../src/features/inicio/home/landing.js");
 

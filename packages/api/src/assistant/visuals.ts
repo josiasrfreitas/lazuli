@@ -1,6 +1,6 @@
 import type { AnswerPart, NumberValue } from "./answer.js";
 import { metric, round } from "./calculation/metrics.js";
-import { units } from "./calculation/units.js";
+import { additiveColumns, units } from "./calculation/units.js";
 import type { NumberRequest } from "./part-schema.js";
 import { limit as maxChartRows } from "./sources/contract.js";
 import type { Result } from "./result.js";
@@ -30,14 +30,6 @@ function values(result: Result, name: string): number[] {
     return value;
   });
 }
-function additive(result: Result, name: string): boolean {
-  if (result.name === "calcular") return result.additive?.includes(name) ?? false;
-  const unit = units(result.columns).get(name);
-  return (
-    !!unit && ["reais", "centavos", "seats", "people", "count", "minutes", "hours"].includes(unit)
-  );
-}
-
 function checked(operation: () => number): number {
   try {
     return round(operation());
@@ -51,7 +43,7 @@ function aggregate(data: number[], op: "avg" | "sum"): number {
 }
 function sum(result: Result, name: string): number {
   requirePart(
-    additive(result, name),
+    additiveColumns(result).includes(name),
     "só some medidas aditivas. Use sum ou count em group, sem médias, percentuais ou contagens distintas.",
   );
   return aggregate(values(result, name), "sum");

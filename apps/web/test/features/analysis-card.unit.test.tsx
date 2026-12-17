@@ -3,7 +3,6 @@ import { it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ChatUIMessage } from "@lazuli/api";
 import { AnswerCard } from "../../src/features/inicio/answer/answer-card.js";
-import { LabMessage } from "../../src/features/chat-lab/chat-lab-page.js";
 
 const item = "recebiveis";
 const period = { kind: "none" } as const;
@@ -36,14 +35,14 @@ function message(
     parts: [{ id: "1", type: "data-catalog", data: { title: "Análise", ...data } }],
   };
 }
-for (const Card of [AnswerCard, LabMessage]) {
+for (const Card of [AnswerCard]) {
   void it(Card.name + " renders local analysis without model blocks", () => {
     const html = renderToStaticMarkup(<Card message={message({ result })} />);
     assert.match(html, /Receita prevista/u);
   });
 }
 
-for (const Card of [AnswerCard, LabMessage]) {
+for (const Card of [AnswerCard]) {
   void it(Card.name + " only loads an unfinished read while streaming", () => {
     const pending = message({});
     const html = renderToStaticMarkup(<Card message={pending} streaming />);
@@ -67,7 +66,7 @@ for (const Card of [AnswerCard, LabMessage]) {
   });
 }
 
-for (const Card of [AnswerCard, LabMessage]) {
+for (const Card of [AnswerCard]) {
   void it(
     Card.name + " reports only active aggregation work and shows a weighted class table",
     () => {
@@ -103,7 +102,7 @@ for (const Card of [AnswerCard, LabMessage]) {
   );
 }
 
-for (const Card of [AnswerCard, LabMessage]) {
+for (const Card of [AnswerCard]) {
   void it(Card.name + " defines derived measures alongside facts", () => {
     const analysis = {
       ...result.analysis,
