@@ -208,7 +208,13 @@ void it("restores a masked mention from the database without storing its literal
   const question = await conversation.mask("aluna " + literal);
   const marker = question.match(/PESSOA_NAO_LOCALIZADA_\d+/u)?.[0];
   assert.ok(marker);
-  active.history.archive.push({ question, answer: marker, ids: [], calls: new Map() });
+  active.history.archive.push({
+    question,
+    answer: marker,
+    ids: [],
+    calls: new Map(),
+    table: undefined,
+  });
   const value = await serialize(session, active);
   assert.ok(!value.includes(literal));
   await forgetConversation(session, active.local);

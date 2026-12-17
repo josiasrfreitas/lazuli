@@ -135,7 +135,7 @@ export class Aliases implements References {
     readonly book: AliasBook & { literals?: Map<string, string> },
     readonly entries: Directory,
   ) {
-    this.literals = book.literals ?? new Map();
+    this.literals = book.literals ?? new Map<string, string>();
     this.indexDocuments();
     for (const [id, token] of book.ids) {
       if (token.startsWith("BUSCA_")) this.searches.set(token, id);
