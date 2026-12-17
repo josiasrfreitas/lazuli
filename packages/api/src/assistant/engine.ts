@@ -1,3 +1,4 @@
+import { AssistantError } from "./failure.js";
 import { outputLimit } from "./meter.js";
 import {
   streamText,
@@ -27,6 +28,7 @@ const rateLimited = 429,
   maxSteps = 11,
   initialSteps = maxSteps - 1;
 function failure(error: Error | null): AnswerEvent {
+  if (error instanceof AssistantError) return { type: "failed", reason: error.reason };
   if (error instanceof TypeError && /fetch failed|terminated|network error/iu.test(error.message))
     return { type: "failed", reason: "connection" };
   if (APICallError.isInstance(error)) {
@@ -39,6 +41,7 @@ function failure(error: Error | null): AnswerEvent {
 }
 
 type Report = {
+  close?: () => Promise<void>;
   finish?: (usage: LanguageModelUsage) => Promise<void>;
   call?: (name: string, input: object) => void;
 };
@@ -115,17 +118,13 @@ async function generate(
     if (last?.finishReason !== "stop") throw new Error("Incomplete answer");
     messages.push(...steps.flatMap((step) => step.response.messages));
     const decoded = await decode(last.text, { conversation, results });
-    if (decoded.unknown) {
-      if (completed >= maxSteps) break;
-      messages.push({
-        role: "user",
-        content:
-          "Reescreva usando somente referências existentes nos resultados. Não invente nomes ou códigos.",
-      });
-      continue;
-    }
-
-    return { decoded, text: last.text };
+    if (!decoded.unknown) return { decoded, text: last.text };
+    if (completed >= maxSteps) break;
+    messages.push({
+      role: "user",
+      content:
+        "Reescreva usando somente referências existentes nos resultados. Não invente nomes ou códigos.",
+    });
   }
   throw new Error("Unknown reference");
 }
@@ -180,6 +179,34 @@ async function prepare(
     ],
   };
 }
+async function complete(
+  state: Run,
+  { messages, question, history }: { messages: ModelMessage[]; question: string; history: History },
+): Promise<AnswerPart[]> {
+  const { conversation, events, calls, results, signal } = state;
+  const { decoded, text } = await generate(messages, state);
+
+  const archive = [
+    ...history.archive,
+    {
+      question,
+      answer: text,
+      calls,
+      ids: [...calls.keys()],
+      index: resultIndex([...calls.keys()], results),
+      table: decoded.answer.find((piece) => piece?.type === "table")?.result,
+    },
+  ];
+  compact(messages, { archive, results });
+  signal.throwIfAborted();
+  conversation.checkHistory?.({ messages, archive });
+  const answer = await emit(decoded, state);
+  await events({ type: "done" });
+  history.messages = messages;
+  history.archive = archive;
+
+  return answer;
+}
 export function createAssistant(model: LanguageModel, report: Report = {}): Answer {
   return async function answer(...[actor, turn, events, cancel]: Arguments): Promise<AnswerPart[]> {
     const abort = new AbortController();
@@ -210,31 +237,14 @@ export function createAssistant(model: LanguageModel, report: Report = {}): Answ
         abort,
         events,
       };
-      const { decoded, text } = await generate(messages, state);
-      const answer = await emit(decoded, state);
-      const archive = [
-        ...turn.history.archive,
-        {
-          question,
-          answer: text,
-          calls,
-          ids: [...calls.keys()],
-          index: resultIndex([...calls.keys()], results),
-          table: answer.find((piece) => piece.type === "table")?.result,
-        },
-      ];
-      compact(messages, { archive, results });
-      signal.throwIfAborted();
-      await events({ type: "done" });
-      turn.history.messages = messages;
-      turn.history.archive = archive;
-
-      return answer;
+      return await complete(state, { messages, question, history: turn.history });
     } catch (error) {
       abort.abort(error);
       await conversation?.discard([...calls.keys()]);
       if (!cancel.aborted) await events(failure(error instanceof Error ? error : null));
       return [];
+    } finally {
+      await report.close?.();
     }
   };
 }

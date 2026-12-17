@@ -33,8 +33,9 @@ export async function sqlInstallments(
     return undefined;
   const relation = installmentRelation(sql);
   if (!relation) return;
-  const result = await new Workspace(tables, signal).query("SELECT DISTINCT parcela " + relation);
-  if (result.status !== "ok" || result.truncated) return undefined;
+  const result = await new Workspace(tables, signal).verify("SELECT DISTINCT parcela " + relation);
+  if (result.status !== "ok" || result.truncated)
+    throw new Error("Não foi possível conferir as parcelas. Reveja o recorte.");
   return installments(result.rows);
 }
 

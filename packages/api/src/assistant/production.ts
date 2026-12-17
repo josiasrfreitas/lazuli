@@ -10,7 +10,12 @@ import { input, headers, streamAnswer } from "./http.js";
 import { begin, enabled, finish, modelId, reserve } from "./ledger.js";
 import { meter } from "./meter.js";
 import { restore, serialize, type Active } from "./persistence.js";
-import { forgetConversation, openConversation, type Session } from "./session.js";
+import {
+  forgetConversation,
+  openConversation,
+  type Conversation,
+  type Session,
+} from "./session.js";
 import type { Events } from "./tools.js";
 
 const forbidden = 403,
@@ -31,7 +36,7 @@ async function generate(
 ): Promise<AnswerEvent[]> {
   const { signal, send, question } = request;
   const { local, history } = active;
-  const conversation = (combined: AbortSignal) =>
+  const conversation = (combined: AbortSignal): Promise<Conversation> =>
     openConversation(session, local, { signal: combined });
   const readable = await conversation(signal);
   const catalog = await readable.catalog();

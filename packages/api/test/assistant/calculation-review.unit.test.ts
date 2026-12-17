@@ -643,3 +643,63 @@ void it("does not lose identity on a scalar denominator", async () => {
   );
   assert.equal(sum.rows[0]?.total_reais, 75);
 });
+
+function singleStudent(): Results {
+  const results = sources();
+  for (const table of results.values()) {
+    table.rows = table.rows.filter((row) => row.aluno === "A");
+    table.total = table.rows.length;
+  }
+  return results;
+}
+for (const reverse of [false, true]) {
+  const direct = reverse ? "r2 JOIN r1" : "r1 JOIN r2";
+  const derived = reverse ? "r2 JOIN t" : "t JOIN r2";
+  const order = reverse ? "attendance first" : "installments first";
+  void it("checks unqualified CASE values with " + order, async () => {
+    const sql =
+      "SELECT SUM(CASE WHEN item >= 0 THEN valor_reais ELSE 0 END) AS total_reais FROM " +
+      direct +
+      " ON r1.aluno=r2.aluno";
+    await assert.rejects(query(sql, { results: singleStudent(), ids: ["r1", "r2"] }), /junção/);
+  });
+  void it("tracks repeated one-group totals with " + order, async () => {
+    const results = singleStudent();
+
+    const sql =
+      "WITH t AS (SELECT aluno,SUM(valor_reais) AS total_reais FROM r1 GROUP BY aluno) SELECT t.total_reais,r2.item FROM " +
+      derived +
+      " ON t.aluno=r2.aluno";
+    const saved = await query(sql, { results, ids: ["r1", "r2"] });
+    results.set("r5", saved);
+    await assert.rejects(
+      query("SELECT SUM(total_reais) AS total_reais FROM r5", { results, ids: ["r5"] }),
+      /junção/,
+    );
+    const items = await query("SELECT SUM(item) AS total FROM r5", { results, ids: ["r5"] });
+    assert.equal(items.rows[0]?.total, 3);
+  });
+}
+for (const predicate of [
+  "<> '2026-01-10'",
+  "NOT IN ('2026-01-10')",
+  "NOT LIKE '2026-01-1%'",
+  "IS NOT '2026-01-10'",
+]) {
+  const inner = "SELECT * FROM r1 WHERE data " + predicate;
+  for (const sql of [
+    "WITH x AS (" + inner + ") SELECT * FROM x",
+    "SELECT * FROM (" + inner + ") AS x",
+  ]) {
+    void it("tracks a nested date exclusion in " + queryLabel(sql), async () => {
+      const results = sources();
+      const saved = await query(sql, { results });
+      assert.equal(saved.partial, true);
+      results.set("r5", saved);
+      await assert.rejects(
+        query("SELECT COUNT(*) AS n FROM r5 WHERE data='2026-01-10'", { results, ids: ["r5"] }),
+        /recorte/,
+      );
+    });
+  }
+}

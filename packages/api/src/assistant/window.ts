@@ -2,7 +2,72 @@ import { shownColumn, wordFor, type SourceLabels } from "./presentation.js";
 import type { ResultRequest, ResultWindow } from "./answer.js";
 import type { Aliases } from "./aliases.js";
 import type { Result, Row, Cell } from "./result.js";
-import { SourceError } from "./sources/contract.js";
+import { sources } from "./sources/index.js";
+import { personKinds, SourceError, type Column } from "./sources/contract.js";
+type Role = "person" | "document" | "class" | "technical";
+function declaredRole(column: Column): Role | undefined {
+  if (column.filter === "person" || column.filter === "document") return column.filter;
+  if (column.classReference) return "class";
+  return column.unit === "reference" ? "technical" : undefined;
+}
+// A calculated column may retain a declared name (including a join prefix).
+// Renamed or ambiguous calculated columns still require an independent grant.
+function role(sourceName: string, key: string): Role | undefined {
+  const field = sourceName === "calcular" ? key.replace(/^r\d+_/u, "") : key;
+  const roles = new Set<Role | undefined>();
+  for (const source of sources) {
+    if (source.key !== sourceName && sourceName !== "calcular") continue;
+    const column = source.columns[field];
+    if (!column) continue;
+    roles.add(declaredRole(column));
+  }
+  return roles.size === 1 ? [...roles][0] : undefined;
+}
+const patterns = {
+  person: new RegExp("^(?:" + personKinds.join("|") + ")_[0-9]+$", "u"),
+  document: /^DOCUMENTO_\d+$/u,
+  class: /^TURMA_\d+$/u,
+  technical: /^REF_\d+$/u,
+};
+export function grants(result: Result): Set<string> {
+  const tokens = new Set<string>();
+  for (const { name } of result.columns) {
+    const kind = role(result.name, name);
+    if (!kind || kind === "technical") continue;
+    for (const row of result.rows) {
+      const value = row[name];
+      if (typeof value === "string" && patterns[kind].test(value)) tokens.add(value);
+    }
+  }
+  return tokens;
+}
+const unavailable = "Referência indisponível";
+function inferredRole(value: string, sourceName: string): Role | undefined {
+  if (sourceName !== "calcular") return undefined;
+  for (const kind of ["person", "document", "class", "technical"] as const)
+    if (patterns[kind].test(value)) return kind;
+  return undefined;
+}
+function projector(result: Result, aliases: Aliases): (key: string, value: Cell) => Cell {
+  const kinds = new Map(result.columns.map(({ name }) => [name, role(result.name, name)]));
+  const labels = new Map<string, Map<string, string>>();
+  return (key: string, value: Cell): Cell => {
+    if (typeof value !== "string") return value;
+    const kind = kinds.get(key) ?? inferredRole(value, result.name);
+    if (!kind) return /\b[a-z]+_\d+\b/iu.test(value) ? unavailable : value;
+    if (!patterns[kind].test(value)) return unavailable;
+    if (kind === "technical") {
+      const records = labels.get(key) ?? new Map<string, string>();
+      const label = records.get(value) ?? "Registro " + String(records.size + 1);
+      records.set(value, label);
+      labels.set(key, records);
+      return label;
+    }
+    const shown = aliases.deliver(value);
+    if (shown.unknown.length > 0) return unavailable;
+    return shown.text;
+  };
+}
 const collator = new Intl.Collator("pt-BR", { numeric: true });
 function compare(left: Cell, right: Cell): number {
   if (typeof left === "number" && typeof right === "number") return left - right;
@@ -13,15 +78,15 @@ export function page(
   {
     result,
     aliases,
-    labels,
-  }: { result: Result; aliases: Aliases; labels: Record<string, SourceLabels> },
+    labels = {},
+  }: { result: Result; aliases: Aliases; labels?: Record<string, SourceLabels> },
 ): ResultWindow {
   const { columns, sort, offset, limit } = request;
   const available = new Map(result.columns.map((column) => [column.name, column]));
+  // A pivot may be labelled by a person; without a grant it says so, like any other cell.
   const deliver = (text: string): string => {
     const shown = aliases.deliver(text);
-    if (shown.unknown.length > 0) throw new SourceError("Referência indisponível.");
-    return shown.text;
+    return shown.unknown.length > 0 ? unavailable : shown.text;
   };
   const selected = columns.map((key) => {
     const column = available.get(key);
@@ -29,13 +94,9 @@ export function page(
     const shown = shownColumn(column, { result, labels });
     return shown.label === undefined ? shown : { ...shown, label: deliver(shown.label) };
   });
+  const display = projector(result, aliases);
   const project = (row: Row): Row =>
-    Object.fromEntries(
-      columns.map((key): [string, Cell] => {
-        const value = row[key] ?? null;
-        return [key, typeof value === "string" ? deliver(value) : value];
-      }),
-    );
+    Object.fromEntries(columns.map((key) => [key, display(key, row[key] ?? null)]));
   const rows = result.rows.map(project);
   if (sort) {
     if (!columns.includes(sort.column)) throw new SourceError("Ordenação indisponível.");

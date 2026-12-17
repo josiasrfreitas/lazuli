@@ -1,3 +1,4 @@
+import { VerificationUnavailable } from "./verification-unavailable.js";
 import { fork } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -17,6 +18,7 @@ const maxBytes = 12_000_000;
 const maxTables = 10;
 const maxRows = 30_000;
 const maxSql = 10_000;
+const startupDeadline = 2000;
 const deadline = 1500;
 
 const maxColumns = 256;
@@ -50,6 +52,12 @@ export class Workspace {
     private readonly signal?: AbortSignal,
   ) {}
 
+  async verify(sql: string): Promise<Outcome> {
+    const result = await this.query(sql);
+    if (result.status === "load" || result.status === "timeout")
+      throw new VerificationUnavailable();
+    return result;
+  }
   async query(sql: string): Promise<Outcome> {
     this.signal?.throwIfAborted();
     if (!allowed(sql, this.inputs)) return { status: "denied" };
@@ -65,6 +73,7 @@ function execute(
   const deployed = "/app/packages/api/src/assistant/calculation/sqlite.mjs";
   const script = existsSync(deployed) ? deployed : path.join(import.meta.dirname, "sqlite.mjs");
   const child = fork(script, [], {
+    // Next augments ProcessEnv with NODE_ENV. The child deliberately inherits nothing.
     env: Object.create(null) as NodeJS.ProcessEnv,
     execArgv: ["--max-old-space-size=64", "--no-warnings"],
     stdio: ["ignore", "ignore", "ignore", "ipc"],
@@ -77,9 +86,21 @@ function execute(
       child.kill("SIGKILL");
     };
     const failure = (): void => finish({ status: "load" });
-    const timer = setTimeout(() => finish({ status: "timeout" }), deadline);
+    let timer = setTimeout(failure, startupDeadline);
     signal?.addEventListener("abort", failure, { once: true });
-    child.once("message", finish);
+    child.once("message", (ready: string) => {
+      if (ready !== "ready" || outcome) return failure();
+      clearTimeout(timer);
+      timer = setTimeout(() => finish({ status: "timeout" }), deadline);
+      child.once("message", finish);
+      try {
+        child.send(message, (error) => {
+          if (error) failure();
+        });
+      } catch {
+        failure();
+      }
+    });
     child.on("error", failure);
     // Keep the permit until the child and its IPC channel have closed.
     child.once("close", () => {
@@ -93,13 +114,6 @@ function execute(
         );
       else resolve(outcome ?? { status: "load" });
     });
-    try {
-      child.send(message, (error) => {
-        if (error) failure();
-      });
-    } catch {
-      failure();
-    }
   });
 }
 export function withinLimits(inputs: Table[]): boolean {

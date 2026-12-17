@@ -1,6 +1,6 @@
 import type { Row } from "../result.js";
 import type { SqlRequest } from "./contract.js";
-import { projectOrigins, type Origin } from "./lineage.js";
+import { retainJoinMarker, projectOrigins, type Origin } from "./lineage.js";
 import { numbered, relations, type Relation } from "./sql-proof.js";
 import { surface, maskLiterals } from "./sql-text.js";
 import { Workspace } from "./workspace.js";
@@ -22,11 +22,12 @@ export async function traceDerivedJoin(
     input.alias + "." + input.key + "_size",
   ]);
   const statement = sql.slice(0, from) + ", " + ids.join(",") + " " + numbered(relation, inputs);
-  const result = await new Workspace(tables, signal).query(statement);
-  if (result.status !== "ok" || result.truncated || result.rows.length !== output.length) return;
+  const result = await new Workspace(tables, signal).verify(statement);
+  if (result.status !== "ok" || result.truncated || result.rows.length !== output.length)
+    return retainJoinMarker(output);
   const fields = selectors(sql.slice(start, from), inputs);
-  if (!matches(result.rows, output)) return;
-  if (scalarLookup(result.rows, inputs)) {
+  if (!matches(result.rows, output)) return retainJoinMarker(output);
+  if (scalarLookup(result.rows, { inputs, fields })) {
     for (const row of output) projectOrigins(row, { first: {}, fields: new Map(), joined: false });
     return;
   }
@@ -46,7 +47,10 @@ function selectors(projection: string, inputs: Relation[]): Relation[][] {
   ];
   return indices.slice(1).map((end, index) => {
     const expression = masked.slice(indices[index]! + 1, end);
-    const aliases = new Set([...expression.matchAll(/\b(\w+)\./gu)].map((item) => item[1]));
+    // A scalar denominator scales the numerator without contributing an
+    // additional measure. A scalar selected on its own still repeats.
+    const value = expression.replaceAll(/\/\s*\w+\.\w+\b/gu, "");
+    const aliases = new Set([...value.matchAll(/\b(\w+)\./gu)].map((item) => item[1]));
     const selected = inputs.filter((input) => aliases.has(input.alias.toLowerCase()));
     return selected.length === 0 ? inputs : selected;
   });
@@ -78,8 +82,13 @@ function attach(
 
 // A scalar lookup cannot multiply rows of the other relation. Measure
 // cardinality before ON and WHERE, not just the matching key values.
-function scalarLookup(rows: Row[], inputs: Relation[]): boolean {
+function scalarLookup(
+  rows: Row[],
+  { inputs, fields }: { inputs: Relation[]; fields: Relation[][] },
+): boolean {
+  if (rows.length <= 1) return true;
+  const many = inputs.filter((input) => rows.some((row) => Number(row[input.key + "_size"]) > 1));
   return (
-    inputs.filter((input) => rows.some((row) => Number(row[input.key + "_size"]) > 1)).length <= 1
+    many.length === 1 && fields.every((owners) => owners.length === 1 && owners[0] === many[0])
   );
 }

@@ -12,9 +12,8 @@ import {
 } from "./session.js";
 import { AssistantError } from "./failure.js";
 
-const lifetime = 7_200_000,
-  maxBytes = 8_388_608,
-  cleanupBatch = 32;
+import { lifetime, maxBytes } from "./retention.js";
+const cleanupBatch = 32;
 type Payload = {
   snapshot: ConversationSnapshot;
   messages: History["messages"];

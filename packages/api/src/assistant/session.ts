@@ -1,3 +1,5 @@
+import { WorkingCopies, checkSize } from "./retention.js";
+import type { History } from "./history.js";
 import { randomUUID } from "node:crypto";
 import { resolveStaffIdentity } from "@lazuli/auth";
 import { CAPABILITIES } from "@lazuli/auth/capabilities";
@@ -11,8 +13,8 @@ import { Aliases, createAliasBook, type AliasBook, directory, type Revealed } fr
 import { sources } from "./sources/index.js";
 import { permitted, querySource, type Request } from "./sources/registry.js";
 import { SourceError, type Column, type Source } from "./sources/contract.js";
-import { page } from "./window.js";
 import { sourceLabels } from "./presentation.js";
+import { grants, page } from "./window.js";
 
 export type Session = Pick<Context, "staffUser" | "db" | "requestId" | "now"> & {
   viewAs?: ChatViewAsProfile;
@@ -24,6 +26,7 @@ export type VisibleSource = Pick<Source, "key" | "meaning" | "example" | "date">
 };
 type Saved = { id: string; result: Result };
 export type Conversation = {
+  checkHistory?(history: History): void;
   catalog(): Promise<readonly VisibleSource[]>;
   read(request: Request): Promise<Saved>;
   keep(result: Result, from: readonly string[]): Promise<Saved>;
@@ -34,7 +37,7 @@ export type Conversation = {
   deliver(text: string): Promise<Revealed>;
   window(request: ResultRequest): Promise<ResultWindow>;
 };
-type State = AliasBook & { next: number; scope: string; results: Results };
+type State = AliasBook & { history?: History; next: number; scope: string; results: Results };
 /** Private server JSON. Never accept snapshots from the browser or the model. */
 export type ConversationSnapshot = {
   version: 1;
@@ -42,10 +45,12 @@ export type ConversationSnapshot = {
   scope: string;
   salt: string;
   next: number;
+  mentions?: string[];
+  readIds?: string[];
   ids: [string, string][];
   results: [string, Result][];
 };
-const conversations = new Map<string, State>();
+const conversations = new WorkingCopies<State>();
 const timeout = 2000;
 function deny(): never {
   throw new SourceError("Sem acesso. Inicie uma nova conversa.");
@@ -99,17 +104,32 @@ async function revalidate(session: Session, id: string): Promise<State> {
   if (scope(actor, session) !== state.scope) deny();
   return state;
 }
+export async function labHistory(session: Session, id: string): Promise<History> {
+  const state = await revalidate(session, id);
+  state.history ??= { messages: [], archive: [] };
+  return state.history;
+}
 export async function exportConversation(
   session: Session,
   conversationId: string,
 ): Promise<ConversationSnapshot> {
-  const { scope: access, ids, results, salt, next } = await revalidate(session, conversationId);
+  const {
+    scope: access,
+    ids,
+    results,
+    salt,
+    next,
+    mentions,
+    reads,
+  } = await revalidate(session, conversationId);
   return structuredClone({
     version: 1,
     conversationId,
     scope: access,
     salt,
     next,
+    mentions: [...mentions],
+    readIds: [...reads.keys()],
     ids: [...ids],
     results: [...results],
   });
@@ -132,8 +152,15 @@ export async function importConversation(
     return conversationId;
   }
 
+  checkSize(snapshot);
   conversations.set(conversationId, {
     scope: access,
+    mentions: new Set(snapshot.mentions),
+    reads: new Map(
+      results
+        .filter(([id]) => snapshot.readIds?.includes(id))
+        .map(([id, result]) => [id, grants(result)]),
+    ),
     ids: new Map(ids),
     results: new Map(structuredClone(results)),
     salt,
@@ -149,7 +176,14 @@ function saved(state: State, id: string): Result {
 }
 function store(state: State, result: Result): Saved {
   const id = "r" + String(state.next++);
-  state.results.set(id, structuredClone(result));
+  state.results.set(id, result);
+  try {
+    checkSize(state);
+    state.results.set(id, structuredClone(result));
+  } catch (error) {
+    state.results.delete(id);
+    throw error;
+  }
   return { id, result };
 }
 type Read = {
@@ -195,6 +229,11 @@ export async function openConversation(
   const state = await revalidate(session, conversationId);
   const checked = reader(session, { state, signal, conversationId });
   return {
+    checkHistory(history) {
+      signal.throwIfAborted();
+      checkSize({ ...state, history });
+      conversations.renew(conversationId);
+    },
     catalog: () =>
       checked(({ visible }) => Promise.resolve(visible.map((source) => describe(source)))),
     async read(request) {
@@ -218,7 +257,9 @@ export async function openConversation(
         if (reply.status !== "ok") throw new SourceError(reply.message);
         return reply.result;
       });
-      return store(state, result);
+      const stored = store(state, result);
+      state.reads.set(stored.id, grants(result));
+      return stored;
     },
     async keep(result, from) {
       await checked(() => {
@@ -229,7 +270,10 @@ export async function openConversation(
       return store(state, result);
     },
     discard(ids) {
-      for (const id of ids) state.results.delete(id);
+      for (const id of ids) {
+        state.results.delete(id);
+        state.reads.delete(id);
+      }
       return Promise.resolve();
     },
     result: (id) => checked(() => Promise.resolve(saved(state, id))),

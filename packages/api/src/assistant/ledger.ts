@@ -164,10 +164,12 @@ export function reserve(session: Session, lease: Lease): Reserve {
     });
     return async (cost, usage) => {
       if (!Number.isFinite(cost) || cost < 0) throw new Error("Invalid usage");
+      if (usage.outcome === "unknown") return;
       await session.db.chatUsage.updateMany({
         where: { ...where, modelRequests: reserved.modelRequests, uncertainUsd: { not: null } },
         data: {
           uncertainUsd: null,
+          ...(usage.outcome === "unsent" ? { modelRequests: { decrement: 1 } } : {}),
           inputTokens: { increment: usage.inputTokens },
           outputTokens: { increment: usage.outputTokens },
           cachedInputTokens: { increment: usage.cachedInputTokens },
