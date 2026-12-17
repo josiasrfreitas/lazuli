@@ -58,7 +58,7 @@ function respond(results: Summary[]): object[] {
       type: "text",
       text: `Na base de teste há ${classes.total} turmas, ${students.total} alunos e ${installments.total} parcelas. A distribuição das turmas inclui todos os semestres.`,
     },
-    { type: "chart", result, title: "Turmas por semestre", x: "semestre", y: "turmas" },
+    { type: "chart", result, title: "Turmas por semestre", ["x"]: "semestre", ["y"]: "turmas" },
     {
       type: "table",
       result,

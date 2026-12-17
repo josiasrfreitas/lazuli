@@ -12,9 +12,7 @@ import { httpEngine } from "../http-engine";
 /** The development screen, in the Início's own frame. */
 export function AssistantLab({ person }: { person: HomePerson }): ReactElement {
   const [engine] = useState(() =>
-    typeof window !== "undefined" && new URLSearchParams(window.location.search).has("demo")
-      ? recordedEngine()
-      : httpEngine(),
+    new URLSearchParams(globalThis.location?.search).has("demo") ? recordedEngine() : httpEngine(),
   );
   const hydrated = useHydrated();
   return (
