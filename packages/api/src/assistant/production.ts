@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { createReservedAssistantModel } from "@lazuli/integrations/chat-model";
 import { currentActor } from "./actor.js";
 import type { AnswerEvent } from "./answer.js";
-import { createAssistant } from "./engine.js";
+import { decode } from "./parts.js";
+
+import { emit, createAssistant } from "./engine.js";
 import { AssistantError } from "./failure.js";
 import { input, headers, streamAnswer } from "./http.js";
 import { begin, enabled, finish, modelId, reserve } from "./ledger.js";
@@ -17,6 +19,7 @@ const forbidden = 403,
 type RequestTurn = {
   id: string;
   fresh: boolean;
+  turn: string;
   question: string;
   signal: AbortSignal;
   send: Events;
@@ -28,8 +31,10 @@ async function generate(
 ): Promise<AnswerEvent[]> {
   const { signal, send, question } = request;
   const { local, history } = active;
-  const conversation = await openConversation(session, local, { signal });
-  const catalog = await conversation.catalog();
+  const conversation = (combined: AbortSignal) =>
+    openConversation(session, local, { signal: combined });
+  const readable = await conversation(signal);
+  const catalog = await readable.catalog();
   if (catalog.length === 0) throw new AssistantError("sources");
   const hold = reserve(session, lease);
   let denied: AssistantError | undefined;
@@ -60,15 +65,32 @@ async function generate(
   signal.throwIfAborted();
   return pending;
 }
+async function replay(session: Session, { id, signal, send, turn }: RequestTurn): Promise<void> {
+  const { local, history } = await restore(session, id);
+  try {
+    const entry = history.archive.find((item) => item.turn === turn);
+    if (!entry) throw new AssistantError("expired");
+    const conversation = await openConversation(session, local, { signal });
+    const results = new Map<string, import("./result.js").Result>();
+    const decoded = await decode(entry.answer, { conversation, results });
+    if (decoded.unknown) throw new AssistantError("expired");
+    await emit(decoded, { signal, events: send });
+    await send({ type: "done" });
+  } finally {
+    await forgetConversation(session, local);
+  }
+}
 async function respond(session: Session, request: RequestTurn): Promise<void> {
   const { id, fresh, signal, send } = request;
-  const lease = await begin(session, { sessionId: id, fresh });
+  const lease = await begin(session, { sessionId: id, fresh, turn: request.turn });
+  if (lease.replay) return replay(session, request);
   let active: Active | undefined;
   let committed = false;
   try {
     active = await restore(session, fresh ? undefined : id);
     const pending = await generate(session, { lease, active, request });
     if (pending.at(-1)?.type === "done") {
+      active.history.archive.at(-1)!.turn = request.turn;
       const value = await serialize(session, active);
       signal.throwIfAborted();
       await finish(session, {
@@ -94,9 +116,17 @@ export async function assistantResponse(session: Session, request: Request): Pro
   if (!parsed.success) return new Response(null, { status: badRequest });
   const data = parsed.data;
   if (data.type === "answer") {
-    const id = data.conversation ?? randomUUID();
+    const turn = (data.turn ?? randomUUID()).toLowerCase();
+    const id = data.conversation?.toLowerCase() ?? turn;
     return streamAnswer({ id, cancel: request.signal }, (send, signal) =>
-      respond(session, { id, send, signal, question: data.question, fresh: !data.conversation }),
+      respond(session, {
+        id,
+        turn,
+        send,
+        signal,
+        question: data.question,
+        fresh: !data.conversation,
+      }),
     );
   }
   try {

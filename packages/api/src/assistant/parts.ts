@@ -2,6 +2,7 @@ import { Output } from "ai";
 import { z } from "zod/v4";
 import type { AnswerPart } from "./answer.js";
 import type { Conversation } from "./session.js";
+import { SourceError } from "./sources/contract.js";
 import type { Results } from "./result.js";
 
 const titleLimit = 160,
@@ -50,11 +51,11 @@ export async function decode(
   let unknown = false;
   for (const value of parts) {
     const parsed = part.safeParse(value).data;
-    if (!parsed || !allowed(parsed, results)) {
+    if (!parsed || !(await allowed(parsed, { conversation, results }))) {
       answer.push(null);
       continue;
     }
-    if (parsed.type !== "text") await conversation.result(parsed.result);
+
     const delivered = await conversation.deliver(
       parsed.type === "text" ? parsed.text : parsed.title,
     );
@@ -72,6 +73,17 @@ function hasText(piece: AnswerPart | null): boolean {
   return piece?.type === "text" && Boolean(piece.text.trim());
 }
 
-function allowed(piece: AnswerPart, results: Results): boolean {
-  return piece.type === "text" || valid(piece, results);
+async function allowed(
+  piece: AnswerPart,
+  { conversation, results }: { conversation: Conversation; results: Results },
+): Promise<boolean> {
+  if (piece.type === "text") return true;
+  if (!/^r[1-9]\d*$/u.test(piece.result)) return false;
+  try {
+    results.set(piece.result, await conversation.result(piece.result));
+  } catch (error) {
+    if (error instanceof SourceError) return false;
+    throw error;
+  }
+  return valid(piece, results);
 }

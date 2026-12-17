@@ -12,8 +12,8 @@ import type { Session } from "./session.js";
 
 export const modelId = "gpt-6-luna";
 const leaseMs = 150_000,
-  maxRequests = 11;
-type Lease = { sessionId: string; messageId: string; started: Date };
+  maxRequests = 11; // Includes the tool-free alias correction.
+type Lease = { replay?: boolean; sessionId: string; messageId: string; started: Date };
 type Reader = Pick<TransactionClient, "user" | "chatSettings">;
 export async function enabled(db: Reader, user: StaffUser): Promise<boolean> {
   const row = await db.user.findFirst({
@@ -34,6 +34,12 @@ async function claim(
   const staffUserId = staffUser.id,
     role = staffUser.role;
   if (!(await enabled(tx, staffUser))) throw new Error("Disabled");
+  const where = { staffUserId, session: { version: "LAPIS" as const }, status: "running" };
+  await tx.chatUsage.updateMany({
+    where: { ...where, createdAt: { lte: new Date(now.getTime() - leaseMs) } },
+    data: { status: "failed", finishReason: "expired" },
+  });
+  if (await tx.chatUsage.count({ where })) throw new AssistantError("running");
   if (fresh) {
     await cleanup(tx, now);
     await tx.chatSession.create({
@@ -53,27 +59,50 @@ async function claim(
     select: { id: true },
   });
   if (!existing) throw new AssistantError("expired");
-  const where = { sessionId, status: "running" };
-  await tx.chatUsage.updateMany({
-    where: { ...where, createdAt: { lte: new Date(now.getTime() - leaseMs) } },
-    data: { status: "failed", finishReason: "expired" },
-  });
-  if (await tx.chatUsage.count({ where })) throw new AssistantError("running");
 }
-export async function begin(
-  session: Session,
-  { sessionId, fresh }: { sessionId: string; fresh: boolean },
-): Promise<Lease> {
+type Admission = { sessionId: string; fresh: boolean; turn?: string };
+async function prior(
+  tx: TransactionClient,
+  { turn, sessionId, staffUser, now }: Admission & { staffUser: StaffUser; now: Date },
+): Promise<Lease | null> {
+  if (!turn) return null;
+  const usage = await tx.chatUsage.findUnique({
+    where: { messageId: turn },
+    select: {
+      sessionId: true,
+      staffUserId: true,
+      createdAt: true,
+      status: true,
+      session: { select: { version: true, role: true } },
+    },
+  });
+  if (!usage) return null;
+  if (
+    usage.sessionId !== sessionId ||
+    usage.staffUserId !== staffUser.id ||
+    usage.session.version !== "LAPIS" ||
+    usage.session.role !== staffUser.role
+  )
+    throw new AssistantError("expired");
+  if (usage.status === "running" && now.getTime() - usage.createdAt.getTime() < leaseMs)
+    throw new AssistantError("running");
+  if (usage.status !== "finished") throw new AssistantError("connection");
+  return { sessionId, messageId: turn, started: usage.createdAt, replay: true };
+}
+export async function begin(session: Session, admission: Admission): Promise<Lease> {
   const staffUser = session.staffUser,
     price = chatModelPrice(modelId);
   if (!staffUser || !price) throw new Error("Unavailable");
   return session.db.$transaction(async (tx) => {
     await lockChatBudget(tx);
     const now = session.now ?? new Date();
+    const existing = await prior(tx, { ...admission, staffUser, now });
+    if (existing) return existing;
+    const { sessionId, fresh, turn } = admission;
     await claim(tx, { sessionId, staffUser, now, fresh });
     const position = await nextPosition(tx, sessionId);
     const { id: messageId } = await tx.chatMessage.create({
-      data: { sessionId, position, role: "ASSISTANT", text: "" },
+      data: { ...(turn ? { id: turn } : {}), sessionId, position, role: "ASSISTANT", text: "" },
       select: { id: true },
     });
     await tx.chatUsage.create({
@@ -105,7 +134,7 @@ export async function begin(
 export function reserve(session: Session, lease: Lease): Reserve {
   const where = { messageId: lease.messageId, status: "running" };
   return async (amount) => {
-    await session.db.$transaction(async (tx) => {
+    const reserved = await session.db.$transaction(async (tx) => {
       await lockChatBudget(tx);
       const now = session.now ?? new Date(),
         staffUser = session.staffUser;
@@ -127,15 +156,16 @@ export function reserve(session: Session, lease: Lease): Reserve {
         admissionLimit(limits, amount)
       )
         throw new AssistantError("budget");
-      await tx.chatUsage.update({
+      return tx.chatUsage.update({
+        select: { modelRequests: true },
         where: { ...where, uncertainUsd: null, modelRequests: { lt: maxRequests } },
         data: { uncertainUsd: amount, modelRequests: { increment: 1 } },
       });
     });
     return async (cost, usage) => {
       if (!Number.isFinite(cost) || cost < 0) throw new Error("Invalid usage");
-      await session.db.chatUsage.update({
-        where,
+      await session.db.chatUsage.updateMany({
+        where: { ...where, modelRequests: reserved.modelRequests, uncertainUsd: { not: null } },
         data: {
           uncertainUsd: null,
           inputTokens: { increment: usage.inputTokens },

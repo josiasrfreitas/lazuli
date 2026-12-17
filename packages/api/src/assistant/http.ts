@@ -11,6 +11,7 @@ export const input = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("answer"),
     question: chatQuestionSchema,
+    turn: identifier.optional(),
     conversation: identifier.optional(),
   }),
   z.object({
