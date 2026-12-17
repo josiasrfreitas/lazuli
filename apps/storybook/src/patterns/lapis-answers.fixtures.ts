@@ -1,5 +1,6 @@
 import type { AssistantEngine } from "../../../web/src/features/assistant/engine";
 import { assertAccepted } from "../../../web/test/support/recorded-assistant/accepted";
+import { recordedResults } from "../../../web/test/support/recorded-assistant/results";
 
 type ResultWindow = Awaited<ReturnType<AssistantEngine["read"]>>;
 type Column = ResultWindow["columns"][number];
@@ -137,6 +138,25 @@ const stages: Table = {
   ],
 };
 
+const revenue: Table = {
+  columns: [
+    { name: "mes", type: "text", unit: "month", label: "Mês" },
+    { name: "recebido_reais", type: "number", unit: "reais", label: "Recebido" },
+  ],
+  rows: [
+    { mes: "2026-06", recebido_reais: 37_240 },
+    { mes: "2026-07", recebido_reais: 38_910 },
+    { mes: "2026-08", recebido_reais: 41_300 },
+    { mes: "2026-09", recebido_reais: 41_950 },
+    { mes: "2026-10", recebido_reais: 43_820 },
+    { mes: "2026-11", recebido_reais: 42_600 },
+    { mes: "2026-12", recebido_reais: 31_495 },
+  ],
+};
+
+/** How many students come at each hour of the week. */
+const schedule: Table = recordedResults.get("students_by_slot") ?? { columns: [], rows: [] };
+
 const makeups: Table = {
   columns: [
     { name: "estagio", type: "text", label: "Estágio" },
@@ -151,7 +171,7 @@ const makeups: Table = {
 };
 
 const tables: ReadonlyMap<string, Table> = new Map(
-  Object.entries({ classes, debts, stages, makeups }),
+  Object.entries({ classes, debts, stages, makeups, revenue, schedule }),
 );
 
 type Part = Extract<AnswerEvent, { type: "part" }>["part"];
@@ -229,6 +249,17 @@ const summary: Part = {
   ],
 };
 
+type ChartPart = Extract<Part, { type: "chart" }>;
+
+function chart(
+  result: string,
+  axes: Pick<ChartPart, "title" | "form" | "x" | "y"> & { split?: string },
+): ChartPart {
+  return { type: "chart", width: "full", extra: [], split: null, style: null, result, ...axes };
+}
+
+const monthly = { title: "Recebido por mês", ["x"]: "mes", ["y"]: "recebido_reais" };
+
 const FORMATTED = `## Como está dezembro
 
 Há **232 alunos ativos**, 11 a mais que em novembro. O recebido está *abaixo* do mesmo ponto do mês passado, quase todo por causa de parcelas que vencem depois do dia 20.
@@ -253,6 +284,30 @@ const answers: readonly { when: string; parts: readonly (Part | string)[] }[] = 
   {
     when: "dezembro",
     parts: [FORMATTED, summary, totalled, "Quer ver quem ainda não pagou?"],
+  },
+  {
+    when: "barras e linha",
+    parts: [chart("revenue", { ...monthly, form: "combo" })],
+  },
+  {
+    when: "por mês",
+    parts: [
+      "O recebido cresceu até outubro. Dezembro ainda está em andamento.",
+      chart("revenue", { ...monthly, form: "bar" }),
+    ],
+  },
+  {
+    when: "horários",
+    parts: [
+      "O fim da tarde concentra a escola, sobretudo às **18:30**.",
+      chart("schedule", {
+        title: "Alunos por dia e horário",
+        form: "heatmap",
+        ["x"]: "hora",
+        ["y"]: "alunos",
+        split: "dia",
+      }),
+    ],
   },
   {
     when: "agrupe",

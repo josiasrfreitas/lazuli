@@ -79,3 +79,10 @@ export const Grouped: Story = asking("Agrupe por estágio", "Turma Exemplo 01");
 export const FirstRows: Story = asking("Só as primeiras", "Vencimento");
 
 export const SideBySide: Story = asking("Lado a lado", "Próxima");
+
+export const MoneyByMonth: Story = asking("Quanto recebemos por mês?", "Recebido por mês");
+
+/** The same single measure as bars and a line over them. */
+export const BarsAndLine: Story = asking("Mostre em barras e linha", "Recebido por mês");
+
+export const HeatMap: Story = asking("Quais horários são mais cheios?", "Alunos por dia e horário");

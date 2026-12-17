@@ -20,10 +20,10 @@ const accepts = (limit: number): boolean =>
 
 void it("accepts today's page, the one of screens opened before it, and a shorter start", () => {
   const earlierPage = 25;
-  assert.ok([ASSISTANT_PAGE_SIZE, earlierPage, 5].every(accepts));
+  assert.ok([ASSISTANT_PAGE_SIZE, earlierPage, 5].every((limit) => accepts(limit)));
 });
 
 void it("accepts whole results for charts and groups, and no size in between", () => {
-  assert.ok([ASSISTANT_CHART_POINTS, ASSISTANT_EVERY_ROW].every(accepts));
-  assert.ok(![0, 26, 100, 1000, 1.5, ASSISTANT_EVERY_ROW + 1].some(accepts));
+  assert.ok([ASSISTANT_CHART_POINTS, ASSISTANT_EVERY_ROW].every((limit) => accepts(limit)));
+  assert.ok(![0, 26, 100, 1000, 1.5, ASSISTANT_EVERY_ROW + 1].some((limit) => accepts(limit)));
 });
