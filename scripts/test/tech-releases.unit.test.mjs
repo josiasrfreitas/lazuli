@@ -139,6 +139,7 @@ describe("run", () => {
     assert.deepEqual(state.posts, [{ text: MESSAGE }]);
     assert.match(state.comments[0].body, /Publicada/u);
     assert.match(repeated, /já foi publicada/u);
+    assert.ok(!repeated.includes(MESSAGE));
   });
 
   void it("finds the record after the first page and ignores forged ones", async () => {

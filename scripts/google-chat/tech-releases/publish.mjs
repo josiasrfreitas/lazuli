@@ -231,7 +231,8 @@ export async function run({ env, request = globalThis.fetch }) {
   const text = formatAnnouncement(issue.body);
   const record = await findRecord(github, { number });
   if (record?.body.startsWith(PUBLISHED_MARKER)) {
-    return summarize(`#${number} já foi publicada. Nada foi enviado.`, text);
+    // The description may have changed since, so its current text is not what was published.
+    return `### #${number} já foi publicada. Nada foi enviado.\n`;
   }
   if (env.PUBLICAR !== "true") {
     return summarize(`Prévia de #${number}. Nada foi enviado.`, text);
