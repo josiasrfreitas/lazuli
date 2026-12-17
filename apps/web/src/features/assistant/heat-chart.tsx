@@ -12,7 +12,15 @@ import {
 import copyPt from "../../i18n/pt";
 import { ChartReading } from "../analytics/blocks/charts/chart-reading";
 import { tick } from "../catalog-blocks/format";
-import { heatShade, isHighlighted, shareText, shortAmount, type Point } from "./chart-style";
+import {
+  heatShade,
+  isHighlighted,
+  markWriter,
+  shareText,
+  shortAmount,
+  wholeOf,
+  type Point,
+} from "./chart-style";
 import type { ChartModel } from "./chart-model";
 import { formatAmount } from "./columns";
 import styles from "./chart.module.css";
@@ -27,14 +35,19 @@ const ROOMY = 12;
 const LONG_NAME = 10;
 /** The width of a name's column: that of its characters, up to a limit. */
 const CHARACTER_REM = 0.45;
-const NAME_GAP_REM = 0.75;
+const GAP_REM = 0.75;
 const MAX_NAME = 24;
 const SHARES: ReadonlySet<string> = new Set(["percent", "both"]);
 
 type Name = { key: string; label: string; point?: Point; column?: string };
-type Cell = { value: number | null; point: Point };
+type Cell = { value: number | null; point: Point; column: string };
 function longest(names: readonly Name[]): number {
   return Math.max(...names.map(({ label }) => label.length));
+}
+
+/** The room a text of so many characters takes. */
+function remFor(characters: number): string {
+  return `${String(characters * CHARACTER_REM + GAP_REM)}rem`;
 }
 
 type Grid = { across: Name[]; down: Name[]; at: (row: number, column: number) => Cell | null };
@@ -56,7 +69,11 @@ function gridOf({ rows, series, time }: ChartModel): Grid {
       const pair = { ...down[row], ...across[column] };
       if (!pair.point || pair.column === undefined) return null;
       const value = pair.point[pair.column];
-      return { value: typeof value === "number" ? value : null, point: pair.point };
+      return {
+        value: typeof value === "number" ? value : null,
+        point: pair.point,
+        column: pair.column,
+      };
     },
   };
 }
@@ -85,7 +102,7 @@ function stepFrom(spot: Spot | null, { key, grid }: { key: string; grid: Grid })
   };
 }
 
-type Extent = { low: number; high: number; sum: number };
+type Extent = { low: number; high: number };
 
 function extentOf({ rows, series }: ChartModel): Extent {
   const values = rows.flatMap((row) =>
@@ -97,7 +114,6 @@ function extentOf({ rows, series }: ChartModel): Extent {
   return {
     low: Math.min(...values),
     high: Math.max(...values),
-    sum: values.reduce((total, value) => total + value, 0),
   };
 }
 
@@ -106,35 +122,36 @@ function strengthOf(value: number, { low, high }: Extent): number {
 }
 
 /** What a cell writes: the asked figures, or the value where there is room for it. */
-function cellText(
-  value: number | null,
-  { model, extent, columns }: { model: ChartModel; extent: Extent; columns: number },
-): string {
-  const { style, styled, kind } = model;
-  if (value === null) return "";
-  if (style.labels === "percent" && kind !== "percent") return shareText(value, extent.sum);
-  if (style.labels !== "none") return shortAmount(value, kind);
-  return !styled && columns <= ROOMY ? shortAmount(value, kind) : "";
+function cellWriter(model: ChartModel, columns: number): (cell: Cell | null) => string {
+  const { style, styled } = model;
+  const roomy = !styled && columns <= ROOMY;
+  const write = markWriter(roomy ? "value" : style.labels, model);
+  return (cell) => (cell && write ? write(cell.point, cell.column) : "");
 }
 
 type Reading = { title: string; label: string; value: string };
 
+/** A share is of the category in x, as in every divided chart, whichever way the map is turned. */
+function amountOf({ value, point }: Cell, { series, style, kind }: ChartModel): string {
+  if (value === null) return copyPt.noRecord;
+  const written = formatAmount({ value, type: kind });
+  if (!SHARES.has(style.labels) || kind === "percent") return written;
+  const whole = wholeOf(
+    point,
+    series.map(({ column }) => column),
+  );
+  return `${written} · ${shareText(value, whole ?? 0)}`;
+}
+
 function readingOf(
   { row, column }: Spot,
-  { grid, model, extent }: { grid: Grid; model: ChartModel; extent: Extent },
+  { grid, model }: { grid: Grid; model: ChartModel },
 ): Reading {
-  const value = grid.at(row, column)?.value ?? null;
-  const { kind, style } = model;
-  const place = {
+  const cell = grid.at(row, column);
+  return {
     title: grid.down[row]?.label ?? "",
     label: grid.across[column]?.label ?? "",
-  };
-  if (value === null) return { ...place, value: copyPt.noRecord };
-  const written = formatAmount({ value, type: kind });
-  const shared = SHARES.has(style.labels) && kind !== "percent";
-  return {
-    ...place,
-    value: shared ? `${written} · ${shareText(value, extent.sum)}` : written,
+    value: cell ? amountOf(cell, model) : copyPt.noRecord,
   };
 }
 
@@ -233,10 +250,16 @@ function HeatTable({
 }): ReactElement {
   const { grid, model, extent } = context;
   const { highlight } = model.style;
-  const columns = grid.across.length;
-  const names = Math.min(longest(grid.down), MAX_NAME) * CHARACTER_REM + NAME_GAP_REM;
+  const write = cellWriter(model, grid.across.length);
+  const texts = grid.down.flatMap((_name, row) =>
+    grid.across.map((_other, column) => write(grid.at(row, column)).length),
+  );
+  const widths = {
+    "--names": remFor(Math.min(longest(grid.down), MAX_NAME)),
+    "--figure": remFor(Math.max(...texts)),
+  } as CSSProperties;
   return (
-    <table className={styles.grid} style={{ "--names": `${String(names)}rem` } as CSSProperties}>
+    <table className={styles.grid} style={widths}>
       <colgroup>
         <col className={styles.names} />
         {grid.across.map(({ key }) => (
@@ -271,7 +294,7 @@ function HeatTable({
                   spoken={readingOf({ row, column }, context).value}
                   spot={{ row, column }}
                   strength={value === null ? null : strengthOf(value, extent)}
-                  text={cellText(value, { model, extent, columns })}
+                  text={write(cell)}
                 />
               );
             })}

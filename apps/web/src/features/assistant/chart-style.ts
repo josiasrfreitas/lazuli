@@ -30,7 +30,7 @@ export type Series = { column: string; label: string; code: string };
 
 /** The first series, and the one hue of every scale. */
 const BLUE = "var(--chart-1)";
-const REST = "__rest__";
+export const REST = "__rest__";
 const FULL = 100;
 /** The rank `rangeRank` gives to "não informado". */
 const UNINFORMED = 3;

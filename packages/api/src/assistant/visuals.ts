@@ -1,4 +1,5 @@
-import type { AnswerPart, NumberValue } from "./answer.js";
+import { temporal } from "./chart.js";
+import type { AnswerPart, ChartStyle, NumberValue } from "./answer.js";
 import { metric, round } from "./calculation/metrics.js";
 import { additiveColumns, units } from "./calculation/units.js";
 import type { NumberRequest } from "./part-schema.js";
@@ -93,6 +94,28 @@ function statusAxis(piece: Chart, result: Result): boolean {
   if (!/^(?:r\d+_)?situacao$/u.test(axis)) return false;
   return result.rows.every((row) => statuses.has(String(row[axis])));
 }
+/** A form read from left to right as time goes by: it has no order to choose nor tail to add up. */
+function runsInTime(piece: Chart, { rows }: Result): boolean {
+  return ["line", "area", "combo"].includes(piece.form) && temporal(rows, piece);
+}
+/** Checks that a chart can be sorted and cut as asked, with what is cut added up. */
+function requireOrder(
+  piece: Chart,
+  { result, style, categories }: { result: Result; style: ChartStyle; categories: number },
+): void {
+  const { top, sort } = style;
+  requirePart(
+    !runsInTime(piece, result) || (top === null && !sort.startsWith("value")),
+    "line, area e combo no tempo mostram todos os períodos em ordem. Use top=null e sort=as-given, ou bar para destacar os maiores.",
+  );
+  if (top !== null && top < categories) {
+    requirePart(
+      result.rows.length <= maxChartRows,
+      "agrupe antes de usar top para incluir todas as categorias em Outros.",
+    );
+    for (const name of [piece.y, ...piece.extra]) sum(result, name);
+  }
+}
 export function chartProjection(piece: Chart, result: Result): Chart {
   const { style } = piece;
   if (!style) return piece;
@@ -118,13 +141,7 @@ export function chartProjection(piece: Chart, result: Result): Chart {
     validSize(top, categories.size),
     "top deve ser inteiro positivo até o número de categorias ou null.",
   );
-  if (top !== null && top < categories.size) {
-    requirePart(
-      result.rows.length <= maxChartRows,
-      "agrupe antes de usar top para incluir todas as categorias em Outros.",
-    );
-    for (const name of [piece.y, ...piece.extra]) sum(result, name);
-  }
+  requireOrder(piece, { result, style, categories: categories.size });
   if (!style.reference) return piece;
   return { ...piece, referenceValue: reference(values(result, piece.y), style.reference) };
 }

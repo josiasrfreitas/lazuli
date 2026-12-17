@@ -160,6 +160,19 @@ void test("accepts a payment status palette on payment categories", async () => 
   assert.deepEqual(decoded.answer[1], piece);
 });
 const one = result([{ valor: 1 }]);
+const months = result(
+  ["2026-01", "2026-02", "2026-03"].map((grupo, index) => ({ grupo, valor: index + 1 })),
+);
+function monthly(chosen: Partial<ChartStyle>, form = "line"): object {
+  const plain = { ...style, sort: "as-given", highlight: [], subtitle: null };
+  return { ...chart, form, style: { ...plain, ...chosen } };
+}
+void test("takes a ranking of months as bars, and a timeline whole", async () => {
+  for (const piece of [monthly({ top: 1, sort: "value-desc" }, "bar"), monthly({})]) {
+    const decoded = await read(piece, months);
+    assert.deepEqual(decoded.problems, []);
+  }
+});
 const invalid: [object, RegExp, Result?][] = [
   [{ ...chart, form: "combo" }, /combo/],
   [{ ...chart, form: "stacked-100", extra: ["valor"] }, /repita/],
@@ -179,6 +192,8 @@ const invalid: [object, RegExp, Result?][] = [
   [heat, /24/, result([...cells, { grupo: "0", serie: "25", valor: 1 }])],
   [heat, /repetido/, result([...cells, cells[0]!])],
   [{ ...chart, style: { ...style, top: 0 } }, /top/],
+  [monthly({ top: 1 }), /todos os períodos/, months],
+  [monthly({ sort: "value-desc" }), /todos os períodos/, months],
   [{ ...chart, ["y"]: "idade", style: { ...style, top: 1 } }, /aditivas/],
   [{ ...chart, style: { ...style, highlight: ["1", "2", "3", "4"] } }, /3 categorias/],
   [{ ...chart, style: { ...style, highlight: ["missing"] } }, /existentes/],
@@ -276,7 +291,7 @@ void test("answers with numbers alone from three sources in a single totals step
   const decoded = await decode(raw, { conversation, results: new Map() });
   assert.deepEqual(decoded.problems, []);
   const [piece] = decoded.answer;
-  assert.ok(piece?.type === "numbers");
+  if (piece?.type !== "numbers") assert.fail("expected numbers");
   assert.deepEqual(
     piece.items.map((entry) => entry.value),
     [2, 1, 150],
@@ -392,7 +407,7 @@ void test("drops only the average from mixed totals and persists the accepted su
   });
   const accepted = decoded.answer[0];
   assert.match(JSON.stringify(decoded.answer[1]), /coluna 3 porque médias não se somam/u);
-  assert.ok(accepted?.type === "table");
+  if (accepted?.type !== "table") assert.fail("expected table");
   assert.deepEqual(accepted.totalValues, { saldo_reais: 12 });
   assert.deepEqual(accepted.style?.totals, ["saldo_reais"]);
   const restored = await decode(decoded.masked, { conversation, results: new Map(), stored: true });

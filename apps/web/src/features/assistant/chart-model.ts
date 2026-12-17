@@ -25,6 +25,7 @@ import {
   pointColors,
   runsInTime,
   seriesColors,
+  REST,
   totalsOf,
   isHighlighted,
   wholeOf,
@@ -378,18 +379,21 @@ export function chartModel(
     reference: amount(part.referenceValue, axes.measures[0]),
     form,
     forms: formsFor(facts, asked),
-    ...counted({ plotted, shown }, style),
+    ...counted({ plotted, shown }),
   };
 }
 
 /** With a tail added up, nothing is left out. */
-function counted(
-  { plotted, shown }: { plotted: Plotted; shown: Plotted },
-  { top }: ChartStyle,
-): Pick<ChartModel, "shown" | "total"> {
+function counted({
+  plotted,
+  shown,
+}: {
+  plotted: Plotted;
+  shown: Plotted;
+}): Pick<ChartModel, "shown" | "total"> {
   const { total } = plotted;
-  const cut = shown.rows.length < plotted.rows.length;
-  return { shown: cut && top !== null ? total : shown.rows.length, total };
+  const whole = shown.rows.some(({ code }) => code === REST);
+  return { shown: whole ? total : shown.rows.length, total };
 }
 
 function lookOf(

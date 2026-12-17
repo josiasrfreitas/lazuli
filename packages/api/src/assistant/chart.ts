@@ -13,7 +13,7 @@ const minLinePoints = 3,
   maxCategories = 8,
   minSlices = 2;
 const day = z.iso.date();
-function temporal(rows: Row[], chart: Pick<Chart, "x">): boolean {
+export function temporal(rows: Row[], chart: Pick<Chart, "x">): boolean {
   return rows.every((row) => {
     const value = row[chart.x];
     return (

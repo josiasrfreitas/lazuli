@@ -66,7 +66,7 @@
 }
 
 .column {
-  width: 2.75rem;
+  width: max(2.75rem, var(--figure));
 }
 
 .grid th {

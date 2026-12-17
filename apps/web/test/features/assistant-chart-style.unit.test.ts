@@ -156,3 +156,16 @@ void it("keeps the reference the server worked out, whatever the chart shows", (
   });
   assert.equal(model.reference, 5);
 });
+
+void it("says what a long timeline leaves out, even with a tail asked for", () => {
+  const years = windowOf(
+    Array.from({ length: 130 }, (_item, index) => ({
+      mes: `${String(2010 + Math.floor(index / 12))}-${String((index % 12) + 1).padStart(2, "0")}`,
+      alunos: 1,
+    })),
+  );
+  const model = draw(years, { form: "line", ["x"]: "mes", style: { top: 3 } });
+  assert.ok(!names(model).includes("Outros"));
+  assert.ok(model.shown < model.total);
+  assert.equal(model.shown, model.rows.length);
+});

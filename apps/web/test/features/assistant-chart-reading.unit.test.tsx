@@ -42,6 +42,7 @@ const { createRoot } = await import("react-dom/client");
 const { AnswerChart } = await import("../../src/features/inicio/answer/answer-chart.js");
 
 const { HeatChart } = await import("../../src/features/assistant/heat-chart.js");
+const { PLAIN } = await import("../../src/features/assistant/chart-style.js");
 const { chartModel } = await import("../../src/features/assistant/chart-model.js");
 
 const MONTHS: Row[] = [
@@ -140,6 +141,7 @@ void it("reads the heat map cell by cell, an empty one as having no record", asy
       form: "heatmap",
       extra: [],
       split: "dia",
+      style: { ...PLAIN, labels: "both" },
     },
     {
       window: {
@@ -166,13 +168,15 @@ void it("reads the heat map cell by cell, an empty one as having no record", asy
   const root = createRoot(host);
   act(() => root.render(<HeatChart model={model} title="Alunos por dia" />));
   assert.equal(host.querySelectorAll("td[data-spot]").length, 4);
+  // Three of the eight at 08:00, though the map as a whole has sixteen.
+  assert.equal(host.querySelector("td[data-spot] span")?.textContent, "3 · 38%");
   const grid = host.querySelector<HTMLElement>("[role=group]");
   const region = host.querySelector("[role=status]");
   assert.ok(grid && region);
   act(() => grid.focus());
-  assert.equal(region.textContent, "segunda, 08:00: 3");
+  assert.equal(region.textContent, "segunda, 08:00: 3 · 38%");
   await press(grid, "ArrowRight");
-  assert.equal(region.textContent, "segunda, 09:00: 8");
+  assert.equal(region.textContent, "segunda, 09:00: 8 · 100%");
   await press(grid, "ArrowDown");
   assert.equal(region.textContent, "sexta, 09:00: sem registro");
   // The edge holds, and no other element announces the same.
