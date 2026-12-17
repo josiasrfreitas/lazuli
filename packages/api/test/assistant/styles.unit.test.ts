@@ -390,7 +390,8 @@ void test("drops only the average from mixed totals and persists the accepted su
     conversation,
     results: new Map(),
   });
-  const accepted = decoded.answer[1];
+  const accepted = decoded.answer[0];
+  assert.match(JSON.stringify(decoded.answer[1]), /coluna 3 porque médias não se somam/u);
   assert.ok(accepted?.type === "table");
   assert.deepEqual(accepted.totalValues, { saldo_reais: 12 });
   assert.deepEqual(accepted.style?.totals, ["saldo_reais"]);
@@ -405,4 +406,39 @@ void test("a percentage cannot recover additivity by reusing a currency alias", 
     { engine: "sql", results: new Map([["r1", amounts]]) },
   );
   assert.equal(projected.additive, undefined);
+});
+
+void test("explains unverified totals after the monthly comparison, without attributing the request to the reader", async () => {
+  const columns = ["mes", "vencido_reais", "a_vencer_reais"];
+  const source: Result = {
+    ...result([{ mes: "2026-12", vencido_reais: 100, a_vencer_reais: 200 }]),
+    name: "calcular",
+    columns: columns.map((name) => ({ name, type: name === "mes" ? "text" : "number" })),
+  };
+  const style = {
+    ...tableStyle,
+    sort: null,
+    groupBy: null,
+    emphasis: null,
+    bars: columns.slice(1),
+    totals: columns.slice(1),
+  };
+  const main = { ...table, columns, style };
+  const intro = { type: "text", text: "Comparação por mês." };
+  const conversation = {
+    result: () => Promise.resolve(source),
+    deliver: (text: string) => Promise.resolve({ text, unknown: [] }),
+  };
+  const decoded = await decodeResponse(JSON.stringify({ parts: [intro, main] }), {
+    conversation,
+    results: new Map(),
+  });
+  assert.deepEqual(decoded.answer, [
+    intro,
+    { ...main, style: { ...style, totals: [] } },
+    {
+      type: "text",
+      text: "A tabela ficou sem total nas colunas 2 e 3 porque não consegui confirmar que os valores podem ser somados sem repetição.",
+    },
+  ]);
 });

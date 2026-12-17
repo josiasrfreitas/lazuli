@@ -920,7 +920,7 @@ async function repeatVisual(piece: object): Promise<object[]> {
   return delivered;
 }
 
-void test("keeps the table and bars when a requested total would sum averages", async () => {
+void test("keeps the table and bars when a requested total would sum percentages", async () => {
   const style = {
     sort: null,
     bars: ["percentual"],
@@ -931,8 +931,8 @@ void test("keeps the table and bars when a requested total would sum averages", 
     density: "compact",
   };
   const delivered = await repeatVisual({ ...tableOnly, style });
-  assert.match(JSON.stringify(delivered[0]), /não pode ser somada/u);
-  assert.deepEqual(delivered[1], { ...tableOnly, style: { ...style, totals: [] } });
+  assert.deepEqual(delivered[0], { ...tableOnly, style: { ...style, totals: [] } });
+  assert.match(JSON.stringify(delivered[1]), /coluna 2 porque percentuais não se somam/u);
 });
 
 void test("keeps a chart after a second invalid style without inventing a different form", async () => {

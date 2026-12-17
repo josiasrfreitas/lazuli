@@ -2,7 +2,15 @@ import { SourceError } from "./sources/contract.js";
 import { z } from "zod/v4";
 import type { AnswerPart, ChartStyle, TableStyle } from "./answer.js";
 import { part } from "./part-schema.js";
-import { decode, problem, type Decoded, type Reader, partLimit, columnLimit } from "./parts.js";
+import {
+  decode,
+  problem,
+  type Decoded,
+  type Reader,
+  partLimit,
+  columnLimit,
+  titleLimit,
+} from "./parts.js";
 import { chartColumns, timeRequired } from "./chart.js";
 import { chartProjection, tableProjection, PartError } from "./visuals.js";
 import type { Result } from "./result.js";
@@ -105,25 +113,54 @@ function plainTable(input: Request, source: Result): Visual | undefined {
   );
 }
 
-function refusedTotal(input: Request, piece: Visual): boolean {
-  const requested = input.style?.totals;
-  return (
-    piece.type === "table" &&
-    Array.isArray(requested) &&
-    requested.some((name) => typeof name !== "string" || !piece.style?.totals.includes(name))
-  );
+function totalReason(name: string, source: Result): string {
+  const unit = source.columns.find((column) => column.name === name)?.unit;
+  if (unit === "%" || /(?:^|_)(?:percentual|porcentagem|pct|percent)(?:_|$)/iu.test(name))
+    return "percentuais não se somam";
+  if (/(?:^|_)(?:m[eé]dia|avg|average)(?:_|$)/iu.test(name)) return "médias não se somam";
+  return "não consegui confirmar que os valores podem ser somados sem repetição";
 }
 
-type Recovery = { piece: Visual; note?: string; switched?: boolean };
+function totalNote(
+  input: Request,
+  { piece, source }: { piece: Visual; source: Result },
+): string | undefined {
+  const requested = input.style?.totals;
+  if (piece.type !== "table" || !Array.isArray(requested)) return;
+  const reasons = new Map<string, string[]>();
+  for (const [index, name] of piece.columns.entries()) {
+    if (!requested.includes(name) || piece.style?.totals.includes(name)) continue;
+    const reason = totalReason(name, source);
+    const positions = reasons.get(reason) ?? [];
+    positions.push(String(index + 1));
+    reasons.set(reason, positions);
+  }
+  return formatTotals(reasons);
+}
+
+function formatTotals(reasons: Map<string, string[]>): string | undefined {
+  const notes = [];
+  for (const [reason, positions] of reasons) {
+    const where = positions.length === 1 ? "na coluna " : "nas colunas ";
+    notes.push(
+      "A tabela ficou sem total " +
+        where +
+        new Intl.ListFormat("pt-BR").format(positions) +
+        " porque " +
+        reason +
+        ".",
+    );
+  }
+  return notes.join(" ") || undefined;
+}
+
+type Recovery = { piece: Visual; note?: string | undefined; switched?: boolean };
 function restore(
   input: Request,
   { source, alternative }: { source: Result; alternative: boolean },
 ): Recovery | undefined {
   const piece = simplify(input, source);
-  if (piece)
-    return refusedTotal(input, piece)
-      ? { piece, note: "Uma das colunas pedidas não pode ser somada." }
-      : { piece };
+  if (piece) return { piece, note: totalNote(input, { piece, source }) };
   if (!alternative) return;
   const table = plainTable(input, source);
   if (table)
@@ -182,6 +219,25 @@ async function repairPart(
   return source ? restore(input, { source, alternative }) : undefined;
 }
 
+function addNotes(
+  parts: object[],
+  { repairs, original }: { repairs: Recovery[]; original: Decoded },
+): void {
+  const notes = new Set<string>();
+  for (const fixed of repairs) {
+    if (!fixed.note) continue;
+    if (fixed.switched) notes.add(fixed.note);
+    else {
+      const after = parts.indexOf(fixed.piece) + 1;
+      if (parts.length < partLimit) parts.splice(after, 0, { type: "text", text: fixed.note });
+      else if (!prependText(parts.slice(after), fixed.note)) {
+        // At the six-part limit, keep the notice on its own table.
+        fixed.piece.title = (fixed.piece.title + " — " + fixed.note).slice(0, titleLimit);
+      }
+    }
+  }
+  addNote(parts, { notes, original });
+}
 function addNote(
   parts: object[],
   { notes, original }: { notes: Set<string>; original: Decoded },
@@ -194,17 +250,18 @@ function addNote(
     parts.unshift({ type: "text", text });
     return;
   }
-  prependNote(parts, text);
+  if (prependText(parts, text)) return;
+  const first = parts.find((item) => item && typeof item === "object" && "title" in item);
+  if (first && "title" in first) first.title = text;
 }
-function prependNote(parts: object[], text: string): void {
+function prependText(parts: object[], text: string): boolean {
   for (const piece of parts) {
     if (piece && typeof piece === "object" && "text" in piece && typeof piece.text === "string") {
       piece.text = text + "\n\n" + piece.text;
-      return;
+      return true;
     }
   }
-  const first = parts.find((item) => item && typeof item === "object" && "title" in item);
-  if (first && "title" in first) first.title = text;
+  return false;
 }
 
 // Keep the diagnostic for the one model rewrite. Only validated candidates go
@@ -222,8 +279,7 @@ export async function decodeResponse(raw: string, context: Reader): Promise<Deco
     parts[index] = fixed.piece;
   }
   if (repairs.length === 0) return original;
-  const notes = new Set(repairs.flatMap((fixed) => (fixed.note ? [fixed.note] : [])));
-  addNote(parts, { notes, original });
+  addNotes(parts, { repairs, original });
   const recovered = await decode(JSON.stringify({ parts }), context);
   if (recovered.unknown || recovered.alternative) return original;
   return {
