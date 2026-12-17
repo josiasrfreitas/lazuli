@@ -286,7 +286,7 @@ void it("checks abort during a single long step", (context) => {
   results.get("r1")!.rows = Array.from({ length: 2048 }, () => ({ aluno: "A" }));
   let calls = 0;
   context.mock.method(controller.signal, "throwIfAborted", () => {
-    if (++calls === 5) {
+    if (++calls === 2100) {
       controller.abort();
       throw controller.signal.reason;
     }
@@ -305,4 +305,70 @@ void it("keeps the contributors of collapsed distinct rows", () => {
   results.get("r1")!.rows[1]!.aluno = "A";
   const result = run({ ids: ["r1"], steps: [{ op: "distinct", by: ["aluno"] }] }, results);
   assert.deepEqual(result.installments, ["P1", "P2"]);
+});
+void it("protects partial rows even if a later date still matches", () => {
+  const results = sources();
+  results.get("r1")!.rows[1]!.data = "2026-01-10";
+  const saved = run(
+    { ids: ["r1"], steps: [{ op: "sort", column: "valor_reais", direction: "desc", limit: 1 }] },
+    results,
+  );
+  results.set("r3", saved);
+  const sum = { op: "group", by: [], metrics: { total_reais: "sum:valor_reais" } };
+  assert.throws(
+    () =>
+      run(
+        {
+          ids: ["r3"],
+          steps: [{ op: "filter", column: "data", test: "eq", value: "2026-01-10" }, sum],
+        },
+        results,
+      ),
+    /recorte/,
+  );
+  assert.throws(() => run({ ids: ["r3"], steps: [{ ...sum, by: ["aluno"] }] }, results), /recorte/);
+  assert.equal(run({ ids: ["r3"], steps: [sum] }, results).rows[0]?.total_reais, 200);
+});
+const member = (value: string): Input => ({ op: "filter", column: "aluno", test: "eq", value });
+void it("does not treat the remaining group member as the full group", () => {
+  const results = sources();
+
+  results.set("r3", run({ ids: ["r1"], steps: [member("GRUPO_1")] }, results));
+  results.set("r4", run({ ids: ["r3"], steps: [member("A")] }, results));
+  assert.throws(() => run({ ids: ["r4"], steps: [member("B"), count] }, results), /recorte/);
+});
+void it("drops obsolete grand totals when groups are filtered", () => {
+  const result = run(
+    {
+      ids: ["r1"],
+      steps: [
+        { op: "group", by: ["aluno"], metrics: { total_reais: "sum:valor_reais" } },
+        { op: "filter", column: "aluno", test: "eq", value: "A" },
+      ],
+    },
+    sources(),
+  );
+  assert.equal(result.rows[0]?.total_reais, 100);
+  assert.equal(result.totals, undefined);
+});
+void it("tracks both operands of a right side difference", () => {
+  const results = sources();
+  const table = results.get("r1")!;
+  table.columns.push({ name: "desconto_reais", type: "number" });
+  for (const row of table.rows) row.desconto_reais = 20;
+  assert.throws(
+    () =>
+      run(
+        {
+          ids: ["r2", "r1"],
+          steps: [
+            { ...join, right: "r1" },
+            { op: "diff", column: "valor_reais", base: "desconto_reais", as: "net_reais" },
+            { op: "group", by: [], metrics: { total_reais: "sum:net_reais" } },
+          ],
+        },
+        results,
+      ),
+    /junção/,
+  );
 });

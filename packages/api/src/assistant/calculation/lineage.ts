@@ -9,15 +9,16 @@ export function duplicated(column: string): never {
 
 // Live conversation results keep their row objects. Store only opaque identities
 // and installment references outside the enumerable model payload.
+export type Origin = symbol | readonly symbol[];
 type Trace = {
   root: symbol;
-  columns: ReadonlyMap<string, symbol>;
+  columns: ReadonlyMap<string, Origin>;
   joined: boolean;
   lost?: true;
   installments: string[] | undefined;
 };
 const traces = new WeakMap<Row, Trace>();
-const originalColumns = new Map<string, symbol>();
+const originalColumns = new Map<string, Origin>();
 function trace(row: Row): Trace {
   const previous = traces.get(row);
   if (previous) return previous;
@@ -30,7 +31,7 @@ function trace(row: Row): Trace {
   traces.set(row, initial);
   return initial;
 }
-export function origin(row: Row, column?: string): symbol {
+export function origin(row: Row, column?: string): Origin {
   const source = trace(row);
   return column ? (source.columns.get(column) ?? source.root) : source.root;
 }
@@ -46,7 +47,7 @@ export function copy(row: Row, out: Row): Row {
 }
 export function projectOrigins(
   out: Row,
-  { first, fields, joined: fromJoin }: { first: Row; fields: Map<string, symbol>; joined: boolean },
+  { first, fields, joined: fromJoin }: { first: Row; fields: Map<string, Origin>; joined: boolean },
 ): Row {
   const original = trace(first);
   traces.set(out, { ...original, columns: fields, joined: fromJoin || original.joined });
@@ -74,9 +75,7 @@ export function checkMeasure(rows: Row[], { spec, name }: { spec: string; name: 
   for (const row of rows) {
     if (!joined(row)) continue;
     if (missingValue(row, column)) continue;
-    const identity = origin(row, column);
-    if (seen.has(identity)) duplicated(column ?? "origem");
-    seen.add(identity);
+    checkIdentity(seen, { identity: origin(row, column), column: column ?? "origem" });
   }
 }
 function missingValue(row: Row, column?: string): boolean {
@@ -102,4 +101,24 @@ export function distinctRow(rows: Row[]): Row {
   const out = { ...first };
   traces.set(out, { ...trace(first), installments: [...new Set(references)] });
   return out;
+}
+
+export function checkIdentity(
+  seen: Set<symbol>,
+  { identity, column }: { identity: Origin; column: string },
+): void {
+  for (const item of typeof identity === "symbol" ? [identity] : identity) {
+    if (seen.has(item)) duplicated(column);
+    seen.add(item);
+  }
+}
+export function derive(
+  row: Row,
+  { output, value, inputs }: { output: string; value: Row[string]; inputs: string[] },
+): Row {
+  const out: Row = { ...row, [output]: value };
+  const first = trace(row);
+  const fields = new Map(first.columns);
+  fields.set(output, [...new Set(inputs.flatMap((field) => origin(row, field)))]);
+  return projectOrigins(out, { first: row, fields, joined: first.joined });
 }

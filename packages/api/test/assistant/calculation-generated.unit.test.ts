@@ -1,0 +1,270 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import type { Input } from "../../src/assistant/calculation/contract.js";
+import { calculate } from "../../src/assistant/calculation/index.js";
+import type { Result, Results, Row } from "../../src/assistant/result.js";
+
+type Charge = {
+  parcela: string;
+  aluno: string;
+  valor_reais: number | null;
+  desconto_reais: number;
+  data: string;
+};
+type Sample = { results: Results; charges: Charge[]; attendance: Row[] };
+type Stage = { ids: string[]; steps: Input[]; sql: string; reopen?: boolean };
+type Chain = { stages: Stage[]; expected: number[]; unsafe: boolean };
+
+function table(name: string, rows: Row[]): Result {
+  const columns = Object.keys(rows[0]!).map((field) => ({
+    name: field,
+    type: columnType(field, rows),
+  }));
+  return { name, columns, rows, total: rows.length, cut: false, filters: {} };
+}
+function columnType(field: string, rows: Row[]): "date" | "text" | "number" {
+  if (field === "data") return "date";
+  return rows.some((row) => typeof row[field] === "number") ? "number" : "text";
+}
+function fixture(seed: number): Sample {
+  let state = seed;
+  function next(bound: number): number {
+    state = (state * 48271) % 2147483647;
+    return state % bound;
+  }
+  const students = Array.from({ length: 3 + next(3) }, (_value, index) => ({
+    aluno: "S" + index,
+    turma: "T" + next(2),
+  }));
+  const charges = students.map(({ aluno }, index) => ({
+    parcela: "P" + index,
+    aluno,
+    valor_reais: index > 1 && next(4) === 0 ? null : 20 + next(90),
+    desconto_reais: next(16),
+    data: index === 0 || next(2) === 0 ? "2026-02-01T01:00:00Z" : "2026-02-01",
+  }));
+  const attendance = students.flatMap(({ aluno }) =>
+    Array.from({ length: 1 + next(3) }, (_value, index) => ({ aluno, item: index })),
+  );
+  const results: Results = new Map([
+    ["r1", table("installments", charges)],
+    ["r2", table("attendance", attendance)],
+    ["r3", table("students", students)],
+    [
+      "r4",
+      table("classes", [
+        { turma: "T0", turno: "AM" },
+        { turma: "T1", turno: "PM" },
+      ]),
+    ],
+  ]);
+  return { charges, attendance, results };
+}
+function stage(steps: Input[], ...[sql, ids = ["r1"]]: [string, string[]?]): Stage {
+  return { steps, sql, ids };
+}
+function sumStep(column = "valor_reais"): Input {
+  return { op: "group", by: [], metrics: { total_reais: "sum:" + column } };
+}
+function total(rows: Charge[], net = false): number {
+  return rows.reduce(
+    (acc, row) =>
+      acc + (row.valor_reais === null ? 0 : row.valor_reais - (net ? row.desconto_reais : 0)),
+    0,
+  );
+}
+// The oracle carries an installment identifier through every match. Each
+// underlying installment contributes once even if attendance fans out.
+function joinedChain(sample: Sample, variant: number): Chain {
+  const { charges, attendance } = sample;
+  const matches = attendance.flatMap((item) =>
+    charges.filter((charge) => charge.aluno === item.aluno),
+  );
+  const originals = [...new Map(matches.map((row) => [row.parcela, row])).values()];
+  const net = variant === 1;
+  const reverse = net || variant === 2;
+  const ids = reverse ? ["r2", "r1"] : ["r1", "r2"];
+  const join = { op: "join", right: ids[1]!, by: ["aluno"] };
+  const relation = " FROM " + ids[0] + " JOIN " + ids[1] + " ON r1.aluno=r2.aluno";
+  const first = stage(
+    [join],
+    "SELECT r1.parcela,r1.aluno,r1.valor_reais,r1.desconto_reais,r2.item" + relation,
+    ids,
+  );
+  const reduced = variant === 3;
+  const stages = afterJoin(first, variant);
+  return {
+    stages,
+    expected: [total(originals, net)],
+    unsafe: !reduced && total(matches, net) !== total(originals, net),
+  };
+}
+function afterJoin(first: Stage, variant: number): Stage[] {
+  const amount = "valor_reais";
+  if (variant === 1)
+    return [
+      first,
+      stage(
+        [
+          { op: "diff", column: amount, base: "desconto_reais", as: "net_reais" },
+          sumStep("net_reais"),
+        ],
+        "SELECT SUM(valor_reais-desconto_reais) AS total_reais FROM r5",
+        ["r5"],
+      ),
+    ];
+  if (variant === 3)
+    return [
+      first,
+      stage(
+        [{ op: "distinct", by: ["parcela", amount] }, sumStep()],
+        "SELECT SUM(valor_reais) AS total_reais FROM (SELECT DISTINCT parcela,valor_reais FROM r5)",
+        ["r5"],
+      ),
+    ];
+  return [
+    { ...first, reopen: variant === 2 },
+    stage([sumStep()], "SELECT SUM(valor_reais) AS total_reais FROM r5", ["r5"]),
+  ];
+}
+function simpleChain(sample: Sample, variant: number): Chain {
+  const { charges } = sample;
+  const expected = total(charges);
+  if (variant === 4) {
+    const selected = charges.filter((row) => row.data.endsWith("Z"));
+    return {
+      stages: [
+        stage(
+          [{ op: "filter", column: "data", test: "eq", value: "2026-01-31" }, sumStep()],
+          "SELECT SUM(valor_reais) AS total_reais FROM r1 WHERE data='2026-01-31'",
+        ),
+      ],
+      expected: [total(selected)],
+      unsafe: false,
+    };
+  }
+  if (variant === 5)
+    return {
+      stages: [
+        stage(
+          [{ op: "filter", column: "aluno", test: "eq", value: "GRUPO_1" }, sumStep()],
+          "SELECT SUM(valor_reais) AS total_reais FROM r1 WHERE aluno IN ('S0','S1')",
+        ),
+      ],
+      expected: [total(charges.slice(0, 2))],
+      unsafe: false,
+    };
+  if (variant === 6)
+    return {
+      stages: [
+        stage(
+          [
+            { op: "join", right: "r3", by: ["aluno"] },
+            { op: "join", right: "r4", by: ["turma"] },
+            { op: "filter", column: "valor_reais", test: "gt", value: 0 },
+            sumStep(),
+          ],
+          "SELECT SUM(r1.valor_reais) AS total_reais FROM r1 JOIN r3 USING(aluno) JOIN r4 USING(turma) WHERE valor_reais>0",
+          ["r1", "r3", "r4"],
+        ),
+      ],
+      expected: [expected],
+      unsafe: false,
+    };
+  return {
+    stages: [stage([sumStep()], "SELECT SUM(valor_reais) AS total_reais FROM r1")],
+    expected: [expected],
+    unsafe: false,
+  };
+}
+const january = (row: Charge): boolean => row.data.endsWith("Z");
+function chainFor(sample: Sample, seed: number): Chain {
+  const variant = seed % 12;
+  if (variant < 4) return joinedChain(sample, variant);
+  if (variant < 8) return simpleChain(sample, variant);
+  const { charges } = sample;
+  if (variant === 8)
+    return {
+      stages: [
+        stage(
+          [{ op: "share", column: "valor_reais", as: "pct" }],
+          "SELECT 100.0*valor_reais/(SELECT SUM(valor_reais) FROM r1) AS pct FROM r1",
+        ),
+      ],
+      expected: charges.flatMap((row) =>
+        row.valor_reais === null ? [] : [(100 * row.valor_reais) / total(charges)],
+      ),
+      unsafe: false,
+    };
+  const limit = 1 + (seed % (charges.length - 1));
+  const ranked = charges.toSorted(
+    (left, right) => (right.valor_reais ?? 0) - (left.valor_reais ?? 0),
+  );
+  const first = stage(
+    [{ op: "sort", column: "valor_reais", direction: "desc", limit: limit }],
+    "SELECT * FROM r1 ORDER BY valor_reais DESC LIMIT " + limit,
+  );
+  first.reopen = variant === 10;
+  const kept = ranked.slice(0, limit);
+  if (variant === 9)
+    return {
+      stages: [first, stage([sumStep()], "SELECT SUM(valor_reais) AS total_reais FROM r5", ["r5"])],
+      expected: [total(kept)],
+      unsafe: false,
+    };
+
+  const januaryTotal = total(charges.filter((row) => january(row)));
+  return {
+    stages: [
+      first,
+      stage(
+        [{ op: "filter", column: "data", test: "eq", value: "2026-01-31" }, sumStep()],
+        "SELECT SUM(valor_reais) AS total_reais FROM r5 WHERE data='2026-01-31'",
+        ["r5"],
+      ),
+    ],
+    expected: [januaryTotal],
+    unsafe: total(kept.filter((row) => january(row))) !== januaryTotal,
+  };
+}
+function save(result: Result, reopen?: boolean): Result {
+  if (!reopen) return result;
+  const wire = JSON.stringify(result);
+  return JSON.parse(wire) as Result;
+}
+function compareNumbers(
+  result: Result,
+  { expected, seed }: { expected: number[]; seed: number },
+): void {
+  const actual = result.rows
+    .map((row) => row.total_reais ?? row.pct)
+    .filter((value) => typeof value === "number");
+  assert.equal(actual.length, expected.length, "seed " + seed);
+  for (const [index, value] of actual.entries())
+    assert.ok(Math.abs(value - expected[index]!) < 0.000001, "seed " + seed);
+}
+const groups = new Map([["GRUPO_1", new Set(["S0", "S1"])]]);
+function sampleOnce(seed: number): string {
+  const sample = fixture(seed);
+  const chain = chainFor(sample, seed);
+  let out: Result | undefined;
+  try {
+    for (const [index, part] of chain.stages.entries()) {
+      const { ids, steps } = part;
+      out = calculate({ ids, steps }, { results: sample.results, engine: "steps", groups });
+      sample.results.set("r" + (index + 5), save(out, part.reopen));
+    }
+  } catch (error) {
+    if (!(error instanceof Error) || !/junção|recorte|identidade/iu.test(error.message))
+      throw error;
+    return chain.unsafe ? "protected" : "refused " + error.message.split(".")[0];
+  }
+  assert.ok(out);
+  compareNumbers(out, { expected: chain.expected, seed });
+  return "correct";
+}
+void it("checks seeded calculation chains against original installment identities", () => {
+  const outcomes = new Set(Array.from({ length: 24 }, (_value, index) => sampleOnce(1200 + index)));
+  assert.ok(outcomes.has("correct"));
+  assert.ok(outcomes.has("protected"));
+});

@@ -17,10 +17,14 @@ export function pick(row: Row, names: string[]): Row {
 export function key(row: Row, names: string[]): string {
   return JSON.stringify(names.map((fieldName) => row[fieldName] ?? null));
 }
-export function grouped(rows: Row[], by: string[]): Row[][] {
+export function grouped(
+  rows: Row[],
+  { by, signal }: { by: string[]; signal: AbortSignal | undefined },
+): Row[][] {
   const groups = new Map<string, Row[]>();
   if (by.length === 0) groups.set("[]", []);
   for (const row of rows) {
+    signal?.throwIfAborted();
     const field = key(row, by);
     if (!groups.has(field)) groups.set(field, []);
     groups.get(field)!.push(row);
