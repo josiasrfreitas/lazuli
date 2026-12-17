@@ -259,6 +259,7 @@ function factsOf({ rows, series, repeated }: Plotted, axes: Axes): ChartFacts {
     time: axes.time,
     points: rows.length,
     repeated,
+    split: axes.split !== null,
     divided: axes.split !== null || axes.measures.length > 1,
     series: series.length,
     percent,

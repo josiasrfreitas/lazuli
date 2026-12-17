@@ -130,6 +130,16 @@ void it("names each measure in the legend, and none of them alone in the header"
   assert.equal(drawn(part("line", { ["x"]: "mes", extra: ["faixa"] }), months), null);
 });
 
+void it("does not offer to pile measures that may overlap, but draws the pile when asked", () => {
+  const seats = windowOf([
+    { faixa: "Turma A", vagas: 12, alunos: 9 },
+    { faixa: "Turma B", vagas: 10, alunos: 10 },
+  ]);
+  const given = { ["y"]: "vagas", extra: ["alunos"] };
+  assert.deepEqual(drawn(part("bar", given), seats)?.forms, ["bar", "bar-horizontal"]);
+  assert.equal(drawn(part("stacked", given), seats)?.form, "stacked");
+});
+
 void it("offers a ring of percentages only when they make a whole", () => {
   const asked = part("bar", { ["y"]: "presenca" });
   assert.ok(drawn(asked, shares([40, 60]))?.forms.includes("ring"));

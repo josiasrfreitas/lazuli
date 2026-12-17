@@ -31,6 +31,8 @@ export type ChartFacts = {
   repeated: boolean;
   /** Whether a split or another measure was asked for, and how many series came of it. */
   divided: boolean;
+  /** Whether the series are the values of one column, and not measures that may overlap. */
+  split: boolean;
   series: number;
   percent: boolean;
   /** Whether the values can be parts of one total; percentages of different wholes cannot. */
@@ -86,7 +88,9 @@ function serves(form: ChartForm, facts: ChartFacts): boolean {
   // A pile of months does not say how time went.
   if (isRound(form)) return !facts.time;
   if (isTimeline(form)) return facts.points >= MIN_LINE_POINTS;
-  if (form === "stacked") return facts.series > 1 && !facts.percent && neverNegative(facts);
+  // Two measures may count the same thing twice: every seat, and the occupied ones among them.
+  if (form === "stacked")
+    return facts.split && facts.series > 1 && !facts.percent && neverNegative(facts);
   return form === "bar" || !facts.time;
 }
 
