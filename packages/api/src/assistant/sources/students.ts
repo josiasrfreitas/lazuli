@@ -75,7 +75,7 @@ function classFields(group: Awaited<ReturnType<typeof classRows>>[number] | unde
   };
 }
 export const activeStudentMeaning =
-  "Aluno ativo é quem estuda hoje (matriculado_agora=true), mesmo com contrato vencido ou pagamento pendente. situacao é do cadastro. Para afirmar que está matriculado, exige-se matrícula paga, material pago e contrato assinado. O sistema não registra a assinatura. Informe o que sabe e o que falta, sem confirmar matrícula pelo campo matriculado ou por lugar em turma futura.";
+  "Aluno ativo é quem estuda hoje (matriculado_agora=true), mesmo com contrato vencido ou pagamento pendente. situacao é do cadastro. Para afirmar que está matriculado, exige-se matrícula paga, material pago e contrato assinado. O sistema não registra a assinatura. Informe o que sabe e o que falta, sem confirmar matrícula só por estar ativo ou ter lugar em turma futura.";
 
 export const students: Source = {
   subject: "alunos",
