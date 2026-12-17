@@ -65,6 +65,16 @@ type Run = {
   abort: AbortController;
   events: Events;
 };
+function repairRequest(decoded: Decoded, rewrite: boolean): ModelMessage | undefined {
+  if (!decoded.unknown && (rewrite || decoded.problems.length === 0)) return undefined;
+  return {
+    role: "user",
+    content: [
+      "Reescreva usando somente referências existentes nos resultados. Não invente nomes ou códigos.",
+      ...decoded.problems,
+    ].join(" "),
+  };
+}
 async function generate(messages: ModelMessage[], runState: Run): Promise<Decoded> {
   const { model, actor, conversation, catalog, results, calls, signal, abort, events } = runState;
   const options = {
@@ -120,15 +130,16 @@ async function generate(messages: ModelMessage[], runState: Run): Promise<Decode
     const steps = await run.steps;
     const last = steps.at(-1);
     if (last?.finishReason !== "stop") throw new Error("Incomplete answer");
-    messages.push(...steps.flatMap((step) => step.response.messages));
+    messages.push(...steps.slice(0, -1).flatMap((step) => step.response.messages));
     const decoded = await decode(last.text, { conversation, results });
-    if (!decoded.unknown) return decoded;
+    const repair = repairRequest(decoded, rewrite);
+    if (!repair) {
+      messages.push(...last.response.messages);
+      return decoded;
+    }
     if (completed >= maxSteps) break;
-    messages.push({
-      role: "user",
-      content:
-        "Reescreva usando somente referências existentes nos resultados. Não invente nomes ou códigos.",
-    });
+    // Keep the rejected answer and its feedback out of the next turn.
+    options.messages = [...messages, ...last.response.messages, repair];
   }
   throw new Error("Unknown reference");
 }

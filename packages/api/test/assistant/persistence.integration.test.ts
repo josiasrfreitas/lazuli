@@ -143,7 +143,7 @@ void it("replays a completed turn and refuses its concurrent duplicate before re
   const turn = crypto.randomUUID();
   const answer = JSON.stringify({
     parts: [
-      { type: "text", text: "Concluído." },
+      { type: "text", text: "Concluído (matriculado_agora=true)." },
       { type: "table", result: "r1", columns: ["turma"], title: "Turmas" },
     ],
   });
@@ -157,7 +157,8 @@ void it("replays a completed turn and refuses its concurrent duplicate before re
   assert.match(first, /"type":"omitted","position":1/);
   await saveClassList(turn);
   assert.equal(await ask(turn, replica), first);
-  assert.equal(send.mock.callCount(), 1);
+  assert.doesNotMatch(first, /matriculado_agora/u);
+  assert.equal(send.mock.callCount(), 2);
   assert.equal(await db.chatUsage.count({ where: { sessionId: turn } }), 2);
 });
 void it("does not repeat paid sends for a 429, a dropped request or a duplicate of a failed turn", async (context) => {

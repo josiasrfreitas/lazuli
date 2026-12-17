@@ -79,10 +79,11 @@ void test("keeps text, omits foreign tables and only sends the masked question",
   };
   for (const question of [turn.question, "e agora?"])
     await answer(actor, { ...turn, question }, capture(events), new AbortController().signal);
-  assert.equal(bodies.length, 2);
+  assert.equal(bodies.length, 4);
+  assert.match(bodies[1]!, /tabela.*resultado r99 inexistente/iu);
   assert.equal(history.archive.length, 2);
   assert.equal(history.archive[0]?.answer, JSON.stringify({ parts: [null, text] }));
-  assert.doesNotMatch(bodies[1]!, /r99|\[null,/u);
+  assert.doesNotMatch(bodies[2]!, /r99|\[null,/u);
   assert.doesNotMatch(JSON.stringify(history), /Beatriz|Fagundes/iu);
   for (const body of bodies) {
     assert.doesNotMatch(body, /Beatriz|Fagundes/iu);
@@ -97,11 +98,16 @@ void test("keeps text, omits foreign tables and only sends the masked question",
     { type: "done" },
   ]);
 });
-void test("rewrites an unknown alias once with tools disabled", async () => {
+void test("shares one tool-free rewrite between an unknown alias and an invalid chart", async () => {
   const choices: string[] = [];
   const answer = replay((_url, init) => {
-    choices.push((JSON.parse(serializedBody(init?.body)) as { tool_choice: string }).tool_choice);
-    return Promise.resolve(catalogStream(false, { answer: JSON.stringify({ parts: [text] }) }));
+    const body = serializedBody(init?.body);
+    choices.push((JSON.parse(body) as { tool_choice: string }).tool_choice);
+    if (choices.length === 2) assert.match(body, /gráfico.*resultado r99 inexistente/iu);
+    const chart = { type: "chart", result: "r99", title: "Turmas", ["x"]: "turma", ["y"]: "vagas" };
+    return Promise.resolve(
+      catalogStream(false, { answer: JSON.stringify({ parts: [text, chart] }) }),
+    );
   });
   const events: AnswerEvent[] = [];
   const blocked = {
@@ -279,3 +285,53 @@ void test("omits refused positions from compressed history without discarding th
   assert.equal(messages[1]?.content, JSON.stringify({ parts: [text] }));
   assert.equal(entry.answer, JSON.stringify({ parts: [null, text] }));
 });
+
+for (const [columns, reason] of [
+  [["turma", "horario"], /tabela.*horario.*turma, vagas/iu],
+  [Array.from({ length: 9 }, (_value, index) => String(index)), /tabela.*oito colunas/iu],
+] as const) {
+  void test(
+    "repairs the invalid table once before emitting any pieces: " + columns.length,
+    async () => {
+      const bodies: string[] = [];
+      const table = { ...invalid, result: "r2" };
+      const answer = replay((_url, init) => {
+        bodies.push(serializedBody(init?.body));
+        const parts = [text, bodies.length === 1 ? { ...table, columns } : table];
+        return Promise.resolve(catalogStream(false, { answer: JSON.stringify({ parts }) }));
+      });
+      const events: AnswerEvent[] = [];
+      const history: History = { messages: [], archive: [] };
+      const local: Conversation = {
+        ...conversation,
+        result: () =>
+          Promise.resolve({
+            name: "lista_turmas",
+            columns: [
+              { name: "turma", type: "text" },
+              { name: "vagas", type: "number" },
+            ],
+            rows: [{ turma: "TURMA_001", vagas: 2 }],
+            total: 1,
+            cut: false,
+            filters: {},
+          }),
+      };
+      const result = await answer(
+        actor,
+        { conversation: local, question: "Quais?", history },
+        capture(events),
+        new AbortController().signal,
+      );
+      assert.equal(bodies.length, 2);
+      assert.match(bodies[1]!, /"tool_choice":"none"/u);
+      assert.match(bodies[1]!, reason);
+      assert.deepEqual(result, [text, table]);
+      assert.deepEqual(
+        events.map((event) => event.type),
+        ["text", "part", "done"],
+      );
+      assert.doesNotMatch(JSON.stringify(history), /horario|Reescreva/u);
+    },
+  );
+}
