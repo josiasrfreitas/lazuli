@@ -180,7 +180,7 @@ export const questions: readonly Question[] = [
       read("lista_alunos"),
       steps(["r1"], {
         op: "group",
-        by: ["dia_semana", "turno"],
+        by: ["trilha", "estagio"],
         metrics: { turmas: "count", alunos: "sum:alunos", vagas: "sum:vagas" },
       }),
       steps(
