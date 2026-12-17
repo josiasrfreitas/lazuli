@@ -226,7 +226,7 @@ void it("restores a masked mention from the database without storing its literal
   await forgetConversation(session, restored.local);
 });
 
-void it("uses the last offered options after restoring the turn from the database", async () => {
+void it("restores all masked options even when the reply only mentioned payers", async () => {
   await db.user.update({ where, data: { chatVersion: "LAPIS" } });
   const id = crypto.randomUUID();
   const lease = await begin(session, { sessionId: id, fresh: true });
@@ -238,11 +238,18 @@ void it("uses the last offered options after restoring the turn from the databas
     data: { fullName: fullNameOf("Joana Other") },
   });
   const chosen = await conversation.mask(fullNameOf("Joana Extra"));
-  const second = await conversation.mask(fullNameOf("Karina Extra"));
+  for (const suffix of ["Elisa Overdue", "Felipe Settled"]) {
+    await db.payer.updateMany({
+      where: { name: fullNameOf("Payer " + suffix) },
+      data: { name: fullNameOf("Payer " + suffix + " Extra") },
+    });
+  }
   const question = await conversation.mask("Extra");
   const tokens = question.match(/ALUNO_\d+/gu) ?? [];
   assert.equal(tokens.length, 3);
-  const text = chosen + " ou " + second + "?";
+  const payers = question.match(/PAGADOR_\d+/gu) ?? [];
+  assert.equal(payers.length, 2);
+  const text = payers.join(" ou ") + "?";
   const answer = JSON.stringify({ parts: [{ type: "text", text }] });
   active.history.archive.push({ question, answer, table: undefined, ids: [], calls: new Map() });
   const value = await serialize(session, active);
@@ -250,7 +257,7 @@ void it("uses the last offered options after restoring the turn from the databas
   await finish(session, { lease, checkpoint: { ordinal: active.ordinal, value }, aborted: false });
   const restored = await restore(session, id);
   const choices = previousChoices(restored.history);
-  assert.deepEqual(choices, new Set([chosen, second]));
+  assert.deepEqual(choices, new Set([...tokens, ...payers]));
   const next = await openConversation(session, restored.local, options);
   assert.match(await next.mask("A Joana."), /PESSOA_AMBIGUA_/u);
   assert.equal(await next.mask("A Joana.", choices), "A " + chosen + ".");

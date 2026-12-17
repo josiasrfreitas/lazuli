@@ -175,19 +175,14 @@ export function context(safe: string, { archive, results }: Context): string {
 }
 
 export type History = { messages: ModelMessage[]; archive: Exchange[] };
-// Both sides are already masked. Only keep alternatives actually offered in the last reply.
+// The reply may mention only some of the alternatives in the last masked question.
 export function previousChoices({ archive }: History): Set<string> {
   const last = archive.at(-1);
   const choices = new Set<string>();
   if (!last?.question.includes("PESSOA_AMBIGUA_")) return choices;
-  const shown = new Set(refs(last.answer.toUpperCase()));
   const question = last.question.replaceAll(/\[Mesma pessoa nos papéis ([^\]]+)\]/gu, "$1");
   for (const match of question.matchAll(/PESSOA_AMBIGUA_\d+ \[Escolha entre ([^\]]+)\]/gu)) {
-    const candidates = match[1]!
-      .split("; ")
-      .map((group) => refs(group))
-      .filter((group) => group.some((ref) => shown.has(ref)));
-    if (candidates.length > 1) for (const token of candidates.flat()) choices.add(token);
+    for (const token of refs(match[1]!)) choices.add(token);
   }
   return choices;
 }
