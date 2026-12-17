@@ -92,6 +92,10 @@ function finishTurn(turn: Turn): Turn {
 
 /** The turn after one event. A settled turn ignores whatever still arrives. */
 export function applyEvent(turn: Turn, event: AnswerEvent): Turn {
+  // An event from a newer server matches no case: the answer goes on without it.
+  return applyKnown(turn, event) ?? turn;
+}
+function applyKnown(turn: Turn, event: AnswerEvent): Turn | undefined {
   if (turn.status !== "running") return turn;
   switch (event.type) {
     case "reading": {
@@ -120,12 +124,17 @@ export function applyEvent(turn: Turn, event: AnswerEvent): Turn {
       return failTurn(turn, { reason: event.reason, retryAfterSeconds: event.retryAfterSeconds });
     }
     case "details": {
-      return { ...turn, details: event.details };
+      return withDetails(turn, event.details);
     }
     case "done": {
       return finishTurn(turn);
     }
   }
+}
+/** A developer aid: a malformed one is dropped and the answer goes on. */
+function withDetails(turn: Turn, details: AnswerDetails): Turn {
+  const { tools, pieces } = details as Partial<AnswerDetails>;
+  return Array.isArray(tools) && Array.isArray(pieces) ? { ...turn, details } : turn;
 }
 
 export function turnText(turn: Turn): string {

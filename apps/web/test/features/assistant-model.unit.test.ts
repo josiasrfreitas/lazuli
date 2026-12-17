@@ -177,3 +177,14 @@ void it("takes a refusal as certain and a proxy in trouble as an answer that may
   response = new Response(null, { status: 504 });
   await assert.rejects(ask(), /Answer lost/u);
 });
+
+void it("drops malformed or unknown events and still finishes the answer", () => {
+  const turn = after([
+    { type: "text", position: 0, delta: "Pronto." },
+    JSON.parse('{"type":"details","details":{"steps":2}}') as AnswerEvent,
+    JSON.parse('{"type":"from-a-newer-server"}') as AnswerEvent,
+    { type: "done" },
+  ]);
+  assert.equal(turn.details, undefined);
+  assert.equal(turn.status, "done");
+});
