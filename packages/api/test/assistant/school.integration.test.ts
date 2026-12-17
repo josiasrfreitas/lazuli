@@ -4,10 +4,12 @@ import { lessons } from "../../src/assistant/sources/lessons.js";
 import { schedules } from "../../src/assistant/sources/schedules.js";
 import { limit, type Source } from "../../src/assistant/sources/contract.js";
 import assert from "node:assert/strict";
-import { after, before, it } from "node:test";
+import { after, afterEach, before, it } from "node:test";
 import { db, type Prisma } from "@lazuli/db";
 import {
   createConversation,
+  forgetConversation,
+  type Session,
   openConversation,
   SourceError,
   type Conversation,
@@ -30,6 +32,16 @@ before(async () => {
 });
 after(cleanStudentsListFixture);
 
+const active: { session: Session; id: string }[] = [];
+afterEach(async () => {
+  for (const { session, id } of active.splice(0)) await forgetConversation(session, id);
+});
+async function adminChat(now: Date): Promise<Conversation> {
+  const session = { db, staffUser: ADMIN, now };
+  const id = await createConversation(session);
+  active.push({ session, id });
+  return openConversation(session, id, { signal: new AbortController().signal });
+}
 async function schoolChat(nome: string, operations: boolean): Promise<Conversation> {
   const options = { signal: new AbortController().signal };
   const teacher = await db.user.findFirstOrThrow({ where: { name: TEACHER_A_NAME } });
@@ -38,7 +50,8 @@ async function schoolChat(nome: string, operations: boolean): Promise<Conversati
   try {
     await db.user.update({ where, data: { role: "SECRETARY" } });
     const limited = { db, staffUser: { ...ADMIN, role: "SECRETARY" as const }, now: NOW };
-    const restricted = await openConversation(limited, await createConversation(limited), options);
+    const id = await createConversation(limited);
+    const restricted = await openConversation(limited, id, options);
     const catalog = await restricted.catalog();
     const source = catalog.find((item) => item.key === nome);
     assert.equal(Boolean(source), operations);
@@ -49,11 +62,11 @@ async function schoolChat(nome: string, operations: boolean): Promise<Conversati
         SourceError,
       );
     } else await assert.rejects(restricted.read({ nome }), SourceError);
+    await forgetConversation(limited, id);
   } finally {
     await db.user.update({ where, data: { role: "ADMIN" } });
   }
-  const session = { db, staffUser: ADMIN, now: NOW };
-  return openConversation(session, await createConversation(session), options);
+  return adminChat(NOW);
 }
 
 void it("matches the roster for the entry period and limits access to structured fields", async () => {
@@ -186,10 +199,7 @@ void it("keeps recent missing rolls separate from dashboard pending rolls", asyn
     data: { attendanceConfirmedAt: null, attendanceConfirmedById: null },
   });
   try {
-    const session = { db, staffUser: ADMIN, now };
-    const chat = await openConversation(session, await createConversation(session), {
-      signal: new AbortController().signal,
-    });
+    const chat = await adminChat(now);
     const dashboard = await readPendingLessons(db, now);
     const pending = dashboard
       .flatMap((group) => group.lessons)
@@ -336,6 +346,7 @@ void it("matches interventions for the student and protects the responsible pers
     const { result } = await chat.read({ nome, filtros: { aluno, colaborador } });
     assert.equal(result.total, page.total);
     assert.equal(result.rows[0]?.colaborador, colaborador);
+    await assert.rejects(chat.read({ nome, filtros: { colaborador: aluno } }), /aparece em aluno/u);
     assert.doesNotMatch(JSON.stringify(result), /private/u);
     await assert.rejects(chat.read({ nome, filtros: { de: "2044-02-31" } }), SourceError);
     const empty = await chat.read({ nome, filtros: { aluno, de: "2044-03-04" } });
@@ -367,6 +378,7 @@ void it("matches follow-ups in the intervention detail on the São Paulo registr
       filtros: { aluno, de: "2044-03-04", ate: "2044-03-04" },
     });
     assert.equal(result.total, detail.followUps.length);
+    await assert.rejects(chat.read({ nome, filtros: { colaborador: aluno } }), /aparece em aluno/u);
     assert.match(String(result.rows[0]?.colaborador), /^COLABORADOR_\d+$/u);
     assert.doesNotMatch(JSON.stringify(result), /private/u);
     await assert.rejects(chat.read({ nome, filtros: { de: "2044-02-31" } }), SourceError);
@@ -382,10 +394,7 @@ void it("matches the destination picker and excludes a student's own lesson", as
   const nome = "lista_destinos";
   await schoolChat(nome, true);
   const now = new Date("2044-03-01T12:00:00Z");
-  const session = { db, staffUser: ADMIN, now };
-  const chat = await openConversation(session, await createConversation(session), {
-    signal: new AbortController().signal,
-  });
+  const chat = await adminChat(now);
   const date = "2044-03-02";
   const period = { de: date, ate: date };
   const options = await caller(now).appointments.destinations({ date });
@@ -491,11 +500,13 @@ void it("masks the teacher but withholds the staff axis from secretary calculati
     });
     await db.user.update({ where: { id: ADMIN.id }, data: { role: "SECRETARY" } });
     const session = { db, staffUser: { ...ADMIN, role: "SECRETARY" as const }, now: NOW };
-    const chat = await openConversation(session, await createConversation(session), {
+    const id = await createConversation(session);
+    const chat = await openConversation(session, id, {
       signal: new AbortController().signal,
     });
     await checkRestrictedStaff(chat, "lista_intervencoes");
     await checkRestrictedStaff(chat, "lista_acompanhamentos");
+    await forgetConversation(session, id);
   } finally {
     await db.user.update({ where: { id: ADMIN.id }, data: { role: "ADMIN" } });
     await db.pedagogicalFollowUp.deleteMany({ where: { interventionId } });
@@ -536,10 +547,7 @@ void it("matches scheduling for projected classes, trials and free destinations"
     const slots = await db.classSession.createManyAndReturn({
       data: dates.map((date) => ({ classId: group.id, date: new Date(date), ...times })),
     });
-    const session = { db, staffUser: ADMIN, now };
-    const chat = await openConversation(session, await createConversation(session), {
-      signal: new AbortController().signal,
-    });
+    const chat = await adminChat(now);
     const nome = "lista_destinos";
     const period = { de: "2044-04-04", ate: "2044-04-07" };
     const all = await chat.read({ nome, filtros: period });

@@ -50,13 +50,17 @@ export const interventions: Source = {
     colaborador: field("Responsável", teacher),
   },
   async query({ tx, actor, from, to, personIds, references, columns }) {
-    const students = personIds?.get("aluno");
-    const staff = personIds?.get("colaborador");
+    // Keep both visible roles until the common filter can diagnose a misplaced person.
+    const ids = [...(personIds?.values() ?? [])].flat();
     const rows = await tx.pedagogicalIntervention.findMany({
       where: {
         AND: [interventionScope({ staffUser: actor })],
-        ...(students && { studentId: { in: [...students] } }),
-        ...(staff && { responsibleId: { in: [...staff] } }),
+        ...(ids.length && {
+          OR: [
+            { studentId: { in: ids } },
+            ...(columns.has("colaborador") ? [{ responsibleId: { in: ids } }] : []),
+          ],
+        }),
         performedOn: { ...(from && { gte: new Date(from) }), ...(to && { lte: new Date(to) }) },
       },
       select: { id: true, studentId: true, responsibleId: true, performedOn: true },

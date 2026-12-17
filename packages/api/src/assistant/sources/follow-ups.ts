@@ -43,16 +43,18 @@ export const followUps: Source = {
     colaborador: field("Registrado por", teacher),
   },
   async query({ tx, actor, from, to, personIds, references, columns }) {
-    const students = personIds?.get("aluno");
-    const staff = personIds?.get("colaborador");
+    // Keep both visible roles until the common filter can diagnose a misplaced person.
+    const ids = [...(personIds?.values() ?? [])].flat();
     const rows = await tx.pedagogicalFollowUp.findMany({
       where: {
         deletedAt: null,
-        intervention: {
-          ...interventionScope({ staffUser: actor }),
-          ...(students && { studentId: { in: [...students] } }),
-        },
-        ...(staff && { recordedById: { in: [...staff] } }),
+        intervention: interventionScope({ staffUser: actor }),
+        ...(ids.length && {
+          OR: [
+            { intervention: { studentId: { in: ids } } },
+            ...(columns.has("colaborador") ? [{ recordedById: { in: ids } }] : []),
+          ],
+        }),
         createdAt: { ...(from && { gte: midnight(from) }), ...(to && { lt: midnight(to, 1) }) },
       },
       select: {
