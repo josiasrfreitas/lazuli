@@ -1,0 +1,42 @@
+import { randomUUID } from "node:crypto";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { db } from "@lazuli/db";
+import { cleanExpiredFiles } from "../src/file-cleanup.js";
+test("concurrent recovery leases failed uploads and retries storage failures", async (t) => {
+  const user = await db.user.create({
+    data: { name: "cleanup", email: randomUUID() + "@example.test", role: "ADMIN" },
+  });
+  t.after(async () => {
+    await db.storedFile.deleteMany({ where: { uploaderId: user.id } });
+    await db.user.delete({ where: { id: user.id } });
+  });
+  const now = new Date("2000-01-01");
+  const file = await db.storedFile.create({
+    data: {
+      expiresAt: now,
+      uploaderId: user.id,
+      bucket: "test",
+      key: randomUUID(),
+      byteLength: 1,
+      sha256: "a",
+      contentType: "application/pdf",
+      fileName: "x.pdf",
+    },
+  });
+  let calls = 0;
+  const storage = {
+    async remove() {
+      calls++;
+      if (calls === 1) throw Error("Offline");
+    },
+  };
+  await Promise.all([cleanExpiredFiles(db, now, storage), cleanExpiredFiles(db, now, storage)]);
+  assert.equal(calls, 1);
+  await cleanExpiredFiles(db, new Date(now.getTime() + 610000), storage);
+  assert.equal(calls, 2);
+  assert.equal(
+    (await db.storedFile.findFirstOrThrow({ where: { id: file.id, deletedAt: {} } })).state,
+    "PURGED",
+  );
+});

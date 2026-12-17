@@ -142,6 +142,7 @@ enum ArtifactKind {
 }
 
 model User {
+  uploads StoredFile[]
   recordsNotes Note[]
   noteRevisions NoteRevision[]
   /// A separate opt-in for eligible staff. A version never grants chat access.
@@ -2929,6 +2930,7 @@ model ChatSettings {
 }
 
 model Note {
+  attachments NoteAttachment[]
   id String @id @default(uuid()) @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -2952,6 +2954,7 @@ model Note {
 }
 
 model NoteRevision {
+  fileIds String[] @default([]) @db.Uuid
   id String @id @default(uuid()) @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -2964,4 +2967,45 @@ model NoteRevision {
   body String
   version Int
   @@unique([noteId,version])
+}
+
+enum StoredFileState {
+ UPLOADING
+ READY
+ ATTACHED
+ TRASH
+ PURGING
+ PURGED
+}
+model StoredFile {
+  id String @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  uploaderId String @db.Uuid
+  uploader User @relation(fields:[uploaderId], references:[id], onDelete:Restrict)
+ bucket String
+ key String
+ fileName String
+ contentType String
+ byteLength Int
+ sha256 String
+ state StoredFileState @default(UPLOADING)
+ expiresAt DateTime? @db.Timestamptz
+ attachment NoteAttachment?
+ @@unique([bucket,key])
+ @@index([expiresAt])
+}
+
+model NoteAttachment {
+  id String @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  noteId String @db.Uuid
+  note Note @relation(fields:[noteId], references:[id], onDelete:Restrict)
+  fileId String @db.Uuid
+  file StoredFile @relation(fields:[fileId], references:[id], onDelete:Restrict)
+ @@unique([fileId])
+ @@index([noteId])
 }
