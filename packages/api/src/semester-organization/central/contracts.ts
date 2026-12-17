@@ -45,7 +45,7 @@ export const decision = z.discriminatedUnion("action", [
     action: z.literal("exit"),
     reason: z.string().trim().min(1).max(1200),
     lastDay: civilDateSchema,
-    informedBy: z.string().trim().min(1).max(240),
+    informedBy: z.string().trim().max(240).nullish(),
     pending: z.string().trim().max(1200),
     signed: z.boolean(),
   }),

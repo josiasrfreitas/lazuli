@@ -155,7 +155,7 @@ export async function applyDecision(ctx: Context, input: Decision) {
           declinedReason: input.reason,
           exitLastDay: new Date(input.lastDay),
           exitPending: input.pending,
-          exitInformedBy: input.informedBy,
+          exitInformedBy: input.informedBy || null,
           exitSigned: input.signed,
         };
         break;

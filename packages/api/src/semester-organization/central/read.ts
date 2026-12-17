@@ -265,14 +265,7 @@ export async function readCentral(ctx: Context, semesterId: string) {
             : "unrecorded"
         : null;
     const gaps: string[] = [];
-    if (
-      exit &&
-      (!exit.reason ||
-        !exit.lastDay ||
-        !exit.informedBy ||
-        exit.pending === null ||
-        exit.signed === null)
-    )
+    if (exit && (!exit.reason || !exit.lastDay || exit.pending === null || exit.signed === null))
       gaps.push("Registro de saída incompleto");
     if (!exit && !finished) {
       if (r.exitRiskActive && !r.caseEvents[0]?.riskReason)

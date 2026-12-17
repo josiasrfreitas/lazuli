@@ -322,7 +322,7 @@ test("central reads 700 students, protects scope and keeps changes atomic", asyn
     reason: "Mudança",
     lastDay: "2097-06-30",
     pending: "Livro",
-    informedBy: "Família",
+    informedBy: "  ",
     signed: false,
   });
   const after = await api.preview(scope);
@@ -360,6 +360,9 @@ test("central reads 700 students, protects scope and keeps changes atomic", asyn
   assert.equal(await db.semesterClassPlan.count({ where: scope }), 60);
   assert.equal(await db.semesterPlacement.count({ where: scope }), 700);
   const refreshed = await api.board(scope);
+  const leaving = refreshed.people.find((p) => p.id === selected(6).id)!;
+  assert.equal(leaving.exit?.informedBy, null);
+  assert.deepEqual(leaving.gaps, []);
   assert.equal(refreshed.people.find((p) => p.id === selected(3).id)?.roomId, roomIds[5]);
   assert.equal(refreshed.people.find((p) => p.id === selected(6).id)?.exit?.reason, "Mudança");
   assert.equal(refreshed.people.find((p) => p.id === person.id)?.confirmation, null);
