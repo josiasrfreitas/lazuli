@@ -31,13 +31,14 @@ type Event = {
 };
 async function events(context: ReadContext): Promise<Event[]> {
   const { tx, personIds } = context;
+  const installment = activeAgreementInstallment(personIds?.get("pagador"));
   const actors = personIds?.get("negociador");
   const filter = {
     effectiveDate: dateRange(context),
     ...(actors && { actorId: { in: [...actors] } }),
   };
   const individual = await tx.installmentAgreement.findMany({
-    where: { ...filter, installment: activeAgreementInstallment },
+    where: { ...filter, installment },
     select: {
       commandId: true,
       previousBalanceCents: true,
@@ -51,7 +52,7 @@ async function events(context: ReadContext): Promise<Event[]> {
     orderBy: { effectiveDate: "asc" },
     take: limit + 1,
   });
-  const active = { deletedAt: null, installment: activeAgreementInstallment };
+  const active = { deletedAt: null, installment };
   const collective = await tx.contractRenegotiation.findMany({
     where: { ...filter, deletedAt: null, adjustments: { some: active } },
     select: {
@@ -91,7 +92,7 @@ export const agreements: Source = {
   async people(tx) {
     const individual = await tx.installmentAgreement.groupBy({
       by: ["actorId", "actorName"],
-      where: { installment: activeAgreementInstallment },
+      where: { installment: activeAgreementInstallment() },
       orderBy: { actorId: "asc" },
       take: limit + 1,
     });
@@ -99,7 +100,7 @@ export const agreements: Source = {
       by: ["actorId", "actorName"],
       where: {
         deletedAt: null,
-        adjustments: { some: { deletedAt: null, installment: activeAgreementInstallment } },
+        adjustments: { some: { deletedAt: null, installment: activeAgreementInstallment() } },
       },
       orderBy: { actorId: "asc" },
       take: limit + 1,
@@ -179,7 +180,6 @@ export const agreements: Source = {
     const linked = selected.flatMap((event) => {
       const row = byId.get(references.token(event.installmentId));
       if (!row) {
-        if (context.personIds?.has("pagador")) return [];
         throw new SourceError("Não foi possível conferir todas as parcelas do acordo.");
       }
       const date = String(row.vencimento);
