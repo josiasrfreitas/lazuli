@@ -1,8 +1,10 @@
+import { withoutInvalidCalls, toolHint } from "./tool-feedback.js";
 import { failureDetails, type FailureDetails } from "./diagnostics.js";
 import { AssistantError } from "./failure.js";
 import { EngineError } from "./engine-error.js";
 import { outputLimit } from "./meter.js";
 import {
+  NoSuchToolError,
   streamText,
   type LanguageModelUsage,
   type LanguageModel,
@@ -74,15 +76,53 @@ function repairRequest(decoded: Decoded): ModelMessage {
     role: "user",
     content: [
       "Dê a resposta completa de novo à mesma pergunta, sem mencionar a tentativa anterior, a correção, tabelas, colunas ou resultados internos. Mantenha as peças visuais pedidas. Se outra forma de gráfico for necessária, explique o motivo para a pessoa e anuncie só a forma enviada. Use apenas as colunas e referências existentes. Não invente nomes ou códigos.",
+      ...(decoded.alternative
+        ? [
+            "Explique em uma frase simples por que os dados não permitem a apresentação pedida e mostre ou ofereça uma alternativa adequada.",
+          ]
+        : []),
       ...decoded.problems,
     ].join(" "),
   };
 }
-async function consume(stream: ReturnType<typeof streamText>["fullStream"]): Promise<void> {
+function abortFailure(state: Run): EngineError {
+  if (state.abort.signal.aborted) return new EngineError("tool_abort");
+  return new EngineError(state.signal.aborted ? "deadline" : "stream_abort");
+}
+async function consume(
+  stream: ReturnType<typeof streamText>["fullStream"],
+  state: Run,
+): Promise<void> {
+  const invalid = new Set<string>();
   for await (const chunk of stream) {
-    if (chunk.type === "error") throw chunk.error;
-    if (chunk.type === "tool-error" || chunk.type === "abort") throw new EngineError("interrupted");
+    switch (chunk.type) {
+      case "error": {
+        throw chunk.error;
+      }
+      case "abort": {
+        throw abortFailure(state);
+      }
+      case "tool-call": {
+        if (chunk.invalid) {
+          invalid.add(chunk.toolCallId);
+          const cause = NoSuchToolError.isInstance(chunk.error)
+            ? "unknown_tool"
+            : "invalid_tool_input";
+          state.report.failure?.(failureDetails(new EngineError(cause), state.timing));
+        }
+        break;
+      }
+      case "tool-error": {
+        if (!invalid.delete(chunk.toolCallId)) throw new EngineError("tool_error");
+        break;
+      }
+    }
   }
+}
+function rejectedCalls(
+  calls: readonly { invalid?: boolean | undefined; toolCallId: string }[],
+): Set<string> {
+  return new Set(calls.filter((call) => call.invalid).map((call) => call.toolCallId));
 }
 type Candidate = { decoded: Decoded; response: ModelMessage[] };
 async function attempt(
@@ -110,6 +150,7 @@ async function attempt(
     onError: () => null,
   };
   let completed = 0;
+  let invalid = new Set<string>();
   const run = streamText({
     ...options,
     tools: tools(conversation, {
@@ -123,30 +164,44 @@ async function attempt(
     }),
     onStepEnd: async (step) => {
       completed++;
+      invalid = rejectedCalls(step.toolCalls);
       for (const call of step.toolCalls) {
+        if (call.invalid) continue;
         if (call.input && typeof call.input === "object")
           runState.report.call?.(call.toolName, call.input as object);
       }
       await runState.report.finish?.(step.usage);
     },
     stopWhen: () => rewrite || completed >= initialSteps,
-    prepareStep: () => {
+    prepareStep: ({ messages: input }) => {
       runState.timing.step++;
       runState.timing.startedAt = performance.now();
-      return { toolChoice: rewrite || completed >= initialSteps - 1 ? "none" : "auto" };
+      return {
+        toolChoice: rewrite || completed >= initialSteps - 1 ? "none" : "auto",
+        ...(invalid.size > 0
+          ? { messages: [...withoutInvalidCalls(input, invalid), toolHint] }
+          : {}),
+      };
     },
   });
-  await consume(run.fullStream);
+  await consume(run.fullStream, runState);
   signal.throwIfAborted();
   const steps = await run.steps;
   const last = steps.at(-1);
   if (last?.finishReason !== "stop") throw new EngineError("incomplete_answer");
-  messages.push(...steps.slice(0, -1).flatMap((step) => step.response.messages));
+  for (const step of steps.slice(0, -1)) {
+    messages.push(...withoutInvalidCalls(step.response.messages, rejectedCalls(step.toolCalls)));
+  }
   const decoded = await decode(last.text, { conversation, results });
   return { decoded, response: last.response.messages };
 }
 
 function worse(first: Decoded, next: Decoded): boolean {
+  if (first.alternative)
+    return (
+      !next.answer.some((piece) => piece?.type === "text" && piece.text.trim()) ||
+      next.problems.length > 0
+    );
   const requested = first.answer.filter((piece) => piece?.type !== "text").length;
   const delivered = next.answer.filter((piece) => piece && piece.type !== "text").length;
   return delivered < requested || next.problems.length > first.problems.length;
@@ -244,7 +299,8 @@ async function complete(
       table: decoded.answer.find((piece) => piece?.type === "table")?.result,
     },
   ];
-  if (decoded.answer.includes(null)) retainAccepted(messages, decoded.masked);
+  if (decoded.alternative || decoded.answer.includes(null))
+    retainAccepted(messages, decoded.masked);
   compact(messages, { archive, results });
   signal.throwIfAborted();
   conversation.checkHistory?.({ messages, archive });

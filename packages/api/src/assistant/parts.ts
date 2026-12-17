@@ -1,8 +1,10 @@
 import { EngineError } from "./engine-error.js";
 import { Output } from "ai";
 import { z } from "zod/v4";
-import { chartColumns, chartProblem, legacyForm } from "./chart.js";
-import { chartForms, type AnswerPart } from "./answer.js";
+import { chartColumns, chartProblem, legacyForm, timeRequired } from "./chart.js";
+import { part, storedPart, type Candidate } from "./part-schema.js";
+import { chartProjection, tableProjection, PartError, requirePart, numbers } from "./visuals.js";
+import type { AnswerPart } from "./answer.js";
 import type { Conversation } from "./session.js";
 import { SourceError } from "./sources/contract.js";
 import type { Result, Results } from "./result.js";
@@ -10,19 +12,11 @@ import type { Result, Results } from "./result.js";
 const titleLimit = 160,
   columnLimit = 8,
   partLimit = 6;
-const field = z.string();
-const data = { result: field, title: field };
-const oldChart = z.strictObject({ type: z.literal("chart"), ...data, ["x"]: field, ["y"]: field });
-const part = z.union([
-  z.strictObject({ type: z.literal("text"), text: field }),
-  oldChart.extend({ form: z.enum(chartForms), extra: z.array(field), split: field.nullable() }),
-  z.strictObject({ type: z.literal("table"), ...data, columns: z.array(field) }),
-]);
 const envelope = z.strictObject({ parts: z.array(part) });
 // Ask for a strict envelope but validate each piece separately to preserve valid siblings.
 export const output = Output.object({ schema: envelope });
 
-type Visual = Exclude<AnswerPart, { type: "text" }>;
+type Visual = Extract<AnswerPart, { type: "table" | "chart" }>;
 function problem(piece: Visual, result: Result): string | undefined {
   const columns = piece.type === "table" ? piece.columns : chartColumns(piece);
   const issue = layoutProblem(piece.title, columns);
@@ -43,11 +37,12 @@ function layoutProblem(title: string, columns: string[]): string | undefined {
 export type Decoded = {
   masked: string;
   answer: (AnswerPart | null)[];
+  alternative?: boolean;
   unknown: boolean;
   problems: string[];
 };
 type Reader = { conversation: Pick<Conversation, "deliver" | "result">; results: Results };
-const storedPart = part.or(oldChart);
+
 export async function decode(
   raw: string,
   { conversation, results, stored }: Reader & { stored?: boolean },
@@ -56,7 +51,7 @@ export async function decode(
     .strictObject({ parts: z.array(z.unknown()).max(partLimit) })
     .parse(JSON.parse(raw));
   // Keep the original aliases for revalidation, but never retry an omitted position.
-  const accepted: (AnswerPart | null)[] = [];
+  const accepted: (Candidate | null)[] = [];
   const answer: (AnswerPart | null)[] = [];
   const problems: string[] = [];
   const schema = stored ? storedPart : part;
@@ -71,43 +66,109 @@ export async function decode(
       continue;
     }
 
-    accepted.push(parsed);
-    const delivered = await conversation.deliver(
-      parsed.type === "text" ? parsed.text : parsed.title,
-    );
-    if (delivered.unknown.length > 0) unknown = true;
+    accepted.push(piece!);
     answer.push(
-      parsed.type === "text"
-        ? { ...parsed, text: delivered.text }
-        : { ...parsed, title: delivered.text },
+      await reveal(parsed, async (text) => {
+        const delivered = await conversation.deliver(text);
+        if (delivered.unknown.length > 0) unknown = true;
+        return delivered.text;
+      }),
     );
   }
-  if (!unknown && !answer.some((piece) => hasContent(piece))) throw new EngineError("empty_answer");
+  if (!unknown && !answer.some((piece) => hasContent(piece))) {
+    if (stored || !parts.some((value) => visualKind.safeParse(value).success))
+      throw new EngineError("empty_answer");
+    return alternative(problems);
+  }
   return { answer, unknown, problems, masked: JSON.stringify({ parts: accepted }) };
+}
+const visualKind = z.object({ type: z.enum(["chart", "table", "numbers"]) });
+function alternative(problems: string[]): Decoded {
+  // Only fixed copy can reach the reader. Validation details may contain internal identifiers.
+  const text = problems.some((issue) => issue.endsWith(timeRequired))
+    ? timeRequired
+    : "Não consigo apresentar esses dados nesse formato. Posso resumir os valores em texto.";
+  const parts = [{ type: "text" as const, text }];
+  return {
+    answer: parts,
+    masked: JSON.stringify({ parts }),
+    unknown: false,
+    alternative: true,
+    problems,
+  };
 }
 function hasContent(piece: AnswerPart | null): boolean {
   return piece !== null && (piece.type !== "text" || Boolean(piece.text.trim()));
 }
 
-async function validate(
-  piece: z.infer<typeof storedPart>,
-  { conversation, results }: Reader,
-): Promise<string | AnswerPart> {
+async function reveal(
+  piece: AnswerPart,
+  show: (text: string) => Promise<string>,
+): Promise<AnswerPart> {
+  if (piece.type === "text") return { ...piece, text: await show(piece.text) };
+  if (piece.type === "numbers") {
+    const items = [];
+    for (const item of piece.items) {
+      const compare = item.compare
+        ? { ...item.compare, label: await show(item.compare.label) }
+        : null;
+      items.push({ ...item, label: await show(item.label), compare });
+    }
+    return { ...piece, items };
+  }
+  const title = await show(piece.title);
+  if (piece.type === "table" || !piece.style) return { ...piece, title };
+  const { subtitle, highlight } = piece.style;
+  const labels = [];
+  for (const label of highlight) labels.push(await show(label));
+  return {
+    ...piece,
+    title,
+    style: { ...piece.style, highlight: labels, subtitle: subtitle ? await show(subtitle) : null },
+  };
+}
+
+function reader({ conversation, results }: Reader): (id: string) => Promise<Result> {
+  const checked = new Map<string, Result>();
+  return async (id) => {
+    requirePart(/^r[1-9]\d*$/u.test(id), "use um resultado rN existente.");
+    try {
+      const result = checked.get(id) ?? (await conversation.result(id));
+      checked.set(id, result);
+      results.set(id, result);
+      return result;
+    } catch (error) {
+      if (error instanceof SourceError)
+        throw new PartError(`resultado ${id} inexistente ou indisponível.`);
+      throw error;
+    }
+  };
+}
+async function validate(piece: Candidate, context: Reader): Promise<string | AnswerPart> {
   if (piece.type === "text") return piece;
-  const kind = piece.type === "table" ? "tabela" : "gráfico";
-  if (!/^r[1-9]\d*$/u.test(piece.result)) return kind + ": use um resultado rN existente.";
+  const kind = { table: "tabela", chart: "gráfico", numbers: "números" }[piece.type];
+  const load = reader(context);
   try {
-    const result = await conversation.result(piece.result);
-    results.set(piece.result, result);
-    const visual =
+    if (piece.type === "numbers") return await numbers(piece, load);
+    const result = await load(piece.result);
+    const visual: Visual =
       piece.type === "chart" && !("form" in piece)
-        ? { ...piece, form: legacyForm(result.rows, piece), extra: [], split: null }
+        ? {
+            ...piece,
+            form: legacyForm(result.rows, piece),
+            extra: [],
+            split: null,
+            width: "full",
+            style: null,
+          }
         : piece;
     const issue = problem(visual, result);
-    return issue ? kind + ": " + issue : visual;
+    if (issue) throw new PartError(issue);
+    return visual.type === "table"
+      ? tableProjection(visual, result)
+      : chartProjection(visual, result);
   } catch (error) {
-    if (error instanceof SourceError)
-      return `${kind}: resultado ${piece.result} inexistente ou indisponível.`;
+    if (error instanceof PartError) return kind + ": " + error.message;
     throw error;
   }
 }

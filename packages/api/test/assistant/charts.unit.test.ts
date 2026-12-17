@@ -6,7 +6,7 @@ import type { Result, Row } from "../../src/assistant/result.js";
 import { studentAge, ageBand } from "../../src/dashboard/home-audience.js";
 
 const legacy = { type: "chart", result: "r1", title: "Alunos", ["x"]: "mes", ["y"]: "alunos" };
-const chart = { ...legacy, form: "bar", extra: [], split: null };
+const chart = { ...legacy, width: "full", style: null, form: "bar", extra: [], split: null };
 const rows: Row[] = ["2026-01", "2026-02", "2026-03"].map((mes, index) => ({
   mes,
   alunos: index,
@@ -42,7 +42,12 @@ function read(piece: object, options: { stored?: boolean; data?: Row[] } = {}): 
 }
 for (const form of chartForms) {
   void test("preserves the requested " + form + " in delivery and storage", async () => {
-    const piece = { ...chart, form, extra: form === "stacked" ? ["outros"] : [] };
+    const piece = {
+      ...chart,
+      form,
+      split: form === "heatmap" ? "grupo" : null,
+      extra: ["stacked", "stacked-100", "combo"].includes(form) ? ["outros"] : [],
+    };
     const decoded = await read(piece);
     assert.deepEqual(decoded.answer[1], piece);
     assert.deepEqual(JSON.parse(decoded.masked), { parts: decoded.answer });
