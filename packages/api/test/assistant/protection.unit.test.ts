@@ -117,3 +117,52 @@ for (const kind of personKinds) {
     ]);
   });
 }
+
+void it("protects ordered fragments, optional particles and ambiguous surnames", () => {
+  const entries = new Map([
+    ["a", { name: "Maria Beatriz de Fagundes Souza", kind: "ALUNO" as const }],
+    ["b", { name: "Carlos Fagundes", kind: "ALUNO" as const }],
+  ]);
+  const masks = new Aliases(createAliasBook(), entries);
+  for (const literal of [
+    "Beatriz Fagundes",
+    "Beatriz de Fagundes",
+    "beatriz souza",
+    "Maria Fagundes Souza",
+  ]) {
+    assert.match(masks.mask("Quanto " + literal + " deve?"), /^Quanto ALUNO_\d+ deve\?$/u);
+  }
+  assert.match(masks.mask("Quanto Fagundes deve?"), /PESSOA_AMBIGUA_/u);
+  assert.doesNotMatch(masks.mask("Quanto Fagundes deve?"), /Fagundes/iu);
+});
+void it("recognizes surname context without treating ordinary sentence starts as names", () => {
+  const masks = new Aliases(
+    createAliasBook(),
+    new Map([["a", { name: "Luisa Campos", kind: "ALUNO" }]]),
+  );
+  assert.match(masks.mask("Quanto Campos deve?"), /ALUNO_/u);
+  assert.match(masks.mask("aluna campos"), /ALUNO_/u);
+  assert.equal(
+    masks.mask("Campos da tabela. Campos obrigatórios"),
+    "Campos da tabela. Campos obrigatórios",
+  );
+  assert.equal(masks.mask("mostre os campos"), "mostre os campos");
+});
+void it("distinguishes custom codes, embedded aliases and registered names", () => {
+  const aliases = example();
+  const code = (internalCode: string): string | null =>
+    stageLabel(aliases, { id: "stage", internalCode });
+  assert.equal(code("New_1.2-B"), "New_1.2-B");
+  assert.equal(aliases.deliver("New_1.2-B").text, "New_1.2-B");
+  assert.equal(code("MariaSilva"), "MariaSilva");
+  for (const value of [
+    "ALUNO_001",
+    "XALUNO_001Z",
+    "ClaraTeste",
+    "X-Clara-2",
+    "REF_1",
+    "TURMA_13",
+    "DOCUMENTO_1",
+  ])
+    assert.match(String(code(value)), /^Estágio sem código /u);
+});

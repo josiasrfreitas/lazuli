@@ -3,7 +3,7 @@ import type { ResultRequest, ResultWindow } from "./answer.js";
 import type { Aliases } from "./aliases.js";
 import type { Result, Row, Cell } from "./result.js";
 import { sources } from "./sources/index.js";
-import { personKinds, SourceError, type Column } from "./sources/contract.js";
+import { aliasPattern, personKinds, SourceError, type Column } from "./sources/contract.js";
 type Role = "person" | "document" | "class" | "technical";
 function declaredRole(column: Column): Role | undefined {
   if (column.filter === "person" || column.filter === "document") return column.filter;
@@ -54,7 +54,7 @@ function projector(result: Result, aliases: Aliases): (key: string, value: Cell)
   return (key: string, value: Cell): Cell => {
     if (typeof value !== "string") return value;
     const kind = kinds.get(key) ?? inferredRole(value, result.name);
-    if (!kind) return /\b[a-z]+_\d+\b/iu.test(value) ? unavailable : value;
+    if (!kind) return aliasPattern.test(value) ? unavailable : value;
     if (!patterns[kind].test(value)) return unavailable;
     if (kind === "technical") {
       const records = labels.get(key) ?? new Map<string, string>();

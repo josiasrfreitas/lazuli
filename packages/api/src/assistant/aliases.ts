@@ -1,7 +1,14 @@
+import { components, fragments } from "./name-parts.js";
 import { createHmac, randomBytes } from "node:crypto";
 import { personDocuments } from "../students/documents.js";
 import type { TransactionClient } from "@lazuli/db";
-import { type PersonKind, normalize, type References, type Source } from "./sources/contract.js";
+import {
+  aliasPattern,
+  type PersonKind,
+  normalize,
+  type References,
+  type Source,
+} from "./sources/contract.js";
 
 type Entry = {
   related?: Set<string>;
@@ -52,7 +59,18 @@ export async function directory(tx: TransactionClient, sources: Source[]): Promi
   if (sources.some((source) => source.columns.pagador)) {
     await addPayers(tx, entries);
   }
+  await addPrivateNames(tx, entries);
   return entries;
+}
+// Separate keys prevent masking-only names from becoming readable references.
+const privatePrefix = "private:";
+async function addPrivateNames(tx: TransactionClient, entries: Directory): Promise<void> {
+  const users = await tx.user.findMany({ select: { id: true, name: true } });
+  const guardians = await tx.guardian.findMany({ select: { id: true, fullName: true } });
+  for (const { id, name } of users)
+    if (!entries.has(id)) entries.set(privatePrefix + id, { name, kind: "COLABORADOR" });
+  for (const { id, fullName } of guardians)
+    if (!entries.has(id)) entries.set(privatePrefix + id, { name: fullName, kind: "RESPONSAVEL" });
 }
 async function addPayers(tx: TransactionClient, entries: Directory): Promise<void> {
   const where = { deletedAt: null };
@@ -168,8 +186,20 @@ export class Aliases implements References {
       ? normalize(name).startsWith(normalize(term))
       : normalize(name).includes(normalize(term));
   }
+  private protectedTerms?: Set<string>;
+  containsName(code: string): boolean {
+    this.protectedTerms ??= new Set(
+      Array.from(this.entries.values()).flatMap((entry) =>
+        entry.kind === "TURMA" || entry.kind === "DOCUMENTO" ? [] : components(entry.name),
+      ),
+    );
+    const key = compact(code);
+    for (let i = 0; i < key.length; i++)
+      for (let j = i + 1; j <= key.length; j++)
+        if (this.protectedTerms.has(key.slice(i, j))) return true;
+    return false;
+  }
   mask(text: string): string {
-    const options = matchingTerms(this.entries);
     const clean = text
       .normalize("NFKC")
       .replaceAll(/\S+@\S+/gu, hidden)
@@ -178,7 +208,7 @@ export class Aliases implements References {
         (...parts: string[]) => String(parts[1]) + " " + this.marker("BUSCA", parts[2] ?? ""),
       );
     const masked = substitute(clean, {
-      options,
+      options: matchingTerms(this.entries, clean),
       choice: (ids, mention) => this.choice(ids, mention),
     });
     return redactContacts(
@@ -200,6 +230,11 @@ export class Aliases implements References {
     return value;
   }
   private choice(ids: Set<string>, { before, literal }: Mention): string {
+    const visible = new Set([...ids].filter((id) => !id.startsWith(privatePrefix)));
+    if (visible.size === 0) return this.marker("PESSOA_NAO_LOCALIZADA", literal);
+    return this.select(visible, { before, literal });
+  }
+  private select(ids: Set<string>, { before, literal }: Mention): string {
     const requested = roleAtEnd(before);
     const kinds = new Set(Array.from(ids, (id) => this.entries.get(id)?.kind));
     if (requested && !kinds.has(requested))
@@ -253,7 +288,7 @@ export class Aliases implements References {
   deliver(text: string): Revealed {
     const missing = new Set<string>();
     const translated = text.replaceAll(
-      /\b(?:[A-Z]+|PESSOA_AMBIGUA|PESSOA_NAO_LOCALIZADA)_\d+\b/giu,
+      new RegExp("\\b" + aliasPattern.source + "\\b", "giu"),
       (value) => {
         const token = value.toUpperCase();
         const granted =
@@ -349,11 +384,13 @@ function redactContacts(text: string): string {
     );
 }
 
-function matchingTerms(entries: Directory): Map<string, Set<string>> {
+function matchingTerms(entries: Directory, text: string): Map<string, Set<string>> {
+  const partial = fragments(text);
   const options = new Map<string, Set<string>>();
   for (const [id, entry] of entries) {
     if (entry.kind === "DOCUMENTO") continue;
     const terms = searchTerms(entry);
+    if (entry.kind !== "TURMA") terms.push(...partial(entry.name));
     for (const term of terms) {
       const key = compact(term ?? "");
       if (!key) continue;

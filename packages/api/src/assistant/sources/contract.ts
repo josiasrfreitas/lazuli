@@ -102,7 +102,18 @@ export function quantity(
   return { access: inherited, type: "number", unit, filter: "equal" };
 }
 
+const markers = [
+  ...personKinds,
+  "DOCUMENTO",
+  "TURMA",
+  "REF",
+  "BUSCA",
+  "PESSOA_AMBIGUA",
+  "PESSOA_NAO_LOCALIZADA",
+];
+export const aliasPattern = new RegExp("(?:" + markers.join("|") + ")_[0-9]+", "iu");
 export type References = {
+  containsName?: (code: string) => boolean;
   /** Stable per conversation. Catalog IDs use distinct REF_<ordinal> tokens across reads. */
   token(id: string): string;
   document(id: string): string | null;

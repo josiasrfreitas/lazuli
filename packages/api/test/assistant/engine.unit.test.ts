@@ -1,3 +1,4 @@
+import { Aliases, createAliasBook } from "../../src/assistant/aliases.js";
 import { SourceError } from "../../src/assistant/sources/contract.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -67,9 +68,13 @@ void test("keeps text, omits foreign tables and only sends the masked question",
     );
   });
   const history: History = { messages: [], archive: [] };
+  const aliases = new Aliases(
+    createAliasBook(),
+    new Map([["first", { name: "Maria Beatriz Fagundes", kind: "ALUNO" }]]),
+  );
   const turn = {
-    conversation: { ...conversation, mask: () => Promise.resolve("ALUNO_001") },
-    question: "nome privado",
+    conversation: { ...conversation, mask: (raw: string) => Promise.resolve(aliases.mask(raw)) },
+    question: "Quanto Beatriz Fagundes deve?",
     history,
   };
   for (const question of [turn.question, "e agora?"])
@@ -77,8 +82,9 @@ void test("keeps text, omits foreign tables and only sends the masked question",
   assert.equal(bodies.length, 2);
   assert.equal(history.archive.length, 2);
   assert.equal(history.archive[0]?.answer, JSON.stringify({ parts: [null, text] }));
+  assert.doesNotMatch(JSON.stringify(history), /Beatriz|Fagundes/iu);
   for (const body of bodies) {
-    assert.doesNotMatch(body, /nome privado/);
+    assert.doesNotMatch(body, /Beatriz|Fagundes/iu);
     assert.match(body, /ALUNO_001/);
     assert.match(body, /"store":false/);
     assert.match(body, /"strict":true/);

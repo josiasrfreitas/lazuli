@@ -246,3 +246,17 @@ void it("projects CPF aliases by value, never RG, and rechecks the document on d
   assert.ok(refreshed.result.rows.every((row) => row.cpf === null && row.cpf_responsavel === null));
   assert.deepEqual(await chat.deliver(token), { text: "", unknown: [token] });
 });
+void it("masks unlinked guardians and staff without granting a readable identity", async () => {
+  const guardian = await db.guardian.create({ data: { fullName: "Ione Ficticia" } });
+  try {
+    const staff = await db.user.findUniqueOrThrow({ where: { id: ADMIN.id } });
+    const chat = await openConversation(session, await createConversation(session), options);
+    for (const name of [guardian.fullName, staff.name]) {
+      const masked = await chat.mask(name);
+      assert.notEqual(masked, name);
+      assert.equal((await chat.deliver(masked)).text, "");
+    }
+  } finally {
+    await db.guardian.delete({ where: { id: guardian.id } });
+  }
+});
