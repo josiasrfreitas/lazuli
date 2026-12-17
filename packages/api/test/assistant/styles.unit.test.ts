@@ -232,3 +232,55 @@ for (const engine of ["sql", "steps"] as const) {
     assert.match(rejected.problems[0]!, /aditivas/);
   });
 }
+
+void test("answers with numbers alone from three sources in a single totals step", async () => {
+  const sources = new Map<string, Result>([
+    [
+      "r3",
+      {
+        ...result([{ aluno: "A" }, { aluno: "B" }]),
+        name: "lista_alunos",
+        columns: [{ name: "aluno", type: "text" }],
+      },
+    ],
+    ["r4", { ...result([{ turma: "C" }]), columns: [{ name: "turma", type: "text" }] }],
+    [
+      "r5",
+      {
+        ...result([{ saldo_vencido_reais: 100 }, { saldo_vencido_reais: 50 }]),
+        name: "lista_parcelas",
+        columns: [{ name: "saldo_vencido_reais", type: "number", unit: "reais" }],
+      },
+    ],
+  ]);
+  const metrics = { ativos: "r3:count", turmas: "r4:count", vencido: "r5:sum:saldo_vencido_reais" };
+  const summary = await calculate(
+    { ids: ["r3", "r4", "r5"], motor: "steps", steps: JSON.stringify([{ op: "totals", metrics }]) },
+    { results: sources, engine: "ladder" },
+  );
+  const items = ["ativos", "turmas", "vencido_reais"].map((column) => ({
+    result: "r6",
+    column,
+    label: column,
+    compare: null,
+  }));
+  const raw = JSON.stringify({ parts: [{ ...numbers, items }] });
+  const conversation = {
+    result: (id: string) => {
+      assert.equal(id, "r6");
+      return Promise.resolve(summary);
+    },
+    deliver: (text: string) => Promise.resolve({ text, unknown: [] }),
+  };
+  const decoded = await decode(raw, { conversation, results: new Map() });
+  assert.deepEqual(decoded.problems, []);
+  const [piece] = decoded.answer;
+  assert.ok(piece?.type === "numbers");
+  assert.deepEqual(
+    piece.items.map((entry) => entry.value),
+    [2, 1, 150],
+  );
+  assert.equal(piece.items[2]?.unit, "reais");
+  const restored = await decode(decoded.masked, { conversation, results: new Map(), stored: true });
+  assert.deepEqual(restored.answer, decoded.answer);
+});
