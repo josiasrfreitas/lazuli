@@ -5,12 +5,12 @@ import type { DataPart } from "./turn";
 export type { ChartForm } from "@lazuli/api";
 
 type ChartPart = Extract<DataPart, { type: "chart" }>;
-type FormFields = "form" | "extra" | "split";
+type Optional = "form" | "extra" | "split" | "width" | "style";
 /**
- * A chart as it arrives. The server completes the stored ones that predate the forms; a part that
- * still comes with only its two columns, as from a server being replaced, opens as it used to.
+ * A chart as it arrives. The server completes the stored ones that predate these fields; a part
+ * that still comes with only its two columns, as from a server being replaced, opens as it used to.
  */
-export type ChartRequest = Omit<ChartPart, FormFields> & Partial<Pick<ChartPart, FormFields>>;
+export type ChartRequest = Omit<ChartPart, Optional> & Partial<Pick<ChartPart, Optional>>;
 
 /** Bars that lie down, each name at the side of its own. */
 export const LYING_DOWN = "bar-horizontal" satisfies ChartForm;
@@ -34,10 +34,13 @@ export type ChartFacts = {
   repeated: boolean;
   /** Whether a split or another measure was asked for, and how many series came of it. */
   divided: boolean;
+  split: boolean;
   series: number;
   percent: boolean;
   /** Each value drawn; null is a cell without a number. */
   values: readonly (number | null)[];
+  /** The sum of each point's series. */
+  wholes: readonly (number | null)[];
 };
 
 export function sumOf(values: readonly (number | null)[]): number {
@@ -73,14 +76,31 @@ export function isRound(form: ChartForm): boolean {
   return form === "ring" || form === "pie";
 }
 
+export function isPiled(form: ChartForm): boolean {
+  return form === "stacked" || form === "stacked-100";
+}
+
 export function isTimeline(form: ChartForm): boolean {
   return form === "line" || form === "area";
 }
 
+/** Whether each point has a whole that its series can be shares of. */
+function sharesOfEach(facts: ChartFacts): boolean {
+  return (
+    facts.divided &&
+    neverNegative(facts) &&
+    facts.wholes.every((whole) => whole !== null && whole > 0)
+  );
+}
+
 /** Whether the form can be drawn truthfully at all; the server checks the same before sending. */
 export function canDraw(form: ChartForm, facts: ChartFacts): boolean {
+  if (form === "heatmap") return facts.split && facts.points <= MAX_CELLS;
+  if (facts.series > MAX_SERIES) return false;
   if (isRound(form)) return partsOfWhole(facts);
   if (isTimeline(form)) return facts.time;
+  if (form === "combo") return !facts.split && facts.series === 2;
+  if (form === "stacked-100") return sharesOfEach(facts);
   return form === "stacked" ? facts.divided : true;
 }
 
@@ -94,8 +114,9 @@ function serves(form: ChartForm, facts: ChartFacts): boolean {
   if (!canDraw(form, facts)) return false;
   if (isRound(form)) return readsAsWhole(facts);
   if (isTimeline(form)) return facts.points >= MIN_LINE_POINTS;
-  if (form === "stacked") return facts.series > 1 && !facts.percent && neverNegative(facts);
-  return form === "bar" || !facts.time;
+  if (isPiled(form)) return facts.series > 1 && !facts.percent && neverNegative(facts);
+  if (form === "heatmap") return facts.series > 1 && facts.points > 1;
+  return form !== LYING_DOWN || !facts.time;
 }
 
 /** The forms offered for a chart. The one the answer came with is always there to return to. */
