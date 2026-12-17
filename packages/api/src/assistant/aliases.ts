@@ -1,3 +1,4 @@
+import { classDirectory, classNameFields } from "./class-names.js";
 import { components, fragments, minimumNameLength } from "./name-parts.js";
 import { createHmac, randomBytes } from "node:crypto";
 import { personDocuments } from "../students/documents.js";
@@ -49,8 +50,8 @@ export async function directory(tx: TransactionClient, sources: Source[]): Promi
       kind: "RESPONSAVEL",
       documents: [row.documentNumber, row.additionalRg],
     });
-  for (const row of await tx.class.findMany({ where, select: { id: true, internalCode: true } }))
-    entries.set(row.id, { name: row.internalCode, kind: "TURMA" });
+  const classes = await tx.class.findMany({ where, select: classNameFields });
+  for (const [id, entry] of classDirectory(classes)) entries.set(id, entry);
   if (sources.some((source) => source.columns.professor)) {
     const teachers = await tx.user.findMany({
       where: { ...where, OR: [{ role: "TEACHER" }, { teacherProfile: { is: where } }] },
