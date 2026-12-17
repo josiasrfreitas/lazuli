@@ -21,6 +21,7 @@ void it("matches admissions and masks a candidate linked to a student as one per
       recordedById: ADMIN.id,
       phone: "11987651349",
       notes: "private",
+      contactName: "Luciana Ferraz",
       createdAt: new Date("2082-01-01T02:00:00Z"),
     },
   });
@@ -30,6 +31,12 @@ void it("matches admissions and masks a candidate linked to a student as one per
     /Mesma pessoa nos papéis ALUNO_\d+, INTERESSADO_\d+/u,
   );
   assert.ok(!people.mask(fullName).includes(fullName));
+  for (const name of ["luciana ferraz", "LUCIANA FERRAZ", "LuCiaNa FerRaz"]) {
+    assert.match(
+      people.mask("quais interessados têm contato com " + name + "?"),
+      /^quais interessados têm contato com PESSOA_NAO_LOCALIZADA_\d+\?$/u,
+    );
+  }
   const list = subject({ nome: "lista_interessados", paths: ["admissions.list"] });
   await list.check("observacoes", false);
   const page = await caller().admissions.list({ search: fullName });

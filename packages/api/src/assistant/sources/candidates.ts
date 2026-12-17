@@ -33,14 +33,26 @@ export const candidates: Source = {
   async people(tx) {
     const rows = await tx.admissionCandidate.findMany({
       where: { deletedAt: null },
-      select: { id: true, fullName: true, studentId: true },
+      select: { id: true, fullName: true, studentId: true, contactName: true },
     });
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.fullName,
-      kind: "INTERESSADO" as const,
-      ...(row.studentId && { related: new Set([row.studentId]) }),
-    }));
+    return rows.flatMap((row) => [
+      {
+        id: row.id,
+        name: row.fullName,
+        kind: "INTERESSADO" as const,
+        ...(row.studentId && { related: new Set([row.studentId]) }),
+      },
+      ...(row.contactName
+        ? [
+            {
+              id: "contact:" + row.id,
+              name: row.contactName,
+              kind: "INTERESSADO" as const,
+              maskOnly: true,
+            },
+          ]
+        : []),
+    ]);
   },
   columns: {
     ...calendarFields,

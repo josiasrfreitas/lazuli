@@ -215,7 +215,9 @@ export class Aliases implements References {
     if (kind === "BUSCA") this.searches.set(value, key);
     return value;
   }
-  private choice(ids: Set<string>, { before, literal }: Mention): string {
+  private choice(matches: Set<string>, { before, literal }: Mention): string {
+    const ids = new Set([...matches].filter((id) => !this.entries.get(id)?.maskOnly));
+    if (ids.size === 0) return this.marker("PESSOA_NAO_LOCALIZADA", literal);
     const requested = roleAtEnd(before);
     const kinds = new Set(Array.from(ids, (id) => this.entries.get(id)?.kind));
     if (requested && !kinds.has(requested))
