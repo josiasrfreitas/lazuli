@@ -127,3 +127,20 @@ void it("matches non-cancelled sessions and distinguishes a confirmed roll from 
     0,
   );
 });
+
+void it("matches the weekly slots in the class list for a teacher", async () => {
+  const nome = "lista_horarios";
+  const chat = await schoolChat(nome, true);
+  const teacher = await db.user.findFirstOrThrow({ where: { name: TEACHER_A_NAME } });
+  const page = await caller().classes.list({ teacherIds: [teacher.id] });
+  const professor = await chat.mask(teacher.name);
+  const { result } = await chat.read({ nome, filtros: { professor } });
+  assert.equal(
+    result.total,
+    page.rows.reduce((total, row) => total + row.scheduleSlots.length, 0),
+  );
+  assert.ok(result.total > 0);
+  assert.ok(result.rows.every((row) => row.professor === professor && row.dia === row.dia_semana));
+  await assert.rejects(chat.read({ nome, filtros: { dia: "inválido" } }), SourceError);
+  assert.equal((await chat.read({ nome, filtros: { professor, dia: "domingo" } })).result.total, 0);
+});
