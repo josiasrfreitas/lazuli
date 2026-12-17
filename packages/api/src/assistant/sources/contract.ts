@@ -26,6 +26,10 @@ export type Column = {
     | "flag"
     | "reais"
     | "days"
+    | "hours"
+    | "minutes"
+    | "count"
+    | "points"
     | "ordinal";
   filter: "equal" | "document" | "person" | "stage" | "weekday" | "label";
 };
@@ -54,7 +58,17 @@ export const teacher = {
 } as const;
 export const flag = { access: inherited, type: "boolean", unit: "flag", filter: "equal" } as const;
 export function quantity(
-  unit: "years" | "people" | "seats" | "reais" | "days" | "ordinal",
+  unit:
+    | "hours"
+    | "minutes"
+    | "count"
+    | "points"
+    | "years"
+    | "people"
+    | "seats"
+    | "reais"
+    | "days"
+    | "ordinal",
 ): Column {
   return { access: inherited, type: "number", unit, filter: "equal" };
 }
