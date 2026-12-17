@@ -189,6 +189,14 @@ export function axisDomain(
   return bars ? barDomain(extent) : lineDomain(extent);
 }
 
+/** Ticks at one nice step from end to end; undefined when the ends do not fall on it. */
+export function axisTicks({ min, max }: Domain): number[] | undefined {
+  const step = niceStep((max - min) / AXIS_DIVISIONS);
+  const count = (max - min) / step;
+  if (!Number.isInteger(count)) return undefined;
+  return Array.from({ length: count + 1 }, (_tick, index) => min + index * step);
+}
+
 type Extent = { low: number; high: number; count: number; percent: boolean };
 
 function barDomain({ low, high, count, percent }: Extent): Domain {
@@ -235,6 +243,11 @@ const MIN_LABEL_WIDTH = 64;
 /** Ticks a vertical axis shows comfortably in an answer's width. */
 const MAX_TICKS = 12;
 
+/** Too many categories, or names too long, to stand side by side. */
+function crowds(count: number, longest: number): boolean {
+  return count > MANY_CATEGORIES || (longest > LONG_LABEL && count > SIDEWAYS_LONG);
+}
+
 /**
  * The chart's shape for its categories. Bars over many categories, or over long labels (teacher
  * names, stages), turn horizontal and grow a row per category; months stay vertical and thin their
@@ -263,10 +276,7 @@ export function chartShape({
   let longest = 0;
   for (const label of labels) longest = Math.max(longest, label.length);
   // Labels up to two lines wrap under the bars, so only many long ones turn the chart sideways.
-  const crowded =
-    !time &&
-    (labels.length > MANY_CATEGORIES || (longest > LONG_LABEL && labels.length > SIDEWAYS_LONG));
-  const horizontal = bars && !lines && (lying ?? crowded);
+  const horizontal = bars && !lines && (lying ?? (!time && crowds(labels.length, longest)));
   if (horizontal)
     return {
       horizontal,

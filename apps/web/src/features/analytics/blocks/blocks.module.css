@@ -842,9 +842,11 @@ a.pair:focus-visible {
   fill-opacity: 0.35;
 }
 
-/* The note stands over its slice and never takes the pointer from it. */
+/* The note stands outside its slice, away from the total, and never takes the pointer from it. */
 .sliceNote {
   position: absolute;
+  top: var(--slice-top);
+  left: var(--slice-left);
   z-index: 2;
   width: max-content;
   max-width: 16rem;
@@ -854,6 +856,14 @@ a.pair:focus-visible {
     left var(--lz-duration-base) var(--lz-ease-standard),
     top var(--lz-duration-base) var(--lz-ease-standard),
     opacity var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+.sliceNote[data-below] {
+  transform: translate(-50%, 0.75rem);
+}
+
+.sliceNote dl {
+  margin: 0;
 }
 
 @starting-style {

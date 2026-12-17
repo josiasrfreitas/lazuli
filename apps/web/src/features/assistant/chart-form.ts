@@ -12,16 +12,11 @@ type FormFields = "form" | "extra" | "split";
  */
 export type ChartRequest = Omit<ChartPart, FormFields> & Partial<Pick<ChartPart, FormFields>>;
 
+/** Bars that lie down, each name at the side of its own. */
+export const LYING_DOWN = "bar-horizontal" satisfies ChartForm;
+
 /** In the order the selector lists them. */
-const FORMS: readonly ChartForm[] = [
-  "bar",
-  "bar-horizontal",
-  "stacked",
-  "line",
-  "area",
-  "ring",
-  "pie",
-];
+const FORMS: readonly ChartForm[] = ["bar", LYING_DOWN, "stacked", "line", "area", "ring", "pie"];
 export const MAX_SERIES = 8;
 const MIN_PARTS = 2;
 const MAX_PARTS = 8;
@@ -56,52 +51,51 @@ export function makesWhole(values: readonly (number | null)[]): boolean {
   return Math.abs(sumOf(values) - WHOLE) <= ROUNDING;
 }
 
+function neverNegative({ values }: ChartFacts): boolean {
+  return values.every((value) => value === null || value >= 0);
+}
+
 /** Whether the values are the parts of one total: each once, none negative, few enough to tell. */
-function partsOfWhole({ divided, repeated, points, values }: ChartFacts): boolean {
+function partsOfWhole(facts: ChartFacts): boolean {
+  const { divided, repeated, points, values } = facts;
   return (
     !divided &&
     !repeated &&
     points >= MIN_PARTS &&
     points <= MAX_PARTS &&
-    values.every((value) => value !== null && value >= 0) &&
+    !values.includes(null) &&
+    neverNegative(facts) &&
     sumOf(values) > 0
   );
 }
 
+export function isRound(form: ChartForm): boolean {
+  return form === "ring" || form === "pie";
+}
+
+export function isTimeline(form: ChartForm): boolean {
+  return form === "line" || form === "area";
+}
+
 /** Whether the form can be drawn truthfully at all; the server checks the same before sending. */
 export function canDraw(form: ChartForm, facts: ChartFacts): boolean {
-  if (form === "ring" || form === "pie") return partsOfWhole(facts);
-  if (form === "line" || form === "area") return facts.time;
+  if (isRound(form)) return partsOfWhole(facts);
+  if (isTimeline(form)) return facts.time;
   return form === "stacked" ? facts.divided : true;
+}
+
+/** Shares of different wholes do not add up, nor does a pile of months say how time went. */
+function readsAsWhole({ time, percent, values }: ChartFacts): boolean {
+  return !time && (!percent || makesWhole(values));
 }
 
 /** Whether the form also reads well, so it is worth offering to someone who did not ask for it. */
 function serves(form: ChartForm, facts: ChartFacts): boolean {
   if (!canDraw(form, facts)) return false;
-  switch (form) {
-    case "line":
-    case "area": {
-      return facts.points >= MIN_LINE_POINTS;
-    }
-    // Shares of different wholes do not add up, nor does a pile of months say how time went.
-    case "ring":
-    case "pie": {
-      return !facts.time && (!facts.percent || makesWhole(facts.values));
-    }
-    case "stacked": {
-      return (
-        facts.series > 1 &&
-        !facts.percent &&
-        facts.values.every((value) => value === null || value >= 0)
-      );
-    }
-    case "bar-horizontal": {
-      return !facts.time;
-    }
-    case "bar": {
-      return true;
-    }
-  }
+  if (isRound(form)) return readsAsWhole(facts);
+  if (isTimeline(form)) return facts.points >= MIN_LINE_POINTS;
+  if (form === "stacked") return facts.series > 1 && !facts.percent && neverNegative(facts);
+  return form === "bar" || !facts.time;
 }
 
 /** The forms offered for a chart. The one the answer came with is always there to return to. */
@@ -112,5 +106,5 @@ export function formsFor(facts: ChartFacts, asked: ChartForm): ChartForm[] {
 /** A chart without a form: a line over time, else bars, lying down when the names need it. */
 export function formWithout(facts: ChartFacts, lyingDown: boolean): ChartForm {
   if (facts.time && facts.points >= MIN_LINE_POINTS) return "line";
-  return lyingDown ? "bar-horizontal" : "bar";
+  return lyingDown ? LYING_DOWN : "bar";
 }

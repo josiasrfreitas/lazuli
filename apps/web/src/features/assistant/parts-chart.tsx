@@ -29,10 +29,10 @@ export function PartsChart({ model, title }: { model: ChartModel; title: string 
       format={(value) =>
         formatAmount({ value: whole ? Math.round(value) : value, type: model.kind })
       }
+      figures={{ shares: !percent, total: !percent || makesWhole(values) }}
       hole={model.form === "ring"}
       label={title}
       readable
-      shares={!percent}
       size="answer"
       slices={labels.map((label, index) => ({
         // Two people may share a name.
@@ -43,7 +43,6 @@ export function PartsChart({ model, title }: { model: ChartModel; title: string 
       }))}
       total={total}
       unit={copyPt.total}
-      withTotal={!percent || makesWhole(values)}
     />
   );
 }

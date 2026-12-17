@@ -18,12 +18,13 @@ export function ChartReading({
   title,
   rows,
 }: {
-  title: string;
+  /** Left out when the row names the point by itself. */
+  title?: string | undefined;
   rows: readonly ReadingRow[];
 }): ReactElement {
   return (
     <div className={styles.tooltip}>
-      <strong>{title}</strong>
+      {title ? <strong>{title}</strong> : null}
       <dl>
         {rows.map((row) => (
           <div key={row.label}>

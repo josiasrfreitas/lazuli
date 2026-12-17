@@ -28,7 +28,7 @@ export type ResultState = {
 };
 
 /** A window, and the ones after it until `upTo` rows or the end: the server caps each read. */
-async function readWindows(
+export async function readWindows(
   read: (request: WindowRequest) => Promise<ResultWindow>,
   { request, upTo }: { request: WindowRequest; upTo: number },
 ): Promise<ResultWindow> {

@@ -56,15 +56,14 @@ export type ChartModel = {
   form: ChartForm;
   /** The forms that serve this data, the drawn one included. */
   forms: ChartForm[];
-  time: boolean;
   /** How many categories are drawn, and how many the result has. */
   shown: number;
   total: number;
 };
 
 /** The columns a part reads, in the order the server is asked for them. */
-export function chartColumns({ x, y, extra, split }: ChartRequest): string[] {
-  return [x, y, ...(extra ?? []), ...(split ? [split] : [])];
+export function chartColumns(part: ChartRequest): string[] {
+  return [part.x, part.y, ...(part.extra ?? []), ...(part.split ? [part.split] : [])];
 }
 
 /** How many rows a part needs: one for each series of each point. */
@@ -172,7 +171,8 @@ function splitSeries(
 }
 
 /** Null when a point repeats a series or there are more series than colors. */
-function splitPlotted(window: ResultWindow, axes: Axes, split: Column): Plotted | null {
+function splitPlotted(window: ResultWindow, axes: Axes & { split: Column }): Plotted | null {
+  const { split } = axes;
   const [measure] = axes.measures;
   const series = splitSeries(window, split);
   if (series.length > MAX_SERIES) return null;
@@ -228,27 +228,40 @@ function liesDown({ rows, series }: Plotted, time: boolean): boolean {
   return chartShape({ labels, bars: true, time, base: 0, series: series.length }).horizontal;
 }
 
+function plottedFrom(window: ResultWindow, axes: Axes): Plotted | null {
+  const { split } = axes;
+  return split ? splitPlotted(window, { ...axes, split }) : measuresPlotted(window, axes);
+}
+
+function columnsOf({ series }: Plotted, axes: Axes): ResultColumn[] {
+  const type = measureKind(axes.measures[0]);
+  return [
+    {
+      name: "category",
+      label: present(axes.category).label,
+      type: axes.time ? "date" : "category",
+      identifiesPerson: false,
+    },
+    ...series.map(({ column, label }) => ({ name: column, label, type, identifiesPerson: false })),
+  ];
+}
+
 /**
  * Null when the chart cannot be drawn as asked: a column missing, a measure that is not a number,
  * or a form these values cannot carry. `chosen` is the form the person picked over the asked one.
  */
 export function chartModel(
   part: ChartRequest,
-  window: ResultWindow,
-  chosen: ChartForm | null = null,
+  { window, chosen }: { window: ResultWindow; chosen?: ChartForm | null },
 ): ChartModel | null {
   const axes = axesOf(part, window);
-  if (!axes) return null;
-  const plotted = axes.split
-    ? splitPlotted(window, axes, axes.split)
-    : measuresPlotted(window, axes);
+  const plotted = axes && plottedFrom(window, axes);
   if (!plotted) return null;
   const { rows, series, total } = plotted;
   const facts = factsOf(plotted, axes);
   const asked = part.form ?? formWithout(facts, liesDown(plotted, axes.time));
   const form = chosen ?? asked;
   if (rows.length > 0 && !canDraw(form, facts)) return null;
-  const kind = measureKind(axes.measures[0]);
   return {
     block: {
       type: "chart",
@@ -258,27 +271,13 @@ export function chartModel(
       category: "category",
       series: series.map((one) => ({ ...one, mark: MARKS[form] })),
     },
-    columns: [
-      {
-        name: "category",
-        label: present(axes.category).label,
-        type: axes.time ? "date" : "category",
-        identifiesPerson: false,
-      },
-      ...series.map(({ column, label }) => ({
-        name: column,
-        label,
-        type: kind,
-        identifiesPerson: false,
-      })),
-    ],
+    columns: columnsOf(plotted, axes),
     rows,
     measure: axes.measures.length > 1 ? null : present(axes.measures[0]).label,
-    kind,
+    kind: measureKind(axes.measures[0]),
     colors: colorsFor(series.map((one) => one.label)),
     form,
     forms: formsFor(facts, asked),
-    time: axes.time,
     shown: rows.length,
     total,
   };

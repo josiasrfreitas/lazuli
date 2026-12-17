@@ -1,14 +1,14 @@
 "use client";
 
 import { cn } from "@lazuli/ui/lib/utils";
-import { lazy, Suspense, useId, useState, type ReactElement } from "react";
+import { lazy, startTransition, Suspense, useId, useState, type ReactElement } from "react";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import motion from "../catalog-blocks/motion.module.css";
 import answer from "../inicio/answer/answer.module.css";
 import styles from "./assistant.module.css";
-import type { ChartForm, ChartRequest } from "./chart-form";
+import { isRound, isTimeline, LYING_DOWN, type ChartForm, type ChartRequest } from "./chart-form";
 import {
   chartColumns,
   chartModel,
@@ -54,16 +54,16 @@ function chartNotice(model: ChartModel, cut: boolean): string | null {
 
 function Plot({ model, title }: { model: ChartModel; title: string }): ReactElement {
   const { form } = model;
-  if (form === "ring" || form === "pie") return <PartsChart model={model} title={title} />;
+  if (isRound(form)) return <PartsChart model={model} title={title} />;
   return (
     <AnswerChart
       block={model.block}
       columns={model.columns}
-      fitNames={form === "line" || form === "area"}
+      fitNames={isTimeline(form)}
       format={formatAmount}
       look={{
         colors: model.colors,
-        lying: form === "stacked" ? undefined : form === "bar-horizontal",
+        lying: form === "stacked" ? undefined : form === LYING_DOWN,
       }}
       rows={model.rows}
     />
@@ -105,13 +105,35 @@ function Drawn({
   );
 }
 
+/** Beside the title: what is measured, and the other forms it can take. */
+function About({
+  model,
+  onForm,
+}: {
+  model: ChartModel;
+  onForm: (form: ChartForm) => void;
+}): ReactElement {
+  return (
+    <>
+      {model.measure ? <p className={cn(answer.meta, motion.fade)}>{model.measure}</p> : null}
+      {model.total > 0 && model.forms.length > 1 ? (
+        <div className={cn(styles.form, motion.fade)}>
+          <FormSelect forms={model.forms} onChange={onForm} value={model.form} />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 export function ChartPart({ part }: { part: ChartRequest }): ReactElement {
   const [chosen, setChosen] = useState<ChartForm | null>(null);
   const { window, failure, retry } = useResult(
     { result: part.result, columns: chartColumns(part), offset: 0, limit: MAX_POINTS },
     chartRowLimit(part),
   );
-  const model = window ? chartModel(part, window, chosen) : null;
+  const model = window ? chartModel(part, { window, chosen }) : null;
+  // The drawing on screen stays until the next one is ready, so a switch never shows the skeleton.
+  const choose = (form: ChartForm): void => startTransition(() => setChosen(form));
   if (failure)
     return <ReadNotice failure={failure} message={copyPt.assistantChartFailed} onRetry={retry} />;
   if (window && !model) return <Notice message={copyPt.assistantChartFailed} />;
@@ -119,12 +141,7 @@ export function ChartPart({ part }: { part: ChartRequest }): ReactElement {
     <section aria-label={part.title} className={answer.card}>
       <header className={answer.header}>
         <h3 className={answer.title}>{part.title}</h3>
-        {model?.measure ? <p className={cn(answer.meta, motion.fade)}>{model.measure}</p> : null}
-        {model && model.total > 0 && model.forms.length > 1 ? (
-          <div className={cn(styles.form, motion.fade)}>
-            <FormSelect forms={model.forms} onChange={setChosen} value={model.form} />
-          </div>
-        ) : null}
+        {model ? <About model={model} onForm={choose} /> : null}
       </header>
       {window && model ? (
         <Drawn cut={window.cut} model={model} title={part.title} />

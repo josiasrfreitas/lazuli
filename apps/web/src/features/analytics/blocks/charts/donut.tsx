@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type KeyboardEvent, type ReactElement } from "react";
+import { useState, type CSSProperties, type KeyboardEvent, type ReactElement } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts";
 
 import { TweenedValue } from "../../card-frame";
@@ -42,7 +42,7 @@ function shareOf(value: number, total: number): string {
 function middleOf(
   slices: readonly Slice[],
   { index, reach }: { index: number; reach: number },
-): { left: string; top: string } {
+): { left: string; top: string; below: boolean } {
   let total = 0;
   let before = 0;
   for (const [position, slice] of slices.entries()) {
@@ -53,6 +53,7 @@ function middleOf(
   return {
     left: `${String(HALF + reach * Math.sin(turn))}%`,
     top: `${String(HALF - reach * Math.cos(turn))}%`,
+    below: Math.cos(turn) < 0,
   };
 }
 
@@ -125,6 +126,7 @@ function ReadablePlot({
 }): ReactElement {
   const index = drawn.findIndex((slice) => slice.key === active);
   const read = drawn[index];
+  const { below, left, top } = middleOf(drawn, { index, reach: hole ? RING_REACH : PIE_REACH });
   const onKeyDown = (event: KeyboardEvent): void => {
     const next = nextSlice(event.key, { from: index, count: drawn.length });
     if (next === null) return;
@@ -147,18 +149,77 @@ function ReadablePlot({
         <div
           aria-hidden="true"
           className={styles.sliceNote}
-          style={middleOf(drawn, { index, reach: hole ? RING_REACH : PIE_REACH })}
+          data-below={below ? "" : undefined}
+          style={{ "--slice-left": left, "--slice-top": top } as CSSProperties}
         >
-          <ChartReading
-            rows={[{ label: read.label, value: valuesOf(read), color: read.color }]}
-            title={label}
-          />
+          <ChartReading rows={[{ label: read.label, value: valuesOf(read), color: read.color }]} />
         </div>
       ) : null}
       <span aria-live="polite" className={styles.srOnly}>
         {read ? `${read.label}: ${valuesOf(read)}` : ""}
       </span>
     </div>
+  );
+}
+
+/** What is written beside the drawing. */
+export type Figures = {
+  /** Each part's share; off when the values are percentages already. */
+  shares: boolean;
+  total: boolean;
+};
+const ALL_FIGURES: Figures = { shares: true, total: true };
+
+type LegendProps = {
+  slices: readonly Slice[];
+  label: string;
+  format: (value: number) => string;
+  active: string | null;
+  /** What the parts add up to; `unit` names it on the last line. */
+  total: number;
+  unit: string;
+  shares: boolean;
+  closing: boolean;
+};
+
+function Legend(props: LegendProps): ReactElement {
+  const { slices, label, format, active, total, unit, shares, closing } = props;
+  return (
+    <dl aria-label={label} className={styles.slices}>
+      {slices.map((slice) => (
+        <div data-active={active === slice.key || undefined} key={slice.key}>
+          <dt>
+            <Swatch color={slice.color} />
+            {slice.href ? <Link href={slice.href}>{slice.label}</Link> : slice.label}
+          </dt>
+          <dd>
+            {format(slice.value)}
+            {shares ? <small>{shareOf(slice.value, total)}</small> : null}
+          </dd>
+        </div>
+      ))}
+      {closing ? (
+        <div data-total="">
+          <dt>{unit}</dt>
+          <dd>{format(total)}</dd>
+        </div>
+      ) : null}
+    </dl>
+  );
+}
+
+function RingTotal({
+  total,
+  unit,
+  format,
+}: Pick<LegendProps, "total" | "unit" | "format">): ReactElement {
+  return (
+    <p className={styles.ringTotal} data-long={format(total).length > LONG_TOTAL || undefined}>
+      <strong>
+        <TweenedValue format={format} value={total} />
+      </strong>
+      <span>{unit}</span>
+    </p>
   );
 }
 
@@ -170,8 +231,7 @@ export function Donut({
   format = people,
   size = "small",
   hole = true,
-  shares = true,
-  withTotal = true,
+  figures = ALL_FIGURES,
   readable = false,
 }: {
   slices: readonly Slice[];
@@ -183,16 +243,16 @@ export function Donut({
   size?: "small" | "large" | "stacked" | "answer";
   /** Without the hole it is a pie, and the total closes the legend. */
   hole?: boolean;
-  /** Off when the values are percentages already. */
-  shares?: boolean;
-  withTotal?: boolean;
+  figures?: Figures;
   /** Each slice answers to the pointer and to the arrow keys. */
   readable?: boolean;
 }): ReactElement {
   const [active, setActive] = useState<string | null>(null);
   const drawn = slices.filter((slice) => slice.value > 0);
+  const { shares } = figures;
   const valuesOf = (slice: Slice): string =>
     shares ? `${format(slice.value)} · ${shareOf(slice.value, total)}` : format(slice.value);
+  const written = { total, unit, format };
   return (
     <div className={styles.donut} data-size={size}>
       <div className={styles.ring}>
@@ -210,38 +270,16 @@ export function Donut({
             <Plot active={null} drawn={drawn} hole={hole} />
           </div>
         )}
-        {hole && withTotal ? (
-          <p
-            className={styles.ringTotal}
-            data-long={format(total).length > LONG_TOTAL || undefined}
-          >
-            <strong>
-              <TweenedValue format={format} value={total} />
-            </strong>
-            <span>{unit}</span>
-          </p>
-        ) : null}
+        {hole && figures.total ? <RingTotal {...written} /> : null}
       </div>
-      <dl aria-label={label} className={styles.slices}>
-        {slices.map((slice) => (
-          <div data-active={active === slice.key || undefined} key={slice.key}>
-            <dt>
-              <Swatch color={slice.color} />
-              {slice.href ? <Link href={slice.href}>{slice.label}</Link> : slice.label}
-            </dt>
-            <dd>
-              {format(slice.value)}
-              {shares ? <small>{shareOf(slice.value, total)}</small> : null}
-            </dd>
-          </div>
-        ))}
-        {!hole && withTotal ? (
-          <div data-total="">
-            <dt>{unit}</dt>
-            <dd>{format(total)}</dd>
-          </div>
-        ) : null}
-      </dl>
+      <Legend
+        {...written}
+        active={active}
+        closing={!hole && figures.total}
+        label={label}
+        shares={shares}
+        slices={slices}
+      />
     </div>
   );
 }
