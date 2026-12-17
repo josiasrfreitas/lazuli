@@ -67,7 +67,7 @@ async function check(nome: string, filters: Filters): Promise<Result> {
   assert.deepEqual(denied, { status: "feedback", message: "Sem acesso." });
   const invalid = await readSource(session(), {
     nome,
-    filtros: { data: "invalid", unknown: true },
+    filtros: { data: false },
   });
   assert.equal(invalid.status, "feedback");
   const empty = await read(nome, { de: "1890-01-01", ate: "1890-01-01" });

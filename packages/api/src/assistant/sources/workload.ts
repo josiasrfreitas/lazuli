@@ -145,7 +145,7 @@ export const workload: Source = {
   subject: "carga docente",
   example: "de=2026-01-01",
   meaning:
-    "Carga docente datada. Intervalos por professor sem duplicar simultâneos. Some horas para total de relógio; parcelas de horas exclusivas, atendimento dentro da aula não aumenta carga. Inclui aulas e atendimentos, não visitas. Sem teto contratual. Inclui horários futuros. Uma atividade pode aparecer em vários intervalos.",
+    "Carga docente datada. Intervalos por professor sem duplicar simultâneos. Horas de relógio em parcelas exclusivas. Atendimento dentro da aula não aumenta a carga. Inclui aulas e atendimentos, não visitas. Sem teto contratual. Inclui horários futuros. Uma atividade pode aparecer em vários intervalos.",
   date: { column: "data", basis: "event", meaning: "Data da aula ou do atendimento." },
   paths: ["classes.sessions", "classRecords.list", "appointments.list"],
   capabilities: ["teacher-performance"],
