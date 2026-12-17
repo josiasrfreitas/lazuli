@@ -39,7 +39,7 @@ import { ExitPopover, mayLeave } from "./exit-form";
 import { useChosen } from "./memory";
 import { DragLayer } from "./drag";
 import { ReviewDialog, type Review } from "./review";
-import { sectionsOf } from "./review-sections";
+import { ConfirmRoom } from "./room-choice";
 import { SelectionBar } from "./selection-bar";
 import { homeItem, isGone, roomSentence } from "./shared";
 
@@ -297,28 +297,6 @@ function PickedBar({
       rooms={board.rooms}
       semesterId={semesterId}
     />
-  );
-}
-
-function ConfirmRoom({
-  state,
-  onReview,
-}: {
-  state: RoomState;
-  onReview: (review: Review) => void;
-}): ReactElement | null {
-  const ready = sectionsOf(state.seats.map(({ person }) => person)).ready.length;
-  if (ready === 0) return null;
-  return (
-    <Button
-      className="lz-arrive min-w-32 tabular-nums"
-      onClick={() =>
-        onReview({ title: roomTitle(state.room), roomIds: [state.room.id], only: "confirm" })
-      }
-      size="sm"
-    >
-      {formatMessage(copyPt.renewalConfirmPerson, ready)}
-    </Button>
   );
 }
 

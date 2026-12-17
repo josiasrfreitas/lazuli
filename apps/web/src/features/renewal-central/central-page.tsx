@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type ReactElement } from "react";
+import { useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import { cn, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 
@@ -13,7 +13,7 @@ import { Frame, GRID } from "./frame";
 import { ExitPopover } from "./exit-form";
 import { GapsButton } from "./gaps-button";
 import { useLocation } from "./location";
-import { useKeptScroll } from "./memory";
+import { useChosen, useKeptScroll } from "./memory";
 import {
   countsPeople,
   filterAmount,
@@ -31,6 +31,7 @@ import { DragLayer } from "./drag";
 import { PrepareButton } from "./prepare-button";
 import { ReviewDialog, type Review } from "./review";
 import { RoomCard } from "./room-card";
+import { ChosenRooms, type RoomChoice } from "./room-choice";
 import { SettingsButton } from "./settings";
 import { UnplacedCard } from "./unplaced-card";
 
@@ -102,9 +103,11 @@ function visibleUnder(
 function Rooms({
   central: { place, semesterId },
   visible,
+  choice,
 }: {
   central: Central;
   visible: Visible | undefined;
+  choice: RoomChoice;
 }): ReactElement {
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -141,7 +144,13 @@ function Rooms({
         )}
         {visible
           ? visible.rooms.map((state) => (
-              <RoomCard key={state.room.id} place={place} semesterId={semesterId} state={state} />
+              <RoomCard
+                key={state.room.id}
+                choice={choice}
+                place={place}
+                semesterId={semesterId}
+                state={state}
+              />
             ))
           : Array.from({ length: SKELETON_ROOMS }, (_unused, index) => (
               <RoomCard key={index} place={place} semesterId={semesterId} state={undefined} />
@@ -151,7 +160,15 @@ function Rooms({
   );
 }
 
-function Body({ central, school }: { central: Central; school: School | undefined }): ReactElement {
+function Body({
+  central,
+  school,
+  choice,
+}: {
+  central: Central;
+  school: School | undefined;
+  choice: RoomChoice;
+}): ReactElement {
   const { filter, setFilter } = useLocation();
   const { board, failed, without, retry } = central;
   const visible = useMemo(
@@ -168,15 +185,17 @@ function Body({ central, school }: { central: Central; school: School | undefine
         showAll={() => setFilter("todas")}
       />
     );
-  return <Rooms central={central} visible={visible} />;
+  return <Rooms choice={choice} central={central} visible={visible} />;
 }
 
 function SchoolActions({
   board,
   semesterId,
+  chosen,
 }: {
   board: Board | undefined;
   semesterId: string;
+  chosen: ReactNode;
 }): ReactElement {
   const { filter, setFilter } = useLocation();
   return (
@@ -192,6 +211,7 @@ function SchoolActions({
         <ExitPopover people={[]} pool={board.people} semesterId={semesterId} />
       )}
       <FormationButton semesterId={semesterId}>{copyPt.classSetup}</FormationButton>
+      {chosen}
     </>
   );
 }
@@ -202,10 +222,31 @@ export function CentralPage(): ReactElement {
   const { board, semesterId } = central;
   const school = useMemo(() => board && schoolOf(board), [board]);
   const [review, setReview] = useState<Review | null>(null);
+  const [picked, setPicked] = useChosen("central:rooms");
+  const choice: RoomChoice = {
+    picked,
+    toggle: (id, on) => setPicked(on ? [...picked, id] : picked.filter((one) => one !== id)),
+    review: setReview,
+  };
+  const chosen = school && (
+    <ChosenRooms
+      choice={{
+        ...choice,
+        review: (next) => {
+          setReview(next);
+          setPicked([]);
+        },
+      }}
+      clear={() => setPicked([])}
+      states={school.states}
+    />
+  );
   const blank = central.failed || central.without || board?.rooms.length === 0;
   return (
     <Frame
-      actions={blank ? null : <SchoolActions board={board} semesterId={semesterId} />}
+      actions={
+        blank ? null : <SchoolActions board={board} chosen={chosen} semesterId={semesterId} />
+      }
       central={central}
       id="central"
       lead={<div className={cn(blank && "invisible")}>{<Filters school={school} />}</div>}
@@ -223,7 +264,7 @@ export function CentralPage(): ReactElement {
         </>
       }
     >
-      <Body central={central} school={school} />
+      <Body central={central} choice={choice} school={school} />
       <DragLayer board={board} semesterId={semesterId} />
       <ReviewDialog
         board={board}
