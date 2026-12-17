@@ -815,3 +815,52 @@
     font-size: var(--lz-text-caption);
   }
 }
+
+/* The forecast says it is one, and from when it becomes the real comparison. */
+.forecastTag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
+.forecastTag strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+/* A gap parts the segments, which follow the order of the legend: colour is not the only cue. */
+.forecastSplit rect + rect {
+  stroke: var(--card);
+  stroke-width: 3px;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Side by side where the forecast has the whole width, one under the other in a card. */
+.forecastLegend {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.5rem 2rem;
+}
+
+.forecastLegend > div + div {
+  padding-top: 0.25rem;
+  border-top: 0;
+}
+
+.legendList dt a {
+  color: var(--interactive);
+  text-decoration: none;
+  transition: color var(--lz-duration-base) var(--lz-ease-standard);
+}
+
+.legendList dt a:hover {
+  text-decoration: underline;
+}
+
+.legendList dt a:focus-visible {
+  border-radius: 0.25rem;
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}

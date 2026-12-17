@@ -7,6 +7,7 @@ import { BlockGrid } from "./block";
 import { useClassroomRecords, useUnmarkedLessonsBlock } from "./classroom-blocks";
 import { useOpenClassesBlock } from "./classes-block";
 import { useLeadsBlock } from "./leads-block";
+import { useRetentionBlock } from "./retention-block";
 import { useAgesBlock, usePlacesBlock, useReenrollmentBlock } from "./school-blocks";
 
 /* The sections of Analytics about people and classes. Counts only, so every profile reads them. */
@@ -15,11 +16,18 @@ const ALL = 40;
 const CLASS_ROWS = 16;
 
 export function StudentsSection(): ReactElement {
+  const retention = useRetentionBlock();
   const active = useActiveStudentsBlock();
   const ages = useAgesBlock();
   const reenrollment = useReenrollmentBlock({ limit: ALL });
   return (
-    <BlockGrid rows={[{ blocks: [reenrollment] }, { weight: "lead", blocks: [active, ages] }]} />
+    <BlockGrid
+      rows={[
+        { blocks: [retention] },
+        { blocks: [reenrollment] },
+        { weight: "lead", blocks: [active, ages] },
+      ]}
+    />
   );
 }
 
