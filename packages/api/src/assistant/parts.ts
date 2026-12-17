@@ -2,6 +2,7 @@ import { Output } from "ai";
 import { z } from "zod/v4";
 import type { AnswerPart } from "./answer.js";
 import type { Conversation } from "./session.js";
+import { SourceError } from "./sources/contract.js";
 import type { Results } from "./result.js";
 
 const titleLimit = 160,
@@ -38,7 +39,7 @@ function validColumns(columns: string[], fields: ReadonlyMap<string, object>): b
     columns.every((name) => fields.has(name))
   );
 }
-export type Decoded = { answer: (AnswerPart | null)[]; unknown: boolean };
+export type Decoded = { masked: string; answer: (AnswerPart | null)[]; unknown: boolean };
 export async function decode(
   raw: string,
   { conversation, results }: { conversation: Conversation; results: Results },
@@ -46,15 +47,19 @@ export async function decode(
   const { parts } = z
     .strictObject({ parts: z.array(z.unknown()).max(partLimit) })
     .parse(JSON.parse(raw));
+  // Keep the original aliases for revalidation, but never retry an omitted position.
+  const accepted: (AnswerPart | null)[] = [];
   const answer: (AnswerPart | null)[] = [];
   let unknown = false;
   for (const value of parts) {
     const parsed = part.safeParse(value).data;
-    if (!parsed || !allowed(parsed, results)) {
+    if (!parsed || !(await allowed(parsed, { conversation, results }))) {
+      accepted.push(null);
       answer.push(null);
       continue;
     }
-    if (parsed.type !== "text") await conversation.result(parsed.result);
+
+    accepted.push(parsed);
     const delivered = await conversation.deliver(
       parsed.type === "text" ? parsed.text : parsed.title,
     );
@@ -66,12 +71,23 @@ export async function decode(
     );
   }
   if (!unknown && !answer.some((piece) => hasText(piece))) throw new Error("Missing text");
-  return { answer, unknown };
+  return { answer, unknown, masked: JSON.stringify({ parts: accepted }) };
 }
 function hasText(piece: AnswerPart | null): boolean {
   return piece?.type === "text" && Boolean(piece.text.trim());
 }
 
-function allowed(piece: AnswerPart, results: Results): boolean {
-  return piece.type === "text" || valid(piece, results);
+async function allowed(
+  piece: AnswerPart,
+  { conversation, results }: { conversation: Conversation; results: Results },
+): Promise<boolean> {
+  if (piece.type === "text") return true;
+  if (!/^r[1-9]\d*$/u.test(piece.result)) return false;
+  try {
+    results.set(piece.result, await conversation.result(piece.result));
+  } catch (error) {
+    if (error instanceof SourceError) return false;
+    throw error;
+  }
+  return valid(piece, results);
 }

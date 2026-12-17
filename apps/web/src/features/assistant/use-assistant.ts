@@ -1,11 +1,21 @@
 "use client";
 
 import { chatQuestionSchema } from "@lazuli/validators";
+import type { AnswerEvent } from "@lazuli/api";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { withViewTransition } from "../chat-elements/use-chat-session";
 import type { AssistantEngine } from "./engine";
-import { applyEvent, failTurn, startTurn, stopTurn, type Turn } from "./turn";
+import {
+  applyEvent,
+  askingToRepeat,
+  failTurn,
+  isGone,
+  startTurn,
+  stopTurn,
+  type Asking,
+  type Turn,
+} from "./turn";
 
 export type Assistant = {
   /** Changes with "Nova conversa": results of the previous one can no longer be read. */
@@ -30,8 +40,15 @@ function newId(): string {
 type Conversation = { id: string; turns: readonly Turn[] };
 type Run = { turn: Turn; conversation: string; controller: AbortController };
 
-function newRun(conversation: string, question: string): Run {
-  return { turn: startTurn(newId(), question), conversation, controller: new AbortController() };
+type Question = { text: string; asking?: Asking | null };
+
+function newRun(conversation: string, { text, asking }: Question): Run {
+  const turn = startTurn(newId(), text);
+  return {
+    turn: asking ? { ...turn, asking } : turn,
+    conversation,
+    controller: new AbortController(),
+  };
 }
 
 /** The turns of `id`: none yet when the screen still shows another conversation. */
@@ -45,15 +62,42 @@ type Listener = {
   settle: () => void;
 };
 
+/**
+ * The answer to one press of a button. Sent again, an asking brings back what the server already
+ * has; when it has nothing to bring back, the same press asks anew instead of failing once more.
+ */
+async function* answers(
+  engine: AssistantEngine,
+  { run, renew }: { run: Run; renew: (asking: Asking) => void },
+): AsyncGenerator<AnswerEvent> {
+  const { signal } = run.controller;
+  const { asking, question } = run.turn;
+  const input = { conversation: run.conversation, question };
+  // Only the first word can say it: after any other, the server is answering it now.
+  let mayBeGone = asking.repeated;
+  for await (const event of engine.answer({ ...input, turn: asking.id }, signal)) {
+    if (!mayBeGone || !isGone(event)) {
+      mayBeGone = false;
+      yield event;
+      continue;
+    }
+    if (signal.aborted) return;
+    const fresh = { id: newId(), repeated: false };
+    renew(fresh);
+    yield* engine.answer({ ...input, turn: fresh.id }, signal);
+    return;
+  }
+}
+
 /** Follows an answer to its end. Nothing said after a stop reaches the screen. */
 async function listen(
   engine: AssistantEngine,
   { run, change, settle }: Listener & { run: Run },
 ): Promise<void> {
   const { signal } = run.controller;
-  const input = { conversation: run.conversation, question: run.turn.question };
+  const renew = (asking: Asking): void => change((turn) => ({ ...turn, asking }));
   try {
-    for await (const event of engine.answer(input, signal)) {
+    for await (const event of answers(engine, { run, renew })) {
       if (signal.aborted) return;
       change((turn) => applyEvent(turn, event));
       if (event.type === "done" || event.type === "failed") settle();
@@ -62,7 +106,7 @@ async function listen(
     // Said below, as any stream that ends before its answer does.
   }
   // A finished turn ignores this.
-  if (!signal.aborted) change((turn) => failTurn(turn, { reason: "connection" }));
+  if (!signal.aborted) change((turn) => failTurn(turn, { reason: "connection", lost: true }));
   settle();
 }
 
@@ -109,7 +153,7 @@ export function useAssistant(engine: AssistantEngine): Assistant {
   }
 
   /** Takes the only place there is for an answer; null while it is held or the page is turning. */
-  function reserve(question: string): Run | null {
+  function reserve(question: Question): Run | null {
     if (running.current || turning.current) return null;
     running.current = newRun(conversation.current, question);
     return running.current;
@@ -135,7 +179,7 @@ export function useAssistant(engine: AssistantEngine): Assistant {
 
   function ask(raw: string): boolean {
     const { data: question } = chatQuestionSchema.safeParse(raw);
-    const run = question ? reserve(question) : null;
+    const run = question ? reserve({ text: question }) : null;
     if (!run) return false;
     const send = (): void => begin(run, (before) => before);
     // The first question turns the centred composer into a conversation.
@@ -154,7 +198,8 @@ export function useAssistant(engine: AssistantEngine): Assistant {
 
   function retry(): void {
     // The button of a conversation that has just been left has nothing to ask in the new one.
-    const run = last && shown.id === conversation.current ? reserve(last.question) : null;
+    if (!last || shown.id !== conversation.current) return;
+    const run = reserve({ text: last.question, asking: askingToRepeat(last) });
     if (run) begin(run, (before) => before.slice(0, -1));
   }
 

@@ -12,7 +12,10 @@ import {
   mayUseChat,
   chatSettingsInputSchema,
   readChatSettings,
+  ownVersionInputSchema,
+  readOwnVersion,
   saveChatSettings,
+  saveOwnVersion,
 } from "./settings.js";
 import { configuredModel } from "./provider.js";
 import { prismaChatStore } from "./store.js";
@@ -134,11 +137,22 @@ export const chatRouter = router({
       sharingAvailable: isChatModelConfigured(undefined, true),
       amounts: openai.amounts,
       anthropicMonth: anthropic.amounts.month,
+      anthropicWeek: anthropic.amounts.week,
       catalog: CHAT_MODEL_IDS.filter((id) => id !== HAIKU || haikuEnabled()),
     };
   }),
   /** Names to choose from in the setting; nobody but the SYSTEM_ADMIN reads this list. */
   people: systemAdminProcedure.query(({ ctx }) => chatPeople(ctx.db)),
+  /** Which chat the caller's own Início opens. */
+  ownVersion: systemAdminProcedure.query(({ ctx }) => readOwnVersion(ctx.db, ctx.staffUser.id)),
+  /** Only the caller's own row: the account is the session's, and any other field is refused. */
+  setOwnVersion: systemAdminProcedure.input(ownVersionInputSchema).mutation(({ ctx, input }) =>
+    activityTransaction(ctx, {
+      action: "chat.setOwnVersion",
+      work: (tx) => saveOwnVersion(tx, { userId: ctx.staffUser.id, version: input.version }),
+      describe: () => ({ subject: { type: "school", name: "Versão do chat" } }),
+    }),
+  ),
   saveSettings: systemAdminProcedure.input(chatSettingsInputSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
       action: "chat.saveSettings",

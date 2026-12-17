@@ -45,7 +45,7 @@ export async function listChatSessions(
   input: z.infer<typeof chatSessionsInputSchema>,
 ): Promise<{ items: ChatSessionRecord[]; nextCursor: string | null }> {
   const rows = await db.chatSession.findMany({
-    where: { staffUserId: input.staffUserId, deletedAt: null },
+    where: { version: "CURRENT", staffUserId: input.staffUserId, deletedAt: null },
     orderBy: [{ lastActiveAt: "desc" }, { id: "desc" }],
     take: input.limit + 1,
     ...(input.cursor === undefined ? {} : { cursor: { id: input.cursor }, skip: 1 }),

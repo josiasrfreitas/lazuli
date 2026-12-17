@@ -4,7 +4,9 @@ import type { RouterOutputs } from "@lazuli/api";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@lazuli/ui/components/select";
@@ -13,6 +15,7 @@ import { Sparkles } from "lucide-react";
 import type { ReactElement } from "react";
 
 import { formatMessage } from "../../i18n/format-message";
+import { byProvider, modelProvider, providerNames } from "../chat-usage/provider";
 import { elementsCopy } from "./copy";
 
 export type ChatModelOption = RouterOutputs["chat"]["models"][number];
@@ -41,6 +44,43 @@ export function modelPriceLabel(model: ChatModelOption): string {
     elementsCopy.prices,
     priceFormatter.format(model.inputUsdPerMillion),
     priceFormatter.format(model.outputUsdPerMillion),
+  );
+}
+
+/** The models under their provider's name, in the order the server gives; one provider needs none. */
+function ModelItems({ models }: { models: ChatModelOption[] }): ReactElement {
+  const groups = (["openai", "anthropic"] as const)
+    .map((provider) => ({
+      provider,
+      offered: models.filter((model) => modelProvider(model.id) === provider),
+    }))
+    .filter((group) => group.offered.length > 0);
+  if (groups.length < 2) return <>{models.map((model) => modelItem(model))}</>;
+  return (
+    <>
+      {groups.map(({ provider, offered }) => (
+        <SelectGroup className="not-first:mt-1" key={provider}>
+          <SelectLabel>{byProvider(providerNames, provider)}</SelectLabel>
+          {offered.map((model) => modelItem(model))}
+        </SelectGroup>
+      ))}
+    </>
+  );
+}
+
+function modelItem(model: ChatModelOption): ReactElement {
+  return (
+    <SelectItem
+      disabled={model.unavailable ?? false}
+      key={model.id}
+      label={modelLabel(model.id, model.unavailable)}
+      value={model.id}
+    >
+      <span className="grid">
+        <span className="font-semibold">{modelLabel(model.id, model.unavailable)}</span>
+        <span className="text-caption text-muted-foreground">{modelPriceLabel(model)}</span>
+      </span>
+    </SelectItem>
   );
 }
 
@@ -85,19 +125,7 @@ export function ModelSelect({
         </span>
       </SelectTrigger>
       <SelectContent side="top">
-        {models.map((model) => (
-          <SelectItem
-            disabled={model.unavailable ?? false}
-            key={model.id}
-            label={modelLabel(model.id, model.unavailable)}
-            value={model.id}
-          >
-            <span className="grid">
-              <span className="font-semibold">{modelLabel(model.id, model.unavailable)}</span>
-              <span className="text-caption text-muted-foreground">{modelPriceLabel(model)}</span>
-            </span>
-          </SelectItem>
-        ))}
+        <ModelItems models={models} />
       </SelectContent>
     </Select>
   );

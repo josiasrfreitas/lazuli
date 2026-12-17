@@ -1,4 +1,10 @@
-import { dateLength, normalize, type ReadContext, type References } from "./contract.js";
+import {
+  aliasPattern,
+  dateLength,
+  normalize,
+  type ReadContext,
+  type References,
+} from "./contract.js";
 
 export function semesterLabel(period: { name: string; startDate: Date; endDate: Date }): string {
   if (/^[0-9]{4}\.[12]$/u.test(period.name)) return period.name;
@@ -20,7 +26,12 @@ function ordinal(references: References, id: string): string {
 
 export function stageLabel(references: References, stage: Stage | null | undefined): string | null {
   if (!stage) return null;
-  if (/^(?=.*[a-zA-Z])[a-zA-Z0-9._-]{1,12}$/u.test(stage.internalCode)) return stage.internalCode;
+  if (
+    !aliasPattern.test(stage.internalCode) &&
+    /^(?=.*[a-zA-Z])[a-zA-Z0-9._-]{1,12}$/u.test(stage.internalCode) &&
+    !references.containsName?.(stage.internalCode)
+  )
+    return stage.internalCode;
   return "Estágio sem código " + ordinal(references, stage.id);
 }
 

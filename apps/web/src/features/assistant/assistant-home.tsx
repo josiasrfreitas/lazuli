@@ -13,6 +13,7 @@ import home from "../inicio/inicio.module.css";
 import styles from "./assistant.module.css";
 import type { AssistantEngine } from "./engine";
 import { LapisMark } from "./lapis-mark";
+import { suggestionsFor } from "./suggestions";
 import { AssistantTranscript } from "./transcript";
 import { useAssistant } from "./use-assistant";
 import { AssistantSource } from "./use-result";
@@ -23,23 +24,18 @@ import { AssistantSource } from "./use-result";
  * to the other changes which of the two is mounted and nothing around it.
  */
 
-const EXAMPLES = [
-  copyPt.assistantExampleSeats,
-  copyPt.assistantExampleOverdue,
-  copyPt.assistantExampleRevenue,
-  copyPt.assistantExampleMakeups,
-];
-
 function Examples({
+  questions,
   disabled,
   onAsk,
 }: {
+  questions: readonly string[];
   disabled: boolean;
   onAsk: (question: string) => void;
 }): ReactElement {
   return (
     <ul aria-label={copyPt.assistantExamples} className={cn(styles.examples, motion.stagger)}>
-      {EXAMPLES.map((question) => (
+      {questions.map((question) => (
         <li key={question}>
           <button
             className={styles.example}
@@ -71,22 +67,36 @@ function Opening({ name }: { name: string }): ReactElement {
 export function AssistantHome({
   engine,
   name,
+  subjects,
+  blocked = false,
+  notice,
   frame,
 }: {
   engine: AssistantEngine;
   name: string;
+  /** What the server says this person can ask about: only those questions are offered. */
+  subjects: readonly string[];
+  /** Nothing can be asked now: one can still write, and read what is here. */
+  blocked?: boolean;
+  /** Why, when there is something to say. It stands right above the composer. */
+  notice?: ReactNode;
   /** Draws the page around the conversation, with its own action. */
   frame: (input: { newConversation: ReactNode; body: ReactNode }) => ReactElement;
 }): ReactElement {
   const assistant = useAssistant(engine);
-  const { conversation, turns } = assistant;
-  const source = useMemo(() => ({ engine, conversation }), [engine, conversation]);
+  const { conversation, turns, restart } = assistant;
+  const source = useMemo(
+    () => ({ engine, conversation, restart }),
+    [engine, conversation, restart],
+  );
   const empty = turns.length === 0;
+  const questions = suggestionsFor(subjects);
+  const closed = blocked || assistant.landing;
 
   const newConversation = (
     <Button
       disabled={empty || assistant.landing}
-      onClick={assistant.restart}
+      onClick={restart}
       size="icon-sm"
       title={copyPt.inicioNewConversation}
       variant="ghost"
@@ -105,25 +115,22 @@ export function AssistantHome({
           <Opening name={name} />
         ) : (
           <div className={home.transcript}>
-            <AssistantTranscript
-              landing={assistant.landing}
-              onRetry={assistant.retry}
-              turns={turns}
-            />
+            <AssistantTranscript landing={closed} onRetry={assistant.retry} turns={turns} />
           </div>
         )}
+        {notice}
         <div className={cn(home.composer, motion.enter)} data-compact={empty ? undefined : true}>
           <PromptInput
-            blocked={assistant.landing}
+            blocked={closed}
             busy={assistant.busy}
             compact={!empty}
             onAsk={assistant.ask}
             onStop={assistant.stop}
           />
         </div>
-        {empty ? (
+        {empty && questions.length > 0 ? (
           <div className={home.emptyBottom}>
-            <Examples disabled={assistant.landing} onAsk={assistant.ask} />
+            <Examples questions={questions} disabled={closed} onAsk={assistant.ask} />
           </div>
         ) : null}
       </div>

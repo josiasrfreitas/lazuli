@@ -33,7 +33,7 @@ void it("keeps ordinary Portuguese words and limits ambiguous first names", () =
   const entries = new Map(
     ["Clara", "Vitória", "Rosa", ...Array.from({ length: 15 }, () => "Ana")].map((name, index) => [
       String(index),
-      { name: name + " Teste " + String(index), kind: "ALUNO" },
+      { name: name + " Teste " + String(index), kind: "ALUNO" as const },
     ]),
   );
   const people = new Aliases(createAliasBook(), entries);
@@ -63,7 +63,7 @@ void it("marks proven roles together and distinguishes a teacher who has the sam
 });
 void it("retains prefix and substring searches across turns without persisting the fragment", () => {
   const book = createAliasBook();
-  const entries = new Map([["first", { name: "Exemplo Teste", kind: "ALUNO" }]]);
+  const entries = new Map([["first", { name: "Exemplo Teste", kind: "ALUNO" as const }]]);
   const first = new Aliases(book, entries);
   const masked = first.mask("alunos com nome que começa com Exe");
   const marker = masked.match(/BUSCA_\d+/u)?.[0];
@@ -71,4 +71,24 @@ void it("retains prefix and substring searches across turns without persisting t
   const next = new Aliases(book, entries);
   assert.equal(next.matchesName(next.token("first"), marker, true), true);
   assert.ok(!JSON.stringify([...book.ids]).includes("Exe"));
+});
+
+void it("returns only the typed fragment for local markers and refuses another conversation's markers", () => {
+  const entries = new Map([
+    ["a", { name: "Ana Teste", kind: "ALUNO" as const }],
+    ["b", { name: "Ana Segunda", kind: "ALUNO" as const }],
+  ]);
+  const book = createAliasBook();
+  const local = new Aliases(book, entries);
+  const other = new Aliases(createAliasBook(), entries);
+  for (const literal of ["aNA", "Inexistente"]) {
+    const masked = local.mask("aluna " + literal);
+    const marker = masked.match(/PESSOA_(?:AMBIGUA|NAO_LOCALIZADA)_\d+/u)?.[0];
+    assert.ok(marker);
+    assert.ok(!masked.includes(literal));
+    assert.deepEqual(local.deliver(marker), { text: literal, unknown: [] });
+    assert.deepEqual(other.deliver(marker), { text: "", unknown: [marker] });
+    assert.equal(local.personRef(marker), undefined);
+    assert.ok(!JSON.stringify([...book.ids]).includes(literal));
+  }
 });

@@ -28,3 +28,4 @@
 **/*.key
 **/*.log
 **/*.tsbuildinfo
+packages/api/scripts/assistant-lab.ts
