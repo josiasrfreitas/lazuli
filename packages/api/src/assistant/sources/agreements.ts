@@ -1,6 +1,6 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
-import { activeAgreementInstallment } from "../../finance/index.js";
-import type { Row } from "../result.js";
+import { activeAgreementInstallment, treatedBalance } from "../../finance/index.js";
+
 import {
   category,
   dateLength,
@@ -15,9 +15,12 @@ import {
   type ReadContext,
 } from "./contract.js";
 import { calendarDate, calendarFields, cents, complete, dateRange } from "./events.js";
-import { installments } from "./installments.js";
+import { installments, installmentRows } from "./installments.js";
 
 type Event = {
+  before: number;
+  agreed: number;
+  reduction: number;
   id: string;
   kind: string;
   actorId: string;
@@ -37,6 +40,8 @@ async function events(context: ReadContext): Promise<Event[]> {
     where: { ...filter, installment: activeAgreementInstallment },
     select: {
       commandId: true,
+      previousBalanceCents: true,
+      reductionCents: true,
       installmentId: true,
       effectiveDate: true,
       actorId: true,
@@ -51,67 +56,89 @@ async function events(context: ReadContext): Promise<Event[]> {
     where: { ...filter, deletedAt: null, adjustments: { some: active } },
     select: {
       id: true,
+      newAmountCents: true,
       effectiveDate: true,
       actorId: true,
-      adjustments: { where: active, select: { installmentId: true } },
+      adjustments: { where: active, select: { installmentId: true, amountCents: true } },
     },
     take: limit + 1,
   });
   return complete([
-    ...individual.map((row) => ({ ...row, id: row.commandId, kind: "parcela" })),
-    ...collective.flatMap(({ adjustments, ...row }) =>
-      Array.from(new Set(adjustments.map((item) => item.installmentId)), (installmentId) => ({
+    ...individual.map((row) => ({
+      ...row,
+      id: row.commandId,
+      kind: "parcela",
+      before: row.previousBalanceCents,
+      reduction: row.reductionCents,
+      agreed: treatedBalance(row.previousBalanceCents, row.reductionCents),
+    })),
+    ...collective.flatMap(({ adjustments, newAmountCents, ...row }) =>
+      adjustments.map(({ installmentId, amountCents }) => ({
         ...row,
         kind: "contrato",
         installmentId,
         previousDueDate: null,
         newDueDate: null,
+        before: newAmountCents - amountCents,
+        reduction: -amountCents,
+        agreed: newAmountCents,
       })),
     ),
   ]);
 }
-function balances(rows: Row[]): Map<string, { open: number; late: number }> {
-  const totals = new Map<string, { open: number; late: number }>();
-  for (const row of rows) {
-    if (row.grupo !== "normal" || !row.em_aberto) continue;
-    const key = String(row.pagador);
-    const item = totals.get(key) ?? { open: 0, late: 0 };
-    const amount = Math.round(Number(row.saldo_reais) * cents);
-    item.open += amount;
-    if (row.vencida_em_aberto) item.late += amount;
-    totals.set(key, item);
-  }
-  return totals;
-}
 const fields = installments.columns;
 export const agreements: Source = {
   async people(tx) {
-    const collective = await tx.contractRenegotiation.findMany({
+    const individual = await tx.installmentAgreement.groupBy({
+      by: ["actorId", "actorName"],
+      where: { installment: activeAgreementInstallment },
+      orderBy: { actorId: "asc" },
+      take: limit + 1,
+    });
+    const collective = await tx.contractRenegotiation.groupBy({
+      by: ["actorId", "actorName"],
       where: {
         deletedAt: null,
         adjustments: { some: { deletedAt: null, installment: activeAgreementInstallment } },
       },
-      distinct: ["actorId"],
-      select: { actorId: true },
+      orderBy: { actorId: "asc" },
+      take: limit + 1,
     });
-    const actors = await tx.user.findMany({
-      where: {
-        deletedAt: null,
-        OR: [
-          { id: { in: collective.map((row) => row.actorId) } },
-          { financialTreatments: { some: { installment: activeAgreementInstallment } } },
-        ],
-      },
-      select: { id: true, name: true },
+    const names = new Map<string, Set<string>>();
+    for (const { actorId, actorName } of [...individual, ...collective]) {
+      const values = names.get(actorId) ?? new Set<string>();
+      values.add(actorName);
+      names.set(actorId, values);
+    }
+    if (individual.length > limit || collective.length > limit || names.size > limit)
+      throw new SourceError("Muitos negociadores para proteger os nomes.");
+    const users = await tx.user.findMany({
+      where: { id: { in: [...names.keys()] } },
+      select: { id: true, name: true, isEnabled: true, deletedAt: true },
+      take: limit,
     });
-    return actors.map((row) => ({ ...row, kind: "COLABORADOR" as const }));
+    const actors = new Map(users.map((user) => [user.id, user]));
+    return Array.from(names, ([id, history]) => {
+      const actor = actors.get(id);
+      return {
+        id,
+        name: actor?.name ?? [...history][0]!,
+        formerNames: [...history],
+        maskOnly: !actor?.isEnabled || !!actor.deletedAt,
+        kind: "COLABORADOR" as const,
+      };
+    });
   },
   subject: "acordos de pagamento",
   key: "lista_acordos",
   example: "tipo_acordo=parcela",
   meaning:
-    "Renegociação por data do acordo e parcela afetada. Não confunda com contrato novo ou parcelamento comum. Saldo e atraso atuais. Mensalidades normais do pagador fora de acordos: conte só uma vez por pagador.",
-  date: { column: "data", basis: "snapshot", meaning: "Data efetiva do acordo e saldos de hoje." },
+    "Renegociação por data do acordo e parcela afetada. Não confunda com contrato novo ou parcelamento comum. Valores históricos por parcela: saldo na tratativa individual, principal na contratual. Some acordado_reais para o valor renegociado. Para saldo atual, busque parcelas distintas em lista_parcelas por parcela; para mensalidades normais use grupo=normal por pagador.",
+  date: {
+    column: "data",
+    basis: "snapshot",
+    meaning: "Data efetiva do acordo e situação de hoje.",
+  },
   paths: ["finance.installments", "finance.listContracts"],
   capabilities: ["contracts-receivables", "revenue-totals"],
   columns: {
@@ -133,18 +160,20 @@ export const agreements: Source = {
     situacao: fields.situacao!,
     quitacao: fields.quitacao!,
     dias_atraso: fields.dias_atraso!,
-    saldo_reais: fields.saldo_reais!,
+    anterior_reais: field("Valor anterior", quantity("reais")),
+    acordado_reais: field("Valor acordado", quantity("reais")),
+    desconto_reais: field("Redução", quantity("reais")),
     proximo_vencimento: field("Próximo vencimento", day),
-    mensalidades_abertas_reais: field("Mensalidades em aberto", quantity("reais")),
-    mensalidades_atrasadas_reais: field("Mensalidades atrasadas", quantity("reais")),
   },
   async query(context) {
     const selected = await events(context);
     if (selected.length === 0) return [];
     const { references, now } = context;
-    const rows = await installments.query({ ...context, from: undefined, to: undefined });
+    const rows = await installmentRows({ ...context, from: undefined, to: undefined }, [
+      ...new Set(selected.map((event) => event.installmentId)),
+    ]);
     const byId = new Map(rows.map((row) => [row.parcela, row]));
-    const totals = balances(rows);
+
     const today = saoPauloDateOnly(now);
     const next = new Map<string, string>();
     const linked = selected.flatMap((event) => {
@@ -159,7 +188,6 @@ export const agreements: Source = {
       return [{ event, row }];
     });
     return linked.map(({ event, row }) => {
-      const total = totals.get(String(row.pagador));
       return {
         ...calendarDate(event.effectiveDate.toISOString().slice(0, dateLength)),
         acordo: references.token(event.id),
@@ -176,10 +204,10 @@ export const agreements: Source = {
         situacao: row.situacao!,
         quitacao: row.quitacao!,
         dias_atraso: row.dias_atraso!,
-        saldo_reais: row.saldo_reais!,
+        anterior_reais: event.before / cents,
+        acordado_reais: event.agreed / cents,
+        desconto_reais: event.reduction / cents,
         proximo_vencimento: next.get(event.id) ?? null,
-        mensalidades_abertas_reais: (total?.open ?? 0) / cents,
-        mensalidades_atrasadas_reais: (total?.late ?? 0) / cents,
       };
     });
   },
