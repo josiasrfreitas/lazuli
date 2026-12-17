@@ -48,7 +48,9 @@ async function items({ actor, tx, now }: ReadContext): Promise<PendingItem[]> {
       pageSize: limit + 1,
     });
     if (group.total > group.items.length)
-      throw new SourceError("Pendências incompletas. Consulte dashboard.pending por tipo.");
+      throw new SourceError(
+        "Uma fila do Início ultrapassou 5000 pendências. Consulte a lista no Início.",
+      );
     for (const item of group.items) {
       rows.push({ kind, item });
     }
