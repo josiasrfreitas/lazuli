@@ -16,7 +16,7 @@ under the person's permissions. Use only local fixtures until the conditions bel
 
 Allow the web process to send the question and permitted results to the provider and stream
 the answer over the same HTTP request. The person can read the answer as it arrives. A job
-queue would require a second channel to deliver that interaction. Limit each answer to three
+queue would require a second channel to deliver that interaction. Limit each answer to five
 model steps with at most 800 output tokens per step. A disconnect can leave the bounded
 stream finishing on the server so usage is accounted for. Never schedule background retries.
 Scheduled work, bulk processing and exports still cross the worker boundary under 0003.
@@ -34,15 +34,15 @@ unavailable state when the school budget runs out. Only SYSTEM_ADMIN sees the mo
 and renewal date.
 
 A transaction serializes admission against other reservations and settings changes. It reserves
-three steps at the chosen price, each budgeting 22,000 input tokens including framing and
-800 output tokens. The integration rejects serialized inputs above 20,000 UTF-8 bytes, including the listing. The third step can correct an invalid presentation only when no query reformulation was used. Each
+five steps at the chosen price, each budgeting 98,000 input tokens including framing and
+800 output tokens. The integration rejects serialized inputs above 96,000 UTF-8 bytes, including the listing. Presentation repair shares the same request budget. Each
 completed step updates one cumulative usage row, replacing that step's reservation with reported
 cost. The reserved maximum is an estimate from the local price table. Provider billing can
 differ because prices and token accounting, including the allowance for framing, can change.
 
 Validate step counters before accumulation. Totals and parts must be nonnegative safe
 integers and parts must fit their total. Allow at most the serialized request's UTF-8 byte
-count plus 2,000 tokens for framing, capped at 22,000. The 800 output tokens include reasoning.
+count plus 2,000 tokens for framing, capped at 98,000. The 800 output tokens include reasoning.
 There is no output tolerance because each additional token could exceed the reservation.
 Impossible usage stops the run. The ledger keeps earlier valid steps, books the full estimate
 for the failed step and releases the remaining hold in the same transaction. These limits
@@ -61,7 +61,7 @@ PostgreSQL read-only transactions using the transaction client supplied by
 [withChatToolRead](../../packages/api/src/chat/tool-read.ts). Session, message, tool-call
 and usage bookkeeping runs outside these transactions.
 
-The provider receives the new question, up to six previous turns of text from the person's
+The provider receives the new question, up to six previous turns of text and authorized aggregate evidence from the person's
 stored session, instructions, the allowed listing and each query's `forModel` projection.
 User questions and conversation text are not redacted.
 
@@ -93,7 +93,7 @@ provider retention or prevent training on an incorrectly configured project.
 
 The model has no authority. The server derives capabilities from the authenticated identity
 and validates arguments to the single catalog tool, `consultar`. Even a hostile model cannot
-expand the listing, change identity or write school records. Claim the single read atomically before
+expand the listing, change identity or write school records. Claim each step’s read atomically before
 awaiting it, and keep PostgreSQL read-only enforcement independent of the prompt.
 
 ### Amendment of 2026-12-14
@@ -104,9 +104,40 @@ an unknown measure or one incompatible with a fact, a missing required axis, inv
 axes or a requested limit above 500 groups. Only a completed pre-read rejection can release
 the claim for a corrected request. Audit both attempts using structure only. Send the closed
 catalog reason without rejected arguments and render the corrected table locally or show the
-final closed reason. Keep the three-request ceiling and skip presentation repair after a retry.
+final closed reason. An analytical correction shares the provider budget below.
 Permission and privacy refusals, personal filters, execution failures and a result exceeding
 500 groups after the read are terminal. Parallel calls never gain a second read.
+
+### Amendment of 2026-12-15
+
+The owner requested analysis before publication. A single cut can be insufficient, so allow
+three sequential successful catalog or fact reads, one structural correction and a final decision within
+five provider requests and the same two-minute timeout. Reserve all five before admission.
+After each success, send the permitted aggregate view, never the draft or rejected arguments.
+The model chooses the cuts to show and may answer in text alone. Server labels, numerical
+validation and duplicate suppression apply before publication. If review fails, keep the
+last valid cut and a neutral explanation. Fixed queries use the same review, privacy, history and spending rules as facts.
+Legacy blocks still undergo local validation. The cacheable instructions describe the school,
+money, enrollment and semester transitions. The role, authorized subjects, first known dates
+and active and next semesters come from access checks and a read-only metadata query.
+The request must fit the complete authorized groups (up to 500), school context, and
+the latest evidence. Reserve up to 32,000 serialized bytes for the complete review and
+40,000 bytes for history, leaving 24,000 for instructions, schema, question and framing.
+A larger cut asks for refinement before exposing its values to the provider. No prefix
+sampling. Luna reserves USD 0.06325 per answer at five requests including the conservative
+cache write estimate. The 120-second deadline begins before loading the school context.
+
+Within six turns, retain up to 5,000 bytes of ordinary dialogue plus the evidence in the
+person’s own assistant message, using a versioned envelope in its existing text field. The tool audit retains only request structure and status. Keep the latest data answer intact. Validate each plan and the
+session's effective role again before reuse. Changing profile starts a separate session.
+Hide all assistant text and evidence from the session audit view. Personal filters remain terminal.
+
+Quantities in prose refer to a result, row or authorized total, and measure. Resolve those
+references and a closed set of decimal operations locally. Show the source beside the value.
+Render each fact with its own measure, group, period and filters, including subset limits. Keep commentary separate from claims and restrict sums to disjoint cells of one additive measure in one result. Bare quantities trigger one repair within
+the request ceiling, then discard invalid sentences. After a read, publish only complete facts, keyed local openings and follow-up questions without digits. Render dates from cells and label the single unconfirmed amount
+from the question only through a dedicated token. Scaling to thousands requires a count or monetary value of at least ten thousand. This does not verify arbitrary natural-language interpretations.
+See [0033](0033-camada-de-dados-para-agentes.md) for the projection.
 
 Three risks remain even within that boundary.
 

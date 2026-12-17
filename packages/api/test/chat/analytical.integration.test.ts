@@ -11,6 +11,7 @@ import {
   scriptedChatModel,
   chatRequest,
   datasetStep,
+  textStep,
 } from "../support/chat-test-support.js";
 void after(() => db.$disconnect());
 void it("executes forty analytical questions through the single chat read", async () => {
@@ -23,7 +24,10 @@ void it("executes forty analytical questions through the single chat read", asyn
   }));
   for (const { question, input, origin } of [...analytical, ...operational]) {
     const store = memoryChatStore();
-    const model = scriptedChatModel([datasetStep(input, { input: 10, output: 5 })]);
+    const model = scriptedChatModel([
+      datasetStep(input, { input: 10, output: 5 }),
+      textStep("Veja os dados.", { input: 10, output: 5 }),
+    ]);
     const reads: import("@lazuli/api").JsonValue[] = [];
     store.dataset = async ({ staffUser }, raw) => {
       reads.push(raw);
@@ -37,6 +41,6 @@ void it("executes forty analytical questions through the single chat read", asyn
     assert.deepEqual(reads, [{ dataset: "recebiveis", ...input }], origin);
     assert.equal(store.records.at(-1)?.toolCalls[0]?.outcome, "ok", origin);
     assert.match(body, /"analysis"/u, origin);
-    assert.equal(model.doStreamCalls.length, 1);
+    assert.equal(model.doStreamCalls.length, 2);
   }
 });

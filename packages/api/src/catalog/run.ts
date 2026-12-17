@@ -1,3 +1,4 @@
+import { neutralRows } from "./neutral.js";
 import type { Reason } from "./rejection.js";
 import { modelClassRows } from "./class-labels.js";
 import { TRPCError } from "@trpc/server";
@@ -19,7 +20,7 @@ import {
 import { DEFAULT_ROW_LIMIT, describeIssues, inputSchema, type CatalogInput } from "./input.js";
 import type { CatalogReads } from "./reads.js";
 import { finishRows, resultColumns } from "./result.js";
-import { modelView, type ModelView, type ResultColumn } from "./shape.js";
+import { modelReceivesRows, modelView, type ModelView, type ResultColumn } from "./shape.js";
 
 /**
  * Who runs an item: the person proven by the session, the client they act through, and the read
@@ -67,6 +68,7 @@ export type CatalogResult =
       model: ModelView;
       definitions?: { name: string; label: string; description: string }[];
       analysis?: {
+        asOf?: string;
         truncated?: boolean;
         excludedStudents?: number;
         coverage?: { unavailable: string[]; restricted: string[]; filtered: string[] };
@@ -225,6 +227,20 @@ export async function runCatalogItem(
   }
 }
 
+function nonAdditiveColumns(
+  item: CatalogItem,
+  {
+    columns,
+    client,
+    rows,
+  }: { columns: ResultColumn[]; client: CatalogSession["client"]; rows: Row[] },
+): string[] {
+  if (client !== "chat") return [];
+  // A single visible row is its own summary. Hidden groups still need explicit additivity.
+  if (rows.length === 1 && modelReceivesRows({ aggregated: true, columns, rows })) return [];
+  return columns.filter((field) => !item.measures[field.name]?.additive).map((field) => field.name);
+}
+
 async function executeItem(
   session: CatalogSession,
   { item, input: rawInput }: { item: CatalogItem; input?: JsonValue | undefined },
@@ -265,6 +281,8 @@ async function executeItem(
     }),
     model: modelView({
       item: item.key,
+      includeAllGroups: session.client === "chat",
+      nonAdditive: nonAdditiveColumns(item, { columns, client: session.client, rows: all }),
       period: output.period,
       aggregated:
         (groupBy.length > 0 || item.scalar === true) &&
@@ -275,15 +293,18 @@ async function executeItem(
         ),
       limit: rows.length,
       columns,
-      rows: groupBy.includes("turma")
-        ? finishRows(item, {
-            rows: modelClassRows(grouped).toSorted((left, right) =>
-              String(left.turma).localeCompare(String(right.turma)),
-            ),
-            columns,
-            sort: input.sort,
-          })
-        : all,
+      rows:
+        session.client === "chat"
+          ? neutralRows(all)
+          : groupBy.includes("turma")
+            ? finishRows(item, {
+                rows: modelClassRows(grouped).toSorted((left, right) =>
+                  String(left.turma).localeCompare(String(right.turma)),
+                ),
+                columns,
+                sort: input.sort,
+              })
+            : all,
     }),
   };
 }

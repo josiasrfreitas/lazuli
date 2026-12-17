@@ -59,8 +59,8 @@ void it("uses consultar, caches instructions, renders the local reference and ch
   assert.equal(requests.length, 2, stream);
   assert.match(requests[0] ?? "", /"cache_control":\{"type":"ephemeral"/u);
   assert.match(requests[0] ?? "", /"properties":\{"pedido":/u);
-  assert.match(requests[1] ?? "", /"tool_result"/u);
-  assert.match(requests[1] ?? "", /"tool_choice":\{"type":"none"/u);
+  assert.match(requests[1] ?? "", /resultados/u);
+  assert.match(requests[1] ?? "", /"tools"/u);
   assert.doesNotMatch(requests.join("") + stream, /private-fixture-signature/u);
   assert.match(stream, /"data-blocks"/u);
   assert.ok(record);
@@ -68,7 +68,7 @@ void it("uses consultar, caches instructions, renders the local reference and ch
   assert.equal(estimateChatCostUsd(modelId, record), 0.001056);
   const corrected = await ask((index) => {
     if (index === 1) return reply(query, "tool_use");
-    if (index === 2) return reply("Resposta sem blocos", "end_turn");
+    if (index === 2) return reply("Quer os dados?", "end_turn");
     return reply(
       '{"blocks":[{"type":"table","result":"1","columns":["ano","recebido"]}]}',
       "end_turn",
@@ -76,7 +76,7 @@ void it("uses consultar, caches instructions, renders the local reference and ch
   });
   assert.equal(corrected.requests.length, 3);
   assert.match(corrected.requests[2] ?? "", /um único bloco/u);
-  assert.doesNotMatch(corrected.requests[2] ?? "", /Resposta sem blocos/u);
+  assert.doesNotMatch(corrected.requests[2] ?? "", /Quer os dados/u);
   assert.match(corrected.stream, /data-blocks/u);
 });
 void it("does not retry refusals or oversized arguments", async () => {

@@ -2,6 +2,7 @@ import { MAX_PANELS } from "../catalog-blocks/chart-rows";
 export type Unit = "money" | "people" | "lessons" | "count" | "ratio";
 type Field = { name: string; label: string };
 export type Measure = Field & {
+  note?: string;
   unit: Unit;
   aggregation?: "sum" | "average" | "median" | "distinct" | "count";
   /** Only a declared sum across this named dimension can be stacked. */

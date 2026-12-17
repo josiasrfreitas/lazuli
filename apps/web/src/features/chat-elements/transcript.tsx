@@ -1,4 +1,5 @@
 "use client";
+import { sourcedText } from "./sourced-text";
 
 import type { ChatUIMessage } from "@lazuli/api";
 import {
@@ -176,8 +177,12 @@ function blockKey({
 
 function answerBlock(
   part: ChatUIMessage["parts"][number],
-  streaming: boolean,
+  { streaming, message }: { streaming: boolean; message: ChatUIMessage },
 ): ReactElement | null {
+  if (part.type === "text") {
+    const sourced = sourcedText(message, part.text);
+    if (sourced) return sourced;
+  }
   if (part.type === "data-chart-placeholder")
     return (
       <Entering>
@@ -237,7 +242,7 @@ function Turn({
         <MessageHeader className="sr-only">{labCopy.assistant}</MessageHeader>
         {message.parts.map((part, index) => {
           if (fixed) return null;
-          const block = answerBlock(part, streaming);
+          const block = answerBlock(part, { streaming, message });
           return block === null ? null : (
             // Each answer block rises into place as it arrives.
             // A tool block is keyed by its state too, so its result replaces the running line

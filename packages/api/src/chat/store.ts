@@ -5,7 +5,7 @@ import { availableStaffRoles } from "@lazuli/auth/roles";
 import type { Context, StaffUser } from "../trpc/context.js";
 import type { JsonValue } from "../catalog/definition.js";
 import { withChatToolRead, type ChatToolRead } from "./tool-read.js";
-import { readHistory } from "./history.js";
+import { messageText, readHistory } from "./history.js";
 import { readLimits } from "./usage-state.js";
 import {
   admissionLimit,
@@ -34,7 +34,7 @@ type Db = Context["db"];
 /** A Prisma `Decimal` column as read, or null. */
 type StoredDecimal = { toString: () => string } | null;
 
-/** What the record keeps of one tool call: the request and how it ended, never its result. */
+/** What the record keeps of one tool call: request structure and outcome only. */
 export type ChatToolCallRecord = {
   toolName: string;
   input: Record<string, JsonValue>;
@@ -43,6 +43,7 @@ export type ChatToolCallRecord = {
 };
 
 export type ChatTurnStart = {
+  access?: StaffUser;
   staffUser: Pick<StaffUser, "id" | "role">;
   /** The id the browser kept with the conversation; absent for a new conversation. */
   sessionId: string | undefined;
@@ -63,6 +64,8 @@ export type ChatRunRecord = {
   /** The answer's text, without tool results. */
   text: string;
   toolCalls: ChatToolCallRecord[];
+  memory?: import("./evidence.js").Evidence[];
+  droppedSentences?: number;
   unknownSteps: number;
   inputTokens: number;
   outputTokens: number;
@@ -226,7 +229,7 @@ export function prismaChatStore(db: Db): ChatStore {
           sessionId = session.id;
         }
         await tx.chatSession.update({ where: { id: sessionId }, data: { lastActiveAt: turn.now } });
-        const history = await readHistory(tx, sessionId);
+        const history = await readHistory(tx, { sessionId, access: turn.access });
         const position = await nextPosition(tx, sessionId);
         await tx.chatMessage.create({
           data: {
@@ -312,7 +315,7 @@ async function recordRun(db: Db, run: ChatRunRecord): Promise<void> {
     await tx.chatMessage.update({
       where: { id: messageId },
       data: {
-        text: run.text.slice(0, MAX_TEXT_LENGTH),
+        text: messageText(run),
         toolCalls: {
           create: run.toolCalls.map((call, position) => ({
             position,

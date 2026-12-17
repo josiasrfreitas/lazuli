@@ -128,6 +128,7 @@ async function beginAnswer({
       shareTraffic: admitted.shareTraffic,
       staffUser: gate.staffUser,
       sessionId: asked.sessionId,
+      access: chatAccessFor(gate.staffUser, viewAs),
       simulatedProfile: viewAs ?? null,
       question: asked.question,
       now: gate.now,

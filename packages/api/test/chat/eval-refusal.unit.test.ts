@@ -6,6 +6,7 @@ import { staff } from "../support/catalog-probes.js";
 import {
   chatRequest,
   datasetStep,
+  textStep,
   scriptedChatModel,
   memoryResponder,
   memoryChatStore,
@@ -392,11 +393,15 @@ void it("não credita soma coincidente de outro mês nem corte sem evidência", 
 void it("avalia a consulta corrigida após uma rejeição estrutural na rota e no replay", async () => {
   const scenario = cases.find((item) => item.id === "q031")!;
   const plan = scenario.accepted[0]!;
-  const model = scriptedChatModel(
-    ["inválido", plan.period].map((period) =>
+  const model = scriptedChatModel([
+    ...["inválido", plan.period].map((period) =>
       datasetStep({ ...plan, period }, { input: 10, output: 5, key: "fatos" }),
     ),
-  );
+    textStep(JSON.stringify({ text: "{{abertura:previsao}}.", show: ["1"] }), {
+      input: 10,
+      output: 5,
+    }),
+  ]);
   const { validateFacts, projectFacts } = await import("../../src/agent-data/index.js");
   const ask = conversation({
     db: {} as Context["db"],
@@ -412,6 +417,6 @@ void it("avalia a consulta corrigida após uma rejeição estrutural na rota e n
     answer.audit?.calls.map((call) => call.outcome),
     ["denied", "ok"],
   );
-  assert.equal(grade(scenario, answer).grade, "correct");
+  assert.equal(grade(scenario, answer).grade, "partial");
   assert.equal(replay(scenario, [{ ...answer, version, reply: "empty" }]).grade, "correct");
 });

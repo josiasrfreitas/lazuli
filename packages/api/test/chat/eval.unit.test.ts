@@ -1,3 +1,4 @@
+import { scalarAnswer } from "./eval/scalar.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { equalRows, grade, normalize, questions, type Answer } from "./eval/grader.js";
@@ -135,4 +136,61 @@ void it("mantém as famílias novas separadas e os campos no formato do replay",
     assert.equal(item.family, item.id);
     assert.ok(equalRows(item.rows, normalize(item.rows)));
   }
+});
+
+void it("confere repetição, texto e números nas famílias de conversa DEV", async () => {
+  const { conversations, gradeConversation } = await import("./eval/conversations.js");
+  assert.equal(new Set(conversations.map((item) => item.family)).size, 16);
+  assert.ok(conversations.every((item) => item.split === "dev" && item.first));
+  const answer: Answer = {
+    rows: [{ total: 365980 }],
+    text: "Entraram R$ 366 mil.",
+    form: "number",
+    failed: false,
+    rejected: false,
+    truncated: false,
+  };
+  const offer = conversations[13]!;
+  const offered = {
+    ...answer,
+    text: "Quer separar por estágio?",
+    plan: { measures: ["aluno.total"], groupBy: [] },
+  };
+  assert.ok(
+    gradeConversation(offer, [offered, { ...answer, rejected: true }]).causes.includes(
+      "unanswered suggestion",
+    ),
+  );
+  const fulfilled = { ...answer, plan: { ...offered.plan, groupBy: ["estagio"] } };
+  assert.equal(gradeConversation(offer, [offered, fulfilled]).grade, "correct");
+  const summary = conversations[2]!;
+  const follow = { ...answer, form: "text", rows: [] };
+  assert.equal(gradeConversation(summary, [answer, follow]).grade, "correct");
+  assert.deepEqual(gradeConversation(summary, [answer, answer]).causes, ["repetition"]);
+  assert.deepEqual(gradeConversation(summary, [answer, { ...follow, text: "" }]).causes, [
+    "missing text",
+  ]);
+  assert.deepEqual(
+    gradeConversation(summary, [answer, { ...follow, text: "Foram R$ 18." }]).causes,
+    ["unsupported number"],
+  );
+});
+void it("aceita escalar citado só com plano, valor e apresentação permitidos", () => {
+  const scenario = cases[0]!;
+  const raw: Answer = {
+    plan: scenario.accepted[0],
+    form: "text",
+    rows: [],
+    scalar: scenario.rows,
+    failed: false,
+    truncated: false,
+    rejected: false,
+    text: "",
+  };
+  const answer = scalarAnswer(scenario, raw);
+  assert.equal(grade(scenario, raw).result, false);
+  assert.equal(grade(scenario, answer).grade, "correct");
+  assert.equal(grade(scenario, { ...answer, rows: [{ valor: 999 }] }).result, false);
+  assert.equal(grade(scenario, { ...answer, plan: undefined }).request, false);
+  assert.equal(scalarAnswer({ ...scenario, forms: ["table"] }, raw), raw);
 });
