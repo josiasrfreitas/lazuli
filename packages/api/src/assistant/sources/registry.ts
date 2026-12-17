@@ -101,9 +101,14 @@ async function execute(
     const visible = permitted(source, actor);
     if (request.esquema) return { status: "feedback", message: describe(visible) };
     const { references, now } = session;
-    const plan = planFilters({ source: visible, refs: references }, request.filtros ?? {});
+    const stageCodes = new Set<string>();
+    const plan = planFilters(
+      { source: visible, refs: references, stageCodes },
+      request.filtros ?? {},
+    );
     const { from, to } = plan;
     const input = await source.query({
+      stageCodes,
       tx,
       actor,
       now,

@@ -12,7 +12,7 @@ import {
 } from "./contract.js";
 
 type Filters = Record<string, JsonValue>;
-type Context = { source: Source; refs: References };
+type Context = { source: Source; refs: References; stageCodes?: ReadonlySet<string> | undefined };
 type Selection = { base: Row[]; rows: Row[]; filters: Filters };
 type Plan = {
   from: string | undefined;
@@ -55,19 +55,42 @@ const phrase = (value: string): string =>
     .filter(Boolean)
     .join(" ") +
   " ";
+function ambiguousStage(options: string[]): never {
+  throw new SourceError("Estágio ambíguo. Use o rótulo completo entre " + options.join(", "));
+}
+
+function uniqueStage(matches: string[]): string[] {
+  if (matches.length > 1) ambiguousStage(matches);
+  return matches;
+}
+
 function labelFilter(
   options: string[],
-  { term, stages }: { term: string; stages: ReadonlyMap<string, string> | undefined },
+  {
+    term,
+    stages,
+    stageCodes,
+  }: {
+    term: string;
+    stages: ReadonlyMap<string, string> | undefined;
+    stageCodes: Context["stageCodes"];
+  },
 ): string[] {
-  const label = (value: string): string => normalize(stages?.get(value) ?? value);
   const key = normalize(term);
-  const exact = options.filter((value) => normalize(value) === key || label(value) === key);
-  if (exact.length > 0 || !stages) return exact;
-  return options.filter(
-    (value) =>
-      !value.includes(" · ") &&
-      phrase(key).trim() !== "" &&
-      phrase(label(value)).includes(phrase(key)),
+  const exact = options.filter((value) => normalize(value) === key);
+  if (!stages || exact.length > 0) return exact;
+  const qualified = options.filter((value) => normalize(value).startsWith(key + " · "));
+  if (qualified.length > 0) ambiguousStage(qualified);
+  // A date or person filter can remove every row for a known code. In that
+  // case never substitute another stage whose title happens to contain it.
+  if (stageCodes?.has(key)) return [];
+  const label = (value: string): string => normalize(stages.get(value) ?? value);
+  const named = options.filter((value) => label(value) === key);
+  if (named.length > 0) return uniqueStage(named);
+  const part = phrase(key);
+  if (!part.trim()) return [];
+  return uniqueStage(
+    options.filter((value) => phrase(label(value).split(" · ")[0] ?? "").includes(part)),
   );
 }
 
@@ -164,6 +187,7 @@ function selectCategories(
       ...new Set(base.map((row) => row[field]).filter((value) => typeof value === "string")),
     ];
     const matches = labelFilter(options, {
+      stageCodes: context.stageCodes,
       term,
       stages: source.columns[field]?.filter === "stage" ? refs.stages : undefined,
     });

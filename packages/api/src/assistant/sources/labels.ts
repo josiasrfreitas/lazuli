@@ -58,7 +58,11 @@ function duplicates(values: string[]): Set<string> {
 
 // Resolve collisions over the same catalog snapshot even when a date or student
 // filter leaves a single occurrence. Allocate references only for requested rows.
-export async function catalogLabels({ tx, references }: ReadContext): Promise<CatalogLabels> {
+export async function catalogLabels({
+  tx,
+  references,
+  stageCodes,
+}: ReadContext): Promise<CatalogLabels> {
   const rows = await tx.stage.findMany({
     select: {
       id: true,
@@ -68,7 +72,9 @@ export async function catalogLabels({ tx, references }: ReadContext): Promise<Ca
   });
   const trackLabel = await trackLabeler(references);
   const stages = new Map(rows.map((row) => [row.id, row]));
-  const repeated = duplicates(rows.map((row) => normalize(row.internalCode)));
+  const codes = rows.map((row) => normalize(row.internalCode));
+  for (const code of codes) stageCodes.add(code);
+  const repeated = duplicates(codes);
   const sameTrack = duplicates(rows.map((row) => row.track.id + normalize(row.internalCode)));
   return {
     track: (id) => trackLabel(id ? stages.get(id)?.track : undefined),

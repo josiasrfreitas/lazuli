@@ -62,6 +62,7 @@ export type References = {
   stages: ReadonlyMap<string, string>;
 };
 export type ReadContext = {
+  stageCodes: Set<string>;
   tx: TransactionClient;
   columns: ReadonlySet<string>;
   actor: Pick<StaffUser, "id" | "role" | "client">;

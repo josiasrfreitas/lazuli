@@ -1,3 +1,4 @@
+import type { Row } from "../../src/assistant/result.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { planFilters } from "../../src/assistant/sources/filters.js";
@@ -82,7 +83,7 @@ void it("rejects invalid references in filters even without any matching row", (
 void it("requires a complete stage label before falling back to a partial code", () => {
   const rows = ["E1 · Trilha 1", "E1 · Trilha 2", "E1-A"].map((estagio) => ({ estagio }));
   const context = { source: students, refs: references };
-  const select = (estagio: string) => planFilters(context, { estagio }).select(rows).rows;
+  const select = (estagio: string): Row[] => planFilters(context, { estagio }).select(rows).rows;
   assert.throws(() => select("e1"), /E1 · Trilha 1, E1 · Trilha 2$/u);
   assert.deepEqual(select("E1 · Trilha 2"), [rows[1]]);
   assert.deepEqual(select("E1-A"), [rows[2]]);
@@ -97,4 +98,10 @@ void it("rejects multiple partial stage matches and accepts a unique one", () =>
   const context = { source: students, refs: references };
   assert.throws(() => planFilters(context, { estagio: "Z1" }).select(rows), /Z1-A, Z1-B$/u);
   assert.deepEqual(planFilters(context, { estagio: "B" }).select(rows).rows, [rows[1]]);
+});
+
+void it("does not substitute a partial stage when a filter removed the exact code", () => {
+  const context = { source: students, refs: references, stageCodes: new Set(["e1", "e1-a"]) };
+  const plan = planFilters(context, { estagio: "E1" });
+  assert.throws(() => plan.select([{ estagio: "E1-A" }]), /Confira estagio/u);
 });
