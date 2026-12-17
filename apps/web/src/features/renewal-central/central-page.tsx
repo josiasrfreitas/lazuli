@@ -33,8 +33,8 @@ const SKELETON_ROOMS = 12;
 const OPTIONS: readonly [Filter, string][] = [
   ["todas", copyPt.allFeminine],
   ["atencao", copyPt.renewalNeedAttention],
-  ["saem", copyPt.renewalLeaving],
-  ["novos", copyPt.renewalNewcomers],
+  ["saem", copyPt.analyticsForecastLeaving],
+  ["novos", copyPt.analyticsForecastEntrants],
   ["concluem", copyPt.renewalFinishing],
   ["prontas", copyPt.renewalReadyOnes],
 ];

@@ -53,7 +53,12 @@ function nextSemester(board: Board, totals: Totals): BalanceRow {
     title: board.semester.name,
     opening: { id: "now", label: copyPt.today, value: totals.today },
     changes: some([
-      { id: "leaving", label: copyPt.renewalLeaving, value: totals.leaving, operator: "subtract" },
+      {
+        id: "leaving",
+        label: copyPt.analyticsForecastLeaving,
+        value: totals.leaving,
+        operator: "subtract",
+      },
       {
         id: "finishing",
         label: copyPt.renewalFinishing,
@@ -62,9 +67,14 @@ function nextSemester(board: Board, totals: Totals): BalanceRow {
       },
       { id: "out", label: copyPt.renewalMovedOut, value: totals.movedOut, operator: "subtract" },
       { id: "in", label: copyPt.renewalMovedIn, value: totals.movedIn, operator: "add" },
-      { id: "fresh", label: copyPt.renewalNewcomers, value: totals.fresh, operator: "add" },
+      {
+        id: "fresh",
+        label: copyPt.analyticsForecastEntrants,
+        value: totals.fresh,
+        operator: "add",
+      },
     ]),
-    closing: { id: "forecast", label: copyPt.renewalForecast, value: totals.forecast },
+    closing: { id: "forecast", label: copyPt.analyticsForecast, value: totals.forecast },
     note:
       totals.undecided > 0
         ? counted(totals.undecided, [copyPt.renewalOneUndecided, copyPt.renewalManyUndecided])

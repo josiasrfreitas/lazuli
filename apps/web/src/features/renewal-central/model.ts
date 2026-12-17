@@ -55,8 +55,8 @@ export function groupOf({ person, kind }: Seat): Group {
 }
 export const GROUPS: readonly { id: Group; label: string }[] = [
   { id: "stay", label: copyPt.renewalStaying },
-  { id: "new", label: copyPt.renewalNewcomers },
-  { id: "leave", label: copyPt.renewalLeaving },
+  { id: "new", label: copyPt.analyticsForecastEntrants },
+  { id: "leave", label: copyPt.analyticsForecastLeaving },
   { id: "finish", label: copyPt.renewalFinishing },
 ];
 
