@@ -79,6 +79,49 @@ void it("keeps the other blocks in place when one read fails, with its own retry
   client.clear();
 });
 
+void it("keeps the forecast and the reasons for leaving apart when either one fails", async () => {
+  const semester = { id: "now", period: "2026.2", previous: null, start: "", end: "" };
+  const next = { id: "next", period: "2027.1", start: "2027-01-16" };
+  const counts = { base: 9, staying: 9, leaving: 0, undecided: 0, entrants: 0 };
+  const reads = {
+    forecast: getQueryKey(trpc.dashboard.continuityForecast, undefined, "query"),
+    reasons: getQueryKey(trpc.dashboard.exitReasons, undefined, "query"),
+  };
+  const drawn = async (failing: keyof typeof reads): Promise<string> => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, retryOnMount: false } },
+    });
+    client.setQueryData(getQueryKey(trpc.dashboard.pedagogicalPeriods, undefined, "query"), {
+      today: "2026-12-17",
+      periods: [semester],
+    });
+    client.setQueryData(reads.forecast, { current: semester, next, counts });
+    client.setQueryData(reads.reasons, {
+      semesterId: "next",
+      leaving: { total: 1, reasons: [{ reason: "FINANCIAL", students: 1 }] },
+      atRisk: { total: 0, reasons: [] },
+    });
+    client.removeQueries({ queryKey: reads[failing] });
+    await assert.rejects(
+      client.fetchQuery({
+        queryKey: reads[failing],
+        queryFn: () => Promise.reject(new Error("fixture")),
+      }),
+      /fixture/u,
+    );
+    const html = render(client, <StudentsSection />);
+    client.clear();
+    assert.equal(count(html, /Tentar de novo/gu), 1, failing);
+    return html;
+  };
+  const withoutForecast = await drawn("forecast");
+  assert.match(withoutForecast, /Financeiro/u);
+  assert.doesNotMatch(withoutForecast, /Continuam/u);
+  const withoutReasons = await drawn("reasons");
+  assert.match(withoutReasons, /Continuam/u);
+  assert.doesNotMatch(withoutReasons, /Financeiro/u);
+});
+
 type Answer = object | "fails";
 /** The reads still waiting, by procedure and by what the address says: answered one at a time. */
 const waiting: { url: string; answer: (value: Answer) => void }[] = [];
