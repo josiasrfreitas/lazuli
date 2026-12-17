@@ -1,5 +1,9 @@
 export {
   createConversation,
+  exportConversation,
+  importConversation,
+  forgetConversation,
+  type ConversationSnapshot,
   openConversation,
   type Session,
   type Conversation,

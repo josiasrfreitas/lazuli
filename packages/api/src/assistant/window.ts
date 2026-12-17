@@ -1,3 +1,4 @@
+import { displayedValue } from "./presentation.js";
 import type { ResultRequest, ResultWindow } from "./answer.js";
 import type { Aliases } from "./aliases.js";
 import type { Result, Row, Cell } from "./result.js";
@@ -31,10 +32,14 @@ export function page(
   const rows = result.rows.map(project);
   if (sort) {
     if (!columns.includes(sort.column)) throw new SourceError("Ordenação indisponível.");
+    const sortKey = (row: Row): Cell => {
+      const value = row[sort.column] ?? null;
+      return typeof value === "string"
+        ? displayedValue({ source: result.name, column: sort.column }, value)
+        : value;
+    };
     rows.sort(
-      (left, right) =>
-        compare(left[sort.column] ?? null, right[sort.column] ?? null) *
-        (sort.direction === "asc" ? 1 : -1),
+      (left, right) => compare(sortKey(left), sortKey(right)) * (sort.direction === "asc" ? 1 : -1),
     );
   }
   return {

@@ -250,3 +250,41 @@ void it("returns a complete zero for a valid installment status missing from the
   assert.equal(reply.result.partial, undefined);
   assert.deepEqual(reply.result.filters, filtros);
 });
+
+void it("passes only exact authorized people to a source and still checks its returned rows", async () => {
+  const token = "PROFESSOR_001";
+  const privateId = "local-id";
+  const context = {
+    ...session,
+    references: {
+      ...session.references,
+      personRef: (value: string) => (value === token ? token : null),
+      personIds: (value: string) => (value === token ? [privateId] : []),
+      matchesName: (value: string | number | boolean | null) => value === token,
+    },
+  };
+  const seen: (readonly string[] | undefined)[] = [];
+  const read = createRegistry([
+    {
+      ...extra,
+      columns: { inicio: field("Início", day), professor: field("Professor", teacher) },
+      query({ personIds }) {
+        seen.push(personIds?.get("professor"));
+        return Promise.resolve(
+          [token, "PROFESSOR_002"].map((professor) => ({ inicio: "2026-12-14", professor })),
+        );
+      },
+    },
+  ]);
+  const filters: Record<string, string>[] = [
+    { professor: token },
+    { campoNome: "professor", nomeContem: token },
+    { professor: "fragment" },
+  ];
+  for (const filtros of filters) {
+    const reply = await read(context, { nome: extra.key, filtros });
+    assert.equal(reply.status, "ok");
+    assert.deepEqual(reply.result.rows, [{ inicio: "2026-12-14", professor: token }]);
+  }
+  assert.deepEqual(seen, [[privateId], [privateId], undefined]);
+});
