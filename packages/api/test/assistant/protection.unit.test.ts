@@ -166,3 +166,36 @@ void it("distinguishes custom codes, embedded aliases and registered names", () 
   ])
     assert.match(String(code(value)), /^Estágio sem código /u);
 });
+
+void it("keeps initials, short surnames and embedded syllables out of standalone matches", () => {
+  const directory = new Map(
+    ["Maria B. Silva", "Ana A Costa", "Bruno Li", "Lucas Ter"].map((name, index) => [
+      String(index),
+      { name, kind: "ALUNO" as const },
+    ]),
+  );
+  const aliases = new Aliases(createAliasBook(), directory);
+  for (const text of [
+    "Quanto a escola recebeu?",
+    "Quanto a turma deve para a escola?",
+    "efeito de ter menos aluno",
+  ])
+    assert.equal(aliases.mask(text), text);
+  for (const code of ["B1", "A2", "Elite1", "Intermed"])
+    assert.equal(aliases.containsName(code), false);
+  for (const name of ["Ana A Costa", "Bruno Li", "B. Silva"])
+    assert.match(aliases.mask(name), /^ALUNO_\d+$/u);
+});
+void it("preserves function words across all middle initials", () => {
+  const directory = new Map(
+    Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (letter) => [
+      letter,
+      { name: "Maria " + letter + ". Silva", kind: "ALUNO" as const },
+    ]),
+  );
+  const aliases = new Aliases(createAliasBook(), directory);
+  for (const word of "a o e da do de em no na um para com por".split(" ")) {
+    const text = "Quanto " + word + " escola recebeu?";
+    assert.equal(aliases.mask(text), text);
+  }
+});

@@ -1,5 +1,6 @@
 import { normalize } from "./sources/contract.js";
 
+export const minimumNameLength = 3;
 const connector = /^(?:d[ao]s?|de|e)$/u;
 export function components(name: string): string[] {
   return (normalize(name).match(/[\p{L}]+/gu) ?? []).filter((word) => !connector.test(word));
@@ -7,7 +8,7 @@ export function components(name: string): string[] {
 
 function surnameContext(before: string, word: string): boolean {
   if (
-    /\b(?:professora?|prof|docente|alun[oa]|estudante|pagadora?|responsavel|interessad[oa]|negociadora?|chamad[oa]|nome|da|do|de|sobre|para|com|quanto|a|o)$/u.test(
+    /\b(?:professora?|prof|docente|alun[oa]|estudante|pagadora?|responsavel|interessad[oa]|negociadora?|chamad[oa]|nome|da|do|sobre|quanto|a|o)$/u.test(
       before,
     )
   )
@@ -28,13 +29,15 @@ export function fragments(text: string): (name: string) => string[] {
       let index = parts.indexOf(word.key);
       if (index < 0) continue;
       let term = word.key;
-      if (index === 0 || word.surname) out.push(term);
+      let substantial = term.length >= minimumNameLength;
+      if (substantial && (index === 0 || word.surname)) out.push(term);
       for (const next of words.slice(start + 1)) {
         term += next.key;
         if (connector.test(next.key)) continue;
         index = parts.indexOf(next.key, index + 1);
         if (index < 0) break;
-        out.push(term);
+        substantial ||= next.key.length >= minimumNameLength;
+        if (substantial) out.push(term);
       }
     }
     return out;

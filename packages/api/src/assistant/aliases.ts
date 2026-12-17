@@ -1,4 +1,4 @@
-import { components, fragments } from "./name-parts.js";
+import { components, fragments, minimumNameLength } from "./name-parts.js";
 import { createHmac, randomBytes } from "node:crypto";
 import { personDocuments } from "../students/documents.js";
 import type { TransactionClient } from "@lazuli/db";
@@ -193,11 +193,11 @@ export class Aliases implements References {
         entry.kind === "TURMA" || entry.kind === "DOCUMENTO" ? [] : components(entry.name),
       ),
     );
-    const key = compact(code);
-    for (let i = 0; i < key.length; i++)
-      for (let j = i + 1; j <= key.length; j++)
-        if (this.protectedTerms.has(key.slice(i, j))) return true;
-    return false;
+    const terms = this.protectedTerms;
+    const parts = code
+      .replaceAll(/([a-z])([A-Z])/gu, "$1 $2")
+      .replaceAll(/([A-Z])([A-Z][a-z])/gu, "$1 $2");
+    return components(parts).some((part) => part.length >= minimumNameLength && terms.has(part));
   }
   mask(text: string): string {
     const clean = text
@@ -411,10 +411,17 @@ function ordinaryWord({ before, literal }: Mention): boolean {
 }
 
 function searchTerms(entry: Entry): (string | null)[] {
-  const terms = [entry.name, ...(entry.documents ?? [])];
+  const terms = [...(entry.documents ?? [])];
+  if (
+    entry.kind === "TURMA" ||
+    components(entry.name).some((part) => part.length >= minimumNameLength)
+  )
+    terms.push(entry.name);
   const [first, ...rest] = entry.name.match(/[\p{L}\p{M}]+/gu) ?? [];
   if (first && entry.kind !== "TURMA") {
-    terms.push(first, ...rest.map((last) => first + " " + last));
+    if (first.length >= minimumNameLength) terms.push(first);
+    for (const last of rest)
+      if (Math.max(first.length, last.length) >= minimumNameLength) terms.push(first + " " + last);
   }
   return terms;
 }
