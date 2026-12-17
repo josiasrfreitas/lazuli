@@ -77,11 +77,14 @@ export type References = {
   /** Stable per conversation. Catalog IDs use distinct REF_<ordinal> tokens across reads. */
   token(id: string): string;
   document(id: string): string | null;
+  personIds(token: string): readonly string[];
   personRef(value: string): string | undefined | null;
   matchesName(value: Cell, term: string, prefix: boolean): boolean;
   stages: ReadonlyMap<string, string>;
 };
 export type ReadContext = {
+  /** Exact authorized ids by source column; final row selection still applies. */
+  personIds?: ReadonlyMap<string, readonly string[]>;
   stageCodes: Set<string>;
   tx: TransactionClient;
   columns: ReadonlySet<string>;

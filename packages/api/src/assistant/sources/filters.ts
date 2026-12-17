@@ -15,6 +15,7 @@ type Filters = Record<string, JsonValue>;
 type Context = { source: Source; refs: References; stageCodes?: ReadonlySet<string> | undefined };
 type Selection = { base: Row[]; rows: Row[]; filters: Filters };
 type Plan = {
+  people: ReadonlyMap<string, string>;
   from: string | undefined;
   to: string | undefined;
   select: (rows: Row[]) => Selection;
@@ -248,5 +249,10 @@ export function planFilters(context: Context, filters: Filters): Plan {
     validateReferences(context.source, applied);
     return { base, rows: selected, filters: applied };
   }
-  return { from, to, select };
+  const people = new Map<string, string>();
+  for (const [key, value] of Object.entries(applied)) {
+    if (context.source.columns[key]?.filter === "person" && typeof value === "string")
+      people.set(key, value);
+  }
+  return { from, to, select, people };
 }

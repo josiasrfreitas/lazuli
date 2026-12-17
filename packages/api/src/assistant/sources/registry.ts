@@ -116,7 +116,10 @@ export async function querySource(
     request.filtros ?? {},
   );
   const { from, to } = plan;
+  const personIds = new Map<string, readonly string[]>();
+  for (const [field, token] of plan.people) personIds.set(field, references.personIds(token));
   const input = await source.query({
+    personIds,
     stageCodes,
     tx,
     actor,

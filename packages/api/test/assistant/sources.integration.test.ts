@@ -24,6 +24,7 @@ const session = {
       throw new Error("Unexpected reference");
     },
     document: () => null,
+    personIds: () => [],
     personRef: () => null,
     matchesName: () => false,
   },

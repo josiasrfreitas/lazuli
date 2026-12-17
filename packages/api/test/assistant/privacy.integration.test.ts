@@ -51,6 +51,7 @@ function session(role: "SECRETARY" | "TEACHER" | "ADMIN"): Parameters<typeof rea
     references: {
       stages: new Map<string, string>(),
       document: () => null,
+      personIds: () => [],
       personRef: (value: string) => (names.has(value) ? value : null),
       token: (id: string) => {
         if (role !== "ADMIN" && teachers.has(id)) throw new Error("Denied field touched");
