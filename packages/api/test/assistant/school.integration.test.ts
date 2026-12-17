@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { after, before, it } from "node:test";
+import { db } from "@lazuli/db";
+import {
+  createConversation,
+  openConversation,
+  SourceError,
+  type Conversation,
+} from "../../src/assistant/index.js";
+import { listClassRoster } from "../../src/classes/read.js";
+import {
+  ADMIN,
+  CLASS_A_CODE,
+  cleanStudentsListFixture,
+  seedStudentsListFixture,
+  NOW,
+  TEACHER_A_NAME,
+} from "../support/students-list-test-support.js";
+
+before(async () => {
+  await cleanStudentsListFixture();
+  await seedStudentsListFixture();
+});
+after(cleanStudentsListFixture);
+
+async function schoolChat(nome: string, operations: boolean): Promise<Conversation> {
+  const options = { signal: new AbortController().signal };
+  const teacher = await db.user.findFirstOrThrow({ where: { name: TEACHER_A_NAME } });
+  await assert.rejects(createConversation({ db, staffUser: teacher, now: NOW }), SourceError);
+  const where = { id: ADMIN.id };
+  try {
+    await db.user.update({ where, data: { role: "SECRETARY" } });
+    const limited = { db, staffUser: { ...ADMIN, role: "SECRETARY" as const }, now: NOW };
+    const restricted = await openConversation(limited, await createConversation(limited), options);
+    const source = (await restricted.catalog()).find((item) => item.key === nome);
+    assert.equal(Boolean(source), operations);
+    if (source) {
+      assert.ok(source.columns.every((column) => column.name !== "professor"));
+      await assert.rejects(
+        restricted.read({ nome, filtros: { professor: "PROFESSOR_001" } }),
+        SourceError,
+      );
+    } else await assert.rejects(restricted.read({ nome }), SourceError);
+  } finally {
+    await db.user.update({ where, data: { role: "ADMIN" } });
+  }
+  const session = { db, staffUser: ADMIN, now: NOW };
+  return openConversation(session, await createConversation(session), options);
+}
+
+void it("matches the roster for the entry period and limits access to structured fields", async () => {
+  const nome = "lista_matriculas";
+  const chat = await schoolChat(nome, true);
+  const group = await db.class.findFirstOrThrow({ where: { internalCode: CLASS_A_CODE } });
+  const input = { database: db, id: group.id, now: NOW, search: "", page: 1, pageSize: 10 };
+  const roster = await listClassRoster({ ...input, situations: [] });
+  const current = await listClassRoster({ ...input, situations: ["CURRENT"] });
+  const student = roster.rows[0]?.student;
+  assert.ok(student);
+  const aluno = await chat.mask(student.fullName);
+  assert.match(aluno, /^ALUNO_\d+$/u);
+  const period = { de: "2044-02-01", ate: "2044-02-01" };
+  const one = await chat.read({ nome, filtros: { ...period, aluno } });
+  assert.equal(one.result.total, 1);
+  const turma = one.result.rows[0]?.turma;
+  assert.ok(typeof turma === "string");
+  const { result } = await chat.read({ nome, filtros: { ...period, turma } });
+  assert.equal(result.total, roster.total);
+  assert.equal(result.rows.filter((row) => row.ocupa_vaga).length, current.total);
+  assert.ok(result.rows.every((row) => !Object.hasOwn(row, "observacoes")));
+  await assert.rejects(chat.read({ nome, filtros: { observacoes: "x" } }), SourceError);
+  await assert.rejects(chat.read({ nome, filtros: { ocupa_vaga: "sim" } }), SourceError);
+  const empty = await chat.read({ nome, filtros: { ate: "2044-01-31", aluno } });
+  assert.equal(empty.result.total, 0);
+});
