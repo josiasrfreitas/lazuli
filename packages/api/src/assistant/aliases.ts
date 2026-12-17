@@ -466,7 +466,8 @@ function substitute(
 const bullet = "[•·∙‧・●]";
 // Bounded, so that a long run of spaces costs nothing.
 const separator = String.raw`\s{0,3}(?:${bullet}\s{0,3}|[-.]\s{0,3})?`;
-const bulletedPhone = new RegExp(
+/** A phone written with bullets between the digits. Exported to test that it reads in linear time. */
+export const bulletedPhone = new RegExp(
   String.raw`(?<!\d|\d\s{0,3}${bullet}\s{0,3})(?=[+()\d\s.-]{1,40}${bullet})` +
     String.raw`(?:(?:\+?55${separator})?(?:\(?\d{2}\)?${separator})?9\d{4}${separator}\d{4}` +
     String.raw`|(?:\+?55${separator}\(?\d{2}\)?|\(\d{2}\))${separator}\d{4}${separator}\d{4})` +

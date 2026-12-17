@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { Aliases, createAliasBook } from "../../src/assistant/aliases.js";
+import { Aliases, bulletedPhone, createAliasBook } from "../../src/assistant/aliases.js";
 
 const people = new Aliases(
   createAliasBook(),
@@ -35,22 +35,29 @@ void it("hides a phone written with bullets and keeps lists, dates and amounts",
     assert.equal(people.mask(text), text);
 });
 
-void it("reads hostile text quickly", () => {
-  const size = 2000;
-  for (const text of [
-    "55" + " ".repeat(997) + "11" + " ".repeat(998) + "•",
-    "5".repeat(size) + "•",
-    "55 ".repeat(size / 3) + "•",
-    "11 • ".repeat(size / 5),
-    "(11) ".repeat(size / 5) + "•",
-  ]) {
-    // The best of a few runs: the machine may be busy, the pattern may not be slow.
-    const runs = Array.from({ length: 5 }, () => {
-      const start = performance.now();
-      people.mask(text);
-      return performance.now() - start;
-    });
-    const took = Math.min(...runs);
-    assert.ok(took < 20, `${text.slice(0, 14)} ${String(took)}`);
+const hostile = [
+  (size: number): string => "55" + " ".repeat(size / 2) + "11" + " ".repeat(size / 2) + "•",
+  (size: number): string => "5".repeat(size) + "•",
+  (size: number): string => "55 ".repeat(size / 3) + "•",
+  (size: number): string => "11 • ".repeat(size / 5),
+  (size: number): string => "(11) ".repeat(size / 5) + "•",
+];
+/** The best of a few runs: the machine may be busy, the pattern may not be slow. */
+function timeOf(text: string): number {
+  const runs = Array.from({ length: 5 }, () => {
+    const start = performance.now();
+    text.replaceAll(bulletedPhone, "");
+    return performance.now() - start;
+  });
+  return Math.min(...runs);
+}
+
+// The time of a runner varies; how it grows with the text does not. Four times the text may take
+// about four times as long, never the sixteen times of a pattern that reads it again at each step.
+void it("reads hostile text in time that grows with its length", () => {
+  for (const make of hostile) {
+    const small = timeOf(make(15_000));
+    const large = timeOf(make(60_000));
+    assert.ok(large < 8 * small + 1, `${make(15).trim()} ${String(small)} → ${String(large)}`);
   }
 });
