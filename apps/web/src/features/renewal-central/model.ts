@@ -5,6 +5,7 @@ import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { compactSchedule } from "~/features/class-organization/shared";
 import { formatScheduleType } from "~/features/classes/labels";
+import { pptTeacherLabel } from "~/lib/format";
 
 type Central = RouterOutputs["semesterOrganization"]["central"];
 export type Board = Central["board"];
@@ -167,8 +168,13 @@ export function counted(value: number, [one, many]: readonly [string, string]): 
   return formatMessage(value === 1 ? one : many, value);
 }
 
-export const roomTitle = ({ stage, scheduleType }: Room): string =>
-  stage ?? formatScheduleType(scheduleType);
+/** A room of mixed stages goes by its teacher, as in the rest of the app. */
+export function roomTitle({ stage, scheduleType, teacher }: Room): string {
+  if (stage) return stage;
+  return scheduleType === "PERSONALIZED"
+    ? pptTeacherLabel(teacher)
+    : formatScheduleType(scheduleType);
+}
 export function roomSchedule(room: Room, width: "short" | "long" = "short"): string {
   const when = room.slots.length > 0 ? compactSchedule(room.slots, width) : copyPt.timetableToSet;
   return room.format === "ONLINE" ? `${when}, ${copyPt.online.toLocaleLowerCase("pt-BR")}` : when;
@@ -196,7 +202,7 @@ const ENTRY: readonly { label: string; missing: string }[] = [
 ];
 
 type Owed = { state: string; date: string | null } | null;
-const SETTLED = new Set(["paid", "waived", "signed"]);
+export const SETTLED = new Set(["paid", "waived", "signed"]);
 
 function owedNote(item: Owed, { label, missing }: { label: string; missing: string }): string {
   if (!item || item.state === "unknown") return copyPt.renewalEntryUnknown;

@@ -49,20 +49,29 @@ export function Blank({ children }: { children: ReactNode }): ReactElement {
   );
 }
 
+/** Trying again helps when it failed; when it is gone, the way out is back to the school. */
 export function LoadFailure({
   retry,
   title = copyPt.renewalNotLoaded,
+  home,
 }: {
   retry: () => void;
   title?: string;
+  home?: string;
 }): ReactElement {
   return (
     <Blank>
       <EmptyState
         action={
-          <Button onClick={retry} size="sm">
-            {copyPt.tryAgain}
-          </Button>
+          home ? (
+            <Button nativeButton={false} render={<Link href={home} />} size="sm">
+              {copyPt.viewAllClasses}
+            </Button>
+          ) : (
+            <Button onClick={retry} size="sm">
+              {copyPt.tryAgain}
+            </Button>
+          )
         }
         icon={<CloudOff />}
         role="alert"
