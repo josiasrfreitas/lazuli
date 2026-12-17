@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { after, before, it } from "node:test";
+import { after, before, beforeEach, describe, it } from "node:test";
 import { db } from "@lazuli/db";
 import { readSource, sources } from "../../src/assistant/sources/index.js";
 import { stageLabel, trackLabeler, semesterLabel } from "../../src/assistant/sources/labels.js";
@@ -220,35 +220,101 @@ async function addCustomStage(): Promise<void> {
   });
 }
 
-void it("preserves custom stages and tracks across filtering, grouping and repeated turns", async () => {
-  await addCustomStage();
-  const reader = session("SECRETARY");
-  const nome = "lista_alunos";
-  const filtros = { matriculado_agora: true };
-  const reply = await readSource(reader, { nome, filtros });
-  assert.equal(reply.status, "ok");
-  const { rows, total } = reply.result;
-  assert.ok(rows.some((row) => row.estagio === "New_1.2-B"));
-  assert.ok(rows.some((row) => /^Estágio sem código \d+$/u.test(String(row.estagio))));
-  assert.ok(rows.every((row) => /^Trilha \d+$/u.test(String(row.trilha))));
-  for (const field of ["estagio", "trilha"]) {
-    const values = new Set(rows.map((row) => row[field]));
-    assert.equal(values.size, 2);
-    let count = 0;
-    for (const value of values) {
-      assert.equal(typeof value, "string");
-      const filtered = await readSource(reader, {
-        nome,
-        filtros: { ...filtros, [field]: String(value) },
-      });
-      assert.equal(filtered.status, "ok");
-      assert.deepEqual(
-        filtered.result.rows,
-        rows.filter((row) => row[field] === value),
-      );
-      count += filtered.result.total;
+void describe("custom stage labels", () => {
+  before(addCustomStage);
+  beforeEach(async () => {
+    await setCodes(privateTerm, "New_1.2-B");
+  });
+  void it("preserves custom stages and tracks across filtering, grouping and repeated turns", async () => {
+    const reader = session("SECRETARY");
+    const nome = "lista_alunos";
+    const filtros = { matriculado_agora: true };
+    const reply = await readSource(reader, { nome, filtros });
+    assert.equal(reply.status, "ok");
+    const { rows, total } = reply.result;
+    assert.ok(rows.some((row) => row.estagio === "New_1.2-B"));
+    assert.ok(rows.some((row) => /^Estágio sem código \d+$/u.test(String(row.estagio))));
+    assert.ok(rows.every((row) => /^Trilha \d+$/u.test(String(row.trilha))));
+    for (const field of ["estagio", "trilha"]) {
+      const values = new Set(rows.map((row) => row[field]));
+      assert.equal(values.size, 2);
+      let count = 0;
+      for (const value of values) {
+        assert.equal(typeof value, "string");
+        const filtered = await readSource(reader, {
+          nome,
+          filtros: { ...filtros, [field]: String(value) },
+        });
+        assert.equal(filtered.status, "ok");
+        assert.deepEqual(
+          filtered.result.rows,
+          rows.filter((row) => row[field] === value),
+        );
+        count += filtered.result.total;
+      }
+      assert.equal(count, total);
     }
-    assert.equal(count, total);
+    assert.deepEqual(await readSource(reader, { nome, filtros }), reply);
+  });
+
+  for (const code of ["E1", "e1"]) {
+    void it("separates repeated codes across tracks including " + code, async () => {
+      await setCodes("E1", code);
+      const reader = session("SECRETARY");
+      const nome = "lista_alunos";
+      const reply = await readSource(reader, { nome, filtros: { matriculado_agora: true } });
+      assert.equal(reply.status, "ok");
+      const rows = reply.result.rows;
+      const stages = new Set(rows.map((row) => row.estagio));
+      assert.equal(stages.size, 2);
+      let count = 0;
+      for (const estagio of stages) {
+        assert.match(String(estagio), /^e1 · Trilha \d+$/iu);
+        const filtered = await readSource(reader, {
+          nome,
+          filtros: { estagio: String(estagio).toLowerCase() },
+        });
+        assert.equal(filtered.status, "ok");
+        assert.deepEqual(
+          filtered.result.rows,
+          rows.filter((row) => row.estagio === estagio),
+        );
+        assert.ok(
+          filtered.result.rows.every(
+            (row) =>
+              row.estagio === row.estagio_turma &&
+              row.estagio === String(row.estagio).split(" · ")[0] + " · " + String(row.trilha),
+          ),
+        );
+        count += filtered.result.total;
+      }
+      assert.equal(count, reply.result.total);
+    });
   }
-  assert.deepEqual(await readSource(reader, { nome, filtros }), reply);
+  void it("keeps numeric identifiers private and does not treat missing values as literal null", async () => {
+    const numeric = "0".repeat(11);
+    await setCodes(numeric, "null");
+    const reader = session("SECRETARY");
+    const nome = "lista_alunos";
+    const reply = await readSource(reader, { nome });
+    assert.equal(reply.status, "ok");
+    assert.ok(reply.result.rows.some((row) => row.estagio === null));
+    assert.equal(JSON.stringify(reply).includes(numeric), false);
+    const filtered = await readSource(reader, { nome, filtros: { estagio: "null" } });
+    assert.equal(filtered.status, "ok");
+    assert.ok(filtered.result.total > 0);
+    assert.deepEqual(
+      filtered.result.rows,
+      reply.result.rows.filter((row) => row.estagio === "null"),
+    );
+  });
 });
+
+async function setCodes(first: string, second: string): Promise<void> {
+  for (const [suffix, internalCode] of [
+    ["Renamed", first],
+    ["New", second],
+  ] as const) {
+    await db.stage.updateMany({ where: { name: PREFIX + suffix }, data: { internalCode } });
+  }
+}
