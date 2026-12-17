@@ -1,3 +1,4 @@
+import { teacherAppointmentHours } from "../../src/teachers/appointment-hours.js";
 import { teacherMonthlyHours } from "../../src/teachers/monthly-hours.js";
 import { cancelScheduledAction } from "../../src/enrollment/scheduled.js";
 import { closeEnrollment } from "../../src/enrollment/close.js";
@@ -107,6 +108,64 @@ void it("splits scheduled intervals exactly at their São Paulo end without assu
   assert.equal(ended.rows[0]?.horas, 2);
 });
 
+void it("matches recorded classes and independent appointments on the teacher screen", async () => {
+  const teacherId = harness.ns.otherTeacher.id;
+  const input = { teacherIds: [teacherId], now: fixture.after };
+  const filters = {
+    de: targetDate,
+    ate: "2088-04-30",
+    professor: session().references.token(teacherId),
+  };
+  const before = await read("lista_carga", filters);
+  assert.equal(before.rows[0]?.horas_sem_chamada_confirmada, 2);
+  assert.equal(before.rows[0]?.horas_realizadas, 0);
+  const record = await db.classSessionRecord.create({
+    data: { classSessionId: fixture.targetId, teachingTeacherId: teacherId, snapshot: {} },
+  });
+  const appointmentId = randomUUID();
+  try {
+    const unconfirmed = await read("lista_carga", filters);
+    assert.equal(unconfirmed.rows[0]?.horas_realizadas, 0);
+    await db.classSession.update({
+      where: { id: fixture.targetId },
+      data: { attendanceConfirmedAt: fixture.after },
+    });
+    await db.pedagogicalAppointment.create({
+      data: {
+        id: appointmentId,
+        teacherId,
+        studentId: fixture.studentId,
+        purpose: "REINFORCEMENT",
+        format: "IN_PERSON",
+        status: "ATTENDED",
+        date: new Date(targetDate),
+        startTime: new Date("1970-01-01T12:00Z"),
+        endTime: new Date("1970-01-01T13:00Z"),
+        performedMinutes: 30,
+        performedContent: "Fixture",
+        recordedAt: fixture.after,
+        recordedById: harness.ns.admin.id,
+      },
+    });
+    const classes = await teacherMonthlyHours(db, input);
+    const appointments = await teacherAppointmentHours(db, input);
+    const result = await read("lista_carga", filters);
+    const minutes = result.rows.reduce((sum, row) => sum + Number(row.horas_realizadas) * 60, 0);
+    assert.equal(minutes, 150);
+    assert.equal(
+      minutes,
+      classes.get(teacherId)!.completedMinutes + appointments.get(teacherId)!.completedMinutes,
+    );
+    assert.ok(result.rows.every((row) => row.horas_sem_chamada_confirmada === 0));
+  } finally {
+    await db.pedagogicalAppointment.deleteMany({ where: { id: appointmentId } });
+    await db.classSession.update({
+      where: { id: fixture.targetId },
+      data: { attendanceConfirmedAt: null },
+    });
+    await db.classSessionRecord.delete({ where: { id: record.id } });
+  }
+});
 void it("reconciles reserved and available minutes with the absences screen", async () => {
   const screen = await harness
     .caller()

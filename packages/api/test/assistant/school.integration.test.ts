@@ -220,6 +220,7 @@ void it("keeps recent missing rolls separate from dashboard pending rolls", asyn
   }
 });
 void it("distinguishes an ongoing lesson from the next start in model guidance", () => {
+  assert.match(lessons.meaning, /Aulas dadas = chamada_confirmada=true/u);
   assert.match(lessons.meaning, /em andamento/u);
   assert.match(lessons.meaning, /próxima a começar/iu);
   assert.equal(lessons.example, "chamada_pendente=true");

@@ -1,7 +1,11 @@
 import { isUnfinishedLesson } from "../../teachers/lesson-time.js";
 import { responsibleTeacherId, teachingMinutes } from "@lazuli/domain";
 import { meetingsBetween } from "../../teachers/schedule.js";
-import { independentTeachingTime } from "../../teachers/appointment-hours.js";
+import { completedLessonTeacher } from "../../teachers/monthly-hours.js";
+import {
+  completedAppointmentMinutes,
+  independentTeachingTime,
+} from "../../teachers/appointment-hours.js";
 import { appointments } from "./appointments.js";
 import { dateRange } from "./grades.js";
 import { catalogLabels } from "./labels.js";
@@ -59,11 +63,27 @@ async function lessonTimes(context: ReadContext): Promise<Row[]> {
     budget: { take: limit + 1, check: checkSize },
   });
   const sessionIds = meetings.flatMap((row) => (row.sessionId ? [row.sessionId] : []));
-  const records = await tx.classSessionRecord.findMany({
-    where: { deletedAt: null, classSessionId: { in: sessionIds } },
-    select: { classSessionId: true, teachingTeacherId: true },
+  const sessions = await tx.classSession.findMany({
+    where: { id: { in: sessionIds }, deletedAt: null, status: "SCHEDULED" },
+    select: {
+      id: true,
+      attendanceConfirmedAt: true,
+      classRecord: { select: { deletedAt: true, teachingTeacherId: true } },
+    },
   });
-  const actual = new Map(records.map((row) => [row.classSessionId, row.teachingTeacherId]));
+  const actual = new Map(
+    sessions.map(({ id, classRecord, attendanceConfirmedAt }) => {
+      const recorded = classRecord && !classRecord.deletedAt ? classRecord.teachingTeacherId : null;
+      return [
+        id,
+        {
+          recorded,
+          confirmed: Boolean(attendanceConfirmedAt),
+          completed: Boolean(completedLessonTeacher(recorded, attendanceConfirmedAt)),
+        },
+      ] as const;
+    }),
+  );
   const classes = await tx.class.findMany({
     where: { id: { in: [...new Set(meetings.map((row) => row.classId))] } },
     select: { id: true, sharedStageId: true },
@@ -71,14 +91,16 @@ async function lessonTimes(context: ReadContext): Promise<Row[]> {
   const stages = new Map(classes.map((row) => [row.id, row.sharedStageId]));
   const labels = await catalogLabels(context);
   return meetings.flatMap((row) => {
-    const teacherId =
-      (row.sessionId ? actual.get(row.sessionId) : null) ?? responsibleTeacherId(row);
+    const session = row.sessionId ? actual.get(row.sessionId) : undefined;
+    const teacherId = session?.recorded ?? responsibleTeacherId(row);
     if (!teacherId || (ids && !ids.includes(teacherId))) return [];
     return [
       {
         ...eventDate(row.date),
         ...clock(row.startTime),
         fim: row.endTime,
+        confirmed: Boolean(session?.confirmed),
+        completed: Boolean(session?.completed),
         professor: references.token(teacherId),
         turma: references.token(row.classId),
         estagio: labels.stage(stages.get(row.classId)),
@@ -119,10 +141,29 @@ function durationFields(
     horas_outros: [lesson, makeup, test].some(Boolean) ? 0 : hours,
   };
 }
-function interval(active: Row[], { start, end }: { start: string; end: string }): Row {
+// Distribute independent appointments across overlapping intervals without repeating their minutes.
+function completedShare(row: Row): number {
+  if (!row.agendamento) return row.completed ? 1 : 0;
+  if (row.aula) return 0;
+  const planned = Number(row.previstos_min);
+  return planned > 0
+    ? completedAppointmentMinutes(
+        {
+          status: String(row.situacao),
+          performedMinutes: typeof row.realizados_min === "number" ? row.realizados_min : null,
+        },
+        planned,
+      ) / planned
+    : 0;
+}
+function interval(
+  active: Row[],
+  { start, end, now }: { start: string; end: string; now: Date },
+): Row {
   const lesson = active.find((row) => !row.agendamento);
   const base = lesson ?? active[0]!;
   const hours = teachingMinutes({ startTime: start, endTime: end }) / minutesPerHour;
+  const ended = !isUnfinishedLesson({ date: String(base.data), endTime: end }, now);
   const types = new Set(active.map((row) => String(row.tipo ?? "turma")));
   return {
     ...eventDate(String(base.data)),
@@ -131,6 +172,9 @@ function interval(active: Row[], { start, end }: { start: string; end: string })
     hora: start,
     fim: end,
     horas: hours,
+    encerrado: ended,
+    horas_realizadas: hours * active.reduce((total, row) => total + completedShare(row), 0),
+    horas_sem_chamada_confirmada: ended && lesson && !lesson.confirmed ? hours : 0,
     turma: lesson?.turma ?? null,
     estagio: lesson?.estagio ?? null,
     ...durationFields(hours, {
@@ -143,7 +187,7 @@ function interval(active: Row[], { start, end }: { start: string; end: string })
     tipos: [...types].toSorted().join("+"),
   };
 }
-function segments(rows: Row[]): Row[] {
+function segments(rows: Row[], now: Date): Row[] {
   const groups = new Map<string, Row[]>();
   for (const row of rows) {
     if (!row.professor || row.situacao === "CANCELLED") continue;
@@ -161,7 +205,7 @@ function segments(rows: Row[]): Row[] {
       const end = times[index + 1];
       if (!end) break;
       const active = group.filter((row) => String(row.hora) <= start && String(row.fim) >= end);
-      if (active.length > 0) output.push(interval(active, { start, end }));
+      if (active.length > 0) output.push(interval(active, { start, end, now }));
       checkSize(output.length);
     }
   }
@@ -175,9 +219,9 @@ const hours = quantity("hours");
 export const workload: Source = {
   key: "lista_carga",
   subject: "carga docente",
-  example: "encerrado=true",
+  example: "encerrado=false",
   meaning:
-    "Carga docente datada. Intervalos por professor sem duplicar simultâneos. Horas de relógio em parcelas exclusivas. Atendimento dentro da aula não aumenta a carga. Inclui aulas e atendimentos, não visitas. Sem teto contratual. Para horas dadas use encerrado=true (intervalo já terminou), para previstas use encerrado=false. O fim do intervalo não comprova realização. Professor registrado prevalece sobre o previsto. Uma atividade pode aparecer em vários intervalos.",
+    "Horas dadas = soma de horas_realizadas (aulas e atendimentos independentes). Cite horas_sem_chamada_confirmada à parte. Previstas = soma de horas com encerrado=false. Para o restante do mês inclua hoje e refaça a consulta se a lista terminar antes do último dia. Intervalos por professor sem duplicar horários.",
   date: { column: "data", basis: "event", meaning: "Data da aula ou do atendimento." },
   paths: ["classes.sessions", "classRecords.list", "appointments.list"],
   capabilities: ["teacher-performance"],
@@ -189,6 +233,8 @@ export const workload: Source = {
     fim: field("Fim", label),
     encerrado: field("Intervalo encerrado", flag),
     horas: field("Horas", hours),
+    horas_realizadas: field("Horas realizadas", hours),
+    horas_sem_chamada_confirmada: field("Horas sem chamada confirmada", hours),
     turma: field("Turma", classReference),
     estagio: field("Estágio", stage),
     horas_turma: field("Horas de turma", hours),
@@ -202,12 +248,6 @@ export const workload: Source = {
   async query(context) {
     const lessons = await lessonTimes(context);
     const visits = await appointments.query(context);
-    return segments([...lessons, ...workloadVisits(lessons, visits)]).map((row) => ({
-      ...row,
-      encerrado: !isUnfinishedLesson(
-        { date: String(row.data), endTime: String(row.fim) },
-        context.now,
-      ),
-    }));
+    return segments([...lessons, ...workloadVisits(lessons, visits)], context.now);
   },
 };
