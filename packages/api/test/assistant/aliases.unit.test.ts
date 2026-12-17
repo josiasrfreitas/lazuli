@@ -31,7 +31,7 @@ void it("redacts unknown contacts and preserves dates, currency and result refer
 });
 void it("keeps ordinary Portuguese words and limits ambiguous first names", () => {
   const entries = new Map(
-    ["Clara", "Vitória", "Rosa", ...Array<string>(15).fill("Ana")].map((name, index) => [
+    ["Clara", "Vitória", "Rosa", ...new Array<string>(15).fill("Ana")].map((name, index) => [
       String(index),
       { name: name + " Teste " + String(index), kind: "ALUNO" },
     ]),

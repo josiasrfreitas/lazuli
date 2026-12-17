@@ -50,36 +50,40 @@ export async function directory(tx: TransactionClient, sources: Source[]): Promi
     for (const row of teachers) entries.set(row.id, { name: row.name, kind: "PROFESSOR" });
   }
   if (sources.some((source) => source.columns.pagador)) {
-    const payers = await tx.payer.findMany({
-      where,
-      select: {
-        id: true,
-        name: true,
-        taxId: true,
-        documentType: true,
-        documentNumber: true,
-        additionalRg: true,
-      },
-    });
-    for (const row of payers)
-      entries.set(row.id, {
-        name: row.name,
-        kind: "PAGADOR",
-        related: new Set(),
-        cpf: personDocuments(row).cpf ?? row.taxId,
-        documents: [row.taxId, row.documentNumber, row.additionalRg],
-      });
-    const contracts = await tx.contract.findMany({
-      where,
-      select: { payerId: true, studentId: true, student: { select: { guardianId: true } } },
-    });
-    for (const { payerId, studentId, student } of contracts) {
-      const links = entries.get(payerId)?.related;
-      links?.add(studentId);
-      if (student.guardianId) links?.add(student.guardianId);
-    }
+    await addPayers(tx, entries);
   }
   return entries;
+}
+async function addPayers(tx: TransactionClient, entries: Directory): Promise<void> {
+  const where = { deletedAt: null };
+  const payers = await tx.payer.findMany({
+    where,
+    select: {
+      id: true,
+      name: true,
+      taxId: true,
+      documentType: true,
+      documentNumber: true,
+      additionalRg: true,
+    },
+  });
+  for (const row of payers)
+    entries.set(row.id, {
+      name: row.name,
+      kind: "PAGADOR",
+      related: new Set(),
+      cpf: personDocuments(row).cpf ?? row.taxId,
+      documents: [row.taxId, row.documentNumber, row.additionalRg],
+    });
+  const contracts = await tx.contract.findMany({
+    where,
+    select: { payerId: true, studentId: true, student: { select: { guardianId: true } } },
+  });
+  for (const { payerId, studentId, student } of contracts) {
+    const links = entries.get(payerId)?.related;
+    links?.add(studentId);
+    if (student.guardianId) links?.add(student.guardianId);
+  }
 }
 
 // Conversation state stores opaque value keys, never a CPF or a name.
@@ -130,14 +134,12 @@ export class Aliases implements References {
     return key ? this.token(key) : null;
   }
   personIds(token: string): readonly string[] {
-    if (!this.names.has(token)) return [];
-    return Array.from(this.ids)
-      .filter(([, value]) => value === token)
-      .map(([id]) => id);
+    if (!this.personRef(token)) return [];
+    return [...this.ids].filter(([, value]) => value === token).map(([id]) => id);
   }
   personRef(value: string): string | undefined {
     const token = value.toUpperCase();
-    return this.names.has(token) ? token : undefined;
+    return this.names.has(token) && !/^(?:DOCUMENTO|TURMA|REF)_/u.test(token) ? token : undefined;
   }
   matchesName(...[value, term, prefix]: Parameters<References["matchesName"]>): boolean {
     const name = this.names.get(String(value));
@@ -152,23 +154,7 @@ export class Aliases implements References {
       : normalize(name).includes(normalize(term));
   }
   mask(text: string): string {
-    const options = new Map<string, Set<string>>();
-    for (const [id, entry] of this.entries) {
-      if (entry.kind === "DOCUMENTO") continue;
-      const terms = [entry.name, ...(entry.documents ?? [])];
-      const [first, ...rest] = entry.name.match(/[\p{L}\p{M}]+/gu) ?? [];
-      if (first && entry.kind !== "TURMA") {
-        terms.push(first, ...rest.map((last) => first + " " + last));
-      }
-      for (const term of terms) {
-        if (!term) continue;
-        const key = compact(term);
-        if (!key) continue;
-        const ids = options.get(key) ?? new Set<string>();
-        ids.add(id);
-        options.set(key, ids);
-      }
-    }
+    const options = matchingTerms(this.entries);
     const clean = text
       .normalize("NFKC")
       .replaceAll(/\S+@\S+/gu, hidden)
@@ -209,13 +195,7 @@ export class Aliases implements References {
         [...kinds].join(", ") +
         "]"
       );
-    if (
-      !requested &&
-      /^\p{Ll}+$/u.test(literal) &&
-      before.length > 0 &&
-      !/\b(?:da|do|de|sobre|para|com|chamad[oa])$/u.test(before)
-    )
-      return literal;
+    if (!requested && ordinaryWord({ before, literal })) return literal;
     const groups: string[][] = [];
     for (const id of ids) {
       const person = groups.find((group) => group.every((member) => this.samePerson(id, member)));
@@ -338,4 +318,33 @@ function redactContacts(text: string): string {
       /\uE000(\d+)\uE001/gu,
       (match: string, index: string) => values[Number(index)] ?? match,
     );
+}
+
+function matchingTerms(entries: Directory): Map<string, Set<string>> {
+  const options = new Map<string, Set<string>>();
+  for (const [id, entry] of entries) {
+    if (entry.kind === "DOCUMENTO") continue;
+    const terms = [entry.name, ...(entry.documents ?? [])];
+    const [first, ...rest] = entry.name.match(/[\p{L}\p{M}]+/gu) ?? [];
+    if (first && entry.kind !== "TURMA") {
+      terms.push(first, ...rest.map((last) => first + " " + last));
+    }
+    for (const term of terms) {
+      if (!term) continue;
+      const key = compact(term);
+      if (!key) continue;
+      const ids = options.get(key) ?? new Set<string>();
+      ids.add(id);
+      options.set(key, ids);
+    }
+  }
+  return options;
+}
+
+function ordinaryWord({ before, literal }: Mention): boolean {
+  return (
+    /^\p{Ll}+$/u.test(literal) &&
+    before.length > 0 &&
+    !/\b(?:da|do|de|sobre|para|com|chamad[oa]|buscar|procure|mostre|veja|a|o)$/u.test(before)
+  );
 }

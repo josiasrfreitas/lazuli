@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { resolveStaffIdentity } from "@lazuli/auth";
 import { CAPABILITIES } from "@lazuli/auth/capabilities";
 import type { TransactionClient } from "@lazuli/db";
-import { chatAccessFor, type ChatViewAsProfile } from "../chat/access.js";
+import { chatAccessFor, isChatViewAsProfile, type ChatViewAsProfile } from "../chat/access.js";
 import type { Context, StaffUser } from "../trpc/context.js";
 import { holdsCapability, isAdministrator } from "../trpc/rbac.js";
 import type { ResultRequest, ResultWindow } from "./answer.js";
@@ -53,7 +53,11 @@ async function identify(tx: TransactionClient, session: Session): Promise<StaffU
     { requestedRole: user.role, now: session.now ?? new Date() },
   );
   if (!current || current.role !== user.role || !isAdministrator(current)) deny();
-  if (session.viewAs && current.role !== "SYSTEM_ADMIN") deny();
+  if (
+    session.viewAs !== undefined &&
+    (!isChatViewAsProfile(session.viewAs) || current.role !== "SYSTEM_ADMIN")
+  )
+    deny();
   return chatAccessFor(current, session.viewAs);
 }
 function scope(actor: StaffUser, session: Session): string {
@@ -124,26 +128,7 @@ export async function openConversation(
   const checked = reader(session, { state, signal });
   await checked(() => Promise.resolve());
   return {
-    catalog: () =>
-      checked(({ visible }) =>
-        Promise.resolve(
-          visible.map(({ key, meaning, example, date, columns }) => ({
-            key,
-            meaning,
-            example,
-            date,
-            columns: Object.entries(columns).map(
-              ([name, { type, unit, filter, acceptedValues }]) => ({
-                name,
-                type,
-                unit,
-                filter,
-                ...(acceptedValues ? { acceptedValues } : {}),
-              }),
-            ),
-          })),
-        ),
-      ),
+    catalog: () => checked(({ visible }) => Promise.resolve(visible.map(describe))),
     async read(request) {
       const result = await checked(async ({ tx, actor, visible, aliases }) => {
         const source = visible.find((item) => item.key === request.nome);
@@ -195,5 +180,21 @@ export async function openConversation(
         if (request.conversation !== conversationId) deny();
         return page(request, { result: saved(state, request.result), aliases: await aliases() });
       }),
+  };
+}
+
+function describe({ key, meaning, example, date, columns }: Source): VisibleSource {
+  return {
+    key,
+    meaning,
+    example,
+    date,
+    columns: Object.entries(columns).map(([name, { type, unit, filter, acceptedValues }]) => ({
+      name,
+      type,
+      unit,
+      filter,
+      ...(acceptedValues ? { acceptedValues } : {}),
+    })),
   };
 }
