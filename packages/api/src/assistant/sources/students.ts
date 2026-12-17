@@ -1,6 +1,7 @@
 import { StudentStatus } from "@lazuli/db/prisma";
 import { catalogLabels } from "./labels.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
+import { contractAt } from "@lazuli/db/formation";
 import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { buildStudentListWhere } from "../../students/list-query.js";
 import { classRows } from "./classes.js";
@@ -29,7 +30,7 @@ import {
 
 const yearLength = 4;
 const monthOffset = 5;
-function age(birth: Date | null, today: string): number | null {
+export function age(birth: Date | null, today: string): number | null {
   if (!birth) return null;
   const date = birth.toISOString().slice(0, dateLength);
   return (
@@ -74,6 +75,33 @@ function classFields(group: Awaited<ReturnType<typeof classRows>>[number] | unde
     dias_da_turma: group?.dias_da_turma ?? null,
   };
 }
+async function studentHistory(
+  context: ReadContext,
+  rows: { id: string }[],
+): Promise<{
+  first: Map<string, string | undefined>;
+  expired: Set<string>;
+}> {
+  const ids = rows.map((row) => row.id);
+  const first = await firstEntries(context, ids);
+  const expired = await expiredContracts(context, ids);
+  return { first, expired };
+}
+
+async function expiredContracts(context: ReadContext, ids: string[]): Promise<Set<string>> {
+  if (!context.columns.has("contrato_vencido")) return new Set();
+  const today = new Date(saoPauloDateOnly(context.now));
+  const current = contractAt(today);
+  const students = await context.tx.student.findMany({
+    where: {
+      id: { in: ids },
+      contracts: { some: { ...current, endsOn: { lt: today } }, none: current },
+    },
+    select: { id: true },
+  });
+  return new Set(students.map(({ id }) => id));
+}
+
 export const activeStudentMeaning =
   "Aluno ativo é quem estuda hoje (matriculado_agora=true), mesmo com contrato vencido ou pagamento pendente. situacao é do cadastro. Para afirmar que está matriculado, exige-se matrícula paga, material pago e contrato assinado. O sistema não registra a assinatura. Informe o que sabe e o que falta, sem confirmar matrícula só por estar ativo ou ter lugar em turma futura.";
 
@@ -116,6 +144,10 @@ export const students: Source = {
     estagio: field("Estágio", stage),
     entrada_na_turma: field("Entrada na turma", day),
     primeira_entrada_na_escola: field("Primeira entrada na escola", day),
+    contrato_vencido: field("Contrato vencido sem outro vigente", {
+      ...flag,
+      access: { read: ["contracts-receivables"], filter: [], group: [] },
+    }),
     matriculado_agora: field("Matriculado agora", flag),
     matriculado: field("Matriculado", flag),
     professor: field("Professor", teacher),
@@ -165,8 +197,7 @@ export const students: Source = {
     });
     if (rows.length > limit)
       throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).");
-    const studentIds = rows.map((row) => row.id);
-    const first = await firstEntries(context, studentIds);
+    const { first, expired } = await studentHistory(context, rows);
     const classIds = rows.flatMap((row) => row.enrollments.map((item) => item.classId));
     const labels = await catalogLabels(context);
     const classes = await classRows(context, { ids: [...new Set(classIds)], labels });
@@ -189,6 +220,7 @@ export const students: Source = {
         matricula: current ? references.token(current.id) : null,
         turma: current ? references.token(current.classId) : null,
         estagio: stageOf(current),
+        contrato_vencido: expired.has(row.id),
         matriculado_agora: !!current,
         matriculado: !!current,
         entrada_na_turma: current?.entryDate.toISOString().slice(0, dateLength) ?? null,

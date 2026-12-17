@@ -11,6 +11,9 @@ import { payerSubject } from "../activity/subjects.js";
 import { holdsCapability } from "../trpc/rbac.js";
 import { toDateOnlyString } from "./internal/shared.js";
 import {
+  activeAllocation,
+  allocationAmounts,
+  paymentAmounts,
   studentPaymentAllocationWhere,
   studentPaymentWhere,
 } from "./internal/student-payments-query.js";
@@ -193,9 +196,7 @@ export async function studentPayments(
         kind: installment.order.kind,
       })),
       date: toDateOnlyString(row.date),
-      availableAmountCents:
-        row.amountCents -
-        row.reversals.reduce((total, reversal) => total + reversal.amountCents, 0),
+      availableAmountCents: paymentAmounts(row).available,
       reversals: row.reversals.map((reversal) => ({
         ...reversal,
         occurredOn: toDateOnlyString(reversal.occurredOn),
@@ -227,15 +228,10 @@ export async function installmentPayments(
   const allocations = await ctx.db.paymentAllocation.findMany({
     where: {
       installmentId,
-      deletedAt: null,
-      paymentEntry: { deletedAt: null },
+      ...activeAllocation,
     },
     select: {
-      amountCents: true,
-      reversals: {
-        where: { deletedAt: null, reversal: { deletedAt: null } },
-        select: { amountCents: true },
-      },
+      ...allocationAmounts,
       paymentEntry: {
         select: {
           id: true,
@@ -260,9 +256,7 @@ export async function installmentPayments(
       .map((allocation) => ({
         id: allocation.paymentEntry.id,
         date: toDateOnlyString(allocation.paymentEntry.date),
-        amountCents:
-          allocation.amountCents -
-          allocation.reversals.reduce((total, reversal) => total + reversal.amountCents, 0),
+        amountCents: paymentAmounts(allocation).available,
         originalAmountCents: allocation.amountCents,
         method: allocation.paymentEntry.paymentMethod.name,
         payerName: allocation.paymentEntry.payer.name,

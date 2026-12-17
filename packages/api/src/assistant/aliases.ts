@@ -12,6 +12,7 @@ import {
 } from "./sources/contract.js";
 
 type Entry = {
+  sourceId?: string;
   maskOnly?: boolean;
   formerNames?: string[];
   related?: Set<string>;
@@ -70,15 +71,20 @@ async function addSourcePeople(
   tx: TransactionClient,
   { sources, entries }: { sources: Source[]; entries: Directory },
 ): Promise<void> {
-  const providers = new Set(sources.map((source) => source.people));
+  const providers = new Set(
+    sources.flatMap((source) => Object.values(source.columns).map((column) => column.people)),
+  );
   for (const provider of providers) {
     if (!provider) continue;
-    for (const { id, ...entry } of await provider(tx)) {
+    for (const { id, scope, ...entry } of await provider(tx)) {
+      if (scope) {
+        entries.set(scope + ":" + id, { ...entry, sourceId: id });
+        continue;
+      }
       const existing = entries.get(id);
       if (!existing) entries.set(id, entry);
       else if (entry.formerNames) {
         existing.formerNames = entry.formerNames;
-        if (entry.maskOnly) existing.maskOnly = true;
       }
     }
   }
@@ -180,7 +186,9 @@ export class Aliases implements References {
       });
     }
   }
-  token(id: string): string {
+  token(sourceId: string, column?: string): string {
+    const scoped = column && column + ":" + sourceId;
+    const id = scoped && this.entries.has(scoped) ? scoped : sourceId;
     const entry = this.entries.get(id);
     const value =
       this.book.ids.get(id) ??
@@ -195,7 +203,9 @@ export class Aliases implements References {
   }
   personIds(token: string): readonly string[] {
     if (!this.personRef(token)) return [];
-    return [...this.book.ids].filter(([, value]) => value === token).map(([id]) => id);
+    return [...this.book.ids]
+      .filter(([, value]) => value === token)
+      .map(([id]) => this.entries.get(id)?.sourceId ?? id);
   }
   personRef(value: string): string | undefined {
     const token = value.toUpperCase();
@@ -285,13 +295,15 @@ export class Aliases implements References {
     return value;
   }
   private choice(ids: Set<string>, mention: Mention): string {
-    const visible = new Set([...ids].filter((id) => !id.startsWith(privatePrefix)));
+    const visible = new Set(
+      [...ids].filter((id) => !id.startsWith(privatePrefix) && !this.entries.get(id)?.maskOnly),
+    );
     if (visible.size === 0) return this.marker("PESSOA_NAO_LOCALIZADA", mention.literal);
     return this.select(visible, mention);
   }
   private select(ids: Set<string>, { before, literal, offered }: Mention): string {
-    const requested = roleAtEnd(before);
     const kinds = new Set(Array.from(ids, (id) => this.entries.get(id)?.kind));
+    const requested = roleAtEnd(before, kinds);
     if (requested && !kinds.has(requested))
       return (
         this.marker("PESSOA_NAO_LOCALIZADA", literal) +
@@ -391,7 +403,11 @@ function searchMatches(
   }
   return false;
 }
-function roleAtEnd(before: string): PersonKind | undefined {
+function roleAtEnd(
+  before: string,
+  kinds: ReadonlySet<Entry["kind"] | undefined>,
+): PersonKind | undefined {
+  if (/\bnegociadora?$/u.test(before)) return kinds.has("PROFESSOR") ? "PROFESSOR" : "COLABORADOR";
   if (/\b(?:professora?|prof|docente)$/u.test(before)) return "PROFESSOR";
   if (/\b(?:alun[oa]|estudante)$/u.test(before)) return "ALUNO";
   if (/\binteressad[oa]$/u.test(before)) return "INTERESSADO";
