@@ -7,11 +7,13 @@ import {
   day,
   month,
   category,
+  field,
   reference,
   person,
   quantity,
   flag,
   weekdayLabels,
+  weekdayDisplay,
   weekdayNames,
   SourceError,
   type Source,
@@ -24,7 +26,7 @@ function settlementDate(item: FinanceInstallmentRow): string | null {
   return item.status === "PAID" ? (item.paidOn ?? null) : null;
 }
 
-function installmentGroup(origin: OrderKind, negotiated: boolean): string {
+function installmentGroup(origin: OrderKind, negotiated: boolean): "normal" | "outra" | "acordo" {
   if (negotiated) return "acordo";
   return origin === OrderKind.TUITION ? "normal" : "outra";
 }
@@ -38,6 +40,7 @@ const groups = [
 ];
 
 export const installments: Source = {
+  subject: "mensalidades e parcelas",
   key: "lista_parcelas",
   example: "tipo=TUITION",
   date: { column: "data", basis: "snapshot", meaning: "Vencimento da parcela. Saldo de hoje." },
@@ -46,29 +49,49 @@ export const installments: Source = {
   paths: ["finance.installments"],
   capabilities: ["contracts-receivables", "revenue-totals"],
   columns: {
-    data: day,
-    mes: month,
-    dia_semana: { ...category(weekdayLabels), unit: "weekday" },
-    vencimento: day,
-    parcela: reference,
-    contrato: reference,
-    pedido: reference,
-    numero: quantity("ordinal"),
-    tipo: category(Object.values(OrderKind)),
-    pagador: person,
-    aluno: person,
-    beneficiarios: quantity("people"),
-    original_reais: money,
-    liquido_reais: money,
-    desconto_reais: money,
-    pago_reais: money,
-    saldo_reais: money,
-    situacao: category(financeInstallmentStatusSchema.options),
-    dias_atraso: quantity("days"),
-    quitacao: day,
-    grupo: category(groups),
-    em_aberto: flag,
-    vencida_em_aberto: flag,
+    data: field("Data", day),
+    mes: field("Mês", month),
+    dia_semana: field("Dia da semana", {
+      ...category(weekdayLabels, weekdayDisplay),
+      unit: "weekday",
+    }),
+    vencimento: field("Vencimento", day),
+    parcela: field("Parcela", reference),
+    contrato: field("Contrato", reference),
+    pedido: field("Pedido", reference),
+    numero: field("Número", quantity("ordinal")),
+    tipo: field(
+      "Tipo",
+      category(Object.values(OrderKind), {
+        TUITION: "Mensalidade",
+        ENROLLMENT_FEE: "Taxa de matrícula",
+        MATERIAL: "Material",
+        OTHER: "Outro",
+      }),
+    ),
+    pagador: field("Pagador", person),
+    aluno: field("Aluno", person),
+    beneficiarios: field("Beneficiários", quantity("people")),
+    original_reais: field("Valor original", money),
+    liquido_reais: field("Valor líquido", money),
+    desconto_reais: field("Desconto", money),
+    pago_reais: field("Valor pago", money),
+    saldo_reais: field("Falta pagar", money),
+    situacao: field(
+      "Situação",
+      category(financeInstallmentStatusSchema.options, {
+        WAIVED: "Dispensada",
+        PAID: "Paga",
+        OVERDUE: "Em atraso",
+        DUE_THIS_MONTH: "Vence neste mês",
+        UPCOMING: "A vencer",
+      }),
+    ),
+    dias_atraso: field("Dias de atraso", quantity("days")),
+    quitacao: field("Quitação", day),
+    grupo: field("Grupo", category(groups, { normal: "Normal", outra: "Outra", acordo: "Acordo" })),
+    em_aberto: field("Em aberto", flag),
+    vencida_em_aberto: field("Vencida em aberto", flag),
   },
   async query({ tx, now, from, to, references }) {
     const rows = await installmentSnapshot(tx, { now, dueFrom: from, dueTo: to });

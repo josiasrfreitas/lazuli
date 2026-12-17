@@ -129,6 +129,12 @@ export class Aliases implements References {
     const key = this.documents.get(id);
     return key ? this.token(key) : null;
   }
+  personIds(token: string): readonly string[] {
+    if (!this.names.has(token)) return [];
+    return Array.from(this.ids)
+      .filter(([, value]) => value === token)
+      .map(([id]) => id);
+  }
   personRef(value: string): string | undefined {
     const token = value.toUpperCase();
     return this.names.has(token) ? token : undefined;

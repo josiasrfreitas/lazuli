@@ -17,7 +17,9 @@ export type Session = Pick<Context, "staffUser" | "db" | "requestId" | "now"> & 
   viewAs?: ChatViewAsProfile;
 };
 export type VisibleSource = Pick<Source, "key" | "meaning" | "example" | "date"> & {
-  columns: readonly (Omit<Column, "access"> & { name: string })[];
+  columns: readonly (Pick<Column, "type" | "unit" | "filter" | "acceptedValues"> & {
+    name: string;
+  })[];
 };
 type Saved = { id: string; result: Result };
 export type Conversation = {

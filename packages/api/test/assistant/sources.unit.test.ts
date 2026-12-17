@@ -13,6 +13,7 @@ const references = {
     throw new Error("Unexpected database id");
   },
   document: () => null,
+  personIds: () => [],
   personRef: (value: string) => (value.startsWith("ALUNO_") ? value : undefined),
   matchesName: (cell: string | number | boolean | null, value: string) => cell === value,
 };

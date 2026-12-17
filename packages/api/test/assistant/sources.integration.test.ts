@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { db } from "@lazuli/db";
-import { day, label, teacher, type Source } from "../../src/assistant/sources/contract.js";
+import { day, field, label, teacher, type Source } from "../../src/assistant/sources/contract.js";
 import { createRegistry } from "../../src/assistant/sources/registry.js";
 import { readSource, sources } from "../../src/assistant/sources/index.js";
 import { compareRead } from "./replay.js";
@@ -24,6 +24,7 @@ const session = {
       throw new Error("Unexpected reference");
     },
     document: () => null,
+    personIds: () => [],
     personRef: () => null,
     matchesName: () => false,
   },
@@ -32,12 +33,13 @@ const session = {
 
 const extra: Source = {
   key: "lista_exemplo",
+  subject: "exemplos",
   meaning: "Um evento por dia.",
   example: "tipo=A",
   date: { basis: "event", meaning: "Dia do evento", column: "inicio" },
   paths: ["classes.list"],
   capabilities: [],
-  columns: { inicio: day, tipo: label },
+  columns: { inicio: field("Início", day), tipo: field("Tipo", label) },
   async query({ tx }) {
     const [state] = await tx.$queryRaw<
       { readonly: string; isolation: string }[]
@@ -156,7 +158,7 @@ void it("removes a restricted grouping axis before discovery, filtering and calc
     [
       {
         ...extra,
-        columns: { inicio: day, professor: teacher },
+        columns: { inicio: field("Início", day), professor: field("Professor", teacher) },
         query: () => Promise.resolve([{ inicio: "2026-12-14", professor: "PROFESSOR_001" }]),
       },
     ],
