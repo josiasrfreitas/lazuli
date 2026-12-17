@@ -8283,5 +8283,20 @@
   "renewalNoteSaved": "Anotação salva",
   "renewalNoteEdited": "Anotação editada",
   "renewalNoteErased": "Anotação apagada",
-  "renewalNoteChanged": "Alguém mudou esta anotação. Atualize antes de salvar."
+  "renewalNoteChanged": "Alguém mudou esta anotação. Atualize antes de salvar.",
+  "renewalCheckOf": "Conferir: {0}",
+  "renewalConfirmedOf": "Confirmados: {0}",
+  "renewalSearchList": "Buscar na lista",
+  "renewalBalanceOf": "Balanço de",
+  "renewalConfirmNow": "Confirmar agora",
+  "renewalConfirmLacking": "Confirmar com dados faltando",
+  "renewalToConfirmLacking": "A confirmar, com dados faltando",
+  "renewalAlreadyConfirmed": "Já confirmados",
+  "renewalNoAgreement": "Sem acordo",
+  "renewalLeftOut": "Ficam de fora",
+  "renewalIncludeName": "Incluir {0}",
+  "renewalWithPending": "{0} com pendência",
+  "renewalToDecide": "{0} a decidir",
+  "renewalCheckSaved": "Conferência registrada",
+  "renewalUnsignedMany": "{0} sem acordo assinado"
 }

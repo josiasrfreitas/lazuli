@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, type ReactElement } from "react";
+import { useMemo, useRef, useState, type ReactElement } from "react";
 
 import { cn, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 
@@ -27,6 +27,7 @@ import {
   type Seat,
 } from "./model";
 import { useReorder } from "./motion";
+import { ReviewDialog, type Review } from "./review";
 import { RoomCard } from "./room-card";
 import { UnplacedCard } from "./unplaced-card";
 
@@ -167,6 +168,7 @@ export function CentralPage(): ReactElement {
   const { board, semesterId } = central;
   const { filter, setFilter } = useLocation();
   const school = useMemo(() => board && schoolOf(board), [board]);
+  const [review, setReview] = useState<Review | null>(null);
   const blank = central.failed || central.without || board?.rooms.length === 0;
   return (
     <Frame
@@ -194,9 +196,20 @@ export function CentralPage(): ReactElement {
         title: board ? formatMessage(copyPt.renewalOf, board.semester.name) : copyPt.reEnrollment,
       }}
       ready={board !== undefined || blank}
-      tools={<BalanceButton board={board} />}
+      tools={
+        <BalanceButton
+          disabled={board === undefined}
+          onOpen={() => setReview({ title: copyPt.theWholeSchool, only: "balance" })}
+        />
+      }
     >
       <Body central={central} school={school} />
+      <ReviewDialog
+        board={board}
+        onClose={() => setReview(null)}
+        review={review}
+        semesterId={semesterId}
+      />
     </Frame>
   );
 }

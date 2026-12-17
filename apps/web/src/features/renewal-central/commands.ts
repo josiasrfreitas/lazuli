@@ -41,11 +41,20 @@ export function useFailure(): (error: unknown) => void {
 
 /** Says what was done and offers the way back, with the versions the command gave. */
 export function offerUndo(title: string, undo: () => void): void {
-  toastManager.add({
+  let used = false;
+  const id = toastManager.add({
     title,
     type: "job-success",
     timeout: TOAST_MS,
-    actionProps: { children: copyPt.undo, onClick: undo },
+    actionProps: {
+      children: copyPt.undo,
+      onClick: () => {
+        if (used) return;
+        used = true;
+        toastManager.close(id);
+        undo();
+      },
+    },
   });
 }
 

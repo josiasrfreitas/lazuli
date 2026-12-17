@@ -19,6 +19,7 @@ import { Frame } from "./frame";
 import { GapsButton } from "./gaps-button";
 import { centralHref, personHref, roomHref } from "./location";
 import {
+  counted,
   matchesFilter,
   roomState,
   roomStates,
@@ -35,6 +36,8 @@ import { Case, Ready, Shortage } from "./room-card";
 import { RoomSeats } from "./room-seats";
 import { ExitPopover, mayLeave } from "./exit-form";
 import { useChosen } from "./memory";
+import { ReviewDialog, type Review } from "./review";
+import { sectionsOf } from "./review-sections";
 import { SelectionBar } from "./selection-bar";
 import { homeItem, isGone, roomSentence } from "./shared";
 
@@ -238,10 +241,12 @@ function Content({
   id,
   model,
   gaps,
+  onReview,
 }: {
   id: string;
   model: RoomModel;
   gaps: boolean;
+  onReview: (review: Review) => void;
 }): ReactElement {
   const { central, state, settings, failed, gone, retry } = model;
   const [picked, setPicked] = useChosen(`room:${id}`);
@@ -285,6 +290,14 @@ function Content({
       {central.board && chosen.length > 0 && (
         <SelectionBar
           clear={() => setPicked([])}
+          confirm={(people) => {
+            onReview({
+              title: counted(people.length, [copyPt.value1Student, copyPt.formatStudents]),
+              studentIds: chosen.map((person) => person.studentId),
+              only: "confirm",
+            });
+            setPicked([]);
+          }}
           people={chosen}
           rooms={central.board.rooms}
           semesterId={central.semesterId}
@@ -312,6 +325,8 @@ export function RoomPage({ id }: { id: string }): ReactElement {
   const [narrowed, setNarrowed] = useState(central.place.filter === "faltando");
   const lacking = state?.room.missing ?? 0;
   const gaps = narrowed && lacking > 0;
+  const [review, setReview] = useState<Review | null>(null);
+  const ready = state ? sectionsOf(state.seats.map(({ person }) => person)).ready.length : 0;
   const lead = (
     <LeadText state={state}>
       <GapsButton amount={lacking} on={gaps} toggle={() => setNarrowed(!gaps)} />
@@ -319,7 +334,28 @@ export function RoomPage({ id }: { id: string }): ReactElement {
   );
   return (
     <Frame
-      actions={state && <SetupLink id={id} semesterId={central.semesterId} />}
+      actions={
+        state && (
+          <>
+            <SetupLink id={id} semesterId={central.semesterId} />
+            {ready > 0 && (
+              <Button
+                className="lz-arrive min-w-32 tabular-nums"
+                onClick={() =>
+                  setReview({
+                    title: roomTitle(state.room),
+                    roomIds: [state.room.id],
+                    only: "confirm",
+                  })
+                }
+                size="sm"
+              >
+                {formatMessage(copyPt.renewalConfirmPerson, ready)}
+              </Button>
+            )}
+          </>
+        )
+      }
       central={central}
       id={id}
       lead={gone ? null : lead}
@@ -331,7 +367,13 @@ export function RoomPage({ id }: { id: string }): ReactElement {
       }}
       ready={state !== undefined || gone}
     >
-      <Content key={id} gaps={gaps} id={id} model={model} />
+      <Content key={id} gaps={gaps} id={id} model={model} onReview={setReview} />
+      <ReviewDialog
+        board={central.board}
+        onClose={() => setReview(null)}
+        review={review}
+        semesterId={central.semesterId}
+      />
     </Frame>
   );
 }

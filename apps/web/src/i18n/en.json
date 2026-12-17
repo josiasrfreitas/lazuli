@@ -8283,5 +8283,20 @@
   "renewalNoteSaved": "Note saved",
   "renewalNoteEdited": "Note edited",
   "renewalNoteErased": "Note erased",
-  "renewalNoteChanged": "Someone changed this note. Refresh before saving."
+  "renewalNoteChanged": "Someone changed this note. Refresh before saving.",
+  "renewalCheckOf": "Review: {0}",
+  "renewalConfirmedOf": "Confirmed: {0}",
+  "renewalSearchList": "Search the list",
+  "renewalBalanceOf": "Balance from",
+  "renewalConfirmNow": "Confirm now",
+  "renewalConfirmLacking": "Confirm with missing data",
+  "renewalToConfirmLacking": "To confirm, with missing data",
+  "renewalAlreadyConfirmed": "Already confirmed",
+  "renewalNoAgreement": "No agreement",
+  "renewalLeftOut": "Left out",
+  "renewalIncludeName": "Include {0}",
+  "renewalWithPending": "{0} with pending items",
+  "renewalToDecide": "{0} to decide",
+  "renewalCheckSaved": "Review recorded",
+  "renewalUnsignedMany": "{0} without a signed agreement"
 }
