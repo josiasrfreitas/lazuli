@@ -10,13 +10,31 @@ const RADIUS = 8;
 
 const arcVariants = cva("lz-usage-ring-arc", {
   variants: {
-    state: {
-      normal: "stroke-primary",
-      near: "stroke-warning",
-      reached: "stroke-destructive",
-    },
+    state: { normal: "", near: "stroke-warning", reached: "stroke-destructive" },
+    tone: { primary: "", alternate: "" },
   },
+  compoundVariants: [
+    { state: "normal", tone: "primary", class: "stroke-primary" },
+    { state: "normal", tone: "alternate", class: "stroke-usage-alternate" },
+  ],
 });
+
+const markVariants = cva(
+  "inline-block size-2 shrink-0 rounded-full transition-colors duration-slow ease-standard motion-reduce:transition-none",
+  {
+    variants: {
+      state: { normal: "", near: "bg-warning", reached: "bg-destructive" },
+      tone: { primary: "", alternate: "" },
+    },
+    compoundVariants: [
+      { state: "normal", tone: "primary", class: "bg-primary" },
+      { state: "normal", tone: "alternate", class: "bg-usage-alternate" },
+    ],
+  },
+);
+
+/** Which of two rings side by side this is; the near and reached tones win over it. */
+export type UsageRingTone = "primary" | "alternate";
 
 export type UsageRingProps = {
   /** Share of the limit used; 1 or more is the limit reached. */
@@ -28,6 +46,7 @@ export type UsageRingProps = {
    * of the blocking one.
    */
   neverBlocks?: boolean;
+  tone?: UsageRingTone;
   className?: string;
 };
 
@@ -46,6 +65,7 @@ export function UsageRing({
   fraction,
   label,
   neverBlocks = false,
+  tone = "primary",
   className,
 }: UsageRingProps): ReactElement {
   const shown = Math.min(Math.max(fraction, 0), 1);
@@ -70,7 +90,7 @@ export function UsageRing({
           strokeWidth="3"
         />
         <circle
-          className={arcVariants({ state: usageRingState(fraction, neverBlocks) })}
+          className={arcVariants({ state: usageRingState(fraction, neverBlocks), tone })}
           cx="10"
           cy="10"
           fill="none"
@@ -82,5 +102,19 @@ export function UsageRing({
         />
       </g>
     </svg>
+  );
+}
+
+/** A dot in the colour a ring has now, to point at that ring from a line of text. */
+export function UsageRingMark({
+  fraction,
+  neverBlocks = false,
+  tone = "primary",
+}: Pick<UsageRingProps, "fraction" | "neverBlocks" | "tone">): ReactElement {
+  return (
+    <span
+      aria-hidden="true"
+      className={markVariants({ state: usageRingState(fraction, neverBlocks), tone })}
+    />
   );
 }

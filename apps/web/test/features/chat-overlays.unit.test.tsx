@@ -52,6 +52,7 @@ function adminQueries(shared = false): QueryClient {
   const amount = { estimatedCostUsd: 0.02284, limitUsd: 2.1169 };
   client.setQueryData(getQueryKey(trpc.chat.myUsage, undefined, "query"), {
     week,
+    providers: [{ provider: "openai", week }],
     monthResetsAt: null,
     blockedBy: null,
   });
@@ -68,6 +69,7 @@ function adminQueries(shared = false): QueryClient {
   client.setQueryData(getQueryKey(trpc.chat.readSettings, undefined, "query"), {
     shareTraffic: shared,
     anthropicMonth: { limitUsd: 100, estimatedCostUsd: 12.5 },
+    anthropicWeek: { limitUsd: 2.8, estimatedCostUsd: 1.5 },
     sharingAvailable: shared,
     amounts: { week: amount, month: amount, people: 8, shareUsd: 9.375, ownMonthUsd: 0.02284 },
     allowedRoles: ["SYSTEM_ADMIN"],
@@ -244,6 +246,7 @@ void it("shows relative consumption without prices in the staff model list", asy
     (list) => {
       assert.equal(list.querySelectorAll('[role="option"]').length, 2);
       assert.match(list.textContent ?? "", /GPT 6\.2 Luna.*1×.*GPT 6\.2 Sol.*20×/u);
+      assert.equal(list.querySelector('[role="group"], [data-slot="select-label"]'), null);
       assert.doesNotMatch(list.textContent ?? "", /US\$/u);
     },
   );
@@ -738,6 +741,27 @@ void it("marks an exhausted model as disabled without revealing money", async ()
       const disabled = list.querySelector('[role="option"][aria-disabled="true"]');
       assert.match(disabled?.textContent ?? "", /GPT 6\.2 Luna.*Indisponível/u);
       assert.doesNotMatch(list.textContent ?? "", /US\$/u);
+    },
+  );
+});
+
+void it("groups the models under each provider's name, in the order given", async () => {
+  await openOverlay(
+    <ModelSelect
+      models={[...personModels, { id: "claude-haiku-5-5", multiplier: 1 }]}
+      onChange={() => {}}
+      value="gpt-6-luna"
+    />,
+    (list) => {
+      const groups = [...list.querySelectorAll('[role="group"]')].map((group) => [
+        document.querySelector(`[id="${group.getAttribute("aria-labelledby")}"]`)?.textContent,
+        group.querySelectorAll('[role="option"]').length,
+      ]);
+      assert.deepEqual(groups, [
+        ["OpenAI", 2],
+        ["Anthropic", 1],
+      ]);
+      assert.match(list.textContent ?? "", /Luna.*Sol.*Haiku/u);
     },
   );
 });
