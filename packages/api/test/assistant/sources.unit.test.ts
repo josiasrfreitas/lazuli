@@ -1,6 +1,8 @@
+import { instructions } from "../../src/assistant/prompt.js";
 import type { Row } from "../../src/assistant/result.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { Aliases, createAliasBook } from "../../src/assistant/aliases.js";
 import { planFilters } from "../../src/assistant/sources/filters.js";
 import { classes } from "../../src/assistant/sources/classes.js";
 import { installments } from "../../src/assistant/sources/installments.js";
@@ -154,16 +156,16 @@ for (const [field, other] of [
 ] as const) {
   void it("redirects a misplaced person token to " + other + " before filtering", () => {
     const token = installment[other];
-    const plan = planFilters(
-      { source: installments, refs: references },
+    assert.throws(
+      () =>
+        planFilters(
+          { source: installments, refs: references },
+          { [field]: token, em_aberto: true },
+        ),
       {
-        [field]: token,
-        em_aberto: true,
+        message: `${token} não corresponde ao papel de ${field}. Use o filtro ${other}.`,
       },
     );
-    assert.throws(() => plan.select([installment]), {
-      message: `${token} não aparece em ${field}; aparece em ${other}. Use o filtro ${other}.`,
-    });
   });
 }
 
@@ -171,11 +173,11 @@ void it("does not redirect a person present in both roles when other filters exc
   const plan = planFilters(
     { source: installments, refs: references },
     {
-      pagador: installment.aluno,
+      pagador: installment.pagador,
       em_aberto: true,
     },
   );
-  const result = plan.select([installment, { ...installment, pagador: installment.aluno }]);
+  const result = plan.select([installment, { ...installment, aluno: installment.pagador }]);
   assert.deepEqual(result.rows, []);
   assert.deepEqual(result.notes, []);
 });
@@ -192,4 +194,63 @@ void it("requires clarification for ambiguous person filters even with no rows",
       () => planFilters({ source: installments, refs: references }, filter).select([]),
       /mais de uma pessoa.*referências.*pergunte/u,
     );
+});
+
+void it("applies the visible payer reference for the same guardian and preserves the actual filter", () => {
+  const book = createAliasBook();
+  const refs = new Aliases(
+    book,
+    new Map([
+      ["g", { name: "Example", kind: "RESPONSAVEL", cpf: "12345678909" }],
+      ["p", { name: "Example", kind: "PAGADOR", cpf: "12345678909" }],
+    ]),
+  );
+  const guardian = refs.token("g");
+  const payer = refs.token("p");
+  const context = { refs, source: installments };
+  book.mentions.add(guardian);
+  assert.throws(() => planFilters(context, { pagador: guardian }).select([]), /papel.*pagador/u);
+  book.reads.set("r1", new Set([payer]));
+  const filters: Record<string, string>[] = [
+    { pagador: guardian },
+    { nomeContem: guardian, campoNome: "pagador" },
+  ];
+  for (const filter of filters) {
+    const plan = planFilters(context, filter);
+    assert.equal(plan.people.get("pagador"), payer);
+    const row = { pagador: payer };
+    const selection = plan.select([row]);
+    assert.deepEqual(selection.rows, [row]);
+    assert.deepEqual(selection.filters, row);
+  }
+  book.mentions.clear();
+  assert.throws(() => planFilters(context, { pagador: guardian }).select([]), /papel.*pagador/u);
+});
+
+void it("never treats an unrelated namesake as the equivalent payer", () => {
+  const refs = new Aliases(
+    createAliasBook(),
+    new Map([
+      ["g", { name: "Example", kind: "RESPONSAVEL" }],
+      ["p", { name: "Example", kind: "PAGADOR" }],
+    ]),
+  );
+  refs.mask("Example");
+  const filter = { pagador: refs.token("g") };
+  assert.throws(
+    () => planFilters({ refs, source: installments }, filter).select([]),
+    /papel.*pagador/u,
+  );
+});
+
+void it("defines active enrollment separately from registration status in both instructions and student meaning", () => {
+  const prompt = instructions({ role: "ADMIN", now: new Date(), semester: "2026.2" }, []);
+  const definition = /aluno ativo.*matriculado_agora=true.*situacao.*cadastro/iu;
+  assert.match(students.meaning, definition);
+  assert.match(prompt, definition);
+  assert.match(prompt, /contrato vencido ou pagamento pendente/u);
+  assert.match(
+    prompt,
+    /matrícula paga, material pago e contrato assinado.*não registra a assinatura.*turma futura/u,
+  );
 });

@@ -118,6 +118,7 @@ export type References = {
   token(id: string): string;
   document(id: string): string | null;
   personIds(token: string): readonly string[];
+  equivalentPerson?(token: string, role: string): string | undefined;
   personRef(value: string): string | undefined | null;
   matchesName(value: Cell, term: string, prefix: boolean): boolean;
   stages: ReadonlyMap<string, string>;
