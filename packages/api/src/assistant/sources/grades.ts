@@ -1,7 +1,7 @@
 import { AcademicCompetence, AssessmentPhase } from "@lazuli/db/prisma";
 import { studentProgressWhere } from "../../assessments/read.js";
 import { dateOnly } from "../../assessments/data.js";
-import { catalogLabels } from "./labels.js";
+import { catalogLabels, type CatalogLabels } from "./labels.js";
 import { classRows } from "./classes.js";
 import { checkSize } from "./makeups.js";
 import {
@@ -27,12 +27,12 @@ export function dateRange({ from, to }: ReadContext): { gte?: Date; lte?: Date }
 }
 export async function classDays(
   context: ReadContext,
-  ids: string[],
+  { ids, labels }: { ids: string[]; labels?: CatalogLabels },
 ): Promise<Map<string, string | null>> {
-  const labels = await catalogLabels(context);
+  if (!ids.length) return new Map();
   const rows = await classRows(
     { ...context, columns: new Set() },
-    { ids: [...new Set(ids)], labels },
+    { ids: [...new Set(ids)], labels: labels ?? (await catalogLabels(context)) },
   );
   return new Map(rows.map((row) => [row.turma, row.dias_da_turma]));
 }
@@ -113,10 +113,10 @@ export const grades: Source = {
       )?.enrollment.classId;
       return { row, classId };
     });
-    const days = await classDays(
-      context,
-      gradesByClass.flatMap(({ classId }) => (classId ? [classId] : [])),
-    );
+    const days = await classDays(context, {
+      labels,
+      ids: gradesByClass.flatMap(({ classId }) => (classId ? [classId] : [])),
+    });
     return gradesByClass.map(({ row, classId }) => {
       const turma = classId ? references.token(classId) : null;
       return {

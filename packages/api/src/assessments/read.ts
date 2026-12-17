@@ -1,3 +1,4 @@
+import type { Prisma } from "@lazuli/db";
 import { reachesAll } from "../trpc/rbac.js";
 import {
   assessmentResults,
@@ -130,7 +131,7 @@ export async function readAssessment(
 export function studentProgressWhere(
   now: Date,
   studentIds?: readonly string[],
-): import("@lazuli/db").Prisma.PedagogicalProgressWhereInput {
+): Prisma.PedagogicalProgressWhereInput {
   return {
     deletedAt: null,
     startDate: { lte: new Date(saoPauloDateOnly(now)) },

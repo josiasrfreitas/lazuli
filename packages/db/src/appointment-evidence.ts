@@ -56,8 +56,9 @@ const time = (value: Date): string => value.toISOString().slice(TIME_START, TIME
 export function evidenceSessionTeacher(
   session: Pick<
     EvidenceSession,
-    "id" | "date" | "scheduleSlotId" | "classRecord" | "responsibilityFrozenAt" | "usualTeacherId"
+    "id" | "date" | "scheduleSlotId" | "responsibilityFrozenAt" | "usualTeacherId"
   > & {
+    classRecord: Pick<NonNullable<EvidenceSession["classRecord"]>, "teachingTeacher"> | null;
     class: Pick<
       EvidenceSession["class"],
       "teacherId" | "teacher" | "teacherAssignments" | "substitutions"

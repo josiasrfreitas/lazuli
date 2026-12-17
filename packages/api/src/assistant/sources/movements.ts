@@ -103,10 +103,7 @@ export const movements: Source = {
       },
     });
     checkSize(rows.length);
-    const days = await classDays(
-      context,
-      rows.map((row) => row.enrollment.classId),
-    );
+    const days = await classDays(context, { ids: rows.map((row) => row.enrollment.classId) });
     return rows.map((row) => {
       const turma = references.token(row.enrollment.classId);
       const reason =
