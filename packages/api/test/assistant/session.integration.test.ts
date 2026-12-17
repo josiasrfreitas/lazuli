@@ -69,6 +69,7 @@ void it("keeps teacher, secretary and simulated access separate", async () => {
         "lista_recebimentos",
         "lista_contratos",
         "lista_acordos",
+        "lista_parcelas_acordos",
         "lista_despesas",
         "lista_saidas",
       ])

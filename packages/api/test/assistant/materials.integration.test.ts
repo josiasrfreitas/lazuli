@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { db } from "@lazuli/db";
+import { caller } from "../support/finance-test-support.js";
+import { paymentFixture, cleanPaymentOperations } from "../support/payment-operation.js";
+import { subject } from "./subject.js";
+
+void it("matches student acquisitions and uses catalog codes instead of order text", async (test) => {
+  const prefix = "Assistant materials ";
+  test.after(() => cleanPaymentOperations(prefix));
+  const { contractId, payerId } = await paymentFixture(prefix);
+  const { studentId } = await db.contract.findUniqueOrThrow({ where: { id: contractId } });
+  const order = { contractId };
+  await db.materialOrder.updateMany({
+    where: { order },
+    data: { name: "private", stageCode: "private" },
+  });
+  await db.materialOrderItem.updateMany({
+    where: { materialOrder: { order } },
+    data: { name: "private", stageCode: "private" },
+  });
+  const list = subject({ nome: "lista_materiais", paths: ["finance.studentMaterials"] });
+  await list.check("observacoes", true);
+  const page = await caller().finance.studentMaterials({ studentId });
+  list.token(payerId, "PAGADOR");
+  const result = await list.read({ aluno: list.token(studentId, "ALUNO") });
+  const pagador = list.token(payerId, "PAGADOR");
+  const byPayer = await list.read({ pagador });
+  assert.deepEqual(byPayer.rows, result.rows);
+  assert.ok(page.acquisitions.length > 0);
+  for (const sale of page.acquisitions) {
+    const row = result.rows.find((item) => item.pedido === list.token(sale.id));
+    assert.equal(row?.pagador, pagador);
+    assert.equal(row?.contrato, list.token(contractId));
+    assert.equal(row?.valor_reais, sale.chargedCents / 100);
+    assert.equal(row?.metodo, sale.payment);
+  }
+  assert.equal(result.total, page.acquisitions.length);
+  assert.equal(result.rows[0]?.livros, page.acquiredCount);
+  assert.equal(result.rows[0]?.titulos, "T1");
+  assert.ok(!JSON.stringify(result).includes("private"));
+});

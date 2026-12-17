@@ -1,3 +1,13 @@
+import { materials } from "./materials.js";
+import { pending } from "./pending.js";
+import { visits } from "./visits.js";
+import { candidates } from "./candidates.js";
+import { renewals } from "./renewals.js";
+import { agreements } from "./agreement-summary.js";
+import { agreementInstallments } from "./agreements.js";
+import { receipts } from "./receipts.js";
+import { payments } from "./payments.js";
+import { contracts } from "./contracts.js";
 import { destinations } from "./destinations.js";
 import { followUps } from "./follow-ups.js";
 import { interventions } from "./interventions.js";
@@ -22,6 +32,16 @@ export const sources = [
   installments,
   students,
   classes,
+  contracts,
+  payments,
+  receipts,
+  agreements,
+  agreementInstallments,
+  renewals,
+  candidates,
+  visits,
+  pending,
+  materials,
   enrollments,
   attendance,
   lessons,

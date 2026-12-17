@@ -63,6 +63,9 @@ export async function previewTreatment(
   return { date: today, lines, version: treatmentHash({ today, values, lines }) };
 }
 
+export function treatedBalance(balance: number, reduction: number): number {
+  return balance - reduction;
+}
 function previewLine(input: {
   item: SettlementItem;
   choice: FinancialTreatmentPreview["rows"][number];
@@ -91,7 +94,7 @@ function previewLine(input: {
     chargesCents: charges,
     reductionCents: reduction,
     balanceCents: balance,
-    resultingBalanceCents: balance - reduction,
+    resultingBalanceCents: treatedBalance(balance, reduction),
     newInterestCents: line.quote.newInterestCents,
     version: line.version,
   };

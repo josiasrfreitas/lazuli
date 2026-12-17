@@ -1,3 +1,4 @@
+import { agreements } from "../../src/assistant/sources/agreement-summary.js";
 import { instructions } from "../../src/assistant/prompt.js";
 import type { Row } from "../../src/assistant/result.js";
 import assert from "node:assert/strict";
@@ -302,5 +303,20 @@ void it("prevents school performance filters and grouping for both operations pr
     const schedule = permitted(lessons, actor);
     for (const name of ["professor", "titular", "substituto"])
       assert.ok(!Object.hasOwn(schedule.columns, name));
+  }
+});
+
+void it("accepts a visible staff member or teacher as the negotiator", () => {
+  const refs = new Aliases(
+    createAliasBook(),
+    new Map([
+      ["teacher", { name: "Lara Inventada", kind: "PROFESSOR" }],
+      ["staff", { name: "Lia Sintética", kind: "COLABORADOR" }],
+    ]),
+  );
+  for (const name of ["Lara Inventada", "Lia Sintética"]) {
+    const token = refs.mask("negociadora " + name).split(" ")[1]!;
+    const plan = planFilters({ source: agreements, refs }, { negociador: token });
+    assert.equal(plan.people.get("negociador"), token);
   }
 });

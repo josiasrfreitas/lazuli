@@ -521,3 +521,46 @@ void it("excludes settled and waived balances from aging and keeps zero before m
     ["UPCOMING", true, null, 0],
   ]);
 });
+
+void it("counts active students once even when a contract expired and respects contract access", async (test) => {
+  const nome = "lista_alunos";
+  const filtros = { matriculado_agora: true };
+  const read = async (): Promise<Row[]> => {
+    const reply = await readSource(session("ADMIN"), { nome, filtros });
+    assert.equal(reply.status, "ok");
+    return reply.result.rows;
+  };
+  const before = await read();
+  const studentId = [...tokens].find(([, token]) => token === "ALUNO_001")?.[0];
+  assert.ok(studentId);
+  const payer = await db.payer.create({ data: { name: PREFIX + "Contract coverage" } });
+  const payerId = payer.id;
+  test.after(async () => {
+    await db.contract.deleteMany({ where: { payerId } });
+    await db.payer.delete({ where: { id: payerId } });
+  });
+  const common = { payerId, studentId, startsOn: new Date("2044-01-01") };
+  await db.contract.createMany({
+    data: [
+      { ...common, endsOn: new Date("2044-04-14") },
+      { ...common, endsOn: new Date("2044-03-01") },
+      { ...common, startsOn: new Date("2044-04-16"), endsOn: new Date("2044-12-31") },
+    ],
+  });
+  const afterExpiry = await read();
+  assert.equal(afterExpiry.length, before.length);
+  assert.deepEqual(
+    afterExpiry.filter((row) => row.contrato_vencido).map((row) => row.aluno),
+    ["ALUNO_001"],
+  );
+  const restricted = await readSource(session("SECRETARY"), { nome, filtros });
+  assert.equal(restricted.status, "ok");
+  assert.ok(restricted.result.rows.every((row) => !("contrato_vencido" in row)));
+  const forbidden = await readSource(session("SECRETARY"), {
+    nome,
+    filtros: { contrato_vencido: true },
+  });
+  assert.equal(forbidden.status, "feedback");
+  await db.contract.create({ data: { ...common, endsOn: new Date("2044-04-15") } });
+  assert.deepEqual(await read(), before);
+});

@@ -126,6 +126,7 @@ async function readOtherGroup(
                   id: row.id,
                   title: row.name,
                   detail: row.book,
+                  pending: { studentId: row.id },
                   date: null,
                   href: `/alunos/${row.id}?secao=financeiro&material=1`,
                 }),
@@ -472,14 +473,18 @@ async function lessonPage(
   ]);
   return {
     total,
-    items: rows.map((row) => ({
-      id: row.id,
-      title: row.class.portalClassName,
-      detail: `${timeOnly(row.startTime)} · ${responsibleTeacher(row)?.name ?? "Docente não atribuído"}`,
-      date: dateOnly(row.date),
-      timing: { kind: "record", date: dateOnly(row.date), endTime: timeOnly(row.endTime) },
-      action: { kind: "lesson", id: row.id },
-    })),
+    items: rows.map((row) => {
+      const teacher = responsibleTeacher(row);
+      return {
+        [pendingFields]: { classId: row.classId, teacherId: teacher?.id ?? null },
+        id: row.id,
+        title: row.class.portalClassName,
+        detail: `${timeOnly(row.startTime)} · ${teacher?.name ?? "Docente não atribuído"}`,
+        date: dateOnly(row.date),
+        timing: { kind: "record", date: dateOnly(row.date), endTime: timeOnly(row.endTime) },
+        action: { kind: "lesson", id: row.id },
+      };
+    }),
   };
 }
 async function appointmentPage(

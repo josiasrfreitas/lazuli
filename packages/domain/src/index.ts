@@ -178,6 +178,7 @@ export {
   CARD_FEE_BEARERS,
   type CardFeeBearer,
   cardFeeQuote,
+  schoolReceiptCents,
   isCardFee,
   reversedCardFeeCents,
 } from "./material-pricing.js";
