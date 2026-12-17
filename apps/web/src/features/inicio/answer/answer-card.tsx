@@ -27,8 +27,8 @@ import styles from "./answer.module.css";
 
 /*
  * An answer of the Início's conversation as one framed piece (issue #365), in the language of the
- * workshop's composition A (`inicio-workshop/chat/transcript.tsx`: the blocks inside one card on
- * the card tone, the spreadsheet at its foot): a header with what was read and the period it
+ * workshop's composition A (the blocks inside one card on the card tone, the spreadsheet at its
+ * foot): a header with what was read and the period it
  * covers, the body (`answer-body.tsx`), and a footer with "Fixar no Início" and "Baixar planilha".
  *
  * A sibling of `chat-elements/catalog-answer.tsx` (PR 384), reading the same message parts

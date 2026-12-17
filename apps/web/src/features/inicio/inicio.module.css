@@ -1,6 +1,6 @@
 /*
- * The real Início (issue #365), composition A · "Conversa ao centro", from the workshop's
- * `inicio-workshop/alt-a`: one column at reading width carries the chat; Pendências is a panel that
+ * The real Início (issue #365), composition A · "Conversa ao centro", from the
+ * workshop (docs/frontend/inicio-analytics-oficina.md): one column at reading width carries the chat; Pendências is a panel that
  * pushes the page from the right. Gold is only a mark (the stripe of a group or case that needs
  * attention now, a pulsing dot on the button); the level is said in words by the case's fact.
  */
@@ -82,7 +82,7 @@
 }
 
 /*
- * Composition A's composer is one line of question over its toolbar (workshop `chat/composer`);
+ * Composition A's composer is one line of question over its toolbar (as in the workshop);
  * the shared field starts at four lines. It still grows with the text, up to the field's maximum.
  * Once the conversation has begun the field's own compact form applies.
  */

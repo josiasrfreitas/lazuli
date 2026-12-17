@@ -18,7 +18,7 @@ import { attentionCount, groupFact, urgencyOf, type PanelGroup } from "./pending
 import styles from "./inicio.module.css";
 
 /*
- * The Pendências groups, as composition A's workshop draws them (`inicio-workshop/pending`): a line
+ * The Pendências groups, as composition A's workshop drew them: a line
  * per group with its title, its most pressing case in words and its count in the tone of its level,
  * a gold stripe only when it needs attention now. The real page adds what the workshop could not:
  * a group opens in place on all its cases, each leading to where it is solved; the person's order and
