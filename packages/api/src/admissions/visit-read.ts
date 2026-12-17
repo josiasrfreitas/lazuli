@@ -32,6 +32,7 @@ export type CandidateVisit = Omit<VisitRow, "startTime" | "endTime"> & {
   teacherName: string | null | undefined;
   needsReschedule: boolean;
 };
+export const activeVisit = { deletedAt: null } as const;
 export async function candidateVisits(
   database: Prisma.TransactionClient,
   {
@@ -43,7 +44,7 @@ export async function candidateVisits(
   },
 ): Promise<CandidateVisit[]> {
   const rows = await database.entryVisit.findMany({
-    where: { candidateId: id, deletedAt: null },
+    where: { candidateId: id, ...activeVisit },
     include: visitInclude,
     orderBy: [{ date: "desc" }, { startTime: "desc" }],
   });

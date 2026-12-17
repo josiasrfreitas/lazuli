@@ -9,7 +9,7 @@ type Session = Parameters<typeof readSource>[0];
 export function subject(input: { nome: string; paths: string[]; now?: Date }): {
   token: (id: string) => string;
   read: (filters: NonNullable<Request["filtros"]>) => Promise<Result>;
-  check: (restricted: string, financial: boolean) => Promise<void>;
+  check: (restricted: string, financial: boolean, hidden?: string) => Promise<void>;
 } {
   const ids: string[] = [];
   function token(id: string): string {
@@ -51,7 +51,7 @@ export function subject(input: { nome: string; paths: string[]; now?: Date }): {
   return {
     token,
     read,
-    async check(restricted, financial) {
+    async check(restricted, financial, hidden) {
       for (const role of [
         "SYSTEM_ADMIN",
         "ADMIN",
@@ -64,6 +64,16 @@ export function subject(input: { nome: string; paths: string[]; now?: Date }): {
         const allowed =
           role === "SYSTEM_ADMIN" || role === "ADMIN" || (!financial && role !== "TEACHER");
         assert.equal(reply.message !== "Sem acesso.", allowed, role);
+      }
+      if (hidden) {
+        const reply = await readSource(session("SECRETARY"), {
+          nome,
+          filtros: { [hidden]: "PROFESSOR_001" },
+        });
+        assert.equal(reply.status, "feedback");
+        const schema = await readSource(session("SECRETARY"), { nome, esquema: true });
+        assert.equal(schema.status, "feedback");
+        assert.ok(!schema.message.includes('"' + hidden + '"'));
       }
       for (const filtros of [{ de: "invalid" }, { [restricted]: "private" }]) {
         const reply = await readSource(session("ADMIN"), { nome, filtros });
