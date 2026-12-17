@@ -315,19 +315,24 @@ void it("protects partial rows even if a later date still matches", () => {
   );
   results.set("r3", saved);
   const sum = { op: "group", by: [], metrics: { total_reais: "sum:valor_reais" } };
-  assert.throws(
-    () =>
-      run(
-        {
-          ids: ["r3"],
-          steps: [{ op: "filter", column: "data", test: "eq", value: "2026-01-10" }, sum],
-        },
-        results,
-      ),
-    /recorte/,
+  const warning = "Considera só as linhas de r3, que já era um recorte.";
+  const filtered = run(
+    {
+      ids: ["r3"],
+      steps: [{ op: "filter", column: "data", test: "eq", value: "2026-01-10" }, sum],
+    },
+    results,
   );
-  assert.throws(() => run({ ids: ["r3"], steps: [{ ...sum, by: ["aluno"] }] }, results), /recorte/);
-  assert.equal(run({ ids: ["r3"], steps: [sum] }, results).rows[0]?.total_reais, 200);
+  assert.equal(filtered.rows[0]?.total_reais, 200);
+  assert.equal(filtered.meaning, warning);
+  const grouped = run({ ids: ["r3"], steps: [{ ...sum, by: ["aluno"] }] }, results);
+  assert.equal(grouped.meaning, warning);
+  results.set("r4", grouped);
+  const reused = run({ ids: ["r4"], steps: [{ op: "select", columns: ["aluno"] }] }, results);
+  assert.equal(reused.meaning, warning);
+  const subtotal = run({ ids: ["r3"], steps: [sum] }, results);
+  assert.equal(subtotal.rows[0]?.total_reais, 200);
+  assert.equal(subtotal.meaning, undefined);
 });
 const member = (value: string): Input => ({ op: "filter", column: "aluno", test: "eq", value });
 void it("does not treat the remaining group member as the full group", () => {

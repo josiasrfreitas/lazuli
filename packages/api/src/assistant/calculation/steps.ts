@@ -39,6 +39,7 @@ const relativeFields = "column base by as";
 type Relative = Extract<Step, { op: "share" | "diff" | "variation" }>;
 export type Output = {
   partial?: boolean;
+  narrowed?: boolean;
   rows: Row[];
   names: string[];
   descriptions: Map<string, string>;
@@ -113,6 +114,7 @@ class StepRunner {
   private tracking: boolean;
   private rows: Row[];
   private partial = false;
+  private narrowed = false;
   private excluded = false;
   constructor(
     private readonly tables: Result[],
@@ -132,6 +134,7 @@ class StepRunner {
     return {
       rows: this.rows,
       partial: this.partial || this.excluded,
+      narrowed: this.narrowed,
       names: this.names,
       known: this.known,
       descriptions: this.descriptions,
@@ -157,7 +160,7 @@ class StepRunner {
 
   apply(step: Step, index: number): void {
     validate(step, index);
-    if (this.partial) checkSubsetStep(step);
+    if (this.partial) this.noteSubset(step);
     if (this.tracking && ["group", "pivot", "totals"].includes(step.op)) {
       this.included = installments(this.rows);
       this.tracking = false;
@@ -236,11 +239,27 @@ class StepRunner {
       this.checkCancellation();
       return matchesFilter(filter, record);
     });
+    this.checkEmptySubset();
     if (this.rows.length !== previous) {
       this.grand = undefined;
       if ((step.test === "ne" && step.value !== null) || this.groupScope(columnName))
         this.excluded = true;
     }
+  }
+  private checkEmptySubset(): void {
+    if (this.partial && this.rows.length === 0)
+      throw new Error(
+        "O resultado contém apenas um recorte das linhas. Refaça a leitura completa antes de calcular.",
+      );
+  }
+  private noteSubset(step: Step): void {
+    this.checkEmptySubset();
+    if (
+      step.op === "filter" ||
+      step.op === "pivot" ||
+      (step.op === "group" && (step.by?.length ?? 0) > 0)
+    )
+      this.narrowed = true;
   }
   private groupScope(column: string): boolean {
     return this.tables.some((table) =>
@@ -518,14 +537,4 @@ function checkRelative(rows: Row[], step: Relative): void {
 
 function operands({ column, base }: Relative): string[] {
   return base && base !== "@prev" ? [column, base] : [column];
-}
-function checkSubsetStep(step: Step): void {
-  if (
-    step.op === "filter" ||
-    step.op === "pivot" ||
-    (step.op === "group" && (step.by?.length ?? 0) > 0)
-  )
-    throw new Error(
-      "O resultado contém apenas um recorte das linhas. Refaça a leitura completa antes de calcular.",
-    );
 }

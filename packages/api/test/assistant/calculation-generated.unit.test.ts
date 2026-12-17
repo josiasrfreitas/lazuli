@@ -13,7 +13,7 @@ type Charge = {
 };
 type Sample = { results: Results; charges: Charge[]; attendance: Row[] };
 type Stage = { ids: string[]; steps: Input[]; sql: string; reopen?: boolean };
-type Chain = { stages: Stage[]; expected: number[]; unsafe: boolean };
+type Chain = { stages: Stage[]; expected: number[]; narrowed?: number[]; unsafe: boolean };
 
 function table(name: string, rows: Row[]): Result {
   const columns = Object.keys(rows[0]!).map((field) => ({
@@ -224,6 +224,7 @@ function chainFor(sample: Sample, seed: number): Chain {
       ),
     ],
     expected: [januaryTotal],
+    narrowed: [total(kept.filter((row) => january(row)))],
     unsafe: total(kept.filter((row) => january(row))) !== januaryTotal,
   };
 }
@@ -260,6 +261,15 @@ function sampleOnce(seed: number): string {
     return chain.unsafe ? "protected" : "refused " + error.message.split(".")[0];
   }
   assert.ok(out);
+  if (chain.narrowed) {
+    assert.equal(
+      out.meaning,
+      "Considera só as linhas de r5, que já era um recorte.",
+      "seed " + seed,
+    );
+    compareNumbers(out, { expected: chain.narrowed, seed });
+    return "warned";
+  }
   compareNumbers(out, { expected: chain.expected, seed });
   return "correct";
 }
