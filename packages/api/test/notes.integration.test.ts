@@ -7,7 +7,7 @@ import { db } from "@lazuli/db";
 import { notesRouter } from "../src/notes/router.js";
 import type { StaffUser } from "../src/trpc/context.js";
 
-test("note scope, history and competing writers", async (t) => {
+void test("note scope, history and competing writers", async (t) => {
   const staffUser = await db.user.create({
     data: { role: "ADMIN", name: "Notes", email: randomUUID() + "@example.test" },
   });

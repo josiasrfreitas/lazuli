@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { db, importLegacyNotes } from "@lazuli/db";
 import { createCaller, type StaffUser } from "@lazuli/api";
 
-test("legacy cutover, overlapping writes and detachment", async (t) => {
+void test("legacy cutover, overlapping writes and detachment", async (t) => {
   const users = await Promise.all(
     (["ADMIN", "SECRETARY", "COORDINATOR"] as const).map((role) =>
       db.user.create({ data: { name: role, role, email: randomUUID() + "@example.test" } }),

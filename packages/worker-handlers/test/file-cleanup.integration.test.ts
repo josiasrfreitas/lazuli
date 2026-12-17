@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { db } from "@lazuli/db";
 import { cleanExpiredFiles } from "../src/file-cleanup.js";
-test("concurrent recovery leases failed uploads and retries storage failures", async (t) => {
+void test("concurrent recovery leases failed uploads and retries storage failures", async (t) => {
   const user = await db.user.create({
     data: { name: "cleanup", email: randomUUID() + "@example.test", role: "ADMIN" },
   });

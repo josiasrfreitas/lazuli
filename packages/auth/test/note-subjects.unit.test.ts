@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { allowedSubjects, mayChangeNote } from "../src/capabilities.js";
-test("subjects are closed and author rights require current access", () => {
+void test("subjects are closed and author rights require current access", () => {
   const all = ["GENERAL", "PEDAGOGICAL", "FINANCIAL", "PERSONAL"];
   for (const role of ["ADMIN", "SYSTEM_ADMIN"] as const)
     assert.deepEqual(allowedSubjects(role), all);
