@@ -115,7 +115,6 @@ type Situation = Academic &
     authorized: boolean;
     rooms: Room[];
   };
-const YEAR_MONTHS = 12;
 function renewalFor(
   row: Row,
   { finance, last, current, start }: Situation & { start: string },
@@ -128,9 +127,7 @@ function renewalFor(
   )
     return null;
   if (last) return "decision";
-  return last === false && current && finance.durationMonths === YEAR_MONTHS
-    ? "presumed"
-    : "unrecorded";
+  return last === false && current ? "presumed" : "unrecorded";
 }
 function placementGaps(row: Row, { rooms, roomId }: Situation): string[] {
   const gaps: string[] = [];

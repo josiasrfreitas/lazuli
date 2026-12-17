@@ -232,6 +232,16 @@ async function seed(): Promise<void> {
       },
     },
   });
+  await db.contract.createMany({
+    data: [2, 3, 699].map((index) => ({
+      payerId: key,
+      studentId: ids.at(index)!.studentId,
+      durationMonths: index === 2 ? 6 : null,
+      startsOn: new Date("2096-04-01"),
+      endsOn: day("03-31"),
+      agreedOn: new Date("2096-03-30"),
+    })),
+  });
   await db.semesterPlacement.createMany({
     data: ids.map((row) => ({
       id: row.id,
@@ -323,6 +333,15 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
     assert.equal(JSON.stringify(board).includes("texto privado"), false);
   });
   const overdue = board.people.find((candidate) => candidate.id === selected(1).id)!;
+  await context.test(
+    "renewal ignores recorded duration and preserves final-stage decisions",
+    () => {
+      const renewals = new Map(board.people.map((row) => [row.id, row.renewal]));
+      assert.equal(renewals.get(selected(2).id), "presumed");
+      assert.equal(renewals.get(selected(3).id), "presumed");
+      assert.equal(renewals.get(selected(699).id), "decision");
+    },
+  );
   await context.test("renewal and contract signature", async () => {
     assert.equal(overdue.renewal, "presumed");
     assert.equal(overdue.finance?.lateInstallment, true);
