@@ -181,7 +181,14 @@ function listed(places: readonly string[]): string {
   return LIST.format(rest > 0 ? [...named, `mais ${String(rest)}`] : named);
 }
 /** What the drawing cannot say by itself: what is missing, what is partial, what was left out. */
-export function notesOf({ panels, places, axis, dropped, leftOut }: DrawnChart): string[] {
+export function notesOf({
+  panels,
+  places,
+  axis,
+  dropped,
+  leftOut,
+  meanWithout,
+}: DrawnChart): string[] {
   const series = panels.flatMap(({ layers }) => layers.filter((layer) => isSeries(layer)));
   const notes = series.flatMap(({ name, points }) =>
     (["unrecorded", "unread"] as const).flatMap((absent) => {
@@ -196,6 +203,8 @@ export function notesOf({ panels, places, axis, dropped, leftOut }: DrawnChart):
   if (partial && axis === "month")
     notes.push(`O mês de ${placeText(partial.key)} ainda está em curso.`);
   if (leftOut) notes.push(`${placeText(leftOut)} ficou de fora: o mês ainda está em curso.`);
+  if (meanWithout)
+    notes.push(`A média não conta ${placeText(meanWithout)}, que ainda está em curso.`);
   if (dropped > 0)
     notes.push(
       dropped === 1

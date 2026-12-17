@@ -6,6 +6,7 @@ import { keyOf, periodsOf, shiftMonth, type Axis, type Bounds, type Key } from "
 import type { DrawnLayer, Origin, Point } from "./layers-drawn.js";
 import { spokenGoal } from "./layers-goal.js";
 import type { Layer } from "./layers-schema.js";
+import { flat, meanOfWholeMonths } from "./layers-mean.js";
 import { countsEvents, type Proof } from "./layers-zero.js";
 import { measureOf, type Measure } from "./layers-units.js";
 
@@ -23,7 +24,8 @@ export type Context = {
   /** Today, `AAAA-MM-DD`, in the school's time. */
   today: string;
 };
-export type Setting = Context & { axis: Axis };
+export type Adjusted = { from: number; to: number };
+export type Setting = Context & { axis: Axis; adjusted: Adjusted[] };
 export type Draft = {
   layer: DrawnLayer;
   /** Null for a goal said without a unit, which takes the panel's. */
@@ -78,7 +80,7 @@ function headingOf(
 }
 
 /** A cell in the words of the screen. */
-function wordOf(
+export function wordOf(
   { value, column, result }: { value: Cell | undefined; column: string; result: Result },
   { labels, reveal }: Pick<Context, "labels" | "reveal">,
 ): string {
@@ -257,10 +259,11 @@ function ruleOf(
   { result, setting }: { result: Result; setting: Setting },
 ): Draft {
   requireColumns({ id: layer.result, result }, { any: [], numeric: [layer.y] });
-  requirePart(result.rows.length === 1, "rule exige um resultado de uma linha.");
+  // A mean repeated at every month is the same level written many times.
+  const level = flat(result.rows, layer.y);
+  requirePart(level !== null, "rule exige um valor só: uma linha, ou o mesmo valor em todas.");
   const measure = measureOf(result, layer.y);
-  const value = valueAt(result.rows[0]!, { column: layer.y, factor: measure.factor });
-  requirePart(value !== null, "rule está sem valor.");
+  const value = level * measure.factor;
   const origins = originsOf(result, setting);
   return { layer: { mark: "rule", name: layer.name, value, origins }, measure, ...LEVEL };
 }
@@ -273,11 +276,28 @@ function goalOf({ said, name }: GoalLayer, { messages }: Context): Draft {
   return { layer: { mark: "goal", name, value: goal.value, origins: [] }, measure, ...LEVEL };
 }
 
+const monthWidth = 7;
+/** The result with its mean of months taken without the one under way, when it is one. */
+async function withWholeMonths(
+  { result: id, y }: { result: string; y: string },
+  { result, setting }: { result: Result; setting: Setting },
+): Promise<Result> {
+  const proof = setting.proof?.(id);
+  if (setting.axis !== "month" || !proof) return result;
+  const current = setting.today.slice(0, monthWidth);
+  const to = await meanOfWholeMonths(result, { y, proof, current });
+  if (to === null) return result;
+  const { factor } = measureOf(result, y);
+  setting.adjusted.push({ from: Number(result.rows[0]?.[y]) * factor, to: to * factor });
+  return { ...result, rows: result.rows.map((row) => ({ ...row, [y]: to })) };
+}
+
 export async function draftsOf(layer: Layer, setting: Setting): Promise<Draft[]> {
   requirePart(oneLine(layer.name), "dê à camada um nome de uma linha.");
   if (layer.mark === "goal") return [goalOf(layer, setting)];
-  const result = await setting.load(layer.result);
+  const loaded = await setting.load(layer.result);
+  if (layer.mark === "band") return [bandOf(layer, { result: loaded, setting })];
+  const result = await withWholeMonths(layer, { result: loaded, setting });
   if (layer.mark === "rule") return [ruleOf(layer, { result, setting })];
-  if (layer.mark === "band") return [bandOf(layer, { result, setting })];
   return seriesOf(layer, { result, setting });
 }

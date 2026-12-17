@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { calculate } from "../../src/assistant/calculation/index.js";
+import type { Result } from "../../src/assistant/result.js";
 import { examples } from "../../scripts/lapis-criativo/layers-examples.js";
 import { spokenGoal } from "../../scripts/lapis-criativo/layers-goal.js";
 import { resultsFor } from "../../scripts/lapis-criativo/layers-results.js";
@@ -10,6 +12,9 @@ import {
   type LayeredChart,
 } from "../../scripts/lapis-criativo/layers-schema.js";
 import { countsEvents, whollyRead } from "../../scripts/lapis-criativo/layers-zero.js";
+import { meanOfWholeMonths } from "../../scripts/lapis-criativo/layers-mean.js";
+import { scoreOf } from "../../scripts/lapis-criativo/lab-score.js";
+import { reasonOf } from "../../scripts/lapis-criativo/lab-calculate.js";
 import { resolveLayers, type Resolved } from "../../scripts/lapis-criativo/layers.js";
 import type { DrawnSeries } from "../../scripts/lapis-criativo/layers-drawn.js";
 
@@ -221,4 +226,89 @@ void test("reads a goal from what the person wrote, even when the copy is cut sh
   assert.deepEqual(said("1,5 milhão", "queremos 1,5 milhão"), { value: 1_500_000, kind: null });
   assert.match(String(said("200 em 2027", "200 em 2027")), /único número/u);
   assert.match(String(said("40 mil", "a meta é 50 mil")), /não disse/u);
+});
+
+const months: Result = {
+  name: "calcular",
+  columns: [
+    { name: "mes", type: "text" },
+    { name: "recebido_reais", type: "number" },
+  ],
+  rows: [
+    { mes: "2026-10", recebido_reais: 50 },
+    { mes: "2026-11", recebido_reais: 70 },
+    { mes: "2026-12", recebido_reais: 15 },
+  ],
+  filters: {},
+  total: 3,
+  cut: false,
+};
+async function meanBy(sql: string, source = months): Promise<number | null> {
+  const call = { ids: ["r1"], motor: "sql", sql };
+  const results = new Map([["r1", source]]);
+  const result = await calculate(call, { results, engine: "ladder", groups: new Map() });
+  return meanOfWholeMonths(result, {
+    ["y"]: "media_reais",
+    proof: { call, source },
+    current: "2026-12",
+  });
+}
+
+void test("takes the mean of months again without the one under way", async () => {
+  assert.equal(await meanBy("SELECT AVG(recebido_reais) AS media_reais FROM r1"), 60);
+  assert.equal(
+    await meanBy("SELECT mes, AVG(recebido_reais) OVER () AS media_reais FROM r1 ORDER BY mes"),
+    60,
+  );
+  const listed = {
+    ...months,
+    rows: [...months.rows, { mes: "2026-12", recebido_reais: 5 }],
+    total: 4,
+  };
+  const inside = "(SELECT mes, SUM(recebido_reais) AS total_reais FROM r1 GROUP BY mes)";
+  assert.equal(await meanBy(`SELECT AVG(total_reais) AS media_reais FROM ${inside}`, listed), 60);
+});
+
+void test("leaves alone a mean that is not of months, or already leaves this one out", async () => {
+  const listed = { ...months, rows: [...months.rows, ...months.rows], total: 6 };
+  assert.equal(await meanBy("SELECT AVG(recebido_reais) AS media_reais FROM r1", listed), null);
+  assert.equal(
+    await meanBy("SELECT AVG(recebido_reais) AS media_reais FROM r1 WHERE mes < '2026-12'"),
+    null,
+  );
+  assert.equal(await meanBy("SELECT SUM(recebido_reais) / 3 AS media_reais FROM r1"), null);
+});
+
+void test("accepts a person's reading of the question and tells another one apart", () => {
+  const text = (words: string): Parameters<typeof scoreOf>[1] => ({
+    parts: [{ type: "text", text: words }],
+    windows: [null],
+  });
+  const truths = [
+    { name: "por pagador", accepted: true, values: [5280, 5150] },
+    { name: "por aluno", accepted: false, values: [3000, 3000] },
+  ];
+  assert.equal(scoreOf(truths, text("R$ 5.150,00 e R$ 5.280,00"))?.reading, "por pagador");
+  assert.equal(scoreOf(truths, text("cinco com R$ 3.000,00 cada"))?.accepted, false);
+  const goal = [
+    { name: "meta", accepted: true, values: [1, 2, 3], months: ["2026-07", "2026-08", "2026-09"] },
+  ];
+  assert.equal(scoreOf(goal, text("Você bateu de julho a setembro. Outubro não."))?.right, 3);
+  assert.notEqual(scoreOf(goal, text("Você bateu em julho e agosto."))?.right, 3);
+});
+
+void test("tells the model only the reasons the calculation itself wrote", async () => {
+  const context = { results: new Map([["r1", months]]), engine: "ladder", groups: new Map() };
+  const reason = (sql: string): Promise<string> =>
+    calculate({ ids: ["r1"], motor: "sql", sql }, context as Parameters<typeof calculate>[1]).then(
+      () => "",
+      (error: unknown) => reasonOf(error),
+    );
+  assert.match(await reason("SELECT lucro FROM r1"), /Coluna inexistente.*lucro/u);
+  assert.ok((await reason("SELECT mes FROM r1 WHERE (")).length <= 400);
+  assert.equal(
+    reasonOf(new TypeError("Cannot read 'Maria' of undefined")),
+    "Falha de cálculo (TypeError).",
+  );
+  assert.equal(reasonOf(new Error("row 12: Maria Souza")), "Falha de cálculo (Error).");
 });

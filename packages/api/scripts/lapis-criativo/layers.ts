@@ -8,7 +8,14 @@ import {
   type Axis,
   type Key,
 } from "./layers-axis.js";
-import { draftsOf, oneLine, type Context, type Draft, type Setting } from "./layers-draft.js";
+import {
+  draftsOf,
+  oneLine,
+  type Adjusted,
+  type Context,
+  type Draft,
+  type Setting,
+} from "./layers-draft.js";
 import type {
   DrawnBand,
   DrawnChart,
@@ -25,7 +32,9 @@ import { whollyRead } from "./layers-zero.js";
  * fails leaves alone, with the reason; the ones that stay are drawn and the chart says one is out.
  */
 
-export type Resolved = { chart: DrawnChart | null; problems: string[] };
+/** `adjusted` holds the means taken again without the month under way. */
+export type Resolved = { chart: DrawnChart | null; problems: string[]; adjusted: Adjusted[] };
+export type { Adjusted } from "./layers-draft.js";
 type Panel = { title: string | null; drafts: Draft[] };
 
 const maxPanels = 3;
@@ -158,11 +167,11 @@ function checkFrame({ title, panels }: LayeredChart): void {
 
 async function assemble(
   chart: LayeredChart,
-  { context, problems }: { context: Context; problems: string[] },
+  { context, problems, adjusted }: { context: Context; problems: string[]; adjusted: Adjusted[] },
 ): Promise<DrawnChart | null> {
   checkFrame(chart);
   const { axis, title, width } = chart;
-  const setting = { ...context, axis };
+  const setting = { ...context, axis, adjusted };
   const panels: Panel[] = [];
   for (const request of chart.panels) {
     const panel = await settle(request, { setting, problems });
@@ -196,16 +205,22 @@ async function assemble(
       ...(key === current ? { partial: true as const } : {}),
     })),
     ...(leftOut ? { leftOut } : {}),
+    ...(adjusted.length > 0 && current ? { meanWithout: current } : {}),
     panels: panels.map((panel) => drawPanel(panel, setting)),
   };
 }
 
 export async function resolveLayers(chart: LayeredChart, context: Context): Promise<Resolved> {
   const problems: string[] = [];
+  const adjusted: Adjusted[] = [];
   try {
-    return { chart: await assemble(chart, { context, problems }), problems };
+    return {
+      chart: await assemble(chart, { context, problems, adjusted }),
+      problems,
+      adjusted,
+    };
   } catch (error) {
     if (!(error instanceof PartError)) throw error;
-    return { chart: null, problems: [...problems, error.message] };
+    return { chart: null, problems: [...problems, error.message], adjusted };
   }
 }

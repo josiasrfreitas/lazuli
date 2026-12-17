@@ -1,4 +1,10 @@
-import { streamText, type LanguageModel, type LanguageModelUsage, type ModelMessage } from "ai";
+import {
+  streamText,
+  type LanguageModel,
+  type LanguageModelUsage,
+  type ModelMessage,
+  type ToolSet,
+} from "ai";
 import { z } from "zod/v4";
 
 import type { AnswerPart } from "../../src/assistant/answer.js";
@@ -13,10 +19,11 @@ import type { Conversation, VisibleSource } from "../../src/assistant/session.js
 import { SourceError } from "../../src/assistant/sources/contract.js";
 import { load, tools } from "../../src/assistant/tools.js";
 import { PartError } from "../../src/assistant/visuals.js";
+import { calcular, traced, type Traced } from "./lab-calculate.js";
 import { guideOf, outputOf, type Level } from "./lab-levels.js";
 import type { DrawnChart } from "./layers-drawn.js";
 import { layeredChart } from "./layers-schema.js";
-import { resolveLayers } from "./layers.js";
+import { resolveLayers, type Adjusted } from "./layers.js";
 
 /*
  * One question answered at one level. It is the engine's own loop with the same tools, prompt and
@@ -28,8 +35,7 @@ export type Answered = {
   parts: (AnswerPart | DrawnChart | null)[];
   problems: string[];
   repaired: boolean;
-  calls: { id: string; input: Input }[];
-  results: Results;
+  trace: Traced[];
 };
 export type Bench = {
   level: Level;
@@ -37,6 +43,10 @@ export type Bench = {
   conversation: Conversation;
   actor: Actor;
   finish: (usage: LanguageModelUsage) => Promise<void>;
+  /** Every call, also the failed ones; filled as they happen. */
+  trace: Traced[];
+  /** Whether the model reads why a calculation failed. */
+  reasons: boolean;
 };
 type Setting = Bench & {
   catalog: readonly VisibleSource[];
@@ -52,6 +62,10 @@ const maxSteps = 11;
 const recentResults = 4;
 const dayWidth = 10;
 const envelope = z.strictObject({ parts: z.array(z.unknown()).max(6) });
+const money = new Intl.NumberFormat("pt-BR", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 const alias = /\b[A-Z]+(?:_[A-Z]+)*_\d+\b/gu;
 
 /** Every alias in those texts, with the words it stands for. */
@@ -71,12 +85,12 @@ function textsOf({ rows }: Result): string[] {
 async function drawLayers(
   value: unknown,
   setting: Setting,
-): Promise<{ part: DrawnChart | null; problems: string[] }> {
+): Promise<{ part: DrawnChart | null; problems: string[]; adjusted: readonly Adjusted[] }> {
   const parsed = layeredChart.safeParse(value);
-  if (!parsed.success) return { part: null, problems: ["layers: formato inválido."] };
+  if (!parsed.success) return { part: null, problems: ["layers: formato inválido."], adjusted: [] };
   const { conversation, catalog, results, calls, actor } = setting;
   const words = await wordsFor([JSON.stringify(value)], conversation);
-  const { chart, problems } = await resolveLayers(parsed.data, {
+  const { chart, problems, adjusted } = await resolveLayers(parsed.data, {
     load: async (id) => {
       try {
         const result = results.get(id) ?? (await conversation.result(id));
@@ -101,7 +115,7 @@ async function drawLayers(
       .format(actor.now)
       .slice(0, dayWidth),
   });
-  return { part: chart, problems };
+  return { part: chart, problems, adjusted };
 }
 
 function isLayers(value: unknown): boolean {
@@ -115,9 +129,9 @@ async function decode(raw: string, setting: Setting): Promise<Pick<Decoded, "par
   const problems: string[] = [];
   for (const value of parts) {
     if (!isLayers(value)) continue;
-    const { part, problems: found } = await drawLayers(value, setting);
+    const { part, problems: found, adjusted } = await drawLayers(value, setting);
     drawn.push(part);
-    problems.push(...found);
+    problems.push(...found, ...staleMeans(raw, adjusted));
   }
   const others = parts.filter((value) => !isLayers(value));
   if (others.length === 0) return { parts: drawn, problems };
@@ -130,11 +144,41 @@ async function decode(raw: string, setting: Setting): Promise<Pick<Decoded, "par
   return { parts: [...ordered, ...pending], problems: [...problems, ...rest.problems] };
 }
 
+/** The engine's reading tool as it is, and its calculation with the reason written down. */
+function benchTools(
+  setting: Setting,
+  { signal, abort }: { signal: AbortSignal; abort: AbortController },
+): ToolSet {
+  const { conversation, results, calls, previous, trace, reasons, catalog } = setting;
+  const state = { conversation, results, calls, previous, trace, reasons, signal, abort };
+  const events = (): Promise<void> => Promise.resolve();
+  const { consultar } = tools(conversation, {
+    ...state,
+    catalog,
+    events,
+  });
+  if (!consultar) throw new Error("Missing tool");
+  return {
+    consultar: traced("consultar", { tool: consultar, state }),
+    calcular: calcular(state),
+  };
+}
+
+/** A mean the answer still writes with the month under way in it, against the chart beside it. */
+function staleMeans(raw: string, adjusted: readonly Adjusted[]): string[] {
+  return adjusted
+    .filter(({ from }) => raw.includes(money.format(from)))
+    .map(
+      ({ from, to }) =>
+        `texto: a média sem o mês em curso é ${money.format(to)}, e o gráfico usa essa. Troque ${money.format(from)} por ela e diga que o mês em curso ficou de fora.`,
+    );
+}
+
 async function attempt(
   messages: ModelMessage[],
   { setting, rewrite }: { setting: Setting; rewrite: boolean },
 ): Promise<Decoded> {
-  const { level, model, actor, catalog, conversation, calls, results, previous, finish } = setting;
+  const { level, model, actor, catalog, finish } = setting;
   const abort = new AbortController();
   const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(deadline)]);
   let completed = 0;
@@ -159,15 +203,7 @@ async function attempt(
     onError: ({ error }) => {
       failed = error;
     },
-    tools: tools(conversation, {
-      calls,
-      results,
-      events: () => Promise.resolve(),
-      signal,
-      abort,
-      catalog,
-      previous,
-    }),
+    tools: benchTools(setting, { signal, abort }),
     onStepEnd: async (step) => {
       completed++;
       await finish(step.usage);
@@ -247,7 +283,6 @@ export async function ask(
     parts: chosen.parts,
     problems: first.problems,
     repaired: chosen !== first,
-    calls: [...calls].map(([id, input]) => ({ id, input })),
-    results,
+    trace: bench.trace,
   };
 }

@@ -7,7 +7,7 @@ import type { Level } from "./lab-levels.js";
 import { examples } from "./layers-examples.js";
 
 /*
- * A model that always reads the receipts, groups them by month and draws them. It answers nothing;
+ * A model that always reads the receipts, makes one mistake, groups them by month and draws them. It answers nothing;
  * it walks the loop, the tools, the checks and the files without a key and without a cost.
  */
 type Item = { type?: string; role?: string; output?: string };
@@ -60,14 +60,21 @@ function drawn(result: string, level: Level): object {
 function respond(body: string, level: Level): object[] {
   const { input } = JSON.parse(body) as { input: Item[] };
   const turn = input.slice(input.findLastIndex(({ role }) => role === "user"));
-  const ids = turn
+  const outputs = turn
     .filter(({ type, output }) => type === "function_call_output" && output)
-    .map(({ output }) => (JSON.parse(output ?? "{}") as { id?: string }).id ?? "");
-  const [receipts, months] = ids;
+    .map(({ output }) => JSON.parse(output ?? "{}") as { id?: string; erro?: string });
+  const [receipts, months] = outputs.flatMap(({ id }) => id ?? []);
   if (!receipts)
     return callOf("consultar", {
       nome: "lista_recebimentos",
       filtros: { de: "2026-07-01", ate: "2026-12-31" },
+    });
+  // A wrong column on purpose, so a failed calculation walks the path too.
+  if (!outputs.some(({ erro }) => erro))
+    return callOf("calcular", {
+      ids: [receipts],
+      motor: "sql",
+      sql: `SELECT SUM(lucro_reais) AS lucro_reais FROM ${receipts}`,
     });
   if (!months)
     return callOf("calcular", {

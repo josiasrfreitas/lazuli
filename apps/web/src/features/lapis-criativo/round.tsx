@@ -18,6 +18,7 @@ import { LayersChart } from "./layers-chart";
 type Part = Exclude<TurnPart, { type: "omitted" }> | DrawnChart | null;
 export type RoundRow = {
   level: string;
+  round?: number;
   talk: string;
   question: string;
   ok: boolean;
@@ -86,7 +87,7 @@ function Answer({ row }: { row: RoundRow }): ReactElement {
     () => ({ engine: engineOf(row), conversation: "round", restart: () => {} }),
     [row],
   );
-  const { level, ms, costUsd, right, problems, error, parts } = row;
+  const { level, round, ms, costUsd, right, problems, error, parts } = row;
   const facts = [
     `${(ms / SECOND).toFixed(1)} s`,
     `US$ ${costUsd.toFixed(CENT_DIGITS)}`,
@@ -96,7 +97,8 @@ function Answer({ row }: { row: RoundRow }): ReactElement {
   return (
     <div className="grid min-w-0 content-start gap-3" data-level={level}>
       <p className="m-0 text-caption text-muted-foreground">
-        <strong className="text-heading">{level}</strong> {facts.join(" · ")}
+        <strong className="text-heading">{round ? `${level} · ${String(round)}ª` : level}</strong>{" "}
+        {facts.join(" · ")}
       </p>
       {error ? <p className="m-0 text-caption text-destructive">{error}</p> : null}
       <AssistantSource value={source}>
@@ -126,7 +128,7 @@ export function Round({ rows }: { rows: readonly RoundRow[] }): ReactElement {
           <h2 className="m-0 text-panel-title text-heading">{answers[0]?.question}</h2>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,26rem),1fr))] gap-6">
             {answers.map((row) => (
-              <Answer key={row.level} row={row} />
+              <Answer key={`${row.level} ${String(row.round)}`} row={row} />
             ))}
           </div>
         </article>

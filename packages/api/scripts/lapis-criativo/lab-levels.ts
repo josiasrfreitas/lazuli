@@ -7,10 +7,11 @@ import { examples } from "./layers-examples.js";
 import { layeredChart, layersGuide } from "./layers-schema.js";
 
 /*
- * N0 is the Lápis of today. N1 adds the chart of layers with the least that explains it; N2 adds
- * when to reach for it and three short examples. Model, data, tools and questions stay the same.
+ * N0 is the Lápis of today. N2 adds the chart of layers, when to reach for it and three short
+ * examples. Model, data, tools and questions stay the same. N1, the chart with only its schema
+ * explained, was measured on 2026-12-17 and dropped: it got fewer numbers right and used it less.
  */
-export const levels = ["N0", "N1", "N2"] as const;
+export const levels = ["N0", "N2"] as const;
 export type Level = (typeof levels)[number];
 
 const layered = Output.object({
@@ -31,5 +32,5 @@ export function outputOf(level: Level): typeof currentOutput {
 }
 export function guideOf(level: Level): string {
   if (level === "N0") return "";
-  return "\n" + (level === "N1" ? layersGuide : layersGuide + "\n" + composing);
+  return "\n" + layersGuide + "\n" + composing;
 }

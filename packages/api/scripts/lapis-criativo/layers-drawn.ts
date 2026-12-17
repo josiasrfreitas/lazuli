@@ -47,6 +47,8 @@ export type DrawnChart = Pick<LayeredChart, "title" | "width" | "axis"> & {
   panels: DrawnPanel[];
   /** The month under way, when an index leaves it out: half a month would read as a fall. */
   leftOut?: string;
+  /** The month under way, when a mean is taken without it. */
+  meanWithout?: string;
   /** How many layers were refused. */
   dropped: number;
 };
