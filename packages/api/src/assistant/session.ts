@@ -13,6 +13,7 @@ import { Aliases, createAliasBook, type AliasBook, directory, type Revealed } fr
 import { sources } from "./sources/index.js";
 import { permitted, querySource, type Request } from "./sources/registry.js";
 import { SourceError, type Column, type Source } from "./sources/contract.js";
+import { sourceLabels } from "./presentation.js";
 import { grants, page } from "./window.js";
 
 export type Session = Pick<Context, "staffUser" | "db" | "requestId" | "now"> & {
@@ -287,9 +288,13 @@ export async function openConversation(
         return directoryEntries.deliver(text);
       }),
     window: (request) =>
-      checked(async ({ aliases }) => {
+      checked(async ({ aliases, visible }) => {
         if (request.conversation !== conversationId) deny();
-        return page(request, { result: saved(state, request.result), aliases: await aliases() });
+        return page(request, {
+          result: saved(state, request.result),
+          aliases: await aliases(),
+          labels: sourceLabels(visible.map((source) => describe(source))),
+        });
       }),
   };
 }

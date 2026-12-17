@@ -1,4 +1,4 @@
-import { displayedValue } from "./presentation.js";
+import { shownColumn, wordFor, type SourceLabels } from "./presentation.js";
 import type { ResultRequest, ResultWindow } from "./answer.js";
 import type { Aliases } from "./aliases.js";
 import type { Result, Row, Cell } from "./result.js";
@@ -75,14 +75,24 @@ function compare(left: Cell, right: Cell): number {
 }
 export function page(
   request: ResultRequest,
-  { result, aliases }: { result: Result; aliases: Aliases },
+  {
+    result,
+    aliases,
+    labels = {},
+  }: { result: Result; aliases: Aliases; labels?: Record<string, SourceLabels> },
 ): ResultWindow {
   const { columns, sort, offset, limit } = request;
   const available = new Map(result.columns.map((column) => [column.name, column]));
+  // A pivot may be labelled by a person; without a grant it says so, like any other cell.
+  const deliver = (text: string): string => {
+    const shown = aliases.deliver(text);
+    return shown.unknown.length > 0 ? unavailable : shown.text;
+  };
   const selected = columns.map((key) => {
     const column = available.get(key);
     if (!column) throw new SourceError("Coluna indisponível.");
-    return column;
+    const shown = shownColumn(column, { result, labels });
+    return shown.label === undefined ? shown : { ...shown, label: deliver(shown.label) };
   });
   const display = projector(result, aliases);
   const project = (row: Row): Row =>
@@ -90,11 +100,10 @@ export function page(
   const rows = result.rows.map(project);
   if (sort) {
     if (!columns.includes(sort.column)) throw new SourceError("Ordenação indisponível.");
+    const values = selected.find((column) => column.name === sort.column)?.values;
     const sortKey = (row: Row): Cell => {
       const value = row[sort.column] ?? null;
-      return typeof value === "string"
-        ? displayedValue({ source: result.name, column: sort.column }, value)
-        : value;
+      return typeof value === "string" ? wordFor(value, values) : value;
     };
     rows.sort(
       (left, right) => compare(sortKey(left), sortKey(right)) * (sort.direction === "asc" ? 1 : -1),

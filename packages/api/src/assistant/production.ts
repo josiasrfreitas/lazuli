@@ -38,6 +38,9 @@ async function generate(
   const { local, history } = active;
   const conversation = (combined: AbortSignal): Promise<Conversation> =>
     openConversation(session, local, { signal: combined });
+  const readable = await conversation(signal);
+  const catalog = await readable.catalog();
+  if (catalog.length === 0) throw new AssistantError("sources");
   const hold = reserve(session, lease);
   let denied: AssistantError | undefined;
   const accounting = meter(modelId, async (amount) => {

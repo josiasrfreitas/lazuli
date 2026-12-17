@@ -9,7 +9,7 @@ export type DataPart = Exclude<AnswerPart, { type: "text" }>;
 export type TurnPart = { position: number } & (AnswerPart | { type: "omitted" });
 export type Progress =
   | { step: "understanding" | "calculating" }
-  | { step: "reading"; source: string };
+  | { step: "reading"; subject: string | undefined };
 
 export type Turn = {
   id: string;
@@ -68,7 +68,7 @@ export function applyEvent(turn: Turn, event: AnswerEvent): Turn {
   if (turn.status !== "running") return turn;
   switch (event.type) {
     case "reading": {
-      return { ...turn, progress: { step: "reading", source: event.source } };
+      return { ...turn, progress: { step: "reading", subject: event.subject } };
     }
     case "calculating": {
       return { ...turn, progress: { step: "calculating" } };

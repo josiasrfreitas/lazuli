@@ -8027,6 +8027,8 @@
   "assistantExampleRevenue": "Quanto recebemos por mês neste ano?",
   "assistantExampleMakeups": "Quais reposições ainda faltam marcar?",
   "assistantCalculating": "Fazendo as contas…",
+  "assistantAnySubject": "os registros da escola",
+  "assistantNoSubject": "Nenhum assunto da escola está liberado para você aqui. Fale com a administração.",
   "assistantSlow": "Está levando mais que o normal. Se preferir, pare e pergunte de outro jeito.",
   "assistantStopped": "Resposta interrompida",
   "assistantExpired": "Essa conversa expirou. Comece outra.",
@@ -8047,5 +8049,13 @@
   "assistantChartCut": "O gráfico mostra {0} de {1}. Peça um filtro para ver os demais.",
   "assistantEmpty": "Nenhum registro para esse recorte.",
   "assistantChartHint": "Use as setas para a esquerda e para a direita para ler os valores.",
+  "lapisOwnTitle": "Minha conta",
+  "lapisOwnLabel": "Usar o Lápis na minha conta",
+  "lapisOwnHint": "Vale só para a sua conta e pode ser desligado a qualquer momento.",
+  "lapisOwnSimulating": "Volte ao seu próprio perfil para mudar isto.",
+  "lapisOwnOn": "Ligado. O Início já abre com o Lápis.",
+  "lapisOwnOff": "Desligado. O Início voltou ao chat de antes.",
+  "lapisOwnFailed": "Não foi possível salvar. Nada mudou; tente de novo.",
+  "lapisOwnUnread": "Não foi possível ler a sua escolha. Recarregue a página.",
   "assistantLabTitle": "Laboratório do Lápis"
 }

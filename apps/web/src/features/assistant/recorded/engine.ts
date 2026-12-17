@@ -1,4 +1,4 @@
-import type { AssistantResult as Result, ResultRequest } from "@lazuli/api";
+import type { ResultRequest, ResultWindow as Result } from "@lazuli/api";
 
 import type { AssistantEngine } from "../engine";
 import { recordedSteps } from "./answers";

@@ -21,7 +21,6 @@ import { labCopy } from "../chat-lab/copy";
 import { AnswerActions } from "../chat-elements/message-actions";
 import styles from "./assistant.module.css";
 import { ChartPart } from "./chart-part";
-import { subjectOf } from "./columns";
 import { LapisMark, type LapisPose } from "./lapis-mark";
 import { Notice, PartBoundary } from "./part-frame";
 import { TablePart } from "./table-part";
@@ -37,7 +36,7 @@ const SLOW_MS = 10_000;
 
 function progressText(progress: Progress): string {
   if (progress.step === "reading")
-    return formatMessage(copyPt.chatReading, subjectOf(progress.source));
+    return formatMessage(copyPt.chatReading, progress.subject ?? copyPt.assistantAnySubject);
   return progress.step === "calculating" ? copyPt.assistantCalculating : copyPt.chatUnderstanding;
 }
 
@@ -104,6 +103,7 @@ const FAILURES: Record<AnswerFailure, { message: string; remedy: Remedy }> = {
   expired: { message: copyPt.assistantExpired, remedy: "restart" },
   size: { message: copyPt.assistantSize, remedy: "restart" },
   budget: { message: copyPt.assistantBudget, remedy: null },
+  sources: { message: copyPt.assistantNoSubject, remedy: null },
 };
 
 function endOf({ status, failure }: Turn): { message: string; remedy: Remedy; broken: boolean } {

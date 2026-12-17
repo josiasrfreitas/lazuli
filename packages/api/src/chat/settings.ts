@@ -242,3 +242,24 @@ export async function chatOnHome(
   });
   return { mayUseChat: true, lapis: user?.chatVersion === "LAPIS" };
 }
+
+export const ownVersionInputSchema = z.object({ version: z.enum(["CURRENT", "LAPIS"]) }).strict();
+type OwnVersion = z.infer<typeof ownVersionInputSchema>;
+
+export function readOwnVersion(
+  db: Pick<Context["db"], "user">,
+  userId: string,
+): Promise<OwnVersion> {
+  return db.user
+    .findUniqueOrThrow({ where: { id: userId }, select: { chatVersion: true } })
+    .then(({ chatVersion }) => ({ version: chatVersion }));
+}
+
+/** Choosing a version never grants the chat: who may use it is decided apart. */
+export async function saveOwnVersion(
+  db: Pick<Context["db"], "user">,
+  { userId, version }: OwnVersion & { userId: string },
+): Promise<OwnVersion> {
+  await db.user.update({ where: { id: userId }, data: { chatVersion: version } });
+  return { version };
+}

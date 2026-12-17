@@ -185,7 +185,7 @@ function DeveloperActions({ chat }: { chat: ReturnType<typeof useChatSession> })
         simulateFailure={settings.simulateToolFailure}
         viewAs={settings.viewAs}
       />
-      <UsageSheet />
+      <UsageSheet simulating={settings.viewAs !== "dev"} />
     </>
   );
 }

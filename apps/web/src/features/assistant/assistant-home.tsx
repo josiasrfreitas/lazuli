@@ -71,10 +71,16 @@ function Opening({ name }: { name: string }): ReactElement {
 export function AssistantHome({
   engine,
   name,
+  blocked = false,
+  notice,
   frame,
 }: {
   engine: AssistantEngine;
   name: string;
+  /** Nothing can be asked now: one can still write, and read what is here. */
+  blocked?: boolean;
+  /** Why, when there is something to say. It stands right above the composer. */
+  notice?: ReactNode;
   /** Draws the page around the conversation, with its own action. */
   frame: (input: { newConversation: ReactNode; body: ReactNode }) => ReactElement;
 }): ReactElement {
@@ -85,6 +91,7 @@ export function AssistantHome({
     [engine, conversation, restart],
   );
   const empty = turns.length === 0;
+  const closed = blocked || assistant.landing;
 
   const newConversation = (
     <Button
@@ -108,16 +115,13 @@ export function AssistantHome({
           <Opening name={name} />
         ) : (
           <div className={home.transcript}>
-            <AssistantTranscript
-              landing={assistant.landing}
-              onRetry={assistant.retry}
-              turns={turns}
-            />
+            <AssistantTranscript landing={closed} onRetry={assistant.retry} turns={turns} />
           </div>
         )}
+        {notice}
         <div className={cn(home.composer, motion.enter)} data-compact={empty ? undefined : true}>
           <PromptInput
-            blocked={assistant.landing}
+            blocked={closed}
             busy={assistant.busy}
             compact={!empty}
             onAsk={assistant.ask}
@@ -126,7 +130,7 @@ export function AssistantHome({
         </div>
         {empty ? (
           <div className={home.emptyBottom}>
-            <Examples disabled={assistant.landing} onAsk={assistant.ask} />
+            <Examples disabled={closed} onAsk={assistant.ask} />
           </div>
         ) : null}
       </div>
