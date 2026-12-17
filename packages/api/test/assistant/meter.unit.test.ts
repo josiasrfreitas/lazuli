@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
 import { createReservedAssistantModel } from "@lazuli/integrations/chat-model";
@@ -12,9 +12,9 @@ import { serializedBody } from "../support/catalog-provider.js";
 
 const luna = "gpt-6-luna";
 void it("counts outstanding reservations, settles once and refuses an overrun", async (context) => {
-  const dir = mkdtempSync(join(tmpdir(), "assistant-budget-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "assistant-budget-"));
   context.after(() => rmSync(dir, { force: true, recursive: true }));
-  const file = join(dir, "budget.db");
+  const file = path.join(dir, "budget.db");
   const db = new DatabaseSync(file);
   db.exec("CREATE TABLE usage(id INTEGER PRIMARY KEY, name TEXT, reserved REAL, actual REAL)");
   db.close();
@@ -28,12 +28,6 @@ void it("counts outstanding reservations, settles once and refuses an overrun", 
   await assert.rejects(async () => reserve(1), /Limite/);
 });
 void it("requires a reservation before the wire and charges the reported token mix", async (context) => {
-  const original = process.env.OPENAI_API_KEY;
-  process.env.OPENAI_API_KEY = "offline";
-  context.after(() => {
-    if (original === undefined) delete process.env.OPENAI_API_KEY;
-    else process.env.OPENAI_API_KEY = original;
-  });
   const sequence: string[] = [];
   const { beforeSend, finish } = meter(luna, (ceiling) => {
     assert.ok(ceiling > 0);
@@ -69,7 +63,11 @@ void it("requires a reservation before the wire and charges the reported token m
   context.mock.method(globalThis, "fetch", send);
   const run = (before: (bytes: number) => Promise<void>): Promise<string> =>
     generateText({
-      model: createReservedAssistantModel(luna, { shareTraffic: false, beforeSend: before }),
+      model: createReservedAssistantModel(luna, {
+        shareTraffic: false,
+        source: { OPENAI_API_KEY: "offline" },
+        beforeSend: before,
+      }),
       prompt: "Olá",
       maxRetries: 0,
       providerOptions: { openai: { store: false } },

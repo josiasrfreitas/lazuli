@@ -123,9 +123,13 @@ export function createOfflineAssistantModel(
 // Leaving either the key or reservation out cannot fall back to a shared key.
 export function createReservedAssistantModel(
   modelId: string,
-  options: { shareTraffic: false; beforeSend: (inputCeiling: number) => Promise<void> },
+  options: {
+    shareTraffic: false;
+    beforeSend: (inputCeiling: number) => Promise<void>;
+    source?: Record<string, string | undefined>;
+  },
 ): ChatLanguageModel {
-  const apiKey = readOpenAiApiKey(process.env, options.shareTraffic);
+  const apiKey = readOpenAiApiKey(options.source, options.shareTraffic);
   if (!apiKey || options.shareTraffic !== false) throw new Error("Private assistant unavailable");
   const provider = createOpenAI({
     apiKey,

@@ -1,3 +1,4 @@
+import { lunaLabEnabled } from "./config.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { createReservedAssistantModel } from "@lazuli/integrations/chat-model";
 import type { AnswerPart } from "./answer.js";
@@ -19,13 +20,7 @@ type Input = {
   call?: (name: string, input: object) => void;
 };
 export async function requireLabFixture(session: Session): Promise<void> {
-  if (
-    process.env.NODE_ENV === "production" ||
-    process.env.NODE_ENV === "test" ||
-    process.env.LAZULI_ENV !== "local" ||
-    process.env.ASSISTANT_LAB_MODEL !== luna
-  )
-    throw new Error("Lab disabled");
+  if (!lunaLabEnabled()) throw new Error("Lab disabled");
   const { db, getDatabaseUrl } = await import("@lazuli/db");
   const url = new URL(getDatabaseUrl());
   if (
@@ -42,8 +37,7 @@ async function responder(
   session: Session,
   input: Input,
 ): Promise<ReturnType<typeof createAssistant>> {
-  if (process.env.ASSISTANT_LAB_MODEL !== luna || process.env.NODE_ENV === "test")
-    return createAssistant(labModel(), input);
+  if (!lunaLabEnabled()) return createAssistant(labModel(), input);
   await requireLabFixture(session);
   if (!input.reserve) throw new Error("Missing reservation");
   const { beforeSend, finish } = meter(luna, input.reserve);

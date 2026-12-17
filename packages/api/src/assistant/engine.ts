@@ -80,7 +80,7 @@ async function generate(
       onStepEnd: async (step) => {
         for (const call of step.toolCalls) {
           if (call.input && typeof call.input === "object")
-            runState.report.call?.(call.toolName, call.input);
+            runState.report.call?.(call.toolName, call.input as object);
         }
         await runState.report.finish?.(step.usage);
       },
