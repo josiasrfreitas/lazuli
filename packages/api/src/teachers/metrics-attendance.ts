@@ -1,5 +1,6 @@
+import { isUnfinishedLesson } from "./lesson-time.js";
 import type { Prisma } from "@lazuli/db";
-import { sessionEndInstant, teachingMinutes, saoPauloDateOnly } from "@lazuli/domain";
+import { teachingMinutes, saoPauloDateOnly } from "@lazuli/domain";
 import { inWindow, type AttendanceTotals } from "./metric-rules.js";
 import { teacherResponsibilityPeriods } from "./responsibility.js";
 
@@ -158,7 +159,7 @@ function hasEnded(session: AttendanceSession, now: Date): boolean {
   const today = saoPauloDateOnly(now);
   const date = session.date.toISOString().slice(0, ISO_DATE_LENGTH);
   const endTime = session.endTime.toISOString().slice(ISO_TIME_START, ISO_TIME_END);
-  return date < today || (date === today && sessionEndInstant({ date, endTime }) <= now);
+  return date < today || (date === today && !isUnfinishedLesson({ date, endTime }, now));
 }
 
 function oldestFirst(lessons: AttendanceEvidence["lessons"]): AttendanceEvidence["lessons"] {

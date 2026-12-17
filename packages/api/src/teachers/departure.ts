@@ -1,7 +1,8 @@
+import { isFutureLesson } from "./lesson-time.js";
 import { createHash } from "node:crypto";
 import { hasTeacherIdentity } from "./identity.js";
 import type { Prisma } from "@lazuli/db";
-import { saoPauloDateOnly, sessionEndInstant } from "@lazuli/domain";
+import { saoPauloDateOnly } from "@lazuli/domain";
 import { badRequest, notFound } from "../trpc/errors.js";
 import { freezeStartedMeetings } from "./freeze-today.js";
 import { lockTeacher } from "./availability.js";
@@ -184,7 +185,7 @@ async function departureRevocations(
     const start = row.classSession?.startTime ?? row.scheduleSlot?.startTime;
     return (
       start &&
-      sessionEndInstant({ date: row.date, endTime: start }) > input.now &&
+      isFutureLesson({ date: row.date, startTime: start }, input.now) &&
       (row.teacherId === input.teacherId ||
         usualTeacherOn(row.class, row.date)?.id === input.teacherId)
     );
