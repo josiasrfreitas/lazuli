@@ -4,6 +4,7 @@ import { loadTeacherIdentities } from "../teachers/identity-data.js";
 
 type ResponsibleSession = Parameters<typeof responsibleTeacher>[0];
 type PendingLessonSession = ResponsibleSession & {
+  classId: string;
   startTime: Date;
   endTime: Date;
   class: ResponsibleSession["class"] & { portalClassName: string };
