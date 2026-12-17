@@ -128,20 +128,23 @@ void test("note scope, history and competing writers", async (testContext) => {
     staffUser: { ...staffUser, id: randomUUID(), role: "SECRETARY" },
   });
   await assert.rejects(colleague.remove({ id: personal.id, version: 4 }), { code: "FORBIDDEN" });
-  const read = (row: Awaited<ReturnType<typeof admin.list>>[number] | undefined) =>
+  const read = (row: Awaited<ReturnType<typeof admin.list>>[number] | undefined): unknown =>
     row && {
       author: row.author?.name,
       editable: row.editable,
       edited: row.edited?.by,
       files: row.attachments.map(({ file }) => file.fileName),
     };
-  const find = async (role: ReturnType<typeof caller>) =>
-    read((await role.list(owner)).find((note) => note.id === personal.id));
+  const find = async (role: ReturnType<typeof caller>): Promise<unknown> => {
+    const rows = await role.list(owner);
+    return read(rows.find((note) => note.id === personal.id));
+  };
   const shown = { author: "Notes", edited: "Notes", files: ["x.pdf"] };
   assert.deepEqual(await find(admin), { ...shown, editable: true });
   assert.deepEqual(await find(colleague), { ...shown, editable: false });
+  const versions = await admin.history(personal);
   assert.deepEqual(
-    (await admin.history(personal)).map((row) => [row.version, row.editor?.name, row.files.length]),
+    versions.map((row) => [row.version, row.editor?.name, row.files.length]),
     [
       [4, "Notes", 1],
       [3, "Notes", 0],
@@ -149,7 +152,8 @@ void test("note scope, history and competing writers", async (testContext) => {
       [1, "Notes", 1],
     ],
   );
-  const untouched = (await admin.list(owner)).find((note) => note.subject === "PEDAGOGICAL");
+  const listed = await admin.list(owner);
+  const untouched = listed.find((note) => note.subject === "PEDAGOGICAL");
   assert.deepEqual([untouched?.edited, untouched?.risk], [null, null]);
   const latest = { id: personal.id, version: 4 };
   await admin.remove(latest);
@@ -166,13 +170,13 @@ void test("note scope, history and competing writers", async (testContext) => {
     await assert.rejects(admin.create({ owner, body }), { code: "BAD_REQUEST" });
 });
 
-test("a file opens in the page only when asked, and only in a safe format", async (t) => {
+void test("a file opens in the page only when asked, and only in a safe format", async (testContext) => {
   const staffUser = await db.user.create({
     data: { role: "ADMIN", name: "Notes", email: randomUUID() + "@example.test" },
   });
   const { id: studentId } = await db.student.create({ data: { fullName: "Notes" } });
   const owner = { studentId };
-  t.after(async () => {
+  testContext.after(async () => {
     await db.noteAttachment.deleteMany({ where: { note: owner } });
     await db.storedFile.deleteMany({ where: { uploaderId: staffUser.id } });
     await db.noteRevision.deleteMany({ where: { note: owner } });
@@ -180,15 +184,14 @@ test("a file opens in the page only when asked, and only in a safe format", asyn
     await db.student.delete({ where: { id: studentId } });
     await db.user.delete({ where: { id: staffUser.id } });
   });
-  const read = t.mock.method(getStorage(), "read", () =>
+  const read = testContext.mock.method(getStorage(), "read", () =>
     Promise.resolve({ bytes: Buffer.from("%PDF-") }),
   );
-  const open = (id: string, query: string, role: StaffUser["role"] = "ADMIN") =>
-    downloadNoteFile(
-      { db, staffUser: { ...staffUser, role } },
-      id,
-      new Request("https://example.test/api/note-files/" + id + query),
-    );
+  const open = (address: string, role: StaffUser["role"] = "ADMIN"): Promise<Response> => {
+    const request = new Request("https://example.test/api/note-files/" + address);
+    const id = new URL(request.url).pathname.split("/").at(-1) ?? "";
+    return downloadNoteFile({ db, staffUser: { ...staffUser, role } }, { id, request });
+  };
   const types = {
     "application/pdf": "inline",
     "image/jpeg": "inline",
@@ -217,14 +220,15 @@ test("a file opens in the page only when asked, and only in a safe format", asyn
       ["?previa=0", "attachment"],
       ["?previa=1", previewed],
     ] as const) {
-      const response = await open(file.id, query);
+      const response = await open(file.id + query);
       assert.equal(response.status, 200);
       assert.equal(response.headers.get("content-type"), contentType);
       assert.equal(response.headers.get("x-content-type-options"), "nosniff");
       assert.ok(response.headers.get("content-disposition")?.startsWith(disposition + ";"));
     }
     const reads = read.mock.callCount();
-    assert.equal((await open(file.id, "?previa=1", "SECRETARY")).status, 404);
+    const refused = await open(file.id + "?previa=1", "SECRETARY");
+    assert.equal(refused.status, 404);
     assert.equal(read.mock.callCount(), reads);
   }
 });

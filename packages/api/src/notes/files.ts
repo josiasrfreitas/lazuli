@@ -95,8 +95,7 @@ export async function authorizedAttachment(
 const PREVIEWED = new Set(["application/pdf", "image/jpeg", "image/png"]);
 export async function downloadNoteFile(
   ctx: Context,
-  id: string,
-  request: Request,
+  { id, request }: { id: string; request: Request },
 ): Promise<Response> {
   try {
     const row = await authorizedAttachment(ctx, id);
