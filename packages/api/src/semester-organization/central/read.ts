@@ -1,8 +1,8 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
-import { readFormationAcademics } from "@lazuli/db/formation";
+import { readFormationAcademics, type FormationAcademics } from "@lazuli/db/formation";
 import { roomsFor, physicalSeats, summarizeRooms, type Summary, type Room } from "./rooms.js";
 import { placementsFor, lastStages } from "./placements.js";
-import { peopleFor, type Person } from "./people.js";
+import { peopleFor, type Person, type Recorded } from "./people.js";
 import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { renewalFinance } from "../../finance/index.js";
 import { visibleNotes } from "../../notes/scope.js";
@@ -109,6 +109,20 @@ async function semesterSettings(
   };
   return { target, settings };
 }
+/** Which kinds of academic record the school keeps in the app for its current students. */
+function recordedKinds(
+  rows: { studentId: string; sourceProgressId: string | null }[],
+  { members, academic }: { members: Set<string>; academic: Map<string, FormationAcademics> },
+): Recorded {
+  const records = rows.flatMap(({ studentId, sourceProgressId }) => {
+    const record = sourceProgressId ? academic.get(sourceProgressId) : undefined;
+    return members.has(studentId) && record ? [record] : [];
+  });
+  return {
+    grades: records.some((record) => record.gradeAverage !== null),
+    attendance: records.some((record) => record.attendance !== null),
+  };
+}
 export async function readCentral(ctx: Context, semesterId: string): Promise<Board> {
   const { database: db, staffUser, now } = ctx;
   const today = saoPauloDateOnly(now);
@@ -129,17 +143,13 @@ export async function readCentral(ctx: Context, semesterId: string): Promise<Boa
 
   const counts = await noteCounts(ctx, { rooms, studentIds });
   const members = new Set(roster?.current.map((enrollment) => enrollment.studentId));
-  const hasAcademicData = rows.some(({ studentId, sourceProgressId }) => {
-    if (!members.has(studentId) || !sourceProgressId) return false;
-    const record = academic.get(sourceProgressId);
-    return record !== undefined && (record.gradeAverage !== null || record.attendance !== null);
-  });
+  const recorded = recordedKinds(rows, { members, academic });
   const people = peopleFor(rows, {
     rooms,
     lastByStage,
     members,
     academic,
-    hasAcademicData,
+    recorded,
     financial,
     counts,
     today,
@@ -176,7 +186,7 @@ export async function readCentral(ctx: Context, semesterId: string): Promise<Boa
       ...people.filter((person) => person.gaps.length).map((person) => person.studentId),
       ...unprepared.map((person) => person.studentId),
     ]).size,
-    hasAcademicData,
+    hasAcademicData: recorded.grades || recorded.attendance,
     evaluated: new Set(
       people
         .filter((person) => person.grade !== null && person.attendance !== null)

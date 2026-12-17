@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { defaults } from "../../src/semester-organization/central/contracts.js";
 import { riskSignals } from "../../src/semester-organization/central/risk.js";
 import { balanceOf } from "../../src/semester-organization/central/balance.js";
+import { academicGaps } from "../../src/semester-organization/central/people.js";
 
 void test("financial risks follow the configured mode only for current students", () => {
   const signals = {
@@ -69,4 +70,15 @@ void test("balance counts interim students, new entries and unprepared students 
   assert.deepEqual(result.pendingIds, ["waiting"]);
   assert.deepEqual(result.confirmedIds, ["new"]);
   assert.equal(balanceOf({ ...board, roster: null }, scope).balance, null);
+});
+
+void test("asks for a grade or attendance only when the school records that kind in the app", () => {
+  const missing = { grade: null, attendance: null };
+  assert.deepEqual(academicGaps(missing, { grades: false, attendance: false }), []);
+  assert.deepEqual(academicGaps(missing, { grades: false, attendance: true }), ["Sem frequência"]);
+  assert.deepEqual(academicGaps(missing, { grades: true, attendance: false }), ["Sem nota"]);
+  assert.deepEqual(
+    academicGaps({ grade: 70, attendance: 0.9 }, { grades: true, attendance: true }),
+    [],
+  );
 });

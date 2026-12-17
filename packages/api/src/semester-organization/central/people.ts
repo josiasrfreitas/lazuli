@@ -108,7 +108,7 @@ type Situation = Academic &
   Status & {
     last: boolean | null;
     current: boolean;
-    hasAcademicData: boolean;
+    recorded: Recorded;
     finance: RenewalFinance | null;
     financeGap: string | null;
     roomId: string | null;
@@ -159,14 +159,24 @@ function exitGaps(exit: Exit): string[] {
     ? ["Registro de saída incompleto"]
     : [];
 }
+/** What the school records in the app at all: a kind nobody has is not missing for one student. */
+export type Recorded = { grades: boolean; attendance: boolean };
+export function academicGaps(
+  { grade, attendance }: Pick<Academic, "grade" | "attendance">,
+  recorded: Recorded,
+): string[] {
+  return [
+    ...(recorded.grades && grade === null ? ["Sem nota"] : []),
+    ...(recorded.attendance && attendance === null ? ["Sem frequência"] : []),
+  ];
+}
 function missingInfo(row: Row, info: Situation): string[] {
   const { exit, finishing, current, grade, attendance, last } = info;
   if (exit) return exitGaps(exit);
   if (finishing === "done") return [];
   const gaps = placementGaps(row, info);
   if (current) {
-    if (info.hasAcademicData && grade === null) gaps.push("Sem nota");
-    if (info.hasAcademicData && attendance === null) gaps.push("Sem frequência");
+    gaps.push(...academicGaps({ grade, attendance }, info.recorded));
     if (last === null) gaps.push("Percurso não informado");
   }
   return [...gaps, ...financialGaps(info)];
@@ -175,7 +185,7 @@ type Resources = {
   rooms: Room[];
   lastByStage: Map<string, boolean>;
   members: Set<string>;
-  hasAcademicData: boolean;
+  recorded: Recorded;
   academic: Map<string, FormationAcademics>;
   financial: Map<string, RenewalFinance> | null;
   counts: Map<string | null, number>;
@@ -206,7 +216,7 @@ function proposalInfo(row: Row, resources: Resources): Omit<Situation, "roomId">
   return {
     ...scores,
     ...status,
-    hasAcademicData: resources.hasAcademicData,
+    recorded: resources.recorded,
     last,
     current,
     finance,
