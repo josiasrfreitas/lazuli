@@ -113,3 +113,31 @@ void it("uses only one matching option and preserves full names and unresolved c
   assert.equal(people.mask("Ana Beatriz Lima", offered), people.token("third"));
   assert.match(people.mask("A Ana Beatriz."), /PESSOA_AMBIGUA_/u);
 });
+void it("never reads the word professor as the first name of a provisional record", () => {
+  const people = new Aliases(
+    createAliasBook(),
+    new Map([
+      ["a", { name: "Professor — a definir (turma da origem)", kind: "PROFESSOR" }],
+      ["b", { name: "Professor on-line — a definir", kind: "PROFESSOR" }],
+      ["c", { name: "Professor", kind: "PROFESSOR" }],
+      ["d", { name: "Profa. Marina Teste", kind: "PROFESSOR" }],
+    ]),
+  );
+  for (const phrase of [
+    "um grafico de barras mostrando a receita por professor. Ideia é ligar professor -> turma -> alunos -> contratos",
+    "Quantas turmas cada professor tem?",
+    "Professor com mais alunos, e as aulas on-line a definir da turma",
+  ])
+    assert.equal(people.mask(phrase), phrase);
+  assert.equal(
+    people.mask("turmas de Professor — a definir (turma da origem)"),
+    "turmas de " + people.token("a") + ")",
+  );
+  assert.equal(
+    people.mask("turmas da professora Marina"),
+    "turmas da professora " + people.token("d"),
+  );
+  assert.equal(people.mask("aulas de Profa. Marina Teste"), "aulas de " + people.token("d"));
+  assert.equal(people.containsName("receita_por_professor"), false);
+  assert.equal(people.containsName("total_marina"), true);
+});

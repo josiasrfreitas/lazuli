@@ -6,6 +6,25 @@ export function components(name: string): string[] {
   return (normalize(name).match(/[\p{L}]+/gu) ?? []).filter((word) => !connector.test(word));
 }
 
+const roleWords =
+  /^(?:(?:professora?|profa?|docente|teacher|alun[oa]|estudante|responsavel)(?![\p{L}\p{M}])[\s.,:–—-]*)+/iu;
+const provisional = /(?<![\p{L}\p{M}])a definir(?![\p{L}\p{M}])/iu;
+
+/**
+ * The part of a registered name that may stand for the person by itself. A role written in front of
+ * the name is an everyday word of the questions, and a provisional record ("Professor — a definir")
+ * names nobody: only its whole name refers to it.
+ */
+export function personalName(name: string): string {
+  return provisional.test(name) ? "" : name.replace(roleWords, "");
+}
+
+/** A record called only "Professor" would otherwise take the word out of every question. */
+export function namesSomebody(name: string): boolean {
+  if (name.trim().replace(roleWords, "") === "") return false;
+  return components(name).some((part) => part.length >= minimumNameLength);
+}
+
 function surnameContext(before: string, word: string): boolean {
   if (
     /\b(?:professora?|prof|docente|alun[oa]|estudante|pagadora?|responsavel|interessad[oa]|negociadora?|chamad[oa]|nome|da|do|sobre|quanto|a|o)$/u.test(
