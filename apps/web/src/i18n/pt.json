@@ -8043,5 +8043,17 @@
   "assistantChartCut": "O gráfico mostra {0} de {1}. Peça um filtro para ver os demais.",
   "assistantEmpty": "Nenhum registro para esse recorte.",
   "assistantChartHint": "Use as setas para a esquerda e para a direita para ler os valores.",
-  "assistantLabTitle": "Laboratório do Lápis"
+  "assistantLabTitle": "Laboratório do Lápis",
+  "chatUsageHeading": "Seus limites de uso do chat",
+  "chatUsageDescription": "Cada pergunta consome um pouco do limite semanal.",
+  "chatUsageRing": "Uso do chat: {0} da semana",
+  "chatUsageRings": "Uso do chat: OpenAI {0} da semana, Anthropic {1} da semana",
+  "chatUsageAllowance": "Cota diária da escola",
+  "chatUsageAllowanceUsed": "usada",
+  "chatUsageAllowanceWorth": "equivale a",
+  "chatUsageReached": "Limite atingido",
+  "chatUsageRenewsIn": "renova em {0}",
+  "chatUsageRenewsSoon": "renova em instantes",
+  "chatUsageExempt": "O limite semanal não bloqueia SYSTEM_ADMIN. O limite mensal da escola vale para todos.",
+  "chatUsageEstimated": "estimado"
 }

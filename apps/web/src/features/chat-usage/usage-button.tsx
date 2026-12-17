@@ -26,7 +26,11 @@ export function ChatUsageButton(): ReactElement | null {
   if (!usage.data) return null;
   return (
     <ChatUsagePopover
-      amounts={enabled ? settings.data?.amounts.week : undefined}
+      amounts={
+        enabled && settings.data
+          ? { openai: settings.data.amounts.week, anthropic: settings.data.anthropicWeek }
+          : undefined
+      }
       usage={usage.data}
       allowance={allowance}
     />

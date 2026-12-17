@@ -3,6 +3,7 @@ import { useState, type ReactElement } from "react";
 import { expect, within } from "storybook/test";
 
 import {
+  bothProvidersUsage,
   personModels,
   personUsage,
   usageTime,
@@ -42,6 +43,21 @@ export const WeeklyUsage: Story = {
     await userEvent.hover(canvas.getByRole("button"));
     const dialog = await within(canvasElement.ownerDocument.body).findByRole("dialog");
     await expect(dialog).toHaveTextContent("37%");
+    await expect(dialog).not.toHaveTextContent("US$");
+  },
+};
+
+export const WeeklyUsageByProvider: Story = {
+  name: "Uso semanal da OpenAI e da Anthropic",
+  render: () => <ChatUsagePopover now={usageTime} usage={bothProvidersUsage} />,
+  play: async ({ canvas, userEvent, canvasElement }) => {
+    await userEvent.hover(
+      canvas.getByRole("button", {
+        name: "Uso do chat: OpenAI 37% da semana, Anthropic 12% da semana",
+      }),
+    );
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole("dialog");
+    await expect(dialog).toHaveTextContent("Anthropic · 12%");
     await expect(dialog).not.toHaveTextContent("US$");
   },
 };

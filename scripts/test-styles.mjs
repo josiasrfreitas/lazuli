@@ -209,6 +209,8 @@ const textContrastPairs = [
   ["destructive", accentHoverRole],
   ["table-heading-foreground", "table-heading"],
   ["chart-gold", "card"],
+  ["usage-alternate", "card"],
+  ["usage-alternate", "popover"],
   ["navigation-muted", "navigation"],
   ["navigation-foreground", "navigation-active"],
   ["academic-panel-foreground", academicPanelSurfaceRole],
