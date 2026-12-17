@@ -241,7 +241,7 @@ function useEditorSave(args: SaveArgs): () => Promise<void> {
         await notes.mutateAsync({
           id: args.profile.id,
           ...expected,
-          notes: args.values.notes || null,
+          notes: args.values.notes?.trim() ? args.values.notes : null,
         });
       else if (validation.parsed?.success)
         await contact.mutateAsync({ id: args.profile.id, input: validation.parsed.data });
