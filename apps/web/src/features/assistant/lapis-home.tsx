@@ -63,7 +63,7 @@ export default function LapisHome({
   const utils = trpc.useUtils();
   const reached = useReachedLimit();
   const [engine] = useState(() =>
-    counted(httpEngine("/api/assistente"), () => void utils.chat.myUsage.invalidate()),
+    counted(httpEngine("/api/assistente"), () => void utils.chat.invalidate()),
   );
   const unconfigured = !waiting && !configured;
   let notice: ReactNode = null;
