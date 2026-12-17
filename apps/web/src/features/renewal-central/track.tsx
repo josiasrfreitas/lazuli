@@ -87,7 +87,7 @@ export function Track({ detail }: { detail: PersonDetail }): ReactElement | null
             const day = toDateOnlySaoPaulo(new Date(act.createdAt));
             return (
               <li
-                key={act.version}
+                key={`${act.version}-${act.action}-${String(act.createdAt)}`}
                 className="flex justify-between gap-3"
                 title={act.recordedBy?.name}
               >
