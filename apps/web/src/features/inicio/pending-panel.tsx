@@ -22,7 +22,7 @@ import {
   SheetTitle,
 } from "@lazuli/ui/components/sheet";
 import { cn } from "@lazuli/ui/lib/utils";
-import { CircleAlert, Inbox, ListTodo, Lock, RefreshCw, X } from "lucide-react";
+import { CircleAlert, Inbox, ListTodo, RefreshCw, X } from "lucide-react";
 import { useEffect, useRef, type KeyboardEvent, type ReactElement, type RefObject } from "react";
 
 import motion from "../catalog-blocks/motion.module.css";
@@ -40,7 +40,6 @@ import styles from "./inicio.module.css";
 export type PendingState =
   | { status: "loading" }
   | { status: "error"; retry: () => void }
-  | { status: "unavailable" }
   | {
       status: "ready";
       warning?: { labels: string[]; retry: () => void } | undefined;
@@ -56,7 +55,6 @@ const TITLE_ID = "inicio-pendencias-titulo";
 function CountSlot({ state }: { state: PendingState }): ReactElement {
   let content: ReactElement | string;
   if (state.status === "ready") content = state.warning ? "!" : <Count value={state.total} />;
-  else if (state.status === "unavailable") content = "—";
   else
     content = (
       <span className={cn(styles.countPlaceholder, state.status === "loading" && motion.shimmer)} />
@@ -116,7 +114,7 @@ function PanelSkeleton(): ReactElement {
   );
 }
 
-export function PendingWarning({ state }: { state: PendingState }): ReactElement | null {
+function PendingWarning({ state }: { state: PendingState }): ReactElement | null {
   if (state.status !== "ready" || !state.warning) return null;
   return (
     <Alert variant="destructive">
@@ -137,8 +135,8 @@ export function PendingWarning({ state }: { state: PendingState }): ReactElement
   );
 }
 
-/** The panel's body in each state: loading, failed, refused to the preview, empty, ready. */
-export function PendingContent({
+/** The panel's body in each state: loading, failed, empty, ready. */
+function PendingContent({
   state,
   preferences,
   editing,
@@ -165,7 +163,6 @@ export function PendingContent({
         </Alert>
       </div>
     );
-  if (state.status === "unavailable") return <PreviewNotNarrowed detail="pending" />;
   if (state.groups.length === 0 && !state.warning)
     return (
       <div className={motion.fade}>
@@ -181,27 +178,6 @@ export function PendingContent({
       <PendingWarning state={state} />
       <GroupList editing={editing} groups={state.groups} preferences={preferences} />
     </>
-  );
-}
-
-/** Said where a preview cannot be applied by the server: nothing was loaded for it. */
-export function PreviewNotNarrowed({ detail }: { detail: "pending" | "analytics" }): ReactElement {
-  return (
-    <div className={motion.fade}>
-      <Alert role="note" variant="neutral">
-        <AlertIcon>
-          <Lock aria-hidden="true" />
-        </AlertIcon>
-        <AlertContent>
-          <AlertTitle>{copyPt.inicioPreviewNotNarrowedTitle}</AlertTitle>
-          <AlertDescription>
-            {detail === "pending"
-              ? copyPt.inicioPreviewPendingDetail
-              : copyPt.inicioPreviewAnalyticsDetail}
-          </AlertDescription>
-        </AlertContent>
-      </Alert>
-    </div>
   );
 }
 

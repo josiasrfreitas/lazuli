@@ -3,7 +3,7 @@
 import { chatQuestionSchema } from "@lazuli/validators";
 
 import { useChat } from "@ai-sdk/react";
-import type { ChatModelId, ChatUIMessage, ChatViewAsProfile } from "@lazuli/api";
+import type { ChatModelId, ChatUIMessage } from "@lazuli/api";
 import { transport } from "../chat-usage/transport";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
@@ -26,21 +26,16 @@ export function withViewTransition(change: () => void): void {
   void Promise.allSettled([transition.ready, transition.finished, transition.updateCallbackDone]);
 }
 
-/** Laboratory controls sent as headers. */
-export type LabSettings = {
-  modelId: ChatModelId;
-  simulateToolFailure: boolean;
-  /** Simulated profile; the server honours it only for a SYSTEM_ADMIN and only to reduce access. */
-  viewAs: ChatViewAsProfile;
-};
+/** Sent as headers with each question. */
+type ChatSettings = { modelId: ChatModelId };
 
 type ChatSession = ReturnType<typeof useChat<ChatUIMessage>> & {
-  settings: LabSettings;
-  setSettings: (settings: LabSettings) => void;
+  settings: ChatSettings;
+  setSettings: (settings: ChatSettings) => void;
   /** Sends a question with the request body; the first one moves the composer by a view transition. */
   ask: (text: string) => void;
   /** Stops any answer and empties the conversation, here and in the tab's storage. */
-  restart: (viewAs?: ChatViewAsProfile) => void;
+  restart: () => void;
 };
 
 function noop(): void {}
@@ -51,11 +46,11 @@ function subscribeToNothing(): () => void {
 /**
  * The conversation of this tab: restored from `sessionStorage` on mount (or, on a page drawn by the
  * server, right after hydration and before the browser paints again), stored again whenever it is not streaming, and emptied by "Nova
- * conversa" or a change of the simulated profile.
+ * conversa".
  *
  * The server creates a session on the first question and names it in the answer's metadata; the
  * stored messages carry that id, so a reload continues the same session and an emptied
- * conversation (new conversation, another simulated profile, sign-out) starts a new one. The server reads context from the stored session.
+ * conversation (new conversation, sign-out) starts a new one. The server reads context from the stored session.
  */
 export function useChatSession({
   defaultModelId,
@@ -76,18 +71,12 @@ export function useChatSession({
   const [restored] = useState(() => (inBrowser ? readSession(personId) : null));
   const pendingRestore = useRef(!inBrowser);
   // Nothing chosen yet follows the default, which may arrive after the page opens.
-  const [selection, setSettings] = useState<
-    Omit<LabSettings, "modelId"> & { modelId: ChatModelId | null }
-  >({
-    modelId: null,
-    simulateToolFailure: false,
-    viewAs: restored?.viewAs ?? "dev",
-  });
+  const [selection, setSettings] = useState<{ modelId: ChatModelId | null }>({ modelId: null });
   const chosen = models.find((model) => model.id === selection.modelId && !model.unavailable);
-  const settings: LabSettings = { ...selection, modelId: chosen?.id ?? defaultModelId };
+  const settings: ChatSettings = { modelId: chosen?.id ?? defaultModelId };
   const chat = useChat<ChatUIMessage>({
     transport,
-    messages: restored?.messages ?? [],
+    messages: restored ?? [],
     // The usage row is finalized when the answer ends, so the usage queries are read again then;
     // a refusal may also mean a limit was reached meanwhile.
     onFinish: () => void utils.chat.invalidate(),
@@ -101,26 +90,24 @@ export function useChatSession({
     pendingRestore.current = false;
     const stored = readSession(personId);
     if (!stored) return;
-    setSettings((current) => ({ ...current, viewAs: stored.viewAs }));
-    setMessages(stored.messages);
+    setMessages(stored);
   }, [personId, setMessages]);
   useEffect(() => {
     if (status === "streaming") return;
-    writeSession(personId, { viewAs: settings.viewAs, messages });
-  }, [messages, personId, settings.viewAs, status]);
+    writeSession(personId, messages);
+  }, [messages, personId, status]);
 
-  function clear(viewAs: ChatViewAsProfile): void {
+  function clear(): void {
     void chat.stop();
     chat.setMessages([]);
     chat.clearError();
-    setSettings({ ...settings, viewAs });
   }
 
   // The conversation leaves and the empty composer settles in its place through a view
   // transition (a cross-fade and a slide, done by the browser on transform and opacity); without
   // the API or under reduced motion the change is instant.
-  function restart(viewAs: ChatViewAsProfile = settings.viewAs): void {
-    withViewTransition(() => clear(viewAs));
+  function restart(): void {
+    withViewTransition(clear);
   }
 
   // The first question turns the centred composer into a conversation: a view transition moves

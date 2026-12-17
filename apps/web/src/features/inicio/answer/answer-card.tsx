@@ -222,7 +222,6 @@ export function AnswerCard({
   entering = false,
   message,
   pin,
-  exportSlot,
   ...progress
 }: {
   /** Rises into place; a card that takes over from `AnswerPending` is already there. */
@@ -230,8 +229,6 @@ export function AnswerCard({
   message: ChatUIMessage;
   /** "Fixar no Início" for an answer whose reads can run again; absent otherwise. */
   pin?: PinControl | undefined;
-  /** Replaces the spreadsheet action (the laboratory's scenario answers have no real read). */
-  exportSlot?: ReactNode;
 } & ReadProgress): ReactElement | null {
   const parts = answerParts(message);
   if (parts === null) return null;
@@ -261,7 +258,7 @@ export function AnswerCard({
         />
       ) : null}
       <BlockDefinitions blocks={parts.blocks} results={parts.results} />
-      <AnswerFooter exports={exportSlot ?? readExports(parts)} pin={pin} />
+      <AnswerFooter exports={readExports(parts)} pin={pin} />
     </section>
   );
 }

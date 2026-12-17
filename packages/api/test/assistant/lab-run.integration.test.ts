@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { db } from "@lazuli/db";
-import type { AnswerEvent, ResultWindow } from "../../src/assistant/answer.js";
-import { labResponse } from "../../src/assistant/lab.js";
+import type { AnswerEvent } from "../../src/assistant/answer.js";
+import { runLabTurn } from "../../src/assistant/lab-run.js";
+import { createConversation, openConversation } from "../../src/assistant/session.js";
 import {
   ADMIN,
   cleanStudentsListFixture,
@@ -16,24 +17,19 @@ before(async () => {
 });
 after(cleanStudentsListFixture);
 const session = { db, staffUser: ADMIN, now: NOW };
-function post(body: object): Request {
-  return new Request("http://localhost/api/laboratorio/assistente", {
-    method: "POST",
-    body: JSON.stringify(body),
+void it("runs a turn of the command-line laboratory over the three reads, with a calculated chart and table", async () => {
+  const id = await createConversation(session);
+  const events: AnswerEvent[] = [];
+  await runLabTurn(session, {
+    id,
+    question: "Mostre as turmas por semestre.",
+    history: { messages: [], archive: [] },
+    signal: new AbortController().signal,
+    events: (event) => {
+      events.push(event);
+      return Promise.resolve();
+    },
   });
-}
-void it("delivers fixture counts through the three reads and a calculated chart and table", async () => {
-  const response = await labResponse(
-    session,
-    post({ type: "answer", question: "Mostre as turmas por semestre." }),
-  );
-  const conversation = response.headers.get("x-conversation");
-  assert.ok(conversation);
-  const body = await response.text();
-  const events = body
-    .trim()
-    .split("\n")
-    .map((line) => JSON.parse(line) as AnswerEvent);
   assert.deepEqual(
     events.map((event) => event.type),
     ["reading", "reading", "reading", "calculating", "text", "part", "part", "done"],
@@ -50,24 +46,16 @@ void it("delivers fixture counts through the three reads and a calculated chart 
   const table = parts.find((piece) => piece.type === "table");
   assert.ok(table);
   assert.equal(table.result, parts[0]?.result);
-  const request = {
-    type: "read",
-    conversation,
-    result: table.result,
-    columns: table.columns,
-    offset: 0,
-    limit: 25,
-  };
-  const page = await labResponse(session, post(request));
-  const window = (await page.json()) as ResultWindow;
+  const page = { offset: 0, limit: 25 };
+  const request = { conversation: id, result: table.result, columns: table.columns, ...page };
+  const options = { signal: new AbortController().signal };
+  const conversation = await openConversation(session, id, options);
+  const window = await conversation.window(request);
   assert.ok(window.rows.some((row) => row.turmas === 2));
   assert.deepEqual(
     window.columns.map((column) => column.name),
     table.columns,
   );
   assert.equal(window.columns[0]?.label, "Semestre");
-  await assert.rejects(
-    labResponse(session, post({ ...request, conversation: crypto.randomUUID() })),
-    /Sem acesso/,
-  );
+  await assert.rejects(openConversation(session, crypto.randomUUID(), options), /Sem acesso/);
 });
