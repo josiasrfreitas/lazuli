@@ -235,7 +235,10 @@ export function LapisSection(): ReactElement {
   const stored = settings.data;
   return (
     <div className={styles.lapis}>
-      <h2 className={styles.heading}>{copyPt.assistantName}</h2>
+      <div>
+        <h2 className={styles.heading}>{copyPt.assistantName}</h2>
+        <p className={styles.hint}>{copyPt.lapisSectionHint}</p>
+      </div>
       <Tabs
         onValueChange={(value) => {
           const next = PARTS.find((candidate) => candidate === value);

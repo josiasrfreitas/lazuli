@@ -280,7 +280,6 @@
   "adjustingDatesAndSchedulingLessons": "Adjusting dates and scheduling lessons…",
   "adjustingLessons": "Adjusting lessons",
   "adjustingWouldLeaveNegativeExpectedExpectedValue": "Adjusting would leave negative expected expected value.",
-  "adjustmentModules": "Adjustment modules",
   "adjustmentSections": "Adjustment sections",
   "adjustmentSharedPlanningRegularClass": "This adjustment is for the shared planning of a regular class.",
   "adjustmentValueMustBeWhole": "Adjustment value must be whole.",
@@ -8145,5 +8144,15 @@
   "lapisSharingLabel": "Share traffic with the provider",
   "lapisSharingHint": "Off: uses the project without training, asks the provider not to keep the answers and charges every token. On: uses the project with sharing and the free daily allowance.",
   "lapisSharingUnavailable": "Set up the key of the project with sharing to turn it on.",
-  "lapisAllowanceUnsaved": "Save to follow the free daily allowance."
+  "lapisAllowanceUnsaved": "Save to follow the free daily allowance.",
+  "financeReferenceHint": "Full tuition, before discounts.",
+  "financeMaximumDiscountHint": "How far negotiation can lower the reference.",
+  "financeFloorHint": "Calculated: the reference minus the maximum discount.",
+  "financePunctualityHint": "Discount for paying on time.",
+  "financeInterestHint": "Proportional to the days overdue.",
+  "financeCancellationHint": "On the instalments not yet due.",
+  "financeCardFeesLabel": "Fee by number of instalments",
+  "financeCardFeesHint": "The chosen fee is passed on to the customer.",
+  "financeBooksHint": "New prices apply to new sales.",
+  "lapisSectionHint": "Who uses it, how much it costs and which models answer."
 }

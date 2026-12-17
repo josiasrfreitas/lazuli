@@ -280,7 +280,6 @@
   "adjustingDatesAndSchedulingLessons": "Ajustando as datas. Cada aula no seu quadrado…",
   "adjustingLessons": "Ajustar aulas",
   "adjustingWouldLeaveNegativeExpectedExpectedValue": "Ajuste deixaria valor esperado negativo.",
-  "adjustmentModules": "Módulos dos ajustes",
   "adjustmentSections": "Seções de ajustes",
   "adjustmentSharedPlanningRegularClass": "Este ajuste é para o planejamento compartilhado de uma turma regular.",
   "adjustmentValueMustBeWhole": "Valor do ajuste deve ser inteiro.",
@@ -8145,5 +8144,15 @@
   "lapisSharingLabel": "Compartilhar tráfego com o provedor",
   "lapisSharingHint": "Desligado: usa o projeto sem treinamento, pede ao provedor que não guarde as respostas e cobra todos os tokens. Ligado: usa o projeto com compartilhamento e a cota gratuita diária.",
   "lapisSharingUnavailable": "Configure a chave do projeto com compartilhamento para ativar.",
-  "lapisAllowanceUnsaved": "Salve para acompanhar a cota gratuita diária."
+  "lapisAllowanceUnsaved": "Salve para acompanhar a cota gratuita diária.",
+  "financeReferenceHint": "Mensalidade cheia, antes dos descontos.",
+  "financeMaximumDiscountHint": "Até quanto a negociação pode baixar a referência.",
+  "financeFloorHint": "Calculado: a referência menos o desconto máximo.",
+  "financePunctualityHint": "Desconto para quem paga em dia.",
+  "financeInterestHint": "Proporcionais aos dias de atraso.",
+  "financeCancellationHint": "Sobre as parcelas a vencer.",
+  "financeCardFeesLabel": "Taxa por número de parcelas",
+  "financeCardFeesHint": "A taxa escolhida é repassada ao cliente.",
+  "financeBooksHint": "Preços novos valem para novas vendas.",
+  "lapisSectionHint": "Quem usa, quanto custa e quais modelos respondem."
 }

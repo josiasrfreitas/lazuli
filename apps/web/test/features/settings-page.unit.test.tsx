@@ -241,6 +241,7 @@ void it("opens the former finance address and keeps what was typed while another
       assert.deepEqual(openSections(host), ["Financeiro"]);
       assert.equal(menuLink(host, "financeiro")?.getAttribute("aria-current"), "page");
       await press(labelled(host, { tag: "button", text: "Configurar" }));
+      assert.equal(document.activeElement?.getAttribute("name"), "tuitionCeilingCents");
       await type(host.querySelector('input[name="tuitionCeilingCents"]'), "250,00");
       await press(menuLink(host, "aparencia"));
       assert.deepEqual(openSections(host), ["Aparência e idioma"]);
@@ -248,6 +249,60 @@ void it("opens the former finance address and keeps what was typed while another
       assert.deepEqual(openSections(host), ["Financeiro"]);
       const input = host.querySelector<HTMLInputElement>('input[name="tuitionCeilingCents"]');
       assert.equal(input?.value, "250,00");
+    },
+  });
+});
+
+void it("edits finance in the same lines, keeps the floor as a result and discards what was typed", async () => {
+  await render(<SettingsHome sections={settingsSectionsFor("SYSTEM_ADMIN")} />, {
+    search: "?secao=financeiro",
+    check: async (host) => {
+      const names = (selector: string): string[] =>
+        [...host.querySelectorAll(selector)].map((node) => node.textContent?.trim() ?? "");
+      const groups = ["Mensalidade", "Atrasos e desistência", "Livros", "Cartão"];
+      assert.deepEqual(names("h3"), groups);
+      const reading = names("dt");
+      await press(labelled(host, { tag: "button", text: "Configurar" }));
+      assert.deepEqual(names("h3"), groups);
+      assert.deepEqual(
+        names("form label").map((name) => name.replace(/ \((?:R\$|%)\)$/u, "")),
+        reading,
+      );
+      const floor = host.querySelector("output");
+      assert.equal(floor?.textContent, "—");
+      assert.ok(labelled(host, { tag: "button", text: "Cancelar" }));
+
+      await type(host.querySelector('input[name="tuitionCeilingCents"]'), "300");
+      await type(host.querySelector('input[name="maximumDiscountPct"]'), "10");
+      assert.equal(floor?.textContent, "R$270");
+      await type(host.querySelector('input[name="maximumDiscountPct"]'), "101");
+      await press(labelled(host, { tag: "button", text: "Salvar" }));
+      const invalid = host.querySelector('input[name="maximumDiscountPct"]');
+      assert.equal(invalid?.getAttribute("aria-invalid"), "true");
+      assert.equal(document.activeElement, invalid);
+      assert.match(
+        document.querySelector(`[id="${invalid?.getAttribute("aria-describedby")}"]`)
+          ?.textContent ?? "",
+        /entre 0 e 100/u,
+      );
+
+      // One wrong fee is marked alone, under the group's message.
+      for (const [name, value] of [
+        ["maximumDiscountPct", "10"],
+        ["cancellationFeePct", "10"],
+        ["materialCardFeeRates.3", "150"],
+      ])
+        await type(host.querySelector(`input[name="${name}"]`), value ?? "");
+      await press(labelled(host, { tag: "button", text: "Salvar" }));
+      assert.deepEqual(
+        [...host.querySelectorAll('[aria-invalid="true"]')].map((node) =>
+          node.getAttribute("name"),
+        ),
+        ["materialCardFeeRates.3"],
+      );
+      assert.match(host.textContent ?? "", /Confira as taxas por quantidade de parcelas/u);
+      await press(labelled(host, { tag: "button", text: "Descartar" }));
+      assert.equal(host.querySelector('section[aria-label="Financeiro"] input'), null);
     },
   });
 });

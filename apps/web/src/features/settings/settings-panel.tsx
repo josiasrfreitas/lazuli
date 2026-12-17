@@ -6,6 +6,7 @@ import {
   useState,
   type FormEvent,
   type ReactElement,
+  type ReactNode,
   type RefObject,
 } from "react";
 import type { FinanceSettingsInput } from "@lazuli/validators";
@@ -20,7 +21,8 @@ import {
   type SettingsRow,
 } from "./settings-model";
 import { SettingsSections } from "./settings-sections";
-import styles from "./settings-home.module.css";
+import styles from "./finance-settings.module.css";
+import page from "./settings-home.module.css";
 
 export type SettingsMutation = {
   isPending: boolean;
@@ -38,6 +40,7 @@ type FormState = {
   fields: SettingsFields;
   errors: SettingsErrors;
   message: string;
+  dirty: boolean;
   formRef: RefObject<HTMLFormElement | null>;
   onChange: (name: keyof SettingsFields, value: string) => void;
   submit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
@@ -49,6 +52,15 @@ function useSettingsForm({ row, mutation, onSaved }: SettingsFormProps): FormSta
   const [message, setMessage] = useState("");
   const [validationAttempt, setValidationAttempt] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    // The first field in view, so opening the form never scrolls the person away from their line.
+    const form = formRef.current;
+    if (!form) return;
+    const top = form.closest("section")?.getBoundingClientRect().top ?? 0;
+    const inputs = [...form.querySelectorAll("input")];
+    const first = inputs.find((input) => input.getBoundingClientRect().top >= top) ?? inputs[0];
+    first?.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
     if (validationAttempt === 0) return;
     const frame = requestAnimationFrame(() => {
@@ -80,17 +92,52 @@ function useSettingsForm({ row, mutation, onSaved }: SettingsFormProps): FormSta
       setMessage(copyPt.unableToSaveYourValuesHaveBeenKept);
     }
   }
-  return { fields, errors, message, formRef, onChange, submit };
+  const dirty = JSON.stringify(fields) !== JSON.stringify(loadedFields(row));
+  return { fields, errors, message, dirty, formRef, onChange, submit };
+}
+
+/** Who changed it last, and what may be done, in the same place while reading and editing. */
+function ActionBar({
+  row,
+  status,
+  children,
+}: {
+  row: SettingsRow | null;
+  status: ReactNode;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <div className={styles.dock}>
+      <div className={styles.bar}>
+        <div className={styles.status}>
+          {status}
+          <UpdateCredit row={row} />
+        </div>
+        <div className={styles.actions}>{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function EditStatus({ message, dirty }: { message: string; dirty: boolean }): ReactElement | null {
+  if (message)
+    return (
+      <p role="alert" className="text-destructive">
+        {message}
+      </p>
+    );
+  return dirty ? <p role="status">{copyPt.lapisUnsavedChanges}</p> : null;
 }
 
 export function SettingsForm(input: SettingsFormProps): ReactElement {
-  const { mutation, onCancel } = input;
+  const { mutation, onCancel, row } = input;
   const form = useSettingsForm(input);
   return (
     <form
       ref={form.formRef}
       noValidate
       aria-label={copyPt.financialSettings}
+      className={styles.panel}
       onSubmit={(event) => void form.submit(event)}
     >
       <SettingsSections
@@ -99,31 +146,20 @@ export function SettingsForm(input: SettingsFormProps): ReactElement {
         disabled={mutation.isPending}
         onChange={form.onChange}
       />
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-3">
-        {form.message && (
-          <p role="alert" className="w-full text-caption text-destructive">
-            {form.message}
-          </p>
-        )}
+      <ActionBar row={row} status={<EditStatus dirty={form.dirty} message={form.message} />}>
         <Button
           type="button"
           variant="ghost"
-          size="sm"
-          className="min-h-11 sm:min-h-0"
+          size="compact-responsive"
           disabled={mutation.isPending}
           onClick={onCancel}
         >
-          {copyPt.cancel}
+          {form.dirty ? copyPt.discard : copyPt.cancel}
         </Button>
-        <Button
-          type="submit"
-          size="sm"
-          className="min-h-11 sm:min-h-0"
-          disabled={mutation.isPending}
-        >
+        <Button type="submit" size="compact-responsive" disabled={mutation.isPending}>
           {mutation.isPending ? copyPt.savingEllipsis : copyPt.save}
         </Button>
-      </div>
+      </ActionBar>
     </form>
   );
 }
@@ -155,43 +191,36 @@ export function SettingsPanel({ row, mutation }: SettingsPanelProps): ReactEleme
   useEffect(() => {
     if (!editing && hasEdited.current) editRef.current?.focus();
   }, [editing]);
+  if (editing)
+    return (
+      <SettingsForm
+        row={row}
+        mutation={mutation}
+        onCancel={() => setEditing(false)}
+        onSaved={() => {
+          setEditing(false);
+          setSaved(true);
+        }}
+      />
+    );
   return (
-    <div className="rounded-md border border-border bg-card">
-      {editing ? (
-        <SettingsForm
-          row={row}
-          mutation={mutation}
-          onCancel={() => setEditing(false)}
-          onSaved={() => {
-            setEditing(false);
-            setSaved(true);
+    <div className={styles.panel}>
+      <SettingsSections fields={loadedFields(row)} readOnly />
+      <ActionBar row={row} status={saved && <p role="status">{copyPt.settingsSaved}</p>}>
+        <Button
+          ref={editRef}
+          type="button"
+          size="compact-responsive"
+          variant="secondary"
+          onClick={() => {
+            hasEdited.current = true;
+            setSaved(false);
+            setEditing(true);
           }}
-        />
-      ) : (
-        <>
-          <SettingsSections fields={loadedFields(row)} readOnly />
-          <div className="flex items-center justify-between gap-3 border-t border-border px-3 py-2 sm:px-4">
-            <div className="text-caption text-muted-foreground">
-              {saved && <p role="status">{copyPt.settingsSaved}</p>}
-              <UpdateCredit row={row} />
-            </div>
-            <Button
-              ref={editRef}
-              type="button"
-              size="sm"
-              variant="secondary"
-              className="min-h-11 sm:min-h-0"
-              onClick={() => {
-                hasEdited.current = true;
-                setSaved(false);
-                setEditing(true);
-              }}
-            >
-              {row === null ? copyPt.configure : copyPt.edit}
-            </Button>
-          </div>
-        </>
-      )}
+        >
+          {row === null ? copyPt.configure : copyPt.edit}
+        </Button>
+      </ActionBar>
     </div>
   );
 }
@@ -208,13 +237,9 @@ export function SettingsPage(): ReactElement {
     },
   });
   return (
-    <div className="w-full max-w-6xl space-y-2">
-      <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className={styles.heading}>{copyPt.financialSettings}</h2>
-        <p className="hidden text-caption text-muted-foreground sm:block">
-          {copyPt.conditionsForNewContractsAndBookPricesPerTrack}
-        </p>
-      </header>
+    <>
+      <h2 className={page.heading}>{copyPt.financialSettings}</h2>
+      <p className={page.hint}>{copyPt.conditionsForNewContractsAndBookPricesPerTrack}</p>
       {query.isPending && <p role="status">{copyPt.loadingSettings}</p>}
       {query.isError && (
         <div role="alert">
@@ -225,6 +250,6 @@ export function SettingsPage(): ReactElement {
         </div>
       )}
       {query.data !== undefined && <SettingsPanel row={query.data} mutation={mutation} />}
-    </div>
+    </>
   );
 }
