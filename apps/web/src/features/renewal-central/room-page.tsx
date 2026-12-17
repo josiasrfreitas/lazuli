@@ -36,6 +36,7 @@ import { Case, Ready, Shortage } from "./room-card";
 import { RoomSeats } from "./room-seats";
 import { ExitPopover, mayLeave } from "./exit-form";
 import { useChosen } from "./memory";
+import { DragLayer } from "./drag";
 import { ReviewDialog, type Review } from "./review";
 import { sectionsOf } from "./review-sections";
 import { SelectionBar } from "./selection-bar";
@@ -287,6 +288,13 @@ function Content({
         </section>
         {state && <OwnerNotes owner={roomOwner(state.room)} title={copyPt.renewalRoomNotes} />}
       </AsideLayout>
+      <DragLayer
+        board={central.board}
+        chosen={picked}
+        release={(ids) => setPicked(picked.filter((one) => !ids.includes(one)))}
+        roomId={id}
+        semesterId={central.semesterId}
+      />
       {central.board && chosen.length > 0 && (
         <SelectionBar
           clear={() => setPicked([])}

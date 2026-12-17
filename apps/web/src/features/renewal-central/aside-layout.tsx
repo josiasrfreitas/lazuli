@@ -119,7 +119,10 @@ export function AsideLayout({
           )}
         />
       </div>
-      <aside className="grid gap-4 sm:grid-cols-2 lg:flex lg:min-h-0 lg:flex-col lg:pb-6">
+      <aside
+        className="grid gap-4 sm:grid-cols-2 lg:flex lg:min-h-0 lg:flex-col lg:pb-6"
+        data-beside
+      >
         {aside}
       </aside>
     </div>

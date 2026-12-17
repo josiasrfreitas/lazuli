@@ -27,6 +27,7 @@ import {
   type Seat,
 } from "./model";
 import { useReorder } from "./motion";
+import { DragLayer } from "./drag";
 import { ReviewDialog, type Review } from "./review";
 import { RoomCard } from "./room-card";
 import { UnplacedCard } from "./unplaced-card";
@@ -116,6 +117,7 @@ function Rooms({
       ref={box}
       aria-busy={visible === undefined}
       className="scrollbar-subtle -mx-4 min-h-0 flex-1 overflow-y-auto px-4 pb-6 sm:-mx-6 sm:px-6"
+      data-scroll
       onScroll={keep}
     >
       <ul ref={list} className={GRID}>
@@ -204,6 +206,7 @@ export function CentralPage(): ReactElement {
       }
     >
       <Body central={central} school={school} />
+      <DragLayer board={board} semesterId={semesterId} />
       <ReviewDialog
         board={board}
         onClose={() => setReview(null)}

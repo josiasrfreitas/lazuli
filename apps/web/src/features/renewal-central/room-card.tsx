@@ -2,15 +2,17 @@ import type { ReactElement } from "react";
 
 import { Check } from "lucide-react";
 
-import { Badge, Button, InlineSkeleton } from "@lazuli/ui";
+import { Badge, Button, cn, InlineSkeleton } from "@lazuli/ui";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { IntentLink } from "~/components/intent-link";
+import { DROP, LIFTED } from "./drag-marks";
 import { personHref, roomHref, type Place } from "./location";
 import { useMemory } from "./memory";
 import {
   casesUnder,
+  mayMove,
   gapsNote,
   isLate,
   roomSchedule,
@@ -38,7 +40,11 @@ export function Case({
   const { person } = seat;
   const open = useOpenPerson(semesterId);
   return (
-    <li className="flex h-11 items-center gap-3" data-flip={person.id}>
+    <li
+      className={cn("flex h-11 items-center gap-3", LIFTED)}
+      data-drag={mayMove(person) ? person.id : undefined}
+      data-flip={person.id}
+    >
       <SeatFace seat={seat} />
       <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] justify-items-start">
         <Button
@@ -184,7 +190,12 @@ function Heading({ state, place, semesterId }: LoadingCardProps): ReactElement {
 export function RoomCard({ state, place, semesterId }: LoadingCardProps): ReactElement {
   const cases = state ? casesUnder(place.filter, state.seats) : [];
   return (
-    <li className={CARD} data-flip={state?.room.id} data-room={state?.room.id ?? "loading"}>
+    <li
+      className={cn(CARD, DROP)}
+      data-drop={state?.room.id}
+      data-flip={state?.room.id}
+      data-room={state?.room.id ?? "loading"}
+    >
       <Heading place={place} semesterId={semesterId} state={state} />
       {state && cases.length > 0 ? (
         <Cases cases={cases} place={place} semesterId={semesterId} state={state} />

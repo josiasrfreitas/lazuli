@@ -17,6 +17,7 @@ import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { IntentLink } from "~/components/intent-link";
 import { useDecide } from "./commands";
+import { LIFTED } from "./drag-marks";
 import { FinishChoice } from "./finish-choice";
 import { personHref, type Place } from "./location";
 import {
@@ -25,6 +26,7 @@ import {
   GROUPS,
   mayConfirm,
   mayFinish,
+  mayMove,
   seatNote,
   type RoomState,
   type Seat,
@@ -103,9 +105,11 @@ function SeatTile({
     <li
       className={cn(
         TILE,
-        "bg-background transition-[outline-color] duration-fast",
+        "bg-background transition-[outline-color,opacity] duration-fast",
+        LIFTED,
         chosen ? "outline-2 -outline-offset-2 outline-interactive" : "outline-transparent",
       )}
+      data-drag={mayMove(person) ? person.id : undefined}
       data-flip={person.id}
       data-seat={kind}
     >
