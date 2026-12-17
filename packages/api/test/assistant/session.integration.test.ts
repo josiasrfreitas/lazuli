@@ -199,9 +199,11 @@ void it("grants only projected aliases and revokes discarded reads, including CP
     assert.deepEqual(await chat.deliver(token), { text: "", unknown: [token] });
   const all = await chat.read({ nome: "lista_alunos" });
   const cpf = String(all.result.rows.find((row) => row.cpf)?.cpf);
-  assert.deepEqual((await chat.deliver(cpf)).unknown, []);
+  const beforeDiscard = await chat.deliver(cpf);
+  assert.deepEqual(beforeDiscard.unknown, []);
   await chat.discard([all.id]);
-  assert.deepEqual((await chat.deliver(cpf)).unknown, [cpf]);
+  const afterDiscard = await chat.deliver(cpf);
+  assert.deepEqual(afterDiscard.unknown, [cpf]);
   const kept = await chat.keep(all.result, [empty.id]);
   const hidden = await chat.window({
     conversation: id,

@@ -101,6 +101,7 @@ void it("releases a reservation when cancelled between reservation and dispatch"
   });
   await assert.rejects(
     generateText({ model, prompt: "Olá", maxRetries: 0, abortSignal: controller.signal }),
+    { name: "AbortError" },
   );
   assert.equal(network.mock.callCount(), 0);
   assert.deepEqual(charges, [0]);

@@ -42,7 +42,8 @@ export function grants(result: Result): Set<string> {
   return tokens;
 }
 const unavailable = "Referência indisponível";
-function inferredRole(value: string): Role | undefined {
+function inferredRole(value: string, sourceName: string): Role | undefined {
+  if (sourceName !== "calcular") return undefined;
   for (const kind of ["person", "document", "class", "technical"] as const)
     if (patterns[kind].test(value)) return kind;
   return undefined;
@@ -52,7 +53,7 @@ function projector(result: Result, aliases: Aliases): (key: string, value: Cell)
   const labels = new Map<string, Map<string, string>>();
   return (key: string, value: Cell): Cell => {
     if (typeof value !== "string") return value;
-    const kind = kinds.get(key) ?? (result.name === "calcular" ? inferredRole(value) : undefined);
+    const kind = kinds.get(key) ?? inferredRole(value, result.name);
     if (!kind) return /\b[a-z]+_\d+\b/iu.test(value) ? unavailable : value;
     if (!patterns[kind].test(value)) return unavailable;
     if (kind === "technical") {

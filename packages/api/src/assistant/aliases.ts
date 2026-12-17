@@ -258,7 +258,7 @@ export class Aliases implements References {
         const token = value.toUpperCase();
         const granted =
           this.book.mentions.has(token) ||
-          Array.from(this.book.reads.values()).some((tokens) => tokens.has(token));
+          [...this.book.reads.values()].some((tokens) => tokens.has(token));
         const name = granted ? this.names.get(token) : undefined;
         if (name) return name;
         missing.add(value);

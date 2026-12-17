@@ -32,7 +32,7 @@ void it("rejects alias-shaped stage codes", () => {
 });
 function show(
   ...[name, value, source = "lista_parcelas"]: [string, string | null, string?]
-): unknown {
+): ReturnType<typeof page>["rows"][number] | undefined {
   const aliases = example();
   aliases.mask("Clara");
   const columns = [name, "saldo_reais"];
