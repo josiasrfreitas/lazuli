@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChatOwnUsage, RouterOutputs } from "@lazuli/api";
+import type { ChatOwnUsage, ChatProvider, RouterOutputs } from "@lazuli/api";
 import { Button } from "@lazuli/ui/components/button";
 import {
   Popover,
@@ -9,28 +9,53 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@lazuli/ui/components/popover";
-import { UsageRing } from "@lazuli/ui/components/usage-ring";
-import { useState, type ReactElement } from "react";
+import { UsageRing, UsageRingMark, type UsageRingTone } from "@lazuli/ui/components/usage-ring";
+import { useState, type ReactElement, type ReactNode } from "react";
 
+import { formatMessage } from "../../i18n/format-message";
 import { chatUsageCopy } from "./copy";
 import { costFormatter } from "./cost";
 import motion from "./motion.module.css";
+import { byProvider, providerNames } from "./provider";
 import { resetLabel } from "./reset-label";
 
 type Meter = ChatOwnUsage["week"];
-type Amounts = RouterOutputs["chat"]["readSettings"]["amounts"]["week"];
+type Amount = RouterOutputs["chat"]["readSettings"]["amounts"]["week"];
+/** The week in dollars at each provider, for the SYSTEM_ADMIN only. */
+type Amounts = Record<ChatProvider, Amount>;
 
 const HOVER_DELAY_MS = 150;
 
 const percentFormatter = new Intl.NumberFormat("pt-BR", { style: "percent" });
 
+const tones = { openai: "primary", anthropic: "alternate" } as const satisfies Record<
+  ChatProvider,
+  UsageRingTone
+>;
+
 function shownFraction(meter: Meter): number {
   return meter.reached ? 1 : meter.fraction;
 }
 
-/** "Uso do chat: 4% da semana", the ring's text alternative. The week is the only limit shown. */
+function weekLabel(meter: Meter): string {
+  return percentFormatter.format(shownFraction(meter));
+}
+
+/** The two providers to tell apart, or null when one week says it all. */
+function splitWeeks(usage: ChatOwnUsage): Record<ChatProvider, Meter> | null {
+  const week = (provider: ChatProvider): Meter | undefined =>
+    usage.providers.find((entry) => entry.provider === provider)?.week;
+  const openai = week("openai");
+  const anthropic = week("anthropic");
+  return openai && anthropic ? { openai, anthropic } : null;
+}
+
+/** "Uso do chat: 4% da semana", or both providers' weeks: the button's text alternative. */
 export function ringLabel(usage: ChatOwnUsage): string {
-  return `${chatUsageCopy.ringLabel}: ${percentFormatter.format(shownFraction(usage.week))} ${chatUsageCopy.ofWeek}`;
+  const weeks = splitWeeks(usage);
+  return weeks
+    ? formatMessage(chatUsageCopy.rings, weekLabel(weeks.openai), weekLabel(weeks.anthropic))
+    : formatMessage(chatUsageCopy.ring, weekLabel(usage.week));
 }
 
 const figureClass = `whitespace-nowrap tabular-nums ${motion.value}`;
@@ -50,17 +75,22 @@ function LimitLine({
   meter,
   amounts,
   now,
+  mark,
+  children,
 }: {
   name: string;
   meter: Meter;
-  amounts: Amounts | undefined;
+  amounts: Amount | undefined;
   now: Date;
+  mark?: ReactNode;
+  children?: ReactNode;
 }): ReactElement {
   return (
-    <li className="grid gap-0.5">
-      <span>
+    <li className={mark ? "grid gap-0.5 pl-4" : "grid gap-0.5"}>
+      <span className={mark ? "-indent-4" : undefined}>
+        {mark}
         <span className="font-semibold text-foreground">{name}</span> ·{" "}
-        <Figure value={percentFormatter.format(shownFraction(meter))} />
+        <Figure value={weekLabel(meter)} />
         {meter.reached ? (
           <span className={reachedClass}> · {chatUsageCopy.reached}</span>
         ) : null} ·{" "}
@@ -72,41 +102,120 @@ function LimitLine({
           {costFormatter.format(amounts.limitUsd)} {chatUsageCopy.estimated}
         </span>
       ) : null}
+      {children}
     </li>
   );
 }
+
+type Allowance = { fraction: number; usedCostUsd: number };
 
 type UsageProps = {
   amounts?: Amounts | undefined;
   usage: ChatOwnUsage;
   now: Date;
-  allowance?: { fraction: number; usedCostUsd: number } | undefined;
+  /** OpenAI's complimentary daily tokens. */
+  allowance?: Allowance | undefined;
 };
 
-export function ChatUsageDetails({ usage, now, allowance, amounts }: UsageProps): ReactElement {
+function AllowanceLine({
+  allowance,
+  nested = false,
+}: {
+  allowance: Allowance;
+  /** Under a provider's name, which keeps the only emphasis. */
+  nested?: boolean;
+}): ReactElement {
+  return (
+    <p>
+      <span className={nested ? undefined : "font-semibold text-foreground"}>
+        {chatUsageCopy.allowance}
+      </span>{" "}
+      <Figure value={percentFormatter.format(allowance.fraction)} /> {chatUsageCopy.allowanceUsed} ·{" "}
+      {chatUsageCopy.allowanceWorth} <Figure value={costFormatter.format(allowance.usedCostUsd)} />
+    </p>
+  );
+}
+
+/** One provider: the week alone, as before there were two. */
+function SingleWeek({ usage, now, allowance, amounts }: UsageProps): ReactElement {
+  const provider = usage.providers[0]?.provider ?? "openai";
+  return (
+    <>
+      <ul className="grid gap-1.5">
+        <LimitLine
+          amounts={amounts && byProvider(amounts, provider)}
+          meter={usage.week}
+          name={chatUsageCopy.week}
+          now={now}
+        />
+      </ul>
+      {allowance && provider === "openai" ? <AllowanceLine allowance={allowance} /> : null}
+    </>
+  );
+}
+
+export function ChatUsageDetails(props: UsageProps): ReactElement {
+  const { usage, now, allowance, amounts } = props;
+  const split = splitWeeks(usage) !== null;
   return (
     <div className="grid gap-2 text-caption text-muted-foreground">
-      <ul className="grid gap-1.5">
-        <LimitLine amounts={amounts} meter={usage.week} name={chatUsageCopy.week} now={now} />
-      </ul>
-      {allowance ? (
-        <p>
-          <span className="font-semibold text-foreground">{chatUsageCopy.allowance}</span>{" "}
-          <Figure value={percentFormatter.format(allowance.fraction)} />{" "}
-          {chatUsageCopy.allowanceUsed} · {chatUsageCopy.allowanceWorth}{" "}
-          <Figure value={costFormatter.format(allowance.usedCostUsd)} />
-        </p>
-      ) : null}
+      {split ? (
+        <ul className="grid gap-2">
+          {usage.providers.map(({ provider, week }) => (
+            <LimitLine
+              amounts={amounts && byProvider(amounts, provider)}
+              key={provider}
+              mark={
+                <span className="mr-2 inline-flex">
+                  <UsageRingMark
+                    fraction={shownFraction(week)}
+                    neverBlocks={Boolean(amounts)}
+                    tone={byProvider(tones, provider)}
+                  />
+                </span>
+              }
+              meter={week}
+              name={byProvider(providerNames, provider)}
+              now={now}
+            >
+              {allowance && provider === "openai" ? (
+                <AllowanceLine allowance={allowance} nested />
+              ) : null}
+            </LimitLine>
+          ))}
+        </ul>
+      ) : (
+        <SingleWeek {...props} />
+      )}
       {amounts ? <p>{chatUsageCopy.exempt}</p> : null}
     </div>
   );
 }
 
+/** A ring per provider, or the one ring. The first keeps its place when a second arrives. */
+function Rings({ usage, exempt }: { usage: ChatOwnUsage; exempt: boolean }): ReactElement {
+  const weeks = splitWeeks(usage);
+  const first = weeks?.openai ?? usage.week;
+  return (
+    <>
+      <UsageRing fraction={shownFraction(first)} label={ringLabel(usage)} neverBlocks={exempt} />
+      {weeks ? (
+        <UsageRing
+          fraction={shownFraction(weeks.anthropic)}
+          label={ringLabel(usage)}
+          neverBlocks={exempt}
+          tone={tones.anthropic}
+        />
+      ) : null}
+    </>
+  );
+}
+
 /**
- * A usage ring in the composer, always visible and without figures at rest. Hover, keyboard
- * focus or a tap opens the details; it reads the caller's own state only and refreshes after
- * each answer by invalidating `chat.myUsage`. The blocked notice in the conversation stays the
- * place that says a limit stopped the questions.
+ * The usage rings in the composer, always visible and without figures at rest: one per provider
+ * with an offered model. Hover, keyboard focus or a tap opens the details; it reads the caller's
+ * own state only and refreshes after each answer by invalidating `chat.myUsage`. The blocked
+ * notice in the conversation stays the place that says a limit stopped the questions.
  */
 export function ChatUsagePopover({
   usage,
@@ -115,7 +224,6 @@ export function ChatUsagePopover({
   now = new Date(),
 }: Omit<UsageProps, "now"> & { now?: Date }): ReactElement {
   const [open, setOpen] = useState(false);
-  const label = ringLabel(usage);
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger
@@ -123,13 +231,16 @@ export function ChatUsagePopover({
         onBlur={() => setOpen(false)}
         onFocus={() => setOpen(true)}
         openOnHover
-        render={<Button aria-label={label} size="icon-sm" type="button" variant="ghost" />}
+        render={
+          <Button
+            aria-label={ringLabel(usage)}
+            size={splitWeeks(usage) ? "sm" : "icon-sm"}
+            type="button"
+            variant="ghost"
+          />
+        }
       >
-        <UsageRing
-          fraction={shownFraction(usage.week)}
-          label={label}
-          neverBlocks={Boolean(amounts)}
-        />
+        <Rings exempt={Boolean(amounts)} usage={usage} />
       </PopoverTrigger>
       <PopoverContent align="start" finalFocus={false} initialFocus={false} side="top" size="lg">
         <div className="grid gap-2">
