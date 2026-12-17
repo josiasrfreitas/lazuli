@@ -35,6 +35,7 @@ import {
   columnOf,
   domainOf,
   isSeries,
+  indexTicks,
   layerColors,
   openColumnOf,
   openPlace,
@@ -94,6 +95,8 @@ function writtenAt(
   const point = pointAt(layer, place);
   if (!point || point.y === null) return "";
   if (point.label) return point.label;
+  // Without a figure, a counted nothing looks like a month that is missing.
+  if (point.y === 0 && layer.mark === "bar" && !layer.stack) return "0";
   const told = point.strong && layer.points.some(({ strong }) => !strong);
   return told ? formatAxis({ value: point.y, type: axisType(seat.panel.kind) }) : "";
 }
@@ -349,7 +352,7 @@ export function LayersPlot({
   const animate = useChartMotion();
   const colors = layerColors(panel.layers);
   const domain = domainOf(panel);
-  const ticks = axisTicks(domain);
+  const ticks = panel.kind === "index" ? indexTicks(domain) : axisTicks(domain);
   const several = chart.panels.length > 1;
   // Bars already stand half a place away from the edges.
   const bare = chart.panels.every(({ layers }) => layers.every(({ mark }) => mark !== "bar"));

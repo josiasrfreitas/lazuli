@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import type { Reserve, Settle } from "./meter.js";
 
-const limitUsd = 15;
+const limitUsd = 20;
 const ledgerPath = "/mnt/data/lazuli-365/bancada-custo.db";
 function open(path: string): DatabaseSync {
   const db = new DatabaseSync(path);
@@ -18,7 +18,7 @@ export function labReserve(path = ledgerPath): Reserve {
         .prepare("SELECT coalesce(sum(coalesce(actual,reserved)),0) AS ceiling FROM usage")
         .get();
       if (typeof row?.ceiling !== "number" || !(amount > 0) || row.ceiling + amount > limitUsd)
-        throw new Error("Limite de US$ 15 da bancada");
+        throw new Error("Limite de US$ 20 da bancada");
       const id = db
         .prepare("INSERT INTO usage(name,reserved) VALUES (?,?)")
         .run("lapis", amount).lastInsertRowid;

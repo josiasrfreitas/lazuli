@@ -104,7 +104,27 @@ function heights({ layers }: DrawnPanel): number[] {
   }
   return [...found, ...piles.values()];
 }
+const BASE = 100;
+const INDEX_STEPS = [5, 10, 20, 25, 50, 100, 200, 500];
+const INDEX_LINES = 5;
+/** Steps counted from the base, so that 100 is always one of the lines. */
+function indexDomain(values: readonly number[]): Domain {
+  const low = Math.min(BASE, ...values);
+  const high = Math.max(BASE, ...values);
+  const step = INDEX_STEPS.find((one) => (high - low) / one <= INDEX_LINES - 1) ?? BASE * BASE;
+  const min = BASE - Math.ceil((BASE - low) / step) * step;
+  const max = BASE + Math.ceil((high - BASE) / step) * step;
+  return { min, max: max > min ? max : min + step, labelBars: false };
+}
+export function indexTicks({ min, max }: Domain): number[] {
+  const step = INDEX_STEPS.find((one) => (max - min) / one <= INDEX_LINES) ?? BASE * BASE;
+  const below = Math.ceil((BASE - min) / step) * step;
+  const ticks: number[] = [];
+  for (let tick = BASE - below; tick <= max; tick += step) if (tick >= min) ticks.push(tick);
+  return ticks;
+}
 export function domainOf(panel: DrawnPanel): Domain {
+  if (panel.kind === "index") return indexDomain(heights(panel));
   const bars = panel.layers.some(
     (layer) => isSeries(layer) && (layer.mark === "bar" || layer.stack),
   );
