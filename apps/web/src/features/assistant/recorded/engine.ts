@@ -1,6 +1,7 @@
 import type { ResultRequest, ResultWindow as Result } from "@lazuli/api";
 
 import type { AssistantEngine } from "../engine";
+import { assertAccepted } from "./accepted";
 import { recordedSteps } from "./answers";
 import { recordedResults } from "./results";
 import { sortRows } from "./sort";
@@ -57,6 +58,7 @@ export function recordedEngine(pace = PACE_MS): AssistantEngine {
       }
     },
     async read(request, signal) {
+      assertAccepted(request);
       await pause(PACE_WAIT * pace, signal);
       const result = recordedResults.get(request.result);
       if (!result) throw new Error("Unknown recorded result.");

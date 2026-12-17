@@ -7,6 +7,11 @@ import { TableContainer } from "@lazuli/ui/components/table";
 import { TablePagination } from "@lazuli/ui/components/table-pagination";
 import { Tooltip, TooltipContent } from "@lazuli/ui/components/tooltip";
 import { cn } from "@lazuli/ui/lib/utils";
+import {
+  ASSISTANT_EVERY_ROW,
+  ASSISTANT_PAGE_SIZE,
+  ASSISTANT_REACHABLE_ROWS,
+} from "@lazuli/validators";
 import { useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import { formatMessage } from "../../i18n/format-message";
@@ -33,12 +38,6 @@ import { useCutReading } from "./use-cut-reading";
 import { useResult, type ResultState } from "./use-result";
 import { useRoom, type Room } from "./use-room";
 
-/** A page that fits on the screen with its heading and pager, so it never scrolls inside itself. */
-const PAGE_SIZE = 15;
-/** Rows one can page through; past that the answer needs a filter, not more pages. */
-const MAX_ROWS = 1000;
-/** Rows of one read when all of them are needed at once. */
-const READ_SIZE = 100;
 const WAITING_ROWS = 6;
 
 type TableRequest = Extract<DataPart, { type: "table" }>;
@@ -53,8 +52,12 @@ function count(total: number): string {
 export function tableNotice({ total, cut }: { total: number; cut: boolean }): string | null {
   const records = total.toLocaleString("pt-BR");
   if (cut) return formatMessage(copyPt.assistantCut, records);
-  if (total > MAX_ROWS)
-    return formatMessage(copyPt.assistantTooLong, records, MAX_ROWS.toLocaleString("pt-BR"));
+  if (total > ASSISTANT_REACHABLE_ROWS)
+    return formatMessage(
+      copyPt.assistantTooLong,
+      records,
+      ASSISTANT_REACHABLE_ROWS.toLocaleString("pt-BR"),
+    );
   return null;
 }
 
@@ -125,16 +128,13 @@ function useView(
 ): { view: View | null } & Omit<ResultState, "shown"> {
   const group = part.style?.groupBy ?? null;
   const { page, size, sort } = asked;
-  const result = useResult(
-    {
-      result: part.result,
-      columns: part.columns,
-      offset: group ? 0 : (page - 1) * size,
-      limit: group ? READ_SIZE : size,
-      sort,
-    },
-    group ? MAX_ROWS : size,
-  );
+  const result = useResult({
+    result: part.result,
+    columns: part.columns,
+    offset: group ? 0 : (page - 1) * size,
+    limit: group ? ASSISTANT_EVERY_ROW : size,
+    sort,
+  });
   const { window, shown } = result;
   const seen = useSeen(window);
   const view = useMemo((): View | null => {
@@ -226,7 +226,7 @@ function Foot({
       itemLabel={{ singular: "registro", plural: "registros" }}
       onPageChange={onPage}
       page={place.page}
-      pageCount={Math.ceil(Math.min(total, MAX_ROWS) / place.size)}
+      pageCount={Math.ceil(Math.min(total, ASSISTANT_REACHABLE_ROWS) / place.size)}
       pageSize={place.size}
       totalItems={total}
     />
@@ -310,7 +310,7 @@ function TableBox({
 
 /** The rows a table first shows: the few the answer asked for, or a page. */
 function firstAsked({ style }: TableRequest): Asked {
-  return { page: 1, size: style?.rows ?? PAGE_SIZE, sort: style?.sort ?? undefined };
+  return { page: 1, size: style?.rows ?? ASSISTANT_PAGE_SIZE, sort: style?.sort ?? undefined };
 }
 
 /** What the card holds once the rows are here: nothing found, the table, and what it left out. */
@@ -351,7 +351,7 @@ function TableContent({
                 few={few}
                 onAll={() => {
                   setOpened(true);
-                  onAsk((current) => ({ ...current, size: PAGE_SIZE }));
+                  onAsk((current) => ({ ...current, size: ASSISTANT_PAGE_SIZE }));
                 }}
                 onPage={(page) => onAsk((current) => ({ ...current, page }))}
                 place={place}

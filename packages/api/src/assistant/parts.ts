@@ -1,3 +1,4 @@
+import { ASSISTANT_TABLE_COLUMNS } from "@lazuli/validators";
 import { EngineError } from "./engine-error.js";
 import { Output } from "ai";
 import { z } from "zod/v4";
@@ -10,7 +11,7 @@ import { SourceError } from "./sources/contract.js";
 import type { Result, Results } from "./result.js";
 
 const titleLimit = 160,
-  columnLimit = 8,
+  columnLimit = ASSISTANT_TABLE_COLUMNS,
   partLimit = 6;
 const envelope = z.strictObject({ parts: z.array(part) });
 // Ask for a strict envelope but validate each piece separately to preserve valid siblings.

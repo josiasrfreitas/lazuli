@@ -1,4 +1,5 @@
 import type { AssistantCell as Cell, AssistantColumn as Column, ResultWindow } from "@lazuli/api";
+import { ASSISTANT_CHART_POINTS } from "@lazuli/validators";
 
 import { tick } from "../catalog-blocks/format";
 import type { ChartBlock, ChartSeries, ResultColumn, Row } from "../catalog-blocks/spec";
@@ -22,7 +23,7 @@ export type { ChartRequest } from "./chart-form";
  */
 
 /** Past these the chart stops being readable, and the rest is said in words. */
-export const MAX_POINTS = 120;
+export const MAX_POINTS = ASSISTANT_CHART_POINTS;
 const MAX_CATEGORIES = 24;
 const DAY_OR_MONTH = [/^\d{4}-\d{2}$/u, /^\d{4}-\d{2}-\d{2}$/u];
 /** The rank `rangeRank` gives to "não informado". */

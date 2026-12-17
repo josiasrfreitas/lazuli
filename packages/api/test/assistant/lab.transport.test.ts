@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { db } from "@lazuli/db";
+import {
+  ASSISTANT_EVERY_ROW,
+  ASSISTANT_LARGEST_PAGE,
+  ASSISTANT_PAGE_SIZE,
+  ASSISTANT_REACHABLE_ROWS,
+} from "@lazuli/validators";
 import type { AnswerEvent, ResultWindow } from "../../src/assistant/answer.js";
 import { labResponse } from "../../src/assistant/lab.js";
 import {
@@ -56,7 +62,7 @@ void it("delivers fixture counts through the three reads and a calculated chart 
     result: table.result,
     columns: table.columns,
     offset: 0,
-    limit: 25,
+    limit: ASSISTANT_PAGE_SIZE,
   };
   const page = await labResponse(session, post(request));
   const window = (await page.json()) as ResultWindow;
@@ -66,6 +72,13 @@ void it("delivers fixture counts through the three reads and a calculated chart 
     table.columns,
   );
   assert.equal(window.columns[0]?.label, "Semestre");
+  // Screens opened before the page shrank, and tables that need every row at once.
+  for (const limit of [ASSISTANT_LARGEST_PAGE, ASSISTANT_EVERY_ROW]) {
+    const other = await labResponse(session, post({ ...request, limit }));
+    assert.deepEqual(((await other.json()) as ResultWindow).rows, window.rows);
+  }
+  const refused = await labResponse(session, post({ ...request, limit: ASSISTANT_REACHABLE_ROWS }));
+  assert.equal(refused.status, 400);
   await assert.rejects(
     labResponse(session, post({ ...request, conversation: crypto.randomUUID() })),
     /Sem acesso/,
