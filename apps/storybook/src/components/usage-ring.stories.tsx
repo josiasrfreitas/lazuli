@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs";
 import type { ReactElement } from "react";
 import { expect, within } from "storybook/test";
 
-import { UsageRing } from "@lazuli/ui";
+import { UsageRing, UsageRingPair } from "@lazuli/ui";
 
 const LOW = "Uso do chat: 10% da semana";
 const NEAR = "Uso do chat: 86% da semana";
@@ -54,6 +54,21 @@ const STATES = [
   { fraction: 1, label: FULL },
 ];
 
+const PAIR = "Uso do chat: OpenAI 37% da semana, Anthropic 64% da semana";
+const PAIRS = [
+  { outer: 0.37, inner: 0.64, label: PAIR },
+  {
+    outer: 0.86,
+    inner: 0.12,
+    label: "Uso do chat: OpenAI 86% da semana, Anthropic 12% da semana",
+  },
+  {
+    outer: 0.37,
+    inner: 1,
+    label: "Uso do chat: OpenAI 37% da semana, Anthropic 100% da semana",
+  },
+];
+
 function BothThemes(): ReactElement {
   return (
     <div className="grid gap-3">
@@ -73,11 +88,23 @@ function BothThemes(): ReactElement {
               />
             )),
           )}
+          {PAIRS.map((pair) => (
+            <UsageRingPair key={pair.label} {...pair} />
+          ))}
         </div>
       ))}
     </div>
   );
 }
+
+/** Two limits in one drawing: the first outside, the second inside, each with its own states. */
+export const OneInsideTheOther: Story = {
+  render: () => <UsageRingPair inner={0.64} label={PAIR} outer={0.37} />,
+  play: async ({ canvasElement }) => {
+    const rings = within(canvasElement).getByRole("img", { name: PAIR });
+    await expect(rings.querySelectorAll(".lz-usage-ring-arc")).toHaveLength(2);
+  },
+};
 
 export const InBothThemes: Story = {
   render: () => <BothThemes />,
