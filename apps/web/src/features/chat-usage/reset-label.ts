@@ -1,3 +1,4 @@
+import { formatMessage } from "../../i18n/format-message";
 import { chatUsageCopy } from "./copy";
 
 const SAO_PAULO = "America/Sao_Paulo";
@@ -25,7 +26,7 @@ export function resetLabel(resetsAt: string, now: Date): string {
       hours > 0 ? `${hours} ${chatUsageCopy.hours}` : null,
       rest > 0 ? `${rest} ${chatUsageCopy.minutes}` : null,
     ].filter((part) => part !== null);
-    return `${chatUsageCopy.renewsIn} ${parts.join(" ")}`;
+    return formatMessage(chatUsageCopy.renewsIn, parts.join(" "));
   }
   const weekday = weekdayFormatter.format(reset);
   return `${weekday === SUNDAY ? chatUsageCopy.renewsOnSunday : chatUsageCopy.renewsOn} ${weekday}`;

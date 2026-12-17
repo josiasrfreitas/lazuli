@@ -130,6 +130,12 @@ void it("matches non-cancelled sessions and distinguishes a confirmed roll from 
     ),
   );
   await assert.rejects(chat.read({ nome, filtros: { situacao_chamada: "inválida" } }), SourceError);
+  await assert.rejects(
+    chat.read({ nome, filtros: { ...period, substituto: professor } }),
+    /aparece em professor/u,
+  );
+  const outside = await chat.read({ nome, filtros: { de: "2044-04-01", substituto: professor } });
+  assert.equal(outside.result.total, 0);
   const recorded = await chat.read({
     nome,
     filtros: { ...period, professor, registro_com_chamada: true },

@@ -38,6 +38,10 @@ void it("delivers fixture counts through the three reads and a calculated chart 
     events.map((event) => event.type),
     ["reading", "reading", "reading", "calculating", "text", "part", "part", "done"],
   );
+  assert.deepEqual(
+    events.flatMap((event) => (event.type === "reading" ? [event.subject] : [])),
+    ["turmas", "alunos", "mensalidades e parcelas"],
+  );
   const parts = events.flatMap((event) => (event.type === "part" ? [event.part] : []));
   assert.deepEqual(
     parts.map((piece) => piece.type),
@@ -61,6 +65,7 @@ void it("delivers fixture counts through the three reads and a calculated chart 
     window.columns.map((column) => column.name),
     table.columns,
   );
+  assert.equal(window.columns[0]?.label, "Semestre");
   await assert.rejects(
     labResponse(session, post({ ...request, conversation: crypto.randomUUID() })),
     /Sem acesso/,

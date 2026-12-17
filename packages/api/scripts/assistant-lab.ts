@@ -1,12 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { db } from "@lazuli/db";
+
 import { chatQuestionSchema } from "@lazuli/validators";
 import { z } from "zod";
 import type { History } from "../src/assistant/history.js";
 import { createConversation, type Session } from "../src/assistant/session.js";
 import { labReserve } from "../src/assistant/lab-budget.js";
-import { requireLabFixture, runLabTurn } from "../src/assistant/lab-run.js";
+import { requireLabWorkspace, requireLabFixture, runLabTurn } from "../src/assistant/lab-run.js";
 import type { Usage } from "../src/assistant/meter.js";
 
 const output = "/mnt/data/lazuli-365/motor/" + randomUUID() + ".jsonl";
@@ -49,7 +49,7 @@ async function runQuestion(
   writeFileSync(output, JSON.stringify(row) + "\n", { flag: "a", mode: permissions });
   if (!last) throw new Error("Incomplete lab turn");
 }
-async function main(): Promise<void> {
+async function main(db: Session["db"]): Promise<void> {
   const file = process.argv[2];
   if (!file) throw new Error("Missing questions");
   const questions = z
@@ -65,12 +65,15 @@ async function main(): Promise<void> {
   for (const question of questions) await runQuestion(session, { id, history, question });
 }
 try {
-  await main();
+  const db = await requireLabWorkspace();
+  try {
+    await main(db);
+  } finally {
+    await db.$disconnect();
+  }
 } catch {
   process.stderr.write(
     "Assistant lab failed. Check local fixture, private key, model and ledger.\n",
   );
   process.exitCode = 1;
-} finally {
-  await db.$disconnect();
 }

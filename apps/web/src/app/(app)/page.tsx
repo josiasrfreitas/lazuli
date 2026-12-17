@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { userAgent } from "next/server";
 import type { ReactNode } from "react";
 
-import { mayUseChatOnHome } from "@lazuli/api";
+import { chatOnHome } from "@lazuli/api";
 import { getStaffIdentity } from "@lazuli/auth/server";
 import { createServiceLogger, requestIdFromHeaders, withCheckpoint } from "@lazuli/logging";
 import { EmptyState } from "@lazuli/ui";
@@ -56,7 +56,7 @@ export default async function HomePage({
       <Landing
         arriving={entrada === "1"}
         person={{
-          mayUseChat: await mayUseChatOnHome(identity),
+          ...(await chatOnHome(identity)),
           personId: identity.id,
           role: identity.role,
           name: identity.name,

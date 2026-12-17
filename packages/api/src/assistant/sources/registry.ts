@@ -142,7 +142,7 @@ export async function querySource(
   const projected = range.map((row) =>
     Object.fromEntries(Object.entries(row).filter(([key]) => Object.hasOwn(visible.columns, key))),
   );
-  const { base, rows, filters } = plan.select(projected);
+  const { base, rows, filters, notes } = plan.select(projected);
   return {
     status: "ok",
     result: {
@@ -152,7 +152,7 @@ export async function querySource(
       total: rows.length,
       cut: false,
       filters,
-      meaning: source.meaning,
+      meaning: [source.meaning, ...notes].join(" "),
     },
   };
 }

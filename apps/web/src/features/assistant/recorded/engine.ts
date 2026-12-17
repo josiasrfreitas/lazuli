@@ -1,4 +1,4 @@
-import type { AssistantResult as Result, ResultRequest } from "@lazuli/api";
+import type { ResultRequest, ResultWindow as Result } from "@lazuli/api";
 
 import type { AssistantEngine } from "../engine";
 import { recordedSteps } from "./answers";
@@ -9,6 +9,14 @@ import { sortRows } from "./sort";
  * An engine that replays recorded answers over invented results. It calls no model and no server:
  * it lets the screen be built, tested and looked at before the real engine exists.
  */
+
+/** What the recordings answer, as the server would say it. */
+export const recordedSubjects = [
+  "lista_turmas",
+  "lista_parcelas",
+  "lista_recebimentos",
+  "lista_reposicoes",
+];
 
 const PACE_MS = 45;
 /** A read takes a moment, so the waiting state of a part can be seen. */

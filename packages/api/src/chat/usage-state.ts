@@ -12,7 +12,8 @@ type RequestContext = {
   modelId?: string;
 };
 
-type Pools = { openai: ChatLimitState; anthropic: ChatLimitState };
+export type ChatProvider = "openai" | "anthropic";
+type Pools = Record<ChatProvider, ChatLimitState>;
 export async function readPools(
   { store, staffUser, now }: RequestContext,
   settings: ChatSettingsValues,
@@ -62,6 +63,17 @@ export function pickerState(
   return { defaultModelId, unavailable, limits: forModel(pools, defaultModelId) };
 }
 
+/** The caller's week at each provider with an offered model. */
+function providerWeeks(pools: Pools, settings: ChatSettingsValues): ChatOwnUsage["providers"] {
+  const { openai, anthropic } = pools;
+  const offers = (claude: boolean): boolean =>
+    settings.offeredModelIds.some((id) => isClaude(id) === claude);
+  return [
+    ...(offers(false) ? [{ provider: "openai" as const, week: openai.week }] : []),
+    ...(offers(true) ? [{ provider: "anthropic" as const, week: anthropic.week }] : []),
+  ];
+}
+
 export async function readOwnUsage(
   input: RequestContext & { settings?: ChatSettingsValues; configured?: boolean },
 ): Promise<ChatOwnUsage> {
@@ -70,16 +82,21 @@ export async function readOwnUsage(
   const pools = await readPools(input, settings);
   const { week, month, blockedBy } = pickerState(pools, settings).limits;
   const available = input.configured !== false && blockedBy === null;
-  if (input.staffUser.role !== "SYSTEM_ADMIN")
-    return { available, week, blockedBy: week.reached ? "week" : null };
+  const admin = input.staffUser.role === "SYSTEM_ADMIN";
+  // Staff get the same answer from a spent school month as from a missing project.
+  const providers = !admin && blockedBy === "month" ? [] : providerWeeks(pools, settings);
+  if (!admin) return { available, week, providers, blockedBy: week.reached ? "week" : null };
   return {
     available,
     week,
+    providers,
     blockedBy,
     monthResetsAt: blockedBy === "month" ? month.resetsAt : null,
   };
 }
 export type ChatOwnUsage = Pick<ChatLimitState, "blockedBy" | "week"> & {
   available: boolean;
+  /** The week at each provider with an offered model, in shares only; dollars are never here. */
+  providers: { provider: ChatProvider; week: ChatLimitState["week"] }[];
   monthResetsAt?: string | null;
 };

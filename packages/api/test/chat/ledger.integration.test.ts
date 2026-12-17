@@ -1004,3 +1004,29 @@ void it("scopes revenue answers and history to the current role of pessoas escol
     if (previous) await db.chatSettings.create({ data: previous });
   }
 });
+
+async function versions(): Promise<Record<string, string>> {
+  const rows = await db.user.findMany({ select: { id: true, chatVersion: true } });
+  return Object.fromEntries(rows.map((row) => [row.id, row.chatVersion]));
+}
+
+void it("switches only the caller's own chat version, whoever else the request names", async () => {
+  const admin = createCaller(context);
+  const before = await versions();
+  assert.deepEqual(await admin.chat.ownVersion(), { version: "CURRENT" });
+  try {
+    const foreign = { version: "LAPIS" as const, id: otherAdmin.id, userId: otherAdmin.id };
+    await assert.rejects(admin.chat.setOwnVersion(foreign), { code: "BAD_REQUEST" });
+    // The same person acting in another profile is not the developer for as long as it lasts.
+    const viewing = createCaller({ ...context, staffUser: { ...systemAdmin, role: "ADMIN" } });
+    await assert.rejects(viewing.chat.setOwnVersion({ version: "LAPIS" }), { code: "FORBIDDEN" });
+    assert.deepEqual(await versions(), before);
+    assert.deepEqual(await admin.chat.setOwnVersion({ version: "LAPIS" }), { version: "LAPIS" });
+    assert.deepEqual(await admin.chat.ownVersion(), { version: "LAPIS" });
+    assert.deepEqual(await versions(), { ...before, [systemAdmin.id]: "LAPIS" });
+    await admin.chat.setOwnVersion({ version: "CURRENT" });
+    assert.deepEqual(await versions(), before);
+  } finally {
+    await db.user.update({ where: { id: systemAdmin.id }, data: { chatVersion: "CURRENT" } });
+  }
+});

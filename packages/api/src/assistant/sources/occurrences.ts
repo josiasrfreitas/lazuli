@@ -14,6 +14,7 @@ import {
   weekdays,
   person,
   reference,
+  classReference,
   label,
   limit,
   SourceError,
@@ -39,7 +40,7 @@ export const occurrences: Source = {
     ocorrencia: field("Ocorrência", reference),
     aluno: field("Aluno", person),
     aula: field("Aula", reference),
-    turma: field("Turma", reference),
+    turma: field("Turma", classReference),
     situacao: field(
       "Situação",
       category(Object.values(OccurrenceStatus), {

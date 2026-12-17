@@ -1,7 +1,14 @@
+import { components, fragments, minimumNameLength } from "./name-parts.js";
 import { createHmac, randomBytes } from "node:crypto";
 import { personDocuments } from "../students/documents.js";
 import type { TransactionClient } from "@lazuli/db";
-import { normalize, type References, type Source } from "./sources/contract.js";
+import {
+  aliasPattern,
+  type PersonKind,
+  normalize,
+  type References,
+  type Source,
+} from "./sources/contract.js";
 
 type Entry = {
   maskOnly?: boolean;
@@ -9,7 +16,7 @@ type Entry = {
   related?: Set<string>;
   cpf?: string | null;
   name: string;
-  kind: string;
+  kind: PersonKind | "TURMA" | "DOCUMENTO";
   documents?: (string | null)[];
 };
 type Directory = Map<string, Entry>;
@@ -55,6 +62,7 @@ export async function directory(tx: TransactionClient, sources: Source[]): Promi
     await addPayers(tx, entries);
   }
   await addSourcePeople(tx, { sources, entries });
+  await addPrivateNames(tx, entries);
   return entries;
 }
 async function addSourcePeople(
@@ -73,6 +81,16 @@ async function addSourcePeople(
       }
     }
   }
+}
+// Separate keys prevent masking-only names from becoming readable references.
+const privatePrefix = "private:";
+async function addPrivateNames(tx: TransactionClient, entries: Directory): Promise<void> {
+  const users = await tx.user.findMany({ select: { id: true, name: true } });
+  const guardians = await tx.guardian.findMany({ select: { id: true, fullName: true } });
+  for (const { id, name } of users)
+    if (!entries.has(id)) entries.set(privatePrefix + id, { name, kind: "COLABORADOR" });
+  for (const { id, fullName } of guardians)
+    if (!entries.has(id)) entries.set(privatePrefix + id, { name: fullName, kind: "RESPONSAVEL" });
 }
 async function addPayers(tx: TransactionClient, entries: Directory): Promise<void> {
   const where = { deletedAt: null };
@@ -108,9 +126,19 @@ async function addPayers(tx: TransactionClient, entries: Directory): Promise<voi
 
 // Conversation state stores opaque value keys, never a CPF or a name.
 const keyBytes = 32;
-export type AliasBook = { ids: Map<string, string>; salt: string };
+export type AliasBook = {
+  mentions: Set<string>;
+  reads: Map<string, Set<string>>;
+  ids: Map<string, string>;
+  salt: string;
+};
 export function createAliasBook(): AliasBook {
-  return { ids: new Map(), salt: randomBytes(keyBytes).toString("hex") };
+  return {
+    mentions: new Set(),
+    reads: new Map(),
+    ids: new Map(),
+    salt: randomBytes(keyBytes).toString("hex"),
+  };
 }
 const ordinalWidth = 3;
 const maxChoices = 8;
@@ -122,10 +150,23 @@ export class Aliases implements References {
   readonly documents = new Map<string, string>();
   readonly stages = new Map<string, string>();
   readonly names = new Map<string, string>();
+  private readonly literals: Map<string, string>;
   constructor(
-    readonly book: AliasBook,
+    readonly book: AliasBook & { literals?: Map<string, string> },
     readonly entries: Directory,
   ) {
+    this.literals = book.literals ?? new Map<string, string>();
+    this.indexDocuments();
+    for (const [id, token] of book.ids) {
+      if (token.startsWith("BUSCA_")) this.searches.set(token, id);
+      if (token.startsWith("PESSOA_") && id.startsWith("PESSOA_"))
+        this.literals.set(token, this.literals.get(token) ?? "esse nome");
+      const entry = entries.get(id);
+      if (entry) this.names.set(token, entry.maskOnly ? "Ex-colaborador" : entry.name);
+    }
+  }
+  private indexDocuments(): void {
+    const { entries, book } = this;
     for (const [id, entry] of entries) {
       if (entry.kind === "PAGADOR") continue;
       const digits = entry.cpf?.normalize("NFKC").replaceAll(/\D/gu, "");
@@ -136,11 +177,6 @@ export class Aliases implements References {
         name: digits.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/u, "$1.$2.$3-$4"),
         kind: "DOCUMENTO",
       });
-    }
-    for (const [id, token] of book.ids) {
-      if (token.startsWith("BUSCA_")) this.searches.set(token, id);
-      const entry = entries.get(id);
-      if (entry) this.names.set(token, entry.maskOnly ? "Ex-colaborador" : entry.name);
     }
   }
   token(id: string): string {
@@ -178,8 +214,20 @@ export class Aliases implements References {
       ? normalize(name).startsWith(normalize(term))
       : normalize(name).includes(normalize(term));
   }
+  private protectedTerms?: Set<string>;
+  containsName(code: string): boolean {
+    this.protectedTerms ??= new Set(
+      [...this.entries.values()].flatMap((entry) =>
+        entry.kind === "TURMA" || entry.kind === "DOCUMENTO" ? [] : components(entry.name),
+      ),
+    );
+    const terms = this.protectedTerms;
+    const parts = code
+      .replaceAll(/([a-z])([A-Z])/gu, "$1 $2")
+      .replaceAll(/([A-Z])([A-Z][a-z])/gu, "$1 $2");
+    return components(parts).some((part) => part.length >= minimumNameLength && terms.has(part));
+  }
   mask(text: string): string {
-    const options = matchingTerms(this.entries);
     const clean = text
       .normalize("NFKC")
       .replaceAll(/\S+@\S+/gu, hidden)
@@ -188,7 +236,7 @@ export class Aliases implements References {
         (...parts: string[]) => String(parts[1]) + " " + this.marker("BUSCA", parts[2] ?? ""),
       );
     const masked = substitute(clean, {
-      options,
+      options: matchingTerms(this.entries, clean),
       choice: (ids, mention) => this.choice(ids, mention),
     });
     return redactContacts(
@@ -213,9 +261,15 @@ export class Aliases implements References {
       kind + "_" + String(this.book.ids.size + 1).padStart(ordinalWidth, "0");
     this.book.ids.set(key, value);
     if (kind === "BUSCA") this.searches.set(value, key);
+    else this.literals.set(value, literal);
     return value;
   }
   private choice(ids: Set<string>, { before, literal }: Mention): string {
+    const visible = new Set([...ids].filter((id) => !id.startsWith(privatePrefix)));
+    if (visible.size === 0) return this.marker("PESSOA_NAO_LOCALIZADA", literal);
+    return this.select(visible, { before, literal });
+  }
+  private select(ids: Set<string>, { before, literal }: Mention): string {
     const requested = roleAtEnd(before);
     const kinds = new Set(Array.from(ids, (id) => this.entries.get(id)?.kind));
     if (requested && !kinds.has(requested))
@@ -238,7 +292,13 @@ export class Aliases implements References {
       (group) => !requested || group.some((id) => this.entries.get(id)?.kind === requested),
     );
     const choices = candidates.slice(0, maxChoices).map((group) => {
-      const tokens = group.map((id) => this.token(id)).join(", ");
+      const tokens = group
+        .map((id) => {
+          const token = this.token(id);
+          this.book.mentions.add(token);
+          return token;
+        })
+        .join(", ");
       return group.length === 1 ? tokens : "[Mesma pessoa nos papéis " + tokens + "]";
     });
     if (choices.length === 1) return choices.join("");
@@ -263,9 +323,15 @@ export class Aliases implements References {
   deliver(text: string): Revealed {
     const missing = new Set<string>();
     const translated = text.replaceAll(
-      /\b(?:[A-Z]+|PESSOA_AMBIGUA|PESSOA_NAO_LOCALIZADA)_\d+\b/giu,
+      new RegExp(String.raw`\b${aliasPattern.source}\b`, "giu"),
       (value) => {
-        const name = this.names.get(value.toUpperCase());
+        const token = value.toUpperCase();
+        const literal = this.literals.get(token);
+        if (literal) return literal;
+        const granted =
+          this.book.mentions.has(token) ||
+          [...this.book.reads.values()].some((tokens) => tokens.has(token));
+        const name = granted ? this.names.get(token) : undefined;
         if (name) return name;
         missing.add(value);
         return "";
@@ -293,7 +359,7 @@ function searchMatches(
   }
   return false;
 }
-function roleAtEnd(before: string): string | undefined {
+function roleAtEnd(before: string): PersonKind | undefined {
   if (/\b(?:professora?|prof|docente)$/u.test(before)) return "PROFESSOR";
   if (/\b(?:alun[oa]|estudante)$/u.test(before)) return "ALUNO";
   if (/\binteressad[oa]$/u.test(before)) return "INTERESSADO";
@@ -356,7 +422,8 @@ function redactContacts(text: string): string {
     );
 }
 
-function matchingTerms(entries: Directory): Map<string, Set<string>> {
+function matchingTerms(entries: Directory, text: string): Map<string, Set<string>> {
+  const partial = fragments(text);
   const options = new Map<string, Set<string>>();
   for (const [id, entry] of entries) {
     if (entry.kind === "DOCUMENTO") continue;
@@ -364,6 +431,7 @@ function matchingTerms(entries: Directory): Map<string, Set<string>> {
       ...searchTerms(entry),
       ...(entry.formerNames ?? []).flatMap((name) => searchTerms({ ...entry, name })),
     ];
+    if (entry.kind !== "TURMA") terms.push(...partial(entry.name));
     for (const term of terms) {
       const key = compact(term ?? "");
       if (!key) continue;
@@ -377,19 +445,24 @@ function matchingTerms(entries: Directory): Map<string, Set<string>> {
 
 function ordinaryWord({ before, literal }: Mention): boolean {
   return (
-    /^\p{Ll}+$/u.test(literal) &&
-    before.length > 0 &&
-    !/\b(?:da|do|de|sobre|para|com|chamad[oa]|buscar|procure|mostre|veja|a|o|negociadora?)$/u.test(
-      before,
-    )
+    (literal === "clara" && /\b(?:de forma|resposta|de maneira)$/u.test(before)) ||
+    (literal === "vitória" && /\buma$/u.test(before)) ||
+    (literal === "rosa" && /\bquadro$/u.test(before))
   );
 }
 
 function searchTerms(entry: Entry): (string | null)[] {
-  const terms = [entry.name, ...(entry.documents ?? [])];
+  const terms = [...(entry.documents ?? [])];
+  if (
+    entry.kind === "TURMA" ||
+    components(entry.name).some((part) => part.length >= minimumNameLength)
+  )
+    terms.push(entry.name);
   const [first, ...rest] = entry.name.match(/[\p{L}\p{M}]+/gu) ?? [];
   if (first && entry.kind !== "TURMA") {
-    terms.push(first, ...rest.map((last) => first + " " + last));
+    if (first.length >= minimumNameLength) terms.push(first);
+    for (const last of rest)
+      if (Math.max(first.length, last.length) >= minimumNameLength) terms.push(first + " " + last);
   }
   return terms;
 }
