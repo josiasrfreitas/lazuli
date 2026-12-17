@@ -43,10 +43,12 @@ async function removed(
   { tables, signal }: SqlRequest,
   { complete, count }: { complete: string; count: number },
 ): Promise<boolean> {
-  const result = await new Workspace(tables, signal).query(
+  const result = await new Workspace(tables, signal).verify(
     "SELECT COUNT(*) AS n FROM (" + complete.trim().replace(/;$/u, "") + ")",
   );
-  return result.status === "ok" && Number(result.rows[0]?.n) > count;
+  if (result.status !== "ok" || result.truncated || result.rows.length !== 1) return true;
+  const size = result.rows[0]?.n;
+  return typeof size !== "number" || size !== count;
 }
 
 export function narrowsSubset({ tables, sql }: SqlRequest): boolean {
@@ -65,8 +67,8 @@ async function noMatches({ sql, signal, tables }: SqlRequest, rows: Row[]): Prom
   const from = flat.search(/\bfrom\b/iu);
   if (from < 0) return true;
   const prefix = sql.slice(0, flat.search(/\bselect\b/iu));
-  const check = await new Workspace(tables, signal).query(
+  const check = await new Workspace(tables, signal).verify(
     prefix + "SELECT 1 AS present " + sql.slice(from).trim().replace(/;$/u, ""),
   );
-  return check.status !== "ok" || check.rows.length === 0;
+  return check.status !== "ok" || check.truncated || check.rows.length === 0;
 }

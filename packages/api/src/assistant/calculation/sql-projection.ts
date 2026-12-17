@@ -1,6 +1,6 @@
 import type { Row } from "../result.js";
 import type { SqlRequest } from "./contract.js";
-import { projectOrigins, type Origin } from "./lineage.js";
+import { retainJoinMarker, projectOrigins, type Origin } from "./lineage.js";
 import { numbered, relations, type Relation } from "./sql-proof.js";
 import { surface, maskLiterals } from "./sql-text.js";
 import { Workspace } from "./workspace.js";
@@ -22,10 +22,11 @@ export async function traceDerivedJoin(
     input.alias + "." + input.key + "_size",
   ]);
   const statement = sql.slice(0, from) + ", " + ids.join(",") + " " + numbered(relation, inputs);
-  const result = await new Workspace(tables, signal).query(statement);
-  if (result.status !== "ok" || result.truncated || result.rows.length !== output.length) return;
+  const result = await new Workspace(tables, signal).verify(statement);
+  if (result.status !== "ok" || result.truncated || result.rows.length !== output.length)
+    return retainJoinMarker(output);
   const fields = selectors(sql.slice(start, from), inputs);
-  if (!matches(result.rows, output)) return;
+  if (!matches(result.rows, output)) return retainJoinMarker(output);
   if (scalarLookup(result.rows, { inputs, fields })) {
     for (const row of output) projectOrigins(row, { first: {}, fields: new Map(), joined: false });
     return;

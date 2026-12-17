@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { it } from "node:test";
+import { it, mock } from "node:test";
+import { Workspace, type Outcome } from "../../src/assistant/calculation/workspace.js";
+import { VerificationUnavailable } from "../../src/assistant/calculation/verification-unavailable.js";
 import type { Input } from "../../src/assistant/calculation/contract.js";
 import { calculate } from "../../src/assistant/calculation/index.js";
 import type { Result, Results, Row } from "../../src/assistant/result.js";
@@ -439,3 +441,99 @@ for (const engine of ["steps", "sql"] as const) {
     assert.ok(outcomes.has("protected"));
   });
 }
+
+// Capture the real auxiliary queries once. Replaying just their answers lets us
+// interrupt each position independently, including those after a saved result.
+type Attempt = () => Promise<Result>;
+type Failure = "timeout" | "load" | "invalid" | "truncated";
+function interrupted(response: Outcome, failure: Failure): Outcome {
+  if (failure === "truncated") {
+    assert.equal(response.status, "ok");
+    return { ...response, truncated: true };
+  }
+  return { status: failure };
+}
+async function interrupt(
+  attempt: Attempt,
+  { answers, index, failure }: { answers: Outcome[]; index: number; failure: Failure },
+): Promise<void> {
+  let position = 0;
+  const stub = mock.method(Workspace.prototype, "query", () => {
+    const current = position++;
+    const reply = structuredClone(answers[current]!);
+    return Promise.resolve(current === index ? interrupted(reply, failure) : reply);
+  });
+  try {
+    const outcome = await attempt().catch((error: Error) => error);
+    assert.ok(position > index);
+    if (index > 0 && (failure === "timeout" || failure === "load")) {
+      assert.ok(outcome instanceof VerificationUnavailable);
+      assert.equal(outcome.message, "Não consegui conferir este cálculo agora. Tente de novo.");
+    } else {
+      assert.ok(
+        outcome instanceof Error || guarded(outcome),
+        "unprotected result after " + failure + " at " + index,
+      );
+    }
+  } finally {
+    stub.mock.restore();
+  }
+}
+function guarded(value: Result): boolean {
+  return value.partial === true || value.joined === true;
+}
+async function exercise(attempt: Attempt): Promise<Result | null> {
+  const spy = mock.method(Workspace.prototype, "query");
+  const value = await attempt().catch(() => null);
+  const answers = await Promise.all(spy.mock.calls.map((call) => call.result!));
+  spy.mock.restore();
+  assert.ok(answers.length > 0);
+  for (const [index, answer] of answers.entries()) {
+    assert.equal(answer.status, "ok");
+    for (const failure of ["timeout", "load", "invalid", "truncated"] as const) {
+      await interrupt(attempt, { answers, index, failure });
+    }
+  }
+  return value;
+}
+async function exerciseSeed(seed: number): Promise<number> {
+  let stages = 0;
+  const sample = fixture(seed);
+  const chain = sqlChain(sample, seed);
+  for (const [index, part] of chain.stages.entries()) {
+    const value = await exercise(() =>
+      calculate(
+        { ids: part.ids, sql: part.sql, motor: "sql" },
+        { results: sample.results, engine: "ladder", groups },
+      ),
+    );
+    stages++;
+    if (!value) break;
+    sample.results.set("r" + (index + 5), save(value, part.reopen));
+  }
+  return stages;
+}
+void it("fails closed when any SQL query in a generated chain is interrupted", async () => {
+  let stages = 0;
+  for (let seed = 1200; seed < 1248; seed++) stages += await exerciseSeed(seed);
+  assert.ok(stages >= 48);
+});
+void it("checks failures in totals, installment and derived column probes", async () => {
+  const { results } = fixture(1238);
+  const summary = await exercise(() =>
+    calculate(
+      { ids: ["r1"], sql: "SELECT aluno, SUM(valor_reais) AS total_reais FROM r1 GROUP BY aluno" },
+      { results, engine: "sql" },
+    ),
+  );
+  assert.ok(summary?.totals);
+  await exercise(() =>
+    calculate(
+      {
+        ids: ["r1", "r2"],
+        sql: "WITH t AS (SELECT aluno, SUM(valor_reais) AS amount FROM r1 GROUP BY aluno) SELECT SUM(amount) AS total_reais FROM r2 JOIN t USING(aluno)",
+      },
+      { results, engine: "sql" },
+    ),
+  );
+});

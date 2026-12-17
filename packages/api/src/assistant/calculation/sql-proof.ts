@@ -126,10 +126,11 @@ async function sourceColumns(source: string, { request, prefix }: ProbeContext):
   const { tables, signal } = request;
   const table = tables.find((item) => item.name.toLowerCase() === source.toLowerCase());
   if (table) return table.columns.map((column) => column.name.toLowerCase());
-  const result = await new Workspace(tables, signal).query(
+  const result = await new Workspace(tables, signal).verify(
     prefix + "SELECT * FROM " + source + " LIMIT 0",
   );
-  if (result.status !== "ok") throw new Error(qualify);
+  if (result.status !== "ok" || result.truncated || result.rows.length > 0)
+    throw new Error(qualify);
   return result.columns.map((name) => name.toLowerCase());
 }
 async function probe({ projection, relation }: Block, context: ProbeContext): Promise<string> {
@@ -163,8 +164,9 @@ export function numbered(relation: string, selected: Relation[]): string {
   return relation;
 }
 async function verify({ tables, signal }: SqlRequest, sql: string): Promise<void> {
-  const result = await new Workspace(tables, signal).query(sql);
-  if (result.status !== "ok" || !result.rows[0]) throw new Error(unverified);
+  const result = await new Workspace(tables, signal).verify(sql);
+  if (result.status !== "ok" || result.truncated || result.rows.length !== 1 || !result.rows[0])
+    throw new Error(unverified);
   if (Object.values(result.rows[0]).some((value) => Number(value) > 0))
     throw new Error(
       "A junção repetiu linhas da fonte. Agregue a outra tabela pela chave antes de juntar.",

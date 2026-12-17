@@ -65,7 +65,8 @@ export async function sqlTotals({
   if (metrics.length === 0) return { grouped: true };
   const statement =
     sql.slice(0, start) + "SELECT " + metrics.join(",") + " " + sql.slice(from, group);
-  const result = await new Workspace(tables, signal).query(statement);
-  if (result.status !== "ok" || result.rows.length !== 1) return { grouped: true };
+  const result = await new Workspace(tables, signal).verify(statement);
+  if (result.status !== "ok" || result.truncated || result.rows.length !== 1)
+    throw new Error("Não foi possível conferir o total geral. Reveja o agrupamento.");
   return { grouped: true, grand: result.rows[0] };
 }

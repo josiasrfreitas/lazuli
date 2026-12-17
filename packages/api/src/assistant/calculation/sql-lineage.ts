@@ -143,7 +143,7 @@ export async function checkJoin(request: SqlRequest, output: Row[]): Promise<voi
   const checks = measures(parsed);
   if (!track && !needsCheck(sources, checks)) return;
   const query = track ? projectionQuery(request, parsed) : identityQuery(request, parsed);
-  const result = await new Workspace(request.tables, request.signal).query(query);
+  const result = await new Workspace(request.tables, request.signal).verify(query);
   if (result.status !== "ok" || result.truncated)
     throw new Error("Não foi possível conferir as linhas de origem. Reduza o recorte.");
   if (track) {
