@@ -19,6 +19,7 @@ export type SourcePerson = {
   kind: PersonKind;
   related?: Set<string>;
   maskOnly?: boolean;
+  scope?: string;
   formerNames?: string[];
 };
 
@@ -117,7 +118,7 @@ export const aliasPattern = new RegExp("(?:" + markers.join("|") + ")_[0-9]+", "
 export type References = {
   containsName?: (code: string) => boolean;
   /** Stable per conversation. Catalog IDs use distinct REF_<ordinal> tokens across reads. */
-  token(id: string): string;
+  token(id: string, column?: string): string;
   document(id: string): string | null;
   personIds(token: string): readonly string[];
   equivalentPerson?(token: string, role: string): string | undefined;

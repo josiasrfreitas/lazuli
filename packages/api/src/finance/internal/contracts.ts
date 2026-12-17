@@ -594,7 +594,7 @@ export async function contractSnapshot(
     payers?: readonly string[] | undefined;
     take: number;
   },
-): Promise<ContractListRow[]> {
+): Promise<(ContractListRow & { terminatedAt: Date | null })[]> {
   const rows = await database.contract.findMany({
     where: {
       ...contractListWhere({ page: 1, now: options.now }),
@@ -605,5 +605,8 @@ export async function contractSnapshot(
     select: contractSelect,
     take: options.take,
   });
-  return rows.map((row) => toRow(row, { now: options.now }));
+  return rows.map((row) => ({
+    ...toRow(row, { now: options.now }),
+    terminatedAt: row.terminatedAt,
+  }));
 }

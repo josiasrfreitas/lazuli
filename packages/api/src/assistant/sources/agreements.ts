@@ -126,11 +126,12 @@ async function negotiators(tx: TransactionClient): Promise<SourcePerson[]> {
   const actors = new Map(users.map((user) => [user.id, user]));
   return Array.from(names, ([id, history]) => {
     const actor = actors.get(id);
+    const masked = !actor?.isEnabled || !!actor.deletedAt;
     return {
       id,
       name: actor?.name ?? [...history][0]!,
       formerNames: [...history],
-      maskOnly: !actor?.isEnabled || !!actor.deletedAt,
+      ...(masked && { maskOnly: true, scope: "negociador" }),
       kind: "COLABORADOR" as const,
     };
   });
@@ -198,7 +199,7 @@ export const agreements: Source = {
         ...calendarDate(event.effectiveDate.toISOString().slice(0, dateLength)),
         acordo: references.token(event.id),
         tipo_acordo: event.kind,
-        negociador: references.token(event.actorId),
+        negociador: references.token(event.actorId, "negociador"),
         pagador: row.pagador!,
         aluno: row.aluno!,
         contrato: row.contrato!,

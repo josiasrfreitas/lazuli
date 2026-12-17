@@ -10,6 +10,7 @@ import {
   PAYMENT_NOW,
 } from "../support/payment-operation.js";
 import { Aliases, createAliasBook, directory } from "../../src/assistant/aliases.js";
+import { interventions } from "../../src/assistant/sources/interventions.js";
 import { agreements } from "../../src/assistant/sources/agreements.js";
 import { subject } from "./subject.js";
 
@@ -187,6 +188,38 @@ void it("keeps one event per agreement and reads only the affected installments"
       }
     },
   );
+  await test.test("keeps the disabled staff identity for school records only", async () => {
+    const { studentId } = await db.contract.findUniqueOrThrow({ where: { id: contractId } });
+    await db.user.update({ where: { id: user.id }, data: { deletedAt: null } });
+    const record = await db.pedagogicalIntervention.create({
+      data: {
+        studentId,
+        responsibleId: user.id,
+        recordedById: user.id,
+        title: "Test",
+        treatment: "Test",
+        performedOn: PAYMENT_NOW,
+      },
+    });
+    try {
+      const aliases = new Aliases(
+        createAliasBook(),
+        await directory(db, [interventions, agreements]),
+      );
+      const staff = aliases.token(user.id);
+      aliases.book.reads.set("r1", new Set([staff]));
+      assert.equal(aliases.deliver(staff).text, user.name);
+      assert.equal(aliases.mask(user.name), staff);
+      const actor = aliases.token(user.id, "negociador");
+      aliases.book.reads.set("r2", new Set([actor]));
+      assert.notEqual(actor, staff);
+      assert.equal(aliases.deliver(actor).text, "Ex-colaborador");
+      assert.deepEqual(aliases.personIds(actor), [user.id]);
+    } finally {
+      await db.pedagogicalIntervention.delete({ where: { id: record.id } });
+      await db.user.update({ where: { id: user.id }, data: { deletedAt: PAYMENT_NOW } });
+    }
+  });
   await test.test("masks disabled actors and former names regardless of case", async () => {
     const aliases = new Aliases(createAliasBook(), await directory(db, [agreements]));
     for (const name of ["negociante inativo", "NOME HISTÓRICO", "desconhecido silva"]) {
