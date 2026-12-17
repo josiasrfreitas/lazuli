@@ -118,16 +118,14 @@ export async function caseHistory(
     previous = current;
   }
   const ids = row.caseEvents.flatMap((event) => (event.noteId ? [event.noteId] : []));
-  const visible = new Set(
-    ids.length
-      ? (
-          await context.database.note.findMany({
-            where: { ...visibleNotes(context.staffUser), id: { in: ids } },
-            select: { id: true },
-          })
-        ).map((note) => note.id)
-      : [],
-  );
+  const notes =
+    ids.length > 0
+      ? await context.database.note.findMany({
+          where: { ...visibleNotes(context.staffUser), id: { in: ids } },
+          select: { id: true },
+        })
+      : [];
+  const visible = new Set(notes.map((note) => note.id));
   const events = row.caseEvents.map((event) =>
     event.noteId && visible.has(event.noteId)
       ? event
