@@ -91,6 +91,19 @@ export type AnswerLog = AnswerRecord & {
   outcome: AnswerOutcome;
   duration_ms: number;
 };
+/** Where the line goes; a test may replace it. */
+export const answerLog = {
+  write(details: AnswerLog): void {
+    logger.info(details, "Assistant answer finished");
+  },
+};
+/** Writes the line after the answer and never stops, delays or changes it. */
 export function logAnswer(details: AnswerLog): void {
-  logger.info(details, "Assistant answer finished");
+  queueMicrotask(() => {
+    try {
+      answerLog.write(details);
+    } catch {
+      return;
+    }
+  });
 }

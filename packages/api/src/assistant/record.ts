@@ -45,6 +45,17 @@ export type AnswerRecord = {
 };
 export type AnswerOutcome = "delivered" | "cancelled" | AnswerFailure;
 
+/** Writes to the record. A record that fails never stops or changes an answer. */
+export function note(write: () => void): void {
+  try {
+    write();
+  } catch {
+    return;
+  }
+}
+/** A list that is read as the schema of a source, not as rows. */
+export class SchemaReply extends SourceError {}
+
 export function newRecord(): AnswerRecord {
   return { steps: 0, fallback: false, tools: [], pieces: [] };
 }

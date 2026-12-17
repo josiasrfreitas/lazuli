@@ -1,5 +1,12 @@
 import { AmbiguousColumn } from "./calculation/ambiguous-column.js";
-import { describeCalculation, describeRead, toolCode, type ToolRecord } from "./record.js";
+import {
+  describeCalculation,
+  describeRead,
+  note,
+  SchemaReply,
+  toolCode,
+  type ToolRecord,
+} from "./record.js";
 import { jsonSchema, tool, type ToolSet } from "ai";
 import { calculate, description, schema } from "./calculation/index.js";
 import { UnusedResults } from "./calculation/unused-results.js";
@@ -46,7 +53,9 @@ function executor(conversation: Conversation, state: State): Execute {
   return async function execute(input: Input, { run, about }) {
     const startedAt = performance.now();
     const record = (end: Omit<ToolRecord, "tool" | "duration_ms">): void => {
-      state.record({ ...about, ...end, duration_ms: Math.round(performance.now() - startedAt) });
+      note(() =>
+        state.record({ ...about, ...end, duration_ms: Math.round(performance.now() - startedAt) }),
+      );
     };
     try {
       signal.throwIfAborted();
@@ -60,7 +69,7 @@ function executor(conversation: Conversation, state: State): Execute {
     } catch (error) {
       if (error instanceof SourceError) {
         record(
-          input.esquema === true
+          error instanceof SchemaReply
             ? { outcome: "schema" }
             : { outcome: "refused", code: toolCode(error, "read_refused") },
         );

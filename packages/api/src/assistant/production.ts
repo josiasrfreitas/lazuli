@@ -1,5 +1,5 @@
 import { logAnswer, logFailure } from "./diagnostics.js";
-import { newRecord, type AnswerOutcome, type AnswerRecord } from "./record.js";
+import { newRecord, note, type AnswerOutcome, type AnswerRecord } from "./record.js";
 import { randomUUID } from "node:crypto";
 import { createReservedAssistantModel } from "@lazuli/integrations/chat-model";
 import { currentActor } from "./actor.js";
@@ -115,13 +115,15 @@ async function respond(session: Session, request: RequestTurn): Promise<void> {
     if (error instanceof AssistantError) outcome = error.reason;
     throw error;
   } finally {
-    logAnswer({
-      answer_id: turn,
-      model: modelId,
-      outcome: signal.aborted && outcome !== "delivered" ? "cancelled" : outcome,
-      duration_ms: Math.round(performance.now() - startedAt),
-      ...record,
-    });
+    note(() =>
+      logAnswer({
+        answer_id: turn,
+        model: modelId,
+        outcome: signal.aborted && outcome !== "delivered" ? "cancelled" : outcome,
+        duration_ms: Math.round(performance.now() - startedAt),
+        ...record,
+      }),
+    );
   }
 }
 async function answerTurn(

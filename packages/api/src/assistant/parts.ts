@@ -8,7 +8,7 @@ import {
   timeRequired,
   type PieceProblem,
 } from "./chart.js";
-import { describePiece, type PieceRecord } from "./record.js";
+import { describePiece, note, type PieceRecord } from "./record.js";
 import { chartForms, type AnswerPart } from "./answer.js";
 import type { Conversation } from "./session.js";
 import { SourceError } from "./sources/contract.js";
@@ -59,9 +59,9 @@ export type Decoded = {
   alternative?: boolean;
   unknown: boolean;
   problems: string[];
-  /** What happened to each piece, in codes, for the log. */
-  pieces: Omit<PieceRecord, "attempt">[];
 };
+/** Told of each piece as soon as it is checked, so that a refusal is kept even if decoding fails. */
+export type PieceNote = (piece: Omit<PieceRecord, "attempt">) => void;
 type Reader = { conversation: Pick<Conversation, "deliver" | "result">; results: Results };
 const storedPart = part.or(oldChart);
 const rawPiece = z.object({ type: z.string().optional(), form: z.string().optional() });
@@ -72,16 +72,16 @@ function adapted(asked: z.infer<typeof storedPart> | undefined, shown: AnswerPar
 }
 const envelopeOf = z.strictObject({ parts: z.array(z.unknown()).max(partLimit) });
 type Value = z.infer<typeof envelopeOf>["parts"][number];
-type Checking = Reader & { schema: typeof part | typeof storedPart; pieces: Decoded["pieces"] };
-/** A piece checked. What the log keeps of it goes to `pieces`. */
+type Checking = Reader & { schema: typeof part | typeof storedPart; tell: PieceNote };
+/** A piece checked. What the log keeps of it is told at once. */
 async function check(
   value: Value,
-  { schema, pieces, ...reader }: Checking,
+  { schema, tell, ...reader }: Checking,
 ): Promise<PieceProblem | AnswerPart> {
   const piece = schema.safeParse(value).data;
   const parsed = piece ? await validate(piece, reader) : invalidFormat;
   const described = describePiece(rawPiece.safeParse(value).data ?? {});
-  pieces.push(
+  tell(
     "code" in parsed
       ? { ...described, outcome: "refused", code: parsed.code }
       : { ...described, outcome: adapted(piece, parsed) ? "adapted" : "accepted" },
@@ -90,18 +90,22 @@ async function check(
 }
 export async function decode(
   raw: string,
-  { conversation, results, stored }: Reader & { stored?: boolean },
+  { conversation, results, stored, tell }: Reader & { stored?: boolean; tell?: PieceNote },
 ): Promise<Decoded> {
   const { parts } = envelopeOf.parse(JSON.parse(raw));
   // Keep the original aliases for revalidation, but never retry an omitted position.
   const accepted: (AnswerPart | null)[] = [];
   const answer: (AnswerPart | null)[] = [];
   const problems: string[] = [];
-  const pieces: Decoded["pieces"] = [];
   const schema = stored ? storedPart : part;
   let unknown = false;
   for (const value of parts) {
-    const parsed = await check(value, { schema, conversation, results, pieces });
+    const parsed = await check(value, {
+      schema,
+      conversation,
+      results,
+      tell: (piece) => note(() => tell?.(piece)),
+    });
     if ("code" in parsed) {
       problems.push(`Peça ${answer.length + 1} — ${parsed.text}`);
       accepted.push(null);
@@ -115,8 +119,8 @@ export async function decode(
     answer.push(delivered.piece);
   }
   if (!unknown && !answer.some((piece) => hasContent(piece)))
-    return { ...alternative(problems, !stored && hasVisual(parts)), pieces };
-  return { answer, unknown, problems, pieces, masked: JSON.stringify({ parts: accepted }) };
+    return alternative(problems, !stored && hasVisual(parts));
+  return { answer, unknown, problems, masked: JSON.stringify({ parts: accepted }) };
 }
 async function reveal(
   piece: AnswerPart,
@@ -134,7 +138,7 @@ const visualKind = z.object({ type: z.enum(["chart", "table"]) });
 function hasVisual(parts: Parameters<typeof visualKind.safeParse>[0][]): boolean {
   return parts.some((value) => visualKind.safeParse(value).success);
 }
-function alternative(problems: string[], refused: boolean): Omit<Decoded, "pieces"> {
+function alternative(problems: string[], refused: boolean): Decoded {
   // Without a refused visual there is nothing to explain.
   if (!refused) throw new EngineError("empty_answer");
   // Only fixed copy can reach the reader. Validation details may contain internal identifiers.

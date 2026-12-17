@@ -3,7 +3,15 @@ import { test } from "node:test";
 import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
 import { CalculationError } from "../../src/assistant/codes.js";
 import { createAssistant } from "../../src/assistant/engine.js";
-import { describePiece, describeRead, newRecord, toolCode } from "../../src/assistant/record.js";
+import {
+  describePiece,
+  describeRead,
+  newRecord,
+  SchemaReply,
+  toolCode,
+  type AnswerRecord,
+} from "../../src/assistant/record.js";
+import type { AnswerEvent } from "../../src/assistant/answer.js";
 import type { Conversation, VisibleSource } from "../../src/assistant/session.js";
 import { SourceError } from "../../src/assistant/sources/contract.js";
 import { catalogStream, serializedBody } from "../support/catalog-provider.js";
@@ -133,4 +141,89 @@ void test("records what an answer did without a word of it", async () => {
   const logged = JSON.stringify(record);
   for (const word of ["Maria", "Prates", "PESSOA", "SELECT", "r9", "2026", "valor_reais", "nome"])
     assert.ok(!logged.includes(word), word);
+});
+
+type Script = Promise<Response>[];
+const said = (text: string): Promise<Response> =>
+  Promise.resolve(
+    catalogStream(false, { answer: JSON.stringify({ parts: [{ type: "text", text }] }) }),
+  );
+async function run(
+  script: () => Script,
+  { record, talk = conversation }: { record?: AnswerRecord; talk?: Conversation },
+): Promise<AnswerEvent[]> {
+  const steps = script();
+  let sent = 0;
+  const model = createChatLanguageModel("gpt-6.1-terra", {
+    source: { OPENAI_API_KEY: "fake" },
+    shareTraffic: false,
+    fetch: () => steps[sent++]!,
+  });
+  assert.ok(model);
+  const events: AnswerEvent[] = [];
+  await createAssistant(model, record ? { record } : {})(
+    { role: "ADMIN", now: new Date(), semester: "2026.2" },
+    { question: "Quantos?", conversation: talk, history: { messages: [], archive: [] } },
+    (event) => {
+      events.push(event);
+      return Promise.resolve();
+    },
+    new AbortController().signal,
+  );
+  return events;
+}
+
+const readThenSay = (): Script => [
+  call("consultar", { nome: "lista_alunos", filtros: {} }),
+  said("Pronto."),
+];
+void test("answers the same when every write to the record fails", async () => {
+  const broken = new Proxy(newRecord(), {
+    get: () => {
+      throw new Error("record");
+    },
+    set: () => {
+      throw new Error("record");
+    },
+  });
+  assert.deepEqual(await run(readThenSay, { record: broken }), await run(readThenSay, {}));
+  const plain = await run(readThenSay, {});
+  assert.deepEqual(
+    plain.map(({ type }) => type),
+    ["reading", "text", "done"],
+  );
+});
+
+void test("records a schema of a known list, and a refusal for an unknown one", async () => {
+  const record = newRecord();
+  const talk = { ...conversation, read: () => Promise.reject(new SchemaReply("Colunas.")) };
+  await run(
+    () => [
+      call("consultar", { nome: "lista_de_ninguem", esquema: true }),
+      call("consultar", { nome: "lista_alunos", esquema: true }),
+      said("Pronto."),
+    ],
+    { record, talk },
+  );
+  assert.deepEqual(
+    record.tools.map(({ list, outcome, code }) => ({ list, outcome, code })),
+    [
+      { list: "unknown", outcome: "refused", code: "read_unknown_list" },
+      { list: "lista_alunos", outcome: "schema", code: undefined },
+    ],
+  );
+});
+
+const empty = (): Promise<Response> =>
+  Promise.resolve(catalogStream(false, { answer: JSON.stringify({ parts: [{ type: "nada" }] }) }));
+void test("keeps the refused pieces of an answer that ends without any", async () => {
+  const record = newRecord();
+  const events = await run(() => [empty(), empty()], { record });
+  assert.equal(events.at(-1)?.type, "failed");
+  assert.deepEqual(record.pieces[0], {
+    attempt: 1,
+    type: "unknown",
+    outcome: "refused",
+    code: "piece_format",
+  });
 });

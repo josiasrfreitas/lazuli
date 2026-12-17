@@ -1,7 +1,7 @@
 import { failureDetails, type FailureDetails } from "./diagnostics.js";
 import { AssistantError } from "./failure.js";
 import { EngineError } from "./engine-error.js";
-import { newRecord, type AnswerRecord } from "./record.js";
+import { newRecord, note, type AnswerRecord } from "./record.js";
 import { outputLimit } from "./meter.js";
 import {
   streamText,
@@ -129,7 +129,7 @@ async function attempt(
       abort,
       catalog,
       previous: runState.previous,
-      record: (call) => runState.record.tools.push(call),
+      record: (call) => note(() => runState.record.tools.push(call)),
     }),
     onStepEnd: async (step) => {
       completed++;
@@ -142,7 +142,7 @@ async function attempt(
     stopWhen: () => rewrite || completed >= initialSteps,
     prepareStep: () => {
       runState.timing.step++;
-      runState.record.steps++;
+      note(() => runState.record.steps++);
       runState.timing.startedAt = performance.now();
       return { toolChoice: rewrite || completed >= initialSteps - 1 ? "none" : "auto" };
     },
@@ -153,9 +153,12 @@ async function attempt(
   const last = steps.at(-1);
   if (last?.finishReason !== "stop") throw new EngineError("incomplete_answer");
   messages.push(...steps.slice(0, -1).flatMap((step) => step.response.messages));
-  const decoded = await decode(last.text, { conversation, results });
   const number = rewrite ? 2 : 1;
-  runState.record.pieces.push(...decoded.pieces.map((piece) => ({ attempt: number, ...piece })));
+  const decoded = await decode(last.text, {
+    conversation,
+    results,
+    tell: (piece) => runState.record.pieces.push({ attempt: number, ...piece }),
+  });
   return { decoded, response: last.response.messages };
 }
 
@@ -178,7 +181,9 @@ async function repair(
   messages: ModelMessage[],
   { first, state }: { first: Candidate; state: Run },
 ): Promise<Candidate> {
-  state.record.repair = first.decoded.unknown ? "unknown_alias" : "refused_piece";
+  note(() => {
+    state.record.repair = first.decoded.unknown ? "unknown_alias" : "refused_piece";
+  });
   const retry = [...messages, ...first.response, repairRequest(first.decoded)];
   try {
     const second = await attempt(retry, { state, rewrite: true });
@@ -196,8 +201,10 @@ async function generate(messages: ModelMessage[], state: Run): Promise<Decoded> 
   const chosen = needsRepair(first.decoded) ? await repair(messages, { first, state }) : first;
   state.signal.throwIfAborted();
   messages.push(...chosen.response);
-  state.record.delivered = chosen === first ? 1 : 2;
-  state.record.fallback = chosen.decoded.alternative ?? false;
+  note(() => {
+    state.record.delivered = chosen === first ? 1 : 2;
+    state.record.fallback = chosen.decoded.alternative ?? false;
+  });
   return chosen.decoded;
 }
 export async function emit(

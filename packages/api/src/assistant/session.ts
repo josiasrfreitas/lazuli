@@ -1,3 +1,4 @@
+import { SchemaReply } from "./record.js";
 import { WorkingCopies, checkSize } from "./retention.js";
 import type { History } from "./history.js";
 import { randomUUID } from "node:crypto";
@@ -243,6 +244,7 @@ async function readVisibleSource(
     },
     { source: sources.find((item) => item.key === source.key) ?? source, request },
   );
+  if (reply.status === "feedback" && request.esquema === true) throw new SchemaReply(reply.message);
   if (reply.status !== "ok") throw new SourceError(reply.message);
   return reply.result;
 }
