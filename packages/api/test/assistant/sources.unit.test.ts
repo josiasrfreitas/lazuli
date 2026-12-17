@@ -1,3 +1,4 @@
+import { instructions } from "../../src/assistant/prompt.js";
 import type { Row } from "../../src/assistant/result.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -239,5 +240,17 @@ void it("never treats an unrelated namesake as the equivalent payer", () => {
   assert.throws(
     () => planFilters({ refs, source: installments }, filter).select([]),
     /papel.*pagador/u,
+  );
+});
+
+void it("defines active enrollment separately from registration status in both instructions and student meaning", () => {
+  const prompt = instructions({ role: "ADMIN", now: new Date(), semester: "2026.2" }, []);
+  const definition = /aluno ativo.*matriculado_agora=true.*situacao.*cadastro/iu;
+  assert.match(students.meaning, definition);
+  assert.match(prompt, definition);
+  assert.match(prompt, /contrato vencido ou pagamento pendente/u);
+  assert.match(
+    prompt,
+    /matrícula paga, material pago e contrato assinado.*não registra a assinatura.*turma futura/u,
   );
 });
