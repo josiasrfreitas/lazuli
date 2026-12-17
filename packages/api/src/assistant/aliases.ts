@@ -416,7 +416,7 @@ function roleAtEnd(
   kinds: ReadonlySet<Entry["kind"] | undefined>,
 ): PersonKind | undefined {
   if (/\bnegociadora?$/u.test(before)) return kinds.has("PROFESSOR") ? "PROFESSOR" : "COLABORADOR";
-  if (/\b(?:professora?|prof|docente)$/u.test(before)) return "PROFESSOR";
+  if (/\b(?:professora?|profa?\.?|docente)$/u.test(before)) return "PROFESSOR";
   if (/\b(?:alun[oa]|estudante)$/u.test(before)) return "ALUNO";
   if (/\binteressad[oa]$/u.test(before)) return "INTERESSADO";
   if (/\bpagadora?$/u.test(before)) return "PAGADOR";

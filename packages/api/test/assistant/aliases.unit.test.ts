@@ -121,11 +121,15 @@ void it("never reads the word professor as the first name of a provisional recor
       ["b", { name: "Professor on-line — a definir", kind: "PROFESSOR" }],
       ["c", { name: "Professor", kind: "PROFESSOR" }],
       ["d", { name: "Profa. Marina Teste", kind: "PROFESSOR" }],
+      ["e", { name: "Breno Exemplo (turma a definir)", kind: "PROFESSOR" }],
+      ["f", { name: "Responsável", kind: "RESPONSAVEL" }],
+      ["g", { name: "Professor!", kind: "PROFESSOR" }],
     ]),
   );
   for (const phrase of [
     "um grafico de barras mostrando a receita por professor. Ideia é ligar professor -> turma -> alunos -> contratos",
     "Quantas turmas cada professor tem?",
+    "Saldo por responsável e por professor",
     "Professor com mais alunos, e as aulas on-line a definir da turma",
   ])
     assert.equal(people.mask(phrase), phrase);
@@ -138,6 +142,9 @@ void it("never reads the word professor as the first name of a provisional recor
     "turmas da professora " + people.token("d"),
   );
   assert.equal(people.mask("aulas de Profa. Marina Teste"), "aulas de " + people.token("d"));
+  assert.equal(people.mask("aulas da profa. teste"), "aulas da profa. " + people.token("d"));
+  assert.equal(people.mask("aulas de Breno"), "aulas de " + people.token("e"));
+  assert.equal(people.containsName("total_breno"), true);
   assert.equal(people.containsName("receita_por_professor"), false);
   assert.equal(people.containsName("total_marina"), true);
 });

@@ -7,8 +7,8 @@ export function components(name: string): string[] {
 }
 
 const roleWords =
-  /^(?:(?:professora?|profa?|docente|teacher|alun[oa]|estudante|responsavel)(?![\p{L}\p{M}])[\s.,:–—-]*)+/iu;
-const provisional = /(?<![\p{L}\p{M}])a definir(?![\p{L}\p{M}])/iu;
+  /^[^\p{L}]*(?:(?:professora?|profa?|docente|teacher|alun[oa]|estudante|respons[aá]vel)(?![\p{L}\p{M}])[^\p{L}\p{N}]*)+/iu;
+const provisional = /^(?:(?:on-?line|presencial)[^\p{L}\p{N}]*)*a definir(?![\p{L}\p{M}])/iu;
 
 /**
  * The part of a registered name that may stand for the person by itself. A role written in front of
@@ -16,18 +16,22 @@ const provisional = /(?<![\p{L}\p{M}])a definir(?![\p{L}\p{M}])/iu;
  * names nobody: only its whole name refers to it.
  */
 export function personalName(name: string): string {
-  return provisional.test(name) ? "" : name.replace(roleWords, "");
+  const own = name
+    .normalize("NFC")
+    .replace(roleWords, "")
+    .replace(/\([^)]{0,60}a definir\)/iu, "");
+  return provisional.test(own) ? "" : own;
 }
 
 /** A record called only "Professor" would otherwise take the word out of every question. */
 export function namesSomebody(name: string): boolean {
-  if (name.trim().replace(roleWords, "") === "") return false;
+  if (name.normalize("NFC").replace(roleWords, "") === "") return false;
   return components(name).some((part) => part.length >= minimumNameLength);
 }
 
 function surnameContext(before: string, word: string): boolean {
   if (
-    /\b(?:professora?|prof|docente|alun[oa]|estudante|pagadora?|responsavel|interessad[oa]|negociadora?|chamad[oa]|nome|da|do|sobre|quanto|a|o)$/u.test(
+    /\b(?:professora?|profa?\.?|docente|alun[oa]|estudante|pagadora?|responsavel|interessad[oa]|negociadora?|chamad[oa]|nome|da|do|sobre|quanto|a|o)$/u.test(
       before,
     )
   )
