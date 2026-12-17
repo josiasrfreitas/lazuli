@@ -86,8 +86,8 @@ function LimitLine({
   children?: ReactNode;
 }): ReactElement {
   return (
-    <li className="grid gap-0.5">
-      <span>
+    <li className={mark ? "grid gap-0.5 pl-4" : "grid gap-0.5"}>
+      <span className={mark ? "-indent-4" : undefined}>
         {mark}
         <span className="font-semibold text-foreground">{name}</span> ·{" "}
         <Figure value={weekLabel(meter)} />
@@ -117,10 +117,19 @@ type UsageProps = {
   allowance?: Allowance | undefined;
 };
 
-function AllowanceLine({ allowance }: { allowance: Allowance }): ReactElement {
+function AllowanceLine({
+  allowance,
+  nested = false,
+}: {
+  allowance: Allowance;
+  /** Under a provider's name, which keeps the only emphasis. */
+  nested?: boolean;
+}): ReactElement {
   return (
     <p>
-      <span className="font-semibold text-foreground">{chatUsageCopy.allowance}</span>{" "}
+      <span className={nested ? undefined : "font-semibold text-foreground"}>
+        {chatUsageCopy.allowance}
+      </span>{" "}
       <Figure value={percentFormatter.format(allowance.fraction)} /> {chatUsageCopy.allowanceUsed} ·{" "}
       {chatUsageCopy.allowanceWorth} <Figure value={costFormatter.format(allowance.usedCostUsd)} />
     </p>
@@ -169,7 +178,9 @@ export function ChatUsageDetails(props: UsageProps): ReactElement {
               name={byProvider(providerNames, provider)}
               now={now}
             >
-              {allowance && provider === "openai" ? <AllowanceLine allowance={allowance} /> : null}
+              {allowance && provider === "openai" ? (
+                <AllowanceLine allowance={allowance} nested />
+              ) : null}
             </LimitLine>
           ))}
         </ul>

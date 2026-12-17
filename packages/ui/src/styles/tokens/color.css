@@ -105,7 +105,7 @@
   /* Historical name: a teal data series, never gold (gold is reserved for attention). */
   --chart-gold: #0f7a74; /* 5.18 on #fff · ΔE2000 37 from the gold */
   /* Second usage ring, beside the primary one; far from the warning and blocking tones. */
-  --usage-alternate: #0f7a74; /* 5.18 on #fff */
+  --usage-alternate: #12938d; /* 3.76 on #fff; lighter than the primary ring beside it */
   --brand-link: var(--interactive);
   --brand-link-hover: var(--primary-hover);
   --brand-link-active: var(--primary-active);

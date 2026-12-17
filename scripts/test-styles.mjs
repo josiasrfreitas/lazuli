@@ -209,8 +209,6 @@ const textContrastPairs = [
   ["destructive", accentHoverRole],
   ["table-heading-foreground", "table-heading"],
   ["chart-gold", "card"],
-  ["usage-alternate", "card"],
-  ["usage-alternate", "popover"],
   ["navigation-muted", "navigation"],
   ["navigation-foreground", "navigation-active"],
   ["academic-panel-foreground", academicPanelSurfaceRole],
@@ -300,11 +298,14 @@ for (const [theme, tokens, expected] of [
     assertContrast(tokens, { foreground, background, minimum: normalTextContrastMinimum });
   }
   // The double focus ring (background gap, then ring) must read against the page and against
-  // filled controls, including a primary button whose fill may share the ring's hue.
+  // filled controls, including a primary button whose fill may share the ring's hue. The second
+  // usage ring is a mark.
   for (const [foreground, background] of [
     ["ring", "background"],
     ["background", "primary"],
     ["background", "destructive"],
+    ["usage-alternate", "card"],
+    ["usage-alternate", "popover"],
   ]) {
     assertContrast(tokens, { foreground, background, minimum: nonTextContrastMinimum });
   }
