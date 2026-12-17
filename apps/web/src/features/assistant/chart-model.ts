@@ -25,6 +25,8 @@ import {
   pointColors,
   runsInTime,
   seriesColors,
+  totalsOf,
+  isHighlighted,
   wholeOf,
   type Point,
   type Series,
@@ -57,6 +59,8 @@ export type ChartModel = {
   pointColors: string[];
   /** Whether the series add up to their category. */
   parts: boolean;
+  /** What each series adds up to in the whole result, with what the chart leaves out. */
+  totals: ReadonlyMap<string, number>;
   /** The columns of the rows, with the codes behind their names. */
   series: Series[];
   time: boolean;
@@ -339,6 +343,11 @@ function drawnRows(
   return time && ordered && !repeated && !isRound(form) ? withEveryMonth(rows) : rows;
 }
 
+/** Nothing stands out when what was highlighted went into "Outros": the rest is not background. */
+function highlightIn(rows: readonly Point[], { highlight }: ChartStyle): string[] {
+  return rows.some((row) => isHighlighted(row, highlight)) ? [...highlight] : [];
+}
+
 /**
  * Null when the chart cannot be drawn as asked: a column missing, a measure that is not a number,
  * or a form these values cannot carry. `chosen` is the form the person picked over the asked one.
@@ -350,18 +359,20 @@ export function chartModel(
   const axes = axesOf(part, window);
   const plotted = axes && plottedFrom(window, axes);
   if (!plotted) return null;
-  const style = part.style ?? PLAIN;
+  const asStyled = part.style ?? PLAIN;
   const { form, asked } = formOf(part, { plotted, axes, chosen });
-  const shown = arranged(plotted, { axes, style, form });
+  const shown = arranged(plotted, { axes, style: asStyled, form });
   const facts = factsOf(shown, axes);
   if (shown.rows.length > 0 && !canDraw(form, facts)) return null;
-  const rows = drawnRows(shown, { axes, style, form });
+  const rows = drawnRows(shown, { axes, style: asStyled, form });
+  const style = { ...asStyled, highlight: highlightIn(rows, asStyled) };
   return {
     ...lookOf({ ...shown, rows }, { axes, style, form }),
     block: blockOf(part, { form, series: shown.series }),
     columns: columnsOf(shown, axes),
     rows,
     time: axes.time,
+    totals: totalsOf(plotted.rows, plotted.series),
     style,
     styled: Boolean(part.style),
     reference: amount(part.referenceValue, axes.measures[0]),

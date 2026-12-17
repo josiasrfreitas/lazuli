@@ -173,6 +173,8 @@ const teachers: ChartRequest = {
   result: "teachers",
   ["x"]: "professor",
   title: "Alunos por professor",
+  // As the server sends it: over every teacher, not only the ones drawn.
+  referenceValue: 28.375,
 };
 
 const stages: ChartRequest = {
@@ -210,9 +212,10 @@ export const HeatMap: Story = {
   args: { part: slots },
   play: async ({ canvas, userEvent }) => {
     const table = await canvas.findByRole("table");
-    await expect(within(table).getAllByRole("columnheader")).toHaveLength(7);
-    (await canvas.findByRole("group", { name: "Alunos por dia e horário", hidden: false })).focus();
+    await expect(within(table).getByRole("rowheader", { name: "sábado" })).toBeInTheDocument();
+    table.parentElement?.focus();
     await userEvent.keyboard("{ArrowRight}");
+    await expect(await canvas.findByRole("status")).toHaveTextContent("segunda, 09:30: 18");
   },
 };
 
@@ -245,7 +248,12 @@ export const HighlightedRing: Story = {
 };
 
 export const MeanAcrossTheLine: Story = {
-  args: { part: styled(money("line", []), { reference: "mean", labels: "value" }) },
+  args: {
+    part: styled(
+      { ...money("line", []), referenceValue: 54_311.73 },
+      { reference: "mean", labels: "value" },
+    ),
+  },
 };
 
 export const StatusColors: Story = {

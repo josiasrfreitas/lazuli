@@ -228,6 +228,11 @@ function RingTotal({
   );
 }
 
+/** The total goes in the hole, or closes the legend of a pie. */
+function totalPlace(hole: boolean, { total }: Figures): [inHole: boolean, closing: boolean] {
+  return [total && hole, total && !hole];
+}
+
 export function Donut({
   slices,
   total,
@@ -258,12 +263,13 @@ export function Donut({
   const [active, setActive] = useState<string | null>(null);
   const drawn = slices.filter((slice) => slice.value > 0);
   const { shares, values = true } = figures;
-  const valuesOf = (slice: Slice): string => {
-    const share = shareOf(slice.value, total);
-    if (!values) return share;
-    return shares ? `${format(slice.value)} · ${share}` : format(slice.value);
-  };
+  const valuesOf = (slice: Slice): string =>
+    [
+      ...(values ? [format(slice.value)] : []),
+      ...(shares ? [shareOf(slice.value, total)] : []),
+    ].join(" · ");
   const written = { total, unit, format };
+  const [inHole, closing] = totalPlace(hole, figures);
   return (
     <div className={styles.donut} data-size={size}>
       <div className={styles.ring}>
@@ -281,12 +287,12 @@ export function Donut({
             <Plot active={null} drawn={drawn} hole={hole} />
           </div>
         )}
-        {hole && figures.total ? <RingTotal {...written} /> : null}
+        {inHole ? <RingTotal {...written} /> : null}
       </div>
       <Legend
         {...written}
         active={active}
-        closing={!hole && figures.total}
+        closing={closing}
         hidden={!legend}
         label={label}
         shares={shares}

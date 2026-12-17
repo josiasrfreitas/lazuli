@@ -44,17 +44,18 @@ function slices(chart: Chart, { rows, columns }: Result): string | undefined {
   const count = top < categories.size ? top + 1 : categories.size;
   if (count < minSlices || count > maxCategories || categories.size !== rows.length)
     return "ring e pie exigem de 2 a 8 categorias distintas. Agrupe por x ou use barras.";
-  const issue = sliceTotal(chart, rows);
-  if (issue) return issue;
+  return sliceTotal(chart, rows) ?? sliceShares(chart, { rows, columns });
+}
+
+function sliceShares(
+  chart: Chart,
+  { rows, columns }: Pick<Result, "rows" | "columns">,
+): string | undefined {
   const measure = { name: chart.y, unit: units(columns).get(chart.y) };
-  if (
-    !sharesOneWhole(
-      measure,
-      rows.map((row) => Number(row[chart.y])),
-    )
-  )
-    return "ring e pie mostram partes de um mesmo total, e estes percentuais não somam 100%. Use barras.";
-  return;
+  const values = rows.map((row) => Number(row[chart.y]));
+  return sharesOneWhole(measure, values)
+    ? undefined
+    : "ring e pie mostram partes de um mesmo total, e estes percentuais não somam 100%. Use barras.";
 }
 
 function sliceTotal(chart: Chart, rows: Row[]): string | undefined {
@@ -106,21 +107,22 @@ export function chartProblem(chart: Chart, result: Result): string | undefined {
     return "use medidas de extra na mesma unidade de y.";
   if (blank(chart, rows)) return "não há nenhum valor para desenhar nestas medidas.";
   if (["ring", "pie"].includes(chart.form)) return slices(chart, result);
-  if (["line", "area"].includes(chart.form)) return timeline(chart, rows) ?? series(chart, rows);
   return formProblem(chart, rows) ?? series(chart, rows);
 }
 
 function formProblem(chart: Chart, rows: Row[]): string | undefined {
+  if (["line", "area"].includes(chart.form)) return timeline(chart, rows);
   if (chart.form === "combo" && (chart.extra.length !== 1 || chart.split !== null))
     return "combo exige y para barras e uma medida em extra para a linha, sem split.";
-  if (
-    chart.form === "heatmap" &&
-    (chart.split === null || new Set(rows.map((row) => row[chart.x])).size > maxCellsPerAxis)
-  )
-    return "heatmap exige split e até 24 valores em cada eixo.";
-  if (chart.form === "heatmap" && rows.some((row) => !Number.isFinite(row[chart.y])))
-    return "heatmap exige um valor numérico por célula.";
+  if (chart.form === "heatmap") return heatProblem(chart, rows);
   if (chart.form === "stacked-100") return normalizedProblem(chart, rows);
+  return;
+}
+function heatProblem(chart: Chart, rows: Row[]): string | undefined {
+  if (chart.split === null || new Set(rows.map((row) => row[chart.x])).size > maxCellsPerAxis)
+    return "heatmap exige split e até 24 valores em cada eixo.";
+  if (rows.some((row) => !Number.isFinite(row[chart.y])))
+    return "heatmap exige um valor numérico por célula.";
   return;
 }
 function normalizedProblem(chart: Chart, rows: Row[]): string | undefined {

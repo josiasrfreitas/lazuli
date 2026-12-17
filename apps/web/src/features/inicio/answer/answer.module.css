@@ -219,3 +219,15 @@
   pointer-events: none;
   opacity: 0.75;
 }
+
+.figureText {
+  pointer-events: none;
+}
+
+/* A rim of the card around a figure that a line or a grid rule may cross. */
+.figureText[data-clear] {
+  paint-order: stroke;
+  stroke: var(--card);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}

@@ -62,7 +62,7 @@
 }
 
 .names {
-  width: clamp(5rem, 22cqi, 11rem);
+  width: min(var(--names), 34cqi);
 }
 
 .column {

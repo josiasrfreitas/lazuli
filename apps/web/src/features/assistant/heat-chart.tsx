@@ -25,9 +25,18 @@ import styles from "./chart.module.css";
 /** Figures fit in the cells up to this many columns; past it the note has them. */
 const ROOMY = 12;
 const LONG_NAME = 10;
+/** The width of a name's column: that of its characters, up to a limit. */
+const CHARACTER_REM = 0.45;
+const NAME_GAP_REM = 0.75;
+const MAX_NAME = 24;
+const SHARES: ReadonlySet<string> = new Set(["percent", "both"]);
 
 type Name = { key: string; label: string; point?: Point; column?: string };
 type Cell = { value: number | null; point: Point };
+function longest(names: readonly Name[]): number {
+  return Math.max(...names.map(({ label }) => label.length));
+}
+
 type Grid = { across: Name[]; down: Name[]; at: (row: number, column: number) => Cell | null };
 
 /** The longer names go down the side, where they can be read; time always runs across. */
@@ -38,8 +47,6 @@ function gridOf({ rows, series, time }: ChartModel): Grid {
     point,
   }));
   const parts: Name[] = series.map(({ column, label }) => ({ key: column, label, column }));
-  const longest = (names: readonly Name[]): number =>
-    Math.max(...names.map(({ label }) => label.length));
   const turned = !time && longest(points) > LONG_NAME && longest(points) > longest(parts);
   const [across, down] = turned ? [parts, points] : [points, parts];
   return {
@@ -52,6 +59,10 @@ function gridOf({ rows, series, time }: ChartModel): Grid {
       return { value: typeof value === "number" ? value : null, point: pair.point };
     },
   };
+}
+
+function within(at: number, count: number): number {
+  return Math.min(Math.max(at, 0), count - 1);
 }
 
 type Spot = { row: number; column: number };
@@ -68,7 +79,6 @@ function stepFrom(spot: Spot | null, { key, grid }: { key: string; grid: Grid })
   const step = STEPS.get(key);
   if (!step) return null;
   if (!spot) return { row: 0, column: 0 };
-  const within = (at: number, count: number): number => Math.min(Math.max(at, 0), count - 1);
   return {
     row: within(spot.row + step[0], grid.down.length),
     column: within(spot.column + step[1], grid.across.length),
@@ -113,17 +123,18 @@ function readingOf(
   { row, column }: Spot,
   { grid, model, extent }: { grid: Grid; model: ChartModel; extent: Extent },
 ): Reading {
-  const cell = grid.at(row, column);
-  const value = cell?.value ?? null;
-  const written = value === null ? copyPt.noRecord : formatAmount({ value, type: model.kind });
-  const share =
-    value !== null && ["percent", "both"].includes(model.style.labels) && model.kind !== "percent"
-      ? ` · ${shareText(value, extent.sum)}`
-      : "";
-  return {
+  const value = grid.at(row, column)?.value ?? null;
+  const { kind, style } = model;
+  const place = {
     title: grid.down[row]?.label ?? "",
     label: grid.across[column]?.label ?? "",
-    value: written + share,
+  };
+  if (value === null) return { ...place, value: copyPt.noRecord };
+  const written = formatAmount({ value, type: kind });
+  const shared = SHARES.has(style.labels) && kind !== "percent";
+  return {
+    ...place,
+    value: shared ? `${written} · ${shareText(value, extent.sum)}` : written,
   };
 }
 
@@ -171,7 +182,6 @@ function Scale({ model, extent }: { model: ChartModel; extent: Extent }): ReactE
 }
 
 function HeatCell({
-  cell,
   spot,
   active,
   text,
@@ -180,19 +190,19 @@ function HeatCell({
   spoken,
   onActive,
 }: {
-  cell: Cell | null;
   spot: Spot;
   active: boolean;
   text: string;
-  strength: number;
+  /** From the lowest value to the highest; null where there is none. */
+  strength: number | null;
   faded: boolean;
   /** The whole value, where the cell shows it in short or not at all. */
   spoken: string;
   onActive: (spot: Spot) => void;
 }): ReactElement {
-  const empty = cell?.value === null || cell === null;
+  const empty = strength === null;
   const look = {
-    "--heat": heatShade(strength, faded),
+    "--heat": heatShade(strength ?? 0, faded),
     "--step": spot.row + spot.column,
   } as CSSProperties;
   return (
@@ -210,14 +220,73 @@ function HeatCell({
   );
 }
 
+type Context = { grid: Grid; model: ChartModel; extent: Extent };
+
+function HeatTable({
+  context,
+  active,
+  onActive,
+}: {
+  context: Context;
+  active: Spot | null;
+  onActive: (spot: Spot) => void;
+}): ReactElement {
+  const { grid, model, extent } = context;
+  const { highlight } = model.style;
+  const columns = grid.across.length;
+  const names = Math.min(longest(grid.down), MAX_NAME) * CHARACTER_REM + NAME_GAP_REM;
+  return (
+    <table className={styles.grid} style={{ "--names": `${String(names)}rem` } as CSSProperties}>
+      <colgroup>
+        <col className={styles.names} />
+        {grid.across.map(({ key }) => (
+          <col className={styles.column} key={key} />
+        ))}
+      </colgroup>
+      <thead>
+        <tr>
+          <td className={styles.corner} />
+          {grid.across.map(({ key, label }) => (
+            <th key={key} scope="col" title={label}>
+              {label}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {grid.down.map((name, row) => (
+          <tr key={name.key}>
+            <th scope="row" title={name.label}>
+              {name.label}
+            </th>
+            {grid.across.map(({ key }, column) => {
+              const cell = grid.at(row, column);
+              const value = cell?.value ?? null;
+              return (
+                <HeatCell
+                  active={active?.row === row && active.column === column}
+                  faded={highlight.length > 0 && !(cell && isHighlighted(cell.point, highlight))}
+                  key={key}
+                  onActive={onActive}
+                  spoken={readingOf({ row, column }, context).value}
+                  spot={{ row, column }}
+                  strength={value === null ? null : strengthOf(value, extent)}
+                  text={cellText(value, { model, extent, columns })}
+                />
+              );
+            })}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function HeatChart({ model, title }: { model: ChartModel; title: string }): ReactElement {
   const [active, setActive] = useState<Spot | null>(null);
   const frame = useRef<HTMLDivElement>(null);
-  const grid = gridOf(model);
-  const extent = extentOf(model);
-  const { highlight, legend } = model.style;
-  const context = { grid, model, extent };
-  const columns = grid.across.length;
+  const context = { grid: gridOf(model), model, extent: extentOf(model) };
+  const { grid, extent } = context;
   const reading = active ? readingOf(active, context) : null;
   const onKeyDown = (event: KeyboardEvent): void => {
     const next = stepFrom(active, { key: event.key, grid });
@@ -230,7 +299,7 @@ export function HeatChart({ model, title }: { model: ChartModel; title: string }
   };
   return (
     <div className={styles.heat} ref={frame}>
-      {/* The arrow keys read the cells of a table too wide to leave to the Tab key. */}
+      {/* One stop for the Tab key; inside, the arrows go from cell to cell. */}
       <div
         aria-label={title}
         className={styles.scroll}
@@ -241,58 +310,13 @@ export function HeatChart({ model, title }: { model: ChartModel; title: string }
         role="group"
         tabIndex={0}
       >
-        <table className={styles.grid}>
-          <colgroup>
-            <col className={styles.names} />
-            {grid.across.map(({ key }) => (
-              <col className={styles.column} key={key} />
-            ))}
-          </colgroup>
-          <thead>
-            <tr>
-              <td className={styles.corner} />
-              {grid.across.map(({ key, label }) => (
-                <th key={key} scope="col" title={label}>
-                  {label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {grid.down.map((name, row) => (
-              <tr key={name.key}>
-                <th scope="row" title={name.label}>
-                  {name.label}
-                </th>
-                {grid.across.map(({ key }, column) => {
-                  const cell = grid.at(row, column);
-                  const value = cell?.value ?? null;
-                  return (
-                    <HeatCell
-                      active={active?.row === row && active.column === column}
-                      cell={cell}
-                      faded={
-                        highlight.length > 0 && !(cell && isHighlighted(cell.point, highlight))
-                      }
-                      key={key}
-                      onActive={setActive}
-                      spoken={readingOf({ row, column }, context).value}
-                      spot={{ row, column }}
-                      strength={value === null ? 0 : strengthOf(value, extent)}
-                      text={cellText(value, { model, extent, columns })}
-                    />
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <HeatTable active={active} context={context} onActive={setActive} />
       </div>
       {active && reading ? <Note frame={frame} reading={reading} spot={active} /> : null}
       <span aria-live="polite" className="sr-only" role="status">
         {reading ? `${reading.title}, ${reading.label}: ${reading.value}` : ""}
       </span>
-      {legend === "auto" ? <Scale extent={extent} model={model} /> : null}
+      {model.style.legend === "auto" ? <Scale extent={extent} model={model} /> : null}
     </div>
   );
 }

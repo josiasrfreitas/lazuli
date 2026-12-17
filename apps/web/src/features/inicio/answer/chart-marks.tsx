@@ -5,11 +5,14 @@ import { Area, Bar, Cell, LabelList, Line, usePlotArea } from "recharts";
 
 import type { ChartSeries, Row } from "../../catalog-blocks/spec";
 import { drawIn } from "../../catalog-blocks/use-motion";
+import styles from "./answer.module.css";
 
 /* The marks of an answer's chart: bars, lines and areas, and the figures written on them. */
 
 const BAR_RADIUS = 3;
 const MAX_BAR = 28;
+/** A bar with its figure over it. */
+const MAX_WRITTEN_BAR = 64;
 export const FONT_SIZE = 12;
 const LINE_WIDTH = 2;
 const DOT_RADIUS = 2.5;
@@ -19,9 +22,9 @@ const AREA_OPACITY = 0.16;
 const STACKED_PART = { radius: 0, stroke: "var(--card)", strokeWidth: 1.5 };
 /** What a written figure takes: the width of a character, and the room around a line of them. */
 const CHARACTER = 6.8;
-const ROOM = 8;
 const LINE_HEIGHT = 16;
 const OFFSET = 6;
+const HALF = 0.5;
 
 /** Writes the figure of one mark; empty when it has none. */
 export type Write = (row: Row, column: string) => string;
@@ -40,8 +43,8 @@ export type MarkOptions = {
   /** The points a line underlines. */
   strong?: ((row: Row) => boolean) | undefined;
   write?: Write | undefined;
-  /** How many figures share a category's room, and which one this is. */
-  seat: { index: number; count: number };
+  /** Which series this is, how many of them are bars, and how many there are. */
+  seat: { index: number; count: number; series: number };
 };
 
 type CommonProps = {
@@ -103,133 +106,143 @@ function dotWhere(sizeAt: (index: number) => number, color: string): (dot: Dot) 
   };
 }
 
-type Seat = {
-  x?: number | string | undefined;
-  y?: number | string | undefined;
-  width?: number | string | undefined;
-  height?: number | string | undefined;
-  index?: number | undefined;
+type Place = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
 };
 
 type FigureOptions = Pick<MarkOptions, "rows" | "horizontal" | "seat"> & {
   column: string;
   write: Write;
-  inside: boolean;
+  /** Over the mark itself, which then has to hold it. */
+  inside: "middle" | "top" | null;
   line: boolean;
 };
 
-function longest(rows: readonly Row[], { write, column }: Pick<FigureOptions, "write" | "column">) {
-  return Math.max(...rows.map((row) => write(row, column).length), 1) * CHARACTER;
+function textWidth(text: string): number {
+  return text.length * CHARACTER;
+}
+
+type Text = { left: number; top: number; anchor: "start" | "middle" | "end" };
+
+function insideText(
+  text: string,
+  { place, at }: { place: Place; at: "middle" | "top" },
+): Text | null {
+  const { left, top, width, height } = place;
+  const fits = Math.abs(width) >= textWidth(text) && Math.abs(height) >= LINE_HEIGHT;
+  if (!fits) return null;
+  const middle = { left: left + width / 2, anchor: "middle" as const };
+  return { ...middle, top: at === "top" ? top + LINE_HEIGHT * HALF + OFFSET : top + height / 2 };
+}
+
+function besideText({ left, top, width, height }: Place): Text {
+  const back = width < 0;
+  return {
+    left: left + width + (back ? -OFFSET : OFFSET),
+    top: top + height / 2,
+    anchor: back ? "end" : "start",
+  };
+}
+
+/** Whether a line bends upwards at a point, so that its figure is clear of it underneath. */
+function dips(index: number, { rows, column }: Pick<FigureOptions, "rows" | "column">): boolean {
+  const at = (position: number): number | null => {
+    const value = rows[position]?.[column];
+    return typeof value === "number" ? value : null;
+  };
+  const here = at(index) ?? 0;
+  return ((at(index - 1) ?? here) + (at(index + 1) ?? here)) / 2 > here;
 }
 
 /**
- * One written figure. Inside a part it needs the part to hold it. Outside, where the categories
- * are narrower than the figures, one in every few is written, evenly; the note has the others.
+ * Over a bar or beside a line's point. Where the categories are narrower than the figures, one in
+ * every few is written, evenly; the note has the others.
  */
-function Figure({
-  rows,
-  horizontal,
-  seat,
-  column,
-  write,
-  inside,
-  line,
-  ...place
-}: FigureOptions & Seat): ReactElement | null {
-  const plot = usePlotArea();
-  const index = place.index ?? -1;
-  const row = rows[index];
-  const text = row ? write(row, column) : "";
-  if (!row || text === "" || !plot) return null;
-  const box = {
-    left: Number(place.x ?? 0),
-    top: Number(place.y ?? 0),
-    width: Number(place.width ?? 0),
-    height: Number(place.height ?? 0),
+function overText(
+  index: number,
+  { place, plot, options }: { place: Place; plot: number; options: FigureOptions },
+): Text | null {
+  const { rows, seat, line, write, column } = options;
+  const longest = Math.max(...rows.map((row) => textWidth(write(row, column))));
+  const room = plot / rows.length / (line ? 1 : seat.count);
+  if (index % Math.ceil((longest + OFFSET) / room) !== 0) return null;
+  const alone = seat.series === 1;
+  const under = line && seat.count === 0 && (alone ? dips(index, options) : seat.index % 2 === 1);
+  const edge = Math.min(place.top, place.top + place.height);
+  return {
+    left: place.left + place.width / 2,
+    top: under ? edge + LINE_HEIGHT : edge - LINE_HEIGHT * HALF - 2,
+    anchor: "middle",
   };
-  if (inside) {
-    const fits =
-      Math.abs(box.width) >= text.length * CHARACTER + ROOM / 2 &&
-      Math.abs(box.height) >= LINE_HEIGHT;
-    return fits ? (
-      <FigureText
-        anchor="middle"
-        left={box.left + box.width / 2}
-        text={text}
-        top={box.top + box.height / 2}
-      />
-    ) : null;
-  }
-  if (horizontal)
-    return (
-      <FigureText
-        anchor={box.width < 0 ? "end" : "start"}
-        left={box.left + box.width + (box.width < 0 ? -OFFSET : OFFSET)}
-        text={text}
-        top={box.top + box.height / 2}
-      />
-    );
-  const room = plot.width / rows.length / (line ? 1 : seat.count);
-  const every = Math.ceil((longest(rows, { write, column }) + ROOM) / room);
-  if (index % every !== 0) return null;
-  const under = line && seat.index % 2 === 1;
-  return (
-    <FigureText
-      anchor="middle"
-      left={box.left + box.width / 2}
-      text={text}
-      top={under ? box.top + LINE_HEIGHT : Math.min(box.top, box.top + box.height) - OFFSET - 2}
-    />
-  );
 }
 
-function FigureText({
-  left,
-  top,
-  text,
-  anchor,
+/** One written figure, in the color of text and clear of what it crosses. */
+function Figure({
+  index,
+  place,
+  options,
 }: {
-  left: number;
-  top: number;
-  text: string;
-  anchor: "start" | "middle" | "end";
-}): ReactElement {
+  index: number;
+  place: Place;
+  options: FigureOptions;
+}): ReactElement | null {
+  const plot = usePlotArea();
+  const { rows, horizontal, column, write, inside } = options;
+  const row = rows[index];
+  const text = row ? write(row, column) : "";
+  if (text === "" || !plot) return null;
+  const outside = horizontal
+    ? besideText(place)
+    : overText(index, { place, plot: plot.width, options });
+  const at = inside ? insideText(text, { place, at: inside }) : outside;
+  if (!at) return null;
   return (
     <text
+      className={styles.figureText}
+      data-clear={inside ? undefined : ""}
       dominantBaseline="central"
       fill="var(--foreground)"
       fontSize={FONT_SIZE}
-      pointerEvents="none"
-      textAnchor={anchor}
-      x={left}
-      y={top}
+      textAnchor={at.anchor}
+      x={at.left}
+      y={at.top}
     >
       {text}
     </text>
   );
 }
 
-/** The figures of a series, over its marks and not over another series' line. */
-function figures(
-  series: ChartSeries,
-  { write, rows, horizontal, seat, stacked }: MarkOptions,
-): ReactElement | null {
+/** Where the figures of a series go: in the parts of a pile, under the line that crosses bars. */
+function insideOf(series: ChartSeries, { stacked, seat }: MarkOptions): FigureOptions["inside"] {
+  if (stacked) return "middle";
+  return series.mark === "bar" && seat.count < seat.series ? "top" : null;
+}
+
+function figures(series: ChartSeries, options: MarkOptions): ReactElement | null {
+  const { write, rows, horizontal, seat } = options;
+  const { column, mark } = series;
   if (!write) return null;
-  const options = {
-    write,
-    rows,
-    horizontal,
-    seat,
-    column: series.column,
-    inside: stacked,
-    line: series.mark !== "bar",
-  };
+  const inside = insideOf(series, options);
+  const figure = { write, rows, horizontal, seat, column, inside, line: mark !== "bar" };
   return (
     <LabelList
-      content={({ x: left, y: top, width, height, index }) => (
-        <Figure {...options} height={height} index={index} width={width} x={left} y={top} />
+      content={({ x: left, y: top, width, height, value }) => (
+        <Figure
+          index={Number(value)}
+          options={figure}
+          place={{
+            left: Number(left ?? 0),
+            top: Number(top ?? 0),
+            width: Number(width ?? 0),
+            height: Number(height ?? 0),
+          }}
+        />
       )}
-      dataKey={series.column}
+      // Parts without a height are left out of the list, so a label's own index is not its row's.
+      dataKey={(row: Row) => rows.indexOf(row)}
     />
   );
 }
@@ -243,12 +256,13 @@ function BarMark({
   color: string;
   options: MarkOptions;
 }): ReactElement {
-  const { label, horizontal, stacked, rows, colorAt } = options;
+  const { label, horizontal, stacked, rows, colorAt, write } = options;
+  const written = write !== undefined && insideOf(series, options) !== null && !horizontal;
   return (
     <Bar
       {...commonProps(series, options)}
       fill={color}
-      maxBarSize={MAX_BAR}
+      maxBarSize={written ? MAX_WRITTEN_BAR : MAX_BAR}
       radius={horizontal ? [0, BAR_RADIUS, BAR_RADIUS, 0] : [BAR_RADIUS, BAR_RADIUS, 0, 0]}
       {...(stacked ? STACKED_PART : {})}
     >

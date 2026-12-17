@@ -41,6 +41,9 @@ after(() => window.close());
 const { createRoot } = await import("react-dom/client");
 const { AnswerChart } = await import("../../src/features/inicio/answer/answer-chart.js");
 
+const { HeatChart } = await import("../../src/features/assistant/heat-chart.js");
+const { chartModel } = await import("../../src/features/assistant/chart-model.js");
+
 const MONTHS: Row[] = [
   { category: "2026-01", value: 2 },
   { category: "2026-02", value: 3 },
@@ -124,4 +127,58 @@ function strokes(look: boolean): number {
 void it("breaks the line at a month without a value, only in the answers of Lápis", () => {
   assert.equal(strokes(true), 2);
   assert.equal(strokes(false), 1);
+});
+
+void it("reads the heat map cell by cell, an empty one as having no record", async () => {
+  const model = chartModel(
+    {
+      type: "chart",
+      result: "r1",
+      title: "Alunos por dia",
+      ["x"]: "hora",
+      ["y"]: "alunos",
+      form: "heatmap",
+      extra: [],
+      split: "dia",
+    },
+    {
+      window: {
+        name: "r1",
+        columns: [
+          { name: "hora", type: "text" },
+          { name: "dia", type: "text" },
+          { name: "alunos", type: "number" },
+        ],
+        rows: [
+          { hora: "08:00", dia: "segunda", alunos: 3 },
+          { hora: "09:00", dia: "segunda", alunos: 8 },
+          { hora: "08:00", dia: "sexta", alunos: 5 },
+        ],
+        total: 3,
+        filters: {},
+        cut: false,
+      },
+    },
+  );
+  assert.ok(model);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  act(() => root.render(<HeatChart model={model} title="Alunos por dia" />));
+  assert.equal(host.querySelectorAll("td[data-spot]").length, 4);
+  const grid = host.querySelector<HTMLElement>("[role=group]");
+  const region = host.querySelector("[role=status]");
+  assert.ok(grid && region);
+  act(() => grid.focus());
+  assert.equal(region.textContent, "segunda, 08:00: 3");
+  await press(grid, "ArrowRight");
+  assert.equal(region.textContent, "segunda, 09:00: 8");
+  await press(grid, "ArrowDown");
+  assert.equal(region.textContent, "sexta, 09:00: sem registro");
+  // The edge holds, and no other element announces the same.
+  await press(grid, "ArrowDown");
+  assert.equal(region.textContent, "sexta, 09:00: sem registro");
+  assert.equal(host.querySelectorAll("[aria-live], [role=status]").length, 1);
+  act(() => root.unmount());
+  host.remove();
 });

@@ -28,6 +28,8 @@ export type Point = Row & { category: string; code: string };
 /** A column of the points, under the name the legend gives it. */
 export type Series = { column: string; label: string; code: string };
 
+/** The first series, and the one hue of every scale. */
+const BLUE = "var(--chart-1)";
 const REST = "__rest__";
 const FULL = 100;
 /** The rank `rangeRank` gives to "não informado". */
@@ -38,7 +40,7 @@ const UNINFORMED = 3;
  * apart from its neighbours under colour blindness too; a legend always names them.
  */
 const SERIES_COLORS = [
-  "var(--chart-1)",
+  BLUE,
   "var(--chart-2)",
   "var(--chart-3)",
   "var(--chart-4)",
@@ -55,7 +57,7 @@ const STATUS_COLORS: ReadonlyMap<string, string> = new Map([
   ["PAID", "var(--success)"],
   ["DUE_THIS_MONTH", "var(--warning)"],
   ["OVERDUE", "var(--destructive)"],
-  ["UPCOMING", "var(--chart-1)"],
+  ["UPCOMING", BLUE],
   ["WAIVED", UNINFORMED_COLOR],
 ]);
 /** The palest step of one hue still seen as a mark. */
@@ -154,7 +156,7 @@ export function colorsFor(labels: readonly string[]): string[] {
 /** One hue, from its full strength at 1 to its palest step at 0. */
 function shade(strength: number): string {
   const share = Math.round(PALEST + (FULL - PALEST) * strength);
-  return `color-mix(in oklab, var(--chart-1) ${String(share)}%, var(--card))`;
+  return `color-mix(in oklab, ${BLUE} ${String(share)}%, var(--card))`;
 }
 
 /** The strongest a cell gets with its figure still read over it, in both themes. */
@@ -164,7 +166,7 @@ const COOLEST = 8;
 /** The color of a heat map's cell; a cell out of the highlight keeps its strength without the hue. */
 export function heatShade(strength: number, faded = false): string {
   const share = Math.round(COOLEST + (WARMEST - COOLEST) * strength);
-  const hue = faded ? "var(--muted-foreground)" : "var(--chart-1)";
+  const hue = faded ? "var(--muted-foreground)" : BLUE;
   return `color-mix(in oklab, ${hue} ${String(faded ? share / 2 : share)}%, var(--card))`;
 }
 
@@ -217,7 +219,7 @@ export function pointColors(
 ): string[] {
   const named = rows.map(({ category, code }) => ({ label: category, code }));
   const { palette, highlight } = style;
-  const plain = rows.map(() => "var(--chart-1)");
+  const plain = rows.map(({ code }) => (code === REST ? UNINFORMED_COLOR : BLUE));
   const colors = {
     categorical: isRound(form) ? seriesColors(named, "categorical") : plain,
     sequential: shadesByValue(rows),
@@ -228,6 +230,19 @@ export function pointColors(
     const row = rows[index];
     return row && isHighlighted(row, highlight) ? color : BACKGROUND_COLOR;
   });
+}
+
+/** The sum of each measure over the whole result. */
+export function totalsOf(
+  rows: readonly Point[],
+  series: readonly Series[],
+): ReadonlyMap<string, number> {
+  return new Map(
+    series.map(({ column }) => [
+      column,
+      rows.reduce((sum, row) => sum + (numberIn(row, column) ?? 0), 0),
+    ]),
+  );
 }
 
 type Kind = "money" | "percent" | "number";
@@ -247,16 +262,21 @@ export function shareText(value: number, whole: number): string {
 
 /**
  * What is written on a mark. A share is of the category when its series are parts of it, else of
- * everything drawn; a measure that is a percentage already has no other share to give.
+ * the whole measure, drawn or not; a measure in percent has no other share to give.
  */
 export function markWriter(
-  rows: readonly Point[],
+  labels: ChartStyle["labels"],
   {
-    labels,
+    totals,
     kind,
     series,
     parts,
-  }: { labels: ChartStyle["labels"]; kind: Kind; series: readonly Series[]; parts: boolean },
+  }: {
+    totals: ReadonlyMap<string, number>;
+    kind: Kind;
+    series: readonly Series[];
+    parts: boolean;
+  },
 ): ((row: Row, column: string) => string) | undefined {
   if (labels === "none") return undefined;
   const columns = series.map(({ column }) => column);
@@ -265,9 +285,7 @@ export function markWriter(
     if (value === null) return "";
     const written = shortAmount(value, kind);
     if (labels === "value" || kind === "percent") return written;
-    const whole = parts
-      ? wholeOf(row, columns)
-      : rows.reduce((sum, one) => sum + (numberIn(one, column) ?? 0), 0);
+    const whole = parts ? wholeOf(row, columns) : totals.get(column);
     const share = shareText(value, whole ?? 0);
     return labels === "percent" ? share : `${written} · ${share}`;
   };

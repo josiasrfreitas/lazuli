@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactElement } from "react";
+import { useState, type ComponentProps, type ReactElement } from "react";
 import {
   CartesianGrid,
   ComposedChart,
@@ -57,7 +57,8 @@ const EDGE = 6;
 /** A plain number axis spanning fewer units than this keeps whole ticks. */
 const FEW_UNITS = 5;
 const WHOLE = 100;
-const QUARTERS = [0, 0.25, 0.5, 0.75, 1];
+const AXIS_PARTS = 4;
+const QUARTERS = Array.from({ length: AXIS_PARTS + 1 }, (_tick, index) => index / AXIS_PARTS);
 const FULL: Domain = { min: 0, max: 1, labelBars: false };
 /** What a category's name needs to be read, side by side. */
 const NAME_WIDTH = 52;
@@ -241,60 +242,63 @@ type ChartModel = {
   dense: boolean;
 };
 
-function orderedRows(
-  block: ChartBlock,
-  { rows, look }: { rows: readonly Row[]; look: ChartLook | undefined },
-): Row[] {
-  const { series, category } = block;
-  // Whoever chose a look chose the order too.
+type Request = {
+  columns: readonly ResultColumn[];
+  rows: readonly Row[];
+  size: AnswerChartSize;
+  look: ChartLook | undefined;
+};
+
+/** Whoever chose a look chose the order too. */
+function orderedRows({ series, category }: ChartBlock, { rows, look }: Request): Row[] {
   if (look) return [...rows];
   const bars = series.some((one) => one.mark === "bar");
   return orderRows(rows, { category, measure: series[0]?.column, bars, series: series.length });
 }
 
-function chartModel(
-  block: ChartBlock,
-  {
-    columns,
-    rows: given,
-    size,
-    look,
-  }: {
-    columns: readonly ResultColumn[];
-    rows: readonly Row[];
-    size: AnswerChartSize;
-    look: ChartLook | undefined;
-  },
-): ChartModel {
-  const series = block.series;
-  const stacked = block.layout === "stacked";
-  const rows = orderedRows(block, { rows: given, look });
-  const categoryType = typeOf(columns, block.category);
-  const shape = chartShape({
-    labels: rows.map((row) => tick(row[block.category] ?? null)),
+/** Room for each bar of a category; the parts of a pile share one. */
+function shapeFor(
+  { series, layout, category }: ChartBlock,
+  { rows, columns, size, look }: Request,
+): ChartShape {
+  return chartShape({
+    labels: rows.map((row) => tick(row[category] ?? null)),
     bars: series.some((one) => one.mark === "bar"),
-    time: categoryType === "date",
+    time: typeOf(columns, category) === "date",
     base: HEIGHT[size],
-    series: stacked ? 1 : series.length,
+    series: look && layout === "stacked" ? 1 : series.length,
     lines: series.some((one) => one.mark !== "bar"),
     lying: look?.lying,
   });
-  const left = series.filter((one) => (one.axis ?? "left") === "left");
-  const right = series.filter((one) => one.axis === "right");
-  const own = sideDomain({ rows, series: left, columns, stacked, reference: look?.reference });
-  const leftDomain = look?.shares ? FULL : own;
+}
+
+function sideOf(
+  side: "left" | "right",
+  { block, rows, columns, look }: Omit<Request, "size"> & { block: ChartBlock },
+): ChartModel["left"] {
+  const series = block.series.filter((one) => (one.axis ?? "left") === side);
+  const type = typeOf(columns, series[0]?.column ?? "");
+  if (look?.shares) return { domain: series.length > 0 ? FULL : null, type };
+  const stacked = side === "left" && block.layout === "stacked";
+  const reference = side === "left" ? look?.reference : null;
+  return { domain: sideDomain({ rows, series, columns, stacked, reference }), type };
+}
+
+function chartModel(block: ChartBlock, request: Request): ChartModel {
+  const { columns, look } = request;
+  const rows = orderedRows(block, request);
+  const sides = { block, rows, columns, look };
+  const left = sideOf("left", sides);
+  const stacked = block.layout === "stacked";
+  const single = block.series.length === 1 && !stacked && !look?.write;
   return {
     rows,
-    shape,
-    categoryType,
-    left: { domain: leftDomain, type: typeOf(columns, left[0]?.column ?? "") },
-    right: {
-      domain: sideDomain({ rows, series: right, columns, stacked: false }),
-      type: typeOf(columns, right[0]?.column ?? ""),
-    },
+    shape: shapeFor(block, { ...request, rows }),
+    categoryType: typeOf(columns, block.category),
+    left,
+    right: sideOf("right", sides),
     stacked,
-    writeValues:
-      (leftDomain?.labelBars ?? false) && series.length === 1 && !stacked && !look?.write,
+    writeValues: single && left.domain !== null && left.domain.labelBars,
     dense: rows.length > DENSE_POINTS,
   };
 }
@@ -311,12 +315,13 @@ function sideAxis(
 
 function ChartCaption({
   series,
-  colors,
+  look,
 }: {
   series: readonly ChartSeries[];
-  colors: readonly string[] | undefined;
+  look: ChartLook | undefined;
 }): ReactElement | null {
-  if (series.length <= 1) return null;
+  const { colors, legend = true } = look ?? {};
+  if (series.length <= 1 || !legend) return null;
   return (
     <figcaption className="flex flex-wrap gap-x-4 gap-y-1">
       {series.map((one, index) => (
@@ -383,36 +388,132 @@ function fitted(shape: ChartShape, { width, count }: { width: number; count: num
   };
 }
 
-function markOptions(
-  { rows, shape, stacked, dense, writeValues, left }: ChartModel,
-  {
-    look,
-    format,
+type Drawing = {
+  model: ChartModel;
+  block: ChartBlock;
+  look: ChartLook | undefined;
+  format: typeof formatValue;
+  animate: boolean;
+};
+
+function markOptions(index: number, { model, block, look, format, animate }: Drawing): MarkOptions {
+  const { rows, shape, stacked, dense, writeValues, left } = model;
+  const { series } = block;
+  const { colorAt, strong, write } = look ?? {};
+  return {
     animate,
-  }: { look: ChartLook | undefined; format: typeof formatValue; animate: boolean },
-): (one: ChartSeries, index: number, all: readonly ChartSeries[]) => MarkOptions {
-  return (one, index, all) => {
-    const colorAt = look?.colorAt;
-    return {
-      animate,
-      rows,
-      stacked,
-      dense,
-      horizontal: shape.horizontal,
-      lone: look ? lonePoints(rows, one.column) : null,
-      label: writeValues ? (value) => format({ value, type: left.type }) : null,
-      colorAt: colorAt && ((row) => colorAt(index, row)),
-      strong: look?.strong,
-      write: look?.write,
-      seat: { index, count: all.filter(({ mark }) => mark === "bar").length },
-    };
+    rows,
+    stacked,
+    dense,
+    horizontal: shape.horizontal,
+    lone: look ? lonePoints(rows, series[index]?.column ?? "") : null,
+    label: writeValues ? (value) => format({ value, type: left.type }) : null,
+    colorAt: colorAt && ((row) => colorAt(index, row)),
+    strong,
+    write,
+    seat: {
+      index,
+      count: series.filter(({ mark }) => mark === "bar").length,
+      series: series.length,
+    },
   };
+}
+
+/** The plot of a look takes its height from the width of the answer; lying bars, from their number. */
+function Frame({
+  model,
+  look,
+  onWidth,
+  children,
+}: {
+  model: ChartModel;
+  look: ChartLook | undefined;
+  onWidth: (width: number) => void;
+  children: ReactElement;
+}): ReactElement {
+  const { horizontal, height } = model.shape;
+  const sized = look !== undefined && !horizontal;
+  return (
+    <div className={sized ? styles.plot : undefined}>
+      <ResponsiveContainer
+        height={sized ? "100%" : height}
+        minWidth={0}
+        onResize={onWidth}
+        width="100%"
+      >
+        {children}
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+function wordsOf(
+  { model, block, look, format }: Omit<Drawing, "animate">,
+  columns: readonly ResultColumn[],
+): Words {
+  const { colors, colorAt, shares } = look ?? {};
+  return {
+    block,
+    columns,
+    format,
+    categoryType: model.categoryType,
+    colorAt: (index, row) => colorAt?.(index, row) ?? colorOf(index, colors),
+    share: shares,
+  };
+}
+
+/** How recharts lays the plot out: its direction, its piles and the room around it. */
+function layoutOf({
+  model,
+  block,
+  look,
+}: Drawing): Pick<
+  ComponentProps<typeof ComposedChart>,
+  "data" | "layout" | "margin" | "stackOffset"
+> {
+  const { write, shares } = look ?? {};
+  return {
+    data: model.rows,
+    layout: model.shape.horizontal ? "vertical" : "horizontal",
+    margin: marginOf(model, { series: block.series, write }),
+    stackOffset: shares ? "expand" : "sign",
+  };
+}
+
+/** Every mark of the chart, over its grid and axes. */
+function plotOf(
+  drawing: Drawing,
+  { width, fitNames }: { width: number; fitNames: boolean },
+): ReactElement {
+  const { model, block, look } = drawing;
+  const { shape } = model;
+  const { horizontal } = shape;
+  const named = look ? fitted(shape, { width, count: model.rows.length }) : shape;
+  const { colors, shares, reference } = look ?? {};
+  const axis = { horizontal, even: look !== undefined };
+  return (
+    <>
+      <CartesianGrid horizontal={!horizontal} stroke="var(--chart-grid)" vertical={horizontal} />
+      {categoryAxis(named, { category: block.category, fitNames })}
+      {sideAxis("left", { ...axis, side: model.left, shares: shares !== undefined })}
+      {sideAxis("right", { ...axis, side: model.right, shares: false })}
+      {block.series.map((one, index) => (
+        <SeriesMark
+          color={colorOf(index, colors)}
+          key={one.column}
+          options={markOptions(index, drawing)}
+          series={one}
+        />
+      ))}
+      {referenceLine(reference, horizontal)}
+    </>
+  );
 }
 
 export function AnswerChart({
   block,
   columns,
-  rows: given,
+  rows,
   size = "md",
   format = formatValue,
   fitNames = false,
@@ -431,62 +532,20 @@ export function AnswerChart({
   const animate = useChartMotion();
   const [region, setRegion] = useState<HTMLElement | null>(null);
   const [width, setWidth] = useState(0);
-  const series = block.series;
-  const model = chartModel(block, { columns, rows: given, size, look });
-  const { rows, shape, categoryType } = model;
-  const { horizontal } = shape;
-  const words: Words = {
-    block,
-    columns,
-    format,
-    categoryType,
-    colorAt: (index, row) => look?.colorAt?.(index, row) ?? colorOf(index, look?.colors),
-    share: look?.shares,
-  };
-  const axis = { horizontal, even: look !== undefined, shares: look?.shares !== undefined };
-  const optionsOf = markOptions(model, { look, format, animate });
-  const named = look ? fitted(shape, { width, count: rows.length }) : shape;
-  const sized = look !== undefined && !horizontal;
+  const model = chartModel(block, { columns, rows, size, look });
+  const drawing = { model, block, look, format, animate };
+  const words = wordsOf(drawing, columns);
   return (
     <figure className={look ? styles.figure : "grid min-w-0 gap-3"}>
-      <div className={sized ? styles.plot : undefined}>
-        <ResponsiveContainer
-          height={sized ? "100%" : shape.height}
-          minWidth={0}
-          onResize={setWidth}
-          width="100%"
-        >
-          <ComposedChart
-            accessibilityLayer
-            data={rows}
-            layout={horizontal ? "vertical" : "horizontal"}
-            stackOffset={look?.shares ? "expand" : "sign"}
-            margin={marginOf(model, { series, write: look?.write })}
-          >
-            <CartesianGrid
-              horizontal={!horizontal}
-              stroke="var(--chart-grid)"
-              vertical={horizontal}
-            />
-            {categoryAxis(named, { category: block.category, fitNames })}
-            {sideAxis("left", { ...axis, side: model.left })}
-            {sideAxis("right", { ...axis, side: model.right, shares: false })}
-            {look ? lookTooltip(words) : plainTooltip(words)}
-            <ChartVoice region={region} say={(row) => spoken(row, words)} />
-            {series.map((one, index) => (
-              <SeriesMark
-                color={colorOf(index, look?.colors)}
-                key={one.column}
-                options={optionsOf(one, index, series)}
-                series={one}
-              />
-            ))}
-            {referenceLine(look?.reference, horizontal)}
-          </ComposedChart>
-        </ResponsiveContainer>
-      </div>
+      <Frame look={look} model={model} onWidth={setWidth}>
+        <ComposedChart accessibilityLayer {...layoutOf(drawing)}>
+          {plotOf(drawing, { width, fitNames })}
+          {look ? lookTooltip(words) : plainTooltip(words)}
+          <ChartVoice region={region} say={(row) => spoken(row, words)} />
+        </ComposedChart>
+      </Frame>
       <VoiceRegion ref={setRegion} shown={look !== undefined} />
-      {look?.legend === false ? null : <ChartCaption colors={look?.colors} series={series} />}
+      <ChartCaption look={look} series={block.series} />
     </figure>
   );
 }

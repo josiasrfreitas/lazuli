@@ -68,11 +68,14 @@ function chartNotice(model: ChartModel, cut: boolean): string | null {
 
 /** The look of a chart with axes, from the style that was chosen. */
 function lookFor(model: ChartModel): ChartLook {
-  const { form, style, rows, pointColors, series, parts, kind, reference } = model;
+  const { form, style, rows, pointColors, series, parts, totals, kind, reference } = model;
   const { highlight, labels, legend } = style;
   const piled = isPiled(form);
-  const written = piled && labels !== "none";
-  const colors = written ? model.colors.map((color) => underFigure(color)) : model.colors;
+  const written = labels !== "none" && (piled || form === "combo");
+  const colors = model.colors.map((color, index) =>
+    // The line of a combo has its figures beside it, on the card.
+    written && (piled || index === 0) ? underFigure(color) : color,
+  );
   const own = new Map<Row, string>(rows.map((row, index) => [row, pointColors[index] ?? ""]));
   const strong = (row: Row): boolean => isHighlighted(row as Point, highlight);
   const colorAt = (index: number, row: Row): string => {
@@ -89,7 +92,7 @@ function lookFor(model: ChartModel): ChartLook {
     reference: piled ? null : reference,
     shares: form === "stacked-100" ? shareText : undefined,
     strong: highlight.length > 0 ? strong : undefined,
-    write: markWriter(rows, { labels, kind, series, parts }),
+    write: markWriter(labels, { totals, kind, series, parts }),
   };
 }
 

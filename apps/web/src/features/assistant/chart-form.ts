@@ -14,13 +14,15 @@ export type ChartRequest = Omit<ChartPart, Optional> & Partial<Pick<ChartPart, O
 
 /** Bars that lie down, each name at the side of its own. */
 export const LYING_DOWN = "bar-horizontal" satisfies ChartForm;
+/** Bars of one height, each part a share of it. */
+export const SHARES = "stacked-100" satisfies ChartForm;
 
 /** In the order the selector lists them. */
 const FORMS: readonly ChartForm[] = [
   "bar",
   LYING_DOWN,
   "stacked",
-  "stacked-100",
+  SHARES,
   "line",
   "area",
   "combo",
@@ -86,7 +88,7 @@ export function isRound(form: ChartForm): boolean {
 }
 
 export function isPiled(form: ChartForm): boolean {
-  return form === "stacked" || form === "stacked-100";
+  return form === "stacked" || form === SHARES;
 }
 
 export function isTimeline(form: ChartForm): boolean {
@@ -102,30 +104,56 @@ function sharesOfEach(facts: ChartFacts): boolean {
   );
 }
 
-/** Whether the form can be drawn truthfully at all; the server checks the same before sending. */
+/** What each form needs of the data to tell the truth; the server checks the same before sending. */
+const CARRIES: Record<ChartForm, (facts: ChartFacts) => boolean> = {
+  bar: fewSeries,
+  [LYING_DOWN]: fewSeries,
+  stacked: (facts) => fewSeries(facts) && facts.divided,
+  [SHARES]: (facts) => fewSeries(facts) && sharesOfEach(facts),
+  line: runsInOrder,
+  area: runsInOrder,
+  combo: ({ split, series }) => !split && series === 2,
+  ring: partsOfWhole,
+  pie: partsOfWhole,
+  heatmap: ({ split, points }) => split && points <= MAX_CELLS,
+};
+
+function fewSeries({ series }: ChartFacts): boolean {
+  return series <= MAX_SERIES;
+}
+
+/** Each date once: a month that comes twice would be drawn as two. */
+function runsInOrder(facts: ChartFacts): boolean {
+  return fewSeries(facts) && facts.time && !facts.repeated;
+}
+
+/** Whether the form can be drawn truthfully at all. */
 export function canDraw(form: ChartForm, facts: ChartFacts): boolean {
-  if (facts.values.every((value) => value === null)) return false;
-  if (form === "heatmap") return facts.split && facts.points <= MAX_CELLS;
-  if (facts.series > MAX_SERIES) return false;
-  if (isRound(form)) return partsOfWhole(facts);
-  if (isTimeline(form)) return facts.time && !facts.repeated;
-  if (form === "combo") return !facts.split && facts.series === 2;
-  if (form === "stacked-100") return sharesOfEach(facts);
-  return form === "stacked" ? facts.divided : true;
+  return facts.values.some((value) => value !== null) && CARRIES[form](facts);
+}
+
+/** Two measures may count the same thing twice: every seat, and the occupied ones among them. */
+function pilesUp(facts: ChartFacts): boolean {
+  return facts.split && facts.series > 1 && !facts.percent && neverNegative(facts);
 }
 
 /** Whether the form also reads well, so it is worth offering to someone who did not ask for it. */
-function serves(form: ChartForm, facts: ChartFacts): boolean {
-  if (!canDraw(form, facts)) return false;
+const READS: Record<ChartForm, (facts: ChartFacts) => boolean> = {
+  bar: () => true,
+  [LYING_DOWN]: ({ time }) => !time,
+  stacked: pilesUp,
+  [SHARES]: pilesUp,
+  line: ({ points }) => points >= MIN_LINE_POINTS,
+  area: ({ points }) => points >= MIN_LINE_POINTS,
+  combo: ({ time }) => time,
   // A pile of months does not say how time went.
-  if (isRound(form)) return !facts.time;
-  if (isTimeline(form)) return facts.points >= MIN_LINE_POINTS;
-  // Two measures may count the same thing twice: every seat, and the occupied ones among them.
-  if (isPiled(form))
-    return facts.split && facts.series > 1 && !facts.percent && neverNegative(facts);
-  if (form === "heatmap") return facts.series > 1 && facts.points > 1;
-  if (form === "combo") return facts.time;
-  return form !== LYING_DOWN || !facts.time;
+  ring: ({ time }) => !time,
+  pie: ({ time }) => !time,
+  heatmap: ({ series, points }) => series > 1 && points > 1,
+};
+
+function serves(form: ChartForm, facts: ChartFacts): boolean {
+  return canDraw(form, facts) && READS[form](facts);
 }
 
 /** The forms offered for a chart. The one the answer came with is always there to return to. */

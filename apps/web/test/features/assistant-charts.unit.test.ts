@@ -71,7 +71,7 @@ void it("draws the form that was asked and offers only those that serve the data
   }
   const stacked = drawn(part("stacked", { split: "situacao" }), split);
   assert.equal(stacked?.block.layout, "stacked");
-  assert.deepEqual(stacked?.forms, ["bar", "bar-horizontal", "stacked"]);
+  assert.deepEqual(stacked?.forms, ["bar", "bar-horizontal", "stacked", "stacked-100", "heatmap"]);
 });
 
 void it("refuses a form the data cannot carry instead of drawing another", () => {
@@ -115,8 +115,8 @@ void it("turns a split into named series, with nothing where a pair is missing",
     ["Ativo", "Trancado"],
   );
   assert.deepEqual(model?.rows, [
-    { category: "A", value: 3, value1: 1 },
-    { category: "B", value: null, value1: 2 },
+    { category: "A", code: "A", value: 3, value1: 1 },
+    { category: "B", code: "B", value: null, value1: 2 },
   ]);
   assert.deepEqual([model?.shown, model?.total], [2, 2]);
   const twice = windowOf([...split.rows, { faixa: "A", situacao: "ACTIVE", alunos: 9 }]);
@@ -184,10 +184,10 @@ void it("keeps the place of a month without a record, and says nothing of its va
   ]);
   const model = drawn(part("line", { ["x"]: "mes" }), gap);
   assert.deepEqual(model?.rows, [
-    { category: "2025-12", value: 2 },
-    { category: "2026-01", value: 3 },
-    { category: "2026-02" },
-    { category: "2026-03", value: 4 },
+    { category: "2025-12", code: "2025-12", value: 2 },
+    { category: "2026-01", code: "2026-01", value: 3 },
+    { category: "2026-02", code: "2026-02" },
+    { category: "2026-03", code: "2026-03", value: 4 },
   ]);
   assert.deepEqual([model?.shown, model?.total], [3, 3]);
 });
