@@ -193,24 +193,6 @@
   }
 }
 
-/* The caret at the end of a streaming answer. */
-.caret {
-  display: inline-block;
-  width: 0.5ch;
-  height: 1em;
-  margin-left: 0.125rem;
-  vertical-align: text-bottom;
-  border-radius: 1px;
-  background: var(--muted-foreground);
-  animation: blink 1s steps(2, start) infinite;
-}
-
-@keyframes blink {
-  to {
-    visibility: hidden;
-  }
-}
-
 /* A dot that pulses while something needs attention now (gold, a mark only). */
 .pulse {
   animation: pulse 2.4s var(--lz-ease-standard) infinite;
@@ -237,7 +219,6 @@
 
   .shimmer::after,
   .word,
-  .caret,
   .pulse {
     animation: none;
   }

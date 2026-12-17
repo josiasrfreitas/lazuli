@@ -84,9 +84,10 @@ export const students: Source = {
     basis: "snapshot",
     meaning: "Data de cadastro. Idade e matrícula de hoje.",
   },
+  teacherMeaning: "professor é da turma atual.",
   meaning:
     activeStudentMeaning +
-    " Aluno por cadastro, idade hoje e faixa_etaria do Analytics, responsável e matrícula atual mais recente. estagio é a progressão individual ou o estágio da turma quando não há progressão. estagio_turma, professor, trilha e dias são da turma atual.",
+    " Aluno por cadastro, idade hoje e faixa_etaria do Analytics, responsável e matrícula atual mais recente. estagio é a progressão individual ou o estágio da turma quando não há progressão. estagio_turma, trilha e dias são da turma atual.",
   paths: ["students.list", "students.byId", "classes.list"],
   capabilities: [],
   columns: {

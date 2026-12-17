@@ -11,6 +11,8 @@ import {
 } from "./sources/contract.js";
 
 type Entry = {
+  maskOnly?: boolean;
+  formerNames?: string[];
   related?: Set<string>;
   cpf?: string | null;
   name: string;
@@ -59,8 +61,26 @@ export async function directory(tx: TransactionClient, sources: Source[]): Promi
   if (sources.some((source) => source.columns.pagador)) {
     await addPayers(tx, entries);
   }
+  await addSourcePeople(tx, { sources, entries });
   await addPrivateNames(tx, entries);
   return entries;
+}
+async function addSourcePeople(
+  tx: TransactionClient,
+  { sources, entries }: { sources: Source[]; entries: Directory },
+): Promise<void> {
+  const providers = new Set(sources.map((source) => source.people));
+  for (const provider of providers) {
+    if (!provider) continue;
+    for (const { id, ...entry } of await provider(tx)) {
+      const existing = entries.get(id);
+      if (!existing) entries.set(id, entry);
+      else if (entry.formerNames) {
+        existing.formerNames = entry.formerNames;
+        if (entry.maskOnly) existing.maskOnly = true;
+      }
+    }
+  }
 }
 // Separate keys prevent masking-only names from becoming readable references.
 const privatePrefix = "private:";
@@ -142,7 +162,7 @@ export class Aliases implements References {
       if (token.startsWith("PESSOA_") && id.startsWith("PESSOA_"))
         this.literals.set(token, this.literals.get(token) ?? "esse nome");
       const entry = entries.get(id);
-      if (entry) this.names.set(token, entry.name);
+      if (entry) this.names.set(token, entry.maskOnly ? "Ex-colaborador" : entry.name);
     }
   }
   private indexDocuments(): void {
@@ -165,7 +185,7 @@ export class Aliases implements References {
       this.book.ids.get(id) ??
       (entry?.kind ?? "REF") + "_" + String(this.book.ids.size + 1).padStart(ordinalWidth, "0");
     this.book.ids.set(id, value);
-    if (entry) this.names.set(value, entry.name);
+    if (entry) this.names.set(value, entry.maskOnly ? "Ex-colaborador" : entry.name);
     return value;
   }
   document(id: string): string | null {
@@ -239,11 +259,17 @@ export class Aliases implements References {
       choice: (ids, mention) => this.choice(ids, { ...mention, offered }),
     });
     return redactContacts(
-      masked.replaceAll(
-        /\b(alun[oa]|professora?|pagador[a]?|responsável|estudante)\s+(\p{Lu}[\p{Ll}\p{M}]+(?:\s+\p{Lu}[\p{Ll}\p{M}]+)*)/gu,
-        (...parts: string[]) =>
-          String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
-      ),
+      masked
+        .replaceAll(
+          /\b(negociadora?)\s+(?![A-Z_]+_\d+)([\p{L}\p{M}]+(?:\s+(?!(?:em|entre|no|na|desde|durante|até|para|por|hoje)\b)[\p{L}\p{M}]+)*)/giu,
+          (...parts: string[]) =>
+            String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
+        )
+        .replaceAll(
+          /\b(alun[oa]|professora?|pagador[a]?|responsável|estudante|interessad[oa])\s+(\p{Lu}[\p{Ll}\p{M}]+(?:\s+\p{Lu}[\p{Ll}\p{M}]+)*)/gu,
+          (...parts: string[]) =>
+            String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
+        ),
     );
   }
   private marker(kind: string, literal: string): string {
@@ -367,6 +393,7 @@ function searchMatches(
 function roleAtEnd(before: string): PersonKind | undefined {
   if (/\b(?:professora?|prof|docente)$/u.test(before)) return "PROFESSOR";
   if (/\b(?:alun[oa]|estudante)$/u.test(before)) return "ALUNO";
+  if (/\binteressad[oa]$/u.test(before)) return "INTERESSADO";
   if (/\bpagadora?$/u.test(before)) return "PAGADOR";
   if (/\bresponsavel$/u.test(before)) return "RESPONSAVEL";
   return undefined;
@@ -431,7 +458,10 @@ function matchingTerms(entries: Directory, text: string): Map<string, Set<string
   const options = new Map<string, Set<string>>();
   for (const [id, entry] of entries) {
     if (entry.kind === "DOCUMENTO") continue;
-    const terms = searchTerms(entry);
+    const terms = [
+      ...searchTerms(entry),
+      ...(entry.formerNames ?? []).flatMap((name) => searchTerms({ ...entry, name })),
+    ];
     if (entry.kind !== "TURMA") terms.push(...partial(entry.name));
     for (const term of terms) {
       const key = compact(term ?? "");

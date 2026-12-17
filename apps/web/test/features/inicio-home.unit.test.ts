@@ -3,7 +3,6 @@ import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { ROLE_CAPABILITIES } from "@lazuli/auth/capabilities";
 import type { StaffRole } from "@lazuli/auth/roles";
 
 import { analyticsCardsFor } from "../../src/features/analytics/card-catalog.js";
@@ -17,7 +16,6 @@ import {
   orderRows,
   rangeRank,
 } from "../../src/features/inicio/answer/chart-rules.js";
-import type { Block } from "../../src/features/catalog-blocks/spec.js";
 import { translate } from "../../src/i18n/english.js";
 import { WrappedTick } from "../../src/features/inicio/answer/answer-chart.js";
 import { readsSchoolMoney } from "../../src/features/inicio/home/profile-blocks.js";
@@ -41,12 +39,6 @@ import {
 import { shortcutsFor } from "../../src/features/inicio/home/shortcuts.js";
 import { canAccess } from "../../src/lib/access.js";
 import { pageAccessFor } from "../../src/lib/page-access.js";
-import { DENSE_ANSWER_PIN } from "../../src/features/inicio-alternativas/lab-preferences.js";
-import {
-  groupAllowed,
-  scenarioGroups,
-} from "../../src/features/inicio-alternativas/scenario-pending.js";
-import { denseAnswerResults } from "../../src/features/inicio-alternativas/scenario-results.js";
 
 /*
  * The Início's building blocks (issue #365): which charts each profile starts with, the preference
@@ -248,7 +240,7 @@ void describe("chart order and axis in a chat answer", () => {
   });
 });
 
-void describe("shortcuts and scenario Pendências per profile", () => {
+void describe("shortcuts per profile", () => {
   for (const role of ROLES) {
     void it(`${role} gets only shortcuts to pages it may open`, () => {
       const shortcuts = shortcutsFor(role);
@@ -260,21 +252,8 @@ void describe("shortcuts and scenario Pendências per profile", () => {
     });
   }
 
-  void it("Secretaria gets no receivables shortcut nor financial Pendências", () => {
+  void it("Secretaria gets no receivables shortcut", () => {
     assert.ok(!shortcutsFor("SECRETARY").some((shortcut) => shortcut.href === "/recebiveis"));
-    for (const kind of ["normal", "dense"] as const) {
-      const ids = scenarioGroups(kind, "SECRETARY").map((group) => group.meta.id);
-      assert.ok(!ids.includes("overdue") && !ids.includes("contract"), ids.join(","));
-    }
-  });
-
-  void it("scenario groups follow the same capability rule as the server", () => {
-    for (const role of ROLES) {
-      const capabilities = new Set(ROLE_CAPABILITIES[role]);
-      assert.equal(groupAllowed(role, "overdue"), capabilities.has("revenue-totals"));
-      assert.equal(groupAllowed(role, "contract"), capabilities.has("contracts-receivables"));
-    }
-    assert.deepEqual(scenarioGroups("sparse", "ADMIN"), []);
   });
 });
 
@@ -317,39 +296,26 @@ void describe("a category label under a chart", () => {
   });
 });
 
-function blockNames(block: Block): string[] {
-  if (block.type === "text") return [];
-  if (block.type !== "chart") return [block.result];
-  return [block.result, block.category, ...block.series.map((series) => series.column)];
-}
-
-void describe("dense scenario pinned answer", () => {
-  void it("finds every result and column its blocks use", () => {
-    const blocks = DENSE_ANSWER_PIN.kind === "answer" ? DENSE_ANSWER_PIN.blocks : [];
-    const used = blocks.flatMap((block) => blockNames(block));
-    const available = new Set(
-      Object.entries(denseAnswerResults()).flatMap(([id, result]) =>
-        result.status === "ok" && result.rows.length > 0
-          ? [id, ...result.columns.map((column) => column.name)]
-          : [],
-      ),
-    );
-    assert.deepEqual(
-      used.filter((name) => !available.has(name)),
-      [],
-    );
-    assert.deepEqual(used, ["1", "1", "mes", "aulas", "frequencia_pct"]);
-  });
-});
-
 void it("frees a retired pin's slot before moving and adding visible cards", () => {
   const base: HomePreferences = {
     ...defaultPreferences(),
     pins: ["pedagogico.indicadores", "pedagogico.espera"].map((id) => view(id)),
   };
   const answers = Array.from({ length: MAX_PINS - base.pins.length - 1 }, (_item, index) => ({
-    ...DENSE_ANSWER_PIN,
     id: `answer:${index}`,
+    kind: "answer" as const,
+    title: "Aulas dadas",
+    reads: [{ id: "1", key: "frequencia_semanal", input: {} }],
+    size: "wide" as const,
+    blocks: [
+      {
+        type: "stat" as const,
+        result: "1",
+        label: "Aulas",
+        column: "aulas",
+        aggregate: "sum" as const,
+      },
+    ],
   }));
   const stored = [...base.pins, ...answers];
   stored.splice(1, 0, view("retired"));

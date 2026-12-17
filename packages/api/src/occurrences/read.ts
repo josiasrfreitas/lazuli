@@ -66,7 +66,9 @@ function eventTime(row: {
 }): number {
   return (row.classSession?.date ?? row.occurredOn ?? row.createdAt).getTime();
 }
-function occurrenceFilters(input: OccurrenceList): Prisma.PedagogicalOccurrenceWhereInput {
+export function occurrenceFilters(
+  input: Omit<OccurrenceList, "page" | "search">,
+): Prisma.PedagogicalOccurrenceWhereInput {
   const range = {
     ...(input.from ? { gte: new Date(input.from) } : {}),
     ...(input.to ? { lte: new Date(input.to) } : {}),

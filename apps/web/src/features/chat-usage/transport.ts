@@ -12,8 +12,6 @@ export const transport = new DefaultChatTransport<ChatUIMessage>({
       ?.sessionId;
     const headers = new Headers();
     if (typeof body?.modelId === "string") headers.set("x-chat-model", body.modelId);
-    if (typeof body?.viewAs === "string") headers.set("x-chat-view-as", body.viewAs);
-    if (body?.simulateToolFailure === true) headers.set("x-chat-failure", "true");
     return { body: { question, sessionId }, headers };
   },
 });

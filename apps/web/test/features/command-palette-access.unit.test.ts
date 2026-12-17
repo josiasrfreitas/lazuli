@@ -105,6 +105,18 @@ void describe("command palette by profile", () => {
   });
 });
 
+void it("still finds Ajustes for every profile after it left the navigation", () => {
+  for (const role of ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR", "SECRETARY", "TEACHER"] as const) {
+    const found = pageCommands(role).filter((command) => command.href === "/ajustes");
+    assert.deepEqual(
+      found.map((command) => command.title),
+      ["Ajustes"],
+      role,
+    );
+    assert.ok(found[0]?.keywords.includes("tema"));
+  }
+});
+
 void it("opens the single Analytics and each section by its name", () => {
   const names = new Map(pageCommands("ADMIN").map((item) => [item.href, item.title]));
   assert.equal(names.get("/analytics"), "Analytics");

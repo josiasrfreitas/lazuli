@@ -14,6 +14,7 @@ import { labCopy } from "~/features/chat-lab/copy";
 import { trpc } from "~/lib/trpc";
 
 import { elementsCopy } from "./copy";
+import motion from "./motion.module.css";
 
 const COST_DIGITS = 5;
 const costFormatter = new Intl.NumberFormat("pt-BR", {
@@ -30,29 +31,31 @@ export function ChatUsageTotals(): ReactElement {
   if (totals.data.length === 0)
     return <p className="text-caption text-muted-foreground">{elementsCopy.totalsEmpty}</p>;
   return (
-    <TableContainer>
-      <Table aria-label={elementsCopy.totalsTitle} density="dense">
-        <TableHeader>
-          <TableRow>
-            <TableHead>{labCopy.person}</TableHead>
-            <TableHead numeric>{labCopy.questions}</TableHead>
-            <TableHead numeric>{labCopy.inputTokens}</TableHead>
-            <TableHead numeric>{labCopy.outputTokens}</TableHead>
-            <TableHead numeric>{labCopy.estimatedCost}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {totals.data.map((row) => (
-            <TableRow key={row.staffUserId}>
-              <TableCell>{row.staffName}</TableCell>
-              <TableCell numeric>{row.questions}</TableCell>
-              <TableCell numeric>{tokenFormatter.format(row.inputTokens)}</TableCell>
-              <TableCell numeric>{tokenFormatter.format(row.outputTokens)}</TableCell>
-              <TableCell numeric>{costFormatter.format(row.estimatedCostUsd)}</TableCell>
+    <div className={motion.enter}>
+      <TableContainer>
+        <Table aria-label={elementsCopy.totalsTitle} density="dense">
+          <TableHeader>
+            <TableRow>
+              <TableHead>{labCopy.person}</TableHead>
+              <TableHead numeric>{labCopy.questions}</TableHead>
+              <TableHead numeric>{labCopy.inputTokens}</TableHead>
+              <TableHead numeric>{labCopy.outputTokens}</TableHead>
+              <TableHead numeric>{labCopy.estimatedCost}</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+          </TableHeader>
+          <TableBody>
+            {totals.data.map((row) => (
+              <TableRow key={row.staffUserId}>
+                <TableCell>{row.staffName}</TableCell>
+                <TableCell numeric>{row.questions}</TableCell>
+                <TableCell numeric>{tokenFormatter.format(row.inputTokens)}</TableCell>
+                <TableCell numeric>{tokenFormatter.format(row.outputTokens)}</TableCell>
+                <TableCell numeric>{costFormatter.format(row.estimatedCostUsd)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </div>
   );
 }

@@ -351,12 +351,18 @@ const actionSelect = {
   cancelledBy: { select: { name: true } },
   enrollment: { select: { student: { select: { fullName: true } } } },
 } satisfies Prisma.EnrollmentActionSelect;
+// Cancelling an entry or return retires the enrollment, not its history.
+export function actionHistory(
+  enrollment: Prisma.EnrollmentWhereInput,
+): Prisma.EnrollmentActionWhereInput {
+  return { deletedAt: null, enrollment };
+}
 export async function listClassActions(
   input: ListClassActionsInput,
 ): Promise<Page<Prisma.EnrollmentActionGetPayload<{ select: typeof actionSelect }>>> {
   const exists = await input.database.class.count({ where: { id: input.id, deletedAt: null } });
   if (exists === 0) throw notFound(CLASS_NOT_FOUND_MESSAGE);
-  const where: Prisma.EnrollmentActionWhereInput = { enrollment: { classId: input.id } };
+  const where = actionHistory({ classId: input.id });
   const [rows, total] = await Promise.all([
     input.database.enrollmentAction.findMany({
       where,

@@ -114,7 +114,9 @@ function requireUnambiguous(term: string): void {
 }
 
 function forRole({ source, refs }: Context, [field, token]: [string, string]): string {
-  const role = field.toUpperCase();
+  // A teacher can be the regular teacher, substitute or staff member on a school record.
+  const role = field === "titular" || field === "substituto" ? "PROFESSOR" : field.toUpperCase();
+  if (field === "colaborador" && token.startsWith("PROFESSOR_")) return token;
   if (token.startsWith(role + "_")) return token;
   const equivalent = refs.equivalentPerson?.(token, role);
   if (equivalent) return equivalent;

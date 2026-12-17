@@ -42,6 +42,7 @@ type Relative = Extract<Step, { op: "share" | "diff" | "variation" }>;
 export type Output = {
   additive?: string[] | undefined;
   partial?: boolean;
+  splitTie?: boolean;
   omitInstallments?: boolean;
   narrowed?: boolean;
   rows: Row[];
@@ -136,6 +137,7 @@ class StepRunner {
   private tracking: boolean;
   private rows: Row[];
   private partial = false;
+  private splitTie = false;
   private narrowed = false;
   private excluded = false;
   constructor(
@@ -160,6 +162,7 @@ class StepRunner {
     return {
       rows: this.rows,
       partial: this.partial || this.excluded,
+      splitTie: this.splitTie,
       narrowed: this.narrowed,
       names: this.names,
       known: this.known,
@@ -315,6 +318,9 @@ class StepRunner {
     if (step.limit !== undefined) {
       check(Number.isInteger(step.limit) && step.limit > 0, "Use limite inteiro positivo.");
       if (this.rows.length > step.limit) {
+        const last = this.rows[step.limit - 1]![columnName] ?? null;
+        const next = this.rows[step.limit]![columnName] ?? null;
+        if (compare(last, next) === 0) this.splitTie = true;
         this.partial = true;
         this.grand = undefined;
       }
