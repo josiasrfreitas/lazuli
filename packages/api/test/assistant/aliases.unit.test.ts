@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { Aliases } from "../../src/assistant/aliases.js";
+
+const aliases = new Aliases(
+  new Map(),
+  new Map([
+    [
+      "first",
+      { name: "Exemplo Sintético", kind: "ALUNO", documents: ["12345678909", "AB.345 67"] },
+    ],
+    ["second", { name: "Pessoa Fictícia", kind: "ALUNO", documents: ["321.654.987-00"] }],
+  ]),
+);
+void it("matches document formatting in either direction without consuming adjacent business values", () => {
+  assert.equal(aliases.mask("123.456.789-09 2026-01-02"), "ALUNO_001 2026-01-02");
+  assert.equal(aliases.mask("123 456 789 09 em 15/12/2026"), "ALUNO_001 em 15/12/2026");
+  assert.equal(aliases.mask("AB34567"), "ALUNO_001");
+  assert.equal(aliases.mask("32165498700"), "ALUNO_002");
+});
+void it("redacts unknown contacts and preserves dates, currency and result references", () => {
+  const values = "15/12/2026 R$ 12.345,67 r18";
+  for (const item of [
+    "987.654.321-10",
+    "98765432110",
+    "(11) 98765-4321",
+    "fixture@example.invalid",
+  ]) {
+    assert.equal(aliases.mask(item + " " + values), "[contato não localizado] " + values);
+  }
+});
+void it("keeps ordinary Portuguese words and limits ambiguous first names", () => {
+  const entries = new Map(
+    ["Clara", "Vitória", "Rosa", ...Array<string>(15).fill("Ana")].map((name, index) => [
+      String(index),
+      { name: name + " Teste " + String(index), kind: "ALUNO" },
+    ]),
+  );
+  const people = new Aliases(new Map(), entries);
+  const phrase = "Uma resposta clara é uma vitória no quadro rosa.";
+  assert.equal(people.mask(phrase), phrase);
+  const masked = people.mask("Ana");
+  assert.match(masked, /PESSOA_AMBIGUA_/u);
+  assert.equal(masked.match(/ALUNO_/gu)?.length, 8);
+  assert.match(people.mask("professora Ana"), /sem correspondência como PROFESSOR/u);
+  assert.match(people.mask("aluna Inexistente"), /PESSOA_NAO_LOCALIZADA_/u);
+  assert.match(people.mask("alunos com sobrenome Teste"), /BUSCA_/u);
+});
+void it("marks proven roles together and distinguishes a teacher who has the same name", () => {
+  const name = "Teste Único";
+  const cpf = "12345678909";
+  const people = new Aliases(
+    new Map(),
+    new Map([
+      ["a", { name, kind: "ALUNO", cpf, documents: [cpf] }],
+      ["b", { name, kind: "PAGADOR", cpf, documents: [cpf] }],
+      ["c", { name, kind: "PROFESSOR" }],
+    ]),
+  );
+  assert.match(people.mask("１２３.456.789-09"), /Mesma pessoa nos papéis ALUNO_\d+, PAGADOR_\d+/u);
+  assert.match(people.mask("professora " + name), /^professora PROFESSOR_\d+$/u);
+  assert.match(people.mask(name), /PESSOA_AMBIGUA_/u);
+});
+void it("retains prefix and substring searches across turns without persisting the fragment", () => {
+  const ids = new Map<string, string>();
+  const entries = new Map([["first", { name: "Exemplo Teste", kind: "ALUNO" }]]);
+  const first = new Aliases(ids, entries);
+  const masked = first.mask("alunos com nome que começa com Exe");
+  const marker = masked.match(/BUSCA_\d+/u)?.[0];
+  assert.ok(marker);
+  const next = new Aliases(ids, entries);
+  assert.equal(next.matchesName(next.token("first"), marker, true), true);
+  assert.ok(!JSON.stringify([...ids]).includes("Exe"));
+});

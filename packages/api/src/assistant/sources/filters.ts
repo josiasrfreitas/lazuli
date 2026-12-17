@@ -171,6 +171,8 @@ function addCriterion(context: Context & Criteria, [field, value]: [string, Json
     tests.push((row) => equals(row[field], value));
     return;
   }
+  if (column.filter === "document" && !/^DOCUMENTO_\d{1,6}$/u.test(value))
+    throw new SourceError("Use o apelido do documento ou nulo.");
   if (column.filter === "person") {
     const ref = refs.personRef(value);
     if (!ref) {
