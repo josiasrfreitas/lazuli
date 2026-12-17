@@ -52,6 +52,13 @@ export async function directory(tx: TransactionClient, sources: Source[]): Promi
   if (sources.some((source) => source.columns.pagador)) {
     await addPayers(tx, entries);
   }
+  const providers = new Set(sources.map((source) => source.people));
+  for (const provider of providers) {
+    if (!provider) continue;
+    for (const { id, ...entry } of await provider(tx)) {
+      if (!entries.has(id)) entries.set(id, entry);
+    }
+  }
   return entries;
 }
 async function addPayers(tx: TransactionClient, entries: Directory): Promise<void> {
@@ -173,7 +180,7 @@ export class Aliases implements References {
     });
     return redactContacts(
       masked.replaceAll(
-        /\b(alun[oa]|professora?|pagador[a]?|responsável|estudante)\s+(\p{Lu}[\p{Ll}\p{M}]+(?:\s+\p{Lu}[\p{Ll}\p{M}]+)*)/gu,
+        /\b(alun[oa]|professora?|pagador[a]?|responsável|estudante|interessad[oa]|negociadora?)\s+(\p{Lu}[\p{Ll}\p{M}]+(?:\s+\p{Lu}[\p{Ll}\p{M}]+)*)/gu,
         (...parts: string[]) =>
           String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
       ),
@@ -270,6 +277,7 @@ function searchMatches(
 function roleAtEnd(before: string): string | undefined {
   if (/\b(?:professora?|prof|docente)$/u.test(before)) return "PROFESSOR";
   if (/\b(?:alun[oa]|estudante)$/u.test(before)) return "ALUNO";
+  if (/\binteressad[oa]$/u.test(before)) return "INTERESSADO";
   if (/\bpagadora?$/u.test(before)) return "PAGADOR";
   if (/\bresponsavel$/u.test(before)) return "RESPONSAVEL";
   return undefined;
