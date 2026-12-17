@@ -168,3 +168,36 @@ void it("reconciles enrollment history without projecting the justification", as
   assert.ok(result.total > 0);
   assert.ok(!JSON.stringify(result).includes(privateNote));
 });
+void it("matches calendar starts in school time without exposing event titles", async () => {
+  const title = "Internal event";
+  const event = await db.academicEvent.create({
+    data: {
+      title,
+      startsAt: new Date("2088-03-11T01:00:00Z"),
+      endsAt: new Date("2088-03-11T04:00:00Z"),
+    },
+  });
+  try {
+    const year = 2088;
+    const screen = await harness.caller().calendar.academic.year({ year });
+    const result = await check("lista_calendario", { de: "2088-01-01", ate: "2088-12-31" });
+    const periods = screen.periods.filter((row) => row.startDate.getUTCFullYear() === year);
+    assert.equal(
+      result.total,
+      periods.length +
+        screen.closedDays.length +
+        screen.events.length +
+        screen.interruptions.length,
+    );
+    const filtered = await read("lista_calendario", {
+      de: sessionDate,
+      ate: sessionDate,
+      tipo: "evento",
+    });
+    assert.equal(filtered.total, 1);
+    assert.equal(filtered.rows[0]?.fim, "2088-03-11");
+    assert.ok(!JSON.stringify(result).includes(title));
+  } finally {
+    await db.academicEvent.delete({ where: { id: event.id } });
+  }
+});
