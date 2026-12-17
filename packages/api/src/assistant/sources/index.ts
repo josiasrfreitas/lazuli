@@ -7,6 +7,12 @@ import { schedules } from "./schedules.js";
 import { lessons } from "./lessons.js";
 import { attendance } from "./attendance.js";
 import { enrollments } from "./enrollments.js";
+import { calendar } from "./calendar.js";
+import { movements } from "./movements.js";
+import { workload } from "./workload.js";
+import { grades } from "./grades.js";
+import { appointments } from "./appointments.js";
+import { makeups } from "./makeups.js";
 import { classes } from "./classes.js";
 import { installments } from "./installments.js";
 import { students } from "./students.js";
@@ -25,5 +31,11 @@ export const sources = [
   followUps,
   interventions,
   occurrences,
+  makeups,
+  appointments,
+  grades,
+  workload,
+  movements,
+  calendar,
 ] as const;
 export const readSource = createRegistry(sources);

@@ -52,13 +52,13 @@ export function appointmentTeacher(
     : row.teacher;
 }
 export function canReadAppointment(
-  context: AppointmentContext,
+  context: AppointmentReadContext,
   row: AppointmentAssignment,
 ): boolean {
   return reachesAll(context.staffUser) || appointmentTeacher(row)?.id === context.staffUser.id;
 }
 export function appointmentRestriction(
-  context: AppointmentContext,
+  context: AppointmentReadContext,
   row: AppointmentRow,
 ): string | null {
   if (row.status === "CANCELLED")
