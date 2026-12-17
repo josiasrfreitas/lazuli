@@ -251,6 +251,44 @@ void it("counts weekly slots without stored sessions and excludes closed days wi
     await db.classScheduleSlot.delete({ where: { id: slot.id } });
   }
 });
+void it("counts a materialized weekly meeting exactly once on its slot date", async () => {
+  const date = "2088-04-06";
+  const slot = await db.classScheduleSlot.create({
+    data: {
+      classId: fixture.targetClassId,
+      weekday: "TUESDAY",
+      startTime: new Date("1970-01-01T14:00Z"),
+      endTime: new Date("1970-01-01T16:00Z"),
+    },
+  });
+  try {
+    const filters = {
+      de: date,
+      ate: date,
+      professor: session().references.token(harness.ns.otherTeacher.id),
+    };
+    const projected = await read("lista_carga", filters);
+    assert.equal(projected.total, 1);
+    const meeting = await db.classSession.create({
+      data: {
+        classId: slot.classId,
+        scheduleSlotId: slot.id,
+        date: new Date(date),
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+      },
+    });
+    try {
+      const actual = await read("lista_carga", filters);
+      assert.equal(actual.total, 1);
+      assert.equal(actual.rows[0]?.horas_turma, 2);
+    } finally {
+      await db.classSession.delete({ where: { id: meeting.id } });
+    }
+  } finally {
+    await db.classScheduleSlot.delete({ where: { id: slot.id } });
+  }
+});
 void it("preserves the appointment but adds no teaching time for a cancelled destination", async () => {
   const where = { id: fixture.targetId };
   await db.classSession.update({

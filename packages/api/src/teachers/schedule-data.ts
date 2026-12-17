@@ -186,7 +186,14 @@ export async function loadScheduleData(
 ): Promise<ScheduleData> {
   const scope = classIds ? { classId: { in: classIds } } : {};
   const cap = budget ? { take: budget.take } : {};
-  const [classes, closedDays, sessions] = await Promise.all([
+  const loadSubstitutions = (selection: Prisma.ClassSubstitutionWhereInput) =>
+    database.classSubstitution.findMany({
+      ...cap,
+      where: { date: range, ...scope, ...selection },
+      orderBy: [{ recordedAt: "asc" }, { id: "asc" }],
+      select: { ...substitutionSelect, teacher: false },
+    });
+  const [classes, closedDays, sessions, unbounded] = await Promise.all([
     database.class.findMany({
       ...cap,
       where: { ...scheduleClassWhere(range), ...(classIds && { id: { in: classIds } }) },
@@ -209,18 +216,12 @@ export async function loadScheduleData(
       where: { date: range, ...scope },
       select: { ...sessionSelect, usualTeacher: false },
     }),
+    budget ? undefined : loadSubstitutions({}),
   ]);
   for (const rows of [classes, closedDays, sessions]) budget?.check(rows.length);
-  const substitutions = await database.classSubstitution.findMany({
-    ...cap,
-    where: {
-      date: range,
-      ...scope,
-      ...(budget ? substitutionScope({ classes, sessions }, { range, now }) : {}),
-    },
-    orderBy: [{ recordedAt: "asc" }, { id: "asc" }],
-    select: { ...substitutionSelect, teacher: false },
-  });
+  const substitutions =
+    unbounded ??
+    (await loadSubstitutions(substitutionScope({ classes, sessions }, { range, now })));
   budget?.check(substitutions.length);
   return hydrateScheduleTeachers(database, { classes, closedDays, sessions, substitutions });
 }
