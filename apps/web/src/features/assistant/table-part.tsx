@@ -214,7 +214,7 @@ function Foot({
     return (
       <div className={styles.all}>
         <Button onClick={onAll} size="sm" variant="ghost">
-          {formatMessage(copyPt.assistantShowAll, total.toLocaleString("pt-BR"))}
+          {formatMessage(copyPt.formatShowAllRecords, total.toLocaleString("pt-BR"))}
         </Button>
       </div>
     );
