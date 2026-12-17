@@ -1,10 +1,13 @@
-import type { TransactionClient } from "@lazuli/db";
+import type { Prisma, TransactionClient } from "@lazuli/db";
 import { importLegacyNotes } from "@lazuli/db/legacy-notes";
 import type { studentUpdateNotesInputSchema, z } from "@lazuli/validators";
 import { notFound } from "../trpc/errors.js";
 import { conflict } from "./scope.js";
 
-export function profileNote(body: string, authorId: string) {
+export function profileNote(
+  body: string,
+  authorId: string,
+): Prisma.NoteUncheckedCreateWithoutStudentInput {
   return {
     subject: "GENERAL",
     body,
@@ -18,26 +21,19 @@ export function profileNote(body: string, authorId: string) {
 // Only the old profile editor retains its former administrative write scope.
 export async function updateProfileNote(
   db: TransactionClient,
-  editorId: string,
-  input: z.infer<typeof studentUpdateNotesInputSchema>,
-) {
+  { editorId, input }: { editorId: string; input: ProfileInput },
+): Promise<{ id: string }> {
   const { id } = input;
   const rows = await db.$queryRaw<
     { id: string }[]
   >`SELECT id FROM "Student" WHERE id=${id}::uuid AND deleted_at IS NULL FOR UPDATE`;
-  if (!rows.length) throw notFound("Aluno não encontrado.");
+  if (rows.length === 0) throw notFound("Aluno não encontrado.");
   await importLegacyNotes(db, id);
   const current = await db.note.findFirst({
     where: { studentId: id, profileSlot: true, subject: "GENERAL" },
     include: { attachments: { where: { deletedAt: null }, select: { fileId: true } } },
   });
-  // A profile opened before import can only update the original imported note.
-  const sameNote =
-    input.noteId === null
-      ? current?.importedFor === id
-      : input.noteId === undefined || input.noteId === current?.id;
-  if (input.version !== undefined && (input.version !== (current?.version ?? 0) || !sameNote))
-    conflict();
+  checkVersion(input, current);
   const body = input.notes ?? "";
   if (!current) {
     if (body) await db.note.create({ data: { studentId: id, ...profileNote(body, editorId) } });
@@ -66,4 +62,18 @@ export async function updateProfileNote(
     },
   });
   return { id };
+}
+
+type ProfileInput = z.infer<typeof studentUpdateNotesInputSchema>;
+function checkVersion(
+  input: ProfileInput,
+  current: { id: string; version: number; importedFor: string | null } | null,
+): void {
+  // A profile opened before import can only update the original imported note.
+  const sameNote =
+    input.noteId === null
+      ? current?.importedFor === input.id
+      : input.noteId === undefined || input.noteId === current?.id;
+  if (input.version !== undefined && (input.version !== (current?.version ?? 0) || !sameNote))
+    conflict();
 }

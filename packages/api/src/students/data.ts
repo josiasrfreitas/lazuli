@@ -85,7 +85,7 @@ export async function readStudentProfile(input: {
   const started = await hasEffectiveEnrollment(input.database, { studentId: student.id, today });
   const linked = student.recordsNotes[0];
   const fallback = student._count.recordsNotes === 0 ? student.notes : null;
-  const notes = linked ? linked.body || null : fallback;
+  const { notes, ...version } = profileFields(linked, fallback);
   return {
     ...toStudentProfile(
       { ...student, notes },
@@ -94,9 +94,18 @@ export async function readStudentProfile(input: {
         finance: input.finance,
       },
     ),
-    notesVersion: linked?.version ?? (fallback ? 1 : 0),
-    ...(linked || fallback ? { profileNoteId: linked?.id ?? null } : {}),
+    ...version,
   };
+}
+
+function profileFields(
+  linked: { id: string; body: string; version: number } | undefined,
+  fallback: string | null,
+): Pick<StudentProfile, "notes" | "notesVersion" | "profileNoteId"> {
+  if (linked)
+    return { notes: linked.body || null, notesVersion: linked.version, profileNoteId: linked.id };
+  if (fallback) return { notes: fallback, notesVersion: 1, profileNoteId: null };
+  return { notes: fallback, notesVersion: 0 };
 }
 
 export async function createStudent(input: {

@@ -97,12 +97,12 @@ function input(): RouterInputs["students"]["enrollNew"] {
   };
 }
 
-void it("preserves literal student notes during enrollment in a class", async (t) => {
+void it("preserves literal student notes during enrollment in a class", async (testContext) => {
   const base = await harness.seedBaseScenario();
   const values = input();
   const prefix = harness.ns.prefix + "contract ";
   const { studentId: _studentId, ...terms } = await contractPayerFixture(prefix);
-  t.after(async () => {
+  testContext.after(async () => {
     const contract = { student: { fullName: { startsWith: harness.ns.prefix } } };
     await cleanContractMaterials(harness.ns.prefix);
     await db.installment.deleteMany({ where: { order: { contract } } });
@@ -124,7 +124,8 @@ void it("preserves literal student notes during enrollment in a class", async (t
   const caller = harness.caller(undefined, now);
   const result = await caller.students.enrollNew(values);
   assert.ok(result.enrollmentId);
-  assert.equal((await caller.students.byId({ id: result.studentId })).notes, literalNote);
+  const profile = await caller.students.byId({ id: result.studentId });
+  assert.equal(profile.notes, literalNote);
 });
 
 void it("commits a beginner lead and documented student once and leaves the class pending", async () => {
