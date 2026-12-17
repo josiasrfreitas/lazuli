@@ -149,6 +149,8 @@ function chart(axes: readonly [string, string], window: ResultWindow): ChartMode
   ]);
   const part: Omit<ChartRequest, "x" | "y"> = {
     type: "chart",
+    width: "full",
+    style: null,
     result: "r1",
     title: "Valor",
   };

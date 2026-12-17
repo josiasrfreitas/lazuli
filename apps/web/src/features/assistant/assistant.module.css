@@ -1,5 +1,5 @@
 /*
- * The screen of Lápis. The column, the composer and the greeting are the Início chat's
+ * The screen of Lápis. The composer and the greeting are the Início chat's
  * (`inicio/inicio.module.css`) and an answer's card is its `answer.module.css`; here is only what
  * the parts of an answer add. Motion comes from `catalog-blocks/motion.module.css`.
  */
@@ -158,15 +158,300 @@
   line-height: var(--lz-leading-caption);
 }
 
-/* ── A table part ────────────────────────────────────────────────────────────── */
+/* ── The conversation's width ────────────────────────────────────────────────── */
 
 /*
- * A page of 25 rows scrolls inside its frame, so the pager and the next part stay in reach. Set on
- * the part's wrapper, since the shared table primitives take only static class strings.
+ * Two measures on one left edge: text reads at 45rem, and what has columns may go on to 72rem. The
+ * question, the answer and the composer share both edges of the wider one, so nothing moves
+ * sideways between asking and being answered. The scroller takes the whole page, gutters included,
+ * so the wheel works anywhere and the button down has a place beside the data.
  */
+.screen {
+  --lapis-reading: 45rem;
+  --lapis-wide: 72rem;
+  --lapis-gutter: 1.5rem;
+  --lapis-measure: var(--lapis-reading);
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 0;
+  padding-bottom: 1rem;
+  container: lapis-screen / inline-size;
+}
+
+.screen[data-talking] {
+  --lapis-measure: var(--lapis-wide);
+}
+
+.screen > :not(.transcript) {
+  width: min(var(--lapis-measure), 100% - 2 * var(--lapis-gutter));
+  margin-inline: auto;
+}
+
+.transcript [data-slot="message-scroller-content"] {
+  width: min(var(--lapis-measure), 100% - 2 * var(--lapis-gutter));
+  margin-inline: auto;
+  padding-inline: 0;
+}
+
+/* The way down never covers a pager: it stands in the gutter, or on a strip of its own. */
+.transcript [data-slot="message-scroller-button"] {
+  right: max(0.75rem, (50% - var(--lapis-wide) / 2) / 2 - 1rem);
+  left: auto;
+  translate: 0 0;
+}
+
+.transcript [data-slot="message-scroller-button"][data-active="false"] {
+  translate: 0 0.5rem;
+}
+
+@container lapis-screen (max-width: 79rem) {
+  .transcript:has([data-slot="message-scroller-button"][data-active="true"])
+    [data-slot="message-scroller-viewport"] {
+    height: calc(100% - 2.75rem);
+  }
+
+  .transcript [data-slot="message-scroller-button"] {
+    right: auto;
+    left: 50%;
+    bottom: 0.375rem;
+    translate: -50% 0;
+  }
+
+  .transcript [data-slot="message-scroller-button"][data-active="false"] {
+    translate: -50% 0.5rem;
+  }
+}
+
+/* ── The parts of an answer ──────────────────────────────────────────────────── */
+
+.parts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.part {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.part[data-part="text"],
+.part[data-part="omitted"],
+.part[data-span="reading"] {
+  max-width: 45rem;
+}
+
+.part[data-span="medium"] {
+  max-width: 58rem;
+}
+
+@container lapis-screen (min-width: 48rem) {
+  .part[data-width="half"] {
+    grid-column: span 1;
+    max-width: none;
+  }
+}
+
+/* Data sits closer than prose: every card of an answer has the same small margins. */
+.part > section,
+.part .card {
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+
+.place {
+  min-width: 0;
+}
+
+/* The same steps as in `table-view.ts`, which picks one. */
+.card[data-span] {
+  width: min(100%, var(--span));
+  transition: width var(--lz-duration-base) var(--lz-ease-standard);
+}
+
+.card[data-span="narrow"] {
+  --span: 30rem;
+}
+
+.card[data-span="reading"] {
+  --span: 45rem;
+}
+
+.card[data-span="medium"] {
+  --span: 58rem;
+}
+
+.card[data-span="wide"] {
+  --span: 72rem;
+}
+
+/* ── Formatted text ──────────────────────────────────────────────────────────── */
+
+.prose > div {
+  gap: 0.625rem;
+  font-size: var(--lz-text-control);
+  line-height: 1.5;
+}
+
+/* The space between blocks is the gap's alone. */
+.prose > div > * {
+  margin-block: 0;
+}
+
+.prose :is(ul, ol) {
+  gap: 0.125rem;
+  padding-left: 1.125rem;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.prose li::marker {
+  color: var(--muted-foreground);
+}
+
+.prose li > :is(ul, ol) {
+  margin-top: 0.125rem;
+}
+
+.prose > div > h3 {
+  margin-top: 0.375rem;
+  line-height: var(--lz-leading-control);
+}
+
+.prose > div > h3:first-child {
+  margin-top: 0;
+}
+
+.prose h3:is([data-level="1"], [data-level="2"]) {
+  font-size: var(--lz-text-panel-title);
+  line-height: var(--lz-leading-h3);
+}
+
+.prose blockquote {
+  padding-left: 0.75rem;
+}
+
+/* A short table in the text is as wide as what it says. */
+.prose [data-slot="table-container"] {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.prose [data-slot="table"] {
+  min-width: 0;
+}
+
+.prose :is([data-slot="table-cell"], [data-slot="table-head"]) {
+  height: var(--lapis-row);
+  padding-inline: 0.75rem;
+}
+
+/* ── A table part ────────────────────────────────────────────────────────────── */
+
+.screen,
+.place {
+  --lapis-row: 1.9375rem;
+  --lapis-heading: 1.875rem;
+}
+
+.table[data-density="compact"] {
+  --lapis-row: 1.6875rem;
+}
+
+/* A finger needs more than a pointer does. */
+@media (pointer: coarse) {
+  .screen,
+  .place,
+  .table[data-density="compact"] {
+    --lapis-row: 2.5rem;
+    --lapis-heading: 2.5rem;
+  }
+}
+
+/* The cells' own padding reaches into the card's, so their text starts under the title. */
 .table {
   position: relative;
   min-width: 0;
+  margin-inline: -0.625rem;
+}
+
+.table [data-slot="table-cell"],
+.waitingRows > * {
+  height: var(--lapis-row);
+}
+
+.table [data-slot="table-cell"] {
+  padding-inline: 0.625rem;
+}
+
+.table :is([data-slot="table-head"], [data-slot="table-sort-button"]) {
+  height: auto;
+  min-height: var(--lapis-heading);
+  line-height: 1.15;
+  text-align: inherit;
+  white-space: normal;
+}
+
+.table [data-slot="table-sort-button"] {
+  padding: 0.25rem 0.625rem;
+}
+
+.table [data-slot="table-pagination"] {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.25rem 0.625rem;
+}
+
+.waitingRows {
+  display: grid;
+  padding-top: var(--lapis-heading);
+}
+
+/* Once measured, the widths are the columns' and the table is their sum. */
+.table [data-fitted] {
+  width: 1px;
+  table-layout: fixed;
+}
+
+/*
+ * A page of rows is short enough to be read in the conversation's own scroll, with its headings
+ * kept in sight. Only a table that does not fit across keeps a scroll, and that one is sideways.
+ */
+.table:not([data-scrolls]) :is([data-slot="table-container"], [data-slot="table-viewport"]) {
+  overflow: visible;
+}
+
+.table [data-slot="table-header"] {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--card);
+}
+
+.table[data-scrolls] :is(th, td):first-child:not([colspan]) {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--card);
+  /* The row's own line runs under this cell, so it is drawn again here. */
+  box-shadow:
+    inset -1px 0 0 var(--border),
+    inset 0 -1px 0 var(--border-subtle);
+}
+
+.table[data-scrolls] tbody tr:hover > td:first-child:not([colspan]) {
+  background: linear-gradient(var(--lz-row-hover), var(--lz-row-hover)), var(--card);
+}
+
+.table[data-scrolls] tfoot td:first-child:not([colspan]) {
+  background: var(--muted);
+  box-shadow: inset -1px 0 0 var(--border);
 }
 
 /* Other rows on their way: a thin line over the table, which takes no room and leaves the rows as
@@ -197,26 +482,161 @@
   }
 }
 
-/* With pages, a last one of few rows keeps the height of the others. */
-.table[data-paged] [data-slot="table-viewport"] {
-  height: 24rem;
+.table tbody {
+  transition: opacity var(--lz-duration-base) var(--lz-ease-standard);
 }
 
-.table [data-slot="table-viewport"] {
-  max-height: 24rem;
-  overflow-y: auto;
+@starting-style {
+  .table tbody {
+    opacity: 0;
+  }
 }
 
-.table [data-slot="table-header"] {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--card);
+.missing td {
+  height: calc(var(--missing-rows) * var(--lapis-row));
 }
 
-.table [data-slot="table-footer"] {
-  position: sticky;
-  bottom: 0;
+.cellText {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cellText:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Out of sight, still copied and read aloud. */
+.middleName {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.table [data-strong] {
+  color: var(--heading);
+  font-weight: 600;
+}
+
+.barCell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.625rem;
+}
+
+.bar {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 0.375rem;
+}
+
+.bar rect {
+  fill: var(--chart-1);
+}
+
+.bar rect[data-below] {
+  fill: var(--muted-foreground);
+}
+
+.table [data-group] > td {
+  background: var(--surface-sunken);
+}
+
+.groupName {
+  color: var(--heading);
+  font-weight: 600;
+}
+
+.groupCount {
+  margin-left: 0.5rem;
+  color: var(--muted-foreground);
+}
+
+.all {
+  border-top: 1px solid var(--border);
+  padding-top: 0.25rem;
+}
+
+/* ── Numbers ─────────────────────────────────────────────────────────────────── */
+
+/* As wide as its numbers, and never narrower than the text above it. */
+.part[data-part="numbers"] .card {
+  width: fit-content;
+  min-width: min(100%, 45rem);
+  max-width: 100%;
+}
+
+.part[data-width="half"] .card {
+  min-width: 100%;
+}
+
+/* Each number has a rule before it; the one that begins a line has its own outside the card. */
+.part[data-part="numbers"] .card {
+  overflow: clip;
+}
+
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  margin: 0 0 0 -1.5rem;
+  padding: 0.125rem 0.125rem 0.25rem;
+}
+
+.figure {
+  display: grid;
+  align-content: start;
+  gap: 0.125rem;
+  flex: 1 1 auto;
+  min-width: 8rem;
+  padding-inline-start: 1.5rem;
+  border-inline-start: 1px solid var(--border);
+}
+
+.figureLabel,
+.change {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: var(--lz-leading-caption);
+}
+
+.figureValue {
+  margin: 0;
+  color: var(--heading);
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-h2);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--lz-leading-h2);
+}
+
+.change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5rem;
+  margin: 0;
+}
+
+.difference {
+  white-space: nowrap;
+  color: var(--foreground);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.changeIcon {
+  display: inline-block;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-right: 0.125rem;
+  vertical-align: -0.125rem;
 }
 
 .notice {
@@ -253,7 +673,10 @@
 
   .example,
   .exampleIcon,
-  .table::before {
+  .table::before,
+  .table tbody,
+  .card[data-span],
+  .transcript [data-slot="message-scroller-button"] {
     transition: none;
   }
 

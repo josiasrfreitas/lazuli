@@ -110,11 +110,11 @@ export function AssistantHome({
   // first question turns the opening into a conversation.
   const body = (
     <AssistantSource.Provider value={source}>
-      <div className={home.chat}>
+      <div className={styles.screen} data-talking={empty ? undefined : true}>
         {empty ? (
           <Opening name={name} />
         ) : (
-          <div className={home.transcript}>
+          <div className={cn(home.transcript, styles.transcript)}>
             <AssistantTranscript landing={closed} onRetry={assistant.retry} turns={turns} />
           </div>
         )}

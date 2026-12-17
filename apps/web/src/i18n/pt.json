@@ -7993,6 +7993,7 @@
   "assistantTableFailed": "Não consegui mostrar esta tabela. O resto da resposta continua valendo.",
   "assistantChartFailed": "Não consegui mostrar este gráfico. O resto da resposta continua valendo.",
   "assistantPartFailed": "Não consegui mostrar uma parte desta resposta. O resto continua valendo.",
+  "assistantShowAll": "Mostrar os {0} registros",
   "assistantOneRow": "1 registro",
   "assistantRows": "{0} registros",
   "assistantCut": "Lista incompleta: a consulta trouxe só os primeiros {0} registros. Peça um período ou um filtro menor para ver todos.",
