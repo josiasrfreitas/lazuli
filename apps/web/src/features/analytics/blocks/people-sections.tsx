@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 import { useActiveStudentsBlock } from "./active-students-block";
 import { BlockGrid } from "./block";
 import { useClassroomRecords, useUnmarkedLessonsBlock } from "./classroom-blocks";
+import { useExitReasonsBlock } from "./exit-reasons-block";
 import { useOpenClassesBlock } from "./classes-block";
 import { useLeadsBlock } from "./leads-block";
 import { useRetentionBlock } from "./retention-block";
@@ -17,6 +18,7 @@ const CLASS_ROWS = 16;
 
 export function StudentsSection(): ReactElement {
   const retention = useRetentionBlock();
+  const reasons = useExitReasonsBlock();
   const active = useActiveStudentsBlock();
   const ages = useAgesBlock();
   const reenrollment = useReenrollmentBlock({ limit: ALL });
@@ -24,6 +26,7 @@ export function StudentsSection(): ReactElement {
     <BlockGrid
       rows={[
         { blocks: [retention] },
+        { blocks: [reasons] },
         { blocks: [reenrollment] },
         { weight: "lead", blocks: [active, ages] },
       ]}

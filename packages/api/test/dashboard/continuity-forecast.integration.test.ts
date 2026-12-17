@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, it } from "node:test";
 import { db, type Prisma } from "@lazuli/db";
 import {
@@ -19,6 +20,10 @@ const forecast = (
   at = now,
 ): ReturnType<ReturnType<typeof caller>["dashboard"]["continuityForecast"]> =>
   caller(ADMIN, at).dashboard.continuityForecast();
+async function countsNow(): Promise<Awaited<ReturnType<typeof forecast>>["counts"]> {
+  const { counts } = await forecast();
+  return counts;
+}
 const seeded = { stage: "", classId: "", next: "", current: "" };
 let sequence = 0;
 
@@ -146,7 +151,7 @@ void it("counts a student with two places once, undecided when the answers diffe
   await coming(leaves, leaves);
   await coming(stays, leaves);
   await coming(stays, {});
-  assert.deepEqual((await forecast()).counts, {
+  assert.deepEqual(await countsNow(), {
     base: 4,
     staying: 1,
     leaving: 1,
@@ -170,7 +175,7 @@ void it("follows the plan as it changes: an exit recorded, undone and answered a
 void it("keeps a student among those continuing when the class is published", async () => {
   const { places, enrollmentId } = await coming(stays);
   const expected = { base: 1, staying: 1, leaving: 0, undecided: 0, entrants: 0 };
-  assert.deepEqual((await forecast()).counts, expected);
+  assert.deepEqual(await countsNow(), expected);
   // Publishing clears the answer and creates the enrollment of the next semester.
   const place = await db.semesterPlacement.findUniqueOrThrow({ where: { id: places[0]! } });
   const ended = new Date("2084-06-30");
@@ -202,7 +207,7 @@ void it("keeps a student among those continuing when the class is published", as
     where: { id: place.id },
     data: { publishedAt: now, enrollmentId: enrollment.id, continuityReason: null },
   });
-  assert.deepEqual((await forecast()).counts, expected);
+  assert.deepEqual(await countsNow(), expected);
 });
 
 void it("stops forecasting a semester once it starts", async () => {
@@ -210,4 +215,99 @@ void it("stops forecasting a semester once it starts", async () => {
   const started = await forecast(new Date("2084-07-01T15:00:00Z"));
   assert.equal(started.current?.id, seeded.next);
   assert.deepEqual([started.next, started.counts], [null, null]);
+});
+
+const reasonsNow = (): ReturnType<ReturnType<typeof caller>["dashboard"]["exitReasons"]> =>
+  caller(ADMIN, now).dashboard.exitReasons();
+async function leavingNow(): Promise<Awaited<ReturnType<typeof reasonsNow>>["leaving"]> {
+  const { leaving } = await reasonsNow();
+  return leaving;
+}
+const none = { total: 0, reasons: [] };
+
+async function event(
+  placementId: string,
+  { day, ...data }: Partial<Prisma.SemesterPlacementEventUncheckedCreateInput> & { day: number },
+): Promise<void> {
+  await db.semesterPlacementEvent.create({
+    data: {
+      id: randomUUID(),
+      placementId,
+      recordedById: ADMIN.id,
+      kind: "RISK",
+      narrative: "Conversa com a equipe",
+      createdAt: new Date(Date.UTC(2084, 2, day)),
+      ...data,
+    },
+  });
+}
+
+void it("has answers without any reason, and no reason to show", async () => {
+  await coming(stays);
+  const counts = await countsNow();
+  assert.equal(counts?.staying, 1);
+  assert.deepEqual(await reasonsNow(), { semesterId: seeded.next, leaving: none, atRisk: none });
+});
+
+void it("counts a student once, by the latest reason, and never both as leaving and at risk", async () => {
+  const twice = await coming({ ...leaves, exitRiskActive: true });
+  await event(twice.places[0]!, { day: 1, riskReason: "DISINTEREST" });
+  await event(twice.places[0]!, { day: 2, riskReason: "FINANCIAL" });
+  // Free text that names a cause is not a structured reason.
+  await coming({ ...leaves, declinedReason: "Saiu por causa do preço" });
+  const risk = await coming({ exitRiskActive: true });
+  await event(risk.places[0]!, { day: 1, riskReason: "SCHEDULE_CONFLICT" });
+  await coming({ continuity: "LEAVING", continuityReason: "Pensa em sair" });
+  const result = await reasonsNow();
+  assert.deepEqual(result.leaving, {
+    total: 2,
+    reasons: [
+      { reason: "FINANCIAL", students: 1 },
+      { reason: null, students: 1 },
+    ],
+  });
+  assert.deepEqual(result.atRisk, {
+    total: 2,
+    reasons: [
+      { reason: "SCHEDULE_CONFLICT", students: 1 },
+      { reason: null, students: 1 },
+    ],
+  });
+});
+
+void it("does not explain an exit by a risk resolved before it", async () => {
+  const { places } = await coming(leaves);
+  await event(places[0]!, { day: 1, riskReason: "FINANCIAL" });
+  await event(places[0]!, { day: 2, kind: "REVIEW", reassessment: "RESOLVED" });
+  assert.deepEqual(await leavingNow(), {
+    total: 1,
+    reasons: [{ reason: null, students: 1 }],
+  });
+});
+
+void it("reads exits from the enrollments when there is no plan for the next semester", async () => {
+  const left = await coming();
+  await db.$transaction([
+    db.pedagogicalProgress.updateMany({
+      where: { enrollmentId: left.enrollmentId },
+      data: { endDate: new Date("2084-03-10"), endReason: "DROPPED" },
+    }),
+    db.enrollment.update({
+      where: { id: left.enrollmentId },
+      data: { exitDate: new Date("2084-03-10"), exitReason: "DROPPED" },
+    }),
+  ]);
+  const scheduled = await coming();
+  await db.enrollmentAction.create({
+    data: {
+      enrollmentId: scheduled.enrollmentId,
+      kind: "EXIT",
+      status: "SCHEDULED",
+      effectiveDate: new Date("2084-05-01"),
+      recordedById: ADMIN.id,
+    },
+  });
+  await coming();
+  assert.equal(await countsNow(), null);
+  assert.deepEqual(await leavingNow(), { total: 2, reasons: [{ reason: null, students: 2 }] });
 });

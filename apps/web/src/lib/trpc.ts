@@ -39,6 +39,7 @@ const independentReads = new Set([
   "classes.openSeats",
   "dashboard.activeStudents",
   "dashboard.continuityForecast",
+  "dashboard.exitReasons",
   "dashboard.leadOrigins",
   "dashboard.pedagogicalDemand",
   "dashboard.pedagogicalIndicators",

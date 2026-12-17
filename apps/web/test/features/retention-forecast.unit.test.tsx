@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { exitReasonsPlaced } from "../../src/features/analytics/blocks/exit-reasons-block.js";
 import { RetentionBody } from "../../src/features/analytics/cards/retention-card.js";
 import {
   retentionState,
@@ -85,4 +86,44 @@ void it("keeps the comparison already made, even with a plan for the next semest
   );
   assert.match(html, /Permaneceram/u);
   assert.doesNotMatch(html, /Previsão/u);
+});
+
+type Exits = Parameters<typeof exitReasonsPlaced>[0];
+const nobody = { total: 0, reasons: [] };
+const reasonsHtml = (exits: Partial<Exits>): string => {
+  const placed = exitReasonsPlaced({
+    semesterId: "next",
+    leaving: nobody,
+    atRisk: nobody,
+    ...exits,
+  });
+  assert.ok(placed && "card" in placed);
+  return renderToStaticMarkup(placed.card);
+};
+
+void it("draws the reasons in bars, with those not given last", () => {
+  const html = reasonsHtml({
+    leaving: {
+      total: 5,
+      reasons: [
+        { reason: "FINANCIAL", students: 2 },
+        { reason: null, students: 3 },
+      ],
+    },
+  });
+  assert.match(html, /Financeiro.*Sem motivo informado/su);
+  assert.match(html, /Ninguém com risco ativo\./u);
+});
+
+void it("says how many left without a reason instead of drawing a single bar", () => {
+  const html = reasonsHtml({ leaving: { total: 4, reasons: [{ reason: null, students: 4 }] } });
+  assert.match(html, /4 alunos, todos sem motivo informado/u);
+  assert.doesNotMatch(html, /<rect/u);
+});
+
+void it("is one line with the way to record when nobody left or is at risk", () => {
+  const placed = exitReasonsPlaced({ semesterId: "next", leaving: nobody, atRisk: nobody });
+  assert.ok(placed && "quiet" in placed);
+  assert.equal(placed.quiet.text, "Nenhuma saída ou risco registrado.");
+  assert.equal(placed.quiet.href, "/turmas/formacao?semestre=next");
 });

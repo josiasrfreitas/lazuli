@@ -1,6 +1,7 @@
 import { activeStudents } from "./active-students.js";
 import { readLeadOrigins } from "./lead-origins.js";
 import { continuityForecast } from "./continuity-forecast.js";
+import { exitReasons } from "./exit-reasons.js";
 import { reenrollment } from "./reenrollment.js";
 import { countActiveStudents, readStudentAges } from "./home-audience.js";
 import { readPendingWork } from "./pending-work.js";
@@ -55,6 +56,7 @@ export const dashboardRouter = router({
   continuityForecast: adminProcedure.query(({ ctx }) =>
     continuityForecast(ctx.db, ctx.now ?? new Date()),
   ),
+  exitReasons: adminProcedure.query(({ ctx }) => exitReasons(ctx.db, ctx.now ?? new Date())),
   pedagogicalPeriods,
   pedagogicalRetention,
   pedagogicalRetentionTeachers,

@@ -154,6 +154,13 @@ export const RETENTION: ShapedMeta = {
   },
 };
 
+export const EXIT_REASONS: ShapedMeta = {
+  id: "motivos-saida",
+  title: copyPt.exitReasonsTitle,
+  caption: copyPt.exitReasonsCaption,
+  shape: { body: { kind: "bars", rows: 3, columns: true } },
+};
+
 export const PLACES: ShapedMeta = {
   id: "espera-vagas",
   title: copyPt.blocksPlaces,
