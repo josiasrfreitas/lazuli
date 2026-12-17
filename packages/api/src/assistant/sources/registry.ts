@@ -24,7 +24,7 @@ type Session = {
     tx: TransactionClient,
   ) => Promise<{ actor: ReadContext["actor"]; paths: ReadonlySet<string> }>;
 };
-type Request = { nome: string; filtros?: Record<string, JsonValue>; esquema?: boolean };
+export type Request = { nome: string; filtros?: Record<string, JsonValue>; esquema?: boolean };
 type Reply =
   | { status: "ok"; result: Result }
   | { status: "feedback"; message: string }
@@ -72,7 +72,7 @@ function validateCell({ source, row }: { source: Source; row: Row }, key: string
 
 // A result is itself input to arbitrary grouping in both calculation engines.
 // Restrict it to the intersection before schema discovery, filtering or handoff.
-function permitted(source: Source, actor: ReadContext["actor"]): Source {
+export function permitted(source: Source, actor: ReadContext["actor"]): Source {
   const fields = Object.entries(source.columns).filter(([, column]) => {
     const { read, filter, group } = column.access;
     return holdsCapability(actor, ...read, ...filter, ...group);
@@ -86,64 +86,72 @@ async function execute(
   session: Session,
   { source, request }: { source: Source; request: Request },
 ): Promise<Reply> {
-  return session.db.$transaction(async (tx): Promise<Reply> => {
-    await tx.$executeRaw`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`;
-    const { actor, paths } = await session.authorize(tx);
-    if (
-      !isAdministrator(actor) ||
-      actor.client !== "chat" ||
-      !holdsCapability(actor, ...source.capabilities) ||
-      !source.paths.every((path) => paths.has(path))
-    )
-      throw new TRPCError({ code: "FORBIDDEN" });
-    const visible = permitted(source, actor);
-    if (request.esquema) return { status: "feedback", message: describe(visible) };
-    const { references, now } = session;
-    const stageCodes = new Set<string>();
-    const plan = planFilters(
-      { source: visible, refs: references, stageCodes },
-      request.filtros ?? {},
-    );
-    const { from, to } = plan;
-    const input = await source.query({
-      stageCodes,
-      tx,
-      actor,
-      now,
-      references,
-      from,
-      to,
-      columns: new Set(Object.keys(visible.columns)),
-    });
-    validateRows(source, input);
-    const range = input.filter((row) => {
-      const value = row[source.date.column];
-      return (
-        (!from && !to) ||
-        (typeof value === "string" && (!from || value >= from) && (!to || value <= to))
-      );
-    });
-    if (range.length > limit)
-      throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).");
-    const projected = range.map((row) =>
-      Object.fromEntries(
-        Object.entries(row).filter(([key]) => Object.hasOwn(visible.columns, key)),
-      ),
-    );
-    const { base, rows, filters } = plan.select(projected);
-    return {
-      status: "ok",
-      result: {
-        name: source.key,
-        rows,
-        columns: resultColumns(visible, base),
-        total: rows.length,
-        cut: false,
-        filters,
-        meaning: source.meaning,
-      },
-    };
+  return session.db.$transaction(
+    async (tx): Promise<Reply> => {
+      await tx.$executeRaw`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`;
+      return querySource({ tx, session }, { source, request });
+    },
+    { timeout: 2000 },
+  );
+}
+
+export async function querySource(
+  { tx, session }: { tx: TransactionClient; session: Session },
+  { source, request }: { source: Source; request: Request },
+): Promise<Reply> {
+  const { actor, paths } = await session.authorize(tx);
+  if (
+    !isAdministrator(actor) ||
+    actor.client !== "chat" ||
+    !holdsCapability(actor, ...source.capabilities) ||
+    !source.paths.every((path) => paths.has(path))
+  )
+    throw new TRPCError({ code: "FORBIDDEN" });
+  const visible = permitted(source, actor);
+  if (request.esquema) return { status: "feedback", message: describe(visible) };
+  const { references, now } = session;
+  const stageCodes = new Set<string>();
+  const plan = planFilters(
+    { source: visible, refs: references, stageCodes },
+    request.filtros ?? {},
+  );
+  const { from, to } = plan;
+  const input = await source.query({
+    stageCodes,
+    tx,
+    actor,
+    now,
+    references,
+    from,
+    to,
+    columns: new Set(Object.keys(visible.columns)),
   });
+  validateRows(source, input);
+  const range = input.filter((row) => {
+    const value = row[source.date.column];
+    return (
+      (!from && !to) ||
+      (typeof value === "string" && (!from || value >= from) && (!to || value <= to))
+    );
+  });
+  if (range.length > limit)
+    throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).");
+  const projected = range.map((row) =>
+    Object.fromEntries(Object.entries(row).filter(([key]) => Object.hasOwn(visible.columns, key))),
+  );
+  const { base, rows, filters } = plan.select(projected);
+  return {
+    status: "ok",
+    result: {
+      name: source.key,
+      rows,
+      columns: resultColumns(visible, base),
+      total: rows.length,
+      cut: false,
+      filters,
+      meaning: source.meaning,
+    },
+  };
 }
 
 function logFailure(failure: Failure): void {
