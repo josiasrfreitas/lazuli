@@ -61,3 +61,14 @@ void it("marks proven roles together and distinguishes a teacher who has the sam
   assert.match(people.mask("professora " + name), /^professora PROFESSOR_\d+$/u);
   assert.match(people.mask(name), /PESSOA_AMBIGUA_/u);
 });
+void it("retains prefix and substring searches across turns without persisting the fragment", () => {
+  const ids = new Map<string, string>();
+  const entries = new Map([["first", { name: "Exemplo Teste", kind: "ALUNO" }]]);
+  const first = new Aliases(ids, entries);
+  const masked = first.mask("alunos com nome que começa com Exe");
+  const marker = masked.match(/BUSCA_\d+/u)?.[0];
+  assert.ok(marker);
+  const next = new Aliases(ids, entries);
+  assert.equal(next.matchesName(next.token("first"), marker, true), true);
+  assert.ok(!JSON.stringify([...ids]).includes("Exe"));
+});

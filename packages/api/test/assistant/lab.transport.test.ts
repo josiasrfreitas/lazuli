@@ -29,7 +29,8 @@ void it("delivers fixture counts through the three reads and a calculated chart 
   );
   const conversation = response.headers.get("x-conversation");
   assert.ok(conversation);
-  const events = (await response.text())
+  const body = await response.text();
+  const events = body
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line) as AnswerEvent);
@@ -53,7 +54,8 @@ void it("delivers fixture counts through the three reads and a calculated chart 
     offset: 0,
     limit: 25,
   };
-  const window = (await (await labResponse(session, post(request))).json()) as ResultWindow;
+  const page = await labResponse(session, post(request));
+  const window = (await page.json()) as ResultWindow;
   assert.ok(window.rows.some((row) => row.turmas === 2));
   assert.deepEqual(
     window.columns.map((column) => column.name),

@@ -91,6 +91,7 @@ function documentKey(value: string): string {
   return createHmac("sha256", secret).update(value).digest("hex");
 }
 export class Aliases implements References {
+  private readonly searches = new Map<string, string>();
   readonly documents = new Map<string, string>();
   readonly stages = new Map<string, string>();
   readonly names = new Map<string, string>();
@@ -110,6 +111,7 @@ export class Aliases implements References {
       });
     }
     for (const [id, token] of ids) {
+      if (token.startsWith("BUSCA_")) this.searches.set(token, id);
       const entry = entries.get(id);
       if (entry) this.names.set(token, entry.name);
     }
@@ -135,10 +137,8 @@ export class Aliases implements References {
     const name = this.names.get(String(value));
     if (!name) return false;
     if (term.startsWith("BUSCA_")) {
-      const parts = normalize(name).split(/\s+/u);
-      return (prefix ? parts.slice(0, 1) : parts).some(
-        (word) => this.ids.get("BUSCA" + documentKey(word)) === term,
-      );
+      const key = this.searches.get(term);
+      return key !== undefined && searchMatches(normalize(name), { key, prefix });
     }
     if (this.personRef(term)) return value === this.personRef(term);
     return prefix
@@ -183,10 +183,12 @@ export class Aliases implements References {
     );
   }
   private marker(kind: string, literal: string): string {
-    const key = kind + documentKey(normalize(literal));
+    const term = normalize(literal);
+    const key = kind + ":" + String(term.length) + ":" + documentKey(term);
     const value =
       this.ids.get(key) ?? kind + "_" + String(this.ids.size + 1).padStart(ordinalWidth, "0");
     this.ids.set(key, value);
+    if (kind === "BUSCA") this.searches.set(value, key);
     return value;
   }
   private choice(ids: Set<string>, { before, literal }: Mention): string {
@@ -261,6 +263,15 @@ function compact(value: string): string {
 }
 
 type Mention = { before: string; literal: string };
+function searchMatches(name: string, { key, prefix }: { key: string; prefix: boolean }): boolean {
+  const [, size, hash] = key.split(":");
+  const length = Number(size);
+  const last = prefix ? 0 : name.length - length;
+  for (let start = 0; start <= last; start++) {
+    if (documentKey(name.slice(start, start + length)) === hash) return true;
+  }
+  return false;
+}
 function roleAtEnd(before: string): string | undefined {
   if (/\b(?:professora?|prof|docente)$/u.test(before)) return "PROFESSOR";
   if (/\b(?:alun[oa]|estudante)$/u.test(before)) return "ALUNO";
@@ -313,7 +324,7 @@ function redactContacts(text: string): string {
   return text
     .replaceAll(/[\uE000\uE001]/gu, " ")
     .replaceAll(
-      /(?<![\d./-])(?:\d{4}-\d{2}-\d{2}|\d{1,2}([/-])\d{1,2}\1(?:\d{4}|\d{2})|R\$\s*(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{2})?|(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}|[a-z]+_\d+|r\d+)(?!\d|[./-]\d)/giu,
+      /(?<![\d./-])(?:\d{4}-\d{2}-\d{2}|\d{1,2}([/-])\d{1,2}\1(?:\d{4}|\d{2})|R\$\s*(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{2})?|(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}|[a-z]+_\d{1,6}|r\d{1,6})(?!\d|[./-]\d)/giu,
       (value) => "\uE000" + String(values.push(value) - 1) + "\uE001",
     )
     .replaceAll(/\+?\(?(?:\d[\s()./‐‑‒–—-]*){6,}\d/gu, hidden)
