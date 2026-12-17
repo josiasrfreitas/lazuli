@@ -118,5 +118,16 @@ void it("names only the subjects this person can ask about, and each new one by 
   const receipts = { ...installments, key: "lista_recebimentos" };
   assert.ok(visibleSubjects({ role: "ADMIN" }, [...sources, receipts]).includes(receipts.key));
   // Money stays out for who cannot read it.
-  assert.deepEqual(visibleSubjects({ role: "SECRETARY" }), ["lista_alunos", "lista_turmas"]);
+  const operations = visibleSubjects({ role: "SECRETARY" });
+  for (const key of [
+    "lista_alunos",
+    "lista_turmas",
+    "lista_matriculas",
+    "lista_presencas",
+    "lista_aulas",
+    "lista_horarios",
+  ])
+    assert.ok(operations.includes(key));
+  assert.ok(!operations.includes("lista_professores"));
+  assert.ok(!operations.includes("lista_parcelas"));
 });

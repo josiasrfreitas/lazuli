@@ -8022,6 +8022,7 @@
   "assistantName": "Lápis",
   "assistantIntro": "I'm Lápis. I look things up in the school's records for you and never change anything.",
   "assistantExamples": "Example questions",
+  "assistantExampleOpenSlots": "Which afternoon time slots have open seats?",
   "assistantExampleSeats": "Which classes still have open seats?",
   "assistantExampleOverdue": "Who has overdue tuition?",
   "assistantExampleRevenue": "How much have we received each month this year?",

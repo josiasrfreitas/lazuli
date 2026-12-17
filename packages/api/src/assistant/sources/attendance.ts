@@ -13,6 +13,7 @@ import {
   month,
   person,
   reference,
+  classReference,
   SourceError,
   weekdayNames,
   weekdays,
@@ -48,7 +49,7 @@ export const attendance: Source = {
     turno: shift,
     aluno: field("Aluno", person),
     matricula: field("Matrícula", reference),
-    turma: field("Turma", reference),
+    turma: field("Turma", classReference),
     aula: field("Aula", reference),
     situacao: field(
       "Situação",
