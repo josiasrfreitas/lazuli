@@ -139,7 +139,7 @@ export function Round({ rows }: { rows: readonly RoundRow[] }): ReactElement {
 export function RoundFile(): ReactElement {
   const [rows, setRows] = useState<RoundRow[]>([]);
   return (
-    <div className="grid gap-6 p-6">
+    <div className="grid w-[calc(100vw-3rem)] gap-6">
       <label className="text-caption text-muted-foreground">
         Arquivo da rodada{" "}
         <input
