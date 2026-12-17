@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 
+import { view } from "../../src/assistant/prompt.js";
 import { calculate } from "../../src/assistant/calculation/index.js";
 import type { Results } from "../../src/assistant/result.js";
 
@@ -248,4 +249,40 @@ void it("already rejects ambiguous SQL and accepts the qualified class field", a
     { results, engine: "sql" },
   );
   assert.deepEqual(out.rows, [{ turma: "T", estagio: "C1", alunos: 2 }]);
+});
+
+void it("warns the model only when a sort limit splits a tie", async () => {
+  const results: Results = new Map([
+    [
+      "r3",
+      {
+        name: "lista_notas",
+        filters: {},
+        cut: false,
+        total: 4,
+        columns: [
+          { name: "aluno", type: "text" },
+          { name: "nota", type: "number" },
+        ],
+        rows: [42, 55, 42, 42].map((nota, index) => ({ aluno: "ALUNO_" + String(index), nota })),
+      },
+    ],
+  ]);
+  for (const [direction, limit, tied] of [
+    ["asc", 1, true],
+    ["asc", 3, false],
+    ["desc", 2, true],
+    ["desc", 4, false],
+  ] as const) {
+    const result = await calculate(
+      {
+        ids: ["r3"],
+        motor: "steps",
+        steps: JSON.stringify([{ op: "sort", column: "nota", direction, limit }]),
+      },
+      { results, engine: "ladder" },
+    );
+    assert.equal(result.rows.length, limit);
+    assert.equal(JSON.stringify(view("r4", result)).includes("cortou um empate"), tied);
+  }
 });
