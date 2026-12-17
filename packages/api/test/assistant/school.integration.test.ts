@@ -1,0 +1,84 @@
+import { randomUUID } from "node:crypto";
+import assert from "node:assert/strict";
+import { after, before, it } from "node:test";
+import { db } from "@lazuli/db";
+import { createHarness, defineNamespace } from "../support/attendance-test-support.js";
+import { appointmentFixture } from "../support/appointment-fixtures.js";
+import { readSource, sources } from "../../src/assistant/sources/index.js";
+import { Aliases, createAliasBook } from "../../src/assistant/aliases.js";
+import type { Result } from "../../src/assistant/result.js";
+
+const sessionDate = "2088-03-10";
+const targetDate = "2088-04-01";
+const harness = createHarness(
+  defineNamespace({
+    label: "assistantSchool",
+    startDate: "2088-02-01",
+    endDate: "2088-06-30",
+    sessionDate,
+    afterSessionDate: targetDate,
+    adminId: randomUUID(),
+    teacherId: randomUUID(),
+    otherTeacherId: randomUUID(),
+  }),
+);
+let fixture: Awaited<ReturnType<typeof appointmentFixture>>;
+before(async () => {
+  await harness.clean();
+  fixture = await appointmentFixture(harness);
+  await harness.caller(undefined, fixture.before).appointments.schedule(fixture.input);
+});
+after(() => harness.clean());
+const book = createAliasBook();
+function session(
+  role: "ADMIN" | "TEACHER" | "SECRETARY" = "ADMIN",
+): Parameters<typeof readSource>[0] {
+  const names = new Map([
+    [fixture.studentId, { name: "Student", kind: "ALUNO" }],
+    [harness.ns.otherTeacher.id, { name: "Teacher", kind: "PROFESSOR" }],
+  ]);
+  return {
+    db,
+    requestId: "school",
+    now: fixture.after,
+    references: new Aliases(book, names),
+    authorize: () =>
+      Promise.resolve({
+        actor: { id: harness.ns.admin.id, role, client: "chat" },
+        paths: new Set(sources.flatMap((item) => item.paths)),
+      }),
+  };
+}
+type Filters = NonNullable<Parameters<typeof readSource>[1]["filtros"]>;
+async function read(nome: string, filtros: Filters): Promise<Result> {
+  const reply = await readSource(session(), { nome, filtros });
+  assert.equal(reply.status, "ok");
+  return reply.result;
+}
+async function check(nome: string, filters: Filters): Promise<Result> {
+  const denied = await readSource(session("TEACHER"), { nome });
+  assert.deepEqual(denied, { status: "feedback", message: "Sem acesso." });
+  const invalid = await readSource(session(), {
+    nome,
+    filtros: { data: "invalid", unknown: true },
+  });
+  assert.equal(invalid.status, "feedback");
+  const empty = await read(nome, { de: "1890-01-01", ate: "1890-01-01" });
+  assert.equal(empty.total, 0);
+  return read(nome, filters);
+}
+void it("reconciles reserved and available minutes with the absences screen", async () => {
+  const screen = await harness
+    .caller()
+    .appointments.absences({ from: sessionDate, through: sessionDate, onlyOpen: false });
+  const result = await check("lista_reposicoes", { de: sessionDate, ate: sessionDate });
+  assert.equal(result.total, screen.total);
+  assert.ok(screen.total > 0);
+  assert.equal(result.rows[0]?.agendados, screen.rows[0]?.reserved);
+  assert.equal(result.rows[0]?.pendentes, screen.rows[0]?.available);
+  assert.equal(result.rows[0]?.compensada, false);
+  const filtered = await read("lista_reposicoes", {
+    aluno: session().references.token(fixture.studentId),
+  });
+  assert.equal(filtered.total, 1);
+});

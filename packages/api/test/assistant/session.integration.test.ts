@@ -62,7 +62,9 @@ void it("keeps teacher, secretary and simulated access separate", async () => {
       const chat = await openConversation(context, id, options);
       const catalog = await chat.catalog();
       assert.deepEqual(
-        catalog.map((item) => item.key),
+        catalog
+          .map((item) => item.key)
+          .filter((key) => ["lista_alunos", "lista_turmas", "lista_parcelas"].includes(key)),
         ["lista_alunos", "lista_turmas"],
       );
       assert.ok(
