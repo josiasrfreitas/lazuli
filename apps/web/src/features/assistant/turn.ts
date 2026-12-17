@@ -11,25 +11,50 @@ export type Progress =
   | { step: "understanding" | "calculating" }
   | { step: "reading"; subject: string | undefined };
 
+/** What the server knows this answer by. The same one sent again is never charged twice. */
+export type Asking = { id: string; repeated: boolean };
+
 export type Turn = {
   id: string;
+  asking: Asking;
   question: string;
   status: "running" | "done" | "stopped" | "failed";
   /** What is being done now; null while the answer itself is arriving. */
   progress: Progress | null;
   parts: readonly TurnPart[];
-  failure: { reason: AnswerFailure; retryAfterSeconds?: number | undefined } | null;
+  failure: {
+    reason: AnswerFailure;
+    retryAfterSeconds?: number | undefined;
+    /** The answer was cut off on the way: the server may have finished it. */
+    lost?: boolean;
+  } | null;
 };
 
 export function startTurn(id: string, question: string): Turn {
   return {
     id,
+    asking: { id, repeated: false },
     question,
     status: "running",
     progress: { step: "understanding" },
     parts: [],
     failure: null,
   };
+}
+
+/**
+ * The asking to send again when nothing says it failed: the server may have answered it, or still
+ * be answering it, and gives that answer back. Null once the failure is certain. One already
+ * repeated stays, whatever came of it, until the server says it is gone (`isGone`).
+ */
+export function askingToRepeat({ status, failure, asking }: Turn): Asking | null {
+  const unsure = status === "stopped" || failure?.lost === true || failure?.reason === "running";
+  return unsure || asking.repeated ? { id: asking.id, repeated: true } : null;
+}
+
+/** The server's word that a repeated asking ended without an answer: only a new one helps. */
+export function isGone(event: AnswerEvent): boolean {
+  return event.type === "failed" && event.reason === "connection";
 }
 
 function place(parts: readonly TurnPart[], part: TurnPart): TurnPart[] {

@@ -8,6 +8,7 @@ import {
   type ChartRequest,
 } from "../../src/features/assistant/chart-model.js";
 import { columnLabel, formatCell, presentAll } from "../../src/features/assistant/columns.js";
+import { httpEngine } from "../../src/features/assistant/http-engine.js";
 import { sortRows } from "../../src/features/assistant/recorded/sort.js";
 import {
   applyEvent,
@@ -190,4 +191,19 @@ void it("sorts numbers and dates by value, not by their text", () => {
     plain(formatCell("2026-01", { name: "mes", type: "text" })),
     plain(formatCell("2026-04", { name: "mes", type: "text" })),
   ]);
+});
+
+void it("takes a refusal as certain and a proxy in trouble as an answer that may exist", async (context) => {
+  let response = new Response(null, { status: 403 });
+  context.mock.method(globalThis, "fetch", () => Promise.resolve(response));
+  const input = { conversation: "local", turn: "turn", question: "Pergunta" };
+  const ask = async (): Promise<AnswerEvent[]> => {
+    const events: AnswerEvent[] = [];
+    for await (const event of httpEngine("/fixture").answer(input, new AbortController().signal))
+      events.push(event);
+    return events;
+  };
+  assert.deepEqual(await ask(), [{ type: "failed", reason: "failed" }]);
+  response = new Response(null, { status: 504 });
+  await assert.rejects(ask(), /Answer lost/u);
 });

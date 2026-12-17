@@ -1,7 +1,8 @@
 import type { AnswerEvent, ResultWindow } from "@lazuli/api";
 import { ExpiredConversation, type AssistantEngine } from "./engine";
 
-const gone = 410;
+const gone = 410,
+  serverError = 500;
 
 function post(
   url: string,
@@ -13,6 +14,19 @@ function post(
     headers: { "content-type": "application/json" },
     body: JSON.stringify(data),
   });
+}
+/** Refused before anything ran. */
+function refused({ ok, status }: Response): boolean {
+  return !ok && status < serverError;
+}
+/** A proxy in trouble says nothing about the answer behind it: that one is lost, not failed. */
+function opened({ ok, headers, body }: Response): {
+  assigned: string;
+  body: ReadableStream<Uint8Array>;
+} {
+  const assigned = headers.get("x-conversation");
+  if (!ok || !assigned || !body) throw new Error("Answer lost");
+  return { assigned, body };
 }
 async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<AnswerEvent> {
   const reader = body.getReader();
@@ -39,13 +53,13 @@ export function httpEngine(url = "/api/laboratorio/assistente"): AssistantEngine
         data: { type: "answer", turn, question, conversation: id },
         signal,
       });
-      const assigned = response.headers.get("x-conversation");
-      if (!response.ok || !assigned || !response.body) {
+      if (refused(response)) {
         yield { type: "failed", reason: "failed" };
         return;
       }
+      const { assigned, body } = opened(response);
       if (signal.aborted) return;
-      for await (const event of events(response.body)) {
+      for await (const event of events(body)) {
         if (event.type === "done" || event.type === "part")
           current = { local: conversation, id: assigned };
         yield event;
