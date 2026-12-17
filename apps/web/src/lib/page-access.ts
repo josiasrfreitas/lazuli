@@ -49,6 +49,7 @@ export const PAGE_ACCESS = {
   "/estagios/[id]": ADMINISTRATIVE,
   "/interessados": ADMINISTRATIVE,
   "/interessados/[id]": ADMINISTRATIVE,
+  "/laboratorio/assistente": SYSTEM_ADMIN_ONLY,
   "/laboratorio/chat": SYSTEM_ADMIN_ONLY,
   "/laboratorio/chat-elements": SYSTEM_ADMIN_ONLY,
   "/laboratorio/respostas": SYSTEM_ADMIN_ONLY,
