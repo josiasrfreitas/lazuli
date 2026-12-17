@@ -8049,5 +8049,13 @@
   "assistantChartCut": "The chart shows {0} of {1}. Ask for a filter to see the rest.",
   "assistantEmpty": "No records for this selection.",
   "assistantChartHint": "Use the left and right arrow keys to read the values.",
+  "lapisOwnTitle": "My account",
+  "lapisOwnLabel": "Use Lápis on my account",
+  "lapisOwnHint": "It applies only to your account and can be turned off at any time.",
+  "lapisOwnSimulating": "Go back to your own profile to change this.",
+  "lapisOwnOn": "On. Home now opens with Lápis.",
+  "lapisOwnOff": "Off. Home is back to the previous chat.",
+  "lapisOwnFailed": "Could not save. Nothing changed; try again.",
+  "lapisOwnUnread": "Could not read your choice. Reload the page.",
   "assistantLabTitle": "Lápis laboratory"
 }
