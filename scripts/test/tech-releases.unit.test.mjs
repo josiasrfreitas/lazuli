@@ -100,11 +100,16 @@ describe("formatAnnouncement", () => {
     assert.equal(formatAnnouncement(body), MESSAGE.replace(/\nVídeo:.*/u, ""));
   });
 
+  void it("accepts a demo without the previous pain and leaves no extra space", () => {
+    const body = SECTION.replace(/Antes:.*\n\n/u, "");
+    assert.equal(formatAnnouncement(body), MESSAGE.replace(/\*Antes:.*\n\n/u, ""));
+  });
+
   const invalid = [
     ["missing body", null, /não tem a seção/u],
     ["repeated section", `${SECTION}\n\n${SECTION}`, /mais de uma seção/u],
     ["missing title", SECTION.replace("Encontre qualquer turma pelo nome", ""), /título/u],
-    ["missing pain", SECTION.replace(/Antes:.*/u, ""), /"Antes:"/u],
+    ["empty pain", SECTION.replace(/Antes:.*/u, "Antes:"), /"Antes:"/u],
     ["two sentences", SECTION.replace("da turma.", "da turma. Era lento."), /uma frase só/u],
     ["no changes", SECTION.replaceAll(/^- .*/gmu, ""), /ao menos um item/u],
     ["four changes", SECTION.replace("- A", "- B\n- C\n- A"), /4 itens/u],
