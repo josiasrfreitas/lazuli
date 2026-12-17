@@ -85,7 +85,7 @@ export const installments: Source = {
         pago_reais: item.paidAmountCents / cents,
         saldo_reais: item.collectibleBalanceCents / cents,
         situacao: item.status,
-        dias_atraso: item.overdueDays,
+        dias_atraso: open ? item.overdueDays : null,
         quitacao: settlementDate(item),
         em_aberto: open,
         vencida_em_aberto: open && item.overdueDays > 0,
