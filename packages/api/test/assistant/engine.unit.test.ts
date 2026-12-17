@@ -945,3 +945,16 @@ void test("explains an impossible form and gives a plain table after a second re
   assert.match(JSON.stringify(delivered[0]), /datas ou meses/u);
   assert.deepEqual(delivered[1], { ...tableOnly, title: "Dados da consulta" });
 });
+
+void test("falls back to the requested measure as a table for a multirow indicator", async () => {
+  const delivered = await repeatVisual({
+    type: "numbers",
+    width: "full",
+    items: [{ result: "r4", column: "percentual", label: "Percentual", compare: null }],
+  });
+  assert.deepEqual(delivered[1], {
+    ...tableOnly,
+    title: "Dados da consulta",
+    columns: ["percentual"],
+  });
+});

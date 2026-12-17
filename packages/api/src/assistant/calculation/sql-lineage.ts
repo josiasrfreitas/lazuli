@@ -239,6 +239,15 @@ function projectedAdditive(
 ): string[] {
   if (/\bgroup\s+by\b/u.test(parsed.masked)) return [];
   const { select, sources } = parsed;
+  const relation = surface(parsed.masked.slice(parsed.from)).split(
+    /\b(?:where|order|limit)\b/u,
+  )[0]!;
+  // A comma join or unrecognized relation has no verified row ids for every input.
+  if (
+    relation.includes(",") ||
+    (relation.match(/\b(?:from|join)\b/gu) ?? []).length !== sources.length
+  )
+    return [];
   const fields = select.replace(/^\s*select\s+(?:distinct\s+)?/u, "").trim();
   if (sources.length === 1 && /^(?:\w+\.)?\*$/u.test(fields))
     return sources[0]!.table.additive ?? [];

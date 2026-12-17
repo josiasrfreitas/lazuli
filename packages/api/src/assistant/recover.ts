@@ -144,12 +144,40 @@ async function availableSource(input: Request, context: Reader): Promise<Result 
   }
 }
 
+function numberTable(value: object): Request | undefined {
+  const piece = part.safeParse(value).data;
+  if (piece?.type !== "numbers") return;
+  const items = piece.items.flatMap((item) => (item.compare ? [item, item.compare] : [item]));
+  const result = items[0]?.result;
+  if (!result || items.some((item) => item.result !== result)) return;
+  return {
+    type: "table",
+    result,
+    width: "full",
+    title: "Dados da consulta",
+    style: null,
+    columns: [...new Set(items.map((item) => item.column))],
+  };
+}
+
 async function repairPart(
   value: object,
   { context, alternative }: { context: Reader; alternative: boolean },
 ): Promise<Recovery | undefined> {
   const input = request.safeParse(value).data;
-  if (!input) return;
+  if (!input) {
+    const table = alternative ? numberTable(value) : undefined;
+    if (!table) return;
+    const data = await availableSource(table, context);
+    const piece = data && plainTable(table, data);
+    return piece
+      ? {
+          piece,
+          switched: true,
+          note: "Estes dados não cabem em um indicador. Veja os valores em tabela.",
+        }
+      : undefined;
+  }
   const source = await availableSource(input, context);
   return source ? restore(input, { source, alternative }) : undefined;
 }
