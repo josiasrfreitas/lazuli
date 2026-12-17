@@ -134,6 +134,7 @@ export const chatRouter = router({
       sharingAvailable: isChatModelConfigured(undefined, true),
       amounts: openai.amounts,
       anthropicMonth: anthropic.amounts.month,
+      anthropicWeek: anthropic.amounts.week,
       catalog: CHAT_MODEL_IDS.filter((id) => id !== HAIKU || haikuEnabled()),
     };
   }),

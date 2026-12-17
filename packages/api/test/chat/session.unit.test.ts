@@ -92,6 +92,12 @@ void it("exposes only the weekly meter and blocked state to every role", async (
   assert.deepEqual(own, {
     available: false,
     week: { fraction: 1, reached: true, resetsAt: "2026-12-21T03:00:00.000Z" },
+    providers: [
+      {
+        provider: "openai",
+        week: { fraction: 1, reached: true, resetsAt: "2026-12-21T03:00:00.000Z" },
+      },
+    ],
     blockedBy: "week",
   });
   assert.doesNotMatch(JSON.stringify(own), /Tokens|Usd|people|amounts/u);
@@ -203,4 +209,34 @@ void it("keeps chat available until both providers reach their monthly limit", a
   const both = await readOwnUsage(input);
   assert.equal(both.available, false);
   assert.equal(both.blockedBy, "month");
+});
+
+void it("gives each offered provider its own week, in shares only", async () => {
+  const store = memoryChatStore({ offeredModelIds: ["gpt-6-luna", "claude-sonnet-5-5"] });
+  const read = (staffUser: StaffUser): ReturnType<typeof readOwnUsage> =>
+    readOwnUsage({ store, staffUser, now: NOW });
+  store.runs = [
+    { staffUserId: ADMIN_FIXTURE.id, createdAt: NOW, costUsd: 30, modelId: "claude-sonnet-5-5" },
+  ];
+  const own = await read(ADMIN_FIXTURE);
+  assert.deepEqual(
+    own.providers.map(({ provider, week }) => [provider, week.fraction, week.reached]),
+    [
+      ["openai", 0, false],
+      ["anthropic", 1, true],
+    ],
+  );
+  assert.equal(own.available, true);
+  assert.doesNotMatch(JSON.stringify(own), /Usd|amounts|people/u);
+  assert.doesNotMatch(JSON.stringify(await read(SYSTEM_ADMIN)), /Usd|amounts|people/u);
+});
+
+void it("keeps a spent school month out of the providers staff receive", async () => {
+  const store = memoryChatStore({ offeredModelIds: ["gpt-6-luna"] });
+  store.runs = [{ staffUserId: "other", createdAt: NOW, costUsd: 75, modelId: "gpt-6-luna" }];
+  const read = (staffUser: StaffUser): ReturnType<typeof readOwnUsage> =>
+    readOwnUsage({ store, staffUser, now: NOW });
+  const [staff, admin] = await Promise.all([read(ADMIN_FIXTURE), read(SYSTEM_ADMIN)]);
+  assert.deepEqual(staff.providers, []);
+  assert.equal(admin.providers.length, 1);
 });

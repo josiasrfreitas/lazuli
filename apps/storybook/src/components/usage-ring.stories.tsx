@@ -63,9 +63,16 @@ function BothThemes(): ReactElement {
           key={theme}
         >
           <span className="text-caption">{theme === "light" ? "Tema claro" : "Tema escuro"}</span>
-          {STATES.map((state) => (
-            <UsageRing fraction={state.fraction} key={state.label} label={state.label} />
-          ))}
+          {(["primary", "alternate"] as const).map((tone) =>
+            STATES.map((state) => (
+              <UsageRing
+                fraction={state.fraction}
+                key={`${tone}-${state.label}`}
+                label={state.label}
+                tone={tone}
+              />
+            )),
+          )}
         </div>
       ))}
     </div>
