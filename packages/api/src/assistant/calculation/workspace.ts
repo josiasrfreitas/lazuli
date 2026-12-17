@@ -65,6 +65,7 @@ function execute(
   const deployed = "/app/packages/api/src/assistant/calculation/sqlite.mjs";
   const script = existsSync(deployed) ? deployed : path.join(import.meta.dirname, "sqlite.mjs");
   const child = fork(script, [], {
+    // Next augments ProcessEnv with NODE_ENV. The child deliberately inherits nothing.
     env: Object.create(null) as NodeJS.ProcessEnv,
     execArgv: ["--max-old-space-size=64", "--no-warnings"],
     stdio: ["ignore", "ignore", "ignore", "ipc"],
