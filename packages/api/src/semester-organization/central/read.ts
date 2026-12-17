@@ -118,7 +118,28 @@ export async function lastStages({ database }: Context, rows: Row[]) {
       ? [stage.id]
       : [];
   });
-  return readNextActiveStageIds(database, [...new Set(sources)]);
+  const successors = await readNextActiveStageIds(database, [...new Set(sources)]);
+  const legacy = rows.flatMap(({ sourceProgress }) => {
+    const stage = sourceProgress?.stage;
+    return stage?.status === "LEGACY" &&
+      !sourceProgress?.deletedAt &&
+      !stage.deletedAt &&
+      !stage.track.deletedAt
+      ? [stage]
+      : [];
+  });
+  if (legacy.length) {
+    // For retired stages even a retired successor rules out the end of the track.
+    const ends = await database.stage.groupBy({
+      by: ["trackId"],
+      where: { trackId: { in: [...new Set(legacy.map((s) => s.trackId))] }, deletedAt: null },
+      _max: { sequence: true },
+    });
+    const last = new Map(ends.map((e) => [e.trackId, e._max.sequence]));
+    for (const stage of legacy)
+      if (last.get(stage.trackId) === stage.sequence) successors.set(stage.id, null);
+  }
+  return successors;
 }
 export function isLast(row: Row, successors: Map<string, string | null>) {
   const stage = row.sourceProgress?.stage;

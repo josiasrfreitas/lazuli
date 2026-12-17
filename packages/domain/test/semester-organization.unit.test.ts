@@ -185,7 +185,7 @@ void it("does not mark continuation or new entries as assumed continuity", () =>
   );
 });
 
-void it("accepts explicit track changes only after the final stage and academic approval", () => {
+void it("accepts explicit track changes at any stage with academic approval", () => {
   const source = { ...eligible.source!, nextStageId: null };
   const change = { ...eligible, source, changeTrack: true, stage: { id: "C2", trackId: "other" } };
   assert.deepEqual(semesterPlacementBlockers(change), []);
@@ -193,6 +193,10 @@ void it("accepts explicit track changes only after the final stage and academic 
     semesterPlacementBlockers({ ...change, source: { ...source, confirmed: false } }),
     ["Aprovação pedagógica pendente"],
   );
-  assert.ok(semesterPlacementBlockers({ ...change, source: eligible.source }).length);
+  assert.deepEqual(semesterPlacementBlockers({ ...change, source: eligible.source }), []);
+  assert.deepEqual(
+    semesterPlacementBlockers({ ...change, source: eligible.source, changeTrack: false }),
+    ["Avanço exige o próximo estágio da mesma trilha"],
+  );
   assert.ok(semesterPlacementBlockers({ ...change, changeTrack: false }).length);
 });

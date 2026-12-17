@@ -121,6 +121,7 @@ export const centralRouter = router({
           where: { placementId: input.id },
           select: {
             action: true,
+            snapshot: true,
             version: true,
             createdAt: true,
             recordedBy: { select: { name: true } },
@@ -170,7 +171,16 @@ export const centralRouter = router({
             !person.confirmation &&
             !continuityReason &&
             !person.publishedAt,
-          history,
+          history: history.map(({ snapshot, ...revision }) => ({
+            ...revision,
+            changeTrack:
+              revision.action === "CENTRAL_changeTrack" ||
+              (revision.action === "CONTINUITY" &&
+                !!snapshot &&
+                typeof snapshot === "object" &&
+                !Array.isArray(snapshot) &&
+                snapshot.finishingDecision === "CHANGE_TRACK"),
+          })),
           stages,
           progress: progress.map((p) => ({ ...p, academics: academics.get(p.id) ?? null })),
           settings: board.settings,

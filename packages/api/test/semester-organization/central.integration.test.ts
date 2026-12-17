@@ -23,6 +23,7 @@ const actor = {
 };
 const caller = (role: StaffUser["role"] = "ADMIN") =>
   createCaller({ db, staffUser: { ...actor, role }, now }).semesterOrganization.central;
+const otherTrackId = randomUUID();
 const source = randomUUID(),
   semesterId = randomUUID(),
   productLineId = randomUUID(),
@@ -61,8 +62,8 @@ async function clean() {
   await db.student.deleteMany({ where: { id: studentId } });
   await db.class.deleteMany({ where: { semesterId: source } });
   await db.period.deleteMany({ where: { id: { in: [source, semesterId] } } });
-  await db.stage.deleteMany({ where: { trackId } });
-  await db.track.deleteMany({ where: { id: trackId } });
+  await db.stage.deleteMany({ where: { trackId: { in: [trackId, otherTrackId] } } });
+  await db.track.deleteMany({ where: { id: { in: [trackId, otherTrackId] } } });
   await db.productLine.deleteMany({ where: { id: productLineId } });
   await db.user.deleteMany({ where: { id: actor.id } });
 }
@@ -427,4 +428,21 @@ test("central reads 700 students, protects scope and keeps changes atomic", asyn
   };
   await api.configure(config);
   await assert.rejects(api.configure(config), { code: "CONFLICT" });
+
+  await db.track.create({ data: { id: otherTrackId, productLineId, name: key + "2" } });
+  const destination = await db.stage.create({
+    data: { trackId: otherTrackId, name: "C", internalCode: "C", sequence: 1 },
+  });
+  const selection = [selected(21)];
+  const change = { ...scope, action: "changeTrack" as const, selection };
+  await assert.rejects(api.decide({ ...change, stageId: nextId }), { code: "BAD_REQUEST" });
+  await api.decide({ ...change, stageId: destination.id });
+  const detail = await api.person({ ...scope, id: selected(21).id });
+  assert.equal(detail.person.lastStage, false);
+  assert.equal(detail.history[0]?.changeTrack, true);
+  assert.equal(detail.history[0]?.recordedBy?.name, actor.name);
+  await db.stage.updateMany({ where: { trackId }, data: { status: "LEGACY" } });
+  const retired = await api.board(scope);
+  assert.equal(retired.people.find((p) => p.id === selected(699).id)?.lastStage, true);
+  assert.equal(retired.people.find((p) => p.id === selected(21).id)?.lastStage, null);
 });

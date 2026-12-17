@@ -187,9 +187,11 @@ export async function applyDecision(ctx: Context, input: Decision) {
         if (!stage) throw notFound("Estágio indisponível.");
         if (
           input.action === "changeTrack" &&
-          (!last || stage.trackId === row.sourceProgress?.stage.trackId)
+          (!row.sourceProgress ||
+            row.sourceProgress.deletedAt ||
+            stage.trackId === row.sourceProgress.stage.trackId)
         )
-          throw badRequest("Escolha outra trilha após o último estágio.");
+          throw badRequest("Escolha uma trilha diferente da origem.");
         if (input.action === "stage" && (row.stageId || last))
           throw badRequest("Defina apenas um estágio pendente.");
         data = {

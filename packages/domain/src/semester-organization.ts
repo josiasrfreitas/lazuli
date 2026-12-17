@@ -76,11 +76,7 @@ function academicDecisionBlockers(input: SemesterEligibility, source: Source): s
     blockers.push(
       advancing ? "Aprovação pedagógica pendente" : "Confirmação de repetência pendente",
     );
-  const changesTrack =
-    input.changeTrack &&
-    source.nextStageId === null &&
-    input.stage &&
-    input.stage.trackId !== source.trackId;
+  const changesTrack = input.changeTrack && input.stage && input.stage.trackId !== source.trackId;
   if (advancing && !changesTrack && !isNextStage(input.stage, source))
     blockers.push("Avanço exige o próximo estágio da mesma trilha");
   if (input.mode === "REPEAT" && source.stageId !== input.stage?.id)
