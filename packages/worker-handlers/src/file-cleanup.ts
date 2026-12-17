@@ -1,10 +1,10 @@
 import type { DatabaseClient, Prisma } from "@lazuli/db";
 import { getStorage, type Storage } from "@lazuli/storage";
 
+const LEASE_MS = 600_000;
 export async function cleanExpiredFiles(
   db: DatabaseClient,
-  now = new Date(),
-  storage?: Pick<Storage, "remove">,
+  { now = new Date(), storage }: { now?: Date; storage?: Pick<Storage, "remove"> } = {},
 ): Promise<void> {
   const expired = {
     expiresAt: { lte: now },
@@ -18,7 +18,7 @@ export async function cleanExpiredFiles(
     select: { id: true, bucket: true, key: true },
   });
   for (const { id, ...reference } of due) {
-    const lease = new Date(now.getTime() + 600000);
+    const lease = new Date(now.getTime() + LEASE_MS);
     const claim = await db.storedFile.updateMany({
       where: { id, ...expired },
       data: { state: "PURGING", expiresAt: lease },

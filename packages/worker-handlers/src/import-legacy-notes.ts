@@ -9,12 +9,14 @@ async function run(): Promise<void> {
       imported += count;
       if (!count) break;
     }
-    console.info({ imported });
+    process.stdout.write(JSON.stringify({ imported }) + "\n");
   } finally {
     await db.$disconnect();
   }
 }
-void run().catch(() => {
-  console.error("Falha ao importar observações.");
+try {
+  await run();
+} catch {
+  process.stderr.write("Falha ao importar observações.\n");
   process.exitCode = 1;
-});
+}

@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { db } from "@lazuli/db";
 import { cleanExpiredFiles } from "../src/file-cleanup.js";
-void test("concurrent recovery leases failed uploads and retries storage failures", async (t) => {
+void test("concurrent recovery leases failed uploads and retries storage failures", async (testContext) => {
   const user = await db.user.create({
     data: { name: "cleanup", email: randomUUID() + "@example.test", role: "ADMIN" },
   });
   const student = await db.student.create({ data: { fullName: "Cleanup" } });
-  t.after(async () => {
+  testContext.after(async () => {
     await db.noteAttachment.deleteMany({ where: { note: { studentId: student.id } } });
     await db.note.deleteMany({ where: { studentId: student.id } });
     await db.student.delete({ where: { id: student.id } });
@@ -48,21 +48,23 @@ void test("concurrent recovery leases failed uploads and retries storage failure
   });
   let calls = 0;
   const storage = {
-    async remove() {
+    remove(): Promise<void> {
       calls++;
-      if (calls === 1) throw Error("Offline");
+      if (calls === 1) return Promise.reject(new Error("Offline"));
+      return Promise.resolve();
     },
   };
-  await Promise.all([cleanExpiredFiles(db, now, storage), cleanExpiredFiles(db, now, storage)]);
+  await Promise.all([
+    cleanExpiredFiles(db, { now, storage }),
+    cleanExpiredFiles(db, { now, storage }),
+  ]);
   assert.equal(calls, 1);
-  await cleanExpiredFiles(db, new Date(now.getTime() + 610000), storage);
+  await cleanExpiredFiles(db, { now: new Date(now.getTime() + 610000), storage });
   assert.equal(calls, 2);
-  assert.equal(
-    (await db.storedFile.findFirstOrThrow({ where: { id: linked.id, deletedAt: {} } })).state,
-    "TRASH",
-  );
-  assert.equal(
-    (await db.storedFile.findFirstOrThrow({ where: { id: file.id, deletedAt: {} } })).state,
-    "PURGED",
-  );
+  const linkedRow = await db.storedFile.findFirstOrThrow({
+    where: { id: linked.id, deletedAt: {} },
+  });
+  assert.equal(linkedRow.state, "TRASH");
+  const fileRow = await db.storedFile.findFirstOrThrow({ where: { id: file.id, deletedAt: {} } });
+  assert.equal(fileRow.state, "PURGED");
 });
