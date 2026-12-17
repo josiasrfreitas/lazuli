@@ -90,8 +90,11 @@ export function retainJoinMarker(rows: Row[]): void {
   }
 }
 export function requireOrigins(rows: Row[]): void {
-  if (rows.some((row) => traces.get(row)?.lost))
+  if (missingOrigins(rows))
     throw new Error(
       "A identidade das linhas da junção foi perdida. Refaça a junção com os resultados originais antes de somar, calcular a média ou contar.",
     );
+}
+export function missingOrigins(rows: Row[]): boolean {
+  return rows.some((row) => traces.get(row)?.lost === true);
 }

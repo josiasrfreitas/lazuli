@@ -1,81 +1,204 @@
+import type { Result, Row } from "../result.js";
 import type { SqlRequest } from "./contract.js";
 import { Workspace } from "./workspace.js";
 import { maskLiterals } from "./sql-text.js";
-import type { Result } from "../result.js";
-import { duplicated } from "./lineage.js";
-function sourceAliases(skeleton: string, tables: Result[]): Map<string, Result> {
-  const aliases = new Map<string, Result>();
-  for (const [, id, alias] of skeleton.matchAll(
-    /\b(?:from|join)\s+(r\d+)(?:\s+(?:as\s+)?(?!where\b|join\b|inner\b|left\b|right\b|on\b|using\b|cross\b|outer\b)(\w+))?/gi,
+import {
+  requireOrigins,
+  missingOrigins,
+  retainJoinMarker,
+  duplicated,
+  joined,
+  origin,
+  projectOrigins,
+  rowCountLabel,
+} from "./lineage.js";
+import { tracksInstallments } from "./installments.js";
+
+type Source = { alias: string; table: Result; key: string };
+type Measure = { source: Source; field: string };
+type Plan = { sources: Source[]; select: string; from: number; masked: string };
+function sourcesOf(masked: string, tables: Result[]): Source[] {
+  const sources: Source[] = [];
+  for (const [, id, alias] of masked.matchAll(
+    /\b(?:from|join)\s+(r\d+)(?:\s+(?:as\s+)?(?!where\b|join\b|inner\b|left\b|right\b|on\b|using\b|cross\b|outer\b|order\b|group\b|limit\b|having\b)(\w+))?/gi,
   )) {
-    const table = tables.find((table) => table.name === id!.toLowerCase());
-    if (table) aliases.set((alias ?? id)!.toLowerCase(), table);
+    const table = tables.find((item) => item.name === id!.toLowerCase());
+    if (table)
+      sources.push({
+        alias: (alias ?? id)!.toLowerCase(),
+        table,
+        key: "internal_source_" + sources.length,
+      });
   }
-  return aliases;
+  return sources;
 }
-function aggregateMeasures(projection: string, aliases: Map<string, Result>): Set<string> {
-  const measures = new Set<string>();
-  for (const [, qualifier, col] of projection
-    .toLowerCase()
-    .matchAll(/\b(?:sum|count)\s*\(\s*(?:(\w+)\.)?(\w+)\s*\)/g)) {
-    const sources = [...aliases].filter(
-      ([alias, table]) =>
-        (!qualifier || qualifier === alias) && table.columns.some((column) => column.name === col),
-    );
-    if (sources.length === 1) measures.add(sources[0]![0] + "." + col);
-  }
-  return measures;
-}
-// For simple SELECTs check the actual filtered join in the same isolated engine.
-export async function checkJoin({ sql, tables, signal }: SqlRequest): Promise<void> {
-  const skeleton = maskLiterals(sql);
+function plan({ sql, tables }: SqlRequest): Plan | undefined {
+  const masked = maskLiterals(sql).toLowerCase();
   if (
-    !/^[\s]*select\b/i.test(skeleton) ||
-    !/\bjoin\b/i.test(skeleton) ||
-    /\b(union|except|intersect|over|having)\b/i.test(skeleton) ||
-    (skeleton.match(/\bselect\b/gi) ?? []).length !== 1
+    !/^\s*select\b/.test(masked) ||
+    /\b(union|except|intersect|over|having)\b/.test(masked) ||
+    (masked.match(/\bselect\b/g) ?? []).length !== 1
   )
     return;
-  const start = skeleton.search(/\bfrom\b/i);
-  if (start < 0) return;
-  const end = skeleton.search(/\b(group\s+by|order\s+by|limit)\b/i);
+  const from = masked.search(/\bfrom\b/);
+  if (from < 0) return;
+  const sources = sourcesOf(masked, tables);
+  if (sources.length === 0) return;
+  return { sources, select: masked.slice(0, from), from, masked };
+}
+function sourceFor(
+  sources: Source[],
+  { qualifier, field }: { qualifier: string | undefined; field: string },
+): Source | undefined {
+  const candidates = sources.filter(
+    ({ alias, table }) =>
+      (!qualifier || alias === qualifier) &&
+      table.columns.some((column) => column.name.toLowerCase() === field),
+  );
+  return candidates.length === 1 ? candidates[0] : undefined;
+}
+function measures({ select, sources }: Plan): Measure[] {
+  const result: Measure[] = [];
+  for (const [, qualifier, field, label] of select.matchAll(
+    /\b(?:sum|avg|count)\s*\(\s*(?:(\w+)\.)?(\w+|\*)\s*\)(?:\s+(?:as\s+)?(\w+))?/g,
+  )) {
+    if (field === "*" && rowCountLabel(label ?? "")) continue;
+    const source = field === "*" ? sources[0] : sourceFor(sources, { qualifier, field: field! });
+    if (source) result.push({ source, field: field! });
+  }
+  return result;
+}
+function original({ table, key }: Source, record: Row): Row | undefined {
+  return table.rows[Number(record[key]) - 1];
+}
+function check(rows: Row[], { source, field }: Measure): void {
+  const seen = new Set<symbol>();
+  const name = source.table.columns.find((column) => column.name.toLowerCase() === field)?.name;
+  for (const row of rows) {
+    const input = original(source, row);
+    if (!input || (name && (input[name] ?? null) === null)) continue;
+    const identity = origin(input, name);
+    if (seen.has(identity)) duplicated(name ? source.alias + "." + field : "origem");
+    seen.add(identity);
+  }
+}
+function projection({ select, sources }: Plan, columns: string[]): Map<string, Measure> {
+  const fields = new Map<string, Measure>();
+  for (const name of columns) {
+    const pattern = /^(?:select\s+)?(?:(\w+)\.)?(\w+)(?:\s+(?:as\s+)?(\w+))?$/;
+    const reference = select
+      .split(",")
+      .map((term) => pattern.exec(term.trim()))
+      .find((match) => match && (match[3] ?? match[2]) === name.toLowerCase());
+    const field = reference?.[2] ?? name.toLowerCase();
+    const source = sourceFor(sources, { qualifier: reference?.[1], field });
+    if (source) fields.set(name, { source, field });
+  }
+  return fields;
+}
+function remember(parsed: Plan, { rows, output }: { rows: Row[]; output: Row[] }): void {
+  const { sources } = parsed;
+  const fields = projection(parsed, Object.keys(output[0] ?? {}));
+  for (const [index, row] of rows.entries()) {
+    const first = original(sources[0]!, row);
+    if (!first) continue;
+    const columns = new Map<string, symbol>();
+    for (const [name, { source, field }] of fields) {
+      const input = original(source, row);
+      if (input) columns.set(name, origin(input, field));
+    }
+    projectOrigins(output[index]!, { first, fields: columns, joined: sources.length > 1 });
+  }
+}
+function trackProjection({ select, masked, sources }: Plan): boolean {
+  if (/\b(group\s+by|count|sum|avg|min|max)\b/.test(masked) || !select) return false;
+  return (
+    sources.length > 1 ||
+    sources.some(
+      ({ table }) => tracksInstallments(table.rows) || table.rows.some((row) => joined(row)),
+    )
+  );
+}
+function identityQuery({ sql }: SqlRequest, { sources, from, masked }: Plan): string {
+  const end = masked.search(/\b(group\s+by|order\s+by|limit)\b/);
   const relation = sql
-    .slice(start, end < 0 ? undefined : end)
+    .slice(from, end < 0 ? undefined : end)
     .trim()
     .replace(/;$/, "");
-  const measures = aggregateMeasures(skeleton.slice(0, start), sourceAliases(skeleton, tables));
-  if (
-    measures.size === 0 ||
-    tables.some((table) => table.columns.some((column) => column.name === "ordem_interna"))
-  )
-    return;
-
-  await verify({ tables, signal, sql }, { measures, relation });
+  return (
+    "SELECT " +
+    sources.map(({ alias, key }) => alias + "._rowid_ AS " + key).join(",") +
+    " " +
+    relation
+  );
 }
-async function verify(
-  { tables, signal }: SqlRequest,
-  { measures, relation }: { measures: Set<string>; relation: string },
-): Promise<void> {
-  const indexed = tables.map((table) => ({
-    name: table.name,
-    columns: [...table.columns, { name: "ordem_interna", type: "number" as const }],
-    rows: table.rows.map((record, index) => ({ ...record, ordem_interna: index })),
-  }));
-  const checks = [...measures].map(
-    (field, index) =>
-      "count(" +
-      field +
-      ") - count(distinct case when " +
-      field +
-      " is not null then " +
-      field.split(".")[0] +
-      ".ordem_interna end) as repetidas" +
-      index,
+export async function checkJoin(request: SqlRequest, output: Row[]): Promise<void> {
+  const parsed = plan(request);
+  preserveJoinedRows(request, output);
+  if (!parsed) return;
+  const { sources } = parsed;
+  const track = trackProjection(parsed) && !sources.some(({ table }) => missingOrigins(table.rows));
+  const checks = measures(parsed);
+  if (!track && !needsCheck(sources, checks)) return;
+  const query = track ? projectionQuery(request, parsed) : identityQuery(request, parsed);
+  const result = await new Workspace(request.tables, request.signal).query(query);
+  if (result.status !== "ok" || result.truncated)
+    throw new Error("Não foi possível conferir as linhas de origem. Reduza o recorte.");
+  if (track) {
+    const rows = alignProjection(parsed, { rows: result.rows, output });
+    validateProjection(rows, output);
+    remember(parsed, { rows, output });
+  }
+  for (const measure of checks) check(result.rows, measure);
+}
+function projectionQuery({ sql }: SqlRequest, { from, sources }: Plan): string {
+  const ids = sources.map(({ alias, key }) => alias + "._rowid_ AS " + key);
+  return sql.slice(0, from) + ", " + ids.join(",") + " " + sql.slice(from).trim().replace(/;$/, "");
+}
+
+function validateProjection(indexed: Row[], output: Row[]): void {
+  const same =
+    indexed.length === output.length &&
+    output.every((row, index) =>
+      Object.entries(row).every(([key, value]) => indexed[index]?.[key] === value),
+    );
+  if (!same) throw new Error("Não foi possível conferir as linhas de origem. Reduza o recorte.");
+}
+
+function needsCheck(sources: Source[], checks: Measure[]): boolean {
+  return (
+    checks.length > 0 && (sources.length > 1 || sources[0]!.table.rows.some((row) => joined(row)))
   );
-  const result = await new Workspace(indexed, signal).query(
-    "select " + checks.join(",") + " " + relation,
-  );
-  if (result.status === "ok")
-    for (const [index, field] of [...measures].entries())
-      if (Number(result.rows[0]?.["repetidas" + index]) > 0) duplicated(field);
+}
+
+// If SQL cannot be mapped back to individual rows, keep the join marker and
+// require a fresh calculation before an identity-sensitive aggregate.
+function preserveJoinedRows({ sql, tables }: SqlRequest, rows: Row[]): void {
+  const masked = maskLiterals(sql);
+  if (/\b(?:sum|count|avg)\s*\(/iu.test(masked)) {
+    for (const table of tables) requireOrigins(table.rows);
+    return;
+  }
+  if (/\b(?:min|max)\s*\(/iu.test(masked)) return;
+  const projected = maskMembership(masked).replaceAll('"', "");
+  const inherited = sourcesOf(projected, tables).some(({ table }) => table.joined);
+  if (inherited || /\bjoin\b/iu.test(projected)) retainJoinMarker(rows);
+}
+
+// A table used only as a membership filter supplies no output rows.
+function maskMembership(sql: string): string {
+  return sql.replaceAll(/\b(?:in|exists)\s*\(\s*select\b[^()]*\)/giu, " ");
+}
+// Adding row identifiers can separate values collapsed by SELECT DISTINCT.
+// As in the typed distinct step, retain the first contributor of each key.
+function alignProjection(
+  { select }: Plan,
+  { rows, output }: { rows: Row[]; output: Row[] },
+): Row[] {
+  if (!/\bselect\s+distinct\b/iu.test(select)) return rows;
+  const names = Object.keys(output[0] ?? {});
+  const key = (row: Row): string => JSON.stringify(names.map((name) => row[name]));
+  const first = new Map<string, Row>();
+  for (const row of rows) if (!first.has(key(row))) first.set(key(row), row);
+  return output.map((row) => first.get(key(row)) ?? {});
 }

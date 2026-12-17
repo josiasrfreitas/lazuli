@@ -1,8 +1,9 @@
+import type { Result } from "../result.js";
 import type { SqlRequest } from "./contract.js";
 import { Workspace } from "./workspace.js";
 import { maskLiterals } from "./sql-text.js";
 import type { Row } from "../result.js";
-import { installments } from "./installments.js";
+import { installments, tracksInstallments } from "./installments.js";
 function simpleRelation(sql: string): string | undefined {
   const skeleton = maskLiterals(sql);
   if (
@@ -26,6 +27,8 @@ export async function sqlInstallments(
   { rows, names }: { rows: Row[]; names: string[] },
 ): Promise<string[] | undefined> {
   if (names.includes("parcela")) return installments(rows);
+  if (tracksInstallments(rows)) return orderedReferences(rows, tables);
+  if (emptyProjection(rows, tables)) return [];
   if (tables.length !== 1 || !tables[0]!.columns.some((column) => column.name === "parcela"))
     return undefined;
   const relation = simpleRelation(sql);
@@ -33,4 +36,15 @@ export async function sqlInstallments(
   const result = await new Workspace(tables, signal).query("SELECT DISTINCT parcela " + relation);
   if (result.status !== "ok" || result.truncated) return undefined;
   return installments(result.rows);
+}
+
+function emptyProjection(rows: Row[], tables: Result[]): boolean {
+  return rows.length === 0 && tables.length === 1 && tables[0]!.installments !== undefined;
+}
+// Keep source order stable when SQL changes the presentation order.
+function orderedReferences(rows: Row[], tables: Result[]): string[] {
+  const selected = installments(rows);
+  if (tables.length !== 1) return selected;
+  const keep = new Set(selected);
+  return installments(tables[0]!.rows).filter((item) => keep.has(item));
 }

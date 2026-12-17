@@ -1,3 +1,6 @@
+import { civilDate } from "./dates.js";
+import { copy } from "./lineage.js";
+import type { Result, Row } from "../result.js";
 import type { Coverage } from "../result.js";
 import type { Input, SqlRequest } from "./contract.js";
 import { coverage } from "./coverage.js";
@@ -12,6 +15,7 @@ export async function runSql(
   input: Input,
   request: SqlRequest,
 ): Promise<{ output: Output; covered: Coverage[] }> {
+  request = calendarInputs(request);
   const { tables, signal, sql } = request;
   const result = await new Workspace(tables, signal).query(sql.trim().replace(/;$/u, ""));
   const hints = {
@@ -40,7 +44,7 @@ export async function runSql(
     );
   if (result.truncated) throw new Error("Resultado grande demais. Agrupe ou restrinja o período.");
 
-  await checkJoin(request);
+  await checkJoin(request, result.rows);
   const { rows, columns: names } = result;
   const covered = coverage(input, { tables, engine: "sql", rows });
   const summary = await sqlTotals(request);
@@ -56,5 +60,27 @@ export async function runSql(
       groupKeys: summary.grouped ? names : [],
       grand: summary.grand,
     },
+  };
+}
+
+// SQLite otherwise treats an ISO timestamp with a timezone as UTC when deriving a date.
+function calendarInputs(request: SqlRequest): SqlRequest {
+  if (!/\b(?:date|strftime)\s*\(/iu.test(request.sql)) return request;
+  return { ...request, tables: request.tables.map((table) => withCivilDates(table)) };
+}
+function withCivilDates(table: Result): Result {
+  const dates = table.columns.filter((column) => column.type === "date");
+  if (dates.length === 0) return table;
+  return {
+    ...table,
+    rows: table.rows.map((row) => {
+      const out: Row = { ...row };
+      for (const { name } of dates) {
+        const value = out[name];
+        if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/i.test(value))
+          out[name] = civilDate(value);
+      }
+      return copy(row, out);
+    }),
   };
 }
