@@ -1,4 +1,4 @@
-import { trackLabeler, stageLabel, semesterLabel } from "./labels.js";
+import { catalogLabels, type CatalogLabels, semesterLabel } from "./labels.js";
 import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { responsibilitySelect, usualTeacherOn } from "../../teachers/responsibility.js";
@@ -68,7 +68,11 @@ async function teacherReferences(
 }
 
 /** Student reads use just the classes behind the selected enrollments. */
-export async function classRows(context: ReadContext, ids?: string[]): Promise<ClassRow[]> {
+export async function classRows(
+  context: ReadContext,
+  subset?: { ids: string[]; labels: CatalogLabels },
+): Promise<ClassRow[]> {
+  const ids = subset?.ids;
   const { tx, now, references } = context;
   if (ids?.length === 0) return [];
   const rows = await tx.class.findMany({
@@ -81,13 +85,7 @@ export async function classRows(context: ReadContext, ids?: string[]): Promise<C
       scheduleType: true,
       format: true,
       semester: { select: { name: true, startDate: true, endDate: true, deletedAt: true } },
-      sharedStage: {
-        select: {
-          id: true,
-          internalCode: true,
-          track: { select: { id: true, name: true, productLine: { select: { key: true } } } },
-        },
-      },
+      sharedStageId: true,
       scheduleSlots: {
         where: { deletedAt: null },
         select: { weekday: true },
@@ -99,7 +97,7 @@ export async function classRows(context: ReadContext, ids?: string[]): Promise<C
     take: limit + 1,
   });
   if (rows.length > limit) throw new SourceError("Mais de 5000 turmas.");
-  const trackLabel = await trackLabeler(references);
+  const labels = subset?.labels ?? (await catalogLabels(context));
   const teachers = await teacherReferences(
     context,
     rows.map((row) => row.id),
@@ -118,8 +116,8 @@ export async function classRows(context: ReadContext, ids?: string[]): Promise<C
       turma: references.token(row.id),
       semestre: semesterLabel(row.semester),
       professor: teachers.get(row.id) ?? null,
-      estagio: stageLabel(references, row.sharedStage),
-      trilha: trackLabel(row.sharedStage?.track),
+      estagio: labels.stage(row.sharedStageId),
+      trilha: labels.track(row.sharedStageId),
       situacao: row.status,
       capacidade: row.capacity,
       alunos: row._count.enrollments,

@@ -64,7 +64,10 @@ function labelFilter(
   const exact = options.filter((value) => normalize(value) === key || label(value) === key);
   if (exact.length > 0 || !stages) return exact;
   return options.filter(
-    (value) => phrase(key).trim() !== "" && phrase(label(value)).includes(phrase(key)),
+    (value) =>
+      !value.includes(" · ") &&
+      phrase(key).trim() !== "" &&
+      phrase(label(value)).includes(phrase(key)),
   );
 }
 
@@ -98,7 +101,10 @@ function planNameSearch({ source, refs, applied, searches }: Context & Criteria)
 function selectPeople({ applied, searches }: Criteria, rows: Row[]): Row[] {
   let selected = rows;
   for (const [field, test] of searches) {
-    selected = selected.filter((row) => test(row[field] ?? null));
+    selected = selected.filter((row) => {
+      const cell = row[field];
+      return typeof cell === "string" && test(cell);
+    });
     if (!Object.hasOwn(applied, field)) {
       if (selected.length === 0)
         throw new SourceError("Nenhuma pessoa encontrada para esse termo.");
@@ -165,7 +171,10 @@ function selectCategories(
       throw new SourceError(
         "Confira " + field + " entre " + options.slice(0, maxOptions).join(", "),
       );
-    selected = selected.filter((row) => matches.includes(String(row[field])));
+    selected = selected.filter((row) => {
+      const value = row[field];
+      return typeof value === "string" && matches.includes(value);
+    });
     applied[field] = matches.length > 1 ? matches : (matches[0] ?? term);
   }
 

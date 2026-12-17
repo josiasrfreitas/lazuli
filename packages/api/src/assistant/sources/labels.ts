@@ -1,4 +1,4 @@
-import { dateLength, type References } from "./contract.js";
+import { dateLength, normalize, type ReadContext, type References } from "./contract.js";
 
 export function semesterLabel(period: { name: string; startDate: Date; endDate: Date }): string {
   if (/^[0-9]{4}\.[12]$/u.test(period.name)) return period.name;
@@ -20,8 +20,7 @@ function ordinal(references: References, id: string): string {
 
 export function stageLabel(references: References, stage: Stage | null | undefined): string | null {
   if (!stage) return null;
-  if (/^(?=.*[a-zA-Z0-9])[a-zA-Z0-9._-]{1,12}$/u.test(stage.internalCode))
-    return stage.internalCode;
+  if (/^(?=.*[a-zA-Z])[a-zA-Z0-9._-]{1,12}$/u.test(stage.internalCode)) return stage.internalCode;
   return "Estágio sem código " + ordinal(references, stage.id);
 }
 
@@ -38,5 +37,50 @@ export async function trackLabeler(
       line?.tracks.find((item) => item.name === track.name)?.name ??
       "Trilha " + ordinal(references, track.id)
     );
+  };
+}
+
+type StageId = string | null | undefined;
+export type CatalogLabels = {
+  stage(id: StageId): string | null;
+  track(id: StageId): string | null;
+};
+
+function duplicates(values: string[]): Set<string> {
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const value of values) {
+    if (seen.has(value)) repeated.add(value);
+    seen.add(value);
+  }
+  return repeated;
+}
+
+// Resolve collisions over the same catalog snapshot even when a date or student
+// filter leaves a single occurrence. Allocate references only for requested rows.
+export async function catalogLabels({ tx, references }: ReadContext): Promise<CatalogLabels> {
+  const rows = await tx.stage.findMany({
+    select: {
+      id: true,
+      internalCode: true,
+      track: { select: { id: true, name: true, productLine: { select: { key: true } } } },
+    },
+  });
+  const trackLabel = await trackLabeler(references);
+  const stages = new Map(rows.map((row) => [row.id, row]));
+  const repeated = duplicates(rows.map((row) => normalize(row.internalCode)));
+  const sameTrack = duplicates(rows.map((row) => row.track.id + normalize(row.internalCode)));
+  return {
+    track: (id) => trackLabel(id ? stages.get(id)?.track : undefined),
+    stage(id) {
+      if (!id) return null;
+      const row = stages.get(id);
+      if (!row) throw new Error("Missing stage");
+      const value = stageLabel(references, row);
+      const key = normalize(row.internalCode);
+      if (value !== row.internalCode || !repeated.has(key)) return value;
+      const suffix = sameTrack.has(row.track.id + key) ? " · " + ordinal(references, row.id) : "";
+      return value + " · " + trackLabel(row.track) + suffix;
+    },
   };
 }
