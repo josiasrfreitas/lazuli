@@ -25,6 +25,7 @@ if (isMainThread) {
   db.exec("PRAGMA temp_store=MEMORY; PRAGMA trusted_schema=OFF; PRAGMA hard_heap_limit=" + heap);
   if (db.prepare("PRAGMA hard_heap_limit").get().hard_heap_limit !== heap)
     throw new Error("Missing heap limit");
+  parentPort.postMessage("ready");
   parentPort.on("message", ({ tables, sql }) => {
     try {
       db.exec("PRAGMA query_only=OFF; BEGIN");

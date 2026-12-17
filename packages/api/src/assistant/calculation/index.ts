@@ -7,6 +7,7 @@ import { assertStepLimits } from "./limits.js";
 import { displayGroups } from "./groups.js";
 import { label } from "./units.js";
 import type { Context, Engine, Input } from "./contract.js";
+import { VerificationUnavailable } from "./verification-unavailable.js";
 import { Busy } from "./busy.js";
 import { runSql } from "./sql.js";
 const maxInputs = 10;
@@ -104,7 +105,12 @@ export async function calculate(input: Input, context: Context): Promise<Result>
   }
 }
 function explain(error: Error, { engine, selected }: { engine: Engine; selected: Engine }): never {
-  if (error instanceof Busy || error instanceof OutOfScope) throw error;
+  if (
+    error instanceof Busy ||
+    error instanceof OutOfScope ||
+    error instanceof VerificationUnavailable
+  )
+    throw error;
   const message = error.message;
   if (!both(engine) || message.includes("foi cortado") || message.includes("ids presentes"))
     throw error;

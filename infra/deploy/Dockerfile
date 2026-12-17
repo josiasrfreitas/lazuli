@@ -49,11 +49,14 @@ const child = fork("/app/packages/api/src/assistant/calculation/sqlite.mjs", [],
   timeout: 5000,
 });
 process.exitCode = 1;
-child.once("message", result => {
-  if (result.rows?.[0]?.n === 1) process.exitCode = 0;
-  child.kill();
+child.once("message", ready => {
+  if (ready !== "ready") return child.kill();
+  child.once("message", result => {
+    if (result.rows?.[0]?.n === 1) process.exitCode = 0;
+    child.kill();
+  });
+  child.send({ tables: [], sql: "SELECT 1 AS n" });
 });
-child.send({ tables: [], sql: "SELECT 1 AS n" });
 JS
 EXPOSE 3000
 CMD ["pnpm", "start:remote"]
