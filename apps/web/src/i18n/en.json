@@ -8279,5 +8279,9 @@
   "renewalSignedOn": "Signed on",
   "renewalSignatureRecorded": "Signature recorded",
   "renewalSignatureCleared": "Signature undone",
-  "renewalSignedAt": "Signed {0}"
+  "renewalSignedAt": "Signed {0}",
+  "renewalNoteSaved": "Note saved",
+  "renewalNoteEdited": "Note edited",
+  "renewalNoteErased": "Note erased",
+  "renewalNoteChanged": "Someone changed this note. Refresh before saving."
 }

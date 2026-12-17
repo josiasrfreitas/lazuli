@@ -8279,5 +8279,9 @@
   "renewalSignedOn": "Assinado em",
   "renewalSignatureRecorded": "Assinatura registrada",
   "renewalSignatureCleared": "Assinatura desfeita",
-  "renewalSignedAt": "Assinado {0}"
+  "renewalSignedAt": "Assinado {0}",
+  "renewalNoteSaved": "Anotação salva",
+  "renewalNoteEdited": "Anotação editada",
+  "renewalNoteErased": "Anotação apagada",
+  "renewalNoteChanged": "Alguém mudou esta anotação. Atualize antes de salvar."
 }

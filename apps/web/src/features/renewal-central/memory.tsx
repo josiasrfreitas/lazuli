@@ -13,10 +13,15 @@ import {
   type RefObject,
 } from "react";
 
+import type { NoteDraft } from "@lazuli/ui";
+
 type Memory = {
   positions: Map<string, number>;
   /** The link that opened the page on screen, to give the focus back on the way out. */
   opened: { current: string | null };
+  /** Notes being written, by owner, and unsaved changes by note: leaving a page loses nothing. */
+  drafts: Map<string, NoteDraft>;
+  edits: Map<string, NoteDraft>;
 };
 const MemoryContext = createContext<Memory | null>(null);
 
@@ -30,7 +35,12 @@ const NONE: readonly string[] = [];
 /** What outlives each of the three pages. The address keeps the rest. */
 export function CentralMemory({ children }: { children: ReactNode }): ReactElement {
   const memory = useMemo<Memory>(
-    () => ({ positions: new Map<string, number>(), opened: { current: null } }),
+    () => ({
+      positions: new Map<string, number>(),
+      opened: { current: null },
+      drafts: new Map<string, NoteDraft>(),
+      edits: new Map<string, NoteDraft>(),
+    }),
     [],
   );
   const [ids, setIds] = useState<ReadonlyMap<string, readonly string[]>>(new Map());
