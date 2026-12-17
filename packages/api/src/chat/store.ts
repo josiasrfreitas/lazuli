@@ -132,10 +132,16 @@ async function continuedSession(
   if (turn.sessionId === undefined) return undefined;
   const session = await db.chatSession.findUnique({
     where: { id: turn.sessionId },
-    select: { staffUserId: true, role: true, simulatedProfile: true, deletedAt: true },
+    select: {
+      version: true,
+      staffUserId: true,
+      role: true,
+      simulatedProfile: true,
+      deletedAt: true,
+    },
   });
   if (session === null) return undefined;
-  if (session.staffUserId !== turn.staffUser.id) return null;
+  if (session.version !== "CURRENT" || session.staffUserId !== turn.staffUser.id) return null;
   const sameProfile =
     session.role === turn.staffUser.role && session.simulatedProfile === turn.simulatedProfile;
   return session.deletedAt === null && sameProfile ? turn.sessionId : undefined;
