@@ -107,9 +107,11 @@ function poseOf(turn: Turn): LapisPose {
 
 function Answer({
   turn,
+  landing,
   onRetry,
 }: {
   turn: Turn;
+  landing: boolean;
   onRetry: (() => void) | undefined;
 }): ReactElement {
   const running = turn.status === "running";
@@ -135,6 +137,7 @@ function Answer({
             failed={turn.status === "failed"}
             message={turn.status === "failed" ? failureText(turn) : copyPt.assistantStopped}
             onRetry={onRetry}
+            retryDisabled={landing}
           />
         ) : null}
         {!running && text.length > 0 ? <AnswerActions text={text} /> : null}
@@ -159,9 +162,12 @@ function Question({ text }: { text: string }): ReactElement {
 /** The conversation: the only part of the page that scrolls, as in the chat of the Início. */
 export function AssistantTranscript({
   turns,
+  landing,
   onRetry,
 }: {
   turns: readonly Turn[];
+  /** The conversation is on its way out: it can be read, not asked again. */
+  landing: boolean;
   onRetry: () => void;
 }): ReactElement {
   const busy = turns.at(-1)?.status === "running";
@@ -175,7 +181,11 @@ export function AssistantTranscript({
                 <Question text={turn.question} />
               </MessageScrollerItem>,
               <MessageScrollerItem key={`${turn.id}-answer`} messageId={`${turn.id}-answer`}>
-                <Answer onRetry={index === turns.length - 1 ? onRetry : undefined} turn={turn} />
+                <Answer
+                  landing={landing}
+                  onRetry={index === turns.length - 1 ? onRetry : undefined}
+                  turn={turn}
+                />
               </MessageScrollerItem>,
             ])}
           </MessageScrollerContent>

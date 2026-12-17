@@ -30,12 +30,23 @@ const EXAMPLES = [
   copyPt.assistantExampleMakeups,
 ];
 
-function Examples({ onAsk }: { onAsk: (question: string) => void }): ReactElement {
+function Examples({
+  disabled,
+  onAsk,
+}: {
+  disabled: boolean;
+  onAsk: (question: string) => void;
+}): ReactElement {
   return (
     <ul aria-label={copyPt.assistantExamples} className={cn(styles.examples, motion.stagger)}>
       {EXAMPLES.map((question) => (
         <li key={question}>
-          <button className={styles.example} onClick={() => onAsk(question)} type="button">
+          <button
+            className={styles.example}
+            disabled={disabled}
+            onClick={() => onAsk(question)}
+            type="button"
+          >
             {question}
             <ArrowUpRight aria-hidden="true" className={styles.exampleIcon} />
           </button>
@@ -74,7 +85,7 @@ export function AssistantHome({
 
   const newConversation = (
     <Button
-      disabled={empty}
+      disabled={empty || assistant.landing}
       onClick={assistant.restart}
       size="icon-sm"
       title={copyPt.inicioNewConversation}
@@ -94,11 +105,16 @@ export function AssistantHome({
           <Opening name={name} />
         ) : (
           <div className={home.transcript}>
-            <AssistantTranscript onRetry={assistant.retry} turns={turns} />
+            <AssistantTranscript
+              landing={assistant.landing}
+              onRetry={assistant.retry}
+              turns={turns}
+            />
           </div>
         )}
         <div className={cn(home.composer, motion.enter)} data-compact={empty ? undefined : true}>
           <PromptInput
+            blocked={assistant.landing}
             busy={assistant.busy}
             compact={!empty}
             onAsk={assistant.ask}
@@ -107,7 +123,7 @@ export function AssistantHome({
         </div>
         {empty ? (
           <div className={home.emptyBottom}>
-            <Examples onAsk={assistant.ask} />
+            <Examples disabled={assistant.landing} onAsk={assistant.ask} />
           </div>
         ) : null}
       </div>

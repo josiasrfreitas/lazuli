@@ -165,12 +165,41 @@
  * the part's wrapper, since the shared table primitives take only static class strings.
  */
 .table {
+  position: relative;
   min-width: 0;
-  transition: opacity var(--lz-duration-base) var(--lz-ease-standard);
 }
 
-.table[aria-busy="true"] {
-  opacity: 0.6;
+/* Other rows on their way: a thin line over the table, which takes no room and leaves the rows as
+   they are. It waits a little, so a quick answer shows nothing at all. */
+.table::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, var(--brand), transparent) 0 0 / 50% 100%
+    no-repeat;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+.table[aria-busy="true"]::before {
+  opacity: 1;
+  transition-delay: 150ms;
+  animation: loading 1.2s var(--lz-ease-standard) infinite alternate;
+}
+
+@keyframes loading {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+/* With pages, a last one of few rows keeps the height of the others. */
+.table[data-paged] [data-slot="table-viewport"] {
+  height: 24rem;
 }
 
 .table [data-slot="table-viewport"] {
@@ -217,8 +246,13 @@
 
   .example,
   .exampleIcon,
-  .table {
+  .table::before {
     transition: none;
+  }
+
+  .table[aria-busy="true"]::before {
+    background: var(--brand);
+    animation: none;
   }
 
   .example:hover,

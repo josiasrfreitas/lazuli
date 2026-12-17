@@ -12,10 +12,12 @@ import motion from "../catalog-blocks/motion.module.css";
 export function Notice({
   message,
   onRetry,
+  retryDisabled = false,
   failed = false,
 }: {
   message: string;
   onRetry?: (() => void) | undefined;
+  retryDisabled?: boolean;
   failed?: boolean;
 }): ReactElement {
   return (
@@ -30,7 +32,7 @@ export function Notice({
       >
         <AlertDescription className="mt-0 min-w-0">{message}</AlertDescription>
         {onRetry ? (
-          <Button onClick={onRetry} size="sm" variant="secondary">
+          <Button disabled={retryDisabled} onClick={onRetry} size="sm" variant="secondary">
             {copyPt.tryAgain}
           </Button>
         ) : null}

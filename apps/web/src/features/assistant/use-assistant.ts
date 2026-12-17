@@ -1,7 +1,7 @@
 "use client";
 
 import { chatQuestionSchema } from "@lazuli/validators";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { withViewTransition } from "../chat-elements/use-chat-session";
 import type { AssistantEngine } from "./engine";
@@ -11,8 +11,12 @@ export type Assistant = {
   /** Changes with "Nova conversa": results of the previous one can no longer be read. */
   conversation: string;
   turns: readonly Turn[];
+  /** An answer is arriving: the only thing left to do is stop it. */
   busy: boolean;
-  ask: (question: string) => void;
+  /** The page is still turning into the next view: nothing can be asked until it is there. */
+  landing: boolean;
+  /** False when the question was not taken, so whoever wrote it can keep it. */
+  ask: (question: string) => boolean;
   stop: () => void;
   /** Asks the last question again, in the place of its answer. */
   retry: () => void;
@@ -25,6 +29,10 @@ function newId(): string {
 
 type Conversation = { id: string; turns: readonly Turn[] };
 type Run = { turn: Turn; conversation: string; controller: AbortController };
+
+function newRun(conversation: string, question: string): Run {
+  return { turn: startTurn(newId(), question), conversation, controller: new AbortController() };
+}
 
 /** The turns of `id`: none yet when the screen still shows another conversation. */
 function turnsOf(shown: Conversation, id: string): readonly Turn[] {
@@ -58,11 +66,34 @@ async function listen(
   settle();
 }
 
+/**
+ * Changes the view inside a view transition, which applies the change later. Until then the
+ * decision is kept in `turning`, for a second click in the same instant, and in `landing`, so the
+ * page offers nothing that would be refused.
+ */
+function useReshape(): {
+  landing: boolean;
+  turning: RefObject<boolean>;
+  reshape: (change: () => void) => void;
+} {
+  const [landing, setLanding] = useState(false);
+  const turning = useRef(false);
+  function reshape(change: () => void): void {
+    turning.current = true;
+    setLanding(true);
+    withViewTransition(() => {
+      turning.current = false;
+      setLanding(false);
+      change();
+    });
+  }
+  return { landing, turning, reshape };
+}
+
 /** The conversation on screen. It lives in the page only: nothing is stored, here or in the tab. */
 export function useAssistant(engine: AssistantEngine): Assistant {
   const [shown, setShown] = useState<Conversation>(() => ({ id: newId(), turns: [] }));
-  // A view transition applies its change later, so what was already decided is kept here: which
-  // conversation questions belong to, and the only answer that may be running.
+  const { landing, turning, reshape } = useReshape();
   const conversation = useRef(shown.id);
   const running = useRef<Run | null>(null);
   useEffect(() => () => running.current?.controller.abort(), []);
@@ -77,16 +108,11 @@ export function useAssistant(engine: AssistantEngine): Assistant {
     }));
   }
 
-  /** Takes the only place there is for an answer; null while another one holds it. */
+  /** Takes the only place there is for an answer; null while it is held or the page is turning. */
   function reserve(question: string): Run | null {
-    if (running.current) return null;
-    const run = {
-      turn: startTurn(newId(), question),
-      conversation: conversation.current,
-      controller: new AbortController(),
-    };
-    running.current = run;
-    return run;
+    if (running.current || turning.current) return null;
+    running.current = newRun(conversation.current, question);
+    return running.current;
   }
 
   function release(run: Run): void {
@@ -107,14 +133,15 @@ export function useAssistant(engine: AssistantEngine): Assistant {
     });
   }
 
-  function ask(raw: string): void {
+  function ask(raw: string): boolean {
     const { data: question } = chatQuestionSchema.safeParse(raw);
     const run = question ? reserve(question) : null;
-    if (!run) return;
+    if (!run) return false;
     const send = (): void => begin(run, (before) => before);
     // The first question turns the centred composer into a conversation.
-    if (turnsOf(shown, run.conversation).length === 0) withViewTransition(send);
+    if (turnsOf(shown, run.conversation).length === 0) reshape(send);
     else send();
+    return true;
   }
 
   function stop(): void {
@@ -126,23 +153,25 @@ export function useAssistant(engine: AssistantEngine): Assistant {
   }
 
   function retry(): void {
-    const run = last ? reserve(last.question) : null;
+    // The button of a conversation that has just been left has nothing to ask in the new one.
+    const run = last && shown.id === conversation.current ? reserve(last.question) : null;
     if (run) begin(run, (before) => before.slice(0, -1));
   }
 
   function restart(): void {
+    if (turning.current) return;
     running.current?.controller.abort();
     running.current = null;
     const id = newId();
     conversation.current = id;
-    // A question asked before this lands has already opened the new conversation.
-    withViewTransition(() => setShown((current) => ({ id, turns: turnsOf(current, id) })));
+    reshape(() => setShown({ id, turns: [] }));
   }
 
   return {
     conversation: shown.id,
     turns,
     busy: last?.status === "running",
+    landing,
     ask,
     stop,
     retry,

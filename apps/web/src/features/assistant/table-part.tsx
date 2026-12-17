@@ -23,7 +23,7 @@ import styles from "./assistant.module.css";
 import { formatCell, isNumeric, presentAll } from "./columns";
 import { Notice } from "./part-frame";
 import type { DataPart } from "./turn";
-import { useResult } from "./use-result";
+import { useResult, type ResultState } from "./use-result";
 
 const PAGE_SIZE = 25;
 /** Rows one can page through; past that the answer needs a filter, not more pages. */
@@ -116,6 +116,12 @@ function TableWaiting(): ReactElement {
       ))}
     </div>
   );
+}
+
+/** A column starts ascending and turns around when asked again. */
+function nextSort(column: string, sort: Sort | undefined): Sort {
+  const again = sort?.column === column && sort.direction === "asc";
+  return { column, direction: again ? "desc" : "asc" };
 }
 
 function sortedBy(
@@ -223,13 +229,17 @@ function TableBodyPart({
 }): ReactElement {
   const frame = useScrollReset(window);
   const notice = tableNotice(window);
+  const paged = window.total > PAGE_SIZE;
   if (window.total === 0) return <p className={styles.notice}>{copyPt.assistantEmpty}</p>;
   return (
     <>
-      <div aria-busy={loading} className={cn(styles.table, motion.enter)} ref={frame}>
-        <TableContainer
-          footer={window.total > PAGE_SIZE ? <Pages {...pages} total={window.total} /> : undefined}
-        >
+      <div
+        aria-busy={loading}
+        className={cn(styles.table, motion.enter)}
+        data-paged={paged || undefined}
+        ref={frame}
+      >
+        <TableContainer footer={paged ? <Pages {...pages} total={window.total} /> : undefined}>
           <Grid {...order} columns={columns} title={title} window={window} />
         </TableContainer>
       </div>
@@ -244,23 +254,29 @@ function RowCount({ total }: { total: number }): ReactElement | null {
   return <p className={cn(answer.meta, motion.fade)}>{count(total)}</p>;
 }
 
+/** The page and order of the rows on screen, not of the ones asked for: the three change together. */
+function placeOf(shown: ResultState["shown"]): { page: number; sort: Sort | undefined } {
+  if (!shown) return { page: 1, sort: undefined };
+  return { page: shown.offset / PAGE_SIZE + 1, sort: shown.sort };
+}
+
 export function TablePart({ part }: { part: TableRequest }): ReactElement {
-  const [page, setPage] = useState(1);
-  const [sort, setSort] = useState<Sort>();
-  const { window, loading, failed, retry } = useResult({
+  const [asked, setAsked] = useState<{ page: number; sort?: Sort }>({ page: 1 });
+  const { window, shown, loading, failed, retry } = useResult({
     result: part.result,
     columns: part.columns,
-    offset: (page - 1) * PAGE_SIZE,
+    offset: (asked.page - 1) * PAGE_SIZE,
     limit: PAGE_SIZE,
-    sort,
+    sort: asked.sort,
   });
+  const { page, sort } = placeOf(shown);
 
   function onSort(column: string): void {
-    setPage(1);
-    setSort((current) => ({
-      column,
-      direction: current?.column === column && current.direction === "asc" ? "desc" : "asc",
-    }));
+    setAsked({ page: 1, sort: nextSort(column, sort) });
+  }
+
+  function onPage(next: number): void {
+    setAsked(sort ? { page: next, sort } : { page: next });
   }
 
   const columns = window ? askedColumns(part, window) : null;
@@ -277,7 +293,7 @@ export function TablePart({ part }: { part: TableRequest }): ReactElement {
           columns={columns}
           loading={loading}
           order={{ sort, onSort }}
-          pages={{ page, onPage: setPage }}
+          pages={{ page, onPage }}
           title={part.title}
           window={window}
         />

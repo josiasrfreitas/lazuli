@@ -340,7 +340,107 @@ void it("keeps a late event of the old conversation out of the new one", async (
   motion.off();
 });
 
-void it("keeps a question asked while the new conversation is still landing", async () => {
+function field({ host }: Screen): HTMLTextAreaElement {
+  const found = host.querySelector("textarea");
+  assert.ok(found);
+  return found;
+}
+
+async function write(screen: Screen, text: string): Promise<void> {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set?.call(
+      field(screen),
+      text,
+    );
+    field(screen).dispatchEvent(new window.Event("input", { bubbles: true }));
+    await Promise.resolve();
+  });
+}
+
+/** Sends the form itself, as Enter does, whatever the button says. */
+function submit(screen: Screen): void {
+  const form = screen.host.querySelector("form");
+  assert.ok(form);
+  form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+}
+
+void it("never takes the old question to the new conversation", async () => {
+  const motion = transitions();
+  const { engine, asked, say } = spoken();
+  const screen = open(engine);
+  await press(screen, OVERDUE);
+  await motion.land();
+  await say(0, { type: "failed", reason: "failed" });
+  const again = button(screen, "Tentar de novo");
+  // In the same instant as the click, and again once the page has answered it.
+  await act(async () => {
+    button(screen, NEW_CONVERSATION).click();
+    again.click();
+    await Promise.resolve();
+  });
+  assert.equal(button(screen, "Tentar de novo").disabled, true);
+  await press(screen, "Tentar de novo");
+  await motion.land();
+  assert.equal(asked.length, 1);
+  assert.equal(screen.host.querySelectorAll("[role=alert]").length, 0);
+  // Only the example is left with those words: the opening is back.
+  assert.match(screen.host.textContent, /não altero nada/u);
+  assert.equal(button(screen, OVERDUE).disabled, false);
+  screen.close();
+  motion.off();
+});
+
+void it("never takes the old question along without a transition either", async () => {
+  const { engine, asked, say } = spoken();
+  const screen = open(engine);
+  await press(screen, OVERDUE);
+  await say(0, { type: "failed", reason: "failed" });
+  const again = button(screen, "Tentar de novo");
+  await act(async () => {
+    button(screen, NEW_CONVERSATION).click();
+    again.click();
+    await Promise.resolve();
+  });
+  assert.equal(asked.length, 1);
+  assert.match(screen.host.textContent, /não altero nada/u);
+  screen.close();
+});
+
+void it("keeps what was typed when an example was asked first", async () => {
+  const motion = transitions();
+  const { engine, asked, say } = spoken();
+  const screen = open(engine);
+  const draft = "E quantos alunos novos?";
+  await write(screen, draft);
+  // The example and the text in the same instant: the page had no time to say it is taken.
+  await act(async () => {
+    button(screen, OVERDUE).click();
+    submit(screen);
+    await Promise.resolve();
+  });
+  assert.equal(field(screen).value, draft);
+  // And once it had: nothing that asks is available.
+  assert.equal(button(screen, "Enviar pergunta").disabled, true);
+  assert.equal(button(screen, SEATS).disabled, true);
+  await act(async () => {
+    submit(screen);
+    await Promise.resolve();
+  });
+  assert.equal(field(screen).value, draft);
+  await motion.land();
+  assert.equal(field(screen).value, draft);
+  await say(0, says("Resposta"), { type: "done" });
+  await press(screen, "Enviar pergunta");
+  assert.deepEqual(
+    asked.map((one) => one.question),
+    [OVERDUE, draft],
+  );
+  assert.equal(field(screen).value, "");
+  screen.close();
+  motion.off();
+});
+
+void it("keeps a question typed while the new conversation is on its way, and then sends it", async () => {
   const motion = transitions();
   const { engine, asked, say } = spoken();
   const screen = open(engine);
@@ -348,25 +448,79 @@ void it("keeps a question asked while the new conversation is still landing", as
   await motion.land();
   await say(0, says("Resposta antiga"), { type: "done" });
   await press(screen, NEW_CONVERSATION);
-  const field = screen.host.querySelector("textarea");
-  assert.ok(field);
+  await write(screen, SEATS);
   await act(async () => {
-    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set?.call(
-      field,
-      SEATS,
-    );
-    field.dispatchEvent(new window.Event("input", { bubbles: true }));
+    submit(screen);
     await Promise.resolve();
   });
+  assert.equal(field(screen).value, SEATS);
+  await motion.land();
+  assert.equal(asked.length, 1);
   await press(screen, "Enviar pergunta");
   await motion.land();
   await say(1, says("Resposta nova"), { type: "done" });
   assert.match(screen.host.textContent, /Resposta nova/u);
   assert.doesNotMatch(screen.host.textContent, /Resposta antiga/u);
-  assert.equal(questions(screen, SEATS), 1);
   assert.notEqual(asked[0]?.conversation, asked[1]?.conversation);
   screen.close();
   motion.off();
+});
+
+void it("changes page, order and rows together, when the answer arrives", async () => {
+  const recorded = recordedEngine(0);
+  const gates: (() => void)[] = [];
+  let held = false;
+  const screen = open({
+    answer: recorded.answer,
+    read: async (request, signal) => {
+      if (held) await new Promise<void>((resolve) => gates.push(resolve));
+      return recorded.read(request, signal);
+    },
+  });
+  await press(screen, OVERDUE);
+  await until(() => screen.host.querySelectorAll("tbody tr").length === 25);
+  held = true;
+  const { host } = screen;
+  const state = (): {
+    range: string;
+    order: string | null;
+    first: string;
+    busy: string | null;
+  } => ({
+    range: /(?:1|26|51)–\d+ de 63/u.exec(host.textContent)?.[0] ?? "",
+    order:
+      [...host.querySelectorAll("th")]
+        .find((one) => one.textContent.includes("Falta pagar"))
+        ?.getAttribute("aria-sort") ?? null,
+    first: host.querySelector("tbody tr")?.textContent ?? "",
+    busy: host.querySelector("[aria-busy][data-paged]")?.getAttribute("aria-busy") ?? null,
+  });
+  const arrive = async (): Promise<void> => {
+    gates.shift()?.();
+    await until(() => state().busy === "false");
+  };
+  const before = state();
+  assert.equal(before.range, "1–25 de 63");
+  await press(screen, "Próxima página");
+  assert.deepEqual(state(), { ...before, busy: "true" });
+  await arrive();
+  const second = state();
+  assert.equal(second.range, "26–50 de 63");
+  assert.notEqual(second.first, before.first);
+  const header = [...host.querySelectorAll("th button")].find((one) =>
+    one.textContent.includes("Falta pagar"),
+  );
+  assert.ok(header instanceof window.HTMLButtonElement);
+  await act(async () => {
+    header.click();
+    await Promise.resolve();
+  });
+  assert.deepEqual(state(), { ...second, busy: "true" });
+  await arrive();
+  assert.equal(state().range, "1–25 de 63");
+  assert.equal(state().order, "ascending");
+  assert.notEqual(state().first, second.first);
+  screen.close();
 });
 
 void it("orders the whole result by the words on screen, across its pages", async () => {
@@ -381,11 +535,14 @@ void it("orders the whole result by the words on screen, across its pages", asyn
     one.textContent.includes("Situação"),
   );
   assert.ok(header instanceof window.HTMLButtonElement);
-  for (const _click of ["asc", "desc"])
+  const sorted = (): string | null | undefined => header.closest("th")?.getAttribute("aria-sort");
+  for (const direction of ["ascending", "descending"]) {
     await act(async () => {
       header.click();
       await Promise.resolve();
     });
+    await until(() => sorted() === direction);
+  }
   // Unsorted, the first page mixes the two; sorted, its 13 partial payments come together.
   await until(() => situations().lastIndexOf("Pago em parte") === 12);
   const read = situations();
