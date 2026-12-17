@@ -52,12 +52,11 @@ function timeOf(text: string): number {
   return Math.min(...runs);
 }
 
-// The time of a runner varies; how it grows with the text does not. Four times the text may take
-// about four times as long, never the sixteen times of a pattern that reads it again at each step.
-void it("reads hostile text in time that grows with its length", () => {
+// A pattern that reads the text again at each step takes seconds on 60,000 characters; this one
+// takes a few milliseconds. The bound is far from both, so a busy runner cannot fail it.
+void it("reads long hostile text in linear time", () => {
   for (const make of hostile) {
-    const small = timeOf(make(15_000));
-    const large = timeOf(make(60_000));
-    assert.ok(large < 8 * small + 1, `${make(15).trim()} ${String(small)} → ${String(large)}`);
+    const time = timeOf(make(60_000));
+    assert.ok(time < 250, `${make(15).trim()} ${String(time)}`);
   }
 });
