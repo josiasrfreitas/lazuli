@@ -100,7 +100,7 @@ void it("opens the conversation for pessoas escolhidas while status loads", asyn
 
 void it("opens on Lápis, never on the other chat first, for who has it switched on", async () => {
   const html = await served("ADMIN", true);
-  assert.match(html, /Sou o Lápis/u);
+  assert.match(html, /eu sou o Lápis/u);
   assert.doesNotMatch(html, /data-model-loading|data-waiting/u);
   const field = /<textarea[^>]*>/u.exec(html)?.[0];
   assert.ok(field);
