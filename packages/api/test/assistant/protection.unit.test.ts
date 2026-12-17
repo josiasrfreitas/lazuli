@@ -29,7 +29,9 @@ void it("rejects alias-shaped stage codes", () => {
     "Estágio sem código 001",
   );
 });
-function show(name: string, value: string): unknown {
+function show(
+  ...[name, value, source = "lista_parcelas"]: [string, string | null, string?]
+): unknown {
   const aliases = example();
   aliases.mask("Clara");
   const columns = [name, "saldo_reais"];
@@ -38,7 +40,7 @@ function show(name: string, value: string): unknown {
     {
       aliases,
       result: {
-        name: "lista_parcelas",
+        name: source,
         columns: columns.map((key) => ({ name: key, type: "text" })),
         rows: [{ [name]: value, saldo_reais: 10 }],
         total: 1,
@@ -49,9 +51,29 @@ function show(name: string, value: string): unknown {
   ).rows[0];
 }
 void it("never expands labels or categories as names", () => {
-  assert.deepEqual(show("situacao", "ALUNO_001"), { situacao: null, saldo_reais: 10 });
+  assert.deepEqual(show("situacao", "ALUNO_001"), {
+    situacao: "Referência indisponível",
+    saldo_reais: 10,
+  });
 });
 void it("keeps the balance beside an opaque technical reference", () => {
   for (const key of ["parcela", "pedido", "contrato"])
     assert.deepEqual(show(key, "REF_001"), { [key]: "Registro 1", saldo_reais: 10 });
+});
+
+void it("resolves granted calculated aliases under new and joined names", () => {
+  for (const key of ["devedor", "r2_aluno"])
+    assert.deepEqual(show(key, "ALUNO_001", "calcular"), { [key]: "Clara Teste", saldo_reais: 10 });
+  assert.deepEqual(show("item", "REF_050", "calcular"), { item: "Registro 1", saldo_reais: 10 });
+});
+void it("distinguishes an unavailable alias from a missing value", () => {
+  assert.deepEqual(show("devedor", "ALUNO_002", "calcular"), {
+    devedor: "Referência indisponível",
+    saldo_reais: 10,
+  });
+  assert.deepEqual(show("aluno", "TURMA_001"), {
+    aluno: "Referência indisponível",
+    saldo_reais: 10,
+  });
+  assert.deepEqual(show("devedor", null, "calcular"), { devedor: null, saldo_reais: 10 });
 });

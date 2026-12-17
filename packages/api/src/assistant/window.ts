@@ -11,7 +11,7 @@ function declaredRole(column: Column): Role | undefined {
   return column.unit === "reference" ? "technical" : undefined;
 }
 // A calculated column may retain a declared name (including a join prefix).
-// Conflicting declarations, arbitrary aliases and expressions stay opaque.
+// Renamed or ambiguous calculated columns still require an independent grant.
 function role(sourceName: string, key: string): Role | undefined {
   const field = sourceName === "calcular" ? key.replace(/^r\d+_/u, "") : key;
   const roles = new Set<Role | undefined>();
@@ -41,14 +41,20 @@ export function grants(result: Result): Set<string> {
   }
   return tokens;
 }
+const unavailable = "Referência indisponível";
+function inferredRole(value: string): Role | undefined {
+  for (const kind of ["person", "document", "class", "technical"] as const)
+    if (patterns[kind].test(value)) return kind;
+  return undefined;
+}
 function projector(result: Result, aliases: Aliases): (key: string, value: Cell) => Cell {
   const kinds = new Map(result.columns.map(({ name }) => [name, role(result.name, name)]));
   const labels = new Map<string, Map<string, string>>();
   return (key: string, value: Cell): Cell => {
     if (typeof value !== "string") return value;
-    const kind = kinds.get(key);
-    if (!kind) return /\b[a-z]+_\d+\b/iu.test(value) ? null : value;
-    if (!patterns[kind].test(value)) return null;
+    const kind = kinds.get(key) ?? (result.name === "calcular" ? inferredRole(value) : undefined);
+    if (!kind) return /\b[a-z]+_\d+\b/iu.test(value) ? unavailable : value;
+    if (!patterns[kind].test(value)) return unavailable;
     if (kind === "technical") {
       const records = labels.get(key) ?? new Map<string, string>();
       const label = records.get(value) ?? "Registro " + String(records.size + 1);
@@ -57,7 +63,7 @@ function projector(result: Result, aliases: Aliases): (key: string, value: Cell)
       return label;
     }
     const shown = aliases.deliver(value);
-    if (shown.unknown.length > 0) throw new SourceError("Referência indisponível.");
+    if (shown.unknown.length > 0) return unavailable;
     return shown.text;
   };
 }

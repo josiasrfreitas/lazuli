@@ -203,10 +203,15 @@ void it("grants only projected aliases and revokes discarded reads, including CP
   await chat.discard([all.id]);
   assert.deepEqual((await chat.deliver(cpf)).unknown, [cpf]);
   const kept = await chat.keep(all.result, [empty.id]);
-  await assert.rejects(
-    chat.window({ conversation: id, result: kept.id, columns: ["cpf"], offset: 0, limit: 100 }),
-    SourceError,
-  );
+  const hidden = await chat.window({
+    conversation: id,
+    result: kept.id,
+    columns: ["cpf"],
+    offset: 0,
+    limit: 100,
+  });
+  assert.ok(hidden.rows.some((row) => row.cpf === "Referência indisponível"));
+  assert.ok(hidden.rows.every((row) => row.cpf === null || row.cpf === "Referência indisponível"));
 });
 
 void it("projects CPF aliases by value, never RG, and rechecks the document on delivery", async () => {
