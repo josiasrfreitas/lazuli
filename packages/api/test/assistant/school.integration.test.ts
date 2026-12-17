@@ -148,3 +148,23 @@ void it("counts a class-linked makeup once in the teacher's clock time", async (
   const denied = await readSource(session("SECRETARY"), { nome });
   assert.deepEqual(denied, { status: "feedback", message: "Sem acesso." });
 });
+void it("reconciles enrollment history without projecting the justification", async () => {
+  const privateNote = "Internal note";
+  await db.enrollmentAction.create({
+    data: {
+      enrollmentId: fixture.enrollmentId,
+      kind: "ENTRY",
+      status: "APPLIED",
+      effectiveDate: harness.ns.sessionDate,
+      recordedById: harness.ns.admin.id,
+      justification: privateNote,
+    },
+  });
+  const screen = await harness.caller().classes.actions({ id: fixture.classId });
+  const result = await check("lista_movimentos", {
+    aluno: session().references.token(fixture.studentId),
+  });
+  assert.equal(result.total, screen.total);
+  assert.ok(result.total > 0);
+  assert.ok(!JSON.stringify(result).includes(privateNote));
+});
