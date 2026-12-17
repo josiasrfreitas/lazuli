@@ -1,3 +1,4 @@
+import { TRPCError } from "@trpc/server";
 import { literalNote } from "./support/note-text.js";
 import { authorizedAttachment, downloadNoteFile, receiveNoteFile } from "../src/notes/files.js";
 import assert from "node:assert/strict";
@@ -8,13 +9,13 @@ import { getStorage } from "@lazuli/storage";
 import { notesRouter } from "../src/notes/router.js";
 import type { StaffUser } from "../src/trpc/context.js";
 
-test("note scope, history and competing writers", async (t) => {
+void test("note scope, history and competing writers", async (testContext) => {
   const staffUser = await db.user.create({
     data: { role: "ADMIN", name: "Notes", email: randomUUID() + "@example.test" },
   });
   const { id: studentId } = await db.student.create({ data: { fullName: "Notes" } });
   const owner = { studentId };
-  t.after(async () => {
+  testContext.after(async () => {
     await db.noteAttachment.deleteMany({ where: { note: owner } });
     await db.storedFile.deleteMany({ where: { uploaderId: staffUser.id } });
     await db.noteRevision.deleteMany({ where: { note: owner } });
@@ -22,7 +23,7 @@ test("note scope, history and competing writers", async (t) => {
     await db.student.delete({ where: { id: studentId } });
     await db.user.delete({ where: { id: staffUser.id } });
   });
-  const caller = (role: StaffUser["role"]) =>
+  const caller = (role: StaffUser["role"]): ReturnType<typeof notesRouter.createCaller> =>
     notesRouter.createCaller({ db, staffUser: { ...staffUser, role } });
   const admin = caller("ADMIN");
   for (const client of ["chat", "cli"] as const) {
@@ -62,60 +63,45 @@ test("note scope, history and competing writers", async (t) => {
     ["SECRETARY", 2],
   ] as const) {
     assert.equal(await caller(role).count(owner), count);
-    assert.equal((await caller(role).list(owner)).length, count);
+    const list = await caller(role).list(owner);
+    assert.equal(list.length, count);
   }
   await assert.rejects(caller("TEACHER").count(owner), { code: "FORBIDDEN" });
   await assert.rejects(caller("SECRETARY").create({ owner, subject: "PERSONAL", body: "x" }), {
     code: "FORBIDDEN",
   });
   assert.deepEqual(await caller("SECRETARY").history(personal), []);
-  for (const role of ["TEACHER", "SECRETARY", "ADMIN", "SYSTEM_ADMIN", "COORDINATOR"] as const) {
-    const access = authorizedAttachment({ db, staffUser: { ...staffUser, role } }, file.id);
-    if (role === "TEACHER" || role === "SECRETARY" || role === "COORDINATOR")
-      await assert.rejects(access, { code: "NOT_FOUND" });
-    else assert.equal((await access).key, file.key);
-  }
-  for (const [fileName, body] of [
-    ["x.pdf", "%PDF"],
-    ["x.png", "%PDF-"],
-    ["x.pdf", "bogus"],
-  ] as const) {
-    const contentType = "application/pdf";
-    const request = new Request("https://example.test/file", {
-      method: "POST",
-      headers: {
-        origin: "https://example.test",
-        "content-type": contentType,
-        "x-upload-metadata": JSON.stringify({ fileName, contentType, byteLength: 5 }),
-      },
-      body,
-    });
-    assert.equal((await receiveNoteFile({ staffUser, db }, request)).status, 400);
-  }
+  await checkPersonalFile(staffUser, file);
+  await rejectInvalidUploads(staffUser);
   for (const [role, subject] of [
     ["COORDINATOR", "PERSONAL"],
     ["SECRETARY", "FINANCIAL"],
   ] as const) {
     await assert.rejects(caller(role).create({ owner, subject, body: "x" }), { code: "FORBIDDEN" });
     assert.deepEqual(await caller(role).history(personal), []);
-    assert.ok((await caller(role).list(owner)).every((row) => row.subject !== subject));
+    const visible = await caller(role).list(owner);
+    assert.ok(visible.every((row) => row.subject !== subject));
   }
   const results = await Promise.allSettled(
     ["a", "b"].map((body) => admin.edit({ ...personal, body, subject: "FINANCIAL" })),
   );
-  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
-  assert.equal(results.find((r) => r.status === "rejected")?.reason.code, "CONFLICT");
-  assert.equal((await caller("COORDINATOR").history(personal)).length, 2);
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+  const rejected = results.find((result) => result.status === "rejected");
+  assert.ok(rejected);
+  assert.ok(rejected.reason instanceof TRPCError);
+  assert.equal(rejected.reason.code, "CONFLICT");
+  const revisions = await caller("COORDINATOR").history(personal);
+  assert.equal(revisions.length, 2);
   assert.deepEqual(await caller("SECRETARY").history(personal), []);
   await assert.rejects(
     authorizedAttachment({ db, staffUser: { ...staffUser, role: "SECRETARY" } }, file.id),
     { code: "NOT_FOUND" },
   );
-  assert.equal(
-    (await authorizedAttachment({ db, staffUser: { ...staffUser, role: "COORDINATOR" } }, file.id))
-      .key,
-    file.key,
+  const readable = await authorizedAttachment(
+    { db, staffUser: { ...staffUser, role: "COORDINATOR" } },
+    file.id,
   );
+  assert.equal(readable.key, file.key);
   await assert.rejects(
     caller("SECRETARY").edit({ id: personal.id, version: 2, subject: "GENERAL", body: "x" }),
     { code: "NOT_FOUND" },
@@ -135,7 +121,8 @@ test("note scope, history and competing writers", async (t) => {
   });
   await assert.rejects(authorizedAttachment({ staffUser, db }, file.id), { code: "NOT_FOUND" });
   await admin.edit({ ...removed, subject: "GENERAL", body: "a", fileIds: [file.id] });
-  assert.equal((await authorizedAttachment({ staffUser, db }, file.id)).key, file.key);
+  const reattached = await authorizedAttachment({ staffUser, db }, file.id);
+  assert.equal(reattached.key, file.key);
   const colleague = notesRouter.createCaller({
     db,
     staffUser: { ...staffUser, id: randomUUID(), role: "SECRETARY" },
@@ -168,10 +155,13 @@ test("note scope, history and competing writers", async (t) => {
   await admin.remove(latest);
   assert.equal(await admin.count(owner), 3);
   await admin.restore(latest);
-  assert.equal((await authorizedAttachment({ staffUser, db }, file.id)).key, file.key);
+  const restored = await authorizedAttachment({ staffUser, db }, file.id);
+  assert.equal(restored.key, file.key);
   const literal = await admin.create({ owner, body: literalNote });
-  assert.equal((await admin.list(owner)).find((note) => note.id === literal.id)?.body, literalNote);
-  assert.equal((await admin.history(literal))[0]?.body, literalNote);
+  const notes = await admin.list(owner);
+  assert.equal(notes.find((note) => note.id === literal.id)?.body, literalNote);
+  const [first] = await admin.history(literal);
+  assert.equal(first?.body, literalNote);
   for (const body of ["   ", "a".repeat(20_001), "x\0y"])
     await assert.rejects(admin.create({ owner, body }), { code: "BAD_REQUEST" });
 });
@@ -238,3 +228,39 @@ test("a file opens in the page only when asked, and only in a safe format", asyn
     assert.equal(read.mock.callCount(), reads);
   }
 });
+
+async function rejectInvalidUploads(staffUser: StaffUser): Promise<void> {
+  for (const [fileName, body] of [
+    ["x.pdf", "%PDF"],
+    ["x.png", "%PDF-"],
+    ["x.pdf", "bogus"],
+  ] as const) {
+    const contentType = "application/pdf";
+    const request = new Request("https://example.test/file", {
+      method: "POST",
+      headers: {
+        origin: "https://example.test",
+        "content-type": contentType,
+        "x-upload-metadata": JSON.stringify({ fileName, contentType, byteLength: 5 }),
+      },
+      body,
+    });
+    const response = await receiveNoteFile({ staffUser, db }, request);
+    assert.equal(response.status, 400);
+  }
+}
+
+async function checkPersonalFile(
+  staffUser: StaffUser,
+  file: { id: string; key: string },
+): Promise<void> {
+  for (const role of ["TEACHER", "SECRETARY", "ADMIN", "SYSTEM_ADMIN", "COORDINATOR"] as const) {
+    const access = authorizedAttachment({ db, staffUser: { ...staffUser, role } }, file.id);
+    if (role === "TEACHER" || role === "SECRETARY" || role === "COORDINATOR")
+      await assert.rejects(access, { code: "NOT_FOUND" });
+    else {
+      const stored = await access;
+      assert.equal(stored.key, file.key);
+    }
+  }
+}

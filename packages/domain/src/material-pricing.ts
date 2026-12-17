@@ -55,6 +55,15 @@ export function materialFinalPriceQuote(input: {
 export const CARD_FEE_BEARERS = ["STUDENT", "SCHOOL"] as const;
 export type CardFeeBearer = (typeof CARD_FEE_BEARERS)[number];
 
+/** Use the booked fee, including any rounding from the card slip. */
+export function schoolReceiptCents(input: {
+  amountCents: number;
+  cardFeeCents: number;
+  cardFeeBearer: CardFeeBearer | null;
+}): number {
+  return input.amountCents - (input.cardFeeBearer === "SCHOOL" ? input.cardFeeCents : 0);
+}
+
 /**
  * The operator keeps a percentage of whatever goes on the card. When the student bears it the card
  * total grows until the school is left with the whole price; when the school does, the student pays
@@ -68,11 +77,16 @@ export function cardFeeQuote(input: {
   const { priceCents, cardFeePct, bearer } = input;
   const { totalCents } = materialFinalPriceQuote({ cashCents: priceCents, cardFeePct });
   const chargedCents = bearer === "STUDENT" ? totalCents : priceCents;
-  const schoolCents =
+  const feeCents =
     bearer === "STUDENT"
-      ? priceCents
-      : cardReceivableCents(priceCents, Math.round(cardFeePct * PERCENT_PRECISION));
-  return { feeCents: chargedCents - schoolCents, chargedCents, schoolCents };
+      ? chargedCents - priceCents
+      : chargedCents - cardReceivableCents(priceCents, Math.round(cardFeePct * PERCENT_PRECISION));
+  const schoolCents = schoolReceiptCents({
+    amountCents: priceCents,
+    cardFeeCents: feeCents,
+    cardFeeBearer: bearer,
+  });
+  return { feeCents, chargedCents, schoolCents };
 }
 
 /**

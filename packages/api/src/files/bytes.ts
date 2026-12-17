@@ -19,9 +19,12 @@ export function requireSameOrigin(request: Request): void {
 
 export function proofUploadInput<T extends { contentType: string }>(
   request: Request,
-  schema: z.ZodType<T>,
-  message = "Escolha um PDF, JPG ou PNG de até 5 MB.",
+  options: z.ZodType<T> | { schema: z.ZodType<T>; message: string },
 ): T {
+  const { schema, message } =
+    "schema" in options
+      ? options
+      : { schema: options, message: "Escolha um PDF, JPG ou PNG de até 5 MB." };
   requireSameOrigin(request);
   let metadata: Record<string, string | number>;
   try {
@@ -65,13 +68,7 @@ export async function proofBytes(
     throw new TRPCError({ code: "BAD_REQUEST", message: "Envio interrompido. Tente novamente." });
   const bytes = Buffer.concat(chunks, length);
   if (input.contentType === "image/webp") {
-    if (
-      bytes.toString("latin1", 0, 4) !== "RIFF" ||
-      bytes.toString("latin1", 8, 12) !== "WEBP" ||
-      !["VP8 ", "VP8L", "VP8X"].includes(bytes.toString("latin1", 12, 16)) ||
-      bytes.readUInt32LE(4) !== bytes.length - 8
-    )
-      throw new TRPCError({ code: "BAD_REQUEST", message: "WebP inválido." });
+    validateWebP(bytes);
     return bytes;
   }
   const signature = SIGNATURES[input.contentType];
@@ -81,4 +78,18 @@ export async function proofBytes(
       message: "O conteúdo não corresponde a um PDF, JPG ou PNG válido.",
     });
   return bytes;
+}
+
+function validateWebP(bytes: Buffer): void {
+  const sizeOffset = 4,
+    formatOffset = 8,
+    chunkOffset = 12,
+    chunkEnd = 16;
+  if (
+    bytes.toString("latin1", 0, sizeOffset) !== "RIFF" ||
+    bytes.toString("latin1", formatOffset, chunkOffset) !== "WEBP" ||
+    !["VP8 ", "VP8L", "VP8X"].includes(bytes.toString("latin1", chunkOffset, chunkEnd)) ||
+    bytes.readUInt32LE(sizeOffset) !== bytes.length - formatOffset
+  )
+    throw new TRPCError({ code: "BAD_REQUEST", message: "WebP inválido." });
 }

@@ -370,7 +370,7 @@ export const studentsRouter = router({
   updateNotes: adminProcedure.input(studentUpdateNotesInputSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
       action: "students.updateNotes",
-      work: (database) => updateProfileNote(database, ctx.staffUser.id, input),
+      work: (database) => updateProfileNote(database, { editorId: ctx.staffUser.id, input }),
       describe: async (_result, database) => ({
         subject: await studentSubject(database, input.id),
       }),

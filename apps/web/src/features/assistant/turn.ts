@@ -81,9 +81,9 @@ export function stopTurn(turn: Turn): Turn {
   return turn.status === "running" ? { ...turn, status: "stopped", progress: null } : turn;
 }
 
-/** An answer needs words: one that ends with none is a failure, never a blank. */
+/** An omitted position alone cannot complete a turn. */
 function finishTurn(turn: Turn): Turn {
-  return hasText(turn)
+  return hasText(turn) || turn.parts.some((part) => part.type !== "text" && part.type !== "omitted")
     ? { ...turn, status: "done", progress: null }
     : failTurn(turn, { reason: "failed" });
 }

@@ -163,7 +163,7 @@ export const studentUpdateNotesInputSchema = z
   .object({
     id: z.string().uuid(),
     version: z.number().int().nonnegative().optional(),
-    noteId: z.string().uuid().optional(),
+    noteId: z.string().uuid().nullish(),
     notes: noteBodySchema.nullish(),
   })
   .strict();

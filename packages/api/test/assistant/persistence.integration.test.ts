@@ -1,3 +1,4 @@
+import { readStudentAges } from "../../src/dashboard/home-audience.js";
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { db, createDbClient } from "@lazuli/db";
@@ -271,4 +272,58 @@ void it("restores all masked options even when the reply only mentioned payers",
   });
   assert.equal(previousChoices(restored.history).size, 0);
   await forgetConversation(session, restored.local);
+});
+
+void it("replays a stored legacy chart and preserves an explicit form on the same result", async (context) => {
+  await db.user.update({ where, data: { chatVersion: "LAPIS" } });
+  const turn = crypto.randomUUID();
+  const lease = await begin(session, { sessionId: turn, fresh: true, turn });
+  const active = await restore(session);
+  const conversation = await openConversation(session, active.local, {
+    signal: new AbortController().signal,
+  });
+  const { id } = await conversation.read({ nome: "lista_turmas" });
+  const old = { type: "chart", result: id, title: "Turmas", ["x"]: "turma", ["y"]: "vagas" };
+  const parts = [old, { ...old, form: "bar-horizontal", extra: [], split: null }];
+  active.history.archive.push({
+    turn,
+    question: "Quantas turmas?",
+    answer: JSON.stringify({ parts }),
+    ids: [id],
+    calls: new Map([[id, { nome: "lista_turmas" }]]),
+    table: undefined,
+  });
+  const value = await serialize(session, active);
+  await forgetConversation(session, active.local);
+  await finish(session, { lease, checkpoint: { ordinal: active.ordinal, value }, aborted: false });
+  const send = context.mock.method(globalThis, "fetch", () =>
+    Promise.reject(new Error("Unexpected provider call")),
+  );
+  const replayed = await ask(turn);
+  assert.doesNotMatch(replayed, /"type":"(?:failed|text)"/u);
+  assert.match(replayed, /"type":"done"/u);
+  assert.match(replayed, /"form":"bar"/u);
+  assert.match(replayed, /"form":"bar-horizontal"/u);
+  assert.equal(send.mock.callCount(), 0);
+});
+
+void it("groups the same active student records as Analytics on the fixture date", async () => {
+  const active = await restore(session);
+  try {
+    const chat = await openConversation(session, active.local, {
+      signal: new AbortController().signal,
+    });
+    const { result } = await chat.read({ nome: "lista_alunos", filtros: { situacao: "ACTIVE" } });
+    const { total, groups } = await readStudentAges(db, NOW);
+    assert.ok(total > 0);
+    assert.equal(result.rows.length, total);
+    for (const group of groups)
+      assert.equal(
+        result.rows.filter((row) => row.faixa_etaria === group.label).length,
+        group.count,
+        group.label,
+      );
+  } finally {
+    await forgetConversation(session, active.local);
+  }
 });

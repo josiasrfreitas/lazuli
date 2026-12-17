@@ -121,10 +121,10 @@ function spied(answer?: AssistantEngine["answer"]): {
   };
 }
 
-void it("opens with four questions and the promise to change nothing", () => {
+void it("opens with four questions and an invitation to ask", () => {
   const screen = open(spied().engine);
   assert.match(screen.host.textContent, /Lápis/u);
-  assert.match(screen.host.textContent, /não altero nada/u);
+  assert.match(screen.host.textContent, /O que você quer descobrir hoje/u);
   assert.equal(
     [...screen.host.querySelectorAll("button")].filter((one) => one.textContent.endsWith("?"))
       .length,
@@ -491,7 +491,7 @@ void it("never takes the old question to the new conversation", async () => {
   assert.equal(asked.length, 1);
   assert.equal(screen.host.querySelectorAll("[role=alert]").length, 0);
   // Only the example is left with those words: the opening is back.
-  assert.match(screen.host.textContent, /não altero nada/u);
+  assert.match(screen.host.textContent, /O que você quer descobrir hoje/u);
   assert.equal(button(screen, OVERDUE).disabled, false);
   screen.close();
   motion.off();
@@ -509,7 +509,7 @@ void it("never takes the old question along without a transition either", async 
     await Promise.resolve();
   });
   assert.equal(asked.length, 1);
-  assert.match(screen.host.textContent, /não altero nada/u);
+  assert.match(screen.host.textContent, /O que você quer descobrir hoje/u);
   screen.close();
 });
 
@@ -684,7 +684,7 @@ void it("offers another conversation when this one is over, never the same quest
       restart.click();
       await Promise.resolve();
     });
-    assert.match(screen.host.textContent, /não altero nada/u);
+    assert.match(screen.host.textContent, /O que você quer descobrir hoje/u);
     assert.equal(asked.length, 1);
     screen.close();
   }

@@ -339,3 +339,16 @@ export { installmentDetails } from "./internal/installment-details.js";
 export { installmentSnapshot } from "./internal/installments.js";
 export { cashMovements } from "./internal/cash-movements.js";
 export { renewalFinance } from "./internal/central-finance.js";
+export { contractSnapshot } from "./internal/contracts.js";
+export {
+  activeAllocation,
+  allocationAmounts,
+  paymentAmounts,
+  receiptFields,
+} from "./internal/student-payments-query.js";
+export { studentPaymentWhere } from "./internal/student-payments-query.js";
+export {
+  activeAgreementInstallment,
+  agreementHistoryInstallment,
+} from "./internal/installment-details.js";
+export { treatedBalance } from "./internal/treatment-preview.js";

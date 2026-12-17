@@ -88,7 +88,7 @@ async function replay(session: Session, { id, signal, send, turn }: RequestTurn)
     if (!entry) throw new AssistantError("expired");
     const conversation = await openConversation(session, local, { signal });
     const results = new Map<string, import("./result.js").Result>();
-    const decoded = await decode(entry.answer, { conversation, results });
+    const decoded = await decode(entry.answer, { conversation, results, stored: true });
     if (decoded.unknown) throw new AssistantError("expired");
     await emit(decoded, { signal, events: send });
     await send({ type: "done" });

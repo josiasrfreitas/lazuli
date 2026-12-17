@@ -598,7 +598,10 @@ void it("matches scheduling for projected classes, trials and free destinations"
     assert.equal(all.result.total, dates.length);
     const monday = all.result.rows.find((row) => row.data === "2044-04-04");
     assert.equal(String(monday?.turmas_em_conflito).split(",").length, 2);
-    const aluno = await chat.mask(student.fullName);
+    const masked = await chat.mask(student.fullName);
+    assert.match(masked, /^\[Mesma pessoa nos papéis ALUNO_\d+, INTERESSADO_\d+\]$/u);
+    const aluno = masked.match(/ALUNO_\d+/u)?.[0];
+    assert.ok(aluno);
     const { result } = await chat.read({ nome, filtros: { ...period, aluno } });
     assert.deepEqual(
       result.rows.map((row) => row.data),

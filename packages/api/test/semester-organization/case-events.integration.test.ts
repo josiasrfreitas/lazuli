@@ -270,10 +270,11 @@ void it("keeps the teacher's signal open across contacts and a financial handoff
   const risk = { ...signal, eventId: randomUUID() };
   await assert.rejects(office().recordCase({ ...risk, note: foreign }), { code: "NOT_FOUND" });
   await office().recordCase({ ...risk, note: own });
-  assert.equal((await office().caseHistory(target))[0]?.noteId, own.id);
+  const [linked] = await office().caseHistory(target);
+  assert.equal(linked?.noteId, own.id);
   for (const role of ["SECRETARY", "COORDINATOR"] as const) {
     const restricted = session(role, ENROLLMENT_ADMIN_ID).semesterOrganization;
-    const hidden = (await restricted.caseHistory(target))[0];
+    const [hidden] = await restricted.caseHistory(target);
     assert.equal(hidden?.id, risk.eventId);
     assert.equal(hidden?.noteId, null);
     await assert.rejects(restricted.recordCase({ ...risk, eventId: randomUUID(), note: own }), {
@@ -281,11 +282,19 @@ void it("keeps the teacher's signal open across contacts and a financial handoff
     });
   }
   const updated = await admin.notes.edit({ ...own, subject: "FINANCIAL", body: "Financeiro" });
-  const historyFor = (role: StaffUser["role"]) =>
-    session(role, ENROLLMENT_ADMIN_ID).semesterOrganization.caseHistory(target);
-  assert.equal((await historyFor("COORDINATOR"))[0]?.noteId, own.id);
-  assert.equal((await historyFor("SECRETARY"))[0]?.noteId, null);
+  const [financial] = await session(
+    "COORDINATOR",
+    ENROLLMENT_ADMIN_ID,
+  ).semesterOrganization.caseHistory(target);
+  const [redacted] = await session(
+    "SECRETARY",
+    ENROLLMENT_ADMIN_ID,
+  ).semesterOrganization.caseHistory(target);
+  assert.equal(financial?.noteId, own.id);
+  assert.equal(redacted?.noteId, null);
   await admin.notes.remove(updated);
-  assert.equal((await office().caseHistory(target))[0]?.noteId, null);
-  assert.equal((await state()).exitRiskActive, true);
+  const [removed] = await office().caseHistory(target);
+  assert.equal(removed?.noteId, null);
+  const finalState = await state();
+  assert.equal(finalState.exitRiskActive, true);
 });

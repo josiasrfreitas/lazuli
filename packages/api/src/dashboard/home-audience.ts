@@ -12,6 +12,20 @@ const AGE_BANDS: readonly { id: AgeGroupId; label: string; maximum: number }[] =
   { id: "adults", label: "Adultos", maximum: Infinity },
 ];
 
+const unknownAge = { id: "unknown", label: "Não informada" } as const;
+export function studentAge(birthDate: Date | null, today: string): number | null {
+  const birth = birthDate?.toISOString().slice(0, DATE_ONLY_LENGTH);
+  return birth && birth <= today
+    ? Number(today.slice(0, YEAR_LENGTH)) -
+        Number(birth.slice(0, YEAR_LENGTH)) -
+        Number(today.slice(MONTH_DAY_START) < birth.slice(MONTH_DAY_START))
+    : null;
+}
+
+export function ageBand(age: number | null): Pick<AgeGroup, "id" | "label"> {
+  return age === null ? unknownAge : AGE_BANDS.find((band) => age <= band.maximum)!;
+}
+
 const activeStudents = { deletedAt: null, status: "ACTIVE" } as const;
 
 export function countActiveStudents(database: Context["db"]): Promise<number> {
@@ -30,18 +44,11 @@ export async function readStudentAges(
   });
   const groups: AgeGroup[] = [
     ...AGE_BANDS.map(({ id, label }) => ({ id, label, count: 0 })),
-    { id: "unknown", label: "Não informada", count: 0 },
+    { ...unknownAge, count: 0 },
   ];
   let total = 0;
   for (const row of rows) {
-    const birth = row.birthDate?.toISOString().slice(0, DATE_ONLY_LENGTH);
-    const age =
-      birth && birth <= today
-        ? Number(today.slice(0, YEAR_LENGTH)) -
-          Number(birth.slice(0, YEAR_LENGTH)) -
-          Number(today.slice(MONTH_DAY_START) < birth.slice(MONTH_DAY_START))
-        : null;
-    const id = age === null ? "unknown" : AGE_BANDS.find((band) => age <= band.maximum)!.id;
+    const { id } = ageBand(studentAge(row.birthDate, today));
     groups.find((group) => group.id === id)!.count += row._count._all;
     total += row._count._all;
   }
