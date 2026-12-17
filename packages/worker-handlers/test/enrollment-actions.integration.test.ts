@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
+import { createCaller } from "@lazuli/api";
 import { db } from "@lazuli/db";
 import {
   processAllDueEnrollmentActions,
@@ -88,7 +89,7 @@ void it("drains more than one due batch on the same date and leaves tomorrow unt
   assert.equal(tomorrow.status, "SCHEDULED");
 });
 
-void it("closes the membership after the final covered day even without a scheduled action", async () => {
+void it("keeps memberships after contract expiry available for semester preparation until staff confirm departure", async () => {
   await clean();
   const fixture = await seed();
   await db.enrollmentAction.update({
@@ -98,21 +99,64 @@ void it("closes the membership after the final covered day even without a schedu
   const enrollment = await db.enrollment.findUniqueOrThrow({ where: { id: fixture.enrollmentId } });
   await db.contract.updateMany({
     where: { studentId: enrollment.studentId },
-    data: { endsOn: new Date("2026-10-07") },
+    data: { endsOn: new Date("2026-12-18") },
   });
   const membership = (): Promise<typeof enrollment> =>
     db.enrollment.findUniqueOrThrow({ where: { id: enrollment.id } });
-  await processAllDueEnrollmentActions({ database: db, now: new Date("2026-10-08T02:59:59Z") });
+  await processAllDueEnrollmentActions({ database: db, now: new Date("2026-12-19T02:59:59Z") });
   const active = await membership();
   assert.equal(active.exitDate, null);
-  await processAllDueEnrollmentActions({ database: db, now: new Date("2026-10-08T03:00:00Z") });
-  const closed = await membership();
-  assert.equal(closed.exitReason, "SUSPENDED");
-  assert.equal(closed.exitDate?.toISOString().slice(0, 10), "2026-10-08");
+  const now = new Date("2026-12-19T03:05:00Z");
+  await processAllDueEnrollmentActions({ database: db, now });
+  const next = await db.period.create({
+    data: {
+      name: PREFIX + "2027.1",
+      startDate: new Date("2027-01-01"),
+      endDate: new Date("2027-06-30"),
+    },
+  });
+  await db.classScheduleSlot.create({
+    data: {
+      classId: enrollment.classId,
+      weekday: "MONDAY",
+      startTime: new Date("1970-01-01T14:00:00Z"),
+      endTime: new Date("1970-01-01T15:00:00Z"),
+    },
+  });
+  const staffUser = {
+    id: ADMIN_ID,
+    role: "ADMIN" as const,
+    name: PREFIX + "Admin",
+    email: "issue157-worker-admin@example.com",
+    isEnabled: true,
+  };
+  const prepared = await createCaller({ db, staffUser, now }).semesterOrganization.prepare({
+    semesterId: next.id,
+  });
+  const current = await membership();
   const progress = await db.pedagogicalProgress.findUniqueOrThrow({
     where: { id: fixture.progressId },
   });
-  assert.equal(progress.endDate?.getTime(), closed.exitDate?.getTime());
+  assert.equal(current.exitDate, null);
+  assert.equal(current.exitReason, null);
+  assert.equal(progress.endDate, null);
+  assert.equal(progress.endReason, null);
+  assert.equal(prepared.students, 1);
+
+  await db.enrollmentAction.create({
+    data: {
+      enrollmentId: enrollment.id,
+      kind: "EXIT",
+      status: "SCHEDULED",
+      effectiveDate: new Date("2026-12-20"),
+      exitReason: "DROPPED",
+      recordedById: ADMIN_ID,
+    },
+  });
+  await processAllDueEnrollmentActions({ database: db, now: new Date("2026-12-20T03:05:00Z") });
+  const closed = await membership();
+  assert.equal(closed.exitReason, "DROPPED");
+  assert.deepEqual(closed.exitDate, new Date("2026-12-20"));
 });
 
 async function seed(): Promise<{ enrollmentId: string; progressId: string; actionId: string }> {
@@ -195,6 +239,12 @@ async function seed(): Promise<{ enrollmentId: string; progressId: string; actio
   });
 }
 async function clean(): Promise<void> {
+  const semester = { name: { startsWith: PREFIX } };
+  await db.semesterPlacementRevision.deleteMany({ where: { placement: { semester } } });
+  await db.semesterPlacement.deleteMany({ where: { semester } });
+  await db.semesterClassPlan.deleteMany({ where: { semester } });
+  await db.activityEvent.deleteMany({ where: { subjectName: { startsWith: PREFIX } } });
+  await db.classScheduleSlot.deleteMany({ where: { class: { semester } } });
   await db.enrollmentAction.deleteMany({
     where: { enrollment: { student: { fullName: { startsWith: PREFIX } } } },
   });
