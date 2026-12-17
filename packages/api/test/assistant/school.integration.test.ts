@@ -81,8 +81,11 @@ void it("reconciles reserved and available minutes with the absences screen", as
   const result = await check("lista_reposicoes", { de: sessionDate, ate: sessionDate });
   assert.equal(result.total, screen.total);
   assert.ok(screen.total > 0);
-  assert.equal(result.rows[0]?.agendados, screen.rows[0]?.reserved);
-  assert.equal(result.rows[0]?.pendentes, screen.rows[0]?.available);
+  assert.equal(result.rows[0]?.minutos_agendados, screen.rows[0]?.reserved);
+  assert.equal(result.rows[0]?.minutos_livres, screen.rows[0]?.available);
+  assert.equal(result.rows[0]?.minutos_repostos, screen.rows[0]?.compensated);
+  assert.equal(result.rows[0]?.minutos_perdidos, screen.rows[0]?.duration);
+  assert.equal(result.rows[0]?.minutos_por_realizar, screen.rows[0]?.duration);
   assert.equal(result.rows[0]?.compensada, false);
   const filtered = await read("lista_reposicoes", {
     aluno: session().references.token(fixture.studentId),
