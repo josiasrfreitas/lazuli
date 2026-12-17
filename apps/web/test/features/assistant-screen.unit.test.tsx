@@ -100,6 +100,10 @@ async function until(holds: () => boolean): Promise<void> {
   assert.ok(holds(), "the screen never reached the expected state");
 }
 
+/** A page of a table, and its rows without the room a last page keeps. */
+const PAGE = 15;
+const ROWS = "tbody tr:not([aria-hidden])";
+
 const OVERDUE = "Quem está com mensalidade atrasada?";
 
 /** The recorded engine at full speed, keeping what the screen asked for. */
@@ -159,11 +163,11 @@ void it("asks the server for each page and for the order, and never sorts the pa
   const { engine, reads } = spied();
   const screen = open(engine);
   await press(screen, OVERDUE);
-  await until(() => screen.host.querySelectorAll("tbody tr").length === 25);
+  await until(() => screen.host.querySelectorAll(ROWS).length === PAGE);
   assert.match(screen.host.textContent, /63 registros/u);
   assert.match(screen.host.querySelector("tfoot")?.textContent ?? "", /Total/u);
   await press(screen, "Próxima página");
-  await until(() => reads.at(-1)?.offset === 25);
+  await until(() => reads.at(-1)?.offset === PAGE);
   const header = [...screen.host.querySelectorAll("th button")].find((one) =>
     one.textContent.includes("Falta pagar"),
   );
@@ -174,7 +178,7 @@ void it("asks the server for each page and for the order, and never sorts the pa
   });
   await until(() => reads.at(-1)?.sort?.column === "saldo_reais");
   assert.equal(reads.at(-1)?.offset, 0);
-  assert.ok(reads.every((read) => read.limit === 25));
+  assert.ok(reads.every((read) => read.limit === PAGE));
   screen.close();
 });
 
@@ -605,7 +609,7 @@ void it("changes page, order and rows together, when the answer arrives", async 
     },
   });
   await press(screen, OVERDUE);
-  await until(() => screen.host.querySelectorAll("tbody tr").length === 25);
+  await until(() => screen.host.querySelectorAll(ROWS).length === PAGE);
   held = true;
   const { host } = screen;
   const state = (): {
@@ -614,25 +618,25 @@ void it("changes page, order and rows together, when the answer arrives", async 
     first: string;
     busy: string | null;
   } => ({
-    range: /(?:1|26|51)–\d+ de 63/u.exec(host.textContent)?.[0] ?? "",
+    range: /(?:1|16)–\d+ de 63/u.exec(host.textContent)?.[0] ?? "",
     order:
       [...host.querySelectorAll("th")]
         .find((one) => one.textContent.includes("Falta pagar"))
         ?.getAttribute("aria-sort") ?? null,
     first: host.querySelector("tbody tr")?.textContent ?? "",
-    busy: host.querySelector("[aria-busy][data-paged]")?.getAttribute("aria-busy") ?? null,
+    busy: host.querySelector("table")?.closest("[aria-busy]")?.getAttribute("aria-busy") ?? null,
   });
   const arrive = async (): Promise<void> => {
     gates.shift()?.();
     await until(() => state().busy === "false");
   };
   const before = state();
-  assert.equal(before.range, "1–25 de 63");
+  assert.equal(before.range, "1–15 de 63");
   await press(screen, "Próxima página");
   assert.deepEqual(state(), { ...before, busy: "true" });
   await arrive();
   const second = state();
-  assert.equal(second.range, "26–50 de 63");
+  assert.equal(second.range, "16–30 de 63");
   assert.notEqual(second.first, before.first);
   const header = [...host.querySelectorAll("th button")].find((one) =>
     one.textContent.includes("Falta pagar"),
@@ -644,7 +648,7 @@ void it("changes page, order and rows together, when the answer arrives", async 
   });
   assert.deepEqual(state(), { ...second, busy: "true" });
   await arrive();
-  assert.equal(state().range, "1–25 de 63");
+  assert.equal(state().range, "1–15 de 63");
   assert.equal(state().order, "ascending");
   assert.notEqual(state().first, second.first);
   screen.close();
@@ -653,9 +657,9 @@ void it("changes page, order and rows together, when the answer arrives", async 
 void it("orders the whole result by the words on screen, across its pages", async () => {
   const screen = open(spied().engine);
   await press(screen, OVERDUE);
-  await until(() => screen.host.querySelectorAll("tbody tr").length === 25);
+  await until(() => screen.host.querySelectorAll(ROWS).length === PAGE);
   const situations = (): string[] =>
-    [...screen.host.querySelectorAll("tbody tr")].map(
+    [...screen.host.querySelectorAll(ROWS)].map(
       (row) => row.querySelectorAll("td, th")[3]?.textContent ?? "",
     );
   const header = [...screen.host.querySelectorAll("th button")].find((one) =>
@@ -673,10 +677,9 @@ void it("orders the whole result by the words on screen, across its pages", asyn
   // Unsorted, the first page mixes the two; sorted, its 13 partial payments come together.
   await until(() => situations().lastIndexOf("Pago em parte") === 12);
   const read = situations();
-  for (const size of [25, 13]) {
+  for (const range of ["16–30", "31–45", "46–60", "61–63"]) {
     await press(screen, "Próxima página");
-    await until(() => screen.host.textContent.includes(size === 25 ? "26–50" : "51–63"));
-    await until(() => situations().length === size && situations()[0] === "Em atraso");
+    await until(() => screen.host.textContent.includes(range));
     read.push(...situations());
   }
   assert.equal(read.length, 63);
@@ -741,7 +744,7 @@ void it("turns the asked order around when the same column is pressed twice in a
   const { engine, reads } = spied();
   const screen = open(engine);
   await press(screen, OVERDUE);
-  await until(() => screen.host.querySelectorAll("tbody tr").length === 25);
+  await until(() => screen.host.querySelectorAll(ROWS).length === PAGE);
   const header = [...screen.host.querySelectorAll("th button")].find((one) =>
     one.textContent.includes("Falta pagar"),
   );

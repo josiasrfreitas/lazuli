@@ -54,7 +54,8 @@ function asking(question: string, expected: string): Story {
   return {
     play: async ({ canvas, userEvent }) => {
       await userEvent.type(await canvas.findByRole("textbox"), `${question}{Enter}`);
-      await expect((await canvas.findAllByText(expected))[0]).toBeInTheDocument();
+      const [first] = await canvas.findAllByText(expected);
+      await expect(first).toBeInTheDocument();
     },
   };
 }

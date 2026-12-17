@@ -8044,6 +8044,7 @@
   "assistantTableFailed": "I couldn't show this table. The rest of the answer still stands.",
   "assistantChartFailed": "I couldn't show this chart. The rest of the answer still stands.",
   "assistantPartFailed": "I couldn't show one part of this answer. The rest still stands.",
+  "assistantShowAll": "Show all {0} records",
   "assistantOneRow": "1 record",
   "assistantRows": "{0} records",
   "assistantCut": "Incomplete list: the query returned only the first {0} records. Ask for a shorter period or a narrower filter to see them all.",
