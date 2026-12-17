@@ -1,3 +1,7 @@
+import { teacherMonthlyHours } from "../../src/teachers/monthly-hours.js";
+import { cancelScheduledAction } from "../../src/enrollment/scheduled.js";
+import { closeEnrollment } from "../../src/enrollment/close.js";
+import { gradeDuringEnrollment } from "../../src/teachers/metrics-grades.js";
 import { completeGrades } from "../support/assessments.js";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
@@ -37,6 +41,7 @@ after(async () => {
   await harness.clean();
 });
 const book = createAliasBook();
+const extraStudents = new Set<string>();
 function session(
   role: "ADMIN" | "TEACHER" | "SECRETARY" = "ADMIN",
 ): Parameters<typeof readSource>[0] {
@@ -44,6 +49,7 @@ function session(
     [fixture.studentId, { name: "Student", kind: "ALUNO" }],
     [harness.ns.otherTeacher.id, { name: "Teacher", kind: "PROFESSOR" }],
   ]);
+  for (const id of extraStudents) names.set(id, { name: "Fixture", kind: "ALUNO" });
   return {
     db,
     requestId: "school",
@@ -206,5 +212,183 @@ void it("matches calendar starts in school time without exposing event titles", 
     assert.ok(!JSON.stringify(result).includes(title));
   } finally {
     await db.academicEvent.delete({ where: { id: event.id } });
+  }
+});
+
+async function plannedApril(): Promise<number> {
+  const teacher = harness.ns.otherTeacher.id;
+  const totals = await teacherMonthlyHours(db, { teacherIds: [teacher], now: fixture.after });
+  const result = await read("lista_carga", {
+    de: targetDate,
+    ate: "2088-04-30",
+    professor: session().references.token(teacher),
+  });
+  const minutes = result.rows.reduce((sum, row) => sum + Number(row.horas) * 60, 0);
+  assert.equal(minutes, totals.get(teacher)?.plannedMinutes);
+  return minutes;
+}
+void it("counts weekly slots without stored sessions and excludes closed days without attendance", async () => {
+  const slot = await db.classScheduleSlot.create({
+    data: {
+      classId: fixture.targetClassId,
+      weekday: "TUESDAY",
+      startTime: new Date("1970-01-01T14:00Z"),
+      endTime: new Date("1970-01-01T16:00Z"),
+    },
+  });
+  try {
+    const planned = await plannedApril();
+    assert.ok(planned > 120);
+    const closed = await db.schoolClosedDay.create({
+      data: { date: new Date(targetDate), reason: "Fixture" },
+    });
+    try {
+      assert.equal(await plannedApril(), planned - 120);
+    } finally {
+      await db.schoolClosedDay.delete({ where: { id: closed.id } });
+    }
+  } finally {
+    await db.classScheduleSlot.delete({ where: { id: slot.id } });
+  }
+});
+void it("preserves the appointment but adds no teaching time for a cancelled destination", async () => {
+  const where = { id: fixture.targetId };
+  await db.classSession.update({
+    where,
+    data: { status: "CANCELLED", cancelReason: "Fixture", cancelledAt: fixture.before },
+  });
+  try {
+    const visits = await read("lista_agendamentos", { de: targetDate, ate: targetDate });
+    assert.equal(visits.rows[0]?.destino_cancelado, true);
+    assert.equal(visits.rows[0]?.situacao, "SCHEDULED");
+    assert.equal(await plannedApril(), 0);
+  } finally {
+    await db.classSession.update({
+      where,
+      data: { status: "SCHEDULED", cancelReason: null, cancelledAt: null },
+    });
+  }
+});
+const future = new Date("2088-04-15");
+async function cancelAction(
+  enrollmentId: string,
+  kind: "ENTRY" | "RETURN" | "PAUSE",
+): Promise<void> {
+  const action = await db.enrollmentAction.create({
+    data: {
+      enrollmentId,
+      kind,
+      status: "SCHEDULED",
+      effectiveDate: future,
+      recordedById: harness.ns.admin.id,
+    },
+  });
+  await db.$transaction((database) =>
+    cancelScheduledAction({
+      database,
+      actionId: action.id,
+      staffUserId: harness.ns.admin.id,
+      now: fixture.before,
+    }),
+  );
+}
+void it("keeps cancelled entries and returns in the same history as the class screen", async () => {
+  for (const kind of ["ENTRY", "RETURN"] as const) {
+    const enrollment = await harness.enrollStudent({
+      classId: fixture.targetClassId,
+      stageId: fixture.stageId,
+      suffix: kind,
+      entryDate: future,
+    });
+    await cancelAction(enrollment.enrollmentId, kind);
+  }
+  const screen = await harness.caller().classes.actions({ id: fixture.targetClassId });
+  const result = await read("lista_movimentos", {
+    situacao: "CANCELLED",
+    turma: session().references.token(fixture.targetClassId),
+  });
+  assert.equal(result.total, screen.total);
+  assert.deepEqual(result.rows.map((row) => row.tipo).toSorted(), ["ENTRY", "RETURN"]);
+});
+void it("attributes a same-day withdrawal only to the applied exit", async () => {
+  const { enrollmentId } = await harness.enrollStudent({
+    classId: fixture.classId,
+    stageId: fixture.stageId,
+    suffix: "Closure",
+    entryDate: future,
+  });
+  await db.enrollmentAction.create({
+    data: {
+      enrollmentId,
+      kind: "ENTRY",
+      status: "APPLIED",
+      effectiveDate: future,
+      recordedById: harness.ns.admin.id,
+    },
+  });
+  await cancelAction(enrollmentId, "PAUSE");
+  await db.$transaction((database) =>
+    closeEnrollment({
+      database,
+      enrollmentId,
+      reason: "DROPPED",
+      staffUserId: harness.ns.admin.id,
+      now: new Date("2088-04-15T16:00Z"),
+    }),
+  );
+  const filters = { matricula: session().references.token(enrollmentId) };
+  const result = await read("lista_movimentos", filters);
+  assert.deepEqual(Object.fromEntries(result.rows.map((row) => [row.tipo, row.motivo])), {
+    ENTRY: null,
+    PAUSE: null,
+    EXIT: "DROPPED",
+  });
+  assert.equal((await read("lista_movimentos", { ...filters, motivo: "DROPPED" })).total, 1);
+});
+void it("keeps exam history but releases the class on the exclusive exit day", async () => {
+  const { enrollmentId, studentId } = await harness.enrollStudent({
+    classId: fixture.classId,
+    stageId: fixture.stageId,
+    suffix: "Grades",
+  });
+  extraStudents.add(studentId);
+  const progress = await db.pedagogicalProgress.findFirstOrThrow({ where: { enrollmentId } });
+  const caller = harness.caller(undefined, fixture.after);
+  const exit = "2088-03-11";
+  await caller.assessments.save({
+    progressId: progress.id,
+    version: 0,
+    grades: completeGrades().map((item) => ({
+      ...item,
+      assessedOn: item.phase === "BLOCK_ONE" ? sessionDate : exit,
+    })),
+  });
+  await db.$transaction((database) =>
+    closeEnrollment({
+      database,
+      enrollmentId,
+      reason: "DROPPED",
+      staffUserId: harness.ns.admin.id,
+      now: new Date(exit + "T16:00Z"),
+    }),
+  );
+  const enrollment = await db.enrollment.findUniqueOrThrow({
+    where: { id: enrollmentId },
+    include: { class: { include: { semester: true } }, progressRecords: true },
+  });
+  const [closed] = enrollment.progressRecords;
+  assert.ok(closed);
+  const result = await read("lista_notas", { aluno: session().references.token(studentId) });
+  assert.equal(result.total, completeGrades().length);
+  for (const day of [sessionDate, exit]) {
+    const eligible = gradeDuringEnrollment(new Date(day), {
+      semesterStart: enrollment.class.semester.startDate,
+      enrollment,
+      progress: closed,
+    });
+    const rows = result.rows.filter((row) => row.data === day);
+    assert.ok(rows.length > 0);
+    assert.equal(eligible, day === sessionDate);
+    assert.ok(rows.every((row) => (row.turma !== null) === eligible));
   }
 });

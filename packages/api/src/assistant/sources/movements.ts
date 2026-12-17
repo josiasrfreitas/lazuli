@@ -1,3 +1,5 @@
+import { actionHistory } from "../../classes/read.js";
+import { appliedClosureReason } from "../../enrollment/close.js";
 import {
   EnrollmentActionKind,
   EnrollmentActionStatus,
@@ -25,7 +27,7 @@ export const movements: Source = {
   subject: "movimentações de matrícula",
   example: "situacao=APPLIED",
   meaning:
-    "Histórico de matrícula por data efetiva, incluindo saídas, pausas e retornos. APPLIED é efetivado. Motivo cadastral, sem relato livre. Confira lista_matriculas para saídas sem evento.",
+    "Histórico de matrícula por data efetiva, incluindo saídas, pausas e retornos. APPLIED é efetivado. Motivo apenas de fechamento efetivado, sem relato livre. Confira lista_matriculas para saídas sem evento.",
   date: {
     column: "data",
     basis: "event",
@@ -77,14 +79,12 @@ export const movements: Source = {
     const ids = personIds?.get("aluno");
     const rows = await tx.enrollmentAction.findMany({
       where: {
-        deletedAt: null,
         effectiveDate: dateRange(context),
-        enrollment: {
-          deletedAt: null,
+        ...actionHistory({
           class: { deletedAt: null },
           student: { deletedAt: null },
           ...(ids ? { studentId: { in: [...ids] } } : {}),
-        },
+        }),
       },
       take: limit + 1,
       orderBy: { effectiveDate: "asc" },
@@ -106,10 +106,6 @@ export const movements: Source = {
     const days = await classDays(context, { ids: rows.map((row) => row.enrollment.classId) });
     return rows.map((row) => {
       const turma = references.token(row.enrollment.classId);
-      const reason =
-        row.enrollment.exitDate?.getTime() === row.effectiveDate.getTime()
-          ? row.enrollment.exitReason
-          : null;
       return {
         ...dateFields(dateOnly(row.effectiveDate)),
         movimento: references.token(row.id),
@@ -121,7 +117,7 @@ export const movements: Source = {
           : null,
         tipo: row.kind,
         situacao: row.status,
-        motivo: row.exitReason ?? reason,
+        motivo: appliedClosureReason(row),
         data_anterior: row.previousDate ? dateOnly(row.previousDate) : null,
         dias_da_turma: days.get(turma) ?? null,
       };

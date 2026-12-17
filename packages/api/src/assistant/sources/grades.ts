@@ -1,3 +1,4 @@
+import { gradeDuringEnrollment } from "../../teachers/metrics-grades.js";
 import { AcademicCompetence, AssessmentPhase } from "@lazuli/db/prisma";
 import { studentProgressWhere } from "../../assessments/read.js";
 import { dateOnly } from "../../assessments/data.js";
@@ -43,7 +44,7 @@ export const grades: Source = {
   example: "bloco=BLOCK_ONE",
   date: { column: "data", basis: "event", meaning: "Data da prova." },
   meaning:
-    "Nota por aluno, bloco (BLOCK_ONE/BLOCK_TWO/RECOVERY) e competência, pela data da prova. Pareie blocos pela mesma avaliacao, mesmo se o aluno mudou de nível. Última prova pela data da prova.",
+    "Nota por aluno, bloco (BLOCK_ONE/BLOCK_TWO/RECOVERY) e competência, pela data da prova. Pareie blocos pela mesma avaliacao, mesmo se o aluno mudou de nível. Última prova pela data da prova. A nota permanece no histórico sem turma se não houver vínculo vigente no dia da prova. O dia da saída já fica fora.",
   paths: ["assessments.student", "classes.list"],
   capabilities: [],
   columns: {
@@ -97,7 +98,18 @@ export const grades: Source = {
             progressRecords: {
               where,
               orderBy: [{ startDate: "desc" }, { id: "asc" }],
-              select: { startDate: true, endDate: true, enrollment: { select: { classId: true } } },
+              select: {
+                startDate: true,
+                endDate: true,
+                enrollment: {
+                  select: {
+                    classId: true,
+                    entryDate: true,
+                    exitDate: true,
+                    class: { select: { semester: { select: { startDate: true } } } },
+                  },
+                },
+              },
             },
           },
         },
@@ -106,10 +118,12 @@ export const grades: Source = {
     checkSize(rows.length);
     const labels = await catalogLabels(context);
     const gradesByClass = rows.map((row) => {
-      const classId = row.assessment.progressRecords.find(
-        (progress) =>
-          progress.startDate <= row.assessedOn &&
-          (!progress.endDate || progress.endDate >= row.assessedOn),
+      const classId = row.assessment.progressRecords.find((progress) =>
+        gradeDuringEnrollment(row.assessedOn, {
+          semesterStart: progress.enrollment.class.semester.startDate,
+          enrollment: progress.enrollment,
+          progress,
+        }),
       )?.enrollment.classId;
       return { row, classId };
     });

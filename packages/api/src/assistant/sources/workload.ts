@@ -1,10 +1,6 @@
-import { teachingMinutes } from "@lazuli/domain";
-import {
-  recordSessionInclude,
-  responsibleTeacher,
-  dateOnly,
-  timeOnly,
-} from "../../class-records/data.js";
+import { responsibleTeacherId, teachingMinutes } from "@lazuli/domain";
+import { meetingsBetween } from "../../teachers/schedule.js";
+import { independentTeachingTime } from "../../teachers/appointment-hours.js";
 import { appointments } from "./appointments.js";
 import { dateRange } from "./grades.js";
 import { catalogLabels } from "./labels.js";
@@ -23,63 +19,86 @@ import {
 import type { Row } from "../result.js";
 
 const minutesPerHour = 60;
-async function lessonTimes(context: ReadContext): Promise<Row[]> {
-  const { tx, references, personIds } = context;
-  const ids = personIds?.get("professor");
-  const filter = { in: [...(ids ?? [])] };
-  const sessions = await tx.classSession.findMany({
+async function workloadClasses(context: ReadContext, ids: readonly string[]): Promise<string[]> {
+  const filter = { in: [...ids] };
+  const dates = dateRange(context);
+  const rows = await context.tx.class.findMany({
     where: {
-      date: dateRange(context),
       deletedAt: null,
-      status: "SCHEDULED",
-      class: { deletedAt: null },
-      ...(ids
-        ? {
-            OR: [
-              { usualTeacherId: filter },
-              { classRecord: { teachingTeacherId: filter } },
-              { class: { teacherId: filter } },
-              { class: { teacherAssignments: { some: { teacherId: filter } } } },
-              { class: { substitutions: { some: { teacherId: filter } } } },
-            ],
-          }
-        : {}),
+      OR: [
+        { teacherId: filter },
+        { teacherAssignments: { some: { teacherId: filter } } },
+        { substitutions: { some: { teacherId: filter, date: dates } } },
+        {
+          sessions: {
+            some: {
+              date: dates,
+              OR: [{ usualTeacherId: filter }, { classRecord: { teachingTeacherId: filter } }],
+            },
+          },
+        },
+      ],
     },
     take: limit + 1,
-    select: {
-      id: true,
-      date: true,
-      startTime: true,
-      endTime: true,
-      scheduleSlotId: true,
-      responsibilityFrozenAt: true,
-      usualTeacherId: true,
-      classId: true,
-      class: { select: { ...recordSessionInclude.class.select, sharedStageId: true } },
-      classRecord: {
-        select: {
-          deletedAt: true,
-          teachingTeacher: recordSessionInclude.classRecord.include.teachingTeacher,
-        },
-      },
-    },
+    select: { id: true },
   });
-  checkSize(sessions.length);
+  checkSize(rows.length);
+  return rows.map((row) => row.id);
+}
+async function lessonTimes(context: ReadContext): Promise<Row[]> {
+  const { tx, references, personIds, now } = context;
+  const ids = personIds?.get("professor");
+  const meetings = await meetingsBetween({
+    database: tx,
+    from: context.from ?? "0001-01-01",
+    through: context.to ?? "9999-12-31",
+    now,
+    ...(ids ? { classIds: await workloadClasses(context, ids) } : {}),
+    budget: { take: limit + 1, check: checkSize },
+  });
+  const sessionIds = meetings.flatMap((row) => (row.sessionId ? [row.sessionId] : []));
+  const records = await tx.classSessionRecord.findMany({
+    where: { deletedAt: null, classSessionId: { in: sessionIds } },
+    select: { classSessionId: true, teachingTeacherId: true },
+  });
+  const actual = new Map(records.map((row) => [row.classSessionId, row.teachingTeacherId]));
+  const classes = await tx.class.findMany({
+    where: { id: { in: [...new Set(meetings.map((row) => row.classId))] } },
+    select: { id: true, sharedStageId: true },
+  });
+  const stages = new Map(classes.map((row) => [row.id, row.sharedStageId]));
   const labels = await catalogLabels(context);
-  return sessions.flatMap((row) => {
-    const person = responsibleTeacher({
-      ...row,
-      classRecord: row.classRecord?.deletedAt ? null : row.classRecord,
-    });
-    if (!person || (ids && !ids.includes(person.id))) return [];
+  return meetings.flatMap((row) => {
+    const teacherId =
+      (row.sessionId ? actual.get(row.sessionId) : null) ?? responsibleTeacherId(row);
+    if (!teacherId || (ids && !ids.includes(teacherId))) return [];
     return [
       {
-        ...eventDate(dateOnly(row.date)),
-        ...clock(timeOnly(row.startTime)),
-        fim: timeOnly(row.endTime),
-        professor: references.token(person.id),
+        ...eventDate(row.date),
+        ...clock(row.startTime),
+        fim: row.endTime,
+        professor: references.token(teacherId),
         turma: references.token(row.classId),
-        estagio: labels.stage(row.class.sharedStageId),
+        estagio: labels.stage(stages.get(row.classId)),
+        aula: row.sessionId ? references.token(row.sessionId) : null,
+      },
+    ];
+  });
+}
+function workloadVisits(lessons: Row[], visits: Row[]): Row[] {
+  const bySession = new Map(lessons.filter((row) => row.aula).map((row) => [row.aula, row]));
+  return visits.flatMap((visit) => {
+    const target = typeof visit.aula === "string" ? visit.aula : null;
+    if (independentTeachingTime(target)) return [visit];
+    const lesson = bySession.get(target);
+    if (!lesson || visit.destino_cancelado) return [];
+    return [
+      {
+        ...visit,
+        professor: lesson.professor ?? null,
+        hora: lesson.hora ?? null,
+        fim: lesson.fim ?? null,
+        data: lesson.data ?? null,
       },
     ];
   });
@@ -156,7 +175,7 @@ export const workload: Source = {
   subject: "carga docente",
   example: "de=2026-01-01",
   meaning:
-    "Carga docente datada. Intervalos por professor sem duplicar simultâneos. Horas de relógio em parcelas exclusivas. Atendimento dentro da aula não aumenta a carga. Inclui aulas e atendimentos, não visitas. Sem teto contratual. Inclui horários futuros. Uma atividade pode aparecer em vários intervalos.",
+    "Carga docente datada. Intervalos por professor sem duplicar simultâneos. Horas de relógio em parcelas exclusivas. Atendimento dentro da aula não aumenta a carga. Inclui aulas e atendimentos, não visitas. Sem teto contratual. Inclui horários futuros da grade. Professor registrado prevalece sobre o previsto. Uma atividade pode aparecer em vários intervalos.",
   date: { column: "data", basis: "event", meaning: "Data da aula ou do atendimento." },
   paths: ["classes.sessions", "classRecords.list", "appointments.list"],
   capabilities: ["teacher-performance"],
@@ -180,6 +199,6 @@ export const workload: Source = {
   async query(context) {
     const lessons = await lessonTimes(context);
     const visits = await appointments.query(context);
-    return segments([...lessons, ...visits]);
+    return segments([...lessons, ...workloadVisits(lessons, visits)]);
   },
 };

@@ -1,4 +1,4 @@
-import { weekdayOf } from "@lazuli/domain";
+import { saoPauloDateOnly, weekdayOf } from "@lazuli/domain";
 import type { Prisma } from "@lazuli/db";
 import { responsibilitySelect } from "./responsibility.js";
 import { loadTeacherIdentities } from "./identity-data.js";
@@ -127,13 +127,68 @@ async function hydrateScheduleTeachers(
     substitutions: substitutions.map((row) => ({ ...row, teacher: teachers.get(row.teacherId)! })),
   };
 }
+export type ScheduleBudget = { take: number; check: (count: number) => void };
+const DAY_MILLISECONDS = 86_400_000;
+type SlotContext = { range: ScheduleRange; now: Date };
+export function* weeklySlots(
+  classRow: LoadedScheduleData["classes"][number],
+  input: SlotContext,
+): Generator<{ date: string; slot: ScheduleClass["scheduleSlots"][number] }> {
+  const start = Math.max(
+    input.range.gte.getTime(),
+    (classRow.startDate ?? classRow.semester.startDate).getTime(),
+  );
+  const end = Math.min(input.range.lte.getTime(), classRow.semester.endDate.getTime());
+  for (let day = start; day <= end; day += DAY_MILLISECONDS) {
+    const date = new Date(day).toISOString().slice(0, ISO_DATE_LENGTH);
+    if (classRow.status === "ARCHIVED" && date >= saoPauloDateOnly(input.now)) continue;
+    for (const slot of classRow.scheduleSlots) {
+      if (slot.weekday === weekdayOf(date)) yield { date, slot };
+    }
+  }
+}
+// Select substitutions by session or exact slot/date pairs, including projected slots.
+function substitutionScope(
+  { classes, sessions }: Pick<LoadedScheduleData, "classes" | "sessions">,
+  input: SlotContext,
+): Prisma.ClassSubstitutionWhereInput {
+  const dates = new Map<string, Date[]>();
+  const add = (slot: string, date: Date): void => {
+    const days = dates.get(slot) ?? [];
+    days.push(date);
+    dates.set(slot, days);
+  };
+  for (const row of sessions) if (row.scheduleSlotId) add(row.scheduleSlotId, row.date);
+  for (const group of classes)
+    for (const { date, slot } of weeklySlots(group, input)) add(slot.id, new Date(date));
+  return {
+    OR: [
+      {
+        classSessionId: { in: sessions.filter((row) => !row.scheduleSlotId).map((row) => row.id) },
+      },
+      ...[...dates].map(([scheduleSlotId, days]) => ({ scheduleSlotId, date: { in: days } })),
+    ],
+  };
+}
 export async function loadScheduleData(
   database: Prisma.TransactionClient,
-  { range, classIds }: { range: ScheduleRange; classIds?: string[] | undefined },
+  {
+    range,
+    classIds,
+    budget,
+    now = new Date(),
+  }: {
+    now?: Date;
+    range: ScheduleRange;
+    classIds?: string[] | undefined;
+    budget?: ScheduleBudget | undefined;
+  },
 ): Promise<ScheduleData> {
   const scope = classIds ? { classId: { in: classIds } } : {};
-  const [classes, closedDays, sessions, substitutions] = await Promise.all([
+  const cap = budget ? { take: budget.take } : {};
+  const [classes, closedDays, sessions] = await Promise.all([
     database.class.findMany({
+      ...cap,
       where: { ...scheduleClassWhere(range), ...(classIds && { id: { in: classIds } }) },
       select: {
         ...classSelect,
@@ -145,18 +200,27 @@ export async function loadScheduleData(
       },
     }),
     database.schoolClosedDay.findMany({
+      ...cap,
       where: { deletedAt: null, date: range },
       select: { date: true },
     }),
     database.classSession.findMany({
+      ...cap,
       where: { date: range, ...scope },
       select: { ...sessionSelect, usualTeacher: false },
     }),
-    database.classSubstitution.findMany({
-      where: { date: range, ...scope },
-      orderBy: [{ recordedAt: "asc" }, { id: "asc" }],
-      select: { ...substitutionSelect, teacher: false },
-    }),
   ]);
+  for (const rows of [classes, closedDays, sessions]) budget?.check(rows.length);
+  const substitutions = await database.classSubstitution.findMany({
+    ...cap,
+    where: {
+      date: range,
+      ...scope,
+      ...(budget ? substitutionScope({ classes, sessions }, { range, now }) : {}),
+    },
+    orderBy: [{ recordedAt: "asc" }, { id: "asc" }],
+    select: { ...substitutionSelect, teacher: false },
+  });
+  budget?.check(substitutions.length);
   return hydrateScheduleTeachers(database, { classes, closedDays, sessions, substitutions });
 }

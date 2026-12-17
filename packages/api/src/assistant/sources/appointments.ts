@@ -21,7 +21,7 @@ export const appointments: Source = {
   example: "tipo=MAKEUP",
   date: { column: "data", basis: "event", meaning: "Data agendada do atendimento." },
   meaning:
-    "Atendimento por data agendada, tipo, professor, minutos previstos e realizados. Aula destino pode coincidir com carga da turma.",
+    "Atendimento por data agendada, tipo, professor, minutos previstos e realizados. Atendimento vinculado não acrescenta horas à turma. destino_cancelado indica que a aula de destino foi cancelada.",
   paths: ["appointments.list"],
   capabilities: [],
   columns: {
@@ -60,6 +60,7 @@ export const appointments: Source = {
     atrasado: field("Atrasado", flag),
     atendido: field("Atendido", flag),
     cancelado: field("Cancelado", flag),
+    destino_cancelado: field("Aula de destino cancelada", flag),
   },
   async query({ tx, actor, now, personIds, columns, from, to, references }) {
     const teachers = personIds?.get("professor");
@@ -93,6 +94,7 @@ export const appointments: Source = {
       atrasado: row.overdue,
       atendido: row.status === "ATTENDED",
       cancelado: row.status === "CANCELLED",
+      destino_cancelado: row.destinationCancelled,
     }));
   },
 };
