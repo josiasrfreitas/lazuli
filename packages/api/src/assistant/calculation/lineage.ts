@@ -98,3 +98,11 @@ export function requireOrigins(rows: Row[]): void {
 export function missingOrigins(rows: Row[]): boolean {
   return rows.some((row) => traces.get(row)?.lost === true);
 }
+export function distinctRow(rows: Row[]): Row {
+  const first = rows[0]!;
+  const references = rows.flatMap((row) => contributing(row) ?? []);
+  if (references.length === 0) return first;
+  const out = { ...first };
+  traces.set(out, { ...trace(first), installments: [...new Set(references)] });
+  return out;
+}

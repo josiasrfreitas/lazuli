@@ -31,7 +31,7 @@ export async function sqlInstallments(
   if (emptyProjection(rows, tables)) return [];
   if (tables.length !== 1 || !tables[0]!.columns.some((column) => column.name === "parcela"))
     return undefined;
-  const relation = simpleRelation(sql);
+  const relation = installmentRelation(sql);
   if (!relation) return;
   const result = await new Workspace(tables, signal).query("SELECT DISTINCT parcela " + relation);
   if (result.status !== "ok" || result.truncated) return undefined;
@@ -47,4 +47,25 @@ function orderedReferences(rows: Row[], tables: Result[]): string[] {
   if (tables.length !== 1) return selected;
   const keep = new Set(selected);
   return installments(tables[0]!.rows).filter((item) => keep.has(item));
+}
+
+function installmentRelation(sql: string): string | undefined {
+  const relation = simpleRelation(sql);
+  const masked = maskLiterals(sql);
+  if (!relation || !/\bfilter\s*\(/iu.test(masked)) return relation;
+  const aggregates = masked.match(/\b(?:sum|avg|count|min|max|total)\s*\(/giu);
+  const filter = /\bfilter\s*\(\s*where\b([^()]*)\)/iu.exec(masked);
+  if (!filter || aggregates?.length !== 1) return;
+  const start = filter.index + filter[0].indexOf(filter[1]!);
+  const condition = sql.slice(start, start + filter[1]!.length);
+  const where = maskLiterals(relation).search(/\bwhere\b/iu);
+  if (where < 0) return relation + " WHERE (" + condition + ")";
+  return (
+    relation.slice(0, where) +
+    " WHERE (" +
+    relation.slice(where + "where".length) +
+    ") AND (" +
+    condition +
+    ")"
+  );
 }

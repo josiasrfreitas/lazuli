@@ -1,3 +1,4 @@
+import { requireProof } from "./sql-proof.js";
 import type { Result, Row } from "../result.js";
 import type { SqlRequest } from "./contract.js";
 import { Workspace } from "./workspace.js";
@@ -133,7 +134,7 @@ function identityQuery({ sql }: SqlRequest, { sources, from, masked }: Plan): st
   );
 }
 export async function checkJoin(request: SqlRequest, output: Row[]): Promise<void> {
-  const parsed = plan(request);
+  const parsed = checkedPlan(request);
   preserveJoinedRows(request, output);
   if (!parsed) return;
   const { sources } = parsed;
@@ -201,4 +202,15 @@ function alignProjection(
   const first = new Map<string, Row>();
   for (const row of rows) if (!first.has(key(row))) first.set(key(row), row);
   return output.map((row) => first.get(key(row)) ?? {});
+}
+
+function checkedPlan(request: SqlRequest): Plan | undefined {
+  const parsed = plan(request);
+  const checks = parsed ? measures(parsed) : [];
+  const explicit =
+    parsed?.select.match(
+      /\bcount\s*\(\s*\*\s*\)\s+(?:as\s+)?(?:linhas(?:_da)?_juncao|joined_rows)\b/giu,
+    )?.length ?? 0;
+  requireProof(request, checks.length + explicit);
+  return parsed;
 }

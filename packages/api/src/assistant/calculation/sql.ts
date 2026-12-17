@@ -46,7 +46,7 @@ export async function runSql(
 
   await checkJoin(request, result.rows);
   const { rows, columns: names } = result;
-  const covered = coverage(input, { tables, engine: "sql", rows });
+  const covered = coverage(input, { tables, engine: "sql", rows, groups: request.groups });
   const summary = await sqlTotals(request);
   const included = await sqlInstallments(request, { rows, names });
   return {
@@ -55,6 +55,7 @@ export async function runSql(
       rows,
       names,
       included,
+      omitInstallments: /\bfilter\s*\(/iu.test(sql),
       known: sqlUnits(sql, tables),
       descriptions: new Map(),
       groupKeys: summary.grouped ? names : [],
@@ -65,7 +66,6 @@ export async function runSql(
 
 // SQLite otherwise treats an ISO timestamp with a timezone as UTC when deriving a date.
 function calendarInputs(request: SqlRequest): SqlRequest {
-  if (!/\b(?:date|strftime)\s*\(/iu.test(request.sql)) return request;
   return { ...request, tables: request.tables.map((table) => withCivilDates(table)) };
 }
 function withCivilDates(table: Result): Result {

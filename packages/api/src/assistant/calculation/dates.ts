@@ -22,3 +22,10 @@ export function shiftDay(value: string, offset: number): string {
   date.setUTCDate(date.getUTCDate() + offset);
   return date.toISOString().slice(0, width);
 }
+
+export function businessValue<T>(value: T): T | string {
+  return typeof value === "string" &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/iu.test(value)
+    ? civilDate(value)
+    : value;
+}

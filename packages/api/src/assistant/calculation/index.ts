@@ -87,10 +87,11 @@ export async function calculate(input: Input, context: Context): Promise<Result>
   const selected = selectEngine(input, engine);
   try {
     const tables = loadTables(input, context.results);
-    if (selected === "sql") return await calculateSql(input, { tables, signal });
+    if (selected === "sql")
+      return await calculateSql(input, { tables, signal, groups: context.groups });
     assertStepLimits(tables, input.steps);
     const raw = intersect(input.steps, { tables, groups: context.groups });
-    const covered = coverage(input, { tables, engine: selected });
+    const covered = coverage(input, { tables, engine: selected, groups: context.groups });
     return assemble(steps(raw, { tables, signal }), { tables, covered });
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -143,16 +144,20 @@ function loadTables(input: Input, results: Results): Result[] {
 }
 async function calculateSql(
   input: Input,
-  { tables, signal }: { tables: Result[]; signal: AbortSignal | undefined },
+  {
+    tables,
+    signal,
+    groups,
+  }: { tables: Result[]; signal: AbortSignal | undefined; groups: Context["groups"] },
 ): Promise<Result> {
   if (typeof input.sql === "string" && /GRUPO_\d+/i.test(input.sql))
     throw new Error(
       "Para recortar um grupo use steps filter com test eq sobre o resultado anterior.",
     );
 
-  coverage(input, { tables, engine: "sql" });
+  coverage(input, { tables, engine: "sql", groups });
   if (typeof input.sql !== "string") throw new Error("Informe sql com SELECT sobre os ids.");
-  const { output, covered } = await runSql(input, { sql: input.sql, tables, signal });
+  const { output, covered } = await runSql(input, { sql: input.sql, tables, signal, groups });
   return assemble(output, { tables, covered });
 }
 function assemble(
@@ -185,11 +190,11 @@ function assemble(
         ]),
       )
     : undefined;
-  const installments = included ?? (tables.length === 1 ? tables[0]?.installments : undefined);
+  const installments = included ?? inheritedInstallments(output, tables);
   return {
     name: "calcular",
     ...joinMarker(labeled.rows),
-    coverage: covered,
+    coverage: partialScopes(covered, output.partial),
     ...(installments ? { installments } : {}),
     ...labeled,
     ...(totals ? { totals } : {}),
@@ -263,4 +268,17 @@ function transferOrigins(output: Output, labeled: Pick<Result, "rows" | "columns
 }
 function joinMarker(rows: Row[]): Pick<Result, "joined"> {
   return rows.some((row) => joined(row)) ? { joined: true } : {};
+}
+function partialScopes(
+  scopes: NonNullable<Result["coverage"]>,
+  partial: boolean | undefined,
+): NonNullable<Result["coverage"]> {
+  if (!partial) return scopes;
+  return scopes.map((scope) => ({
+    ...scope,
+    filters: { ...scope.filters, recorte_parcial: true },
+  }));
+}
+function inheritedInstallments(output: Output, tables: Result[]): string[] | undefined {
+  return !output.omitInstallments && tables.length === 1 ? tables[0]?.installments : undefined;
 }

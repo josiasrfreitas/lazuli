@@ -8,4 +8,9 @@ export type Context = {
   groups?: ReadonlyMap<string, ReadonlySet<string>>;
   signal?: AbortSignal;
 };
-export type SqlRequest = { sql: string; tables: Result[]; signal: AbortSignal | undefined };
+export type SqlRequest = {
+  groups?: Context["groups"];
+  sql: string;
+  tables: Result[];
+  signal: AbortSignal | undefined;
+};

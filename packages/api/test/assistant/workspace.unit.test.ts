@@ -1,5 +1,7 @@
+import childProcess from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
 import assert from "node:assert/strict";
-import { it } from "node:test";
+import { it, mock } from "node:test";
 
 import { calculate } from "../../src/assistant/calculation/index.js";
 import { Busy } from "../../src/assistant/calculation/busy.js";
@@ -104,3 +106,48 @@ void it("aborts a running child and accepts another query", async () => {
     truncated: false,
   });
 });
+void it("restores both permits when two running queries expire", async () => {
+  const workspace = new Workspace([table]);
+  const unbounded =
+    "WITH numbers(n) AS (SELECT 1 FROM r1 UNION ALL SELECT n+1 FROM numbers) SELECT SUM(n) AS n FROM numbers";
+  const expired = await Promise.all([workspace.query(unbounded), workspace.query(unbounded)]);
+  assert.deepEqual(
+    expired.map((result) => result.status),
+    ["timeout", "timeout"],
+  );
+  await verifyBothPermits(workspace);
+});
+
+void it("restores both permits when child creation fails", async (context) => {
+  const workspace = new Workspace([table]);
+  const failure = new Error("child unavailable");
+  const spawn = context.mock.method(childProcess, "fork", () => {
+    throw failure;
+  });
+  syncBuiltinESMExports();
+  try {
+    const pending = [workspace.query("SELECT * FROM r1"), workspace.query("SELECT * FROM r1")];
+    await Promise.all(pending.map(async (item) => assert.rejects(item, failure)));
+  } finally {
+    spawn.mock.restore();
+    syncBuiltinESMExports();
+  }
+  await verifyBothPermits(workspace);
+});
+async function verifyBothPermits(workspace: Workspace): Promise<void> {
+  const spy = mock.method(childProcess, "fork");
+  syncBuiltinESMExports();
+  try {
+    const pending = [workspace.query("SELECT * FROM r1"), workspace.query("SELECT * FROM r1")];
+    const launched = spy.mock.callCount();
+    const results = await Promise.all(pending);
+    assert.equal(launched, 2);
+    assert.deepEqual(
+      results.map((result) => result.status),
+      ["ok", "ok"],
+    );
+  } finally {
+    spy.mock.restore();
+    syncBuiltinESMExports();
+  }
+}

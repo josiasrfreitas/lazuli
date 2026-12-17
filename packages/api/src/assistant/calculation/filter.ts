@@ -1,3 +1,4 @@
+import { businessValue } from "./dates.js";
 import type { Cell, Row } from "../result.js";
 import { check, compare } from "./metrics.js";
 import type { Filter } from "./steps.js";
@@ -43,7 +44,7 @@ function validateSample({ test, value }: Filter, sample: Cell | undefined): void
 }
 export function matchesFilter(step: Filter, record: Row): boolean {
   const { value, test, column } = step;
-  const current = record[column] ?? null;
+  const current = businessValue(record[column] ?? null);
   if (column === "dias_da_turma" && typeof current === "string" && scheduleTests.has(test))
     return matchesDay(step, current);
   if (test === "in") return (value as Cell[]).includes(current);
@@ -70,4 +71,10 @@ function ordered({ test, value }: Filter, current: Cell): boolean {
       return comparison <= 0;
     }
   }
+}
+export function onBusinessDay(step: Filter): Filter {
+  const value = Array.isArray(step.value)
+    ? step.value.map((item) => businessValue(item))
+    : businessValue(step.value);
+  return { ...step, value };
 }
