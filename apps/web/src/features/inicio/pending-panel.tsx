@@ -136,7 +136,7 @@ function PendingWarning({ state }: { state: PendingState }): ReactElement | null
 }
 
 /** The panel's body in each state: loading, failed, empty, ready. */
-function PendingContent({
+export function PendingContent({
   state,
   preferences,
   editing,
