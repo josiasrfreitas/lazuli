@@ -1,5 +1,6 @@
+import { isUnfinishedLesson } from "./lesson-time.js";
 import type { Prisma, TransactionClient } from "@lazuli/db";
-import { saoPauloDateOnly, sessionEndInstant } from "@lazuli/domain";
+import { saoPauloDateOnly } from "@lazuli/domain";
 import { computeEnrollmentsPercentInWindow } from "../attendance/percent.js";
 import { mean } from "./metric-rules.js";
 import type { MetricGroup, TeacherMetricsSummary } from "./metrics-types.js";
@@ -72,7 +73,7 @@ async function readLessonsAhead(
     classIds: classes.map((row) => row.id),
   });
   return grouped(
-    meetings.filter((row) => sessionEndInstant(row) > now),
+    meetings.filter((row) => isUnfinishedLesson(row, now)),
     (row) => row.classId,
   );
 }

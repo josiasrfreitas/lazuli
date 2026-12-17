@@ -1,6 +1,7 @@
 import { currentScholarshipContractWhere } from "./scholarship.js";
 import { searchIds } from "../search.js";
 import type { Prisma, TransactionClient } from "@lazuli/db";
+import { enrolledOn } from "@lazuli/db/enrollment-on";
 import type { Weekday } from "@lazuli/domain";
 import { effectiveTeacherId, saoPauloDateOnly, saoPauloMidnightToInstant } from "@lazuli/domain";
 import type { StudentListInput, StudentListStatusFilter } from "@lazuli/validators";
@@ -111,15 +112,7 @@ type StudentListWhereInput = {
 };
 
 function currentEnrollmentFilter(now: Date): Prisma.EnrollmentWhereInput {
-  const today = new Date(saoPauloDateOnly(now));
-  return {
-    deletedAt: null,
-    entryDate: { lte: today },
-    OR: [{ exitDate: null }, { exitDate: { gt: today } }],
-    actions: {
-      none: { status: "SCHEDULED", kind: { in: ["PAUSE", "EXIT"] }, effectiveDate: { lte: today } },
-    },
-  };
+  return enrolledOn(new Date(saoPauloDateOnly(now)));
 }
 function pageSelect(now: Date): typeof studentPageSelect {
   return {

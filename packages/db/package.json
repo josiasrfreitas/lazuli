@@ -9,6 +9,7 @@
     "./teacher-responsibility": "./src/teacher-responsibility.ts",
     "./appointment-evidence": "./src/appointment-evidence.ts",
     "./material-purchases": "./src/material-purchases.ts",
+    "./enrollment-on": "./src/enrollment-on.ts",
     "./enrollment-history": "./src/enrollment-history.ts",
     "./semester-placement-review": "./src/semester-placement-review.ts",
     "./formation": "./src/formation.ts",

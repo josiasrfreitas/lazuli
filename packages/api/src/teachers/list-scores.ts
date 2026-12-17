@@ -1,9 +1,10 @@
 import type { TransactionClient } from "@lazuli/db";
+import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { readStudentHealthBatch } from "@lazuli/db/student-health-batch";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { responsibilitySelect, usualTeacherOn } from "./responsibility.js";
 import { mean } from "./metric-rules.js";
-import { currentEnrollmentWhere, currentTeacherClassesWhere } from "./read.js";
+import { currentTeacherClassesWhere } from "./read.js";
 
 export async function teacherListScores(
   database: TransactionClient,
@@ -15,7 +16,7 @@ export async function teacherListScores(
     select: {
       ...responsibilitySelect,
       enrollments: {
-        where: { ...currentEnrollmentWhere(today), student: { deletedAt: null } },
+        where: { ...enrolledOn(today), student: { deletedAt: null } },
         select: { studentId: true },
       },
     },

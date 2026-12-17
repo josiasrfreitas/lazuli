@@ -1,5 +1,6 @@
 import type { Prisma } from "@lazuli/db";
-import { responsibleTeacherId, saoPauloDateOnly, sessionEndInstant } from "@lazuli/domain";
+import { responsibleTeacherId, saoPauloDateOnly } from "@lazuli/domain";
+import { isUnfinishedLesson } from "./lesson-time.js";
 import { meetingsBetween, type TeacherMeeting } from "./schedule.js";
 
 const ISO_DATE_LENGTH = 10;
@@ -52,7 +53,7 @@ export async function teacherNextLessons(
     classIds: classes.map((row) => row.id),
   });
   const ahead = meetings
-    .filter((row) => responsibleTeacherId(row) === teacherId && sessionEndInstant(row) > now)
+    .filter((row) => responsibleTeacherId(row) === teacherId && isUnfinishedLesson(row, now))
     .map((row) => nextLesson(row, teacherId));
   const byClass = new Map<string, NextLesson>();
   for (const lesson of ahead) if (!byClass.has(lesson.classId)) byClass.set(lesson.classId, lesson);

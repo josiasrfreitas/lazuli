@@ -1,0 +1,146 @@
+import type { Row } from "../../src/assistant/result.js";
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { planFilters } from "../../src/assistant/sources/filters.js";
+import { classes } from "../../src/assistant/sources/classes.js";
+import { installments } from "../../src/assistant/sources/installments.js";
+import { students } from "../../src/assistant/sources/students.js";
+import { createRegistry } from "../../src/assistant/sources/registry.js";
+
+const references = {
+  stages: new Map([["E1", "Etapa Inicial"]]),
+  token: () => {
+    throw new Error("Unexpected database id");
+  },
+  personRef: (value: string) => (value.startsWith("ALUNO_") ? value : undefined),
+  matchesName: (cell: string | number | boolean | null, value: string) => cell === value,
+};
+
+void it("combines weekday membership, stage label and typed filters without changing the input", () => {
+  const filters = { dias_da_turma: "terça-feira", estagio: "etapa inicial", com_vaga: true };
+  const first = { dias_da_turma: "terça, quinta", estagio: "E1", com_vaga: true };
+  const plan = planFilters({ source: classes, refs: references }, filters);
+  const result = plan.select([
+    first,
+    { ...first, com_vaga: false },
+    { ...first, dias_da_turma: "quinta" },
+  ]);
+  assert.deepEqual(result.rows, [first]);
+  assert.deepEqual(result.filters, { ...filters, estagio: "E1" });
+  assert.equal(filters.estagio, "etapa inicial");
+});
+
+void it("checks dates, types and filter names even before an empty read", () => {
+  const invalid: Record<string, string>[] = [
+    { de: "2026-02-29" },
+    { de: "2026-01-02", ate: "2026-01-01" },
+    { com_vaga: "true" },
+    { constructor: "x" },
+  ];
+  for (const filters of invalid) {
+    assert.throws(
+      () => planFilters({ source: classes, refs: references }, filters),
+      /Use de|Intervalo invertido|Filtro não aplicado/u,
+    );
+  }
+});
+
+void it("matches a person reference only in a declared person column", () => {
+  const plan = planFilters({ source: students, refs: references }, { nomeContem: "ALUNO_001" });
+  const result = plan.select([{ aluno: "ALUNO_001" }, { aluno: "ALUNO_002" }]);
+  assert.deepEqual(result.rows, [{ aluno: "ALUNO_001" }]);
+  assert.deepEqual(result.filters, { aluno: "ALUNO_001" });
+  assert.throws(
+    () =>
+      planFilters(
+        { source: students, refs: references },
+        { campoNome: "turma", nomeContem: "ALUNO_001" },
+      ),
+    /coluna de pessoa/u,
+  );
+});
+
+void it("refuses duplicate keys and invalid date axes", () => {
+  assert.throws(() => createRegistry([classes, classes]), /Invalid source definition/u);
+  assert.throws(
+    () => createRegistry([{ ...classes, date: { ...classes.date, column: "turma" } }]),
+    /Invalid source definition/u,
+  );
+});
+
+void it("rejects invalid references in filters even without any matching row", () => {
+  for (const filters of [
+    { aluno: "ALUNO_Synthetic Example" },
+    { nomeContem: "ALUNO_Synthetic Example" },
+    { turma: "REF_Synthetic Example" },
+  ]) {
+    assert.throws(
+      () => planFilters({ source: students, refs: references }, filters).select([]),
+      /Referência inválida/u,
+    );
+  }
+});
+
+void it("requires a complete stage label before falling back to a partial code", () => {
+  const rows = ["E1 · Trilha 1", "E1 · Trilha 2", "E1-A"].map((estagio) => ({ estagio }));
+  const context = { source: students, refs: references };
+  const select = (estagio: string): Row[] => planFilters(context, { estagio }).select(rows).rows;
+  assert.throws(() => select("e1"), /E1 · Trilha 1, E1 · Trilha 2$/u);
+  assert.deepEqual(select("E1 · Trilha 2"), [rows[1]]);
+  assert.deepEqual(select("E1-A"), [rows[2]]);
+  assert.deepEqual(
+    planFilters(context, { estagio: "E1" }).select([{ estagio: "E1" }, rows[2] ?? {}]).rows,
+    [{ estagio: "E1" }],
+  );
+});
+
+void it("rejects multiple partial stage matches and accepts a unique one", () => {
+  const rows = [{ estagio: "Z1-A" }, { estagio: "Z1-B" }];
+  const context = { source: students, refs: references };
+  assert.throws(() => planFilters(context, { estagio: "Z1" }).select(rows), /Z1-A, Z1-B$/u);
+  assert.deepEqual(planFilters(context, { estagio: "B" }).select(rows).rows, [rows[1]]);
+});
+
+void it("does not substitute a partial stage when a filter removed the exact code", () => {
+  const context = { source: students, refs: references, stageCodes: new Set(["e1", "e1-a"]) };
+  const plan = planFilters(context, { estagio: "E1" });
+  assert.throws(() => plan.select([{ estagio: "E1-A" }]), /Confira estagio/u);
+});
+
+for (const [source, field, valid, other] of [
+  [classes, "situacao", "ARCHIVED", "ACTIVE"],
+  [classes, "tipo", "VIP", "REGULAR"],
+  [classes, "formato", "ONLINE", "IN_PERSON"],
+  [classes, "dias_da_turma", "segunda", "terça"],
+  [students, "situacao", "SUSPENDED", "ACTIVE"],
+  [students, "dias_da_turma", "segunda", "terça"],
+  [installments, "situacao", "WAIVED", "PAID"],
+  [installments, "tipo", "OTHER", "TUITION"],
+  [installments, "grupo", "acordo", "normal"],
+  [installments, "dia_semana", "sábado", "quinta"],
+] as const) {
+  void it("accepts absent values and rejects unknown ones in " + source.key + "." + field, () => {
+    const context = { source, refs: references };
+    const filters = { [field]: valid };
+    const selection = planFilters(context, filters).select([{ [field]: other }]);
+    assert.deepEqual(selection.rows, []);
+    assert.deepEqual(selection.filters, filters);
+    const row = { [field]: valid };
+    assert.deepEqual(planFilters(context, filters).select([row]).rows, [row]);
+    assert.throws(
+      () => planFilters(context, { [field]: "invalid" }).select([]),
+      (error: Error) => error.message.includes(valid) && error.message.includes(other),
+    );
+  });
+}
+
+void it("reports the omitted suggestion count only beyond thirty", () => {
+  const context = { source: classes, refs: references };
+  const rows = Array.from({ length: 32 }, (_unused, index) => ({
+    semestre: "value-" + String(index + 1),
+  }));
+  const select = (): Row[] => planFilters(context, { semestre: "missing" }).select(rows).rows;
+  assert.throws(select, /value-30.*2 .*fora/u);
+  rows.splice(30);
+  assert.throws(select, /value-30$/u);
+});
