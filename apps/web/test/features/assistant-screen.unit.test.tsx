@@ -264,15 +264,18 @@ function spoken(): {
   engine: AssistantEngine;
   asked: Asked[];
   say: (index: number, ...events: AnswerEvent[]) => Promise<void>;
+  /** The connection goes: the answer ends without saying how. */
+  drop: (index: number) => Promise<void>;
 } {
   const asked: Asked[] = [];
-  const queues: AnswerEvent[][] = [];
+  const queues: (AnswerEvent | "drop")[][] = [];
   const wakes: (() => void)[] = [];
   const { engine } = spied(async function* (input, signal) {
     const index = asked.push({ ...input, signal }) - 1;
     const queue = (queues[index] ??= []);
     for (;;) {
       const event = queue.shift();
+      if (event === "drop") throw new Error("connection lost");
       if (event) yield event;
       else
         await new Promise<void>((resolve) => {
@@ -281,16 +284,13 @@ function spoken(): {
       if (event?.type === "done") return;
     }
   });
-  return {
-    engine,
-    asked,
-    say: (index, ...events) =>
-      act(async () => {
-        (queues[index] ??= []).push(...events);
-        wakes[index]?.();
-        await new Promise((resolve) => setTimeout(resolve, 5));
-      }),
-  };
+  const tell = (index: number, ...events: (AnswerEvent | "drop")[]): Promise<void> =>
+    act(async () => {
+      (queues[index] ??= []).push(...events);
+      wakes[index]?.();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+  return { engine, asked, say: tell, drop: (index) => tell(index, "drop") };
 }
 
 const says = (delta: string): AnswerEvent => ({ type: "text", position: 0, delta });
@@ -336,11 +336,71 @@ void it("retries once when the button is pressed twice", async () => {
     await Promise.resolve();
   });
   assert.equal(asked.length, 2);
-  // Another try is another turn; the server tells it from the same one sent twice.
+  // The server said it failed, so this is another asking.
   assert.notEqual(asked[0]?.turn, asked[1]?.turn);
   assert.equal(asked[0]?.conversation, asked[1]?.conversation);
   assert.equal(questions(screen, OVERDUE), 1);
   await say(1, says("Agora sim"), { type: "done" });
+  assert.match(screen.host.textContent, /Agora sim/u);
+  screen.close();
+});
+
+void it("repeats the same asking while nothing says it failed, and asks a new one only then", async () => {
+  const { engine, asked, say, drop } = spoken();
+  const screen = open(engine);
+  const turns = (): number[] => {
+    const ids = [...new Set(asked.map((one) => one.turn))];
+    return asked.map((one) => ids.indexOf(one.turn));
+  };
+  await press(screen, OVERDUE);
+  await say(0, says("Pela metade"));
+  await drop(0);
+  assert.match(screen.host.textContent, /A conexão caiu/u);
+  // Nothing is asked by itself: the person decides.
+  assert.deepEqual(turns(), [0]);
+  await press(screen, "Tentar de novo");
+  await say(1, { type: "failed", reason: "running" });
+  await press(screen, "Tentar de novo");
+  await press(screen, "Parar resposta");
+  await press(screen, "Tentar de novo");
+  assert.deepEqual(turns(), [0, 0, 0, 0]);
+  // The answer was ready on the server: it comes back, once.
+  await say(3, says("Guardada"), { type: "done" });
+  assert.match(screen.host.textContent, /Guardada/u);
+  assert.doesNotMatch(screen.host.textContent, /Pela metade/u);
+  assert.equal(questions(screen, OVERDUE), 1);
+  await write(screen, OVERDUE);
+  await press(screen, "Enviar pergunta");
+  assert.deepEqual(turns(), [0, 0, 0, 0, 1]);
+  screen.close();
+});
+
+void it("asks anew in the same press when the server has no answer to give back", async () => {
+  const { engine, asked, say, drop } = spoken();
+  const screen = open(engine);
+  await press(screen, OVERDUE);
+  await drop(0);
+  await press(screen, "Tentar de novo");
+  await say(1, { type: "failed", reason: "connection" });
+  assert.equal(asked.length, 3);
+  assert.equal(asked[1]?.turn, asked[0]?.turn);
+  assert.notEqual(asked[2]?.turn, asked[0]?.turn);
+  assert.doesNotMatch(screen.host.textContent, /A conexão caiu/u);
+  // The new one is also lost: it is now the one to repeat, and nothing goes on by itself.
+  await drop(2);
+  assert.equal(asked.length, 3);
+  await press(screen, "Tentar de novo");
+  assert.equal(asked[3]?.turn, asked[2]?.turn);
+  // Once the server is answering it, a failure there is not a reason to ask by itself.
+  await say(
+    3,
+    { type: "reading", source: "lista_parcelas" },
+    { type: "failed", reason: "connection" },
+  );
+  assert.equal(asked.length, 4);
+  await press(screen, "Tentar de novo");
+  await say(4, { type: "failed", reason: "connection" });
+  await say(5, says("Agora sim"), { type: "done" });
   assert.match(screen.host.textContent, /Agora sim/u);
   screen.close();
 });
