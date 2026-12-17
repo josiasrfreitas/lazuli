@@ -1,5 +1,6 @@
+import { currentActor } from "./actor.js";
 import { lunaLabEnabled } from "./config.js";
-import { saoPauloDateOnly } from "@lazuli/domain";
+
 import { createReservedAssistantModel } from "@lazuli/integrations/chat-model";
 import type { AnswerPart } from "./answer.js";
 import { createAssistant } from "./engine.js";
@@ -7,7 +8,7 @@ import type { History } from "./history.js";
 import { labModel } from "./lab-model.js";
 import { meter, type Reserve } from "./meter.js";
 import { openConversation, type Session } from "./session.js";
-import { semesterLabel } from "./sources/labels.js";
+
 import type { Events } from "./tools.js";
 const luna = "gpt-6-luna";
 type Input = {
@@ -49,18 +50,5 @@ export async function runLabTurn(session: Session, input: Input): Promise<Answer
   const { id, question, signal, history, events } = input;
   const conversation = await openConversation(session, id, { signal });
   const answer = await responder(session, input);
-  const now = session.now ?? new Date();
-  const day = new Date(saoPauloDateOnly(now));
-  const period = await session.db.period.findFirst({
-    where: { deletedAt: null, startDate: { lte: day }, endDate: { gte: day } },
-    orderBy: { endDate: "desc" },
-    select: { name: true, startDate: true, endDate: true },
-  });
-  const semester = period ? semesterLabel(period) : "sem semestre vigente";
-  return answer(
-    { now, role: session.staffUser.role, semester },
-    { question, history, conversation },
-    events,
-    signal,
-  );
+  return answer(await currentActor(session), { question, history, conversation }, events, signal);
 }
