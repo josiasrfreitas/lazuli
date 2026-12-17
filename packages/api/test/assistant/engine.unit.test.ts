@@ -108,7 +108,16 @@ void test("shares one tool-free rewrite between an unknown alias and an invalid 
     const body = serializedBody(init?.body);
     choices.push((JSON.parse(body) as { tool_choice: string }).tool_choice);
     if (choices.length === 2) assert.match(body, /gráfico.*resultado r99 inexistente/iu);
-    const chart = { type: "chart", result: "r99", title: "Turmas", ["x"]: "turma", ["y"]: "vagas" };
+    const chart = {
+      type: "chart",
+      form: "bar",
+      extra: [],
+      split: null,
+      result: "r99",
+      title: "Turmas",
+      ["x"]: "turma",
+      ["y"]: "vagas",
+    };
     return Promise.resolve(
       catalogStream(false, { answer: JSON.stringify({ parts: [text, chart] }) }),
     );
@@ -502,4 +511,64 @@ void test("explains which joined column to use without exposing the conflicting 
   );
   assert.match(feedback, /estagio tem valores diferentes.*r2_estagio.*SQL/u);
   assert.doesNotMatch(feedback, /private-left|private-right/u);
+});
+
+void test("changes only the chart form on agora em pizza in the same conversation", async () => {
+  const history: History = { archive: [], messages: [] };
+  const events: AnswerEvent[] = [];
+  const bodies: string[] = [];
+  const answer = replay((_url, init) => {
+    bodies.push(serializedBody(init?.body));
+    const chart = {
+      type: "chart",
+      result: "r1",
+      title: "Vagas",
+      ["x"]: "turma",
+      ["y"]: "vagas",
+      extra: [],
+      split: null,
+      form: bodies.length === 1 ? "ring" : "pie",
+    };
+    return Promise.resolve(
+      catalogStream(false, { answer: JSON.stringify({ parts: [text, chart] }) }),
+    );
+  });
+  const shared: Conversation = {
+    ...conversation,
+    result: (id) => {
+      assert.equal(id, "r1");
+      return Promise.resolve({
+        name: "lista_turmas",
+        rows: [
+          { turma: "A", vagas: 1 },
+          { turma: "B", vagas: 2 },
+        ],
+        columns: [
+          { name: "turma", type: "text" },
+          { name: "vagas", type: "number" },
+        ],
+        total: 2,
+        cut: false,
+        filters: {},
+      });
+    },
+  };
+  for (const question of ["Vagas em anel", "agora em pizza"])
+    await answer(
+      actor,
+      { question, history, conversation: shared },
+      capture(events),
+      new AbortController().signal,
+    );
+  assert.equal(bodies.length, 2);
+  assert.match(bodies[0]!, /"required":\[[^\]]*"form","extra","split"\]/u);
+  assert.match(bodies[1]!, /agora em pizza/u);
+  assert.match(bodies[1]!.replaceAll("\\", ""), /"form":"ring"/u);
+  assert.match(history.archive[1]!.answer, /"form":"pie"/u);
+  assert.deepEqual(
+    events
+      .filter((event) => event.type === "part")
+      .map((event) => event.part.type === "chart" && event.part.form),
+    ["ring", "pie"],
+  );
 });

@@ -1,3 +1,4 @@
+import { studentAge, ageBand } from "../../dashboard/home-audience.js";
 import { StudentStatus } from "@lazuli/db/prisma";
 import { catalogLabels } from "./labels.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
@@ -27,17 +28,14 @@ import {
   type Source,
 } from "./contract.js";
 
-const yearLength = 4;
-const monthOffset = 5;
-function age(birth: Date | null, today: string): number | null {
-  if (!birth) return null;
-  const date = birth.toISOString().slice(0, dateLength);
-  return (
-    Number(today.slice(0, yearLength)) -
-    Number(date.slice(0, yearLength)) -
-    Number(today.slice(monthOffset) < date.slice(monthOffset))
-  );
+function ageFields(
+  birthDate: Date | null,
+  today: string,
+): { idade: number | null; faixa_etaria: string } {
+  const age = studentAge(birthDate, today);
+  return { idade: age, faixa_etaria: ageBand(age).label };
 }
+
 async function firstEntries(
   { tx, now }: ReadContext,
   ids: string[],
@@ -88,7 +86,7 @@ export const students: Source = {
   },
   meaning:
     activeStudentMeaning +
-    " Aluno por cadastro, idade hoje, responsável e matrícula atual mais recente. estagio é a progressão individual ou o estágio da turma quando não há progressão. estagio_turma, professor, trilha e dias são da turma atual.",
+    " Aluno por cadastro, idade hoje e faixa_etaria do Analytics, responsável e matrícula atual mais recente. estagio é a progressão individual ou o estágio da turma quando não há progressão. estagio_turma, professor, trilha e dias são da turma atual.",
   paths: ["students.list", "students.byId", "classes.list"],
   capabilities: [],
   columns: {
@@ -98,6 +96,7 @@ export const students: Source = {
     cpf: field("CPF", documentReference),
     cpf_responsavel: field("CPF do responsável", documentReference),
     idade: field("Idade", quantity("years")),
+    faixa_etaria: field("Faixa etária", label),
     responsavel: field("Responsável", person),
     situacao: field(
       "Situação",
@@ -182,7 +181,7 @@ export const students: Source = {
         aluno: references.token(row.id),
         cpf: references.document(row.id),
         cpf_responsavel: row.guardianId ? references.document(row.guardianId) : null,
-        idade: age(row.birthDate, today),
+        ...ageFields(row.birthDate, today),
         responsavel: row.guardianId ? references.token(row.guardianId) : null,
         situacao: row.status,
         matricula: current ? references.token(current.id) : null,
