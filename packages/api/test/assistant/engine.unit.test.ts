@@ -76,6 +76,7 @@ void test("keeps text, omits foreign tables and only sends the masked question",
     await answer(actor, { ...turn, question }, capture(events), new AbortController().signal);
   assert.equal(bodies.length, 2);
   assert.equal(history.archive.length, 2);
+  assert.equal(history.archive[0]?.answer, JSON.stringify({ parts: [null, text] }));
   for (const body of bodies) {
     assert.doesNotMatch(body, /nome privado/);
     assert.match(body, /ALUNO_001/);

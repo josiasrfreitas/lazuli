@@ -39,7 +39,7 @@ function validColumns(columns: string[], fields: ReadonlyMap<string, object>): b
     columns.every((name) => fields.has(name))
   );
 }
-export type Decoded = { answer: (AnswerPart | null)[]; unknown: boolean };
+export type Decoded = { masked: string; answer: (AnswerPart | null)[]; unknown: boolean };
 export async function decode(
   raw: string,
   { conversation, results }: { conversation: Conversation; results: Results },
@@ -47,15 +47,19 @@ export async function decode(
   const { parts } = z
     .strictObject({ parts: z.array(z.unknown()).max(partLimit) })
     .parse(JSON.parse(raw));
+  // Keep the original aliases for revalidation, but never retry an omitted position.
+  const accepted: (AnswerPart | null)[] = [];
   const answer: (AnswerPart | null)[] = [];
   let unknown = false;
   for (const value of parts) {
     const parsed = part.safeParse(value).data;
     if (!parsed || !(await allowed(parsed, { conversation, results }))) {
+      accepted.push(null);
       answer.push(null);
       continue;
     }
 
+    accepted.push(parsed);
     const delivered = await conversation.deliver(
       parsed.type === "text" ? parsed.text : parsed.title,
     );
@@ -67,7 +71,7 @@ export async function decode(
     );
   }
   if (!unknown && !answer.some((piece) => hasText(piece))) throw new Error("Missing text");
-  return { answer, unknown };
+  return { answer, unknown, masked: JSON.stringify({ parts: accepted }) };
 }
 function hasText(piece: AnswerPart | null): boolean {
   return piece?.type === "text" && Boolean(piece.text.trim());

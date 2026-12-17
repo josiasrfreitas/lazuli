@@ -58,10 +58,7 @@ type Run = {
   abort: AbortController;
   events: Events;
 };
-async function generate(
-  messages: ModelMessage[],
-  runState: Run,
-): Promise<{ decoded: Decoded; text: string }> {
+async function generate(messages: ModelMessage[], runState: Run): Promise<Decoded> {
   const { model, actor, conversation, catalog, results, calls, signal, abort, events } = runState;
   const options = {
     model,
@@ -118,7 +115,7 @@ async function generate(
     if (last?.finishReason !== "stop") throw new Error("Incomplete answer");
     messages.push(...steps.flatMap((step) => step.response.messages));
     const decoded = await decode(last.text, { conversation, results });
-    if (!decoded.unknown) return { decoded, text: last.text };
+    if (!decoded.unknown) return decoded;
     if (completed >= maxSteps) break;
     messages.push({
       role: "user",
@@ -184,13 +181,13 @@ async function complete(
   { messages, question, history }: { messages: ModelMessage[]; question: string; history: History },
 ): Promise<AnswerPart[]> {
   const { conversation, events, calls, results, signal } = state;
-  const { decoded, text } = await generate(messages, state);
+  const decoded = await generate(messages, state);
 
   const archive = [
     ...history.archive,
     {
       question,
-      answer: text,
+      answer: decoded.masked,
       calls,
       ids: [...calls.keys()],
       index: resultIndex([...calls.keys()], results),

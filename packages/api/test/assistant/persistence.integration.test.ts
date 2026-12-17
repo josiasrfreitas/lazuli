@@ -41,9 +41,9 @@ void it("requires both the existing chat grant and a separate personal opt-in", 
   assert.equal(await enabled(db, ADMIN), false);
   await db.user.update({ where, data: { chatVersion: "CURRENT" } });
 });
-async function initial(): Promise<string> {
-  const lease = await begin(session, { sessionId, fresh: true });
-  const active = await restore(session);
+async function saveClassList(previous?: string): Promise<string> {
+  const lease = await begin(session, { sessionId: previous ?? sessionId, fresh: !previous });
+  const active = await restore(session, previous);
   const conversation = await openConversation(session, active.local, {
     signal: new AbortController().signal,
   });
@@ -60,12 +60,12 @@ async function initial(): Promise<string> {
   const value = await serialize(session, active);
   assert.ok(!value.includes(fullNameOf("Ana Attend")));
   await forgetConversation(session, active.local);
-  await finish(session, { lease, checkpoint: { ordinal: 0, value }, aborted: false });
+  await finish(session, { lease, checkpoint: { ordinal: active.ordinal, value }, aborted: false });
   return alias;
 }
 void it("restores results across replicas, serializes turns and renews expiry only on completion", async () => {
   await db.user.update({ where, data: { chatVersion: "LAPIS" } });
-  const alias = await initial();
+  const alias = await saveClassList();
   const later = { ...session, now: new Date(NOW.getTime() + hour) };
   const lease = await begin(later, { sessionId, fresh: false });
   await assert.rejects(begin(later, { sessionId, fresh: false }), /running/);
@@ -140,7 +140,12 @@ void it("replays a completed turn and refuses its concurrent duplicate before re
   await db.user.update({ where, data: { chatVersion: "LAPIS" } });
   context.mock.property(process, "env", { OPENAI_API_KEY: "test-only" });
   const turn = crypto.randomUUID();
-  const answer = JSON.stringify({ parts: [{ type: "text", text: "Concluído." }] });
+  const answer = JSON.stringify({
+    parts: [
+      { type: "text", text: "Concluído." },
+      { type: "table", result: "r1", columns: ["turma"], title: "Turmas" },
+    ],
+  });
   const send = context.mock.method(globalThis, "fetch", async () => {
     const concurrent = await ask(turn, replica);
     assert.match(concurrent, /"reason":"running"/);
@@ -148,9 +153,11 @@ void it("replays a completed turn and refuses its concurrent duplicate before re
   });
   const first = await ask(turn);
   assert.match(first, /"type":"done"/);
+  assert.match(first, /"type":"omitted","position":1/);
+  await saveClassList(turn);
   assert.equal(await ask(turn, replica), first);
   assert.equal(send.mock.callCount(), 1);
-  assert.equal(await db.chatUsage.count({ where: { sessionId: turn } }), 1);
+  assert.equal(await db.chatUsage.count({ where: { sessionId: turn } }), 2);
 });
 void it("does not repeat paid sends for a 429, a dropped request or a duplicate of a failed turn", async (context) => {
   await db.user.update({ where, data: { chatVersion: "LAPIS" } });
