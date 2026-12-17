@@ -7,7 +7,9 @@ import { planFilters } from "../../src/assistant/sources/filters.js";
 import { classes } from "../../src/assistant/sources/classes.js";
 import { installments } from "../../src/assistant/sources/installments.js";
 import { students } from "../../src/assistant/sources/students.js";
-import { createRegistry } from "../../src/assistant/sources/registry.js";
+import { lessons } from "../../src/assistant/sources/lessons.js";
+import { interventions } from "../../src/assistant/sources/interventions.js";
+import { createRegistry, permitted } from "../../src/assistant/sources/registry.js";
 
 const references = {
   stages: new Map([["E1", "Etapa Inicial"]]),
@@ -253,4 +255,52 @@ void it("defines active enrollment separately from registration status in both i
     prompt,
     /matrícula paga, material pago e contrato assinado.*não registra a assinatura.*turma futura/u,
   );
+});
+
+void it("uses only disclosed equivalents for school roles and rejects unrelated namesakes", () => {
+  const book = createAliasBook();
+  const refs = new Aliases(
+    book,
+    new Map([
+      ["teacher", { kind: "PROFESSOR", name: "Example", related: new Set(["guardian"]) }],
+      ["guardian", { kind: "RESPONSAVEL", name: "Example" }],
+      ["other", { kind: "COLABORADOR", name: "Example" }],
+    ]),
+  );
+  const professor = refs.token("teacher");
+  const guardian = refs.token("guardian");
+  const other = refs.token("other");
+  book.mentions.add(guardian);
+  const context = { source: students, refs };
+  assert.throws(() => planFilters(context, { professor: guardian }), /papel de professor/u);
+  book.reads.set("r1", new Set([professor, other]));
+  assert.equal(planFilters(context, { professor: guardian }).people.get("professor"), professor);
+  assert.equal(
+    planFilters(context, { responsavel: professor }).people.get("responsavel"),
+    guardian,
+  );
+  assert.throws(() => planFilters(context, { responsavel: other }), /papel de responsavel/u);
+  const filters = planFilters(
+    { source: lessons, refs },
+    { titular: professor, substituto: guardian },
+  );
+  assert.equal(filters.people.get("titular"), professor);
+  assert.equal(filters.people.get("substituto"), professor);
+  const staff = { source: interventions, refs };
+  assert.equal(planFilters(staff, { colaborador: professor }).people.get("colaborador"), professor);
+  assert.throws(() => planFilters(staff, { colaborador: guardian }), /papel de colaborador/u);
+});
+void it("prevents school performance filters and grouping for both operations profiles", () => {
+  for (const role of ["SECRETARY", "COORDINATOR"] as const) {
+    const actor = { id: "operations", role, client: "chat" as const };
+    const source = permitted(interventions, actor);
+    assert.ok(!source.columns.colaborador);
+    assert.throws(
+      () => planFilters({ source, refs: references }, { colaborador: "PROFESSOR_001" }),
+      /Filtro não aplicado/u,
+    );
+    const schedule = permitted(lessons, actor);
+    for (const name of ["professor", "titular", "substituto"])
+      assert.ok(!Object.hasOwn(schedule.columns, name));
+  }
 });

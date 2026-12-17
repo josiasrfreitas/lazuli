@@ -2,8 +2,14 @@ import { introductoryMeetings } from "../admissions/teacher-commitments.js";
 import { independentAppointments } from "../appointments/commitments.js";
 import { teachingMinutes } from "@lazuli/domain";
 import type { Prisma } from "@lazuli/db";
-import { responsibleTeacherId, saoPauloDateOnly, weekdayOf, weekDates } from "@lazuli/domain";
-import { loadScheduleData, type ScheduleClass, type ScheduleData } from "./schedule-data.js";
+import { responsibleTeacherId, weekDates } from "@lazuli/domain";
+import {
+  weeklySlots,
+  loadScheduleData,
+  type ScheduleBudget,
+  type ScheduleClass,
+  type ScheduleData,
+} from "./schedule-data.js";
 import {
   meetingKey,
   projectMeeting,
@@ -15,7 +21,7 @@ import {
 export { meetingKey, type TeacherMeeting } from "./schedule-projection.js";
 
 const ISO_DATE_LENGTH = 10;
-const DAY_MILLISECONDS = 86_400_000;
+
 const LAST_WEEK_DAY = 6;
 const dateOnly = (value: Date): string => value.toISOString().slice(0, ISO_DATE_LENGTH);
 const utcDate = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
@@ -47,25 +53,15 @@ function classCandidates(
   input: ClassCandidatesContext,
 ): MeetingCandidate[] {
   const result: MeetingCandidate[] = [];
-  const start = Math.max(
-    input.range.gte.getTime(),
-    (classRow.startDate ?? classRow.semester.startDate).getTime(),
-  );
-  const end = Math.min(input.range.lte.getTime(), classRow.semester.endDate.getTime());
-  for (let day = start; day <= end; day += DAY_MILLISECONDS) {
-    const date = dateOnly(new Date(day));
-    if (classRow.status === "ARCHIVED" && date >= saoPauloDateOnly(input.now)) continue;
-    for (const slot of classRow.scheduleSlots) {
-      if (slot.weekday === weekdayOf(date))
-        result.push({
-          classRow,
-          date,
-          slotId: slot.id,
-          sessionId: null,
-          start: slot.startTime,
-          end: slot.endTime,
-        });
-    }
+  for (const { date, slot } of weeklySlots(classRow, input)) {
+    result.push({
+      classRow,
+      date,
+      slotId: slot.id,
+      sessionId: null,
+      start: slot.startTime,
+      end: slot.endTime,
+    });
   }
   for (const session of input.sessions.filter((row) => row.classId === classRow.id)) {
     result.push({
@@ -82,8 +78,13 @@ function classCandidates(
 /** Reconciles projected meetings with materialized sessions by their stable slot/date identity. */
 export async function meetingsBetween(input: MeetingsBetweenInput): Promise<TeacherMeeting[]> {
   const range = { gte: utcDate(input.from), lte: utcDate(input.through) };
-  const data = await loadScheduleData(input.database, { range, classIds: input.classIds });
   const now = input.now ?? new Date();
+  const data = await loadScheduleData(input.database, {
+    range,
+    classIds: input.classIds,
+    budget: input.budget,
+    now,
+  });
   const context = projectionContext(data, now);
   const result = new Map<string, TeacherMeeting>();
   for (const classRow of data.classes) {
@@ -101,6 +102,7 @@ export async function meetingsBetween(input: MeetingsBetweenInput): Promise<Teac
     for (const candidate of candidates.values()) {
       const meeting = projectMeeting(candidate, context);
       if (meeting) result.set(meetingKey(meeting), meeting);
+      input.budget?.check(result.size);
     }
   }
   return [...result.values()].toSorted((left, right) =>
@@ -171,6 +173,7 @@ type MeetingsBetweenInput = {
   through: string;
   now?: Date;
   classIds?: string[];
+  budget?: ScheduleBudget;
 };
 type TeacherWeekInput = {
   database: Prisma.TransactionClient;

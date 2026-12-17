@@ -136,9 +136,11 @@ export type ReadContext = {
   references: References;
 };
 export type Source = {
+  people?: (tx: TransactionClient) => Promise<SourcePerson[]>;
   key: string;
   subject: string;
   meaning: string;
+  teacherMeaning?: string;
   example: string;
   date: { column: string; basis: "snapshot" | "event"; meaning: string };
   paths: readonly string[];

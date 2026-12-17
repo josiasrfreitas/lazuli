@@ -118,7 +118,31 @@ void it("names only the subjects this person can ask about, and each new one by 
   const receipts = { ...installments, key: "lista_recebimentos" };
   assert.ok(visibleSubjects({ role: "ADMIN" }, [...sources, receipts]).includes(receipts.key));
   // Money stays out for who cannot read it.
-  assert.deepEqual(visibleSubjects({ role: "SECRETARY" }), ["lista_alunos", "lista_turmas"]);
+  const operations = visibleSubjects({ role: "SECRETARY" });
+  for (const key of [
+    "lista_alunos",
+    "lista_turmas",
+    "lista_matriculas",
+    "lista_presencas",
+    "lista_aulas",
+    "lista_horarios",
+    "lista_agendamentos",
+    "lista_reposicoes",
+    "lista_notas",
+    "lista_calendario",
+    "lista_movimentos",
+    "lista_intervencoes",
+    "lista_acompanhamentos",
+    "lista_ocorrencias",
+    "lista_destinos",
+  ])
+    assert.ok(operations.includes(key));
+  for (const role of ["SECRETARY", "COORDINATOR"] as const) {
+    const visible = visibleSubjects({ role });
+    assert.ok(!visible.includes("lista_professores"));
+    assert.ok(!visible.includes("lista_carga"));
+  }
+  assert.ok(!operations.includes("lista_parcelas"));
 });
 
 void it("uses visible labels only for unambiguous identifiers and removes filter annotations", () => {
