@@ -9,6 +9,7 @@ import {
   weekdays,
   weekdayNames,
   person,
+  teacher,
   reference,
   limit,
   SourceError,
@@ -46,9 +47,9 @@ export const interventions: Source = {
     dia_semana: field("Dia da semana", weekdays),
     intervencao: field("Intervenção", reference),
     aluno: field("Aluno", person),
-    colaborador: field("Responsável", person),
+    colaborador: field("Responsável", teacher),
   },
-  async query({ tx, actor, from, to, personIds, references }) {
+  async query({ tx, actor, from, to, personIds, references, columns }) {
     const students = personIds?.get("aluno");
     const staff = personIds?.get("colaborador");
     const rows = await tx.pedagogicalIntervention.findMany({
@@ -71,7 +72,7 @@ export const interventions: Source = {
         dia_semana: weekdayNames[weekdayOf(date)],
         intervencao: references.token(row.id),
         aluno: references.token(row.studentId),
-        colaborador: references.token(row.responsibleId),
+        colaborador: columns.has("colaborador") ? references.token(row.responsibleId) : null,
       };
     });
   },

@@ -1,3 +1,4 @@
+import { resolveAppointmentMeeting } from "../../src/appointments/scheduling.js";
 import { readPendingLessons } from "../../src/dashboard/home-lessons.js";
 import { lessons } from "../../src/assistant/sources/lessons.js";
 import { schedules } from "../../src/assistant/sources/schedules.js";
@@ -15,6 +16,7 @@ import { listClassRoster } from "../../src/classes/read.js";
 import {
   ADMIN,
   CLASS_A_CODE,
+  CLASS_B_CODE,
   caller,
   cleanStudentsListFixture,
   seedStudentsListFixture,
@@ -416,5 +418,156 @@ void it("leaves weekly slots unassigned after departure without a successor", as
     if (previous)
       await db.teacherProfile.update({ where, data: { departureDate: previous.departureDate } });
     else await db.teacherProfile.delete({ where });
+  }
+});
+
+void it("uses the event month for both month and period filters despite later registration", async () => {
+  const nome = "lista_ocorrencias";
+  const student = await enrolledStudent();
+  const common = {
+    studentId: student.id,
+    recordedById: ADMIN.id,
+    category: "HOMEWORK" as const,
+    title: "private",
+    account: "private",
+    createdAt: new Date("2044-03-14T12:00:00Z"),
+  };
+  const events = await db.pedagogicalOccurrence.createManyAndReturn({
+    data: [
+      { ...common, occurredOn: new Date("2044-02-28"), occurredTime: "11:00" },
+      { ...common, occurredOn: new Date("2044-03-10"), occurredTime: "11:00" },
+    ],
+  });
+  try {
+    const chat = await schoolChat(nome, true);
+    const aluno = await chat.mask(student.fullName);
+    const all = await chat.read({ nome, filtros: { aluno } });
+    const earlier = all.result.rows.find((row) => row.data === "2044-02-28");
+    assert.equal(earlier?.cadastro, "2044-03-14");
+    assert.equal(earlier?.mes, "2044-02");
+    const period = await chat.read({
+      nome,
+      filtros: { aluno, de: "2044-03-01", ate: "2044-03-31" },
+    });
+    const month = await chat.read({ nome, filtros: { aluno, mes: "2044-03" } });
+    assert.equal(period.result.total, 1);
+    assert.deepEqual(month.result.rows, period.result.rows);
+  } finally {
+    await db.pedagogicalOccurrence.deleteMany({
+      where: { id: { in: events.map((row) => row.id) } },
+    });
+  }
+});
+
+async function checkRestrictedStaff(chat: Conversation, nome: string): Promise<void> {
+  const source = (await chat.catalog()).find((item) => item.key === nome);
+  assert.ok(source);
+  assert.ok(source.columns.every((column) => column.name !== "colaborador"));
+  const colaborador = await chat.mask(TEACHER_A_NAME);
+  assert.match(colaborador, /^COLABORADOR_\d+$/u);
+  await assert.rejects(chat.read({ nome, filtros: { colaborador } }), SourceError);
+  const { id, result } = await chat.read({ nome });
+  assert.ok(result.total > 0);
+  assert.ok(result.rows.every((row) => !Object.hasOwn(row, "colaborador")));
+  const saved = await chat.result(id);
+  assert.ok(saved.columns.every((column) => column.name !== "colaborador"));
+}
+void it("masks the teacher but withholds the staff axis from secretary calculations", async () => {
+  const student = await enrolledStudent();
+  const teacher = await db.user.findFirstOrThrow({ where: { name: TEACHER_A_NAME } });
+  const where = await createIntervention(student.id);
+  const interventionId = where.id;
+  try {
+    await db.pedagogicalIntervention.update({ where, data: { responsibleId: teacher.id } });
+    await db.pedagogicalFollowUp.create({
+      data: { interventionId, recordedById: teacher.id, body: "private" },
+    });
+    await db.user.update({ where: { id: ADMIN.id }, data: { role: "SECRETARY" } });
+    const session = { db, staffUser: { ...ADMIN, role: "SECRETARY" as const }, now: NOW };
+    const chat = await openConversation(session, await createConversation(session), {
+      signal: new AbortController().signal,
+    });
+    await checkRestrictedStaff(chat, "lista_intervencoes");
+    await checkRestrictedStaff(chat, "lista_acompanhamentos");
+  } finally {
+    await db.user.update({ where: { id: ADMIN.id }, data: { role: "ADMIN" } });
+    await db.pedagogicalFollowUp.deleteMany({ where: { interventionId } });
+    await db.pedagogicalIntervention.delete({ where });
+  }
+});
+
+void it("matches scheduling for projected classes, trials and free destinations", async () => {
+  const now = new Date("2044-03-01T12:00:00Z");
+  const student = await enrolledStudent();
+  const group = await db.class.findFirstOrThrow({ where: { internalCode: CLASS_B_CODE } });
+  const times = {
+    startTime: new Date("1970-01-01T19:00:00Z"),
+    endTime: new Date("1970-01-01T20:00:00Z"),
+  };
+  const dates = ["2044-03-07", "2044-03-08", "2044-03-10"];
+  const candidate = await db.admissionCandidate.create({
+    data: {
+      studentId: student.id,
+      fullName: student.fullName,
+      email: "trial@example.com",
+      recordedById: ADMIN.id,
+    },
+  });
+  try {
+    await db.entryVisit.create({
+      data: {
+        candidateId: candidate.id,
+        kind: "INTRODUCTION",
+        teacherId: (await db.user.findFirstOrThrow({ where: { name: TEACHER_A_NAME } })).id,
+        recordedById: ADMIN.id,
+        format: "IN_PERSON",
+        date: new Date("2044-03-08"),
+        ...times,
+      },
+    });
+    const slots = await db.classSession.createManyAndReturn({
+      data: dates.map((date) => ({ classId: group.id, date: new Date(date), ...times })),
+    });
+    const session = { db, staffUser: ADMIN, now };
+    const chat = await openConversation(session, await createConversation(session), {
+      signal: new AbortController().signal,
+    });
+    const nome = "lista_destinos";
+    const period = { de: "2044-03-07", ate: "2044-03-10" };
+    const all = await chat.read({ nome, filtros: period });
+    assert.equal(all.result.total, dates.length);
+    const monday = all.result.rows.find((row) => row.data === "2044-03-07");
+    assert.equal(String(monday?.turmas_em_conflito).split(",").length, 2);
+    const aluno = await chat.mask(student.fullName);
+    const { result } = await chat.read({ nome, filtros: { ...period, aluno } });
+    assert.deepEqual(
+      result.rows.map((row) => row.data),
+      ["2044-03-10"],
+    );
+    for (const slot of slots) {
+      const date = slot.date.toISOString().split("T")[0];
+      const check = resolveAppointmentMeeting(
+        { database: db, staffUser: ADMIN, now },
+        {
+          id: slot.id,
+          studentId: student.id,
+          enrollmentId: null,
+          purpose: "REINFORCEMENT",
+          meeting: { kind: "CLASS", sessionId: slot.id },
+          plannedContent: "",
+          notes: "",
+          coverages: [],
+        },
+      );
+      await (result.rows.some((row) => row.data === date)
+        ? assert.doesNotReject(check)
+        : assert.rejects(check, date === "2044-03-07" ? /já tem aula/u : /experimental/u));
+    }
+  } finally {
+    await db.classSession.deleteMany({
+      where: { classId: group.id, date: { in: dates.map((date) => new Date(date)) } },
+    });
+    await db.entryVisit.deleteMany({ where: { candidateId: candidate.id } });
+    await db.admissionCandidate.delete({ where: { id: candidate.id } });
   }
 });
