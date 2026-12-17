@@ -10,7 +10,7 @@ function names<Name extends string>(
 ): z.ZodEnum<[Name, ...Name[]]> {
   return z.enum(items.map((item) => item.name) as [Name, ...Name[]]);
 }
-const dimension = z.union([names(dimensions), z.enum(pathNames), z.literal("origem")]);
+export const dimension = z.union([names(dimensions), z.enum(pathNames), z.literal("origem")]);
 // The initial chat tool calls tipo_cobranca "origem". Keep the requested output key.
 export function canonical(key: z.output<typeof dimension>): (typeof dimensions)[number]["name"] {
   if (key === "origem") return "tipo_cobranca";
