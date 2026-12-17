@@ -345,3 +345,4 @@ export {
   paymentAmounts,
   receiptFields,
 } from "./internal/student-payments-query.js";
+export { studentPaymentWhere } from "./internal/student-payments-query.js";

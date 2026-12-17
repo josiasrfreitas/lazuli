@@ -1,6 +1,6 @@
 import type { Prisma } from "@lazuli/db";
 
-export function studentPaymentWhere(studentId: string): Prisma.PaymentEntryWhereInput {
+export function studentPaymentWhere(studentId?: string): Prisma.PaymentEntryWhereInput {
   return {
     deletedAt: null,
     allocations: { some: studentPaymentAllocationWhere(studentId) },
@@ -8,15 +8,15 @@ export function studentPaymentWhere(studentId: string): Prisma.PaymentEntryWhere
 }
 
 export function studentPaymentAllocationWhere(
-  studentId: string,
+  studentId?: string,
 ): Prisma.PaymentAllocationWhereInput {
   return {
     deletedAt: null,
     installment: {
       order: {
         OR: [
-          { contract: { studentId } },
-          { beneficiaries: { some: { studentId, deletedAt: null } } },
+          studentId ? { contract: { studentId } } : { contractId: { not: null } },
+          { beneficiaries: { some: { ...(studentId && { studentId }), deletedAt: null } } },
         ],
       },
     },

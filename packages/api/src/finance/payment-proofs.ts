@@ -196,9 +196,7 @@ export async function studentPayments(
         kind: installment.order.kind,
       })),
       date: toDateOnlyString(row.date),
-      availableAmountCents:
-        row.amountCents -
-        row.reversals.reduce((total, reversal) => total + reversal.amountCents, 0),
+      availableAmountCents: paymentAmounts(row).available,
       reversals: row.reversals.map((reversal) => ({
         ...reversal,
         occurredOn: toDateOnlyString(reversal.occurredOn),
