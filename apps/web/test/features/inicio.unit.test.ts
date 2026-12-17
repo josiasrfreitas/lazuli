@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { ROLE_CAPABILITIES } from "@lazuli/auth/capabilities";
 import type { StaffRole } from "@lazuli/auth/roles";
 
 import { PENDING_GROUPS } from "../../src/features/admin-home/home-pending-rows.js";
@@ -11,14 +10,7 @@ import {
   pendingTotal,
   type PendingWorkGroup,
 } from "../../src/features/inicio/pending-model.js";
-import {
-  hasChat,
-  PREVIEW_PROFILES,
-  PREVIEW_ROLE,
-  readsMatchShownRole,
-  shownRole,
-  suggestionsFor,
-} from "../../src/features/inicio/profile.js";
+import { suggestionsFor } from "../../src/features/inicio/profile.js";
 
 const TODAY = "2026-12-14";
 
@@ -45,42 +37,6 @@ void describe("Início suggestions per profile", () => {
   void it("gives Secretaria no financial suggestion at all", () => {
     assert.deepEqual(modules("SECRETARY"), ["aula"]);
     assert.ok(suggestionsFor("SECRETARY").every((item) => item.requires === null));
-  });
-});
-
-void describe("Início profile preview", () => {
-  void it("maps the chat's simulated profiles onto the roles the server applies", () => {
-    assert.deepEqual(PREVIEW_ROLE, {
-      dev: "SYSTEM_ADMIN",
-      admin: "ADMIN",
-      "restricted-admin": "COORDINATOR",
-      operations: "SECRETARY",
-    });
-  });
-
-  void it("applies a preview only for a SYSTEM_ADMIN, and never above that person's role", () => {
-    assert.equal(shownRole("SYSTEM_ADMIN", "operations"), "SECRETARY");
-    for (const role of ["ADMIN", "COORDINATOR", "SECRETARY"] as const)
-      for (const preview of PREVIEW_PROFILES) assert.equal(shownRole(role, preview), role);
-    for (const preview of PREVIEW_PROFILES) {
-      const shown = ROLE_CAPABILITIES[shownRole("SYSTEM_ADMIN", preview)];
-      assert.ok(shown.every((capability) => ROLE_CAPABILITIES.SYSTEM_ADMIN.includes(capability)));
-    }
-  });
-
-  void it("loads other reads only where the shown role holds the person's own capabilities", () => {
-    assert.equal(readsMatchShownRole("SYSTEM_ADMIN", "dev"), true);
-    assert.equal(readsMatchShownRole("SYSTEM_ADMIN", "admin"), true);
-    assert.equal(readsMatchShownRole("SYSTEM_ADMIN", "restricted-admin"), false);
-    assert.equal(readsMatchShownRole("SYSTEM_ADMIN", "operations"), false);
-    // Anyone else's preview is ignored, so their own reads are always exact.
-    assert.equal(readsMatchShownRole("SECRETARY", "admin"), true);
-  });
-
-  void it("takes the chat away on request but never gives it to someone the server refuses", () => {
-    assert.equal(hasChat({ admitted: true, previewWithChat: true }), true);
-    assert.equal(hasChat({ admitted: true, previewWithChat: false }), false);
-    assert.equal(hasChat({ admitted: false, previewWithChat: true }), false);
   });
 });
 

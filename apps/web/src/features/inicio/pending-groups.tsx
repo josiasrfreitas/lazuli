@@ -18,7 +18,7 @@ import { attentionCount, groupFact, urgencyOf, type PanelGroup } from "./pending
 import styles from "./inicio.module.css";
 
 /*
- * The Pendências groups, as composition A's workshop draws them (`inicio-workshop/pending`): a line
+ * The Pendências groups, as composition A's workshop drew them: a line
  * per group with its title, its most pressing case in words and its count in the tone of its level,
  * a gold stripe only when it needs attention now. The real page adds what the workshop could not:
  * a group opens in place on all its cases, each leading to where it is solved; the person's order and
@@ -172,22 +172,15 @@ export function GroupList({
   groups,
   preferences,
   editing,
-  openFirst = 0,
-  limit,
 }: {
   groups: readonly PanelGroup[];
   preferences?: Pick<HomePreferences, "pendingOrder" | "pendingCollapsed"> | undefined;
   editing?: GroupEditing | null | undefined;
-  /** How many of the first groups start open on their cases. */
-  openFirst?: number;
-  /** Shows at most this many groups (a digest); the rest are behind the Pendências panel. */
-  limit?: number | undefined;
 }): ReactElement {
   const list = useRef<HTMLUListElement>(null);
   const [foldedOpen, setFoldedOpen] = useState(false);
   const { shown, folded } = arrangeGroups(groups, preferences);
-  const visible = limit === undefined ? shown : shown.slice(0, limit);
-  const all = editing ? [...shown, ...folded] : visible;
+  const all = editing ? [...shown, ...folded] : shown;
   useFlip(list, all.map((group) => group.meta.id).join("|"));
   return (
     <div className="grid gap-1">
@@ -200,11 +193,10 @@ export function GroupList({
             group={group}
             key={group.meta.id}
             last={index === shown.length - 1}
-            startOpen={index < openFirst}
           />
         ))}
       </ul>
-      {!editing && limit === undefined && folded.length > 0 ? (
+      {!editing && folded.length > 0 ? (
         <div className="grid gap-1">
           <button
             aria-expanded={foldedOpen}

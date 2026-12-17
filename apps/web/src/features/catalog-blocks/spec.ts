@@ -85,7 +85,7 @@ export type TableBlock = {
   limit?: number | undefined;
 };
 
-export type TextBlock = { type: "text"; text: string };
+type TextBlock = { type: "text"; text: string };
 
 export type Block = ChartBlock | StatBlock | TableBlock | TextBlock;
 

@@ -32,7 +32,7 @@ window.HTMLElement.prototype.getBoundingClientRect = function rect(): DOMRect {
 after(() => window.close());
 const { createRoot } = await import("react-dom/client");
 const { Answer } = await import("../../src/features/agent-answer/answer.js");
-import { examples } from "../../src/features/agent-answer/examples";
+import { examples } from "../support/answer-examples";
 import { formatMeasure, validForms, type Form } from "../../src/features/agent-answer/contract";
 import { matrix, histogram } from "../../src/features/agent-answer/matrix";
 

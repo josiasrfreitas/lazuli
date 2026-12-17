@@ -37,7 +37,7 @@ export type Conversation = {
   deliver(text: string): Promise<Revealed>;
   window(request: ResultRequest): Promise<ResultWindow>;
 };
-type State = AliasBook & { history?: History; next: number; scope: string; results: Results };
+type State = AliasBook & { next: number; scope: string; results: Results };
 /** Private server JSON. Never accept snapshots from the browser or the model. */
 export type ConversationSnapshot = {
   version: 1;
@@ -103,11 +103,6 @@ async function revalidate(session: Session, id: string): Promise<State> {
   const actor = await session.db.$transaction((tx) => identify(tx, session), { timeout });
   if (scope(actor, session) !== state.scope) deny();
   return state;
-}
-export async function labHistory(session: Session, id: string): Promise<History> {
-  const state = await revalidate(session, id);
-  state.history ??= { messages: [], archive: [] };
-  return state.history;
 }
 export async function exportConversation(
   session: Session,

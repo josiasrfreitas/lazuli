@@ -12,6 +12,10 @@ import {
   seedDashboardCatalog,
   seedStudent,
 } from "../support/dashboard-test-support.js";
+import { Aliases, createAliasBook } from "../../src/assistant/aliases.js";
+import { view } from "../../src/assistant/prompt.js";
+import { page } from "../../src/assistant/window.js";
+import type { Result } from "../../src/assistant/result.js";
 import { subject } from "./subject.js";
 
 void it("matches the dashboard cohort including eligible students without a proposal", async (test) => {
@@ -69,4 +73,31 @@ void it("matches the dashboard cohort including eligible students without a prop
   assert.equal(selected.rows[0]?.estagio_atual, "E3");
   assert.equal(selected.rows[0]?.tem_proposta, false);
   assert.equal(selected.rows[0]?.resposta, "não publicada");
+});
+
+void it("keeps all 213 renewal rows available in pages when the model sees only a sample", () => {
+  const result: Result = {
+    name: "calcular",
+    total: 213,
+    cut: false,
+    filters: {},
+    columns: [{ name: "aluno", type: "text" }],
+    rows: Array.from({ length: 213 }, (_value, index) => ({ aluno: "ALUNO_" + String(index + 1) })),
+  };
+  const aliases = new Aliases(createAliasBook(), new Map());
+  assert.deepEqual(Reflect.get(view("r3", result), "tabela_paginada"), {
+    result: "r3",
+    linhas: 213,
+  });
+  const pages = [0, 100, 200].map((offset) =>
+    page(
+      { conversation: "test", result: "r3", columns: ["aluno"], offset, limit: 100 },
+      { result, aliases },
+    ),
+  );
+  assert.deepEqual(
+    pages.map((item) => item.rows.length),
+    [100, 100, 13],
+  );
+  assert.ok(pages.every((item) => item.total === 213));
 });

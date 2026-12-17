@@ -4,7 +4,7 @@ import { useState, type ComponentProps, type ReactElement, type ReactNode } from
 
 import { trpc } from "~/lib/trpc";
 
-import { EnteringLimitNotice } from "../chat-elements/chat-elements-page";
+import { EnteringLimitNotice } from "../chat-elements/composer-options";
 import { useReachedLimit } from "../chat-usage/chat-notice";
 import { NotConfigured } from "../inicio/chat-home";
 import { AssistantHome } from "./assistant-home";

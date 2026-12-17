@@ -1,9 +1,9 @@
 # Início and Analytics workshop
 
 Status: **decidido pelo dono em 14/12/2026: alternativa A · "Conversa ao centro"**. Part of issue
-#365. Three structurally different alternatives are browsable at `/laboratorio/inicio`
-(SYSTEM_ADMIN only). Fictional data only: no model calls, no new API procedures, no migrations.
-Nothing here is the shipped Início.
+#365. The three alternatives were browsable at `/laboratorio/inicio` until the laboratory pages
+were removed on 17/12/2026; this record and the git history keep them. Fictional data only: no
+model calls, no new API procedures, no migrations. Nothing here is the shipped Início.
 
 ## Decisão
 
@@ -14,7 +14,7 @@ three screens: Início with chat, Início without chat, and Analytics.
   opens a side panel (a bottom sheet on a narrow screen), a grid of view cards without chat, and
   underline tabs for the Analytics modules.
 - **Discarded:** B · "Relatório em faixas" (the workshop's recommendation) and C · "Mesa
-  dividida". Their code stays in the workshop until a later cleanup.
+  dividida". Their code was removed with the laboratory pages on 17/12/2026.
 - **A's known costs, and how the build mitigates them:** charts capped by the 48rem column apply
   to the chat only; the Analytics page lays its cards out over the page's width (one to three
   columns, up to 112rem). Pendências being one click away is for the Início slice to mitigate
@@ -220,7 +220,7 @@ Still missing:
 
 ## Prototype notes
 
-- Code: `apps/web/src/features/inicio-workshop/`, route `apps/web/src/app/(app)/laboratorio/inicio`.
+- The code (`features/inicio-workshop/`, route `/laboratorio/inicio`) was removed on 17/12/2026.
 - The chart block's category key is named `category` here (`x` in the chat block spec) to satisfy
   the identifier-length rule.
 - Some shadcn restyle warnings remain in the prototype's composer pieces (copied from the chat

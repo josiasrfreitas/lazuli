@@ -14,7 +14,7 @@ import {
   useReenrollmentBlock,
 } from "../../analytics/blocks/school-blocks";
 import { useMoneySeries } from "../../analytics/blocks/use-money";
-import type { HomeKit } from "../../inicio-alternativas/compositions";
+import type { HomeKit } from "./home-kit";
 import { SectionHeading, Shortcuts } from "./home-parts";
 import { PinnedGrid, shownPins } from "./pinned-grid";
 import { readsSchoolMoney } from "./profile-blocks";
@@ -82,7 +82,7 @@ export function Overview({ kit }: { kit: HomeKit }): ReactElement {
             <h2 className={styles.railTitle} id="inicio-atalhos">
               {copyPt.inicioShortcuts}
             </h2>
-            <Shortcuts role={kit.role} variant="tiles" />
+            <Shortcuts role={kit.role} />
           </aside>
         </div>
         {pinned ? (
