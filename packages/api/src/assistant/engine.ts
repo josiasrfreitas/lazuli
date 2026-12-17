@@ -22,7 +22,8 @@ import {
 } from "./history.js";
 import { instructions, type Actor } from "./prompt.js";
 import { load, tools, type Events } from "./tools.js";
-import { decode, output } from "./parts.js";
+import { decodeResponse } from "./recover.js";
+import { output } from "./parts.js";
 import type { Input } from "./calculation/contract.js";
 import type { Conversation, VisibleSource } from "./session.js";
 import type { Results } from "./result.js";
@@ -192,11 +193,16 @@ async function attempt(
   for (const step of steps.slice(0, -1)) {
     messages.push(...withoutInvalidCalls(step.response.messages, rejectedCalls(step.toolCalls)));
   }
-  const decoded = await decode(last.text, { conversation, results });
+  const decoded = await decodeResponse(last.text, { conversation, results });
   return { decoded, response: last.response.messages };
 }
 
 function worse(first: Decoded, next: Decoded): boolean {
+  if (
+    first.refusedTotal &&
+    !next.answer.some((piece) => piece?.type === "table" && piece.totalValues)
+  )
+    return true;
   if (first.alternative)
     return (
       !next.answer.some((piece) => piece?.type === "text" && piece.text.trim()) ||
@@ -299,7 +305,7 @@ async function complete(
       table: decoded.answer.find((piece) => piece?.type === "table")?.result,
     },
   ];
-  if (decoded.alternative || decoded.answer.includes(null))
+  if (decoded.recovered || decoded.alternative || decoded.answer.includes(null))
     retainAccepted(messages, decoded.masked);
   compact(messages, { archive, results });
   signal.throwIfAborted();

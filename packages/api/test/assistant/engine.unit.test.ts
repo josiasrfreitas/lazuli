@@ -597,21 +597,23 @@ void test("changes only the chart form on agora em pizza in the same conversatio
 
 const distribution: Conversation = {
   ...conversation,
-  result: () =>
-    Promise.resolve({
-      name: "calcular",
-      columns: [
-        { name: "faixa_etaria", type: "text" },
-        { name: "percentual", type: "number" },
-      ],
-      rows: [
-        { faixa_etaria: "Adultos", percentual: 60 },
-        { faixa_etaria: "Adolescentes", percentual: 40 },
-      ],
-      total: 2,
-      cut: false,
-      filters: {},
-    }),
+  result: (id) =>
+    id === "r99"
+      ? conversation.result(id)
+      : Promise.resolve({
+          name: "calcular",
+          columns: [
+            { name: "faixa_etaria", type: "text" },
+            { name: "percentual", type: "number" },
+          ],
+          rows: [
+            { faixa_etaria: "Adultos", percentual: 60 },
+            { faixa_etaria: "Adolescentes", percentual: 40 },
+          ],
+          total: 2,
+          cut: false,
+          filters: {},
+        }),
   keep: (result) => Promise.resolve({ id: "r5", result }),
 };
 const visual = {
@@ -898,4 +900,48 @@ void test("preserves Markdown around authorized class and person references", as
     { type: "text", text: "## Turmas\n- **Kids A**\n- **Alice Sousa**\n- Outra\n> Confira" },
   ]);
   assert.deepEqual(JSON.parse(history.archive[0]!.answer), { parts });
+});
+
+async function repeatVisual(piece: object): Promise<object[]> {
+  let requests = 0;
+  const history: History = { archive: [], messages: [] };
+  const answer = replay(() => {
+    requests++;
+    return Promise.resolve(catalogStream(false, { answer: JSON.stringify({ parts: [piece] }) }));
+  });
+  const delivered = await answer(
+    actor,
+    { history, question: "Mostre", conversation: distribution },
+    capture([]),
+    new AbortController().signal,
+  );
+  assert.equal(requests, 2);
+  assert.deepEqual(JSON.parse(history.archive[0]!.answer), { parts: delivered });
+  return delivered;
+}
+
+void test("keeps the table and bars when a requested total would sum averages", async () => {
+  const style = {
+    sort: null,
+    bars: ["percentual"],
+    rows: null,
+    groupBy: null,
+    emphasis: null,
+    totals: ["percentual"],
+    density: "compact",
+  };
+  const delivered = await repeatVisual({ ...tableOnly, style });
+  assert.match(JSON.stringify(delivered[0]), /não pode ser somada/u);
+  assert.deepEqual(delivered[1], { ...tableOnly, style: { ...style, totals: [] } });
+});
+
+void test("keeps a chart after a second invalid style without inventing a different form", async () => {
+  const delivered = await repeatVisual({ ...pie, style: { palette: "invalid" } });
+  assert.deepEqual(delivered, [pie]);
+});
+
+void test("explains an impossible form and gives a plain table after a second refusal", async () => {
+  const delivered = await repeatVisual({ ...pie, form: "line" });
+  assert.match(JSON.stringify(delivered[0]), /datas ou meses/u);
+  assert.deepEqual(delivered[1], { ...tableOnly, title: "Dados da consulta" });
 });
