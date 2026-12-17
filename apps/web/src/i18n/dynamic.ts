@@ -211,6 +211,8 @@ function summaryLabel(text: string): string | undefined {
   if (page) return page[1] + " — page " + page[2] + " of " + page[3];
   const period = /^Últimos (\d+) dias$/u.exec(text);
   if (period) return "Last " + period[1] + " days";
+  const renewal = /^renova n[ao] (.+)$/u.exec(text)?.[1];
+  if (renewal) return "renews on " + (weekdays.get(renewal) ?? renewal);
   const upcoming = /^Daqui a (\d+) dias$/u.exec(text);
   if (upcoming) return "In " + upcoming[1] + " days";
   const filters = /^Mais filtros, (\d+) ativos$/u.exec(text);
