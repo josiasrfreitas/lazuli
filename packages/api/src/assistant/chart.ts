@@ -105,9 +105,12 @@ export function chartProblem(chart: Chart, result: Result): string | undefined {
   const measures = units(columns);
   if (chart.extra.some((name) => measures.get(name) !== measures.get(chart.y)))
     return "use medidas de extra na mesma unidade de y.";
+  // A form with a rule of its own for an empty value says it better.
+  const problem = formProblem(chart, rows);
+  if (problem) return problem;
   if (blank(chart, rows)) return "não há nenhum valor para desenhar nestas medidas.";
   if (["ring", "pie"].includes(chart.form)) return slices(chart, result);
-  return formProblem(chart, rows) ?? series(chart, rows);
+  return series(chart, rows);
 }
 
 function formProblem(chart: Chart, rows: Row[]): string | undefined {
