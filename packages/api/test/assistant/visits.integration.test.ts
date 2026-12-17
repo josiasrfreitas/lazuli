@@ -25,10 +25,11 @@ void it("matches candidate visits and separates placement correction from the le
     },
   });
   const list = subject({
+    hidden: "professor",
     nome: "lista_visitas",
     paths: ["admissions.byId", "admissions.list", "classes.list"],
   });
-  await list.check("observacoes", false, "professor");
+  await list.check("observacoes", false);
   const page = await caller().admissions.byId({ id });
   const result = await list.read({ interessado: list.token(id) });
   assert.equal(result.total, page.visits.length);

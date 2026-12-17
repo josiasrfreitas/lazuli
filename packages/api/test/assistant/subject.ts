@@ -6,10 +6,10 @@ import type { Request } from "../../src/assistant/sources/registry.js";
 import { PAYMENT_NOW } from "../support/payment-operation.js";
 
 type Session = Parameters<typeof readSource>[0];
-export function subject(input: { nome: string; paths: string[]; now?: Date }): {
+export function subject(input: { nome: string; paths: string[]; hidden?: string; now?: Date }): {
   token: (id: string) => string;
   read: (filters: NonNullable<Request["filtros"]>, role?: "ADMIN" | "SECRETARY") => Promise<Result>;
-  check: (restricted: string, financial: boolean, hidden?: string) => Promise<void>;
+  check: (restricted: string, financial: boolean) => Promise<void>;
 } {
   const ids: string[] = [];
   function token(id: string): string {
@@ -54,7 +54,8 @@ export function subject(input: { nome: string; paths: string[]; now?: Date }): {
   return {
     token,
     read,
-    async check(restricted, financial, hidden) {
+    async check(restricted, financial) {
+      const { hidden } = input;
       for (const role of [
         "SYSTEM_ADMIN",
         "ADMIN",

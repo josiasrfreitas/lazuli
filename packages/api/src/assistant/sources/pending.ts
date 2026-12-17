@@ -35,7 +35,7 @@ function studentId({ kind, item }: PendingItem): string | null {
   if (["health", "students", "documents", "contracts"].includes(kind)) return item.id;
   return item.action.kind === "appointment" ? (item.action.studentId ?? null) : null;
 }
-async function items({ actor, tx, now, from, to }: ReadContext): Promise<PendingItem[]> {
+async function items({ actor, tx, now }: ReadContext): Promise<PendingItem[]> {
   const rows: PendingItem[] = [];
   for (const kind of HOME_GROUPS) {
     const capability = homeGroupCapability(kind);
@@ -50,12 +50,22 @@ async function items({ actor, tx, now, from, to }: ReadContext): Promise<Pending
     if (group.total > group.items.length)
       throw new SourceError("Pendências incompletas. Consulte dashboard.pending por tipo.");
     for (const item of group.items) {
-      if (from && (!item.date || item.date < from)) continue;
-      if (to && (!item.date || item.date > to)) continue;
       rows.push({ kind, item });
     }
   }
   return rows;
+}
+function links(
+  { kind, item }: PendingItem,
+  token: (id: string) => string | null,
+): Record<string, string | null> {
+  return {
+    aula: item.action.kind === "lesson" ? token(item.action.id) : null,
+    contrato: kind === "renewals" ? token(item.id) : null,
+    agendamento: item.action.kind === "appointment" ? token(item.action.id) : null,
+    interessado: kind === "allocation" || kind === "placement" ? token(item.id) : null,
+    ocorrencia: kind === "occurrences" ? token(item.id) : null,
+  };
 }
 const titles = Object.fromEntries(HOME_GROUPS.map((kind) => [kind, HOME_GROUP_INFO[kind].title]));
 export const pending: Source = {
@@ -118,11 +128,7 @@ export const pending: Source = {
         aluno: token(studentId({ kind, item })),
         professor: context.columns.has("professor") ? token(extra?.teacherId) : null,
         turma,
-        aula: item.action.kind === "lesson" ? token(item.action.id) : null,
-        contrato: kind === "renewals" ? token(item.id) : null,
-        agendamento: item.action.kind === "appointment" ? token(item.action.id) : null,
-        interessado: kind === "allocation" || kind === "placement" ? token(item.id) : null,
-        ocorrencia: kind === "occurrences" ? token(item.id) : null,
+        ...links({ kind, item }, token),
         idade_dias: item.ageDays ?? null,
         dias_da_turma: turma ? (days.get(turma) ?? null) : null,
       };

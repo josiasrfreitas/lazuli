@@ -11,8 +11,12 @@ void it("matches home queues while restricting finance and teacher metrics", asy
   test.after(async () => {
     await db.student.delete({ where: { id: student.id } });
   });
-  const list = subject({ nome: "lista_pendencias", paths: ["dashboard.pending", "classes.list"] });
-  await list.check("detalhe", false, "professor");
+  const list = subject({
+    hidden: "professor",
+    nome: "lista_pendencias",
+    paths: ["dashboard.pending", "classes.list"],
+  });
+  await list.check("detalhe", false);
   const page = await caller().dashboard.pending({ kind: "students" });
   const result = await list.read({ tipo: "students" });
   assert.equal(result.total, page.total);
