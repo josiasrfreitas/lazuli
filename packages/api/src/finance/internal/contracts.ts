@@ -584,3 +584,26 @@ export async function readContractOffer(database: FinanceDatabase): Promise<{
     cancellationFeePct: Number(row.cancellationFeePct),
   };
 }
+
+export async function contractSnapshot(
+  database: FinanceDatabase,
+  options: {
+    now: Date;
+    agreedOn: Prisma.DateTimeNullableFilter;
+    students?: readonly string[] | undefined;
+    payers?: readonly string[] | undefined;
+    take: number;
+  },
+): Promise<ContractListRow[]> {
+  const rows = await database.contract.findMany({
+    where: {
+      ...contractListWhere({ page: 1, now: options.now }),
+      agreedOn: options.agreedOn,
+      ...(options.students && { studentId: { in: [...options.students] } }),
+      ...(options.payers && { payerId: { in: [...options.payers] } }),
+    },
+    select: contractSelect,
+    take: options.take,
+  });
+  return rows.map((row) => toRow(row, { now: options.now }));
+}
