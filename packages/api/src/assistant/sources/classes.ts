@@ -1,4 +1,4 @@
-import { catalogLabels, semesterLabel } from "./labels.js";
+import { trackLabeler, stageLabel, semesterLabel } from "./labels.js";
 import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { responsibilitySelect, usualTeacherOn } from "../../teachers/responsibility.js";
@@ -83,8 +83,9 @@ export async function classRows(context: ReadContext, ids?: string[]): Promise<C
       semester: { select: { name: true, startDate: true, endDate: true, deletedAt: true } },
       sharedStage: {
         select: {
+          id: true,
           internalCode: true,
-          track: { select: { name: true, productLine: { select: { key: true } } } },
+          track: { select: { id: true, name: true, productLine: { select: { key: true } } } },
         },
       },
       scheduleSlots: {
@@ -98,7 +99,7 @@ export async function classRows(context: ReadContext, ids?: string[]): Promise<C
     take: limit + 1,
   });
   if (rows.length > limit) throw new SourceError("Mais de 5000 turmas.");
-  const labels = await catalogLabels();
+  const trackLabel = await trackLabeler(references);
   const teachers = await teacherReferences(
     context,
     rows.map((row) => row.id),
@@ -117,8 +118,8 @@ export async function classRows(context: ReadContext, ids?: string[]): Promise<C
       turma: references.token(row.id),
       semestre: semesterLabel(row.semester),
       professor: teachers.get(row.id) ?? null,
-      estagio: labels.stage(row.sharedStage?.internalCode),
-      trilha: labels.track(row.sharedStage?.track),
+      estagio: stageLabel(references, row.sharedStage),
+      trilha: trackLabel(row.sharedStage?.track),
       situacao: row.status,
       capacidade: row.capacity,
       alunos: row._count.enrollments,

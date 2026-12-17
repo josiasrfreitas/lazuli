@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { db } from "@lazuli/db";
 import { readSource, sources } from "../../src/assistant/sources/index.js";
-import { catalogLabels, semesterLabel } from "../../src/assistant/sources/labels.js";
+import { stageLabel, trackLabeler, semesterLabel } from "../../src/assistant/sources/labels.js";
 import { limit } from "../../src/assistant/sources/contract.js";
 import {
   cleanStudentsListFixture,
@@ -162,7 +162,7 @@ void it("keeps editable semester and track labels out of rows and suggestions", 
   assert.equal(reply.status, "ok");
   const fixture = reply.result.rows.find((row) => row.estagio === "E1");
   assert.equal(fixture?.semestre, "2044-02-01 a 2044-06-30");
-  assert.equal(fixture?.trilha, null);
+  assert.match(String(fixture?.trilha), /^Trilha \d+$/u);
   for (const field of ["semestre", "trilha"]) {
     const miss = await readSource(session("ADMIN"), {
       nome: "lista_turmas",
@@ -172,15 +172,24 @@ void it("keeps editable semester and track labels out of rows and suggestions", 
   }
 });
 
-void it("allows only catalog labels, even when the stage code itself contains free text", async () => {
-  const labels = await catalogLabels();
-  assert.equal(labels.stage(privateTerm), null);
-  assert.equal(labels.stage("E1"), "E1");
+void it("keeps distinct neutral labels after renaming and reserves null for missing records", async () => {
+  const { references } = session("ADMIN");
+  const track = await trackLabeler(references);
+  const id = "stage-one";
+  const label = stageLabel(references, { id, internalCode: privateTerm });
+  assert.match(String(label), /^Estágio sem código \d+$/u);
+  assert.equal(stageLabel(references, { id, internalCode: "Another label" }), label);
+  assert.notEqual(stageLabel(references, { id: "stage-two", internalCode: privateTerm }), label);
+  assert.equal(stageLabel(references, { id, internalCode: "E1" }), "E1");
+  assert.equal(stageLabel(references, null), null);
+  assert.equal(track(), null);
   const productLine = { key: "adult" };
-  assert.equal(labels.track({ productLine, name: privateTerm }), null);
   const name = "Adultos / English Main";
-  assert.equal(labels.track({ productLine, name }), name);
-  assert.equal(labels.track({ productLine: { key: "unknown" }, name }), null);
+  assert.equal(track({ id: "main", productLine, name }), name);
+  assert.match(
+    String(track({ id: "custom", productLine: { key: "unknown" }, name })),
+    /^Trilha \d+$/u,
+  );
   assert.equal(semesterLabel({ name: "2044.1", startDate: NOW, endDate: NOW }), "2044.1");
 });
 

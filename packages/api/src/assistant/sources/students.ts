@@ -1,4 +1,4 @@
-import { catalogLabels } from "./labels.js";
+import { stageLabel } from "./labels.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { buildStudentListWhere } from "../../students/list-query.js";
@@ -125,7 +125,7 @@ export const students: Source = {
             id: true,
             classId: true,
             entryDate: true,
-            class: { select: { sharedStage: { select: { internalCode: true } } } },
+            class: { select: { sharedStage: { select: { id: true, internalCode: true } } } },
             progressRecords: {
               where: {
                 deletedAt: null,
@@ -134,7 +134,7 @@ export const students: Source = {
               },
               orderBy: { startDate: "desc" },
               take: 1,
-              select: { stage: { select: { internalCode: true } } },
+              select: { stage: { select: { id: true, internalCode: true } } },
             },
           },
         },
@@ -147,13 +147,10 @@ export const students: Source = {
     const classIds = rows.flatMap((row) => row.enrollments.map((item) => item.classId));
     const classes = await classRows(context, [...new Set(classIds)]);
     const groups = new Map(classes.map((group) => [group.turma, group]));
-    const labels = await catalogLabels();
     const stageOf = (
       current: (typeof rows)[number]["enrollments"][number] | undefined,
     ): string | null =>
-      labels.stage(
-        current?.progressRecords[0]?.stage.internalCode ?? current?.class.sharedStage?.internalCode,
-      );
+      stageLabel(references, current?.progressRecords[0]?.stage ?? current?.class.sharedStage);
     return rows.map((row) => {
       const current = row.enrollments[0];
       const group = current ? groups.get(references.token(current.classId)) : undefined;

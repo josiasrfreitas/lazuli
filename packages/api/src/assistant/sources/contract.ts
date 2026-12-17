@@ -55,6 +55,7 @@ export function quantity(
 }
 
 export type References = {
+  /** Stable per conversation. Catalog IDs use distinct REF_<ordinal> tokens across reads. */
   token(id: string): string;
   personRef(value: string): string | undefined | null;
   matchesName(value: Cell, term: string, prefix: boolean): boolean;
