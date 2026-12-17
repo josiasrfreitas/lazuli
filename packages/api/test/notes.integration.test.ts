@@ -128,14 +128,20 @@ void test("note scope, history and competing writers", async (testContext) => {
     staffUser: { ...staffUser, id: randomUUID(), role: "SECRETARY" },
   });
   await assert.rejects(colleague.remove({ id: personal.id, version: 4 }), { code: "FORBIDDEN" });
-  const read = (row: Awaited<ReturnType<typeof admin.list>>[number] | undefined): unknown =>
+  type Shown =
+    | (Record<"author" | "edited", string | null | undefined> & {
+        editable: boolean;
+        files: string[];
+      })
+    | undefined;
+  const read = (row: Awaited<ReturnType<typeof admin.list>>[number] | undefined): Shown =>
     row && {
       author: row.author?.name,
       editable: row.editable,
       edited: row.edited?.by,
       files: row.attachments.map(({ file }) => file.fileName),
     };
-  const find = async (role: ReturnType<typeof caller>): Promise<unknown> => {
+  const find = async (role: ReturnType<typeof caller>): Promise<Shown> => {
     const rows = await role.list(owner);
     return read(rows.find((note) => note.id === personal.id));
   };

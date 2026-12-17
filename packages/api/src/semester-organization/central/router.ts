@@ -1,7 +1,7 @@
 import { readFormationAcademics } from "@lazuli/db/formation";
 import { TRPCError } from "@trpc/server";
 import { z } from "@lazuli/validators";
-import type { TransactionClient } from "@lazuli/db";
+import type { Prisma, TransactionClient } from "@lazuli/db";
 import { adminProcedure, router } from "../../trpc/init.js";
 import type { Context, StaffUser } from "../../trpc/context.js";
 import { badRequest, notFound } from "../../trpc/errors.js";
@@ -10,6 +10,21 @@ import { applyDecision, configure } from "./command.js";
 import { readCentral, type Board } from "./read.js";
 import { balanceOf, snapshot } from "./balance.js";
 import { scope, decision, settings, review, type Review } from "./contracts.js";
+
+function historyEntry<T extends { action: string; snapshot: Prisma.JsonValue }>({
+  snapshot: before,
+  ...revision
+}: T): Omit<T, "snapshot"> & { placed: boolean; changeTrack: boolean } {
+  const state = snapshotFields(before);
+  return {
+    ...revision,
+    /** Being in the proposal is not being in a class yet. */
+    placed: Boolean(state.planId),
+    changeTrack:
+      revision.action === "CENTRAL_changeTrack" ||
+      (revision.action === "CONTINUITY" && state.finishingDecision === "CHANGE_TRACK"),
+  };
+}
 
 const app = adminProcedure.use(({ ctx, next }) => {
   if ((ctx.client ?? "app") !== "app" || (ctx.staffUser.client ?? "app") !== "app")
@@ -79,7 +94,7 @@ async function check(ctx: OrganizationContext, input: Review) {
   });
   return { ...saved, ...result };
 }
-const snapshotFields = (snapshot: unknown): { planId?: unknown; finishingDecision?: unknown } =>
+const snapshotFields = (snapshot: Prisma.JsonValue): Prisma.JsonObject =>
   snapshot && typeof snapshot === "object" && !Array.isArray(snapshot) ? snapshot : {};
 
 export const centralRouter = router({
@@ -174,17 +189,7 @@ export const centralRouter = router({
             !person.confirmation &&
             !continuityReason &&
             !person.publishedAt,
-          history: history.map(({ snapshot, ...revision }) => {
-            const state = snapshotFields(snapshot);
-            return {
-              ...revision,
-              /** Being in the proposal is not being in a class yet. */
-              placed: Boolean(state.planId),
-              changeTrack:
-                revision.action === "CENTRAL_changeTrack" ||
-                (revision.action === "CONTINUITY" && state.finishingDecision === "CHANGE_TRACK"),
-            };
-          }),
+          history: history.map((revision) => historyEntry(revision)),
           stages,
           progress: progress.map((p) => ({ ...p, academics: academics.get(p.id) ?? null })),
           settings: board.settings,
