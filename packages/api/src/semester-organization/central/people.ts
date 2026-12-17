@@ -12,6 +12,7 @@ type Entry = {
   signature: RenewalFinance["signature"] | null;
 };
 type Exit = {
+  reasonCode: Row["exitReasonCode"];
   reason: string | null;
   lastDay: string | null;
   informedBy: string | null;
@@ -88,6 +89,7 @@ function proposalStatus(row: Row, last: boolean | null): Status {
     row.declinedAt && !finished
       ? {
           reason: row.declinedReason,
+          reasonCode: row.exitReasonCode,
           lastDay: row.exitLastDay ? dateOnly(row.exitLastDay) : null,
           informedBy: row.exitInformedBy,
           pending: row.exitPending,
@@ -155,7 +157,7 @@ function financialGaps({ authorized, current, finance, financeGap }: Situation):
   return gaps;
 }
 function exitGaps(exit: Exit): string[] {
-  return !exit.reason || !exit.lastDay || exit.pending === null || exit.signed === null
+  return !exit.lastDay || exit.pending === null || exit.signed === null
     ? ["Registro de saída incompleto"]
     : [];
 }

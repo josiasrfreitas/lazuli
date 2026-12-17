@@ -124,7 +124,11 @@ async function prepareBatch(ctx: Context, input: Decision): Promise<Batch> {
     assertVersion(row.version, expected.get(row.id)!);
     if (row.publishedAt && !["confirm", "unconfirm"].includes(input.action))
       throw badRequest("Retire a publicação na Formação antes de alterar a proposta.");
-    if (Boolean(row.declinedAt) !== (input.action === "undoExit"))
+    if (input.action === "completeExit" && row.finishingDecision === "DONE")
+      throw badRequest("A proposta registra uma conclusão.");
+    if (
+      Boolean(row.declinedAt) !== (input.action === "undoExit" || input.action === "completeExit")
+    )
       throw badRequest("Confira a situação de saída.");
   }
 
@@ -146,25 +150,27 @@ function confirm({ row, last }: Change, { now, staffUser }: Context): Update {
   return { confirmedAt: now, confirmedById: staffUser.id };
 }
 function exitData(
-  input: Extract<Decision, { action: "exit" }>,
+  input: Extract<Decision, { action: "exit" | "completeExit" }>,
   { start, now }: { start: Date; now: Date },
 ): Update {
   if (dateOnly(start) <= saoPauloDateOnly(now))
     throw badRequest("O semestre já começou. Registre a saída na matrícula do aluno.");
-  return {
-    ...reset,
-    declinedAt: now,
-    declinedReason: input.reason,
-    exitLastDay: new Date(input.lastDay),
-    exitPending: input.pending,
-    exitInformedBy: input.informedBy || null,
-    exitSigned: input.signed,
-  };
+  const creating = input.action === "exit";
+  const data: Update = creating ? { ...reset, declinedAt: now } : {};
+  if (creating || input.reason !== undefined) data.declinedReason = input.reason || null;
+  if (creating || input.reasonCode !== undefined) data.exitReasonCode = input.reasonCode ?? null;
+  if (creating || input.informedBy !== undefined) data.exitInformedBy = input.informedBy || null;
+  if (input.lastDay !== undefined) data.exitLastDay = new Date(input.lastDay);
+  if (input.pending !== undefined) data.exitPending = input.pending;
+  if (input.signed !== undefined) data.exitSigned = input.signed;
+  if (!Object.keys(data).length) throw badRequest("Informe os dados da saída.");
+  return data;
 }
 function restore(row: Row): Update {
   return {
     declinedAt: null,
     declinedReason: null,
+    exitReasonCode: null,
     exitLastDay: null,
     exitPending: null,
     exitInformedBy: null,
@@ -223,6 +229,7 @@ function updateFor({ row, last, ctx }: Change & { ctx: Context }, batch: Batch):
     case "undoMove": {
       return moveData(row, batch.targets);
     }
+    case "completeExit":
     case "exit": {
       return exitData(input, { start, now: ctx.now });
     }

@@ -1,4 +1,4 @@
-import { z, civilDateSchema } from "@lazuli/validators";
+import { z, civilDateSchema, exitRiskReasonSchema } from "@lazuli/validators";
 const MAX_PERCENT = 100;
 const MAX_MINIMUM = 50;
 const BATCH_LIMIT = 1000;
@@ -41,19 +41,21 @@ const selection = z
     "Selecione cada proposta uma vez.",
   );
 export const batch = scope.extend({ selection });
+const exitFields = z.object({
+  reasonCode: exitRiskReasonSchema.nullish(),
+  reason: z.string().trim().max(EXIT_TEXT_LIMIT).nullish(),
+  lastDay: civilDateSchema,
+  informedBy: z.string().trim().max(INFORMANT_LIMIT).nullish(),
+  pending: z.string().trim().max(EXIT_TEXT_LIMIT),
+  signed: z.boolean(),
+});
 export const decision = z.discriminatedUnion("action", [
   batch.extend({ action: z.literal("confirm") }),
   batch.extend({ action: z.literal("unconfirm") }),
   batch.extend({ action: z.literal("move"), planId: id, planVersion: z.number().int().positive() }),
   batch.extend({ action: z.literal("undoMove") }),
-  batch.extend({
-    action: z.literal("exit"),
-    reason: z.string().trim().min(1).max(EXIT_TEXT_LIMIT),
-    lastDay: civilDateSchema,
-    informedBy: z.string().trim().max(INFORMANT_LIMIT).nullish(),
-    pending: z.string().trim().max(EXIT_TEXT_LIMIT),
-    signed: z.boolean(),
-  }),
+  batch.extend({ action: z.literal("exit"), ...exitFields.shape }),
+  batch.extend({ action: z.literal("completeExit"), ...exitFields.partial().shape }),
   batch.extend({ action: z.literal("undoExit") }),
   batch.extend({ action: z.literal("finish") }),
   batch.extend({ action: z.literal("changeTrack"), stageId: id }),
