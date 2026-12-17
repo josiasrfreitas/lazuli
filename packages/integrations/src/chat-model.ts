@@ -27,14 +27,16 @@ export function chatInputCeiling(model: object): number {
 const MAX_RESPONSE_BYTES = 524_288; // 512 KiB
 function boundedFetch(
   send: NonNullable<OpenAiFetch>,
-  measure: (bytes: number) => void,
+  {
+    measure,
+    limit = MAX_CHAT_INPUT_TOKENS - FRAMING_TOKENS,
+  }: { measure: (bytes: number) => void; limit?: number },
 ): NonNullable<OpenAiFetch> {
   let remaining = MAX_RESPONSE_BYTES;
   return async (url, init) => {
     if (typeof init?.body !== "string") throw new Error("Expected serialized chat input");
     const bytes = Buffer.byteLength(init.body);
-    if (bytes > MAX_CHAT_INPUT_TOKENS - FRAMING_TOKENS)
-      throw new Error("Chat input budget exceeded");
+    if (bytes > limit) throw new Error("Chat input budget exceeded");
     measure(bytes);
     const response = await send(url, init);
     if (!response.body) return response;
@@ -75,9 +77,9 @@ export function createChatLanguageModel(
     if (!key) return null;
     const claude = anthropicModel(modelId, {
       apiKey: key,
-      send: boundedFetch(options.fetch ?? globalThis.fetch, (bytes) =>
-        requestBytes.set(claude, bytes),
-      ),
+      send: boundedFetch(options.fetch ?? globalThis.fetch, {
+        measure: (bytes) => requestBytes.set(claude, bytes),
+      }),
     });
     return claude;
   }
@@ -85,8 +87,10 @@ export function createChatLanguageModel(
   if (openAiKey === undefined) return null;
   const provider = createOpenAI({
     apiKey: openAiKey,
-    fetch: boundedFetch(options.fetch ?? globalThis.fetch, (bytes) => {
-      requestBytes.set(model, bytes);
+    fetch: boundedFetch(options.fetch ?? globalThis.fetch, {
+      measure: (bytes) => {
+        requestBytes.set(model, bytes);
+      },
     }),
   });
   const model: ChatLanguageModel = provider.responses(modelId);
@@ -95,4 +99,22 @@ export function createChatLanguageModel(
 
 export function hasAnthropicKey(source?: Record<string, string | undefined>): boolean {
   return readAnthropicApiKey(source) !== undefined;
+}
+
+// The lab replays full multi-step exchanges. Keep the legacy chat budget unchanged.
+// A transport is mandatory and no environment key is read, even on a configured host.
+const assistantInputLimit = 131_072;
+export function createOfflineAssistantModel(
+  modelId: string,
+  options: { shareTraffic: false; fetch: NonNullable<OpenAiFetch> },
+): ChatLanguageModel {
+  const provider = createOpenAI({
+    apiKey: "offline",
+    fetch: boundedFetch(options.fetch, {
+      limit: assistantInputLimit,
+      measure: (bytes) => requestBytes.set(model, bytes),
+    }),
+  });
+  const model: ChatLanguageModel = provider.responses(modelId);
+  return model;
 }

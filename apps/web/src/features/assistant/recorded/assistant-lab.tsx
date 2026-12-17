@@ -7,10 +7,15 @@ import { InicioFrame } from "../../inicio/inicio-frame";
 import home from "../../inicio/inicio.module.css";
 import { AssistantHome } from "../assistant-home";
 import { recordedEngine } from "./engine";
+import { httpEngine } from "../http-engine";
 
-/** The screen over the recorded engine, in the Início's own frame. */
+/** The development screen, in the Início's own frame. */
 export function AssistantLab({ person }: { person: HomePerson }): ReactElement {
-  const [engine] = useState(() => recordedEngine());
+  const [engine] = useState(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).has("demo")
+      ? recordedEngine()
+      : httpEngine(),
+  );
   const hydrated = useHydrated();
   return (
     <div className={home.root} data-page-scroll="internal">

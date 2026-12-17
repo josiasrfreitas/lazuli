@@ -17,8 +17,8 @@ const todayLabel = new Intl.DateTimeFormat("pt-BR", {
 });
 
 /**
- * Lápis over recorded, invented answers, to build and review the screen. It exists in development
- * only: in production nobody reaches the new screen until it is switched on per person.
+ * Development only. The default uses an offline model over the session’s school data.
+ * Add ?demo for the original recorded answers.
  */
 export default async function AssistantLabRoute(): Promise<ReactElement> {
   if (!loadAssistantLab) notFound();
