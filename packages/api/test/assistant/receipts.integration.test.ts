@@ -42,7 +42,25 @@ void it("keeps the original school amount separate from a partial refund for eit
   });
   for (const bearer of ["STUDENT", "SCHOOL"] as const) {
     const item = await paymentFixture(prefix);
-    const command = await paymentCommand({ ...item, date: "2026-01-31", amountCents: 9000 });
+    const book = await db.order.create({
+      data: {
+        contractId: item.contractId,
+        kind: "MATERIAL",
+        principalAmountCents: 18000,
+        startDate: new Date("2026-01-31"),
+        dueDay: 10,
+        installments: {
+          create: { sequenceNumber: 1, dueDate: new Date("2026-01-31"), amountCents: 18000 },
+        },
+      },
+      include: { installments: true },
+    });
+    const command = await paymentCommand({
+      ...item,
+      installmentId: book.installments[0]!.id,
+      date: "2026-01-31",
+      amountCents: 9000,
+    });
     const quote = cardFeeQuote({ priceCents: 9000, cardFeePct: 10, bearer });
     const [entry] = await confirmPaymentCommand({
       ...command,
