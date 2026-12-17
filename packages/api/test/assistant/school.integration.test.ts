@@ -144,3 +144,20 @@ void it("matches the weekly slots in the class list for a teacher", async () => 
   await assert.rejects(chat.read({ nome, filtros: { dia: "inválido" } }), SourceError);
   assert.equal((await chat.read({ nome, filtros: { professor, dia: "domingo" } })).result.total, 0);
 });
+
+void it("matches the teacher directory and sums regular weekly slots", async () => {
+  const nome = "lista_professores";
+  const chat = await schoolChat(nome, false);
+  const page = await caller().teachers.directory({});
+  assert.equal((await chat.read({ nome })).result.total, page.total);
+  const professor = await chat.mask(TEACHER_A_NAME);
+  const { result } = await chat.read({ nome, filtros: { professor } });
+  assert.equal(result.total, 1);
+  assert.equal(result.rows[0]?.turmas, 1);
+  assert.equal(result.rows[0]?.horas_semanais, 3);
+  await assert.rejects(chat.read({ nome, filtros: { turmas: "uma" } }), SourceError);
+  assert.equal(
+    (await chat.read({ nome, filtros: { professor, ate: "1900-01-01" } })).result.total,
+    0,
+  );
+});
