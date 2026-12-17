@@ -98,12 +98,6 @@ function PartView({ part, streaming }: { part: TurnPart; streaming: boolean }): 
   }
 }
 
-/** A ring reads best small; time and categories take more room. A table measures its own. */
-function chartSpan(part: TurnPart): "reading" | "medium" | undefined {
-  if (part.type !== "chart") return undefined;
-  return part.form === "ring" || part.form === "pie" ? "reading" : "medium";
-}
-
 /** What helps after an answer that did not finish: the same question, or another conversation. */
 type Remedy = "retry" | "restart" | null;
 
@@ -184,7 +178,6 @@ function Answer({
               <div
                 className={cn(styles.part, motion.enter)}
                 data-part={part.type}
-                data-span={chartSpan(part)}
                 data-width={"width" in part ? part.width : undefined}
                 key={part.position}
               >
