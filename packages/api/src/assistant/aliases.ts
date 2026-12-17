@@ -1,7 +1,6 @@
 import { classDirectory, classNameFields } from "./class-names.js";
 import {
   components,
-  foreignSurname,
   fragments,
   minimumNameLength,
   namesSomebody,
@@ -73,12 +72,6 @@ export async function directory(tx: TransactionClient, sources: Source[]): Promi
   await addSourcePeople(tx, { sources, entries });
   await addPrivateNames(tx, entries);
   return entries;
-}
-/** The words of stages and tracks: after a name, "Upper" is a course and not a surname. */
-export async function courseWords(tx: TransactionClient): Promise<Set<string>> {
-  const named = { where: { deletedAt: null }, select: { name: true } };
-  const rows = [...(await tx.stage.findMany(named)), ...(await tx.track.findMany(named))];
-  return new Set(rows.flatMap(({ name }) => components(name)));
 }
 async function addSourcePeople(
   tx: TransactionClient,
@@ -172,11 +165,7 @@ export class Aliases implements References {
   readonly names = new Map<string, string>();
   private readonly literals: Map<string, string>;
   constructor(
-    readonly book: AliasBook & {
-      literals?: Map<string, string>;
-      /** Words of the catalog's stages and tracks, which are not surnames. */
-      courseWords?: ReadonlySet<string>;
-    },
+    readonly book: AliasBook & { literals?: Map<string, string> },
     readonly entries: Directory,
   ) {
     this.literals = book.literals ?? new Map<string, string>();
@@ -287,53 +276,20 @@ export class Aliases implements References {
     const masked = substitute(clean, {
       options: matchingTerms(this.entries, clean),
       choice: (ids, mention) => this.choice(ids, { ...mention, offered }),
-      stranger: (found, matchAt) => this.stranger(found, matchAt),
-      missing: (name) => this.missing(name),
     });
     return redactContacts(
       masked
         .replaceAll(
           /\b(negociadora?)\s+(?![A-Z_]+_\d+)([\p{L}\p{M}]+(?:\s+(?!(?:em|entre|no|na|desde|durante|até|para|por|hoje)\b)[\p{L}\p{M}]+)*)/giu,
-          (...parts: string[]) => String(parts[1]) + " " + this.missing(parts[2] ?? ""),
+          (...parts: string[]) =>
+            String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
         )
         .replaceAll(
           /\b(alun[oa]|professora?|pagador[a]?|responsável|estudante|interessad[oa])\s+(\p{Lu}[\p{Ll}\p{M}]+(?:\s+\p{Lu}[\p{Ll}\p{M}]+)*)/gu,
-          (...parts: string[]) => String(parts[1]) + " " + this.missing(parts[2] ?? ""),
+          (...parts: string[]) =>
+            String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
         ),
     );
-  }
-  /** The length of a surname, after the name found, that belongs to none of the people found. */
-  private stranger({ ids, rest, ...mention }: Found, matchAt: MatchAt): number {
-    const found = [...ids].flatMap((id) => this.entries.get(id) ?? []);
-    const people = found.filter(({ kind }) => kind !== "TURMA" && kind !== "DOCUMENTO");
-    if (people.length === 0 || /\p{N}/u.test(mention.literal) || ordinaryWord(mention)) return 0;
-    const own = new Set(
-      people.flatMap(({ name, formerNames = [] }) =>
-        [name, ...formerNames].flatMap((part) => components(part)),
-      ),
-    );
-    return foreignSurname(rest, (word, start) => {
-      const parts = components(word);
-      if (parts.some((part) => own.has(part) || this.book.courseWords?.has(part))) return false;
-      const next = matchAt(start);
-      return !next || !this.beginsName(next, { start, word });
-    });
-  }
-  private missing(name: string): string {
-    return this.marker("PESSOA_NAO_LOCALIZADA", name);
-  }
-  /** Whether a class or somebody's name begins at this word, so that it is not a surname. */
-  private beginsName(
-    { ids, end }: Match,
-    { start, word }: { start: number; word: string },
-  ): boolean {
-    if (end > start + word.length) return true;
-    return [...ids].some((id) => {
-      const entry = this.entries.get(id);
-      if (!entry || entry.kind === "TURMA") return true;
-      const names = [entry.name, ...(entry.formerNames ?? [])];
-      return names.some((name) => components(name)[0] === components(word)[0]);
-    });
   }
   private marker(kind: string, literal: string): string {
     const term = normalize(literal);
@@ -467,51 +423,42 @@ function roleAtEnd(
   if (/\bresponsavel$/u.test(before)) return "RESPONSAVEL";
   return undefined;
 }
-type Match = { ids: Set<string>; end: number };
-/** What is written from a place in the rest of the text, when it is a registered name. */
-type MatchAt = (start: number) => Match | undefined;
-type Found = Omit<Mention, "offered"> & { ids: Set<string>; rest: string };
-type Choices = {
-  options: Map<string, Set<string>>;
-  choice: (ids: Set<string>, mention: Mention) => string;
-  stranger: (found: Found, matchAt: MatchAt) => number;
-  missing: (literal: string) => string;
-};
-/** The longest registered name written from each word on. */
-function matcher(text: string, options: Choices["options"]): MatchAt {
+function substitute(
+  text: string,
+  {
+    options,
+    choice,
+  }: { options: Map<string, Set<string>>; choice: (ids: Set<string>, mention: Mention) => string },
+): string {
   const words = [...text.matchAll(/[\p{L}\p{M}\p{N}_]+/gu)];
-  const places = new Map(words.map(({ index }, position) => [index, position]));
-  let longest = 0;
-  for (const key of options.keys()) longest = Math.max(longest, key.length);
-  return (start) => {
-    let key = "",
-      match: Match | undefined;
-    for (let position = places.get(start) ?? words.length; ; position++) {
-      const next = words[position];
-      key += compact(next?.[0] ?? "");
-      if (!next || key.length > longest) return match;
-      const ids = options.get(key);
-      if (ids) match = { ids, end: next.index + next[0].length };
-    }
-  };
-}
-function substitute(text: string, { options, choice, stranger, missing }: Choices): string {
-  const matchAt = matcher(text, options);
   let output = "",
     cursor = 0;
-  for (const { index } of text.matchAll(/[\p{L}\p{M}\p{N}_]+/gu)) {
-    if (index < cursor) continue;
-    const match = matchAt(index);
-    if (!match) continue;
-    const { ids, end } = match;
-    const mention = { literal: text.slice(index, end), before: normalize(text.slice(0, index)) };
-    const extra = stranger({ ids, rest: text.slice(end), ...mention }, (start) => {
-      const next = matchAt(end + start);
-      return next && { ids: next.ids, end: next.end - end };
-    });
-    output += text.slice(cursor, index);
-    output += extra > 0 ? missing(text.slice(index, end + extra)) : choice(ids, mention);
-    cursor = end + extra;
+  let longest = 0;
+  for (const key of options.keys()) longest = Math.max(longest, key.length);
+  for (const [startIndex, word] of words.entries()) {
+    if (word.index < cursor) continue;
+    let key = "",
+      end = word.index,
+      found: Set<string> | undefined;
+    for (let position = startIndex; position < words.length; position++) {
+      const next = words[position]!;
+      key += compact(next[0]);
+      if (key.length > longest) break;
+      const ids = options.get(key);
+      if (ids) {
+        found = ids;
+        end = next.index + next[0].length;
+      }
+    }
+    if (found) {
+      output +=
+        text.slice(cursor, word.index) +
+        choice(found, {
+          literal: text.slice(word.index, end),
+          before: normalize(text.slice(0, word.index)),
+        });
+      cursor = end;
+    }
   }
   return output + text.slice(cursor);
 }
