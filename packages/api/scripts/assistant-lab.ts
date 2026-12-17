@@ -1,3 +1,4 @@
+import type { FailureDetails } from "../src/assistant/diagnostics.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 
@@ -17,6 +18,7 @@ async function runQuestion(
 ): Promise<void> {
   const start = performance.now();
   const calls: object[] = [];
+  const failures: FailureDetails[] = [];
   const steps: (Usage & { costUsd: number })[] = [];
   const reserve = labReserve();
   const answer = await runLabTurn(session, {
@@ -25,6 +27,9 @@ async function runQuestion(
     history,
     signal: new AbortController().signal,
     events: () => Promise.resolve(),
+    failure: (details) => {
+      failures.push(details);
+    },
     call: (tool, input) => {
       calls.push({ tool, input });
     },
@@ -40,6 +45,7 @@ async function runQuestion(
   const row = {
     question: last?.question,
     calls,
+    failures,
     answer: last?.answer,
     ms: Math.round(performance.now() - start),
     steps,

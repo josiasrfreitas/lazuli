@@ -43,14 +43,18 @@ void test("answers with checked text through an injected provider", async () => 
 const actor = { role: "ADMIN", now: new Date(), semester: "2026.2" };
 const text = { type: "text", text: "Confira as turmas." };
 const invalid = { type: "table", result: "r99", columns: ["turma"], title: "Turmas" };
-function replay(send: typeof fetch): ReturnType<typeof createAssistant> {
+function replay(send: typeof fetch, failures: object[] = []): ReturnType<typeof createAssistant> {
   const model = createChatLanguageModel("gpt-6.1-terra", {
     source: { OPENAI_API_KEY: "fake" },
     shareTraffic: false,
     fetch: send,
   });
   assert.ok(model);
-  return createAssistant(model);
+  return createAssistant(model, {
+    failure: (issue) => {
+      failures.push(issue);
+    },
+  });
 }
 function capture(events: AnswerEvent[]): (event: AnswerEvent) => Promise<void> {
   return (event) => {
@@ -407,3 +411,95 @@ for (const reason of repairCases) {
     },
   );
 }
+
+void test("keeps the first text if a repair drops the requested visual", async () => {
+  const bodies: string[] = [];
+  const answer = replay((_url, init) => {
+    bodies.push(serializedBody(init?.body));
+    const parts =
+      bodies.length === 1 ? [text, invalid] : [{ type: "text", text: "Corrigindo o resultado." }];
+    return Promise.resolve(catalogStream(false, { answer: JSON.stringify({ parts }) }));
+  });
+  const history: History = { messages: [], archive: [] };
+  const result = await answer(
+    actor,
+    { conversation, history, question: "Quais?" },
+    capture([]),
+    new AbortController().signal,
+  );
+  assert.deepEqual(result, [text]);
+  assert.match(
+    bodies[1]!,
+    /resposta completa.*mesma pergunta.*sem mencionar.*tentativa.*correção/iu,
+  );
+  assert.doesNotMatch(JSON.stringify(history), /Corrigindo/u);
+});
+
+void test("reports only safe failure fields and the actual provider step", async () => {
+  const failures: object[] = [];
+  let calls = 0;
+  const answer = replay(() => {
+    calls++;
+    if (calls === 1) return Promise.resolve(catalogStream(true));
+    return Promise.resolve(new Response("private response", { status: 503 }));
+  }, failures);
+  await answer(
+    actor,
+    { conversation, history: { messages: [], archive: [] }, question: "private question" },
+    capture([]),
+    new AbortController().signal,
+  );
+  const [issue] = failures;
+  assert.ok(
+    issue && "durationMs" in issue && typeof issue.durationMs === "number" && issue.durationMs >= 0,
+  );
+  assert.deepEqual(failures, [
+    { errorClass: "APICallError", status: 503, step: 2, durationMs: issue.durationMs },
+  ]);
+});
+
+void test("records only allowlisted nested connection codes", async () => {
+  const failures: object[] = [];
+  const cause = Object.assign(new Error("private rows"), {
+    code: "ECONNRESET",
+    name: "private name",
+  });
+  const answer = replay(() => Promise.reject(new TypeError("fetch failed", { cause })), failures);
+  await answer(
+    actor,
+    { conversation, history: { messages: [], archive: [] }, question: "private question" },
+    capture([]),
+    new AbortController().signal,
+  );
+  assert.equal(failures.length, 1);
+  assert.match(JSON.stringify(failures), /ECONNRESET/u);
+  assert.doesNotMatch(JSON.stringify(failures), /private|fetch failed/u);
+});
+
+const stageResult: Conversation["result"] = (id) =>
+  Promise.resolve({
+    name: id === "r1" ? "lista_alunos" : "lista_turmas",
+    columns: [
+      { name: "turma", type: "text" },
+      { name: "estagio", type: "text" },
+    ],
+    rows: [{ turma: "T", estagio: id === "r1" ? "private-left" : "private-right" }],
+    total: 1,
+    cut: false,
+    filters: {},
+  });
+
+void test("explains which joined column to use without exposing the conflicting values", async () => {
+  const ids = ["r1", "r2"];
+  const archive = [{ ids, question: "Turmas?", answer: "Ok", calls: new Map(), table: undefined }];
+  const steps = JSON.stringify([
+    { op: "join", right: "r2", by: ["turma"] },
+    { op: "group", by: ["estagio"], metrics: { classes: "distinct:turma" } },
+  ]);
+  const feedback = await calculationFeedback(
+    { ids, motor: "steps", steps },
+    { conversation: { ...conversation, result: stageResult }, history: { messages: [], archive } },
+  );
+  assert.match(feedback, /estagio tem valores diferentes.*r2_estagio.*SQL/u);
+  assert.doesNotMatch(feedback, /private-left|private-right/u);
+});

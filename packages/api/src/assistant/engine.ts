@@ -1,3 +1,4 @@
+import { failureDetails, type FailureDetails } from "./diagnostics.js";
 import { AssistantError } from "./failure.js";
 import { outputLimit } from "./meter.js";
 import {
@@ -48,11 +49,13 @@ function failure(error: Error | null): AnswerEvent {
 }
 
 type Report = {
+  failure?: (details: FailureDetails) => void;
   close?: () => Promise<void>;
   finish?: (usage: LanguageModelUsage) => Promise<void>;
   call?: (name: string, input: object) => void;
 };
 type Run = {
+  timing: { step: number; startedAt: number };
   report: Report;
   model: LanguageModel;
   actor: Actor;
@@ -69,7 +72,7 @@ function repairRequest(decoded: Decoded): ModelMessage {
   return {
     role: "user",
     content: [
-      "Reescreva usando somente referências existentes nos resultados. Não invente nomes ou códigos.",
+      "Dê a resposta completa de novo à mesma pergunta, sem mencionar a tentativa anterior, a correção, tabelas, colunas ou resultados internos. Mantenha as peças visuais pedidas. Use apenas as colunas e referências existentes. Não invente nomes ou códigos.",
       ...decoded.problems,
     ].join(" "),
   };
@@ -126,9 +129,11 @@ async function attempt(
       await runState.report.finish?.(step.usage);
     },
     stopWhen: () => rewrite || completed >= initialSteps,
-    prepareStep: () => ({
-      toolChoice: rewrite || completed >= initialSteps - 1 ? "none" : "auto",
-    }),
+    prepareStep: () => {
+      runState.timing.step++;
+      runState.timing.startedAt = performance.now();
+      return { toolChoice: rewrite || completed >= initialSteps - 1 ? "none" : "auto" };
+    },
   });
   await consume(run.fullStream);
   signal.throwIfAborted();
@@ -141,15 +146,19 @@ async function attempt(
 }
 
 function worse(first: Decoded, next: Decoded): boolean {
-  const visuals = (answer: Decoded): number =>
-    answer.answer.filter((piece) => piece && piece.type !== "text").length;
-  return next.problems.length > first.problems.length || visuals(next) < visuals(first);
+  const requested = first.answer.filter((piece) => piece?.type !== "text").length;
+  const delivered = next.answer.filter((piece) => piece && piece.type !== "text").length;
+  return delivered < requested || next.problems.length > first.problems.length;
+}
+
+function needsRepair(decoded: Decoded): boolean {
+  return decoded.unknown || decoded.problems.length > 0;
 }
 
 async function generate(messages: ModelMessage[], state: Run): Promise<Decoded> {
   const first = await attempt(messages, { state, rewrite: false });
   let chosen = first;
-  if (first.decoded.unknown || first.decoded.problems.length > 0) {
+  if (needsRepair(first.decoded)) {
     const retry = [...messages, ...first.response, repairRequest(first.decoded)];
     try {
       const second = await attempt(retry, { state, rewrite: true });
@@ -158,6 +167,7 @@ async function generate(messages: ModelMessage[], state: Run): Promise<Decoded> 
     } catch (error) {
       state.signal.throwIfAborted();
       if (first.decoded.unknown || error instanceof AssistantError) throw error;
+      state.report.failure?.(failureDetails(error instanceof Error ? error : null, state.timing));
     }
   }
   state.signal.throwIfAborted();
@@ -250,6 +260,7 @@ export function createAssistant(model: LanguageModel, report: Report = {}): Answ
     const signal = AbortSignal.any([cancel, AbortSignal.timeout(deadline), abort.signal]);
     const calls = new Map<string, Input>();
     let conversation: Conversation | undefined;
+    const timing = { step: 0, startedAt: performance.now() };
     try {
       signal.throwIfAborted();
 
@@ -262,6 +273,7 @@ export function createAssistant(model: LanguageModel, report: Report = {}): Answ
         signal,
       );
       const state = {
+        timing,
         report,
         model,
         actor,
@@ -278,7 +290,11 @@ export function createAssistant(model: LanguageModel, report: Report = {}): Answ
     } catch (error) {
       abort.abort(error);
       await conversation?.discard([...calls.keys()]);
-      if (!cancel.aborted) await events(failure(error instanceof Error ? error : null));
+      if (!cancel.aborted) {
+        const cause = error instanceof Error ? error : null;
+        report.failure?.(failureDetails(cause, timing));
+        await events(failure(cause));
+      }
       return [];
     } finally {
       await report.close?.();

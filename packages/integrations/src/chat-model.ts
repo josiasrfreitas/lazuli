@@ -23,28 +23,38 @@ export function chatInputCeiling(model: object): number {
   return bytes === undefined ? MAX_CHAT_INPUT_TOKENS : bytes + FRAMING_TOKENS;
 }
 
-// One model instance per answer. Include SSE framing, repeated tool payloads and error bodies.
+export class AssistantLimitError extends Error {
+  constructor(readonly limit: "input" | "response") {
+    super("Chat " + limit + " budget exceeded");
+  }
+}
+
+// Legacy chat shares one budget across an answer. The assistant repeats its schemas in each stream.
+const assistantInputLimit = 131_072;
+// 4 MiB per call covers 4 × 128 KiB of echoes plus 4,500 × 768 bytes for SSE deltas and framing.
+const assistantResponseLimit = 4_194_304;
 const MAX_RESPONSE_BYTES = 524_288; // 512 KiB
 function boundedFetch(
   send: NonNullable<OpenAiFetch>,
-  {
-    measure,
-    limit = MAX_CHAT_INPUT_TOKENS - FRAMING_TOKENS,
-  }: { measure: (bytes: number) => void; limit?: number },
+  { measure, assistant = false }: { measure: (bytes: number) => void; assistant?: boolean },
 ): NonNullable<OpenAiFetch> {
-  let remaining = MAX_RESPONSE_BYTES;
+  const shared = { remaining: MAX_RESPONSE_BYTES };
+  const limit = assistant ? assistantInputLimit : MAX_CHAT_INPUT_TOKENS - FRAMING_TOKENS;
   return async (url, init) => {
     if (typeof init?.body !== "string") throw new Error("Expected serialized chat input");
     const bytes = Buffer.byteLength(init.body);
-    if (bytes > limit) throw new Error("Chat input budget exceeded");
+    if (bytes > limit)
+      throw assistant ? new AssistantLimitError("input") : new Error("Chat input budget exceeded");
     measure(bytes);
     const response = await send(url, init);
     if (!response.body) return response;
+    const budget = assistant ? { remaining: assistantResponseLimit } : shared;
     const body = response.body.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
         transform(chunk, controller) {
-          remaining -= chunk.byteLength;
-          if (remaining <= 0) throw new Error("Chat response budget exceeded");
+          budget.remaining -= chunk.byteLength;
+          if (assistant && budget.remaining < 0) throw new AssistantLimitError("response");
+          if (!assistant && budget.remaining <= 0) throw new Error("Chat response budget exceeded");
           controller.enqueue(chunk);
         },
       }),
@@ -103,7 +113,6 @@ export function hasAnthropicKey(source?: Record<string, string | undefined>): bo
 
 // The lab replays full multi-step exchanges. Keep the legacy chat budget unchanged.
 // A transport is mandatory and no environment key is read, even on a configured host.
-const assistantInputLimit = 131_072;
 export function createOfflineAssistantModel(
   modelId: string,
   options: { shareTraffic: false; fetch: NonNullable<OpenAiFetch> },
@@ -111,7 +120,7 @@ export function createOfflineAssistantModel(
   const provider = createOpenAI({
     apiKey: "offline",
     fetch: boundedFetch(options.fetch, {
-      limit: assistantInputLimit,
+      assistant: true,
       measure: (bytes) => requestBytes.set(model, bytes),
     }),
   });
@@ -145,7 +154,7 @@ export function createReservedAssistantModel(
         dispatch.sent();
         return globalThis.fetch(url, init);
       },
-      { limit: assistantInputLimit, measure: (bytes) => requestBytes.set(model, bytes) },
+      { assistant: true, measure: (bytes) => requestBytes.set(model, bytes) },
     ),
   });
   const model: ChatLanguageModel = provider.responses(modelId);
