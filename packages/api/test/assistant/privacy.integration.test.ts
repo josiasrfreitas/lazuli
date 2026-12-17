@@ -291,6 +291,40 @@ void describe("custom stage labels", () => {
       assert.equal(count, reply.result.total);
     });
   }
+  void it("disambiguates case variants within the same track", async (context) => {
+    await setCodes("E1", "e1");
+    const first = await db.stage.findFirstOrThrow({ where: { name: PREFIX + "Renamed" } });
+    const second = await db.stage.findFirstOrThrow({ where: { name: PREFIX + "New" } });
+    const where = { id: second.id };
+    context.after(async () => {
+      await db.stage.update({
+        where,
+        data: { trackId: second.trackId, sequence: second.sequence },
+      });
+    });
+    await db.stage.update({
+      where,
+      data: { trackId: first.trackId, sequence: first.sequence + 1 },
+    });
+    const reader = session("SECRETARY");
+    const nome = "lista_alunos";
+    const reply = await readSource(reader, { nome, filtros: { matriculado_agora: true } });
+    assert.equal(reply.status, "ok");
+    const options = new Set(reply.result.rows.map((row) => String(row.estagio)));
+    assert.equal(options.size, 2);
+    const ambiguous = await readSource(reader, { nome, filtros: { estagio: "e1" } });
+    assert.equal(ambiguous.status, "feedback");
+    for (const estagio of options) {
+      assert.match(estagio, /^e1 · Trilha \d+ · \d+$/iu);
+      assert.ok(ambiguous.message.includes(estagio));
+      const selected = await readSource(reader, { nome, filtros: { estagio } });
+      assert.equal(selected.status, "ok");
+      assert.deepEqual(
+        selected.result.rows,
+        reply.result.rows.filter((row) => row.estagio === estagio),
+      );
+    }
+  });
   void it("keeps numeric identifiers private and does not treat missing values as literal null", async () => {
     const numeric = "0".repeat(11);
     await setCodes(numeric, "null");
