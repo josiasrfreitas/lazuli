@@ -8272,5 +8272,12 @@
   "renewalExitCompleted": "Exit completed",
   "renewalAskLastDay": "Enter the last day",
   "renewalTellReason": "Tell the reason",
-  "renewalRemove": "Remove {0}"
+  "renewalRemove": "Remove {0}",
+  "renewalRemoveSignal": "Remove signal",
+  "renewalSignalRemoved": "Signal removed",
+  "renewalRecordSignature": "Record signature",
+  "renewalSignedOn": "Signed on",
+  "renewalSignatureRecorded": "Signature recorded",
+  "renewalSignatureCleared": "Signature undone",
+  "renewalSignedAt": "Signed {0}"
 }

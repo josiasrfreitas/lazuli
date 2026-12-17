@@ -8,6 +8,7 @@ import { Badge, Button, cn, DetailFact, DetailFacts, InlineSkeleton } from "@laz
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { useStaffAccess } from "~/lib/staff-access-context";
+import { SignatureValue } from "./signature";
 import { dayMonth, exitReason, fullDate, SETTLED, type Person } from "./model";
 
 const FACT =
@@ -86,6 +87,12 @@ function EntryFact({
     return (
       <DetailFact label={label}>
         <Unknown>{person.financeGap}</Unknown>
+      </DetailFact>
+    );
+  if (signed && person.finance)
+    return (
+      <DetailFact label={label}>
+        <SignatureValue finance={person.finance} />
       </DetailFact>
     );
   return (

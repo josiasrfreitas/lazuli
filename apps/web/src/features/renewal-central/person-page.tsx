@@ -34,6 +34,7 @@ import {
 } from "./model";
 import { ExitPopover, mayLeave } from "./exit-form";
 import { OwnerNotes } from "./owner-notes";
+import { mayFlag, RiskFlag } from "./risk-flag";
 import { OtherRooms, PersonActions } from "./person-actions";
 import { ExitFacts, Facts } from "./person-facts";
 import { SeatFace } from "./seat";
@@ -344,7 +345,13 @@ function Actions({
       />
     )
   );
-  return <PersonActions extra={exit} next={next} person={person} semesterId={semesterId} />;
+  const extra = (
+    <>
+      {mayFlag(person) && <RiskFlag key={person.id} person={person} semesterId={semesterId} />}
+      {exit}
+    </>
+  );
+  return <PersonActions extra={extra} next={next} person={person} semesterId={semesterId} />;
 }
 
 /** Level 3: what is known about this person? */
