@@ -16,6 +16,31 @@ function surnameContext(before: string, word: string): boolean {
   return /^\p{Lu}/u.test(word);
 }
 
+function extendName(
+  parts: string[],
+  {
+    remaining,
+    term,
+    index,
+    out,
+  }: {
+    remaining: { key: string }[];
+    term: string;
+    index: number;
+    out: string[];
+  },
+): void {
+  let substantial = term.length >= minimumNameLength;
+  for (const next of remaining) {
+    term += next.key;
+    if (connector.test(next.key)) continue;
+    index = parts.indexOf(next.key, index + 1);
+    if (index === -1) break;
+    substantial ||= next.key.length >= minimumNameLength;
+    if (substantial) out.push(term);
+  }
+}
+
 // Generate only the ordered subsequences present in the question, never a power set.
 export function fragments(text: string): (name: string) => string[] {
   const words = Array.from(text.matchAll(/[\p{L}\p{M}\p{N}_]+/gu), (match) => ({
@@ -26,19 +51,12 @@ export function fragments(text: string): (name: string) => string[] {
     const parts = components(name);
     const out: string[] = [];
     for (const [start, word] of words.entries()) {
-      let index = parts.indexOf(word.key);
-      if (index < 0) continue;
-      let term = word.key;
-      let substantial = term.length >= minimumNameLength;
-      if (substantial && (index === 0 || words.length === 1 || word.surname)) out.push(term);
-      for (const next of words.slice(start + 1)) {
-        term += next.key;
-        if (connector.test(next.key)) continue;
-        index = parts.indexOf(next.key, index + 1);
-        if (index < 0) break;
-        substantial ||= next.key.length >= minimumNameLength;
-        if (substantial) out.push(term);
-      }
+      const index = parts.indexOf(word.key);
+      if (index === -1) continue;
+      const term = word.key;
+      if (term.length >= minimumNameLength && (index === 0 || words.length === 1 || word.surname))
+        out.push(term);
+      extendName(parts, { remaining: words.slice(start + 1), term, index, out });
     }
     return out;
   };

@@ -189,7 +189,7 @@ export class Aliases implements References {
   private protectedTerms?: Set<string>;
   containsName(code: string): boolean {
     this.protectedTerms ??= new Set(
-      Array.from(this.entries.values()).flatMap((entry) =>
+      [...this.entries.values()].flatMap((entry) =>
         entry.kind === "TURMA" || entry.kind === "DOCUMENTO" ? [] : components(entry.name),
       ),
     );
@@ -288,7 +288,7 @@ export class Aliases implements References {
   deliver(text: string): Revealed {
     const missing = new Set<string>();
     const translated = text.replaceAll(
-      new RegExp("\\b" + aliasPattern.source + "\\b", "giu"),
+      new RegExp(String.raw`\b${aliasPattern.source}\b`, "giu"),
       (value) => {
         const token = value.toUpperCase();
         const granted =

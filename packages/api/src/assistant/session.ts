@@ -222,6 +222,30 @@ function reader(
     );
   };
 }
+async function readVisibleSource(
+  session: Session,
+  { tx, actor, visible, aliases, request }: Read & { request: Request },
+): Promise<Result> {
+  const source = visible.find((item) => item.key === request.nome);
+  if (!source) deny();
+  const paths = new Set(visible.flatMap((item) => item.paths));
+  const reply = await querySource(
+    {
+      tx,
+      session: {
+        db: session.db,
+        requestId: session.requestId ?? randomUUID(),
+        now: session.now ?? new Date(),
+        references: await aliases(),
+        authorize: () => Promise.resolve({ actor, paths }),
+      },
+    },
+    { source: sources.find((item) => item.key === source.key) ?? source, request },
+  );
+  if (reply.status !== "ok") throw new SourceError(reply.message);
+  return reply.result;
+}
+
 export async function openConversation(
   ...[session, conversationId, { signal }]: [Session, string, { signal: AbortSignal }]
 ): Promise<Conversation> {
@@ -237,26 +261,7 @@ export async function openConversation(
     catalog: () =>
       checked(({ visible }) => Promise.resolve(visible.map((source) => describe(source)))),
     async read(request) {
-      const result = await checked(async ({ tx, actor, visible, aliases }) => {
-        const source = visible.find((item) => item.key === request.nome);
-        if (!source) deny();
-        const paths = new Set(visible.flatMap((item) => item.paths));
-        const reply = await querySource(
-          {
-            tx,
-            session: {
-              db: session.db,
-              requestId: session.requestId ?? randomUUID(),
-              now: session.now ?? new Date(),
-              references: await aliases(),
-              authorize: () => Promise.resolve({ actor, paths }),
-            },
-          },
-          { source: sources.find((item) => item.key === source.key) ?? source, request },
-        );
-        if (reply.status !== "ok") throw new SourceError(reply.message);
-        return reply.result;
-      });
+      const result = await checked((read) => readVisibleSource(session, { ...read, request }));
       const stored = store(state, result);
       state.reads.set(stored.id, grants(result));
       return stored;

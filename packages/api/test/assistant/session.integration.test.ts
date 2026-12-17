@@ -254,7 +254,8 @@ void it("masks unlinked guardians and staff without granting a readable identity
     for (const name of [guardian.fullName, staff.name]) {
       const masked = await chat.mask(name);
       assert.notEqual(masked, name);
-      assert.equal((await chat.deliver(masked)).text, "");
+      const delivered = await chat.deliver(masked);
+      assert.equal(delivered.text, "");
     }
   } finally {
     await db.guardian.delete({ where: { id: guardian.id } });
