@@ -36,8 +36,7 @@ export const formationRiskSchema = base.extend({
   riskReason: exitRiskReasonSchema.optional(),
   verbalReport: z.boolean({ message: "Informe se houve manifestação verbal." }),
 });
-const detailedCase = z.discriminatedUnion("kind", [
-  formationRiskSchema.partial({ verbalReport: true }),
+const otherCases = [
   base.extend({ kind: z.literal("AGREEMENT"), reference }),
   base.extend({ kind: z.literal("CONTACT"), outcome: narrative }),
   base.extend({
@@ -63,6 +62,15 @@ const detailedCase = z.discriminatedUnion("kind", [
   base.extend({ version: z.number().int().positive(), kind: z.literal("RETRACT_REQUEST") }),
   base.extend({ version: z.number().int().positive(), kind: z.literal("BLOCK") }),
   base.extend({ version: z.number().int().positive(), kind: z.literal("UNBLOCK") }),
+] as const;
+/** What the class setup form asks for: nothing here is left out. */
+export const formationCaseFormSchema = z.discriminatedUnion("kind", [
+  formationRiskSchema,
+  ...otherCases,
+]);
+const detailedCase = z.discriminatedUnion("kind", [
+  formationRiskSchema.partial({ verbalReport: true }),
+  ...otherCases,
 ]);
 export const formationCaseSchema = detailedCase.or(
   base
@@ -75,3 +83,4 @@ export const formationCaseSchema = detailedCase.or(
     .transform((input) => ({ ...input, narrative: "Sinalização de risco retirada pela equipe." })),
 );
 export type FormationCaseInput = z.infer<typeof formationCaseSchema>;
+export type FormationCaseFormInput = z.infer<typeof formationCaseFormSchema>;

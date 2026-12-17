@@ -18,6 +18,7 @@ export const reviewPlacement: Placement = {
   notes: null,
   attentionNote: null,
   exitRiskActive: false,
+  finishingDecision: null,
   classClosurePending: false,
   continuity: "UNDECIDED",
   continuityReason: null,
