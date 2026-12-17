@@ -8,13 +8,14 @@ import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { BalanceButton } from "./balance";
 import { useCentral, type Central } from "./data";
-import { FilterCount, FilterEmpty, FormationButton, LoadFailure, MissingStep } from "./empty";
+import { FilterEmpty, FormationButton, LoadFailure, MissingStep } from "./empty";
 import { Frame, GRID } from "./frame";
 import { ExitPopover } from "./exit-form";
 import { GapsButton } from "./gaps-button";
 import { useLocation } from "./location";
 import { useChosen, useKeptScroll } from "./memory";
 import {
+  countsPeople,
   filterAmount,
   matchesFilter,
   roomStates,
@@ -44,16 +45,11 @@ const OPTIONS: readonly [Filter, string][] = [
   ["prontas", copyPt.renewalReadyOnes],
 ];
 
-type School = { hasAcademicData: boolean; states: RoomState[]; unplaced: Seat[]; seats: Seat[] };
+type School = { states: RoomState[]; unplaced: Seat[]; seats: Seat[] };
 const schoolOf = (board: Board): School => {
   const states = roomStates(board);
   const unplaced = unplacedSeats(board);
-  return {
-    hasAcademicData: board.hasAcademicData,
-    states,
-    unplaced,
-    seats: [...states.flatMap((state) => state.seats), ...unplaced],
-  };
+  return { states, unplaced, seats: [...states.flatMap((state) => state.seats), ...unplaced] };
 };
 
 function Filters({ school }: { school: School | undefined }): ReactElement {
@@ -73,11 +69,16 @@ function Filters({ school }: { school: School | undefined }): ReactElement {
           ([id, label]) => (
             <SegmentedControlItem key={id} value={id}>
               {label}
-              <FilterCount
-                amount={school && amount(id)}
-                filter={id}
-                hasAcademicData={school?.hasAcademicData}
-              />
+              <span className="ml-1.5 min-w-4 text-left tabular-nums">
+                {school && (
+                  <span key={amount(id)} className="lz-arrive inline-block">
+                    {amount(id)}
+                  </span>
+                )}
+              </span>
+              <span className="sr-only">
+                {countsPeople(id) ? copyPt.renewalPeopleUnit : copyPt.classes2}
+              </span>
             </SegmentedControlItem>
           ),
         )}

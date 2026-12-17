@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import copyPt from "../../../src/i18n/pt";
-import { FilterCount, FilterEmpty, LoadFailure } from "../../../src/features/renewal-central/empty";
+import { FilterEmpty, LoadFailure } from "../../../src/features/renewal-central/empty";
 
 const noop = (): void => {};
 
@@ -25,15 +25,4 @@ void it("tells apart a filter with nobody rated from one with nobody at risk", (
 void it("offers a retry when the Central fails to load", () => {
   const html = renderToStaticMarkup(<LoadFailure retry={noop} />);
   assert.match(html, new RegExp(copyPt.renewalNotLoaded));
-});
-
-void it("replaces only the attention count when academic records are absent", () => {
-  const count = (hasAcademicData: boolean, filter: "atencao" | "saem"): string =>
-    renderToStaticMarkup(
-      <FilterCount amount={7} filter={filter} hasAcademicData={hasAcademicData} />,
-    );
-  assert.match(count(false, "atencao"), new RegExp(copyPt.renewalNotRated));
-  assert.doesNotMatch(count(false, "atencao"), />7</);
-  assert.match(count(true, "atencao"), />7</);
-  assert.match(count(false, "saem"), />7</);
 });
