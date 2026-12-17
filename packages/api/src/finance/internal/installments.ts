@@ -89,7 +89,17 @@ export async function listInstallments(input: {
 /** The same ordered ledger as the all-installments screen, without receipt metadata. */
 export async function installmentSnapshot(
   database: FinanceDatabase,
-  { now, dueFrom, dueTo }: { now: Date; dueFrom: string | undefined; dueTo: string | undefined },
+  {
+    now,
+    dueFrom,
+    dueTo,
+    payerIds,
+  }: {
+    payerIds?: readonly string[] | undefined;
+    now: Date;
+    dueFrom: string | undefined;
+    dueTo: string | undefined;
+  },
 ): Promise<FinanceInstallmentRow[] | null> {
   const pageSize = 5001;
   const rows = await loadInstallmentPage({
@@ -99,6 +109,7 @@ export async function installmentSnapshot(
     view: "all",
     page: 1,
     pageSize,
+    payerIds,
     dueFrom,
     dueTo,
   });

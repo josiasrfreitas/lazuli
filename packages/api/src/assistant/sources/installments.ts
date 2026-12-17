@@ -93,8 +93,13 @@ export const installments: Source = {
     em_aberto: field("Em aberto", flag),
     vencida_em_aberto: field("Vencida em aberto", flag),
   },
-  async query({ tx, now, from, to, references }) {
-    const rows = await installmentSnapshot(tx, { now, dueFrom: from, dueTo: to });
+  async query({ tx, now, from, to, references, personIds }) {
+    const rows = await installmentSnapshot(tx, {
+      now,
+      dueFrom: from,
+      dueTo: to,
+      payerIds: personIds?.get("pagador"),
+    });
     if (!rows) throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate.");
     const details = await installmentDetails(
       tx,

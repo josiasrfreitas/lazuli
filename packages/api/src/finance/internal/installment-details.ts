@@ -1,5 +1,10 @@
 import type { FinanceDatabase } from "./shared.js";
 
+export const activeAgreementInstallment = {
+  deletedAt: null,
+  order: { deletedAt: null, cancelledAt: null },
+};
+
 // Batch only the extra fields for the authorized installment page.
 export async function installmentDetails(
   database: FinanceDatabase,
@@ -14,7 +19,7 @@ export async function installmentDetails(
       adjustments: { where: { deletedAt: null, type: "DISCOUNT" }, select: { amountCents: true } },
     },
   });
-  const active = { id: selected, deletedAt: null, order: { deletedAt: null, cancelledAt: null } };
+  const active = { id: selected, ...activeAgreementInstallment };
   const individual = await database.installmentAgreement.findMany({
     where: { installment: active },
     select: { installmentId: true },

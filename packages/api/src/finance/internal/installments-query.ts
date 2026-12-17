@@ -7,6 +7,7 @@ import {
 import { type QueryCreator, type RawBuilder, type SelectExpression, sql } from "kysely";
 
 type QueryInput = {
+  payerIds?: readonly string[] | undefined;
   allocationThrough?: string | undefined;
   kysely: DatabaseClient["$kysely"];
   businessDate: string;
@@ -162,6 +163,11 @@ export function ledgerQuery(input: QueryInput): QueryCreator<LedgerDatabase> {
       .where("Order.cancelled_at", "is", null)
       .where("Payer.deleted_at", "is", null)
       .where(matchesStudent(input.studentId))
+      .where(
+        input.payerIds
+          ? sql<boolean>`"Payer".id = any(${input.payerIds}::uuid[])`
+          : sql<boolean>`true`,
+      )
       .where(
         input.payerId === undefined
           ? sql<boolean>`true`
