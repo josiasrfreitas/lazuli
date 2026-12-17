@@ -1,3 +1,4 @@
+import type { ShownColumn } from "./presentation.js";
 import type { Result } from "./result.js";
 
 /** One piece of an answer. A chart or table names a checked result; it never carries rows. */
@@ -7,14 +8,26 @@ export type AnswerPart =
   | { type: "table"; result: string; columns: string[]; title: string };
 
 /** Why an answer ended without finishing. */
-export type AnswerFailure = "failed" | "connection" | "busy";
+export type AnswerFailure =
+  | "failed"
+  | "connection"
+  /** The repeated turn ended without a stored answer. */
+  | "gone"
+  | "busy"
+  | "expired"
+  | "size"
+  | "budget"
+  | "running"
+  /** Nothing the assistant reads is open to this person. */
+  | "sources";
 
 /**
  * What the engine emits while it answers. `position` orders the parts, so a late one takes its
- * own place. `source` is the key of the list being read; the screen owns its readable name.
+ * own place. `source` is the key of the list being read and `subject` what it is about, in the
+ * person's words.
  */
 export type AnswerEvent =
-  | { type: "reading"; source: string }
+  | { type: "reading"; source: string; subject?: string }
   | { type: "calculating" }
   | { type: "text"; position: number; delta: string }
   | { type: "part"; position: number; part: Exclude<AnswerPart, { type: "text" }> }
@@ -36,5 +49,8 @@ export type ResultRequest = {
   sort?: { column: string; direction: "asc" | "desc" } | undefined;
 };
 
-/** `rows` holds the window; `total`, `totals` and `cut` describe the whole result. */
-export type ResultWindow = Result;
+/**
+ * `rows` holds the window; `total`, `totals` and `cut` describe the whole result. Each column says
+ * how it and its codes are read; without a label, the screen reads the column's name.
+ */
+export type ResultWindow = Omit<Result, "columns"> & { columns: ShownColumn[] };

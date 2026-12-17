@@ -1,3 +1,5 @@
+import { Aliases, createAliasBook } from "../../src/assistant/aliases.js";
+import { SourceError } from "../../src/assistant/sources/contract.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { scriptedChatModel, textStep } from "../support/chat-test-support.js";
@@ -6,7 +8,7 @@ import type { AnswerEvent } from "../../src/assistant/answer.js";
 import type { Conversation } from "../../src/assistant/session.js";
 import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
 import { catalogStream, serializedBody } from "../support/catalog-provider.js";
-import type { History } from "../../src/assistant/history.js";
+import { compact, type History } from "../../src/assistant/history.js";
 
 const unavailable = (): Promise<never> => Promise.reject(new Error("unexpected read"));
 const conversation: Conversation = {
@@ -14,7 +16,7 @@ const conversation: Conversation = {
   discard: () => Promise.resolve(),
   read: unavailable,
   keep: unavailable,
-  result: unavailable,
+  result: () => Promise.reject(new SourceError("Missing result")),
   window: unavailable,
   mask: (text) => Promise.resolve(text),
   deliver: (text) => Promise.resolve({ text, unknown: [] }),
@@ -66,17 +68,24 @@ void test("keeps text, omits foreign tables and only sends the masked question",
     );
   });
   const history: History = { messages: [], archive: [] };
+  const aliases = new Aliases(
+    createAliasBook(),
+    new Map([["first", { name: "Maria Beatriz Fagundes", kind: "ALUNO" }]]),
+  );
   const turn = {
-    conversation: { ...conversation, mask: () => Promise.resolve("ALUNO_001") },
-    question: "nome privado",
+    conversation: { ...conversation, mask: (raw: string) => Promise.resolve(aliases.mask(raw)) },
+    question: "Quanto Beatriz Fagundes deve?",
     history,
   };
   for (const question of [turn.question, "e agora?"])
     await answer(actor, { ...turn, question }, capture(events), new AbortController().signal);
   assert.equal(bodies.length, 2);
   assert.equal(history.archive.length, 2);
+  assert.equal(history.archive[0]?.answer, JSON.stringify({ parts: [null, text] }));
+  assert.doesNotMatch(bodies[1]!, /r99|\[null,/u);
+  assert.doesNotMatch(JSON.stringify(history), /Beatriz|Fagundes/iu);
   for (const body of bodies) {
-    assert.doesNotMatch(body, /nome privado/);
+    assert.doesNotMatch(body, /Beatriz|Fagundes/iu);
     assert.match(body, /ALUNO_001/);
     assert.match(body, /"store":false/);
     assert.match(body, /"strict":true/);
@@ -123,9 +132,9 @@ void test("honors Retry-After without retry or history, and stops before a cance
   assert.deepEqual(events, [{ type: "failed", reason: "busy", retryAfterSeconds: 17 }]);
   assert.deepEqual(history, { messages: [], archive: [] });
 });
-void test("requests ten tool steps and forces a final answer without tools", async () => {
+void test("reserves step eleven for a tool-free rewrite", async () => {
   const choices: string[] = [];
-  const calls = 10;
+  const calls = 9;
   const answer = replay((_url, init) => {
     choices.push((JSON.parse(serializedBody(init?.body)) as { tool_choice: string }).tool_choice);
     return Promise.resolve(
@@ -152,4 +161,95 @@ void test("does not treat an interrupted model request as missing school data", 
     new AbortController().signal,
   );
   assert.deepEqual(events, [{ type: "failed", reason: "connection" }]);
+});
+void test("keeps untyped calculation exceptions out of the next provider request", async () => {
+  const bodies: string[] = [];
+  const answer = replay(async (_url, init) => {
+    bodies.push(serializedBody(init?.body));
+    if (bodies.length > 1)
+      return catalogStream(false, { answer: JSON.stringify({ parts: [text] }) });
+    const raw = await catalogStream(true).text();
+    return new Response(
+      raw
+        .replaceAll("consultar", "calcular")
+        .replaceAll(
+          JSON.stringify(JSON.stringify({ pedido: { key: "receita_anual", input: {} } })),
+          JSON.stringify(JSON.stringify({ ids: ["r1"], motor: "steps", steps: "[]" })),
+        ),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+  });
+  await answer(
+    actor,
+    { conversation, question: "Quantas?", history: { messages: [], archive: [] } },
+    capture([]),
+    new AbortController().signal,
+  );
+  assert.equal(bodies.length, 2);
+  assert.match(bodies[1]!, /Não consegui concluir o cálculo/);
+});
+void test("does not reload the entire archive before each question", async () => {
+  const reads: string[] = [];
+  const archive = Array.from({ length: 20 }, (_value, index) => ({
+    ids: ["r" + (index + 1)],
+    question: "oi",
+    answer: "oi",
+    calls: new Map(),
+    table: undefined,
+  }));
+  const answer = replay(() =>
+    Promise.resolve(catalogStream(false, { answer: JSON.stringify({ parts: [text] }) })),
+  );
+  await answer(
+    actor,
+    {
+      conversation: {
+        ...conversation,
+        result: (id) => {
+          reads.push(id);
+          return Promise.resolve({
+            name: "lista_turmas",
+            columns: [],
+            rows: [],
+            filters: {},
+            total: 0,
+            cut: false,
+          });
+        },
+      },
+      question: "Quantas?",
+      history: { messages: [], archive },
+    },
+    capture([]),
+    new AbortController().signal,
+  );
+  assert.deepEqual(reads, ["r17", "r18", "r19", "r20"]);
+});
+void test("opens the conversation with the engine signal and cancels it after a failure", async () => {
+  let opened: AbortSignal | undefined;
+  const answer = replay(() => Promise.reject(new TypeError("fetch failed")));
+  const open = (signal: AbortSignal): Promise<Conversation> => {
+    opened = signal;
+    return Promise.resolve(conversation);
+  };
+  await answer(
+    actor,
+    { conversation: open, question: "Quantas?", history: { messages: [], archive: [] } },
+    capture([]),
+    new AbortController().signal,
+  );
+  assert.equal(opened?.aborted, true);
+});
+void test("omits refused positions from compressed history without discarding them from replay", () => {
+  const entry = {
+    ids: [],
+    table: undefined,
+    question: "Turmas?",
+    calls: new Map(),
+    answer: JSON.stringify({ parts: [null, text] }),
+  };
+  const messages: History["messages"] = [{ role: "user", content: "A".repeat(33000) }];
+  compact(messages, { archive: [entry, entry, entry], results: new Map() });
+  assert.equal(messages[1]?.content, JSON.stringify({ parts: [text] }));
+  assert.equal(entry.answer, JSON.stringify({ parts: [null, text] }));
 });

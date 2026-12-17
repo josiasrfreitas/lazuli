@@ -11,7 +11,7 @@ import styles from "./assistant.module.css";
 import { chartModel, MAX_POINTS, type ChartModel } from "./chart-model";
 import { formatAmount } from "./columns";
 import { tableNotice } from "./table-part";
-import { Notice } from "./part-frame";
+import { Notice, ReadNotice } from "./part-frame";
 import type { DataPart } from "./turn";
 import { useResult } from "./use-result";
 
@@ -80,14 +80,15 @@ function Drawn({
 }
 
 export function ChartPart({ part }: { part: Extract<DataPart, { type: "chart" }> }): ReactElement {
-  const { window, failed, retry } = useResult({
+  const { window, failure, retry } = useResult({
     result: part.result,
     columns: [part.x, part.y],
     offset: 0,
     limit: MAX_POINTS,
   });
   const model = window ? chartModel(part, window) : null;
-  if (failed) return <Notice message={copyPt.assistantChartFailed} onRetry={retry} />;
+  if (failure)
+    return <ReadNotice failure={failure} message={copyPt.assistantChartFailed} onRetry={retry} />;
   if (window && !model) return <Notice message={copyPt.assistantChartFailed} />;
   return (
     <section aria-label={part.title} className={answer.card}>

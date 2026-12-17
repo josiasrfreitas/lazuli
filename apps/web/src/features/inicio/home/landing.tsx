@@ -2,7 +2,7 @@
 
 import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 import type { ChatModelId, RouterOutputs } from "@lazuli/api";
-import { lazy, useState, type ReactElement } from "react";
+import { lazy, useState, type ReactNode, type ReactElement } from "react";
 import { trpc } from "~/lib/trpc";
 
 import copyPt from "../../../i18n/pt";
@@ -26,6 +26,7 @@ import {
 
 /** Stands in until the server names the default; nothing can be asked before that. */
 const UNKNOWN_MODEL: ChatModelId = "gpt-6-luna";
+const LapisHome = lazy(() => import("../../assistant/lapis-home"));
 const ChatHome = lazy(() =>
   import("../chat-home").then(({ ChatHome: Component }) => ({ default: Component })),
 );
@@ -115,7 +116,7 @@ export function Landing({
   person,
   arriving,
 }: {
-  person: HomePerson & { mayUseChat: boolean };
+  person: HomePerson & { mayUseChat: boolean; lapis?: boolean; subjects: string[] };
   arriving: boolean;
 }): ReactElement {
   const hydrated = useHydrated();
@@ -145,6 +146,37 @@ export function Landing({
   );
 }
 
+/** The Início around a conversation, the same for either chat. */
+function chatFrame({
+  person,
+  kit,
+  actions,
+}: {
+  person: HomePerson;
+  kit: HomeKit;
+  actions: ReactElement;
+}): (input: { newConversation: ReactNode; body: ReactNode }) => ReactElement {
+  return ({ newConversation, body }) => (
+    <InicioFrame
+      context={greetingContext(person)}
+      actions={
+        <>
+          {newConversation}
+          {actions}
+        </>
+      }
+      editing={kit.groupEditing}
+      pendingEnabled={false}
+      pendingState={kit.pending}
+      preferences={kit.handle.preferences}
+      today={person.today}
+    >
+      {kit.bar}
+      {body}
+    </InicioFrame>
+  );
+}
+
 function Content({
   person,
   kit,
@@ -152,13 +184,26 @@ function Content({
   access,
   chat,
 }: {
-  person: HomePerson;
+  person: HomePerson & { lapis?: boolean; subjects: string[] };
   kit: HomeKit;
   actions: ReactElement;
   access: ChatAccess;
   chat: boolean;
 }): ReactElement {
-  const { handle, editing, pending } = kit;
+  const { handle, editing } = kit;
+  const frame = chatFrame({ person, kit, actions });
+  // Known before the server says how the chat stands, so the other one never shows first.
+  if (chat && person.lapis)
+    return (
+      <LapisHome
+        configured={access.status?.configured ?? false}
+        frame={frame}
+        key={`${person.personId}:${person.role}`}
+        name={person.name}
+        subjects={person.subjects}
+        waiting={access.settling}
+      />
+    );
   if (chat)
     return (
       <ChatHome
@@ -173,25 +218,7 @@ function Content({
         hiddenSuggestions={handle.preferences.hiddenSuggestions}
         onToggleSuggestion={suggestionToggle(handle, editing)}
         extras={{ pin: (message) => pinControl(handle, message) }}
-        frame={({ newConversation, body }) => (
-          <InicioFrame
-            context={greetingContext(person)}
-            actions={
-              <>
-                {newConversation}
-                {actions}
-              </>
-            }
-            editing={kit.groupEditing}
-            pendingEnabled={false}
-            pendingState={pending}
-            preferences={handle.preferences}
-            today={person.today}
-          >
-            {kit.bar}
-            {body}
-          </InicioFrame>
-        )}
+        frame={frame}
       />
     );
   return (

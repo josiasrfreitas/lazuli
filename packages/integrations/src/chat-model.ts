@@ -125,7 +125,9 @@ export function createReservedAssistantModel(
   modelId: string,
   options: {
     shareTraffic: false;
-    beforeSend: (inputCeiling: number) => Promise<void>;
+    beforeSend: (
+      inputCeiling: number,
+    ) => Promise<{ sent: () => void; release: () => Promise<void> }>;
     source?: Record<string, string | undefined>;
   },
 ): ChatLanguageModel {
@@ -135,8 +137,12 @@ export function createReservedAssistantModel(
     apiKey,
     fetch: boundedFetch(
       async (url, init) => {
-        await options.beforeSend(chatInputCeiling(model));
-        init?.signal?.throwIfAborted();
+        const dispatch = await options.beforeSend(chatInputCeiling(model));
+        if (init?.signal?.aborted) {
+          await dispatch.release();
+          init.signal.throwIfAborted();
+        }
+        dispatch.sent();
         return globalThis.fetch(url, init);
       },
       { limit: assistantInputLimit, measure: (bytes) => requestBytes.set(model, bytes) },

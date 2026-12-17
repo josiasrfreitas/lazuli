@@ -11,6 +11,8 @@ import { personModels, personUsage, usageTime } from "./chat-person-fixture.js";
 // Install the document before Base UI and React DOM choose their browser effects.
 const dom = new JSDOM("<body></body>", { pretendToBeVisual: true });
 const { window } = dom;
+// jsdom has no PointerEvent, and the switch sends one when it is pressed.
+Object.assign(window, { PointerEvent: window.MouseEvent });
 Object.assign(globalThis, {
   window,
   document: window.document,
@@ -26,6 +28,8 @@ Object.assign(globalThis, {
 });
 after(() => window.close());
 const { createRoot } = await import("react-dom/client");
+const { AppRouterContext } =
+  await import("next/dist/shared/lib/app-router-context.shared-runtime.js");
 const { createTRPCClient, trpc } = await import("../../src/lib/trpc.js");
 const { ModelSelect, modelLabel } =
   await import("../../src/features/chat-elements/model-select.js");
@@ -81,6 +85,9 @@ function adminQueries(shared = false): QueryClient {
     complimentaryLargerDailyTokens: 100,
     complimentarySmallerDailyTokens: 200,
   });
+  client.setQueryData(getQueryKey(trpc.chat.ownVersion, undefined, "query"), {
+    version: "CURRENT",
+  });
   client.setQueryData(getQueryKey(trpc.chat.people, undefined, "query"), [
     { id: "person-1", name: "Ângela Exemplo", role: "ADMIN" },
     { id: "person-2", name: "Bruno Exemplo", role: "SECRETARY" },
@@ -95,6 +102,18 @@ function adminQueries(shared = false): QueryClient {
   );
   return client;
 }
+
+let refreshes = 0;
+const router = {
+  back: () => {},
+  forward: () => {},
+  refresh: () => {
+    refreshes += 1;
+  },
+  push: () => {},
+  replace: () => {},
+  prefetch: () => {},
+};
 
 async function renderChat(
   element: ReactElement | { shared: ReactElement } | { exportAllowed: ReactElement },
@@ -128,7 +147,9 @@ async function renderChat(
         root.render(
           <trpc.Provider client={createTRPCClient()} queryClient={client}>
             <QueryClientProvider client={client}>
-              {"exportAllowed" in content ? content.exportAllowed : content}
+              <AppRouterContext.Provider value={router}>
+                {"exportAllowed" in content ? content.exportAllowed : content}
+              </AppRouterContext.Provider>
             </QueryClientProvider>
           </trpc.Provider>,
         ),
@@ -284,7 +305,7 @@ void it("shows the unconfigured chat page without a composer", async () => {
 
 void it("disables sharing without a second project and hides the allowance and token fields", async () => {
   await openOverlay(<UsageSheet />, (dialog) => {
-    const control = dialog.querySelector('[role="switch"]');
+    const control = dialog.querySelector('form [role="switch"]');
     assert.ok(control);
     assert.equal(control.getAttribute("aria-checked"), "false");
     assert.ok(control.hasAttribute("disabled") || control.getAttribute("aria-disabled") === "true");
@@ -304,7 +325,10 @@ void it("shows the shared project meter and both allowances when enabled", async
     await act(() => Promise.resolve(host.querySelector("button")?.click()));
     const dialog = document.querySelector('[role="dialog"]');
     assert.ok(dialog);
-    assert.equal(dialog.querySelector('[role="switch"]')?.getAttribute("aria-checked"), "true");
+    assert.equal(
+      dialog.querySelector('form [role="switch"]')?.getAttribute("aria-checked"),
+      "true",
+    );
     assert.match(dialog.textContent ?? "", /34 \/ 100 tokens/u);
     assert.equal(dialog.querySelectorAll('input[inputmode="numeric"]').length, 2);
   });
@@ -748,4 +772,60 @@ void it("labels all five chat models in pickers and usage records", () => {
   assert.equal(modelLabel("claude-haiku-5-5"), "Claude Haiku 5.5");
   assert.equal(modelLabel("claude-sonnet-5-5"), "Claude Sonnet 5.5");
   assert.equal(modelLabel("claude-opus-5-5"), "Claude Opus 5.5");
+});
+
+/** The own-account switch of the open sheet, apart from the school's form. */
+function ownSwitch(): HTMLElement {
+  const label = [...document.querySelectorAll("label")].find(
+    (item) => item.textContent === "Usar o Lápis na minha conta",
+  );
+  const control = document.querySelector<HTMLElement>(
+    `[aria-describedby="${label?.htmlFor}-hint"]`,
+  );
+  assert.ok(control);
+  return control;
+}
+
+async function pressOwnSwitch(): Promise<void> {
+  await act(async () => {
+    ownSwitch().click();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+}
+
+void it("turns Lápis on for the own account, redraws the Início and goes back when not saved", async (testContext) => {
+  const sent: RequestInit["body"][] = [];
+  let refused = false;
+  testContext.mock.method(globalThis, "fetch", (url: string | URL, init?: RequestInit) => {
+    if (!String(url).includes("chat.setOwnVersion")) return Promise.reject(new Error("offline"));
+    sent.push(init?.body);
+    return Promise.resolve(
+      refused
+        ? new Response("", { status: 500 })
+        : Response.json([{ result: { data: { json: { version: "LAPIS" } } } }]),
+    );
+  });
+  await renderChat(<UsageSheet />, async (host) => {
+    await act(() => Promise.resolve(host.querySelector("button")?.click()));
+    assert.equal(ownSwitch().getAttribute("aria-checked"), "false");
+    const before = refreshes;
+    await pressOwnSwitch();
+    assert.equal(ownSwitch().getAttribute("aria-checked"), "true");
+    assert.match(document.body.textContent ?? "", /Ligado\. O Início já abre com o Lápis/u);
+    assert.equal(refreshes, before + 1);
+    assert.deepEqual(sent, [JSON.stringify({ 0: { json: { version: "LAPIS" } } })]);
+    refused = true;
+    await pressOwnSwitch();
+    assert.equal(ownSwitch().getAttribute("aria-checked"), "true");
+    assert.match(document.body.textContent ?? "", /Não foi possível salvar\. Nada mudou/u);
+    assert.equal(refreshes, before + 1);
+  });
+});
+
+void it("locks the own-account switch while another profile is being viewed", async () => {
+  await openOverlay(<UsageSheet simulating />, (dialog) => {
+    const control = ownSwitch();
+    assert.ok(control.hasAttribute("disabled") || control.getAttribute("aria-disabled") === "true");
+    assert.match(dialog.textContent ?? "", /Volte ao seu próprio perfil/u);
+  });
 });

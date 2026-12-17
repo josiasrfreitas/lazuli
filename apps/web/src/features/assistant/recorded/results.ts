@@ -1,8 +1,8 @@
 import type {
   AssistantCell as Cell,
   AssistantColumn as Column,
-  AssistantResult as Result,
   AssistantRow as Row,
+  ResultWindow as Result,
 } from "@lazuli/api";
 
 import recorded from "./results.json";

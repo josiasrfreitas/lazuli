@@ -7,12 +7,8 @@ import {
   type ChartModel,
   type ChartRequest,
 } from "../../src/features/assistant/chart-model.js";
-import {
-  columnLabel,
-  formatCell,
-  presentAll,
-  subjectOf,
-} from "../../src/features/assistant/columns.js";
+import { columnLabel, formatCell, presentAll } from "../../src/features/assistant/columns.js";
+import { httpEngine } from "../../src/features/assistant/http-engine.js";
 import { sortRows } from "../../src/features/assistant/recorded/sort.js";
 import {
   applyEvent,
@@ -51,8 +47,8 @@ void it("keeps the parts in their order even when one arrives late", () => {
 });
 
 void it("says what is being read until the answer starts", () => {
-  const reading = after([{ type: "reading", source: "lista_turmas" }]);
-  assert.deepEqual(reading.progress, { step: "reading", source: "lista_turmas" });
+  const reading = after([{ type: "reading", source: "lista_turmas", subject: "turmas" }]);
+  assert.deepEqual(reading.progress, { step: "reading", subject: "turmas" });
   assert.equal(after([text(0, "São")], reading).progress, null);
 });
 
@@ -68,12 +64,22 @@ void it("treats an answer without words as a failure, never as a blank", () => {
   assert.equal(turn.status, "failed");
 });
 
-void it("never shows a key, a suffix or a stored code", () => {
-  assert.equal(columnLabel("saldo_reais"), "Falta pagar");
+void it("reads the server's labels and codes, and a calculated column by its own name", () => {
+  // A list nobody here has heard of: its words all come with the window.
+  const novel: AssistantColumn = {
+    name: "estado_do_xyz",
+    type: "text",
+    label: "Estado do armário",
+    values: { LOCKED: "Trancado" },
+  };
+  assert.equal(presentAll([novel])[0]?.label, "Estado do armário");
+  assert.equal(formatCell("LOCKED", novel), "Trancado");
+  assert.equal(formatCell("toString", novel), "toString");
+  assert.equal(columnLabel("atraso_reais"), "Atraso");
+  assert.equal(columnLabel("media_por_mes"), "Média por mês");
   assert.equal(columnLabel("r2_proxima_reposicao"), "Proxima reposição");
-  assert.equal(subjectOf("lista_parcelas"), "mensalidades e parcelas");
-  assert.equal(subjectOf("interna_xyz"), "os registros da escola");
-  assert.equal(formatCell("OVERDUE", { name: "situacao", type: "text" }), "Em atraso");
+  const pivot = presentAll([{ name: "p0", type: "number", label: "2026-03" }]);
+  assert.match(pivot[0]?.label ?? "", /mar/iu);
   const repeated = presentAll([
     { name: "aluno", type: "text" },
     { name: "r1_aluno", type: "text" },
@@ -155,7 +161,11 @@ function ordered(
 }
 
 void it("sorts words as they are read, not as they are stored", () => {
-  const method: AssistantColumn = { name: "metodo", type: "text" };
+  const method: AssistantColumn = {
+    name: "metodo",
+    type: "text",
+    values: { PIX: "Pix", CASH: "Dinheiro", CREDIT: "Cartão de crédito" },
+  };
   // Stored, CASH comes before CREDIT; read, "Cartão" comes before "Dinheiro".
   assert.deepEqual(ordered(method, ["PIX", "CASH", null, "CREDIT"]), [
     "Cartão de crédito",
@@ -181,4 +191,19 @@ void it("sorts numbers and dates by value, not by their text", () => {
     plain(formatCell("2026-01", { name: "mes", type: "text" })),
     plain(formatCell("2026-04", { name: "mes", type: "text" })),
   ]);
+});
+
+void it("takes a refusal as certain and a proxy in trouble as an answer that may exist", async (context) => {
+  let response = new Response(null, { status: 403 });
+  context.mock.method(globalThis, "fetch", () => Promise.resolve(response));
+  const input = { conversation: "local", turn: "turn", question: "Pergunta" };
+  const ask = async (): Promise<AnswerEvent[]> => {
+    const events: AnswerEvent[] = [];
+    for await (const event of httpEngine("/fixture").answer(input, new AbortController().signal))
+      events.push(event);
+    return events;
+  };
+  assert.deepEqual(await ask(), [{ type: "failed", reason: "failed" }]);
+  response = new Response(null, { status: 504 });
+  await assert.rejects(ask(), /Answer lost/u);
 });
