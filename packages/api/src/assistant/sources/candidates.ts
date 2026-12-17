@@ -2,7 +2,7 @@ import type { TransactionClient } from "@lazuli/db";
 import { AdmissionStatus, LeadInterest, LeadSource } from "@lazuli/db/prisma";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { allocationQueue } from "../../admissions/queue.js";
-import { age } from "./students.js";
+import { studentAge } from "../../dashboard/home-audience.js";
 import { classes } from "./classes.js";
 import { catalogLabels } from "./labels.js";
 import {
@@ -144,7 +144,7 @@ export const candidates: Source = {
       interessado: references.token(row.id),
       aluno: row.studentId ? references.token(row.studentId) : null,
       matricula: row.enrollmentId ? references.token(row.enrollmentId) : null,
-      idade: age(row.birthDate, today),
+      idade: studentAge(row.birthDate, today),
       situacao: row.status,
       interesse: row.interest,
       origem: row.source,

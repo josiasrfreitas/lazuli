@@ -81,6 +81,7 @@ export function columnLabel(name: string): string {
 const UNIT_KINDS: ReadonlyMap<string, "money" | "percent"> = new Map([
   ["reais", "money"],
   ["centavos", "money"],
+  ["%", "percent"],
   ["ratio", "percent"],
   ["percent", "percent"],
 ]);

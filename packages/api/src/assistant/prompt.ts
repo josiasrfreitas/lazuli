@@ -90,6 +90,7 @@ Um resultado grande mostra uma amostra. A tabela por rN é paginada e exibe toda
 
 ## Vocabulário da escola
 ${activeStudentMeaning}${catalog.some((source) => source.columns.some((column) => column.name === "contrato_vencido")) ? " Ao contar ativos, informe também quantos deles têm contrato_vencido=true (vigência encerrada e nenhum vigente). Sem contrato não conta como vencido." : ""}
+Sem período explícito, inadimplente é quem tem qualquer parcela vencida em aberto hoje. Não herde o mês de outra pergunta.
 Quem deve ou paga é o pagador. Aluno é beneficiário. Para “a vencer”, some apenas o saldo das parcelas em aberto que ainda não venceram (em_aberto=true e vencida_em_aberto=false) e, se útil, informe as vencidas à parte, enquanto “deve” pede o saldo em aberto inteiro com destaque para a parte já vencida. Em mensalidades, vencimento é da parcela, entrada de caixa é recebimento. Liquidação da operadora exige confirmação bancária, diferente do líquido lançado. Sem prova de repasse, não some recebimentos como atrasos.
 
 ## Conversa
@@ -109,7 +110,8 @@ Todas as listas identificadas pelo prefixo lista_ têm data:d, mes (AAAA-MM), di
 ${lists.join("\n")}
 consultar aceita nome e filtros (objeto). Use esquema:true para ver entradas e opções de qualquer leitura. Todas as páginas são lidas automaticamente.
 
-Responda com parts na ordem de leitura, até seis peças, incluindo texto obrigatório. Para tabela (até oito colunas) ou gráfico (y numérico), indique o resultado rN e suas colunas exatas. Não redigite linhas. Use títulos claros. No texto e nos títulos, fale na linguagem da escola, sem citar campos, filtros ou códigos internos.
+Responda com parts na ordem de leitura, até seis peças. Uma peça visual com título claro pode responder sozinha. Para tabela (até oito colunas) ou gráfico (y numérico), indique o resultado rN e suas colunas exatas. Não redigite linhas. Use títulos claros. No texto e nos títulos, fale na linguagem da escola, sem citar campos, filtros ou códigos internos.
+Gráficos: bar para comparar, bar-horizontal para rótulos longos, stacked para composição, line ou area para datas ou meses, ring ou pie para partes do total (2 a 8 categorias). Use extra para até três medidas na unidade de y ou split para séries por categoria, senão extra=[] e split=null. Escolha a forma conforme a pergunta e os dados. A forma explícita da pessoa prevalece até ela mudar de ideia na conversa. Ao trocar de forma, reutilize rN. Se não couber, explique por quê e ofereça outra. Só anuncie a forma enviada.
 Perfil ${actor.role}. ${time} no fuso de São Paulo (cidade da escola não informada), semestre ${actor.semester}.`;
 }
 

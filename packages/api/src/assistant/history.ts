@@ -1,3 +1,4 @@
+import { EngineError } from "./engine-error.js";
 import type { JsonValue } from "../catalog/definition.js";
 import type { ModelMessage } from "ai";
 import type { Result, Results } from "./result.js";
@@ -209,7 +210,7 @@ function modelAnswer(raw: string): string {
 }
 export function retainAccepted(history: ModelMessage[], masked: string): void {
   const last = history.at(-1);
-  if (last?.role !== "assistant") throw new Error("Missing assistant message");
+  if (last?.role !== "assistant") throw new EngineError("missing_message");
   const text = modelAnswer(masked);
   const context =
     typeof last.content === "string" ? [] : last.content.filter((piece) => piece.type !== "text");

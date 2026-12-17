@@ -4,6 +4,9 @@
 @source "../src";
 @source "../../web/src/features/chat-elements/model-select.tsx";
 @source "../../web/src/features/chat-usage/usage-meters.tsx";
+@source "../../web/src/features/assistant";
+@source "../../web/src/features/inicio/answer";
+@source "../../web/src/features/finance-analytics/chart-shared.tsx";
 @source ".";
 @source "../../../packages/ui/src";
 

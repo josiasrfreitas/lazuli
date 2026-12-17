@@ -1,5 +1,6 @@
 import { failureDetails, type FailureDetails } from "./diagnostics.js";
 import { AssistantError } from "./failure.js";
+import { EngineError } from "./engine-error.js";
 import { outputLimit } from "./meter.js";
 import {
   streamText,
@@ -72,7 +73,12 @@ function repairRequest(decoded: Decoded): ModelMessage {
   return {
     role: "user",
     content: [
-      "Dê a resposta completa de novo à mesma pergunta, sem mencionar a tentativa anterior, a correção, tabelas, colunas ou resultados internos. Mantenha as peças visuais pedidas. Use apenas as colunas e referências existentes. Não invente nomes ou códigos.",
+      "Dê a resposta completa de novo à mesma pergunta, sem mencionar a tentativa anterior, a correção, tabelas, colunas ou resultados internos. Mantenha as peças visuais pedidas. Se outra forma de gráfico for necessária, explique o motivo para a pessoa e anuncie só a forma enviada. Use apenas as colunas e referências existentes. Não invente nomes ou códigos.",
+      ...(decoded.alternative
+        ? [
+            "Explique em uma frase simples por que os dados não permitem a apresentação pedida e mostre ou ofereça uma alternativa adequada.",
+          ]
+        : []),
       ...decoded.problems,
     ].join(" "),
   };
@@ -80,7 +86,7 @@ function repairRequest(decoded: Decoded): ModelMessage {
 async function consume(stream: ReturnType<typeof streamText>["fullStream"]): Promise<void> {
   for await (const chunk of stream) {
     if (chunk.type === "error") throw chunk.error;
-    if (chunk.type === "tool-error" || chunk.type === "abort") throw new Error("Interrupted");
+    if (chunk.type === "tool-error" || chunk.type === "abort") throw new EngineError("interrupted");
   }
 }
 type Candidate = { decoded: Decoded; response: ModelMessage[] };
@@ -139,13 +145,18 @@ async function attempt(
   signal.throwIfAborted();
   const steps = await run.steps;
   const last = steps.at(-1);
-  if (last?.finishReason !== "stop") throw new Error("Incomplete answer");
+  if (last?.finishReason !== "stop") throw new EngineError("incomplete_answer");
   messages.push(...steps.slice(0, -1).flatMap((step) => step.response.messages));
   const decoded = await decode(last.text, { conversation, results });
   return { decoded, response: last.response.messages };
 }
 
 function worse(first: Decoded, next: Decoded): boolean {
+  if (first.alternative)
+    return (
+      !next.answer.some((piece) => piece?.type === "text" && piece.text.trim()) ||
+      next.problems.length > 0
+    );
   const requested = first.answer.filter((piece) => piece?.type !== "text").length;
   const delivered = next.answer.filter((piece) => piece && piece.type !== "text").length;
   return delivered < requested || next.problems.length > first.problems.length;
@@ -162,7 +173,7 @@ async function generate(messages: ModelMessage[], state: Run): Promise<Decoded> 
     const retry = [...messages, ...first.response, repairRequest(first.decoded)];
     try {
       const second = await attempt(retry, { state, rewrite: true });
-      if (second.decoded.unknown) throw new Error("Unknown reference");
+      if (second.decoded.unknown) throw new EngineError("unknown_reference");
       if (first.decoded.unknown || !worse(first.decoded, second.decoded)) chosen = second;
     } catch (error) {
       state.signal.throwIfAborted();
@@ -243,7 +254,8 @@ async function complete(
       table: decoded.answer.find((piece) => piece?.type === "table")?.result,
     },
   ];
-  if (decoded.answer.includes(null)) retainAccepted(messages, decoded.masked);
+  if (decoded.alternative || decoded.answer.includes(null))
+    retainAccepted(messages, decoded.masked);
   compact(messages, { archive, results });
   signal.throwIfAborted();
   conversation.checkHistory?.({ messages, archive });

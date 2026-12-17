@@ -1,5 +1,6 @@
 import { AssistantLimitError } from "@lazuli/integrations/chat-model";
 import { createServiceLogger } from "@lazuli/logging";
+import { EngineError } from "./engine-error.js";
 import { APICallError } from "ai";
 
 const firstStatus = 100,
@@ -28,6 +29,7 @@ export type FailureDetails = {
 };
 
 function errorClass(error: Error | null): string {
+  if (error instanceof EngineError) return "EngineError";
   if (APICallError.isInstance(error)) return "APICallError";
   if (error instanceof TypeError) return "TypeError";
   if (error instanceof SyntaxError) return "SyntaxError";
@@ -45,6 +47,7 @@ function validStatus(status: number | undefined): status is number {
 }
 
 function addDetails(current: Error, details: FailureDetails): void {
+  if (current instanceof EngineError) details.cause = current.reason;
   if (current instanceof AssistantLimitError)
     details.cause = current.limit === "input" ? "input_limit" : "response_limit";
   if (APICallError.isInstance(current)) {
