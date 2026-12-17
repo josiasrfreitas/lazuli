@@ -1,3 +1,4 @@
+import { candidates } from "./candidates.js";
 import { renewals } from "./renewals.js";
 import { agreements } from "./agreements.js";
 import { receipts } from "./receipts.js";
@@ -17,5 +18,6 @@ export const sources = [
   receipts,
   agreements,
   renewals,
+  candidates,
 ] as const;
 export const readSource = createRegistry(sources);

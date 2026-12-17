@@ -28,7 +28,7 @@ import {
 
 const yearLength = 4;
 const monthOffset = 5;
-function age(birth: Date | null, today: string): number | null {
+export function age(birth: Date | null, today: string): number | null {
   if (!birth) return null;
   const date = birth.toISOString().slice(0, dateLength);
   return (

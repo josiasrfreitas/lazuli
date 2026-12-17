@@ -1,4 +1,4 @@
-import { weekdayOf } from "@lazuli/domain";
+import { weekdayOf, saoPauloMidnightToInstant } from "@lazuli/domain";
 import {
   category,
   dateFields,
@@ -37,3 +37,15 @@ export function complete<T>(rows: T[]): T[] {
   return rows;
 }
 export const cents = 100;
+
+function midnight(value: string, offset: number): Date {
+  const date = new Date(value);
+  return saoPauloMidnightToInstant({
+    year: date.getUTCFullYear(),
+    monthIndex: date.getUTCMonth(),
+    day: date.getUTCDate() + offset,
+  });
+}
+export function instantRange({ from, to }: ReadContext): { gte?: Date; lt?: Date } {
+  return { ...(from && { gte: midnight(from, 0) }), ...(to && { lt: midnight(to, 1) }) };
+}
