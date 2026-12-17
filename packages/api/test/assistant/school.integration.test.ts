@@ -335,3 +335,36 @@ void it("matches interventions for the student and protects the responsible pers
     await db.pedagogicalIntervention.delete({ where });
   }
 });
+
+void it("matches follow-ups in the intervention detail on the São Paulo registration day", async () => {
+  const nome = "lista_acompanhamentos";
+  const chat = await schoolChat(nome, true);
+  const student = await enrolledStudent();
+  const where = await createIntervention(student.id);
+  const interventionId = where.id;
+  try {
+    await db.pedagogicalFollowUp.create({
+      data: {
+        interventionId,
+        recordedById: ADMIN.id,
+        body: "private",
+        createdAt: new Date("2044-03-05T01:30:00Z"),
+      },
+    });
+    const aluno = await chat.mask(student.fullName);
+    const detail = await caller().interventions.byId(where);
+    const { result } = await chat.read({
+      nome,
+      filtros: { aluno, de: "2044-03-04", ate: "2044-03-04" },
+    });
+    assert.equal(result.total, detail.followUps.length);
+    assert.match(String(result.rows[0]?.colaborador), /^COLABORADOR_\d+$/u);
+    assert.doesNotMatch(JSON.stringify(result), /private/u);
+    await assert.rejects(chat.read({ nome, filtros: { de: "2044-02-31" } }), SourceError);
+    const empty = await chat.read({ nome, filtros: { aluno, de: "2044-03-05" } });
+    assert.equal(empty.result.total, 0);
+  } finally {
+    await db.pedagogicalFollowUp.deleteMany({ where: { interventionId } });
+    await db.pedagogicalIntervention.delete({ where });
+  }
+});
