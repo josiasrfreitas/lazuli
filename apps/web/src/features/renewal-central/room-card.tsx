@@ -2,15 +2,17 @@ import type { ReactElement } from "react";
 
 import { Check } from "lucide-react";
 
-import { Badge, Button, InlineSkeleton } from "@lazuli/ui";
+import { Badge, Button, cn, InlineSkeleton } from "@lazuli/ui";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { IntentLink } from "~/components/intent-link";
+import { DROP, LIFTED } from "./drag-marks";
 import { personHref, roomHref, type Place } from "./location";
 import { useMemory } from "./memory";
 import {
   casesUnder,
+  mayMove,
   gapsNote,
   isLate,
   roomSchedule,
@@ -21,6 +23,7 @@ import {
 } from "./model";
 import { SeatFace, useOpenPerson } from "./seat";
 import { Seats } from "./seats";
+import { ConfirmRoom, RoomCheck, type RoomChoice } from "./room-choice";
 
 const LISTED = 4;
 
@@ -38,7 +41,11 @@ export function Case({
   const { person } = seat;
   const open = useOpenPerson(semesterId);
   return (
-    <li className="flex h-11 items-center gap-3" data-flip={person.id}>
+    <li
+      className={cn("flex h-11 items-center gap-3", LIFTED)}
+      data-drag={mayMove(person) ? person.id : undefined}
+      data-flip={person.id}
+    >
       <SeatFace seat={seat} />
       <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] justify-items-start">
         <Button
@@ -128,7 +135,8 @@ export function Ready(): ReactElement {
   );
 }
 
-export const CARD = "grid min-h-60 grid-rows-[auto_1fr_auto] rounded-lg bg-card p-4";
+export const CARD =
+  "grid min-h-60 grid-rows-[auto_1fr_auto] rounded-lg bg-card p-4 ring-primary transition-shadow duration-base motion-reduce:transition-none data-picked:ring-2";
 
 function RoomName({ state: { room }, place }: CardProps): ReactElement {
   const { opened } = useMemory();
@@ -153,17 +161,23 @@ function RoomName({ state: { room }, place }: CardProps): ReactElement {
   );
 }
 
-type LoadingCardProps = Omit<CardProps, "state"> & { state: RoomState | undefined };
-function Heading({ state, place, semesterId }: LoadingCardProps): ReactElement {
+type LoadingCardProps = Omit<CardProps, "state"> & {
+  state: RoomState | undefined;
+  choice?: RoomChoice | undefined;
+};
+function Heading({ state, place, semesterId, choice }: LoadingCardProps): ReactElement {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
-      <h2 className="col-span-2 flex h-6 min-w-0 items-center">
+      <h2 className="flex h-6 min-w-0 items-center">
         {state ? (
           <RoomName place={place} semesterId={semesterId} state={state} />
         ) : (
           <InlineSkeleton className="h-4 w-28" shape="block" />
         )}
       </h2>
+      <span className="flex h-6 items-center">
+        {state && choice && <RoomCheck choice={choice} state={state} />}
+      </span>
       <p className="h-5 truncate text-caption text-muted-foreground">
         {state ? roomSchedule(state.room) : <InlineSkeleton className="w-36" />}
       </p>
@@ -181,11 +195,29 @@ function Heading({ state, place, semesterId }: LoadingCardProps): ReactElement {
 }
 
 /** The card keeps its lines while it loads, so nothing moves when the school arrives. */
-export function RoomCard({ state, place, semesterId }: LoadingCardProps): ReactElement {
+const picked = (state: RoomState | undefined, choice: RoomChoice | undefined): true | undefined =>
+  (state && choice?.picked.includes(state.room.id)) || undefined;
+
+function Footer({ state, choice }: Pick<LoadingCardProps, "state" | "choice">): ReactElement {
+  return (
+    <div className="flex h-8 items-center gap-1.5">
+      {state ? <Signs state={state} /> : <InlineSkeleton className="h-5.5 w-20" shape="block" />}
+      {state && choice && <ConfirmRoom onReview={choice.review} quiet state={state} />}
+    </div>
+  );
+}
+
+export function RoomCard({ state, place, semesterId, choice }: LoadingCardProps): ReactElement {
   const cases = state ? casesUnder(place.filter, state.seats) : [];
   return (
-    <li className={CARD} data-flip={state?.room.id} data-room={state?.room.id ?? "loading"}>
-      <Heading place={place} semesterId={semesterId} state={state} />
+    <li
+      className={cn(CARD, DROP)}
+      data-drop={state?.room.id}
+      data-flip={state?.room.id}
+      data-picked={picked(state, choice)}
+      data-room={state?.room.id ?? "loading"}
+    >
+      <Heading choice={choice} place={place} semesterId={semesterId} state={state} />
       {state && cases.length > 0 ? (
         <Cases cases={cases} place={place} semesterId={semesterId} state={state} />
       ) : (
@@ -193,9 +225,7 @@ export function RoomCard({ state, place, semesterId }: LoadingCardProps): ReactE
           <Seats place={place} semesterId={semesterId} state={state} />
         </div>
       )}
-      <div className="flex h-8 items-center gap-1.5">
-        {state ? <Signs state={state} /> : <InlineSkeleton className="h-5.5 w-20" shape="block" />}
-      </div>
+      <Footer choice={choice} state={state} />
     </li>
   );
 }

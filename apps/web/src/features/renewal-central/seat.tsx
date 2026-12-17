@@ -15,7 +15,7 @@ import { IntentLink } from "~/components/intent-link";
 import { StudentAvatar } from "~/components/student-avatar";
 import { trpc } from "~/lib/trpc";
 import { useMemory } from "./memory";
-import { seatStory, type Seat, type SeatKind } from "./model";
+import { mayMove, seatStory, type Seat, type SeatKind } from "./model";
 
 const MARKS: Partial<Record<SeatKind, AvatarMark>> = {
   confirmed: "check",
@@ -97,7 +97,9 @@ export function SeatLink({
           "hover:scale-110 focus-visible:shadow-focus active:scale-95 motion-reduce:transition-none",
           dimmed && "opacity-30 hover:opacity-100 focus-visible:opacity-100",
           current ? "outline-2 outline-offset-2 outline-ring" : "outline-none",
+          "data-lifted:opacity-30",
         )}
+        data-drag={mayMove(person) ? person.id : undefined}
         data-flip={person.id}
         data-focus={person.id}
         data-seat={seat.kind}

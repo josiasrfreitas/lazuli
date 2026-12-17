@@ -8,7 +8,8 @@ import { Badge, Button, cn, DetailFact, DetailFacts, InlineSkeleton } from "@laz
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { useStaffAccess } from "~/lib/staff-access-context";
-import { dayMonth, fullDate, SETTLED, type Person } from "./model";
+import { SignatureValue } from "./signature";
+import { dayMonth, exitReason, fullDate, SETTLED, type Person } from "./model";
 
 const FACT =
   "lz-arrive flex h-8 items-center gap-2 font-display text-h3 font-medium lining-nums tabular-nums";
@@ -86,6 +87,12 @@ function EntryFact({
     return (
       <DetailFact label={label}>
         <Unknown>{person.financeGap}</Unknown>
+      </DetailFact>
+    );
+  if (signed && person.finance)
+    return (
+      <DetailFact label={label}>
+        <SignatureValue finance={person.finance} />
       </DetailFact>
     );
   return (
@@ -187,7 +194,7 @@ export function ExitFacts({ person: { exit, finance } }: { person: Person }): Re
   if (!exit) return null;
   const early = exit.lastDay !== null && exit.lastDay < (finance?.contractEnd ?? "");
   const facts: [string, ReactNode][] = [
-    [copyPt.reason, exit.reason],
+    [copyPt.reason, exitReason(exit)],
     [copyPt.renewalLastDay, exit.lastDay && fullDate(exit.lastDay)],
     [copyPt.renewalInformedBy, exit.informedBy],
     [copyPt.pendingItem, exit.pending],

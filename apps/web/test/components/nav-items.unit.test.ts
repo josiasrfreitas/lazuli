@@ -53,6 +53,7 @@ void describe("role-aware navigation", () => {
         STUDENTS_PATH,
         TEACHERS_PATH,
         CLASSES_PATH,
+        RENEWAL_PATH,
         CLASS_RECORDS_PATH,
         MATERIALS_PATH,
         "/colaboradores",
@@ -75,7 +76,7 @@ void describe("role-aware navigation", () => {
       { label: null, items: ["Início", "Analytics"] },
       {
         label: PEDAGOGICAL_LABEL,
-        items: [STUDENTS_LABEL, "Docentes", "Turmas", "Agenda", "Estágios"],
+        items: [STUDENTS_LABEL, "Docentes", "Turmas", "Rematrícula", "Agenda", "Estágios"],
       },
       { label: "Comercial e Pessoas", items: ["Colaboradores", "Leads"] },
       {
@@ -114,16 +115,14 @@ void describe("role-aware navigation", () => {
       assert.equal(matchesNavHref({ href: RENEWAL_PATH, pathname }), true);
     }
     assert.equal(matchesNavHref({ href: CLASSES_PATH, pathname: "/turmas/formacao" }), true);
-    const back = `${RENEWAL_PATH}/pessoa/um-id?filtro=atencao`;
-    const profile = { pathname: "/alunos/um-id", back };
-    assert.deepEqual(navReturnFor({ ...profile, role: "SYSTEM_ADMIN" }), {
-      href: back,
-      label: "Rematrícula",
-    });
-    assert.deepEqual(navReturnFor({ ...profile, role: "ADMIN" }), {
-      href: STUDENTS_PATH,
-      label: STUDENTS_LABEL,
-    });
+    assert.deepEqual(
+      navReturnFor({
+        pathname: "/alunos/um-id",
+        role: "ADMIN",
+        back: `${RENEWAL_PATH}/pessoa/um-id?filtro=atencao`,
+      }),
+      { href: `${RENEWAL_PATH}/pessoa/um-id?filtro=atencao`, label: "Rematrícula" },
+    );
   });
 
   void it("sends administrators to home and preserves the teacher workspace", () => {
@@ -158,7 +157,7 @@ void it("shows the restricted profiles only the pages their capabilities open", 
     { label: null, items: ["Início", "Analytics"] },
     {
       label: PEDAGOGICAL_LABEL,
-      items: [STUDENTS_LABEL, "Docentes", "Turmas", "Agenda", "Estágios"],
+      items: [STUDENTS_LABEL, "Docentes", "Turmas", "Rematrícula", "Agenda", "Estágios"],
     },
     { label: "Comercial e Pessoas", items: ["Leads"] },
     { label: "Financeiro", items: ["Contratos", "Recebíveis"] },
@@ -167,7 +166,7 @@ void it("shows the restricted profiles only the pages their capabilities open", 
     { label: null, items: ["Início", "Analytics"] },
     {
       label: PEDAGOGICAL_LABEL,
-      items: [STUDENTS_LABEL, "Docentes", "Turmas", "Agenda", "Estágios"],
+      items: [STUDENTS_LABEL, "Docentes", "Turmas", "Rematrícula", "Agenda", "Estágios"],
     },
     { label: "Comercial e Pessoas", items: ["Leads"] },
   ]);

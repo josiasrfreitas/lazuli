@@ -2,31 +2,20 @@ import type { ReactElement } from "react";
 
 import { Scale } from "lucide-react";
 
-import {
-  BalanceStrip,
-  Button,
-  Dialog,
-  DialogBackdrop,
-  DialogBody,
-  DialogContent,
-  DialogHeader,
-  DialogPortal,
-  DialogTitle,
-  DialogTrigger,
-  type BalanceChange,
-  type BalanceRow,
-} from "@lazuli/ui";
+import { Button, type BalanceChange, type BalanceRow } from "@lazuli/ui";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import { counted, fullDate, type Balance, type Board } from "./model";
+import { counted, dayMonth, fullDate, type Balance, type Board } from "./model";
 
-type Totals = NonNullable<Balance["balance"]>;
+export type Totals = NonNullable<Balance["balance"]>;
 
 const some = (changes: BalanceChange[]): BalanceChange[] =>
   changes.filter(({ value }) => value !== undefined && value > 0);
 
-function upToToday(board: Board, totals: Totals): BalanceRow[] {
+type Moment = { totals: Totals; day: string };
+
+function upToToday(board: Board, { totals, day }: Moment): BalanceRow[] {
   const changes = some([
     { id: "left", label: copyPt.renewalLeft, value: totals.left, operator: "subtract" },
     { id: "joined", label: copyPt.renewalJoined, value: totals.joined, operator: "add" },
@@ -40,18 +29,25 @@ function upToToday(board: Board, totals: Totals): BalanceRow[] {
       changes,
       closing: {
         id: "today",
-        label: formatMessage(copyPt.formatTodayAt, fullDate(board.today)),
+        label: formatMessage(
+          day === board.today ? copyPt.formatTodayAt : copyPt.formatIn,
+          fullDate(day),
+        ),
         value: totals.today,
       },
     },
   ];
 }
 
-function nextSemester(board: Board, totals: Totals): BalanceRow {
+function nextSemester(board: Board, { totals, day }: Moment): BalanceRow {
   return {
     id: "next",
     title: board.semester.name,
-    opening: { id: "now", label: copyPt.today, value: totals.today },
+    opening: {
+      id: "now",
+      label: day === board.today ? copyPt.today : dayMonth(day),
+      value: totals.today,
+    },
     changes: some([
       {
         id: "leaving",
@@ -82,39 +78,30 @@ function nextSemester(board: Board, totals: Totals): BalanceRow {
   };
 }
 
-/** How today came to be, and what is expected next. The sums come closed from the server. */
-export function BalanceButton({ board }: { board: Board | undefined }): ReactElement {
-  const totals = board?.balance.balance;
+/** Both sums, as of the day they were taken: today, or a review recorded earlier. */
+export const balanceRows = (board: Board, moment: Moment): BalanceRow[] => [
+  ...upToToday(board, moment),
+  nextSemester(board, moment),
+];
+
+/** Opens the balance of the whole school, with the reviews recorded before. */
+export function BalanceButton({
+  disabled,
+  onOpen,
+}: {
+  disabled: boolean;
+  onOpen: () => void;
+}): ReactElement {
   return (
-    <Dialog>
-      <DialogTrigger
-        render={
-          <Button
-            aria-label={copyPt.renewalBalance}
-            disabled={board === undefined}
-            size="icon-sm"
-            title={copyPt.renewalBalance}
-            variant="ghost"
-          />
-        }
-      >
-        <Scale aria-hidden="true" />
-      </DialogTrigger>
-      <DialogPortal>
-        <DialogBackdrop />
-        <DialogContent className="gap-4 md:max-w-4xl">
-          <DialogHeader>
-            <DialogTitle>{copyPt.renewalBalance}</DialogTitle>
-          </DialogHeader>
-          <DialogBody>
-            {board && totals ? (
-              <BalanceStrip rows={[...upToToday(board, totals), nextSemester(board, totals)]} />
-            ) : (
-              <p className="text-control text-muted-foreground">{board?.balance.reason}</p>
-            )}
-          </DialogBody>
-        </DialogContent>
-      </DialogPortal>
-    </Dialog>
+    <Button
+      aria-label={copyPt.renewalBalance}
+      disabled={disabled}
+      onClick={onOpen}
+      size="icon-sm"
+      title={copyPt.renewalBalance}
+      variant="ghost"
+    >
+      <Scale aria-hidden="true" />
+    </Button>
   );
 }

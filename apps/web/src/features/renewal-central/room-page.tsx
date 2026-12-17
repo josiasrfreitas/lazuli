@@ -19,6 +19,7 @@ import { Frame } from "./frame";
 import { GapsButton } from "./gaps-button";
 import { centralHref, personHref, roomHref } from "./location";
 import {
+  counted,
   matchesFilter,
   roomState,
   roomStates,
@@ -26,6 +27,7 @@ import {
   seatNote,
   unplacedSeats,
   type Board,
+  type Person,
   type Room,
   type RoomState,
   type Seat,
@@ -33,6 +35,12 @@ import {
 import { OwnerNotes } from "./owner-notes";
 import { Case, Ready, Shortage } from "./room-card";
 import { RoomSeats } from "./room-seats";
+import { ExitPopover, mayLeave } from "./exit-form";
+import { useChosen } from "./memory";
+import { DragLayer } from "./drag";
+import { ReviewDialog, type Review } from "./review";
+import { ConfirmRoom } from "./room-choice";
+import { SelectionBar } from "./selection-bar";
 import { homeItem, isGone, roomSentence } from "./shared";
 
 type RoomModel = {
@@ -231,37 +239,132 @@ function SetupLink({ id, semesterId }: { id: string; semesterId: string }): Reac
 const roomOwner = ({ id, classId }: Room): { classId: string } | { planId: string } =>
   classId ? { classId } : { planId: id };
 
-function Content({ model, gaps }: { model: RoomModel; gaps: boolean }): ReactElement {
-  const { central, state, settings, failed, gone, retry } = model;
-  if (gone || failed)
-    return (
-      <LoadFailure
-        retry={retry}
-        {...(gone ? { title: copyPt.renewalRoomGone, home: centralHref(central.place) } : {})}
-      />
-    );
+function Failure({
+  central,
+  gone,
+  retry,
+}: {
+  central: Central;
+  gone: boolean;
+  retry: () => void;
+}): ReactElement {
   return (
-    <AsideLayout
-      aside={
-        <>
-          <Occupancy settings={settings} state={state} />
-          {state && <WaitingForSeat central={central} room={state.room} />}
-        </>
+    <LoadFailure
+      retry={retry}
+      {...(gone ? { title: copyPt.renewalRoomGone, home: centralHref(central.place) } : {})}
+    />
+  );
+}
+
+/** What the picked people can do together: the review first, before any confirmation. */
+function PickedBar({
+  board,
+  chosen,
+  clear,
+  onReview,
+  semesterId,
+}: {
+  board: Board;
+  chosen: Person[];
+  clear: () => void;
+  onReview: (review: Review) => void;
+  semesterId: string;
+}): ReactElement {
+  const leaving = chosen.filter((person) => mayLeave(person));
+  return (
+    <SelectionBar
+      clear={clear}
+      confirm={(people) => {
+        onReview({
+          title: counted(people.length, [copyPt.value1Student, copyPt.formatStudents]),
+          studentIds: chosen.map((person) => person.studentId),
+          only: "confirm",
+        });
+        clear();
+      }}
+      extra={
+        leaving.length > 0 && (
+          <ExitPopover
+            onDone={clear}
+            people={leaving}
+            pool={board.people}
+            semesterId={semesterId}
+            side="top"
+          />
+        )
       }
-      id={state?.room.id ?? ""}
-      label={copyPt.renewalStudentsAndNotes}
-      ready={state !== undefined}
-    >
-      <section className="rounded-lg bg-card p-4">
-        <RoomSeats
-          gaps={gaps}
-          place={central.place}
+      people={chosen}
+      rooms={board.rooms}
+      semesterId={semesterId}
+    />
+  );
+}
+
+function RoomAside({ model: { central, state, settings } }: { model: RoomModel }): ReactElement {
+  return (
+    <>
+      <Occupancy settings={settings} state={state} />
+      {state && <WaitingForSeat central={central} room={state.room} />}
+    </>
+  );
+}
+
+function Content({
+  id,
+  model,
+  gaps,
+  onReview,
+}: {
+  id: string;
+  model: RoomModel;
+  gaps: boolean;
+  onReview: (review: Review) => void;
+}): ReactElement {
+  const { central, state, failed, gone, retry } = model;
+  const [picked, setPicked] = useChosen(`room:${id}`);
+  const chosen = (state?.seats ?? [])
+    .map(({ person }) => person)
+    .filter((person) => picked.includes(person.id));
+  if (gone || failed) return <Failure central={central} gone={gone} retry={retry} />;
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <AsideLayout
+        aside={<RoomAside model={model} />}
+        id={state?.room.id ?? ""}
+        label={copyPt.renewalStudentsAndNotes}
+        ready={state !== undefined}
+      >
+        <section className="rounded-lg bg-card p-4">
+          <RoomSeats
+            gaps={gaps}
+            onPick={(person, on) =>
+              setPicked(on ? [...picked, person] : picked.filter((item) => item !== person))
+            }
+            picked={picked}
+            place={central.place}
+            semesterId={central.semesterId}
+            state={state}
+          />
+        </section>
+        {state && <OwnerNotes owner={roomOwner(state.room)} title={copyPt.renewalRoomNotes} />}
+      </AsideLayout>
+      <DragLayer
+        board={central.board}
+        chosen={picked}
+        release={(ids) => setPicked(picked.filter((one) => !ids.includes(one)))}
+        roomId={id}
+        semesterId={central.semesterId}
+      />
+      {central.board && chosen.length > 0 && (
+        <PickedBar
+          board={central.board}
+          chosen={chosen}
+          clear={() => setPicked([])}
+          onReview={onReview}
           semesterId={central.semesterId}
-          state={state}
         />
-      </section>
-      {state && <OwnerNotes owner={roomOwner(state.room)} title={copyPt.renewalRoomNotes} />}
-    </AsideLayout>
+      )}
+    </div>
   );
 }
 
@@ -272,6 +375,7 @@ export function RoomPage({ id }: { id: string }): ReactElement {
   const [narrowed, setNarrowed] = useState(central.place.filter === "faltando");
   const lacking = state?.room.missing ?? 0;
   const gaps = narrowed && lacking > 0;
+  const [review, setReview] = useState<Review | null>(null);
   const lead = (
     <LeadText state={state}>
       <GapsButton amount={lacking} on={gaps} toggle={() => setNarrowed(!gaps)} />
@@ -279,7 +383,14 @@ export function RoomPage({ id }: { id: string }): ReactElement {
   );
   return (
     <Frame
-      actions={state && <SetupLink id={id} semesterId={central.semesterId} />}
+      actions={
+        state && (
+          <>
+            <SetupLink id={id} semesterId={central.semesterId} />
+            <ConfirmRoom onReview={setReview} state={state} />
+          </>
+        )
+      }
       central={central}
       id={id}
       lead={gone ? null : lead}
@@ -291,7 +402,13 @@ export function RoomPage({ id }: { id: string }): ReactElement {
       }}
       ready={state !== undefined || gone}
     >
-      <Content key={id} gaps={gaps} model={model} />
+      <Content key={id} gaps={gaps} id={id} model={model} onReview={setReview} />
+      <ReviewDialog
+        board={central.board}
+        onClose={() => setReview(null)}
+        review={review}
+        semesterId={central.semesterId}
+      />
     </Frame>
   );
 }

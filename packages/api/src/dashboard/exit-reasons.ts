@@ -63,11 +63,18 @@ const latestReason = Prisma.sql`(
         ORDER BY ev.created_at DESC,ev.id DESC LIMIT 1
       )`;
 
+const preferredReason = Prisma.sql`coalesce((
+        SELECT p."exitReasonCode" FROM places p
+        WHERE students.leaving AND p.student_id=students.student_id AND p.declined
+          AND p."exitReasonCode" IS NOT NULL
+        ORDER BY p.declined_at DESC,p.id DESC LIMIT 1
+      ),${latestReason})`;
+
 /**
  * Why students leave, apart from how many continue (`continuity-forecast.ts`): neither reads the
  * other. Each student counts once, in one group only.
  *
- * Only a risk records a structured reason, so a student's reason is the latest one chosen in a
+ * Prefer the latest structured exit reason, falling back to the latest reason chosen in a
  * risk still standing. A risk resolved before the exit does not explain it, and resolving the risk of
  * one place says nothing about another place of the student. Free text is never
  * classified: without a structured reason the student counts under `null`.
@@ -83,7 +90,7 @@ export async function exitReasons(db: TransactionClient, now: Date): Promise<Exi
     }[]
   >`
     WITH ${planSemesters(today)}, places AS (
-      SELECT p.id,p.student_id,p.track_id,p.created_at,p.semester_id=(SELECT id FROM next) AS ahead,
+      SELECT p.id,p.student_id,p.track_id,p.created_at,p.declined_at,p."exitReasonCode",p.semester_id=(SELECT id FROM next) AS ahead,
         p.source_progress_id IS NOT NULL AS sourced,p.declined_at IS NOT NULL AS declined,
         p.exit_risk_active OR p.continuity='LEAVING' AS risk
       FROM "SemesterPlacement" p
@@ -121,7 +128,7 @@ export async function exitReasons(db: TransactionClient, now: Date): Promise<Exi
     ), students AS (
       SELECT student_id,true AS leaving FROM leaving UNION ALL SELECT student_id,false FROM at_risk
     ), origins AS (
-      SELECT students.leaving,${latestReason} AS reason
+      SELECT students.leaving,${preferredReason} AS reason
       FROM students
       JOIN "Student" st ON st.id=students.student_id AND st.deleted_at IS NULL
     ), totals AS (

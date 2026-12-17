@@ -29,10 +29,15 @@ function validateScope(board: Board, input: Review): void {
 async function check(
   ctx: OrganizationContext,
   input: Review,
-): Promise<{ id: string; createdAt: Date } & ReturnType<typeof balanceOf>> {
+): Promise<
+  { id: string; createdAt: Date; changes: { id: string; version: number }[] } & ReturnType<
+    typeof balanceOf
+  >
+> {
   await lockSemester(ctx, input.semesterId);
   const board = await readCentral(ctx, input.semesterId);
   validateScope(board, input);
+  let changes: { id: string; version: number }[] = [];
   if (input.selection) {
     const allowed = new Set(
       board.people
@@ -45,7 +50,7 @@ async function check(
     );
     if (input.selection.some((item) => !allowed.has(item.id)))
       throw badRequest("Confirme apenas propostas desta conferência.");
-    const changes = await applyDecision(ctx, {
+    changes = await applyDecision(ctx, {
       semesterId: input.semesterId,
       selection: input.selection,
       action: "confirm",
@@ -65,7 +70,7 @@ async function check(
     },
     select: { id: true, createdAt: true },
   });
-  return { ...saved, ...result };
+  return { ...saved, ...result, changes };
 }
 export const centralRouter = router({
   board: app.input(scope).query(({ ctx, input }) =>

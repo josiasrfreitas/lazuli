@@ -35,6 +35,7 @@ type Answer = Partial<
     | "exitRiskActive"
     | "declinedAt"
     | "declinedReason"
+    | "exitReasonCode"
     | "publishedAt"
     | "mode"
     | "createdAt"
@@ -276,6 +277,15 @@ void it("counts a student once, by the latest reason, and never both as leaving 
       { reason: null, students: 1 },
     ],
   });
+});
+
+void it("prefers the latest structured exit over risks across tracks", async () => {
+  const { places } = await coming(
+    { ...leaves, declinedAt: new Date("2084-03-01"), exitReasonCode: "DISINTEREST" },
+    { ...leaves, declinedAt: new Date("2084-03-02"), exitReasonCode: "FINANCIAL" },
+  );
+  await event(places[0]!, { day: 1, riskReason: "SCHEDULE_CONFLICT" });
+  assert.deepEqual(await leavingNow(), one("FINANCIAL"));
 });
 
 void it("does not explain an exit by a risk resolved before it", async () => {

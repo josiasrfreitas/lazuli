@@ -411,6 +411,21 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
     );
     const saved = await api.check({ ...scope, selection: [selected(1), selected(2)] });
     assert.equal(saved.balance?.confirmed, 3);
+    assert.deepEqual(
+      saved.changes.map(({ version }) => version),
+      [2, 2],
+    );
+    await api.decide({ ...scope, action: "undo", selection: saved.changes });
+    assert.equal(
+      await db.semesterPlacement.count({ where: { semesterId, confirmedAt: { not: null } } }),
+      1,
+    );
+    await api.decide({ ...scope, action: "confirm", selection: [selected(1, 3), selected(2, 3)] });
+    const again = await api.check(scope);
+    assert.deepEqual(again.changes, []);
+    assert.equal(again.balance?.confirmed, 3);
+    const recorded = await api.checks(scope);
+    assert.equal(recorded.length, 2);
     await api.decide({ ...scope, action: "unconfirm", selection: [selected(0, 2)] });
     const checks = await api.checks(scope);
     assert.equal(checks[0]!.balance?.confirmed, 3);
@@ -451,6 +466,7 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
       ...scope,
       action: "exit",
       selection: [selected(6)],
+      reasonCode: "OTHER",
       reason: "Mudança",
       lastDay: "2097-06-30",
       pending: "Livro",
@@ -528,6 +544,11 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
     const refreshed = await api.board(scope);
     const leaving = refreshed.people.find((candidate) => candidate.id === selected(6).id)!;
     assert.equal(leaving.exit?.informedBy, null);
+    assert.equal(leaving.exit?.reasonCode, "OTHER");
+    const revision = await db.semesterPlacementRevision.findFirstOrThrow({
+      where: { placementId: leaving.id, action: "CENTRAL_exit" },
+    });
+    assert.partialDeepStrictEqual(revision.snapshot, { exitReasonCode: "OTHER" });
     assert.deepEqual(leaving.gaps, []);
     assert.equal(
       refreshed.people.find((candidate) => candidate.id === selected(3).id)?.roomId,
@@ -544,6 +565,108 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
     const prepared = await db.semesterPlacement.findUniqueOrThrow({ where: { id: person.id } });
     assert.equal(prepared.continuity, "STAY");
   });
+  await context.test(
+    "completes an imported exit before the semester without replacing omitted data",
+    async () => {
+      const { id } = selected(25);
+      await db.semesterPlacement.update({ where: { id }, data: { declinedAt: now } });
+      const complete = {
+        ...scope,
+        action: "completeExit" as const,
+        selection: [selected(25)],
+        signed: false,
+      };
+      const started = createCaller({ db, staffUser: actor, now: new Date("2097-08-01T03:00:00Z") });
+      await assert.rejects(started.semesterOrganization.central.decide(complete), {
+        code: "BAD_REQUEST",
+      });
+      const selection = await api.decide({
+        ...complete,
+        reasonCode: "FINANCIAL",
+        lastDay: "2097-06-30",
+        pending: "",
+        informedBy: "Equipe",
+      });
+      const detail = await api.person({ ...scope, id });
+      assert.deepEqual(detail.person.gaps, []);
+      assert.equal(detail.person.exit?.reasonCode, "FINANCIAL");
+      assert.equal(detail.person.exit?.reason, null);
+      const edited = await api.decide({
+        ...scope,
+        action: "completeExit",
+        selection,
+        reason: "Mudança",
+      });
+      const updated = await api.person({ ...scope, id });
+      assert.deepEqual(updated.person.exit, { ...detail.person.exit, reason: "Mudança" });
+      await assert.rejects(api.decide({ ...scope, action: "undo", selection }), {
+        code: "CONFLICT",
+      });
+      const restored = await api.decide({ ...scope, action: "undo", selection: edited });
+      const reverted = await api.person({ ...scope, id });
+      assert.deepEqual(reverted.person.exit, detail.person.exit);
+      await api.decide({ ...scope, action: "undoExit", selection: restored });
+      const row = await db.semesterPlacement.findUniqueOrThrow({ where: { id } });
+      assert.equal(row.exitReasonCode, null);
+      assert.equal(row.declinedReason, null);
+    },
+  );
+  const roundTrip = async (command: Parameters<typeof api.decide>[0]): Promise<void> => {
+    const where = { id: command.selection[0]!.id };
+    const before = await db.semesterPlacement.findUniqueOrThrow({ where });
+    const selection = await api.decide(command);
+    await api.decide({ ...scope, action: "undo", selection });
+    const after = await db.semesterPlacement.findUniqueOrThrow({ where });
+    assert.deepEqual(after, { ...before, updatedAt: after.updatedAt, version: before.version + 2 });
+    await assert.rejects(api.decide({ ...scope, action: "undo", selection }), { code: "CONFLICT" });
+    assert.deepEqual(await db.semesterPlacement.findUniqueOrThrow({ where }), after);
+  };
+  await context.test(
+    "undo restores confirmation, pending class closure and the prior stage",
+    async () => {
+      await roundTrip({ ...confirm, selection: [selected(26)] });
+      const selection = await api.decide({ ...confirm, selection: [selected(27)] });
+      await roundTrip({
+        ...scope,
+        selection,
+        action: "exit",
+        reasonCode: "OTHER",
+        lastDay: "2097-06-30",
+        pending: "",
+        signed: true,
+      });
+      const finished = await api.decide({
+        ...scope,
+        action: "undoExit",
+        selection: [selected(699, 2)],
+      });
+      await roundTrip({ ...scope, selection: finished, action: "finish" });
+      await db.semesterPlacement.update({
+        where: { id: selected(28).id },
+        data: { planId: null, classClosurePending: true },
+      });
+      await roundTrip({ ...move, selection: [selected(28)], planId: roomIds[5]! });
+      await roundTrip({ ...move, selection: [selected(31)], planId: roomIds[5]! });
+      await db.semesterPlacement.update({
+        where: { id: selected(29).id },
+        data: { stageId: null, planId: null },
+      });
+      await roundTrip({ ...scope, selection: [selected(29)], action: "stage", stageId: nextId });
+      const left = await api.decide({
+        ...scope,
+        selection: [selected(32)],
+        action: "exit",
+        reasonCode: "SCHEDULE_CONFLICT",
+        reason: "Horário",
+        lastDay: "2097-06-30",
+        pending: "Devolver o livro",
+        signed: false,
+      });
+      await roundTrip({ ...scope, selection: left, action: "undoExit" });
+      const moved = await api.decide({ ...move, selection: [selected(33)], planId: roomIds[5]! });
+      await roundTrip({ ...scope, selection: moved, action: "undoMove" });
+    },
+  );
   const config = {
     ...scope,
     previousMinimum: 4,
@@ -558,6 +681,13 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
     await db.track.create({ data: { id: otherTrackId, productLineId, name: key + "2" } });
     const destination = await db.stage.create({
       data: { trackId: otherTrackId, name: "C", internalCode: "C", sequence: 1 },
+    });
+    const confirmed = await api.decide({ ...confirm, selection: [selected(30)] });
+    await roundTrip({
+      ...scope,
+      action: "changeTrack",
+      selection: confirmed,
+      stageId: destination.id,
     });
     const selection = [selected(21)];
     const change = { ...scope, action: "changeTrack" as const, selection };

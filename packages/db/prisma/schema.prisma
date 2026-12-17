@@ -2073,6 +2073,7 @@ model SemesterPlacement {
   confirmedAt DateTime? @db.Timestamptz
   confirmedById String? @db.Uuid
   confirmedBy User? @relation("CentralConfirmation", fields: [confirmedById], references: [id], onDelete: Restrict)
+  exitReasonCode FormationExitRiskReason?
   exitLastDay DateTime? @db.Date
   exitInformedBy String?
   exitPending String?

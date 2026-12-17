@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, type ReactElement } from "react";
+import { useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import { cn, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 
@@ -10,9 +10,10 @@ import { BalanceButton } from "./balance";
 import { useCentral, type Central } from "./data";
 import { FilterEmpty, FormationButton, LoadFailure, MissingStep } from "./empty";
 import { Frame, GRID } from "./frame";
+import { ExitPopover } from "./exit-form";
 import { GapsButton } from "./gaps-button";
 import { useLocation } from "./location";
-import { useKeptScroll } from "./memory";
+import { useChosen, useKeptScroll } from "./memory";
 import {
   countsPeople,
   filterAmount,
@@ -26,7 +27,12 @@ import {
   type Seat,
 } from "./model";
 import { useReorder } from "./motion";
+import { DragLayer } from "./drag";
+import { PrepareButton } from "./prepare-button";
+import { ReviewDialog, type Review } from "./review";
 import { RoomCard } from "./room-card";
+import { ChosenRooms, type RoomChoice } from "./room-choice";
+import { SettingsButton } from "./settings";
 import { UnplacedCard } from "./unplaced-card";
 
 const SKELETON_ROOMS = 12;
@@ -97,9 +103,11 @@ function visibleUnder(
 function Rooms({
   central: { place, semesterId },
   visible,
+  choice,
 }: {
   central: Central;
   visible: Visible | undefined;
+  choice: RoomChoice;
 }): ReactElement {
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -114,13 +122,19 @@ function Rooms({
       ref={box}
       aria-busy={visible === undefined}
       className="scrollbar-subtle -mx-4 min-h-0 flex-1 overflow-y-auto px-4 pb-6 sm:-mx-6 sm:px-6"
+      data-scroll
       onScroll={keep}
     >
       <ul ref={list} className={GRID}>
         {visible && waiting > 0 && (
           <UnplacedCard
             action={
-              <FormationButton semesterId={semesterId}>{copyPt.renewalPlaceThere}</FormationButton>
+              <>
+                <FormationButton semesterId={semesterId}>
+                  {copyPt.renewalPlaceThere}
+                </FormationButton>
+                <PrepareButton amount={visible.notPlaced} semesterId={semesterId} />
+              </>
             }
             notPlaced={visible.notPlaced}
             place={place}
@@ -130,7 +144,13 @@ function Rooms({
         )}
         {visible
           ? visible.rooms.map((state) => (
-              <RoomCard key={state.room.id} place={place} semesterId={semesterId} state={state} />
+              <RoomCard
+                key={state.room.id}
+                choice={choice}
+                place={place}
+                semesterId={semesterId}
+                state={state}
+              />
             ))
           : Array.from({ length: SKELETON_ROOMS }, (_unused, index) => (
               <RoomCard key={index} place={place} semesterId={semesterId} state={undefined} />
@@ -140,7 +160,15 @@ function Rooms({
   );
 }
 
-function Body({ central, school }: { central: Central; school: School | undefined }): ReactElement {
+function Body({
+  central,
+  school,
+  choice,
+}: {
+  central: Central;
+  school: School | undefined;
+  choice: RoomChoice;
+}): ReactElement {
   const { filter, setFilter } = useLocation();
   const { board, failed, without, retry } = central;
   const visible = useMemo(
@@ -157,31 +185,67 @@ function Body({ central, school }: { central: Central; school: School | undefine
         showAll={() => setFilter("todas")}
       />
     );
-  return <Rooms central={central} visible={visible} />;
+  return <Rooms choice={choice} central={central} visible={visible} />;
+}
+
+function SchoolActions({
+  board,
+  semesterId,
+  chosen,
+}: {
+  board: Board | undefined;
+  semesterId: string;
+  chosen: ReactNode;
+}): ReactElement {
+  const { filter, setFilter } = useLocation();
+  return (
+    <>
+      {board && (
+        <GapsButton
+          amount={board.missing}
+          on={filter === "faltando"}
+          toggle={() => setFilter(filter === "faltando" ? "todas" : "faltando")}
+        />
+      )}
+      {board && board.today < board.semester.start && (
+        <ExitPopover people={[]} pool={board.people} semesterId={semesterId} />
+      )}
+      <FormationButton semesterId={semesterId}>{copyPt.classSetup}</FormationButton>
+      {chosen}
+    </>
+  );
 }
 
 /** Level 1: which rooms need me? */
 export function CentralPage(): ReactElement {
   const central = useCentral();
   const { board, semesterId } = central;
-  const { filter, setFilter } = useLocation();
   const school = useMemo(() => board && schoolOf(board), [board]);
+  const [review, setReview] = useState<Review | null>(null);
+  const [picked, setPicked] = useChosen("central:rooms");
+  const choice: RoomChoice = {
+    picked,
+    toggle: (id, on) => setPicked(on ? [...picked, id] : picked.filter((one) => one !== id)),
+    review: setReview,
+  };
+  const chosen = school && (
+    <ChosenRooms
+      choice={{
+        ...choice,
+        review: (next) => {
+          setReview(next);
+          setPicked([]);
+        },
+      }}
+      clear={() => setPicked([])}
+      states={school.states}
+    />
+  );
   const blank = central.failed || central.without || board?.rooms.length === 0;
   return (
     <Frame
       actions={
-        blank ? null : (
-          <>
-            {board && (
-              <GapsButton
-                amount={board.missing}
-                on={filter === "faltando"}
-                toggle={() => setFilter(filter === "faltando" ? "todas" : "faltando")}
-              />
-            )}
-            <FormationButton semesterId={semesterId}>{copyPt.classSetup}</FormationButton>
-          </>
-        )
+        blank ? null : <SchoolActions board={board} chosen={chosen} semesterId={semesterId} />
       }
       central={central}
       id="central"
@@ -190,9 +254,24 @@ export function CentralPage(): ReactElement {
         title: board ? formatMessage(copyPt.renewalOf, board.semester.name) : copyPt.reEnrollment,
       }}
       ready={board !== undefined || blank}
-      tools={<BalanceButton board={board} />}
+      tools={
+        <>
+          <BalanceButton
+            disabled={board === undefined}
+            onOpen={() => setReview({ title: copyPt.theWholeSchool, only: "balance" })}
+          />
+          <SettingsButton board={board} semesterId={semesterId} />
+        </>
+      }
     >
-      <Body central={central} school={school} />
+      <Body central={central} choice={choice} school={school} />
+      <DragLayer board={board} semesterId={semesterId} />
+      <ReviewDialog
+        board={board}
+        onClose={() => setReview(null)}
+        review={review}
+        semesterId={semesterId}
+      />
     </Frame>
   );
 }
