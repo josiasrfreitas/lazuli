@@ -13,7 +13,7 @@ import {
   limit,
   month,
   person,
-  reference,
+  classReference,
   stage,
   weekdays,
   type Source,
@@ -59,7 +59,7 @@ export const renewals: Source = {
     data: field("Data", day),
     mes: field("Mês", month),
     aluno: field("Aluno", person),
-    turma: field("Turma de origem", reference),
+    turma: field("Turma de origem", classReference),
     semestre: field("Semestre alvo", label),
     situacao: field(
       "Situação",
