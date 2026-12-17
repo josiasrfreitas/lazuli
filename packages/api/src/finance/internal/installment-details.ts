@@ -1,0 +1,46 @@
+import type { FinanceDatabase } from "./shared.js";
+
+// Batch only the extra fields for the authorized installment page.
+export async function installmentDetails(
+  database: FinanceDatabase,
+  ids: string[],
+): Promise<Map<string, { contractId: string | null; discountCents: number; negotiated: boolean }>> {
+  const selected = { in: ids };
+  const details = await database.installment.findMany({
+    where: { id: selected },
+    select: {
+      id: true,
+      order: { select: { contractId: true } },
+      adjustments: { where: { deletedAt: null, type: "DISCOUNT" }, select: { amountCents: true } },
+    },
+  });
+  const active = { id: selected, deletedAt: null, order: { deletedAt: null, cancelledAt: null } };
+  const individual = await database.installmentAgreement.findMany({
+    where: { installment: active },
+    select: { installmentId: true },
+  });
+  const collective = await database.contractRenegotiation.findMany({
+    where: { deletedAt: null, adjustments: { some: { deletedAt: null, installment: active } } },
+    select: {
+      adjustments: {
+        where: { deletedAt: null, installment: active },
+        select: { installmentId: true },
+      },
+    },
+  });
+  const negotiated = new Set(
+    [...individual, ...collective.flatMap((item) => item.adjustments)].map(
+      (item) => item.installmentId,
+    ),
+  );
+  return new Map(
+    details.map((item) => [
+      item.id,
+      {
+        contractId: item.order.contractId,
+        discountCents: item.adjustments.reduce((sum, change) => sum - change.amountCents, 0),
+        negotiated: negotiated.has(item.id),
+      },
+    ]),
+  );
+}

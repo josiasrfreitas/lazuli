@@ -1,0 +1,250 @@
+import type { JsonValue } from "../../catalog/definition.js";
+import type { Cell, Row } from "../result.js";
+import {
+  isReference,
+  dateLength,
+  normalize,
+  SourceError,
+  weekdays,
+  type Source,
+  type Column,
+  type References,
+} from "./contract.js";
+
+type Filters = Record<string, JsonValue>;
+type Context = { source: Source; refs: References; stageCodes?: ReadonlySet<string> | undefined };
+type Selection = { base: Row[]; rows: Row[]; filters: Filters };
+type Plan = {
+  from: string | undefined;
+  to: string | undefined;
+  select: (rows: Row[]) => Selection;
+};
+type Criteria = {
+  applied: Filters;
+  tests: ((row: Row) => boolean)[];
+  categories: Map<string, string>;
+  searches: Map<string, (cell: Cell) => boolean>;
+};
+const maxOptions = 30;
+function suggestions(options: readonly string[]): string {
+  const listed = options.slice(0, maxOptions).join(", ");
+  const omitted = options.length - maxOptions;
+  if (omitted <= 0) return listed;
+  return (
+    listed +
+    (omitted === 1
+      ? ". Ficou 1 opção de fora."
+      : ". Ficaram " + String(omitted) + " opções de fora.")
+  );
+}
+const dateValue = (value: JsonValue | undefined): string | undefined => {
+  if (value === undefined) return;
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d\d-\d\d$/u.test(value) ||
+    !Number.isFinite(Date.parse(value)) ||
+    new Date(value).toISOString().slice(0, dateLength) !== value
+  )
+    throw new SourceError("Use de e ate em AAAA-MM-DD.");
+  return value;
+};
+const equals = (left: Cell | undefined, right: JsonValue | undefined): boolean =>
+  left === right ||
+  (typeof left === "string" && typeof right === "string" && normalize(left) === normalize(right));
+function dayFilter(value: string): (cell: Cell) => boolean {
+  const day = normalize(value).replace(/[- ]feira$/u, "");
+  if (!weekdays.acceptedValues.some((label) => normalize(label) === day))
+    throw new SourceError("Confira dias_da_turma entre " + suggestions(weekdays.acceptedValues));
+  return (cell: Cell) =>
+    typeof cell === "string" && cell.split(", ").some((label) => normalize(label) === day);
+}
+
+const phrase = (value: string): string =>
+  " " +
+  value
+    .split(/[^a-z0-9]+/u)
+    .filter(Boolean)
+    .join(" ") +
+  " ";
+function ambiguousStage(options: string[]): never {
+  throw new SourceError("Estágio ambíguo. Use o rótulo completo entre " + suggestions(options));
+}
+
+function uniqueStage(matches: string[]): string[] {
+  if (matches.length > 1) ambiguousStage(matches);
+  return matches;
+}
+
+function labelFilter(
+  options: readonly string[],
+  {
+    term,
+    stages,
+    stageCodes,
+  }: {
+    term: string;
+    stages: ReadonlyMap<string, string> | undefined;
+    stageCodes: Context["stageCodes"];
+  },
+): string[] {
+  const key = normalize(term);
+  const exact = options.filter((value) => normalize(value) === key);
+  if (!stages || exact.length > 0) return exact;
+  const qualified = options.filter((value) => normalize(value).startsWith(key + " · "));
+  if (qualified.length > 0) ambiguousStage(qualified);
+  // A date or person filter can remove every row for a known code. In that
+  // case never substitute another stage whose title happens to contain it.
+  if (stageCodes?.has(key)) return [];
+  const label = (value: string): string => normalize(stages.get(value) ?? value);
+  const named = options.filter((value) => label(value) === key);
+  if (named.length > 0) return uniqueStage(named);
+  const part = phrase(key);
+  if (!part.trim()) return [];
+  return uniqueStage(
+    options.filter((value) => phrase(label(value).split(" · ")[0] ?? "").includes(part)),
+  );
+}
+
+const invalidName = "Use campoNome com a coluna de pessoa e um filtro nomeComeca ou nomeContem.";
+function nameTerm({ nomeComeca, nomeContem, campoNome }: Filters): string | null {
+  if (nomeComeca === undefined && nomeContem === undefined && campoNome === undefined) return null;
+  const term = nomeComeca ?? nomeContem;
+  if (
+    typeof term !== "string" ||
+    !term.trim() ||
+    (nomeComeca !== undefined && nomeContem !== undefined)
+  )
+    throw new SourceError(invalidName);
+  return term;
+}
+function planNameSearch({ source, refs, applied, searches }: Context & Criteria): void {
+  const term = nameTerm(applied);
+  if (!term) return;
+  const { campoNome, nomeComeca } = applied;
+  const ref = refs.personRef(term);
+  const field = campoNome ?? ref?.split("_")[0]?.toLowerCase();
+  if (typeof field !== "string" || source.columns[field]?.filter !== "person")
+    throw new SourceError(invalidName);
+  if (Object.hasOwn(applied, field)) throw new SourceError(invalidName);
+  delete applied.nomeContem;
+  delete applied.nomeComeca;
+  delete applied.campoNome;
+  if (ref) applied[field] = ref;
+  searches.set(field, (cell) => refs.matchesName(cell, term, nomeComeca !== undefined));
+}
+function selectPeople({ applied, searches }: Criteria, rows: Row[]): Row[] {
+  let selected = rows;
+  for (const [field, test] of searches) {
+    selected = selected.filter((row) => {
+      const cell = row[field];
+      return typeof cell === "string" && test(cell);
+    });
+    if (!Object.hasOwn(applied, field)) {
+      if (selected.length === 0)
+        throw new SourceError("Nenhuma pessoa encontrada para esse termo.");
+      applied[field] = [...new Set(selected.map((row) => row[field] ?? null))];
+    }
+  }
+  return selected;
+}
+
+function validate({ source }: Context, [field, value]: [string, JsonValue]): Column {
+  const column = source.columns[field];
+  if (
+    !column ||
+    !Object.hasOwn(source.columns, field) ||
+    (value !== null &&
+      typeof value !== (column.type === "date" || column.type === "text" ? "string" : column.type))
+  )
+    throw new SourceError(
+      "Filtro não aplicado: " +
+        field +
+        ". Use de, ate ou igualdade em " +
+        suggestions(Object.keys(source.columns)),
+    );
+  return column;
+}
+function addCriterion(context: Context & Criteria, [field, value]: [string, JsonValue]): void {
+  const { refs, tests, applied, searches, categories } = context;
+  const column = validate(context, [field, value]);
+  if (typeof value !== "string") {
+    tests.push((row) => equals(row[field], value));
+    return;
+  }
+  if (column.filter === "person") {
+    const ref = refs.personRef(value);
+    if (!ref) {
+      delete applied[field];
+      searches.set(field, (cell) => refs.matchesName(cell, value, false));
+      return;
+    }
+    applied[field] = ref;
+  }
+  if (column.filter === "weekday") {
+    const test = dayFilter(value);
+    tests.push((row) => test(row[field] ?? null));
+  } else if (column.filter === "label" || column.filter === "stage") {
+    categories.set(field, value);
+  } else tests.push((row) => equals(row[field], applied[field]));
+}
+function selectCategories(
+  context: Context & Criteria,
+  { base, rows }: { base: Row[]; rows: Row[] },
+): Row[] {
+  const { source, refs, categories, applied } = context;
+  let selected = rows;
+  for (const [field, term] of categories) {
+    const options = source.columns[field]?.acceptedValues ?? [
+      ...new Set(base.map((row) => row[field]).filter((value) => typeof value === "string")),
+    ];
+    const matches = labelFilter(options, {
+      stageCodes: context.stageCodes,
+      term,
+      stages: source.columns[field]?.filter === "stage" ? refs.stages : undefined,
+    });
+    if (options.length > 0 && matches.length === 0)
+      throw new SourceError("Confira " + field + " entre " + suggestions(options));
+    selected = selected.filter((row) => {
+      const value = row[field];
+      return typeof value === "string" && matches.includes(value);
+    });
+    applied[field] = matches.length > 1 ? matches : (matches[0] ?? term);
+  }
+
+  return selected;
+}
+function validateReferences(source: Source, filters: Filters): void {
+  for (const [key, value] of Object.entries(filters)) {
+    if (source.columns[key]?.unit !== "reference" || value === null) continue;
+    const values = Array.isArray(value) ? value : [value];
+    if (!values.every((item) => typeof item === "string" && isReference(item)))
+      throw new SourceError("Referência inválida.");
+  }
+}
+
+export function planFilters(context: Context, filters: Filters): Plan {
+  const from = dateValue(filters.de);
+  const to = dateValue(filters.ate);
+  if (from && to && from > to) throw new SourceError("Intervalo invertido.");
+  const applied = { ...filters };
+
+  const criteria: Criteria & Context = {
+    ...context,
+    applied,
+    tests: [],
+    categories: new Map(),
+    searches: new Map(),
+  };
+  planNameSearch(criteria);
+  for (const entry of Object.entries(filters)) {
+    if (!["de", "ate", "campoNome", "nomeContem", "nomeComeca"].includes(entry[0]))
+      addCriterion(criteria, entry);
+  }
+  function select(rows: Row[]): Selection {
+    const base = rows.filter((row) => criteria.tests.every((test) => test(row)));
+    const selected = selectCategories(criteria, { base, rows: selectPeople(criteria, base) });
+    validateReferences(context.source, applied);
+    return { base, rows: selected, filters: applied };
+  }
+  return { from, to, select };
+}

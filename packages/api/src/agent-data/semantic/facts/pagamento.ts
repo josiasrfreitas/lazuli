@@ -1,17 +1,8 @@
+import { cashMovements } from "../../../finance/index.js";
 import { sql, type AliasedExpression } from "kysely";
 import { measure } from "../definitions.js";
 import { billingDimensions, contract, paymentAxes } from "../dimensions.js";
 import type { Event, FactScope } from "./types.js";
-
-// Finance dashboard dates: a cancellation corrects the original entry, a refund moves cash later.
-const movements = sql`
-  select id payment_id, null::uuid reversal_id, date as day, amount_cents cents
-  from "PaymentEntry" where deleted_at is null
-  union all
-  select p.id, r.id, case when r.kind='CANCELLATION' then p.date else r.occurred_on end, -r.amount_cents
-  from payment_reversals r join "PaymentEntry" p on p.id=r.payment_entry_id
-  where r.deleted_at is null and p.deleted_at is null
-`;
 
 // Attribute only the reversed installments. Keep any unallocated balance once, without a class.
 const allocations = sql`
@@ -28,7 +19,7 @@ function payments({ today, request }: FactScope): AliasedExpression<Event, "even
   const method = request.filters.find((filter) => filter.column === "metodo");
   return sql<Event>`
     (
-    with movements as (${movements}), allocations as (${allocations}),
+    with movements as (${sql.raw(cashMovements.sql)}), allocations as (${allocations}),
     attributed as (
       select m.payment_id, m.reversal_id, m.day, a.installment_id, a.cents
       from movements m join allocations a on a.payment_id=m.payment_id

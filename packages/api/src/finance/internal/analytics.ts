@@ -1,3 +1,4 @@
+import { cashMovements } from "./cash-movements.js";
 import { sql } from "kysely";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { ledgerQuery } from "./installments-query.js";
@@ -108,21 +109,12 @@ async function readPaymentAnalytics(
       receivedCents: number;
     }>
   >`
-    WITH movements AS (
-      SELECT p.date AS effective_date, p.method, p.amount_cents AS amount_cents
-      FROM "PaymentEntry" p WHERE p.deleted_at IS NULL
-      UNION ALL
-      SELECT CASE WHEN r.kind = 'CANCELLATION' THEN p.date ELSE r.occurred_on END,
-        p.method, -r.amount_cents
-      FROM payment_reversals r
-      JOIN "PaymentEntry" p ON p.id = r.payment_entry_id
-      WHERE r.deleted_at IS NULL AND p.deleted_at IS NULL
-    )
-    SELECT to_char(effective_date, 'YYYY-MM') AS month, method,
-      SUM(amount_cents)::double precision AS "receivedCents"
+    WITH movements AS (${cashMovements})
+    SELECT to_char(day, 'YYYY-MM') AS month, method,
+      SUM(cents)::double precision AS "receivedCents"
     FROM movements
-    WHERE effective_date >= ${start}::date AND effective_date < ${end}::date
-      AND effective_date <= ${new Date(`${asOf}T00:00:00.000Z`)}::date
+    WHERE day >= ${start}::date AND day < ${end}::date
+      AND day <= ${new Date(`${asOf}T00:00:00.000Z`)}::date
     GROUP BY month, method
   `;
   const monthsByMonth = new Map<string, number>();

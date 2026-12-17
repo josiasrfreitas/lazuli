@@ -1,3 +1,5 @@
+import { sql } from "kysely";
+import { confirmedMarksThrough } from "../attendance/confirmed-marks.js";
 import { readClassLabels } from "../classes/read-labels.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { z } from "@lazuli/validators";
@@ -24,17 +26,27 @@ function weeklyAttendance(
   db: Context["db"],
   { start, end, teacherId }: AttendanceScope,
 ): Promise<AttendanceWeek[]> {
-  return db.$queryRaw<AttendanceWeek[]>`
-   SELECT date_trunc('week',s.date)::date::text AS week,c.id AS "classId",c.portal_class_name AS "className",
-     count(*) FILTER(WHERE a.status='PRESENT')::int AS present,count(*)::int AS marked
-   FROM "ClassSession" s JOIN "Class" c ON c.id=s.class_id JOIN "Attendance" a ON a.class_session_id=s.id
-   JOIN "Enrollment" e ON e.id=a.enrollment_id AND e.class_id=c.id JOIN "Student" st ON st.id=e.student_id
-   LEFT JOIN "ClassSessionRecord" r ON r.class_session_id=s.id AND r.deleted_at IS NULL
-   WHERE c.deleted_at IS NULL AND s.deleted_at IS NULL AND a.deleted_at IS NULL
-     AND e.deleted_at IS NULL AND st.deleted_at IS NULL AND s.status <> 'CANCELLED'
-     AND s.attendance_confirmed_at IS NOT NULL AND s.date BETWEEN ${start}::date AND ${end}::date
-     AND (${teacherId}::uuid IS NULL OR coalesce(r.teaching_teacher_id,s.usual_teacher_id)=${teacherId}::uuid)
-   GROUP BY week,c.id ORDER BY week,c.portal_class_name`;
+  return confirmedMarksThrough(db.$kysely, end)
+    .leftJoin("ClassSessionRecord as record", (join) =>
+      join.onRef("record.class_session_id", "=", "session.id").on("record.deleted_at", "is", null),
+    )
+    .where("session.date", ">=", sql<Date>`${start}::date`)
+    .$if(teacherId !== null, (query) =>
+      query.where(
+        sql<boolean>`coalesce(record.teaching_teacher_id,session.usual_teacher_id)=${teacherId}::uuid`,
+      ),
+    )
+    .select([
+      sql<string>`date_trunc('week',session.date)::date::text`.as("week"),
+      "cohort.id as classId",
+      "cohort.portal_class_name as className",
+      sql<number>`count(*) filter(where mark.status='PRESENT')::int`.as("present"),
+      sql<number>`count(*)::int`.as("marked"),
+    ])
+    .groupBy([sql`week`, "cohort.id"])
+    .orderBy("week")
+    .orderBy("cohort.portal_class_name")
+    .execute();
 }
 export const schoolAttendanceTrend = adminProcedure
   .input(z.object({ year: z.number().int().min(MIN_YEAR).max(MAX_YEAR) }))
