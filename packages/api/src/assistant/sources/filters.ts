@@ -79,10 +79,7 @@ function nameTerm({ nomeComeca, nomeContem, campoNome }: Filters): string | null
     throw new SourceError(invalidName);
   return term;
 }
-function nameFilter(
-  { source, refs }: Context,
-  applied: Filters,
-): ((row: Row) => boolean) | undefined {
+function planNameSearch({ source, refs, applied, searches }: Context & Criteria): void {
   const term = nameTerm(applied);
   if (!term) return;
   const { campoNome, nomeComeca } = applied;
@@ -90,13 +87,24 @@ function nameFilter(
   const field = campoNome ?? ref?.split("_")[0]?.toLowerCase();
   if (typeof field !== "string" || source.columns[field]?.filter !== "person")
     throw new SourceError(invalidName);
-  if (ref) {
-    delete applied.nomeContem;
-    delete applied.nomeComeca;
-    delete applied.campoNome;
-    applied[field] = ref;
+  if (Object.hasOwn(applied, field)) throw new SourceError(invalidName);
+  delete applied.nomeContem;
+  delete applied.nomeComeca;
+  delete applied.campoNome;
+  if (ref) applied[field] = ref;
+  searches.set(field, (cell) => refs.matchesName(cell, term, nomeComeca !== undefined));
+}
+function selectPeople({ applied, searches }: Criteria, rows: Row[]): Row[] {
+  let selected = rows;
+  for (const [field, test] of searches) {
+    selected = selected.filter((row) => test(row[field] ?? null));
+    if (!Object.hasOwn(applied, field)) {
+      if (selected.length === 0)
+        throw new SourceError("Nenhuma pessoa encontrada para esse termo.");
+      applied[field] = [...new Set(selected.map((row) => row[field] ?? null))];
+    }
   }
-  return (row: Row) => refs.matchesName(row[field] ?? null, term, nomeComeca !== undefined);
+  return selected;
 }
 
 function validate({ source }: Context, [field, value]: [string, JsonValue]): Column {
@@ -124,11 +132,12 @@ function addCriterion(context: Context & Criteria, [field, value]: [string, Json
   }
   if (column.filter === "person") {
     const ref = refs.personRef(value);
-    if (!ref && /^(BUSCA|GRUPO)_\d+$/u.test(value)) {
+    if (!ref) {
+      delete applied[field];
       searches.set(field, (cell) => refs.matchesName(cell, value, false));
       return;
     }
-    applied[field] = ref ?? value;
+    applied[field] = ref;
   }
   if (column.filter === "weekday") {
     const test = dayFilter(value);
@@ -166,7 +175,7 @@ export function planFilters(context: Context, filters: Filters): Plan {
   const to = dateValue(filters.ate);
   if (from && to && from > to) throw new SourceError("Intervalo invertido.");
   const applied = { ...filters };
-  const byName = nameFilter(context, applied);
+
   const criteria: Criteria & Context = {
     ...context,
     applied,
@@ -174,24 +183,15 @@ export function planFilters(context: Context, filters: Filters): Plan {
     categories: new Map(),
     searches: new Map(),
   };
+  planNameSearch(criteria);
   for (const entry of Object.entries(filters)) {
     if (!["de", "ate", "campoNome", "nomeContem", "nomeComeca"].includes(entry[0]))
       addCriterion(criteria, entry);
   }
-  const { tests, searches } = criteria;
   function select(rows: Row[]): Selection {
-    const base = rows.filter((row) => tests.every((test) => test(row)));
-    let selected = base;
-    for (const [field, test] of searches) {
-      selected = selected.filter((row) => test(row[field] ?? null));
-      applied[field] = [...new Set(selected.map((row) => row[field] ?? null))];
-    }
-    selected = selectCategories(criteria, { base, rows: selected });
-    return {
-      base,
-      rows: byName ? selected.filter((row) => byName(row)) : selected,
-      filters: applied,
-    };
+    const base = rows.filter((row) => criteria.tests.every((test) => test(row)));
+    const selected = selectCategories(criteria, { base, rows: selectPeople(criteria, base) });
+    return { base, rows: selected, filters: applied };
   }
   return { from, to, select };
 }

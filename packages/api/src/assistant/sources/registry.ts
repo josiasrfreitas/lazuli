@@ -97,7 +97,15 @@ async function execute(
     const { references, now } = session;
     const plan = planFilters({ source: visible, refs: references }, request.filtros ?? {});
     const { from, to } = plan;
-    const input = await source.query({ tx, actor, now, references, from, to });
+    const input = await source.query({
+      tx,
+      actor,
+      now,
+      references,
+      from,
+      to,
+      columns: new Set(Object.keys(visible.columns)),
+    });
     validateRows(source, input);
     const range = input.filter((row) => {
       const value = row[source.date.column];

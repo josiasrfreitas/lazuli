@@ -1,5 +1,6 @@
-import { classListInputSchema } from "@lazuli/validators";
-import { listClasses } from "../../classes/read.js";
+import { enrolledOn } from "@lazuli/db/enrollment-on";
+import { saoPauloDateOnly } from "@lazuli/domain";
+import { responsibilitySelect, usualTeacherOn } from "../../teachers/responsibility.js";
 import {
   dateFields,
   dateLength,
@@ -46,29 +47,61 @@ type ClassRow = {
   com_vaga: boolean;
   dias_da_turma: string | null;
 };
-export async function classRows({ tx, now, references }: ReadContext): Promise<ClassRow[]> {
-  const { rows, total } = await listClasses({
-    database: tx,
-    now,
-    values: { ...classListInputSchema.parse({}), pageSize: limit + 1 },
+async function teacherReferences(
+  context: ReadContext,
+  ids: string[],
+): Promise<Map<string, string | null>> {
+  const { columns, tx, now, references } = context;
+  if (!columns.has("professor") || ids.length === 0) return new Map();
+  const assignments = await tx.class.findMany({
+    where: { id: { in: ids }, deletedAt: null },
+    select: { id: true, ...responsibilitySelect },
   });
-  if (total > limit) throw new SourceError("Mais de 5000 turmas.");
-  const missing = rows.filter((row) => !row.startDate).map((row) => row.semesterId);
-  const periods =
-    missing.length > 0
-      ? await tx.period.findMany({
-          where: { deletedAt: null, id: { in: missing } },
-          select: { id: true, startDate: true },
-        })
-      : [];
-  const starts = new Map(periods.map((period) => [period.id, period.startDate]));
-  const slots = rows.reduce((sum, row) => sum + row.scheduleSlots.length, 0);
-  if (slots > limit)
-    throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).");
-  const startDay = (row: (typeof rows)[number]): string | null =>
-    (row.startDate ?? starts.get(row.semesterId))?.toISOString().slice(0, dateLength) ?? null;
+  const today = new Date(saoPauloDateOnly(now));
+  return new Map(
+    assignments.map((row) => {
+      const current = usualTeacherOn(row, today);
+      return [row.id, current ? references.token(current.id) : null];
+    }),
+  );
+}
+
+/** Student reads use just the classes behind the selected enrollments. */
+export async function classRows(context: ReadContext, ids?: string[]): Promise<ClassRow[]> {
+  const { tx, now, references } = context;
+  if (ids?.length === 0) return [];
+  const rows = await tx.class.findMany({
+    where: { deletedAt: null, ...(ids ? { id: { in: ids } } : {}) },
+    select: {
+      id: true,
+      startDate: true,
+      status: true,
+      capacity: true,
+      scheduleType: true,
+      format: true,
+      semester: { select: { name: true, startDate: true, deletedAt: true } },
+      sharedStage: { select: { internalCode: true, track: { select: { name: true } } } },
+      scheduleSlots: {
+        where: { deletedAt: null },
+        select: { weekday: true },
+        orderBy: [{ weekday: "asc" }, { startTime: "asc" }],
+      },
+      _count: { select: { enrollments: { where: enrolledOn(new Date(saoPauloDateOnly(now))) } } },
+    },
+    orderBy: [{ internalCode: "asc" }, { id: "asc" }],
+    take: limit + 1,
+  });
+  if (rows.length > limit) throw new SourceError("Mais de 5000 turmas.");
+  const teachers = await teacherReferences(
+    context,
+    rows.map((row) => row.id),
+  );
+  const startDay = (row: (typeof rows)[number]): string | null => {
+    const fallback = row.semester.deletedAt ? null : row.semester.startDate;
+    return (row.startDate ?? fallback)?.toISOString().slice(0, dateLength) ?? null;
+  };
   return rows.map((row) => {
-    const vacancies = Math.max(0, row.capacity - row.occupancy);
+    const vacancies = Math.max(0, row.capacity - row._count.enrollments);
     const days = new Set(
       row.scheduleSlots.map((slot) => weekdayLabels[weekdayIndex[slot.weekday]]),
     );
@@ -76,12 +109,12 @@ export async function classRows({ tx, now, references }: ReadContext): Promise<C
       ...dateFields(startDay(row)),
       turma: references.token(row.id),
       semestre: row.semester.name,
-      professor: row.currentTeacher ? references.token(row.currentTeacher.id) : null,
+      professor: teachers.get(row.id) ?? null,
       estagio: row.sharedStage?.internalCode ?? null,
       trilha: row.sharedStage?.track.name ?? null,
       situacao: row.status,
       capacidade: row.capacity,
-      alunos: row.occupancy,
+      alunos: row._count.enrollments,
       vagas: vacancies,
       tipo: row.scheduleType,
       formato: row.format,

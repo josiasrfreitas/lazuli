@@ -34,14 +34,14 @@ before(async () => {
 });
 after(cleanStudentsListFixture);
 
-function session(role: "SECRETARY" | "TEACHER" | "ADMIN") {
+function session(role: "SECRETARY" | "TEACHER" | "ADMIN"): Parameters<typeof readSource>[0] {
   return {
     db,
     requestId: "test",
     now: NOW,
     references: {
       stages: new Map<string, string>(),
-      personRef: () => null,
+      personRef: (value: string) => (names.has(value) ? value : null),
       token: (id: string) => {
         if (role !== "ADMIN" && teachers.has(id)) throw new Error("Denied field touched");
         const value = tokens.get(id) ?? "REF_" + String(tokens.size + 1);
@@ -115,7 +115,7 @@ void it("refuses oversized student results before tokenizing a single row", asyn
     await db.student.deleteMany({ where: { fullName: { startsWith: prefix } } });
   });
   await db.student.createMany({
-    data: Array.from({ length: limit + 1 }, (_, index) => ({
+    data: Array.from({ length: limit + 1 }, (_value, index) => ({
       fullName: prefix + String(index),
       status: "ACTIVE" as const,
     })),

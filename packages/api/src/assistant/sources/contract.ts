@@ -59,6 +59,7 @@ export type References = {
 };
 export type ReadContext = {
   tx: TransactionClient;
+  columns: ReadonlySet<string>;
   actor: Pick<StaffUser, "id" | "role" | "client">;
   now: Date;
   from: string | undefined;
