@@ -37,6 +37,8 @@
 
 /** Rules decided inside handlers. Each names the file that holds the check. */
 export const HANDLER_RULES = {
+  "note-subject":
+    "Current subject filters access, changes require authorship or administration (notes/router.ts)",
   "own-session":
     "TEACHER only for sessions where they are the responsible teacher, and may not rewrite a record from an earlier day; administrative profiles unrestricted (class-records/data.ts, student-attendance/review.ts)",
   "own-class":
@@ -237,6 +239,14 @@ students.preview                             query     -     yes           yes  
 students.pedagogy                            query     -     yes           yes    yes          yes        -        -                    -
 students.pedagogyCards                       query     -     yes           yes    yes          yes        -        -                    -
 students.attendanceHistory                   query     -     yes           yes    yes          yes        -        -                    -
+notes.subjects                               query     -     yes           yes    yes          yes        -        note-subject         -
+notes.list                                   query     -     yes           yes    yes          yes        -        note-subject         -
+notes.count                                  query     -     yes           yes    yes          yes        -        note-subject         -
+notes.history                                query     -     yes           yes    yes          yes        -        note-subject         -
+notes.create                                 mutation  -     yes           yes    yes          yes        -        note-subject         -
+notes.edit                                   mutation  -     yes           yes    yes          yes        -        note-subject         -
+notes.remove                                 mutation  -     yes           yes    yes          yes        -        note-subject         -
+notes.restore                                mutation  -     yes           yes    yes          yes        -        note-subject         -
 students.byId                                query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.search                              query     -     yes           yes    yes          yes        -        -                    -
 students.create                              mutation  -     yes           yes    yes          yes        -        -                    -

@@ -4,7 +4,7 @@ import type { StaffUser } from "../trpc/context.js";
 export function visibleNotes(actor: StaffUser): Prisma.NoteWhereInput {
   return {
     deletedAt: null,
-    subject: { in: allowedSubjects(actor.role) },
+    subject: { in: (actor.client ?? "app") === "app" ? allowedSubjects(actor.role) : [] },
     OR: [
       { student: { deletedAt: null } },
       { class: { deletedAt: null } },

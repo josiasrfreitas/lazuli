@@ -1,3 +1,4 @@
+import { visibleNotes } from "../notes/scope.js";
 import { reachesAll } from "../trpc/rbac.js";
 import { requireStudentAgreement, readStudentAgreements } from "../finance/index.js";
 import type { Prisma } from "@lazuli/db";
@@ -121,6 +122,8 @@ function stateChange(
 
 type EventData = Pick<
   Prisma.SemesterPlacementEventUncheckedCreateInput,
+  | "noteId"
+  | "noteVersion"
   | "placementId"
   | "recordedById"
   | "kind"
@@ -150,6 +153,8 @@ function eventData(
 ): EventData {
   return {
     ...actor,
+    noteId: input.kind === "RISK" ? (input.note?.id ?? null) : null,
+    noteVersion: input.kind === "RISK" ? (input.note?.version ?? null) : null,
     kind: input.kind,
     narrative: input.narrative,
     riskReason: input.kind === "RISK" ? (input.riskReason ?? null) : null,
@@ -207,6 +212,17 @@ export async function appendCaseEvent(
   if (!row) throw notFound("Proposta indisponível para acompanhamento.");
   await checkTeacherAccess(context, { row, kind: input.kind });
   const entry = eventData(input, { placementId: row.id, recordedById: context.staffUser.id });
+  if (input.kind === "RISK" && input.note) {
+    const note = await context.database.noteRevision.findFirst({
+      where: {
+        noteId: input.note.id,
+        version: input.note.version,
+        note: { ...visibleNotes(context.staffUser), studentId: row.studentId },
+      },
+      select: { id: true },
+    });
+    if (!note) throw notFound("Nota não encontrada.");
+  }
   if (await alreadyRecorded(context, { id: input.eventId, entry })) return;
   const change = stateChange(row, input);
   if ("reference" in input && input.reference)
