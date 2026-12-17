@@ -29,7 +29,7 @@ export async function classDays(
   context: ReadContext,
   { ids, labels }: { ids: string[]; labels?: CatalogLabels },
 ): Promise<Map<string, string | null>> {
-  if (!ids.length) return new Map();
+  if (ids.length === 0) return new Map();
   const rows = await classRows(
     { ...context, columns: new Set() },
     { ids: [...new Set(ids)], labels: labels ?? (await catalogLabels(context)) },

@@ -84,33 +84,42 @@ async function lessonTimes(context: ReadContext): Promise<Row[]> {
     ];
   });
 }
+function durationFields(
+  hours: number,
+  { types, lesson, during }: { types: Set<string>; lesson: boolean; during: number },
+): Row {
+  const makeup = !lesson && types.has("MAKEUP");
+  const test = !lesson && !makeup && types.has("ASSESSMENT");
+  return {
+    horas_turma: lesson ? hours : 0,
+    horas_reposicao_fora_da_aula: makeup ? hours : 0,
+    atendimentos_durante_a_aula: lesson ? during : 0,
+    horas_teste: test ? hours : 0,
+    horas_outros: [lesson, makeup, test].some(Boolean) ? 0 : hours,
+  };
+}
 function interval(active: Row[], { start, end }: { start: string; end: string }): Row {
   const lesson = active.find((row) => !row.agendamento);
   const base = lesson ?? active[0]!;
   const hours = teachingMinutes({ startTime: start, endTime: end }) / minutesPerHour;
-  const types = new Set(active.map((row) => row.tipo ?? "turma"));
-  const makeup = !lesson && types.has("MAKEUP");
-  const test = !lesson && !makeup && types.has("ASSESSMENT");
+  const types = new Set(active.map((row) => String(row.tipo ?? "turma")));
   return {
-    data: base.data ?? null,
-    mes: base.mes ?? null,
-    dia_semana: base.dia_semana ?? null,
-    professor: base.professor ?? null,
-    turno: base.turno ?? null,
+    ...eventDate(String(base.data)),
+    professor: String(base.professor),
+    turno: String(base.turno),
     hora: start,
     fim: end,
     horas: hours,
     turma: lesson?.turma ?? null,
     estagio: lesson?.estagio ?? null,
-    horas_turma: lesson ? hours : 0,
-    horas_reposicao_fora_da_aula: makeup ? hours : 0,
-    atendimentos_durante_a_aula: lesson
-      ? active.filter((row) => row.agendamento && row.hora === start).length
-      : 0,
-    horas_teste: test ? hours : 0,
-    horas_outros: !lesson && !makeup && !test ? hours : 0,
+    ...durationFields(hours, {
+      types,
+      lesson: Boolean(lesson),
+      during: active.filter((row) => row.agendamento && row.hora === start).length,
+    }),
+
     atividades: active.length,
-    tipos: [...types].sort().join("+"),
+    tipos: [...types].toSorted().join("+"),
   };
 }
 function segments(rows: Row[]): Row[] {
@@ -124,7 +133,9 @@ function segments(rows: Row[]): Row[] {
   }
   const output: Row[] = [];
   for (const group of groups.values()) {
-    const times = [...new Set(group.flatMap((row) => [String(row.hora), String(row.fim)]))].sort();
+    const times = [
+      ...new Set(group.flatMap((row) => [String(row.hora), String(row.fim)])),
+    ].toSorted();
     for (const [index, start] of times.entries()) {
       const end = times[index + 1];
       if (!end) break;
@@ -133,7 +144,7 @@ function segments(rows: Row[]): Row[] {
       checkSize(output.length);
     }
   }
-  return output.sort(
+  return output.toSorted(
     (left, right) =>
       String(left.data).localeCompare(String(right.data)) ||
       String(left.hora).localeCompare(String(right.hora)),
