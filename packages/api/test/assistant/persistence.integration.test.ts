@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
-import { db } from "@lazuli/db";
+import { db, createDbClient } from "@lazuli/db";
+import { catalogStream } from "../support/catalog-provider.js";
 import { begin, enabled, finish, reserve } from "../../src/assistant/ledger.js";
 import { restore, serialize } from "../../src/assistant/persistence.js";
 import { forgetConversation, openConversation } from "../../src/assistant/session.js";
@@ -83,6 +84,7 @@ void it("denies over-budget requests and keeps the ceiling on an interrupted req
   const hold = reserve(session, lease);
   await assert.rejects(hold(1_000_000), /budget/);
   const settle = await hold(0.01);
+  const duplicate = settle;
   await settle(0.001, {
     inputTokens: 10,
     cachedInputTokens: 2,
@@ -90,6 +92,12 @@ void it("denies over-budget requests and keeps the ceiling on an interrupted req
     reasoningTokens: 1,
   });
   await hold(0.02);
+  await duplicate(0.001, {
+    inputTokens: 10,
+    cachedInputTokens: 2,
+    outputTokens: 5,
+    reasoningTokens: 1,
+  });
   await finish(session, { lease, aborted: true });
   const row = await db.chatUsage.findUniqueOrThrow({
     where: { messageId: lease.messageId },
@@ -100,4 +108,47 @@ void it("denies over-budget requests and keeps the ceiling on an interrupted req
   assert.equal(row.inputTokens, 10);
   assert.equal(row.sharedTraffic, false);
   assert.equal(Number(row.uncertainUsd), 0.02);
+});
+
+async function ask(turn: string, client = db): Promise<string> {
+  const request = new Request("http://localhost/api/assistente", {
+    method: "POST",
+    body: JSON.stringify({ type: "answer", turn, question: "Quantas turmas?" }),
+  });
+  const response = await assistantResponse({ ...session, db: client }, request);
+  return response.text();
+}
+void it("replays a completed turn and refuses its concurrent duplicate before reserving again", async (context) => {
+  const replica = createDbClient();
+  context.after(() => replica.$disconnect());
+  await db.user.update({ where, data: { chatVersion: "LAPIS" } });
+  context.mock.property(process, "env", { OPENAI_API_KEY: "test-only" });
+  const turn = crypto.randomUUID();
+  const answer = JSON.stringify({ parts: [{ type: "text", text: "Concluído." }] });
+  const send = context.mock.method(globalThis, "fetch", async () => {
+    const concurrent = await ask(turn, replica);
+    assert.match(concurrent, /"reason":"running"/);
+    return catalogStream(false, { answer });
+  });
+  const first = await ask(turn);
+  assert.match(first, /"type":"done"/);
+  assert.equal(await ask(turn, replica), first);
+  assert.equal(send.mock.callCount(), 1);
+  assert.equal(await db.chatUsage.count({ where: { sessionId: turn } }), 1);
+});
+void it("does not repeat paid sends for a 429, a dropped request or a duplicate of a failed turn", async (context) => {
+  await db.user.update({ where, data: { chatVersion: "LAPIS" } });
+  context.mock.property(process, "env", { OPENAI_API_KEY: "test-only" });
+  const turn = crypto.randomUUID();
+  const send = context.mock.method(globalThis, "fetch", () =>
+    Promise.reject(new TypeError("fetch failed")),
+  );
+  send.mock.mockImplementationOnce(() =>
+    Promise.resolve(new Response("busy", { status: 429, headers: { "retry-after": "7" } })),
+  );
+  assert.match(await ask(turn), /"reason":"busy","retryAfterSeconds":7/);
+  assert.match(await ask(turn), /"reason":"connection"/);
+  assert.match(await ask(crypto.randomUUID()), /"reason":"connection"/);
+  assert.equal(send.mock.callCount(), 2);
+  assert.equal(await db.assistantTurn.count({ where: { sessionId: turn } }), 0);
 });

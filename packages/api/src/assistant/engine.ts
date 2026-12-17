@@ -112,7 +112,7 @@ async function generate(
   }
   throw new Error("Unknown reference");
 }
-async function emit(
+export async function emit(
   decoded: Decoded,
   { signal, events }: Pick<Run, "signal" | "events">,
 ): Promise<AnswerPart[]> {

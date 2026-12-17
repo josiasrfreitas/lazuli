@@ -33,6 +33,7 @@ function steps(raw: string): Step[] {
   }
 }
 export type Exchange = {
+  turn?: string;
   calls: Map<string, Input>;
   question: string;
   answer: string;
