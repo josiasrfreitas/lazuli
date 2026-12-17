@@ -1,18 +1,19 @@
+import { TRPCError } from "@trpc/server";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { db } from "@lazuli/db";
 import { createCaller, type StaffUser } from "@lazuli/api";
 
-import { entryState } from "../../src/semester-organization/central/read.js";
-test("entry requires both payments and signature", () => {
+import { entryState } from "../../src/semester-organization/central/people.js";
+void test("entry requires both payments and signature", () => {
   assert.equal(entryState(["paid", "paid", "signed"]), "ready");
   assert.equal(entryState(["paid", "dated", "signed"]), "dated");
   assert.equal(entryState(["paid", "paid", "unknown"]), "unknown");
   assert.equal(entryState(["overdue", "paid", "unknown"]), "overdue");
 });
 const now = new Date("2097-04-15T15:00:00Z");
-const day = (month: string) => new Date("2097-" + month + "T00:00:00Z");
+const day = (month: string): Date => new Date("2097-" + month + "T00:00:00Z");
 const key = randomUUID();
 const actor = {
   id: randomUUID(),
@@ -21,7 +22,9 @@ const actor = {
   role: "ADMIN" as const,
   isEnabled: true,
 };
-const caller = (role: StaffUser["role"] = "ADMIN") =>
+const caller = (
+  role: StaffUser["role"] = "ADMIN",
+): ReturnType<typeof createCaller>["semesterOrganization"]["central"] =>
   createCaller({ db, staffUser: { ...actor, role }, now }).semesterOrganization.central;
 const otherTrackId = randomUUID();
 const source = randomUUID(),
@@ -33,16 +36,19 @@ const source = randomUUID(),
 const scope = { semesterId };
 const roomIds = Array.from({ length: 60 }, () => randomUUID());
 const classes = roomIds.map(() => randomUUID());
-const ids = Array.from({ length: 700 }, (_, index) => ({
+const ids = Array.from({ length: 700 }, (_value, index) => ({
   id: randomUUID(),
   studentId: randomUUID(),
   enrollmentId: randomUUID(),
   progressId: randomUUID(),
   index,
 }));
-const selected = (index: number, version = 1) => ({ id: ids[index]!.id, version });
+const selected = (index: number, version = 1): { id: string; version: number } => ({
+  id: ids[index]!.id,
+  version,
+});
 
-async function clean() {
+async function clean(): Promise<void> {
   const studentId = { in: ids.map((row) => row.studentId) };
   await db.activityEvent.deleteMany({ where: { actorId: actor.id } });
   await db.centralCheck.deleteMany({ where: scope });
@@ -71,7 +77,7 @@ async function clean() {
   await db.productLine.deleteMany({ where: { id: productLineId } });
   await db.user.deleteMany({ where: { id: actor.id } });
 }
-async function seedAcademics() {
+async function seedAcademics(): Promise<void> {
   const sessions = await db.classSession.createManyAndReturn({
     data: ["03-01", "03-08", "03-15", "03-22"].map((date) => ({
       classId: classes[12]!,
@@ -89,10 +95,10 @@ async function seedAcademics() {
   ] as const) {
     const student = ids[index]!;
     await db.attendance.createMany({
-      data: sessions.map((session, i) => ({
+      data: sessions.map((session, index) => ({
         enrollmentId: student.enrollmentId,
         classSessionId: session.id,
-        status: i < present ? ("PRESENT" as const) : ("ABSENT" as const),
+        status: index < present ? ("PRESENT" as const) : ("ABSENT" as const),
       })),
     });
     const assessment = await db.stageAssessment.create({
@@ -119,7 +125,7 @@ async function seedAcademics() {
   }
 }
 
-async function seed() {
+async function seed(): Promise<void> {
   await db.user.create({ data: actor });
   await db.period.createMany({
     data: [
@@ -174,23 +180,23 @@ async function seed() {
     })),
   });
   await db.student.createMany({
-    data: ids.map((r) => ({ id: r.studentId, fullName: key + r.index })),
+    data: ids.map((row) => ({ id: row.studentId, fullName: key + row.index })),
   });
   await db.$transaction(async (db) => {
     await db.enrollment.createMany({
-      data: ids.map((r) => ({
-        id: r.enrollmentId,
-        studentId: r.studentId,
-        classId: classes[r.index === 699 ? 59 : r.index % 58]!,
-        entryDate: day(r.index === 0 ? "03-01" : "02-01"),
+      data: ids.map((row) => ({
+        id: row.enrollmentId,
+        studentId: row.studentId,
+        classId: classes[row.index === 699 ? 59 : row.index % 58]!,
+        entryDate: day(row.index === 0 ? "03-01" : "02-01"),
       })),
     });
     await db.pedagogicalProgress.createMany({
-      data: ids.map((r) => ({
-        id: r.progressId,
-        enrollmentId: r.enrollmentId,
-        stageId: r.index === 699 ? nextId : stageId,
-        startDate: day(r.index === 0 ? "03-01" : "02-01"),
+      data: ids.map((row) => ({
+        id: row.progressId,
+        enrollmentId: row.enrollmentId,
+        stageId: row.index === 699 ? nextId : stageId,
+        startDate: day(row.index === 0 ? "03-01" : "02-01"),
       })),
     });
   });
@@ -227,25 +233,25 @@ async function seed() {
     },
   });
   await db.semesterPlacement.createMany({
-    data: ids.map((r) => ({
-      id: r.id,
-      studentId: r.studentId,
-      sourceEnrollmentId: r.enrollmentId,
-      sourceProgressId: r.progressId,
+    data: ids.map((row) => ({
+      id: row.id,
+      studentId: row.studentId,
+      sourceEnrollmentId: row.enrollmentId,
+      sourceProgressId: row.progressId,
       semesterId,
       trackId,
       stageId: nextId,
-      planId: roomIds[r.index % 58]!,
+      planId: roomIds[row.index % 58]!,
       recordedById: actor.id,
       mode: "ADVANCE" as const,
-      exitRiskActive: r.index === 0,
-      continuityReason: r.index === 0 ? "STAY importado" : null,
+      exitRiskActive: row.index === 0,
+      continuityReason: row.index === 0 ? "STAY importado" : null,
     })),
   });
 }
 
-test("central reads 700 students, protects scope and keeps changes atomic", async (t) => {
-  t.after(clean);
+void test("central reads 700 students, protects scope and keeps changes atomic", async (context) => {
+  context.after(clean);
   await seed();
   await seedAcademics();
   const api = caller();
@@ -256,7 +262,7 @@ test("central reads 700 students, protects scope and keeps changes atomic", asyn
   );
   const started = performance.now();
   const board = await api.board(scope);
-  t.diagnostic(
+  context.diagnostic(
     "700 students, 60 rooms: " +
       Math.round(performance.now() - started) +
       " ms, " +
@@ -265,8 +271,12 @@ test("central reads 700 students, protects scope and keeps changes atomic", asyn
   );
   assert.equal(board.people.length, 700);
   assert.equal(board.rooms.length, 60);
-  const academicResult = (index: number) => {
-    const { attendance, grade, hold } = board.people.find((p) => p.id === selected(index).id)!;
+  const academicResult = (
+    index: number,
+  ): Pick<(typeof board.people)[number], "grade" | "attendance" | "hold"> => {
+    const { attendance, grade, hold } = board.people.find(
+      (candidate) => candidate.id === selected(index).id,
+    )!;
     return { attendance, grade, hold };
   };
   assert.deepEqual(academicResult(12), { attendance: 0.5, grade: 61, hold: ["Frequência"] });
@@ -275,109 +285,136 @@ test("central reads 700 students, protects scope and keeps changes atomic", asyn
   assert.deepEqual(academicResult(186), { attendance: null, grade: null, hold: [] });
   const person = board.people.find((row) => row.id === selected(0).id)!;
   assert.equal(person.confirmation, null);
-  assert.equal(person.exitFlow, "central");
-  const atStart = createCaller({ db, staffUser: actor, now: new Date("2097-08-01T03:00:00Z") })
-    .semesterOrganization.central;
-  assert.equal((await atStart.person({ ...scope, id: person.id })).person.exitFlow, "enrollment");
-  await assert.rejects(
-    atStart.decide({
-      ...scope,
-      action: "exit",
-      selection: [selected(7)],
-      reason: "Mudança",
-      lastDay: "2097-08-01",
-      pending: "",
-      signed: false,
-    }),
-    { code: "BAD_REQUEST", message: /matrícula do aluno/ },
-  );
-  assert.equal(
-    (await db.semesterPlacement.findUniqueOrThrow({ where: { id: selected(7).id } })).declinedAt,
-    null,
-  );
-  assert.equal(person.noteCount, 1);
-  assert.equal(JSON.stringify(board).includes("texto privado"), false);
-  const overdue = board.people.find((p) => p.id === selected(1).id)!;
-  assert.equal(overdue.renewal, "presumed");
-  assert.equal(overdue.finance?.lateInstallment, true);
-  assert.equal(overdue.finance?.signature.state, "unknown");
-  assert.equal(overdue.exit, null);
-  assert.equal(overdue.gaps.includes("Sem resposta da escola"), false);
-  assert.equal((await api.person({ ...scope, id: overdue.id })).awaitingSchoolResponse, true);
-  assert.equal((await api.person({ ...scope, id: person.id })).awaitingSchoolResponse, false);
-  const signature = { contractId: overdue.finance!.contractId, version: 0, signedOn: "2097-04-14" };
-  const finance = createCaller({ db, staffUser: actor, now }).finance;
-  await assert.rejects(
-    createCaller({
-      db,
-      staffUser: { ...actor, role: "SECRETARY" },
-      now,
-    }).finance.setContractSignature(signature),
-    { code: "FORBIDDEN" },
-  );
-  await assert.rejects(finance.setContractSignature({ ...signature, signedOn: "2097-04-16" }), {
-    code: "BAD_REQUEST",
+  await context.test("exit flow and private notes", async () => {
+    assert.equal(person.exitFlow, "central");
+    const atStart = createCaller({ db, staffUser: actor, now: new Date("2097-08-01T03:00:00Z") })
+      .semesterOrganization.central;
+    const atStartDetail = await atStart.person({ ...scope, id: person.id });
+    assert.equal(atStartDetail.person.exitFlow, "enrollment");
+    await assert.rejects(
+      atStart.decide({
+        ...scope,
+        action: "exit",
+        selection: [selected(7)],
+        reason: "Mudança",
+        lastDay: "2097-08-01",
+        pending: "",
+        signed: false,
+      }),
+      { code: "BAD_REQUEST", message: /matrícula do aluno/ },
+    );
+    const unchanged = await db.semesterPlacement.findUniqueOrThrow({
+      where: { id: selected(7).id },
+    });
+    assert.equal(unchanged.declinedAt, null);
+    assert.equal(person.noteCount, 1);
+    assert.equal(JSON.stringify(board).includes("texto privado"), false);
   });
-  const signed = await finance.setContractSignature(signature);
-  assert.equal(signed.recordedBy?.id, actor.id);
-  assert.equal(signed.date, signature.signedOn);
-  assert.deepEqual(
-    (await api.board(scope)).people.find((p) => p.id === overdue.id)?.finance?.signature,
-    signed,
-  );
-  await assert.rejects(finance.setContractSignature({ ...signature, signedOn: null }), {
-    code: "CONFLICT",
+  const overdue = board.people.find((candidate) => candidate.id === selected(1).id)!;
+  await context.test("renewal and contract signature", async () => {
+    assert.equal(overdue.renewal, "presumed");
+    assert.equal(overdue.finance?.lateInstallment, true);
+    assert.equal(overdue.finance?.signature.state, "unknown");
+    assert.equal(overdue.exit, null);
+    assert.equal(overdue.gaps.includes("Sem resposta da escola"), false);
+    const overdueDetail = await api.person({ ...scope, id: overdue.id });
+    assert.equal(overdueDetail.awaitingSchoolResponse, true);
+    const personDetail = await api.person({ ...scope, id: person.id });
+    assert.equal(personDetail.awaitingSchoolResponse, false);
+    const signature = {
+      contractId: overdue.finance.contractId,
+      version: 0,
+      signedOn: "2097-04-14",
+    };
+    const finance = createCaller({ db, staffUser: actor, now }).finance;
+    await assert.rejects(
+      createCaller({
+        db,
+        staffUser: { ...actor, role: "SECRETARY" },
+        now,
+      }).finance.setContractSignature(signature),
+      { code: "FORBIDDEN" },
+    );
+    await assert.rejects(finance.setContractSignature({ ...signature, signedOn: "2097-04-16" }), {
+      code: "BAD_REQUEST",
+    });
+    const signed = await finance.setContractSignature(signature);
+    assert.equal(signed.recordedBy?.id, actor.id);
+    assert.equal(signed.date, signature.signedOn);
+    const signedBoard = await api.board(scope);
+    assert.deepEqual(
+      signedBoard.people.find((candidate) => candidate.id === overdue.id)?.finance?.signature,
+      signed,
+    );
+    await assert.rejects(finance.setContractSignature({ ...signature, signedOn: null }), {
+      code: "CONFLICT",
+    });
+    const undone = await finance.setContractSignature({
+      ...signature,
+      version: signed.version,
+      signedOn: null,
+    });
+    assert.equal(undone.state, "unknown");
+    assert.equal(undone.recordedBy, null);
+    assert.equal(
+      await db.activityEvent.count({
+        where: { actorId: actor.id, subjectId: signature.contractId },
+      }),
+      2,
+    );
   });
-  const undone = await finance.setContractSignature({
-    ...signature,
-    version: signed.version,
-    signedOn: null,
+  await context.test("restricted access and initial balance", async () => {
+    const restricted = await caller("SECRETARY").board(scope);
+    assert.equal(restricted.people.find((candidate) => candidate.id === person.id)?.noteCount, 0);
+    assert.equal(
+      restricted.people.find((candidate) => candidate.id === person.id)?.riskActive,
+      true,
+    );
+    assert.equal(
+      restricted.people.find((candidate) => candidate.id === overdue.id)?.financeGap,
+      "Acesso financeiro restrito",
+    );
+    assert.equal(restricted.people.find((candidate) => candidate.id === overdue.id)?.finance, null);
+    const progressDetail = await api.person({ ...scope, id: person.id });
+    assert.equal(progressDetail.progress.length, 1);
+    const roomDetail = await api.room({ ...scope, roomId: roomIds[0]! });
+    assert.ok(roomDetail.people.some((candidate) => candidate.id === person.id));
+    assert.equal(person.grade, null);
+    assert.equal(person.attendance, null);
+    assert.equal(person.financeGap, "Contrato não registrado");
+    assert.equal(person.hold.length, 1);
+    assert.deepEqual(person.hold, ["Risco informado pela equipe"]);
+    assert.ok(person.gaps.includes("Motivo do risco não informado"));
+    assert.equal(board.balance.balance?.started, 699);
+    assert.equal(board.balance.balance?.joined, 1);
+    assert.equal(board.balance.balance?.forecast, 700);
+    assert.equal(board.settings.criteria.installment, "off");
   });
-  assert.equal(undone.state, "unknown");
-  assert.equal(undone.recordedBy, null);
-  assert.equal(
-    await db.activityEvent.count({ where: { actorId: actor.id, subjectId: signature.contractId } }),
-    2,
-  );
-  const restricted = await caller("SECRETARY").board(scope);
-  assert.equal(restricted.people.find((p) => p.id === person.id)?.noteCount, 0);
-  assert.equal(restricted.people.find((p) => p.id === person.id)?.riskActive, true);
-  assert.equal(
-    restricted.people.find((p) => p.id === overdue.id)?.financeGap,
-    "Acesso financeiro restrito",
-  );
-  assert.equal(restricted.people.find((p) => p.id === overdue.id)?.finance, null);
-  assert.equal((await api.person({ ...scope, id: person.id })).progress.length, 1);
-  assert.ok(
-    (await api.room({ ...scope, roomId: roomIds[0]! })).people.some((p) => p.id === person.id),
-  );
-  assert.equal(person.grade, null);
-  assert.equal(person.attendance, null);
-  assert.equal(person.financeGap, "Contrato não registrado");
-  assert.equal(person.hold.length, 1);
-  assert.equal(board.balance.balance?.started, 699);
-  assert.equal(board.balance.balance?.joined, 1);
-  assert.equal(board.balance.balance?.forecast, 700);
-  assert.equal(board.settings.criteria.installment, "off");
   const confirm = { ...scope, action: "confirm" as const, selection: [selected(0)] };
-  const results = await Promise.allSettled([api.decide(confirm), api.decide(confirm)]);
-  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
-  assert.equal(results.find((r) => r.status === "rejected")?.reason.code, "CONFLICT");
-  const confirmed = await db.semesterPlacement.findUniqueOrThrow({ where: { id: person.id } });
-  assert.equal(confirmed.confirmedById, actor.id);
-  assert.deepEqual(confirmed.confirmedAt, now);
-  assert.equal(confirmed.publishedAt, null);
-  await assert.rejects(api.decide({ ...confirm, selection: [selected(1), selected(0)] }), {
-    code: "CONFLICT",
+  await context.test("atomic confirmation and saved balance", async () => {
+    const results = await Promise.allSettled([api.decide(confirm), api.decide(confirm)]);
+    assert.equal(results.filter((row) => row.status === "fulfilled").length, 1);
+    const rejected = results.find((result) => result.status === "rejected");
+    assert.ok(rejected);
+    assert.ok(rejected.reason instanceof TRPCError);
+    assert.equal(rejected.reason.code, "CONFLICT");
+    const confirmed = await db.semesterPlacement.findUniqueOrThrow({ where: { id: person.id } });
+    assert.equal(confirmed.confirmedById, actor.id);
+    assert.deepEqual(confirmed.confirmedAt, now);
+    assert.equal(confirmed.publishedAt, null);
+    await assert.rejects(api.decide({ ...confirm, selection: [selected(1), selected(0)] }), {
+      code: "CONFLICT",
+    });
+    assert.equal(
+      await db.semesterPlacement.count({ where: { semesterId, confirmedAt: { not: null } } }),
+      1,
+    );
+    const saved = await api.check({ ...scope, selection: [selected(1), selected(2)] });
+    assert.equal(saved.balance?.confirmed, 3);
+    await api.decide({ ...scope, action: "unconfirm", selection: [selected(0, 2)] });
+    const checks = await api.checks(scope);
+    assert.equal(checks[0]!.balance?.confirmed, 3);
   });
-  assert.equal(
-    await db.semesterPlacement.count({ where: { semesterId, confirmedAt: { not: null } } }),
-    1,
-  );
-  const saved = await api.check({ ...scope, selection: [selected(1), selected(2)] });
-  assert.equal(saved.balance?.confirmed, 3);
-  await api.decide({ ...scope, action: "unconfirm", selection: [selected(0, 2)] });
-  assert.equal((await api.checks(scope))[0]!.balance?.confirmed, 3);
   const move = {
     ...scope,
     action: "move" as const,
@@ -385,101 +422,128 @@ test("central reads 700 students, protects scope and keeps changes atomic", asyn
     planId: roomIds[58]!,
     planVersion: 1,
   };
-  await assert.rejects(api.decide(move), { code: "BAD_REQUEST" });
-  await assert.rejects(api.decide({ ...move, planId: roomIds[59]! }), { code: "BAD_REQUEST" });
-  const changed = await api.decide({ ...move, planId: roomIds[5]! });
-  await api.decide({ ...scope, action: "undoMove", selection: changed });
-  assert.equal(
-    (await db.semesterPlacement.findUniqueOrThrow({ where: { id: selected(3).id } })).planId,
-    roomIds[3],
-  );
-  await assert.rejects(api.decide({ ...confirm, selection: [selected(699)] }), {
-    code: "BAD_REQUEST",
+  await context.test("moves and exits", async () => {
+    await assert.rejects(api.decide(move), { code: "BAD_REQUEST" });
+    await assert.rejects(api.decide({ ...move, planId: roomIds[59]! }), { code: "BAD_REQUEST" });
+    const changed = await api.decide({ ...move, planId: roomIds[5]! });
+    const outgoing = await api.preview({
+      ...scope,
+      roomIds: [roomIds[3]!],
+      studentIds: [ids[3]!.studentId],
+    });
+    assert.equal(outgoing.balance?.movedOut, 1);
+    const incoming = await api.preview({
+      ...scope,
+      roomIds: [roomIds[5]!],
+      studentIds: [ids[3]!.studentId],
+    });
+    assert.equal(incoming.balance?.movedIn, 1);
+    await api.decide({ ...scope, action: "undoMove", selection: changed });
+    const restored = await db.semesterPlacement.findUniqueOrThrow({
+      where: { id: selected(3).id },
+    });
+    assert.equal(restored.planId, roomIds[3]);
+    await assert.rejects(api.decide({ ...confirm, selection: [selected(699)] }), {
+      code: "BAD_REQUEST",
+    });
+    await api.decide({ ...scope, action: "finish", selection: [selected(699)] });
+    await api.decide({
+      ...scope,
+      action: "exit",
+      selection: [selected(6)],
+      reason: "Mudança",
+      lastDay: "2097-06-30",
+      pending: "Livro",
+      informedBy: "  ",
+      signed: false,
+    });
+    const after = await api.preview(scope);
+    assert.equal(after.balance?.forecast, 698);
+    assert.equal(after.balance?.leaving, 1);
+    assert.equal(after.balance?.finishing, 1);
   });
-  await api.decide({ ...scope, action: "finish", selection: [selected(699)] });
-  await api.decide({
-    ...scope,
-    action: "exit",
-    selection: [selected(6)],
-    reason: "Mudança",
-    lastDay: "2097-06-30",
-    pending: "Livro",
-    informedBy: "  ",
-    signed: false,
-  });
-  const after = await api.preview(scope);
-  assert.equal(after.balance?.forecast, 698);
-  assert.equal(after.balance?.leaving, 1);
-  assert.equal(after.balance?.finishing, 1);
   const organization = createCaller({ db, staffUser: actor, now }).semesterOrganization;
-  const risk = {
-    ...scope,
-    id: selected(9).id,
-    kind: "RISK" as const,
-    eventId: randomUUID(),
-    narrative: "Mudança de horário",
-  };
-  await organization.recordCase(risk);
-  await organization.recordCase(risk);
-  const flagged = (await api.person({ ...scope, id: risk.id })).person;
-  assert.equal(flagged.riskActive, true);
-  assert.equal(flagged.gaps.includes("Motivo do risco não informado"), false);
-  const resolve = {
-    ...scope,
-    id: risk.id,
-    eventId: randomUUID(),
-    kind: "REVIEW" as const,
-    reassessment: "RESOLVED" as const,
-    version: flagged.version,
-  };
-  await assert.rejects(organization.recordCase({ ...resolve, version: 1 }), { code: "CONFLICT" });
-  await organization.recordCase(resolve);
-  assert.equal((await api.person({ ...scope, id: risk.id })).person.riskActive, false);
-  const history = await organization.caseHistory({ id: risk.id });
-  assert.equal(history.length, 2);
-  assert.equal(history.find((event) => event.id === risk.eventId)?.narrative, risk.narrative);
-  assert.equal(history.find((event) => event.id === risk.eventId)?.verbalReport, null);
-  assert.equal(history.find((event) => event.id === resolve.eventId)?.reassessment, "RESOLVED");
-  await db.classScheduleSlot.createMany({
-    data: [0, 3, 6].map((index) => ({
-      classId: classes[index]!,
-      weekday: "MONDAY" as const,
-      startTime: new Date("1970-01-01T10:00Z"),
-      endTime: new Date("1970-01-01T11:00Z"),
-    })),
+  await context.test("risk and resolution", async () => {
+    const risk = {
+      ...scope,
+      id: selected(9).id,
+      kind: "RISK" as const,
+      eventId: randomUUID(),
+      narrative: "Mudança de horário",
+    };
+    await organization.recordCase(risk);
+    await organization.recordCase(risk);
+    const flaggedDetail = await api.person({ ...scope, id: risk.id });
+    const flagged = flaggedDetail.person;
+    assert.equal(flagged.riskActive, true);
+    assert.equal(flagged.gaps.includes("Motivo do risco não informado"), false);
+    const resolve = {
+      ...scope,
+      id: risk.id,
+      eventId: randomUUID(),
+      kind: "REVIEW" as const,
+      reassessment: "RESOLVED" as const,
+      version: flagged.version,
+    };
+    await assert.rejects(organization.recordCase({ ...resolve, version: 1 }), { code: "CONFLICT" });
+    await organization.recordCase(resolve);
+    const resolvedDetail = await api.person({ ...scope, id: risk.id });
+    assert.equal(resolvedDetail.person.riskActive, false);
+    const history = await organization.caseHistory({ id: risk.id });
+    assert.equal(history.length, 2);
+    assert.equal(history.find((event) => event.id === risk.eventId)?.narrative, risk.narrative);
+    assert.equal(history.find((event) => event.id === risk.eventId)?.verbalReport, null);
+    assert.equal(history.find((event) => event.id === resolve.eventId)?.reassessment, "RESOLVED");
   });
-  await api.decide({ ...move, selection: [selected(3, 3)], planId: roomIds[5]! });
-  await db.semesterPlacement.update({
-    where: { id: person.id },
-    data: {
-      continuity: "STAY",
-      revisions: {
-        create: {
-          action: "IMPORT",
-          version: 1,
-          snapshot: { continuity: "STAY" },
-          recordedById: actor.id,
+  await context.test("preparation preserves decisions", async () => {
+    await db.classScheduleSlot.createMany({
+      data: [0, 3, 6].map((index) => ({
+        classId: classes[index]!,
+        weekday: "MONDAY" as const,
+        startTime: new Date("1970-01-01T10:00Z"),
+        endTime: new Date("1970-01-01T11:00Z"),
+      })),
+    });
+    await api.decide({ ...move, selection: [selected(3, 3)], planId: roomIds[5]! });
+    await db.semesterPlacement.update({
+      where: { id: person.id },
+      data: {
+        continuity: "STAY",
+        revisions: {
+          create: {
+            action: "IMPORT",
+            version: 1,
+            snapshot: { continuity: "STAY" },
+            recordedById: actor.id,
+          },
         },
       },
-    },
+    });
+    // One missing proposal proves prepare actually traverses the source roster.
+    await db.semesterPlacement.delete({ where: { id: selected(58).id } });
+    assert.deepEqual(await organization.prepare(scope), { plans: 0, students: 1 });
+    assert.deepEqual(await organization.prepare(scope), { plans: 0, students: 0 });
+    assert.equal(await db.semesterClassPlan.count({ where: scope }), 60);
+    assert.equal(await db.semesterPlacement.count({ where: scope }), 700);
+    const refreshed = await api.board(scope);
+    const leaving = refreshed.people.find((candidate) => candidate.id === selected(6).id)!;
+    assert.equal(leaving.exit?.informedBy, null);
+    assert.deepEqual(leaving.gaps, []);
+    assert.equal(
+      refreshed.people.find((candidate) => candidate.id === selected(3).id)?.roomId,
+      roomIds[5],
+    );
+    assert.equal(
+      refreshed.people.find((candidate) => candidate.id === selected(6).id)?.exit?.reason,
+      "Mudança",
+    );
+    assert.equal(
+      refreshed.people.find((candidate) => candidate.id === person.id)?.confirmation,
+      null,
+    );
+    const prepared = await db.semesterPlacement.findUniqueOrThrow({ where: { id: person.id } });
+    assert.equal(prepared.continuity, "STAY");
   });
-  // One missing proposal proves prepare actually traverses the source roster.
-  await db.semesterPlacement.delete({ where: { id: selected(58).id } });
-  assert.deepEqual(await organization.prepare(scope), { plans: 0, students: 1 });
-  assert.deepEqual(await organization.prepare(scope), { plans: 0, students: 0 });
-  assert.equal(await db.semesterClassPlan.count({ where: scope }), 60);
-  assert.equal(await db.semesterPlacement.count({ where: scope }), 700);
-  const refreshed = await api.board(scope);
-  const leaving = refreshed.people.find((p) => p.id === selected(6).id)!;
-  assert.equal(leaving.exit?.informedBy, null);
-  assert.deepEqual(leaving.gaps, []);
-  assert.equal(refreshed.people.find((p) => p.id === selected(3).id)?.roomId, roomIds[5]);
-  assert.equal(refreshed.people.find((p) => p.id === selected(6).id)?.exit?.reason, "Mudança");
-  assert.equal(refreshed.people.find((p) => p.id === person.id)?.confirmation, null);
-  assert.equal(
-    (await db.semesterPlacement.findUniqueOrThrow({ where: { id: person.id } })).continuity,
-    "STAY",
-  );
   const config = {
     ...scope,
     previousMinimum: 4,
@@ -490,21 +554,29 @@ test("central reads 700 students, protects scope and keeps changes atomic", asyn
   await api.configure(config);
   await assert.rejects(api.configure(config), { code: "CONFLICT" });
 
-  await db.track.create({ data: { id: otherTrackId, productLineId, name: key + "2" } });
-  const destination = await db.stage.create({
-    data: { trackId: otherTrackId, name: "C", internalCode: "C", sequence: 1 },
+  await context.test("track changes and legacy stages", async () => {
+    await db.track.create({ data: { id: otherTrackId, productLineId, name: key + "2" } });
+    const destination = await db.stage.create({
+      data: { trackId: otherTrackId, name: "C", internalCode: "C", sequence: 1 },
+    });
+    const selection = [selected(21)];
+    const change = { ...scope, action: "changeTrack" as const, selection };
+    await assert.rejects(api.decide({ ...change, stageId: nextId }), { code: "BAD_REQUEST" });
+    await api.decide({ ...change, stageId: destination.id });
+    const detail = await api.person({ ...scope, id: selected(21).id });
+    assert.equal(detail.person.lastStage, false);
+    assert.equal(detail.history[0]?.changeTrack, true);
+    assert.equal(detail.history[0]?.recordedBy?.name, actor.name);
+    assert.equal(detail.history[0]?.placed, detail.person.roomId !== null);
+    await db.stage.updateMany({ where: { trackId }, data: { status: "LEGACY" } });
+    const retired = await api.board(scope);
+    assert.equal(
+      retired.people.find((candidate) => candidate.id === selected(699).id)?.lastStage,
+      true,
+    );
+    assert.equal(
+      retired.people.find((candidate) => candidate.id === selected(21).id)?.lastStage,
+      null,
+    );
   });
-  const selection = [selected(21)];
-  const change = { ...scope, action: "changeTrack" as const, selection };
-  await assert.rejects(api.decide({ ...change, stageId: nextId }), { code: "BAD_REQUEST" });
-  await api.decide({ ...change, stageId: destination.id });
-  const detail = await api.person({ ...scope, id: selected(21).id });
-  assert.equal(detail.person.lastStage, false);
-  assert.equal(detail.history[0]?.changeTrack, true);
-  assert.equal(detail.history[0]?.recordedBy?.name, actor.name);
-  assert.equal(detail.history[0]?.placed, detail.person.roomId !== null);
-  await db.stage.updateMany({ where: { trackId }, data: { status: "LEGACY" } });
-  const retired = await api.board(scope);
-  assert.equal(retired.people.find((p) => p.id === selected(699).id)?.lastStage, true);
-  assert.equal(retired.people.find((p) => p.id === selected(21).id)?.lastStage, null);
 });

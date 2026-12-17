@@ -1,6 +1,6 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { civilDateSchema } from "@lazuli/validators";
-import { contractSignature, signatureSelect } from "./internal/signature.js";
+import { saveSignature } from "./internal/signature.js";
 import { upcoming } from "./internal/upcoming.js";
 import { moneySeries } from "./internal/money-series.js";
 import { TRPCError } from "@trpc/server";
@@ -280,7 +280,7 @@ export const financeRouter = router({
       }),
     )
     .mutation(({ ctx, input }) => {
-      const { signedOn, contractId, version } = input;
+      const { signedOn, contractId } = input;
       if (signedOn && signedOn > saoPauloDateOnly(ctx.now ?? new Date()))
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -288,40 +288,15 @@ export const financeRouter = router({
         });
       return activityTransaction(ctx, {
         action: signedOn ? "finance.recordSignature" : "finance.undoSignature",
-        work: async (db) => {
-          const result = await db.contract.updateMany({
-            where: {
-              id: contractId,
-              deletedAt: null,
-              signatureVersion: version,
-              signedOn: signedOn ? null : { not: null },
-            },
-            data: {
-              signedOn: signedOn ? new Date(signedOn) : null,
-              signatureRecordedById: signedOn ? ctx.staffUser.id : null,
-              signatureVersion: { increment: 1 },
-            },
-          });
-          if (!result.count)
-            throw new TRPCError({
-              code: "CONFLICT",
-              message: "Confira o registro de assinatura e atualize o contrato.",
-            });
-          return contractSignature(
-            await db.contract.findUniqueOrThrow({
-              where: { id: contractId },
-              select: signatureSelect,
-            }),
-          );
-        },
-        describe: async (_, db) => {
+        work: (db) => saveSignature(db, { ...input, actorId: ctx.staffUser.id }),
+        describe: async (_signature, db) => {
           const contract = await db.contract.findUniqueOrThrow({
             where: { id: contractId },
             select: { student: { select: { fullName: true } } },
           });
           return {
             subject: { type: "contract", id: contractId, name: contract.student.fullName },
-            description: signedOn?.split("-").reverse().join("/"),
+            description: signedOn?.split("-").toReversed().join("/"),
           };
         },
       });

@@ -9,65 +9,74 @@ import {
   placementRevisionData,
   type OrganizationContext as Context,
 } from "../data.js";
-import { physicalSeats, isLast, lastStages, placementsFor, roomsFor, type Row } from "./read.js";
+import { roomsFor, physicalSeats, type Room } from "./rooms.js";
+import { isLast, lastStages, placementsFor, type Row } from "./placements.js";
 import type { Decision, Settings } from "./contracts.js";
 
 const previous = z.object({ previousPlanId: z.string().uuid().nullable() });
-async function destinations(ctx: Context, input: Decision, rows: Row[], start: Date) {
+
+type Selection = { input: Decision; rows: Row[] };
+type Destinations = Map<string, string | null>;
+type Stage = { id: string; trackId: string };
+type Update = Prisma.SemesterPlacementUncheckedUpdateManyInput;
+type Batch = Selection & {
+  start: Date;
+  targets: Destinations;
+  stage: Stage | null;
+  successors: Map<string, string | null>;
+};
+async function targetPlans(ctx: Context, { input, rows }: Selection): Promise<Destinations> {
   const targets = new Map<string, string | null>();
   if (input.action === "move") for (const row of rows) targets.set(row.id, input.planId);
   if (input.action === "undoExit") for (const row of rows) targets.set(row.id, row.planId);
   if (input.action === "undoMove") {
     const revisions = await ctx.database.semesterPlacementRevision.findMany({
       where: {
-        placementId: { in: rows.map((r) => r.id) },
+        placementId: { in: rows.map((item) => item.id) },
         action: "CENTRAL_move",
         deletedAt: null,
       },
       select: { placementId: true, version: true, snapshot: true },
     });
-    const latest = new Map(revisions.map((r) => [r.placementId + ":" + r.version, r.snapshot]));
+    const latest = new Map(
+      revisions.map((item) => [item.placementId + ":" + item.version, item.snapshot]),
+    );
     for (const row of rows) {
       const result = previous.safeParse(latest.get(row.id + ":" + row.version));
       if (!result.success) throw badRequest("A movimentação já mudou.");
       targets.set(row.id, result.data.previousPlanId);
     }
   }
-  if (!targets.size) return targets;
-  const rooms = new Map((await roomsFor(ctx, input.semesterId)).map((room) => [room.id, room]));
-  const used = await physicalSeats(ctx, [...rooms.values()], start);
-  const others = await ctx.database.semesterPlacement.findMany({
-    where: {
-      semesterId: input.semesterId,
-      id: { notIn: rows.map((r) => r.id) },
-      declinedAt: null,
-      deletedAt: null,
-      student: { deletedAt: null },
-    },
-    select: { planId: true, studentId: true },
-  });
-  for (const other of others) {
-    if (!other.planId) continue;
-    const members = used.get(other.planId) ?? new Set<string>();
-    members.add(other.studentId);
-    used.set(other.planId, members);
+  return targets;
+}
+function validateDestination(row: Row, { input, room }: { input: Decision; room: Room }): void {
+  if (input.action === "move") {
+    assertVersion(room.version, input.planVersion);
+    if (row.planId === room.id) throw badRequest("Escolha outra turma.");
   }
+  if (
+    !row.stageId ||
+    row.stage?.deletedAt ||
+    row.stage?.status !== "ACTIVE" ||
+    (room.scheduleType !== "PERSONALIZED" && room.stageId !== row.stageId)
+  )
+    throw badRequest("Escolha uma turma do mesmo estágio.");
+}
+async function destinations(
+  ctx: Context,
+  { input, rows, start }: Selection & { start: Date },
+): Promise<Destinations> {
+  const targets = await targetPlans(ctx, { input, rows });
+  if (targets.size === 0) return targets;
+  const plans = await roomsFor(ctx, input.semesterId);
+  const rooms = new Map(plans.map((room) => [room.id, room]));
+  const used = await occupiedSeats(ctx, { input, rows, plans, start });
   for (const row of rows) {
     const id = targets.get(row.id);
     if (!id) continue;
     const room = rooms.get(id);
     if (!room) throw notFound("Turma indisponível.");
-    if (input.action === "move") {
-      assertVersion(room.version, input.planVersion);
-      if (row.planId === id) throw badRequest("Escolha outra turma.");
-    }
-    if (
-      !row.stageId ||
-      row.stage?.deletedAt ||
-      row.stage?.status !== "ACTIVE" ||
-      (room.scheduleType !== "PERSONALIZED" && room.stageId !== row.stageId)
-    )
-      throw badRequest("Escolha uma turma do mesmo estágio.");
+    validateDestination(row, { input, room });
     const next = used.get(id) ?? new Set<string>();
     if (next.has(row.studentId)) throw badRequest("Aluno já ocupa uma vaga nesta turma.");
     next.add(row.studentId);
@@ -76,7 +85,7 @@ async function destinations(ctx: Context, input: Decision, rows: Row[], start: D
   }
   return targets;
 }
-async function stageFor(ctx: Context, input: Decision, rows: Row[]) {
+async function stageFor(ctx: Context, { input, rows }: Selection): Promise<Stage | null> {
   if (input.action !== "changeTrack" && input.action !== "stage") return null;
   const stage = await ctx.database.stage.findFirst({
     where: {
@@ -88,13 +97,13 @@ async function stageFor(ctx: Context, input: Decision, rows: Row[]) {
     select: { id: true, trackId: true },
   });
   if (!stage) throw notFound("Estágio indisponível.");
-  const ids = new Set(rows.map((r) => r.studentId));
+  const ids = new Set(rows.map((item) => item.studentId));
   const duplicate = await ctx.database.semesterPlacement.findFirst({
     where: {
       semesterId: input.semesterId,
       studentId: { in: [...ids] },
       trackId: stage.trackId,
-      id: { notIn: rows.map((r) => r.id) },
+      id: { notIn: rows.map((item) => item.id) },
       deletedAt: null,
     },
   });
@@ -103,11 +112,13 @@ async function stageFor(ctx: Context, input: Decision, rows: Row[]) {
   return stage;
 }
 
-export async function applyDecision(ctx: Context, input: Decision) {
-  const { database: db, staffUser, now } = ctx;
+async function prepareBatch(ctx: Context, input: Decision): Promise<Batch> {
   const semester = await lockSemester(ctx, input.semesterId);
-  const expected = new Map(input.selection.map((i) => [i.id, i.version]));
-  const rows = await placementsFor(ctx, input.semesterId, [...expected.keys()]);
+  const expected = new Map(input.selection.map((item) => [item.id, item.version]));
+  const rows = await placementsFor(ctx, {
+    semesterId: input.semesterId,
+    ids: [...expected.keys()],
+  });
   if (rows.length !== expected.size) throw notFound("Uma proposta não está mais disponível.");
   for (const row of rows) {
     assertVersion(row.version, expected.get(row.id)!);
@@ -116,100 +127,139 @@ export async function applyDecision(ctx: Context, input: Decision) {
     if (Boolean(row.declinedAt) !== (input.action === "undoExit"))
       throw badRequest("Confira a situação de saída.");
   }
-  const targets = await destinations(ctx, input, rows, semester.startDate);
-  const stage = await stageFor(ctx, input, rows);
+
+  const start = semester.startDate;
+  const targets = await destinations(ctx, { input, rows, start });
+  const stage = await stageFor(ctx, { input, rows });
   const successors = await lastStages(ctx, rows);
-  const reset = { confirmedAt: null, confirmedById: null };
-  const groups = new Map<
-    string,
-    { ids: string[]; data: Prisma.SemesterPlacementUncheckedUpdateManyInput }
-  >();
+  return { input, rows, start, targets, stage, successors };
+}
+const reset = { confirmedAt: null, confirmedById: null };
+
+type Change = { row: Row; last: boolean | null };
+function confirm({ row, last }: Change, { now, staffUser }: Context): Update {
+  if (row.confirmedAt) throw badRequest("Confirmação já registrada.");
+  if (last && row.finishingDecision !== "CHANGE_TRACK")
+    throw badRequest("Decida se o aluno conclui ou segue em outra trilha.");
+  if (!row.sourceEnrollmentId && row.mode === "ENTRY")
+    throw badRequest("A entrada nova depende da matrícula, do material e da assinatura.");
+  return { confirmedAt: now, confirmedById: staffUser.id };
+}
+function exitData(
+  input: Extract<Decision, { action: "exit" }>,
+  { start, now }: { start: Date; now: Date },
+): Update {
+  if (dateOnly(start) <= saoPauloDateOnly(now))
+    throw badRequest("O semestre já começou. Registre a saída na matrícula do aluno.");
+  return {
+    ...reset,
+    declinedAt: now,
+    declinedReason: input.reason,
+    exitLastDay: new Date(input.lastDay),
+    exitPending: input.pending,
+    exitInformedBy: input.informedBy || null,
+    exitSigned: input.signed,
+  };
+}
+function restore(row: Row): Update {
+  return {
+    declinedAt: null,
+    declinedReason: null,
+    exitLastDay: null,
+    exitPending: null,
+    exitInformedBy: null,
+    exitSigned: null,
+    ...(row.finishingDecision === "DONE" ? { finishingDecision: null } : {}),
+  };
+}
+function finish({ row, last }: Change, now: Date): Update {
+  if (!last || row.finishingDecision === "CHANGE_TRACK")
+    throw badRequest("A conclusão exige o último estágio.");
+  return {
+    ...reset,
+    declinedAt: now,
+    declinedReason: "Conclusão do curso",
+    finishingDecision: "DONE",
+  };
+}
+function stageData({ row, last }: Change, { stage, input }: Batch): Update {
+  const changing = input.action === "changeTrack";
+  if (!stage) throw notFound("Estágio indisponível.");
+  if (
+    changing &&
+    (!row.sourceProgress ||
+      row.sourceProgress.deletedAt ||
+      stage.trackId === row.sourceProgress.stage.trackId)
+  )
+    throw badRequest("Escolha uma trilha diferente da origem.");
+  if (!changing && (row.stageId || last)) throw badRequest("Defina apenas um estágio pendente.");
+  return {
+    ...reset,
+    ...(changing
+      ? { mode: "ADVANCE" as const, finishingDecision: "CHANGE_TRACK" as const }
+      : { finishingDecision: null }),
+    stageId: stage.id,
+    trackId: stage.trackId,
+    planId: null,
+  };
+}
+function moveData(row: Row, targets: Destinations): Update {
+  return { planId: targets.get(row.id) ?? null, classClosurePending: false };
+}
+function unconfirm(row: Row): Update {
+  if (!row.confirmedAt) throw badRequest("Não há confirmação para desfazer.");
+  return reset;
+}
+function updateFor({ row, last, ctx }: Change & { ctx: Context }, batch: Batch): Update {
+  const { input, start } = batch;
+  switch (input.action) {
+    case "confirm": {
+      return confirm({ row, last }, ctx);
+    }
+    case "unconfirm": {
+      return unconfirm(row);
+    }
+    case "move":
+    case "undoMove": {
+      return moveData(row, batch.targets);
+    }
+    case "exit": {
+      return exitData(input, { start, now: ctx.now });
+    }
+    case "undoExit": {
+      return restore(row);
+    }
+    case "finish": {
+      return finish({ row, last }, ctx.now);
+    }
+    case "stage":
+    case "changeTrack": {
+      return stageData({ row, last }, batch);
+    }
+  }
+}
+type Group = { ids: string[]; data: Update };
+function groupedChanges(ctx: Context, batch: Batch): Map<string, Group> {
+  const { rows, successors } = batch;
+  const groups = new Map<string, Group>();
   for (const row of rows) {
     const last = isLast(row, successors);
-    let data: Prisma.SemesterPlacementUncheckedUpdateManyInput;
-    switch (input.action) {
-      case "confirm": {
-        if (row.confirmedAt) throw badRequest("Confirmação já registrada.");
-        if (last && row.finishingDecision !== "CHANGE_TRACK")
-          throw badRequest("Decida se o aluno conclui ou segue em outra trilha.");
-        if (!row.sourceEnrollmentId && row.mode === "ENTRY")
-          throw badRequest("A entrada nova depende da matrícula, do material e da assinatura.");
-        data = { confirmedAt: now, confirmedById: staffUser.id };
-        break;
-      }
-      case "unconfirm": {
-        if (!row.confirmedAt) throw badRequest("Não há confirmação para desfazer.");
-        data = reset;
-        break;
-      }
-      case "move":
-      case "undoMove":
-        data = { planId: targets.get(row.id) ?? null, classClosurePending: false };
-        break;
-      case "exit": {
-        if (dateOnly(semester.startDate) <= saoPauloDateOnly(now))
-          throw badRequest("O semestre já começou. Registre a saída na matrícula do aluno.");
-        data = {
-          ...reset,
-          declinedAt: now,
-          declinedReason: input.reason,
-          exitLastDay: new Date(input.lastDay),
-          exitPending: input.pending,
-          exitInformedBy: input.informedBy || null,
-          exitSigned: input.signed,
-        };
-        break;
-      }
-      case "undoExit":
-        data = {
-          declinedAt: null,
-          declinedReason: null,
-          exitLastDay: null,
-          exitPending: null,
-          exitInformedBy: null,
-          exitSigned: null,
-          ...(row.finishingDecision === "DONE" ? { finishingDecision: null } : {}),
-        };
-        break;
-      case "finish": {
-        if (!last || row.finishingDecision === "CHANGE_TRACK")
-          throw badRequest("A conclusão exige o último estágio.");
-        data = {
-          ...reset,
-          declinedAt: now,
-          declinedReason: "Conclusão do curso",
-          finishingDecision: "DONE",
-        };
-        break;
-      }
-      case "stage":
-      case "changeTrack": {
-        if (!stage) throw notFound("Estágio indisponível.");
-        if (
-          input.action === "changeTrack" &&
-          (!row.sourceProgress ||
-            row.sourceProgress.deletedAt ||
-            stage.trackId === row.sourceProgress.stage.trackId)
-        )
-          throw badRequest("Escolha uma trilha diferente da origem.");
-        if (input.action === "stage" && (row.stageId || last))
-          throw badRequest("Defina apenas um estágio pendente.");
-        data = {
-          ...reset,
-          ...(input.action === "changeTrack" ? { mode: "ADVANCE" as const } : {}),
-          stageId: stage.id,
-          trackId: stage.trackId,
-          planId: null,
-          finishingDecision: input.action === "changeTrack" ? "CHANGE_TRACK" : null,
-        };
-        break;
-      }
-    }
+    const data = updateFor({ row, last, ctx }, batch);
     const key = JSON.stringify(data);
     const group = groups.get(key) ?? { ids: [], data };
     group.ids.push(row.id);
     groups.set(key, group);
   }
+  return groups;
+}
+export async function applyDecision(
+  ctx: Context,
+  input: Decision,
+): Promise<{ id: string; version: number }[]> {
+  const db = ctx.database;
+  const batch = await prepareBatch(ctx, input);
+  const { rows } = batch;
+  const groups = groupedChanges(ctx, batch);
   const before = new Map(rows.map((row) => [row.id, row]));
   const changed = [];
   for (const group of groups.values()) {
@@ -243,7 +293,7 @@ export async function applyDecision(ctx: Context, input: Decision) {
   });
   return changed.map(({ id, version }) => ({ id, version }));
 }
-export async function configure(ctx: Context, input: Settings) {
+export async function configure(ctx: Context, input: Settings): Promise<{ version: number }> {
   const period = await lockSemester(ctx, input.semesterId);
   assertVersion(period.formationRiskLimit, input.previousMinimum);
   const current = await ctx.database.centralSettings.findUnique({
@@ -262,4 +312,28 @@ export async function configure(ctx: Context, input: Settings) {
     update: { ...data, version: { increment: 1 } },
   });
   return { version: row.version };
+}
+
+async function occupiedSeats(
+  ctx: Context,
+  { input, rows, plans, start }: Selection & { plans: Room[]; start: Date },
+): Promise<Map<string, Set<string>>> {
+  const used = await physicalSeats(ctx, { rooms: plans, start });
+  const others = await ctx.database.semesterPlacement.findMany({
+    where: {
+      semesterId: input.semesterId,
+      id: { notIn: rows.map((item) => item.id) },
+      declinedAt: null,
+      deletedAt: null,
+      student: { deletedAt: null },
+    },
+    select: { planId: true, studentId: true },
+  });
+  for (const other of others) {
+    if (!other.planId) continue;
+    const members = used.get(other.planId) ?? new Set<string>();
+    members.add(other.studentId);
+    used.set(other.planId, members);
+  }
+  return used;
 }
