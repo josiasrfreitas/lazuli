@@ -8308,5 +8308,9 @@
   "renewalAttendanceBelow": "Attendance below {0}%",
   "renewalLateInstallment": "Overdue installment",
   "renewalNoMaterial": "No material",
-  "renewalCriteriaSaved": "Criteria saved"
+  "renewalCriteriaSaved": "Criteria saved",
+  "renewalPlaceOne": "Place 1 student in classes",
+  "renewalPlaceMany": "Place {0} students in classes",
+  "renewalPlacedOne": "1 student placed in classes",
+  "renewalPlacedMany": "{0} students placed in classes"
 }

@@ -8308,5 +8308,9 @@
   "renewalAttendanceBelow": "Frequência abaixo de {0}%",
   "renewalLateInstallment": "Parcela atrasada",
   "renewalNoMaterial": "Sem material",
-  "renewalCriteriaSaved": "Critérios salvos"
+  "renewalCriteriaSaved": "Critérios salvos",
+  "renewalPlaceOne": "Colocar 1 aluno nas turmas",
+  "renewalPlaceMany": "Colocar {0} alunos nas turmas",
+  "renewalPlacedOne": "1 aluno colocado nas turmas",
+  "renewalPlacedMany": "{0} alunos colocados nas turmas"
 }

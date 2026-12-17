@@ -28,6 +28,7 @@ import {
 } from "./model";
 import { useReorder } from "./motion";
 import { DragLayer } from "./drag";
+import { PrepareButton } from "./prepare-button";
 import { ReviewDialog, type Review } from "./review";
 import { RoomCard } from "./room-card";
 import { SettingsButton } from "./settings";
@@ -125,7 +126,12 @@ function Rooms({
         {visible && waiting > 0 && (
           <UnplacedCard
             action={
-              <FormationButton semesterId={semesterId}>{copyPt.renewalPlaceThere}</FormationButton>
+              <>
+                <FormationButton semesterId={semesterId}>
+                  {copyPt.renewalPlaceThere}
+                </FormationButton>
+                <PrepareButton amount={visible.notPlaced} semesterId={semesterId} />
+              </>
             }
             notPlaced={visible.notPlaced}
             place={place}
