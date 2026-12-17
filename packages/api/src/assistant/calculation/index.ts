@@ -1,0 +1,264 @@
+import type { JsonValue } from "../../catalog/definition.js";
+import type { Column, Result, Row, Results } from "../result.js";
+import { coverage, OutOfScope, source } from "./coverage.js";
+import { steps, guide, type Output } from "./steps.js";
+import { origin, projectOrigins, joined, retainJoinMarker } from "./lineage.js";
+import { assertStepLimits } from "./limits.js";
+import { displayGroups } from "./groups.js";
+import { label } from "./units.js";
+import type { Context, Engine, Input } from "./contract.js";
+
+const maxInputs = 10;
+const both = (engine: Engine): boolean => engine !== "sql" && engine !== "steps";
+export function description(engine: Engine): string {
+  const common =
+    "Calcule nas linhas completas dos ids lidos. Confira recorte e unidade. _reais já é R$, nunca divida por 100. Preserve sufixos. ";
+  const closed =
+    'steps é texto com array JSON ordenado a partir de ids[0]. Filtro test eq/ne/in/contains/gt/gte/lt/lte. Ex.: [{"op":"filter","column":"saldo_reais","test":"gt","value":0},{"op":"group","by":["turma"],"metrics":{"n":"distinct:aluno","total_reais":"sum:saldo_reais"}},{"op":"sort","column":"total_reais","direction":"desc","limit":5}]. Para cruzar, ids ["r4","r7"]: [{"op":"join","right":"r7","by":["aluno"]}].';
+  const sql =
+    'sql é SELECT SQLite usando exatamente os ids, sem renumerar ou comentar. Nomeie expressões com AS sem espaços ou acentos e use 100.0 nas divisões. Ex.: SELECT mes, SUM(valor_reais) AS total_reais FROM r8 GROUP BY mes para ids ["r8"].';
+  if (!both(engine)) return common + (engine === "sql" ? sql : closed);
+  return (
+    common +
+    "Prefira motor steps. Use motor sql se os passos não cobrem tudo ou falharam duas vezes. " +
+    closed +
+    " " +
+    sql
+  );
+}
+export function schema(engine: Engine): Record<string, JsonValue> {
+  const ids = { type: "array", items: { type: "string" }, minItems: 1, maxItems: 10 };
+  const steps = { type: "string", description: "Array de passos em texto JSON." };
+  const sql = { type: "string", description: "SELECT SQLite." };
+  return {
+    type: "object",
+    properties: both(engine)
+      ? {
+          ids,
+          motor: { type: "string", enum: ["steps", "sql"] },
+          steps,
+          sql,
+          motivo: {
+            type: "string",
+            description: "O que os passos não cobrem ou quais duas tentativas falharam.",
+          },
+        }
+      : { ids, [engine]: engine === "sql" ? sql : steps },
+    required: ["ids", both(engine) ? "motor" : engine],
+    additionalProperties: false,
+  };
+}
+
+function infer({ rows, names }: Output, base: Column[]): Column[] {
+  return names.map((name) => {
+    const old = base.find((column) => column.name === name);
+    const value = rows.find((record) => (record[name] ?? null) !== null)?.[name];
+
+    const type = cellType(value, old);
+    return old && (old.type === type || (old.type === "date" && type === "text"))
+      ? { ...old }
+      : { name, type };
+  });
+}
+
+function cellType(value: Row[string] | undefined, old?: Column): Column["type"] {
+  if (typeof value === "number") return "number";
+  if (typeof value === "boolean") return "boolean";
+  if (typeof value === "string") return "text";
+  return old?.type ?? "text";
+}
+function selectEngine(input: Input, engine: Engine): "sql" | "steps" {
+  const selected = both(engine) ? input.motor : engine;
+  if (selected !== "steps") throw new Error("Escolha motor steps ou sql. Comece por steps.");
+  const permitted = new Set(["ids", selected, ...(both(engine) ? ["motor", "motivo"] : [])]);
+  const extra = Object.keys(input).filter((field) => !permitted.has(field));
+  if (extra.length > 0)
+    throw new Error(
+      "Campo não aplicado: " + extra.join(", ") + ". Passe os filtros dentro de " + selected + ".",
+    );
+
+  return selected;
+}
+export function calculate(input: Input, context: Context): Result {
+  const { signal, engine } = context;
+  signal?.throwIfAborted();
+  const selected = selectEngine(input, engine);
+  try {
+    const tables = loadTables(input, context.results);
+
+    assertStepLimits(tables, input.steps);
+    const raw = intersect(input.steps, { tables, groups: context.groups });
+    const covered = coverage(input, { tables, engine: selected, groups: context.groups });
+    return assemble(steps(raw, { tables, signal }), { tables, covered });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (!(error instanceof Error)) {
+      if (!both(engine)) throw error;
+      return explain(new Error("Falha de cálculo.", { cause: error }), { engine, selected });
+    }
+    return explain(error, { engine, selected });
+  }
+}
+function explain(error: Error, { engine, selected }: { engine: Engine; selected: Engine }): never {
+  if (error instanceof OutOfScope) throw error;
+  const message = error.message;
+  if (!both(engine) || message.includes("foi cortado") || message.includes("ids presentes"))
+    throw error;
+  if (selected === "steps")
+    throw new Error(
+      message +
+        " Corrija steps. Se a operação não couber ou já falhou duas vezes, use motor sql. " +
+        guide,
+      { cause: error },
+    );
+  throw new Error(message + " Corrija o SELECT ou use motor steps com os mesmos ids.", {
+    cause: error,
+  });
+}
+
+function loadTables(input: Input, results: Results): Result[] {
+  const { ids } = input;
+  if (
+    !Array.isArray(ids) ||
+    ids.length === 0 ||
+    ids.length > maxInputs ||
+    new Set(ids).size !== ids.length
+  )
+    throw new Error("Informe ids uma vez cada, de r1 até o último resultado disponível.");
+  return ids.map((id): Result => {
+    const table = typeof id === "string" && /^r[1-9]\d*$/u.test(id) ? results.get(id) : undefined;
+    if (!table || typeof id !== "string")
+      throw new Error(
+        "Use somente ids presentes nesta conversa. Disponíveis: " + [...results.keys()].join(", "),
+      );
+    if (table.cut || table.total > table.rows.length)
+      throw new Error(
+        id + " foi cortado. Refaça a leitura com filtros mais específicos ou use indicadores.",
+      );
+    if (table.joined) retainJoinMarker(table.rows);
+    return { ...table, name: id, coverage: source(table, id) };
+  });
+}
+function assemble(
+  output: Output,
+  { tables, covered }: { tables: Result[]; covered: NonNullable<Result["coverage"]> },
+): Result {
+  const { rows, names, descriptions, known, grand, groupKeys, included } = output;
+  const columns = infer(
+    output,
+    tables.flatMap((table) => table.columns),
+  );
+  for (const column of columns)
+    if (descriptions.has(column.name)) column.description = descriptions.get(column.name)!;
+  const labeled = label(
+    {
+      columns,
+      rows: displayGroups(
+        rows,
+        groupKeys.filter((field) => names.includes(field)),
+      ),
+    },
+    known,
+  );
+  transferOrigins(output, labeled);
+  const totals = grand
+    ? Object.fromEntries(
+        Object.entries(grand).map(([key, value]) => [
+          labeled.columns[names.indexOf(key)]?.name ?? key,
+          value,
+        ]),
+      )
+    : undefined;
+  const installments = included ?? (tables.length === 1 ? tables[0]?.installments : undefined);
+  return {
+    name: "calcular",
+    ...joinMarker(labeled.rows),
+    coverage: covered,
+    ...partialMarker(output, tables),
+    ...(installments ? { installments } : {}),
+    ...labeled,
+    ...(totals ? { totals } : {}),
+    total: rows.length,
+    cut: false,
+    filters: {
+      ...Object.fromEntries(tables.map((table) => [table.name, table.filters])),
+      ...(descriptions.size > 0 ? { pivo: Object.fromEntries(descriptions) } : {}),
+    },
+  };
+}
+
+function isGroup(value: JsonValue): value is string {
+  return typeof value === "string" && /^GRUPO_\d+$/i.test(value);
+}
+function isFilter(step: JsonValue): step is Input & { column: string } {
+  return (
+    !!step &&
+    typeof step === "object" &&
+    !Array.isArray(step) &&
+    step.op === "filter" &&
+    typeof step.column === "string"
+  );
+}
+function intersect(
+  raw: JsonValue | undefined,
+  { tables, groups }: { tables: Result[]; groups: Context["groups"] },
+): JsonValue | undefined {
+  let list: JsonValue | undefined;
+  try {
+    list = typeof raw === "string" ? (JSON.parse(raw) as JsonValue) : raw;
+  } catch {
+    return raw;
+  }
+  if (!Array.isArray(list)) return raw;
+  return list.map((step) => {
+    if (!isFilter(step)) return step;
+    const values: JsonValue[] = Array.isArray(step.value) ? step.value : [step.value ?? null];
+    if (!values.some((value) => isGroup(value))) return step;
+    if (typeof step.test !== "string" || !["eq", "contains", "in"].includes(step.test))
+      throw new Error("Para selecionar um grupo use eq ou in.");
+    const [, id, field] = /^(r\d+)_(.+)$/.exec(step.column) ?? [];
+    const name = field ?? step.column;
+    const table = tables.find(
+      (table) => (!id || id === table.name) && table.columns.some((column) => column.name === name),
+    );
+    if (!table) throw new Error("Use uma coluna de pessoa da lista original para filtrar o grupo.");
+    const present = new Set(table.rows.map((record) => record[name]));
+    const selected = values.flatMap<JsonValue>((itemValue) => {
+      if (!isGroup(itemValue)) return [itemValue];
+      const members = groups?.get(itemValue.toUpperCase());
+      if (!members) throw new Error("Grupo desconhecido nesta conversa.");
+      return [...members].filter((member) => present.has(member));
+    });
+    return { ...step, test: "in", value: [...new Set(selected)] };
+  });
+}
+
+function transferOrigins(output: Output, labeled: Pick<Result, "rows" | "columns">): void {
+  for (const [index, row] of labeled.rows.entries()) {
+    const first = output.rows[index]!;
+    if (first === row) continue;
+    const fields = new Map(
+      labeled.columns.map((column, position) => [
+        column.name,
+        origin(first, output.names[position]),
+      ]),
+    );
+    projectOrigins(row, { first, fields, joined: false });
+  }
+}
+function joinMarker(rows: Row[]): Pick<Result, "joined"> {
+  return rows.some((row) => joined(row)) ? { joined: true } : {};
+}
+function partialMarker(output: Output, tables: Result[]): Pick<Result, "partial" | "meaning"> {
+  if (!output.partial) return {};
+  const previous = tables.find(
+    (table) => table.partial && table.meaning?.startsWith("Considera só as linhas de "),
+  );
+  if (previous?.meaning) return { partial: true, meaning: previous.meaning };
+  if (!output.narrowed) return { partial: true };
+  const source = tables.find((table) => table.partial) ?? tables[0]!;
+  return {
+    partial: true,
+    meaning: "Considera só as linhas de " + source.name + ", que já era um recorte.",
+  };
+}

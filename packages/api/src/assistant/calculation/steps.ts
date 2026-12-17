@@ -1,0 +1,540 @@
+import { civilDate } from "./dates.js";
+import type { JsonValue } from "../../catalog/definition.js";
+import { checkMeasure, copy, joinOrigins, distinctRow, derive } from "./lineage.js";
+import { installments, tracksInstallments } from "./installments.js";
+import { metricUnit, units } from "./units.js";
+
+import type { Cell, Result, Row } from "../result.js";
+export const guide =
+  'steps é um array JSON em texto, iniciado em ids[0]. Exemplos de passos (use só os necessários): {"op":"filter","column":"vagas","test":"gt","value":0} (eq ne gt gte lt lte in contains), {"op":"sort","column":"vagas","direction":"desc","limit":5}, {"op":"select","columns":["turma"]}, {"op":"distinct","by":["aluno"]}, {"op":"join","right":"r2","by":["turma"]} (rightBy opcional, kind inner ou left, colisões r2_nome), {"op":"group","by":["mes"],"metrics":{"total":"sum:valor","n":"count","pessoas":"distinct:aluno","media":"avg:valor"}} (min max também), {"op":"pivot","by":["turma","dia"],"axis":"mes","metric":"sum:valor"}, {"op":"totals","metrics":{"a":"r1:count","b":"r2:sum:valor"}} (fontes originais independentes, primeiro passo), {"op":"share","column":"total","as":"pct"} (percentual, by opcional, base opcional para dividir por outra coluna), {"op":"diff","column":"fim","base":"inicio","as":"delta"} (variation para %, base @prev para linha anterior após sort), {"op":"period","column":"data","unit":"month","as":"mes"} (month YYYY-MM ou weekday MONDAY etc. para datas ISO).';
+export type Filter = { op: "filter"; column: string; test: string; value: Cell | Cell[] };
+type Step =
+  | Filter
+  | { op: "sort"; column: string; direction?: string; limit?: number }
+  | { op: "select"; columns: string[] }
+  | { op: "distinct"; by: string[] }
+  | { op: "join"; right: string; by: string[]; rightBy?: string[]; kind?: string }
+  | { op: "totals"; metrics: Record<string, string> }
+  | { op: "group"; by?: string[]; metrics: Record<string, string> }
+  | { op: "pivot"; by?: string[]; axis: string; metric: string }
+  | { op: "period"; column: string; unit: string; as?: string }
+  | {
+      op: "share" | "diff" | "variation";
+      column: string;
+      base?: string;
+      by?: string[];
+      as?: string;
+    };
+import { check, safe, pick, key, grouped, metric, compare, round, num } from "./metrics.js";
+import { matchesFilter, onBusinessDay, validateFilter } from "./filter.js";
+const maxSteps = 32;
+const maxRows = 30_000;
+const maxColumns = 256;
+const maxAxes = 3;
+const maxLabels = 128;
+
+const monthWidth = 7;
+const percent = 100;
+const relativeFields = "column base by as";
+type Relative = Extract<Step, { op: "share" | "diff" | "variation" }>;
+export type Output = {
+  partial?: boolean;
+  narrowed?: boolean;
+  rows: Row[];
+  names: string[];
+  descriptions: Map<string, string>;
+  known: Map<string, string | undefined>;
+  grand: Row | undefined;
+  groupKeys: string[];
+  included: string[] | undefined;
+};
+export function steps(
+  raw: JsonValue | undefined,
+  { tables, signal }: { tables: Result[]; signal: AbortSignal | undefined },
+): Output {
+  let list: JsonValue | undefined;
+  try {
+    list = typeof raw === "string" ? (JSON.parse(raw) as JsonValue) : raw;
+  } catch {
+    throw new Error("Corrija o JSON de steps. Use um array de objetos com op.");
+  }
+  check(
+    Array.isArray(list) && list.length > 0 && list.length <= maxSteps,
+    "Informe de 1 a 32 passos em um array.",
+  );
+
+  const runner = new StepRunner(tables, signal);
+  for (const [index, step] of (list as Step[]).entries()) {
+    signal?.throwIfAborted();
+    runner.apply(step, index);
+  }
+  return runner.output();
+}
+function validate(step: Step, index: number): void {
+  check(step && typeof step.op === "string", "Cada passo precisa de op.");
+  const allowed: Record<string, string> = {
+    filter: "column test value",
+    sort: "column direction limit",
+    distinct: "by",
+    select: "columns",
+    join: "by right rightBy kind",
+    group: "by metrics",
+    pivot: "by axis metric",
+    totals: "metrics",
+    share: relativeFields,
+    period: "column unit as",
+    diff: relativeFields,
+    variation: relativeFields,
+  };
+  if (Object.hasOwn(allowed, step.op)) {
+    const keys = allowed[step.op]!.split(" ");
+    check(
+      Object.keys(step).every((field) => field === "op" || keys.includes(field)),
+      "Campos não aceitos: " +
+        Object.keys(step)
+          .filter((field) => field !== "op" && !keys.includes(field))
+          .join(", ") +
+        ". Passo " +
+        (index + 1) +
+        " (" +
+        step.op +
+        ") aceita apenas " +
+        keys.join(", ") +
+        ". Separe operações em passos.",
+    );
+  }
+}
+class StepRunner {
+  private readonly descriptions = new Map<string, string>();
+  private readonly known: Map<string, string | undefined>;
+  private grand: Row | undefined;
+  private groupKeys: string[] = [];
+  private included: string[] | undefined;
+  private names: string[];
+  private tracking: boolean;
+  private rows: Row[];
+  private partial = false;
+  private narrowed = false;
+  private excluded = false;
+  constructor(
+    private readonly tables: Result[],
+    private readonly signal: AbortSignal | undefined,
+  ) {
+    this.partial = tables.some((table) => table.partial);
+    const first = tables[0]!;
+    this.names = first.columns.map((column) => column.name);
+    this.known = units(first.columns);
+    this.rows = first.rows.map((row) => {
+      this.checkCancellation();
+      return copy(row, pick(row, this.names));
+    });
+    this.tracking = this.names.includes("parcela") || tracksInstallments(this.rows);
+  }
+  output(): Output {
+    return {
+      rows: this.rows,
+      partial: this.partial || this.excluded,
+      narrowed: this.narrowed,
+      names: this.names,
+      known: this.known,
+      descriptions: this.descriptions,
+      grand: this.grand,
+      groupKeys: this.groupKeys,
+      included: this.tracking ? installments(this.rows) : this.included,
+    };
+  }
+  private source(id: string): Result {
+    const table = this.tables.find((table) => table.name === id);
+    check(table, "Inclua a fonte em ids e use seu nome r1, r2 etc.");
+    return table;
+  }
+  private columns(cols: string[], available = this.names): string[] {
+    check(
+      Array.isArray(cols) &&
+        cols.every((columnName) => available.includes(columnName)) &&
+        new Set(cols).size === cols.length,
+      "Use colunas sem repetição dentre " + available.join(", "),
+    );
+    return cols;
+  }
+
+  apply(step: Step, index: number): void {
+    validate(step, index);
+    if (this.partial) this.noteSubset(step);
+    if (this.tracking && ["group", "pivot", "totals"].includes(step.op)) {
+      this.included = installments(this.rows);
+      this.tracking = false;
+    }
+    switch (step.op) {
+      case "filter": {
+        this.applyFilter(step);
+        break;
+      }
+      case "sort": {
+        this.sort(step);
+        break;
+      }
+      case "select":
+      case "distinct": {
+        this.project(step);
+        break;
+      }
+      case "join": {
+        this.join(step);
+        break;
+      }
+      default: {
+        this.derive(step, index);
+      }
+    }
+    check(
+      this.names.length <= maxColumns && new Set(this.names).size === this.names.length,
+      "Nomes de saída repetidos ou mais de 256 colunas. Renomeie as métricas.",
+    );
+  }
+  private derive(step: Step, index: number): void {
+    switch (step.op) {
+      case "totals":
+      case "group": {
+        this.aggregate(step, index);
+        break;
+      }
+      case "pivot": {
+        this.pivot(step);
+        break;
+      }
+      case "period": {
+        this.period(step);
+        break;
+      }
+      case "share":
+      case "variation":
+      case "diff": {
+        this.relative(step);
+        break;
+      }
+      default: {
+        throw new Error(
+          "Operação desconhecida. Use filter, select, sort, join, period, group, distinct, totals, pivot, share, diff ou variation.",
+        );
+      }
+    }
+  }
+  private applyFilter(step: Extract<Step, { op: "filter" }>): void {
+    const columnName = step.column;
+
+    if (
+      (columnName === "dia_semana" || columnName === "dia_da_semana_do_registro") &&
+      !this.names.includes(columnName) &&
+      this.names.includes("dias_da_turma")
+    )
+      throw new Error(
+        "Use dias_da_turma para o dia de aula. Para o dia do registro, use period sobre data com unit weekday.",
+      );
+    this.columns([columnName]);
+    validateFilter(step, this.rows);
+    const filter = onBusinessDay(step);
+    const previous = this.rows.length;
+    this.rows = this.rows.filter((record) => {
+      this.checkCancellation();
+      return matchesFilter(filter, record);
+    });
+    this.checkEmptySubset();
+    if (this.rows.length !== previous) {
+      this.grand = undefined;
+      if ((step.test === "ne" && step.value !== null) || this.groupScope(columnName))
+        this.excluded = true;
+    }
+  }
+  private checkEmptySubset(): void {
+    if (this.partial && this.rows.length === 0)
+      throw new Error(
+        "O resultado contém apenas um recorte das linhas. Refaça a leitura completa antes de calcular.",
+      );
+  }
+  private noteSubset(step: Step): void {
+    this.checkEmptySubset();
+    if (
+      step.op === "filter" ||
+      step.op === "pivot" ||
+      (step.op === "group" && (step.by?.length ?? 0) > 0)
+    )
+      this.narrowed = true;
+  }
+  private groupScope(column: string): boolean {
+    return this.tables.some((table) =>
+      table.coverage?.some((scope) =>
+        /GRUPO_\d+/iu.test(JSON.stringify(scope.filters[column]) ?? ""),
+      ),
+    );
+  }
+  private sort(step: Extract<Step, { op: "sort" }>): void {
+    const columnName = step.column;
+    this.columns([columnName]);
+    check(["asc", "desc"].includes(step.direction ?? "asc"), "Use asc ou desc.");
+    this.rows.sort((leftValue, rightValue) => {
+      this.checkCancellation();
+      return (
+        (step.direction === "desc" ? -1 : 1) *
+        compare(leftValue[columnName] ?? null, rightValue[columnName] ?? null)
+      );
+    });
+    if (step.limit !== undefined) {
+      check(Number.isInteger(step.limit) && step.limit > 0, "Use limite inteiro positivo.");
+      if (this.rows.length > step.limit) {
+        this.partial = true;
+        this.grand = undefined;
+      }
+      this.rows = this.rows.slice(0, step.limit);
+    }
+  }
+  private project(step: Extract<Step, { op: "select" | "distinct" }>): void {
+    const { op } = step;
+    this.names = this.columns(op === "select" ? step.columns : step.by);
+    check(this.names.length, "Escolha ao menos uma coluna.");
+    if (op === "distinct")
+      this.rows = grouped(this.rows, { by: this.names, signal: this.signal }).map((groupRows) =>
+        distinctRow(groupRows),
+      );
+    this.rows = this.rows.map((record) => copy(record, pick(record, this.names)));
+  }
+  private checkCancellation(): void {
+    this.signal?.throwIfAborted();
+  }
+  private trackRight(rows: Row[]): void {
+    this.tracking ||= tracksInstallments(rows);
+  }
+  private join(step: Extract<Step, { op: "join" }>): void {
+    const right = this.source(step.right),
+      by = this.columns(step.by),
+      other = right.columns.map((columnName) => columnName.name),
+      on = this.columns(step.rightBy ?? by, other);
+    check(
+      by.length > 0 && by.length === on.length && ["inner", "left"].includes(step.kind ?? "inner"),
+      "Informe chaves correspondentes e kind inner ou left.",
+    );
+    const extras = other
+      .filter((fieldName) => !on.includes(fieldName))
+      .map(
+        (fieldName) =>
+          [
+            fieldName,
+            this.names.includes(fieldName) ? right.name + "_" + fieldName : fieldName,
+          ] as const,
+      );
+    const lookup = indexRows(right.rows, on);
+    const trace = joinOrigins(extras);
+    const joined: Row[] = [];
+    for (const row of this.rows) {
+      this.checkCancellation();
+      const matches = lookup.get(key(row, by)) ?? (step.kind === "left" ? [{}] : []);
+      check(joined.length + matches.length <= maxRows, "Junção grande. Agrupe antes pelas chaves.");
+      for (const match of matches)
+        joined.push(
+          trace([row, match], {
+            ...row,
+            ...Object.fromEntries(
+              extras.map(([fieldName, out]) => [out, match[fieldName] ?? null]),
+            ),
+          }),
+        );
+    }
+    this.rows = joined;
+    this.trackRight(right.rows);
+    const rightUnits = units(right.columns);
+    for (const [name, out] of extras) this.known.set(out, rightUnits.get(name));
+    this.names = [...this.names, ...extras.map((pair) => pair[1])];
+  }
+  private aggregate(step: Extract<Step, { op: "totals" | "group" }>, index: number): void {
+    const { op } = step;
+    const totals = op === "totals";
+    check(!totals || index === 0, "Use totals no primeiro passo com as fontes originais.");
+    const by = totals ? [] : this.columns(step.by ?? []);
+    check(
+      step.metrics && typeof step.metrics === "object" && Object.keys(step.metrics).length > 0,
+      "Informe metrics com nomes de saída.",
+    );
+    const metrics = Object.entries(step.metrics).map(([name, spec]) => {
+      check(safe(name) && typeof spec === "string", "Use nome simples e métrica textual.");
+      if (!totals) {
+        checkMeasure(this.rows, { spec, name });
+        return [name, metric(spec, this.names)] as const;
+      }
+      const [id, ...parts] = spec.split(":");
+      const table = this.source(id!);
+      checkMeasure(table.rows, { spec: parts.join(":"), name });
+      const fn = metric(
+        parts.join(":"),
+        table.columns.map((columnName) => columnName.name),
+      );
+      return [name, () => fn(table.rows)] as const;
+    });
+
+    this.groupKeys = by;
+    this.grand =
+      by.length > 0
+        ? Object.fromEntries(metrics.map(([name, fn]) => [name, fn(this.rows)]))
+        : undefined;
+    this.rows = grouped(this.rows, { by, signal: this.signal }).map((groupRows) => ({
+      ...pick(groupRows[0] ?? {}, by),
+      ...Object.fromEntries(metrics.map(([name, fn]) => [name, fn(groupRows)])),
+    }));
+    const next = Object.entries(step.metrics).map(([name, spec]) => {
+      const [id, ...parts] = spec.split(":");
+      return [
+        name,
+        totals
+          ? metricUnit(parts.join(":"), units(this.source(id!).columns))
+          : metricUnit(spec, this.known),
+      ] as const;
+    });
+    for (const [name, unit] of next) this.known.set(name, unit);
+    this.names = [...by, ...metrics.map((match) => match[0])];
+  }
+  private pivot(step: Extract<Step, { op: "pivot" }>): void {
+    const by = this.columns(step.by ?? []);
+    this.columns([...by, step.axis]);
+    check(by.length <= maxAxes, "Use até três eixos de linha e um de coluna.");
+    const fn = metric(step.metric, this.names);
+    checkMeasure(this.rows, { spec: step.metric, name: "pivot" });
+
+    const labels = [...new Set(this.rows.map((record) => record[step.axis] ?? null))];
+    check(
+      labels.length > 0 && labels.length <= maxLabels,
+      "Restrinja os valores do eixo de coluna a 1–128.",
+    );
+    const aliases = labels.map((_label, position) => "p" + position);
+    this.rows = grouped(this.rows, { by, signal: this.signal }).map((groupRows) => ({
+      ...pick(groupRows[0] ?? {}, by),
+      ...Object.fromEntries(
+        labels.map((label, position) => [
+          aliases[position]!,
+          fn(groupRows.filter((record) => (record[step.axis] ?? null) === label)),
+        ]),
+      ),
+    }));
+    for (const alias of aliases) this.known.set(alias, metricUnit(step.metric, this.known));
+    this.names = [...by, ...aliases];
+    // Return labels separately so that pivot this.columns are reusable as identifiers.
+    for (let position = 0; position < labels.length; position++)
+      this.descriptions.set(aliases[position]!, String(labels[position]));
+  }
+  private period(step: Extract<Step, { op: "period" }>): void {
+    const columnName = step.column;
+    this.columns([columnName]);
+    const out = step.as ?? step.unit;
+    check(
+      ["month", "weekday"].includes(step.unit) && safe(out) && !this.names.includes(out),
+      "Use month ou weekday e nome novo em as.",
+    );
+    this.rows = this.rows.map((row) => {
+      const itemValue = row[columnName];
+      if (itemValue === undefined || itemValue === null) return copy(row, { ...row, [out]: null });
+      check(
+        typeof itemValue === "string" && /^\d{4}-\d{2}-\d{2}/u.test(itemValue),
+        "Use uma data ISO.",
+      );
+      const date = civilDate(itemValue);
+      const day = new Date(date);
+      return copy(row, {
+        ...row,
+        [out]:
+          step.unit === "month"
+            ? date.slice(0, monthWidth)
+            : ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"][
+                day.getUTCDay()
+              ]!,
+      });
+    });
+    this.names = [...this.names, out];
+  }
+  private relative(step: Extract<Step, { op: "share" | "diff" | "variation" }>): void {
+    const columnName = step.column;
+    const { op } = step;
+    this.columns([columnName]);
+    const out = step.as ?? op;
+    check(safe(out) && !this.names.includes(out), "Escolha as com nome novo.");
+    if ((op !== "share" || step.base !== undefined) && step.base !== "@prev")
+      this.columns([step.base!]);
+    const by = this.columns(step.by ?? []);
+    this.checkUnits(step);
+    this.known.set(out, op === "diff" ? this.known.get(columnName) : "%");
+    checkRelative(this.rows, step);
+    const computed = this.relativeValues(step, by);
+    const inputs = operands(step);
+    this.rows = this.rows.map((record) =>
+      derive(record, { output: out, value: computed.get(record)!, inputs }),
+    );
+    this.names = [...this.names, out];
+  }
+  private relativeValues(step: Relative, by: string[]): Map<Row, Cell> {
+    const { op, column: columnName } = step;
+    const shareTotal = op === "share" && step.base === undefined;
+    const computed = new Map<Row, Cell>();
+    for (const group of grouped(this.rows, { by, signal: this.signal })) {
+      const total = shareTotal ? metric("sum:" + columnName, this.names)(group) : null;
+      for (const [position, record] of group.entries()) {
+        this.checkCancellation();
+        const base = step.base === "@prev" ? group[position - 1]?.[columnName] : record[step.base!];
+        computed.set(
+          record,
+          relativeValue(step, {
+            value: record[columnName],
+            base: shareTotal ? total : base,
+          }),
+        );
+      }
+    }
+    return computed;
+  }
+  private checkUnits(step: Relative): void {
+    const columnName = step.column;
+    if (
+      step.base &&
+      step.base !== "@prev" &&
+      this.known.get(columnName) &&
+      this.known.get(step.base) &&
+      this.known.get(columnName) !== this.known.get(step.base)
+    )
+      throw new Error("Compare medidas da mesma unidade.");
+  }
+}
+function relativeValue(
+  { op }: Relative,
+  { base, value }: { base: Cell | undefined; value: Cell | undefined },
+): Cell {
+  if (
+    base === undefined ||
+    base === null ||
+    value === undefined ||
+    value === null ||
+    (op !== "diff" && base === 0)
+  )
+    return null;
+  if (op === "diff") return round(num(value) - num(base));
+  return round((percent * (num(value) - (op === "share" ? 0 : num(base)))) / num(base));
+}
+
+function indexRows(rows: Row[], on: string[]): Map<string, Row[]> {
+  const lookup = new Map<string, Row[]>();
+  for (const row of rows) {
+    if (on.some((fieldName) => (row[fieldName] ?? null) === null)) continue;
+    const field = key(row, on);
+    if (!lookup.has(field)) lookup.set(field, []);
+    lookup.get(field)!.push(row);
+  }
+  return lookup;
+}
+
+// share without a base sums its own denominator. Other ratios use the
+// indicated operands directly, including the preceding row for variation.
+function checkRelative(rows: Row[], step: Relative): void {
+  if (step.op === "diff") return;
+  checkMeasure(rows, { spec: "sum:" + step.column, name: step.op });
+  if (step.base && step.base !== "@prev")
+    checkMeasure(rows, { spec: "sum:" + step.base, name: step.op });
+}
+
+function operands({ column, base }: Relative): string[] {
+  return base && base !== "@prev" ? [column, base] : [column];
+}
