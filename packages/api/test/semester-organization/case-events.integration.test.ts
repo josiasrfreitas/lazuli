@@ -271,12 +271,21 @@ void it("keeps the teacher's signal open across contacts and a financial handoff
   await assert.rejects(office().recordCase({ ...risk, note: foreign }), { code: "NOT_FOUND" });
   await office().recordCase({ ...risk, note: own });
   assert.equal((await office().caseHistory(target))[0]?.noteId, own.id);
-  const hidden = (
-    await session("SECRETARY", ENROLLMENT_ADMIN_ID).semesterOrganization.caseHistory(target)
-  )[0];
-  assert.equal(hidden?.id, risk.eventId);
-  assert.equal(hidden?.noteId, null);
-  await admin.notes.remove(own);
+  for (const role of ["SECRETARY", "COORDINATOR"] as const) {
+    const restricted = session(role, ENROLLMENT_ADMIN_ID).semesterOrganization;
+    const hidden = (await restricted.caseHistory(target))[0];
+    assert.equal(hidden?.id, risk.eventId);
+    assert.equal(hidden?.noteId, null);
+    await assert.rejects(restricted.recordCase({ ...risk, eventId: randomUUID(), note: own }), {
+      code: "NOT_FOUND",
+    });
+  }
+  const updated = await admin.notes.edit({ ...own, subject: "FINANCIAL", body: "Financeiro" });
+  const historyFor = (role: StaffUser["role"]) =>
+    session(role, ENROLLMENT_ADMIN_ID).semesterOrganization.caseHistory(target);
+  assert.equal((await historyFor("COORDINATOR"))[0]?.noteId, own.id);
+  assert.equal((await historyFor("SECRETARY"))[0]?.noteId, null);
+  await admin.notes.remove(updated);
   assert.equal((await office().caseHistory(target))[0]?.noteId, null);
   assert.equal((await state()).exitRiskActive, true);
 });

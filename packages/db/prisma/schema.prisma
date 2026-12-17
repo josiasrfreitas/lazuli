@@ -2122,7 +2122,7 @@ enum FormationExitRiskReason {
 model SemesterPlacementEvent {
   noteId String? @db.Uuid
   noteVersion Int?
-  noteRevision NoteRevision? @relation(fields:[noteId,noteVersion],references:[noteId,version],onDelete:Restrict)
+  noteRevision NoteRevision? @relation(fields: [noteId, noteVersion], references: [noteId, version], onDelete: Restrict)
   id String @id @db.Uuid
   placementId String @map("placement_id") @db.Uuid
   recordedById String @map("recorded_by_id") @db.Uuid
@@ -2933,27 +2933,30 @@ model ChatSettings {
 }
 
 model Note {
+  importedFor String? @unique @db.Uuid
+  profileSlot Boolean?
+  @@unique([studentId, profileSlot])
   attachments NoteAttachment[]
   id String @id @default(uuid()) @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz
   studentId String? @db.Uuid
-  student Student? @relation(fields:[studentId], references:[id], onDelete:Restrict)
+  student Student? @relation(fields: [studentId], references: [id], onDelete: Restrict)
   classId String? @db.Uuid
-  class Class? @relation(fields:[classId], references:[id], onDelete:Restrict)
+  class Class? @relation(fields: [classId], references: [id], onDelete: Restrict)
   planId String? @db.Uuid
-  plan SemesterClassPlan? @relation(fields:[planId], references:[id], onDelete:Restrict)
+  plan SemesterClassPlan? @relation(fields: [planId], references: [id], onDelete: Restrict)
   authorId String? @db.Uuid
-  author User? @relation(fields:[authorId], references:[id], onDelete:Restrict)
+  author User? @relation(fields: [authorId], references: [id], onDelete: Restrict)
   occurredAt DateTime? @db.Timestamptz
   subject String
   body String
   version Int @default(1)
   revisions NoteRevision[]
-  @@index([studentId,createdAt])
-  @@index([classId,createdAt])
-  @@index([planId,createdAt])
+  @@index([studentId, createdAt])
+  @@index([classId, createdAt])
+  @@index([planId, createdAt])
 }
 
 model NoteRevision {
@@ -2964,22 +2967,22 @@ model NoteRevision {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz
   noteId String @db.Uuid
-  note Note @relation(fields:[noteId], references:[id], onDelete:Restrict)
+  note Note @relation(fields: [noteId], references: [id], onDelete: Restrict)
   editorId String? @db.Uuid
-  editor User? @relation(fields:[editorId], references:[id], onDelete:Restrict)
+  editor User? @relation(fields: [editorId], references: [id], onDelete: Restrict)
   subject String
   body String
   version Int
-  @@unique([noteId,version])
+  @@unique([noteId, version])
 }
 
 enum StoredFileState {
- UPLOADING
- READY
- ATTACHED
- TRASH
- PURGING
- PURGED
+  UPLOADING
+  READY
+  ATTACHED
+  TRASH
+  PURGING
+  PURGED
 }
 model StoredFile {
   id String @id @default(uuid()) @db.Uuid
@@ -2987,18 +2990,18 @@ model StoredFile {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz
   uploaderId String @db.Uuid
-  uploader User @relation(fields:[uploaderId], references:[id], onDelete:Restrict)
- bucket String
- key String
- fileName String
- contentType String
- byteLength Int
- sha256 String
- state StoredFileState @default(UPLOADING)
- expiresAt DateTime? @db.Timestamptz
- attachment NoteAttachment?
- @@unique([bucket,key])
- @@index([expiresAt])
+  uploader User @relation(fields: [uploaderId], references: [id], onDelete: Restrict)
+  bucket String
+  key String
+  fileName String
+  contentType String
+  byteLength Int
+  sha256 String
+  state StoredFileState @default(UPLOADING)
+  expiresAt DateTime? @db.Timestamptz
+  attachment NoteAttachment?
+  @@unique([bucket, key])
+  @@index([expiresAt])
 }
 
 model NoteAttachment {
@@ -3007,9 +3010,9 @@ model NoteAttachment {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz
   noteId String @db.Uuid
-  note Note @relation(fields:[noteId], references:[id], onDelete:Restrict)
+  note Note @relation(fields: [noteId], references: [id], onDelete: Restrict)
   fileId String @db.Uuid
-  file StoredFile @relation(fields:[fileId], references:[id], onDelete:Restrict)
- @@unique([fileId])
- @@index([noteId])
+  file StoredFile @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  @@unique([fileId])
+  @@index([noteId])
 }

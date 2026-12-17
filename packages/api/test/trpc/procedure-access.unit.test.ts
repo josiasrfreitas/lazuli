@@ -402,10 +402,22 @@ void describe("appRouter procedure access", () => {
     );
 
     assert.deepEqual(differences, []);
-    // Every class is exercised both ways: SECRETARY holds none and ADMIN holds all of them.
+    // Personal notes are always filtered by subject within a mixed procedure.
+    // notes.integration.test.ts exercises both outcomes with valid inputs.
+    const personal = [...table.entries()].filter(([, row]) =>
+      row.dataClasses.includes("personal-notes"),
+    );
+    assert.ok(
+      personal.length > 0 &&
+        personal.every(
+          ([path, row]) => path.startsWith("notes.") && row.handlerRules.includes(PART),
+        ),
+    );
     assert.deepEqual(
       [...new Set(gated.flatMap(({ row }) => row.dataClasses))].toSorted(),
-      Object.keys(DATA_CLASSES).toSorted(),
+      Object.keys(DATA_CLASSES)
+        .filter((name) => name !== "personal-notes")
+        .toSorted(),
     );
   });
 

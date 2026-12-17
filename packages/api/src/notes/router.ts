@@ -1,8 +1,9 @@
-import { visibleNotes } from "./scope.js";
+import { conflict, visibleNotes } from "./scope.js";
 import { syncFiles } from "./files.js";
 import { TRPCError } from "@trpc/server";
 import type { Prisma, TransactionClient } from "@lazuli/db";
-import { allowedSubjects, mayChangeNote, noteSubjects, validNoteBody } from "@lazuli/domain";
+import { validNoteBody } from "@lazuli/domain";
+import { allowedSubjects, mayChangeNote, noteSubjects } from "@lazuli/auth/capabilities";
 import { z } from "@lazuli/validators";
 import { adminProcedure, router } from "../trpc/init.js";
 import type { StaffUser } from "../trpc/context.js";
@@ -49,12 +50,6 @@ async function requireOwner(db: TransactionClient, input: z.infer<typeof owner>)
         : await db.semesterClassPlan.findUnique({ where: { id: input.planId }, select });
   if (!found) throw notFound("Registro não encontrado.");
 }
-export function conflict(): never {
-  throw new TRPCError({
-    code: "CONFLICT",
-    message: "A nota mudou. Seu texto continua no editor. Confira a versão atual antes de salvar.",
-  });
-}
 export async function revise(
   db: TransactionClient,
   actor: StaffUser,
@@ -66,10 +61,17 @@ export async function revise(
   const current = await db.note.findFirst({ where: { ...visibleNotes(actor), id: input.id } });
   if (!current) throw notFound("Nota não encontrada.");
   if (!mayChangeNote(actor, current)) throw new TRPCError({ code: "FORBIDDEN" });
+  if (current.version !== input.version) conflict();
   if (change) assertSubject(actor, change.subject);
   const result = await db.note.updateMany({
     where: { ...input, deletedAt: null },
-    data: change ? { ...change, version: { increment: 1 } } : { deletedAt: now },
+    data: change
+      ? {
+          ...change,
+          ...(change.subject === "GENERAL" ? {} : { profileSlot: null }),
+          version: { increment: 1 },
+        }
+      : { deletedAt: now, profileSlot: null },
   });
   if (!result.count) conflict();
   const attached = await syncFiles(db, input.id, actor.id, change ? ids : [], now);

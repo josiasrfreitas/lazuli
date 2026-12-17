@@ -23,6 +23,15 @@ test("note scope, history and competing writers", async (t) => {
   const caller = (role: StaffUser["role"]) =>
     notesRouter.createCaller({ db, staffUser: { ...staffUser, role } });
   const admin = caller("ADMIN");
+  for (const client of ["chat", "cli"] as const) {
+    await assert.rejects(notesRouter.createCaller({ db, staffUser, client }).list(owner), {
+      code: "FORBIDDEN",
+    });
+  }
+  await assert.rejects(
+    admin.create({ owner, body: "texto", fileIds: Array.from({ length: 11 }, () => randomUUID()) }),
+    { code: "BAD_REQUEST" },
+  );
   const file = await db.storedFile.create({
     data: {
       state: "READY",
@@ -48,7 +57,7 @@ test("note scope, history and competing writers", async (t) => {
     ["ADMIN", 4],
     ["SYSTEM_ADMIN", 4],
     ["COORDINATOR", 3],
-    ["SECRETARY", 3],
+    ["SECRETARY", 2],
   ] as const) {
     assert.equal(await caller(role).count(owner), count);
     assert.equal((await caller(role).list(owner)).length, count);
@@ -60,7 +69,7 @@ test("note scope, history and competing writers", async (t) => {
   assert.deepEqual(await caller("SECRETARY").history(personal), []);
   for (const role of ["TEACHER", "SECRETARY", "ADMIN", "SYSTEM_ADMIN", "COORDINATOR"] as const) {
     const access = authorizedAttachment({ db, staffUser: { ...staffUser, role } }, file.id);
-    if (role === "TEACHER" || role === "SECRETARY")
+    if (role === "TEACHER" || role === "SECRETARY" || role === "COORDINATOR")
       await assert.rejects(access, { code: "NOT_FOUND" });
     else assert.equal((await access).key, file.key);
   }
@@ -81,13 +90,40 @@ test("note scope, history and competing writers", async (t) => {
     });
     assert.equal((await receiveNoteFile({ staffUser, db }, request)).status, 400);
   }
+  for (const [role, subject] of [
+    ["COORDINATOR", "PERSONAL"],
+    ["SECRETARY", "FINANCIAL"],
+  ] as const) {
+    await assert.rejects(caller(role).create({ owner, subject, body: "x" }), { code: "FORBIDDEN" });
+    assert.deepEqual(await caller(role).history(personal), []);
+    assert.ok((await caller(role).list(owner)).every((row) => row.subject !== subject));
+  }
   const results = await Promise.allSettled(
     ["a", "b"].map((body) => admin.edit({ ...personal, body, subject: "FINANCIAL" })),
   );
   assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
   assert.equal(results.find((r) => r.status === "rejected")?.reason.code, "CONFLICT");
-  assert.equal((await caller("SECRETARY").history(personal)).length, 2);
-  assert.deepEqual(await caller("COORDINATOR").history(personal), []);
+  assert.equal((await caller("COORDINATOR").history(personal)).length, 2);
+  assert.deepEqual(await caller("SECRETARY").history(personal), []);
+  await assert.rejects(
+    authorizedAttachment({ db, staffUser: { ...staffUser, role: "SECRETARY" } }, file.id),
+    { code: "NOT_FOUND" },
+  );
+  assert.equal(
+    (await authorizedAttachment({ db, staffUser: { ...staffUser, role: "COORDINATOR" } }, file.id))
+      .key,
+    file.key,
+  );
+  await assert.rejects(
+    caller("SECRETARY").edit({ id: personal.id, version: 2, subject: "GENERAL", body: "x" }),
+    { code: "NOT_FOUND" },
+  );
+  await assert.rejects(
+    caller("COORDINATOR").edit({ id: personal.id, version: 2, subject: "PERSONAL", body: "x" }),
+    { code: "FORBIDDEN" },
+  );
+  const financial = await caller("COORDINATOR").create({ owner, subject: "FINANCIAL", body: "x" });
+  await caller("COORDINATOR").remove(financial);
   const removed = await admin.edit({
     id: personal.id,
     version: 2,
@@ -98,6 +134,11 @@ test("note scope, history and competing writers", async (t) => {
   await assert.rejects(authorizedAttachment({ staffUser, db }, file.id), { code: "NOT_FOUND" });
   await admin.edit({ ...removed, subject: "GENERAL", body: "a", fileIds: [file.id] });
   assert.equal((await authorizedAttachment({ staffUser, db }, file.id)).key, file.key);
+  const colleague = notesRouter.createCaller({
+    db,
+    staffUser: { ...staffUser, id: randomUUID(), role: "SECRETARY" },
+  });
+  await assert.rejects(colleague.remove({ id: personal.id, version: 4 }), { code: "FORBIDDEN" });
   const latest = { id: personal.id, version: 4 };
   await admin.remove(latest);
   assert.equal(await admin.count(owner), 3);

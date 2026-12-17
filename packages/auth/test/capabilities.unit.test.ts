@@ -21,13 +21,14 @@ const ROLES: readonly StaffRole[] = [
   "TEACHER",
 ];
 
-/** The owner's decision of 13/12/2026, written out by hand: who holds each data class. */
+/** The owner's decisions through 17/12/2026, written out by hand: who holds each data class. */
 const DECIDED_HOLDERS: Record<Capability, readonly StaffRole[]> = {
   expenses: ["SYSTEM_ADMIN", "ADMIN"],
   "revenue-totals": ["SYSTEM_ADMIN", "ADMIN"],
   "contracts-receivables": ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR"],
   "staff-records": ["SYSTEM_ADMIN", "ADMIN"],
   "teacher-performance": ["SYSTEM_ADMIN", "ADMIN"],
+  "personal-notes": ["SYSTEM_ADMIN", "ADMIN"],
 };
 
 void describe("profile capabilities", () => {

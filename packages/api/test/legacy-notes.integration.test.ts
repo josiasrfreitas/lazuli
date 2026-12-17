@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { randomUUID } from "node:crypto";
+import { db, importLegacyNotes } from "@lazuli/db";
+import { createCaller, type StaffUser } from "@lazuli/api";
+
+test("legacy cutover, overlapping writes and detachment", async (t) => {
+  const users = await Promise.all(
+    (["ADMIN", "SECRETARY", "COORDINATOR"] as const).map((role) =>
+      db.user.create({ data: { name: role, role, email: randomUUID() + "@example.test" } }),
+    ),
+  );
+  const caller = (role: StaffUser["role"]) =>
+    createCaller({ db, staffUser: users.find((user) => user.role === role)! });
+  const admin = caller("ADMIN"),
+    secretary = caller("SECRETARY"),
+    coordinator = caller("COORDINATOR");
+  const { id } = await db.student.create({ data: { fullName: "Teste legado", notes: "primeira" } });
+  const owner = { studentId: id };
+  t.after(async () => {
+    const actors = { in: users.map((user) => user.id) };
+    await db.activityEvent.deleteMany({ where: { actorId: actors } });
+    await db.noteRevision.deleteMany({ where: { note: owner } });
+    await db.note.deleteMany({ where: owner });
+    await db.student.delete({ where: { id } });
+    await db.user.deleteMany({ where: { id: actors } });
+  });
+  const raw = "  <b>último</b>\n";
+  await db.student.update({ where: { id }, data: { notes: raw } });
+  assert.equal((await secretary.students.byId({ id })).notes, raw);
+  assert.equal(await importLegacyNotes(db, id), 1);
+  assert.equal(await importLegacyNotes(db, id), 0);
+  const imported = await db.note.findFirstOrThrow({ where: owner });
+  assert.equal(imported.body, raw);
+  assert.equal(imported.authorId, null);
+  assert.equal(imported.occurredAt, null);
+  await secretary.students.updateNotes({ id, notes: "segunda", version: 1 });
+  await coordinator.students.updateNotes({ id, notes: "terceira" });
+  await coordinator.students.updateNotes({ id, notes: "terceira" });
+  await assert.rejects(secretary.students.updateNotes({ id, notes: "atrasada", version: 1 }), {
+    code: "CONFLICT",
+  });
+  const history = await admin.notes.history({ id: imported.id });
+  assert.deepEqual(
+    history.map((item) => item.editorId),
+    [users[2]!.id, users[1]!.id, null],
+  );
+  await admin.notes.edit({ id: imported.id, version: 3, body: "restrita", subject: "PERSONAL" });
+  const empty = await secretary.students.byId({ id });
+  assert.equal(empty.notes, null);
+  assert.equal(empty.notesVersion, 0);
+  assert.equal(empty.profileNoteId, undefined);
+  await secretary.students.updateNotes({ id, notes: null });
+  assert.equal(await secretary.notes.count(owner), 0);
+  await Promise.all([
+    secretary.students.updateNotes({ id, notes: "A" }),
+    coordinator.students.updateNotes({ id, notes: "B" }),
+  ]);
+  const active = await secretary.notes.list(owner);
+  assert.equal(active.length, 1);
+  assert.equal(active[0]!.version, 2);
+  assert.equal((await admin.notes.list(owner)).length, 2);
+  await admin.notes.remove({ id: active[0]!.id, version: 2 });
+  assert.equal((await secretary.students.byId({ id })).notes, null);
+  await secretary.students.updateNotes({ id, version: 0, notes: "nova" });
+  assert.equal((await secretary.students.byId({ id })).notes, "nova");
+  assert.equal((await db.student.findUniqueOrThrow({ where: { id } })).notes, raw);
+});

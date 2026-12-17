@@ -1,3 +1,4 @@
+import { profileNote } from "../notes/legacy.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { documentData, hasDocumentChange } from "./documents.js";
 import { currentScholarshipContractWhere } from "./scholarship.js";
@@ -45,8 +46,14 @@ export async function readStudentProfile(input: {
   const student = await input.database.student.findUnique({
     where: { id: input.id },
     include: {
+      recordsNotes: {
+        where: { profileSlot: true, deletedAt: null, subject: "GENERAL" },
+        select: { body: true, id: true, version: true },
+        take: 1,
+      },
       _count: {
         select: {
+          recordsNotes: { where: { importedFor: input.id } },
           enrollments: {
             where: {
               deletedAt: null,
@@ -76,15 +83,26 @@ export async function readStudentProfile(input: {
   }
 
   const started = await hasEffectiveEnrollment(input.database, { studentId: student.id, today });
-  return toStudentProfile(student, {
-    availableStatuses: studentStatusOptions(student.status, started),
-    finance: input.finance,
-  });
+  const linked = student.recordsNotes[0];
+  const fallback = student._count.recordsNotes === 0 ? student.notes : null;
+  const notes = linked ? linked.body || null : fallback;
+  return {
+    ...toStudentProfile(
+      { ...student, notes },
+      {
+        availableStatuses: studentStatusOptions(student.status, started),
+        finance: input.finance,
+      },
+    ),
+    notesVersion: linked?.version ?? (fallback ? 1 : 0),
+    ...(linked ? { profileNoteId: linked.id } : {}),
+  };
 }
 
 export async function createStudent(input: {
   database: StudentDatabase;
   values: StudentCreateInput;
+  authorId: string;
 }): Promise<{ id: string }> {
   assertStudentIdentity({
     cpf: input.values.cpf,
@@ -112,7 +130,12 @@ export async function createStudent(input: {
   });
 
   const student = await input.database.student.create({
-    data: toStudentCreateData({ addressId, guardianId, values: input.values }),
+    data: {
+      ...toStudentCreateData({ addressId, guardianId, values: input.values }),
+      ...(input.values.notes
+        ? { recordsNotes: { create: profileNote(input.values.notes, input.authorId) } }
+        : {}),
+    },
   });
 
   return { id: student.id };
@@ -176,7 +199,6 @@ function toStudentCreateData(input: {
     email: input.values.email ?? null,
     fullName: input.values.fullName,
     guardianId: input.guardianId,
-    notes: input.values.notes ?? null,
     phone: input.values.phone ?? null,
     status: input.values.status ?? "INTAKE",
   };

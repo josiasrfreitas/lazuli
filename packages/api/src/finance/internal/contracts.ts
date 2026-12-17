@@ -417,6 +417,7 @@ export async function createMonthlyContract(input: {
   let studentId = input.values.studentId!;
   if (input.values.newStudent) {
     const student = await createStudent({
+      authorId: input.staffUserId,
       database: input.database,
       values: input.values.newStudent,
     });

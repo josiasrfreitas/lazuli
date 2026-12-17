@@ -13,6 +13,10 @@ A **Colaborador** holds the shared registration, contact, employment and private
 **Students**:
 People who study at the school, with their guardians, contacts and addresses.
 
+**Notes and attachments**
+
+A **Nota** belongs to one student, class or semester class plan. Its current **Assunto** determines access to the entire history, including **Anexos**. An attachment is a private stored file linked to its owner. A risk signal can reference a revision without depending on the note for its own lifecycle. The old student profile field points to one Geral note until deletion or reclassification. See [ADR 0034](docs/decisions/0034-notas-e-arquivos-privados.md).
+
 **Classes**:
 The academic catalog (product line, track, stage) and the groups that meet on a schedule.
 _Avoid_: Course, group, turma

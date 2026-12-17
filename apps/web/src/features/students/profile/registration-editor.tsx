@@ -213,6 +213,10 @@ type SaveArgs = EditorProps & {
 function useEditorSave(args: SaveArgs): () => Promise<void> {
   const contact = trpc.students.updateContact.useMutation();
   const notes = trpc.students.updateNotes.useMutation();
+  const [expected] = useState(() => ({
+    version: args.profile.notesVersion,
+    noteId: args.profile.profileNoteId,
+  }));
   const utils = trpc.useUtils();
   return async () => {
     if (args.saving) return;
@@ -236,6 +240,7 @@ function useEditorSave(args: SaveArgs): () => Promise<void> {
       if (args.target === "notes")
         await notes.mutateAsync({
           id: args.profile.id,
+          ...expected,
           notes: emptyToNull(args.values.notes ?? ""),
         });
       else if (validation.parsed?.success)

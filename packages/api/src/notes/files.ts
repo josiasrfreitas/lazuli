@@ -2,7 +2,7 @@ import type { TransactionClient } from "@lazuli/db";
 import { getStorage } from "@lazuli/storage";
 import { TRPCError } from "@trpc/server";
 import { z } from "@lazuli/validators";
-import { allowedSubjects } from "@lazuli/domain";
+import { allowedSubjects } from "@lazuli/auth/capabilities";
 import type { Context } from "../trpc/context.js";
 import { claimFiles, restoreFiles, trashFiles, upload } from "../files/store.js";
 import { notFound } from "../trpc/errors.js";

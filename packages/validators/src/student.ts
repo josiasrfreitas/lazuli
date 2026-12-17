@@ -159,7 +159,12 @@ export const studentUpdateContactProcedureInputSchema = z
   .strict();
 
 export const studentUpdateNotesInputSchema = z
-  .object({ id: z.string().uuid(), notes: z.string().trim().nullish() })
+  .object({
+    id: z.string().uuid(),
+    version: z.number().int().nonnegative().optional(),
+    noteId: z.string().uuid().optional(),
+    notes: z.string().trim().nullish(),
+  })
   .strict();
 
 export const studentSearchInputSchema = z
