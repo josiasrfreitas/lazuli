@@ -8,7 +8,7 @@ import { PAYMENT_NOW } from "../support/payment-operation.js";
 type Session = Parameters<typeof readSource>[0];
 export function subject(input: { nome: string; paths: string[]; now?: Date }): {
   token: (id: string) => string;
-  read: (filters: NonNullable<Request["filtros"]>) => Promise<Result>;
+  read: (filters: NonNullable<Request["filtros"]>, role?: "ADMIN" | "SECRETARY") => Promise<Result>;
   check: (restricted: string, financial: boolean, hidden?: string) => Promise<void>;
 } {
   const ids: string[] = [];
@@ -43,8 +43,11 @@ export function subject(input: { nome: string; paths: string[]; now?: Date }): {
     };
   }
   const { nome } = input;
-  async function read(filtros: NonNullable<Request["filtros"]>): Promise<Result> {
-    const reply = await readSource(session("ADMIN"), { nome, filtros });
+  async function read(
+    filtros: NonNullable<Request["filtros"]>,
+    role: "ADMIN" | "SECRETARY" = "ADMIN",
+  ): Promise<Result> {
+    const reply = await readSource(session(role), { nome, filtros });
     assert.equal(reply.status, "ok");
     return reply.result;
   }
