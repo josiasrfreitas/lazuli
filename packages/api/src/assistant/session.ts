@@ -115,9 +115,7 @@ function reader(session: Session, options: { state: State; signal: AbortSignal }
   };
 }
 export async function openConversation(
-  session: Session,
-  conversationId: string,
-  { signal }: { signal: AbortSignal },
+  ...[session, conversationId, { signal }]: [Session, string, { signal: AbortSignal }]
 ): Promise<Conversation> {
   const state = conversations.get(conversationId);
   if (!state) deny();
@@ -169,18 +167,27 @@ export async function openConversation(
     },
     async keep(result, from) {
       await checked(() => {
-        if (!from.length) deny();
+        if (from.length === 0) deny();
         for (const id of from) saved(state, id);
         return Promise.resolve();
       });
       return store(state, result);
     },
-    async discard(ids) {
+    discard(ids) {
       for (const id of ids) state.results.delete(id);
+      return Promise.resolve();
     },
     result: (id) => checked(() => Promise.resolve(saved(state, id))),
-    mask: (text) => checked(async ({ aliases }) => (await aliases()).mask(text)),
-    deliver: (text) => checked(async ({ aliases }) => (await aliases()).deliver(text)),
+    mask: (text) =>
+      checked(async ({ aliases }) => {
+        const directoryEntries = await aliases();
+        return directoryEntries.mask(text);
+      }),
+    deliver: (text) =>
+      checked(async ({ aliases }) => {
+        const directoryEntries = await aliases();
+        return directoryEntries.deliver(text);
+      }),
     window: (request) =>
       checked(async ({ aliases }) => {
         if (request.conversation !== conversationId) deny();

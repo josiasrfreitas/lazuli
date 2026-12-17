@@ -3,9 +3,9 @@ import type { Aliases } from "./aliases.js";
 import type { Result, Row, Cell } from "./result.js";
 import { SourceError } from "./sources/contract.js";
 const collator = new Intl.Collator("pt-BR", { numeric: true });
-function compare(a: Cell, b: Cell): number {
-  if (typeof a === "number" && typeof b === "number") return a - b;
-  return collator.compare(String(a ?? ""), String(b ?? ""));
+function compare(left: Cell, right: Cell): number {
+  if (typeof left === "number" && typeof right === "number") return left - right;
+  return collator.compare(String(left ?? ""), String(right ?? ""));
 }
 export function page(
   request: ResultRequest,
@@ -20,11 +20,11 @@ export function page(
   });
   const project = (row: Row): Row =>
     Object.fromEntries(
-      columns.map((key) => {
+      columns.map((key): [string, Cell] => {
         const value = row[key] ?? null;
         if (typeof value !== "string") return [key, value];
         const shown = aliases.deliver(value);
-        if (shown.unknown.length) throw new SourceError("Referência indisponível.");
+        if (shown.unknown.length > 0) throw new SourceError("Referência indisponível.");
         return [key, shown.text];
       }),
     );
@@ -32,8 +32,8 @@ export function page(
   if (sort) {
     if (!columns.includes(sort.column)) throw new SourceError("Ordenação indisponível.");
     rows.sort(
-      (a, b) =>
-        compare(a[sort.column] ?? null, b[sort.column] ?? null) *
+      (left, right) =>
+        compare(left[sort.column] ?? null, right[sort.column] ?? null) *
         (sort.direction === "asc" ? 1 : -1),
     );
   }
