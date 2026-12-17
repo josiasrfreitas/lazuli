@@ -87,34 +87,22 @@ export class Aliases implements References {
   mask(text: string): string {
     const options = new Map<string, Set<string>>();
     for (const [id, entry] of this.entries) {
-      for (const name of [entry.name, ...(entry.documents ?? [])]) {
-        if (!name?.trim()) continue;
-        const key = normalize(name);
+      const terms = [entry.name, ...(entry.documents ?? [])];
+      const [first, ...rest] = entry.name.match(/[\p{L}\p{M}]+/gu) ?? [];
+      if (first && entry.kind !== "TURMA") {
+        terms.push(first, ...rest.map((last) => first + " " + last));
+      }
+      for (const term of terms) {
+        if (!term) continue;
+        const key = compact(term);
+        if (!key) continue;
         const ids = options.get(key) ?? new Set<string>();
         ids.add(id);
         options.set(key, ids);
       }
     }
-    const words = [...text.matchAll(/[\p{L}\p{M}\p{N}_]+/gu)];
-    let output = "";
-    let cursor = 0;
-    const lengths = [...new Set([...options.keys()].map((key) => key.length))].sort(
-      (a, b) => b - a,
-    );
-    const folded = text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase();
-    for (const word of words) {
-      const start = word.index;
-      if (start < cursor) continue;
-      for (const size of lengths) {
-        const end = start + size;
-        const ids = options.get(folded.slice(start, end));
-        if (!ids || end > text.length || /[\p{L}\p{N}_]/u.test(text[end] ?? "")) continue;
-        output += text.slice(cursor, start) + this.choice(ids);
-        cursor = end;
-        break;
-      }
-    }
-    return output + text.slice(cursor);
+    const clean = text.replaceAll(/\S+@\S+/gu, hidden);
+    return redactContacts(substitute(clean, options, (ids) => this.choice(ids)));
   }
   private choice(ids: Set<string>): string {
     const tokens = [...ids].map((id) => this.token(id));
@@ -130,4 +118,56 @@ export class Aliases implements References {
     });
     return { text: missing.size ? "" : translated, unknown: [...missing] };
   }
+}
+
+const hidden = "[contato não localizado]";
+function compact(value: string): string {
+  return normalize(value).replaceAll(/[^\p{L}\p{N}]/gu, "");
+}
+
+function substitute(
+  text: string,
+  options: Map<string, Set<string>>,
+  choice: (ids: Set<string>) => string,
+): string {
+  const words = [...text.matchAll(/[\p{L}\p{M}\p{N}_]+/gu)];
+  let output = "",
+    cursor = 0;
+  const longest = Math.max(0, ...Array.from(options.keys(), (key) => key.length));
+  for (const [i, word] of words.entries()) {
+    if (word.index < cursor) continue;
+    let key = "",
+      end = word.index,
+      found: Set<string> | undefined;
+    for (let j = i; j < words.length; j++) {
+      const next = words[j];
+      if (!next) break;
+      key += compact(next[0]);
+      if (key.length > longest) break;
+      const ids = options.get(key);
+      if (ids) {
+        found = ids;
+        end = next.index + next[0].length;
+      }
+    }
+    if (found) {
+      output += text.slice(cursor, word.index) + choice(found);
+      cursor = end;
+    }
+  }
+  return output + text.slice(cursor);
+}
+function redactContacts(text: string): string {
+  // Keep dates, currency and existing references separate from adjacent phone numbers.
+  const values: string[] = [];
+  return text
+    .replaceAll(/[\uE000\uE001]/gu, " ")
+    .replaceAll(
+      /(?<![\d./-])(?:\d{4}-\d{2}-\d{2}|\d{1,2}([/-])\d{1,2}\1(?:\d{4}|\d{2})|R\$\s*(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{2})?|(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}|[a-z]+_\d+|r\d+)(?!\d|[./-]\d)/giu,
+      (value) => "\uE000" + String(values.push(value) - 1) + "\uE001",
+    )
+    .replaceAll(/(?:\+?\s*)?\(?(?:\d[\s()./-]*){6,}\d/gu, (match) =>
+      match.trimStart() === match ? hidden : " " + hidden,
+    )
+    .replaceAll(/\uE000(\d+)\uE001/gu, (_, i: string) => values[Number(i)] ?? "");
 }
