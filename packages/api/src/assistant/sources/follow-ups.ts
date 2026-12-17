@@ -8,6 +8,7 @@ import {
   weekdays,
   weekdayNames,
   person,
+  teacher,
   reference,
   limit,
   SourceError,
@@ -39,9 +40,9 @@ export const followUps: Source = {
     acompanhamento: field("Acompanhamento", reference),
     intervencao: field("Intervenção", reference),
     aluno: field("Aluno", person),
-    colaborador: field("Registrado por", person),
+    colaborador: field("Registrado por", teacher),
   },
-  async query({ tx, actor, from, to, personIds, references }) {
+  async query({ tx, actor, from, to, personIds, references, columns }) {
     const students = personIds?.get("aluno");
     const staff = personIds?.get("colaborador");
     const rows = await tx.pedagogicalFollowUp.findMany({
@@ -74,7 +75,7 @@ export const followUps: Source = {
         acompanhamento: references.token(row.id),
         intervencao: references.token(row.interventionId),
         aluno: references.token(row.intervention.studentId),
-        colaborador: references.token(row.recordedById),
+        colaborador: columns.has("colaborador") ? references.token(row.recordedById) : null,
       };
     });
   },

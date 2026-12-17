@@ -24,13 +24,15 @@ import {
 export const occurrences: Source = {
   key: "lista_ocorrencias",
   subject: "ocorrências",
-  meaning: "Ocorrência por data da aula ou do fato, sem relato.",
+  meaning:
+    "Ocorrência por data da aula ou do fato, sem relato. Sem ambas as datas, fica fora dos filtros de mês e período. cadastro é o dia de registro em São Paulo.",
   date: { column: "data", basis: "event", meaning: "Data da aula ou do fato." },
   example: "situacao=OPEN",
   paths: ["occurrences.list", "classes.list"],
   capabilities: [],
   columns: {
     data: field("Data", day),
+    cadastro: field("Cadastro", day),
     mes: field("Mês", month),
     hora: field("Hora", label),
     turno: shift,
@@ -95,7 +97,8 @@ export const occurrences: Source = {
       const time = session ? timeOnly(session.startTime) : row.occurredTime;
       const turma = session ? references.token(session.classId) : null;
       return {
-        ...dateFields(date ? dateOnly(date) : saoPauloDateOnly(row.createdAt)),
+        ...dateFields(date ? dateOnly(date) : null),
+        cadastro: saoPauloDateOnly(row.createdAt),
         ...(time ? timeFields(time) : { hora: null, turno: null }),
         ocorrencia: references.token(row.id),
         aluno: references.token(row.studentId),
