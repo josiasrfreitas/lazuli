@@ -197,6 +197,8 @@ function reader(
   options: { state: State; signal: AbortSignal; conversationId: string },
 ) {
   const { state, signal } = options;
+  // Each read rebuilds the directory. Keep typed fragments only for this open turn.
+  const literals = new Map<string, string>();
   return async <T>(run: (read: Read) => Promise<T>): Promise<T> => {
     signal.throwIfAborted();
     return session.db.$transaction(
@@ -213,7 +215,7 @@ function reader(
           .filter((source) => holdsCapability(actor, ...source.capabilities))
           .map((source) => permitted(source, actor));
         const aliases = async (): Promise<Aliases> =>
-          new Aliases(state, await directory(tx, visible));
+          new Aliases({ ...state, literals }, await directory(tx, visible));
         const response = await run({ tx, actor, visible, aliases });
         signal.throwIfAborted();
         return response;

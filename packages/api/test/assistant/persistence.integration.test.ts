@@ -196,3 +196,25 @@ void it("keeps a second reservation in the period of its ledger row or refuses i
   assert.equal(usage.inputTokens, 10);
   assert.equal(usage.uncertainUsd, null);
 });
+
+void it("restores a masked mention from the database without storing its literal", async () => {
+  await db.user.update({ where, data: { chatVersion: "LAPIS" } });
+  const id = crypto.randomUUID();
+  const lease = await begin(session, { sessionId: id, fresh: true });
+  const active = await restore(session);
+  const options = { signal: new AbortController().signal };
+  const conversation = await openConversation(session, active.local, options);
+  const literal = "Inexistentissima";
+  const question = await conversation.mask("aluna " + literal);
+  const marker = question.match(/PESSOA_NAO_LOCALIZADA_\d+/u)?.[0];
+  assert.ok(marker);
+  active.history.archive.push({ question, answer: marker, ids: [], calls: new Map() });
+  const value = await serialize(session, active);
+  assert.ok(!value.includes(literal));
+  await forgetConversation(session, active.local);
+  await finish(session, { lease, checkpoint: { ordinal: active.ordinal, value }, aborted: false });
+  const restored = await restore(session, id);
+  const next = await openConversation(session, restored.local, options);
+  assert.deepEqual(await next.deliver(marker), { text: "esse nome", unknown: [] });
+  await forgetConversation(session, restored.local);
+});

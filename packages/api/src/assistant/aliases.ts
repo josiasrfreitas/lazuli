@@ -130,10 +130,23 @@ export class Aliases implements References {
   readonly documents = new Map<string, string>();
   readonly stages = new Map<string, string>();
   readonly names = new Map<string, string>();
+  private readonly literals: Map<string, string>;
   constructor(
-    readonly book: AliasBook,
+    readonly book: AliasBook & { literals?: Map<string, string> },
     readonly entries: Directory,
   ) {
+    this.literals = book.literals ?? new Map();
+    this.indexDocuments();
+    for (const [id, token] of book.ids) {
+      if (token.startsWith("BUSCA_")) this.searches.set(token, id);
+      if (token.startsWith("PESSOA_") && id.startsWith("PESSOA_"))
+        this.literals.set(token, this.literals.get(token) ?? "esse nome");
+      const entry = entries.get(id);
+      if (entry) this.names.set(token, entry.name);
+    }
+  }
+  private indexDocuments(): void {
+    const { entries, book } = this;
     for (const [id, entry] of entries) {
       if (entry.kind === "PAGADOR") continue;
       const digits = entry.cpf?.normalize("NFKC").replaceAll(/\D/gu, "");
@@ -144,11 +157,6 @@ export class Aliases implements References {
         name: digits.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/u, "$1.$2.$3-$4"),
         kind: "DOCUMENTO",
       });
-    }
-    for (const [id, token] of book.ids) {
-      if (token.startsWith("BUSCA_")) this.searches.set(token, id);
-      const entry = entries.get(id);
-      if (entry) this.names.set(token, entry.name);
     }
   }
   token(id: string): string {
@@ -227,6 +235,7 @@ export class Aliases implements References {
       kind + "_" + String(this.book.ids.size + 1).padStart(ordinalWidth, "0");
     this.book.ids.set(key, value);
     if (kind === "BUSCA") this.searches.set(value, key);
+    else this.literals.set(value, literal);
     return value;
   }
   private choice(ids: Set<string>, { before, literal }: Mention): string {
@@ -291,6 +300,8 @@ export class Aliases implements References {
       new RegExp(String.raw`\b${aliasPattern.source}\b`, "giu"),
       (value) => {
         const token = value.toUpperCase();
+        const literal = this.literals.get(token);
+        if (literal) return literal;
         const granted =
           this.book.mentions.has(token) ||
           [...this.book.reads.values()].some((tokens) => tokens.has(token));

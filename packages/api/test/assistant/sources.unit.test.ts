@@ -179,3 +179,17 @@ void it("does not redirect a person present in both roles when other filters exc
   assert.deepEqual(result.rows, []);
   assert.deepEqual(result.notes, []);
 });
+
+void it("requires clarification for ambiguous person filters even with no rows", () => {
+  const marker = "PESSOA_AMBIGUA_007";
+  const filters: Record<string, string>[] = [
+    { pagador: marker },
+    { campoNome: "aluno", nomeContem: marker },
+    { nomeComeca: marker },
+  ];
+  for (const filter of filters)
+    assert.throws(
+      () => planFilters({ source: installments, refs: references }, filter).select([]),
+      /mais de uma pessoa.*referências.*pergunte/u,
+    );
+});

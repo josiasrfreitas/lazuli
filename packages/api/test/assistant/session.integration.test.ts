@@ -105,6 +105,9 @@ void it("keeps hostile names and documents out of prompts and resolves exactly o
 void it("presents both namesakes without selecting one", async () => {
   const chat = await openConversation(session, await createConversation(session), options);
   const masked = await chat.mask("Quero " + duplicate + "!");
+  const marker = masked.match(/PESSOA_AMBIGUA_\d+/u)?.[0];
+  assert.ok(marker);
+  assert.deepEqual(await chat.deliver(marker), { text: duplicate, unknown: [] });
   const tokens = masked.match(/ALUNO_\d+/gu);
   assert.ok(tokens);
   assert.equal(new Set(tokens).size, 2);
@@ -246,7 +249,7 @@ void it("projects CPF aliases by value, never RG, and rechecks the document on d
   assert.ok(refreshed.result.rows.every((row) => row.cpf === null && row.cpf_responsavel === null));
   assert.deepEqual(await chat.deliver(token), { text: "", unknown: [token] });
 });
-void it("masks unlinked guardians and staff without granting a readable identity", async () => {
+void it("echoes only the typed fragment for unlinked guardians and staff without granting identity", async () => {
   const guardian = await db.guardian.create({ data: { fullName: "Ione Ficticia" } });
   try {
     const staff = await db.user.findUniqueOrThrow({ where: { id: ADMIN.id } });
@@ -255,7 +258,8 @@ void it("masks unlinked guardians and staff without granting a readable identity
       const masked = await chat.mask(name);
       assert.notEqual(masked, name);
       const delivered = await chat.deliver(masked);
-      assert.equal(delivered.text, "");
+      assert.equal(delivered.text, name);
+      assert.doesNotMatch(masked, /(?:RESPONSAVEL|COLABORADOR)_\d+/u);
     }
   } finally {
     await db.guardian.delete({ where: { id: guardian.id } });

@@ -72,3 +72,23 @@ void it("retains prefix and substring searches across turns without persisting t
   assert.equal(next.matchesName(next.token("first"), marker, true), true);
   assert.ok(!JSON.stringify([...book.ids]).includes("Exe"));
 });
+
+void it("returns only the typed fragment for local markers and refuses another conversation's markers", () => {
+  const entries = new Map([
+    ["a", { name: "Ana Teste", kind: "ALUNO" as const }],
+    ["b", { name: "Ana Segunda", kind: "ALUNO" as const }],
+  ]);
+  const book = createAliasBook();
+  const local = new Aliases(book, entries);
+  const other = new Aliases(createAliasBook(), entries);
+  for (const literal of ["aNA", "Inexistente"]) {
+    const masked = local.mask("aluna " + literal);
+    const marker = masked.match(/PESSOA_(?:AMBIGUA|NAO_LOCALIZADA)_\d+/u)?.[0];
+    assert.ok(marker);
+    assert.ok(!masked.includes(literal));
+    assert.deepEqual(local.deliver(marker), { text: literal, unknown: [] });
+    assert.deepEqual(other.deliver(marker), { text: "", unknown: [marker] });
+    assert.equal(local.personRef(marker), undefined);
+    assert.ok(!JSON.stringify([...book.ids]).includes(literal));
+  }
+});
