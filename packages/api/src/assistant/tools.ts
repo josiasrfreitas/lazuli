@@ -1,3 +1,4 @@
+import type { ToolDetail } from "./answer.js";
 import { AmbiguousColumn } from "./calculation/ambiguous-column.js";
 import {
   describeCalculation,
@@ -52,10 +53,10 @@ function executor(conversation: Conversation, state: State): Execute {
   const { signal, calls, results, abort } = state;
   return async function execute(input: Input, { run, about }) {
     const startedAt = performance.now();
-    const record = (end: Omit<ToolRecord, "tool" | "duration_ms">): void => {
-      note(() =>
-        state.record({ ...about, ...end, duration_ms: Math.round(performance.now() - startedAt) }),
-      );
+    const record = (end: Omit<ToolRecord, "tool" | "duration_ms">, message?: string): void => {
+      const duration_ms = Math.round(performance.now() - startedAt);
+      note(() => state.record({ ...about, ...end, duration_ms }));
+      note(() => state.detail?.(detailOf({ about, end, input, duration_ms, message })));
     };
     try {
       signal.throwIfAborted();
@@ -72,13 +73,15 @@ function executor(conversation: Conversation, state: State): Execute {
           error instanceof SchemaReply
             ? { outcome: "schema" }
             : { outcome: "refused", code: toolCode(error, "read_refused") },
+          error.message,
         );
         return { erro: error.message };
       }
       const code = error instanceof Error ? toolCode(error) : undefined;
-      record({ outcome: "failed", ...(code ? { code } : {}) });
+      const told = "Não consegui concluir.";
+      record({ outcome: "failed", ...(code ? { code } : {}) }, told);
       abort.abort(error);
-      return { erro: "Não consegui concluir." };
+      return { erro: told };
     }
   };
 }
@@ -92,7 +95,27 @@ type State = {
   previous: Set<string>;
   /** Keeps what a call did, in codes, for the log. */
   record: (call: ToolRecord) => void;
+  /** Keeps the whole call for the developer's details, when they are asked for. */
+  detail?: ((call: ToolDetail) => void) | undefined;
 };
+type Detailed = {
+  about: Pick<ToolRecord, "tool">;
+  end: Omit<ToolRecord, "tool" | "duration_ms">;
+  input: Input;
+  duration_ms: number;
+  message: string | undefined;
+};
+function detailOf({ about, end, input, duration_ms, message }: Detailed): ToolDetail {
+  return {
+    tool: about.tool,
+    input: JSON.stringify(input, null, 2),
+    outcome: end.outcome,
+    ...(end.code ? { code: end.code } : {}),
+    ...(message ? { message } : {}),
+    ...(end.rows === undefined ? {} : { rows: end.rows }),
+    duration_ms,
+  };
+}
 export function tools(conversation: Conversation, state: State): ToolSet {
   const { events, signal, results, catalog } = state;
   const execute = executor(conversation, state);

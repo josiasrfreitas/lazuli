@@ -1,4 +1,4 @@
-import type { AnswerEvent, AnswerFailure, AnswerPart } from "@lazuli/api";
+import type { AnswerDetails, AnswerEvent, AnswerFailure, AnswerPart } from "@lazuli/api";
 
 /*
  * One question and its answer, as the events build it. Pure, so the order of the parts, a stop in
@@ -28,6 +28,8 @@ export type Turn = {
     /** The answer was cut off on the way: the server may have finished it. */
     lost?: boolean;
   } | null;
+  /** What the answer did: sent only to the developer's account, kept only on this screen. */
+  details?: AnswerDetails;
 };
 
 export function startTurn(id: string, question: string): Turn {
@@ -116,6 +118,9 @@ export function applyEvent(turn: Turn, event: AnswerEvent): Turn {
     }
     case "failed": {
       return failTurn(turn, { reason: event.reason, retryAfterSeconds: event.retryAfterSeconds });
+    }
+    case "details": {
+      return { ...turn, details: event.details };
     }
     case "done": {
       return finishTurn(turn);

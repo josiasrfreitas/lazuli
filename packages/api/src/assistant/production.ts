@@ -3,7 +3,7 @@ import { newRecord, note, type AnswerOutcome, type AnswerRecord } from "./record
 import { randomUUID } from "node:crypto";
 import { createReservedAssistantModel } from "@lazuli/integrations/chat-model";
 import { currentActor } from "./actor.js";
-import type { AnswerEvent } from "./answer.js";
+import type { AnswerDetails, AnswerEvent, ToolDetail } from "./answer.js";
 import { decode } from "./parts.js";
 
 import { emit, createAssistant } from "./engine.js";
@@ -32,10 +32,16 @@ type RequestTurn = {
   send: Events;
 };
 type Lease = Awaited<ReturnType<typeof begin>>;
-type Attempt = { lease: Lease; request: RequestTurn; record: AnswerRecord };
+type Attempt = {
+  lease: Lease;
+  request: RequestTurn;
+  record: AnswerRecord;
+  /** Present only for the developer's account. */
+  details?: ToolDetail[] | undefined;
+};
 async function generate(
   session: Session,
-  { lease, active, request, record }: Attempt & { active: Active },
+  { lease, active, request, record, details }: Attempt & { active: Active },
 ): Promise<AnswerEvent[]> {
   const { signal, send, question } = request;
   const { local, history } = active;
@@ -58,7 +64,12 @@ async function generate(
     shareTraffic: false,
     beforeSend: accounting.beforeSend,
   });
-  const answer = createAssistant(model, { ...accounting, failure: logFailure, record });
+  const answer = createAssistant(model, {
+    ...accounting,
+    failure: logFailure,
+    record,
+    ...(details ? { details } : {}),
+  });
   const pending: AnswerEvent[] = [];
   await answer(
     await currentActor(session),
@@ -98,6 +109,10 @@ async function replay(session: Session, { id, signal, send, turn }: RequestTurn)
     await forgetConversation(session, local);
   }
 }
+/** The record in codes plus the whole of each call: what the developer's account is shown. */
+function detailsOf(record: AnswerRecord, tools: ToolDetail[]): AnswerDetails {
+  return { ...record, tools };
+}
 function outcomeOf(last: AnswerEvent | undefined): AnswerOutcome {
   if (last?.type === "done") return "delivered";
   return last?.type === "failed" ? last.reason : "failed";
@@ -130,12 +145,13 @@ async function answerTurn(
   session: Session,
   { lease, request, record }: Attempt,
 ): Promise<AnswerOutcome> {
+  const details = session.staffUser?.role === "SYSTEM_ADMIN" ? [] : undefined;
   const { id, fresh, signal, send } = request;
   let active: Active | undefined;
   let committed = false;
   try {
     active = await restore(session, fresh ? undefined : id);
-    const pending = await generate(session, { lease, active, request, record });
+    const pending = await generate(session, { lease, active, request, record, details });
     if (pending.at(-1)?.type === "done") {
       active.history.archive.at(-1)!.turn = request.turn;
       const value = await serialize(session, active);
@@ -147,8 +163,11 @@ async function answerTurn(
       });
       committed = true;
     }
-    for (const event of pending) await send(event);
-    return outcomeOf(pending.at(-1));
+    const last = pending.at(-1);
+    for (const event of pending.slice(0, -1)) await send(event);
+    if (details) await send({ type: "details", details: detailsOf(record, details) });
+    if (last) await send(last);
+    return outcomeOf(last);
   } finally {
     try {
       if (!committed) await finish(session, { lease, aborted: signal.aborted });
