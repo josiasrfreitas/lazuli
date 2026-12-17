@@ -35,26 +35,29 @@
   "dependencies": {
     "@base-ui/react": "catalog:",
     "@shadcn/react": "catalog:",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/react": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
+    "date-fns": "^4.4.0",
     "lucide-react": "catalog:",
+    "react-big-calendar": "^1.20.0",
     "tailwind-merge": "catalog:",
     "tailwindcss": "catalog:",
-    "tw-animate-css": "catalog:",
-    "date-fns": "^4.4.0",
-    "react-big-calendar": "^1.20.0"
+    "tw-animate-css": "catalog:"
   },
   "devDependencies": {
     "@lazuli/eslint-config": "workspace:*",
     "@lazuli/tsconfig": "workspace:*",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
+    "@types/react-big-calendar": "^1.16.3",
     "@types/react-dom": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "shadcn": "catalog:",
     "tsx": "catalog:",
-    "typescript": "catalog:",
-    "@types/react-big-calendar": "^1.16.3"
+    "typescript": "catalog:"
   }
 }

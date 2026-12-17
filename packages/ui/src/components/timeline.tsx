@@ -20,6 +20,7 @@ export type TimelineItem = {
 
 export type TimelineGroup = {
   id: string;
+  /** Empty for a single list that already has a heading outside. */
   label: string;
   description?: ReactNode;
   items: readonly TimelineItem[];
@@ -52,12 +53,18 @@ export function Timeline({
       {visibleGroups.length === 0
         ? emptyState
         : visibleGroups.map((group) => (
-            <section key={group.id} aria-label={group.label} className="lz-timeline-group">
-              <header className="lz-timeline-heading">
-                {group.label && <h2>{group.label}</h2>}
-                {group.description && <span>{group.description}</span>}
-              </header>
-              <ol className="lz-timeline-list" aria-label={group.label}>
+            <section
+              key={group.id}
+              aria-label={group.label || undefined}
+              className="lz-timeline-group"
+            >
+              {(group.label || group.description) && (
+                <header className="lz-timeline-heading">
+                  {group.label && <h2>{group.label}</h2>}
+                  {group.description && <span>{group.description}</span>}
+                </header>
+              )}
+              <ol className="lz-timeline-list" aria-label={group.label || undefined}>
                 {group.items.map((item) => (
                   <li key={item.id} className="lz-timeline-item" data-timeline-id={item.id}>
                     <span className="lz-timeline-marker" aria-hidden="true">
