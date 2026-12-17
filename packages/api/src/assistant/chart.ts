@@ -5,6 +5,7 @@ import { units } from "./calculation/units.js";
 import type { Cell, Result, Row } from "./result.js";
 
 type Chart = Extract<AnswerPart, { type: "chart" }>;
+type Visual = Chart | Extract<AnswerPart, { type: "table" }>;
 export const timeRequired =
   "Para mostrar a evolução, preciso de uma data ou mês para cada valor. Posso comparar as categorias em barras.";
 const maxCellsPerAxis = 24;
@@ -92,6 +93,12 @@ function series(chart: Chart, rows: Row[]): string | undefined {
   return;
 }
 
+/** A combo whose line repeats its bars has one measure, however the repetition was written. */
+export function withoutEcho(piece: Visual): Visual {
+  if (piece.type !== "chart" || piece.form !== "combo") return piece;
+  return { ...piece, extra: piece.extra.filter((name) => name !== piece.y) };
+}
+
 export function chartProblem(chart: Chart, result: Result): string | undefined {
   const { rows, columns } = result;
   if (rows.length === 0) return "o resultado está vazio.";
@@ -115,8 +122,8 @@ export function chartProblem(chart: Chart, result: Result): string | undefined {
 
 function formProblem(chart: Chart, rows: Row[]): string | undefined {
   if (["line", "area"].includes(chart.form)) return timeline(chart, rows);
-  if (chart.form === "combo" && (chart.extra.length !== 1 || chart.split !== null))
-    return "combo exige y para barras e uma medida em extra para a linha, sem split.";
+  if (chart.form === "combo" && (chart.extra.length > 1 || chart.split !== null))
+    return "combo exige y para barras e, para a linha, uma medida em extra ou extra=[] para repetir y, sem split.";
   if (chart.form === "heatmap") return heatProblem(chart, rows);
   if (chart.form === "stacked-100") return normalizedProblem(chart, rows);
   return;

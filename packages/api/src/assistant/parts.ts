@@ -2,7 +2,7 @@ import { ASSISTANT_TABLE_COLUMNS } from "@lazuli/validators";
 import { EngineError } from "./engine-error.js";
 import { Output } from "ai";
 import { z } from "zod/v4";
-import { chartColumns, chartProblem, legacyForm, timeRequired } from "./chart.js";
+import { chartColumns, chartProblem, legacyForm, timeRequired, withoutEcho } from "./chart.js";
 import { part, storedPart, type Candidate } from "./part-schema.js";
 import { chartProjection, tableProjection, PartError, requirePart, numbers } from "./visuals.js";
 import type { AnswerPart } from "./answer.js";
@@ -154,7 +154,7 @@ async function validate(piece: Candidate, context: Reader): Promise<string | Ans
   try {
     if (piece.type === "numbers") return await numbers(piece, load);
     const result = await load(piece.result);
-    const visual: Visual =
+    const visual = withoutEcho(
       piece.type === "chart" && !("form" in piece)
         ? {
             ...piece,
@@ -164,7 +164,8 @@ async function validate(piece: Candidate, context: Reader): Promise<string | Ans
             width: "full",
             style: null,
           }
-        : piece;
+        : piece,
+    );
     const issue = problem(visual, result);
     if (issue) throw new PartError(issue);
     return visual.type === "table"

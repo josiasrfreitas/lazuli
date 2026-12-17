@@ -112,7 +112,8 @@ const CARRIES: Record<ChartForm, (facts: ChartFacts) => boolean> = {
   [SHARES]: (facts) => fewSeries(facts) && sharesOfEach(facts),
   line: runsInOrder,
   area: runsInOrder,
-  combo: ({ split, series }) => !split && series === 2,
+  // With one measure, the line runs over its own bars.
+  combo: ({ split, series }) => !split && series <= 2,
   ring: partsOfWhole,
   pie: partsOfWhole,
   heatmap: ({ split, points }) => split && points <= MAX_CELLS,
@@ -145,7 +146,7 @@ const READS: Record<ChartForm, (facts: ChartFacts) => boolean> = {
   [SHARES]: pilesUp,
   line: ({ points }) => points >= MIN_LINE_POINTS,
   area: ({ points }) => points >= MIN_LINE_POINTS,
-  combo: ({ time }) => time,
+  combo: ({ time, series }) => time && series === 2,
   // A pile of months does not say how time went.
   ring: ({ time }) => !time,
   pie: ({ time }) => !time,

@@ -173,8 +173,16 @@ void test("takes a ranking of months as bars, and a timeline whole", async () =>
     assert.deepEqual(decoded.problems, []);
   }
 });
+void test("draws bars and a line of one measure, left alone or repeated in extra", async () => {
+  for (const extra of [[], ["valor"]]) {
+    const decoded = await read({ ...monthly({}, "combo"), extra }, months);
+    assert.deepEqual(decoded.problems, []);
+    const [, piece] = decoded.answer;
+    assert.deepEqual(piece && "extra" in piece && [piece.form, piece.extra], ["combo", []]);
+  }
+});
 const invalid: [object, RegExp, Result?][] = [
-  [{ ...chart, form: "combo" }, /combo/],
+  [{ ...chart, form: "combo", split: "serie" }, /combo/],
   [{ ...chart, form: "stacked-100", extra: ["valor"] }, /repita/],
   [
     { ...chart, form: "stacked-100", split: "serie" },

@@ -11,7 +11,7 @@ import {
   columnLimit,
   titleLimit,
 } from "./parts.js";
-import { chartColumns, timeRequired } from "./chart.js";
+import { chartColumns, timeRequired, withoutEcho } from "./chart.js";
 import { chartProjection, tableProjection, PartError } from "./visuals.js";
 import type { Result } from "./result.js";
 
@@ -48,8 +48,10 @@ const request = z
 type Request = z.infer<typeof request>;
 
 function valid(input: object, source: Result): Visual | undefined {
-  const piece = part.safeParse(input).data;
-  if (!piece || piece.type === "text" || piece.type === "numbers" || problem(piece, source)) return;
+  const read = part.safeParse(input).data;
+  if (!read || read.type === "text" || read.type === "numbers") return;
+  const piece = withoutEcho(read);
+  if (problem(piece, source)) return;
   try {
     if (piece.type === "table") tableProjection(piece, source);
     else chartProjection(piece, source);

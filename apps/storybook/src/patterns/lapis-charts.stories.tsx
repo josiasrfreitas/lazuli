@@ -208,6 +208,11 @@ export const SharesWritten: Story = { args: { part: styled(stages, { labels: "pe
 
 export const BarsAndLine: Story = { args: { part: money("combo", ["previsto_reais"]) } };
 
+/** One measure in both marks: the line retraces the bars. */
+export const BarsAndLineOfOneMeasure: Story = {
+  args: { part: styled(money("combo", []), { labels: "value" }) },
+};
+
 export const HeatMap: Story = {
   args: { part: slots },
   play: async ({ canvas, userEvent }) => {

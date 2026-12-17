@@ -149,6 +149,19 @@ void it("draws a second measure as a line over the bars", () => {
   assert.ok(model.forms.includes("combo"));
 });
 
+void it("draws one measure as bars and line only when that is what was asked", () => {
+  const months = windowOf([
+    { mes: "2026-01", alunos: 4 },
+    { mes: "2026-02", alunos: 5 },
+    { mes: "2026-03", alunos: 6 },
+  ]);
+  const model = draw(months, { form: "combo", ["x"]: "mes" });
+  assert.equal(model.form, "combo");
+  // One entry: the legend and the note would otherwise say the measure twice.
+  assert.equal(model.block.series.length, 1);
+  assert.ok(!draw(months, { form: "line", ["x"]: "mes" }).forms.includes("combo"));
+});
+
 void it("keeps the reference the server worked out, whatever the chart shows", () => {
   const model = draw(classes, {
     referenceValue: 5,

@@ -3,6 +3,7 @@ import { after, it } from "node:test";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 
+import type { ChartLook } from "../../src/features/inicio/answer/answer-chart.js";
 import type { ChartBlock, ResultColumn, Row } from "../../src/features/catalog-blocks/spec.js";
 
 // recharts draws nothing without a size, which jsdom never measures.
@@ -45,6 +46,7 @@ const { HeatChart } = await import("../../src/features/assistant/heat-chart.js")
 const { PLAIN } = await import("../../src/features/assistant/chart-style.js");
 const { chartModel } = await import("../../src/features/assistant/chart-model.js");
 
+const LOOK: ChartLook = { colors: ["var(--chart-1)"] };
 const MONTHS: Row[] = [
   { category: "2026-01", value: 2 },
   { category: "2026-02", value: 3 },
@@ -57,7 +59,10 @@ const COLUMNS: ResultColumn[] = [
   { name: "value", label: "Alunos", type: "number", identifiesPerson: false },
 ];
 
-function draw(mark: "bar" | "line", look: boolean): { host: HTMLElement; close: () => void } {
+function draw(
+  mark: "bar" | "line",
+  look: ChartLook | undefined,
+): { host: HTMLElement; close: () => void } {
   const block: ChartBlock = {
     type: "chart",
     result: "r1",
@@ -69,16 +74,7 @@ function draw(mark: "bar" | "line", look: boolean): { host: HTMLElement; close: 
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  act(() =>
-    root.render(
-      <AnswerChart
-        block={block}
-        columns={COLUMNS}
-        look={look ? { colors: ["var(--chart-1)"] } : undefined}
-        rows={MONTHS}
-      />,
-    ),
-  );
+  act(() => root.render(<AnswerChart block={block} columns={COLUMNS} look={look} rows={MONTHS} />));
   return {
     host,
     close: () => {
@@ -96,7 +92,7 @@ async function press(target: Element, key: string): Promise<void> {
 }
 
 void it("says each point once as the arrows move over the chart", async () => {
-  const { host, close } = draw("bar", true);
+  const { host, close } = draw("bar", LOOK);
   const region = host.querySelector("[role=status]");
   assert.ok(region);
   assert.equal(region.textContent, "");
@@ -119,7 +115,7 @@ void it("says each point once as the arrows move over the chart", async () => {
 });
 
 function strokes(look: boolean): number {
-  const { host, close } = draw("line", look);
+  const { host, close } = draw("line", look ? LOOK : undefined);
   const path = host.querySelector(".recharts-line-curve")?.getAttribute("d") ?? "";
   close();
   return path.split("M").length - 1;
@@ -128,6 +124,21 @@ function strokes(look: boolean): number {
 void it("breaks the line at a month without a value, only in the answers of Lápis", () => {
   assert.equal(strokes(true), 2);
   assert.equal(strokes(false), 1);
+});
+
+void it("runs a line through the bars of one measure, and reads it once", async () => {
+  const { host, close } = draw("bar", { colors: ["var(--chart-1)"], traced: true });
+  assert.ok(host.querySelector(".recharts-bar"));
+  assert.ok(host.querySelector(".recharts-line-curve"));
+  const chart = host.querySelector<SVGElement>("svg[role=application]");
+  assert.ok(chart);
+  await act(async () => {
+    chart.focus();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  });
+  await press(chart, "ArrowRight");
+  assert.equal(host.querySelector("[role=status]")?.textContent?.match(/Alunos/gu)?.length, 1);
+  close();
 });
 
 void it("reads the heat map cell by cell, an empty one as having no record", async () => {

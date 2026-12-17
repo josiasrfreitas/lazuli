@@ -79,12 +79,16 @@ function lookFor(model: ChartModel): ChartLook {
   const own = new Map<Row, string>(rows.map((row, index) => [row, pointColors[index] ?? ""]));
   const strong = (row: Row): boolean => isHighlighted(row as Point, highlight);
   const colorAt = (index: number, row: Row): string => {
-    if (series.length === 1) return own.get(row) || "var(--chart-1)";
+    if (series.length === 1) {
+      const color = own.get(row) || "var(--chart-1)";
+      return written ? underFigure(color) : color;
+    }
     const color = colors[index] ?? "var(--chart-1)";
     return highlight.length === 0 || strong(row) ? color : behind(color);
   };
   return {
     colors,
+    traced: form === "combo" && series.length === 1,
     colorAt: isTimeline(form) ? undefined : colorAt,
     lying: piled ? undefined : form === LYING_DOWN,
     legend: legend === "auto",

@@ -87,6 +87,8 @@ export type ChartLook = {
   /** Every category fills the whole height, each part a share of it. */
   shares?: ((value: number, whole: number) => string) | undefined;
   legend?: boolean | undefined;
+  /** A line over the bars, through the same values. */
+  traced?: boolean | undefined;
 };
 
 function colorOf(index: number, colors: readonly string[] = SERIES_COLORS): string {
@@ -414,7 +416,8 @@ function markOptions(index: number, { model, block, look, format, animate }: Dra
     seat: {
       index,
       count: series.filter(({ mark }) => mark === "bar").length,
-      series: series.length,
+      // The line that retraces the bars takes the room over them, as another measure would.
+      series: series.length + (look?.traced ? 1 : 0),
     },
   };
 }
@@ -480,6 +483,22 @@ function layoutOf({
   };
 }
 
+/** Dark enough to be told from the bars it crosses, and of their hue: it is the same measure. */
+const TRACE_COLOR = "color-mix(in oklab, var(--chart-1) 45%, var(--foreground))";
+
+/** The figures are the bars' own, so the line writes none. */
+function tracedLine(drawing: Drawing): ReactElement | null {
+  const [bars] = drawing.block.series;
+  if (!bars) return null;
+  return (
+    <SeriesMark
+      color={TRACE_COLOR}
+      options={{ ...markOptions(0, drawing), colorAt: undefined, write: undefined }}
+      series={{ ...bars, mark: "line" }}
+    />
+  );
+}
+
 /** Every mark of the chart, over its grid and axes. */
 function plotOf(
   drawing: Drawing,
@@ -505,6 +524,7 @@ function plotOf(
           series={one}
         />
       ))}
+      {look?.traced ? tracedLine(drawing) : null}
       {referenceLine(reference, horizontal)}
     </>
   );
