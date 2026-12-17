@@ -43,6 +43,10 @@ void it("still finds the person when the next word is not a surname", () => {
     "Dezembro está pago?",
     "de dezembro",
     "da turma de sábado",
+    "da Turma A pagou?",
+    "da Sala 2",
+    "Fez a prova?",
+    "Fechou acordo?",
     "e Pedro Modelo",
     "CPF",
   ])
@@ -78,6 +82,19 @@ void it("keeps the question written after the name of a negotiator", () => {
     assert.match(masked, new RegExp(`^negociador ${unknown} `, "u"));
     assert.ok(masked.endsWith(" " + rest), masked);
   }
+  for (const [question, shape] of [
+    ["negociador Bruno de abreu fez quantos acordos?", `${unknown} fez quantos acordos`],
+    ["negociador bruno abreu fez quantos acordos?", `${unknown} fez quantos acordos`],
+    ["negociador Fulano fez acordo com Lina Prado?", `${unknown} fez acordo com ${unknown}`],
+    ["negociador fulano fez acordo com lina prado?", `${unknown} fez acordo com ${unknown}`],
+    ["negociador Fulano atendeu lina?", `${unknown} atendeu ${unknown}`],
+    ["negociador Fulano fez acordo da lina?", `${unknown} fez acordo da ${unknown}`],
+    ["negociador Fulano tem acordo com Ana Carolina?", `${unknown} tem acordo com ${student}`],
+  ] as const) {
+    const masked = people.mask(question);
+    assert.match(masked, new RegExp(`^negociador ${shape}\\?$`, "u"));
+    assert.equal(people.deliver(masked).text, question);
+  }
   for (const question of [
     "o negociador fez quantos acordos?",
     "qual negociador com mais acordos?",
@@ -112,4 +129,27 @@ void it("hides a phone written with bullets and keeps lists, dates and amounts",
     "turma A · 12 alunos · 2026",
   ])
     assert.equal(people.mask(text), text);
+});
+
+void it("reads hostile text quickly", () => {
+  const size = 2000;
+  for (const text of [
+    "55" + " ".repeat(997) + "11" + " ".repeat(998) + "•",
+    "5".repeat(size) + "•",
+    "55 ".repeat(size / 3) + "•",
+    "11 • ".repeat(size / 5),
+    "(11) ".repeat(size / 5) + "•",
+    "negociador " + "de ".repeat(size / 3),
+    "negociador " + "a-".repeat(size / 2),
+    "Ana Carolina" + " Prates".repeat(size / 7),
+  ]) {
+    // The best of a few runs: the machine may be busy, the pattern may not be slow.
+    const runs = Array.from({ length: 5 }, () => {
+      const start = performance.now();
+      people.mask(text);
+      return performance.now() - start;
+    });
+    const took = Math.min(...runs);
+    assert.ok(took < 20, `${text.slice(0, 14)} ${String(took)}`);
+  }
 });

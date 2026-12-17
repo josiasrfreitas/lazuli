@@ -89,12 +89,19 @@ export function fragments(text: string): (name: string) => string[] {
 // after it makes it a code ("Essentials 1"), and an acronym is not a name.
 const surname =
   /^(?:[ \t]+|-)(?:d(?:[aeo]|[ao]s)[ \t]+)?((?:\p{L}['’])?\p{Lu}[\p{Ll}\p{M}]+(?:-\p{Lu}[\p{Ll}\p{M}]+)*)(?![\p{L}\p{N}_])(?![ \t]+\d)/u;
-const capitalized = new Set(
+/** Words of the school's questions: never a surname, and the only ones kept after a negotiator. */
+const ordinary = new Set(
   (
     "janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro " +
     "segunda terca quarta quinta sexta sabado domingo seg ter qua qui sex sab dom " +
-    "pix boleto cartao credito debito dinheiro natal pascoa carnaval " +
-    "quanto quantos quantas qual quais quando como onde deve tem esta pagou faltou"
+    "pix boleto cartao credito debito dinheiro natal pascoa carnaval turma turmas sala livro livros " +
+    "quanto quantos quanta quantas qual quais quando como onde que quem mais menos maior menor ainda ja nao tambem " +
+    "fez faz fizeram fechou fecha negociou negocia renegociou renegocia registrou registra recebeu recebe cobrou cobra " +
+    "atendeu atende abriu abre deu conseguiu perdeu tem teve tinha esta ta foi ficou vai pode deve precisa pagou faltou " +
+    "acordo acordos parcela parcelas mensalidade mensalidades contrato contratos material boletos valor valores total " +
+    "reais saldo desconto descontos juros multa atraso atrasado atrasados vencido vencidos aberto ano mes semana semestre " +
+    "aluno aluna alunos responsavel responsaveis pagador pagadores escola e ou o a os as um uma com de da do das dos " +
+    "este esse esta essa neste nesse ontem agora hoje"
   ).split(" "),
 );
 
@@ -107,30 +114,44 @@ export function foreignSurname(
   for (;;) {
     const match = surname.exec(text.slice(end));
     const word = match?.[1];
-    if (!match || !word || capitalized.has(normalize(word))) return end;
+    if (!match || !word || ordinary.has(normalize(word))) return end;
     if (!isOther(word, end + match[0].length - word.length)) return end;
     end += match[0].length;
   }
 }
 
-const afterNegotiator =
-  "em entre no na nos nas desde durante até ate para por pelo pela hoje ontem agora este esse neste nesse " +
-  "que quem qual quais quanto quantos quanta quantas quando como onde mais menos ainda já ja não nao também tambem " +
-  "fez faz fechou fecha negociou negocia renegociou registrou recebeu recebe cobrou atendeu abriu deu conseguiu " +
-  "perdeu tem teve tinha está tá ta foi ficou vai pode deve precisa acordo acordos";
-const word = String.raw`(?![\p{L}\p{M}])`;
-const stop = `(?:(?:${afterNegotiator.replaceAll(" ", "|")})${word}|com\\s+(?:mais|menos|maior|menor|acordos?)${word})`;
-const negotiator = new RegExp(
-  String.raw`\b(negociadora?)\s+(?![A-Z_]+_\d+|(?:d[aeo]s?|e|com)${word})(?!${stop})([\p{L}\p{M}'’-]+(?:\s+(?!${stop})[\p{L}\p{M}'’-]+)*)`,
-  "giu",
-);
-const pastTense = /\s\p{Ll}+(?:ou|eu|iu|[aei]ram)(?![\p{L}\p{M}]).*$/su;
+const reach =
+  /\b(negociadora?\s+)((?![A-Z_]+_\d)[\p{L}\p{M}'’-]+(?:\s+(?!(?:em|entre|no|na|desde|durante|até|para|por|hoje)\b|[A-Z_]+_\d)[\p{L}\p{M}'’-]+)*)/giu;
+const oneWord = /[\p{L}\p{M}'’-]+/gu;
+const preposition = /^d(?:[aeo]|[ao]s)$/iu;
 
-/** Hides the name written after "negociador" and keeps the question that follows it. */
+type Run = { start: number; end: number };
+/** Words that are not ordinary, joined by at most one connector: "lina das flores". */
+function unknownRuns(words: string): Run[] {
+  const runs: Run[] = [];
+  let open: Run | undefined,
+    connected = false;
+  for (const { 0: word, index } of words.matchAll(oneWord)) {
+    if (ordinary.has(normalize(word))) {
+      connected = open !== undefined && !connected && preposition.test(word);
+      if (!connected) open = undefined;
+      continue;
+    }
+    if (!open) runs.push((open = { start: index, end: index }));
+    open.end = index + word.length;
+    connected = false;
+  }
+  return runs;
+}
+/** Keeps the ordinary words that follow "negociador" and hides every run of other ones. */
 export function maskNegotiator(text: string, mark: (name: string) => string): string {
-  return text.replaceAll(negotiator, (_match, role: string, words: string) => {
-    // After a capitalized name, a lowercase verb that is not in the list still ends it.
-    const name = /^\p{Lu}/u.test(words) ? words.replace(pastTense, "") : words;
-    return role + " " + mark(name) + words.slice(name.length);
+  return text.replaceAll(reach, (_match, role: string, words: string) => {
+    let output = "",
+      cursor = 0;
+    for (const { start, end } of unknownRuns(words)) {
+      output += words.slice(cursor, start) + mark(words.slice(start, end));
+      cursor = end;
+    }
+    return role + output + words.slice(cursor);
   });
 }

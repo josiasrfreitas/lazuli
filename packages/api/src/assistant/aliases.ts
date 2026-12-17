@@ -457,13 +457,14 @@ type Choices = {
 /** The longest registered name written from each word on. */
 function matcher(text: string, options: Choices["options"]): MatchAt {
   const words = [...text.matchAll(/[\p{L}\p{M}\p{N}_]+/gu)];
+  const places = new Map(words.map(({ index }, position) => [index, position]));
   let longest = 0;
   for (const key of options.keys()) longest = Math.max(longest, key.length);
   return (start) => {
     let key = "",
       match: Match | undefined;
-    for (let position = words.findIndex(({ index }) => index === start); ; position++) {
-      const next = position < 0 ? undefined : words[position];
+    for (let position = places.get(start) ?? words.length; ; position++) {
+      const next = words[position];
       key += compact(next?.[0] ?? "");
       if (!next || key.length > longest) return match;
       const ids = options.get(key);
@@ -492,12 +493,13 @@ function substitute(text: string, { options, choice, stranger, missing }: Choice
 }
 // Bullets separate lists too: only the shape of a Brazilian phone, with at least one of them, is one.
 const bullet = "[•·∙‧・●]";
-const separator = String.raw`\s*(?:${bullet}|[-.])?\s*`;
+// Bounded, so that a long run of spaces costs nothing.
+const separator = String.raw`\s{0,3}(?:${bullet}\s{0,3}|[-.]\s{0,3})?`;
 const bulletedPhone = new RegExp(
-  String.raw`(?<![\d]|\d\s*${bullet}\s*)(?=[+()\d\s.-]*${bullet})` +
+  String.raw`(?<!\d|\d\s{0,3}${bullet}\s{0,3})(?=[+()\d\s.-]{1,40}${bullet})` +
     String.raw`(?:(?:\+?55${separator})?(?:\(?\d{2}\)?${separator})?9\d{4}${separator}\d{4}` +
     String.raw`|(?:\+?55${separator}\(?\d{2}\)?|\(\d{2}\))${separator}\d{4}${separator}\d{4})` +
-    String.raw`(?!\d|\s*${bullet}\s*\d)`,
+    String.raw`(?!\d|\s{0,3}${bullet}\s{0,3}\d)`,
   "gu",
 );
 function redactContacts(text: string): string {
