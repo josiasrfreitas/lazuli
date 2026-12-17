@@ -36,6 +36,7 @@ export const interessado = {
   dimensions: [
     waiting,
     dimension("estagio", [
+      "administrative",
       "Estágio solicitado",
       "category",
       "Estágio solicitado ou Sem estágio definido.",

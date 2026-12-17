@@ -2,49 +2,91 @@ import { noClass, multipleClasses, multipleStages, noStage, noTrack } from "./cl
 import { sql, type RawBuilder } from "kysely";
 import { terms, dimension } from "./definitions.js";
 export const classAttributes = [
-  dimension("semestre_turma", ["Semestre da turma", "category", "Semestre da turma do evento"]),
+  dimension("semestre_turma", [
+    "administrative",
+    "Semestre da turma",
+    "category",
+    "Semestre da turma do evento",
+  ]),
   dimension("professor", [
+    "teacher-performance",
     "Professor",
     "entity",
     "Docente habitual da turma na data do fato, exibido só na escola",
   ]),
-  dimension("formato_turma", ["Formato da turma", "category", "Presencial ou on-line"]),
-  dimension("horario_turma", ["Horário da turma", "category", "Dias e horários da turma"]),
-  dimension("estagio_turma", ["Estágio da turma", "category", "Código do estágio comum da turma"]),
-  dimension("trilha_turma", ["Trilha da turma", "category", "Trilha do estágio comum da turma"]),
+  dimension("formato_turma", [
+    "administrative",
+    "Formato da turma",
+    "category",
+    "Presencial ou on-line",
+  ]),
+  dimension("horario_turma", [
+    "administrative",
+    "Horário da turma",
+    "category",
+    "Dias e horários da turma",
+  ]),
+  dimension("estagio_turma", [
+    "administrative",
+    "Estágio da turma",
+    "category",
+    "Código do estágio comum da turma",
+  ]),
+  dimension("trilha_turma", [
+    "administrative",
+    "Trilha da turma",
+    "category",
+    "Trilha do estágio comum da turma",
+  ]),
 ] as const;
 export const common = [
   ...classAttributes,
   dimension("pagador_contrato", [
+    "contracts-receivables",
     "Pagador do contrato",
     "entity",
     "Pagador do contrato vigente do aluno",
   ]),
-  dimension("mes", ["Mês", "time", terms["Período letivo e mês de competência"].description]),
-  dimension("ano", ["Ano", "time", terms["Horário de negócio"].description]),
+  dimension("mes", [
+    "administrative",
+    "Mês",
+    "time",
+    terms["Período letivo e mês de competência"].description,
+  ]),
+  dimension("ano", ["administrative", "Ano", "time", terms["Horário de negócio"].description]),
   dimension("turma", [
+    "administrative",
     "Turma",
     "category",
     "Turma da matrícula do evento ou única turma no vencimento",
   ]),
   dimension("estagio", [
+    "administrative",
     "Estágio do aluno",
     "category",
     "Único estágio vigente na matrícula do evento",
   ]),
-  dimension("trilha", ["Trilha do aluno", "category", "Trilha do estágio vigente"]),
+  dimension("trilha", [
+    "administrative",
+    "Trilha do aluno",
+    "category",
+    "Trilha do estágio vigente",
+  ]),
   dimension("faixa_etaria", [
+    "administrative",
     "Faixa etária",
     "category",
     "Idade no início do semestre da turma, desconhecida se ausente",
   ]),
   dimension("aluno", [
+    "administrative",
     "Aluno",
     "entity",
     "Aluno da matrícula ou beneficiário da cobrança, identificado localmente",
   ]),
 ] as const;
 const billing = dimension("tipo_cobranca", [
+  "administrative",
   "Tipo de cobrança",
   "category",
   "Natureza do pedido, inclusive material",
@@ -53,43 +95,60 @@ export const billingDimensions = [
   ...common,
   billing,
   dimension("situacao", [
+    "administrative",
     "Situação",
     "category",
     "Situação no dia de negócio com baixas atuais. Atraso exige vencimento anterior ao dia e saldo positivo.",
   ]),
   dimension("pagador", [
+    "contracts-receivables",
     "Pagador",
     "entity",
     terms["Pagador vs. responsável vs. aluno"].description,
   ]),
 ] as const;
 const renewal = [
-  dimension("campanha", ["Campanha", "time", "Semestre de origem → semestre alvo"]),
+  dimension("campanha", [
+    "administrative",
+    "Campanha",
+    "time",
+    "Semestre de origem → semestre alvo",
+  ]),
   dimension("contrato_vence_na_virada", [
+    "administrative",
     "Contrato vence na virada",
     "category",
     "Sim ou Não, inclusive contratos já renovados",
   ]),
-  dimension("semestre_alvo", ["Semestre alvo", "time", "Semestre seguinte ao de origem"]),
+  dimension("semestre_alvo", [
+    "administrative",
+    "Semestre alvo",
+    "time",
+    "Semestre seguinte ao de origem",
+  ]),
   dimension("situacao_rematricula", [
+    "administrative",
     "Rematrícula",
     "category",
     "Confirmou, Pendente ou Não continua",
   ]),
   dimension("estagio_destino", [
+    "administrative",
     "Estágio de destino",
     "category",
     "Estágio proposto para o semestre alvo",
   ]),
   dimension("data_renovacao", [
+    "administrative",
     "Mês da rematrícula",
     "time",
     "Mês da primeira confirmação ou entrada válida no alvo",
   ]),
 ] as const;
 const books = [
-  dimension("semestre", ["Semestre", "time", "Semestre da turma de origem"]),
+  dimension("semestre", ["administrative", "Semestre", "time", "Semestre da turma de origem"]),
   dimension("situacao_material", [
+    "administrative",
     "Material",
     "category",
     "Comprado, Pendente, Repete estágio, Fim da trilha, Mais tarde ou Sem plano",
@@ -101,70 +160,91 @@ export const bookDimensions = [
   ...books,
 ] as const;
 export const pendingAxes = [
-  dimension("grupo", ["Grupo", "category", "Fila do Início"]),
-  dimension("urgencia", ["Urgência", "category", "Prioridade do item no Início"]),
+  dimension("grupo", ["administrative", "Grupo", "category", "Fila do Início"]),
+  dimension("urgencia", ["administrative", "Urgência", "category", "Prioridade do item no Início"]),
   dimension("idade_faixa", [
+    "administrative",
     "Tempo em aberto",
     "category",
     "0–7, 8–30, 31–90, 91+ dias ou Sem data",
   ]),
   dimension("docente_responsavel", [
+    "teacher-performance",
     "Docente responsável",
     "entity",
     "Docente identificado na fila, apenas localmente",
   ]),
 ] as const;
 export const currentAge = dimension("faixa_etaria", [
+  "administrative",
   "Faixa etária hoje",
   "category",
   "Idade hoje em São Paulo, até 11, de 12 a 17 ou a partir de 18 anos.",
   "igual à tela Início",
 ]);
 export const contract = dimension("contrato", [
+  "administrative",
   "Contrato",
   "category",
   "Com ou sem contrato não excluído, independentemente da vigência.",
   "igual à tela Pendências",
 ]);
 export const entry = dimension("entrada", [
+  "administrative",
   "Entrada",
   "category",
   "Cadastro criado neste mês civil em São Paulo ou fora dele, independentemente da matrícula.",
   "igual à tela Início",
 ]);
 export const classStatus = dimension("situacao_turma", [
+  "administrative",
   "Situação da turma",
   "category",
   "Em turma se houver ao menos uma turma vigente hoje, inclusive em caso de várias turmas. Caso contrário, Sem turma.",
 ]);
 export const waiting = dimension("situacao", [
+  "administrative",
   "Situação na fila",
   "category",
   "Aguardando turma regular inclui horários definidos e não personalizados. Separar personalizados e horários ausentes.",
   "igual à tela Demanda pedagógica",
 ]);
 export const schedule = dimension("horario", [
+  "administrative",
   "Horário",
   "category",
   "Tipo de horário solicitado pelo interessado.",
 ]);
 export const format = dimension("formato", [
+  "administrative",
   "Formato",
   "category",
   "Formato solicitado pelo interessado.",
 ]);
 export const paymentAxes = [
-  dimension("dia", ["Dia", "time", "Data civil do pagamento ou estorno em São Paulo"]),
-  dimension("metodo", ["Método", "category", "Meio do pagamento original"]),
+  dimension("dia", [
+    "administrative",
+    "Dia",
+    "time",
+    "Data civil do pagamento ou estorno em São Paulo",
+  ]),
+  dimension("metodo", ["administrative", "Método", "category", "Meio do pagamento original"]),
 ] as const;
-export const week = dimension("semana", ["Semana", "time", "Segunda-feira da semana da chamada"]);
+export const week = dimension("semana", [
+  "administrative",
+  "Semana",
+  "time",
+  "Segunda-feira da semana da chamada",
+]);
 export const aging = [
   dimension("faixa_atraso", [
+    "administrative",
     "Faixa de atraso",
     "category",
     "Dias em atraso até 30, 60, 90 ou mais",
   ]),
   dimension("faixa_posicao", [
+    "administrative",
     "Faixa da posição",
     "category",
     "Dias em atraso de 1 a 7, 8 a 29 ou 30 e mais",
