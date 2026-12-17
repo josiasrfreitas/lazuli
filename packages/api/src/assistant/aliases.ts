@@ -4,6 +4,8 @@ import type { TransactionClient } from "@lazuli/db";
 import { normalize, type References, type Source } from "./sources/contract.js";
 
 type Entry = {
+  maskOnly?: boolean;
+  formerNames?: string[];
   related?: Set<string>;
   cpf?: string | null;
   name: string;
@@ -52,14 +54,25 @@ export async function directory(tx: TransactionClient, sources: Source[]): Promi
   if (sources.some((source) => source.columns.pagador)) {
     await addPayers(tx, entries);
   }
+  await addSourcePeople(tx, { sources, entries });
+  return entries;
+}
+async function addSourcePeople(
+  tx: TransactionClient,
+  { sources, entries }: { sources: Source[]; entries: Directory },
+): Promise<void> {
   const providers = new Set(sources.map((source) => source.people));
   for (const provider of providers) {
     if (!provider) continue;
     for (const { id, ...entry } of await provider(tx)) {
-      if (!entries.has(id)) entries.set(id, entry);
+      const existing = entries.get(id);
+      if (!existing) entries.set(id, entry);
+      else if (entry.formerNames) {
+        existing.formerNames = entry.formerNames;
+        if (entry.maskOnly) existing.maskOnly = true;
+      }
     }
   }
-  return entries;
 }
 async function addPayers(tx: TransactionClient, entries: Directory): Promise<void> {
   const where = { deletedAt: null };
@@ -127,7 +140,7 @@ export class Aliases implements References {
     for (const [id, token] of book.ids) {
       if (token.startsWith("BUSCA_")) this.searches.set(token, id);
       const entry = entries.get(id);
-      if (entry) this.names.set(token, entry.name);
+      if (entry) this.names.set(token, entry.maskOnly ? "Ex-colaborador" : entry.name);
     }
   }
   token(id: string): string {
@@ -136,7 +149,7 @@ export class Aliases implements References {
       this.book.ids.get(id) ??
       (entry?.kind ?? "REF") + "_" + String(this.book.ids.size + 1).padStart(ordinalWidth, "0");
     this.book.ids.set(id, value);
-    if (entry) this.names.set(value, entry.name);
+    if (entry) this.names.set(value, entry.maskOnly ? "Ex-colaborador" : entry.name);
     return value;
   }
   document(id: string): string | null {
@@ -179,11 +192,17 @@ export class Aliases implements References {
       choice: (ids, mention) => this.choice(ids, mention),
     });
     return redactContacts(
-      masked.replaceAll(
-        /\b(alun[oa]|professora?|pagador[a]?|responsável|estudante|interessad[oa]|negociadora?)\s+(\p{Lu}[\p{Ll}\p{M}]+(?:\s+\p{Lu}[\p{Ll}\p{M}]+)*)/gu,
-        (...parts: string[]) =>
-          String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
-      ),
+      masked
+        .replaceAll(
+          /\b(negociadora?)\s+(?![A-Z_]+_\d+)([\p{L}\p{M}]+(?:\s+(?!(?:em|entre|no|na|desde|durante|até|para|por|hoje)\b)[\p{L}\p{M}]+)*)/giu,
+          (...parts: string[]) =>
+            String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
+        )
+        .replaceAll(
+          /\b(alun[oa]|professora?|pagador[a]?|responsável|estudante|interessad[oa])\s+(\p{Lu}[\p{Ll}\p{M}]+(?:\s+\p{Lu}[\p{Ll}\p{M}]+)*)/gu,
+          (...parts: string[]) =>
+            String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
+        ),
     );
   }
   private marker(kind: string, literal: string): string {
@@ -341,7 +360,10 @@ function matchingTerms(entries: Directory): Map<string, Set<string>> {
   const options = new Map<string, Set<string>>();
   for (const [id, entry] of entries) {
     if (entry.kind === "DOCUMENTO") continue;
-    const terms = searchTerms(entry);
+    const terms = [
+      ...searchTerms(entry),
+      ...(entry.formerNames ?? []).flatMap((name) => searchTerms({ ...entry, name })),
+    ];
     for (const term of terms) {
       const key = compact(term ?? "");
       if (!key) continue;
@@ -357,7 +379,9 @@ function ordinaryWord({ before, literal }: Mention): boolean {
   return (
     /^\p{Ll}+$/u.test(literal) &&
     before.length > 0 &&
-    !/\b(?:da|do|de|sobre|para|com|chamad[oa]|buscar|procure|mostre|veja|a|o)$/u.test(before)
+    !/\b(?:da|do|de|sobre|para|com|chamad[oa]|buscar|procure|mostre|veja|a|o|negociadora?)$/u.test(
+      before,
+    )
   );
 }
 
