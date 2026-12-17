@@ -13,7 +13,7 @@ function surnameContext(before: string, word: string): boolean {
     )
   )
     return true;
-  return /^\p{Lu}/u.test(word) && before.length > 0 && !/[.!?]$/u.test(before);
+  return /^\p{Lu}/u.test(word);
 }
 
 // Generate only the ordered subsequences present in the question, never a power set.
@@ -30,7 +30,7 @@ export function fragments(text: string): (name: string) => string[] {
       if (index < 0) continue;
       let term = word.key;
       let substantial = term.length >= minimumNameLength;
-      if (substantial && (index === 0 || word.surname)) out.push(term);
+      if (substantial && (index === 0 || words.length === 1 || word.surname)) out.push(term);
       for (const next of words.slice(start + 1)) {
         term += next.key;
         if (connector.test(next.key)) continue;
