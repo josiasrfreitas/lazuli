@@ -645,6 +645,7 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
         data: { planId: null, classClosurePending: true },
       });
       await roundTrip({ ...move, selection: [selected(28)], planId: roomIds[5]! });
+      await roundTrip({ ...move, selection: [selected(31)], planId: roomIds[5]! });
       await db.semesterPlacement.update({
         where: { id: selected(29).id },
         data: { stageId: null, planId: null },
