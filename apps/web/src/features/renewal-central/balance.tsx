@@ -13,7 +13,9 @@ export type Totals = NonNullable<Balance["balance"]>;
 const some = (changes: BalanceChange[]): BalanceChange[] =>
   changes.filter(({ value }) => value !== undefined && value > 0);
 
-function upToToday(board: Board, totals: Totals, day: string): BalanceRow[] {
+type Moment = { totals: Totals; day: string };
+
+function upToToday(board: Board, { totals, day }: Moment): BalanceRow[] {
   const changes = some([
     { id: "left", label: copyPt.renewalLeft, value: totals.left, operator: "subtract" },
     { id: "joined", label: copyPt.renewalJoined, value: totals.joined, operator: "add" },
@@ -37,7 +39,7 @@ function upToToday(board: Board, totals: Totals, day: string): BalanceRow[] {
   ];
 }
 
-function nextSemester(board: Board, totals: Totals, day: string): BalanceRow {
+function nextSemester(board: Board, { totals, day }: Moment): BalanceRow {
   return {
     id: "next",
     title: board.semester.name,
@@ -77,9 +79,9 @@ function nextSemester(board: Board, totals: Totals, day: string): BalanceRow {
 }
 
 /** Both sums, as of the day they were taken: today, or a review recorded earlier. */
-export const balanceRows = (board: Board, totals: Totals, day = board.today): BalanceRow[] => [
-  ...upToToday(board, totals, day),
-  nextSemester(board, totals, day),
+export const balanceRows = (board: Board, moment: Moment): BalanceRow[] => [
+  ...upToToday(board, moment),
+  nextSemester(board, moment),
 ];
 
 /** Opens the balance of the whole school, with the reviews recorded before. */

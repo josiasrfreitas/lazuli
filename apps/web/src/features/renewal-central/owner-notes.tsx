@@ -65,7 +65,9 @@ const filesOf = (draft: NoteDraft): string[] =>
   draft.files.flatMap((file) => (file.storedId ? [file.storedId] : []));
 
 const describeError = (error: Error): string | null =>
-  (error as unknown as ClientError).data?.code === "CONFLICT" ? copyPt.renewalNoteChanged : null;
+  (error as Error & Partial<Pick<ClientError, "data">>).data?.code === "CONFLICT"
+    ? copyPt.renewalNoteChanged
+    : null;
 
 /** Writing, changing and erasing, each with its way back. Failures reject: the text stays. */
 type Writing = {
@@ -94,7 +96,7 @@ function useWriting(owner: Owner, rows: readonly Row[] | undefined): Writing {
         fileIds: filesOf(draft),
       });
       offerUndo(copyPt.renewalNoteSaved, () => {
-        remove.mutateAsync(note).catch(failure);
+        remove.mutateAsync(note).catch((error: Error) => failure(error));
       });
     },
     onEdit: async (id: string, draft: NoteDraft): Promise<void> => {
@@ -113,10 +115,10 @@ function useWriting(owner: Owner, rows: readonly Row[] | undefined): Writing {
         .mutateAsync(target)
         .then(() =>
           offerUndo(copyPt.renewalNoteErased, () => {
-            restore.mutateAsync(target).catch(failure);
+            restore.mutateAsync(target).catch((error: Error) => failure(error));
           }),
         )
-        .catch(failure);
+        .catch((error: Error) => failure(error));
     },
   };
 }

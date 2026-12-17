@@ -4,31 +4,34 @@ import { toastManager } from "@lazuli/ui";
 
 import type { RouterInputs } from "@lazuli/api";
 import copyPt from "../../i18n/pt";
-import { trpc, type ClientError } from "~/lib/trpc";
+import { trpc } from "~/lib/trpc";
 
 type Decision = RouterInputs["semesterOrganization"]["central"]["decide"];
 /** One of the commands of `decide`, without the semester the page already knows. */
 export type Command = Decision extends infer D
-  ? D extends unknown
+  ? D extends Decision
     ? Omit<D, "semesterId">
     : never
   : never;
+/** What a failed call tells: a message, and the server's code when there is one. */
+export type Failure = { message: string; data?: { code?: string } | null | undefined };
+export const failureOf = (error: Error | null): Failure => error ?? { message: "" };
 export type Selection = { id: string; version: number }[];
 
 const TOAST_MS = 6000;
 
 /** Nothing was written: say why, and bring the page up to date when someone got there first. */
-export function useFailure(): (error: unknown) => void {
+export function useFailure(): (error: Failure) => void {
   const utils = trpc.useUtils();
   return useCallback(
     (error) => {
-      const code = (error as ClientError | null)?.data?.code;
+      const code = error.data?.code;
       if (code === "CONFLICT") {
         void utils.semesterOrganization.central.invalidate();
         toastManager.add({ title: copyPt.renewalChangedMeanwhile, type: "error" });
         return;
       }
-      const message = error instanceof Error ? error.message : "";
+      const { message } = error;
       toastManager.add({
         title: copyPt.renewalNotSaved,
         ...(message ? { description: message } : {}),
@@ -76,7 +79,7 @@ export function useDecide(semesterId: string): Decide {
   const run = useCallback(
     async (command: Command, done: string): Promise<Selection | null> => {
       try {
-        const changed = await mutateAsync({ ...command, semesterId } as Decision);
+        const changed = await mutateAsync({ ...command, semesterId });
         void utils.semesterOrganization.central.invalidate();
         offerUndo(done, () => {
           mutateAsync({ semesterId, action: "undo", selection: changed })
@@ -84,11 +87,11 @@ export function useDecide(semesterId: string): Decide {
               void utils.semesterOrganization.central.invalidate();
               toastManager.add({ title: copyPt.renewalUndone, type: "job-success" });
             })
-            .catch(failure);
+            .catch((error: Error) => failure(error));
         });
         return changed;
       } catch (error) {
-        failure(error);
+        failure(failureOf(error instanceof Error ? error : null));
         return null;
       }
     },

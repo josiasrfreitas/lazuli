@@ -3,6 +3,8 @@ import type { AttachmentUpload } from "@lazuli/ui";
 import copyPt from "../../i18n/pt";
 
 const PERCENT = 100;
+const OK = 200;
+const REDIRECT = 300;
 const ENDPOINT = "/api/note-files";
 
 /** Sends one file to the private store, telling how far it went; the note claims it on saving. */
@@ -23,7 +25,7 @@ export const uploadNoteFile: AttachmentUpload = (file, { onProgress, signal }) =
     });
     request.addEventListener("load", () => {
       const body = request.response as { id?: string; message?: string } | null;
-      if (request.status >= 200 && request.status < 300 && body?.id)
+      if (request.status >= OK && request.status < REDIRECT && body?.id)
         resolve({ id: body.id, url: `${ENDPOINT}/${body.id}?previa=1` });
       else reject(new Error(body?.message ?? copyPt.fileNotSent));
     });

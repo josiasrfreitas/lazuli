@@ -48,7 +48,10 @@ const labelOf = (id: Id, criteria: Criteria): string =>
   })[id];
 
 /** Each change is saved as it happens, against the version read; a conflict reloads the page. */
-function useConfigure(semesterId: string, settings: Settings) {
+function useConfigure(
+  semesterId: string,
+  settings: Settings,
+): { busy: boolean; save: (next: { criteria?: Criteria; minimum?: number }) => void } {
   const utils = trpc.useUtils();
   const failure = useFailure();
   const mutation = trpc.semesterOrganization.central.configure.useMutation({

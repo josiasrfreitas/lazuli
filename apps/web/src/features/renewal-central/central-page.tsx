@@ -171,33 +171,41 @@ function Body({ central, school }: { central: Central; school: School | undefine
   return <Rooms central={central} visible={visible} />;
 }
 
+function SchoolActions({
+  board,
+  semesterId,
+}: {
+  board: Board | undefined;
+  semesterId: string;
+}): ReactElement {
+  const { filter, setFilter } = useLocation();
+  return (
+    <>
+      {board && (
+        <GapsButton
+          amount={board.missing}
+          on={filter === "faltando"}
+          toggle={() => setFilter(filter === "faltando" ? "todas" : "faltando")}
+        />
+      )}
+      {board && board.today < board.semester.start && (
+        <ExitPopover people={[]} pool={board.people} semesterId={semesterId} />
+      )}
+      <FormationButton semesterId={semesterId}>{copyPt.classSetup}</FormationButton>
+    </>
+  );
+}
+
 /** Level 1: which rooms need me? */
 export function CentralPage(): ReactElement {
   const central = useCentral();
   const { board, semesterId } = central;
-  const { filter, setFilter } = useLocation();
   const school = useMemo(() => board && schoolOf(board), [board]);
   const [review, setReview] = useState<Review | null>(null);
   const blank = central.failed || central.without || board?.rooms.length === 0;
   return (
     <Frame
-      actions={
-        blank ? null : (
-          <>
-            {board && (
-              <GapsButton
-                amount={board.missing}
-                on={filter === "faltando"}
-                toggle={() => setFilter(filter === "faltando" ? "todas" : "faltando")}
-              />
-            )}
-            {board && board.today < board.semester.start && (
-              <ExitPopover people={[]} pool={board.people} semesterId={semesterId} />
-            )}
-            <FormationButton semesterId={semesterId}>{copyPt.classSetup}</FormationButton>
-          </>
-        )
-      }
+      actions={blank ? null : <SchoolActions board={board} semesterId={semesterId} />}
       central={central}
       id="central"
       lead={<div className={cn(blank && "invisible")}>{<Filters school={school} />}</div>}

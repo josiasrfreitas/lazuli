@@ -15,7 +15,6 @@ import { IntentLink } from "~/components/intent-link";
 import { StudentAvatar } from "~/components/student-avatar";
 import { trpc } from "~/lib/trpc";
 import { useMemory } from "./memory";
-import { LIFTED } from "./drag-marks";
 import { mayMove, seatStory, type Seat, type SeatKind } from "./model";
 
 const MARKS: Partial<Record<SeatKind, AvatarMark>> = {
@@ -98,7 +97,7 @@ export function SeatLink({
           "hover:scale-110 focus-visible:shadow-focus active:scale-95 motion-reduce:transition-none",
           dimmed && "opacity-30 hover:opacity-100 focus-visible:opacity-100",
           current ? "outline-2 outline-offset-2 outline-ring" : "outline-none",
-          LIFTED,
+          "data-lifted:opacity-30",
         )}
         data-drag={mayMove(person) ? person.id : undefined}
         data-flip={person.id}

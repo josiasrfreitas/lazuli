@@ -424,7 +424,8 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
     const again = await api.check(scope);
     assert.deepEqual(again.changes, []);
     assert.equal(again.balance?.confirmed, 3);
-    assert.equal((await api.checks(scope)).length, 2);
+    const recorded = await api.checks(scope);
+    assert.equal(recorded.length, 2);
     await api.decide({ ...scope, action: "unconfirm", selection: [selected(0, 2)] });
     const checks = await api.checks(scope);
     assert.equal(checks[0]!.balance?.confirmed, 3);

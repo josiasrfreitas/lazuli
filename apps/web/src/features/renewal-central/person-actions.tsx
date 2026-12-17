@@ -59,36 +59,33 @@ function Elsewhere({
  * What can be done with this person, the main thing last. `extra` holds the actions of other
  * steps (exit, risk), which sit before the main one.
  */
-export function PersonActions({
-  person,
-  semesterId,
-  extra,
-  next,
-}: {
+type Props = {
   person: Person;
   semesterId: string;
   extra?: ReactNode;
   /** Going to the next person of the list, when there is one. */
   next?: (() => void) | undefined;
-}): ReactElement {
+};
+
+const mayUndoExit = (person: Person): boolean =>
+  person.exitFlow === "central" && (person.exit !== null || person.finishing === "done");
+const mayDecideEnd = (person: Person): boolean =>
+  person.exitFlow === "central" && person.finishing === "open" && !person.exit;
+
+/** Going back on a confirmation or on an exit, each through its own command. */
+function Undoing({ person, semesterId }: Props): ReactElement {
   const { run, busy } = useDecide(semesterId);
   const selection = [{ id: person.id, version: person.version }];
-  const undoExit = person.exit ? copyPt.renewalUndoExit : copyPt.renewalUndoFinish;
   return (
     <>
-      <Elsewhere person={person} semesterId={semesterId} />
-      {extra}
-      {person.exitFlow === "central" && person.finishing === "open" && !person.exit && (
-        <FinishChoice person={person} semesterId={semesterId} />
-      )}
-      {person.exitFlow === "central" && (person.exit || person.finishing === "done") && (
+      {mayUndoExit(person) && (
         <Button
           disabled={busy}
           onClick={() => void run({ action: "undoExit", selection }, copyPt.renewalActUnleft)}
           size="sm"
           variant="secondary"
         >
-          {undoExit}
+          {person.exit ? copyPt.renewalUndoExit : copyPt.renewalUndoFinish}
         </Button>
       )}
       {mayUnconfirm(person) && (
@@ -101,22 +98,47 @@ export function PersonActions({
           {copyPt.renewalUndoConfirm}
         </Button>
       )}
-      {mayConfirm(person) && (
-        <Button
-          disabled={busy}
-          onClick={() =>
-            void run({ action: "confirm", selection }, formatMessage(copyPt.renewalOneConfirmed, 1))
-          }
-          size="sm"
-        >
-          {copyPt.confirm}
-        </Button>
-      )}
-      {!mayConfirm(person) && next && (
-        <Button onClick={next} size="sm" variant={person.confirmation ? "primary" : "secondary"}>
-          {copyPt.renewalNextPerson}
-        </Button>
-      )}
+    </>
+  );
+}
+
+/** The main thing: confirming, or going on to the next person once there is nothing to confirm. */
+function Main({ person, semesterId, next }: Props): ReactElement | null {
+  const { run, busy } = useDecide(semesterId);
+  const selection = [{ id: person.id, version: person.version }];
+  if (mayConfirm(person))
+    return (
+      <Button
+        disabled={busy}
+        onClick={() =>
+          void run({ action: "confirm", selection }, formatMessage(copyPt.renewalOneConfirmed, 1))
+        }
+        size="sm"
+      >
+        {copyPt.confirm}
+      </Button>
+    );
+  if (!next) return null;
+  return (
+    <Button onClick={next} size="sm" variant={person.confirmation ? "primary" : "secondary"}>
+      {copyPt.renewalNextPerson}
+    </Button>
+  );
+}
+
+/**
+ * What can be done with this person, the main thing last. `extra` holds the actions of other
+ * steps (exit, risk), which sit before the main one.
+ */
+export function PersonActions(props: Props): ReactElement {
+  const { person, semesterId, extra } = props;
+  return (
+    <>
+      <Elsewhere person={person} semesterId={semesterId} />
+      {extra}
+      {mayDecideEnd(person) && <FinishChoice person={person} semesterId={semesterId} />}
+      <Undoing {...props} />
+      <Main {...props} />
     </>
   );
 }
@@ -186,7 +208,7 @@ export function OtherRooms({
     ) : null;
   if (!mayMove(person)) return null;
   const waiting = person.roomId === null;
-  const options = roomsFor(board.rooms, person);
+  const options = roomsFor(board.rooms, { person });
   return (
     <section className="lz-arrive grid content-start gap-2 rounded-lg bg-card p-4">
       <h2 className="text-h3 font-semibold">

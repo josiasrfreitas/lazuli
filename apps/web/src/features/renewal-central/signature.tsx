@@ -17,7 +17,7 @@ import copyPt from "../../i18n/pt";
 import { maskDateBR, parseDateBR } from "~/lib/masks";
 import { toDateOnlySaoPaulo } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
-import { offerUndo, useFailure } from "./commands";
+import { offerUndo, failureOf, useFailure } from "./commands";
 import { fullDate, type Person } from "./model";
 
 type Finance = NonNullable<Person["finance"]>;
@@ -37,7 +37,7 @@ function useSignature(contractId: string): {
         await utils.semesterOrganization.central.invalidate();
         return signature;
       } catch (error) {
-        failure(error);
+        failure(failureOf(error instanceof Error ? error : null));
         return null;
       }
     },

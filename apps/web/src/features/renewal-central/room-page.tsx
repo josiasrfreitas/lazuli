@@ -27,6 +27,7 @@ import {
   seatNote,
   unplacedSeats,
   type Board,
+  type Person,
   type Room,
   type RoomState,
   type Seat,
@@ -238,6 +239,98 @@ function SetupLink({ id, semesterId }: { id: string; semesterId: string }): Reac
 const roomOwner = ({ id, classId }: Room): { classId: string } | { planId: string } =>
   classId ? { classId } : { planId: id };
 
+function Failure({
+  central,
+  gone,
+  retry,
+}: {
+  central: Central;
+  gone: boolean;
+  retry: () => void;
+}): ReactElement {
+  return (
+    <LoadFailure
+      retry={retry}
+      {...(gone ? { title: copyPt.renewalRoomGone, home: centralHref(central.place) } : {})}
+    />
+  );
+}
+
+/** What the picked people can do together: the review first, before any confirmation. */
+function PickedBar({
+  board,
+  chosen,
+  clear,
+  onReview,
+  semesterId,
+}: {
+  board: Board;
+  chosen: Person[];
+  clear: () => void;
+  onReview: (review: Review) => void;
+  semesterId: string;
+}): ReactElement {
+  const leaving = chosen.filter((person) => mayLeave(person));
+  return (
+    <SelectionBar
+      clear={clear}
+      confirm={(people) => {
+        onReview({
+          title: counted(people.length, [copyPt.value1Student, copyPt.formatStudents]),
+          studentIds: chosen.map((person) => person.studentId),
+          only: "confirm",
+        });
+        clear();
+      }}
+      extra={
+        leaving.length > 0 && (
+          <ExitPopover
+            onDone={clear}
+            people={leaving}
+            pool={board.people}
+            semesterId={semesterId}
+            side="top"
+          />
+        )
+      }
+      people={chosen}
+      rooms={board.rooms}
+      semesterId={semesterId}
+    />
+  );
+}
+
+function ConfirmRoom({
+  state,
+  onReview,
+}: {
+  state: RoomState;
+  onReview: (review: Review) => void;
+}): ReactElement | null {
+  const ready = sectionsOf(state.seats.map(({ person }) => person)).ready.length;
+  if (ready === 0) return null;
+  return (
+    <Button
+      className="lz-arrive min-w-32 tabular-nums"
+      onClick={() =>
+        onReview({ title: roomTitle(state.room), roomIds: [state.room.id], only: "confirm" })
+      }
+      size="sm"
+    >
+      {formatMessage(copyPt.renewalConfirmPerson, ready)}
+    </Button>
+  );
+}
+
+function RoomAside({ model: { central, state, settings } }: { model: RoomModel }): ReactElement {
+  return (
+    <>
+      <Occupancy settings={settings} state={state} />
+      {state && <WaitingForSeat central={central} room={state.room} />}
+    </>
+  );
+}
+
 function Content({
   id,
   model,
@@ -249,27 +342,16 @@ function Content({
   gaps: boolean;
   onReview: (review: Review) => void;
 }): ReactElement {
-  const { central, state, settings, failed, gone, retry } = model;
+  const { central, state, failed, gone, retry } = model;
   const [picked, setPicked] = useChosen(`room:${id}`);
   const chosen = (state?.seats ?? [])
     .map(({ person }) => person)
     .filter((person) => picked.includes(person.id));
-  if (gone || failed)
-    return (
-      <LoadFailure
-        retry={retry}
-        {...(gone ? { title: copyPt.renewalRoomGone, home: centralHref(central.place) } : {})}
-      />
-    );
+  if (gone || failed) return <Failure central={central} gone={gone} retry={retry} />;
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <AsideLayout
-        aside={
-          <>
-            <Occupancy settings={settings} state={state} />
-            {state && <WaitingForSeat central={central} room={state.room} />}
-          </>
-        }
+        aside={<RoomAside model={model} />}
         id={state?.room.id ?? ""}
         label={copyPt.renewalStudentsAndNotes}
         ready={state !== undefined}
@@ -296,30 +378,12 @@ function Content({
         semesterId={central.semesterId}
       />
       {central.board && chosen.length > 0 && (
-        <SelectionBar
+        <PickedBar
+          board={central.board}
+          chosen={chosen}
           clear={() => setPicked([])}
-          confirm={(people) => {
-            onReview({
-              title: counted(people.length, [copyPt.value1Student, copyPt.formatStudents]),
-              studentIds: chosen.map((person) => person.studentId),
-              only: "confirm",
-            });
-            setPicked([]);
-          }}
-          people={chosen}
-          rooms={central.board.rooms}
+          onReview={onReview}
           semesterId={central.semesterId}
-          extra={
-            chosen.some(mayLeave) && (
-              <ExitPopover
-                onDone={() => setPicked([])}
-                people={chosen.filter(mayLeave)}
-                pool={central.board.people}
-                semesterId={central.semesterId}
-                side="top"
-              />
-            )
-          }
         />
       )}
     </div>
@@ -334,7 +398,6 @@ export function RoomPage({ id }: { id: string }): ReactElement {
   const lacking = state?.room.missing ?? 0;
   const gaps = narrowed && lacking > 0;
   const [review, setReview] = useState<Review | null>(null);
-  const ready = state ? sectionsOf(state.seats.map(({ person }) => person)).ready.length : 0;
   const lead = (
     <LeadText state={state}>
       <GapsButton amount={lacking} on={gaps} toggle={() => setNarrowed(!gaps)} />
@@ -346,21 +409,7 @@ export function RoomPage({ id }: { id: string }): ReactElement {
         state && (
           <>
             <SetupLink id={id} semesterId={central.semesterId} />
-            {ready > 0 && (
-              <Button
-                className="lz-arrive min-w-32 tabular-nums"
-                onClick={() =>
-                  setReview({
-                    title: roomTitle(state.room),
-                    roomIds: [state.room.id],
-                    only: "confirm",
-                  })
-                }
-                size="sm"
-              >
-                {formatMessage(copyPt.renewalConfirmPerson, ready)}
-              </Button>
-            )}
+            <ConfirmRoom onReview={setReview} state={state} />
           </>
         )
       }

@@ -279,7 +279,10 @@ export const mayMove = (person: Person): boolean => open(person) && person.stage
 export const mayFinish = (person: Person): boolean => open(person) && person.finishing === "open";
 
 /** Rooms that could take this person: the same stage, or a personal one, with a seat left. */
-export const roomsFor = (rooms: readonly Room[], person: Person, amount = 1): Room[] =>
+export const roomsFor = (
+  rooms: readonly Room[],
+  { person, amount = 1 }: { person: Person; amount?: number },
+): Room[] =>
   rooms.filter(
     (room) =>
       room.id !== person.roomId &&

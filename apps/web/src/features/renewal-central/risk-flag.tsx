@@ -13,7 +13,7 @@ import { exitRiskReasonLabels } from "@lazuli/validators";
 
 import copyPt from "../../i18n/pt";
 import { trpc } from "~/lib/trpc";
-import { offerUndo, useFailure } from "./commands";
+import { offerUndo, failureOf, useFailure } from "./commands";
 import type { Person } from "./model";
 
 type ReasonCode = keyof typeof exitRiskReasonLabels;
@@ -36,16 +36,14 @@ function useActId(): { current: () => string; spent: () => void } {
 export const mayFlag = (person: Person): boolean =>
   !person.entry && !person.exit && person.finishing !== "done";
 
-/** The team's own signal: put with a short reason, taken off with one click. */
-export function RiskFlag({
-  person,
-  semesterId,
-}: {
-  person: Person;
-  semesterId: string;
-}): ReactElement {
-  const [open, setOpen] = useState(false);
-  const [other, setOther] = useState("");
+type Risk = {
+  busy: boolean;
+  flag: (riskReason: ReasonCode, narrative: string) => Promise<boolean>;
+  retire: (version: number) => Promise<void>;
+};
+
+/** Signalling and retiring, each with one id for its retries and the page read again after. */
+function useRisk(person: Person, semesterId: string): Risk {
   const act = useActId();
   const utils = trpc.useUtils();
   const failure = useFailure();
@@ -63,7 +61,15 @@ export function RiskFlag({
     act.spent();
     await refresh();
   };
-  const flag = async (riskReason: ReasonCode, narrative: string): Promise<void> => {
+  const undo = (): void => {
+    // Signalling gives no version back: the way back reads the one now on record.
+    utils.semesterOrganization.central.person
+      .fetch({ semesterId, id: person.id }, { staleTime: 0 })
+      .then(({ person: now }) => retire(now.version))
+      .then(() => toastManager.add({ title: copyPt.renewalUndone, type: "job-success" }))
+      .catch((error: Error) => failure(error));
+  };
+  const flag = async (riskReason: ReasonCode, narrative: string): Promise<boolean> => {
     try {
       await record.mutateAsync({
         semesterId,
@@ -74,31 +80,69 @@ export function RiskFlag({
         narrative,
       });
       act.spent();
-      setOpen(false);
-      setOther("");
       await refresh();
-      offerUndo(copyPt.atRisk, () => {
-        // Signalling gives no version back: the way back reads the one now on record.
-        utils.semesterOrganization.central.person
-          .fetch({ semesterId, id: person.id }, { staleTime: 0 })
-          .then(({ person: now }) => retire(now.version))
-          .then(() => toastManager.add({ title: copyPt.renewalUndone, type: "job-success" }))
-          .catch(failure);
-      });
+      offerUndo(copyPt.atRisk, undo);
+      return true;
     } catch (error) {
-      failure(error);
+      failure(failureOf(error instanceof Error ? error : null));
+      return false;
     }
   };
+  return { busy: record.isPending, flag, retire };
+}
+
+function OtherReason({ risk, done }: { risk: Risk; done: () => void }): ReactElement {
+  const [other, setOther] = useState("");
+  const text = other.trim();
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    if (text.length >= MIN_LETTERS) void risk.flag("OTHER", text).then((saved) => saved && done());
+  };
+  return (
+    <form className="mt-1 flex gap-1" noValidate onSubmit={submit}>
+      <Input
+        aria-label={copyPt.otherReason}
+        autoComplete="off"
+        name="otherReason"
+        onChange={(event) => setOther(event.currentTarget.value)}
+        placeholder={copyPt.otherReason}
+        size="sm"
+        value={other}
+      />
+      <Button
+        disabled={risk.busy || text.length < MIN_LETTERS}
+        size="sm"
+        type="submit"
+        variant="secondary"
+      >
+        {copyPt.record2}
+      </Button>
+    </form>
+  );
+}
+
+/** The team's own signal: put with a short reason, taken off with one click. */
+export function RiskFlag({
+  person,
+  semesterId,
+}: {
+  person: Person;
+  semesterId: string;
+}): ReactElement {
+  const [open, setOpen] = useState(false);
+  const failure = useFailure();
+  const risk = useRisk(person, semesterId);
   if (person.riskActive)
     return (
       <Button
-        disabled={record.isPending}
+        disabled={risk.busy}
         onClick={() =>
-          void retire(person.version)
+          void risk
+            .retire(person.version)
             .then(() =>
               toastManager.add({ title: copyPt.renewalSignalRemoved, type: "job-success" }),
             )
-            .catch(failure)
+            .catch((error: Error) => failure(error))
         }
         size="sm"
         variant="ghost"
@@ -106,10 +150,6 @@ export function RiskFlag({
         {copyPt.renewalRemoveSignal}
       </Button>
     );
-  const submitOther = (event: FormEvent): void => {
-    event.preventDefault();
-    if (other.trim().length >= MIN_LETTERS) void flag("OTHER", other.trim());
-  };
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger render={<Button size="sm" variant="ghost" />}>
@@ -125,33 +165,15 @@ export function RiskFlag({
           <Button
             key={code}
             className="justify-start"
-            disabled={record.isPending}
-            onClick={() => void flag(code, label)}
+            disabled={risk.busy}
+            onClick={() => void risk.flag(code, label).then((saved) => saved && setOpen(false))}
             size="sm"
             variant="secondary"
           >
             <span className="truncate">{label}</span>
           </Button>
         ))}
-        <form className="mt-1 flex gap-1" noValidate onSubmit={submitOther}>
-          <Input
-            aria-label={copyPt.otherReason}
-            autoComplete="off"
-            name="otherReason"
-            onChange={(event) => setOther(event.currentTarget.value)}
-            placeholder={copyPt.otherReason}
-            size="sm"
-            value={other}
-          />
-          <Button
-            disabled={record.isPending || other.trim().length < MIN_LETTERS}
-            size="sm"
-            type="submit"
-            variant="secondary"
-          >
-            {copyPt.record2}
-          </Button>
-        </form>
+        <OtherReason done={() => setOpen(false)} risk={risk} />
       </PopoverContent>
     </Popover>
   );

@@ -29,6 +29,7 @@ import { counted, fullDate, type Person } from "./model";
 type ReasonCode = keyof typeof exitRiskReasonLabels;
 const REASONS = Object.entries(exitRiskReasonLabels) as [ReasonCode, string][];
 const INFORMANTS = [copyPt.student, copyPt.family, copyPt.renewalTeam];
+const SUGGESTIONS = 6;
 const MIN_LETTERS = 2;
 
 const plain = (text: string): string =>
@@ -64,7 +65,7 @@ function PeoplePicker({
     const taken = new Set(people.map((person) => person.id));
     return pool
       .filter((person) => !taken.has(person.id) && plain(person.name).includes(wanted))
-      .slice(0, 6)
+      .slice(0, SUGGESTIONS)
       .map((person) => ({ id: person.id, label: person.name }));
   }, [people, pool, query]);
   return (
@@ -126,7 +127,7 @@ function Pills({
       <span className="text-caption font-medium">{label}</span>
       <SegmentedControl
         aria-label={label}
-        onValueChange={(next) => onChange((next as string | null) || null)}
+        onValueChange={(next) => onChange(next || null)}
         size="sm"
         value={value}
         wrap
@@ -152,48 +153,134 @@ type Draft = {
 
 function draftFor(people: readonly Person[], existing: Person | undefined): Draft {
   const exit = existing?.exit;
+  if (!exit)
+    return {
+      reasonCode: null,
+      reason: "",
+      lastDay: sharedEnd(people),
+      informedBy: null,
+      pending: "",
+      signed: false,
+    };
   return {
-    reasonCode: exit?.reasonCode ?? null,
-    reason: exit?.reason ?? "",
-    lastDay: exit?.lastDay ? fullDate(exit.lastDay) : sharedEnd(people),
-    informedBy: exit?.informedBy ?? null,
-    pending: exit?.pending ?? "",
-    signed: exit?.signed ?? false,
+    reasonCode: exit.reasonCode,
+    reason: exit.reason ?? "",
+    lastDay: exit.lastDay ? fullDate(exit.lastDay) : sharedEnd(people),
+    informedBy: exit.informedBy,
+    pending: exit.pending ?? "",
+    signed: exit.signed ?? false,
   };
 }
 
-function ExitForm({
-  start,
-  pool,
-  existing,
-  semesterId,
-  onDone,
+type Edit = { draft: Draft; set: (patch: Partial<Draft>) => void };
+
+function LastDay({
+  edit: { draft, set },
+  people,
+  tried,
 }: {
+  edit: Edit;
+  people: readonly Person[];
+  tried: boolean;
+}): ReactElement {
+  const iso = parseDateBR(draft.lastDay);
+  const early =
+    iso !== null &&
+    people.some((person) => person.finance?.contractEnd && iso < person.finance.contractEnd);
+  return (
+    <div className="flex items-end gap-3">
+      <Field className="w-36">
+        <Label>{copyPt.renewalLastDay}</Label>
+        <Input
+          aria-invalid={tried && iso === null}
+          autoComplete="off"
+          inputMode="numeric"
+          name="lastDay"
+          onChange={(event) => set({ lastDay: maskDateBR(event.currentTarget.value) })}
+          placeholder={copyPt.ddMmYyyyLabel}
+          size="sm"
+          value={draft.lastDay}
+        />
+      </Field>
+      {early && (
+        <span className="lz-arrive flex h-8 items-center">
+          <Badge variant="warning">{copyPt.renewalGoesToTermination}</Badge>
+        </span>
+      )}
+      {tried && iso === null && (
+        <span className="lz-arrive flex h-8 items-center text-caption text-destructive">
+          {copyPt.renewalAskLastDay}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function Details({ edit: { draft, set } }: { edit: Edit }): ReactElement {
+  return (
+    <div className="lz-arrive grid gap-4">
+      <Pills
+        label={copyPt.renewalInformedBy}
+        onChange={(informedBy) => set({ informedBy })}
+        options={INFORMANTS.map((name) => [name, name] as const)}
+        value={draft.informedBy}
+      />
+      <Field>
+        <Label>{copyPt.pendingItems}</Label>
+        <Input
+          autoComplete="off"
+          name="pending"
+          onChange={(event) => set({ pending: event.currentTarget.value })}
+          placeholder={copyPt.renewalPendingHint}
+          size="sm"
+          value={draft.pending}
+        />
+      </Field>
+      <label className="flex items-center gap-2 text-control">
+        <Checkbox checked={draft.signed} onCheckedChange={(signed) => set({ signed })} />
+        {copyPt.renewalSignedDocument}
+      </label>
+    </div>
+  );
+}
+
+function DetailsToggle({ open, toggle }: { open: boolean; toggle: () => void }): ReactElement {
+  return (
+    <Button aria-expanded={open} onClick={toggle} size="inline" variant="text">
+      {copyPt.details}
+      <ChevronDown
+        aria-hidden="true"
+        className={cn(
+          "transition-transform duration-base motion-reduce:transition-none",
+          open && "rotate-180",
+        )}
+      />
+    </Button>
+  );
+}
+
+type FormProps = {
   start: readonly Person[];
   pool: readonly Person[];
   /** Completing an exit already recorded, without undoing it. */
   existing?: Person | undefined;
   semesterId: string;
   onDone: () => void;
-}): ReactElement {
+};
+
+/** One call for everyone in the agreement; it records a new exit or completes the one there. */
+function useSubmit({ existing, semesterId, onDone }: FormProps): {
+  send: (people: readonly Person[], draft: Draft) => void;
+  busy: boolean;
+} {
   const { run, busy } = useDecide(semesterId);
-  const [people, setPeople] = useState<Person[]>([...start]);
-  const [draft, setDraft] = useState(() => draftFor(start, existing));
-  const [details, setDetails] = useState(existing !== undefined);
-  const [tried, setTried] = useState(false);
-  const set = (patch: Partial<Draft>): void => setDraft((now) => ({ ...now, ...patch }));
-  const iso = parseDateBR(draft.lastDay);
-  const early =
-    iso !== null &&
-    people.some((person) => person.finance?.contractEnd && iso < person.finance.contractEnd);
-  const submit = (event: FormEvent): void => {
-    event.preventDefault();
-    setTried(true);
-    if (people.length === 0 || iso === null) return;
+  const send = (people: readonly Person[], draft: Draft): void => {
+    const lastDay = parseDateBR(draft.lastDay);
+    if (people.length === 0 || lastDay === null) return;
     const fields = {
       reasonCode: draft.reasonCode,
       reason: draft.reason.trim() || null,
-      lastDay: iso,
+      lastDay,
       informedBy: draft.informedBy,
       pending: draft.pending.trim(),
       signed: draft.signed,
@@ -206,12 +293,28 @@ function ExitForm({
       (changed) => changed && onDone(),
     );
   };
+  return { send, busy };
+}
+
+function ExitForm(props: FormProps): ReactElement {
+  const { start, pool, existing } = props;
+  const { send, busy } = useSubmit(props);
+  const [people, setPeople] = useState<Person[]>([...start]);
+  const [draft, setDraft] = useState(() => draftFor(start, existing));
+  const [details, setDetails] = useState(existing !== undefined);
+  const [tried, setTried] = useState(false);
+  const edit: Edit = { draft, set: (patch) => setDraft((now) => ({ ...now, ...patch })) };
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    setTried(true);
+    send(people, draft);
+  };
   return (
     <form className="grid gap-4" noValidate onSubmit={submit}>
       {!existing && <PeoplePicker people={people} pool={pool} setPeople={setPeople} />}
       <Pills
         label={copyPt.reason}
-        onChange={(code) => set({ reasonCode: code as ReasonCode | null })}
+        onChange={(code) => edit.set({ reasonCode: code as ReasonCode | null })}
         options={REASONS}
         value={draft.reasonCode}
       />
@@ -219,77 +322,15 @@ function ExitForm({
         aria-label={copyPt.renewalTellReason}
         autoComplete="off"
         name="reason"
-        onChange={(event) => set({ reason: event.currentTarget.value })}
+        onChange={(event) => edit.set({ reason: event.currentTarget.value })}
         placeholder={copyPt.renewalTellReason}
         size="sm"
         value={draft.reason}
       />
-      <div className="flex items-end gap-3">
-        <Field className="w-36">
-          <Label>{copyPt.renewalLastDay}</Label>
-          <Input
-            aria-invalid={tried && iso === null}
-            autoComplete="off"
-            inputMode="numeric"
-            name="lastDay"
-            onChange={(event) => set({ lastDay: maskDateBR(event.currentTarget.value) })}
-            placeholder={copyPt.ddMmYyyyLabel}
-            size="sm"
-            value={draft.lastDay}
-          />
-        </Field>
-        {early && (
-          <span className="lz-arrive flex h-8 items-center">
-            <Badge variant="warning">{copyPt.renewalGoesToTermination}</Badge>
-          </span>
-        )}
-        {tried && iso === null && (
-          <span className="lz-arrive flex h-8 items-center text-caption text-destructive">
-            {copyPt.renewalAskLastDay}
-          </span>
-        )}
-      </div>
-      {details && (
-        <div className="lz-arrive grid gap-4">
-          <Pills
-            label={copyPt.renewalInformedBy}
-            onChange={(informedBy) => set({ informedBy })}
-            options={INFORMANTS.map((name) => [name, name] as const)}
-            value={draft.informedBy}
-          />
-          <Field>
-            <Label>{copyPt.pendingItems}</Label>
-            <Input
-              autoComplete="off"
-              name="pending"
-              onChange={(event) => set({ pending: event.currentTarget.value })}
-              placeholder={copyPt.renewalPendingHint}
-              size="sm"
-              value={draft.pending}
-            />
-          </Field>
-          <label className="flex items-center gap-2 text-control">
-            <Checkbox checked={draft.signed} onCheckedChange={(signed) => set({ signed })} />
-            {copyPt.renewalSignedDocument}
-          </label>
-        </div>
-      )}
+      <LastDay edit={edit} people={people} tried={tried} />
+      {details && <Details edit={edit} />}
       <div className="flex items-center justify-between">
-        <Button
-          aria-expanded={details}
-          onClick={() => setDetails(!details)}
-          size="inline"
-          variant="text"
-        >
-          {copyPt.details}
-          <ChevronDown
-            aria-hidden="true"
-            className={cn(
-              "transition-transform duration-base motion-reduce:transition-none",
-              details && "rotate-180",
-            )}
-          />
-        </Button>
+        <DetailsToggle open={details} toggle={() => setDetails(!details)} />
         <Button disabled={busy || people.length === 0} size="sm" type="submit">
           {people.length > 1 ? formatMessage(copyPt.formatRecord, people.length) : copyPt.record2}
         </Button>
@@ -334,7 +375,7 @@ export function ExitPopover({
             setOpen(false);
             onDone?.();
           }}
-          pool={pool.filter(mayLeave)}
+          pool={pool.filter((person) => mayLeave(person))}
           semesterId={semesterId}
           start={people}
         />

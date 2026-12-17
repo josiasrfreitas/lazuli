@@ -35,7 +35,9 @@ function sharedRooms(rooms: readonly Room[], people: readonly Person[]): Room[] 
   if (!first || !people.every((person) => mayMove(person) && person.stageId === first.stageId))
     return [];
   const from = new Set(people.map((person) => person.roomId));
-  return roomsFor(rooms, first, people.length).filter((room) => !from.has(room.id));
+  return roomsFor(rooms, { person: first, amount: people.length }).filter(
+    (room) => !from.has(room.id),
+  );
 }
 
 function MoveButton({
