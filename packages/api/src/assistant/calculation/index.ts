@@ -2,6 +2,8 @@ import type { JsonValue } from "../../catalog/definition.js";
 import type { Column, Result, Row, Results } from "../result.js";
 import { coverage, OutOfScope, source } from "./coverage.js";
 import { steps, guide, type Output } from "./steps.js";
+import { origin, projectOrigins } from "./lineage.js";
+import { assertStepLimits } from "./limits.js";
 import { displayGroups } from "./groups.js";
 import { label } from "./units.js";
 import type { Context, Engine, Input } from "./contract.js";
@@ -84,9 +86,10 @@ export function calculate(input: Input, context: Context): Result {
   try {
     const tables = loadTables(input, context.results);
 
+    assertStepLimits(tables, input.steps);
     const raw = intersect(input.steps, { tables, groups: context.groups });
-    const covered = coverage({ ...input, steps: raw ?? null }, { tables, engine: selected });
-    return assemble(steps(raw, tables), { tables, covered });
+    const covered = coverage(input, { tables, engine: selected });
+    return assemble(steps(raw, { tables, signal }), { tables, covered });
   } catch (error) {
     if (signal?.aborted) throw error;
     if (!(error instanceof Error)) {
@@ -156,6 +159,7 @@ function assemble(
     },
     known,
   );
+  transferOrigins(output, labeled);
   const totals = grand
     ? Object.fromEntries(
         Object.entries(grand).map(([key, value]) => [
@@ -224,4 +228,18 @@ function intersect(
     });
     return { ...step, test: "in", value: [...new Set(selected)] };
   });
+}
+
+function transferOrigins(output: Output, labeled: Pick<Result, "rows" | "columns">): void {
+  for (const [index, row] of labeled.rows.entries()) {
+    const first = output.rows[index]!;
+    if (first === row) continue;
+    const fields = new Map(
+      labeled.columns.map((column, position) => [
+        column.name,
+        origin(first, output.names[position]),
+      ]),
+    );
+    projectOrigins(row, { first, fields, joined: false });
+  }
 }

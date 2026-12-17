@@ -7,38 +7,75 @@ export function duplicated(column: string): never {
   );
 }
 
-// Retain row identity, not the numeric value. Equal values may belong to distinct records.
-export class Lineage {
-  private origins = new WeakMap<Row, Row[]>();
-  private columns = new Map<string, number>();
-  private depth = 0;
-  copy(row: Row, out: Row): Row {
-    const refs = this.origins.get(row);
-    if (refs) this.origins.set(out, refs);
-    return out;
+// Live conversation results keep their row objects. Store only opaque identities
+// and installment references outside the enumerable model payload.
+type Trace = {
+  root: symbol;
+  columns: ReadonlyMap<string, symbol>;
+  joined: boolean;
+  installments: string[] | undefined;
+};
+const traces = new WeakMap<Row, Trace>();
+const originalColumns = new Map<string, symbol>();
+function trace(row: Row): Trace {
+  const previous = traces.get(row);
+  if (previous) return previous;
+  const initial = {
+    root: Symbol(),
+    columns: originalColumns,
+    joined: false,
+    installments: typeof row.parcela === "string" ? [row.parcela] : undefined,
+  };
+  traces.set(row, initial);
+  return initial;
+}
+export function origin(row: Row, column?: string): symbol {
+  const source = trace(row);
+  return column ? (source.columns.get(column) ?? source.root) : source.root;
+}
+export function joined(row: Row): boolean {
+  return traces.get(row)?.joined === true;
+}
+export function contributing(row: Row): string[] | undefined {
+  return trace(row).installments;
+}
+export function copy(row: Row, out: Row): Row {
+  traces.set(out, trace(row));
+  return out;
+}
+export function projectOrigins(
+  out: Row,
+  { first, fields, joined: fromJoin }: { first: Row; fields: Map<string, symbol>; joined: boolean },
+): Row {
+  const original = trace(first);
+  traces.set(out, { ...original, columns: fields, joined: fromJoin || original.joined });
+  return out;
+}
+export function joinOrigins(extras: readonly (readonly [string, string])[]) {
+  return ([row, right]: [Row, Row], out: Row): Row => {
+    const columns = new Map(trace(row).columns);
+    for (const [field, name] of extras) columns.set(name, origin(right, field));
+    const combined = projectOrigins(out, { first: row, fields: columns, joined: true });
+    if (typeof out.parcela === "string") trace(combined).installments = [out.parcela];
+    return combined;
+  };
+}
+export function rowCountLabel(name: string): boolean {
+  return /^(?:linhas(?:_da)?_juncao|joined_rows)$/iu.test(name);
+}
+export function checkMeasure(rows: Row[], { spec, name }: { spec: string; name: string }): void {
+  const [op, column] = spec.split(":");
+  if (!["count", "sum", "avg"].includes(op!)) return;
+  if (!column && rowCountLabel(name)) return;
+  const seen = new Set<symbol>();
+  for (const row of rows) {
+    if (!joined(row)) continue;
+    if (missingValue(row, column)) continue;
+    const identity = origin(row, column);
+    if (seen.has(identity)) duplicated(column ?? "origem");
+    seen.add(identity);
   }
-  join(extras: readonly (readonly [string, string])[]) {
-    const depth = ++this.depth;
-    for (const [, column] of extras) this.columns.set(column, depth);
-    return ([row, right]: [Row, Row], out: Row) => {
-      this.origins.set(out, [...(this.origins.get(row) ?? [row]), right]);
-      return out;
-    };
-  }
-  private isMeasure(op: string): boolean {
-    return this.depth > 0 && ["count", "sum"].includes(op);
-  }
-  check(rows: Row[], spec: string): void {
-    const [op, column] = spec.split(":");
-    if (!column || !this.isMeasure(op!)) return;
-    const pos = this.columns.get(column) ?? 0;
-    const seen = new Set<Row>();
-    for (const row of rows) {
-      if ((row[column] ?? null) === null) continue;
-      const origin = this.origins.get(row)?.[pos];
-      if (!origin) continue;
-      if (seen.has(origin)) duplicated(column);
-      seen.add(origin);
-    }
-  }
+}
+function missingValue(row: Row, column?: string): boolean {
+  return !!column && (row[column] ?? null) === null;
 }

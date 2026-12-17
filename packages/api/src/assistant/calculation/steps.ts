@@ -1,6 +1,7 @@
+import { civilDate } from "./dates.js";
 import type { JsonValue } from "../../catalog/definition.js";
-import { Lineage } from "./lineage.js";
-import { installments } from "./installments.js";
+import { checkMeasure, copy, joinOrigins } from "./lineage.js";
+import { installments, tracksInstallments } from "./installments.js";
 import { metricUnit, units } from "./units.js";
 
 import type { Cell, Result, Row } from "../result.js";
@@ -31,7 +32,7 @@ const maxRows = 30_000;
 const maxColumns = 256;
 const maxAxes = 3;
 const maxLabels = 128;
-const dateWidth = 10;
+
 const monthWidth = 7;
 const percent = 100;
 const relativeFields = "column base by as";
@@ -45,7 +46,10 @@ export type Output = {
   groupKeys: string[];
   included: string[] | undefined;
 };
-export function steps(raw: JsonValue | undefined, tables: Result[]): Output {
+export function steps(
+  raw: JsonValue | undefined,
+  { tables, signal }: { tables: Result[]; signal: AbortSignal | undefined },
+): Output {
   let list: JsonValue | undefined;
   try {
     list = typeof raw === "string" ? (JSON.parse(raw) as JsonValue) : raw;
@@ -58,7 +62,10 @@ export function steps(raw: JsonValue | undefined, tables: Result[]): Output {
   );
 
   const runner = new StepRunner(tables);
-  for (const [index, step] of (list as Step[]).entries()) runner.apply(step, index);
+  for (const [index, step] of (list as Step[]).entries()) {
+    signal?.throwIfAborted();
+    runner.apply(step, index);
+  }
   return runner.output();
 }
 function validate(step: Step, index: number): void {
@@ -95,14 +102,6 @@ function validate(step: Step, index: number): void {
     );
   }
 }
-function dropsInstallments(step: Step): boolean {
-  const { op } = step;
-  return (
-    ["group", "pivot", "totals"].includes(op) ||
-    (op === "select" && !step.columns?.includes("parcela")) ||
-    (op === "distinct" && !step.by?.includes("parcela"))
-  );
-}
 class StepRunner {
   private readonly descriptions = new Map<string, string>();
   private readonly known: Map<string, string | undefined>;
@@ -110,13 +109,14 @@ class StepRunner {
   private groupKeys: string[] = [];
   private included: string[] | undefined;
   private names: string[];
-  private lineage = new Lineage();
+  private tracking: boolean;
   private rows: Row[];
   constructor(private readonly tables: Result[]) {
     const first = tables[0]!;
     this.names = first.columns.map((column) => column.name);
     this.known = units(first.columns);
-    this.rows = first.rows.map((row) => pick(row, this.names));
+    this.rows = first.rows.map((row) => copy(row, pick(row, this.names)));
+    this.tracking = this.names.includes("parcela") || tracksInstallments(this.rows);
   }
   output(): Output {
     return {
@@ -126,7 +126,7 @@ class StepRunner {
       descriptions: this.descriptions,
       grand: this.grand,
       groupKeys: this.groupKeys,
-      included: this.names.includes("parcela") ? installments(this.rows) : this.included,
+      included: this.tracking ? installments(this.rows) : this.included,
     };
   }
   private source(id: string): Result {
@@ -146,8 +146,10 @@ class StepRunner {
 
   apply(step: Step, index: number): void {
     validate(step, index);
-    if (this.names.includes("parcela") && dropsInstallments(step))
+    if (this.tracking && ["group", "pivot", "totals", "distinct"].includes(step.op)) {
       this.included = installments(this.rows);
+      this.tracking = false;
+    }
     switch (step.op) {
       case "filter": {
         this.applyFilter(step);
@@ -238,7 +240,10 @@ class StepRunner {
     check(this.names.length, "Escolha ao menos uma coluna.");
     if (op === "distinct")
       this.rows = grouped(this.rows, this.names).map((groupRows) => groupRows[0]!);
-    this.rows = this.rows.map((record) => this.lineage.copy(record, pick(record, this.names)));
+    this.rows = this.rows.map((record) => copy(record, pick(record, this.names)));
+  }
+  private trackRight(rows: Row[]): void {
+    this.tracking ||= tracksInstallments(rows);
   }
   private join(step: Extract<Step, { op: "join" }>): void {
     const right = this.source(step.right),
@@ -259,7 +264,7 @@ class StepRunner {
           ] as const,
       );
     const lookup = indexRows(right.rows, on);
-    const trace = this.lineage.join(extras);
+    const trace = joinOrigins(extras);
     const joined: Row[] = [];
     for (const row of this.rows) {
       const matches = lookup.get(key(row, by)) ?? (step.kind === "left" ? [{}] : []);
@@ -275,6 +280,7 @@ class StepRunner {
         );
     }
     this.rows = joined;
+    this.trackRight(right.rows);
     const rightUnits = units(right.columns);
     for (const [name, out] of extras) this.known.set(out, rightUnits.get(name));
     this.names = [...this.names, ...extras.map((pair) => pair[1])];
@@ -291,18 +297,19 @@ class StepRunner {
     const metrics = Object.entries(step.metrics).map(([name, spec]) => {
       check(safe(name) && typeof spec === "string", "Use nome simples e métrica textual.");
       if (!totals) {
-        this.lineage.check(this.rows, spec);
+        checkMeasure(this.rows, { spec, name });
         return [name, metric(spec, this.names)] as const;
       }
       const [id, ...parts] = spec.split(":");
       const table = this.source(id!);
+      checkMeasure(table.rows, { spec: parts.join(":"), name });
       const fn = metric(
         parts.join(":"),
         table.columns.map((columnName) => columnName.name),
       );
       return [name, () => fn(table.rows)] as const;
     });
-    this.lineage = new Lineage();
+
     this.groupKeys = by;
     this.grand =
       by.length > 0
@@ -329,8 +336,8 @@ class StepRunner {
     this.columns([...by, step.axis]);
     check(by.length <= maxAxes, "Use até três eixos de linha e um de coluna.");
     const fn = metric(step.metric, this.names);
-    this.lineage.check(this.rows, step.metric);
-    this.lineage = new Lineage();
+    checkMeasure(this.rows, { spec: step.metric, name: "pivot" });
+
     const labels = [...new Set(this.rows.map((record) => record[step.axis] ?? null))];
     check(
       labels.length > 0 && labels.length <= maxLabels,
@@ -362,19 +369,14 @@ class StepRunner {
     );
     this.rows = this.rows.map((row) => {
       const itemValue = row[columnName];
-      if (itemValue === undefined || itemValue === null)
-        return this.lineage.copy(row, { ...row, [out]: null });
+      if (itemValue === undefined || itemValue === null) return copy(row, { ...row, [out]: null });
       check(
         typeof itemValue === "string" && /^\d{4}-\d{2}-\d{2}/u.test(itemValue),
         "Use uma data ISO.",
       );
-      const date = itemValue.slice(0, dateWidth);
+      const date = civilDate(itemValue);
       const day = new Date(date);
-      check(
-        Number.isFinite(day.getTime()) && day.toISOString().startsWith(date),
-        "Data inválida. Use uma data ISO.",
-      );
-      return this.lineage.copy(row, {
+      return copy(row, {
         ...row,
         [out]:
           step.unit === "month"
@@ -399,7 +401,7 @@ class StepRunner {
     this.known.set(out, op === "diff" ? this.known.get(columnName) : "%");
     const computed = this.relativeValues(step, by);
     this.rows = this.rows.map((record) =>
-      this.lineage.copy(record, { ...record, [out]: computed.get(record)! }),
+      copy(record, { ...record, [out]: computed.get(record)! }),
     );
     this.names = [...this.names, out];
   }
