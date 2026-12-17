@@ -51,7 +51,8 @@ async function listen(
   { run, change, settle }: Listener & { run: Run },
 ): Promise<void> {
   const { signal } = run.controller;
-  const input = { conversation: run.conversation, question: run.turn.question };
+  const { id: turn, question } = run.turn;
+  const input = { conversation: run.conversation, turn, question };
   try {
     for await (const event of engine.answer(input, signal)) {
       if (signal.aborted) return;

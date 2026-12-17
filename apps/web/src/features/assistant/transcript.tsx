@@ -1,5 +1,6 @@
 "use client";
 
+import type { AnswerFailure } from "@lazuli/api";
 import { Bubble } from "@lazuli/ui/components/bubble";
 import { Message, MessageContent, MessageHeader } from "@lazuli/ui/components/message";
 import {
@@ -11,7 +12,7 @@ import {
   MessageScrollerViewport,
 } from "@lazuli/ui/components/message-scroller";
 import { cn } from "@lazuli/ui/lib/utils";
-import { lazy, Suspense, useEffect, useState, type ReactElement } from "react";
+import { lazy, Suspense, useContext, useEffect, useState, type ReactElement } from "react";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
@@ -25,6 +26,7 @@ import { LapisMark, type LapisPose } from "./lapis-mark";
 import { Notice, PartBoundary } from "./part-frame";
 import { TablePart } from "./table-part";
 import { turnText, type Progress, type Turn, type TurnPart } from "./turn";
+import { AssistantSource } from "./use-result";
 
 const Markdown = lazy(() =>
   import("../chat-elements/markdown").then((module) => ({ default: module.Markdown })),
@@ -91,16 +93,51 @@ function PartView({ part, streaming }: { part: TurnPart; streaming: boolean }): 
   }
 }
 
-function failureText({ failure }: Turn): string {
-  if (failure?.reason === "expired") return copyPt.assistantExpired;
-  if (failure?.reason === "size") return copyPt.assistantSize;
-  if (failure?.reason === "budget") return copyPt.assistantBudget;
-  if (failure?.reason === "running") return copyPt.assistantRunning;
-  if (failure?.reason === "connection") return copyPt.assistantConnection;
-  if (failure?.reason !== "busy") return copyPt.assistantFailed;
-  return failure.retryAfterSeconds === undefined
-    ? copyPt.assistantBusy
-    : formatMessage(copyPt.assistantBusyIn, failure.retryAfterSeconds);
+/** What helps after an answer that did not finish: the same question, or another conversation. */
+type Remedy = "retry" | "restart" | null;
+
+const FAILURES: Record<AnswerFailure, { message: string; remedy: Remedy }> = {
+  failed: { message: copyPt.assistantFailed, remedy: "retry" },
+  connection: { message: copyPt.assistantConnection, remedy: "retry" },
+  busy: { message: copyPt.assistantBusy, remedy: "retry" },
+  running: { message: copyPt.assistantRunning, remedy: "retry" },
+  expired: { message: copyPt.assistantExpired, remedy: "restart" },
+  size: { message: copyPt.assistantSize, remedy: "restart" },
+  budget: { message: copyPt.assistantBudget, remedy: null },
+};
+
+function endOf({ status, failure }: Turn): { message: string; remedy: Remedy; broken: boolean } {
+  if (status === "stopped")
+    return { message: copyPt.assistantStopped, remedy: "retry", broken: false };
+  const reason = failure?.reason ?? "failed";
+  const end = { ...FAILURES[reason], broken: reason === "failed" || reason === "connection" };
+  return reason === "busy" && failure?.retryAfterSeconds !== undefined
+    ? { ...end, message: formatMessage(copyPt.assistantBusyIn, failure.retryAfterSeconds) }
+    : end;
+}
+
+/** Why the answer ended early. Only what broke is drawn as an error; a limit is just said. */
+function Ending({
+  turn,
+  landing,
+  onRetry,
+}: {
+  turn: Turn;
+  landing: boolean;
+  onRetry: (() => void) | undefined;
+}): ReactElement {
+  const restart = useContext(AssistantSource)?.restart;
+  const { message, remedy, broken } = endOf(turn);
+  const restarts = remedy === "restart";
+  return (
+    <Notice
+      failed={broken}
+      message={message}
+      onRetry={onRetry && remedy ? (restarts ? restart : onRetry) : undefined}
+      retryDisabled={landing}
+      retryLabel={restarts ? copyPt.inicioNewConversation : undefined}
+    />
+  );
 }
 
 function poseOf(turn: Turn): LapisPose {
@@ -137,12 +174,7 @@ function Answer({
         ))}
         {running && turn.progress ? <Waiting progress={turn.progress} /> : null}
         {turn.status === "stopped" || turn.status === "failed" ? (
-          <Notice
-            failed={turn.status === "failed"}
-            message={turn.status === "failed" ? failureText(turn) : copyPt.assistantStopped}
-            onRetry={onRetry}
-            retryDisabled={landing}
-          />
+          <Ending landing={landing} onRetry={onRetry} turn={turn} />
         ) : null}
         {!running && text.length > 0 ? <AnswerActions text={text} /> : null}
       </MessageContent>

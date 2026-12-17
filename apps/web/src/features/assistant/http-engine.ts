@@ -1,5 +1,7 @@
 import type { AnswerEvent, ResultWindow } from "@lazuli/api";
-import type { AssistantEngine } from "./engine";
+import { ExpiredConversation, type AssistantEngine } from "./engine";
+
+const gone = 410;
 
 function post(
   url: string,
@@ -31,10 +33,10 @@ async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<AnswerE
 export function httpEngine(url = "/api/laboratorio/assistente"): AssistantEngine {
   let current: { local: string; id: string } | undefined;
   return {
-    async *answer({ conversation, question }, signal) {
+    async *answer({ conversation, turn, question }, signal) {
       const id = current?.local === conversation ? current.id : undefined;
       const response = await post(url, {
-        data: { type: "answer", question, conversation: id },
+        data: { type: "answer", turn, question, conversation: id },
         signal,
       });
       const assigned = response.headers.get("x-conversation");
@@ -55,6 +57,7 @@ export function httpEngine(url = "/api/laboratorio/assistente"): AssistantEngine
         data: { ...request, type: "read", conversation: current.id },
         signal,
       });
+      if (response.status === gone) throw new ExpiredConversation();
       if (!response.ok) throw new Error("Result unavailable");
       return response.json() as Promise<ResultWindow>;
     },
