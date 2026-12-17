@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { after, it } from "node:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { getQueryKey } from "@trpc/react-query";
 import type { AnswerEvent, ResultRequest } from "@lazuli/api";
 import { JSDOM } from "jsdom";
 import { act } from "react";
@@ -44,6 +46,8 @@ const { createRoot } = await import("react-dom/client");
 const { AssistantHome } = await import("../../src/features/assistant/assistant-home.js");
 const { recordedEngine, recordedSubjects } =
   await import("../../src/features/assistant/recorded/engine.js");
+const { createTRPCClient, trpc } = await import("../../src/lib/trpc.js");
+const { Landing } = await import("../../src/features/inicio/home/landing.js");
 
 type Screen = { host: HTMLElement; close: () => void };
 
@@ -716,4 +720,59 @@ void it("turns the asked order around when the same column is pressed twice in a
   await until(() => header.closest("th")?.getAttribute("aria-sort") === "descending");
   assert.deepEqual(reads.at(-1)?.sort, { column: "saldo_reais", direction: "desc" });
   screen.close();
+});
+
+void it("keeps the draft and the field itself while the server confirms the access", async (context) => {
+  // The server never answers by itself: the test says when the access is known.
+  context.mock.method(globalThis, "fetch", () => new Promise(() => {}));
+  const client = new QueryClient();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const screen: Screen = { host, close: () => act(() => root.unmount()) };
+  await act(async () => {
+    root.render(
+      <trpc.Provider client={createTRPCClient()} queryClient={client}>
+        <QueryClientProvider client={client}>
+          <Landing
+            arriving={false}
+            person={{
+              mayUseChat: true,
+              lapis: true,
+              subjects: recordedSubjects,
+              personId: "fixture",
+              name: "Teste",
+              role: "ADMIN",
+              today: "2026-12-14",
+              todayLabel: "Hoje",
+            }}
+          />
+        </QueryClientProvider>
+      </trpc.Provider>,
+    );
+    await Promise.resolve();
+  });
+  await until(() => host.querySelector("textarea") !== null);
+  const before = field(screen);
+  const draft = "E quantos alunos novos?";
+  await write(screen, draft);
+  assert.equal(button(screen, "Enviar pergunta").disabled, true);
+  await act(async () => {
+    client.setQueryData(getQueryKey(trpc.chat.status, undefined, "query"), {
+      mayUse: true,
+      configured: true,
+      available: true,
+      systemAdmin: false,
+      defaultModelId: "gpt-6-luna",
+      unavailableModelIds: [],
+      modelIds: [],
+    });
+    await Promise.resolve();
+  });
+  await until(() => !button(screen, "Enviar pergunta").disabled);
+  assert.equal(field(screen), before);
+  assert.equal(field(screen).value, draft);
+  screen.close();
+  host.remove();
+  client.clear();
 });
