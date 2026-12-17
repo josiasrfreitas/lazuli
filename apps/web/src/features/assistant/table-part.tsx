@@ -21,7 +21,7 @@ import motion from "../catalog-blocks/motion.module.css";
 import answer from "../inicio/answer/answer.module.css";
 import styles from "./assistant.module.css";
 import { formatCell, isNumeric, presentAll } from "./columns";
-import { Notice } from "./part-frame";
+import { Notice, ReadNotice } from "./part-frame";
 import type { DataPart } from "./turn";
 import { useResult, type ResultState } from "./use-result";
 
@@ -262,7 +262,7 @@ function placeOf(shown: ResultState["shown"]): { page: number; sort: Sort | unde
 
 export function TablePart({ part }: { part: TableRequest }): ReactElement {
   const [asked, setAsked] = useState<{ page: number; sort?: Sort }>({ page: 1 });
-  const { window, shown, loading, failed, retry } = useResult({
+  const { window, shown, loading, failure, retry } = useResult({
     result: part.result,
     columns: part.columns,
     offset: (asked.page - 1) * PAGE_SIZE,
@@ -280,7 +280,8 @@ export function TablePart({ part }: { part: TableRequest }): ReactElement {
   }
 
   const columns = window ? askedColumns(part, window) : null;
-  if (failed) return <Notice message={copyPt.assistantTableFailed} onRetry={retry} />;
+  if (failure)
+    return <ReadNotice failure={failure} message={copyPt.assistantTableFailed} onRetry={retry} />;
   if (window && !columns) return <Notice message={copyPt.assistantTableFailed} />;
   return (
     <section aria-label={part.title} className={answer.card}>

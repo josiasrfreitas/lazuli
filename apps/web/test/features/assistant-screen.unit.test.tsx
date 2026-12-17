@@ -4,7 +4,7 @@ import type { AnswerEvent, ResultRequest } from "@lazuli/api";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 
-import type { AssistantEngine } from "../../src/features/assistant/engine.js";
+import { ExpiredConversation, type AssistantEngine } from "../../src/features/assistant/engine.js";
 
 // Install the document before Base UI and React DOM choose their browser effects.
 const dom = new JSDOM("<body></body>", { pretendToBeVisual: true });
@@ -233,13 +233,15 @@ function transitions(): { pending: () => number; land: () => Promise<void>; off:
   };
 }
 
+type Asked = { conversation: string; turn: string; question: string; signal: AbortSignal };
+
 /** An engine the test speaks through. It ignores the stop on purpose: the screen must not rely on it. */
 function spoken(): {
   engine: AssistantEngine;
-  asked: { conversation: string; question: string; signal: AbortSignal }[];
+  asked: Asked[];
   say: (index: number, ...events: AnswerEvent[]) => Promise<void>;
 } {
-  const asked: { conversation: string; question: string; signal: AbortSignal }[] = [];
+  const asked: Asked[] = [];
   const queues: AnswerEvent[][] = [];
   const wakes: (() => void)[] = [];
   const { engine } = spied(async function* (input, signal) {
@@ -310,6 +312,9 @@ void it("retries once when the button is pressed twice", async () => {
     await Promise.resolve();
   });
   assert.equal(asked.length, 2);
+  // Another try is another turn; the server tells it from the same one sent twice.
+  assert.notEqual(asked[0]?.turn, asked[1]?.turn);
+  assert.equal(asked[0]?.conversation, asked[1]?.conversation);
   assert.equal(questions(screen, OVERDUE), 1);
   await say(1, says("Agora sim"), { type: "done" });
   assert.match(screen.host.textContent, /Agora sim/u);
@@ -557,5 +562,55 @@ void it("orders the whole result by the words on screen, across its pages", asyn
     read,
     read.toSorted((left, right) => right.localeCompare(left, "pt-BR")),
   );
+  screen.close();
+});
+
+void it("offers another conversation when this one is over, never the same question", async () => {
+  for (const [reason, words] of [
+    ["expired", /Essa conversa expirou\. Comece outra\./u],
+    ["size", /atingiu o limite de tamanho/u],
+  ] as const) {
+    const { engine, asked, say } = spoken();
+    const screen = open(engine);
+    await press(screen, OVERDUE);
+    await say(0, { type: "failed", reason });
+    assert.match(screen.host.textContent, words);
+    assert.doesNotMatch(screen.host.textContent, /Tentar de novo/u);
+    const restart = screen.host.querySelector("[role=note] button");
+    assert.ok(restart instanceof window.HTMLButtonElement);
+    await act(async () => {
+      restart.click();
+      await Promise.resolve();
+    });
+    assert.match(screen.host.textContent, /não altero nada/u);
+    assert.equal(asked.length, 1);
+    screen.close();
+  }
+});
+
+void it("says the limit was reached and offers nothing that would be refused again", async () => {
+  const { engine, say } = spoken();
+  const screen = open(engine);
+  await press(screen, OVERDUE);
+  await say(0, { type: "failed", reason: "budget" });
+  assert.match(screen.host.textContent, /limite de uso do assistente foi atingido/u);
+  assert.equal(screen.host.querySelectorAll("[role=note] button").length, 0);
+  screen.close();
+});
+
+void it("says the conversation expired when a table can no longer be read", async () => {
+  const recorded = recordedEngine(0);
+  let reads = 0;
+  const screen = open({
+    answer: recorded.answer,
+    read: () => {
+      reads += 1;
+      return Promise.reject(new ExpiredConversation());
+    },
+  });
+  await press(screen, OVERDUE);
+  await until(() => screen.host.textContent.includes("Essa conversa expirou."));
+  assert.doesNotMatch(screen.host.textContent, /Tentar de novo/u);
+  assert.equal(reads, 1);
   screen.close();
 });

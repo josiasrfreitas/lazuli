@@ -79,14 +79,17 @@ export function AssistantHome({
   frame: (input: { newConversation: ReactNode; body: ReactNode }) => ReactElement;
 }): ReactElement {
   const assistant = useAssistant(engine);
-  const { conversation, turns } = assistant;
-  const source = useMemo(() => ({ engine, conversation }), [engine, conversation]);
+  const { conversation, turns, restart } = assistant;
+  const source = useMemo(
+    () => ({ engine, conversation, restart }),
+    [engine, conversation, restart],
+  );
   const empty = turns.length === 0;
 
   const newConversation = (
     <Button
       disabled={empty || assistant.landing}
-      onClick={assistant.restart}
+      onClick={restart}
       size="icon-sm"
       title={copyPt.inicioNewConversation}
       variant="ghost"
