@@ -157,8 +157,7 @@ void it("projects CPF aliases by value, never RG, and rechecks the document on d
   const formatted = "123.456.789-01";
   await db.guardian.update({ where, data: { documentType: "CPF", documentNumber: formatted } });
   const { result, id } = await chat.read({ nome: "lista_alunos" });
-  const token = result.rows.find((row) => row.cpf)?.cpf;
-  assert.ok(typeof token === "string");
+  const token = String(result.rows.find((row) => row.cpf)?.cpf);
   assert.match(token, /^DOCUMENTO_\d+$/u);
   assert.ok(result.rows.some((row) => row.cpf_responsavel === token));
   assert.ok(result.rows.some((row) => row.cpf === null));
