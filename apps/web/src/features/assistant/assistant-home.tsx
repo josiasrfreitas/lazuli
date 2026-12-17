@@ -1,0 +1,117 @@
+"use client";
+
+import { Button } from "@lazuli/ui/components/button";
+import { cn } from "@lazuli/ui/lib/utils";
+import { ArrowUpRight, SquarePen } from "lucide-react";
+import { useMemo, type ReactElement, type ReactNode } from "react";
+
+import copyPt from "../../i18n/pt";
+import motion from "../catalog-blocks/motion.module.css";
+import { PromptInput } from "../chat-elements/prompt-input";
+import { Greeting } from "../inicio/chat-opening";
+import home from "../inicio/inicio.module.css";
+import styles from "./assistant.module.css";
+import type { AssistantEngine } from "./engine";
+import { LapisMark } from "./lapis-mark";
+import { AssistantTranscript } from "./transcript";
+import { useAssistant } from "./use-assistant";
+import { AssistantSource } from "./use-result";
+
+/*
+ * Lápis in the Início: the place and the composition of today's chat (`inicio/chat-home.tsx`),
+ * over an engine that answers in parts. It takes the same `frame`, so switching a person from one
+ * to the other changes which of the two is mounted and nothing around it.
+ */
+
+const EXAMPLES = [
+  copyPt.assistantExampleSeats,
+  copyPt.assistantExampleOverdue,
+  copyPt.assistantExampleRevenue,
+  copyPt.assistantExampleMakeups,
+];
+
+function Examples({ onAsk }: { onAsk: (question: string) => void }): ReactElement {
+  return (
+    <ul aria-label={copyPt.assistantExamples} className={cn(styles.examples, motion.stagger)}>
+      {EXAMPLES.map((question) => (
+        <li key={question}>
+          <button className={styles.example} onClick={() => onAsk(question)} type="button">
+            {question}
+            <ArrowUpRight aria-hidden="true" className={styles.exampleIcon} />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Opening({ name }: { name: string }): ReactElement {
+  return (
+    <div className={home.emptyTop}>
+      <div className={cn(styles.hello, motion.enter)}>
+        <LapisMark size="lg" />
+        <Greeting name={name} />
+      </div>
+      <p className={cn(home.lede, motion.enter)}>{copyPt.assistantIntro}</p>
+    </div>
+  );
+}
+
+export function AssistantHome({
+  engine,
+  name,
+  frame,
+}: {
+  engine: AssistantEngine;
+  name: string;
+  /** Draws the page around the conversation, with its own action. */
+  frame: (input: { newConversation: ReactNode; body: ReactNode }) => ReactElement;
+}): ReactElement {
+  const assistant = useAssistant(engine);
+  const { conversation, turns } = assistant;
+  const source = useMemo(() => ({ engine, conversation }), [engine, conversation]);
+  const empty = turns.length === 0;
+
+  const newConversation = (
+    <Button
+      disabled={empty}
+      onClick={assistant.restart}
+      size="icon-sm"
+      title={copyPt.inicioNewConversation}
+      variant="ghost"
+    >
+      <SquarePen aria-hidden="true" />
+      <span className="sr-only">{copyPt.inicioNewConversation}</span>
+    </Button>
+  );
+
+  // The composer keeps its place in the tree, so it keeps the focus and what was typed when the
+  // first question turns the opening into a conversation.
+  const body = (
+    <AssistantSource.Provider value={source}>
+      <div className={home.chat}>
+        {empty ? (
+          <Opening name={name} />
+        ) : (
+          <div className={home.transcript}>
+            <AssistantTranscript onRetry={assistant.retry} turns={turns} />
+          </div>
+        )}
+        <div className={cn(home.composer, motion.enter)} data-compact={empty ? undefined : true}>
+          <PromptInput
+            busy={assistant.busy}
+            compact={!empty}
+            onAsk={assistant.ask}
+            onStop={assistant.stop}
+          />
+        </div>
+        {empty ? (
+          <div className={home.emptyBottom}>
+            <Examples onAsk={assistant.ask} />
+          </div>
+        ) : null}
+      </div>
+    </AssistantSource.Provider>
+  );
+  return frame({ newConversation, body });
+}

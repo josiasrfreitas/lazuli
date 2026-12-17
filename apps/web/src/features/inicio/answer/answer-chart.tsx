@@ -232,7 +232,10 @@ function valueAxis(input: {
   );
 }
 
-function categoryAxis(shape: ChartShape, category: string): ReactElement {
+function categoryAxis(
+  shape: ChartShape,
+  { category, fitNames }: { category: string; fitNames: boolean },
+): ReactElement {
   if (shape.horizontal)
     return (
       <YAxis
@@ -253,7 +256,8 @@ function categoryAxis(shape: ChartShape, category: string): ReactElement {
       dataKey={category}
       fontSize={FONT_SIZE}
       height={WRAPPED_AXIS_HEIGHT}
-      interval={shape.tickEvery - 1}
+      interval={fitNames ? "equidistantPreserveStart" : shape.tickEvery - 1}
+      padding={fitNames ? NAME_ROOM : NO_ROOM}
       stroke="var(--muted-foreground)"
       tick={<WrappedTick />}
       tickLine={false}
@@ -262,6 +266,9 @@ function categoryAxis(shape: ChartShape, category: string): ReactElement {
 }
 
 const WRAPPED_AXIS_HEIGHT = 34;
+/** Half a month name: the first and last points of a line sit on the edges without it. */
+const NAME_ROOM = { left: 20, right: 20 };
+const NO_ROOM = { left: 0, right: 0 };
 const TICK_GAP = 4;
 const TICK_TOP = 4;
 const MIN_TICK_WIDTH = 32;
@@ -373,11 +380,17 @@ export function AnswerChart({
   columns,
   rows: given,
   size = "md",
+  format = formatValue,
+  fitNames = false,
 }: {
   block: ChartBlock;
   columns: readonly ResultColumn[];
   rows: readonly Row[];
   size?: AnswerChartSize | undefined;
+  /** How a value reads in the tooltip and on a bar; whole reais by default. */
+  format?: typeof formatValue;
+  /** For a line: room for its first and last names, and only as many names as the width holds. */
+  fitNames?: boolean;
 }): ReactElement {
   const animate = useChartMotion();
   const series = block.series;
@@ -402,7 +415,7 @@ export function AnswerChart({
             stroke="var(--chart-grid)"
             vertical={shape.horizontal}
           />
-          {categoryAxis(shape, block.category)}
+          {categoryAxis(shape, { category: block.category, fitNames })}
           {sideAxis("left", { side: model.left, horizontal: shape.horizontal })}
           {sideAxis("right", { side: model.right, horizontal: shape.horizontal })}
           <Tooltip
@@ -413,7 +426,7 @@ export function AnswerChart({
                 (candidate) => (candidate.label ?? candidate.column) === name,
               );
               return typeof value === "number"
-                ? formatValue({ value, type: typeOf(columns, one?.column ?? "") })
+                ? format({ value, type: typeOf(columns, one?.column ?? "") })
                 : "";
             }}
             labelFormatter={(value) =>
@@ -427,7 +440,7 @@ export function AnswerChart({
               horizontal={shape.horizontal}
               index={index}
               key={one.column}
-              label={writeValues ? (value) => formatValue({ value, type: model.left.type }) : null}
+              label={writeValues ? (value) => format({ value, type: model.left.type }) : null}
               series={one}
               stacked={model.stacked}
             />
