@@ -201,6 +201,7 @@ void it("projects the authorized ledger in reais without exposing payer or benef
   const references = {
     ...session.references,
     personRef: (value: string) => (value === "PAGADOR_001" ? value : null),
+    personIds: (value: string) => (value === "PAGADOR_001" ? [order.payerId] : []),
     token: (id: string) => tokens.get(id) ?? "REF_004",
   };
   const response = await readSource(
