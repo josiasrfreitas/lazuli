@@ -7,7 +7,14 @@ export type AnswerPart =
   | { type: "table"; result: string; columns: string[]; title: string };
 
 /** Why an answer ended without finishing. */
-export type AnswerFailure = "failed" | "connection" | "busy";
+export type AnswerFailure =
+  | "failed"
+  | "connection"
+  | "busy"
+  | "expired"
+  | "size"
+  | "budget"
+  | "running";
 
 /**
  * What the engine emits while it answers. `position` orders the parts, so a late one takes its

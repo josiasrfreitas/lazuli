@@ -120,7 +120,10 @@ export function storedPrices(row: {
   };
 }
 
-async function nextPosition(db: Pick<Db, "chatMessage">, sessionId: string): Promise<number> {
+export async function nextPosition(
+  db: Pick<Db, "chatMessage">,
+  sessionId: string,
+): Promise<number> {
   const last = await db.chatMessage.aggregate({ where: { sessionId }, _max: { position: true } });
   return (last._max.position ?? -1) + 1;
 }
@@ -147,7 +150,7 @@ async function continuedSession(
   return session.deletedAt === null && sameProfile ? turn.sessionId : undefined;
 }
 
-function usageReader(
+export function usageReader(
   db: Pick<Db, "user" | "chatUsage" | "chatSettings">,
 ): Pick<ChatStore, "readSettings" | "countPeople" | "limitRuns"> {
   return {
