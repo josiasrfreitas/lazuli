@@ -16,6 +16,7 @@ import type { ReactElement } from "react";
 
 import { formatMessage } from "../../i18n/format-message";
 import { byProvider, modelProvider, providerNames } from "../chat-usage/provider";
+import { ProviderIcon } from "../chat-usage/provider-icon";
 import { elementsCopy } from "./copy";
 
 export type ChatModelOption = RouterOutputs["chat"]["models"][number];
@@ -60,7 +61,12 @@ function ModelItems({ models }: { models: ChatModelOption[] }): ReactElement {
     <>
       {groups.map(({ provider, offered }) => (
         <SelectGroup className="not-first:mt-1" key={provider}>
-          <SelectLabel>{byProvider(providerNames, provider)}</SelectLabel>
+          <SelectLabel>
+            <span className="flex items-center gap-1.5">
+              <ProviderIcon provider={provider} />
+              {byProvider(providerNames, provider)}
+            </span>
+          </SelectLabel>
           {offered.map((model) => modelItem(model))}
         </SelectGroup>
       ))}

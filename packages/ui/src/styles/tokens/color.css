@@ -104,7 +104,7 @@
   --interactive-active: var(--primary-active);
   /* Historical name: a teal data series, never gold (gold is reserved for attention). */
   --chart-gold: #0f7a74; /* 5.18 on #fff · ΔE2000 37 from the gold */
-  /* Anthropic usage ring, beside the primary one: lighter than the light warning, duller than the dark one. */
+  /* Anthropic usage ring, inside the primary one: lighter than the light warning, duller than the dark one. */
   --usage-alternate: #d97757; /* 3.12 on #fff */
   --brand-link: var(--interactive);
   --brand-link-hover: var(--primary-hover);

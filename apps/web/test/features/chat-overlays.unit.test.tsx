@@ -762,6 +762,15 @@ void it("groups the models under each provider's name, in the order given", asyn
         ["Anthropic", 1],
       ]);
       assert.match(list.textContent ?? "", /Luna.*Sol.*Haiku/u);
+      const icons = [...list.querySelectorAll<SVGElement>("[data-provider-icon]")].map((icon) => [
+        icon.closest('[data-slot="select-label"]')?.textContent,
+        icon.dataset["providerIcon"],
+        icon.getAttribute("aria-hidden"),
+      ]);
+      assert.deepEqual(icons, [
+        ["OpenAI", "openai", "true"],
+        ["Anthropic", "anthropic", "true"],
+      ]);
     },
   );
 });
