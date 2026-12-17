@@ -214,6 +214,187 @@
     ]
   },
   {
+    "when": "anel",
+    "events": [
+      { "type": "reading", "source": "lista_alunos", "subject": "alunos" },
+      { "type": "calculating" },
+      {
+        "type": "text",
+        "position": 0,
+        "delta": "São **241 alunos ativos**, e os adolescentes são quase metade deles:"
+      },
+      {
+        "type": "part",
+        "position": 1,
+        "part": {
+          "type": "chart",
+          "extra": [],
+          "split": null,
+          "form": "ring",
+          "result": "age_bands",
+          "x": "faixa_etaria",
+          "y": "alunos",
+          "title": "Alunos ativos por faixa etária"
+        }
+      },
+      { "type": "done" }
+    ]
+  },
+  {
+    "when": "pizza",
+    "events": [
+      { "type": "reading", "source": "lista_alunos", "subject": "alunos" },
+      { "type": "calculating" },
+      { "type": "text", "position": 0, "delta": "Aqui está em pizza, com as mesmas faixas:" },
+      {
+        "type": "part",
+        "position": 1,
+        "part": {
+          "type": "chart",
+          "extra": [],
+          "split": null,
+          "form": "pie",
+          "result": "age_bands",
+          "x": "faixa_etaria",
+          "y": "alunos",
+          "title": "Alunos ativos por faixa etária"
+        }
+      },
+      { "type": "done" }
+    ]
+  },
+  {
+    "when": "colunas",
+    "events": [
+      { "type": "reading", "source": "lista_alunos", "subject": "alunos" },
+      { "type": "calculating" },
+      {
+        "type": "text",
+        "position": 0,
+        "delta": "Os adolescentes são o maior grupo, com 110 alunos:"
+      },
+      {
+        "type": "part",
+        "position": 1,
+        "part": {
+          "type": "chart",
+          "extra": [],
+          "split": null,
+          "form": "bar",
+          "result": "age_bands",
+          "x": "faixa_etaria",
+          "y": "alunos",
+          "title": "Alunos ativos por faixa etária"
+        }
+      },
+      { "type": "done" }
+    ]
+  },
+  {
+    "when": "empilhadas",
+    "events": [
+      { "type": "reading", "source": "lista_alunos", "subject": "alunos" },
+      { "type": "calculating" },
+      {
+        "type": "text",
+        "position": 0,
+        "delta": "As crianças se concentram nos primeiros estágios; em Conversation não há nenhuma:"
+      },
+      {
+        "type": "part",
+        "position": 1,
+        "part": {
+          "type": "chart",
+          "extra": [],
+          "split": "faixa_etaria",
+          "form": "stacked",
+          "result": "stage_by_age",
+          "x": "estagio",
+          "y": "alunos",
+          "title": "Alunos por estágio e faixa etária"
+        }
+      },
+      { "type": "done" }
+    ]
+  },
+  {
+    "when": "linha",
+    "events": [
+      { "type": "reading", "source": "lista_alunos", "subject": "alunos" },
+      { "type": "calculating" },
+      {
+        "type": "text",
+        "position": 0,
+        "delta": "O recebido acompanhou o previsto, sempre um pouco abaixo:"
+      },
+      {
+        "type": "part",
+        "position": 1,
+        "part": {
+          "type": "chart",
+          "extra": ["previsto_reais"],
+          "split": null,
+          "form": "line",
+          "result": "money_by_month",
+          "x": "mes",
+          "y": "recebido_reais",
+          "title": "Recebido e previsto por mês"
+        }
+      },
+      { "type": "done" }
+    ]
+  },
+  {
+    "when": "área",
+    "events": [
+      { "type": "reading", "source": "lista_alunos", "subject": "alunos" },
+      { "type": "calculating" },
+      { "type": "text", "position": 0, "delta": "O recebido cresceu desde agosto:" },
+      {
+        "type": "part",
+        "position": 1,
+        "part": {
+          "type": "chart",
+          "extra": [],
+          "split": null,
+          "form": "area",
+          "result": "money_by_month",
+          "x": "mes",
+          "y": "recebido_reais",
+          "title": "Recebido por mês"
+        }
+      },
+      { "type": "done" }
+    ]
+  },
+  {
+    "when": "professor",
+    "events": [
+      { "type": "reading", "source": "lista_alunos", "subject": "alunos" },
+      { "type": "calculating" },
+      {
+        "type": "text",
+        "position": 0,
+        "delta": "Ana Beatriz tem o maior número de alunos, seguida por Carla Fernanda:"
+      },
+      {
+        "type": "part",
+        "position": 1,
+        "part": {
+          "type": "chart",
+          "extra": [],
+          "split": null,
+          "form": "bar-horizontal",
+          "result": "teachers",
+          "x": "professor",
+          "y": "alunos",
+          "title": "Alunos por professor"
+        }
+      },
+      { "type": "done" }
+    ]
+  },
+  {
     "when": "",
     "events": [
       { "type": "reading", "source": "lista_turmas", "subject": "turmas" },

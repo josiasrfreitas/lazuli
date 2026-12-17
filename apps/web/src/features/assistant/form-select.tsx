@@ -7,6 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@lazuli/ui/components/select";
+import { cn } from "@lazuli/ui/lib/utils";
 import {
   ChartArea,
   ChartBar,
@@ -14,7 +15,7 @@ import {
   ChartColumnStacked,
   ChartLine,
   ChartPie,
-  Donut,
+  Circle,
   type LucideIcon,
 } from "lucide-react";
 import type { ReactElement } from "react";
@@ -22,21 +23,21 @@ import type { ReactElement } from "react";
 import copyPt from "../../i18n/pt";
 import type { ChartForm } from "./chart-form";
 
-const FORMS: Record<ChartForm, { label: string; icon: LucideIcon }> = {
+const FORMS: Record<ChartForm, { label: string; icon: LucideIcon; className?: string }> = {
   bar: { label: copyPt.assistantFormBar, icon: ChartColumn },
   "bar-horizontal": { label: copyPt.assistantFormBarHorizontal, icon: ChartBar },
   stacked: { label: copyPt.assistantFormStacked, icon: ChartColumnStacked },
   line: { label: copyPt.assistantFormLine, icon: ChartLine },
   area: { label: copyPt.area, icon: ChartArea },
-  ring: { label: copyPt.assistantFormRing, icon: Donut },
+  ring: { label: copyPt.assistantFormRing, icon: Circle, className: "stroke-[5px]" },
   pie: { label: copyPt.assistantFormPie, icon: ChartPie },
 };
 
 function FormName({ form }: { form: ChartForm }): ReactElement {
-  const { label, icon: Icon } = FORMS[form];
+  const { label, icon: Icon, className } = FORMS[form];
   return (
     <span className="flex items-center gap-2">
-      <Icon aria-hidden="true" className="size-4 shrink-0 text-icon" />
+      <Icon aria-hidden="true" className={cn("size-4 shrink-0", className)} />
       {label}
     </span>
   );

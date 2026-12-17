@@ -240,5 +240,80 @@
       { "name": "data", "label": "Data", "type": "date" }
     ],
     "rows": []
+  },
+  {
+    "name": "age_bands",
+    "cut": false,
+    "columns": [
+      { "name": "faixa_etaria", "label": "Faixa etária", "type": "text" },
+      { "name": "alunos", "label": "Alunos", "type": "number" }
+    ],
+    "rows": [
+      ["Crianças", 54],
+      ["Adolescentes", 110],
+      ["Adultos", 68],
+      ["Não informada", 9]
+    ]
+  },
+  {
+    "name": "stage_by_age",
+    "cut": false,
+    "columns": [
+      { "name": "estagio", "label": "Estágio", "type": "text" },
+      { "name": "faixa_etaria", "label": "Faixa etária", "type": "text" },
+      { "name": "alunos", "label": "Alunos", "type": "number" }
+    ],
+    "rows": [
+      ["Essentials 1", "Crianças", 21],
+      ["Essentials 1", "Adolescentes", 24],
+      ["Essentials 1", "Adultos", 15],
+      ["Essentials 2", "Crianças", 18],
+      ["Essentials 2", "Adolescentes", 27],
+      ["Essentials 2", "Adultos", 12],
+      ["Essentials 3", "Crianças", 9],
+      ["Essentials 3", "Adolescentes", 22],
+      ["Essentials 3", "Adultos", 14],
+      ["Conversation 1", "Adolescentes", 21],
+      ["Conversation 1", "Adultos", 17],
+      ["Conversation 2", "Adolescentes", 16],
+      ["Conversation 2", "Adultos", 10]
+    ]
+  },
+  {
+    "name": "money_by_month",
+    "cut": false,
+    "columns": [
+      { "name": "mes", "label": "Mês", "type": "text", "unit": "month" },
+      { "name": "recebido_reais", "label": "Recebido", "type": "number", "unit": "reais" },
+      { "name": "previsto_reais", "label": "Previsto", "type": "number", "unit": "reais" }
+    ],
+    "rows": [
+      ["2026-05", 52780, 55200],
+      ["2026-06", 47660.8, 52400],
+      ["2026-07", 44905, 49800],
+      ["2026-08", 56340.2, 58100],
+      ["2026-09", 57115, 59700],
+      ["2026-10", 58902.75, 60300],
+      ["2026-11", 57480.1, 61050],
+      ["2026-12", 59310, 62400]
+    ]
+  },
+  {
+    "name": "teachers",
+    "cut": false,
+    "columns": [
+      { "name": "professor", "label": "Professor", "type": "text" },
+      { "name": "alunos", "label": "Alunos", "type": "number" }
+    ],
+    "rows": [
+      ["Ana Beatriz Exemplo Cavalcante", 41],
+      ["Bruno Henrique Modelo de Oliveira", 33],
+      ["Carla Fernanda Ensaio Monteiro", 38],
+      ["Diego Amostra dos Santos Lima", 22],
+      ["Eduarda Exemplo Vasconcelos", 29],
+      ["Felipe Augusto Modelo Figueiredo", 17],
+      ["Gabriela Ensaio Albuquerque", 35],
+      ["Henrique Amostra Nascimento", 12]
+    ]
   }
 ]
