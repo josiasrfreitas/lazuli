@@ -61,7 +61,6 @@ void describe("role-aware navigation", () => {
         "/despesas",
         "/parcelas-a-pagar",
         ACTIVITY_PATH,
-        SETTINGS_PATH,
       ],
     );
     assert.deepEqual(
@@ -82,7 +81,7 @@ void describe("role-aware navigation", () => {
         label: "Financeiro",
         items: ["Contratos", "Recebíveis", "Despesas", "Parcelas a pagar"],
       },
-      { label: "Sistema", items: ["Log de atividades", "Ajustes"] },
+      { label: "Sistema", items: ["Log de atividades"] },
     ]);
     assert.deepEqual(
       navSectionsFor("TEACHER").map((section) => section.label),
@@ -144,7 +143,6 @@ void it("shows the restricted profiles only the pages their capabilities open", 
     },
     { label: "Comercial e Pessoas", items: ["Leads"] },
     { label: "Financeiro", items: ["Contratos", "Recebíveis"] },
-    { label: "Sistema", items: ["Ajustes"] },
   ]);
   assert.deepEqual(sectionsSummary(navSectionsFor("SECRETARY")), [
     { label: null, items: ["Início", "Analytics"] },
@@ -153,14 +151,13 @@ void it("shows the restricted profiles only the pages their capabilities open", 
       items: [STUDENTS_LABEL, "Docentes", "Turmas", "Agenda", "Estágios"],
     },
     { label: "Comercial e Pessoas", items: ["Leads"] },
-    { label: "Sistema", items: ["Ajustes"] },
   ]);
   assert.equal(navBreadcrumbFor("/colaboradores", "COORDINATOR"), null);
   assert.equal(navBreadcrumbFor(ACTIVITY_PATH, "COORDINATOR"), null);
   assert.equal(navBreadcrumbFor("/despesas", "COORDINATOR"), null);
 });
 
-void it("keeps school location under Ajustes for administrators without a separate menu entry", () => {
+void it("leaves Ajustes and the school location out of the menu: they open from the account menu", () => {
   assert.deepEqual(
     navItemsFor("SYSTEM_ADMIN").map((item) => item.href),
     [
@@ -178,25 +175,13 @@ void it("keeps school location under Ajustes for administrators without a separa
       "/despesas",
       "/parcelas-a-pagar",
       ACTIVITY_PATH,
-      SETTINGS_PATH,
     ],
   );
-  assert.equal(
-    navItemsFor("ADMIN").some((item) => item.href === SETTINGS_PATH),
-    true,
-  );
-  assert.equal(
-    navItemsFor("ADMIN").some((item) => item.href === SCHOOL_LOCATION_PATH),
-    false,
-  );
-  assert.equal(
-    navItemsFor("SYSTEM_ADMIN").some((item) => item.href === SCHOOL_LOCATION_PATH),
-    false,
-  );
-  assert.deepEqual(navBreadcrumbFor(SETTINGS_PATH, "SYSTEM_ADMIN"), {
-    section: "Sistema",
-    page: "Ajustes",
-  });
+  for (const role of ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR", "SECRETARY", "TEACHER"] as const) {
+    const hrefs = new Set(navItemsFor(role).map((item) => item.href));
+    for (const closed of [SETTINGS_PATH, SCHOOL_LOCATION_PATH])
+      assert.equal(hrefs.has(closed), false, `${role} ${closed}`);
+  }
 });
 
 void it("returns child pages to their authorized source and ignores foreign destinations", () => {

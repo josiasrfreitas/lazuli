@@ -1,0 +1,216 @@
+.panel {
+  max-width: 42rem;
+  margin-top: 0.75rem;
+}
+.groups,
+.group {
+  display: grid;
+}
+.groups {
+  gap: 1.25rem;
+}
+.group {
+  gap: 0.375rem;
+}
+.groupHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.75rem;
+}
+.groupTitle {
+  color: var(--foreground);
+  font: 600 var(--lz-text-caption) / 1.5 var(--lz-font-body);
+}
+
+/* Name and explanation on the left, the value or its field on the right, in the same cell. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8rem;
+  align-items: center;
+  gap: 0 1.5rem;
+  padding: 0.625rem 1.125rem;
+}
+.row > :nth-child(1),
+.row > :nth-child(2) {
+  grid-column: 1;
+}
+.row > :nth-child(3) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+/* The form's label reads exactly like the line it replaces. */
+.row > label {
+  color: var(--foreground);
+  font-size: var(--lz-text-control);
+  font-weight: 600;
+  line-height: inherit;
+}
+.row > :nth-child(2) {
+  line-height: 1.5;
+}
+.row + .row {
+  border-top: 1px solid var(--border-subtle);
+}
+/* Calculated, not chosen: it belongs to the lines above and never turns into a field. */
+.row[data-result] {
+  background: color-mix(in oklab, var(--muted) 45%, transparent);
+}
+.value {
+  color: var(--foreground);
+  font-family: var(--lz-font-numeric);
+  font-size: var(--lz-text-control);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  /* Ends where the field's unit ends, so the figure stays put when editing starts. */
+  padding-right: 0.625rem;
+}
+.row[data-result] .value {
+  font-weight: 600;
+}
+.result {
+  display: inline-block;
+  animation: value-in var(--lz-duration-base) var(--lz-ease-standard);
+}
+
+.unitField {
+  position: relative;
+  display: block;
+  min-width: 0;
+  animation: value-in var(--lz-duration-base) var(--lz-ease-standard);
+}
+.unitField > span {
+  position: absolute;
+  inset-block: 0;
+  display: flex;
+  align-items: center;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+  pointer-events: none;
+}
+.unitField input {
+  font-family: var(--lz-font-numeric);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.unitField[data-unit="before"] > span {
+  left: 0.625rem;
+}
+.unitField[data-unit="before"] input {
+  padding-left: 2.25rem;
+}
+.unitField[data-unit="after"] > span {
+  right: 0.625rem;
+}
+.unitField[data-unit="after"] input {
+  padding-right: 1.625rem;
+}
+
+.fees {
+  padding: 0.75rem 1.125rem;
+}
+.feeGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: 0.25rem;
+  margin-top: 0.5rem;
+}
+.fee {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  align-items: center;
+  min-height: 2rem;
+  padding-inline: 0.875rem;
+  /* A line between the columns keeps each fee with its own number of instalments. */
+  border-left: 1px solid var(--border-subtle);
+}
+@media (min-width: 640px) {
+  .fee:nth-child(4n + 1) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .fee:nth-child(4n) {
+    padding-right: 0;
+  }
+}
+.fee > :first-child {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Always in reach: who changed it last and the action, in the same place in both states. */
+.dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  /* Covers the lines passing under it, so nothing shows around the bar's corners. */
+  margin-top: 0.75rem;
+  padding-top: 0.5rem;
+  background: var(--background);
+}
+.bar {
+  box-sizing: border-box;
+  min-height: 3.875rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.625rem 1.125rem;
+  border: 1px solid var(--border);
+  border-radius: var(--lz-radius-lg);
+  background: var(--card);
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+}
+.status {
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: 1.5;
+}
+.status > * {
+  animation: value-in var(--lz-duration-base) var(--lz-ease-standard);
+}
+.actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.5rem;
+}
+@keyframes value-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 639px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) 7rem;
+    column-gap: 0.75rem;
+    padding-inline: 0.875rem;
+  }
+  .fees {
+    padding-inline: 0.875rem;
+  }
+  .feeGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fee:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .fee:nth-child(even) {
+    padding-right: 0;
+  }
+  .bar {
+    padding-inline: 0.875rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .result,
+  .unitField,
+  .status > * {
+    animation: none;
+  }
+}

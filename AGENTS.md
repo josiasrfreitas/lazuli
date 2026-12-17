@@ -48,6 +48,7 @@ For parallel lint agents in one worktree or a context-compaction handoff, load
   mandatory visual hierarchy, layout, alternative exploration, and browser-validation standards.
 - `apps/web` does not import Prisma or `worker-handlers`; `job-contracts` does not import
   `worker-handlers`; `domain` imports no `ui`, `api`, or `db` package.
+- For every new area, add an assistant source file or justify its exclusion in `packages/api/src/assistant/coverage.ts`.
 - Heavy or scheduled work crosses the worker boundary instead of running inline.
 - Student records and file metadata stay in PostgreSQL; files remain private. For storage and
   managed infrastructure, follow [ADR 0025](docs/decisions/0025-use-aws-for-managed-infrastructure.md).

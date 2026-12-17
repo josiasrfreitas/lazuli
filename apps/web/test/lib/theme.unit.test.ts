@@ -3,9 +3,10 @@ import { it } from "node:test";
 import { runInNewContext } from "node:vm";
 import {
   applyStoredTheme,
+  currentTheme,
+  setTheme,
   THEME_BOOTSTRAP,
   THEME_STORAGE_KEY,
-  toggleTheme,
 } from "../../src/lib/theme.js";
 
 type TestPage = {
@@ -76,14 +77,15 @@ for (const blocked of [false, true]) {
       value: tab.localStorage,
     });
     tab.load();
-    toggleTheme();
+    setTheme("light");
+    assert.equal(currentTheme(), "light");
     tab.expectTheme("light");
     if (!blocked) {
       const nextPage = page(tab.localStorage.getItem(THEME_STORAGE_KEY));
       nextPage.load();
       nextPage.expectTheme("light");
     }
-    toggleTheme();
+    setTheme("dark");
     tab.expectTheme("dark");
     if (!blocked) assert.equal(tab.localStorage.getItem(THEME_STORAGE_KEY), "dark");
   });
@@ -104,7 +106,7 @@ for (const blocked of [false, true]) {
     tab.load();
     applyStoredTheme();
     tab.expectTheme("dark");
-    toggleTheme();
+    setTheme("light");
     applyStoredTheme();
     tab.expectTheme("light");
   });

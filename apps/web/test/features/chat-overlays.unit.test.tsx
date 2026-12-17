@@ -15,6 +15,7 @@ const { window } = dom;
 Object.assign(window, { PointerEvent: window.MouseEvent });
 Object.assign(globalThis, {
   window,
+  self: window,
   document: window.document,
   Node: window.Node,
   Element: window.Element,
@@ -257,6 +258,43 @@ void it("shows the weekly percentage without money in the staff popover", async 
     assert.match(dialog.textContent ?? "", /37%/u);
     assert.doesNotMatch(dialog.textContent ?? "", /US\$|SYSTEM_ADMIN|Cota diária/u);
   });
+});
+
+void it("keeps the usage popover open on the way to its link and closes it elsewhere", async () => {
+  const amounts = {
+    openai: { limitUsd: 4.25, estimatedCostUsd: 0.0123 },
+    anthropic: { limitUsd: 9, estimatedCostUsd: 3 },
+  };
+  await renderChat(
+    <ChatUsagePopover amounts={amounts} usage={personUsage} now={usageTime} />,
+    async (host) => {
+      const ring = host.querySelector("button");
+      assert.ok(ring);
+      const leaveTo = (next: Element): Promise<void> =>
+        act(() => {
+          ring.dispatchEvent(
+            new window.FocusEvent("focusout", { bubbles: true, relatedTarget: next }),
+          );
+          return Promise.resolve();
+        });
+      await act(async () => {
+        ring.click();
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      });
+      const link = document.querySelector('a[href$="parte=consumo"]');
+      assert.ok(link);
+      // Tab passes through the guard that Base UI puts after the trigger.
+      const guard = ring.nextElementSibling;
+      assert.ok(guard);
+      assert.ok(guard.matches("[data-base-ui-focus-guard]"));
+      await leaveTo(guard);
+      assert.equal(ring.getAttribute("aria-expanded"), "true");
+      await leaveTo(link);
+      assert.equal(ring.getAttribute("aria-expanded"), "true");
+      await leaveTo(document.body);
+      assert.equal(ring.getAttribute("aria-expanded"), "false");
+    },
+  );
 });
 
 void it("opens the simulated profile list", async () => {
