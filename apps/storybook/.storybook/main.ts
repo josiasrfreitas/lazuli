@@ -11,6 +11,15 @@ const config: StorybookConfig = {
       nextConfigPath: path.resolve(import.meta.dirname, "../../web/next.config.mjs"),
     },
   },
+  // Stories of whole web features resolve what the app resolves: its `~` and `.js` for a `.ts`.
+  webpackFinal(webpack) {
+    webpack.resolve = {
+      ...webpack.resolve,
+      alias: { ...webpack.resolve?.alias, "~": path.resolve(import.meta.dirname, "../../web/src") },
+      extensionAlias: { ".js": [".ts", ".tsx", ".js"] },
+    };
+    return webpack;
+  },
 };
 
 export default config;
