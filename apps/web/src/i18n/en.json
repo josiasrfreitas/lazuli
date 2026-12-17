@@ -8198,5 +8198,9 @@
   "renewalStageNoRoom": "{0}, no class",
   "renewalStageMissing": "Stage to be set, no class",
   "renewalPersonGone": "This person is not in this semester",
-  "renewalPersonTitle": "Student in re-enrollment"
+  "renewalPersonTitle": "Student in re-enrollment",
+  "renewalOldRecord": "Old record",
+  "renewalRiskBecause": "Risk: {0}",
+  "renewalGeneralSubject": "General",
+  "renewalRoomNotes": "Class notes"
 }

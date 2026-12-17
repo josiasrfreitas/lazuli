@@ -30,6 +30,7 @@ import {
   type RoomState,
   type Seat,
 } from "./model";
+import { OwnerNotes } from "./owner-notes";
 import { Case, Ready, Shortage } from "./room-card";
 import { RoomSeats } from "./room-seats";
 import { homeItem, isGone, roomSentence } from "./shared";
@@ -226,6 +227,10 @@ function SetupLink({ id, semesterId }: { id: string; semesterId: string }): Reac
   );
 }
 
+/** Once published, the class carries its own notes and the ones written before. */
+const roomOwner = ({ id, classId }: Room): { classId: string } | { planId: string } =>
+  classId ? { classId } : { planId: id };
+
 function Content({ model, gaps }: { model: RoomModel; gaps: boolean }): ReactElement {
   const { central, state, settings, failed, gone, retry } = model;
   if (gone || failed)
@@ -255,6 +260,7 @@ function Content({ model, gaps }: { model: RoomModel; gaps: boolean }): ReactEle
           state={state}
         />
       </section>
+      {state && <OwnerNotes owner={roomOwner(state.room)} title={copyPt.renewalRoomNotes} />}
     </AsideLayout>
   );
 }

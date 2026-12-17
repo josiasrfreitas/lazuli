@@ -8198,5 +8198,9 @@
   "renewalStageNoRoom": "{0}, sem turma",
   "renewalStageMissing": "Estágio a definir, sem turma",
   "renewalPersonGone": "Esta pessoa não está neste semestre",
-  "renewalPersonTitle": "Aluno na rematrícula"
+  "renewalPersonTitle": "Aluno na rematrícula",
+  "renewalOldRecord": "Cadastro antigo",
+  "renewalRiskBecause": "Risco: {0}",
+  "renewalGeneralSubject": "Geral",
+  "renewalRoomNotes": "Anotações da turma"
 }
