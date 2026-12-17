@@ -26,7 +26,7 @@ export async function requireProof(request: SqlRequest, proved: number): Promise
   }
   for (const block of blocks) {
     if (distinctRowsOnly && /^\s*select\s+distinct\b/iu.test(block.projection)) continue;
-    await verify(request, prefix + probe(block));
+    await verify(request, prefix + (await probe(block, { request, prefix })));
   }
 }
 
@@ -66,18 +66,46 @@ export function relations(sql: string): Relation[] {
   if (found.length < 2) throw new Error(unverified);
   return found;
 }
-function contributors(projection: string, inputs: Relation[]): Relation[] {
+type Catalog = { inputs: Relation[]; columns: Map<Relation, string[]> };
+const qualify =
+  "Não foi possível identificar a coluna da junção. Qualifique a coluna com o nome da tabela ou seu alias.";
+function owner(field: string, { inputs, columns }: Catalog): string {
+  const candidates = inputs.filter((input) => columns.get(input)?.includes(field));
+  if (candidates.length !== 1) throw new Error(qualify);
+  return candidates[0]!.alias.toLowerCase();
+}
+// Resolve value operands separately from the CASE condition. A condition can
+// come from the many side while the summed value belongs to the one side.
+function owners(expression: string, catalog: Catalog): Set<string> {
+  const aliases = new Set<string>();
+  const bare = expression
+    .replaceAll('"', "")
+    .replaceAll(/\b(\w+)\s*\.\s*[a-z_]\w*/gu, (_token, alias: string) => {
+      aliases.add(alias);
+      return " ";
+    })
+    .replaceAll(/\b[a-z_]\w*\s*\(/gu, "(");
+  for (const match of bare.matchAll(/\b[a-z_]\w*\b/gu)) {
+    const field = match[0];
+    if (
+      !/^(?:case|else|end|distinct|null|true|false|as|integer|real|text|numeric|and|or|not|is)$/u.test(
+        field,
+      )
+    )
+      aliases.add(owner(field, catalog));
+  }
+  return aliases;
+}
+function contributors(projection: string, { inputs, columns }: Catalog): Relation[] {
   const aliases = new Set<string>();
   const masked = maskLiterals(projection).toLowerCase();
   for (const match of masked.matchAll(aggregate)) {
     const start = match.index + match[0].length;
     const argument = masked.slice(start, start + closing(masked.slice(start)));
     const values = argument.replaceAll(/\bwhen\b.*?\bthen\b/gsu, " ");
-    const names = [...values.matchAll(/\b(\w+)\./gu)].map((item) => item[1]!);
+    const names = owners(values, { inputs, columns });
     for (const name of names) aliases.add(name);
-    if (names.length === 0 && /\b[a-z_]\w*\b/iu.test(values) && !/^\s*case\b/iu.test(values))
-      return inputs;
-    if (names.length === 0) aliases.add(inputs[0]!.alias.toLowerCase());
+    if (names.size === 0) aliases.add(inputs[0]!.alias.toLowerCase());
   }
   if (aliases.size === 0) return projectedSources(masked, inputs);
   const selected = inputs.filter((input) => aliases.has(input.alias.toLowerCase()));
@@ -92,9 +120,25 @@ function closing(text: string): number {
   }
   throw new Error(unverified);
 }
-function probe({ projection, relation }: Block): string {
+type ProbeContext = { request: SqlRequest; prefix: string };
+// Resolve derived columns through SQLite itself, retaining the original CTE scope.
+async function sourceColumns(source: string, { request, prefix }: ProbeContext): Promise<string[]> {
+  const { tables, signal } = request;
+  const table = tables.find((item) => item.name.toLowerCase() === source.toLowerCase());
+  if (table) return table.columns.map((column) => column.name.toLowerCase());
+  const result = await new Workspace(tables, signal).query(
+    prefix + "SELECT * FROM " + source + " LIMIT 0",
+  );
+  if (result.status !== "ok") throw new Error(qualify);
+  return result.columns.map((name) => name.toLowerCase());
+}
+async function probe({ projection, relation }: Block, context: ProbeContext): Promise<string> {
   const inputs = relations(relation);
-  const selected = contributors(projection, inputs);
+  const columns = new Map<Relation, string[]>();
+  if (hasMeasure(projection)) {
+    for (const input of inputs) columns.set(input, await sourceColumns(input.source, context));
+  }
+  const selected = contributors(projection, { inputs, columns });
   const checks = selected.map(({ alias, key }) => {
     const id = alias + "." + key;
     return "count(" + id + ")-count(distinct " + id + ") AS " + key;
