@@ -1,3 +1,9 @@
+import {
+  contractPayerFixture,
+  cleanContractPayers,
+  cleanContractMaterials,
+} from "../support/contract-payers.js";
+import { literalNote } from "../support/note-text.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, beforeEach, it } from "node:test";
@@ -28,6 +34,9 @@ async function clean(): Promise<void> {
     where: { placement: { student: studentWhere } },
   });
   await db.semesterPlacement.deleteMany({ where: { student: studentWhere } });
+  await db.semesterClassPlan.deleteMany({
+    where: { sourceClass: { semester: { name: { startsWith: harness.ns.prefix } } } },
+  });
   await db.calendarReconciliationRequest.deleteMany({
     where: { semester: { name: harness.ns.prefix + "Next" } },
   });
@@ -39,6 +48,8 @@ async function clean(): Promise<void> {
     where: { fullName: { startsWith: harness.ns.prefix } },
   });
 
+  await db.noteRevision.deleteMany({ where: { note: { student: studentWhere } } });
+  await db.note.deleteMany({ where: { student: studentWhere } });
   await harness.clean();
 }
 beforeEach(clean);
@@ -85,6 +96,36 @@ function input(): RouterInputs["students"]["enrollNew"] {
     },
   };
 }
+
+void it("preserves literal student notes during enrollment in a class", async (t) => {
+  const base = await harness.seedBaseScenario();
+  const values = input();
+  const prefix = harness.ns.prefix + "contract ";
+  const { studentId: _studentId, ...terms } = await contractPayerFixture(prefix);
+  t.after(async () => {
+    const contract = { student: { fullName: { startsWith: harness.ns.prefix } } };
+    await cleanContractMaterials(harness.ns.prefix);
+    await db.installment.deleteMany({ where: { order: { contract } } });
+    await db.order.deleteMany({ where: { contract } });
+    await db.contract.deleteMany({ where: contract });
+    await cleanContractPayers(prefix);
+  });
+  values.student.notes = literalNote;
+  values.contract = {
+    ...terms,
+    newStudent: values.student,
+    agreedOn: "2091-03-10",
+    startsOn: "2091-03-10",
+    firstDueDate: "2091-03-15",
+  };
+  values.leadRegistration = null;
+  values.classId = base.classId;
+  values.stageId = base.stageId;
+  const caller = harness.caller(undefined, now);
+  const result = await caller.students.enrollNew(values);
+  assert.ok(result.enrollmentId);
+  assert.equal((await caller.students.byId({ id: result.studentId })).notes, literalNote);
+});
 
 void it("commits a beginner lead and documented student once and leaves the class pending", async () => {
   const base = await harness.seedBaseScenario();

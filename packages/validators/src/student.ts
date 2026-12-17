@@ -1,3 +1,4 @@
+import { noteBodySchema } from "./notes.js";
 import { z } from "zod";
 
 export const DOCUMENT_NUMBER_REQUIRES_TYPE_MESSAGE =
@@ -130,7 +131,7 @@ export const studentCreateInputSchema = z
     email: optionalText,
     birthDate: dateOnlyInputSchema.nullish(),
     status: studentStatusSchema.optional(),
-    notes: optionalText,
+    notes: noteBodySchema.nullish(),
     address: addressInputSchema.nullish(),
     guardian: createGuardianReferenceSchema.optional(),
   })
@@ -163,7 +164,7 @@ export const studentUpdateNotesInputSchema = z
     id: z.string().uuid(),
     version: z.number().int().nonnegative().optional(),
     noteId: z.string().uuid().optional(),
-    notes: z.string().trim().nullish(),
+    notes: noteBodySchema.nullish(),
   })
   .strict();
 

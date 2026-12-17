@@ -1,24 +1,12 @@
-import { fromMarkdown } from "mdast-util-from-markdown";
-const allowedNodes = new Set([
-  "root",
-  "paragraph",
-  "text",
-  "strong",
-  "emphasis",
-  "list",
-  "listItem",
-]);
+const MAX_NOTE_LENGTH = 20_000;
+
+export function noteBodyError(body: string): string | null {
+  if (!body.trim()) return "Escreva o texto da nota.";
+  if (body.length > MAX_NOTE_LENGTH) return "A nota pode ter até 20.000 caracteres.";
+  if (body.includes("\0")) return "Remova o caractere nulo da nota.";
+  return null;
+}
+
 export function validNoteBody(body: string): boolean {
-  if (!body.trim() || body.length > 20000 || body.includes("\0")) return false;
-  try {
-    const stack: { type: string; children?: unknown[] }[] = [fromMarkdown(body)];
-    while (stack.length) {
-      const node = stack.pop();
-      if (!node || !allowedNodes.has(node.type)) return false;
-      if (node.children) stack.push(...(node.children as typeof stack));
-    }
-    return true;
-  } catch {
-    return false;
-  }
+  return noteBodyError(body) === null;
 }

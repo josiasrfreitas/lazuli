@@ -2,9 +2,8 @@ import { conflict, visibleNotes } from "./scope.js";
 import { syncFiles } from "./files.js";
 import { TRPCError } from "@trpc/server";
 import type { Prisma, TransactionClient } from "@lazuli/db";
-import { validNoteBody } from "@lazuli/domain";
 import { allowedSubjects, mayChangeNote, noteSubjects } from "@lazuli/auth/capabilities";
-import { z } from "@lazuli/validators";
+import { noteBodySchema, z } from "@lazuli/validators";
 import { adminProcedure, router } from "../trpc/init.js";
 import type { StaffUser } from "../trpc/context.js";
 import { notFound } from "../trpc/errors.js";
@@ -24,7 +23,7 @@ const identity = z.object({ id: uuid });
 const expected = identity.extend({ version: z.number().int().positive() });
 const content = z.object({
   subject: z.string().default("GENERAL"),
-  body: z.string().refine(validNoteBody, "Use apenas texto, negrito, itálico e listas."),
+  body: noteBodySchema,
 });
 const app = adminProcedure.use(({ ctx, next }) => {
   if ((ctx.client ?? "app") !== "app" || (ctx.staffUser.client ?? "app") !== "app")

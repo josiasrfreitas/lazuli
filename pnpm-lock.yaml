@@ -705,10 +705,6 @@ importers:
         version: 7.0.2
 
   packages/domain:
-    dependencies:
-      mdast-util-from-markdown:
-        specifier: 2.1.0
-        version: 2.1.0
     devDependencies:
       '@lazuli/eslint-config':
         specifier: workspace:*

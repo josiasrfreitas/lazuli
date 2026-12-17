@@ -1,12 +1,10 @@
 import type { TransactionClient } from "@lazuli/db";
 import { importLegacyNotes } from "@lazuli/db/legacy-notes";
-import { validNoteBody } from "@lazuli/domain";
 import type { studentUpdateNotesInputSchema, z } from "@lazuli/validators";
-import { badRequest, notFound } from "../trpc/errors.js";
+import { notFound } from "../trpc/errors.js";
 import { conflict } from "./scope.js";
 
 export function profileNote(body: string, authorId: string) {
-  if (!validNoteBody(body)) throw badRequest("Use apenas texto, negrito, itálico e listas.");
   return {
     subject: "GENERAL",
     body,
@@ -45,8 +43,6 @@ export async function updateProfileNote(
     return { id };
   }
   if (current.body === body) return { id };
-  if (body && !validNoteBody(body))
-    throw badRequest("Use apenas texto, negrito, itálico e listas.");
   const result = await db.note.updateMany({
     where: {
       id: current.id,

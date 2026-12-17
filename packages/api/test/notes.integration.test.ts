@@ -1,3 +1,4 @@
+import { literalNote } from "./support/note-text.js";
 import { authorizedAttachment, receiveNoteFile } from "../src/notes/files.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -144,5 +145,9 @@ test("note scope, history and competing writers", async (t) => {
   assert.equal(await admin.count(owner), 3);
   await admin.restore(latest);
   assert.equal((await authorizedAttachment({ staffUser, db }, file.id)).key, file.key);
-  await assert.rejects(admin.create({ owner, body: "<img src=x>" }), { code: "BAD_REQUEST" });
+  const literal = await admin.create({ owner, body: literalNote });
+  assert.equal((await admin.list(owner)).find((note) => note.id === literal.id)?.body, literalNote);
+  assert.equal((await admin.history(literal))[0]?.body, literalNote);
+  for (const body of ["   ", "a".repeat(20_001), "x\0y"])
+    await assert.rejects(admin.create({ owner, body }), { code: "BAD_REQUEST" });
 });

@@ -1,17 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { validNoteBody } from "../src/notes.js";
-test("only paragraph, emphasis and list nodes", () => {
-  assert.ok(validNoteBody("**Oi** e *olá*\n\n- um\n- dois"));
-  for (const body of [
-    "<script>alert(1)</script>",
-    "[x](javascript:foo)",
-    "![x](url)",
-    "[x][id]\n\n[id]: /",
-    "<https://a.test>",
-    "    code",
-    "# título",
-    "***",
-  ])
-    assert.equal(validNoteBody(body), false, body);
+import { noteBodyError, validNoteBody } from "../src/notes.js";
+
+test("only empty, oversized and NUL-containing notes are invalid", () => {
+  assert.ok(validNoteBody("x".repeat(20_000)));
+  const errors = ["", "   \n", "x".repeat(20_001), "antes\0depois"];
+  for (const body of errors) assert.equal(validNoteBody(body), false);
+  assert.deepEqual(errors.map(noteBodyError), [
+    "Escreva o texto da nota.",
+    "Escreva o texto da nota.",
+    "A nota pode ter até 20.000 caracteres.",
+    "Remova o caractere nulo da nota.",
+  ]);
 });

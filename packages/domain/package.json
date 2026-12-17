@@ -18,8 +18,5 @@
     "@types/node": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:"
-  },
-  "dependencies": {
-    "mdast-util-from-markdown": "2.1.0"
   }
 }

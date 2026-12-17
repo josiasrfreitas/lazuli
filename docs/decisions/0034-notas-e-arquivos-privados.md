@@ -16,7 +16,11 @@ Uma nota tem exatamente um dono. Chaves estrangeiras e uma restrição no Postgr
 
 A autorização usa o assunto atual inclusive para versões anteriores, contagens, referências e downloads. O mapa fica em `@lazuli/auth/capabilities`. A mudança de assunto exige acesso a ambos. Só o autor com acesso ou a administração pode alterar ou excluir. Docentes, chat e CLI ficam fora. Nenhum texto, nome de arquivo ou anexo entra no catálogo de agentes da [ADR 0033](0033-camada-de-dados-para-agentes.md).
 
-Cada escrita compara a versão esperada e registra a revisão na mesma transação. A primeira revisão importada conserva o texto literal, sem autoria ou data do fato. A interface deve tratá-la como texto simples. As novas notas admitem apenas os nós de Markdown autorizados pelo servidor. A data de criação técnica segue a [ADR 0011](0011-use-a-common-domain-record-lifecycle.md).
+Cada escrita compara a versão esperada e registra a revisão na mesma transação. A primeira revisão importada conserva o texto literal, sem autoria ou data do fato. A interface deve tratá-la como texto simples. A data de criação técnica segue a [ADR 0011](0011-use-a-common-domain-record-lifecycle.md).
+
+O servidor guarda a nota sem aparar espaços ou interpretar a sintaxe. Recusa apenas texto vazio ou composto só de espaços em branco, mais de 20.000 caracteres ou presença do caractere nulo. O editor antigo envia `null` para limpar o campo.
+
+A exibição é responsável pela segurança. Somente negrito, itálico, listas e quebras de linha recebem formatação. Todo o restante, inclusive HTML, links, imagens, títulos e blocos de código, aparece como texto literal escapado. A tela deve construir nós de texto e elementos permitidos, sem injetar HTML, executar scripts, abrir links ou carregar recursos do corpo da nota. O contrato vale também para prévias e histórico.
 
 O registro de arquivo controla a chave privada, o remetente, o hash e o prazo. Cada consumidor define uma relação tipada e autoriza cada leitura. O vínculo é confirmado na transação do consumidor. O worker reserva as remoções vencidas, repete falhas e apaga os bytes no armazenamento da [ADR 0025](0025-use-aws-for-managed-infrastructure.md). Arquivos desvinculados podem ser recuperados por 30 dias. Depois da remoção ficam apenas registros técnicos sem nome original ou hash.
 
