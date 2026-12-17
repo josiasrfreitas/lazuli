@@ -7970,6 +7970,7 @@
   "assistantName": "Lápis",
   "assistantIntro": "Sou o Lápis. Consulto os registros da escola para você e não altero nada.",
   "assistantExamples": "Exemplos de pergunta",
+  "assistantExampleOpenSlots": "Quais horários têm vaga à tarde?",
   "assistantExampleSeats": "Quais turmas ainda têm vaga?",
   "assistantExampleOverdue": "Quem está com mensalidade atrasada?",
   "assistantExampleRevenue": "Quanto recebemos por mês neste ano?",

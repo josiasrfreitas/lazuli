@@ -152,6 +152,7 @@ void it("offers only questions about what the server says this person can ask", 
   assert.equal(withReceipts.length, 4);
   assert.ok(withReceipts.includes("Quanto recebemos por mês neste ano?"));
   assert.deepEqual(offered(["lista_turmas"]), [SEATS]);
+  assert.deepEqual(offered(["lista_horarios"]), ["Quais horários têm vaga à tarde?"]);
   assert.deepEqual(offered([]), []);
 });
 

@@ -12,6 +12,7 @@ const SUGGESTIONS = [
   { subject: "lista_parcelas", question: copyPt.assistantExampleOverdue },
   { subject: "lista_recebimentos", question: copyPt.assistantExampleRevenue },
   { subject: "lista_reposicoes", question: copyPt.assistantExampleMakeups },
+  { subject: "lista_horarios", question: copyPt.assistantExampleOpenSlots },
   { subject: "lista_alunos", question: copyPt.assistantExampleStudents },
   { subject: "lista_parcelas", question: copyPt.assistantExampleDue },
 ] as const;

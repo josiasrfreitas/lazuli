@@ -7,6 +7,13 @@ const MONTH_LENGTH = 7;
 const MILLISECONDS_PER_MINUTE = 60_000;
 export type MonthlyHours = { plannedMinutes: number; completedMinutes: number };
 
+export function completedLessonTeacher(
+  teachingTeacherId: string | null,
+  attendanceConfirmedAt: Date | null,
+): string | null {
+  return attendanceConfirmedAt ? teachingTeacherId : null;
+}
+
 export async function teacherMonthlyHours(
   database: Prisma.TransactionClient,
   { teacherIds, now }: { teacherIds: string[]; now: Date },
@@ -38,11 +45,15 @@ export async function teacherMonthlyHours(
     },
     select: {
       teachingTeacherId: true,
-      classSession: { select: { startTime: true, endTime: true } },
+      classSession: { select: { startTime: true, endTime: true, attendanceConfirmedAt: true } },
     },
   });
   for (const record of records) {
-    const totals = record.teachingTeacherId ? result.get(record.teachingTeacherId) : undefined;
+    const teacherId = completedLessonTeacher(
+      record.teachingTeacherId,
+      record.classSession.attendanceConfirmedAt,
+    );
+    const totals = teacherId ? result.get(teacherId) : undefined;
     if (totals)
       totals.completedMinutes +=
         (record.classSession.endTime.getTime() - record.classSession.startTime.getTime()) /

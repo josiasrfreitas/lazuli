@@ -206,7 +206,7 @@ function assemble(
     name: "calcular",
     ...joinMarker(labeled.rows),
     coverage: covered,
-    ...partialMarker(output, tables),
+    ...subsetWarning(output, tables),
     ...(installments ? { installments } : {}),
     ...labeled,
     ...(totals ? { totals } : {}),
@@ -286,6 +286,13 @@ function transferOrigins(output: Output, labeled: Pick<Result, "rows" | "columns
 }
 function joinMarker(rows: Row[]): Pick<Result, "joined"> {
   return rows.some((row) => joined(row)) ? { joined: true } : {};
+}
+function subsetWarning(output: Output, tables: Result[]): Pick<Result, "partial" | "meaning"> {
+  const marker = partialMarker(output, tables);
+  if (!output.splitTie) return marker;
+  const warning =
+    "O limite cortou um empate. Recalcule sem esse limite para incluir todos os empatados.";
+  return { ...marker, meaning: marker.meaning ? marker.meaning + " " + warning : warning };
 }
 function partialMarker(output: Output, tables: Result[]): Pick<Result, "partial" | "meaning"> {
   if (!output.partial) return {};
