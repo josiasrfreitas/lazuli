@@ -29,3 +29,35 @@ void it("redacts unknown contacts and preserves dates, currency and result refer
     assert.equal(aliases.mask(item + " " + values), "[contato não localizado] " + values);
   }
 });
+void it("keeps ordinary Portuguese words and limits ambiguous first names", () => {
+  const entries = new Map(
+    ["Clara", "Vitória", "Rosa", ...Array<string>(15).fill("Ana")].map((name, index) => [
+      String(index),
+      { name: name + " Teste " + String(index), kind: "ALUNO" },
+    ]),
+  );
+  const people = new Aliases(new Map(), entries);
+  const phrase = "Uma resposta clara é uma vitória no quadro rosa.";
+  assert.equal(people.mask(phrase), phrase);
+  const masked = people.mask("Ana");
+  assert.match(masked, /PESSOA_AMBIGUA_/u);
+  assert.equal(masked.match(/ALUNO_/gu)?.length, 8);
+  assert.match(people.mask("professora Ana"), /sem correspondência como PROFESSOR/u);
+  assert.match(people.mask("aluna Inexistente"), /PESSOA_NAO_LOCALIZADA_/u);
+  assert.match(people.mask("alunos com sobrenome Teste"), /BUSCA_/u);
+});
+void it("marks proven roles together and distinguishes a teacher who has the same name", () => {
+  const name = "Teste Único";
+  const cpf = "12345678909";
+  const people = new Aliases(
+    new Map(),
+    new Map([
+      ["a", { name, kind: "ALUNO", cpf, documents: [cpf] }],
+      ["b", { name, kind: "PAGADOR", cpf, documents: [cpf] }],
+      ["c", { name, kind: "PROFESSOR" }],
+    ]),
+  );
+  assert.match(people.mask("１２３.456.789-09"), /Mesma pessoa nos papéis ALUNO_\d+, PAGADOR_\d+/u);
+  assert.match(people.mask("professora " + name), /^professora PROFESSOR_\d+$/u);
+  assert.match(people.mask(name), /PESSOA_AMBIGUA_/u);
+});

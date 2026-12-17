@@ -23,6 +23,7 @@ const session = {
     token: () => {
       throw new Error("Unexpected reference");
     },
+    document: () => null,
     personRef: () => null,
     matchesName: () => false,
   },

@@ -27,7 +27,7 @@ export type Column = {
     | "reais"
     | "days"
     | "ordinal";
-  filter: "equal" | "person" | "stage" | "weekday" | "label";
+  filter: "equal" | "document" | "person" | "stage" | "weekday" | "label";
 };
 export const day = { access: inherited, type: "date", unit: "day", filter: "equal" } as const;
 export const month = { access: inherited, type: "text", unit: "month", filter: "equal" } as const;
@@ -45,6 +45,7 @@ export const reference = {
   unit: "reference",
   filter: "equal",
 } as const;
+export const documentReference = { ...reference, filter: "document" } as const;
 export const person = { ...reference, filter: "person" } as const;
 const performance = ["teacher-performance"] as const;
 export const teacher = {
@@ -61,6 +62,7 @@ export function quantity(
 export type References = {
   /** Stable per conversation. Catalog IDs use distinct REF_<ordinal> tokens across reads. */
   token(id: string): string;
+  document(id: string): string | null;
   personRef(value: string): string | undefined | null;
   matchesName(value: Cell, term: string, prefix: boolean): boolean;
   stages: ReadonlyMap<string, string>;

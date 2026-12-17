@@ -96,7 +96,7 @@ void it("keeps hostile names and documents out of prompts and resolves exactly o
   assert.deepEqual(await again.deliver(token), { text: hostile, unknown: [] });
   assert.deepEqual(await again.deliver("ALUNO_999999"), { text: "", unknown: ["ALUNO_999999"] });
   const other = await openConversation(session, await createConversation(session), options);
-  assert.deepEqual((await other.deliver(token)).unknown, [token]);
+  assert.deepEqual(await other.deliver(token), { text: "", unknown: [token] });
 });
 void it("presents both namesakes without selecting one", async () => {
   const chat = await openConversation(session, await createConversation(session), options);
@@ -105,7 +105,8 @@ void it("presents both namesakes without selecting one", async () => {
   assert.ok(tokens);
   assert.equal(new Set(tokens).size, 2);
   assert.ok(!masked.includes(duplicate));
-  for (const token of tokens) assert.equal((await chat.deliver(token)).text, duplicate);
+  for (const token of tokens)
+    assert.deepEqual(await chat.deliver(token), { text: duplicate, unknown: [] });
 });
 void it("rechecks ownership and invalidates source and derived data on revocation", async () => {
   const id = await createConversation(session);
@@ -145,4 +146,35 @@ void it("rechecks ownership and invalidates source and derived data on revocatio
     await db.user.update({ where: { id: ADMIN.id }, data: { role: "ADMIN" } });
     await db.user.update({ where: { id: teacher.id }, data: { role: "TEACHER" } });
   }
+});
+void it("projects CPF aliases by value, never RG, and rechecks the document on delivery", async () => {
+  const conversation = await createConversation(session);
+  const chat = await openConversation(session, conversation, options);
+  const guardian = await db.guardian.findFirstOrThrow({
+    where: { fullName: { startsWith: PREFIX } },
+  });
+  const where = { id: guardian.id };
+  const formatted = "123.456.789-01";
+  await db.guardian.update({ where, data: { documentType: "CPF", documentNumber: formatted } });
+  const { result, id } = await chat.read({ nome: "lista_alunos" });
+  const token = result.rows.find((row) => row.cpf)?.cpf;
+  assert.ok(typeof token === "string");
+  assert.match(token, /^DOCUMENTO_\d+$/u);
+  assert.ok(result.rows.some((row) => row.cpf_responsavel === token));
+  assert.ok(result.rows.some((row) => row.cpf === null));
+  assert.ok(!JSON.stringify(result).includes(documentNumber));
+  assert.deepEqual(await chat.deliver(token), { text: formatted, unknown: [] });
+  const page = await chat.window({
+    conversation,
+    result: id,
+    columns: ["cpf"],
+    offset: 0,
+    limit: 100,
+  });
+  assert.ok(page.rows.some((row) => row.cpf === formatted));
+  await db.guardian.update({ where, data: { documentType: "RG" } });
+  await db.student.updateMany({ where: { fullName: hostile }, data: { documentType: "RG" } });
+  const refreshed = await chat.read({ nome: "lista_alunos" });
+  assert.ok(refreshed.result.rows.every((row) => row.cpf === null && row.cpf_responsavel === null));
+  assert.deepEqual(await chat.deliver(token), { text: "", unknown: [token] });
 });
