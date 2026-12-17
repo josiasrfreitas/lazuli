@@ -10,6 +10,7 @@ import { BalanceButton } from "./balance";
 import { useCentral, type Central } from "./data";
 import { FilterEmpty, FormationButton, LoadFailure, MissingStep } from "./empty";
 import { Frame, GRID } from "./frame";
+import { ExitPopover } from "./exit-form";
 import { GapsButton } from "./gaps-button";
 import { useLocation } from "./location";
 import { useKeptScroll } from "./memory";
@@ -178,6 +179,9 @@ export function CentralPage(): ReactElement {
                 on={filter === "faltando"}
                 toggle={() => setFilter(filter === "faltando" ? "todas" : "faltando")}
               />
+            )}
+            {board && board.today < board.semester.start && (
+              <ExitPopover people={[]} pool={board.people} semesterId={semesterId} />
             )}
             <FormationButton semesterId={semesterId}>{copyPt.classSetup}</FormationButton>
           </>

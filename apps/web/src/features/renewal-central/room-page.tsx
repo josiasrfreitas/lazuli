@@ -33,6 +33,7 @@ import {
 import { OwnerNotes } from "./owner-notes";
 import { Case, Ready, Shortage } from "./room-card";
 import { RoomSeats } from "./room-seats";
+import { ExitPopover, mayLeave } from "./exit-form";
 import { useChosen } from "./memory";
 import { SelectionBar } from "./selection-bar";
 import { homeItem, isGone, roomSentence } from "./shared";
@@ -287,6 +288,17 @@ function Content({
           people={chosen}
           rooms={central.board.rooms}
           semesterId={central.semesterId}
+          extra={
+            chosen.some(mayLeave) && (
+              <ExitPopover
+                onDone={() => setPicked([])}
+                people={chosen.filter(mayLeave)}
+                pool={central.board.people}
+                semesterId={central.semesterId}
+                side="top"
+              />
+            )
+          }
         />
       )}
     </div>

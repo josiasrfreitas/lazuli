@@ -32,6 +32,7 @@ import {
   type Seat,
   type SeatKind,
 } from "./model";
+import { ExitPopover, mayLeave } from "./exit-form";
 import { OwnerNotes } from "./owner-notes";
 import { OtherRooms, PersonActions } from "./person-actions";
 import { ExitFacts, Facts } from "./person-facts";
@@ -327,7 +328,23 @@ function Actions({
 }): ReactElement {
   const { ids, index, go } = useNeighbours(id, model);
   const next = index >= 0 && index < ids.length - 1 ? () => go(index + 1) : undefined;
-  return <PersonActions next={next} person={person} semesterId={model.central.semesterId} />;
+  const { board, semesterId } = model.central;
+  const pool = board?.people ?? [];
+  const exit = mayLeave(person) ? (
+    <ExitPopover key={person.id} people={[person]} pool={pool} semesterId={semesterId} />
+  ) : (
+    person.exit &&
+    person.exitFlow === "central" && (
+      <ExitPopover
+        key={person.id}
+        existing={person}
+        people={[person]}
+        pool={pool}
+        semesterId={semesterId}
+      />
+    )
+  );
+  return <PersonActions extra={exit} next={next} person={person} semesterId={semesterId} />;
 }
 
 /** Level 3: what is known about this person? */

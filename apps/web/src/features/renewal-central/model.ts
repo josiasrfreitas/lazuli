@@ -257,7 +257,7 @@ const STATES: Record<SeatKind, string> = {
 export function seatStory(seat: Seat): string {
   const { person, kind } = seat;
   const reason = {
-    leaving: [seatNote(seat), person.exit?.reason ?? ""],
+    leaving: [seatNote(seat), person.exit ? exitReason(person.exit) : ""],
     risk: [STATES.risk, person.hold.join(", ")],
     unknown: ["", person.gaps.join(", ")],
   };
@@ -286,3 +286,7 @@ export const roomsFor = (rooms: readonly Room[], person: Person, amount = 1): Ro
       room.vacant >= amount &&
       (room.scheduleType === "PERSONALIZED" || room.stageId === person.stageId),
   );
+
+/** The reason from the list, then what was written about it. */
+export const exitReason = ({ reasonCode, reason }: NonNullable<Person["exit"]>): string =>
+  [reasonCode ? riskLabel(reasonCode) : "", reason ?? ""].filter(Boolean).join(": ");

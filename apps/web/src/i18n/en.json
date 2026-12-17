@@ -8259,5 +8259,18 @@
   "renewalPicked": "Chosen students",
   "renewalConfirmPerson": "Confirm {0}",
   "renewalUndoExitOf": "Undo exit of {0}",
-  "renewalUndoFinishOf": "Undo completion of {0}"
+  "renewalUndoFinishOf": "Undo completion of {0}",
+  "renewalTeam": "Team",
+  "renewalRecordExit": "Record exit",
+  "renewalExitAgreement": "Exit agreement",
+  "renewalGoesToTermination": "Goes to termination",
+  "renewalSignedDocument": "Signed document",
+  "renewalIncludeStudent": "Add student",
+  "renewalPendingHint": "E.g.: return the book",
+  "renewalManyLeft": "{0} exits recorded",
+  "renewalCompleteExit": "Complete exit",
+  "renewalExitCompleted": "Exit completed",
+  "renewalAskLastDay": "Enter the last day",
+  "renewalTellReason": "Tell the reason",
+  "renewalRemove": "Remove {0}"
 }

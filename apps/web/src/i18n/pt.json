@@ -8259,5 +8259,18 @@
   "renewalPicked": "Alunos escolhidos",
   "renewalConfirmPerson": "Confirmar {0}",
   "renewalUndoExitOf": "Desfazer saída de {0}",
-  "renewalUndoFinishOf": "Desfazer conclusão de {0}"
+  "renewalUndoFinishOf": "Desfazer conclusão de {0}",
+  "renewalTeam": "Equipe",
+  "renewalRecordExit": "Registrar saída",
+  "renewalExitAgreement": "Acordo de saída",
+  "renewalGoesToTermination": "Segue para rescisão",
+  "renewalSignedDocument": "Documento assinado",
+  "renewalIncludeStudent": "Incluir aluno",
+  "renewalPendingHint": "Ex.: devolver livro",
+  "renewalManyLeft": "{0} saídas registradas",
+  "renewalCompleteExit": "Completar saída",
+  "renewalExitCompleted": "Saída completada",
+  "renewalAskLastDay": "Informe o último dia",
+  "renewalTellReason": "Conte o motivo",
+  "renewalRemove": "Tirar {0}"
 }
