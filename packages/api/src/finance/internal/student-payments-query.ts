@@ -22,3 +22,31 @@ export function studentPaymentAllocationWhere(
     },
   };
 }
+
+export const activeAllocation = {
+  deletedAt: null,
+  paymentEntry: { deletedAt: null },
+} satisfies Prisma.PaymentAllocationWhereInput;
+
+export const allocationAmounts = {
+  amountCents: true,
+  reversals: {
+    where: { deletedAt: null, reversal: { deletedAt: null } },
+    select: { amountCents: true },
+  },
+} satisfies Prisma.PaymentAllocationSelect;
+
+export function paymentAmounts(row: {
+  amountCents: number;
+  reversals: { amountCents: number }[];
+}): { reversed: number; available: number } {
+  const reversed = row.reversals.reduce((sum, item) => sum + item.amountCents, 0);
+  return { reversed, available: row.amountCents - reversed };
+}
+export const receiptFields = {
+  id: true,
+  date: true,
+  payerId: true,
+  method: true,
+  _count: { select: { proofs: { where: { deletedAt: null } } } },
+} satisfies Prisma.PaymentEntrySelect;
