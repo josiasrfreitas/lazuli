@@ -223,7 +223,27 @@ void it("matches one score per assessed phase and competence from the student sc
   assert.equal(result.total, screen.flatMap((item) => item.grades).length);
   assert.ok(result.total > 0);
   assert.equal(new Set(result.rows.map((row) => row.avaliacao)).size, 1);
+  await checkClassWeekday("lista_notas", result.total);
 });
+async function checkClassWeekday(nome: string, expected: number): Promise<void> {
+  const slot = await db.classScheduleSlot.create({
+    data: {
+      classId: fixture.classId,
+      weekday: "TUESDAY",
+      startTime: new Date("1970-01-01T14:00Z"),
+      endTime: new Date("1970-01-01T16:00Z"),
+    },
+  });
+  try {
+    const aluno = session().references.token(fixture.studentId);
+    const tuesday = await read(nome, { aluno, dias_da_turma: "terça-feira" });
+    assert.equal(tuesday.total, expected, nome);
+    const sunday = await read(nome, { aluno, dias_da_turma: "domingo" });
+    assert.equal(sunday.total, 0, nome);
+  } finally {
+    await db.classScheduleSlot.delete({ where: { id: slot.id } });
+  }
+}
 void it("counts a class-linked makeup once in the teacher's clock time", async () => {
   const filters = {
     de: targetDate,
@@ -266,6 +286,7 @@ void it("reconciles enrollment history without projecting the justification", as
   assert.equal(result.total, screen.total);
   assert.ok(result.total > 0);
   assert.ok(!JSON.stringify(result).includes(privateNote));
+  await checkClassWeekday("lista_movimentos", result.total);
 });
 void it("matches calendar starts in school time without exposing event titles", async () => {
   const title = "Internal event";

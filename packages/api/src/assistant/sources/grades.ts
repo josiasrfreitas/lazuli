@@ -32,7 +32,7 @@ export async function classDays(
 ): Promise<Map<string, string | null>> {
   if (ids.length === 0) return new Map();
   const rows = await classRows(
-    { ...context, columns: new Set() },
+    { ...context, columns: new Set(["dias_da_turma"]) },
     { ids: [...new Set(ids)], labels: labels ?? (await catalogLabels(context)) },
   );
   return new Map(rows.map((row) => [row.turma, row.dias_da_turma]));
