@@ -1,23 +1,15 @@
-import { jsonSchema, tool } from "ai";
+import { jsonSchema, tool, type ToolSet } from "ai";
 import { calculate, description, schema } from "./calculation/index.js";
 import { Busy } from "./calculation/busy.js";
 import type { Input } from "./calculation/contract.js";
 import { SourceError } from "./sources/contract.js";
-import { view, type VisibleSource } from "./prompt.js";
-import type { AnswerEvent, ResultRequest, ResultWindow } from "./answer.js";
+import { view } from "./prompt.js";
+import type { AnswerEvent } from "./answer.js";
 import type { Result, Results } from "./result.js";
+import type { Conversation, VisibleSource } from "./session.js";
 
 type Saved = { id: string; result: Result };
 type Request = { nome: string; filtros?: Input; esquema?: boolean };
-export type Conversation = {
-  catalog(): Promise<readonly VisibleSource[]>;
-  read(request: Request): Promise<Saved>;
-  keep(result: Result, from: readonly string[]): Promise<Saved>;
-  result(id: string): Promise<Result>;
-  mask(text: string): Promise<string>;
-  deliver(text: string): Promise<{ text: string; unknown: readonly string[] }>;
-  window(request: ResultRequest): Promise<ResultWindow>;
-};
 export type Events = (event: AnswerEvent) => Promise<void>;
 export async function load(conversation: Conversation, ids: readonly string[]): Promise<Results> {
   const results: Results = new Map();
@@ -25,7 +17,7 @@ export async function load(conversation: Conversation, ids: readonly string[]): 
   return results;
 }
 
-const readSchema = {
+const readSchema: Input = {
   type: "object",
   properties: {
     nome: { type: "string" },
@@ -45,12 +37,13 @@ export function tools(
     abort: AbortController;
     catalog: readonly VisibleSource[];
   },
-) {
+): ToolSet {
   const { events, signal, calls, results, abort, catalog } = state;
-  async function execute(input: Input, run: () => Promise<Saved>) {
+  async function execute(input: Input, run: () => Promise<Saved>): Promise<object> {
     try {
       signal.throwIfAborted();
       const { id, result } = await run();
+      if (signal.aborted) await conversation.discard([id]);
       signal.throwIfAborted();
       calls.set(id, input);
       results.set(id, result);
@@ -80,7 +73,9 @@ export function tools(
     execute: (input) =>
       execute(input, async () => {
         await events({ type: "calculating" });
-        const ids = [...results.keys()];
+        const ids = Array.isArray(input.ids)
+          ? input.ids.filter((id): id is string => typeof id === "string" && results.has(id))
+          : [];
         const checked = await load(conversation, ids);
         let result: Result;
         try {
@@ -94,7 +89,7 @@ export function tools(
           if (signal.aborted || error instanceof Busy || !(error instanceof Error)) throw error;
           throw new SourceError(error.message);
         }
-        return conversation.keep(result, input.ids as string[]);
+        return conversation.keep(result, ids);
       }),
   });
   return { consultar, calcular };

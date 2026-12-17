@@ -3,18 +3,23 @@ import { test } from "node:test";
 import { scriptedChatModel, textStep } from "../support/chat-test-support.js";
 import { createAssistant } from "../../src/assistant/engine.js";
 import type { AnswerEvent } from "../../src/assistant/answer.js";
-import type { Conversation } from "../../src/assistant/tools.js";
-const unavailable = () => Promise.reject(new Error("unexpected read"));
+import type { Conversation } from "../../src/assistant/session.js";
+import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
+import { catalogStream, serializedBody } from "../support/catalog-provider.js";
+import type { History } from "../../src/assistant/history.js";
+
+const unavailable = (): Promise<never> => Promise.reject(new Error("unexpected read"));
 const conversation: Conversation = {
   catalog: () => Promise.resolve([]),
+  discard: () => Promise.resolve(),
   read: unavailable,
   keep: unavailable,
   result: unavailable,
   window: unavailable,
-  mask: async (text) => text,
-  deliver: async (text) => ({ text, unknown: [] }),
+  mask: (text) => Promise.resolve(text),
+  deliver: (text) => Promise.resolve({ text, unknown: [] }),
 };
-test("answers with checked text through an injected provider", async () => {
+void test("answers with checked text through an injected provider", async () => {
   const parts = [{ type: "text", text: "Olá!" }];
   const answer = createAssistant(
     scriptedChatModel([textStep(JSON.stringify({ parts }), { input: 10, output: 10 })]),
@@ -23,11 +28,117 @@ test("answers with checked text through an injected provider", async () => {
   const result = await answer(
     { role: "ADMIN", now: new Date(), semester: "2026.2" },
     { question: "Oi", conversation, history: { messages: [], archive: [] } },
-    async (event) => {
+    (event) => {
       events.push(event);
+      return Promise.resolve();
     },
     new AbortController().signal,
   );
   assert.deepEqual(result, parts);
   assert.deepEqual(events, [{ type: "text", position: 0, delta: "Olá!" }, { type: "done" }]);
+});
+
+const actor = { role: "ADMIN", now: new Date(), semester: "2026.2" };
+const text = { type: "text", text: "Confira as turmas." };
+const invalid = { type: "table", result: "r99", columns: ["turma"], title: "Turmas" };
+function replay(send: typeof fetch): ReturnType<typeof createAssistant> {
+  const model = createChatLanguageModel("gpt-6.1-terra", {
+    source: { OPENAI_API_KEY: "fake" },
+    shareTraffic: false,
+    fetch: send,
+  });
+  assert.ok(model);
+  return createAssistant(model);
+}
+function capture(events: AnswerEvent[]): (event: AnswerEvent) => Promise<void> {
+  return (event) => {
+    events.push(event);
+    return Promise.resolve();
+  };
+}
+void test("keeps text, omits foreign tables and only sends the masked question", async () => {
+  const events: AnswerEvent[] = [];
+  const bodies: string[] = [];
+  const answer = replay((_, init) => {
+    bodies.push(serializedBody(init?.body));
+    return Promise.resolve(
+      catalogStream(false, { answer: JSON.stringify({ parts: [invalid, text] }) }),
+    );
+  });
+  const history: History = { messages: [], archive: [] };
+  const turn = {
+    conversation: { ...conversation, mask: () => Promise.resolve("ALUNO_001") },
+    question: "nome privado",
+    history,
+  };
+  for (const question of [turn.question, "e agora?"])
+    await answer(actor, { ...turn, question }, capture(events), new AbortController().signal);
+  assert.equal(bodies.length, 2);
+  assert.equal(history.archive.length, 2);
+  for (const body of bodies) {
+    assert.doesNotMatch(body, /nome privado/);
+    assert.match(body, /ALUNO_001/);
+    assert.match(body, /"store":false/);
+    assert.match(body, /"strict":true/);
+    assert.doesNotMatch(body, /indicadores/);
+  }
+  assert.deepEqual(events.slice(0, 3), [
+    { type: "omitted", position: 0 },
+    { type: "text", position: 1, delta: text.text },
+    { type: "done" },
+  ]);
+});
+void test("rewrites an unknown alias once with tools disabled", async () => {
+  const choices: string[] = [];
+  const answer = replay((_, init) => {
+    choices.push((JSON.parse(serializedBody(init?.body)) as { tool_choice: string }).tool_choice);
+    return Promise.resolve(catalogStream(false, { answer: JSON.stringify({ parts: [text] }) }));
+  });
+  const events: AnswerEvent[] = [];
+  const blocked = {
+    ...conversation,
+    deliver: () => Promise.resolve({ text: "", unknown: ["ALUNO_999"] }),
+  };
+  await answer(
+    actor,
+    { conversation: blocked, question: "Quem?", history: { messages: [], archive: [] } },
+    capture(events),
+    new AbortController().signal,
+  );
+  assert.deepEqual(choices, ["auto", "none"]);
+  assert.deepEqual(events, [{ type: "failed", reason: "failed" }]);
+});
+void test("honors Retry-After without retry or history, and stops before a cancelled request", async () => {
+  let attempts = 0;
+  const answer = replay(() => {
+    attempts++;
+    return Promise.resolve(new Response("busy", { status: 429, headers: { "retry-after": "17" } }));
+  });
+  const history: History = { messages: [], archive: [] };
+  const events: AnswerEvent[] = [];
+  const turn = { conversation, history, question: "Quantas?" };
+  await answer(actor, turn, capture(events), new AbortController().signal);
+  await answer(actor, turn, capture(events), AbortSignal.abort());
+  assert.equal(attempts, 1);
+  assert.deepEqual(events, [{ type: "failed", reason: "busy", retryAfterSeconds: 17 }]);
+  assert.deepEqual(history, { messages: [], archive: [] });
+});
+void test("requests ten tool steps and forces a final answer without tools", async () => {
+  const choices: string[] = [];
+  const calls = 10;
+  const answer = replay((_, init) => {
+    choices.push((JSON.parse(serializedBody(init?.body)) as { tool_choice: string }).tool_choice);
+    return Promise.resolve(
+      catalogStream(choices.length <= calls, { answer: JSON.stringify({ parts: [text] }) }),
+    );
+  });
+  const events: AnswerEvent[] = [];
+  await answer(
+    actor,
+    { conversation, question: "Quantas?", history: { messages: [], archive: [] } },
+    capture(events),
+    new AbortController().signal,
+  );
+  assert.deepEqual(choices, [...Array<string>(calls).fill("auto"), "none"]);
+  assert.deepEqual(events.at(-1), { type: "done" });
 });

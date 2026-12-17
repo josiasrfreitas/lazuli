@@ -1,32 +1,28 @@
-import { jsonSchema, Output } from "ai";
+import { Output } from "ai";
 import { z } from "zod/v4";
 import type { AnswerPart } from "./answer.js";
-import type { Conversation } from "./tools.js";
+import type { Conversation } from "./session.js";
 import type { Results } from "./result.js";
 
+const titleLimit = 160,
+  columnLimit = 8,
+  partLimit = 6;
 const field = z.string();
 const data = { result: field, title: field };
 const part = z.union([
   z.strictObject({ type: z.literal("text"), text: field }),
-  z.strictObject({ type: z.literal("chart"), ...data, x: field, y: field }),
+  z.strictObject({ type: z.literal("chart"), ...data, ["x"]: field, ["y"]: field }),
   z.strictObject({ type: z.literal("table"), ...data, columns: z.array(field) }),
 ]);
 const envelope = z.strictObject({ parts: z.array(part) });
-const schema = z.toJSONSchema(envelope, { target: "draft-7" });
 // Ask for a strict envelope but validate each piece separately to preserve valid siblings.
-export const output = Output.object({ schema: jsonSchema<{ parts: unknown[] }>(schema) });
+export const output = Output.object({ schema: envelope });
 
 function valid(part: Exclude<AnswerPart, { type: "text" }>, results: Results): boolean {
   const result = results.get(part.result);
-  if (!result || !part.title.trim() || part.title.length > 160) return false;
+  if (!result || !part.title.trim() || part.title.length > titleLimit) return false;
   const fields = new Map(result.columns.map((column) => [column.name, column]));
-  if (part.type === "table")
-    return (
-      part.columns.length > 0 &&
-      part.columns.length <= 8 &&
-      new Set(part.columns).size === part.columns.length &&
-      part.columns.every((name) => fields.has(name))
-    );
+  if (part.type === "table") return validColumns(part.columns, fields);
   return (
     part.x !== part.y &&
     fields.has(part.x) &&
@@ -34,8 +30,22 @@ function valid(part: Exclude<AnswerPart, { type: "text" }>, results: Results): b
     result.rows.length > 0
   );
 }
-export async function decode(raw: string, conversation: Conversation, results: Results) {
-  const { parts } = z.strictObject({ parts: z.array(z.unknown()).max(6) }).parse(JSON.parse(raw));
+function validColumns(columns: string[], fields: ReadonlyMap<string, object>): boolean {
+  return (
+    columns.length > 0 &&
+    columns.length <= columnLimit &&
+    new Set(columns).size === columns.length &&
+    columns.every((name) => fields.has(name))
+  );
+}
+export type Decoded = { answer: (AnswerPart | null)[]; unknown: boolean };
+export async function decode(
+  raw: string,
+  { conversation, results }: { conversation: Conversation; results: Results },
+): Promise<Decoded> {
+  const { parts } = z
+    .strictObject({ parts: z.array(z.unknown()).max(partLimit) })
+    .parse(JSON.parse(raw));
   const answer: (AnswerPart | null)[] = [];
   let unknown = false;
   for (const value of parts) {
@@ -48,14 +58,16 @@ export async function decode(raw: string, conversation: Conversation, results: R
     const delivered = await conversation.deliver(
       parsed.type === "text" ? parsed.text : parsed.title,
     );
-    if (delivered.unknown.length) unknown = true;
+    if (delivered.unknown.length > 0) unknown = true;
     answer.push(
       parsed.type === "text"
         ? { ...parsed, text: delivered.text }
         : { ...parsed, title: delivered.text },
     );
   }
-  if (!answer.some((piece) => piece?.type === "text" && piece.text.trim()))
-    throw new Error("Missing text");
+  if (!unknown && !answer.some(hasText)) throw new Error("Missing text");
   return { answer, unknown };
+}
+function hasText(piece: AnswerPart | null): boolean {
+  return piece?.type === "text" && Boolean(piece.text.trim());
 }

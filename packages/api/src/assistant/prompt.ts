@@ -1,64 +1,58 @@
 import type { Result } from "./result.js";
-import type { Source } from "./sources/contract.js";
-const personColumn = (key: string) =>
+import type { VisibleSource } from "./session.js";
+const personColumn = (key: string): boolean =>
   /^(?:r\d+_)?(?:aluno|professor|titular|substituto|pagador|responsavel|interessado|fornecedor|colaborador|contato)$/.test(
     key,
   );
-export const view = (id: string, r: Result) => {
+const calculatedLimit = 200,
+  rowLimit = 35,
+  characterLimit = 14_000,
+  categoryLimit = 16,
+  referenceLimit = 100,
+  sampleLimit = 4;
+export const view = (id: string, result: Result): object => {
   const small =
-    (r.name === "calcular" && r.rows.length <= 200) ||
-    (r.rows.length <= 35 && JSON.stringify(r.rows).length < 14000);
-  const values: Record<string, string[]> = {};
-  if (!small)
-    for (const { name } of r.columns) {
-      if (
-        !/^(trilha|estagio|bloco|prova|situacao|metodo|tipo|turno|formato|status|dia_semana)$/.test(
-          name,
-        )
-      )
-        continue;
-      const distinct = [
-        ...new Set(
-          r.rows.map((row) => row[name]).filter((v): v is string => typeof v === "string"),
-        ),
-      ];
-      if (distinct.length && distinct.length <= 16) values[name] = distinct;
-    }
+    (result.name === "calcular" && result.rows.length <= calculatedLimit) ||
+    (result.rows.length <= rowLimit && JSON.stringify(result.rows).length < characterLimit);
+  const values = small ? {} : categories(result);
   return {
-    ...(Object.keys(values).length ? { valores_presentes: values } : {}),
+    ...(Object.keys(values).length > 0 ? { valores_presentes: values } : {}),
     id,
-    nome: r.name,
-    significado: r.meaning ?? "Resultado calculado sobre as fontes indicadas",
-    colunas: r.columns.map(
-      (c) =>
-        c.name +
-        (c.type === "text" && personColumn(c.name) ? ":nome" : c.unit ? ":" + c.unit : "") +
-        (c.description ? " " + c.description : ""),
+    nome: result.name,
+    significado: result.meaning ?? "Resultado calculado sobre as fontes indicadas",
+    colunas: result.columns.map(
+      (column) =>
+        column.name +
+        (column.type === "text" && personColumn(column.name)
+          ? ":nome"
+          : column.unit
+            ? ":" + column.unit
+            : "") +
+        (column.description ? " " + column.description : ""),
     ),
-    total: r.total,
-    filtros: r.filters,
-    cobertura: r.coverage,
-    total_geral_antes_do_agrupamento: r.totals,
-    parcelas_incluidas: r.installments?.length
+    total: result.total,
+    filtros: result.filters,
+    cobertura: result.coverage,
+    total_geral_antes_do_agrupamento: result.totals,
+    parcelas_incluidas: result.installments?.length
       ? {
-          total: r.installments.length,
-          referencias: r.installments.slice(0, 100),
-          corte: r.installments.length > 100,
+          total: result.installments.length,
+          referencias: result.installments.slice(0, referenceLimit),
+          corte: result.installments.length > referenceLimit,
         }
       : undefined,
-    corte: r.cut,
-    ...(small ? { linhas: r.rows } : { amostra: r.rows.slice(0, 4) }),
+    corte: result.cut,
+    ...(small ? { linhas: result.rows } : { amostra: result.rows.slice(0, sampleLimit) }),
   };
 };
 
-export type VisibleSource = Pick<Source, "key" | "columns" | "example" | "meaning">;
 export type Actor = { role: string; now: Date; semester: string };
 export function instructions(actor: Actor, catalog: readonly VisibleSource[]): string {
   const codes = { text: "", number: ":n", boolean: ":b", date: ":d" };
   const lists = catalog.map((source) => {
-    const fields = Object.entries(source.columns)
-      .filter(([name]) => !["data", "mes", "dia_semana"].includes(name))
-      .map(([name, column]) => name + (personColumn(name) ? ":nome" : codes[column.type]));
+    const fields = source.columns
+      .filter(({ name }) => !["data", "mes", "dia_semana"].includes(name))
+      .map(({ name, type }) => name + (personColumn(name) ? ":nome" : codes[type]));
     return (
       "• " +
       source.key +
@@ -115,4 +109,26 @@ consultar aceita nome e filtros (objeto). Use esquema:true para ver entradas e o
 
 Responda com parts na ordem de leitura, até seis peças, incluindo texto obrigatório. Para tabela (até oito colunas) ou gráfico (y numérico), indique o resultado rN e suas colunas exatas. Não redigite linhas. Use títulos claros.
 Perfil ${actor.role}. ${time} no fuso de São Paulo (cidade da escola não informada), semestre ${actor.semester}.`;
+}
+
+function categories(result: Result): Record<string, string[]> {
+  const values: Record<string, string[]> = {};
+
+  for (const { name } of result.columns) {
+    if (
+      !/^(trilha|estagio|bloco|prova|situacao|metodo|tipo|turno|formato|status|dia_semana)$/.test(
+        name,
+      )
+    )
+      continue;
+    const distinct = [
+      ...new Set(
+        result.rows
+          .map((row) => row[name])
+          .filter((value): value is string => typeof value === "string"),
+      ),
+    ];
+    if (distinct.length > 0 && distinct.length <= categoryLimit) values[name] = distinct;
+  }
+  return values;
 }
