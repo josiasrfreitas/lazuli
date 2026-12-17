@@ -299,3 +299,39 @@ void it("matches the occurrence log by student and event date without disclosing
     await db.pedagogicalOccurrence.delete({ where: { id: event.id } });
   }
 });
+
+async function createIntervention(studentId: string): Promise<{ id: string }> {
+  return db.pedagogicalIntervention.create({
+    data: {
+      studentId,
+      recordedById: ADMIN.id,
+      responsibleId: ADMIN.id,
+      title: "private",
+      treatment: "private",
+      performedOn: new Date("2044-03-03"),
+    },
+    select: { id: true },
+  });
+}
+void it("matches interventions for the student and protects the responsible person's identity", async () => {
+  const nome = "lista_intervencoes";
+  const chat = await schoolChat(nome, true);
+  const student = await enrolledStudent();
+  const where = await createIntervention(student.id);
+  try {
+    const aluno = await chat.mask(student.fullName);
+    const author = await db.user.findUniqueOrThrow({ where: { id: ADMIN.id } });
+    const colaborador = await chat.mask(author.name);
+    assert.match(colaborador, /^COLABORADOR_\d+$/u);
+    const page = await caller().interventions.list({ studentId: student.id });
+    const { result } = await chat.read({ nome, filtros: { aluno, colaborador } });
+    assert.equal(result.total, page.total);
+    assert.equal(result.rows[0]?.colaborador, colaborador);
+    assert.doesNotMatch(JSON.stringify(result), /private/u);
+    await assert.rejects(chat.read({ nome, filtros: { de: "2044-02-31" } }), SourceError);
+    const empty = await chat.read({ nome, filtros: { aluno, de: "2044-03-04" } });
+    assert.equal(empty.result.total, 0);
+  } finally {
+    await db.pedagogicalIntervention.delete({ where });
+  }
+});

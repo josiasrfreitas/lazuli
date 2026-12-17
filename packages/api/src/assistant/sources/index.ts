@@ -1,3 +1,4 @@
+import { interventions } from "./interventions.js";
 import { occurrences } from "./occurrences.js";
 import { teachers } from "./teachers.js";
 import { schedules } from "./schedules.js";
@@ -18,6 +19,7 @@ export const sources = [
   lessons,
   schedules,
   teachers,
+  interventions,
   occurrences,
 ] as const;
 export const readSource = createRegistry(sources);
