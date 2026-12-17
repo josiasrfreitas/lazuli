@@ -261,13 +261,14 @@ function categoryAxis(
       stroke="var(--muted-foreground)"
       tick={<WrappedTick />}
       tickLine={false}
+      {...(fitNames ? { tickFormatter: tick } : {})}
     />
   );
 }
 
 const WRAPPED_AXIS_HEIGHT = 34;
 /** Half a month name: the first and last points of a line sit on the edges without it. */
-const NAME_ROOM = { left: 20, right: 20 };
+const NAME_ROOM = { left: 24, right: 24 };
 const NO_ROOM = { left: 0, right: 0 };
 const TICK_GAP = 4;
 const TICK_TOP = 4;
