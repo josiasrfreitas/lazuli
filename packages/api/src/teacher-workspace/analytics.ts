@@ -1,6 +1,7 @@
+import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { teacherPeriod } from "../dashboard/attendance-trend.js";
-import { workspaceClasses, currentEnrollment } from "./read.js";
+import { workspaceClasses } from "./read.js";
 import { teacherProcedure } from "../trpc/init.js";
 
 export const teacherAttendanceAnalytics = teacherProcedure
@@ -16,7 +17,7 @@ export const teacherAttendanceAnalytics = teacherProcedure
     const [roster, history] = await Promise.all([
       ctx.db.enrollment.findMany({
         where: {
-          ...currentEnrollment(new Date(until)),
+          ...enrolledOn(new Date(until)),
           classId: { in: current },
           student: { deletedAt: null },
         },
