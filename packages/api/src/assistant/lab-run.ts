@@ -20,17 +20,18 @@ type Input = {
   reserve?: Reserve;
   call?: (name: string, input: object) => void;
 };
-export async function requireLabFixture(session: Session): Promise<void> {
+export async function requireLabWorkspace(): Promise<Session["db"]> {
   if (!lunaLabEnabled()) throw new Error("Lab disabled");
   const { db, getDatabaseUrl } = await import("@lazuli/db");
   const url = new URL(getDatabaseUrl());
-  if (
-    session.db !== db ||
-    url.hostname !== "localhost" ||
-    url.pathname !== "/lazuli_assistente_motor" ||
-    session.staffUser?.role !== "SYSTEM_ADMIN"
-  )
+  if (url.hostname !== "localhost" || url.pathname !== "/lazuli_assistente_motor")
     throw new Error("Lab requires its own local fixture");
+  return db;
+}
+export async function requireLabFixture(session: Session): Promise<void> {
+  const db = await requireLabWorkspace();
+  if (session.db !== db || session.staffUser?.role !== "SYSTEM_ADMIN")
+    throw new Error("Invalid fixture session");
   if (await db.user.count({ where: { NOT: { email: { endsWith: "@lazuli.local" } } } }))
     throw new Error("Unexpected staff directory");
 }
