@@ -56,6 +56,37 @@ void it("keeps one event per agreement and reads only the affected installments"
     paths: ["finance.listContracts", "finance.installments"],
   });
   await list.check("motivo", true);
+  await test.test("uses the ledger payer eligibility with and without a payer filter", async () => {
+    const removed = await paymentFixture(prefix);
+    await db.installmentAgreement.create({
+      data: { ...data, installmentId: removed.installmentId, commandId: randomUUID() },
+    });
+    try {
+      await db.payer.update({ where: { id: removed.payerId }, data: { deletedAt: PAYMENT_NOW } });
+      const period = { de: "2026-09-30", ate: "2026-09-30" };
+      const all = await list.read(period);
+      for (const id of [payerId, removed.payerId]) {
+        const page = await finance(db, ADMIN.id).installments(
+          { view: "all", page: 1, pageSize: 25, payerId: id },
+          PAYMENT_NOW,
+        );
+        assert.equal(page.view, "all");
+        const pagador = list.token(id);
+        const filtered = await list.read({ ...period, pagador });
+        assert.deepEqual(
+          filtered.rows,
+          all.rows.filter((row) => row.pagador === pagador),
+        );
+        assert.deepEqual(
+          new Set(filtered.rows.map((row) => row.parcela)),
+          new Set(page.rows.map((row) => list.token(row.installmentId))),
+        );
+      }
+      assert.equal(all.total, 2);
+    } finally {
+      await db.installmentAgreement.deleteMany({ where: { installmentId: removed.installmentId } });
+    }
+  });
   await test.test("avoids summing the same balance twice", async () => {
     const result = await list.read({ pagador: list.token(payerId) });
     const page = await finance(db, ADMIN.id).installments(
