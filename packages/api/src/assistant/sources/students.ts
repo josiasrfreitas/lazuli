@@ -6,6 +6,8 @@ import { buildStudentListWhere } from "../../students/list-query.js";
 import { classRows } from "./classes.js";
 import {
   category,
+  field,
+  documentReference,
   dateFields,
   dateLength,
   type ReadContext,
@@ -72,6 +74,7 @@ function classFields(group: Awaited<ReturnType<typeof classRows>>[number] | unde
   };
 }
 export const students: Source = {
+  subject: "alunos",
   key: "lista_alunos",
   example: "idade=12",
   date: {
@@ -84,23 +87,35 @@ export const students: Source = {
   paths: ["students.list", "students.byId", "classes.list"],
   capabilities: [],
   columns: {
-    data: day,
-    mes: month,
-    aluno: person,
-    idade: quantity("years"),
-    responsavel: person,
-    situacao: category(Object.values(StudentStatus)),
-    matricula: reference,
-    turma: reference,
-    estagio: stage,
-    entrada_na_turma: day,
-    primeira_entrada_na_escola: day,
-    matriculado_agora: flag,
-    matriculado: flag,
-    professor: teacher,
-    estagio_turma: stage,
-    trilha: label,
-    dias_da_turma: weekdays,
+    data: field("Data", day),
+    mes: field("Mês", month),
+    aluno: field("Aluno", person),
+    cpf: field("CPF", documentReference),
+    cpf_responsavel: field("CPF do responsável", documentReference),
+    idade: field("Idade", quantity("years")),
+    responsavel: field("Responsável", person),
+    situacao: field(
+      "Situação",
+      category(Object.values(StudentStatus), {
+        ACTIVE: "Ativo",
+        INACTIVE: "Inativo",
+        DROPPED: "Desistente",
+        SUSPENDED: "Suspenso",
+        COMPLETED: "Concluído",
+        INTAKE: "Em entrada",
+      }),
+    ),
+    matricula: field("Matrícula", reference),
+    turma: field("Turma", reference),
+    estagio: field("Estágio", stage),
+    entrada_na_turma: field("Entrada na turma", day),
+    primeira_entrada_na_escola: field("Primeira entrada na escola", day),
+    matriculado_agora: field("Matriculado agora", flag),
+    matriculado: field("Matriculado", flag),
+    professor: field("Professor", teacher),
+    estagio_turma: field("Estágio da turma", stage),
+    trilha: field("Trilha", label),
+    dias_da_turma: field("Dias", weekdays),
   },
   async query(context) {
     const { tx, now, from, to, references } = context;
@@ -160,6 +175,8 @@ export const students: Source = {
       return {
         ...dateFields(saoPauloDateOnly(row.createdAt)),
         aluno: references.token(row.id),
+        cpf: references.document(row.id),
+        cpf_responsavel: row.guardianId ? references.document(row.guardianId) : null,
         idade: age(row.birthDate, today),
         responsavel: row.guardianId ? references.token(row.guardianId) : null,
         situacao: row.status,

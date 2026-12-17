@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { db } from "@lazuli/db";
-import { day, label, teacher, type Source } from "../../src/assistant/sources/contract.js";
+import { day, field, label, teacher, type Source } from "../../src/assistant/sources/contract.js";
 import { createRegistry } from "../../src/assistant/sources/registry.js";
 import { readSource, sources } from "../../src/assistant/sources/index.js";
 import { compareRead } from "./replay.js";
@@ -23,6 +23,8 @@ const session = {
     token: () => {
       throw new Error("Unexpected reference");
     },
+    document: () => null,
+    personIds: () => [],
     personRef: () => null,
     matchesName: () => false,
   },
@@ -31,12 +33,13 @@ const session = {
 
 const extra: Source = {
   key: "lista_exemplo",
+  subject: "exemplos",
   meaning: "Um evento por dia.",
   example: "tipo=A",
   date: { basis: "event", meaning: "Dia do evento", column: "inicio" },
   paths: ["classes.list"],
   capabilities: [],
-  columns: { inicio: day, tipo: label },
+  columns: { inicio: field("Início", day), tipo: field("Tipo", label) },
   async query({ tx }) {
     const [state] = await tx.$queryRaw<
       { readonly: string; isolation: string }[]
@@ -155,7 +158,7 @@ void it("removes a restricted grouping axis before discovery, filtering and calc
     [
       {
         ...extra,
-        columns: { inicio: day, professor: teacher },
+        columns: { inicio: field("Início", day), professor: field("Professor", teacher) },
         query: () => Promise.resolve([{ inicio: "2026-12-14", professor: "PROFESSOR_001" }]),
       },
     ],
@@ -246,4 +249,42 @@ void it("returns a complete zero for a valid installment status missing from the
   assert.equal(reply.result.cut, false);
   assert.equal(reply.result.partial, undefined);
   assert.deepEqual(reply.result.filters, filtros);
+});
+
+void it("passes only exact authorized people to a source and still checks its returned rows", async () => {
+  const token = "PROFESSOR_001";
+  const privateId = "local-id";
+  const context = {
+    ...session,
+    references: {
+      ...session.references,
+      personRef: (value: string) => (value === token ? token : null),
+      personIds: (value: string) => (value === token ? [privateId] : []),
+      matchesName: (value: string | number | boolean | null) => value === token,
+    },
+  };
+  const seen: (readonly string[] | undefined)[] = [];
+  const read = createRegistry([
+    {
+      ...extra,
+      columns: { inicio: field("Início", day), professor: field("Professor", teacher) },
+      query({ personIds }) {
+        seen.push(personIds?.get("professor"));
+        return Promise.resolve(
+          [token, "PROFESSOR_002"].map((professor) => ({ inicio: "2026-12-14", professor })),
+        );
+      },
+    },
+  ]);
+  const filters: Record<string, string>[] = [
+    { professor: token },
+    { campoNome: "professor", nomeContem: token },
+    { professor: "fragment" },
+  ];
+  for (const filtros of filters) {
+    const reply = await read(context, { nome: extra.key, filtros });
+    assert.equal(reply.status, "ok");
+    assert.deepEqual(reply.result.rows, [{ inicio: "2026-12-14", professor: token }]);
+  }
+  assert.deepEqual(seen, [[privateId], [privateId], undefined]);
 });

@@ -19,6 +19,7 @@ import {
   limit,
   weekdayNames,
   category,
+  field,
   type ReadContext,
   type Source,
 } from "./contract.js";
@@ -121,6 +122,7 @@ export async function classRows(
 }
 
 export const classes: Source = {
+  subject: "turmas",
   key: "lista_turmas",
   example: "estagio=E1",
   date: {
@@ -132,21 +134,34 @@ export const classes: Source = {
   paths: ["classes.list"],
   capabilities: [],
   columns: {
-    data: day,
-    mes: month,
-    turma: reference,
-    semestre: label,
-    professor: teacher,
-    estagio: stage,
-    trilha: label,
-    situacao: category(Object.values(ClassStatus)),
-    capacidade: quantity("seats"),
-    alunos: quantity("people"),
-    vagas: quantity("seats"),
-    tipo: category(Object.values(ClassScheduleType)),
-    formato: category(Object.values(ClassFormat)),
-    com_vaga: flag,
-    dias_da_turma: weekdays,
+    data: field("Data", day),
+    mes: field("Mês", month),
+    turma: field("Turma", reference),
+    semestre: field("Semestre", label),
+    professor: field("Professor", teacher),
+    estagio: field("Estágio", stage),
+    trilha: field("Trilha", label),
+    situacao: field(
+      "Situação",
+      category(Object.values(ClassStatus), { ACTIVE: "Ativo", ARCHIVED: "Arquivado" }),
+    ),
+    capacidade: field("Capacidade", quantity("seats")),
+    alunos: field("Alunos", quantity("people")),
+    vagas: field("Vagas", quantity("seats")),
+    tipo: field(
+      "Tipo",
+      category(Object.values(ClassScheduleType), {
+        REGULAR: "Regular",
+        PERSONALIZED: "Personalizado",
+        VIP: "VIP",
+      }),
+    ),
+    formato: field(
+      "Formato",
+      category(Object.values(ClassFormat), { IN_PERSON: "Presencial", ONLINE: "On-line" }),
+    ),
+    com_vaga: field("Tem vaga", flag),
+    dias_da_turma: field("Dias", weekdays),
   },
   query: classRows,
 };

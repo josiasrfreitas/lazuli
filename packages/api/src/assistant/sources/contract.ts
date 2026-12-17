@@ -10,8 +10,10 @@ type Access = {
   group: readonly Capability[];
 };
 const inherited: Access = { read: [], filter: [], group: [] };
-export type Column = {
-  acceptedValues?: readonly string[];
+type Category =
+  | { acceptedValues: readonly string[]; valueLabels: Readonly<Record<string, string>> }
+  | { acceptedValues?: never; valueLabels?: never };
+type Template = Category & {
   access: Access;
   type: "number" | "text" | "date" | "boolean";
   unit:
@@ -26,15 +28,26 @@ export type Column = {
     | "flag"
     | "reais"
     | "days"
+    | "hours"
+    | "minutes"
+    | "count"
+    | "points"
     | "ordinal";
-  filter: "equal" | "person" | "stage" | "weekday" | "label";
+  filter: "equal" | "document" | "person" | "stage" | "weekday" | "label";
 };
+export type Column = Template & { label: string };
+export function field(name: string, template: Template): Column {
+  return { ...template, label: name };
+}
 export const day = { access: inherited, type: "date", unit: "day", filter: "equal" } as const;
 export const month = { access: inherited, type: "text", unit: "month", filter: "equal" } as const;
 export const label = { access: inherited, type: "text", unit: "label", filter: "label" } as const;
 export const stage = { ...label, filter: "stage" } as const;
-export function category(acceptedValues: readonly string[]): Column {
-  return { ...label, acceptedValues };
+export function category<const Value extends string>(
+  acceptedValues: readonly Value[],
+  valueLabels: Record<NoInfer<Value>, string>,
+): Template {
+  return { ...label, acceptedValues, valueLabels };
 }
 export function isReference(value: Cell | undefined): boolean {
   return typeof value === "string" && /^[A-Z]+_\d+$/u.test(value);
@@ -45,6 +58,7 @@ export const reference = {
   unit: "reference",
   filter: "equal",
 } as const;
+export const documentReference = { ...reference, filter: "document" } as const;
 export const person = { ...reference, filter: "person" } as const;
 const performance = ["teacher-performance"] as const;
 export const teacher = {
@@ -53,19 +67,33 @@ export const teacher = {
 } as const;
 export const flag = { access: inherited, type: "boolean", unit: "flag", filter: "equal" } as const;
 export function quantity(
-  unit: "years" | "people" | "seats" | "reais" | "days" | "ordinal",
-): Column {
+  unit:
+    | "hours"
+    | "minutes"
+    | "count"
+    | "points"
+    | "years"
+    | "people"
+    | "seats"
+    | "reais"
+    | "days"
+    | "ordinal",
+): Template {
   return { access: inherited, type: "number", unit, filter: "equal" };
 }
 
 export type References = {
   /** Stable per conversation. Catalog IDs use distinct REF_<ordinal> tokens across reads. */
   token(id: string): string;
+  document(id: string): string | null;
+  personIds(token: string): readonly string[];
   personRef(value: string): string | undefined | null;
   matchesName(value: Cell, term: string, prefix: boolean): boolean;
   stages: ReadonlyMap<string, string>;
 };
 export type ReadContext = {
+  /** Exact authorized ids by source column; final row selection still applies. */
+  personIds?: ReadonlyMap<string, readonly string[]>;
   stageCodes: Set<string>;
   tx: TransactionClient;
   columns: ReadonlySet<string>;
@@ -77,6 +105,7 @@ export type ReadContext = {
 };
 export type Source = {
   key: string;
+  subject: string;
   meaning: string;
   example: string;
   date: { column: string; basis: "snapshot" | "event"; meaning: string };
@@ -104,11 +133,16 @@ export const weekdayNames = {
   SATURDAY: "sábado",
 } as const satisfies Record<Weekday, string>;
 export const weekdayLabels = Object.values(Weekday).map((day) => weekdayNames[day]);
+export const weekdayDisplay = Object.fromEntries(weekdayLabels.map((day) => [day, day])) as Record<
+  (typeof weekdayLabels)[number],
+  string
+>;
 export const weekdays = {
   ...label,
   unit: "weekday",
   filter: "weekday",
   acceptedValues: weekdayLabels,
+  valueLabels: weekdayDisplay,
 } as const;
 export function normalize(text: string): string {
   return text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase().trim();

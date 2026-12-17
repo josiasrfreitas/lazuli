@@ -15,6 +15,7 @@ type Filters = Record<string, JsonValue>;
 type Context = { source: Source; refs: References; stageCodes?: ReadonlySet<string> | undefined };
 type Selection = { base: Row[]; rows: Row[]; filters: Filters };
 type Plan = {
+  people: ReadonlyMap<string, string>;
   from: string | undefined;
   to: string | undefined;
   select: (rows: Row[]) => Selection;
@@ -158,7 +159,7 @@ function validate({ source }: Context, [field, value]: [string, JsonValue]): Col
   )
     throw new SourceError(
       "Filtro não aplicado: " +
-        field +
+        (/^[a-z_]+$/u.test(field) ? field : "campo inválido") +
         ". Use de, ate ou igualdade em " +
         suggestions(Object.keys(source.columns)),
     );
@@ -171,6 +172,8 @@ function addCriterion(context: Context & Criteria, [field, value]: [string, Json
     tests.push((row) => equals(row[field], value));
     return;
   }
+  if (column.filter === "document" && !/^DOCUMENTO_\d{1,6}$/u.test(value))
+    throw new SourceError("Use o apelido do documento ou nulo.");
   if (column.filter === "person") {
     const ref = refs.personRef(value);
     if (!ref) {
@@ -246,5 +249,10 @@ export function planFilters(context: Context, filters: Filters): Plan {
     validateReferences(context.source, applied);
     return { base, rows: selected, filters: applied };
   }
-  return { from, to, select };
+  const people = new Map<string, string>();
+  for (const [key, value] of Object.entries(applied)) {
+    if (context.source.columns[key]?.filter === "person" && typeof value === "string")
+      people.set(key, value);
+  }
+  return { from, to, select, people };
 }
