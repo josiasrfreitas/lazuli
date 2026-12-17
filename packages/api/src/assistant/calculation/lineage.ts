@@ -13,6 +13,7 @@ type Trace = {
   root: symbol;
   columns: ReadonlyMap<string, symbol>;
   joined: boolean;
+  lost?: true;
   installments: string[] | undefined;
 };
 const traces = new WeakMap<Row, Trace>();
@@ -56,6 +57,7 @@ export function joinOrigins(extras: readonly (readonly [string, string])[]) {
     const columns = new Map(trace(row).columns);
     for (const [field, name] of extras) columns.set(name, origin(right, field));
     const combined = projectOrigins(out, { first: row, fields: columns, joined: true });
+    if (trace(right).lost) trace(combined).lost = true;
     if (typeof out.parcela === "string") trace(combined).installments = [out.parcela];
     return combined;
   };
@@ -66,6 +68,7 @@ export function rowCountLabel(name: string): boolean {
 export function checkMeasure(rows: Row[], { spec, name }: { spec: string; name: string }): void {
   const [op, column] = spec.split(":");
   if (!["count", "sum", "avg"].includes(op!)) return;
+  requireOrigins(rows);
   if (!column && rowCountLabel(name)) return;
   const seen = new Set<symbol>();
   for (const row of rows) {
@@ -78,4 +81,17 @@ export function checkMeasure(rows: Row[], { spec, name }: { spec: string; name: 
 }
 function missingValue(row: Row, column?: string): boolean {
   return !!column && (row[column] ?? null) === null;
+}
+
+// A copied or deserialized join cannot recover its per-column identities.
+export function retainJoinMarker(rows: Row[]): void {
+  for (const row of rows) {
+    if (!joined(row)) traces.set(row, { ...trace(row), joined: true, lost: true });
+  }
+}
+export function requireOrigins(rows: Row[]): void {
+  if (rows.some((row) => traces.get(row)?.lost))
+    throw new Error(
+      "A identidade das linhas da junção foi perdida. Refaça a junção com os resultados originais antes de somar, calcular a média ou contar.",
+    );
 }

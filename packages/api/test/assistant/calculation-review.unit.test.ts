@@ -176,3 +176,33 @@ void it("narrows an exclusive upper bound to the previous civil day", () => {
   );
   assert.equal(result.coverage?.[0]?.filters.ate, "2026-01-10");
 });
+for (const spec of ["avg:valor_reais", "sum:valor_reais", "count"]) {
+  void it("refuses " + spec + " after reopening a saved join", () => {
+    const results = sources();
+    results.set("r3", run({ ids: ["r1", "r2"], steps: [join] }, results));
+    const saved = JSON.stringify([...results]);
+    const reopened: Results = new Map(JSON.parse(saved) as [string, Result][]);
+    reopened.set("r4", run({ ids: ["r3"], steps: [project] }, reopened));
+    assert.throws(
+      () =>
+        run({ ids: ["r4"], steps: [{ op: "group", by: [], metrics: { total: spec } }] }, reopened),
+      /identidade/,
+    );
+    assert.equal(reopened.get("r4")?.joined, true);
+  });
+}
+void it("clears the join marker after a checked aggregate", () => {
+  const result = run(
+    {
+      ids: ["r1", "r2"],
+      steps: [
+        join,
+        { op: "filter", column: "item", test: "eq", value: 0 },
+        { op: "group", by: [], metrics: { total: "sum:valor_reais" } },
+      ],
+    },
+    sources(),
+  );
+  assert.equal(result.joined, undefined);
+  assert.equal(result.rows.length, 1);
+});
