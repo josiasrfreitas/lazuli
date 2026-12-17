@@ -1,3 +1,4 @@
+import { Weekday } from "@lazuli/db/prisma";
 import type { Capability } from "@lazuli/auth/capabilities";
 import type { TransactionClient } from "@lazuli/db";
 import type { StaffUser } from "../../trpc/context.js";
@@ -10,6 +11,7 @@ type Access = {
 };
 const inherited: Access = { read: [], filter: [], group: [] };
 export type Column = {
+  acceptedValues?: readonly string[];
   access: Access;
   type: "number" | "text" | "date" | "boolean";
   unit:
@@ -31,7 +33,9 @@ export const day = { access: inherited, type: "date", unit: "day", filter: "equa
 export const month = { access: inherited, type: "text", unit: "month", filter: "equal" } as const;
 export const label = { access: inherited, type: "text", unit: "label", filter: "label" } as const;
 export const stage = { ...label, filter: "stage" } as const;
-export const weekdays = { ...label, unit: "weekday", filter: "weekday" } as const;
+export function category(acceptedValues: readonly string[]): Column {
+  return { ...label, acceptedValues };
+}
 export function isReference(value: Cell | undefined): boolean {
   return typeof value === "string" && /^[A-Z]+_\d+$/u.test(value);
 }
@@ -90,15 +94,22 @@ export function dateFields(date: string | null): { data: string | null; mes: str
   return { data: date, mes: date?.slice(0, monthLength) ?? null };
 }
 
-export const weekdayLabels = [
-  "domingo",
-  "segunda",
-  "terça",
-  "quarta",
-  "quinta",
-  "sexta",
-  "sábado",
-] as const;
+export const weekdayNames = {
+  SUNDAY: "domingo",
+  MONDAY: "segunda",
+  TUESDAY: "terça",
+  WEDNESDAY: "quarta",
+  THURSDAY: "quinta",
+  FRIDAY: "sexta",
+  SATURDAY: "sábado",
+} as const satisfies Record<Weekday, string>;
+export const weekdayLabels = Object.values(Weekday).map((day) => weekdayNames[day]);
+export const weekdays = {
+  ...label,
+  unit: "weekday",
+  filter: "weekday",
+  acceptedValues: weekdayLabels,
+} as const;
 export function normalize(text: string): string {
   return text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase().trim();
 }

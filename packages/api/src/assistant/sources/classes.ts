@@ -1,3 +1,4 @@
+import { ClassFormat, ClassScheduleType, ClassStatus } from "@lazuli/db/prisma";
 import { catalogLabels, type CatalogLabels, semesterLabel } from "./labels.js";
 import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { saoPauloDateOnly } from "@lazuli/domain";
@@ -16,20 +17,11 @@ import {
   flag,
   SourceError,
   limit,
-  weekdayLabels,
+  weekdayNames,
+  category,
   type ReadContext,
   type Source,
 } from "./contract.js";
-
-const weekdayIndex = {
-  SUNDAY: 0,
-  MONDAY: 1,
-  TUESDAY: 2,
-  WEDNESDAY: 3,
-  THURSDAY: 4,
-  FRIDAY: 5,
-  SATURDAY: 6,
-} as const;
 
 type ClassRow = {
   data: string | null;
@@ -108,9 +100,7 @@ export async function classRows(
   };
   return rows.map((row) => {
     const vacancies = Math.max(0, row.capacity - row._count.enrollments);
-    const days = new Set(
-      row.scheduleSlots.map((slot) => weekdayLabels[weekdayIndex[slot.weekday]]),
-    );
+    const days = new Set(row.scheduleSlots.map((slot) => weekdayNames[slot.weekday]));
     return {
       ...dateFields(startDay(row)),
       turma: references.token(row.id),
@@ -149,12 +139,12 @@ export const classes: Source = {
     professor: teacher,
     estagio: stage,
     trilha: label,
-    situacao: label,
+    situacao: category(Object.values(ClassStatus)),
     capacidade: quantity("seats"),
     alunos: quantity("people"),
     vagas: quantity("seats"),
-    tipo: label,
-    formato: label,
+    tipo: category(Object.values(ClassScheduleType)),
+    formato: category(Object.values(ClassFormat)),
     com_vaga: flag,
     dias_da_turma: weekdays,
   },

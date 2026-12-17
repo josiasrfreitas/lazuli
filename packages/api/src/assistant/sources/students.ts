@@ -1,9 +1,11 @@
+import { StudentStatus } from "@lazuli/db/prisma";
 import { catalogLabels } from "./labels.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { buildStudentListWhere } from "../../students/list-query.js";
 import { classRows } from "./classes.js";
 import {
+  category,
   dateFields,
   dateLength,
   type ReadContext,
@@ -87,7 +89,7 @@ export const students: Source = {
     aluno: person,
     idade: quantity("years"),
     responsavel: person,
-    situacao: label,
+    situacao: category(Object.values(StudentStatus)),
     matricula: reference,
     turma: reference,
     estagio: stage,

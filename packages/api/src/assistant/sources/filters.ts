@@ -5,7 +5,7 @@ import {
   dateLength,
   normalize,
   SourceError,
-  weekdayLabels,
+  weekdays,
   type Source,
   type Column,
   type References,
@@ -26,6 +26,17 @@ type Criteria = {
   searches: Map<string, (cell: Cell) => boolean>;
 };
 const maxOptions = 30;
+function suggestions(options: readonly string[]): string {
+  const listed = options.slice(0, maxOptions).join(", ");
+  const omitted = options.length - maxOptions;
+  if (omitted <= 0) return listed;
+  return (
+    listed +
+    (omitted === 1
+      ? ". Ficou 1 opção de fora."
+      : ". Ficaram " + String(omitted) + " opções de fora.")
+  );
+}
 const dateValue = (value: JsonValue | undefined): string | undefined => {
   if (value === undefined) return;
   if (
@@ -42,8 +53,8 @@ const equals = (left: Cell | undefined, right: JsonValue | undefined): boolean =
   (typeof left === "string" && typeof right === "string" && normalize(left) === normalize(right));
 function dayFilter(value: string): (cell: Cell) => boolean {
   const day = normalize(value).replace(/[- ]feira$/u, "");
-  if (!weekdayLabels.some((label) => normalize(label) === day))
-    throw new SourceError("Informe um dia, por exemplo terça, em dias_da_turma.");
+  if (!weekdays.acceptedValues.some((label) => normalize(label) === day))
+    throw new SourceError("Confira dias_da_turma entre " + suggestions(weekdays.acceptedValues));
   return (cell: Cell) =>
     typeof cell === "string" && cell.split(", ").some((label) => normalize(label) === day);
 }
@@ -56,7 +67,7 @@ const phrase = (value: string): string =>
     .join(" ") +
   " ";
 function ambiguousStage(options: string[]): never {
-  throw new SourceError("Estágio ambíguo. Use o rótulo completo entre " + options.join(", "));
+  throw new SourceError("Estágio ambíguo. Use o rótulo completo entre " + suggestions(options));
 }
 
 function uniqueStage(matches: string[]): string[] {
@@ -65,7 +76,7 @@ function uniqueStage(matches: string[]): string[] {
 }
 
 function labelFilter(
-  options: string[],
+  options: readonly string[],
   {
     term,
     stages,
@@ -149,7 +160,7 @@ function validate({ source }: Context, [field, value]: [string, JsonValue]): Col
       "Filtro não aplicado: " +
         field +
         ". Use de, ate ou igualdade em " +
-        Object.keys(source.columns).join(", "),
+        suggestions(Object.keys(source.columns)),
     );
   return column;
 }
@@ -183,7 +194,7 @@ function selectCategories(
   const { source, refs, categories, applied } = context;
   let selected = rows;
   for (const [field, term] of categories) {
-    const options = [
+    const options = source.columns[field]?.acceptedValues ?? [
       ...new Set(base.map((row) => row[field]).filter((value) => typeof value === "string")),
     ];
     const matches = labelFilter(options, {
@@ -192,9 +203,7 @@ function selectCategories(
       stages: source.columns[field]?.filter === "stage" ? refs.stages : undefined,
     });
     if (options.length > 0 && matches.length === 0)
-      throw new SourceError(
-        "Confira " + field + " entre " + options.slice(0, maxOptions).join(", "),
-      );
+      throw new SourceError("Confira " + field + " entre " + suggestions(options));
     selected = selected.filter((row) => {
       const value = row[field];
       return typeof value === "string" && matches.includes(value);

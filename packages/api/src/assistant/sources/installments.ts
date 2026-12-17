@@ -1,15 +1,18 @@
-import type { FinanceInstallmentRow } from "@lazuli/validators";
+import { weekdayOf } from "@lazuli/domain";
+import { OrderKind } from "@lazuli/db/prisma";
+import { financeInstallmentStatusSchema, type FinanceInstallmentRow } from "@lazuli/validators";
 import { installmentSnapshot, installmentDetails } from "../../finance/index.js";
 import {
   dateFields,
   day,
   month,
-  label,
+  category,
   reference,
   person,
   quantity,
   flag,
   weekdayLabels,
+  weekdayNames,
   SourceError,
   type Source,
 } from "./contract.js";
@@ -20,6 +23,19 @@ const cents = 100;
 function settlementDate(item: FinanceInstallmentRow): string | null {
   return item.status === "PAID" ? (item.paidOn ?? null) : null;
 }
+
+function installmentGroup(origin: OrderKind, negotiated: boolean): string {
+  if (negotiated) return "acordo";
+  return origin === OrderKind.TUITION ? "normal" : "outra";
+}
+const groups = [
+  ...new Set(
+    Object.values(OrderKind).flatMap((origin) => [
+      installmentGroup(origin, false),
+      installmentGroup(origin, true),
+    ]),
+  ),
+];
 
 export const installments: Source = {
   key: "lista_parcelas",
@@ -32,13 +48,13 @@ export const installments: Source = {
   columns: {
     data: day,
     mes: month,
-    dia_semana: { ...label, unit: "weekday" },
+    dia_semana: { ...category(weekdayLabels), unit: "weekday" },
     vencimento: day,
     parcela: reference,
     contrato: reference,
     pedido: reference,
     numero: quantity("ordinal"),
-    tipo: label,
+    tipo: category(Object.values(OrderKind)),
     pagador: person,
     aluno: person,
     beneficiarios: quantity("people"),
@@ -47,10 +63,10 @@ export const installments: Source = {
     desconto_reais: money,
     pago_reais: money,
     saldo_reais: money,
-    situacao: label,
+    situacao: category(financeInstallmentStatusSchema.options),
     dias_atraso: quantity("days"),
     quitacao: day,
-    grupo: label,
+    grupo: category(groups),
     em_aberto: flag,
     vencida_em_aberto: flag,
   },
@@ -65,11 +81,10 @@ export const installments: Source = {
       const extra = details.get(item.installmentId);
       if (!extra) throw new Error("Missing installment");
       const [only] = item.beneficiaries;
-      const regular = item.origin === "TUITION" ? "normal" : "outra";
       const open = item.collectibleBalanceCents > 0;
       return {
         ...dateFields(item.dueDate),
-        dia_semana: weekdayLabels[new Date(item.dueDate).getUTCDay()] ?? null,
+        dia_semana: weekdayNames[weekdayOf(item.dueDate)],
         vencimento: item.dueDate,
         parcela: references.token(item.installmentId),
         contrato: extra.contractId ? references.token(extra.contractId) : null,
@@ -89,7 +104,7 @@ export const installments: Source = {
         quitacao: settlementDate(item),
         em_aberto: open,
         vencida_em_aberto: open && item.overdueDays > 0,
-        grupo: extra.negotiated ? "acordo" : regular,
+        grupo: installmentGroup(item.origin, extra.negotiated),
       };
     });
   },
