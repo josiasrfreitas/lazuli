@@ -260,3 +260,42 @@ void it("reads substitutions only for selected sessions and dates", async () => 
   assert.match(JSON.stringify(calls), /2044-03-02/u);
   assert.doesNotMatch(JSON.stringify(calls), /2044-03-23/u);
 });
+
+async function enrolledStudent(): Promise<{ id: string; fullName: string }> {
+  const enrollment = await db.enrollment.findFirstOrThrow({
+    where: { class: { internalCode: CLASS_A_CODE } },
+    select: { student: { select: { id: true, fullName: true } } },
+  });
+  return enrollment.student;
+}
+
+void it("matches the occurrence log by student and event date without disclosing accounts", async () => {
+  const nome = "lista_ocorrencias";
+  const chat = await schoolChat(nome, true);
+  const student = await enrolledStudent();
+  const aluno = await chat.mask(student.fullName);
+  const event = await db.pedagogicalOccurrence.create({
+    data: {
+      studentId: student.id,
+      recordedById: ADMIN.id,
+      category: "HOMEWORK",
+      title: "private",
+      account: "private",
+      occurredOn: new Date("2044-03-03"),
+      occurredTime: "09:30",
+    },
+  });
+  try {
+    const date = "2044-03-03";
+    const page = await caller().occurrences.list({ studentId: student.id, from: date, to: date });
+    const { result } = await chat.read({ nome, filtros: { aluno, de: date, ate: date } });
+    assert.equal(result.total, page.total);
+    assert.equal(result.rows[0]?.hora, "09:30");
+    assert.doesNotMatch(JSON.stringify(result), /private/u);
+    await assert.rejects(chat.read({ nome, filtros: { categoria: "inválida" } }), SourceError);
+    const empty = await chat.read({ nome, filtros: { aluno, de: "2044-03-04" } });
+    assert.equal(empty.result.total, 0);
+  } finally {
+    await db.pedagogicalOccurrence.delete({ where: { id: event.id } });
+  }
+});
