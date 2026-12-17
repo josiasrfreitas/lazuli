@@ -37,6 +37,15 @@ void it("matches admissions and masks a candidate linked to a student as one per
       /^quais interessados têm contato com PESSOA_NAO_LOCALIZADA_\d+\?$/u,
     );
   }
+  assert.match(
+    people.mask("quais interessados têm contato de nome com Luciana Ferraz?"),
+    /^quais interessados têm contato de nome com BUSCA_\d+\?$/u,
+  );
+  assert.match(
+    people.mask("quando vem a interessada mariana ferraz?"),
+    /^quando vem a interessada PESSOA_NAO_LOCALIZADA_\d+\?$/u,
+  );
+  assert.equal(people.mask("telefone 11 • 98765 • 4321?"), "telefone [contato não localizado]?");
   const list = subject({ nome: "lista_interessados", paths: ["admissions.list"] });
   await list.check("observacoes", false);
   const page = await caller().admissions.list({ search: fullName });

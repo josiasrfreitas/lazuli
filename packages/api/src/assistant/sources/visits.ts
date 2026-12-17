@@ -1,6 +1,7 @@
 import { EntryVisitKind, EntryVisitStatus } from "@lazuli/db/prisma";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { activeVisit, visitMeetings } from "../../admissions/visit-read.js";
+import { timeFields } from "./attendance.js";
 import { classRows } from "./classes.js";
 import { catalogLabels } from "./labels.js";
 import { candidates } from "./candidates.js";
@@ -24,10 +25,6 @@ import {
 } from "./contract.js";
 import { complete, dateRange } from "./events.js";
 
-function shift(time: string): string {
-  if (time < "12:00") return "manhã";
-  return time < "18:00" ? "tarde" : "noite";
-}
 export const visits: Source = {
   subject: "visitas e testes de nível",
   key: "lista_visitas",
@@ -119,8 +116,7 @@ export const visits: Source = {
       const turma = token(row.classId);
       return {
         ...dateFields(row.date.toISOString().slice(0, dateLength)),
-        hora: time,
-        turno: shift(time),
+        ...timeFields(time),
         fim: row.endTime,
         visita: references.token(row.id),
         interessado: references.token(row.candidateId),

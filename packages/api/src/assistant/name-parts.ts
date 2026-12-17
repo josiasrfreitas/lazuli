@@ -28,15 +28,15 @@ export function roleAtEnd(
 
 const boundaries = new Set(
   (
-    "a o os as um uma uns umas em no na nos nas ao aos por para com sem entre desde durante ate de da do das dos e ou que qual quais quem " +
+    "a o os as um uma uns umas em no na nos nas ao aos por pelo pela pelos pelas para com sem entre desde durante ate de da do das dos e ou que qual quais quem " +
     "quando como onde quantos quantas quanto quanta hoje ontem amanha agora este esta esse essa deste desta nesse nessa " +
     "fez faz tem teve tinha e foi foram esta estava vem veio vai faltou deve paga pagou pode precisa quer atende deu estuda saiu " +
     "ativo ativa inativo inativa matriculado matriculada pendente novo nova habitual atual mais menos ainda ja nao " +
-    "turma aula aulas horario escola mes ano semana semestre dia dias valor saldo contrato mensalidade material acordo telefone contato nome"
+    "turma aula aulas manha tarde noite horario escola mes ano semana semestre dia dias valor saldo contrato mensalidade material acordo telefone contato nome"
   ).split(" "),
 );
 
-function nameLength(tail: string): number {
+function nameLength(tail: string, search: boolean): number {
   let end = 0,
     cursor = 0;
   for (const match of tail.matchAll(/[\p{L}\p{M}\p{N}_]+/gu)) {
@@ -44,7 +44,7 @@ function nameLength(tail: string): number {
     cursor = match.index + match[0].length;
     const key = normalize(match[0]);
     if (roles.has(key) || boundaries.has(key)) {
-      if (!end || !connector.test(key) || key === "e") break;
+      if ((!end && !search) || !connector.test(key) || key === "e") break;
       continue;
     }
     end = cursor;
@@ -55,21 +55,27 @@ function nameLength(tail: string): number {
 export function maskSearch(text: string, mark: (name: string) => string): string {
   const pattern =
     /\b(?:come[cç](?:a|am|ando) com|inicia(?:m)? com|cont[eé]m|nome com|sobrenome)\s+["“']?/giu;
-  return maskAfter(text, { pattern, mark });
+  return maskAfter(text, { pattern, mark, search: true });
 }
 
 function maskAfter(
   text: string,
-  { pattern, mark }: { pattern: RegExp; mark: (name: string) => string },
+  {
+    pattern,
+    mark,
+    search = false,
+  }: { pattern: RegExp; mark: (name: string, contact: boolean) => string; search?: boolean },
 ): string {
   let output = "",
     cursor = 0;
   for (const match of text.matchAll(pattern)) {
     const start = match.index + match[0].length;
     if (start <= cursor) continue;
-    const length = nameLength(text.slice(start));
+    const length = nameLength(text.slice(start), search);
     if (!length) continue;
-    output += text.slice(cursor, start) + mark(text.slice(start, start + length));
+    output +=
+      text.slice(cursor, start) +
+      mark(text.slice(start, start + length), /^contato /iu.test(match[0]));
     cursor = start + length;
   }
   return output + text.slice(cursor);
@@ -80,7 +86,10 @@ const introduction = new RegExp(
   String.raw`\b(?:${roleWords.join("|")}|chamad[oa]|contato (?:[eé]|com|de|da|do)|telefone (?:de|da|do)|quando vem [ao]|quem [eé] [ao])\s+["“']?`,
   "giu",
 );
-export function maskUnknownNames(text: string, mark: (name: string) => string): string {
+export function maskUnknownNames(
+  text: string,
+  mark: (name: string, contact: boolean) => string,
+): string {
   return maskAfter(text, { pattern: introduction, mark });
 }
 
@@ -130,7 +139,7 @@ export function fragments(text: string): (name: string) => string[] {
       const index = parts.indexOf(word.key);
       if (index === -1) continue;
       const term = word.key;
-      if (term.length >= minimumNameLength && (index === 0 || words.length === 1 || word.surname))
+      if ((term.length >= minimumNameLength && index === 0) || words.length === 1 || word.surname)
         out.push(term);
       extendName(parts, { remaining: words.slice(start + 1), term, index, out });
     }

@@ -256,15 +256,20 @@ export class Aliases implements References {
     return components(parts).some((part) => part.length >= minimumNameLength && terms.has(part));
   }
   mask(text: string, offered?: ReadonlySet<string>): string {
-    const clean = maskSearch(text.normalize("NFKC").replaceAll(/\S+@\S+/gu, hidden), (name) =>
-      this.marker("BUSCA", name),
+    const clean = maskSearch(
+      text.normalize("NFKC").replaceAll(/\S+@[^\s?!,;]+/gu, hidden),
+      (name) => this.marker("BUSCA", name),
     );
-    const masked = substitute(clean, {
-      options: matchingTerms(this.entries, clean),
-      choice: (ids, mention) => this.choice(ids, { ...mention, offered }),
-    });
+    const options = matchingTerms(this.entries, clean);
+    // A partial directory match must never leave the rest of an unknown name in the question.
+    const protectedText = maskUnknownNames(clean, (name, contact) =>
+      !contact && options.has(compact(name)) ? name : this.marker("PESSOA_NAO_LOCALIZADA", name),
+    );
     return redactContacts(
-      maskUnknownNames(masked, (name) => this.marker("PESSOA_NAO_LOCALIZADA", name)),
+      substitute(protectedText, {
+        options,
+        choice: (ids, mention) => this.choice(ids, { ...mention, offered }),
+      }),
     );
   }
   private marker(kind: string, literal: string): string {
