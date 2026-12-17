@@ -10,7 +10,6 @@ import { Badge, Button, cn, InlineSkeleton, RecordPager, type BadgeProps } from 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { IntentLink } from "~/components/intent-link";
-import { formationUrl } from "~/features/class-organization/links";
 import { trpc } from "~/lib/trpc";
 import { useCentral, type Central } from "./data";
 import { LoadFailure } from "./empty";
@@ -34,6 +33,7 @@ import {
   type SeatKind,
 } from "./model";
 import { OwnerNotes } from "./owner-notes";
+import { OtherRooms, PersonActions } from "./person-actions";
 import { ExitFacts, Facts } from "./person-facts";
 import { SeatFace } from "./seat";
 import { Seats } from "./seats";
@@ -80,19 +80,32 @@ function listOf({ central, state }: PersonModel, list: PersonList | null): Seat[
   return list === "turma" ? seats : casesUnder(place.filter, seats);
 }
 
-function PersonPager({ id, model }: { id: string; model: PersonModel }): ReactElement {
+/** The people around this one in the list it was opened from, and the way to each. */
+function useNeighbours(
+  id: string,
+  model: PersonModel,
+): { ids: string[]; index: number; go: (index: number) => void } {
   const router = useRouter();
   const { list } = useLocation();
   const ids = listOf(model, list).map(({ person }) => person.id);
+  return {
+    ids,
+    index: ids.indexOf(id),
+    go: (index) => {
+      const next = ids.at(index);
+      if (next)
+        router.replace(personHref(next, { ...model.central.place, list: list ?? undefined }));
+    },
+  };
+}
+
+function PersonPager({ id, model }: { id: string; model: PersonModel }): ReactElement {
+  const { ids, index, go } = useNeighbours(id, model);
   return (
     <RecordPager
-      index={ids.indexOf(id)}
+      index={index}
       nextLabel={copyPt.renewalNextPerson}
-      onMove={(index) => {
-        const next = ids.at(index);
-        if (next)
-          router.replace(personHref(next, { ...model.central.place, list: list ?? undefined }));
-      }}
+      onMove={go}
       previousLabel={copyPt.renewalPreviousPerson}
       total={ids.length}
     />
@@ -263,29 +276,6 @@ function InRoom({
   );
 }
 
-/** Published, the proposal only changes in the class setup; once it starts, in the enrollment. */
-function WhereToChange({
-  person,
-  semesterId,
-}: {
-  person: Person;
-  semesterId: string;
-}): ReactElement | null {
-  if (person.exitFlow !== "formation") return null;
-  const href = formationUrl({
-    semestre: semesterId,
-    ...(person.roomId ? { turma: person.roomId } : {}),
-  });
-  return (
-    <>
-      <Badge>{copyPt.published}</Badge>
-      <Button nativeButton={false} render={<Link href={href} />} size="sm" variant="secondary">
-        {copyPt.renewalOpenSetup}
-      </Button>
-    </>
-  );
-}
-
 function leadText({ person, state }: PersonModel): ReactNode {
   if (!person) return <InlineSkeleton className="w-72" />;
   if (state) return roomSentence(state.room);
@@ -311,6 +301,14 @@ function Content({ id, model }: { id: string; model: PersonModel }): ReactElemen
         </div>
         <aside className="grid gap-4 sm:col-span-2 lg:col-span-1">
           {state && <InRoom central={central} id={id} state={state} />}
+          {person && central.board && (
+            <OtherRooms
+              board={central.board}
+              detail={detail}
+              person={person}
+              semesterId={central.semesterId}
+            />
+          )}
           {detail && <Track detail={detail} />}
         </aside>
       </div>
@@ -318,11 +316,25 @@ function Content({ id, model }: { id: string; model: PersonModel }): ReactElemen
   );
 }
 
+function Actions({
+  id,
+  model,
+  person,
+}: {
+  id: string;
+  model: PersonModel;
+  person: Person;
+}): ReactElement {
+  const { ids, index, go } = useNeighbours(id, model);
+  const next = index >= 0 && index < ids.length - 1 ? () => go(index + 1) : undefined;
+  return <PersonActions next={next} person={person} semesterId={model.central.semesterId} />;
+}
+
 /** Level 3: what is known about this person? */
 export function PersonPage({ id }: { id: string }): ReactElement {
   const model = usePerson(id);
   const { central, person, state, failed, gone, retry } = model;
-  const { place, semesterId } = central;
+  const { place } = central;
   const items = [homeItem(central)];
   if (state)
     items.push({
@@ -332,7 +344,7 @@ export function PersonPage({ id }: { id: string }): ReactElement {
     });
   return (
     <Frame
-      actions={person && <WhereToChange person={person} semesterId={semesterId} />}
+      actions={person && <Actions id={id} model={model} person={person} />}
       central={central}
       id={id}
       lead={

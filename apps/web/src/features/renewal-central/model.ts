@@ -267,3 +267,22 @@ export function seatStory(seat: Seat): string {
       : [STATES[kind], kind === "confirmed" ? "" : seatNote(seat)];
   return parts.filter(Boolean).join(": ");
 }
+
+/** What a command accepts, read from the state the server gave. The server still decides. */
+const open = (person: Person): boolean =>
+  !person.exit && person.finishing !== "done" && person.exitFlow === "central";
+export const mayConfirm = (person: Person): boolean =>
+  !person.entry && !person.confirmation && !person.exit && person.finishing === null;
+export const mayUnconfirm = (person: Person): boolean =>
+  person.confirmation !== null && !person.exit;
+export const mayMove = (person: Person): boolean => open(person) && person.stageId !== null;
+export const mayFinish = (person: Person): boolean => open(person) && person.finishing === "open";
+
+/** Rooms that could take this person: the same stage, or a personal one, with a seat left. */
+export const roomsFor = (rooms: readonly Room[], person: Person, amount = 1): Room[] =>
+  rooms.filter(
+    (room) =>
+      room.id !== person.roomId &&
+      room.vacant >= amount &&
+      (room.scheduleType === "PERSONALIZED" || room.stageId === person.stageId),
+  );

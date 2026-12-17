@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type ReactElement,
   type ReactNode,
   type RefObject,
@@ -19,13 +20,36 @@ type Memory = {
 };
 const MemoryContext = createContext<Memory | null>(null);
 
+type Chosen = {
+  ids: ReadonlyMap<string, readonly string[]>;
+  set: (key: string, ids: readonly string[]) => void;
+};
+const ChosenContext = createContext<Chosen | null>(null);
+const NONE: readonly string[] = [];
+
 /** What outlives each of the three pages. The address keeps the rest. */
 export function CentralMemory({ children }: { children: ReactNode }): ReactElement {
   const memory = useMemo<Memory>(
     () => ({ positions: new Map<string, number>(), opened: { current: null } }),
     [],
   );
-  return <MemoryContext.Provider value={memory}>{children}</MemoryContext.Provider>;
+  const [ids, setIds] = useState<ReadonlyMap<string, readonly string[]>>(new Map());
+  const chosen = useMemo<Chosen>(
+    () => ({ ids, set: (key, next) => setIds((all) => new Map(all).set(key, next)) }),
+    [ids],
+  );
+  return (
+    <MemoryContext.Provider value={memory}>
+      <ChosenContext.Provider value={chosen}>{children}</ChosenContext.Provider>
+    </MemoryContext.Provider>
+  );
+}
+
+/** Who is picked in a room or in the school. It outlives the page and survives a refresh of data. */
+export function useChosen(key: string): [readonly string[], (ids: readonly string[]) => void] {
+  const chosen = useContext(ChosenContext);
+  if (!chosen) throw new Error("useChosen needs CentralMemory");
+  return [chosen.ids.get(key) ?? NONE, (ids) => chosen.set(key, ids)];
 }
 
 export function useMemory(): Memory {

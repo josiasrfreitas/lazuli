@@ -33,6 +33,8 @@ import {
 import { OwnerNotes } from "./owner-notes";
 import { Case, Ready, Shortage } from "./room-card";
 import { RoomSeats } from "./room-seats";
+import { useChosen } from "./memory";
+import { SelectionBar } from "./selection-bar";
 import { homeItem, isGone, roomSentence } from "./shared";
 
 type RoomModel = {
@@ -231,8 +233,20 @@ function SetupLink({ id, semesterId }: { id: string; semesterId: string }): Reac
 const roomOwner = ({ id, classId }: Room): { classId: string } | { planId: string } =>
   classId ? { classId } : { planId: id };
 
-function Content({ model, gaps }: { model: RoomModel; gaps: boolean }): ReactElement {
+function Content({
+  id,
+  model,
+  gaps,
+}: {
+  id: string;
+  model: RoomModel;
+  gaps: boolean;
+}): ReactElement {
   const { central, state, settings, failed, gone, retry } = model;
+  const [picked, setPicked] = useChosen(`room:${id}`);
+  const chosen = (state?.seats ?? [])
+    .map(({ person }) => person)
+    .filter((person) => picked.includes(person.id));
   if (gone || failed)
     return (
       <LoadFailure
@@ -241,27 +255,41 @@ function Content({ model, gaps }: { model: RoomModel; gaps: boolean }): ReactEle
       />
     );
   return (
-    <AsideLayout
-      aside={
-        <>
-          <Occupancy settings={settings} state={state} />
-          {state && <WaitingForSeat central={central} room={state.room} />}
-        </>
-      }
-      id={state?.room.id ?? ""}
-      label={copyPt.renewalStudentsAndNotes}
-      ready={state !== undefined}
-    >
-      <section className="rounded-lg bg-card p-4">
-        <RoomSeats
-          gaps={gaps}
-          place={central.place}
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <AsideLayout
+        aside={
+          <>
+            <Occupancy settings={settings} state={state} />
+            {state && <WaitingForSeat central={central} room={state.room} />}
+          </>
+        }
+        id={state?.room.id ?? ""}
+        label={copyPt.renewalStudentsAndNotes}
+        ready={state !== undefined}
+      >
+        <section className="rounded-lg bg-card p-4">
+          <RoomSeats
+            gaps={gaps}
+            onPick={(person, on) =>
+              setPicked(on ? [...picked, person] : picked.filter((item) => item !== person))
+            }
+            picked={picked}
+            place={central.place}
+            semesterId={central.semesterId}
+            state={state}
+          />
+        </section>
+        {state && <OwnerNotes owner={roomOwner(state.room)} title={copyPt.renewalRoomNotes} />}
+      </AsideLayout>
+      {central.board && chosen.length > 0 && (
+        <SelectionBar
+          clear={() => setPicked([])}
+          people={chosen}
+          rooms={central.board.rooms}
           semesterId={central.semesterId}
-          state={state}
         />
-      </section>
-      {state && <OwnerNotes owner={roomOwner(state.room)} title={copyPt.renewalRoomNotes} />}
-    </AsideLayout>
+      )}
+    </div>
   );
 }
 
@@ -291,7 +319,7 @@ export function RoomPage({ id }: { id: string }): ReactElement {
       }}
       ready={state !== undefined || gone}
     >
-      <Content key={id} gaps={gaps} model={model} />
+      <Content key={id} gaps={gaps} id={id} model={model} />
     </Frame>
   );
 }
