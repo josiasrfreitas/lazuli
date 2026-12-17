@@ -10,13 +10,14 @@ function post(data: object, signal: AbortSignal): Promise<Response> {
   });
 }
 async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<AnswerEvent> {
-  const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
   let buffer = "";
   try {
     while (true) {
       const chunk = await reader.read();
       if (chunk.done) return;
-      const lines = (buffer + chunk.value).split("\n");
+      const lines = (buffer + decoder.decode(chunk.value, { stream: true })).split("\n");
       buffer = lines.pop() ?? "";
       for (const line of lines) yield JSON.parse(line) as AnswerEvent;
     }
