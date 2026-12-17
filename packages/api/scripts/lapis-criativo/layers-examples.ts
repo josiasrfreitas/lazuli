@@ -152,7 +152,11 @@ export const examples: readonly Example[] = [
   {
     id: "paineis",
     question: "mostra receita e matrículas por mês juntas",
-    results: [RECEIVED, "lista_matriculas sem transferências, por mes: COUNT(*) AS matriculas"],
+    results: [
+      RECEIVED,
+      "lista_matriculas sem transferências",
+      "r2 por mes: COUNT(*) AS matriculas",
+    ],
     chart: {
       type: "layers",
       title: "Receita e matrículas",
@@ -165,7 +169,7 @@ export const examples: readonly Example[] = [
         },
         {
           title: "Matrículas",
-          layers: [series("bar", { at: "r2.mes.matriculas", name: "Entradas em turma" })],
+          layers: [series("bar", { at: "r3.mes.matriculas", name: "Entradas em turma" })],
         },
       ],
     },

@@ -45,6 +45,8 @@ export type DrawnChart = Pick<LayeredChart, "title" | "width" | "axis"> & {
   /** Every place on the x, with the words for it. */
   places: { key: Key; label: string; partial?: true }[];
   panels: DrawnPanel[];
+  /** The month under way, when an index leaves it out: half a month would read as a fall. */
+  leftOut?: string;
   /** How many layers were refused. */
   dropped: number;
 };

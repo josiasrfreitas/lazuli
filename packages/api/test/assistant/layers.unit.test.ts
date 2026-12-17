@@ -9,6 +9,7 @@ import {
   type Layer,
   type LayeredChart,
 } from "../../scripts/lapis-criativo/layers-schema.js";
+import { countsEvents, whollyRead } from "../../scripts/lapis-criativo/layers-zero.js";
 import { resolveLayers, type Resolved } from "../../scripts/lapis-criativo/layers.js";
 import type { DrawnSeries } from "../../scripts/lapis-criativo/layers-drawn.js";
 
@@ -21,7 +22,7 @@ async function resolved(
   id: string,
   { chart = chartOf(id), messages }: { chart?: LayeredChart; messages?: string[] } = {},
 ): Promise<Resolved> {
-  const results = await resultsFor(id);
+  const { results, proof } = await resultsFor(id);
   return resolveLayers(chart, {
     load: async (name) => {
       const result = results.get(name);
@@ -29,6 +30,7 @@ async function resolved(
       return result;
     },
     messages: messages ?? examples.filter((one) => one.id === id).map((one) => one.question),
+    proof,
     labels: {},
     reveal: (text) => text,
     today: "2026-12-17",
@@ -53,7 +55,7 @@ for (const { id, chart } of examples)
     assert.equal(answer.chart?.panels.length, chart.panels.length);
   });
 
-void test("puts the semester before under this one and leaves its missing month empty", async () => {
+void test("puts the semester before under this one", async () => {
   const previous = seriesAt(await resolved("semestres"), 1);
   assert.equal(previous.shifted, true);
   assert.deepEqual(
@@ -63,11 +65,64 @@ void test("puts the semester before under this one and leaves its missing month 
       ["2026-08", "2026-02", undefined],
       ["2026-09", "2026-03", undefined],
       ["2026-10", "2026-04", undefined],
-      ["2026-11", "2026-05", "unrecorded"],
+      ["2026-11", "2026-05", undefined],
       ["2026-12", "2026-06", undefined],
     ],
   );
-  assert.equal(previous.points[4]?.y, null);
+});
+
+void test("writes a counted month without rows as zero, and only a counted one", async () => {
+  const drawn = await resolved("paineis");
+  const layer = drawn.chart?.panels[1]?.layers[0] as DrawnSeries;
+  assert.deepEqual(
+    layer.points.map(({ y }) => y),
+    [38, 21, 6, 0, 4, 2],
+  );
+  const { results, proof } = await resultsFor("paineis");
+  const result = results.get("r3");
+  const { call, source } = proof("r3");
+  assert.ok(result && call && source);
+  const proves = (change: object): boolean =>
+    countsEvents(result, {
+      x: "mes",
+      y: "matriculas",
+      proof: { call: { ...call, ...change }, source },
+    });
+  const grouped = { op: "group", by: ["mes"], metrics: { matriculas: "count" } };
+  const steps = (...list: object[]): object => ({ steps: JSON.stringify(list) });
+  const sql = (text: string): object => ({ motor: "sql", sql: text });
+  assert.equal(proves({}), true);
+  assert.equal(
+    proves(sql("SELECT mes, COUNT(*) AS matriculas FROM r2 GROUP BY mes ORDER BY mes")),
+    true,
+  );
+  for (const doubtful of [
+    steps(grouped, { op: "filter", column: "matriculas", test: "gt", value: 5 }),
+    steps({ op: "filter", column: "mes", test: "ne", value: "2026-10" }, grouped),
+    steps(grouped, { op: "sort", column: "matriculas", limit: 3 }),
+    sql("SELECT mes, COUNT(*) AS matriculas FROM r2 GROUP BY mes HAVING COUNT(*) > 5"),
+    sql("SELECT mes, COUNT(*) AS matriculas FROM r2 WHERE mes < '2026-10' GROUP BY mes"),
+    { ids: ["r1", "r2"] },
+  ])
+    assert.equal(proves(doubtful), false, JSON.stringify(doubtful));
+});
+
+void test("takes a month for read only when the read held all of it", () => {
+  const read = { from: "2026-07-15", to: "2026-11-30", today: "2026-12-17" };
+  assert.deepEqual(
+    ["2026-07", "2026-08", "2026-11", "2026-12"].map((month) => whollyRead(month, read)),
+    [false, true, true, false],
+  );
+  assert.equal(whollyRead("2026-12", { ...read, to: "2026-12-31" }), true);
+});
+
+void test("leaves the month under way out of an index, and says so", async () => {
+  const { chart } = await resolved("indice");
+  assert.equal(chart?.leftOut, "2026-12");
+  assert.deepEqual(
+    chart.places.map(({ key }) => key),
+    ["2026-08", "2026-09", "2026-10", "2026-11"],
+  );
 });
 
 void test("does not call the first months of a moving average unrecorded", async () => {

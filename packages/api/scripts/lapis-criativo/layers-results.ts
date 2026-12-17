@@ -1,4 +1,6 @@
 import { calculate } from "../../src/assistant/calculation/index.js";
+import type { Input } from "../../src/assistant/calculation/contract.js";
+import type { Proof } from "./layers-zero.js";
 import type { Column, Result, Results, Row } from "../../src/assistant/result.js";
 
 /*
@@ -7,8 +9,14 @@ import type { Column, Result, Results, Row } from "../../src/assistant/result.js
  */
 type Read = { name: string; from: string; to: string; filters?: Record<string, string> };
 type Cells = readonly (string | number | null)[];
-type Given = { columns: readonly Column[]; rows: readonly Cells[]; read: Read };
-type Call = { ids: string[]; sql: string };
+type Given = {
+  columns: readonly Column[];
+  rows: readonly Cells[];
+  read: Read;
+  /** The list itself, as it was read, instead of something calculated from it. */
+  listed?: true;
+};
+type Call = { ids: string[]; sql: string } | { ids: string[]; steps: string };
 export type Material = {
   given: readonly Given[];
   calls: readonly Call[];
@@ -41,6 +49,7 @@ const before: Given = {
     ["2026-02", 51_240.3],
     ["2026-03", 45_900],
     ["2026-04", 46_310.8],
+    ["2026-05", 44_120.5],
     ["2026-06", 43_875],
   ],
   read: { name: "lista_recebimentos", from: "2026-01-01", to: "2026-06-30" },
@@ -56,15 +65,21 @@ const students: Given = {
   ],
   read: { name: "lista_presencas", from: "2026-08-01", to: "2026-12-17" },
 };
+/** One row for each enrollment, and none in October. */
 const enrollments: Given = {
-  columns: [mes, number("matriculas")],
-  rows: [
-    ["2026-07", 38],
-    ["2026-08", 21],
-    ["2026-09", 6],
-    ["2026-11", 4],
-    ["2026-12", 2],
-  ],
+  columns: [mes, text("matricula")],
+  rows: (
+    [
+      ["2026-07", 38],
+      ["2026-08", 21],
+      ["2026-09", 6],
+      ["2026-11", 4],
+      ["2026-12", 2],
+    ] as const
+  ).flatMap(([month, count]) =>
+    Array.from({ length: count }, (_row, at) => [month, `MATRICULA_${month}_${String(at)}`]),
+  ),
+  listed: true,
   read: { name: "lista_matriculas", ...SEMESTER, filters: { transferencia: "não" } },
 };
 const classes: Given = {
@@ -99,7 +114,7 @@ const marks: Given = {
 };
 const METHODS = [
   ["PIX", 0.52],
-  ["CREDIT_CARD", 0.31],
+  ["CREDIT", 0.31],
   ["BOLETO", 0.17],
 ] as const;
 const CENTS = 100;
@@ -170,7 +185,15 @@ export const materials: Readonly<Record<string, Material>> = {
     ],
     calls: [],
   },
-  paineis: { given: [monthly, enrollments], calls: [] },
+  paineis: {
+    given: [monthly, enrollments],
+    calls: [
+      {
+        ids: ["r2"],
+        steps: JSON.stringify([{ op: "group", by: ["mes"], metrics: { matriculas: "count" } }]),
+      },
+    ],
+  },
   indice: {
     given: [monthly, students],
     calls: [
@@ -180,32 +203,45 @@ export const materials: Readonly<Record<string, Material>> = {
   },
 };
 
-function resultOf({ columns, rows, read }: Given, id: string): Result {
+function resultOf({ columns, rows, read, listed }: Given, id: string): Result {
   const { name, from, to, filters } = read;
   const named = rows.map((cells): Row =>
     Object.fromEntries(columns.map((column, at) => [column.name, cells[at] ?? null])),
   );
+  const shape = { columns: [...columns], rows: named, total: named.length, cut: false };
+  if (listed) return { ...shape, name, filters: { de: from, ate: to, ...filters } };
   return {
+    ...shape,
     name: "calcular",
-    columns: [...columns],
-    rows: named,
-    total: named.length,
     filters: {},
-    cut: false,
     additive: columns.filter((column) => column.unit === "reais").map((column) => column.name),
     coverage: [{ id, name, filters: { de: from, ate: to, ...filters } }],
   };
 }
 
 /** The results of an example, `r1` onwards, with its calculations done. */
-export async function resultsFor(example: string): Promise<Results> {
+export async function resultsFor(
+  example: string,
+): Promise<{ results: Results; proof: (id: string) => Proof }> {
   const material = materials[example];
   if (!material) throw new Error("No material for " + example);
   const results: Results = new Map();
   const next = (): string => "r" + String(results.size + 1);
   for (const given of material.given) results.set(next(), resultOf(given, next()));
-  for (const { ids, sql } of material.calls)
-    results.set(next(), await calculate({ ids, motor: "sql", sql }, { results, engine: "ladder" }));
+  const calls = new Map<string, Input>();
+  for (const call of material.calls) {
+    const input = { ...call, motor: "sql" in call ? "sql" : "steps" };
+    const id = next();
+    calls.set(id, input);
+    results.set(id, await calculate(input, { results, engine: "ladder" }));
+  }
   for (const given of material.after ?? []) results.set(next(), resultOf(given, next()));
-  return results;
+  return {
+    results,
+    proof: (id) => {
+      const call = calls.get(id);
+      const [from] = Array.isArray(call?.ids) ? call.ids : [];
+      return { call, source: typeof from === "string" ? results.get(from) : undefined };
+    },
+  };
 }

@@ -784,7 +784,7 @@
           "layers": [
             {
               "mark": "bar",
-              "name": "PIX",
+              "name": "Pix",
               "stack": true,
               "shifted": false,
               "points": [
@@ -824,7 +824,7 @@
             },
             {
               "mark": "bar",
-              "name": "CREDIT_CARD",
+              "name": "Crédito",
               "stack": true,
               "shifted": false,
               "points": [
@@ -864,7 +864,7 @@
             },
             {
               "mark": "bar",
-              "name": "BOLETO",
+              "name": "Boleto",
               "stack": true,
               "shifted": false,
               "points": [
@@ -1056,8 +1056,7 @@
                 },
                 {
                   "x": "2026-11",
-                  "y": null,
-                  "absent": "unrecorded",
+                  "y": 44120.5,
                   "from": "2026-05"
                 },
                 {
@@ -1327,8 +1326,7 @@
                 },
                 {
                   "x": "2026-10",
-                  "y": null,
-                  "absent": "unrecorded"
+                  "y": 0
                 },
                 {
                   "x": "2026-11",
@@ -1377,13 +1375,9 @@
         {
           "key": "2026-11",
           "label": "2026-11"
-        },
-        {
-          "key": "2026-12",
-          "label": "2026-12",
-          "partial": true
         }
       ],
+      "leftOut": "2026-12",
       "panels": [
         {
           "title": null,
@@ -1411,10 +1405,6 @@
                 {
                   "x": "2026-11",
                   "y": 90.6921114957187
-                },
-                {
-                  "x": "2026-12",
-                  "y": 39.04171980324285
                 }
               ],
               "origins": [
@@ -1447,10 +1437,6 @@
                 {
                   "x": "2026-11",
                   "y": 104.24528301886792
-                },
-                {
-                  "x": "2026-12",
-                  "y": 102.35849056603773
                 }
               ],
               "origins": [

@@ -6,12 +6,15 @@ import { keyOf, periodsOf, shiftMonth, type Axis, type Bounds, type Key } from "
 import type { DrawnLayer, Origin, Point } from "./layers-drawn.js";
 import { spokenGoal } from "./layers-goal.js";
 import type { Layer } from "./layers-schema.js";
+import { countsEvents, type Proof } from "./layers-zero.js";
 import { measureOf, type Measure } from "./layers-units.js";
 
 /* One layer checked against its own result. What the layers owe each other is in `layers.ts`. */
 
 export type Context = {
   load: (id: string) => Promise<Result>;
+  /** How a result was calculated and what it was read from, for what its missing months mean. */
+  proof?: (id: string) => Proof;
   /** What the person wrote in this conversation, in order. */
   messages: readonly string[];
   labels: Record<string, SourceLabels>;
@@ -28,10 +31,12 @@ export type Draft = {
   focus: string | null;
   /** The periods read for it, which tell a month without records from one nobody read. */
   read: readonly Bounds[];
+  /** Whether a month left out of it is a zero. */
+  counted: boolean;
   /** The columns of both axes, in words. */
   names?: { across: string; up: string };
   /** The words of each place on the axis. */
-  places: ReadonlyMap<Key, string>;
+  places: Map<Key, string>;
 };
 
 type SeriesLayer = Extract<Layer, { split: string | null }>;
@@ -184,7 +189,9 @@ function seriesOf(
   requirePart(groups.size <= maxSeries, "split admite até 8 valores.");
   const named = { result, labels: setting.labels };
   const names = { across: headingOf(x, named), up: headingOf(y, named) };
-  const shared = { measure, focus, names, read: periodsOf(result) };
+  const proof = setting.proof?.(layer.result) ?? { call: undefined, source: undefined };
+  const counted = !split && countsEvents(result, { x, y, proof });
+  const shared = { measure, focus, names, counted, read: periodsOf(result) };
   const origins = originsOf(result, setting);
   return [...groups].map(([name, placed]) => {
     if (mark !== "point" || setting.axis !== "number")
@@ -237,12 +244,13 @@ function bandOf(
     layer: { mark: "band", name, shifted: Boolean(shift), points, origins },
     measure,
     focus: null,
+    counted: false,
     read: periodsOf(result),
     places: wordsOf(placed, { x, result, setting }),
   };
 }
 
-const LEVEL = { focus: null, read: [], places: new Map() } as const;
+const LEVEL = { focus: null, counted: false, read: [], places: new Map<Key, string>() };
 
 function ruleOf(
   layer: Extract<Layer, { mark: "rule" }>,

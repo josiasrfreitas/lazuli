@@ -12,7 +12,13 @@ import { resolveLayers } from "./layers.js";
  * `pnpm --filter @lazuli/api exec tsx scripts/lapis-criativo/layers-fixtures.ts`. No model, no
  * database.
  */
-const NAMES: ReadonlyMap<string, string> = new Map([["TURMA_001", "T-2041"]]);
+const NAMES: ReadonlyMap<string, string> = new Map([
+  ["TURMA_001", "T-2041"],
+  // The app reads these names from its own table of payment methods.
+  ["PIX", "Pix"],
+  ["CREDIT", "Crédito"],
+  ["BOLETO", "Boleto"],
+]);
 const labels = sourceLabels(
   sources.map((source) => ({
     ...source,
@@ -25,7 +31,7 @@ const target = fileURLToPath(
 
 const drawn = [];
 for (const { id, question, chart } of examples) {
-  const results = await resultsFor(id);
+  const { results, proof } = await resultsFor(id);
   const { chart: ready, problems } = await resolveLayers(chart, {
     load: async (name) => {
       const result = results.get(name);
@@ -33,8 +39,10 @@ for (const { id, question, chart } of examples) {
       return result;
     },
     messages: [question],
+    proof,
     labels,
-    reveal: (text) => text.replaceAll(/[A-Z]+_\d+/gu, (alias) => NAMES.get(alias) ?? alias),
+    reveal: (text) =>
+      NAMES.get(text) ?? text.replaceAll(/[A-Z]+_\d+/gu, (alias) => NAMES.get(alias) ?? alias),
     today: "2026-12-17",
   });
   if (!ready || problems.length > 0) throw new Error(`${id}: ${problems.join(" ")}`);

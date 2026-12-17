@@ -18,6 +18,7 @@ import type {
   Point,
 } from "./layers-drawn.js";
 import type { LayeredChart } from "./layers-schema.js";
+import { whollyRead } from "./layers-zero.js";
 
 /*
  * Checks a chart of layers against its results and gives the screen what to draw. A layer that
@@ -83,8 +84,23 @@ async function settle(
     }
   }
   if (!drafts.some(({ layer }) => isSeries(layer))) return null;
-  emphasize(drafts, underWay(setting.axis, setting.today));
   return { title, drafts };
+}
+
+/** An index compares paces, and the pace of half a month is not one. */
+function withoutCurrent(drafts: readonly Draft[], current: string): boolean {
+  let left = false;
+  for (const { layer, measure, places } of drafts) {
+    if (measure?.kind !== "index" || !isSeries(layer) || layer.shifted) continue;
+    // With nothing else to show, half a month is better than an empty chart.
+    if (layer.points.every(({ x }) => x === current)) continue;
+    const kept = layer.points.filter(({ x }) => x !== current);
+    if (kept.length === layer.points.length) continue;
+    layer.points = kept;
+    places.delete(current);
+    left = true;
+  }
+  return left;
 }
 
 /** A layer with no place in common with any other is compared with nothing. */
@@ -99,8 +115,11 @@ function apart(drafts: readonly Draft[]): DrawnLayer | undefined {
   })?.layer;
 }
 
-/** One point for each place, so a hole is a hole and says why. */
-function fill({ layer, read }: Draft, keys: readonly Key[]): DrawnLayer {
+/** One point for each place, so a hole is a hole and says why, and a counted nothing is a zero. */
+function fill(
+  { layer, read, counted }: Draft,
+  { keys, today }: { keys: readonly Key[]; today: string },
+): DrawnLayer {
   if (!isSeries(layer)) return layer;
   const at = new Map(layer.points.map((point) => [point.x, point]));
   const moved = layer.points.find(({ from }) => from);
@@ -109,16 +128,16 @@ function fill({ layer, read }: Draft, keys: readonly Key[]): DrawnLayer {
     const point = at.get(x);
     if (point) return point.y === null ? { ...point, absent: "blank" } : point;
     const from = back === 0 ? String(x) : shiftMonth(String(x), back);
+    const [period] = read;
+    if (counted && read.length === 1 && period && whollyRead(from, { ...period, today }))
+      return { x, ["y"]: 0, ...(back === 0 ? {} : { from }) };
     const absent = wasRead(from, read) ? "unrecorded" : "unread";
     return { x, ["y"]: null, absent, ...(back === 0 ? {} : { from }) };
   });
   return { ...layer, points };
 }
 
-function drawPanel(
-  { title, drafts }: Panel,
-  { keys, setting }: { keys: readonly Key[] | null; setting: Setting },
-): DrawnPanel {
+function drawPanel({ title, drafts }: Panel, setting: Setting): DrawnPanel {
   const measure = drafts.find((draft) => draft.measure)?.measure;
   const names = drafts.find((draft) => draft.names)?.names;
   return {
@@ -127,8 +146,7 @@ function drawPanel(
     unit: measure?.unit ?? "number",
     ...(setting.axis === "number" && names ? { names } : {}),
     layers: drafts.map((draft) => {
-      const layer = keys ? fill(draft, keys) : draft.layer;
-      return { ...layer, name: setting.reveal(layer.name) };
+      return { ...draft.layer, name: setting.reveal(draft.layer.name) };
     }),
   };
 }
@@ -152,6 +170,8 @@ async function assemble(
   }
   if (panels.length === 0) return null;
   const drafts = panels.flatMap((panel) => panel.drafts);
+  const current = underWay(axis, context.today);
+  const leftOut = current && withoutCurrent(drafts, current) ? current : null;
   const alone = axis === "number" ? undefined : apart(drafts);
   requirePart(!alone, `${alone?.name ?? ""}: nenhum x em comum com as outras camadas. Use shift.`);
   const keys = axisKeys(
@@ -160,7 +180,11 @@ async function assemble(
   );
   requirePart(axis === "number" || keys.length <= MAX_KEYS, "use até 120 pontos no eixo.");
   const words = new Map(drafts.flatMap(({ places }) => [...places]));
-  const current = underWay(axis, context.today);
+  for (const panel of panels) {
+    if (axis !== "number")
+      for (const draft of panel.drafts) draft.layer = fill(draft, { keys, today: context.today });
+    emphasize(panel.drafts, current);
+  }
   return {
     title: context.reveal(title),
     width,
@@ -171,9 +195,8 @@ async function assemble(
       label: words.get(key) ?? String(key),
       ...(key === current ? { partial: true as const } : {}),
     })),
-    panels: panels.map((panel) =>
-      drawPanel(panel, { keys: axis === "number" ? null : keys, setting }),
-    ),
+    ...(leftOut ? { leftOut } : {}),
+    panels: panels.map((panel) => drawPanel(panel, setting)),
   };
 }
 

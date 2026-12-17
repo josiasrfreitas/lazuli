@@ -21,6 +21,8 @@ const QUIET = "var(--muted-foreground)";
 const POINTS_PER_INDEX = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 
 export const isSeries = (layer: DrawnLayer): layer is DrawnSeries => "stack" in layer;
+/** The column that holds only the way to the month under way and out of it. */
+export const openColumnOf = (index: number): string => `open${String(index)}`;
 export const columnOf = (index: number): string => `layer${String(index)}`;
 
 export function valueText(value: number | null, kind: Kind): string {
@@ -51,12 +53,25 @@ function slotOf(layer: DrawnLayer, place: string | number): Slot {
   const point = layer.points.find(({ x }) => x === place);
   return point && point.low !== null && point.high !== null ? [point.low, point.high] : null;
 }
-function alignedRows({ places }: DrawnChart, { layers }: DrawnPanel): LayerRow[] {
-  return places.map(({ key, label }) => ({
-    place: key,
-    label,
-    ...Object.fromEntries(layers.map((layer, index) => [columnOf(index), slotOf(layer, key)])),
-  }));
+/** The place still under way for a layer; another period under it is already over. */
+export function openPlace({ places }: DrawnChart, layer: DrawnSeries): string | number | undefined {
+  return layer.shifted ? undefined : places.find(({ partial }) => partial)?.key;
+}
+function alignedRows(chart: DrawnChart, { layers }: DrawnPanel): LayerRow[] {
+  const { places } = chart;
+  return places.map(({ key, label }, at) => {
+    const row: LayerRow = { place: key, label };
+    for (const [index, layer] of layers.entries()) {
+      const value = slotOf(layer, key);
+      const open = isSeries(layer) && layer.mark === "line" ? openPlace(chart, layer) : undefined;
+      const beside = [places[at - 1], places[at], places[at + 1]].some(
+        (place) => place?.key === open,
+      );
+      row[columnOf(index)] = key === open ? null : value;
+      if (open !== undefined) row[openColumnOf(index)] = beside ? value : null;
+    }
+    return row;
+  });
 }
 /** On a numeric x two marks may share a place, so each one has a row of its own. */
 function scatteredRows({ layers }: DrawnPanel): LayerRow[] {
@@ -146,7 +161,7 @@ function listed(places: readonly string[]): string {
   return LIST.format(rest > 0 ? [...named, `mais ${String(rest)}`] : named);
 }
 /** What the drawing cannot say by itself: what is missing, what is partial, what was left out. */
-export function notesOf({ panels, places, axis, dropped }: DrawnChart): string[] {
+export function notesOf({ panels, places, axis, dropped, leftOut }: DrawnChart): string[] {
   const series = panels.flatMap(({ layers }) => layers.filter((layer) => isSeries(layer)));
   const notes = series.flatMap(({ name, points }) =>
     (["unrecorded", "unread"] as const).flatMap((absent) => {
@@ -160,6 +175,7 @@ export function notesOf({ panels, places, axis, dropped }: DrawnChart): string[]
   const partial = places.find((place) => place.partial);
   if (partial && axis === "month")
     notes.push(`O mês de ${placeText(partial.key)} ainda está em curso.`);
+  if (leftOut) notes.push(`${placeText(leftOut)} ficou de fora: o mês ainda está em curso.`);
   if (dropped > 0)
     notes.push(
       dropped === 1

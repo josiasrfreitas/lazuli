@@ -36,6 +36,8 @@ import {
   domainOf,
   isSeries,
   layerColors,
+  openColumnOf,
+  openPlace,
   placeText,
   pointAt,
   readingsAt,
@@ -80,6 +82,8 @@ type Seat = {
   chart: DrawnChart;
   panel: DrawnPanel;
   animate: boolean;
+  /** Draws the dot of this place alone. */
+  only?: string | number | undefined;
 };
 
 /** The figure of what stands out, and the words a layer asked for. The note has the cents. */
@@ -159,7 +163,7 @@ function bars(layer: DrawnSeries, seat: Seat): ReactElement {
 }
 
 type DotProps = { cx?: number; cy?: number; payload?: { place?: string | number }; index?: number };
-function dots(layer: DrawnSeries, { color, chart }: Seat): (props: DotProps) => ReactElement {
+function dots(layer: DrawnSeries, { color, chart, only }: Seat): (props: DotProps) => ReactElement {
   const dense = layer.points.length > DENSE;
   const size = (place: string | number): number => {
     if (pointAt(layer, place)?.strong) return STRONG_DOT;
@@ -167,11 +171,11 @@ function dots(layer: DrawnSeries, { color, chart }: Seat): (props: DotProps) => 
     // A trend over scattered points has no values of its own to point at.
     return dense || chart.axis === "number" ? 0 : DOT;
   };
-  // Another period under this month is already over.
-  const open = layer.shifted ? undefined : chart.places.find(({ partial }) => partial)?.key;
+  const open = openPlace(chart, layer);
   return function Dot({ cx, cy, payload, index }) {
     const at = payload?.place;
-    if (cx === undefined || cy === undefined || cy === null || at === undefined)
+    const hidden = only !== undefined && at !== only;
+    if (cx === undefined || cy === undefined || cy === null || at === undefined || hidden)
       return <g key={index} />;
     const opacity = layer.mark === "point" ? SCATTERED_OPACITY : 1;
     // What is still under way is an open dot.
@@ -190,6 +194,8 @@ function dots(layer: DrawnSeries, { color, chart }: Seat): (props: DotProps) => 
   };
 }
 
+/** A second drawing of a line: nothing of it answers to the pointer. */
+const BARE = { activeDot: false, dot: false, tooltipType: "none" } as const;
 /** A line over bars carries a rim of the card, or it is lost where it crosses them. */
 const RIM = 5;
 function overBars({ layers }: DrawnPanel): boolean {
@@ -226,17 +232,26 @@ function strokes(layer: DrawnSeries, seat: Seat): ReactElement {
       {chart.axis === "number" ? null : <Written layer={layer} seat={seat} />}
     </Line>
   );
-  if (layer.mark === "point" || !overBars(seat.panel)) return line;
+  if (layer.mark === "point") return line;
+  const rim = overBars(seat.panel)
+    ? { ...common, ...BARE, stroke: "var(--card)", strokeWidth: RIM }
+    : null;
+  const open = openPlace(chart, layer) === undefined ? null : openColumnOf(index);
   return (
     <Fragment key={columnOf(index)}>
-      <Line
-        {...common}
-        activeDot={false}
-        dot={false}
-        stroke="var(--card)"
-        strokeWidth={RIM}
-        tooltipType="none"
-      />
+      {rim ? <Line {...rim} /> : null}
+      {rim && open ? <Line {...rim} dataKey={open} /> : null}
+      {open ? (
+        // What is under way is not a fall yet, so the way to it is not drawn as one.
+        <Line
+          {...common}
+          {...BARE}
+          dataKey={open}
+          dot={dots(layer, { ...seat, only: openPlace(chart, layer) })}
+          strokeDasharray={DASHES}
+          strokeOpacity={PARTIAL_OPACITY}
+        />
+      ) : null}
       {line}
     </Fragment>
   );
