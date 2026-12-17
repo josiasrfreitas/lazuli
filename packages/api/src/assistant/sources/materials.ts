@@ -58,7 +58,7 @@ export const materials: Source = {
           {
             order: {
               createdAt: instantRange(context),
-              ...(payers && { payerId: { in: [...payers] } }),
+              ...(payers && { contract: { payerId: { in: [...payers] } } }),
             },
           },
         ],
@@ -74,8 +74,7 @@ export const materials: Source = {
             id: true,
             createdAt: true,
             contractId: true,
-            contract: { select: { studentId: true } },
-            payerId: true,
+            contract: { select: { studentId: true, payerId: true } },
           },
         },
       },
@@ -90,7 +89,7 @@ export const materials: Source = {
         ...calendarDate(saoPauloDateOnly(order.createdAt)),
         pedido: references.token(order.id),
         contrato: order.contractId ? references.token(order.contractId) : null,
-        pagador: order.payerId ? references.token(order.payerId) : null,
+        pagador: order.contract ? references.token(order.contract.payerId) : null,
         aluno: order.contract ? references.token(order.contract.studentId) : null,
         categoria: row.category,
         metodo: row.payment,
