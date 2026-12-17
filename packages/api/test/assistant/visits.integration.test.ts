@@ -105,6 +105,7 @@ void it("matches a rescheduled trial, its substitute and cancellation against th
     assert.equal(visit.needsReschedule, cancelled);
     if (!cancelled) {
       assert.equal(visit.teacherName, prefix + "Substitute");
+      assert.equal(visit.teacherId, substituteId);
       assert.equal(row.professor, list.token(substituteId));
       assert.equal(row.hora, "18:00");
       assert.equal(row.turno, "noite");
