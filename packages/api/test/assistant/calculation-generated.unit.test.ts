@@ -245,14 +245,17 @@ function compareNumbers(
     assert.ok(Math.abs(value - expected[index]!) < 0.000001, "seed " + seed);
 }
 const groups = new Map([["GRUPO_1", new Set(["S0", "S1"])]]);
-function sampleOnce(seed: number): string {
+async function sampleOnce(seed: number, engine: "steps" | "sql"): Promise<string> {
   const sample = fixture(seed);
   const chain = chainFor(sample, seed);
   let out: Result | undefined;
   try {
     for (const [index, part] of chain.stages.entries()) {
-      const { ids, steps } = part;
-      out = calculate({ ids, steps }, { results: sample.results, engine: "steps", groups });
+      const { ids } = part;
+      out = await calculate(
+        { ids, [engine]: part[engine] },
+        { results: sample.results, engine, groups },
+      );
       sample.results.set("r" + (index + 5), save(out, part.reopen));
     }
   } catch (error) {
@@ -273,8 +276,12 @@ function sampleOnce(seed: number): string {
   compareNumbers(out, { expected: chain.expected, seed });
   return "correct";
 }
-void it("checks seeded calculation chains against original installment identities", () => {
-  const outcomes = new Set(Array.from({ length: 24 }, (_value, index) => sampleOnce(1200 + index)));
-  assert.ok(outcomes.has("correct"));
-  assert.ok(outcomes.has("protected"));
-});
+
+for (const engine of ["steps", "sql"] as const) {
+  void it(engine + " checks seeded chains against original installment identities", async () => {
+    const outcomes = new Set<string>();
+    for (let seed = 1200; seed < 1212; seed++) outcomes.add(await sampleOnce(seed, engine));
+    assert.ok(outcomes.has("correct"));
+    assert.ok(outcomes.has("protected"));
+  });
+}

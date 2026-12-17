@@ -39,6 +39,7 @@ const relativeFields = "column base by as";
 type Relative = Extract<Step, { op: "share" | "diff" | "variation" }>;
 export type Output = {
   partial?: boolean;
+  omitInstallments?: boolean;
   narrowed?: boolean;
   rows: Row[];
   names: string[];

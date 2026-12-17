@@ -237,7 +237,7 @@ function comparisonsIn(
     const base = {
       column,
       source: qualifier ? aliases.get(qualifier) : undefined,
-      uncertain: complex || !!fn || connector === "or",
+      uncertain: complex || (!!fn && fn !== "date") || connector === "or",
     };
 
     const term = comparison({ op, itemValue, lo, hi, list }, literal);
@@ -384,4 +384,28 @@ function verifyScope(
   if (groupReference(saved))
     throw new OutOfScope(id + " só tem " + text(saved) + ". Fora do recorte não significa zero.");
   throw failure({ id, scope }, term);
+}
+
+export function uncertainFilter(sql: string, tables: Result[]): boolean {
+  if (/<>|!=|\bnot\s+in\b/iu.test(sql)) return true;
+  const predicates = sqlFilters(sql, tables);
+  if (predicates.length > 0 && predicates.every((item) => !item.uncertain)) return false;
+  return !simpleClauses(sql);
+}
+
+// A qualified comparison or a null check restricts the named relation
+// explicitly, even when several relations participate in a join.
+function simpleClauses(sql: string): boolean {
+  const masked = sql
+    .replaceAll(/'(?:''|[^'])*'/gu, "?")
+    .replaceAll(/\b(?:not\s+)?exists\s*\(\s*select\b[^()]*\)/giu, "membership=1");
+  const comparison =
+    /^(?:\w+\.)?\w+\s*(?:is\s+(?:not\s+)?null|(?:<=|>=|<>|!=|==|[=<>])\s*(?:\?|[-+]?\d+(?:\.\d+)?|true|false))$/iu;
+  return masked
+    .split(/\bwhere\b/iu)
+    .slice(1)
+    .every((part) => {
+      const condition = part.split(/\b(?:union|group|order|limit|having)\b/iu)[0]!;
+      return condition.split(/\band\b/iu).every((term) => comparison.test(term.trim()));
+    });
 }

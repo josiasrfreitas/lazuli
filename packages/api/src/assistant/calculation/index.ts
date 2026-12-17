@@ -7,7 +7,8 @@ import { assertStepLimits } from "./limits.js";
 import { displayGroups } from "./groups.js";
 import { label } from "./units.js";
 import type { Context, Engine, Input } from "./contract.js";
-
+import { Busy } from "./busy.js";
+import { runSql } from "./sql.js";
 const maxInputs = 10;
 const both = (engine: Engine): boolean => engine !== "sql" && engine !== "steps";
 export function description(engine: Engine): string {
@@ -69,7 +70,8 @@ function cellType(value: Row[string] | undefined, old?: Column): Column["type"] 
 }
 function selectEngine(input: Input, engine: Engine): "sql" | "steps" {
   const selected = both(engine) ? input.motor : engine;
-  if (selected !== "steps") throw new Error("Escolha motor steps ou sql. Comece por steps.");
+  if (selected !== "steps" && selected !== "sql")
+    throw new Error("Escolha motor steps ou sql. Comece por steps.");
   const permitted = new Set(["ids", selected, ...(both(engine) ? ["motor", "motivo"] : [])]);
   const extra = Object.keys(input).filter((field) => !permitted.has(field));
   if (extra.length > 0)
@@ -79,13 +81,14 @@ function selectEngine(input: Input, engine: Engine): "sql" | "steps" {
 
   return selected;
 }
-export function calculate(input: Input, context: Context): Result {
+export async function calculate(input: Input, context: Context): Promise<Result> {
   const { signal, engine } = context;
   signal?.throwIfAborted();
   const selected = selectEngine(input, engine);
   try {
     const tables = loadTables(input, context.results);
-
+    if (selected === "sql")
+      return await calculateSql(input, { tables, signal, groups: context.groups });
     assertStepLimits(tables, input.steps);
     const raw = intersect(input.steps, { tables, groups: context.groups });
     const covered = coverage(input, { tables, engine: selected, groups: context.groups });
@@ -100,7 +103,7 @@ export function calculate(input: Input, context: Context): Result {
   }
 }
 function explain(error: Error, { engine, selected }: { engine: Engine; selected: Engine }): never {
-  if (error instanceof OutOfScope) throw error;
+  if (error instanceof Busy || error instanceof OutOfScope) throw error;
   const message = error.message;
   if (!both(engine) || message.includes("foi cortado") || message.includes("ids presentes"))
     throw error;
@@ -139,6 +142,24 @@ function loadTables(input: Input, results: Results): Result[] {
     return { ...table, name: id, coverage: source(table, id) };
   });
 }
+async function calculateSql(
+  input: Input,
+  {
+    tables,
+    signal,
+    groups,
+  }: { tables: Result[]; signal: AbortSignal | undefined; groups: Context["groups"] },
+): Promise<Result> {
+  if (typeof input.sql === "string" && /GRUPO_\d+/i.test(input.sql))
+    throw new Error(
+      "Para recortar um grupo use steps filter com test eq sobre o resultado anterior.",
+    );
+
+  coverage(input, { tables, engine: "sql", groups });
+  if (typeof input.sql !== "string") throw new Error("Informe sql com SELECT sobre os ids.");
+  const { output, covered } = await runSql(input, { sql: input.sql, tables, signal, groups });
+  return assemble(output, { tables, covered });
+}
 function assemble(
   output: Output,
   { tables, covered }: { tables: Result[]; covered: NonNullable<Result["coverage"]> },
@@ -169,7 +190,7 @@ function assemble(
         ]),
       )
     : undefined;
-  const installments = included ?? (tables.length === 1 ? tables[0]?.installments : undefined);
+  const installments = included ?? inheritedInstallments(output, tables);
   return {
     name: "calcular",
     ...joinMarker(labeled.rows),
@@ -261,4 +282,7 @@ function partialMarker(output: Output, tables: Result[]): Pick<Result, "partial"
     partial: true,
     meaning: "Considera só as linhas de " + source.name + ", que já era um recorte.",
   };
+}
+function inheritedInstallments(output: Output, tables: Result[]): string[] | undefined {
+  return !output.omitInstallments && tables.length === 1 ? tables[0]?.installments : undefined;
 }
