@@ -16,15 +16,25 @@ export type ChartRequest = Omit<ChartPart, Optional> & Partial<Pick<ChartPart, O
 export const LYING_DOWN = "bar-horizontal" satisfies ChartForm;
 
 /** In the order the selector lists them. */
-const FORMS: readonly ChartForm[] = ["bar", LYING_DOWN, "stacked", "line", "area", "ring", "pie"];
-export const MAX_SERIES = 8;
+const FORMS: readonly ChartForm[] = [
+  "bar",
+  LYING_DOWN,
+  "stacked",
+  "stacked-100",
+  "line",
+  "area",
+  "combo",
+  "ring",
+  "pie",
+  "heatmap",
+];
+/** More than these colors are not told apart; only a heat map, which needs none, holds more. */
+const MAX_SERIES = 8;
+const MAX_CELLS = 24;
 const MIN_PARTS = 2;
 const MAX_PARTS = 8;
 /** Two months are a comparison, not a line. */
 const MIN_LINE_POINTS = 3;
-const WHOLE = 100;
-/** Shares rounded at the source still make a whole. */
-const ROUNDING = 1;
 
 /** What decides which forms serve a chart. */
 export type ChartFacts = {
@@ -34,24 +44,22 @@ export type ChartFacts = {
   repeated: boolean;
   /** Whether a split or another measure was asked for, and how many series came of it. */
   divided: boolean;
+  /** Whether the series are the values of one column, and not measures that may overlap. */
   split: boolean;
   series: number;
   percent: boolean;
+  /** Whether the values can be parts of one total; percentages of different wholes cannot. */
+  oneWhole: boolean;
   /** Each value drawn; null is a cell without a number. */
   values: readonly (number | null)[];
   /** The sum of each point's series. */
   wholes: readonly (number | null)[];
 };
 
-export function sumOf(values: readonly (number | null)[]): number {
+function sumOf(values: readonly (number | null)[]): number {
   let sum = 0;
   for (const value of values) sum += value ?? 0;
   return sum;
-}
-
-/** Percentages that already add up to the whole. */
-export function makesWhole(values: readonly (number | null)[]): boolean {
-  return Math.abs(sumOf(values) - WHOLE) <= ROUNDING;
 }
 
 function neverNegative({ values }: ChartFacts): boolean {
@@ -60,8 +68,9 @@ function neverNegative({ values }: ChartFacts): boolean {
 
 /** Whether the values are the parts of one total: each once, none negative, few enough to tell. */
 function partsOfWhole(facts: ChartFacts): boolean {
-  const { divided, repeated, points, values } = facts;
+  const { divided, repeated, points, values, oneWhole } = facts;
   return (
+    oneWhole &&
     !divided &&
     !repeated &&
     points >= MIN_PARTS &&
@@ -95,27 +104,27 @@ function sharesOfEach(facts: ChartFacts): boolean {
 
 /** Whether the form can be drawn truthfully at all; the server checks the same before sending. */
 export function canDraw(form: ChartForm, facts: ChartFacts): boolean {
+  if (facts.values.every((value) => value === null)) return false;
   if (form === "heatmap") return facts.split && facts.points <= MAX_CELLS;
   if (facts.series > MAX_SERIES) return false;
   if (isRound(form)) return partsOfWhole(facts);
-  if (isTimeline(form)) return facts.time;
+  if (isTimeline(form)) return facts.time && !facts.repeated;
   if (form === "combo") return !facts.split && facts.series === 2;
   if (form === "stacked-100") return sharesOfEach(facts);
   return form === "stacked" ? facts.divided : true;
 }
 
-/** Shares of different wholes do not add up, nor does a pile of months say how time went. */
-function readsAsWhole({ time, percent, values }: ChartFacts): boolean {
-  return !time && (!percent || makesWhole(values));
-}
-
 /** Whether the form also reads well, so it is worth offering to someone who did not ask for it. */
 function serves(form: ChartForm, facts: ChartFacts): boolean {
   if (!canDraw(form, facts)) return false;
-  if (isRound(form)) return readsAsWhole(facts);
+  // A pile of months does not say how time went.
+  if (isRound(form)) return !facts.time;
   if (isTimeline(form)) return facts.points >= MIN_LINE_POINTS;
-  if (isPiled(form)) return facts.series > 1 && !facts.percent && neverNegative(facts);
+  // Two measures may count the same thing twice: every seat, and the occupied ones among them.
+  if (isPiled(form))
+    return facts.split && facts.series > 1 && !facts.percent && neverNegative(facts);
   if (form === "heatmap") return facts.series > 1 && facts.points > 1;
+  if (form === "combo") return facts.time;
   return form !== LYING_DOWN || !facts.time;
 }
 
@@ -126,6 +135,6 @@ export function formsFor(facts: ChartFacts, asked: ChartForm): ChartForm[] {
 
 /** A chart without a form: a line over time, else bars, lying down when the names need it. */
 export function formWithout(facts: ChartFacts, lyingDown: boolean): ChartForm {
-  if (facts.time && facts.points >= MIN_LINE_POINTS) return "line";
+  if (canDraw("line", facts) && facts.points >= MIN_LINE_POINTS) return "line";
   return lyingDown ? LYING_DOWN : "bar";
 }

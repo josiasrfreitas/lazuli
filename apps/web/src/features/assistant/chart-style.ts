@@ -2,7 +2,7 @@ import type { ChartStyle } from "@lazuli/api";
 
 import copyPt from "../../i18n/pt";
 import { formatAxis } from "../catalog-blocks/format";
-import type { CellValue, Row } from "../catalog-blocks/spec";
+import type { Row } from "../catalog-blocks/spec";
 import { orderRows, rangeRank } from "../inicio/answer/chart-rules";
 import { isRound, isTimeline, type ChartForm } from "./chart-form";
 import { formatAmount } from "./columns";
@@ -24,9 +24,9 @@ export const PLAIN: ChartStyle = {
 };
 
 /** A point of the chart: its name as read, the code behind it, and a value for each series. */
-export type Point = Row & { category: string; code: CellValue };
+export type Point = Row & { category: string; code: string };
 /** A column of the points, under the name the legend gives it. */
-export type Series = { column: string; label: string; code: CellValue };
+export type Series = { column: string; label: string; code: string };
 
 const REST = "__rest__";
 const FULL = 100;
@@ -51,7 +51,7 @@ const UNINFORMED_COLOR = "color-mix(in oklab, var(--muted-foreground) 70%, var(-
 /** What stands behind the highlighted ones. */
 const BACKGROUND_COLOR = "color-mix(in oklab, var(--muted-foreground) 40%, var(--card))";
 /** Only for what is paid, due or late: these colors mean good, attention and bad. */
-const STATUS_COLORS: ReadonlyMap<CellValue, string> = new Map([
+const STATUS_COLORS: ReadonlyMap<string, string> = new Map([
   ["PAID", "var(--success)"],
   ["DUE_THIS_MONTH", "var(--warning)"],
   ["OVERDUE", "var(--destructive)"],
@@ -87,7 +87,7 @@ type Order = {
 };
 
 /** Time runs forward under a line whatever the order asked for. */
-function runsInTime({ form, time }: Pick<Order, "form" | "time">): boolean {
+export function runsInTime({ form, time }: Pick<Order, "form" | "time">): boolean {
   return time && (isTimeline(form) || form === "combo");
 }
 
@@ -135,7 +135,7 @@ export function arrange(
     return [...all.slice(0, top), restOf(all.slice(top), order.series)];
   }
   // Without an order to apply, what is cut is what the result put last.
-  if (sort === "as-given") return sorted(rows.slice(0, limit), order);
+  if (sort === "as-given" && !order.time) return sorted(rows.slice(0, limit), order);
   return sorted(rows, order).slice(0, limit);
 }
 
@@ -157,11 +157,33 @@ function shade(strength: number): string {
   return `color-mix(in oklab, var(--chart-1) ${String(share)}%, var(--card))`;
 }
 
+/** The strongest a cell gets with its figure still read over it, in both themes. */
+const WARMEST = 60;
+const COOLEST = 8;
+
+/** The color of a heat map's cell; a cell out of the highlight keeps its strength without the hue. */
+export function heatShade(strength: number, faded = false): string {
+  const share = Math.round(COOLEST + (WARMEST - COOLEST) * strength);
+  const hue = faded ? "var(--muted-foreground)" : "var(--chart-1)";
+  return `color-mix(in oklab, ${hue} ${String(faded ? share / 2 : share)}%, var(--card))`;
+}
+
+/** A part with its figure written over it: softer, so the figure is read on every hue. */
+export function underFigure(color: string): string {
+  return `color-mix(in oklab, ${color} ${String(WARMEST)}%, var(--card))`;
+}
+
+/** A part of a category that stands behind the highlighted ones: its own hue, nearly gone. */
+export function behind(color: string): string {
+  return `color-mix(in oklab, ${color} ${String(FAINT)}%, var(--card))`;
+}
+const FAINT = 28;
+
 function shadesInOrder(count: number): string[] {
   return Array.from({ length: count }, (_item, index) => shade(1 - index / Math.max(count - 1, 1)));
 }
 
-type Named = { label: string; code: CellValue };
+type Named = { label: string; code: string };
 
 function statusColor({ code }: Named): string {
   return STATUS_COLORS.get(code) ?? UNINFORMED_COLOR;

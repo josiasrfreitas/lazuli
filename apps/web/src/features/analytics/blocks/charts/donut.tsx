@@ -167,6 +167,8 @@ export type Figures = {
   /** Each part's share; off when the values are percentages already. */
   shares: boolean;
   total: boolean;
+  /** Each part's value; off when only its share was asked for. */
+  values?: boolean | undefined;
 };
 const ALL_FIGURES: Figures = { shares: true, total: true };
 
@@ -179,13 +181,16 @@ type LegendProps = {
   total: number;
   unit: string;
   shares: boolean;
+  values: boolean;
   closing: boolean;
+  /** Read aloud only: the plot says each part as it is read. */
+  hidden: boolean;
 };
 
 function Legend(props: LegendProps): ReactElement {
-  const { slices, label, format, active, total, unit, shares, closing } = props;
+  const { slices, label, format, active, total, unit, shares, values, closing, hidden } = props;
   return (
-    <dl aria-label={label} className={styles.slices}>
+    <dl aria-label={label} className={hidden ? styles.srOnly : styles.slices}>
       {slices.map((slice) => (
         <div data-active={active === slice.key || undefined} key={slice.key}>
           <dt>
@@ -193,8 +198,8 @@ function Legend(props: LegendProps): ReactElement {
             {slice.href ? <Link href={slice.href}>{slice.label}</Link> : slice.label}
           </dt>
           <dd>
-            {format(slice.value)}
-            {shares ? <small>{shareOf(slice.value, total)}</small> : null}
+            {values ? format(slice.value) : shareOf(slice.value, total)}
+            {values && shares ? <small>{shareOf(slice.value, total)}</small> : null}
           </dd>
         </div>
       ))}
@@ -233,6 +238,7 @@ export function Donut({
   hole = true,
   figures = ALL_FIGURES,
   readable = false,
+  legend = true,
 }: {
   slices: readonly Slice[];
   total: number;
@@ -246,12 +252,17 @@ export function Donut({
   figures?: Figures;
   /** Each slice answers to the pointer and to the arrow keys. */
   readable?: boolean;
+  /** Whether the parts are listed beside the plot. */
+  legend?: boolean;
 }): ReactElement {
   const [active, setActive] = useState<string | null>(null);
   const drawn = slices.filter((slice) => slice.value > 0);
-  const { shares } = figures;
-  const valuesOf = (slice: Slice): string =>
-    shares ? `${format(slice.value)} · ${shareOf(slice.value, total)}` : format(slice.value);
+  const { shares, values = true } = figures;
+  const valuesOf = (slice: Slice): string => {
+    const share = shareOf(slice.value, total);
+    if (!values) return share;
+    return shares ? `${format(slice.value)} · ${share}` : format(slice.value);
+  };
   const written = { total, unit, format };
   return (
     <div className={styles.donut} data-size={size}>
@@ -276,8 +287,10 @@ export function Donut({
         {...written}
         active={active}
         closing={!hole && figures.total}
+        hidden={!legend}
         label={label}
         shares={shares}
+        values={values}
         slices={slices}
       />
     </div>

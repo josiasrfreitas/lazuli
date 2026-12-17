@@ -6,16 +6,28 @@ import { lazy, startTransition, Suspense, useId, useState, type ReactElement } f
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import motion from "../catalog-blocks/motion.module.css";
+import type { Row } from "../catalog-blocks/spec";
+import type { ChartLook } from "../inicio/answer/answer-chart";
 import answer from "../inicio/answer/answer.module.css";
 import styles from "./assistant.module.css";
-import { isRound, isTimeline, LYING_DOWN, type ChartForm, type ChartRequest } from "./chart-form";
 import {
-  chartColumns,
-  chartModel,
-  chartRowLimit,
-  MAX_POINTS,
-  type ChartModel,
-} from "./chart-model";
+  isPiled,
+  isRound,
+  isTimeline,
+  LYING_DOWN,
+  type ChartForm,
+  type ChartRequest,
+} from "./chart-form";
+import { chartColumns, chartModel, chartRowLimit, type ChartModel } from "./chart-model";
+import {
+  behind,
+  isHighlighted,
+  markWriter,
+  shareText,
+  underFigure,
+  type Point,
+} from "./chart-style";
+import chart from "./chart.module.css";
 import { formatAmount } from "./columns";
 import { FormSelect } from "./form-select";
 import { tableNotice } from "./table-part";
@@ -26,6 +38,10 @@ const AnswerChart = lazy(() =>
   import("../inicio/answer/answer-chart").then((module) => ({ default: module.AnswerChart })),
 );
 
+const HeatChart = lazy(() =>
+  import("./heat-chart").then((module) => ({ default: module.HeatChart })),
+);
+
 const PartsChart = lazy(() =>
   import("./parts-chart").then((module) => ({ default: module.PartsChart })),
 );
@@ -33,11 +49,9 @@ const PartsChart = lazy(() =>
 /** The height of a drawn chart, so nothing below moves when it arrives. */
 function ChartWaiting(): ReactElement {
   return (
-    <div
-      aria-hidden="true"
-      className={cn("h-58 rounded-md bg-muted", motion.shimmer)}
-      data-part-waiting="chart"
-    />
+    <div aria-hidden="true" className={answer.figure} data-part-waiting="chart">
+      <div className={cn(answer.plot, "rounded-md bg-muted", motion.shimmer)} />
+    </div>
   );
 }
 
@@ -52,21 +66,60 @@ function chartNotice(model: ChartModel, cut: boolean): string | null {
   return cut ? tableNotice({ total: model.total, cut }) : null;
 }
 
+/** The look of a chart with axes, from the style that was chosen. */
+function lookFor(model: ChartModel): ChartLook {
+  const { form, style, rows, pointColors, series, parts, kind, reference } = model;
+  const { highlight, labels, legend } = style;
+  const piled = isPiled(form);
+  const written = piled && labels !== "none";
+  const colors = written ? model.colors.map((color) => underFigure(color)) : model.colors;
+  const own = new Map<Row, string>(rows.map((row, index) => [row, pointColors[index] ?? ""]));
+  const strong = (row: Row): boolean => isHighlighted(row as Point, highlight);
+  const colorAt = (index: number, row: Row): string => {
+    if (series.length === 1) return own.get(row) || "var(--chart-1)";
+    const color = colors[index] ?? "var(--chart-1)";
+    return highlight.length === 0 || strong(row) ? color : behind(color);
+  };
+  return {
+    colors,
+    colorAt: isTimeline(form) ? undefined : colorAt,
+    lying: piled ? undefined : form === LYING_DOWN,
+    legend: legend === "auto",
+    // One value against a pile of them would compare a part with the whole.
+    reference: piled ? null : reference,
+    shares: form === "stacked-100" ? shareText : undefined,
+    strong: highlight.length > 0 ? strong : undefined,
+    write: markWriter(rows, { labels, kind, series, parts }),
+  };
+}
+
 function Plot({ model, title }: { model: ChartModel; title: string }): ReactElement {
   const { form } = model;
   if (isRound(form)) return <PartsChart model={model} title={title} />;
+  if (form === "heatmap") return <HeatChart model={model} title={title} />;
   return (
     <AnswerChart
       block={model.block}
       columns={model.columns}
       fitNames={isTimeline(form)}
       format={formatAmount}
-      look={{
-        colors: model.colors,
-        lying: form === "stacked" ? undefined : form === LYING_DOWN,
-      }}
+      look={lookFor(model)}
       rows={model.rows}
     />
+  );
+}
+
+/** The mean or the median in words; the dashes are the line that crosses the plot. */
+function Reference({ model }: { model: ChartModel }): ReactElement | null {
+  const { reference, style, kind, form } = model;
+  if (reference === null || !style.reference) return null;
+  const name = style.reference === "mean" ? copyPt.average : copyPt.assistantMedian;
+  const crosses = !isRound(form) && !isPiled(form) && form !== "heatmap";
+  return (
+    <p className={cn(chart.reference, motion.fade)}>
+      {crosses ? <span aria-hidden="true" className={chart.dashes} /> : null}
+      {name} <strong>{formatAmount({ value: reference, type: kind })}</strong>
+    </p>
   );
 }
 
@@ -100,6 +153,7 @@ function Drawn({
           </div>
         </Suspense>
       </div>
+      <Reference model={model} />
       {notice ? <p className={styles.notice}>{notice}</p> : null}
     </>
   );
@@ -127,10 +181,12 @@ function About({
 
 export function ChartPart({ part }: { part: ChartRequest }): ReactElement {
   const [chosen, setChosen] = useState<ChartForm | null>(null);
-  const { window, failure, retry } = useResult(
-    { result: part.result, columns: chartColumns(part), offset: 0, limit: MAX_POINTS },
-    chartRowLimit(part),
-  );
+  const { window, failure, retry } = useResult({
+    result: part.result,
+    columns: chartColumns(part),
+    offset: 0,
+    limit: chartRowLimit(part),
+  });
   const model = window ? chartModel(part, { window, chosen }) : null;
   // The drawing on screen stays until the next one is ready, so a switch never shows the skeleton.
   const choose = (form: ChartForm): void => startTransition(() => setChosen(form));
@@ -143,6 +199,7 @@ export function ChartPart({ part }: { part: ChartRequest }): ReactElement {
         <h3 className={answer.title}>{part.title}</h3>
         {model ? <About model={model} onForm={choose} /> : null}
       </header>
+      {part.style?.subtitle ? <p className={chart.subtitle}>{part.style.subtitle}</p> : null}
       {window && model ? (
         <Drawn cut={window.cut} model={model} title={part.title} />
       ) : (

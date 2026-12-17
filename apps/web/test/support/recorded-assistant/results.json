@@ -315,5 +315,117 @@
       ["Gabriela Ensaio Albuquerque", 35],
       ["Henrique Amostra Nascimento", 12]
     ]
+  },
+  {
+    "name": "lessons_by_teacher",
+    "cut": false,
+    "columns": [
+      { "name": "mes", "label": "Mês", "type": "text", "unit": "month" },
+      { "name": "professor", "label": "Professor", "type": "text" },
+      { "name": "aulas", "label": "Aulas", "type": "number" }
+    ],
+    "rows": [
+      ["2026-03", "Ana Exemplo", 14],
+      ["2026-04", "Ana Exemplo", 18],
+      ["2026-06", "Ana Exemplo", 16],
+      ["2026-08", "Ana Exemplo", 21],
+      ["2026-09", "Ana Exemplo", 19],
+      ["2026-03", "Bruno Modelo", 9],
+      ["2026-04", "Bruno Modelo", 11],
+      ["2026-05", "Bruno Modelo", 12],
+      ["2026-06", "Bruno Modelo", 10],
+      ["2026-08", "Bruno Modelo", 13],
+      ["2026-09", "Bruno Modelo", 15]
+    ]
+  },
+  {
+    "name": "students_by_slot",
+    "cut": false,
+    "columns": [
+      { "name": "dia", "label": "Dia", "type": "text" },
+      { "name": "hora", "label": "Hora", "type": "text" },
+      { "name": "alunos", "label": "Alunos", "type": "number" }
+    ],
+    "rows": [
+      ["segunda", "08:00", 10],
+      ["segunda", "09:30", 18],
+      ["segunda", "14:00", 16],
+      ["segunda", "15:30", 34],
+      ["segunda", "17:00", 44],
+      ["segunda", "18:30", 47],
+      ["segunda", "20:00", 27],
+      ["terça", "08:00", 5],
+      ["terça", "09:30", 9],
+      ["terça", "14:00", 25],
+      ["terça", "15:30", 39],
+      ["terça", "17:00", 38],
+      ["terça", "18:30", 44],
+      ["terça", "20:00", 32],
+      ["quarta", "08:00", 19],
+      ["quarta", "09:30", 26],
+      ["quarta", "14:00", 24],
+      ["quarta", "15:30", 30],
+      ["quarta", "17:00", 34],
+      ["quarta", "18:30", 46],
+      ["quarta", "20:00", 33],
+      ["quinta", "08:00", 9],
+      ["quinta", "09:30", 9],
+      ["quinta", "14:00", 21],
+      ["quinta", "15:30", 30],
+      ["quinta", "17:00", 35],
+      ["quinta", "18:30", 48],
+      ["quinta", "20:00", 34],
+      ["sexta", "08:00", 3],
+      ["sexta", "09:30", 6],
+      ["sexta", "14:00", 3],
+      ["sexta", "15:30", 18],
+      ["sexta", "17:00", 27],
+      ["sexta", "18:30", 45],
+      ["sexta", "20:00", 18],
+      ["sábado", "08:00", 8],
+      ["sábado", "09:30", 16],
+      ["sábado", "14:00", 28]
+    ]
+  },
+  {
+    "name": "installments_by_status",
+    "cut": false,
+    "columns": [
+      { "name": "mes", "label": "Mês", "type": "text", "unit": "month" },
+      {
+        "name": "situacao",
+        "label": "Situação",
+        "type": "text",
+        "values": {
+          "PAID": "Paga",
+          "DUE_THIS_MONTH": "Vence neste mês",
+          "OVERDUE": "Em atraso",
+          "UPCOMING": "A vencer"
+        }
+      },
+      { "name": "parcelas", "label": "Parcelas", "type": "number" }
+    ],
+    "rows": [
+      ["2026-08", "PAID", 212],
+      ["2026-08", "DUE_THIS_MONTH", 0],
+      ["2026-08", "OVERDUE", 9],
+      ["2026-08", "UPCOMING", 0],
+      ["2026-09", "PAID", 208],
+      ["2026-09", "DUE_THIS_MONTH", 0],
+      ["2026-09", "OVERDUE", 14],
+      ["2026-09", "UPCOMING", 0],
+      ["2026-10", "PAID", 201],
+      ["2026-10", "DUE_THIS_MONTH", 0],
+      ["2026-10", "OVERDUE", 22],
+      ["2026-10", "UPCOMING", 0],
+      ["2026-11", "PAID", 188],
+      ["2026-11", "DUE_THIS_MONTH", 0],
+      ["2026-11", "OVERDUE", 31],
+      ["2026-11", "UPCOMING", 0],
+      ["2026-12", "PAID", 96],
+      ["2026-12", "DUE_THIS_MONTH", 88],
+      ["2026-12", "OVERDUE", 0],
+      ["2026-12", "UPCOMING", 34]
+    ]
   }
 ]

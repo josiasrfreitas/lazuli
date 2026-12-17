@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import type { AssistantColumn, AssistantRow, ResultRequest, ResultWindow } from "@lazuli/api";
+import type { AssistantColumn, AssistantRow, ResultWindow } from "@lazuli/api";
 
 import type { ChartForm, ChartRequest } from "../../src/features/assistant/chart-form.js";
 import {
   chartColumns,
   chartModel,
   chartRowLimit,
-  colorsFor,
 } from "../../src/features/assistant/chart-model.js";
-import { readWindows } from "../../src/features/assistant/use-result.js";
+import { colorsFor } from "../../src/features/assistant/chart-style.js";
 import { axisTicks, chartShape } from "../../src/features/inicio/answer/chart-rules.js";
 
 const COLUMNS: AssistantColumn[] = [
@@ -131,10 +130,22 @@ void it("names each measure in the legend, and none of them alone in the header"
   assert.equal(drawn(part("line", { ["x"]: "mes", extra: ["faixa"] }), months), null);
 });
 
+void it("does not offer to pile measures that may overlap, but draws the pile when asked", () => {
+  const seats = windowOf([
+    { faixa: "Turma A", vagas: 12, alunos: 9 },
+    { faixa: "Turma B", vagas: 10, alunos: 10 },
+  ]);
+  const given = { ["y"]: "vagas", extra: ["alunos"] };
+  assert.deepEqual(drawn(part("bar", given), seats)?.forms, ["bar", "bar-horizontal"]);
+  assert.equal(drawn(part("stacked", given), seats)?.form, "stacked");
+});
+
 void it("offers a ring of percentages only when they make a whole", () => {
   const asked = part("bar", { ["y"]: "presenca" });
   assert.ok(drawn(asked, shares([40, 60]))?.forms.includes("ring"));
   assert.ok(!drawn(asked, shares([90, 85]))?.forms.includes("ring"));
+  // Not even when the answer asks for it: the server refuses it by the same rule.
+  assert.equal(drawn(part("ring", { ["y"]: "presenca" }), shares([90, 85])), null);
 });
 
 void it("gives each category its own color and leaves the uninformed one grey", () => {
@@ -144,21 +155,56 @@ void it("gives each category its own color and leaves the uninformed one grey", 
   assert.equal(colors[2], "var(--chart-2)");
 });
 
-void it("reads every row of a split, past what one window holds", async () => {
-  const asked = part("stacked", { split: "situacao" });
+void it("reads a split whole, so the notice counts categories and each one is complete", () => {
+  const asked = part("bar", { split: "situacao" });
   assert.deepEqual(chartColumns(asked), ["faixa", "alunos", "situacao"]);
-  const offsets: number[] = [];
-  const request = { result: "r1", columns: ["alunos"], offset: 0, limit: 120 };
-  const read = ({ offset, limit }: Omit<ResultRequest, "conversation">): Promise<ResultWindow> => {
-    offsets.push(offset);
-    const rows = Array.from({ length: Math.min(limit, 300 - offset) }, () => ({ alunos: 1 }));
-    return Promise.resolve(windowOf(rows, 300));
-  };
-  const whole = await readWindows(read, { request, upTo: chartRowLimit(asked) });
-  assert.equal(whole.rows.length, 300);
-  assert.deepEqual(offsets, [0, 120, 240]);
-  const single = await readWindows(read, { request, upTo: chartRowLimit(part("bar")) });
-  assert.equal(single.rows.length, 120);
+  assert.equal(chartRowLimit(asked), 5000);
+  assert.equal(chartRowLimit(part("bar")), 120);
+  const series = Array.from({ length: 8 }, (_item, index) => `S${String(index)}`);
+  // Series by series, as a grouping may send them: the first category ends 1,400 rows later.
+  const rows = series.flatMap((situacao) =>
+    Array.from({ length: 200 }, (_item, index) => ({
+      faixa: `T${String(index)}`,
+      situacao,
+      alunos: 1,
+    })),
+  );
+  const model = drawn(asked, windowOf(rows));
+  assert.deepEqual([model?.shown, model?.total], [24, 200]);
+  assert.ok(
+    model?.rows.every((row) => Object.values(row).filter((value) => value === 1).length === 8),
+  );
+});
+
+void it("keeps the place of a month without a record, and says nothing of its value", () => {
+  const gap = windowOf([
+    { mes: "2026-03", alunos: 4 },
+    { mes: "2025-12", alunos: 2 },
+    { mes: "2026-01", alunos: 3 },
+  ]);
+  const model = drawn(part("line", { ["x"]: "mes" }), gap);
+  assert.deepEqual(model?.rows, [
+    { category: "2025-12", value: 2 },
+    { category: "2026-01", value: 3 },
+    { category: "2026-02" },
+    { category: "2026-03", value: 4 },
+  ]);
+  assert.deepEqual([model?.shown, model?.total], [3, 3]);
+});
+
+void it("offers no line when a month comes twice", () => {
+  const twice = windowOf([...months.rows, { mes: "2026-01", alunos: 9, vagas: 1 }]);
+  assert.deepEqual(drawn(part("bar", { ["x"]: "mes" }), twice)?.forms, ["bar"]);
+  assert.equal(drawn(part("line", { ["x"]: "mes" }), twice), null);
+  assert.equal(drawn(part(null, { ["x"]: "mes" }), twice)?.form, "bar");
+});
+
+void it("draws nothing without a single value, and counts a zero as one", () => {
+  const blank = windowOf(months.rows.map((row) => ({ ...row, alunos: null })));
+  assert.equal(drawn(part("line", { ["x"]: "mes" }), blank), null);
+  assert.equal(drawn(part("bar", { ["x"]: "mes" }), blank), null);
+  const zero = windowOf(months.rows.map((row) => ({ ...row, alunos: 0 })));
+  assert.equal(drawn(part("line", { ["x"]: "mes" }), zero)?.form, "line");
 });
 
 void it("spaces an axis evenly and lays bars down only as asked", () => {
