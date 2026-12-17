@@ -9,15 +9,18 @@ import {
   refusalReason,
 } from "../../src/components/attachments/model";
 import { fileProblem } from "../../src/components/file-upload";
+import { Notes } from "../../src/components/notes";
 import {
   losesWork,
   moment,
   newcomers,
   sameDraft,
+  type Note,
   type NoteDraft,
   type NoteSubject,
 } from "../../src/components/notes/model";
 import { Timeline } from "../../src/components/timeline";
+import { TooltipProvider } from "../../src/components/tooltip";
 
 const pdf = (content: string): File => new File([content], "a.pdf", { type: "application/pdf" });
 
@@ -69,6 +72,25 @@ void it("knows a change from work that would be lost", () => {
 
 void it("writes the moment in the time of the school", () => {
   assert.equal(moment("2026-12-18T01:20:00Z"), "17/12/2026 22:20");
+});
+
+void it("offers nothing to write or change while only reading", () => {
+  const note: Note = {
+    id: "a",
+    author: "Ana",
+    at: "2026-12-18T01:20:00Z",
+    body: "Texto",
+    subject: "general",
+    files: [],
+    editable: true,
+  };
+  const markup = renderToStaticMarkup(
+    <TooltipProvider>
+      <Notes notes={[note]} readOnly subjects={[{ id: "general", label: "Geral" }]} title="Notas" />
+    </TooltipProvider>,
+  );
+  assert.match(markup, /Texto/u);
+  assert.doesNotMatch(markup, /Anotar|Editar|Remover/u);
 });
 
 void it("keeps no empty heading over a timeline without one", () => {

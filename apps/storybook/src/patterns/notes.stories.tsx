@@ -94,6 +94,7 @@ type Setup = {
   state?: "loading" | "failed";
   subjects?: readonly [NoteSubject, ...NoteSubject[]];
   versions?: "ok" | "fails";
+  readOnly?: boolean;
 };
 const wait = (time: number): Promise<void> =>
   new Promise((resolve) => {
@@ -110,6 +111,7 @@ function Demo({
   state,
   subjects = SUBJECTS,
   versions = "ok",
+  readOnly = false,
 }: Args & Setup): ReactElement {
   const [notes, setNotes] = useState(start);
   const [edits] = useState(() => new Map<string, NoteDraft>());
@@ -118,6 +120,7 @@ function Demo({
     await wait(saving === "slow" ? SLOW : QUICK);
     if (saving === "fails") throw new Error("offline");
   };
+  if (readOnly) return <Notes notes={notes} readOnly subjects={subjects} title="Anotações" />;
   return (
     <Notes
       draft={draft}
@@ -172,7 +175,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Notes about anything, written and read in place, each with its files. Data, permissions and storage come from outside: pass only what this person may see, and `editable` for what they may change. A note is the literal text that was typed; only bold, italic and lists get a shape. Leaving the page loses nothing when `draft` and `edits` live outside it.",
+          "Notes about anything, written and read in place, each with its files. Data, permissions and storage come from outside: pass only what this person may see, and `editable` for what they may change. A note is the literal text that was typed; only bold, italic and lists get a shape. `readOnly` shows the same list with nothing to write, change or remove. Leaving the page loses nothing when `draft` and `edits` live outside it.",
       },
     },
   },
@@ -233,6 +236,14 @@ export const Files: Story = story(
 );
 /** Without other subjects there is nothing to choose or to filter. */
 export const OneSubject: Story = story({ start: [CHANGED], subjects: [GENERAL] });
+export const ReadOnly: Story = story(
+  { start: FOUR, readOnly: true },
+  {
+    play: async ({ canvasElement }) => {
+      await expect(within(canvasElement).queryByRole("button", { name: "Anotar" })).toBeNull();
+    },
+  },
+);
 export const Many: Story = story({
   start: Array.from({ length: 24 }, (_unused, index) => ({
     ...(index % 2 ? PAIRS : PRICE),

@@ -39,7 +39,7 @@ const PAGE = 10;
 const UNDO_TIME = 8000;
 const ALL = "all-subjects";
 
-export type NotesProps = {
+type ReadingProps = {
   title: string;
   /** Undefined while they load. Newest first, and only what this person may see. */
   notes: readonly Note[] | undefined;
@@ -47,21 +47,39 @@ export type NotesProps = {
   subjects: readonly [NoteSubject, ...NoteSubject[]];
   /** They could not be loaded: says so and offers to try again. */
   onRetry?: (() => void) | undefined;
-  /** A note being written. Give one kept outside the page and leaving it loses nothing. */
-  draft?: NoteDraft | null | undefined;
-  onDraft?: ((draft: NoteDraft | null) => void) | undefined;
-  /** Unsaved changes by note, for the same reason. */
-  edits?: Map<string, NoteDraft> | undefined;
+  /** Older versions of a note, the latest first. Without it, "editada" is only a word. */
+  loadVersions?: ((id: string) => Promise<readonly NoteVersion[]>) | undefined;
+};
+
+type WritingProps = {
   upload: AttachmentUpload;
   limits?: AttachmentLimits;
   onAdd: (draft: NoteDraft) => Promise<void>;
   onEdit: (id: string, draft: NoteDraft) => Promise<void>;
   /** The caller removes it and offers to undo. */
   onRemove: (id: string) => void;
-  /** Older versions of a note, the latest first. Without it, "editada" is only a word. */
-  loadVersions?: ((id: string) => Promise<readonly NoteVersion[]>) | undefined;
+  /** A note being written. Give one kept outside the page and leaving it loses nothing. */
+  draft?: NoteDraft | null | undefined;
+  onDraft?: ((draft: NoteDraft | null) => void) | undefined;
+  /** Unsaved changes by note, for the same reason. */
+  edits?: Map<string, NoteDraft> | undefined;
   /** Words for a failure that is worth telling apart, such as someone else's change. */
   describeError?: ((error: Error) => string | null) | undefined;
+};
+
+type FullProps = ReadingProps & WritingProps & { readOnly?: boolean };
+/** `readOnly` shows the same list with nothing to write, change or remove. */
+export type NotesProps = ReadingProps &
+  ((WritingProps & { readOnly?: false }) | { readOnly: true });
+
+const nothing = (): Promise<never> => Promise.reject(new Error("These notes are read only"));
+const CLOSED: WritingProps = {
+  upload: nothing,
+  onAdd: nothing,
+  onEdit: nothing,
+  onRemove: () => {
+    // Nothing to remove while reading.
+  },
 };
 
 /** Closing never asks first: what was written comes back with one click. */
@@ -255,7 +273,7 @@ function NoNotes({ onRetry }: { onRetry: (() => void) | undefined }): ReactEleme
 }
 
 type Model = {
-  props: NotesProps;
+  props: FullProps;
   filter: ReturnType<typeof useSubjectFilter>;
   editing: Editing;
   composer: Composer;
@@ -269,7 +287,7 @@ const sharedOf = ({
   limits = DOCUMENT_LIMITS,
   upload,
   describeError,
-}: NotesProps): Pick<NoteEditorProps, "subjects" | "limits" | "upload" | "describeError"> => ({
+}: FullProps): Pick<NoteEditorProps, "subjects" | "limits" | "upload" | "describeError"> => ({
   subjects,
   limits,
   upload,
@@ -283,7 +301,7 @@ type Composer = {
   begin: (draft: NoteDraft | null) => void;
   end: () => void;
 };
-function useComposer({ draft = null, onDraft }: NotesProps): Composer {
+function useComposer({ draft = null, onDraft }: FullProps): Composer {
   const [open, setOpen] = useState(draft !== null);
   const [start, setStart] = useState<NoteDraft | null>(draft);
   return {
@@ -401,7 +419,7 @@ function noteItem(
         time={<Time note={note} onToggle={loadVersions && onToggle} open={open} />}
         title={<span translate="no">{note.author}</span>}
       >
-        {note.editable && !inEdit && (
+        {note.editable && !inEdit && !props.readOnly && (
           <NoteActions
             id={note.id}
             onEdit={() => editing.open(note.id)}
@@ -463,7 +481,8 @@ function NoteList({ model }: { model: Model }): ReactElement {
  * Notes of one owner, written and read in place, each with its files. Data, permissions and
  * storage come from outside: nothing here knows whose notes they are.
  */
-export function Notes(props: NotesProps): ReactElement {
+export function Notes(given: NotesProps): ReactElement {
+  const props: FullProps = given.readOnly ? { ...given, ...CLOSED } : given;
   const { title, notes, subjects, onRetry } = props;
   const composer = useComposer(props);
   const editing = useEditing(props.edits);
@@ -488,7 +507,7 @@ export function Notes(props: NotesProps): ReactElement {
       <div className="flex min-h-8 flex-wrap items-center gap-3">
         <h2 className="text-h3 font-semibold">{title}</h2>
         <SubjectFilter filter={filter} />
-        {!composer.open && (
+        {!composer.open && !props.readOnly && (
           <Button
             className="ml-auto"
             data-note-focus="add"

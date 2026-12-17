@@ -141,6 +141,29 @@ test("note scope, history and competing writers", async (t) => {
     staffUser: { ...staffUser, id: randomUUID(), role: "SECRETARY" },
   });
   await assert.rejects(colleague.remove({ id: personal.id, version: 4 }), { code: "FORBIDDEN" });
+  const read = (row: Awaited<ReturnType<typeof admin.list>>[number] | undefined) =>
+    row && {
+      author: row.author?.name,
+      editable: row.editable,
+      edited: row.edited?.by,
+      files: row.attachments.map(({ file }) => file.fileName),
+    };
+  const find = async (role: ReturnType<typeof caller>) =>
+    read((await role.list(owner)).find((note) => note.id === personal.id));
+  const shown = { author: "Notes", edited: "Notes", files: ["x.pdf"] };
+  assert.deepEqual(await find(admin), { ...shown, editable: true });
+  assert.deepEqual(await find(colleague), { ...shown, editable: false });
+  assert.deepEqual(
+    (await admin.history(personal)).map((row) => [row.version, row.editor?.name, row.files.length]),
+    [
+      [4, "Notes", 1],
+      [3, "Notes", 0],
+      [2, "Notes", 1],
+      [1, "Notes", 1],
+    ],
+  );
+  const untouched = (await admin.list(owner)).find((note) => note.subject === "PEDAGOGICAL");
+  assert.deepEqual([untouched?.edited, untouched?.risk], [null, null]);
   const latest = { id: personal.id, version: 4 };
   await admin.remove(latest);
   assert.equal(await admin.count(owner), 3);
