@@ -13,7 +13,7 @@ import {
 
 type Filters = Record<string, JsonValue>;
 type Context = { source: Source; refs: References; stageCodes?: ReadonlySet<string> | undefined };
-type Selection = { base: Row[]; rows: Row[]; filters: Filters };
+type Selection = { base: Row[]; rows: Row[]; filters: Filters; notes: string[] };
 type Plan = {
   people: ReadonlyMap<string, string>;
   from: string | undefined;
@@ -225,6 +225,27 @@ function validateReferences(source: Source, filters: Filters): void {
   }
 }
 
+// Inspect the visible period before any other criterion can hide a person's role.
+function personNotes(
+  { source, people }: Pick<Context, "source"> & Pick<Plan, "people">,
+  rows: Row[],
+): string[] {
+  const notes: string[] = [];
+  for (const [field, token] of people) {
+    const appears = (key: string): boolean => rows.some((row) => row[key] === token);
+    if (appears(field)) continue;
+    const other = Object.keys(source.columns).find(
+      (key) => source.columns[key]?.filter === "person" && appears(key),
+    );
+    if (other)
+      throw new SourceError(
+        `${token} não aparece em ${field}; aparece em ${other}. Use o filtro ${other}.`,
+      );
+    notes.push(`${token} não aparece neste assunto no período consultado.`);
+  }
+  return notes;
+}
+
 export function planFilters(context: Context, filters: Filters): Plan {
   const from = dateValue(filters.de);
   const to = dateValue(filters.ate);
@@ -244,10 +265,12 @@ export function planFilters(context: Context, filters: Filters): Plan {
       addCriterion(criteria, entry);
   }
   function select(rows: Row[]): Selection {
+    validateReferences(context.source, applied);
+    const notes = personNotes({ source: context.source, people }, rows);
     const base = rows.filter((row) => criteria.tests.every((test) => test(row)));
     const selected = selectCategories(criteria, { base, rows: selectPeople(criteria, base) });
     validateReferences(context.source, applied);
-    return { base, rows: selected, filters: applied };
+    return { base, rows: selected, filters: applied, notes };
   }
   const people = new Map<string, string>();
   for (const [key, value] of Object.entries(applied)) {

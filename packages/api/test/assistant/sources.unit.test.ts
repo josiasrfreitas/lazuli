@@ -14,7 +14,7 @@ const references = {
   },
   document: () => null,
   personIds: () => [],
-  personRef: (value: string) => (value.startsWith("ALUNO_") ? value : undefined),
+  personRef: (value: string) => (/^(?:ALUNO|PAGADOR)_/u.test(value) ? value : undefined),
   matchesName: (cell: string | number | boolean | null, value: string) => cell === value,
 };
 
@@ -145,4 +145,37 @@ void it("reports the omitted suggestion count only beyond thirty", () => {
   assert.throws(select, /value-30.*2 .*fora/u);
   rows.splice(30);
   assert.throws(select, /value-30$/u);
+});
+
+const installment = { aluno: "ALUNO_001", pagador: "PAGADOR_001", em_aberto: false };
+for (const [field, other] of [
+  ["pagador", "aluno"],
+  ["aluno", "pagador"],
+] as const) {
+  void it("redirects a misplaced person token to " + other + " before filtering", () => {
+    const token = installment[other];
+    const plan = planFilters(
+      { source: installments, refs: references },
+      {
+        [field]: token,
+        em_aberto: true,
+      },
+    );
+    assert.throws(() => plan.select([installment]), {
+      message: `${token} não aparece em ${field}; aparece em ${other}. Use o filtro ${other}.`,
+    });
+  });
+}
+
+void it("does not redirect a person present in both roles when other filters exclude them", () => {
+  const plan = planFilters(
+    { source: installments, refs: references },
+    {
+      pagador: installment.aluno,
+      em_aberto: true,
+    },
+  );
+  const result = plan.select([installment, { ...installment, pagador: installment.aluno }]);
+  assert.deepEqual(result.rows, []);
+  assert.deepEqual(result.notes, []);
 });
