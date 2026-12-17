@@ -40,14 +40,13 @@ export const interventions: Source = {
   example: "mes=2026-12",
   paths: ["interventions.list"],
   capabilities: [],
-  people: interventionStaff,
   columns: {
     data: field("Data", day),
     mes: field("Mês", month),
     dia_semana: field("Dia da semana", weekdays),
     intervencao: field("Intervenção", reference),
     aluno: field("Aluno", person),
-    colaborador: field("Responsável", teacher),
+    colaborador: field("Responsável", { ...teacher, people: interventionStaff }),
   },
   async query({ tx, actor, from, to, personIds, references, columns }) {
     // Keep both visible roles until the common filter can diagnose a misplaced person.

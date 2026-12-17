@@ -80,6 +80,8 @@ void it("keeps one event per agreement and reads only the affected installments"
     try {
       await db.payer.update({ where: { id: removed.payerId }, data: { deletedAt: PAYMENT_NOW } });
       const period = { de: "2026-09-30", ate: "2026-09-30" };
+      list.token(payerId, "PAGADOR");
+      list.token(removed.payerId, "PAGADOR");
       const all = await list.read(period);
       for (const id of [payerId, removed.payerId]) {
         const page = await finance(db, ADMIN.id).installments(
@@ -110,7 +112,7 @@ void it("keeps one event per agreement and reads only the affected installments"
     }
   });
   await test.test("avoids summing the same balance twice", async () => {
-    const result = await list.read({ pagador: list.token(payerId) });
+    const result = await list.read({ pagador: list.token(payerId, "PAGADOR") });
     const page = await finance(db, ADMIN.id).installments(
       { view: "all", page: 1, pageSize: 25, payerId },
       PAYMENT_NOW,
@@ -161,7 +163,10 @@ void it("keeps one event per agreement and reads only the affected installments"
         },
       });
       try {
-        const result = await list.read({ tipo_acordo: "contrato", pagador: list.token(payerId) });
+        const result = await list.read({
+          tipo_acordo: "contrato",
+          pagador: list.token(payerId, "PAGADOR"),
+        });
         assert.equal(result.total, 2);
         assert.equal(
           result.rows.reduce((sum, row) => sum + Number(row.acordado_reais), 0),
@@ -192,6 +197,10 @@ void it("keeps one event per agreement and reads only the affected installments"
           .includes(name.toLowerCase()),
       );
     }
+    assert.match(
+      aliases.mask("negociador desconhecido fez quantos acordos?"),
+      /^negociador PESSOA_NAO_LOCALIZADA_\d+ fez quantos acordos\?$/u,
+    );
     assert.ok(!aliases.deliver(aliases.token(user.id)).text.includes(user.name));
   });
   await test.test(

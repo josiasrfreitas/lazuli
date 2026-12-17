@@ -33,6 +33,8 @@ type Category =
   | { acceptedValues?: never; valueLabels?: never };
 type Template = Category & {
   classReference?: true;
+  people?: (tx: TransactionClient) => Promise<SourcePerson[]>;
+  personKind?: PersonKind;
   access: Access;
   type: "number" | "text" | "date" | "boolean";
   unit:
@@ -136,7 +138,6 @@ export type ReadContext = {
   references: References;
 };
 export type Source = {
-  people?: (tx: TransactionClient) => Promise<SourcePerson[]>;
   key: string;
   subject: string;
   meaning: string;

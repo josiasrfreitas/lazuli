@@ -48,7 +48,7 @@ export function instructions(actor: Actor, catalog: readonly VisibleSource[]): s
   const lists = catalog.map((source) => {
     const fields = source.columns
       .filter(({ name }) => !["data", "mes", "dia_semana"].includes(name))
-      .map(({ name, type }) => name + (personColumn(name) ? ":nome" : codes[type]));
+      .map(({ name, type, filter }) => name + (filter === "person" ? ":nome" : codes[type]));
     return (
       "• " +
       source.key +

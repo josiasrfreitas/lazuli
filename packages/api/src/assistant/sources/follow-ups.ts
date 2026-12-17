@@ -32,7 +32,6 @@ export const followUps: Source = {
   example: "mes=2026-12",
   paths: ["interventions.byId"],
   capabilities: [],
-  people: interventionStaff,
   columns: {
     data: field("Data", day),
     mes: field("Mês", month),
@@ -40,7 +39,7 @@ export const followUps: Source = {
     acompanhamento: field("Acompanhamento", reference),
     intervencao: field("Intervenção", reference),
     aluno: field("Aluno", person),
-    colaborador: field("Registrado por", teacher),
+    colaborador: field("Registrado por", { ...teacher, people: interventionStaff }),
   },
   async query({ tx, actor, from, to, personIds, references, columns }) {
     // Keep both visible roles until the common filter can diagnose a misplaced person.

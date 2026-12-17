@@ -7,17 +7,19 @@ import { PAYMENT_NOW } from "../support/payment-operation.js";
 
 type Session = Parameters<typeof readSource>[0];
 export function subject(input: { nome: string; paths: string[]; now?: Date }): {
-  token: (id: string) => string;
+  token: (id: string, kind?: string) => string;
   read: (filters: NonNullable<Request["filtros"]>) => Promise<Result>;
   check: (restricted: string, financial: boolean) => Promise<void>;
 } {
   const ids: string[] = [];
-  function token(id: string): string {
+  const roles = new Map<string, string>();
+  function token(id: string, kind?: string): string {
+    if (kind) roles.set(id, kind);
     if (!ids.includes(id)) ids.push(id);
-    return "REF_" + String(ids.indexOf(id) + 1);
+    return (roles.get(id) ?? "REF") + "_" + String(ids.indexOf(id) + 1);
   }
   function personIds(value: string): string[] {
-    const id = ids[Number(value.slice("REF_".length)) - 1];
+    const id = ids[Number(value.split("_")[1]) - 1];
     return id ? [id] : [];
   }
   function session(

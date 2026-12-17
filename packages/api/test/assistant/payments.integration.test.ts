@@ -41,7 +41,7 @@ void it("counts only active proofs without multiplying installment payments", as
   await list.check("arquivo", true);
   const page = await caller().finance.installmentPayments({ installmentId: item.installmentId });
   const result = await list.read({
-    pagador: list.token(item.payerId),
+    pagador: list.token(item.payerId, "PAGADOR"),
     de: "2026-01-31",
     ate: "2026-01-31",
   });
