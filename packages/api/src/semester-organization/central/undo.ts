@@ -60,6 +60,8 @@ const reversible = [
   "stage",
   "changeTrack",
   "completeExit",
+  "undoExit",
+  "undoMove",
 ];
 
 function accepts(action: string, command: Decision["action"]): boolean {

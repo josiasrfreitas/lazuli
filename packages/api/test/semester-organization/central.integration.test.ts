@@ -652,6 +652,19 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
         data: { stageId: null, planId: null },
       });
       await roundTrip({ ...scope, selection: [selected(29)], action: "stage", stageId: nextId });
+      const left = await api.decide({
+        ...scope,
+        selection: [selected(32)],
+        action: "exit",
+        reasonCode: "SCHEDULE_CONFLICT",
+        reason: "Horário",
+        lastDay: "2097-06-30",
+        pending: "Devolver o livro",
+        signed: false,
+      });
+      await roundTrip({ ...scope, selection: left, action: "undoExit" });
+      const moved = await api.decide({ ...move, selection: [selected(33)], planId: roomIds[5]! });
+      await roundTrip({ ...scope, selection: moved, action: "undoMove" });
     },
   );
   const config = {
