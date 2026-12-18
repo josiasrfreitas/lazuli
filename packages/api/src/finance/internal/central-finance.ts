@@ -57,8 +57,9 @@ export async function renewalFinance(
   const chosen = new Map<string, (typeof contracts)[number]>();
   const upcoming = new Map<string, (typeof contracts)[number]>();
   for (const row of contracts) {
-    if (row.startsOn && row.startsOn > reference) upcoming.set(row.studentId, row);
-    else if (!chosen.has(row.studentId)) chosen.set(row.studentId, row);
+    if (row.startsOn && row.startsOn > reference) {
+      if (!upcoming.has(row.studentId)) upcoming.set(row.studentId, row);
+    } else if (!chosen.has(row.studentId)) chosen.set(row.studentId, row);
   }
   for (const [studentId, row] of upcoming) if (!chosen.has(studentId)) chosen.set(studentId, row);
   const orderIds = [...chosen.values()].flatMap((item) => item.orders.map((order) => order.id));
