@@ -6,10 +6,29 @@ import { lazy, startTransition, Suspense, useId, useState, type ReactElement } f
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import motion from "../catalog-blocks/motion.module.css";
+import type { Row } from "../catalog-blocks/spec";
+import type { ChartLook } from "../inicio/answer/answer-chart";
 import answer from "../inicio/answer/answer.module.css";
 import styles from "./assistant.module.css";
-import { isRound, isTimeline, LYING_DOWN, type ChartForm, type ChartRequest } from "./chart-form";
+import {
+  isPiled,
+  chartSpan,
+  isRound,
+  isTimeline,
+  LYING_DOWN,
+  type ChartForm,
+  type ChartRequest,
+} from "./chart-form";
 import { chartColumns, chartModel, chartRowLimit, type ChartModel } from "./chart-model";
+import {
+  behind,
+  isHighlighted,
+  markWriter,
+  shareText,
+  underFigure,
+  type Point,
+} from "./chart-style";
+import chart from "./chart.module.css";
 import { formatAmount } from "./columns";
 import { FormSelect } from "./form-select";
 import { tableNotice } from "./table-part";
@@ -20,6 +39,10 @@ const AnswerChart = lazy(() =>
   import("../inicio/answer/answer-chart").then((module) => ({ default: module.AnswerChart })),
 );
 
+const HeatChart = lazy(() =>
+  import("./heat-chart").then((module) => ({ default: module.HeatChart })),
+);
+
 const PartsChart = lazy(() =>
   import("./parts-chart").then((module) => ({ default: module.PartsChart })),
 );
@@ -27,11 +50,9 @@ const PartsChart = lazy(() =>
 /** The height of a drawn chart, so nothing below moves when it arrives. */
 function ChartWaiting(): ReactElement {
   return (
-    <div
-      aria-hidden="true"
-      className={cn("h-58 rounded-md bg-muted", motion.shimmer)}
-      data-part-waiting="chart"
-    />
+    <div aria-hidden="true" className={answer.figure} data-part-waiting="chart">
+      <div className={cn(answer.plot, "rounded-md bg-muted", motion.shimmer)} />
+    </div>
   );
 }
 
@@ -46,31 +67,77 @@ function chartNotice(model: ChartModel, cut: boolean): string | null {
   return cut ? tableNotice({ total: model.total, cut }) : null;
 }
 
+/** The look of a chart with axes, from the style that was chosen. */
+function lookFor(model: ChartModel): ChartLook {
+  const { form, style, rows, pointColors, series, parts, totals, kind, reference } = model;
+  const { highlight, labels, legend } = style;
+  const piled = isPiled(form);
+  const written = labels !== "none" && (piled || form === "combo");
+  const colors = model.colors.map((color, index) =>
+    // The line of a combo has its figures beside it, on the card.
+    written && (piled || index === 0) ? underFigure(color) : color,
+  );
+  const own = new Map<Row, string>(rows.map((row, index) => [row, pointColors[index] ?? ""]));
+  const strong = (row: Row): boolean => isHighlighted(row as Point, highlight);
+  const colorAt = (index: number, row: Row): string => {
+    if (series.length === 1) {
+      const color = own.get(row) || "var(--chart-1)";
+      return written ? underFigure(color) : color;
+    }
+    const color = colors[index] ?? "var(--chart-1)";
+    return highlight.length === 0 || strong(row) ? color : behind(color);
+  };
+  return {
+    colors,
+    traced: form === "combo" && series.length === 1,
+    colorAt: isTimeline(form) ? undefined : colorAt,
+    lying: piled ? undefined : form === LYING_DOWN,
+    legend: legend === "auto",
+    // One value against a pile of them would compare a part with the whole.
+    reference: piled ? null : reference,
+    shares: form === "stacked-100" ? shareText : undefined,
+    strong: highlight.length > 0 ? strong : undefined,
+    write: markWriter(labels, { totals, kind, series, parts }),
+  };
+}
+
 function Plot({ model, title }: { model: ChartModel; title: string }): ReactElement {
   const { form } = model;
   if (isRound(form)) return <PartsChart model={model} title={title} />;
+  if (form === "heatmap") return <HeatChart model={model} title={title} />;
   return (
     <AnswerChart
       block={model.block}
       columns={model.columns}
       fitNames={isTimeline(form)}
       format={formatAmount}
-      look={{
-        colors: model.colors,
-        lying: form === "stacked" ? undefined : form === LYING_DOWN,
-      }}
+      look={lookFor(model)}
       rows={model.rows}
     />
   );
 }
 
+/** The mean or the median in words; the dashes are the line that crosses the plot. */
+function Reference({ model }: { model: ChartModel }): ReactElement | null {
+  const { reference, style, kind, form } = model;
+  if (reference === null || !style.reference) return null;
+  const name = style.reference === "mean" ? copyPt.average : copyPt.assistantMedian;
+  const crosses = !isRound(form) && !isPiled(form) && form !== "heatmap";
+  return (
+    <p className={cn(chart.reference, motion.fade)}>
+      {crosses ? <span aria-hidden="true" className={chart.dashes} /> : null}
+      {name} <strong>{formatAmount({ value: reference, type: kind })}</strong>
+    </p>
+  );
+}
+
 function Drawn({
   model,
-  title,
+  part: { title, foldedSeries: folded },
   cut,
 }: {
   model: ChartModel;
-  title: string;
+  part: ChartRequest;
   cut: boolean;
 }): ReactElement {
   const hintId = useId();
@@ -94,6 +161,12 @@ function Drawn({
           </div>
         </Suspense>
       </div>
+      <Reference model={model} />
+      {folded ? (
+        <p className={styles.notice}>
+          {formatMessage(copyPt.assistantSeriesCut, String(folded.shown), String(folded.total))}
+        </p>
+      ) : null}
       {notice ? <p className={styles.notice}>{notice}</p> : null}
     </>
   );
@@ -119,6 +192,26 @@ function About({
   );
 }
 
+function Heading({
+  part,
+  model,
+  onForm,
+}: {
+  part: ChartRequest;
+  model: ChartModel | null;
+  onForm: (form: ChartForm) => void;
+}): ReactElement {
+  return (
+    <>
+      <header className={answer.header}>
+        <h3 className={answer.title}>{part.title}</h3>
+        {model ? <About model={model} onForm={onForm} /> : null}
+      </header>
+      {part.style?.subtitle ? <p className={chart.subtitle}>{part.style.subtitle}</p> : null}
+    </>
+  );
+}
+
 export function ChartPart({ part }: { part: ChartRequest }): ReactElement {
   const [chosen, setChosen] = useState<ChartForm | null>(null);
   const { window, failure, retry } = useResult({
@@ -134,16 +227,13 @@ export function ChartPart({ part }: { part: ChartRequest }): ReactElement {
     return <ReadNotice failure={failure} message={copyPt.assistantChartFailed} onRetry={retry} />;
   if (window && !model) return <Notice message={copyPt.assistantChartFailed} />;
   return (
-    <section aria-label={part.title} className={answer.card}>
-      <header className={answer.header}>
-        <h3 className={answer.title}>{part.title}</h3>
-        {model ? <About model={model} onForm={choose} /> : null}
-      </header>
-      {window && model ? (
-        <Drawn cut={window.cut} model={model} title={part.title} />
-      ) : (
-        <ChartWaiting />
-      )}
+    <section
+      aria-label={part.title}
+      className={cn(answer.card, styles.card)}
+      data-span={chartSpan(model?.form ?? part.form)}
+    >
+      <Heading model={model} onForm={choose} part={part} />
+      {window && model ? <Drawn cut={window.cut} model={model} part={part} /> : <ChartWaiting />}
     </section>
   );
 }

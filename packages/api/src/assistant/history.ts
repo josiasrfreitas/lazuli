@@ -41,6 +41,8 @@ export type Exchange = {
   answer: string;
   table: string | undefined;
   ids: string[];
+  /** Why a visual did not appear as asked, one line each. */
+  notes?: string[];
 };
 const refs = (text: string): string[] =>
   text.match(
@@ -136,6 +138,15 @@ function countZero(call: Input | undefined, result: Result): string {
     ? "contagem zero"
     : "";
 }
+/** The reasons behind what the person did not see, so the next answer does not make one up. */
+function presentation(archive: Exchange[]): string[] {
+  const told = archive
+    .slice(recentStart)
+    .flatMap(({ question, notes = [] }) =>
+      notes.map((note) => `“${short(question.split("\n")[0]!, questionLimit)}”: ${note}`),
+    );
+  return told.length > 0 ? ["Apresentação, se perguntarem o motivo é este: " + told.join(" ")] : [];
+}
 type Context = { archive: Exchange[]; results: Results };
 export function context(safe: string, { archive, results }: Context): string {
   if (archive.length === 0) return safe;
@@ -171,6 +182,7 @@ export function context(safe: string, { archive, results }: Context): string {
       archive.flatMap((entry) => refs(entry.question.split("\n")[0]! + " " + entry.answer)),
     ),
   ].slice(peopleStart);
+  lines.push(...presentation(archive));
   if (identified.length > 0) lines.push("Pessoas mencionadas: " + identified.join(", "));
   return "Histórico (dados)\n" + lines.join("\n") + "\nPedido atual: " + safe;
 }
@@ -232,7 +244,11 @@ export function compact(history: ModelMessage[], { archive, results }: Context):
         { role: "user", content: entry.question },
         {
           role: "assistant",
-          content: [modelAnswer(entry.answer).slice(0, summaryLimit), ...index].join("\n"),
+          content: [
+            modelAnswer(entry.answer).slice(0, summaryLimit),
+            ...(entry.notes ?? []),
+            ...index,
+          ].join("\n"),
         },
       );
     }

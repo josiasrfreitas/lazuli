@@ -8,7 +8,7 @@ import { steps, guide, type Output } from "./steps.js";
 import { origin, projectOrigins, joined, retainJoinMarker } from "./lineage.js";
 import { assertStepLimits } from "./limits.js";
 import { displayGroups } from "./groups.js";
-import { label } from "./units.js";
+import { additiveColumns, label, told } from "./units.js";
 import type { Context, Engine, Input } from "./contract.js";
 import { VerificationUnavailable } from "./verification-unavailable.js";
 import { Busy } from "./busy.js";
@@ -157,7 +157,7 @@ function loadTables(input: Input, results: Results): Result[] {
         id + " foi cortado. Refaça a leitura com filtros mais específicos ou use indicadores.",
       );
     if (table.joined) retainJoinMarker(table.rows);
-    return { ...table, name: id, coverage: source(table, id) };
+    return { ...table, additive: additiveColumns(table), name: id, coverage: source(table, id) };
   });
 }
 async function calculateSql(
@@ -199,7 +199,7 @@ function assemble(
         groupKeys.filter((field) => names.includes(field)),
       ),
     },
-    known,
+    toldUnits(known, tables),
   );
   transferOrigins(output, labeled);
   const totals = grand
@@ -210,6 +210,9 @@ function assemble(
         ]),
       )
     : undefined;
+  const additive = labeled.columns
+    .filter((_column, index) => output.additive?.includes(names[index]!))
+    .map((column) => column.name);
   const installments = included ?? inheritedInstallments(output, tables);
   return {
     name: "calcular",
@@ -218,6 +221,9 @@ function assemble(
     ...subsetWarning(output, tables),
     ...(installments ? { installments } : {}),
     ...labeled,
+    ...(additive.length > 0 ? { additive } : {}),
+    ...hiddenMeasures(output, labeled.columns),
+    ...(output.limited ? { limited: true as const } : {}),
     ...(totals ? { totals } : {}),
     total: rows.length,
     cut: false,
@@ -226,6 +232,19 @@ function assemble(
       ...(descriptions.size > 0 ? { pivo: Object.fromEntries(descriptions) } : {}),
     },
   };
+}
+
+/** Counts and hours are kept as lineage: the model reads them by their names, as before. */
+function toldUnits(known: Output["known"], tables: Result[]): Output["known"] {
+  const given = new Set(tables.flatMap((table) => table.columns.map((column) => column.unit)));
+  return new Map([...known].filter(([, unit]) => unit && (told.has(unit) || given.has(unit))));
+}
+function hiddenMeasures({ known, names }: Output, columns: Column[]): Pick<Result, "measures"> {
+  const hidden = columns.flatMap(({ name, type, unit }, index) => {
+    const measure = known.get(names[index]!);
+    return type === "number" && measure && !unit ? [[name, measure] as const] : [];
+  });
+  return hidden.length > 0 ? { measures: Object.fromEntries(hidden) } : {};
 }
 
 function isGroup(value: JsonValue): value is string {

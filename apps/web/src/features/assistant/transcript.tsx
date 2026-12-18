@@ -23,6 +23,7 @@ import { TechnicalDetails } from "./technical-details";
 import styles from "./assistant.module.css";
 import { ChartPart } from "./chart-part";
 import { LapisMark, type LapisPose } from "./lapis-mark";
+import { NumbersPart } from "./numbers-part";
 import { Notice, PartBoundary } from "./part-frame";
 import { TablePart } from "./table-part";
 import { turnText, type Progress, type Turn, type TurnPart } from "./turn";
@@ -66,7 +67,9 @@ function TextPart({ text, streaming }: { text: string; streaming: boolean }): Re
     <Suspense
       fallback={<div className="min-w-0 whitespace-pre-wrap text-body text-foreground">{text}</div>}
     >
-      <Markdown streaming={streaming}>{text}</Markdown>
+      <div className={styles.prose}>
+        <Markdown streaming={streaming}>{text}</Markdown>
+      </div>
     </Suspense>
   );
 }
@@ -86,6 +89,9 @@ function PartView({ part, streaming }: { part: TurnPart; streaming: boolean }): 
     }
     case "table": {
       return <TablePart part={part} />;
+    }
+    case "numbers": {
+      return <NumbersPart part={part} />;
     }
     case "omitted": {
       return <Notice message={failureOf(part)} />;
@@ -167,13 +173,22 @@ function Answer({
           <LapisMark pose={poseOf(turn)} />
           {copyPt.assistantName}
         </div>
-        {turn.parts.map((part) => (
-          <div className={cn("min-w-0", motion.enter)} key={part.position}>
-            <PartBoundary message={failureOf(part)}>
-              <PartView part={part} streaming={running && part === last && !turn.progress} />
-            </PartBoundary>
+        {turn.parts.length > 0 ? (
+          <div className={styles.parts}>
+            {turn.parts.map((part) => (
+              <div
+                className={cn(styles.part, motion.enter)}
+                data-part={part.type}
+                data-width={"width" in part ? part.width : undefined}
+                key={part.position}
+              >
+                <PartBoundary message={failureOf(part)}>
+                  <PartView part={part} streaming={running && part === last && !turn.progress} />
+                </PartBoundary>
+              </div>
+            ))}
           </div>
-        ))}
+        ) : null}
         {running && turn.progress ? <Waiting progress={turn.progress} /> : null}
         {turn.status === "stopped" || turn.status === "failed" ? (
           <Ending landing={landing} onRetry={onRetry} turn={turn} />

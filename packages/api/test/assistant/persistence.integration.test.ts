@@ -286,7 +286,11 @@ void it("replays a stored legacy chart and preserves an explicit form on the sam
   });
   const { id } = await conversation.read({ nome: "lista_turmas" });
   const old = { type: "chart", result: id, title: "Turmas", ["x"]: "turma", ["y"]: "vagas" };
-  const parts = [old, { ...old, form: "bar-horizontal", extra: [], split: null }];
+  const parts = [
+    old,
+    { ...old, form: "bar-horizontal", extra: [], split: null },
+    { type: "table", result: id, title: "Turmas", columns: ["turma"] },
+  ];
   active.history.archive.push({
     turn,
     question: "Quantas turmas?",
@@ -306,6 +310,7 @@ void it("replays a stored legacy chart and preserves an explicit form on the sam
   assert.match(replayed, /"type":"done"/u);
   assert.match(replayed, /"form":"bar"/u);
   assert.match(replayed, /"form":"bar-horizontal"/u);
+  assert.match(replayed, /"type":"table".*"width":"full","style":null/u);
   assert.equal(send.mock.callCount(), 0);
 });
 

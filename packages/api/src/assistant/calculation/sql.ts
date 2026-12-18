@@ -1,5 +1,6 @@
 import { CalculationError, type CalculationCode } from "../codes.js";
-import { narrowsSubset, partialResult } from "./sql-subset.js";
+import { limitedInside, limitRemoves, narrowsSubset, partialResult } from "./sql-subset.js";
+import { sqlAdditive } from "./sql-additive.js";
 import { civilDate } from "./dates.js";
 import { copy } from "./lineage.js";
 import type { Result, Row } from "../result.js";
@@ -62,10 +63,11 @@ export async function runSql(
       "Resultado grande demais. Agrupe ou restrinja o período.",
     );
 
-  await checkJoin(request, result.rows);
+  const projected = await checkJoin(request, result.rows);
   const { rows, columns: names } = result;
   const covered = coverage(input, { tables, engine: "sql", rows, groups: request.groups });
   const summary = await sqlTotals(request);
+  const limited = await limitRemoves(request, rows.length);
   const included = await sqlInstallments(request, { rows, names });
   return {
     covered,
@@ -73,13 +75,15 @@ export async function runSql(
       rows,
       names,
       included,
-      partial: await partialResult(request, rows),
+      partial: await partialResult(request, { rows, limited }),
+      limited: limited || limitedInside(request) || tables.some((table) => table.limited),
       narrowed: narrowsSubset(request),
       omitInstallments: /\bfilter\s*\(/iu.test(sql),
-      known: sqlUnits(sql, tables),
+      known: sqlUnits(request, names),
       descriptions: new Map(),
       groupKeys: summary.grouped ? names : [],
       grand: summary.grand,
+      additive: projected.length > 0 ? projected : sqlAdditive(request, names),
     },
   };
 }

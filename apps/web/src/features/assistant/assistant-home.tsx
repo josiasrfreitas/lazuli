@@ -70,6 +70,7 @@ export function AssistantHome({
   subjects,
   blocked = false,
   notice,
+  options,
   frame,
 }: {
   engine: AssistantEngine;
@@ -80,6 +81,8 @@ export function AssistantHome({
   blocked?: boolean;
   /** Why, when there is something to say. It stands right above the composer. */
   notice?: ReactNode;
+  /** What the composer shows beside its action. */
+  options?: ReactNode;
   /** Draws the page around the conversation, with its own action. */
   frame: (input: { newConversation: ReactNode; body: ReactNode }) => ReactElement;
 }): ReactElement {
@@ -110,11 +113,11 @@ export function AssistantHome({
   // first question turns the opening into a conversation.
   const body = (
     <AssistantSource.Provider value={source}>
-      <div className={home.chat}>
+      <div className={styles.screen} data-talking={empty ? undefined : true}>
         {empty ? (
           <Opening name={name} />
         ) : (
-          <div className={home.transcript}>
+          <div className={cn(home.transcript, styles.transcript)}>
             <AssistantTranscript landing={closed} onRetry={assistant.retry} turns={turns} />
           </div>
         )}
@@ -126,6 +129,7 @@ export function AssistantHome({
             compact={!empty}
             onAsk={assistant.ask}
             onStop={assistant.stop}
+            options={options}
           />
         </div>
         {empty && questions.length > 0 ? (

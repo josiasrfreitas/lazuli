@@ -1,10 +1,12 @@
+import { withoutInvalidCalls, toolHint } from "./tool-feedback.js";
 import type { ToolDetail } from "./answer.js";
 import { failureDetails, type FailureDetails } from "./diagnostics.js";
 import { AssistantError } from "./failure.js";
 import { EngineError } from "./engine-error.js";
-import { newRecord, note, type AnswerRecord } from "./record.js";
+import { newRecord, note, type AnswerRecord, type PieceRecord } from "./record.js";
 import { outputLimit } from "./meter.js";
 import {
+  NoSuchToolError,
   streamText,
   type LanguageModelUsage,
   type LanguageModel,
@@ -22,11 +24,12 @@ import {
 } from "./history.js";
 import { instructions, type Actor } from "./prompt.js";
 import { load, tools, type Events } from "./tools.js";
-import { decode, output } from "./parts.js";
+import { decodeResponse } from "./recover.js";
+import { output } from "./parts.js";
 import type { Input } from "./calculation/contract.js";
 import type { Conversation, VisibleSource } from "./session.js";
 import type { Results } from "./result.js";
-import type { Decoded } from "./parts.js";
+import type { Decoded, PieceNote } from "./parts.js";
 
 type OpenTurn = { question: string; history: History; conversation: Conversation };
 type Turn = Omit<OpenTurn, "conversation"> & {
@@ -90,11 +93,44 @@ function repairRequest(decoded: Decoded): ModelMessage {
     ].join(" "),
   };
 }
-async function consume(stream: ReturnType<typeof streamText>["fullStream"]): Promise<void> {
+function abortFailure(state: Run): EngineError {
+  if (state.abort.signal.aborted) return new EngineError("tool_abort");
+  return new EngineError(state.signal.aborted ? "deadline" : "stream_abort");
+}
+async function consume(
+  stream: ReturnType<typeof streamText>["fullStream"],
+  state: Run,
+): Promise<void> {
+  const invalid = new Set<string>();
   for await (const chunk of stream) {
-    if (chunk.type === "error") throw chunk.error;
-    if (chunk.type === "tool-error" || chunk.type === "abort") throw new EngineError("interrupted");
+    switch (chunk.type) {
+      case "error": {
+        throw chunk.error;
+      }
+      case "abort": {
+        throw abortFailure(state);
+      }
+      case "tool-call": {
+        if (chunk.invalid) {
+          invalid.add(chunk.toolCallId);
+          const cause = NoSuchToolError.isInstance(chunk.error)
+            ? "unknown_tool"
+            : "invalid_tool_input";
+          state.report.failure?.(failureDetails(new EngineError(cause), state.timing));
+        }
+        break;
+      }
+      case "tool-error": {
+        if (!invalid.delete(chunk.toolCallId)) throw new EngineError("tool_error");
+        break;
+      }
+    }
   }
+}
+function rejectedCalls(
+  calls: readonly { invalid?: boolean | undefined; toolCallId: string }[],
+): Set<string> {
+  return new Set(calls.filter((call) => call.invalid).map((call) => call.toolCallId));
 }
 type Candidate = { decoded: Decoded; response: ModelMessage[] };
 async function attempt(
@@ -122,6 +158,7 @@ async function attempt(
     onError: () => null,
   };
   let completed = 0;
+  let invalid = new Set<string>();
   const run = streamText({
     ...options,
     tools: tools(conversation, {
@@ -137,41 +174,56 @@ async function attempt(
     }),
     onStepEnd: async (step) => {
       completed++;
+      invalid = rejectedCalls(step.toolCalls);
       for (const call of step.toolCalls) {
+        if (call.invalid) continue;
         if (call.input && typeof call.input === "object")
           runState.report.call?.(call.toolName, call.input as object);
       }
       await runState.report.finish?.(step.usage);
     },
     stopWhen: () => rewrite || completed >= initialSteps,
-    prepareStep: () => {
+    prepareStep: ({ messages: input }) => {
       runState.timing.step++;
       note(() => runState.record.steps++);
       runState.timing.startedAt = performance.now();
-      return { toolChoice: rewrite || completed >= initialSteps - 1 ? "none" : "auto" };
+      return {
+        toolChoice: rewrite || completed >= initialSteps - 1 ? "none" : "auto",
+        ...(invalid.size > 0
+          ? { messages: [...withoutInvalidCalls(input, invalid), toolHint] }
+          : {}),
+      };
     },
   });
-  await consume(run.fullStream);
+  await consume(run.fullStream, runState);
   signal.throwIfAborted();
   const steps = await run.steps;
   const last = steps.at(-1);
   if (last?.finishReason !== "stop") throw new EngineError("incomplete_answer");
-  messages.push(...steps.slice(0, -1).flatMap((step) => step.response.messages));
-  const number = rewrite ? 2 : 1;
-  const decoded = await decode(last.text, {
-    conversation,
-    results,
-    tell: (piece) => runState.record.pieces.push({ attempt: number, ...piece }),
-  });
+  for (const step of steps.slice(0, -1)) {
+    messages.push(...withoutInvalidCalls(step.response.messages, rejectedCalls(step.toolCalls)));
+  }
+  const tell = recorder(runState, rewrite ? 2 : 1);
+  const decoded = await decodeResponse(last.text, { conversation, results, tell });
   return { decoded, response: last.response.messages };
 }
+function recorder({ record }: Run, number: PieceRecord["attempt"]): PieceNote {
+  return (piece) => record.pieces.push({ attempt: number, ...piece });
+}
 
+/** Words explain what was refused, and a valid visual of the same kind needs no explanation. */
+function settles(piece: Decoded["answer"][number], { refused = [] }: Decoded): boolean {
+  if (piece?.type === "text") return Boolean(piece.text.trim());
+  return piece !== null && refused.includes(piece.type);
+}
 function worse(first: Decoded, next: Decoded): boolean {
+  if (
+    first.refusedTotal &&
+    !next.answer.some((piece) => piece?.type === "table" && piece.totalValues)
+  )
+    return true;
   if (first.alternative)
-    return (
-      !next.answer.some((piece) => piece?.type === "text" && piece.text.trim()) ||
-      next.problems.length > 0
-    );
+    return next.problems.length > 0 || !next.answer.some((piece) => settles(piece, first));
   const requested = first.answer.filter((piece) => piece?.type !== "text").length;
   const delivered = next.answer.filter((piece) => piece && piece.type !== "text").length;
   return delivered < requested || next.problems.length > first.problems.length;
@@ -277,10 +329,11 @@ async function complete(
       calls,
       ids: [...calls.keys()],
       index: resultIndex([...calls.keys()], results),
+      ...(decoded.notes.length > 0 ? { notes: decoded.notes } : {}),
       table: decoded.answer.find((piece) => piece?.type === "table")?.result,
     },
   ];
-  if (decoded.alternative || decoded.answer.includes(null))
+  if (decoded.recovered || decoded.alternative || decoded.answer.includes(null))
     retainAccepted(messages, decoded.masked);
   compact(messages, { archive, results });
   signal.throwIfAborted();

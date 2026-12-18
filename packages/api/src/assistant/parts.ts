@@ -1,3 +1,5 @@
+import type { JsonValue } from "../catalog/definition.js";
+import { ASSISTANT_TABLE_COLUMNS } from "@lazuli/validators";
 import { EngineError } from "./engine-error.js";
 import { Output } from "ai";
 import { z } from "zod/v4";
@@ -6,31 +8,27 @@ import {
   chartProblem,
   legacyForm,
   timeRequired,
+  withoutEcho,
   type PieceProblem,
 } from "./chart.js";
+import { part, storedPart, type Candidate } from "./part-schema.js";
+import { chartProjection, tableProjection, PartError, requirePart, numbers } from "./visuals.js";
+import type { AnswerPart } from "./answer.js";
 import { describePiece, note, type PieceRecord } from "./record.js";
-import { chartForms, type AnswerPart } from "./answer.js";
 import type { Conversation } from "./session.js";
+import { refusalNote, visualName } from "./reasons.js";
 import { SourceError } from "./sources/contract.js";
 import type { Result, Results } from "./result.js";
 
-const titleLimit = 160,
-  columnLimit = 8,
+export const titleLimit = 160,
+  columnLimit = ASSISTANT_TABLE_COLUMNS,
   partLimit = 6;
-const field = z.string();
-const data = { result: field, title: field };
-const oldChart = z.strictObject({ type: z.literal("chart"), ...data, ["x"]: field, ["y"]: field });
-const part = z.union([
-  z.strictObject({ type: z.literal("text"), text: field }),
-  oldChart.extend({ form: z.enum(chartForms), extra: z.array(field), split: field.nullable() }),
-  z.strictObject({ type: z.literal("table"), ...data, columns: z.array(field) }),
-]);
 const envelope = z.strictObject({ parts: z.array(part) });
 // Ask for a strict envelope but validate each piece separately to preserve valid siblings.
 export const output = Output.object({ schema: envelope });
 
-type Visual = Exclude<AnswerPart, { type: "text" }>;
-function problem(piece: Visual, result: Result): PieceProblem | undefined {
+type Visual = Extract<AnswerPart, { type: "table" | "chart" }>;
+export function problem(piece: Visual, result: Result): PieceProblem | undefined {
   const columns = piece.type === "table" ? piece.columns : chartColumns(piece);
   const issue = layoutProblem(piece.title, columns);
   if (issue) return issue;
@@ -57,90 +55,93 @@ export type Decoded = {
   masked: string;
   answer: (AnswerPart | null)[];
   alternative?: boolean;
+  /** The kinds of visual that were refused, when an alternative took their place. */
+  refused?: string[];
+  recovered?: boolean;
+  refusedTotal?: boolean;
   unknown: boolean;
   problems: string[];
+  /** What the next turn is told of each visual that did not appear as asked; `""` for the others. */
+  notes: string[];
 };
+export type Reader = { conversation: Pick<Conversation, "deliver" | "result">; results: Results };
+
 /** Told of each piece as soon as it is checked, so that a refusal is kept even if decoding fails. */
-export type PieceNote = (piece: Omit<PieceRecord, "attempt">) => void;
-type Reader = { conversation: Pick<Conversation, "deliver" | "result">; results: Results };
-const storedPart = part.or(oldChart);
+export type PieceNote = (piece: Omit<PieceRecord, "attempt">, position: number) => void;
 const rawPiece = z.object({ type: z.string().optional(), form: z.string().optional() });
 const invalidFormat: PieceProblem = { code: "piece_format", text: "formato inválido." };
-/** Whether the piece reaches the person in a form that nobody asked for. */
-function adapted(asked: z.infer<typeof storedPart> | undefined, shown: AnswerPart): boolean {
-  return shown.type === "chart" && !(asked && "form" in asked && asked.form === shown.form);
-}
 const envelopeOf = z.strictObject({ parts: z.array(z.unknown()).max(partLimit) });
-type Value = z.infer<typeof envelopeOf>["parts"][number];
-type Checking = Reader & { schema: typeof part | typeof storedPart; tell: PieceNote };
-/** A piece checked. What the log keeps of it is told at once. */
-async function check(
-  value: Value,
-  { schema, tell, ...reader }: Checking,
-): Promise<PieceProblem | AnswerPart> {
-  const piece = schema.safeParse(value).data;
-  const parsed = piece ? await validate(piece, reader) : invalidFormat;
-  const described = describePiece(rawPiece.safeParse(value).data ?? {});
-  tell(
-    "code" in parsed
-      ? { ...described, outcome: "refused", code: parsed.code }
-      : { ...described, outcome: adapted(piece, parsed) ? "adapted" : "accepted" },
-  );
-  return parsed;
+export function describe(value: JsonValue | object): Pick<PieceRecord, "type" | "form"> {
+  return describePiece(rawPiece.safeParse(value).data ?? {});
+}
+/** What the log keeps of a piece: as asked, with the code of what kept it from being shown so. */
+function recordOf(
+  value: JsonValue | object,
+  parsed: PieceProblem | AnswerPart,
+): Omit<PieceRecord, "attempt"> {
+  const described = describe(value);
+  if ("code" in parsed) return { ...described, outcome: "refused", code: parsed.code };
+  if (parsed.type !== "chart") return { ...described, outcome: "accepted" };
+  if (parsed.foldedSeries) return { ...described, outcome: "adapted", code: "chart_many_series" };
+  // A chart from before the forms is drawn in one that nobody asked for.
+  return { ...described, outcome: described.form === parsed.form ? "accepted" : "adapted" };
 }
 export async function decode(
   raw: string,
   { conversation, results, stored, tell }: Reader & { stored?: boolean; tell?: PieceNote },
 ): Promise<Decoded> {
-  const { parts } = envelopeOf.parse(JSON.parse(raw));
+  const parts = envelopeOf.parse(JSON.parse(raw)).parts as JsonValue[];
   // Keep the original aliases for revalidation, but never retry an omitted position.
-  const accepted: (AnswerPart | null)[] = [];
-  const answer: (AnswerPart | null)[] = [];
-  const problems: string[] = [];
+  const [accepted, answer]: [(Candidate | null)[], (AnswerPart | null)[]] = [[], []];
+  const [problems, notes]: [string[], string[]] = [[], []];
   const schema = stored ? storedPart : part;
   let unknown = false;
+  const show = async (text: string): Promise<string> => {
+    const delivered = await conversation.deliver(text);
+    if (delivered.unknown.length > 0) unknown = true;
+    return delivered.text;
+  };
   for (const value of parts) {
-    const parsed = await check(value, {
-      schema,
-      conversation,
-      results,
-      tell: (piece) => note(() => tell?.(piece)),
-    });
+    const piece = schema.safeParse(value).data;
+    const parsed = piece ? await validate(piece, { conversation, results, stored }) : invalidFormat;
+    note(() => tell?.(recordOf(value, parsed), notes.length));
+    notes.push(noteFor(value, parsed));
     if ("code" in parsed) {
       problems.push(`Peça ${answer.length + 1} — ${parsed.text}`);
       accepted.push(null);
       answer.push(null);
       continue;
     }
-
-    accepted.push(parsed);
-    const delivered = await reveal(parsed, conversation);
-    unknown ||= delivered.unknown;
-    answer.push(delivered.piece);
+    accepted.push(piece!);
+    answer.push(await reveal(parsed, show));
   }
   if (!unknown && !answer.some((piece) => hasContent(piece)))
-    return alternative(problems, !stored && hasVisual(parts));
-  return { answer, unknown, problems, masked: JSON.stringify({ parts: accepted }) };
+    return { ...nothingShown(parts, { problems, stored }), notes };
+  return { answer, unknown, problems, notes, masked: JSON.stringify({ parts: accepted }) };
 }
-async function reveal(
-  piece: AnswerPart,
-  conversation: Reader["conversation"],
-): Promise<{ piece: AnswerPart; unknown: boolean }> {
-  const { text, unknown } = await conversation.deliver(
-    piece.type === "text" ? piece.text : piece.title,
-  );
-  return {
-    piece: piece.type === "text" ? { ...piece, text } : { ...piece, title: text },
-    unknown: unknown.length > 0,
-  };
+const visualKind = z.object({ type: z.enum(["chart", "table", "numbers"]) });
+/** What the next turn is told of a piece: its refusal, or the series added up into "Outros". */
+function noteFor(value: JsonValue, parsed: PieceProblem | AnswerPart): string {
+  if ("code" in parsed) return refusalNote(value, { problem: parsed.text });
+  return parsed.type === "chart" && parsed.foldedSeries ? foldedNote(parsed) : "";
 }
-const visualKind = z.object({ type: z.enum(["chart", "table"]) });
-function hasVisual(parts: Parameters<typeof visualKind.safeParse>[0][]): boolean {
-  return parts.some((value) => visualKind.safeParse(value).success);
+function foldedNote(chart: Extract<AnswerPart, { type: "chart" }>): string {
+  const { shown, total } = chart.foldedSeries!;
+  return `Adaptado: ${visualName(chart)} com ${total} séries mostra as ${shown} maiores pelo total e junta o restante em Outros, porque mais de 8 séries não se distinguem.`;
 }
-function alternative(problems: string[], refused: boolean): Decoded {
-  // Without a refused visual there is nothing to explain.
-  if (!refused) throw new EngineError("empty_answer");
+/** Every visual was refused: the person is told so. Without even a visual, there was no answer. */
+function nothingShown(
+  parts: JsonValue[],
+  { problems, stored }: { problems: string[]; stored: boolean | undefined },
+): Omit<Decoded, "notes"> {
+  const refused = visualKinds(parts);
+  if (stored || refused.length === 0) throw new EngineError("empty_answer");
+  return { ...alternative(problems), refused };
+}
+function visualKinds(parts: JsonValue[]): string[] {
+  return parts.flatMap((value) => visualKind.safeParse(value).data?.type ?? []);
+}
+function alternative(problems: string[]): Omit<Decoded, "notes"> {
   // Only fixed copy can reach the reader. Validation details may contain internal identifiers.
   const text = problems.some((issue) => issue.endsWith(timeRequired))
     ? timeRequired
@@ -158,29 +159,92 @@ function hasContent(piece: AnswerPart | null): boolean {
   return piece !== null && (piece.type !== "text" || Boolean(piece.text.trim()));
 }
 
+async function reveal(
+  piece: AnswerPart,
+  show: (text: string) => Promise<string>,
+): Promise<AnswerPart> {
+  if (piece.type === "text") return { ...piece, text: await show(piece.text) };
+  if (piece.type === "numbers") {
+    const items = [];
+    for (const item of piece.items) {
+      const compare = item.compare
+        ? { ...item.compare, label: await show(item.compare.label) }
+        : null;
+      items.push({ ...item, label: await show(item.label), compare });
+    }
+    return { ...piece, items };
+  }
+  const title = await show(piece.title);
+  if (piece.type === "table" || !piece.style) return { ...piece, title };
+  const { subtitle, highlight } = piece.style;
+  const labels = [];
+  for (const label of highlight) labels.push(await show(label));
+  return {
+    ...piece,
+    title,
+    style: { ...piece.style, highlight: labels, subtitle: subtitle ? await show(subtitle) : null },
+  };
+}
+
+function reader({ conversation, results }: Reader): (id: string) => Promise<Result> {
+  const checked = new Map<string, Result>();
+  return async (id) => {
+    requirePart(/^r[1-9]\d*$/u.test(id), {
+      code: "piece_unknown_result",
+      text: "use um resultado rN existente.",
+    });
+    try {
+      const result = checked.get(id) ?? (await conversation.result(id));
+      checked.set(id, result);
+      results.set(id, result);
+      return result;
+    } catch (error) {
+      if (error instanceof SourceError)
+        throw new PartError({
+          code: "piece_unknown_result",
+          text: `resultado ${id} inexistente ou indisponível.`,
+        });
+      throw error;
+    }
+  };
+}
+/** Only what passed is ever stored, so one of these without proof is older than the proof. */
+const proven = new Set(["ring", "pie", "stacked", "stacked-100"]);
+function vouched(
+  loaded: Result,
+  { piece, stored }: { piece: Candidate; stored: boolean | undefined },
+): Result {
+  return stored && "form" in piece && proven.has(piece.form)
+    ? { ...loaded, vouched: true }
+    : loaded;
+}
+/** A chart stored before the forms existed takes the one it was drawn with. */
+function completed(
+  piece: Exclude<Candidate, { type: "text" | "numbers" }>,
+  result: Result,
+): Visual {
+  if (piece.type !== "chart" || "form" in piece) return piece;
+  const form = legacyForm(result.rows, piece);
+  return { ...piece, form, extra: [], split: null, width: "full", style: null };
+}
 async function validate(
-  piece: z.infer<typeof storedPart>,
-  { conversation, results }: Reader,
+  piece: Candidate,
+  { stored, ...context }: Reader & { stored: boolean | undefined },
 ): Promise<PieceProblem | AnswerPart> {
   if (piece.type === "text") return piece;
-  const kind = piece.type === "table" ? "tabela" : "gráfico";
-  if (!/^r[1-9]\d*$/u.test(piece.result))
-    return { code: "piece_unknown_result", text: kind + ": use um resultado rN existente." };
+  const kind = { table: "tabela", chart: "gráfico", numbers: "números" }[piece.type];
+  const load = reader(context);
   try {
-    const result = await conversation.result(piece.result);
-    results.set(piece.result, result);
-    const visual =
-      piece.type === "chart" && !("form" in piece)
-        ? { ...piece, form: legacyForm(result.rows, piece), extra: [], split: null }
-        : piece;
+    if (piece.type === "numbers") return await numbers(piece, load);
+    const result = vouched(await load(piece.result), { piece, stored });
+    const visual = withoutEcho(completed(piece, result));
     const issue = problem(visual, result);
-    return issue ? { ...issue, text: kind + ": " + issue.text } : visual;
+    if (issue) throw new PartError(issue);
+    return visual.type === "table"
+      ? tableProjection(visual, result)
+      : chartProjection(visual, result);
   } catch (error) {
-    if (error instanceof SourceError)
-      return {
-        code: "piece_unknown_result",
-        text: `${kind}: resultado ${piece.result} inexistente ou indisponível.`,
-      };
+    if (error instanceof PartError) return { ...error.problem, text: kind + ": " + error.message };
     throw error;
   }
 }

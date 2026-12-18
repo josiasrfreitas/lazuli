@@ -315,6 +315,8 @@ for (const role of ["ADMIN", "COORDINATOR", "SECRETARY", "SYSTEM_ADMIN", "TEACHE
     const disabled = await askAs({ ...user, isEnabled: false }, store);
     assert.equal(first.status, allowed ? 200 : 403);
     assert.equal(status.mayUse, allowed);
+    // Which model answers is for the developer only.
+    assert.equal("lapisModelId" in status, role === "SYSTEM_ADMIN");
     assert.equal(disabled.status, 403);
     store.settings.allowedUserIds = [];
     const afterRemoval = await caller.chat.status();

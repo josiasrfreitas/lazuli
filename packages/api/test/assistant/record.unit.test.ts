@@ -79,7 +79,8 @@ const conversation: Conversation = {
 };
 
 void test("records what an answer did without a word of it", async () => {
-  const chart = { type: "chart", form: "bar", extra: [], split: null, result: "r9" };
+  const layout = { extra: [], split: null, width: "full", style: null };
+  const chart = { type: "chart", form: "bar", ...layout, result: "r9" };
   const steps = [
     call("consultar", { nome: "lista_alunos", filtros: { de: "2026-01-01", [secret]: "x" } }),
     call("calcular", { ids: ["r9"], motor: "sql", sql: `SELECT '${secret}' AS nome FROM r9` }),

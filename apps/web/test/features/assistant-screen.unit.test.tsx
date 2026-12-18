@@ -3,6 +3,7 @@ import { after, it } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import type { AnswerEvent, ResultRequest } from "@lazuli/api";
+import { ASSISTANT_EVERY_ROW, ASSISTANT_PAGE_SIZE } from "@lazuli/validators";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 
@@ -44,6 +45,7 @@ Object.assign(globalThis, {
 after(() => window.close());
 const { createRoot } = await import("react-dom/client");
 const { AssistantHome } = await import("../../src/features/assistant/assistant-home.js");
+const { default: LapisHome } = await import("../../src/features/assistant/lapis-home.js");
 const { recordedEngine, recordedSubjects } =
   await import("../support/recorded-assistant/engine.js");
 const { createTRPCClient, trpc } = await import("../../src/lib/trpc.js");
@@ -99,6 +101,10 @@ async function until(holds: () => boolean): Promise<void> {
     await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
   assert.ok(holds(), "the screen never reached the expected state");
 }
+
+/** A page of a table, and its rows without the room a last page keeps. */
+const PAGE = ASSISTANT_PAGE_SIZE;
+const ROWS = "tbody tr:not([aria-hidden])";
 
 const OVERDUE = "Quem está com mensalidade atrasada?";
 
@@ -160,11 +166,11 @@ void it("asks the server for each page and for the order, and never sorts the pa
   const { engine, reads } = spied();
   const screen = open(engine);
   await press(screen, OVERDUE);
-  await until(() => screen.host.querySelectorAll("tbody tr").length === 25);
+  await until(() => screen.host.querySelectorAll(ROWS).length === PAGE);
   assert.match(screen.host.textContent, /63 registros/u);
   assert.match(screen.host.querySelector("tfoot")?.textContent ?? "", /Total/u);
   await press(screen, "Próxima página");
-  await until(() => reads.at(-1)?.offset === 25);
+  await until(() => reads.at(-1)?.offset === PAGE);
   const header = [...screen.host.querySelectorAll("th button")].find((one) =>
     one.textContent.includes("Falta pagar"),
   );
@@ -175,7 +181,44 @@ void it("asks the server for each page and for the order, and never sorts the pa
   });
   await until(() => reads.at(-1)?.sort?.column === "saldo_reais");
   assert.equal(reads.at(-1)?.offset, 0);
-  assert.ok(reads.every((read) => read.limit === 25));
+  assert.ok(reads.every((read) => read.limit === PAGE));
+  screen.close();
+});
+
+void it("draws a grouped table from one read of every row, in a size the server accepts", async () => {
+  const grouped: AnswerEvent = {
+    type: "part",
+    position: 0,
+    part: {
+      type: "table",
+      width: "full",
+      style: {
+        sort: null,
+        rows: null,
+        totals: [],
+        bars: [],
+        emphasis: null,
+        groupBy: "situacao",
+        density: "normal",
+      },
+      result: "overdue",
+      columns: ["aluno", "situacao"],
+      title: "Por situação",
+    },
+  };
+  const { engine, reads } = spied(async function* () {
+    yield grouped;
+    yield { type: "done" };
+    await Promise.resolve();
+  });
+  const screen = open(engine);
+  await press(screen, OVERDUE);
+  await until(() => screen.host.querySelectorAll(ROWS).length > 1);
+  await press(screen, "Próxima página");
+  assert.deepEqual(
+    reads.map(({ offset, limit }) => ({ offset, limit })),
+    [{ offset: 0, limit: ASSISTANT_EVERY_ROW }],
+  );
   screen.close();
 });
 
@@ -185,17 +228,38 @@ void it("shows the rest of the answer when one part fails", async () => {
     {
       type: "part",
       position: 1,
-      part: { type: "table", result: "missing", columns: ["turma"], title: "Some" },
+      part: {
+        type: "table",
+        width: "full",
+        style: null,
+        result: "missing",
+        columns: ["turma"],
+        title: "Some",
+      },
     },
     {
       type: "part",
       position: 2,
-      part: { type: "table", result: "seats", columns: ["inexistente"], title: "Outra" },
+      part: {
+        type: "table",
+        width: "full",
+        style: null,
+        result: "seats",
+        columns: ["inexistente"],
+        title: "Outra",
+      },
     },
     {
       type: "part",
       position: 3,
-      part: { type: "table", result: "seats", columns: ["turma"], title: "Turmas" },
+      part: {
+        type: "table",
+        width: "full",
+        style: null,
+        result: "seats",
+        columns: ["turma"],
+        title: "Turmas",
+      },
     },
     { type: "done" },
   ];
@@ -585,7 +649,7 @@ void it("changes page, order and rows together, when the answer arrives", async 
     },
   });
   await press(screen, OVERDUE);
-  await until(() => screen.host.querySelectorAll("tbody tr").length === 25);
+  await until(() => screen.host.querySelectorAll(ROWS).length === PAGE);
   held = true;
   const { host } = screen;
   const state = (): {
@@ -594,25 +658,25 @@ void it("changes page, order and rows together, when the answer arrives", async 
     first: string;
     busy: string | null;
   } => ({
-    range: /(?:1|26|51)–\d+ de 63/u.exec(host.textContent)?.[0] ?? "",
+    range: /(?:1|16)–\d+ de 63/u.exec(host.textContent)?.[0] ?? "",
     order:
       [...host.querySelectorAll("th")]
         .find((one) => one.textContent.includes("Falta pagar"))
         ?.getAttribute("aria-sort") ?? null,
     first: host.querySelector("tbody tr")?.textContent ?? "",
-    busy: host.querySelector("[aria-busy][data-paged]")?.getAttribute("aria-busy") ?? null,
+    busy: host.querySelector("table")?.closest("[aria-busy]")?.getAttribute("aria-busy") ?? null,
   });
   const arrive = async (): Promise<void> => {
     gates.shift()?.();
     await until(() => state().busy === "false");
   };
   const before = state();
-  assert.equal(before.range, "1–25 de 63");
+  assert.equal(before.range, "1–15 de 63");
   await press(screen, "Próxima página");
   assert.deepEqual(state(), { ...before, busy: "true" });
   await arrive();
   const second = state();
-  assert.equal(second.range, "26–50 de 63");
+  assert.equal(second.range, "16–30 de 63");
   assert.notEqual(second.first, before.first);
   const header = [...host.querySelectorAll("th button")].find((one) =>
     one.textContent.includes("Falta pagar"),
@@ -624,7 +688,7 @@ void it("changes page, order and rows together, when the answer arrives", async 
   });
   assert.deepEqual(state(), { ...second, busy: "true" });
   await arrive();
-  assert.equal(state().range, "1–25 de 63");
+  assert.equal(state().range, "1–15 de 63");
   assert.equal(state().order, "ascending");
   assert.notEqual(state().first, second.first);
   screen.close();
@@ -633,9 +697,9 @@ void it("changes page, order and rows together, when the answer arrives", async 
 void it("orders the whole result by the words on screen, across its pages", async () => {
   const screen = open(spied().engine);
   await press(screen, OVERDUE);
-  await until(() => screen.host.querySelectorAll("tbody tr").length === 25);
+  await until(() => screen.host.querySelectorAll(ROWS).length === PAGE);
   const situations = (): string[] =>
-    [...screen.host.querySelectorAll("tbody tr")].map(
+    [...screen.host.querySelectorAll(ROWS)].map(
       (row) => row.querySelectorAll("td, th")[3]?.textContent ?? "",
     );
   const header = [...screen.host.querySelectorAll("th button")].find((one) =>
@@ -653,10 +717,9 @@ void it("orders the whole result by the words on screen, across its pages", asyn
   // Unsorted, the first page mixes the two; sorted, its 13 partial payments come together.
   await until(() => situations().lastIndexOf("Pago em parte") === 12);
   const read = situations();
-  for (const size of [25, 13]) {
+  for (const range of ["16–30", "31–45", "46–60", "61–63"]) {
     await press(screen, "Próxima página");
-    await until(() => screen.host.textContent.includes(size === 25 ? "26–50" : "51–63"));
-    await until(() => situations().length === size && situations()[0] === "Em atraso");
+    await until(() => screen.host.textContent.includes(range));
     read.push(...situations());
   }
   assert.equal(read.length, 63);
@@ -721,7 +784,7 @@ void it("turns the asked order around when the same column is pressed twice in a
   const { engine, reads } = spied();
   const screen = open(engine);
   await press(screen, OVERDUE);
-  await until(() => screen.host.querySelectorAll("tbody tr").length === 25);
+  await until(() => screen.host.querySelectorAll(ROWS).length === PAGE);
   const header = [...screen.host.querySelectorAll("th button")].find((one) =>
     one.textContent.includes("Falta pagar"),
   );
@@ -734,6 +797,59 @@ void it("turns the asked order around when the same column is pressed twice in a
   await until(() => header.closest("th")?.getAttribute("aria-sort") === "descending");
   assert.deepEqual(reads.at(-1)?.sort, { column: "saldo_reais", direction: "desc" });
   screen.close();
+});
+
+/** The Início of one person, over what the server said about their chat. */
+async function composer(said: { systemAdmin: boolean; lapisModelId?: string }): Promise<string> {
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  const week = { fraction: 0.37, reached: false, resetsAt: "2026-12-21T03:00:00Z" };
+  client.setQueryData(getQueryKey(trpc.chat.status, undefined, "query"), {
+    mayUse: true,
+    configured: true,
+    ...said,
+  });
+  client.setQueryData(getQueryKey(trpc.chat.myUsage, undefined, "query"), {
+    available: true,
+    week,
+    providers: [{ provider: "openai", week }],
+    blockedBy: null,
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => {
+    root.render(
+      <trpc.Provider client={createTRPCClient()} queryClient={client}>
+        <QueryClientProvider client={client}>
+          <LapisHome
+            configured
+            frame={({ body }) => <>{body}</>}
+            name="Teste"
+            subjects={[]}
+            waiting={false}
+          />
+        </QueryClientProvider>
+      </trpc.Provider>,
+    );
+    await Promise.resolve();
+  });
+  const form = host.querySelector("form");
+  assert.ok(form);
+  const labels = [...form.querySelectorAll("[aria-label]")].map((one) => one.ariaLabel);
+  const shown = [form.textContent, ...labels].join(" ");
+  act(() => root.unmount());
+  host.remove();
+  client.clear();
+  return shown;
+}
+
+void it("shows everyone their week, and names the model only to who the server names it to", async () => {
+  const developer = await composer({ systemAdmin: true, lapisModelId: "gpt-6.1-terra" });
+  assert.match(developer, /37%/u);
+  assert.match(developer, /GPT 6\.1 Terra/u);
+  const staff = await composer({ systemAdmin: false });
+  assert.match(staff, /37%/u);
+  assert.doesNotMatch(staff, /GPT|US\$/u);
 });
 
 void it("keeps the draft and the field itself while the server confirms the access", async (context) => {

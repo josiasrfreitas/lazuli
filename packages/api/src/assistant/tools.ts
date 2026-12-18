@@ -8,7 +8,7 @@ import {
   toolCode,
   type ToolRecord,
 } from "./record.js";
-import { jsonSchema, tool, type ToolSet } from "ai";
+import { jsonSchema, tool, type Schema, type ToolSet } from "ai";
 import { calculate, description, schema } from "./calculation/index.js";
 import { UnusedResults } from "./calculation/unused-results.js";
 import { Busy } from "./calculation/busy.js";
@@ -35,6 +35,15 @@ export async function load(
   return results;
 }
 
+// jsonSchema describes the input to the model but does not validate JSON at runtime.
+function objectInput<Args extends object>(definition: Input): Schema<Args> {
+  return jsonSchema<Args>(definition, {
+    validate: (value) =>
+      value !== null && typeof value === "object" && !Array.isArray(value)
+        ? { success: true, value: value as Args }
+        : { success: false, error: new Error("Expected a tool input object") },
+  });
+}
 const readSchema: Input = {
   type: "object",
   properties: {
@@ -121,7 +130,7 @@ export function tools(conversation: Conversation, state: State): ToolSet {
   const execute = executor(conversation, state);
   const consultar = tool({
     description: "Leia uma lista. Esquema opcional para descobrir entradas.",
-    inputSchema: jsonSchema<Request>(readSchema),
+    inputSchema: objectInput<Request>(readSchema),
     strict: false,
     execute: (request) =>
       execute(request, {
@@ -137,7 +146,7 @@ export function tools(conversation: Conversation, state: State): ToolSet {
   });
   const calcular = tool({
     description: description("ladder"),
-    inputSchema: jsonSchema<Input>(schema("ladder")),
+    inputSchema: objectInput<Input>(schema("ladder")),
     strict: false,
     execute: (input) =>
       execute(input, {

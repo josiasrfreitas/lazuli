@@ -9,8 +9,42 @@ export const chartForms = [
   "area",
   "ring",
   "pie",
+  "stacked-100",
+  "combo",
+  "heatmap",
 ] as const;
 export type ChartForm = (typeof chartForms)[number];
+
+export type PartWidth = "full" | "half";
+export type ChartStyle = {
+  sort: "as-given" | "value-desc" | "value-asc" | "label";
+  /** Keep the first N categories after sorting. Sum the rest into Outros. */
+  top: number | null;
+  labels: "none" | "value" | "percent" | "both";
+  legend: "auto" | "hidden";
+  highlight: string[];
+  reference: "mean" | "median" | null;
+  palette: "categorical" | "sequential" | "status";
+  subtitle: string | null;
+};
+export type TableStyle = {
+  sort: { column: string; direction: "asc" | "desc" } | null;
+  rows: number | null;
+  totals: string[];
+  bars: string[];
+  emphasis: string | null;
+  groupBy: string | null;
+  density: "normal" | "compact";
+};
+/** Values and differences are server projections in the original column unit. */
+export type NumberValue = {
+  result: string;
+  column: string;
+  label: string;
+  value: number;
+  unit: string | null;
+};
+export type NumberItem = NumberValue & { compare: NumberValue | null; difference: number | null };
 
 /** One piece of an answer. A chart or table names a checked result; it never carries rows. */
 export type AnswerPart =
@@ -24,8 +58,25 @@ export type AnswerPart =
       form: ChartForm;
       extra: string[];
       split: string | null;
+      width: PartWidth;
+      style: ChartStyle | null;
+      /** Calculated from all y values on the server when reference is set. */
+      referenceValue?: number;
+      /** What each measure adds up to in the whole result; absent when it cannot be added up. */
+      measureTotals?: Record<string, number>;
+      /** How many series of the split are drawn by name, the largest, when the rest is added up. */
+      foldedSeries?: { shown: number; total: number };
     }
-  | { type: "table"; result: string; columns: string[]; title: string };
+  | {
+      type: "table";
+      result: string;
+      columns: string[];
+      title: string;
+      width: PartWidth;
+      style: TableStyle | null;
+      totalValues?: Record<string, number>;
+    }
+  | { type: "numbers"; width: PartWidth; items: NumberItem[] };
 
 /** Why an answer ended without finishing. */
 export type AnswerFailure =

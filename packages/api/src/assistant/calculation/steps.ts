@@ -5,7 +5,7 @@ import { civilDate } from "./dates.js";
 import type { JsonValue } from "../../catalog/definition.js";
 import { checkMeasure, copy, joinOrigins, distinctRow, derive } from "./lineage.js";
 import { installments, tracksInstallments } from "./installments.js";
-import { metricUnit, units } from "./units.js";
+import { additiveColumns, measures, metricUnit, told } from "./units.js";
 
 import type { Cell, Result, Row } from "../result.js";
 export const guide =
@@ -41,7 +41,9 @@ const percent = 100;
 const relativeFields = "column base by as";
 type Relative = Extract<Step, { op: "share" | "diff" | "variation" }>;
 export type Output = {
+  additive?: string[] | undefined;
   partial?: boolean;
+  limited?: boolean;
   splitTie?: boolean;
   omitInstallments?: boolean;
   narrowed?: boolean;
@@ -124,11 +126,17 @@ function validate(step: Step, index: number): void {
     );
   }
 }
+/** A count of rows adds up, and so does a sum of what already did. */
+function additiveMetric(spec: string, additive: readonly string[]): boolean {
+  const [op, column] = spec.split(":");
+  return op === "count" || (op === "sum" && additive.includes(column ?? ""));
+}
 class StepRunner {
   private readonly used = new Set<string>();
   readonly groupColumns = new Set<string>();
   private readonly descriptions = new Map<string, string>();
   private readonly known: Map<string, string | undefined>;
+  private additive: string[];
   private grand: Row | undefined;
   private groupKeys: string[] = [];
   private included: string[] | undefined;
@@ -136,6 +144,7 @@ class StepRunner {
   private tracking: boolean;
   private rows: Row[];
   private partial = false;
+  private limited = false;
   private splitTie = false;
   private narrowed = false;
   private excluded = false;
@@ -144,10 +153,12 @@ class StepRunner {
     private readonly signal: AbortSignal | undefined,
   ) {
     this.partial = tables.some((table) => table.partial);
+    this.limited = tables.some((table) => table.limited);
     const first = tables[0]!;
     this.used.add(first.name);
+    this.additive = first.additive ?? [];
     this.names = first.columns.map((column) => column.name);
-    this.known = units(first.columns);
+    this.known = measures(first);
     this.rows = first.rows.map((row) => {
       this.checkCancellation();
       return copy(row, pick(row, this.names));
@@ -160,12 +171,14 @@ class StepRunner {
     return {
       rows: this.rows,
       partial: this.partial || this.excluded,
+      limited: this.limited,
       splitTie: this.splitTie,
       narrowed: this.narrowed,
       names: this.names,
       known: this.known,
       descriptions: this.descriptions,
       grand: this.grand,
+      additive: this.additive,
       groupKeys: this.groupKeys,
       included: this.tracking ? installments(this.rows) : this.included,
     };
@@ -322,6 +335,7 @@ class StepRunner {
         const next = this.rows[step.limit]![columnName] ?? null;
         if (compare(last, next) === 0) this.splitTie = true;
         this.partial = true;
+        this.limited = true;
         this.grand = undefined;
       }
       this.rows = this.rows.slice(0, step.limit);
@@ -331,6 +345,7 @@ class StepRunner {
     const { op } = step;
     this.names = this.columns(op === "select" ? step.columns : step.by);
     check(this.names.length, "Escolha ao menos uma coluna.");
+    this.additive = this.additive.filter((name) => this.names.includes(name));
     if (op === "distinct") {
       const before = this.rows.length;
       this.rows = grouped(this.rows, { by: this.names, signal: this.signal }).map((groupRows) =>
@@ -346,7 +361,8 @@ class StepRunner {
   private trackRight(rows: Row[]): void {
     this.tracking ||= tracksInstallments(rows);
   }
-  private checkJoinCardinality(matches: Row[]): void {
+  private checkJoinCardinality(matches: Row[], measures: JoinMeasures): void {
+    measures.track(matches);
     // A dropped row and a repeated row can leave the overall length unchanged.
     if (matches.length !== 1) this.grand = undefined;
   }
@@ -371,12 +387,13 @@ class StepRunner {
     const lookup = indexRows(right.rows, on);
     const trace = joinOrigins(extras);
     const joined: Row[] = [];
+    const joinable = joinedMeasures(this.additive, right.additive);
     for (const row of this.rows) {
       this.checkCancellation();
       const matches = lookup.get(key(row, by)) ?? (step.kind === "left" ? [{}] : []);
-      this.checkJoinCardinality(matches);
+      this.checkJoinCardinality(matches, joinable);
       check(joined.length + matches.length <= maxRows, "Junção grande. Agrupe antes pelas chaves.");
-      for (const match of matches)
+      for (const match of matches) {
         joined.push(
           trace([row, match], {
             ...row,
@@ -385,10 +402,12 @@ class StepRunner {
             ),
           }),
         );
+      }
     }
+    this.additive = joinable.columns(extras);
     this.rows = joined;
     this.trackRight(right.rows);
-    const rightUnits = units(right.columns);
+    const rightUnits = measures(right);
     for (const [name, out] of extras) this.known.set(out, rightUnits.get(name));
     this.names = [...this.names, ...extras.map((pair) => pair[1])];
   }
@@ -419,6 +438,12 @@ class StepRunner {
       return [name, () => fn(table.rows)] as const;
     });
 
+    const inputs = this.additive;
+    const addsUp = ([name, spec]: [string, string]): boolean => {
+      if (!totals) return additiveMetric(spec, inputs) || this.disjoint(name, spec);
+      const [id, ...parts] = spec.split(":");
+      return additiveMetric(parts.join(":"), additiveColumns(this.source(id!)));
+    };
     this.groupKeys = by;
     this.grand =
       by.length > 0
@@ -428,17 +453,29 @@ class StepRunner {
       ...pick(groupRows[0] ?? {}, by),
       ...Object.fromEntries(metrics.map(([name, fn]) => [name, fn(groupRows)])),
     }));
+    this.additive = Object.entries(step.metrics)
+      .filter((metric) => addsUp(metric))
+      .map(([name]) => name);
     const next = Object.entries(step.metrics).map(([name, spec]) => {
       const [id, ...parts] = spec.split(":");
       return [
         name,
         totals
-          ? metricUnit(parts.join(":"), units(this.source(id!).columns))
+          ? metricUnit(parts.join(":"), measures(this.source(id!)))
           : metricUnit(spec, this.known),
       ] as const;
     });
     for (const [name, unit] of next) this.known.set(name, unit);
     this.names = [...by, ...metrics.map((match) => match[0])];
+  }
+  /** Distinct counts add up when nobody was counted in two groups. */
+  private disjoint(name: string, spec: string): boolean {
+    const whole = this.grand?.[name];
+    return (
+      spec.startsWith("distinct:") &&
+      typeof whole === "number" &&
+      this.rows.reduce((sum, row) => sum + num(row[name]), 0) === whole
+    );
   }
   private pivot(step: Extract<Step, { op: "pivot" }>): void {
     const by = this.columns(step.by ?? []);
@@ -464,6 +501,7 @@ class StepRunner {
       ),
     }));
     for (const alias of aliases) this.known.set(alias, metricUnit(step.metric, this.known));
+    this.additive = additiveMetric(step.metric, this.additive) ? aliases : [];
     this.names = [...by, ...aliases];
     // Return labels separately so that pivot this.columns are reusable as identifiers.
     for (let position = 0; position < labels.length; position++)
@@ -513,6 +551,15 @@ class StepRunner {
     const computed = this.relativeValues(step, { by, output: out });
     this.rows = this.rows.map((record) => computed.get(record)!);
     this.names = [...this.names, out];
+    this.addShares(step, { by, out });
+  }
+  /** Shares of one total add up to it; those of each group, or of another column, do not. */
+  private addShares(
+    { op, base, column }: Relative,
+    { by, out }: { by: string[]; out: string },
+  ): void {
+    const parts = op === "share" && base === undefined && by.length === 0;
+    if (parts && this.additive.includes(column)) this.additive = [...this.additive, out];
   }
   private relativeValues(
     step: Relative,
@@ -544,15 +591,11 @@ class StepRunner {
     }
     return computed;
   }
-  private checkUnits(step: Relative): void {
-    const columnName = step.column;
-    if (
-      step.base &&
-      step.base !== "@prev" &&
-      this.known.get(columnName) &&
-      this.known.get(step.base) &&
-      this.known.get(columnName) !== this.known.get(step.base)
-    )
+  private checkUnits({ column, base }: Relative): void {
+    if (!base || base === "@prev") return;
+    const [unit, other] = [this.known.get(column), this.known.get(base)];
+    // Students over seats is a fair share; money over a percentage is not.
+    if (unit !== other && told.has(unit ?? "") && told.has(other ?? ""))
       throw new CalculationError("calc_mixed_units", "Compare medidas da mesma unidade.");
   }
 }
@@ -594,4 +637,28 @@ function checkRelative(rows: Row[], step: Relative): void {
 
 function operands({ column, base }: Relative): string[] {
   return base && base !== "@prev" ? [column, base] : [column];
+}
+
+type JoinMeasures = {
+  track(matches: Row[]): void;
+  columns(extras: readonly (readonly [string, string])[]): string[];
+};
+function joinedMeasures(left: string[], right: string[] = []): JoinMeasures {
+  const seen = new Set<Row>();
+  let repeatedLeft = false;
+  let repeatedRight = false;
+  return {
+    track(matches: Row[]) {
+      repeatedLeft ||= matches.length > 1;
+      for (const match of matches) {
+        repeatedRight ||= seen.has(match);
+        seen.add(match);
+      }
+    },
+    columns(extras: readonly (readonly [string, string])[]) {
+      const kept = repeatedLeft ? [] : left;
+      if (repeatedRight) return kept;
+      return [...kept, ...extras.flatMap(([name, out]) => (right.includes(name) ? [out] : []))];
+    },
+  };
 }

@@ -31,7 +31,14 @@ void it("keeps the parts in their order even when one arrives late", () => {
     {
       type: "part",
       position: 1,
-      part: { type: "table", result: "r1", columns: ["aluno"], title: "Lista" },
+      part: {
+        type: "table",
+        width: "full",
+        style: null,
+        result: "r1",
+        columns: ["aluno"],
+        title: "Lista",
+      },
     },
     text(0, "Antes"),
     text(0, " disso."),
@@ -63,7 +70,14 @@ void it("finishes on a visual alone and rejects an omitted or blank answer", () 
     {
       type: "part",
       position: 0,
-      part: { type: "table", result: "r1", title: "Turmas", columns: ["turma"] },
+      part: {
+        type: "table",
+        width: "full",
+        style: null,
+        result: "r1",
+        title: "Turmas",
+        columns: ["turma"],
+      },
     },
     { type: "done" },
   ]);
@@ -135,6 +149,8 @@ function chart(axes: readonly [string, string], window: ResultWindow): ChartMode
   ]);
   const part: Omit<ChartRequest, "x" | "y"> = {
     type: "chart",
+    width: "full",
+    style: null,
     result: "r1",
     title: "Valor",
   };
