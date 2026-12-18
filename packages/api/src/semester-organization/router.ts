@@ -7,6 +7,7 @@ import { postponeClass, postponeSchema } from "./postpone.js";
 import { TRPCError } from "@trpc/server";
 import { assignLeadInterest, leadInterestSchema } from "./lead-interest.js";
 import { previewFormationReset, resetFormation } from "./reset.js";
+import { mergeClass, mergeClassSchema } from "./merge.js";
 import { prepareSemester } from "./prepare.js";
 import { moveSchema, declineSchema, movePlacements, declinePlacements } from "./commands.js";
 import {
@@ -124,6 +125,14 @@ export const semesterOrganizationRouter = router({
         await dispatchCalendarReconciliation(ctx, result.reconciliationRequestId);
       return result;
     }),
+  mergeClass: adminProcedure.input(mergeClassSchema).mutation(async ({ ctx, input }) => {
+    const { count, reconciliationRequestId } = await ctx.db.$transaction(
+      (database) => mergeClass({ ...context(ctx), database }, input),
+      { timeout: 30_000 },
+    );
+    if (reconciliationRequestId) await dispatchCalendarReconciliation(ctx, reconciliationRequestId);
+    return { count };
+  }),
   planStatus: adminProcedure.input(planLifecycleSchema).mutation(async ({ ctx, input }) => {
     const result = await ctx.db.$transaction(
       (database) => changePlanStatus({ ...context(ctx), database }, input),

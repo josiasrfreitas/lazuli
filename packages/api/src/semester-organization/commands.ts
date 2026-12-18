@@ -63,7 +63,10 @@ async function moveWithinSemester(
   if (!row) throw notFound("Proposta não encontrada.");
   await lockStudentEnrollment(context.database, row.studentId);
   assertVersion(row.version, selected.version);
-  const { current, sourceProgressId, stageId } = await sourceForMove(context, { row, input });
+  const { current, sourceProgressId, stageId, mode } = await sourceForMove(context, {
+    row,
+    input,
+  });
   await savePlacement(context, {
     id: current.id,
     version: current.version,
@@ -72,7 +75,7 @@ async function moveWithinSemester(
     planId: input.planId,
     stageId,
     sourceProgressId,
-    mode: sourceProgressId ? "CONTINUE" : "ENTRY",
+    mode,
     effectiveDate: input.effectiveDate,
     notes: input.reason || current.notes || "",
   });
@@ -81,11 +84,18 @@ async function moveWithinSemester(
 async function sourceForMove(
   context: OrganizationContext,
   { row, input }: { row: Placement; input: z.infer<typeof moveSchema> },
-): Promise<{ current: Placement; sourceProgressId: string | null; stageId: string | null }> {
+): Promise<{
+  current: Placement;
+  sourceProgressId: string | null;
+  stageId: string | null;
+  mode: Placement["mode"];
+}> {
   let current = row;
   let sourceProgressId =
     row.classClosurePending && row.mode === "ENTRY" ? null : row.sourceProgressId;
   let stageId = row.stageId;
+  // Changing class keeps the step already proposed: advancing stays advancing.
+  let mode = sourceProgressId ? row.mode : "ENTRY";
   if (current.publishedAt && current.entryActionId) {
     const action = await context.database.enrollmentAction.findUniqueOrThrow({
       where: { id: current.entryActionId },
@@ -108,6 +118,7 @@ async function sourceForMove(
     if (!progress) throw badRequest("O vínculo mudou. Atualize a organização.");
     sourceProgressId = progress.id;
     stageId = progress.stageId;
+    mode = "CONTINUE";
     await context.database.semesterPlacement.update({
       where: { id: current.id },
       data: {
@@ -119,7 +130,7 @@ async function sourceForMove(
       },
     });
   }
-  return { current, sourceProgressId, stageId };
+  return { current, sourceProgressId, stageId, mode };
 }
 
 async function moveToSemester(

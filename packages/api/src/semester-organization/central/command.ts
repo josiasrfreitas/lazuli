@@ -21,6 +21,8 @@ type Batch = Selection & {
   previous: Restorations;
   start: Date;
   targets: Destinations;
+  /** The first day each class receives someone, when it starts after the semester. */
+  opening: Map<string, string | null>;
   stage: Stage | null;
   lastByStage: Map<string, boolean>;
 };
@@ -137,9 +139,14 @@ async function prepareBatch(ctx: Context, input: Decision): Promise<Batch> {
   const start = semester.startDate;
   const previous = await restorations(ctx, { input, rows });
   const targets = await destinations(ctx, { input, rows, start, previous });
+  const opening = new Map(
+    input.action === "move"
+      ? (await roomsFor(ctx, input.semesterId)).map((room) => [room.id, room.startsOn])
+      : [],
+  );
   const stage = await stageFor(ctx, { input, rows });
   const lastByStage = await lastStages(ctx, rows);
-  return { input, rows, start, targets, stage, lastByStage, previous };
+  return { input, rows, start, targets, opening, stage, lastByStage, previous };
 }
 const reset = { confirmedAt: null, confirmedById: null };
 
@@ -223,8 +230,26 @@ function stageData({ row, last }: Change, { stage, input }: Batch): Update {
     planId: null,
   };
 }
-function moveData(row: Row, targets: Destinations): Update {
-  return { planId: targets.get(row.id) ?? null, classClosurePending: false };
+/** A date already gone, or before the class starts, would only block the publication later. */
+function entryDate(
+  row: Row,
+  { opening, start, now }: { opening: string; start: Date; now: Date },
+): Update {
+  const planned = dateOnly(row.effectiveDate ?? start);
+  const first = [planned, opening, saoPauloDateOnly(now)].toSorted().at(-1)!;
+  return first === planned ? {} : { effectiveDate: new Date(first) };
+}
+function moveData(row: Row, { targets, opening, start }: Batch, now: Date): Update {
+  const planId = targets.get(row.id) ?? null;
+  return {
+    planId,
+    classClosurePending: false,
+    // Who left a closed class starts over in the new one: that enrollment has ended.
+    ...(row.classClosurePending && row.mode === "ENTRY"
+      ? { sourceEnrollmentId: null, sourceProgressId: null }
+      : {}),
+    ...entryDate(row, { opening: opening.get(planId ?? "") ?? "", start, now }),
+  };
 }
 function unconfirm(row: Row): Update {
   if (!row.confirmedAt) throw badRequest("Não há confirmação para desfazer.");
@@ -240,7 +265,7 @@ function updateFor({ row, last, ctx }: Change & { ctx: Context }, batch: Batch):
       return unconfirm(row);
     }
     case "move": {
-      return moveData(row, batch.targets);
+      return moveData(row, batch, ctx.now);
     }
     case "completeExit":
     case "exit": {
