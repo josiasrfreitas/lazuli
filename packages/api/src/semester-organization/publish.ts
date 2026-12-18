@@ -1,4 +1,9 @@
-import type { PublishSemesterInput, z, withdrawSemesterSchema } from "@lazuli/validators";
+import type {
+  PublishSemesterInput,
+  z,
+  withdrawPublicationSchema,
+  withdrawSemesterSchema,
+} from "@lazuli/validators";
 import type { Prisma, Period } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { createClass } from "../classes/data.js";
@@ -37,10 +42,18 @@ const PLAN_NOT_FOUND = "Turma planejada não encontrada.";
 const PLACEMENT_NOT_FOUND = "Proposta não encontrada.";
 const TEACHER_REQUIRED = "Defina um docente em atuação na data de entrada.";
 
+/** Who was published and has not entered yet, with the version that takes the publication back. */
+type ScheduledEntry = { id: string; version: number };
+
 export async function publishPlacements(
   context: OrganizationContext,
   input: PublishSemesterInput,
-): Promise<{ classId: string; count: number; generationRequestId: string | null }> {
+): Promise<{
+  classId: string;
+  count: number;
+  scheduled: ScheduledEntry[];
+  generationRequestId: string | null;
+}> {
   const plan = await context.database.semesterClassPlan.findUnique({ where: { id: input.planId } });
   if (!plan) throw notFound(PLAN_NOT_FOUND);
   const semester = await lockSemester(context, plan.semesterId);
@@ -72,7 +85,12 @@ export async function publishPlacements(
       description: `${selected.length} aluno(s) com entrada programada em ${dateOnly(semester.startDate).split("-").toReversed().join("/")}.`,
     },
   });
-  return { classId, count: selected.length, generationRequestId };
+  const scheduled = await context.database.semesterPlacement.findMany({
+    where: { id: { in: selected.map((row) => row.id) }, entryAction: { status: "SCHEDULED" } },
+    select: { id: true, version: true },
+    orderBy: { id: "asc" },
+  });
+  return { classId, count: selected.length, scheduled, generationRequestId };
 }
 
 async function lockPublicationTargets(
@@ -486,6 +504,24 @@ export async function withdrawPlacement(
   });
   await recordWithdrawalActivity(context, { studentId: current.studentId, reason: input.reason });
   return { id: current.id };
+}
+
+/** In the caller's transaction: one refusal leaves the whole publication as it was. */
+export async function withdrawPublication(
+  context: OrganizationContext,
+  { semesterId, placements, reason }: z.infer<typeof withdrawPublicationSchema>,
+): Promise<{ count: number }> {
+  await lockSemester(context, semesterId);
+  const rows = await context.database.semesterPlacement.findMany({
+    where: { id: { in: placements.map((item) => item.id) }, semesterId },
+    select: { id: true, studentId: true },
+  });
+  if (rows.length !== placements.length) throw notFound(PLACEMENT_NOT_FOUND);
+  const versions = new Map(placements.map((item) => [item.id, item.version]));
+  // The same order as the publication takes the students' locks.
+  for (const { id } of rows.toSorted((one, other) => one.studentId.localeCompare(other.studentId)))
+    await withdrawPlacement(context, { id, version: versions.get(id)!, reason });
+  return { count: rows.length };
 }
 
 async function recordWithdrawalActivity(

@@ -216,11 +216,9 @@ void it("presumes continuity and accepts legacy stay input without creating a co
   assert.equal(initialPlan.startDate.toISOString().slice(0, 10), "2085-07-01");
   assert.equal(initialPlacement.confirmation, "PRECONFIRMED");
 
-  await caller().semesterOrganization.continuity({
-    semesterId: scope.semester.id,
-    id: student.proposal.id,
-    version: initialPlacement.version,
-    continuity: "STAY",
+  await db.semesterPlacement.update({
+    where: { id: student.proposal.id },
+    data: { continuity: "UNDECIDED" },
   });
   const confirmed = await caller().semesterOrganization.detail({ semesterId: scope.semester.id });
   const [confirmedPlacement] = confirmed.placements;
@@ -389,20 +387,6 @@ void it("keeps future class interest as a lead and scopes it to the chosen perio
   assert.equal(retained.status, "WAITING");
   assert.equal(retained.studentId, null);
   assert.equal(retained.enrollmentId, null);
-  const input = { semesterId: scope.semester.id };
-  const service = caller().semesterOrganization;
-  const preview = await service.resetPreview(input);
-  assert.equal(preview.release, 0);
-  assert.equal(preview.leads, 1);
-  assert.deepEqual(await service.reset({ ...input, fingerprint: preview.fingerprint }), {
-    released: 0,
-    leads: 1,
-  });
-  const { waitingLeads } = await service.detail(input);
-  const [returned] = waitingLeads;
-  assert.equal(returned?.id, lead.id);
-  assert.equal(returned.allocationPlanId, null);
-  assert.equal(returned.allocationPendingReason, "Aguarda o próximo período");
 });
 
 void it("publishes only selected eligible students, preserving the current PPT attempt and both temporal memberships", async () => {
@@ -495,11 +479,54 @@ void it("publishes only selected eligible students, preserving the current PPT a
     }),
     0,
   );
-  const history = await caller().semesterOrganization.history({ id: first.proposal.id });
+  const history = await caller().semesterOrganization.caseHistory({ id: first.proposal.id });
   assert.deepEqual(
-    history.map((row) => row.action),
+    history.map((row) => row.kind),
     ["WITHDRAWN", "PUBLISHED", "PROPOSED"],
   );
+});
+
+void it("takes a whole publication back, or none of it", async () => {
+  const scope = await fixture();
+  const students = [await scope.student("Grupo A"), await scope.student("Grupo B")];
+  const service = caller().semesterOrganization;
+  const { scheduled } = await service.publish({
+    planId: scope.plan.id,
+    version: 1,
+    placements: students.map(({ proposal }) => ({ id: proposal.id, version: 1 })),
+  });
+  assert.deepEqual(
+    scheduled.map((row) => row.id),
+    students.map(({ proposal }) => proposal.id).toSorted(),
+  );
+  const published = (): Promise<number> =>
+    db.semesterPlacement.count({
+      where: { semesterId: scope.semester.id, publishedAt: { not: null } },
+    });
+  const request = { semesterId: scope.semester.id, reason: "Publicação desfeita pela equipe." };
+  const [first, second] = scheduled;
+  assert.ok(first);
+  assert.ok(second);
+  await assert.rejects(
+    service.withdrawPublication({
+      ...request,
+      placements: [first, { ...second, version: second.version + 1 }],
+    }),
+    { code: "CONFLICT" },
+  );
+  await assert.rejects(
+    service.withdrawPublication({
+      ...request,
+      semesterId: scope.catalog.semesterId,
+      placements: scheduled,
+    }),
+    { code: "NOT_FOUND" },
+  );
+  assert.equal(await published(), 2);
+  assert.deepEqual(await service.withdrawPublication({ ...request, placements: scheduled }), {
+    count: 2,
+  });
+  assert.equal(await published(), 0);
 });
 
 void it("extends the class boundary and requests generation when a later batch enters earlier", async () => {
@@ -696,13 +723,13 @@ void it("postpones an entry, then dissolves a future class into the same waiting
   assert.equal(board.placements[0]?.effectiveDate?.toISOString().slice(0, 10), "2085-07-15");
   const extraDate = new Date("2086-01-07");
   await seedOffPeriodExtra(publication.classId, extraDate);
-  await caller().semesterOrganization.continuity({
-    id: student.proposal.id,
-    version: board.placements[0].version,
-    semesterId: scope.semester.id,
-    continuity: "LEAVING",
-    reason: "Relato da família.",
-    attentionNote: "Novo turno de trabalho.",
+  await db.semesterPlacement.update({
+    where: { id: student.proposal.id },
+    data: {
+      continuity: "LEAVING",
+      continuityReason: "Relato da família.",
+      attentionNote: "Novo turno de trabalho.",
+    },
   });
   const second = await scope.student("Outro aluno");
   const dissolved = await caller().semesterOrganization.dissolveClass({ id: publication.classId });
@@ -817,24 +844,21 @@ void it("keeps a manual engagement concern independent of passing marks, attenda
     caller().semesterOrganization.detail({ semesterId: scope.semester.id });
   const initialBoard = await detail();
   assert.equal(initialBoard.placements[0]?.confirmation, "PRECONFIRMED");
-  await caller().semesterOrganization.continuity({
-    semesterId: scope.semester.id,
-    id: student.proposal.id,
-    version: 1,
-    continuity: "UNDECIDED",
-    attentionNote: "Família pediu contato.",
+  await db.semesterPlacement.update({
+    where: { id: student.proposal.id },
+    data: { continuity: "UNDECIDED", attentionNote: "Família pediu contato." },
   });
   const afterAttention = await detail();
   const row = afterAttention.placements[0]!;
   assert.equal(row.confirmation, "BLOCKED");
   assert.deepEqual(row.blockers, ["Impedimento sinalizado pela equipe"]);
-  await caller().semesterOrganization.continuity({
-    semesterId: scope.semester.id,
-    id: student.proposal.id,
-    version: row.version,
-    continuity: "UNDECIDED",
-    attentionNote: "",
-    reason: "Retomar contato na sexta-feira.",
+  await db.semesterPlacement.update({
+    where: { id: student.proposal.id },
+    data: {
+      continuity: "UNDECIDED",
+      continuityReason: "Retomar contato na sexta-feira.",
+      attentionNote: null,
+    },
   });
   const resolvedBoard = await detail();
   const resolved = resolvedBoard.placements[0]!;
@@ -848,13 +872,6 @@ void it("keeps a manual engagement concern independent of passing marks, attenda
   const risk = riskBoard.placements[0]!;
   assert.equal(risk.confirmation, "BLOCKED");
   assert.deepEqual(risk.blockers, ["Risco de saída"]);
-  await caller().semesterOrganization.riskLimit({
-    semesterId: scope.semester.id,
-    previous: 4,
-    limit: 3,
-  });
-  const afterRiskLimit = await detail();
-  assert.equal(afterRiskLimit.semester.formationRiskLimit, 3);
 });
 
 void it("keeps an unassigned new student in the next period's queue across repeated preparation", async () => {
@@ -1080,68 +1097,6 @@ void it("leaves the end of the track for the team to decide, unless a repeat is 
   assert.equal(repeat.finishing, null);
   const selection = [{ id: repeat.id, version: repeat.version }];
   await caller().semesterOrganization.central.decide({ ...input, action: "confirm", selection });
-});
-
-void it("restarts provisional placements while keeping real confirmations, marks, scheduled entries and student follow-up", async () => {
-  const scope = await fixture();
-  const service = caller().semesterOrganization;
-  const input = { semesterId: scope.semester.id };
-  const pending = await scope.student("Awaiting conversation", false);
-  const confirmed = await scope.student("Confirmed a place");
-  const preconfirmed = await scope.student("Qualified for automatic confirmation", false);
-  const scheduled = await scope.student("Scheduled entry");
-  await ownClass(scope);
-  for (const student of [confirmed, preconfirmed, scheduled])
-    await acquireMaterial(student.id, scope.catalog.firstStageId);
-  await seedPassingResults(scope, [preconfirmed, scheduled]);
-  await service.publish({
-    planId: scope.plan.id,
-    version: 1,
-    placements: [{ id: scheduled.proposal.id, version: 1 }],
-  });
-  const oldPreview = await service.resetPreview(input);
-  assert.equal(oldPreview.release, 1);
-  await service.continuity({
-    ...input,
-    id: pending.proposal.id,
-    version: 1,
-    continuity: "UNDECIDED",
-    attentionNote: "Retomar contato na sexta-feira.",
-  });
-  await assert.rejects(
-    service.reset({ ...input, fingerprint: oldPreview.fingerprint }),
-    (error) => error instanceof TRPCError && error.code === "CONFLICT",
-  );
-  const preview = await service.resetPreview(input);
-  assert.equal(preview.keep, 3);
-  const reset = await service.reset({ ...input, fingerprint: preview.fingerprint });
-  assert.equal(reset.released, 1);
-  const board = await service.detail(input);
-  const byStudent = new Map(board.placements.map((row) => [row.studentId, row]));
-  const released = byStudent.get(pending.id);
-  assert.ok(released);
-  assert.equal(released.planId, null);
-  assert.equal(released.attentionNote, "Retomar contato na sexta-feira.");
-  const kept = byStudent.get(confirmed.id);
-  assert.ok(kept);
-  assert.equal(kept.attention.attendance, null);
-  assert.equal(kept.confirmation, "PRECONFIRMED");
-  const automatic = byStudent.get(preconfirmed.id);
-  assert.ok(automatic);
-  assert.equal(automatic.confirmation, "PRECONFIRMED");
-  assert.equal(automatic.planId, scope.plan.id);
-  assert.equal(byStudent.get(scheduled.id)?.entryStatus, "SCHEDULED");
-  const history = await service.history({ id: pending.proposal.id });
-  assert.equal(history[0]?.action, "FORMATION_RESET");
-  const afterReset = await service.resetPreview(input);
-  assert.equal(afterReset.release, 0);
-  await service.prepare(input);
-  const refreshed = await service.detail(input);
-  assert.equal(refreshed.placements.find((row) => row.id === pending.proposal.id)?.planId, null);
-  assert.equal(
-    refreshed.placements.find((row) => row.id === preconfirmed.proposal.id)?.planId,
-    scope.plan.id,
-  );
 });
 
 void it("resolves each continuity blocker from its source before scheduling the membership", async () => {

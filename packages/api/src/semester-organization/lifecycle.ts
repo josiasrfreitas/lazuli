@@ -13,78 +13,16 @@ import {
 import { GENERATION_STALE_MS, requestSessionGeneration } from "../session-generation/requests.js";
 import type { Prisma } from "@lazuli/db";
 import { lockCandidate } from "../admissions/candidates.js";
-import { lockStudentEnrollment } from "../enrollment/data.js";
 import {
   assertVersion,
   dateOnly,
   lockSemester,
   readSlots,
-  recordPlacementRevision,
   type OrganizationContext,
 } from "./data.js";
 
 const MAX_REASON_LENGTH = 1200;
 const MIN_REASON_LENGTH = 3;
-
-export const continuitySchema = z
-  .object({
-    semesterId: z.string().uuid(),
-    id: z.string().uuid(),
-    version: z.number().int().positive(),
-    continuity: z.enum(["UNDECIDED", "STAY", "CHANGE", "LEAVING"]),
-    attentionNote: z.string().trim().max(MAX_REASON_LENGTH).optional(),
-    reason: z.string().trim().max(MAX_REASON_LENGTH).default(""),
-  })
-  .strict()
-  .refine(
-    (value) =>
-      !["CHANGE", "LEAVING"].includes(value.continuity) || value.reason.length >= MIN_REASON_LENGTH,
-    { path: ["reason"], message: "Registre o motivo para a equipe acompanhar." },
-  );
-
-export async function saveContinuity(
-  context: OrganizationContext,
-  input: z.infer<typeof continuitySchema>,
-): Promise<void> {
-  await lockSemester(context, input.semesterId);
-  const row = await context.database.semesterPlacement.findFirst({
-    where: { id: input.id, semesterId: input.semesterId, deletedAt: null },
-    include: { student: { select: { fullName: true } } },
-  });
-  if (!row) throw notFound("Aluno não encontrado nesta organização.");
-  await lockStudentEnrollment(context.database, row.studentId);
-  assertVersion(row.version, input.version);
-  await context.database.semesterPlacement.update({
-    where: { id: row.id },
-    data: {
-      continuity: input.continuity === "STAY" ? "UNDECIDED" : input.continuity,
-      continuityReason: input.reason || null,
-      ...(row.continuity === "LEAVING" && input.continuity === "CHANGE"
-        ? { exitRiskActive: true }
-        : {}),
-      ...(input.attentionNote === undefined ? {} : { attentionNote: input.attentionNote || null }),
-      version: { increment: 1 },
-    },
-  });
-  await recordPlacementRevision(context, {
-    id: row.id,
-    action: "CONTINUITY",
-    reason: input.reason,
-  });
-  await recordActivity(context.database, {
-    context,
-    action: "semesterOrganization.continuity",
-    details: {
-      subject: { type: "student", id: row.studentId, name: row.student.fullName },
-      description: {
-        UNDECIDED: "Sinalização de continuidade atualizada.",
-        STAY: "Sinalização de continuidade atualizada.",
-        CHANGE: "Continuará na escola; aguarda outra turma.",
-        LEAVING: "Possível saída da escola; acompanhamento necessário.",
-      }[input.continuity],
-    },
-  });
-}
 
 export const pendingLeadSchema = z
   .object({

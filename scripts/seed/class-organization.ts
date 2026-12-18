@@ -2,13 +2,13 @@ import type { Period } from "../../packages/db/src/index.js";
 import type { DatabaseClient } from "../../packages/db/src/client.js";
 import { DEV_ADMIN, DEV_TEACHERS } from "../../packages/db/src/seed-dev-data.js";
 import { addDays, stableUuid, utcDate } from "../../packages/db/src/seed-dev-support.js";
-import type { OrganizationContext } from "../../packages/api/src/semester-organization/data.js";
+import {
+  recordPlacementRevision,
+  type OrganizationContext,
+} from "../../packages/api/src/semester-organization/data.js";
 import { plannedClassName } from "../../packages/api/src/classes/portal-name.js";
 import { prepareSemester } from "../../packages/api/src/semester-organization/prepare.js";
-import {
-  saveContinuity,
-  pendingLead,
-} from "../../packages/api/src/semester-organization/lifecycle.js";
+import { pendingLead } from "../../packages/api/src/semester-organization/lifecycle.js";
 import { saveClassPlan } from "../../packages/api/src/semester-organization/write.js";
 import { publishedOrganizationClass } from "./semester-organization-calendar.js";
 import { organizationId, type OrganizationSlot } from "./semester-organization-data.js";
@@ -197,13 +197,11 @@ async function seedContinuity(context: SeedContext): Promise<void> {
       throw new Error(`Missing continuity fixtures in ${classKey}`);
     for (const [index, reason] of reasons.entries()) {
       const row = placements.at(index)!;
-      await saveContinuity(context, {
-        semesterId: semester.id,
-        id: row.id,
-        version: row.version,
-        continuity,
-        reason,
+      await database.semesterPlacement.update({
+        where: { id: row.id },
+        data: { continuity, continuityReason: reason, version: { increment: 1 } },
       });
+      await recordPlacementRevision(context, { id: row.id, action: "CONTINUITY", reason });
     }
   }
   // Existing annual contracts remain intact: coverage implies expected continuity,
