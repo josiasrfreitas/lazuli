@@ -16,31 +16,12 @@ import { Button, EmptyState } from "@lazuli/ui";
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { academicPeriodsUrl } from "~/features/class-formation/links";
-import { formationUrl } from "~/features/class-organization/links";
 import type { Central } from "./data";
 import { FormClass, NewClass } from "./form-class";
 import { queueOf, type OrganizationBoard } from "./formation";
+import { UndatedIntakes } from "./include-student";
 import { counted, type Board, type Filter } from "./model";
 import { PrepareButton } from "./prepare-button";
-
-export function FormationButton({
-  semesterId,
-  children,
-}: {
-  semesterId: string;
-  children: ReactNode;
-}): ReactElement {
-  return (
-    <Button
-      nativeButton={false}
-      render={<Link href={formationUrl(semesterId ? { semestre: semesterId } : {})} />}
-      size="sm"
-      variant="secondary"
-    >
-      {children}
-    </Button>
-  );
-}
 
 /** Fills the page when there is nothing to list. */
 export function Blank({ children }: { children: ReactNode }): ReactElement {
@@ -138,9 +119,12 @@ export function MissingStep({
           board ? (
             <FirstRoom board={board} central={central} formation={formation} />
           ) : (
-            <Button nativeButton={false} render={<Link href={academicPeriodsUrl} />} size="sm">
-              {copyPt.renewalConfigureSemesters}
-            </Button>
+            <div className="grid justify-items-center gap-3">
+              <Button nativeButton={false} render={<Link href={academicPeriodsUrl} />} size="sm">
+                {copyPt.renewalConfigureSemesters}
+              </Button>
+              <UndatedIntakes />
+            </div>
           )
         }
         icon={board ? <Users /> : <CalendarPlus />}

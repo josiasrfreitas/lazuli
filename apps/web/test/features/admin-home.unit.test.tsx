@@ -26,13 +26,13 @@ void it("lists a placement without a class by how long ago it was recorded", () 
     title: "Ana Lima",
     detail: "2027.1 · Teens 4",
     date: "2026-10-01",
-    action: { kind: "link" as const, href: "/organizacao?semestre=s-1&visao=review" },
+    action: { kind: "link" as const, href: "/turmas/formacao/pessoa/p-1?semestre=s-1" },
   };
   const row = homeItemRow("nextClass", { item, today: "2026-10-23" });
   assert.equal(row?.fact, "Indicado há 22 dias");
   assert.equal(row?.tone, "attention");
   assert.equal(row?.detail, "2027.1 · Teens 4");
-  assert.equal(row?.href, "/organizacao?semestre=s-1&visao=review");
+  assert.equal(row?.href, "/turmas/formacao/pessoa/p-1?semestre=s-1");
   assert.equal(
     homeItemRow("nextClass", { item: { ...item, date: "2026-10-23" }, today: "2026-10-23" })?.fact,
     "Indicado hoje",

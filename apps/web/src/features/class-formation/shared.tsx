@@ -1,14 +1,7 @@
 import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import type { RouterOutputs } from "@lazuli/api";
-import {
-  Badge,
-  Field,
-  FieldError,
-  Label,
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@lazuli/ui";
+import { Field, FieldError, Label, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 
 const WEEKDAY_LABEL_LENGTH = 3;
@@ -89,20 +82,6 @@ export function useOrganizationRefresh() {
       utils.dashboard.invalidate(),
     ]);
   };
-}
-export function PlacementBadge({ row }: { row: Placement }): ReactJSX.Element {
-  const blocked = row.blockers.length > 0;
-  if (row.publishedAt) {
-    let label = copyPt.published;
-    if (row.entryStatus === "APPLIED") label = "Efetivada";
-    else if (blocked) label = "Revisar publicação";
-    return <Badge variant={blocked ? "warning" : "success"}>{label}</Badge>;
-  }
-  return (
-    <Badge variant={blocked ? "neutral" : "info"}>
-      {blocked ? copyPt.pending : copyPt.readyToPublish}
-    </Badge>
-  );
 }
 export function Choices({
   name,

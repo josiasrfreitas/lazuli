@@ -53,7 +53,7 @@ function useSemester(recordId: string): Shown {
  * `recordId` is the room or the proposal on screen: opened without a semester, it tells its own.
  */
 export function useCentral(recordId?: string): Central {
-  const { semester, filter } = useLocation();
+  const { semester, filter, view } = useLocation();
   const { semesterId, without, failed, reload } = useSemester(recordId ?? "");
   const query = trpc.semesterOrganization.central.board.useQuery(
     { semesterId },
@@ -62,7 +62,7 @@ export function useCentral(recordId?: string): Central {
   return {
     semesterId,
     // The way to any other page keeps the semester, whoever opened this one without it.
-    place: { semester: semesterId || semester, filter },
+    place: { semester: semesterId || semester, filter, view },
     board: query.data,
     query,
     without,

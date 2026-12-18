@@ -60,10 +60,6 @@ const StudentPlanning = dynamic(
   { loading: PlanningLoading },
 );
 
-const StudentFormationDialog = dynamic(() =>
-  import("./student-formation-dialog").then((module) => module.StudentFormationDialog),
-);
-
 const StudentContractDialog = dynamic(() =>
   import("./student-contract-dialog").then((module) => module.StudentContractDialog),
 );
@@ -81,7 +77,6 @@ type SectionsProps = PageProps & { profile: StudentProfile | undefined };
 
 export function StudentPage({ id, pedagogyWorkspacePreview }: PageProps): ReactElement {
   const profile = useStudentProfile(id);
-  const [formationRequest, setFormationRequest] = useQueryState("revisarVinculo");
   const previewReady = useAnimationPreviewDelay(PREVIEW_DELAY_MS);
   return (
     <div data-page-scroll="internal" className="flex h-full min-h-0 flex-col">
@@ -97,14 +92,6 @@ export function StudentPage({ id, pedagogyWorkspacePreview }: PageProps): ReactE
           />
         )}
       </div>
-      {profile.data && formationRequest && (
-        <StudentFormationDialog
-          key={formationRequest}
-          request={formationRequest}
-          studentId={id}
-          close={() => void setFormationRequest(null)}
-        />
-      )}
     </div>
   );
 }

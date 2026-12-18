@@ -4,19 +4,24 @@ import { useState, type ReactElement } from "react";
 
 import Link from "next/link";
 
+import { hasFormationSignal } from "@lazuli/domain";
 import { Badge, Button } from "@lazuli/ui";
 
 import copyPt from "../../i18n/pt";
+import { CaseForm } from "~/features/class-formation/case-form";
 import { MovementForm } from "~/features/class-formation/movement-dialog";
 import { PlacementDateDialog } from "~/features/class-formation/placement-date-dialog";
+import { PlacementForm } from "~/features/class-formation/placement-form";
 import { ReasonDialog } from "~/features/class-formation/reason-dialog";
-import { dateOnly } from "~/features/class-formation/shared";
+import { dateOnly, useOrganizationRefresh } from "~/features/class-formation/shared";
 import { say } from "./commands";
 import { mayWithdraw, type OrganizationBoard, type Placement } from "./formation";
 import type { Person } from "./model";
 import { ActionMenu, MenuAction } from "./room-menu";
 
-type Task = "date" | "move" | "withdraw" | "decline";
+type Task = "proposal" | "date" | "move" | "withdraw" | "decline" | CaseRecord;
+/** What the team writes about the case, beside the risk that has a button of its own. */
+type CaseRecord = "intervention" | "schedule" | "unblock";
 
 const isStudying = (row: Placement): boolean =>
   row.enrollmentId !== null && row.entryStatus !== "SCHEDULED" && row.entryStatus !== "CANCELLED";
@@ -27,7 +32,7 @@ export function tasksOf(
   { formation, today }: { formation: OrganizationBoard; today: string },
 ): Task[] {
   if (row.declinedAt || today > dateOnly(formation.semester.endDate)) return [];
-  if (!row.publishedAt) return row.stageId ? ["date"] : [];
+  if (!row.publishedAt) return row.stageId ? ["proposal", "date"] : ["proposal"];
   if (mayWithdraw(row, { formation, today }))
     return today >= dateOnly(formation.semester.startDate)
       ? ["move", "withdraw"]
@@ -35,12 +40,57 @@ export function tasksOf(
   return isStudying(row) ? ["move"] : [];
 }
 
+/** An intervention answers a signal, so it needs one; the server refuses it otherwise. */
+export function recordsOf(row: Placement): CaseRecord[] {
+  if (row.declinedAt) return [];
+  return [
+    ...(hasFormationSignal(row) ? (["intervention"] as const) : []),
+    row.attentionNote ? "unblock" : "schedule",
+  ];
+}
+
 const LABELS: Record<Task, string> = {
+  proposal: copyPt.renewalReviewProposal,
+  intervention: copyPt.registerIntervention,
+  schedule: copyPt.timeChangeRisk,
+  unblock: copyPt.solveDeficiency,
   date: copyPt.renewalChangeEntryDate,
   move: copyPt.renewalChangePublished,
   withdraw: copyPt.undoPublication,
   decline: copyPt.renewalWillNotContinue,
 };
+
+function RecordForm({
+  task,
+  row,
+  onClose,
+}: {
+  task: CaseRecord;
+  row: Placement;
+  onClose: () => void;
+}): ReactElement {
+  const refresh = useOrganizationRefresh();
+  return (
+    <CaseForm
+      description={row.studentName}
+      financeHref={`/alunos/${row.studentId}?secao=financeiro`}
+      hasBlock={Boolean(row.attentionNote)}
+      hasRequest={row.continuity === "CHANGE"}
+      hasRisk={row.exitRiskActive || row.continuity === "LEAVING"}
+      id={row.id}
+      mode={task === "intervention" ? "intervention" : "signal"}
+      onClose={onClose}
+      onSaved={async () => {
+        await refresh();
+        say(copyPt.renewalRecorded);
+      }}
+      semesterId={row.semesterId}
+      version={row.version}
+      {...(task === "schedule" ? { initialKind: "SCHEDULE_RISK" as const } : {})}
+      {...(task === "unblock" ? { initialKind: "UNBLOCK" as const } : {})}
+    />
+  );
+}
 
 function TaskForm({
   task,
@@ -62,6 +112,18 @@ function TaskForm({
         row={row}
       />
     );
+  if (task === "proposal")
+    return (
+      <PlacementForm
+        board={formation}
+        onClose={onClose}
+        onFeedback={say}
+        row={row}
+        studentId={row.studentId}
+      />
+    );
+  if (task === "intervention" || task === "schedule" || task === "unblock")
+    return <RecordForm onClose={onClose} row={row} task={task} />;
   if (task === "withdraw")
     return <ReasonDialog action="withdraw" board={formation} onClose={onClose} row={row} />;
   return (
@@ -79,7 +141,8 @@ function Tasks({
   today: string;
 }): ReactElement | null {
   const [task, setTask] = useState<Task | null>(null);
-  const tasks = tasksOf(row, { formation, today });
+  const open = today <= dateOnly(formation.semester.endDate);
+  const tasks = [...tasksOf(row, { formation, today }), ...(open ? recordsOf(row) : [])];
   return (
     <>
       {tasks.length > 0 && (

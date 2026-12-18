@@ -1,27 +1,9 @@
 import { readFormationAcademics } from "@lazuli/db/formation";
 import { z } from "@lazuli/validators";
-import type { Prisma } from "@lazuli/db";
 import { notFound } from "../../trpc/errors.js";
 import { scope } from "./contracts.js";
 import { readCentral } from "./read.js";
 import { app, transaction } from "./transaction.js";
-function historyEntry<T extends { action: string; snapshot: Prisma.JsonValue }>({
-  snapshot: before,
-  ...revision
-}: T): Omit<T, "snapshot"> & { placed: boolean; changeTrack: boolean } {
-  const state = snapshotFields(before);
-  return {
-    ...revision,
-    /** Being in the proposal is not being in a class yet. */
-    placed: Boolean(state.planId),
-    changeTrack:
-      revision.action === "CENTRAL_changeTrack" ||
-      (revision.action === "CONTINUITY" && state.finishingDecision === "CHANGE_TRACK"),
-  };
-}
-
-const snapshotFields = (snapshot: Prisma.JsonValue): Prisma.JsonObject =>
-  snapshot && typeof snapshot === "object" && !Array.isArray(snapshot) ? snapshot : {};
 
 export const personDetail = app
   .input(scope.extend({ id: z.string().uuid() }))
@@ -35,17 +17,6 @@ export const personDetail = app
         const { continuityReason } = await context.database.semesterPlacement.findUniqueOrThrow({
           where: { id: input.id },
           select: { continuityReason: true },
-        });
-        const history = await context.database.semesterPlacementRevision.findMany({
-          where: { placementId: input.id },
-          select: {
-            action: true,
-            snapshot: true,
-            version: true,
-            createdAt: true,
-            recordedBy: { select: { name: true } },
-          },
-          orderBy: { version: "desc" },
         });
         const stages = await context.database.stage.findMany({
           where: {
@@ -90,7 +61,6 @@ export const personDetail = app
             !person.confirmation &&
             !continuityReason &&
             !person.publishedAt,
-          history: history.map((revision) => historyEntry(revision)),
           stages,
           progress: progress.map((record) => ({
             ...record,

@@ -2,7 +2,7 @@
 import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Button } from "@lazuli/ui";
-import { CaseForm } from "~/features/class-organization/case-form";
+import { CaseForm } from "~/features/class-formation/case-form";
 import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
 

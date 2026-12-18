@@ -8,6 +8,7 @@ import { trpc } from "~/lib/trpc";
 
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { formationUrl } from "~/features/class-formation/links";
 import { LIVE_READ } from "../cards/retention-state";
 import { Block, type Placed } from "./block";
 import styles from "./blocks.module.css";
@@ -33,7 +34,7 @@ export function exitReasonsPlaced({ leaving, atRisk, semesterId }: ExitReasons):
     ...[...leaving.reasons, ...atRisk.reasons].map(({ students }) => students),
     0,
   );
-  const formation = semesterId ? `/turmas/formacao?semestre=${semesterId}` : "/turmas/formacao";
+  const formation = formationUrl(semesterId ? { semestre: semesterId } : {});
   if (leaving.total + atRisk.total === 0)
     return {
       id: EXIT_REASONS.id,

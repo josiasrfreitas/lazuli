@@ -198,17 +198,13 @@ semesterOrganization.caseHistory             query     -     yes           yes  
 semesterOrganization.caseFinance             query     -     yes           yes    yes          -          -        -                    contracts-receivables
 semesterOrganization.recordCase              mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.postpone                mutation  -     yes           yes    yes          yes        -        -                    -
-semesterOrganization.riskLimit               mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.undatedIntakes          query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.assignLeadInterest      mutation  -     yes           yes    yes          yes        -        -                    -
-semesterOrganization.continuity              mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.pendingLead             mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.dissolveClass           mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.mergeClass              mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.planStatus              mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.studentIntent           query     -     yes           yes    yes          yes        -        -                    -
-semesterOrganization.resetPreview            query     -     yes           yes    yes          yes        -        -                    -
-semesterOrganization.reset                   mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.prepare                 mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.move                    mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.decline                 mutation  -     yes           yes    yes          yes        -        -                    -
@@ -225,11 +221,11 @@ semesterOrganization.central.configure       mutation  -     yes           yes  
 semesterOrganization.detail                  query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.students                query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.student                 query     -     yes           yes    yes          yes        -        -                    -
-semesterOrganization.history                 query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.savePlan                mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.savePlacement           mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.publish                 mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.withdraw                mutation  -     yes           yes    yes          yes        -        -                    -
+semesterOrganization.withdrawPublication     mutation  -     yes           yes    yes          yes        -        -                    -
 
 health                                       query     yes   yes           yes    yes          yes        yes      -                    -
 

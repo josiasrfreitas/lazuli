@@ -14,7 +14,8 @@ import {
   type Placement,
   type Publication,
 } from "../../../src/features/renewal-central/formation";
-import { tasksOf } from "../../../src/features/renewal-central/person-menu";
+import { entersToday } from "../../../src/features/renewal-central/publish";
+import { recordsOf, tasksOf } from "../../../src/features/renewal-central/person-menu";
 import { choicesOf } from "../../../src/features/renewal-central/semester-switch";
 
 const day = (date: string): Date => new Date(`${date}T00:00:00.000Z`);
@@ -179,11 +180,32 @@ void describe("going back on a publication", () => {
   });
 
   void it("offers each person only what the server accepts", () => {
-    assert.deepEqual(tasks(placement()), ["date"]);
+    assert.deepEqual(tasks(placement()), ["proposal", "date"]);
     assert.deepEqual(tasks(published()), ["move", "withdraw", "decline"]);
     assert.deepEqual(tasks(published({ declinedAt: day("2026-12-18") })), []);
     assert.deepEqual(tasks(published(), "2027-07-01"), []);
   });
+});
+
+void it("warns before publishing only when someone enters today", () => {
+  const rows = [placement({ effectiveDate: day("2027-03-01") })];
+  const on = (today: string): boolean => entersToday(rows, { formation: board(rows), today });
+  assert.equal(on("2027-02-28"), false);
+  assert.equal(on("2027-03-01"), true);
+});
+
+void it("records an intervention only for a signal, and solves the impediment there is", () => {
+  const signal = { continuity: "STAY", exitRiskActive: false, attentionNote: null } as const;
+  assert.deepEqual(recordsOf(placement(signal)), ["schedule"]);
+  assert.deepEqual(recordsOf(placement({ ...signal, exitRiskActive: true })), [
+    "intervention",
+    "schedule",
+  ]);
+  assert.deepEqual(recordsOf(placement({ ...signal, attentionNote: "Novo turno." })), [
+    "intervention",
+    "unblock",
+  ]);
+  assert.deepEqual(recordsOf(placement({ ...signal, declinedAt: day("2026-12-18") })), []);
 });
 
 void it("switches between the current semester, the next one and the one on screen", () => {

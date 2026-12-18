@@ -249,11 +249,31 @@ void it("keeps the teacher's signal open across contacts and a financial handoff
     financeAfterRenewal.renewals.map((item) => item.id),
     [renewal.id],
   );
-  await office().continuity({
-    ...target,
-    version: requested.version,
-    continuity: "LEAVING",
-    reason: "Relato registrado anteriormente.",
+  // How a signal was kept before the events: only a revision of the proposal.
+  const before = await db.semesterPlacement.update({
+    where: { id: placement.id },
+    data: {
+      continuity: "LEAVING",
+      continuityReason: "Relato registrado anteriormente.",
+      version: { increment: 1 },
+    },
+  });
+  await db.semesterPlacementRevision.create({
+    data: {
+      placementId: before.id,
+      version: before.version,
+      createdAt: new Date(afterRenewal[0]!.createdAt.getTime() + 1),
+      action: "CONTINUITY",
+      reason: before.continuityReason,
+      recordedById: ENROLLMENT_ADMIN_ID,
+      snapshot: {
+        planId: before.planId,
+        attentionNote: before.attentionNote,
+        exitRiskActive: before.exitRiskActive,
+        continuity: before.continuity,
+        continuityReason: before.continuityReason,
+      },
+    },
   });
   const legacyHistory = await office().caseHistory(target);
   const legacy = legacyHistory[0]!;

@@ -1,10 +1,12 @@
-import { reviewEffectiveDate } from "~/features/class-formation/model";
+import { reviewEffectiveDate, stageLabel } from "~/features/class-formation/model";
 import {
+  compactSchedule,
   dateOnly,
   type ClassPlan,
   type OrganizationBoard,
   type Placement,
 } from "~/features/class-formation/shared";
+import { pptTeacherLabel } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
 import copyPt from "../../i18n/pt";
 import type { PendingGroup } from "~/features/class-formation/model";
@@ -18,6 +20,14 @@ export function useFormation(semesterId: string): OrganizationBoard | undefined 
   return trpc.semesterOrganization.detail.useQuery({ semesterId }, { enabled: semesterId !== "" })
     .data;
 }
+
+const planTitle = ({ scheduleType, stageCode, teacherName }: ClassPlan): string =>
+  scheduleType === "PERSONALIZED" ? pptTeacherLabel(teacherName) : stageLabel(stageCode);
+/** A class in one line, as its card says it. */
+export const planText = (plan: ClassPlan): string =>
+  [planTitle(plan), plan.slots.length > 0 ? compactSchedule(plan.slots) : copyPt.timetableToSet]
+    .filter(Boolean)
+    .join(", ");
 
 const isOpen = (row: Placement): boolean => !row.publishedAt && !row.declinedAt;
 

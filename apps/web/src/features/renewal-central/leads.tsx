@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import {
   Button,
@@ -22,6 +23,7 @@ import { formatScheduleType } from "~/features/classes/labels";
 import { trpc } from "~/lib/trpc";
 import { useFailure } from "./commands";
 import { servesLead, type ClassPlan, type Lead, type OrganizationBoard } from "./formation";
+import { roomHref, useLocation, type Place } from "./location";
 import { counted } from "./model";
 
 /** In a room the stage is already the one on screen. */
@@ -96,17 +98,20 @@ export function LeadRow({
   lead,
   formation,
   room,
+  chosen = false,
 }: {
   lead: Lead;
   formation: OrganizationBoard;
   room?: ClassPlan | undefined;
+  /** Another page sent here for this one: its classes are open already. */
+  chosen?: boolean;
 }): ReactElement {
-  const [choosing, setChoosing] = useState(false);
+  const [choosing, setChoosing] = useState(chosen);
   const { reserve, busy } = useReserve();
   const reserved = lead.allocationPlanId !== null;
   return (
     <li className="lz-arrive grid grid-cols-[minmax(0,1fr)] gap-1 py-1.5">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-3">
         <div className="grid min-w-0 flex-1 justify-items-start">
           <span className="max-w-full truncate text-control" title={lead.fullName} translate="no">
             {lead.fullName}
@@ -145,12 +150,27 @@ export function LeadRow({
   );
 }
 
-/** A quiet line beside who has no class: leads wait too, but never enter the count. */
-export function WaitingLeads({ formation }: { formation: OrganizationBoard }): ReactElement | null {
+/**
+ * A quiet line beside who has no class: leads wait too, but never enter the count. Sent here for
+ * one of them, it opens with them first, or goes to the class where they have a seat.
+ */
+export function WaitingLeads({
+  formation,
+  place,
+}: {
+  formation: OrganizationBoard;
+  place: Place;
+}): ReactElement | null {
+  const { lead: sent } = useLocation();
+  const router = useRouter();
+  const reserved = formation.waitingLeads.find((lead) => lead.id === sent)?.allocationPlanId;
+  useEffect(() => {
+    if (reserved) router.replace(roomHref(reserved, place));
+  }, [place, reserved, router]);
   const leads = formation.waitingLeads.filter((lead) => !lead.allocationPlanId);
   if (leads.length === 0) return null;
   return (
-    <Popover>
+    <Popover defaultOpen={leads.some((lead) => lead.id === sent)}>
       <PopoverTrigger render={<Button className="lz-arrive w-fit" size="inline" variant="link" />}>
         {counted(leads.length, [copyPt.renewalOneLeadWaits, copyPt.renewalManyLeadsWait])}
       </PopoverTrigger>
@@ -158,9 +178,11 @@ export function WaitingLeads({ formation }: { formation: OrganizationBoard }): R
         <PopoverTitle>{copyPt.prospects}</PopoverTitle>
         <PopoverDescription>{copyPt.renewalLeadsNotCounted}</PopoverDescription>
         <ul className="scrollbar-subtle grid max-h-96 content-start divide-y divide-border-subtle overflow-y-auto">
-          {leads.map((lead) => (
-            <LeadRow key={lead.id} formation={formation} lead={lead} />
-          ))}
+          {leads
+            .toSorted((one, other) => Number(other.id === sent) - Number(one.id === sent))
+            .map((lead) => (
+              <LeadRow key={lead.id} chosen={lead.id === sent} formation={formation} lead={lead} />
+            ))}
         </ul>
       </PopoverContent>
     </Popover>

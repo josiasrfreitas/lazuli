@@ -537,7 +537,10 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
     const resolvedDetail = await api.person({ ...scope, id: risk.id });
     assert.equal(resolvedDetail.person.riskActive, false);
     const history = await organization.caseHistory({ id: risk.id });
-    assert.equal(history.length, 2);
+    assert.deepEqual(
+      history.filter(({ kind }) => ["RISK", "REVIEW"].includes(kind)).map(({ id }) => id),
+      [resolve.eventId, risk.eventId],
+    );
     assert.equal(history.find((event) => event.id === risk.eventId)?.narrative, risk.narrative);
     assert.equal(history.find((event) => event.id === risk.eventId)?.verbalReport, null);
     assert.equal(history.find((event) => event.id === resolve.eventId)?.reassessment, "RESOLVED");
@@ -726,9 +729,10 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
     await api.decide({ ...change, stageId: destination.id });
     const detail = await api.person({ ...scope, id: selected(21).id });
     assert.equal(detail.person.lastStage, false);
-    assert.equal(detail.history[0]?.changeTrack, true);
-    assert.equal(detail.history[0]?.recordedBy?.name, actor.name);
-    assert.equal(detail.history[0]?.placed, detail.person.roomId !== null);
+    const [latest] = await organization.caseHistory({ id: selected(21).id });
+    assert.equal(latest?.proposal?.changeTrack, true);
+    assert.equal(latest.recordedBy?.name, actor.name);
+    assert.equal(latest.proposal.placed, detail.person.roomId !== null);
     await db.stage.updateMany({ where: { trackId }, data: { status: "LEGACY" } });
     const retired = await api.board(scope);
     assert.equal(

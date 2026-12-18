@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useValidation } from "../../src/features/shared/task-form.js";
-import { CaseEntryForm } from "../../src/features/class-organization/case-form.js";
+import { CaseEntryForm } from "../../src/features/class-formation/case-form.js";
 
 function fields(mode: "teacher" | "intervention" | "signal"): string {
   function Form(): ReactElement {

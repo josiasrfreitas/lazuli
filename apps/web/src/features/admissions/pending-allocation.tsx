@@ -99,7 +99,7 @@ function PendingAllocationTrigger({
             size="sm"
             variant="secondary"
             nativeButton={false}
-            render={<Link href={`/turmas/formacao?leadFormacao=${candidate.id}`} />}
+            render={<Link href={`/turmas/formacao?interessado=${candidate.id}`} />}
           >
             <ArrowUpRight />
             {copyPt.seeInClassFormation}

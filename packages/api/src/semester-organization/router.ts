@@ -4,9 +4,7 @@ import { caseHistory } from "./case-history.js";
 import { formationCaseSchema } from "@lazuli/validators";
 import { dispatchCalendarReconciliation } from "../calendar/dispatch.js";
 import { postponeClass, postponeSchema } from "./postpone.js";
-import { TRPCError } from "@trpc/server";
 import { assignLeadInterest, leadInterestSchema } from "./lead-interest.js";
-import { previewFormationReset, resetFormation } from "./reset.js";
 import { mergeClass, mergeClassSchema } from "./merge.js";
 import { prepareSemester } from "./prepare.js";
 import { moveSchema, declineSchema, movePlacements, declinePlacements } from "./commands.js";
@@ -16,6 +14,7 @@ import {
   semesterPlanSchema,
   semesterPlacementSchema,
   publishSemesterSchema,
+  withdrawPublicationSchema,
   withdrawSemesterSchema,
 } from "@lazuli/validators";
 import { adminProcedure, capabilityProcedure, router } from "../trpc/init.js";
@@ -23,13 +22,11 @@ import type { Context, StaffUser } from "../trpc/context.js";
 import { readSemester } from "./queries.js";
 import { organizationStudent, organizationStudents } from "./students.js";
 import { saveClassPlan, savePlacement } from "./write.js";
-import { publishPlacements, withdrawPlacement } from "./publish.js";
+import { publishPlacements, withdrawPlacement, withdrawPublication } from "./publish.js";
 import { dispatchSessionGeneration } from "../session-generation/requests.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import type { OrganizationContext } from "./data.js";
 import {
-  continuitySchema,
-  saveContinuity,
   pendingLeadSchema,
   pendingLead,
   planLifecycleSchema,
@@ -37,10 +34,7 @@ import {
   dissolveClass,
 } from "./lifecycle.js";
 
-const FORMATION_FINGERPRINT_LENGTH = 64;
-
 const MAX_STUDENT_SEARCH_LENGTH = 100;
-const MAX_FORMATION_RISK_LIMIT = 50;
 
 const ISO_DATE_LENGTH = 10;
 
@@ -73,21 +67,6 @@ export const semesterOrganizationRouter = router({
     );
     if (requestId) await dispatchCalendarReconciliation(ctx, requestId);
   }),
-  riskLimit: adminProcedure
-    .input(
-      semesterScopeSchema.extend({
-        limit: z.number().int().min(1).max(MAX_FORMATION_RISK_LIMIT),
-        previous: z.number().int(),
-      }),
-    )
-    .mutation(async ({ ctx, input }) => {
-      const result = await ctx.db.period.updateMany({
-        where: { id: input.semesterId, deletedAt: null, formationRiskLimit: input.previous },
-        data: { formationRiskLimit: input.limit },
-      });
-      if (!result.count)
-        throw new TRPCError({ code: "CONFLICT", message: "O limite mudou. Atualize o período." });
-    }),
   undatedIntakes: adminProcedure.query(({ ctx }) =>
     ctx.db.undatedStudentIntake.findMany({
       where: { student: { deletedAt: null, status: { in: ["ACTIVE", "INTAKE"] } } },
@@ -103,11 +82,6 @@ export const semesterOrganizationRouter = router({
     .input(leadInterestSchema)
     .mutation(({ ctx, input }) =>
       ctx.db.$transaction((database) => assignLeadInterest({ ...context(ctx), database }, input)),
-    ),
-  continuity: adminProcedure
-    .input(continuitySchema)
-    .mutation(({ ctx, input }) =>
-      ctx.db.$transaction((database) => saveContinuity({ ...context(ctx), database }, input)),
     ),
   pendingLead: adminProcedure
     .input(pendingLeadSchema)
@@ -169,19 +143,6 @@ export const semesterOrganizationRouter = router({
       });
       return placements.map((placement) => ({ semester: placement.semester, placement }));
     }),
-  resetPreview: adminProcedure
-    .input(semesterScopeSchema)
-    .query(({ ctx, input }) => previewFormationReset(context(ctx), input.semesterId)),
-  reset: adminProcedure
-    .input(
-      semesterScopeSchema.extend({ fingerprint: z.string().length(FORMATION_FINGERPRINT_LENGTH) }),
-    )
-    .mutation(({ ctx, input }) =>
-      ctx.db.$transaction((database) => resetFormation({ ...context(ctx), database }, input), {
-        isolationLevel: "Serializable",
-        timeout: 30_000,
-      }),
-    ),
   prepare: adminProcedure
     .input(semesterScopeSchema)
     .mutation(({ ctx, input }) =>
@@ -223,14 +184,6 @@ export const semesterOrganizationRouter = router({
         semesterId: input.semesterId,
       }),
     ),
-  history: adminProcedure.input(z.object({ id: z.string().uuid() })).query(({ ctx, input }) =>
-    ctx.db.semesterPlacementRevision.findMany({
-      where: { placementId: input.id },
-      orderBy: { version: "desc" },
-      include: { recordedBy: { select: { name: true } } },
-      take: 40,
-    }),
-  ),
   savePlan: adminProcedure.input(semesterPlanSchema).mutation(({ ctx, input }) =>
     ctx.db.$transaction(
       async (database) => {
@@ -275,11 +228,21 @@ export const semesterOrganizationRouter = router({
           ...(ctx.sessionGenerationQueue ? { queue: ctx.sessionGenerationQueue } : {}),
         })
       : null;
-    return { classId: result.classId, count: result.count, generation };
+    return {
+      classId: result.classId,
+      count: result.count,
+      scheduled: result.scheduled,
+      generation,
+    };
   }),
   withdraw: adminProcedure
     .input(withdrawSemesterSchema)
     .mutation(({ ctx, input }) =>
       ctx.db.$transaction((database) => withdrawPlacement({ ...context(ctx), database }, input)),
     ),
+  withdrawPublication: adminProcedure.input(withdrawPublicationSchema).mutation(({ ctx, input }) =>
+    ctx.db.$transaction((database) => withdrawPublication({ ...context(ctx), database }, input), {
+      timeout: 30_000,
+    }),
+  ),
 });

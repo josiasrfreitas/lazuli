@@ -52,9 +52,9 @@ const EXPECTED: Record<GuardedPage, string[]> = {
   "/turmas": ADMINISTRATIVE,
   "/turmas/[id]": ADMINISTRATIVE_AND_TEACHER,
   "/turmas/formacao": ADMINISTRATIVE,
-  "/turmas/rematricula": ADMINISTRATIVE,
-  "/turmas/rematricula/pessoa/[propostaId]": ADMINISTRATIVE,
-  "/turmas/rematricula/turma/[planId]": ADMINISTRATIVE,
+  "/turmas/formacao/pessoa/[propostaId]": ADMINISTRATIVE,
+  "/turmas/formacao/turma/[planId]": ADMINISTRATIVE,
+  "/turmas/rematricula/[[...caminho]]": ADMINISTRATIVE,
 };
 
 function guardedPages(directory: string): Map<string, string> {
