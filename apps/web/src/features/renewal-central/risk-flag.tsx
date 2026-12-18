@@ -48,7 +48,7 @@ function useRisk(person: Person, semesterId: string): Risk {
   const utils = trpc.useUtils();
   const failure = useFailure();
   const record = trpc.semesterOrganization.recordCase.useMutation();
-  const refresh = (): Promise<void> => utils.semesterOrganization.central.invalidate();
+  const refresh = (): Promise<void> => utils.semesterOrganization.invalidate();
   const retire = async (version: number): Promise<void> => {
     await record.mutateAsync({
       semesterId,

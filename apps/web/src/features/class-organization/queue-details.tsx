@@ -6,15 +6,10 @@ import type { JSX as ReactJSX } from "react";
 import Link from "next/link";
 import { ArrowRight, CalendarDays } from "lucide-react";
 import { Button } from "@lazuli/ui";
-import { dateOnly, useOrganizationRefresh } from "~/features/class-organization/shared";
+import { dateOnly, useOrganizationRefresh } from "~/features/class-formation/shared";
 import { toDateOnlySaoPaulo } from "~/lib/format";
-import {
-  suggestedPlans,
-  type ClassPlan,
-  type OrganizationAction,
-  type Placement,
-  type OrganizationBoard,
-} from "./model";
+import type { ClassPlan, Placement, OrganizationBoard } from "~/features/class-formation/shared";
+import { suggestedPlans, type OrganizationAction } from "./model";
 import styles from "./organization.module.css";
 import formation from "./formation.module.css";
 import detail from "./review-detail.module.css";

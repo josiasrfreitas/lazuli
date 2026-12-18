@@ -29,7 +29,7 @@ export function useFailure(
     (error) => {
       const code = error.data?.code;
       if (code === "CONFLICT") {
-        void utils.semesterOrganization.central.invalidate();
+        void utils.semesterOrganization.invalidate();
         toastManager.add({ title: conflict, type: "error" });
         return;
       }
@@ -44,12 +44,19 @@ export function useFailure(
   );
 }
 
+const DONE = "job-success";
+
+/** Says that it worked. */
+export const say = (title: string): void => {
+  toastManager.add({ title, type: DONE });
+};
+
 /** Says what was done and offers the way back, with the versions the command gave. */
 export function offerUndo(title: string, undo: () => void): void {
   let used = false;
   const id = toastManager.add({
     title,
-    type: "job-success",
+    type: DONE,
     timeout: TOAST_MS,
     actionProps: {
       children: copyPt.undo,
@@ -82,12 +89,12 @@ export function useDecide(semesterId: string): Decide {
     async (command: Command, done: string): Promise<Selection | null> => {
       try {
         const changed = await mutateAsync({ ...command, semesterId });
-        void utils.semesterOrganization.central.invalidate();
+        void utils.semesterOrganization.invalidate();
         offerUndo(done, () => {
           mutateAsync({ semesterId, action: "undo", selection: changed })
             .then(() => {
-              void utils.semesterOrganization.central.invalidate();
-              toastManager.add({ title: copyPt.renewalUndone, type: "job-success" });
+              void utils.semesterOrganization.invalidate();
+              toastManager.add({ title: copyPt.renewalUndone, type: DONE });
             })
             .catch((error: Error) => failure(error));
         });

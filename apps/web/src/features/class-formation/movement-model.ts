@@ -7,9 +7,7 @@ import { trpc, type QueryResult } from "~/lib/trpc";
 import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
 import { maskDateBR, parseDateBR } from "~/lib/masks";
 import { useValidation } from "~/features/shared/task-form";
-import { dateOnly, useOrganizationRefresh } from "~/features/class-organization/shared";
-import type { OrganizationDialogProps as Props } from "./dialogs";
-import type { Placement, OrganizationBoard } from "./model";
+import { dateOnly, useOrganizationRefresh, type OrganizationBoard, type Placement } from "./shared";
 
 const MIN_REASON_LENGTH = 3;
 const MAX_REASON_LENGTH = 1200;
@@ -21,7 +19,14 @@ const moveSchema = z.object({
   effectiveDate: calendarDateSchema,
   reason: z.string().trim().max(MAX_REASON_LENGTH),
 });
-export type MovementProps = Props & { rows: Placement[]; decline: boolean };
+export type MovementProps = {
+  board: OrganizationBoard;
+  rows: Placement[];
+  decline: boolean;
+  /** The class already picked, when there is one. */
+  planId?: string | undefined;
+  onClose: () => void;
+};
 export type MovementModel = {
   targetSemesterId: string;
   targetBoard: OrganizationBoard | undefined;
@@ -63,7 +68,7 @@ export function useMovementModel(props: MovementProps): MovementModel {
   return { ...draft, ...submission };
 }
 
-function useMovementDraft({ action, decline, board }: MovementProps): MovementDraft {
+function useMovementDraft({ planId: picked, decline, board }: MovementProps): MovementDraft {
   const [targetSemesterId, setTargetSemesterId] = useState(board.semester.id);
   const periods = trpc.semesterOrganization.semesters.useQuery();
   const targetQuery = trpc.semesterOrganization.detail.useQuery(
@@ -71,7 +76,7 @@ function useMovementDraft({ action, decline, board }: MovementProps): MovementDr
     { enabled: !decline && targetSemesterId !== board.semester.id },
   );
   const targetBoard = targetSemesterId === board.semester.id ? board : targetQuery.data;
-  const [planId, setPlanId] = useState("planId" in action ? (action.planId ?? "") : "");
+  const [planId, setPlanId] = useState(picked ?? "");
   const [date, setDate] = useState(
     formatDateOnlyBR(
       [dateOnly(board.semester.startDate), toDateOnlySaoPaulo(new Date())].toSorted().at(-1),

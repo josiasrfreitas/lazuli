@@ -9,7 +9,8 @@ import { formatAttendancePercent, formatDateOnlyBR } from "~/lib/format";
 import { useStaffAccess } from "~/lib/staff-access-context";
 import { trpc } from "~/lib/trpc";
 import { reviewBlockers } from "./review-model";
-import type { ClassPlan, OrganizationAction, Placement } from "./model";
+import type { ClassPlan, Placement } from "~/features/class-formation/shared";
+import type { OrganizationAction } from "./model";
 import styles from "./review-detail.module.css";
 
 const score = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });

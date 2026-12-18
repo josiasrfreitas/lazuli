@@ -2,17 +2,18 @@
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
-import { FormationProgress } from "./page-loading";
+import { FormationProgress } from "./progress";
 import { trpc } from "~/lib/trpc";
 import { TaskDialog } from "~/features/shared/task-form";
-import { stageLabel } from "~/features/class-organization/model";
+import { stageLabel } from "./model";
 import { useClassPlanModel, type ClassPlanProps } from "./class-plan-model";
 import { ClassPlanFields } from "./class-plan-fields";
 
 export function ClassPlanForm(props: ClassPlanProps): ReactJSX.Element {
   const options = trpc.classes.formOptions.useQuery();
   const model = useClassPlanModel(props);
-  if (options.isPending) return <PlanLoading plan={props.plan} onClose={props.onClose} />;
+  if (options.isPending)
+    return <PlanLoading title={classPlanTitle(props)} onClose={props.onClose} />;
   return (
     <TaskDialog
       key="ready-plan"
@@ -55,15 +56,15 @@ function classPlanTitle({ plan, group }: ClassPlanProps): string {
 }
 
 function PlanLoading({
-  plan,
+  title,
   onClose,
-}: Pick<ClassPlanProps, "plan" | "onClose">): ReactJSX.Element {
+}: Pick<ClassPlanProps, "onClose"> & { title: string }): ReactJSX.Element {
   return (
     <TaskDialog
       key="loading-plan"
       compactHeader
       actionSize="sm"
-      title={plan ? copyPt.editClass : copyPt.newClass}
+      title={title}
       description={copyPt.timeStageAndFaculty}
       formId="plan-loading"
       firstField=""

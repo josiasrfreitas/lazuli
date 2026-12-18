@@ -1,6 +1,6 @@
 import copyPt from "../../i18n/pt";
-import type { ClassPlan, OrganizationBoard } from "./model";
-import { compactSchedule, weekdays } from "./shared";
+import type { ClassPlan, OrganizationBoard } from "~/features/class-formation/shared";
+import { compactSchedule, weekdays } from "~/features/class-formation/shared";
 import { reviewPlanName } from "./review-group-model";
 import { REVIEW_NO_ORIGIN } from "./review-filters";
 

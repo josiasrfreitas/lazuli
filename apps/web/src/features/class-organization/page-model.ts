@@ -7,8 +7,9 @@ import { useQueryState, parseAsString } from "nuqs";
 import type { RouterOutputs } from "@lazuli/api";
 import { trpc, type ClientError, type QueryResult } from "~/lib/trpc";
 import { toDateOnlySaoPaulo } from "~/lib/format";
-import { dateOnly, useOrganizationRefresh } from "~/features/class-organization/shared";
-import type { OrganizationAction, OrganizationBoard } from "./model";
+import { dateOnly, useOrganizationRefresh } from "~/features/class-formation/shared";
+import type { OrganizationBoard } from "~/features/class-formation/shared";
+import type { OrganizationAction } from "./model";
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
 type SemesterData = {

@@ -7,7 +7,7 @@ import { useEffect, type JSX as ReactJSX } from "react";
 import { showMobileUploadHint } from "~/features/student-documents/mobile-upload-hint";
 import { toDateOnlySaoPaulo } from "~/lib/format";
 import { hasMeaningfulInput } from "~/features/shared/discard-guard";
-import { dateOnly } from "~/features/class-organization/shared";
+import { dateOnly } from "~/features/class-formation/shared";
 import { EnrollmentDialogView } from "./modal/enrollment-modal";
 import {
   useEnrollmentIdentity,

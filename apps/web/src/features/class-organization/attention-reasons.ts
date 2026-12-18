@@ -2,7 +2,7 @@ import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { formationBlocker } from "@lazuli/domain";
 import { formatDateOnlyBR } from "~/lib/format";
-import type { Placement } from "./model";
+import type { Placement } from "~/features/class-formation/shared";
 import { reviewBlockers } from "./review-model";
 
 const riskLabels = {

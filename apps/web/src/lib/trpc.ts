@@ -54,6 +54,8 @@ const independentReads = new Set([
   "finance.payablesPosition",
   "finance.upcoming",
   "dashboard.pedagogicalRetention",
+  // The renewal page is drawn from its own board; the class setup only completes it.
+  "semesterOrganization.detail",
   "teachers.metrics",
   "dashboard.pendingWork",
   "chat.status",

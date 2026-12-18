@@ -8,7 +8,7 @@ import {
 } from "../../src/features/class-organization/formation-calendar.js";
 import { isReadyForAllocation } from "../../src/features/class-organization/confirmation.js";
 import type { PublishSemesterInput } from "@lazuli/validators";
-import type { OrganizationBoard, Placement } from "../../src/features/class-organization/model.js";
+import type { OrganizationBoard, Placement } from "../../src/features/class-formation/shared.js";
 import {
   REVIEW_NO_ORIGIN,
   reviewResults,
@@ -21,9 +21,9 @@ import {
   reviewGroupName,
   reviewRowComparator,
 } from "../../src/features/class-organization/review-group-model.js";
+import { reviewEffectiveDate } from "../../src/features/class-formation/model.js";
 import {
   reviewBlockers,
-  reviewEffectiveDate,
   reviewStatus,
 } from "../../src/features/class-organization/review-model.js";
 import { publishReviewBatch } from "../../src/features/class-organization/review-publish.js";

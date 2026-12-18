@@ -15,9 +15,10 @@ import {
 import { trpc } from "~/lib/trpc";
 import { StudentAcademicProgress } from "~/features/assessments/student-progress";
 import { OrganizationDialogs } from "~/features/class-organization/dialogs";
-import { dateOnly } from "~/features/class-organization/shared";
+import { dateOnly } from "~/features/class-formation/shared";
 import { toDateOnlySaoPaulo } from "~/lib/format";
-import type { OrganizationAction, Placement } from "~/features/class-organization/model";
+import type { Placement } from "~/features/class-formation/shared";
+import type { OrganizationAction } from "~/features/class-organization/model";
 import { AttendanceHistoryContent } from "./attendance-history-dialog";
 
 function placementAction(

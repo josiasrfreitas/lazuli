@@ -4,7 +4,7 @@ import { normalizeSearch } from "@lazuli/domain";
 import { Button, Checkbox, Input, Popover, PopoverContent, PopoverTrigger } from "@lazuli/ui";
 import { ListFilter } from "lucide-react";
 import { selectedReviewReasons } from "./attention-reasons";
-import type { OrganizationBoard } from "./model";
+import type { OrganizationBoard } from "~/features/class-formation/shared";
 import {
   allowsAttention,
   reviewResults,

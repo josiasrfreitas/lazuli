@@ -14,7 +14,7 @@ import {
 import { confirmationLabels, confirmationVariants } from "./confirmation";
 import { FormationReason } from "./formation-reason";
 import { LeadItem } from "./formation-roster";
-import type { OrganizationBoard, Placement } from "./model";
+import type { OrganizationBoard, Placement } from "~/features/class-formation/shared";
 import type { PanelPerson } from "./use-formation-navigation";
 import styles from "./plan-roster.module.css";
 

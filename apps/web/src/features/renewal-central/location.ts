@@ -1,7 +1,6 @@
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 
-import { formationUrl } from "~/features/class-organization/links";
-import { FILTERS, type Filter, type Room } from "./model";
+import { FILTERS, type Filter } from "./model";
 
 export const CENTRAL_PATH = "/turmas/rematricula";
 
@@ -26,15 +25,12 @@ export const roomHref = (id: string, place: Place): string =>
 export const personHref = (id: string, place: Place & { list?: PersonList | undefined }): string =>
   address(`${CENTRAL_PATH}/pessoa/${id}`, place);
 
-/** A room that was not published has no page of its own yet. */
-export const systemRoomHref = ({ id, classId }: Room, semester: string): string =>
-  classId ? `/turmas/${classId}` : formationUrl({ semestre: semester, turma: id });
-
 export function useLocation(): {
   semester: string | null;
   filter: Filter;
   list: PersonList | null;
   setFilter: (filter: Filter) => void;
+  setSemester: (id: string) => void;
 } {
   const [{ semestre, filtro, lista }, set] = useQueryStates({
     semestre: parseAsString,
@@ -45,6 +41,7 @@ export function useLocation(): {
     semester: semestre,
     filter: filtro ?? "todas",
     list: lista,
+    setSemester: (id) => void set({ semestre: id }),
     setFilter: (filter) => void set({ filtro: filter === "todas" ? null : filter }),
   };
 }

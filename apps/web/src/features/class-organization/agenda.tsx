@@ -5,14 +5,10 @@ import { useMemo, useState, type ReactElement } from "react";
 import { Check, TriangleAlert, Search, UsersRound } from "lucide-react";
 import { Button, Input, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 import { formationTeachingDay } from "@lazuli/domain";
-import { dateOnly } from "./shared";
-import {
-  compatible,
-  type OrganizationAction,
-  type OrganizationBoard,
-  type Placement,
-  type ClassPlan,
-} from "./model";
+import { dateOnly } from "~/features/class-formation/shared";
+import type { OrganizationBoard, Placement, ClassPlan } from "~/features/class-formation/shared";
+import { compatible } from "~/features/class-formation/model";
+import type { OrganizationAction } from "./model";
 import { FormationPanel, type FormationRosterFilters } from "./formation-panel";
 import { formationPlanTitle } from "./formation-detail-breadcrumb";
 import {

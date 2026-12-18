@@ -15,7 +15,7 @@ import {
   type TableFilterField,
 } from "@lazuli/ui";
 import { SelectControl } from "~/features/classes/form-controls";
-import type { OrganizationBoard, Placement } from "./model";
+import type { OrganizationBoard, Placement } from "~/features/class-formation/shared";
 import {
   allowsAttention,
   REVIEW_NO_STAGE,

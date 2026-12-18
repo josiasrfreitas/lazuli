@@ -3,7 +3,7 @@ import type { JSX as ReactJSX } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Badge, Checkbox } from "@lazuli/ui";
 import { SelectControl } from "~/features/classes/form-controls";
-import type { PendingGroup } from "~/features/class-organization/model";
+import type { PendingGroup } from "./model";
 import { Choices } from "./shared";
 import { SlotFields } from "./slot-fields";
 import type { ClassPlanModel } from "./class-plan-model";

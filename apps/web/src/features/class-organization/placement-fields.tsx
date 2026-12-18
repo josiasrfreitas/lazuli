@@ -8,9 +8,14 @@ import { RecurringSchedule } from "~/features/students/new-student/intake-classe
 import { trpc } from "~/lib/trpc";
 import { TextControl, SelectControl } from "~/features/classes/form-controls";
 import { TaskDialog, NarrativeField } from "~/features/shared/task-form";
-import { ClassPlanForm } from "./plan-form";
+import { ClassPlanForm } from "~/features/class-formation/plan-form";
 import { suggestedPlans } from "./model";
-import { Choices, modes, type OrganizationBoard, type StudentContext } from "./shared";
+import {
+  Choices,
+  modes,
+  type OrganizationBoard,
+  type StudentContext,
+} from "~/features/class-formation/shared";
 import { usePlacementModel, type PlacementModel, type PlacementProps } from "./placement-model";
 
 type Stages = RouterOutputs["classes"]["formOptions"]["stages"];

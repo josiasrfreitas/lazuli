@@ -204,6 +204,7 @@ semesterOrganization.assignLeadInterest      mutation  -     yes           yes  
 semesterOrganization.continuity              mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.pendingLead             mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.dissolveClass           mutation  -     yes           yes    yes          yes        -        -                    -
+semesterOrganization.mergeClass              mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.planStatus              mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.studentIntent           query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.resetPreview            query     -     yes           yes    yes          yes        -        -                    -
@@ -217,6 +218,7 @@ semesterOrganization.central.room            query     -     yes           yes  
 semesterOrganization.central.person          query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 semesterOrganization.central.preview         query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.central.checks          query     -     yes           yes    yes          yes        -        -                    -
+semesterOrganization.central.locate          query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.central.decide          mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.central.check           mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.central.configure       mutation  -     yes           yes    yes          yes        -        -                    -

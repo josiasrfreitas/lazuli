@@ -3,7 +3,7 @@ import { exitRiskReasonLabels } from "@lazuli/validators";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import { compactSchedule } from "~/features/class-organization/shared";
+import { compactSchedule } from "~/features/class-formation/shared";
 import { formatScheduleType } from "~/features/classes/labels";
 import { pptTeacherLabel } from "~/lib/format";
 
@@ -130,6 +130,10 @@ export function matchesFilter(filter: Filter, state: RoomState): boolean {
     return state.short > 0 || state.seats.some((seat) => needsAttention(seat));
   return state.seats.some((seat) => ABOUT[filter]?.(seat));
 }
+
+/** A semester that ended is only read. */
+export const isOver = ({ today, semester }: Pick<Board, "today" | "semester">): boolean =>
+  today > semester.end;
 
 /** Who has no room, under the same filter. */
 export function unplacedUnder(filter: Filter, seats: readonly Seat[]): Seat[] {
@@ -269,14 +273,16 @@ export function seatStory(seat: Seat): string {
 }
 
 /** What a command accepts, read from the state the server gave. The server still decides. */
-const open = (person: Person): boolean =>
-  !person.exit && person.finishing !== "done" && person.exitFlow === "central";
+const open = (person: Person): boolean => !person.exit && person.finishing !== "done";
 export const mayConfirm = (person: Person): boolean =>
   !person.entry && !person.confirmation && !person.exit && person.finishing === null;
 export const mayUnconfirm = (person: Person): boolean =>
   person.confirmation !== null && !person.exit;
-export const mayMove = (person: Person): boolean => open(person) && person.stageId !== null;
-export const mayFinish = (person: Person): boolean => open(person) && person.finishing === "open";
+/** Also with the semester under way: whoever was not published has no enrollment in it yet. */
+export const mayMove = (person: Person): boolean =>
+  open(person) && !person.publishedAt && person.stageId !== null;
+export const mayFinish = (person: Person): boolean =>
+  open(person) && person.exitFlow === "central" && person.finishing === "open";
 
 /** Rooms that could take this person: the same stage, or a personal one, with a seat left. */
 export const roomsFor = (

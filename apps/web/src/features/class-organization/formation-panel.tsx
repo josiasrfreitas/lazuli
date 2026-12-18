@@ -9,15 +9,10 @@ import { StudentAvatar } from "~/components/student-avatar";
 import { Badge, Button } from "@lazuli/ui";
 import { formatDateOnlyBR } from "~/lib/format";
 import { PendingLead, PendingStudent } from "./queue-details";
-import { compactSchedule, dateOnly } from "./shared";
-import {
-  compatible,
-  rowsFor,
-  type ClassPlan,
-  type OrganizationAction,
-  type OrganizationBoard,
-  type Placement,
-} from "./model";
+import { compactSchedule, dateOnly } from "~/features/class-formation/shared";
+import type { ClassPlan, OrganizationBoard, Placement } from "~/features/class-formation/shared";
+import { compatible } from "~/features/class-formation/model";
+import { rowsFor, type OrganizationAction } from "./model";
 import { CompositionMenu } from "./composition-sections";
 import { reviewGroupPlanId, reviewOriginPlans } from "./review-group-model";
 import { useFormationReviewHref } from "./review-navigation";

@@ -12,7 +12,7 @@ import type {
   ClassPlan,
   OrganizationBoard,
   Placement,
-} from "../../src/features/class-organization/model.js";
+} from "../../src/features/class-formation/shared.js";
 import { ReviewGroups } from "../../src/features/class-organization/review-groups.js";
 import {
   restoreReviewFormationLocation,

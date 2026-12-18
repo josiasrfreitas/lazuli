@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { compactSchedule } from "../../src/features/class-organization/shared.js";
+import { compactSchedule } from "../../src/features/class-formation/shared.js";
 
 void it("groups weekdays only when both start and end times match", () => {
   const label = compactSchedule([

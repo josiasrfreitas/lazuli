@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "reac
 import { usePathname, useSearchParams } from "next/navigation";
 import { useQueryStates } from "nuqs";
 import { useSectionCarousel } from "~/lib/use-section-carousel";
-import type { ClassPlan } from "./model";
+import type { ClassPlan } from "~/features/class-formation/shared";
 import { formationDetailParsers, restoreReviewFormationLocation } from "./review-navigation";
 
 export type PanelPerson = { kind: "student" | "lead"; id: string };

@@ -3,13 +3,13 @@ import copyPt from "../../i18n/pt";
 import { useState, type JSX as ReactJSX } from "react";
 import { TaskDialog, NarrativeField } from "~/features/shared/task-form";
 import { TextControl, SelectControl } from "~/features/classes/form-controls";
-import { dateOnly } from "~/features/class-organization/shared";
+import { dateOnly } from "./shared";
 import { toDateOnlySaoPaulo } from "~/lib/format";
 import { useMovementModel, type MovementModel, type MovementProps } from "./movement-model";
 import { Button } from "@lazuli/ui";
 import { ClassPlanForm } from "./plan-form";
 import { compatible } from "./model";
-import styles from "./organization.module.css";
+import styles from "./forms.module.css";
 
 export function MovementForm(props: MovementProps): ReactJSX.Element {
   const model = useMovementModel(props);

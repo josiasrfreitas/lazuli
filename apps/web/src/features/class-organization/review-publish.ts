@@ -3,8 +3,8 @@ import copyPt from "../../i18n/pt";
 import type { PublishSemesterInput } from "@lazuli/validators";
 import { useRef, useState } from "react";
 import { trpc } from "~/lib/trpc";
-import { useOrganizationRefresh } from "~/features/class-organization/shared";
-import type { ClassPlan, OrganizationBoard, Placement } from "./model";
+import { useOrganizationRefresh } from "~/features/class-formation/shared";
+import type { ClassPlan, OrganizationBoard, Placement } from "~/features/class-formation/shared";
 import { reviewPlanName } from "./review-group-model";
 
 type PublishState = { working: boolean; error: string | null; confirm: () => Promise<void> };

@@ -2,7 +2,7 @@ import type {
   ClassPlan,
   OrganizationBoard,
   Placement,
-} from "../../src/features/class-organization/model.js";
+} from "../../src/features/class-formation/shared.js";
 
 export const reviewPlacement: Placement = {
   id: "placement",

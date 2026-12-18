@@ -2,7 +2,7 @@
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
-import { compatible } from "./model";
+import { compatible } from "~/features/class-formation/model";
 import { semesterPlacementSchema } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
 import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
@@ -15,7 +15,7 @@ import {
   type Placement,
   type OrganizationBoard,
   type StudentContext,
-} from "./shared";
+} from "~/features/class-formation/shared";
 
 type Progress = StudentContext["progress"][number];
 type Mode = keyof typeof modes;

@@ -3,12 +3,10 @@ import { it } from "node:test";
 import * as React from "react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import {
-  PostponedStartField,
-  RiskLimitField,
-} from "../../src/features/class-organization/formation-settings.js";
-import { SlotFields } from "../../src/features/class-organization/slot-fields.js";
-import { PlacementDateField } from "../../src/features/class-organization/placement-date-dialog.js";
+import { RiskLimitField } from "../../src/features/class-organization/formation-settings.js";
+import { PostponedStartField } from "../../src/features/class-formation/postpone-dialog.js";
+import { SlotFields } from "../../src/features/class-formation/slot-fields.js";
+import { PlacementDateField } from "../../src/features/class-formation/placement-date-dialog.js";
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
 

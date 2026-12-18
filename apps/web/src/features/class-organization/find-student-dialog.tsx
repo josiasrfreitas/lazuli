@@ -1,7 +1,7 @@
 "use client";
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import { FormationProgress } from "./page-loading";
+import { FormationProgress } from "~/features/class-formation/progress";
 import { useState, type JSX as ReactJSX } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Button, Input } from "@lazuli/ui";

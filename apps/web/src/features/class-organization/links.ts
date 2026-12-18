@@ -1,4 +1,4 @@
-export const academicPeriodsUrl = "/aulas?visao=academico&configurar=semestres";
+import { academicPeriodsUrl } from "~/features/class-formation/links";
 
 export function formationUrl(values: Record<string, string | string[] | undefined>): string {
   if (values.visao === "calendar") return academicPeriodsUrl;

@@ -6,9 +6,8 @@ import { TaskDialog } from "~/features/shared/task-form";
 import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
 import { maskDateBR, parseDateBR } from "~/lib/masks";
 import { trpc } from "~/lib/trpc";
-import type { OrganizationBoard, Placement } from "./model";
-import { reviewEffectiveDate } from "./review-model";
-import { dateOnly, useOrganizationRefresh } from "./shared";
+import { reviewEffectiveDate } from "./model";
+import { dateOnly, useOrganizationRefresh, type OrganizationBoard, type Placement } from "./shared";
 
 type Props = {
   row: Placement;
@@ -53,7 +52,8 @@ export function PlacementDateDialog({ row, board, onFeedback, onClose }: Props):
         version: row.version,
         semesterId: row.semesterId,
         studentId: row.studentId,
-        sourceProgressId: row.sourceProgressId,
+        // A new entry has no enrollment to continue from, even when an old one is on record.
+        sourceProgressId: row.mode === "ENTRY" ? null : row.sourceProgressId,
         mode: row.mode,
         stageId: row.stageId,
         planId: row.planId,
@@ -65,17 +65,17 @@ export function PlacementDateDialog({ row, board, onFeedback, onClose }: Props):
     <TaskDialog
       compactHeader
       size="compact"
-      title={copyPt.correctTheDurationOfTheProposal}
+      title={copyPt.renewalChangeEntryDate}
       description={row.studentName}
       formId="review-placement-date"
       firstField="review-effective-date"
-      submitLabel="Salvar vigência"
+      submitLabel={copyPt.renewalSaveDate}
       submitDisabled={parseDateBR(value) === original}
       pending={save.isPending}
       error={save.error?.message}
       onClose={onClose}
     >
-      <form id="review-placement-date" noValidate onSubmit={submit}>
+      <form className="pt-3 pb-1" id="review-placement-date" noValidate onSubmit={submit}>
         <PlacementDateField
           value={value}
           error={error}
@@ -102,7 +102,7 @@ export function PlacementDateField({
     <div className="max-w-44">
       <TextControl
         name="review-effective-date"
-        label={copyPt.proposedDuration}
+        label={copyPt.dateOfEntry}
         placeholder={copyPt.ddMmYyyyLabel}
         inputMode="numeric"
         value={value}

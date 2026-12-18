@@ -1,6 +1,6 @@
 import { formatClassScheduleType, formationTeachingDay, normalizeSearch } from "@lazuli/domain";
 import { planMetrics } from "./confirmation";
-import type { ClassPlan, OrganizationBoard } from "./shared";
+import type { ClassPlan, OrganizationBoard } from "~/features/class-formation/shared";
 
 const significantLossShare = 0.25;
 

@@ -14,7 +14,7 @@ import { NarrativeField, TaskDialog, useValidation } from "~/features/shared/tas
 import { formatDateOnlyBR } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
 import { SelectControl, TextControl } from "~/features/classes/form-controls";
-import { Choices, dateOnly } from "./shared";
+import { Choices, dateOnly } from "~/features/class-formation/shared";
 import styles from "./organization.module.css";
 import { useStaffAccess } from "~/lib/staff-access-context";
 
