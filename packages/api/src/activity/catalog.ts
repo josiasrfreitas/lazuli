@@ -105,6 +105,7 @@ export const ACTIVITY_ACTIONS = {
   "finance.saveSettings": ["FINANCIAL", "Condições financeiras atualizadas"],
   "chat.saveSettings": ["SCHOOL", "Configuração do chat atualizada"],
   "chat.setOwnVersion": ["SCHOOL", "Versão do chat alterada na própria conta"],
+  "chat.setPersonVersion": ["SCHOOL", "Versão do chat alterada para uma pessoa"],
   "employees.create": ["SCHOOL", "Colaborador cadastrado"],
   "employees.update": ["SCHOOL", "Cadastro de colaborador atualizado"],
   "teachers.create": ["SCHOOL", "Docente cadastrado"],
