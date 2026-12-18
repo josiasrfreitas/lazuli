@@ -462,6 +462,18 @@ function substitute(
   }
   return output + text.slice(cursor);
 }
+// Bullets separate lists too: only the shape of a Brazilian phone, with at least one of them, is one.
+const bullet = "[•·∙‧・●]";
+// Bounded, so that a long run of spaces costs nothing.
+const separator = String.raw`\s{0,3}(?:${bullet}\s{0,3}|[-.]\s{0,3})?`;
+/** A phone written with bullets between the digits. Exported to test that it reads in linear time. */
+export const bulletedPhone = new RegExp(
+  String.raw`(?<!\d|\d\s{0,3}${bullet}\s{0,3})(?=[+()\d\s.-]{1,40}${bullet})` +
+    String.raw`(?:(?:\+?55${separator})?(?:\(?\d{2}\)?${separator})?9\d{4}${separator}\d{4}` +
+    String.raw`|(?:\+?55${separator}\(?\d{2}\)?|\(\d{2}\))${separator}\d{4}${separator}\d{4})` +
+    String.raw`(?!\d|\s{0,3}${bullet}\s{0,3}\d)`,
+  "gu",
+);
 function redactContacts(text: string): string {
   // Keep dates, currency and existing references separate from adjacent phone numbers.
   const values: string[] = [];
@@ -471,6 +483,7 @@ function redactContacts(text: string): string {
       /(?<![\d./-])(?:\d{4}-\d{2}-\d{2}|\d{1,2}([/-])\d{1,2}\1(?:\d{4}|\d{2})|R\$\s*(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{2})?|(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}|[a-z]+_\d{1,6}|r\d{1,6})(?!\d|[./-]\d)/giu,
       (value) => "\uE000" + String(values.push(value) - 1) + "\uE001",
     )
+    .replaceAll(bulletedPhone, hidden)
     .replaceAll(/\+?\(?(?:\d[\s()./‐‑‒–—-]*){6,}\d/gu, hidden)
     .replaceAll(
       /\uE000(\d+)\uE001/gu,

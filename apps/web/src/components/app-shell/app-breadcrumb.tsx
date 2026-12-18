@@ -11,11 +11,13 @@ import {
   SETTINGS_SECTION_LABELS,
   settingsSectionsFor,
 } from "~/features/settings/sections";
-import { navBreadcrumbFor, navReturnFor } from "./nav-items";
+import { drawsOwnPath, navBreadcrumbFor, navReturnFor } from "./nav-items";
 import { parseAsBoolean, parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 
 export function AppBreadcrumb({ role }: AppBreadcrumbInput): ReactNode {
-  return usePathname() === "/ajustes" ? (
+  const pathname = usePathname();
+  if (drawsOwnPath(pathname)) return null;
+  return pathname === "/ajustes" ? (
     <SettingsBreadcrumb role={role} />
   ) : (
     <NavigationBreadcrumb role={role} />

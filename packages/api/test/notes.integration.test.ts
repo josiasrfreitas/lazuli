@@ -1,10 +1,11 @@
 import { TRPCError } from "@trpc/server";
 import { literalNote } from "./support/note-text.js";
-import { authorizedAttachment, receiveNoteFile } from "../src/notes/files.js";
+import { authorizedAttachment, downloadNoteFile, receiveNoteFile } from "../src/notes/files.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { db } from "@lazuli/db";
+import { getStorage } from "@lazuli/storage";
 import { notesRouter } from "../src/notes/router.js";
 import type { StaffUser } from "../src/trpc/context.js";
 
@@ -127,6 +128,39 @@ void test("note scope, history and competing writers", async (testContext) => {
     staffUser: { ...staffUser, id: randomUUID(), role: "SECRETARY" },
   });
   await assert.rejects(colleague.remove({ id: personal.id, version: 4 }), { code: "FORBIDDEN" });
+  type Shown =
+    | (Record<"author" | "edited", string | null | undefined> & {
+        editable: boolean;
+        files: string[];
+      })
+    | undefined;
+  const read = (row: Awaited<ReturnType<typeof admin.list>>[number] | undefined): Shown =>
+    row && {
+      author: row.author?.name,
+      editable: row.editable,
+      edited: row.edited?.by,
+      files: row.attachments.map(({ file }) => file.fileName),
+    };
+  const find = async (role: ReturnType<typeof caller>): Promise<Shown> => {
+    const rows = await role.list(owner);
+    return read(rows.find((note) => note.id === personal.id));
+  };
+  const shown = { author: "Notes", edited: "Notes", files: ["x.pdf"] };
+  assert.deepEqual(await find(admin), { ...shown, editable: true });
+  assert.deepEqual(await find(colleague), { ...shown, editable: false });
+  const versions = await admin.history(personal);
+  assert.deepEqual(
+    versions.map((row) => [row.version, row.editor?.name, row.files.length]),
+    [
+      [4, "Notes", 1],
+      [3, "Notes", 0],
+      [2, "Notes", 1],
+      [1, "Notes", 1],
+    ],
+  );
+  const listed = await admin.list(owner);
+  const untouched = listed.find((note) => note.subject === "PEDAGOGICAL");
+  assert.deepEqual([untouched?.edited, untouched?.risk], [null, null]);
   const latest = { id: personal.id, version: 4 };
   await admin.remove(latest);
   assert.equal(await admin.count(owner), 3);
@@ -140,6 +174,69 @@ void test("note scope, history and competing writers", async (testContext) => {
   assert.equal(first?.body, literalNote);
   for (const body of ["   ", "a".repeat(20_001), "x\0y"])
     await assert.rejects(admin.create({ owner, body }), { code: "BAD_REQUEST" });
+});
+
+void test("a file opens in the page only when asked, and only in a safe format", async (testContext) => {
+  const staffUser = await db.user.create({
+    data: { role: "ADMIN", name: "Notes", email: randomUUID() + "@example.test" },
+  });
+  const { id: studentId } = await db.student.create({ data: { fullName: "Notes" } });
+  const owner = { studentId };
+  testContext.after(async () => {
+    await db.noteAttachment.deleteMany({ where: { note: owner } });
+    await db.storedFile.deleteMany({ where: { uploaderId: staffUser.id } });
+    await db.noteRevision.deleteMany({ where: { note: owner } });
+    await db.note.deleteMany({ where: owner });
+    await db.student.delete({ where: { id: studentId } });
+    await db.user.delete({ where: { id: staffUser.id } });
+  });
+  const read = testContext.mock.method(getStorage(), "read", () =>
+    Promise.resolve({ bytes: Buffer.from("%PDF-") }),
+  );
+  const open = (address: string, role: StaffUser["role"] = "ADMIN"): Promise<Response> => {
+    const request = new Request("https://example.test/api/note-files/" + address);
+    const id = new URL(request.url).pathname.split("/").at(-1) ?? "";
+    return downloadNoteFile({ db, staffUser: { ...staffUser, role } }, { id, request });
+  };
+  const types = {
+    "application/pdf": "inline",
+    "image/jpeg": "inline",
+    "image/png": "inline",
+    "image/webp": "attachment",
+  };
+  for (const [contentType, previewed] of Object.entries(types)) {
+    const file = await db.storedFile.create({
+      data: {
+        state: "READY",
+        expiresAt: new Date(Date.now() + 60000),
+        uploaderId: staffUser.id,
+        key: randomUUID(),
+        bucket: "test",
+        sha256: "a",
+        fileName: "ficha.bin",
+        byteLength: 5,
+        contentType,
+      },
+    });
+    await notesRouter
+      .createCaller({ db, staffUser })
+      .create({ owner, subject: "PERSONAL", body: "texto", fileIds: [file.id] });
+    for (const [query, disposition] of [
+      ["", "attachment"],
+      ["?previa=0", "attachment"],
+      ["?previa=1", previewed],
+    ] as const) {
+      const response = await open(file.id + query);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("content-type"), contentType);
+      assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+      assert.ok(response.headers.get("content-disposition")?.startsWith(disposition + ";"));
+    }
+    const reads = read.mock.callCount();
+    const refused = await open(file.id + "?previa=1", "SECRETARY");
+    assert.equal(refused.status, 404);
+    assert.equal(read.mock.callCount(), reads);
+  }
 });
 
 async function rejectInvalidUploads(staffUser: StaffUser): Promise<void> {

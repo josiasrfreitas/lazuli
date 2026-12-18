@@ -1,3 +1,4 @@
+import { centralRouter } from "./central/router.js";
 import { appendCaseEvent, caseFinanceOptions } from "./case-events.js";
 import { caseHistory } from "./case-history.js";
 import { formationCaseSchema } from "@lazuli/validators";
@@ -52,6 +53,7 @@ const context = (ctx: {
   now: ctx.now ?? new Date(),
 });
 export const semesterOrganizationRouter = router({
+  central: centralRouter,
   caseHistory: adminProcedure
     .input(z.object({ id: z.string().uuid() }))
     .query(({ ctx, input }) => caseHistory(context(ctx), input.id)),

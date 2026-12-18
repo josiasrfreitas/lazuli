@@ -1,3 +1,4 @@
+import { contractSignature, signatureSelect } from "./signature.js";
 import type { Prisma } from "@lazuli/db";
 import type { MaterialCoverage } from "@lazuli/db/material-purchases";
 import type { MaterialOutlook } from "./upcoming-material.js";
@@ -41,6 +42,7 @@ export type ContractListRow = {
     }>;
   };
   agreedOn: string;
+  signature: ReturnType<typeof contractSignature>;
   startsOn: string;
   endsOn: string;
   monthlyAmountCents: number;
@@ -81,6 +83,7 @@ export const contractSelect = {
   },
   terminatedAt: true,
   agreedOn: true,
+  ...signatureSelect,
   startsOn: true,
   endsOn: true,
   monthlyAmountCents: true,
@@ -273,6 +276,7 @@ export function toRow(
       placements: academicPlacements(row.student, now),
     },
     agreedOn: toDateOnlyString(row.agreedOn!),
+    signature: contractSignature(row),
     startsOn: toDateOnlyString(row.startsOn!),
     endsOn: toDateOnlyString(row.endsOn!),
     monthlyAmountCents: row.monthlyAmountCents!,

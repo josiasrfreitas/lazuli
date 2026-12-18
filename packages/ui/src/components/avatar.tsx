@@ -14,6 +14,8 @@ export const avatarVariants = cva(
         sm: "size-6 text-micro",
         md: "size-8 text-caption",
         lg: "size-12 text-h3",
+        xl: "size-18 text-h2",
+        "2xl": "size-24 text-h1",
       },
     },
     defaultVariants: {
@@ -32,6 +34,9 @@ const avatarTones = [
   "bg-secondary text-secondary-foreground",
   "bg-muted text-muted-foreground",
 ];
+
+/** For screens where colour only means state. */
+const NEUTRAL_TONE = "bg-secondary text-secondary-foreground";
 
 const HASH_MULTIPLIER = 31;
 const HASH_MODULUS = 2_147_483_647;
@@ -63,6 +68,8 @@ export type AvatarProps = useRender.ComponentProps<"span"> &
      * `name`, which shifts tone whenever the name is edited.
      */
     colorKey?: string;
+    /** `neutral` gives everyone the same quiet tone, for screens where colour only means state. */
+    tone?: "hashed" | "neutral";
   };
 
 /**
@@ -77,9 +84,13 @@ export function Avatar({
   name,
   render,
   size,
+  tone = "hashed",
   ...props
 }: AvatarProps): ReactElement {
-  const tone = avatarTones[hashString(colorKey ?? name) % avatarTones.length];
+  const color =
+    tone === "neutral"
+      ? NEUTRAL_TONE
+      : avatarTones[hashString(colorKey ?? name) % avatarTones.length];
 
   return useRender({
     defaultTagName: "span",
@@ -87,7 +98,7 @@ export function Avatar({
       {
         "aria-hidden": true,
         children: initialsOf(name),
-        className: cn(avatarVariants({ size }), tone, className),
+        className: cn(avatarVariants({ size }), color, className),
       },
       props,
     ),

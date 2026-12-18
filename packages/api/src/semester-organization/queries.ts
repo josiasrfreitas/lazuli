@@ -36,6 +36,7 @@ const PLACEMENT_COLUMNS = [
   "placement.source_progress_id as sourceProgressId",
   "placement.source_enrollment_id as sourceEnrollmentId",
   "placement.mode",
+  "placement.finishingDecision",
   "placement.notes",
   "placement.attention_note as attentionNote",
   "placement.class_closure_pending as classClosurePending",
@@ -100,6 +101,7 @@ export type PlacementRow = {
   sourceProgressId: string | null;
   sourceEnrollmentId: string | null;
   mode: PlacementModel["mode"];
+  finishingDecision: string | null;
   notes: string | null;
   attentionNote: string | null;
   classClosurePending: boolean;
@@ -213,6 +215,7 @@ export function placementEligibility(
     studentActive:
       (row.studentStatus === "ACTIVE" || row.studentStatus === "INTAKE") && !row.studentDeletedAt,
     mode: row.mode,
+    changeTrack: row.finishingDecision === "CHANGE_TRACK",
     cohortAdvance: options.cohortAdvance ?? false,
     stage: eligibilityStage(row),
     plan: eligibilityPlan(plan),

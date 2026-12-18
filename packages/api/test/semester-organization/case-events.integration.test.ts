@@ -293,6 +293,12 @@ void it("keeps the teacher's signal open across contacts and a financial handoff
   assert.equal(financial?.noteId, own.id);
   assert.equal(redacted?.noteId, null);
   await admin.notes.remove(updated);
+  await office().recordCase({ ...risk, note: own });
+  const repeated = await office().caseHistory(target);
+  assert.equal(repeated.filter((item) => item.id === risk.eventId).length, 1);
+  await assert.rejects(office().recordCase({ ...risk, eventId: randomUUID(), note: own }), {
+    code: "NOT_FOUND",
+  });
   const [removed] = await office().caseHistory(target);
   assert.equal(removed?.noteId, null);
   const finalState = await state();
