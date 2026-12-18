@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, it } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
-import type { AnswerEvent, ResultRequest } from "@lazuli/api";
+import type { AnswerEvent, ChatModelId, ResultRequest } from "@lazuli/api";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 
@@ -44,6 +44,7 @@ Object.assign(globalThis, {
 after(() => window.close());
 const { createRoot } = await import("react-dom/client");
 const { AssistantHome } = await import("../../src/features/assistant/assistant-home.js");
+const { default: LapisHome } = await import("../../src/features/assistant/lapis-home.js");
 const { recordedEngine, recordedSubjects } =
   await import("../support/recorded-assistant/engine.js");
 const { createTRPCClient, trpc } = await import("../../src/lib/trpc.js");
@@ -736,6 +737,72 @@ void it("turns the asked order around when the same column is pressed twice in a
   screen.close();
 });
 
+/** The Início of one person, over what the server said about their chat. */
+async function composer(said: {
+  systemAdmin: boolean;
+  lapisModelId?: string;
+  lapisModels?: object[];
+}): Promise<string> {
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  const week = { fraction: 0.37, reached: false, resetsAt: "2026-12-21T03:00:00Z" };
+  client.setQueryData(getQueryKey(trpc.chat.status, undefined, "query"), {
+    mayUse: true,
+    configured: true,
+    ...said,
+  });
+  client.setQueryData(getQueryKey(trpc.chat.myUsage, undefined, "query"), {
+    available: true,
+    week,
+    providers: [{ provider: "openai", week }],
+    blockedBy: null,
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => {
+    root.render(
+      <trpc.Provider client={createTRPCClient()} queryClient={client}>
+        <QueryClientProvider client={client}>
+          <LapisHome
+            configured
+            frame={({ body }) => <>{body}</>}
+            name="Teste"
+            subjects={[]}
+            waiting={false}
+          />
+        </QueryClientProvider>
+      </trpc.Provider>,
+    );
+    await Promise.resolve();
+  });
+  const form = host.querySelector("form");
+  assert.ok(form);
+  const labels = [...form.querySelectorAll("[aria-label]")].map((one) => one.ariaLabel);
+  const shown = [form.textContent, ...labels].join(" ");
+  act(() => root.unmount());
+  host.remove();
+  client.clear();
+  return shown;
+}
+
+void it("shows everyone their week, and the choice of model only to who the server lets choose", async () => {
+  const developer = await composer({
+    systemAdmin: true,
+    lapisModelId: "gpt-6-luna",
+    lapisModels: ["gpt-6-luna", "gpt-6.1-terra"].map((id) => ({
+      id,
+      inputUsdPerMillion: 1,
+      outputUsdPerMillion: 5,
+    })),
+  });
+  assert.match(developer, /37%/u);
+  assert.match(developer, /GPT 6\.2 Luna/u);
+  assert.match(developer, /Modelo/u);
+  const staff = await composer({ systemAdmin: false });
+  assert.match(staff, /37%/u);
+  assert.doesNotMatch(staff, /GPT|Modelo|US\$/u);
+});
+
 void it("keeps the draft and the field itself while the server confirms the access", async (context) => {
   // The server never answers by itself: the test says when the access is known.
   context.mock.method(globalThis, "fetch", () => new Promise(() => {}));
@@ -820,4 +887,46 @@ void it("says what it hid and lets a word, never a contact, be asked again", asy
   assert.doesNotMatch(screen.host.textContent, /Halloween/u);
   assert.match(screen.host.textContent, /82 90000-1234/u);
   screen.close();
+});
+void it("sends each question with the model chosen when it was asked, and names who answered", async () => {
+  const asked: (string | undefined)[] = [];
+  const waiting: (() => void)[] = [];
+  const { engine } = spied(async function* ({ model }) {
+    asked.push(model);
+    await new Promise<void>((resolve) => {
+      waiting.push(resolve);
+    });
+    yield { type: "text", position: 0, delta: "Pronto." };
+    yield { type: "done", ...(model ? { model } : {}) };
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const choose = (model?: ChatModelId): void =>
+    act(() =>
+      root.render(
+        <AssistantHome
+          engine={engine}
+          frame={({ body }) => <>{body}</>}
+          model={model}
+          name="Pessoa Exemplo"
+          subjects={recordedSubjects}
+        />,
+      ),
+    );
+  const answers = (): string[] =>
+    [...host.querySelectorAll("span")]
+      .map((one) => one.textContent)
+      .filter((text) => text.startsWith("GPT"));
+  choose("gpt-6.1-terra");
+  await press({ host, close: () => {} }, OVERDUE);
+  await until(() => asked.length === 1);
+  // A choice made while the answer is on its way is for the next question.
+  choose("gpt-6-luna");
+  waiting.shift()?.();
+  await until(() => host.textContent.includes("Pronto."));
+  assert.deepEqual(asked, ["gpt-6.1-terra"]);
+  assert.deepEqual(answers(), ["GPT 6.1 Terra"]);
+  act(() => root.unmount());
+  host.remove();
 });

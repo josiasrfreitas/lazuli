@@ -2,6 +2,7 @@ import { limit as maxChartRows } from "./sources/contract.js";
 import { chatQuestionSchema } from "@lazuli/validators";
 import { z } from "zod";
 import { AssistantError } from "./failure.js";
+import { lapisModelIds } from "./models.js";
 import type { Events } from "./tools.js";
 const maxColumns = 8,
   maxRows = 1000,
@@ -17,6 +18,7 @@ export const input = z.discriminatedUnion("type", [
     turn: identifier.optional(),
     conversation: identifier.optional(),
     release: z.array(z.string().min(1).max(maxTerm)).max(maxReleases).optional(),
+    model: z.enum(lapisModelIds).optional(),
   }),
   z.object({
     type: z.literal("read"),

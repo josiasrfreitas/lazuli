@@ -371,7 +371,7 @@ export class Aliases implements References {
       kind + "_" + String(this.book.ids.size + 1).padStart(ordinalWidth, "0");
     this.book.ids.set(key, value);
     if (kind === "BUSCA") this.searches.set(value, key);
-    else this.literals.set(value, literal);
+    this.literals.set(value, literal);
     if (kind === "PESSOA_NAO_LOCALIZADA") this.taken.push({ text: literal, releasable: false });
     return value;
   }
@@ -470,7 +470,9 @@ type Hide = (literal: string) => string;
 /** What is said of something typed in an earlier question: the words themselves are not kept. */
 function standIn(token: string, id: string): string | undefined {
   if (token.startsWith("TERMO_")) return "esse termo";
-  return token.startsWith("PESSOA_") && id.startsWith("PESSOA_") ? "esse nome" : undefined;
+  return /^(?:PESSOA|BUSCA)_/u.test(token) && /^(?:PESSOA|BUSCA)[_:]/u.test(id)
+    ? "esse nome"
+    : undefined;
 }
 function compact(value: string): string {
   return normalize(value.normalize("NFKC")).replaceAll(/[^\p{L}\p{N}]/gu, "");

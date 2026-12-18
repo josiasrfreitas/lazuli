@@ -68,7 +68,7 @@ void it("adds amounts in dollars, the allowance and the exemption for a SYSTEM_A
   assert.match(html, /0,0123 de .*4,2500/u);
   assert.match(html, /US\$/u);
   assert.match(html, /Cota diária da escola.*14%.*usada/u);
-  assert.match(html, /não bloqueia SYSTEM_ADMIN/u);
+  assert.doesNotMatch(html, /SYSTEM_ADMIN/u);
   assert.doesNotMatch(html, /9,0000|OpenAI|Anthropic/u);
 });
 

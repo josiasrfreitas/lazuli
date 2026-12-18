@@ -1,4 +1,4 @@
-import type { AnswerEvent, ResultRequest, ResultWindow } from "@lazuli/api";
+import type { AnswerEvent, ChatModelId, ResultRequest, ResultWindow } from "@lazuli/api";
 
 /** The server let the conversation go: its results can no longer be read, however often one tries. */
 export class ExpiredConversation extends Error {}
@@ -10,7 +10,7 @@ export class ExpiredConversation extends Error {}
 export type AssistantEngine = {
   /**
    * `turn` names this asking. Sent again, it brings back the answer the server has, or the failure
-   * `gone` when it has none. An answer cut off on the way throws or ends without `done`.
+   * `gone` when it has none. `model` is left out by who may not choose one. An answer cut off on the way throws or ends without `done`.
    */
   answer: (
     input: {
@@ -19,6 +19,7 @@ export type AssistantEngine = {
       question: string;
       /** Words of this question the person lets Lápis read, from now on in this conversation. */
       release?: readonly string[];
+      model?: ChatModelId | undefined;
     },
     signal: AbortSignal,
   ) => AsyncIterable<AnswerEvent>;
