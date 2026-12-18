@@ -66,7 +66,7 @@ export function UnplacedCard({
       <div>
         <h2 className="flex h-6 items-center text-h3 font-semibold">{copyPt.noClass}</h2>
         <p className="h-5 text-caption text-muted-foreground">
-          {counted(amount, [copyPt.renewalOnePerson, copyPt.renewalManyPeople])}
+          {amount > 0 && counted(amount, [copyPt.renewalOnePerson, copyPt.renewalManyPeople])}
         </p>
       </div>
       <div className="my-2.5 grid content-start gap-3">

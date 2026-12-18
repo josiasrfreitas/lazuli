@@ -63,7 +63,7 @@ export function SemesterSwitch({ semesterId }: { semesterId: string }): ReactEle
             <li key={id} className="grid">
               <Button
                 aria-current={id === semesterId || undefined}
-                className="justify-start"
+                className="*:w-full"
                 onClick={() => {
                   setOpen(false);
                   setSemester(id);

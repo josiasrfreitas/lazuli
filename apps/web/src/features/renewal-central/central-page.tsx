@@ -106,7 +106,39 @@ function visibleUnder(
   };
 }
 
+/** Everyone who waits for a class in one card. Leads show only when the page shows everyone. */
+function Waiting({
+  central: { place, semesterId },
+  visible,
+  formation,
+}: {
+  central: Central;
+  formation: OrganizationBoard | undefined;
+  visible: Visible;
+}): ReactElement {
+  return (
+    <UnplacedCard
+      action={
+        <>
+          <PrepareButton amount={visible.notPlaced} semesterId={semesterId} />
+          {formation && <FormClass formation={formation} place={place} />}
+        </>
+      }
+      leads={formation && <WaitingLeads formation={formation} />}
+      notPlaced={visible.notPlaced}
+      place={place}
+      seats={visible.unplaced}
+      semesterId={semesterId}
+    />
+  );
+}
+
+const someoneWaits = (visible: Visible, formation: OrganizationBoard | undefined): boolean =>
+  visible.unplaced.length + visible.notPlaced > 0 ||
+  (formation?.waitingLeads.some((lead) => !lead.allocationPlanId) ?? false);
+
 function Rooms({
+  central,
   central: { place, semesterId },
   visible,
   choice,
@@ -120,10 +152,8 @@ function Rooms({
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const keep = useKeptScroll(box, { id: `central:${place.filter}`, ready: visible !== undefined });
-  const waiting = visible ? visible.unplaced.length + visible.notPlaced : 0;
-  const leads =
-    place.filter === "todas" && formation?.waitingLeads.some((lead) => !lead.allocationPlanId);
-  const someone = waiting > 0 || leads === true;
+  const whole = place.filter === "todas" ? formation : undefined;
+  const someone = visible !== undefined && someoneWaits(visible, whole);
   useReorder(
     list,
     visible ? [someone, ...visible.rooms.map(({ room }) => room.id)].join(",") : "loading",
@@ -138,19 +168,7 @@ function Rooms({
     >
       <ul ref={list} className={GRID}>
         {visible && someone && (
-          <UnplacedCard
-            action={
-              <>
-                <PrepareButton amount={visible.notPlaced} semesterId={semesterId} />
-                {formation && <FormClass formation={formation} place={place} />}
-              </>
-            }
-            leads={formation && <WaitingLeads formation={formation} />}
-            notPlaced={visible.notPlaced}
-            place={place}
-            seats={visible.unplaced}
-            semesterId={semesterId}
-          />
+          <Waiting central={central} formation={formation} visible={visible} />
         )}
         {visible
           ? visible.rooms.map((state) => (
@@ -166,7 +184,7 @@ function Rooms({
               <RoomCard key={index} place={place} semesterId={semesterId} state={undefined} />
             ))}
       </ul>
-      {formation && place.filter === "todas" && <ClosedRooms formation={formation} place={place} />}
+      {whole && <ClosedRooms formation={whole} place={place} />}
     </div>
   );
 }

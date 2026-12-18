@@ -6,7 +6,7 @@ import { Ellipsis } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { Button, Popover, PopoverContent, PopoverTrigger, toastManager } from "@lazuli/ui";
+import { Button, Popover, PopoverContent, PopoverTrigger } from "@lazuli/ui";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
@@ -17,6 +17,7 @@ import { useOrganizationRefresh } from "~/features/class-formation/shared";
 import { SelectControl } from "~/features/classes/form-controls";
 import { TaskDialog } from "~/features/shared/task-form";
 import { trpc } from "~/lib/trpc";
+import { say } from "./commands";
 import type { Central } from "./data";
 import { mayPostpone, type ClassPlan, type OrganizationBoard } from "./formation";
 import { roomHref } from "./location";
@@ -24,8 +25,6 @@ import { roomSchedule, roomTitle, type Board, type Room } from "./model";
 
 type Task = "edit" | "postpone" | "open" | "join" | "close";
 const JOIN_FORM = "renewal-join";
-
-const say = (title: string): unknown => toastManager.add({ title, type: "job-success" });
 
 /** A menu for what is done now and then, so the page keeps one main action. */
 export function ActionMenu({
@@ -83,6 +82,39 @@ const takers = ({ rooms, people }: Board, room: Room): Room[] => {
   );
 };
 
+function JoinTarget({
+  options,
+  value,
+  onChange,
+}: {
+  options: Room[];
+  value: string;
+  onChange: (id: string) => void;
+}): ReactElement {
+  if (options.length === 0)
+    return <p className="text-control text-muted-foreground">{copyPt.renewalJoinNone}</p>;
+  return (
+    <>
+      <p className="text-control text-muted-foreground">{copyPt.renewalJoinText}</p>
+      <SelectControl
+        choices={options.map((other) => ({
+          value: other.id,
+          label: formatMessage(
+            copyPt.renewalRoomOption,
+            `${roomTitle(other)}, ${roomSchedule(other)}`,
+            other.taken,
+            other.capacity,
+          ),
+        }))}
+        label={copyPt.renewalJoinTo}
+        name="join-target"
+        onChange={onChange}
+        value={value}
+      />
+    </>
+  );
+}
+
 /** Everyone goes to the other room in one step, or nobody does. */
 function JoinRoom({
   room,
@@ -125,7 +157,7 @@ function JoinRoom({
       title={copyPt.renewalJoinRoom}
     >
       <form
-        className="grid gap-3"
+        className="grid gap-3 pt-3 pb-1"
         id={JOIN_FORM}
         onSubmit={(event) => {
           event.preventDefault();
@@ -138,28 +170,7 @@ function JoinRoom({
             });
         }}
       >
-        {options.length === 0 ? (
-          <p className="text-control text-muted-foreground">{copyPt.renewalJoinNone}</p>
-        ) : (
-          <>
-            <p className="text-control text-muted-foreground">{copyPt.renewalJoinText}</p>
-            <SelectControl
-              choices={options.map((other) => ({
-                value: other.id,
-                label: formatMessage(
-                  copyPt.renewalRoomOption,
-                  `${roomTitle(other)}, ${roomSchedule(other)}`,
-                  other.taken,
-                  other.capacity,
-                ),
-              }))}
-              label={copyPt.renewalJoinTo}
-              name="join-target"
-              onChange={setTargetId}
-              value={targetId}
-            />
-          </>
-        )}
+        <JoinTarget onChange={setTargetId} options={options} value={targetId} />
       </form>
     </TaskDialog>
   );
@@ -175,7 +186,11 @@ type MenuProps = {
   empty: boolean;
 };
 
-function TaskForm({ task, onClose, ...props }: MenuProps & { task: Task; onClose: () => void }) {
+function TaskForm({
+  task,
+  onClose,
+  ...props
+}: MenuProps & { task: Task; onClose: () => void }): ReactElement {
   const { room, plan, central, board, formation } = props;
   switch (task) {
     case "edit": {

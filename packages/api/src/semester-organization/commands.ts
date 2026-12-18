@@ -81,6 +81,24 @@ async function moveWithinSemester(
   });
 }
 
+/** An entry still scheduled is taken back first, so the move starts from a plain proposal. */
+async function withoutSchedule(
+  context: OrganizationContext,
+  { row, reason }: { row: Placement; reason: string | undefined },
+): Promise<Placement> {
+  if (!row.publishedAt || !row.entryActionId) return row;
+  const action = await context.database.enrollmentAction.findUniqueOrThrow({
+    where: { id: row.entryActionId },
+  });
+  if (action.status !== "SCHEDULED") return row;
+  await withdrawPlacement(context, {
+    id: row.id,
+    version: row.version,
+    reason: reason || "Revisão de destino pela coordenação",
+  });
+  return context.database.semesterPlacement.findUniqueOrThrow({ where: { id: row.id } });
+}
+
 async function sourceForMove(
   context: OrganizationContext,
   { row, input }: { row: Placement; input: z.infer<typeof moveSchema> },
@@ -90,27 +108,12 @@ async function sourceForMove(
   stageId: string | null;
   mode: Placement["mode"];
 }> {
-  let current = row;
+  const current = await withoutSchedule(context, { row, reason: input.reason });
   let sourceProgressId =
     row.classClosurePending && row.mode === "ENTRY" ? null : row.sourceProgressId;
   let stageId = row.stageId;
   // Changing class keeps the step already proposed: advancing stays advancing.
   let mode = sourceProgressId ? row.mode : "ENTRY";
-  if (current.publishedAt && current.entryActionId) {
-    const action = await context.database.enrollmentAction.findUniqueOrThrow({
-      where: { id: current.entryActionId },
-    });
-    if (action.status === "SCHEDULED") {
-      await withdrawPlacement(context, {
-        id: current.id,
-        version: current.version,
-        reason: input.reason || "Revisão de destino pela coordenação",
-      });
-      current = await context.database.semesterPlacement.findUniqueOrThrow({
-        where: { id: current.id },
-      });
-    }
-  }
   if (current.publishedAt) {
     const progress = await context.database.pedagogicalProgress.findFirst({
       where: { enrollmentId: current.enrollmentId ?? "", endDate: null, deletedAt: null },

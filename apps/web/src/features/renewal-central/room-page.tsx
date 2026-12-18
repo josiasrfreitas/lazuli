@@ -79,7 +79,8 @@ function useRoom(id: string): RoomModel {
     { semesterId, roomId: id },
     { enabled: semesterId !== "", retry: (count, error) => !isGone(error) && count < 1 },
   );
-  const { data } = query;
+  // A class closed just now still has its last answer, which no longer holds.
+  const data = isGone(query.error) ? undefined : query.data;
   const formation = useFormation(semesterId);
   const plan = formation?.plans.find((item) => item.id === id);
   const today = board?.today;
@@ -215,10 +216,47 @@ function Occupancy({ state, settings }: Pick<RoomModel, "state" | "settings">): 
   );
 }
 
+function WaitingSeats({
+  seats,
+  central,
+}: {
+  seats: Seat[] | undefined;
+  central: Central;
+}): ReactElement | null {
+  if (!seats) return <InlineSkeleton className="w-40" />;
+  if (seats.length === 0) return null;
+  return (
+    <ul className="grid content-start gap-1">
+      {seats.map((seat) => (
+        <Case
+          key={seat.person.id}
+          href={personHref(seat.person.id, { ...central.place, list: "sem-turma" })}
+          note={seatNote(seat)}
+          seat={seat}
+          semesterId={central.semesterId}
+        />
+      ))}
+    </ul>
+  );
+}
+
+const hasLeads = (plan: ClassPlan, { waitingLeads }: OrganizationBoard): boolean =>
+  waitingLeads.some((lead) =>
+    lead.allocationPlanId ? lead.allocationPlanId === plan.id : servesLead(lead, plan),
+  );
+
+/** A new class for this stage, when its rooms cannot take everyone. */
+function FormAnother({ room, model }: { room: Room; model: RoomModel }): ReactElement | null {
+  const { central, formation } = model;
+  const { board, place } = central;
+  if (!formation || !board || !crowded(room, { board, formation })) return null;
+  return <FormClass formation={formation} place={place} stageId={room.stageId} />;
+}
+
 /** Who has no room and is on the same stage as this one. */
 function WaitingForSeat({ room, model }: { room: Room; model: RoomModel }): ReactElement {
   const { central, formation, plan } = model;
-  const { board, place, semesterId } = central;
+  const { board } = central;
   const waiting = useMemo<Seat[] | undefined>(
     () =>
       board &&
@@ -227,36 +265,17 @@ function WaitingForSeat({ room, model }: { room: Room; model: RoomModel }): Reac
       ),
     [board, room.stageId],
   );
-  const interested =
-    plan &&
-    formation?.waitingLeads.some((lead) =>
-      lead.allocationPlanId ? lead.allocationPlanId === plan.id : servesLead(lead, plan),
-    );
+  const interested = plan && formation && hasLeads(plan, formation);
   return (
-    <section className="scrollbar-subtle grid content-start gap-3 rounded-lg bg-card p-4 lg:min-h-40 lg:overflow-y-auto">
+    <section className="scrollbar-subtle grid grid-cols-[minmax(0,1fr)] content-start gap-3 rounded-lg bg-card p-4 lg:min-h-40 lg:overflow-y-auto">
       <div className="flex min-h-8 items-center justify-between gap-2">
         <h2 className="text-h3 font-semibold">{copyPt.renewalWaitingForSeat}</h2>
-        {formation && board && crowded(room, { board, formation }) && (
-          <FormClass formation={formation} place={place} stageId={room.stageId} />
-        )}
+        <FormAnother model={model} room={room} />
       </div>
-      {waiting === undefined && <InlineSkeleton className="w-40" />}
       {waiting?.length === 0 && !interested && (
         <EmptyState className="py-4" icon={<UserSearch />} title={copyPt.renewalNobodyWaiting} />
       )}
-      {waiting && waiting.length > 0 && (
-        <ul className="grid content-start gap-1">
-          {waiting.map((seat) => (
-            <Case
-              key={seat.person.id}
-              href={personHref(seat.person.id, { ...place, list: "sem-turma" })}
-              note={seatNote(seat)}
-              seat={seat}
-              semesterId={semesterId}
-            />
-          ))}
-        </ul>
-      )}
+      <WaitingSeats central={central} seats={waiting} />
       {formation && plan && <RoomLeads formation={formation} room={plan} />}
     </section>
   );
@@ -279,15 +298,9 @@ function crowded(
 const roomOwner = ({ id, classId }: Room): { classId: string } | { planId: string } =>
   classId ? { classId } : { planId: id };
 
-function Failure({
-  central,
-  gone,
-  retry,
-}: {
-  central: Central;
-  gone: boolean;
-  retry: () => void;
-}): ReactElement {
+function Failure({ model }: { model: RoomModel }): ReactElement {
+  const { central, gone, retry, plan } = model;
+  if (gone && plan && !plan.active) return <ClosedRoom place={central.place} plan={plan} />;
   return (
     <LoadFailure
       retry={retry}
@@ -364,13 +377,12 @@ function Content({
   gaps: boolean;
   onReview: (review: Review) => void;
 }): ReactElement {
-  const { central, state, failed, gone, retry, plan } = model;
+  const { central, state, failed, gone } = model;
   const [picked, setPicked] = useChosen(`room:${id}`);
   const chosen = (state?.seats ?? [])
     .map(({ person }) => person)
     .filter((person) => picked.includes(person.id));
-  if (gone && plan && !plan.active) return <ClosedRoom place={central.place} plan={plan} />;
-  if (gone || failed) return <Failure central={central} gone={gone} retry={retry} />;
+  if (gone || failed) return <Failure model={model} />;
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <AsideLayout

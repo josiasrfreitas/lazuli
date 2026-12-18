@@ -1394,7 +1394,8 @@ void it("merges a future class into another, keeping proposals and reserved lead
     service.mergeClass({ id: scope.plan.id, version: 2, targetId: target.id, targetVersion: 9 }),
     { code: "CONFLICT" },
   );
-  assert.equal((await service.central.board({ semesterId })).rooms.length, 2);
+  const before = await service.central.board({ semesterId });
+  assert.equal(before.rooms.length, 2);
   const merged = await service.mergeClass({
     id: scope.plan.id,
     version: 2,
@@ -1505,10 +1506,10 @@ void it("brings a past entry date to today when placing someone, and restores it
     teacherId: config.teacherId,
     slots,
   });
-  const dateOf = async (): Promise<string | undefined> =>
-    (await db.semesterPlacement.findUniqueOrThrow({ where: { id: proposal.id } })).effectiveDate
-      ?.toISOString()
-      .slice(0, 10);
+  const dateOf = async (): Promise<string | undefined> => {
+    const row = await db.semesterPlacement.findUniqueOrThrow({ where: { id: proposal.id } });
+    return row.effectiveDate?.toISOString().slice(0, 10);
+  };
   const selection = await service.central.decide({
     action: "move",
     semesterId,

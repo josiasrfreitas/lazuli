@@ -75,7 +75,7 @@ export function PlacementDateDialog({ row, board, onFeedback, onClose }: Props):
       error={save.error?.message}
       onClose={onClose}
     >
-      <form id="review-placement-date" noValidate onSubmit={submit}>
+      <form className="pt-3 pb-1" id="review-placement-date" noValidate onSubmit={submit}>
         <PlacementDateField
           value={value}
           error={error}

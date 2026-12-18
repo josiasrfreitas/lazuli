@@ -2,14 +2,7 @@
 
 import { useState, type ReactElement } from "react";
 
-import {
-  Button,
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-  toastManager,
-} from "@lazuli/ui";
+import { Button, Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@lazuli/ui";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
@@ -17,7 +10,7 @@ import { IntentLink } from "~/components/intent-link";
 import { PlacementDateDialog } from "~/features/class-formation/placement-date-dialog";
 import { useOrganizationRefresh } from "~/features/class-formation/shared";
 import { trpc } from "~/lib/trpc";
-import { failureOf, offerUndo, useFailure } from "./commands";
+import { failureOf, offerUndo, say, useFailure } from "./commands";
 import {
   entryOf,
   mayWithdraw,
@@ -48,7 +41,7 @@ function usePublish(plan: ClassPlan, today: string): Publish {
     try {
       for (const { id, version } of rows)
         await withdraw.mutateAsync({ id, version, reason: copyPt.renewalPublishUndoReason });
-      toastManager.add({ title: copyPt.renewalPublicationUndone, type: "job-success" });
+      say(copyPt.renewalPublicationUndone);
     } catch (error) {
       failure(failureOf(error instanceof Error ? error : null));
     } finally {
@@ -63,7 +56,7 @@ function usePublish(plan: ClassPlan, today: string): Publish {
     const published = formation.placements.filter((row) => ids.has(row.id));
     if (published.every((row) => mayWithdraw(row, { formation, today })))
       offerUndo(done, () => void undo(published));
-    else toastManager.add({ title: done, type: "job-success" });
+    else say(done);
   }
 
   async function run(rows: readonly Placement[]): Promise<boolean> {
@@ -157,7 +150,9 @@ function ObstacleItem({
     <li className="lz-arrive grid gap-1">
       <p className="flex items-baseline justify-between gap-2 text-control font-semibold">
         {reason}
-        <span className="font-normal tabular-nums text-muted-foreground">{rows.length}</span>
+        {rows.length > 0 && (
+          <span className="font-normal tabular-nums text-muted-foreground">{rows.length}</span>
+        )}
       </p>
       <ul className="grid gap-0.5">
         {rows.map((row) => (
@@ -169,7 +164,7 @@ function ObstacleItem({
               size="inline"
               variant="link"
             >
-              <span className="truncate" translate="no">
+              <span className="truncate font-normal" translate="no">
                 {row.studentName}
               </span>
             </Button>
@@ -220,9 +215,7 @@ export function PublishObstacles({
         <PlacementDateDialog
           board={formation}
           onClose={() => setDating(null)}
-          onFeedback={() =>
-            toastManager.add({ title: copyPt.renewalDateChanged, type: "job-success" })
-          }
+          onFeedback={() => say(copyPt.renewalDateChanged)}
           row={dating}
         />
       )}

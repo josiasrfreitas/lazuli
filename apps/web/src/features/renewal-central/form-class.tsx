@@ -94,7 +94,7 @@ export function FormClass({
               {groups.map((item) => (
                 <li key={item.stageId} className="grid">
                   <Button
-                    className="justify-between gap-6"
+                    className="gap-6 *:w-full"
                     onClick={() => {
                       setOpen(false);
                       setGroup(item);
@@ -103,7 +103,7 @@ export function FormClass({
                     variant="ghost"
                   >
                     {stageLabel(item.stageCode)}
-                    <span className="font-normal tabular-nums text-muted-foreground">
+                    <span className="ml-auto font-normal tabular-nums text-muted-foreground">
                       {amountsOf(item)}
                     </span>
                   </Button>

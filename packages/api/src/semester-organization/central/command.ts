@@ -115,6 +115,25 @@ async function stageFor(ctx: Context, { input, rows }: Selection): Promise<Stage
   return stage;
 }
 
+function assertAccepts(row: Row, input: Decision): void {
+  if (row.publishedAt && !["confirm", "unconfirm", "undo"].includes(input.action))
+    throw badRequest("Retire a publicação na Formação antes de alterar a proposta.");
+  if (input.action === "completeExit" && row.finishingDecision === "DONE")
+    throw badRequest("A proposta registra uma conclusão.");
+  if (
+    input.action !== "undo" &&
+    Boolean(row.declinedAt) !== (input.action === "undoExit" || input.action === "completeExit")
+  )
+    throw badRequest("Confira a situação de saída.");
+}
+
+/** When each room opens, which is the earliest anyone can enter it. */
+async function openings(ctx: Context, input: Decision): Promise<Batch["opening"]> {
+  if (input.action !== "move") return new Map();
+  const rooms = await roomsFor(ctx, input.semesterId);
+  return new Map(rooms.map((room) => [room.id, room.startsOn]));
+}
+
 async function prepareBatch(ctx: Context, input: Decision): Promise<Batch> {
   const semester = await lockSemester(ctx, input.semesterId);
   const expected = new Map(input.selection.map((item) => [item.id, item.version]));
@@ -125,25 +144,13 @@ async function prepareBatch(ctx: Context, input: Decision): Promise<Batch> {
   if (rows.length !== expected.size) throw notFound("Uma proposta não está mais disponível.");
   for (const row of rows) {
     assertVersion(row.version, expected.get(row.id)!);
-    if (row.publishedAt && !["confirm", "unconfirm", "undo"].includes(input.action))
-      throw badRequest("Retire a publicação na Formação antes de alterar a proposta.");
-    if (input.action === "completeExit" && row.finishingDecision === "DONE")
-      throw badRequest("A proposta registra uma conclusão.");
-    if (
-      input.action !== "undo" &&
-      Boolean(row.declinedAt) !== (input.action === "undoExit" || input.action === "completeExit")
-    )
-      throw badRequest("Confira a situação de saída.");
+    assertAccepts(row, input);
   }
 
   const start = semester.startDate;
   const previous = await restorations(ctx, { input, rows });
   const targets = await destinations(ctx, { input, rows, start, previous });
-  const opening = new Map(
-    input.action === "move"
-      ? (await roomsFor(ctx, input.semesterId)).map((room) => [room.id, room.startsOn])
-      : [],
-  );
+  const opening = await openings(ctx, input);
   const stage = await stageFor(ctx, { input, rows });
   const lastByStage = await lastStages(ctx, rows);
   return { input, rows, start, targets, opening, stage, lastByStage, previous };
@@ -239,7 +246,10 @@ function entryDate(
   const first = [planned, opening, saoPauloDateOnly(now)].toSorted().at(-1)!;
   return first === planned ? {} : { effectiveDate: new Date(first) };
 }
-function moveData(row: Row, { targets, opening, start }: Batch, now: Date): Update {
+function moveData(
+  row: Row,
+  { batch: { targets, opening, start }, now }: { batch: Batch; now: Date },
+): Update {
   const planId = targets.get(row.id) ?? null;
   return {
     planId,
@@ -265,7 +275,7 @@ function updateFor({ row, last, ctx }: Change & { ctx: Context }, batch: Batch):
       return unconfirm(row);
     }
     case "move": {
-      return moveData(row, batch, ctx.now);
+      return moveData(row, { batch, now: ctx.now });
     }
     case "completeExit":
     case "exit": {

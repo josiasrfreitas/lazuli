@@ -44,12 +44,19 @@ export function useFailure(
   );
 }
 
+const DONE = "job-success";
+
+/** Says that it worked. */
+export const say = (title: string): void => {
+  toastManager.add({ title, type: DONE });
+};
+
 /** Says what was done and offers the way back, with the versions the command gave. */
 export function offerUndo(title: string, undo: () => void): void {
   let used = false;
   const id = toastManager.add({
     title,
-    type: "job-success",
+    type: DONE,
     timeout: TOAST_MS,
     actionProps: {
       children: copyPt.undo,
@@ -87,7 +94,7 @@ export function useDecide(semesterId: string): Decide {
           mutateAsync({ semesterId, action: "undo", selection: changed })
             .then(() => {
               void utils.semesterOrganization.invalidate();
-              toastManager.add({ title: copyPt.renewalUndone, type: "job-success" });
+              toastManager.add({ title: copyPt.renewalUndone, type: DONE });
             })
             .catch((error: Error) => failure(error));
         });

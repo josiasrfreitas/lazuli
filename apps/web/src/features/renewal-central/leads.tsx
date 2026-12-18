@@ -24,9 +24,10 @@ import { useFailure } from "./commands";
 import { servesLead, type ClassPlan, type Lead, type OrganizationBoard } from "./formation";
 import { counted } from "./model";
 
-const about = ({ stage, scheduleType, format }: Lead): string =>
+/** In a room the stage is already the one on screen. */
+const about = ({ stage, scheduleType, format }: Lead, inRoom: boolean): string =>
   [
-    stageLabel(stage?.internalCode),
+    inRoom ? "" : stageLabel(stage?.internalCode),
     scheduleType ? formatScheduleType(scheduleType) : "",
     format === "ONLINE" ? copyPt.online : "",
   ]
@@ -104,14 +105,24 @@ export function LeadRow({
   const { reserve, busy } = useReserve();
   const reserved = lead.allocationPlanId !== null;
   return (
-    <li className="lz-arrive grid gap-1 py-1.5">
+    <li className="lz-arrive grid grid-cols-[minmax(0,1fr)] gap-1 py-1.5">
       <div className="flex items-center gap-2">
         <div className="grid min-w-0 flex-1 justify-items-start">
           <span className="max-w-full truncate text-control" title={lead.fullName} translate="no">
             {lead.fullName}
           </span>
-          <span className="max-w-full truncate text-caption text-muted-foreground">
-            {about(lead)}
+          <span className="flex max-w-full items-baseline gap-3 text-caption text-muted-foreground">
+            <span className="truncate">{about(lead, room !== undefined)}</span>
+            <Button
+              aria-label={formatMessage(copyPt.renewalFinishEnrollmentOf, lead.fullName)}
+              className="min-h-0 shrink-0"
+              nativeButton={false}
+              render={<Link href={`/interessados/${lead.id}`} />}
+              size="inline"
+              variant="link"
+            >
+              {copyPt.renewalFinishEnrollment}
+            </Button>
           </span>
         </div>
         {!reserved && (
@@ -127,16 +138,6 @@ export function LeadRow({
           </Button>
         )}
       </div>
-      <Button
-        aria-label={formatMessage(copyPt.renewalFinishEnrollmentOf, lead.fullName)}
-        className="w-fit"
-        nativeButton={false}
-        render={<Link href={`/interessados/${lead.id}`} />}
-        size="inline"
-        variant="link"
-      >
-        {copyPt.renewalFinishEnrollment}
-      </Button>
       {choosing && !reserved && (
         <Options lead={lead} plans={formation.plans.filter((plan) => servesLead(lead, plan))} />
       )}
@@ -184,7 +185,7 @@ export function RoomLeads({
   ].filter(({ leads }) => leads.length > 0);
   if (groups.length === 0) return null;
   return (
-    <div className="lz-arrive grid gap-3 border-t border-border-subtle pt-3">
+    <div className="lz-arrive grid grid-cols-[minmax(0,1fr)] gap-3 border-t border-border-subtle pt-3">
       {groups.map(({ title, leads }) => (
         <section key={title} className="grid grid-cols-[minmax(0,1fr)]">
           <h3 className="text-caption font-semibold text-muted-foreground">{title}</h3>

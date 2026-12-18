@@ -4,18 +4,22 @@ import { useState, type ReactElement } from "react";
 
 import Link from "next/link";
 
-import { Badge, Button, toastManager } from "@lazuli/ui";
+import { Badge, Button } from "@lazuli/ui";
 
 import copyPt from "../../i18n/pt";
 import { MovementForm } from "~/features/class-formation/movement-dialog";
 import { PlacementDateDialog } from "~/features/class-formation/placement-date-dialog";
 import { ReasonDialog } from "~/features/class-formation/reason-dialog";
 import { dateOnly } from "~/features/class-formation/shared";
+import { say } from "./commands";
 import { mayWithdraw, type OrganizationBoard, type Placement } from "./formation";
 import type { Person } from "./model";
 import { ActionMenu, MenuAction } from "./room-menu";
 
 type Task = "date" | "move" | "withdraw" | "decline";
+
+const isStudying = (row: Placement): boolean =>
+  row.enrollmentId !== null && row.entryStatus !== "SCHEDULED" && row.entryStatus !== "CANCELLED";
 
 /** What the server accepts for this person now. It still decides. */
 export function tasksOf(
@@ -24,15 +28,11 @@ export function tasksOf(
 ): Task[] {
   if (row.declinedAt || today > dateOnly(formation.semester.endDate)) return [];
   if (!row.publishedAt) return row.stageId ? ["date"] : [];
-  const scheduled = mayWithdraw(row, { formation, today });
-  const studying =
-    row.enrollmentId !== null && row.entryStatus !== "SCHEDULED" && row.entryStatus !== "CANCELLED";
-  const started = today >= dateOnly(formation.semester.startDate);
-  return [
-    ...(scheduled || studying ? (["move"] as const) : []),
-    ...(scheduled ? (["withdraw"] as const) : []),
-    ...(scheduled && !started ? (["decline"] as const) : []),
-  ];
+  if (mayWithdraw(row, { formation, today }))
+    return today >= dateOnly(formation.semester.startDate)
+      ? ["move", "withdraw"]
+      : ["move", "withdraw", "decline"];
+  return isStudying(row) ? ["move"] : [];
 }
 
 const LABELS: Record<Task, string> = {
@@ -58,9 +58,7 @@ function TaskForm({
       <PlacementDateDialog
         board={formation}
         onClose={onClose}
-        onFeedback={() =>
-          toastManager.add({ title: copyPt.renewalDateChanged, type: "job-success" })
-        }
+        onFeedback={() => say(copyPt.renewalDateChanged)}
         row={row}
       />
     );
@@ -71,25 +69,19 @@ function TaskForm({
   );
 }
 
-/**
- * What is done now and then with someone's place: the date, and going back on a publication.
- * The exit of who already studies here belongs to the enrollment.
- */
-export function PersonMenu({
-  person,
+function Tasks({
+  row,
   formation,
   today,
 }: {
-  person: Person;
-  formation: OrganizationBoard | undefined;
-  today: string | undefined;
+  row: Placement;
+  formation: OrganizationBoard;
+  today: string;
 }): ReactElement | null {
   const [task, setTask] = useState<Task | null>(null);
-  const row = formation?.placements.find((item) => item.id === person.id);
-  const tasks = row && formation && today ? tasksOf(row, { formation, today }) : [];
+  const tasks = tasksOf(row, { formation, today });
   return (
     <>
-      {person.publishedAt && <Badge className="lz-arrive">{copyPt.published}</Badge>}
       {tasks.length > 0 && (
         <ActionMenu>
           {(close) =>
@@ -108,6 +100,31 @@ export function PersonMenu({
           }
         </ActionMenu>
       )}
+      {task && (
+        <TaskForm formation={formation} onClose={() => setTask(null)} row={row} task={task} />
+      )}
+    </>
+  );
+}
+
+/**
+ * What is done now and then with someone's place: the date, and going back on a publication.
+ * The exit of who already studies here belongs to the enrollment.
+ */
+export function PersonMenu({
+  person,
+  formation,
+  today,
+}: {
+  person: Person;
+  formation: OrganizationBoard | undefined;
+  today: string | undefined;
+}): ReactElement {
+  const row = formation?.placements.find((item) => item.id === person.id);
+  return (
+    <>
+      {person.publishedAt && <Badge className="lz-arrive">{copyPt.renewalEntryPublished}</Badge>}
+      {row && formation && today && <Tasks formation={formation} row={row} today={today} />}
       {person.exitFlow === "enrollment" && person.publishedAt && (
         <Button
           nativeButton={false}
@@ -117,9 +134,6 @@ export function PersonMenu({
         >
           {copyPt.renewalExitInEnrollment}
         </Button>
-      )}
-      {task && row && formation && (
-        <TaskForm formation={formation} onClose={() => setTask(null)} row={row} task={task} />
       )}
     </>
   );

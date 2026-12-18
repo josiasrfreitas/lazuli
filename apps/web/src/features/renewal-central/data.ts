@@ -17,25 +17,44 @@ export type Central = {
   retry: () => void;
 };
 
+type Shown = { semesterId: string; without: boolean; failed: boolean; reload: () => void };
+
+/** The semester of a record opened without one in the address. */
+function useOwnSemester(recordId: string): { own: string; locating: boolean } {
+  const enabled = recordId !== "";
+  const { data, isPending } = trpc.semesterOrganization.central.locate.useQuery(
+    { id: recordId },
+    { enabled, retry: false, staleTime: Infinity },
+  );
+  return { own: data?.semesterId ?? "proximo", locating: enabled && isPending };
+}
+
+/** Which semester to show. Empty while it is not known. */
+function useSemester(recordId: string): Shown {
+  const { semester } = useLocation();
+  const { own, locating } = useOwnSemester(semester ? "" : recordId);
+  const periods = trpc.semesterOrganization.semesters.useQuery();
+  const search = { periods: periods.data ?? [], today: toDateOnlySaoPaulo(new Date()) };
+  const wanted = semester ?? own;
+  const semesterId = locating
+    ? ""
+    : resolveSemesterId({ ...search, selectedPeriod: wanted }) ||
+      resolveSemesterId({ ...search, selectedPeriod: "" });
+  return {
+    semesterId,
+    without: periods.isSuccess && !locating && semesterId === "",
+    failed: periods.isError,
+    reload: () => void periods.refetch(),
+  };
+}
+
 /**
  * The semester in the address, or the next one. Once it starts, it is still the one shown.
  * `recordId` is the room or the proposal on screen: opened without a semester, it tells its own.
  */
 export function useCentral(recordId?: string): Central {
   const { semester, filter } = useLocation();
-  const lost = !semester && recordId !== undefined;
-  const located = trpc.semesterOrganization.central.locate.useQuery(
-    { id: recordId ?? "" },
-    { enabled: lost, retry: false, staleTime: Infinity },
-  );
-  const locating = lost && located.isPending;
-  const periods = trpc.semesterOrganization.semesters.useQuery();
-  const search = { periods: periods.data ?? [], today: toDateOnlySaoPaulo(new Date()) };
-  const wanted = semester ?? located.data?.semesterId ?? "proximo";
-  const semesterId = locating
-    ? ""
-    : resolveSemesterId({ ...search, selectedPeriod: wanted }) ||
-      resolveSemesterId({ ...search, selectedPeriod: "" });
+  const { semesterId, without, failed, reload } = useSemester(recordId ?? "");
   const query = trpc.semesterOrganization.central.board.useQuery(
     { semesterId },
     { enabled: semesterId !== "" },
@@ -46,8 +65,8 @@ export function useCentral(recordId?: string): Central {
     place: { semester: semesterId || semester, filter },
     board: query.data,
     query,
-    without: periods.isSuccess && !locating && semesterId === "",
-    failed: periods.isError || (query.isError && !query.data),
-    retry: () => void (periods.isError ? periods.refetch() : query.refetch()),
+    without,
+    failed: failed || (query.isError && !query.data),
+    retry: () => (failed ? reload() : void query.refetch()),
   };
 }
