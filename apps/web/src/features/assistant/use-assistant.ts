@@ -1,7 +1,7 @@
 "use client";
 
 import { chatQuestionSchema } from "@lazuli/validators";
-import type { AnswerEvent } from "@lazuli/api";
+import type { AnswerEvent, ChatModelId } from "@lazuli/api";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { withViewTransition } from "../chat-elements/use-chat-session";
@@ -38,15 +38,22 @@ function newId(): string {
 }
 
 type Conversation = { id: string; turns: readonly Turn[] };
-type Run = { turn: Turn; conversation: string; controller: AbortController };
+type Run = {
+  turn: Turn;
+  conversation: string;
+  /** Chosen when the question was sent: a later choice is for the next one. */
+  model: ChatModelId | undefined;
+  controller: AbortController;
+};
 
-type Question = { text: string; asking?: Asking | null };
+type Question = { text: string; model: ChatModelId | undefined; asking?: Asking | null };
 
-function newRun(conversation: string, { text, asking }: Question): Run {
+function newRun(conversation: string, { text, model, asking }: Question): Run {
   const turn = startTurn(newId(), text);
   return {
     turn: asking ? { ...turn, asking } : turn,
     conversation,
+    model,
     controller: new AbortController(),
   };
 }
@@ -72,7 +79,7 @@ async function* answers(
 ): AsyncGenerator<AnswerEvent> {
   const { signal } = run.controller;
   const { asking, question } = run.turn;
-  const input = { conversation: run.conversation, question };
+  const input = { conversation: run.conversation, question, model: run.model };
   // Only the first word can say it: after any other, the server is answering it now.
   let mayBeGone = asking.repeated;
   for await (const event of engine.answer({ ...input, turn: asking.id }, signal)) {
@@ -135,7 +142,7 @@ function useReshape(): {
 }
 
 /** The conversation on screen. It lives in the page only: nothing is stored, here or in the tab. */
-export function useAssistant(engine: AssistantEngine): Assistant {
+export function useAssistant(engine: AssistantEngine, model?: ChatModelId): Assistant {
   const [shown, setShown] = useState<Conversation>(() => ({ id: newId(), turns: [] }));
   const { landing, turning, reshape } = useReshape();
   const conversation = useRef(shown.id);
@@ -179,7 +186,7 @@ export function useAssistant(engine: AssistantEngine): Assistant {
 
   function ask(raw: string): boolean {
     const { data: question } = chatQuestionSchema.safeParse(raw);
-    const run = question ? reserve({ text: question }) : null;
+    const run = question ? reserve({ text: question, model }) : null;
     if (!run) return false;
     const send = (): void => begin(run, (before) => before);
     // The first question turns the centred composer into a conversation.
@@ -199,7 +206,7 @@ export function useAssistant(engine: AssistantEngine): Assistant {
   function retry(): void {
     // The button of a conversation that has just been left has nothing to ask in the new one.
     if (!last || shown.id !== conversation.current) return;
-    const run = reserve({ text: last.question, asking: askingToRepeat(last) });
+    const run = reserve({ text: last.question, model, asking: askingToRepeat(last) });
     if (run) begin(run, (before) => before.slice(0, -1));
   }
 

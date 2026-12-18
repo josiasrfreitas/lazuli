@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, it } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
-import type { AnswerEvent, ResultRequest } from "@lazuli/api";
+import type { AnswerEvent, ChatModelId, ResultRequest } from "@lazuli/api";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 
@@ -738,7 +738,11 @@ void it("turns the asked order around when the same column is pressed twice in a
 });
 
 /** The Início of one person, over what the server said about their chat. */
-async function composer(said: { systemAdmin: boolean; lapisModelId?: string }): Promise<string> {
+async function composer(said: {
+  systemAdmin: boolean;
+  lapisModelId?: string;
+  lapisModels?: object[];
+}): Promise<string> {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
   const week = { fraction: 0.37, reached: false, resetsAt: "2026-12-21T03:00:00Z" };
   client.setQueryData(getQueryKey(trpc.chat.status, undefined, "query"), {
@@ -781,13 +785,22 @@ async function composer(said: { systemAdmin: boolean; lapisModelId?: string }): 
   return shown;
 }
 
-void it("shows everyone their week, and names the model only to who the server names it to", async () => {
-  const developer = await composer({ systemAdmin: true, lapisModelId: "gpt-6.1-terra" });
+void it("shows everyone their week, and the choice of model only to who the server lets choose", async () => {
+  const developer = await composer({
+    systemAdmin: true,
+    lapisModelId: "gpt-6-luna",
+    lapisModels: ["gpt-6-luna", "gpt-6.1-terra"].map((id) => ({
+      id,
+      inputUsdPerMillion: 1,
+      outputUsdPerMillion: 5,
+    })),
+  });
   assert.match(developer, /37%/u);
-  assert.match(developer, /GPT 6\.1 Terra/u);
+  assert.match(developer, /GPT 6\.2 Luna/u);
+  assert.match(developer, /Modelo/u);
   const staff = await composer({ systemAdmin: false });
   assert.match(staff, /37%/u);
-  assert.doesNotMatch(staff, /GPT|US\$/u);
+  assert.doesNotMatch(staff, /GPT|Modelo|US\$/u);
 });
 
 void it("keeps the draft and the field itself while the server confirms the access", async (context) => {
@@ -843,4 +856,47 @@ void it("keeps the draft and the field itself while the server confirms the acce
   screen.close();
   host.remove();
   client.clear();
+});
+
+void it("sends each question with the model chosen when it was asked, and names who answered", async () => {
+  const asked: (string | undefined)[] = [];
+  const waiting: (() => void)[] = [];
+  const { engine } = spied(async function* ({ model }) {
+    asked.push(model);
+    await new Promise<void>((resolve) => {
+      waiting.push(resolve);
+    });
+    yield { type: "text", position: 0, delta: "Pronto." };
+    yield { type: "done", ...(model ? { model } : {}) };
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const choose = (model?: ChatModelId): void =>
+    act(() =>
+      root.render(
+        <AssistantHome
+          engine={engine}
+          frame={({ body }) => <>{body}</>}
+          model={model}
+          name="Pessoa Exemplo"
+          subjects={recordedSubjects}
+        />,
+      ),
+    );
+  const answers = (): string[] =>
+    [...host.querySelectorAll("span")]
+      .map((one) => one.textContent)
+      .filter((text) => text.startsWith("GPT"));
+  choose("gpt-6.1-terra");
+  await press({ host, close: () => {} }, OVERDUE);
+  await until(() => asked.length === 1);
+  // A choice made while the answer is on its way is for the next question.
+  choose("gpt-6-luna");
+  waiting.shift()?.();
+  await until(() => host.textContent.includes("Pronto."));
+  assert.deepEqual(asked, ["gpt-6.1-terra"]);
+  assert.deepEqual(answers(), ["GPT 6.1 Terra"]);
+  act(() => root.unmount());
+  host.remove();
 });

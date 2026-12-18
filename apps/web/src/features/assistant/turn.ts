@@ -19,6 +19,8 @@ export type Turn = {
   asking: Asking;
   question: string;
   status: "running" | "done" | "stopped" | "failed";
+  /** The model that answered, when the server names it. */
+  model?: string;
   /** What is being done now; null while the answer itself is arriving. */
   progress: Progress | null;
   parts: readonly TurnPart[];
@@ -118,7 +120,7 @@ export function applyEvent(turn: Turn, event: AnswerEvent): Turn {
       return failTurn(turn, { reason: event.reason, retryAfterSeconds: event.retryAfterSeconds });
     }
     case "done": {
-      return finishTurn(turn);
+      return finishTurn(event.model ? { ...turn, model: event.model } : turn);
     }
   }
 }

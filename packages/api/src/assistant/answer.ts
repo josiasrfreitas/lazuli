@@ -54,7 +54,8 @@ export type AnswerEvent =
   /** A chart or table the server refused to deliver; the rest of the answer stands. */
   | { type: "omitted"; position: number }
   | { type: "failed"; reason: AnswerFailure; retryAfterSeconds?: number }
-  | { type: "done" };
+  /** `model` is the one that answered, told only to who may choose it. */
+  | { type: "done"; model?: string };
 
 /**
  * One window of a result. The server sorts the whole result before cutting the window: numbers and

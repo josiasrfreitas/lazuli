@@ -19,6 +19,7 @@ import copyPt from "../../i18n/pt";
 import motion from "../catalog-blocks/motion.module.css";
 import { labCopy } from "../chat-lab/copy";
 import { AnswerActions } from "../chat-elements/message-actions";
+import { modelLabel } from "../chat-elements/model-select";
 import styles from "./assistant.module.css";
 import { ChartPart } from "./chart-part";
 import { LapisMark, type LapisPose } from "./lapis-mark";
@@ -165,6 +166,11 @@ function Answer({
         <div className={cn(styles.byline, motion.enter)}>
           <LapisMark pose={poseOf(turn)} />
           {copyPt.assistantName}
+          {turn.model ? (
+            <span className={cn("text-caption text-muted-foreground", motion.fade)}>
+              {modelLabel(turn.model)}
+            </span>
+          ) : null}
         </div>
         {turn.parts.map((part) => (
           <div className={cn("min-w-0", motion.enter)} key={part.position}>

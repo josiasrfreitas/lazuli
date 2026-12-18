@@ -177,3 +177,23 @@ void it("takes a refusal as certain and a proxy in trouble as an answer that may
   response = new Response(null, { status: 504 });
   await assert.rejects(ask(), /Answer lost/u);
 });
+
+void it("sends the chosen model, and no such field when there is no choice", async (context) => {
+  const bodies: string[] = [];
+  context.mock.method(globalThis, "fetch", (_url: string, init?: RequestInit) => {
+    if (typeof init?.body === "string") bodies.push(init.body);
+    return Promise.resolve(new Response(null, { status: 403 }));
+  });
+  const { signal } = new AbortController();
+  const input = { conversation: "local", turn: "turn", question: "Pergunta" };
+  for (const model of ["gpt-6.1-terra", undefined] as const)
+    for await (const event of httpEngine("/fixture").answer({ ...input, model }, signal))
+      assert.equal(event.type, "failed");
+  assert.deepEqual(
+    bodies.map((body) => JSON.parse(body) as object),
+    [
+      { type: "answer", turn: "turn", question: "Pergunta", model: "gpt-6.1-terra" },
+      { type: "answer", turn: "turn", question: "Pergunta" },
+    ],
+  );
+});

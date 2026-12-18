@@ -9,8 +9,11 @@ import { decode } from "./parts.js";
 import { emit, createAssistant } from "./engine.js";
 import { AssistantError } from "./failure.js";
 import { input, headers, streamAnswer } from "./http.js";
-import { PeriodClosed, begin, enabled, finish, modelId, reserve } from "./ledger.js";
+import { PeriodClosed, begin, enabled, finish, reserve } from "./ledger.js";
+import type { StaffUser } from "../trpc/context.js";
+import { forModel } from "./history.js";
 import { meter } from "./meter.js";
+import { mayChooseModel, type LapisModelId } from "./models.js";
 import { restore, serialize, type Active } from "./persistence.js";
 import {
   forgetConversation,
@@ -28,6 +31,7 @@ type RequestTurn = {
   fresh: boolean;
   turn: string;
   question: string;
+  model?: LapisModelId | undefined;
   signal: AbortSignal;
   send: Events;
 };
@@ -38,6 +42,7 @@ async function generate(
   { lease, active, request, record }: Attempt & { active: Active },
 ): Promise<AnswerEvent[]> {
   const { signal, send, question } = request;
+  active.history = forModel(active.history, lease.model);
   const { local, history } = active;
   const conversation = (combined: AbortSignal): Promise<Conversation> =>
     openConversation(session, local, { signal: combined });
@@ -46,7 +51,7 @@ async function generate(
   if (catalog.length === 0) throw new AssistantError("sources");
   const hold = reserve(session, lease);
   let denied: AssistantError | undefined;
-  const accounting = meter(modelId, async (amount) => {
+  const accounting = meter(lease.model, async (amount) => {
     try {
       return await hold(amount);
     } catch (error) {
@@ -54,7 +59,7 @@ async function generate(
       throw error;
     }
   });
-  const model = createReservedAssistantModel(modelId, {
+  const model = createReservedAssistantModel(lease.model, {
     shareTraffic: false,
     beforeSend: accounting.beforeSend,
   });
@@ -83,7 +88,15 @@ async function generate(
   signal.throwIfAborted();
   return pending;
 }
-async function replay(session: Session, { id, signal, send, turn }: RequestTurn): Promise<void> {
+/** The end of an answer, naming the model that gave it to who may choose one. */
+function done({ staffUser }: Session, { model }: Lease): AnswerEvent {
+  return { type: "done", ...(staffUser && mayChooseModel(staffUser) ? { model } : {}) };
+}
+async function replay(
+  session: Session,
+  { lease, request }: Pick<Attempt, "lease" | "request">,
+): Promise<void> {
+  const { id, signal, send, turn } = request;
   const { local, history } = await restore(session, id);
   try {
     const entry = history.archive.find((item) => item.turn === turn);
@@ -93,7 +106,7 @@ async function replay(session: Session, { id, signal, send, turn }: RequestTurn)
     const decoded = await decode(entry.answer, { conversation, results, stored: true });
     if (decoded.unknown) throw new AssistantError("expired");
     await emit(decoded, { signal, events: send });
-    await send({ type: "done" });
+    await send(done(session, lease));
   } finally {
     await forgetConversation(session, local);
   }
@@ -103,9 +116,9 @@ function outcomeOf(last: AnswerEvent | undefined): AnswerOutcome {
   return last?.type === "failed" ? last.reason : "failed";
 }
 async function respond(session: Session, request: RequestTurn): Promise<void> {
-  const { id, fresh, turn, signal } = request;
-  const lease = await begin(session, { sessionId: id, fresh, turn });
-  if (lease.replay) return replay(session, request);
+  const { id, fresh, turn, model, signal } = request;
+  const lease = await begin(session, { sessionId: id, fresh, turn, ...(model ? { model } : {}) });
+  if (lease.replay) return replay(session, { lease, request });
   const startedAt = performance.now();
   const record = newRecord();
   let outcome: AnswerOutcome = "failed";
@@ -118,7 +131,7 @@ async function respond(session: Session, request: RequestTurn): Promise<void> {
     note(() =>
       logAnswer({
         answer_id: turn,
-        model: modelId,
+        model: lease.model,
         outcome: signal.aborted && outcome !== "delivered" ? "cancelled" : outcome,
         duration_ms: Math.round(performance.now() - startedAt),
         ...record,
@@ -147,7 +160,7 @@ async function answerTurn(
       });
       committed = true;
     }
-    for (const event of pending) await send(event);
+    for (const event of pending) await send(event.type === "done" ? done(session, lease) : event);
     return outcomeOf(pending.at(-1));
   } finally {
     try {
@@ -157,26 +170,37 @@ async function answerTurn(
     }
   }
 }
+type Data<Type> = Extract<ReturnType<typeof input.parse>, { type: Type }>;
+function answerResponse(
+  session: Session & { staffUser: StaffUser },
+  { data, cancel }: { data: Data<"answer">; cancel: AbortSignal },
+): Response {
+  // Refused even for the model that would answer anyway: choosing is not theirs.
+  if (data.model && !mayChooseModel(session.staffUser))
+    return new Response(null, { status: forbidden });
+  const turn = (data.turn ?? randomUUID()).toLowerCase();
+  const id = data.conversation?.toLowerCase() ?? turn;
+  return streamAnswer({ id, cancel }, (send, signal) =>
+    respond(session, {
+      id,
+      turn,
+      send,
+      signal,
+      question: data.question,
+      model: data.model,
+      fresh: !data.conversation,
+    }),
+  );
+}
 export async function assistantResponse(session: Session, request: Request): Promise<Response> {
-  if (!session.staffUser || !(await enabled(session.db, session.staffUser)))
+  const { staffUser } = session;
+  if (!staffUser || !(await enabled(session.db, staffUser)))
     return new Response(null, { status: forbidden });
   const parsed = input.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return new Response(null, { status: badRequest });
   const data = parsed.data;
-  if (data.type === "answer") {
-    const turn = (data.turn ?? randomUUID()).toLowerCase();
-    const id = data.conversation?.toLowerCase() ?? turn;
-    return streamAnswer({ id, cancel: request.signal }, (send, signal) =>
-      respond(session, {
-        id,
-        turn,
-        send,
-        signal,
-        question: data.question,
-        fresh: !data.conversation,
-      }),
-    );
-  }
+  if (data.type === "answer")
+    return answerResponse({ ...session, staffUser }, { data, cancel: request.signal });
   try {
     const { local } = await restore(session, data.conversation);
     try {
