@@ -65,6 +65,27 @@ function Opening({ name }: { name: string }): ReactElement {
   );
 }
 
+function NewConversation({
+  disabled,
+  onClick,
+}: {
+  disabled: boolean;
+  onClick: () => void;
+}): ReactElement {
+  return (
+    <Button
+      disabled={disabled}
+      onClick={onClick}
+      size="icon-sm"
+      title={copyPt.inicioNewConversation}
+      variant="ghost"
+    >
+      <SquarePen aria-hidden="true" />
+      <span className="sr-only">{copyPt.inicioNewConversation}</span>
+    </Button>
+  );
+}
+
 export function AssistantHome({
   engine,
   name,
@@ -101,16 +122,7 @@ export function AssistantHome({
   const closed = blocked || assistant.landing;
 
   const newConversation = (
-    <Button
-      disabled={empty || assistant.landing}
-      onClick={restart}
-      size="icon-sm"
-      title={copyPt.inicioNewConversation}
-      variant="ghost"
-    >
-      <SquarePen aria-hidden="true" />
-      <span className="sr-only">{copyPt.inicioNewConversation}</span>
-    </Button>
+    <NewConversation disabled={empty || assistant.landing} onClick={restart} />
   );
 
   // The composer keeps its place in the tree, so it keeps the focus and what was typed when the
