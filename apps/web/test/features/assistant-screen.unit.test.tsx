@@ -44,6 +44,7 @@ Object.assign(globalThis, {
 after(() => window.close());
 const { createRoot } = await import("react-dom/client");
 const { AssistantHome } = await import("../../src/features/assistant/assistant-home.js");
+const { default: LapisHome } = await import("../../src/features/assistant/lapis-home.js");
 const { recordedEngine, recordedSubjects } =
   await import("../support/recorded-assistant/engine.js");
 const { createTRPCClient, trpc } = await import("../../src/lib/trpc.js");
@@ -734,6 +735,59 @@ void it("turns the asked order around when the same column is pressed twice in a
   await until(() => header.closest("th")?.getAttribute("aria-sort") === "descending");
   assert.deepEqual(reads.at(-1)?.sort, { column: "saldo_reais", direction: "desc" });
   screen.close();
+});
+
+/** The Início of one person, over what the server said about their chat. */
+async function composer(said: { systemAdmin: boolean; lapisModelId?: string }): Promise<string> {
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  const week = { fraction: 0.37, reached: false, resetsAt: "2026-12-21T03:00:00Z" };
+  client.setQueryData(getQueryKey(trpc.chat.status, undefined, "query"), {
+    mayUse: true,
+    configured: true,
+    ...said,
+  });
+  client.setQueryData(getQueryKey(trpc.chat.myUsage, undefined, "query"), {
+    available: true,
+    week,
+    providers: [{ provider: "openai", week }],
+    blockedBy: null,
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => {
+    root.render(
+      <trpc.Provider client={createTRPCClient()} queryClient={client}>
+        <QueryClientProvider client={client}>
+          <LapisHome
+            configured
+            frame={({ body }) => <>{body}</>}
+            name="Teste"
+            subjects={[]}
+            waiting={false}
+          />
+        </QueryClientProvider>
+      </trpc.Provider>,
+    );
+    await Promise.resolve();
+  });
+  const form = host.querySelector("form");
+  assert.ok(form);
+  const labels = [...form.querySelectorAll("[aria-label]")].map((one) => one.ariaLabel);
+  const shown = [form.textContent, ...labels].join(" ");
+  act(() => root.unmount());
+  host.remove();
+  client.clear();
+  return shown;
+}
+
+void it("shows everyone their week, and names the model only to who the server names it to", async () => {
+  const developer = await composer({ systemAdmin: true, lapisModelId: "gpt-6.1-terra" });
+  assert.match(developer, /37%/u);
+  assert.match(developer, /GPT 6\.1 Terra/u);
+  const staff = await composer({ systemAdmin: false });
+  assert.match(staff, /37%/u);
+  assert.doesNotMatch(staff, /GPT|US\$/u);
 });
 
 void it("keeps the draft and the field itself while the server confirms the access", async (context) => {

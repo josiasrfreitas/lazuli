@@ -134,11 +134,21 @@ export function SuggestionList({
   );
 }
 
+/** The usage button, in its place. */
+export function UsageLoading(): ReactElement {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn("size-control-sm shrink-0 rounded-sm", opening.option, motion.shimmer)}
+    />
+  );
+}
+
 /** The usage button and the model's name, in their place. */
 export function ModelOptionsLoading({ compact }: { compact: boolean }): ReactElement {
   return (
     <div aria-hidden="true" className="flex items-center gap-2" data-model-loading>
-      <span className={cn("size-control-sm shrink-0 rounded-sm", opening.option, motion.shimmer)} />
+      <UsageLoading />
       <span
         className={cn(
           "h-control-sm shrink-0 rounded-sm",
