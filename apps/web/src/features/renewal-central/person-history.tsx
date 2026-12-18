@@ -3,7 +3,7 @@ import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import Link from "next/link";
 
 import type { RouterOutputs } from "@lazuli/api";
-import { Button } from "@lazuli/ui";
+import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger } from "@lazuli/ui";
 import { exitRiskReasonLabels } from "@lazuli/validators";
 
 import { formatMessage } from "../../i18n/format-message";
@@ -15,7 +15,9 @@ import { trpc } from "~/lib/trpc";
 import { fullDate } from "./model";
 import { useReorder } from "./motion";
 
-const RECENT = 6;
+const RECENT = 5;
+/** Undone from the notice, seconds after the decision. */
+const AT_ONCE_MS = 60_000;
 
 type Act = RouterOutputs["semesterOrganization"]["caseHistory"][number];
 
@@ -70,6 +72,33 @@ export function actLabel({ kind, reassessment, proposal }: Act): string {
     return proposal?.placed ? copyPt.renewalActPlaced : copyPt.proposalCreated;
   if (kind === "REVIEW") return REVIEWS.get(reassessment) ?? copyPt.reassessmentOfRisk;
   return LABELS.get(kind) ?? copyPt.revisedProposal;
+}
+
+const UNDOES = new Map([
+  ["CENTRAL_unconfirm", "CENTRAL_confirm"],
+  ["CENTRAL_undoMove", "CENTRAL_move"],
+  ["CENTRAL_undoExit", "CENTRAL_exit"],
+]);
+
+function undoes(undo: Act, act: Act | undefined): boolean {
+  if (!act?.kind.startsWith("CENTRAL_") || act.kind === "CENTRAL_undo") return false;
+  return (
+    (undo.kind === "CENTRAL_undo" || UNDOES.get(undo.kind) === act.kind) &&
+    undo.recordedBy?.name === act.recordedBy?.name &&
+    new Date(undo.createdAt).getTime() - new Date(act.createdAt).getTime() <= AT_ONCE_MS
+  );
+}
+
+/** Newest first. A decision its author undid at once takes one line, not two. */
+export function historyLines(acts: readonly Act[]): { act: Act; undone: boolean }[] {
+  const lines: { act: Act; undone: boolean }[] = [];
+  for (const act of acts) {
+    const last = lines.at(-1);
+    if (last && !last.undone && undoes(last.act, act))
+      lines[lines.length - 1] = { act, undone: true };
+    else lines.push({ act, undone: false });
+  }
+  return lines;
 }
 
 function FinanceTerms({ act, placementId }: { act: Act; placementId: string }): ReactElement {
@@ -172,13 +201,23 @@ function detailsOf(act: Act): string[] {
   ].filter((text): text is string => Boolean(text));
 }
 
-function Entry({ act, children }: { act: Act; children: ReactNode }): ReactElement {
+function Entry({
+  act,
+  undone,
+  children,
+}: {
+  act: Act;
+  undone: boolean;
+  children: ReactNode;
+}): ReactElement {
   const day = toDateOnlySaoPaulo(new Date(act.createdAt));
   const details = detailsOf(act);
   return (
     <li className="lz-arrive grid gap-0.5" data-flip={act.id}>
       <p className="flex justify-between gap-3 text-foreground">
-        <span>{actLabel(act)}</span>
+        <span>
+          {undone ? formatMessage(copyPt.renewalActThenUndone, actLabel(act)) : actLabel(act)}
+        </span>
         <time className="tabular-nums text-muted-foreground" dateTime={day}>
           {fullDate(day)}
         </time>
@@ -224,25 +263,36 @@ function Acts({
   placementId: string;
   studentId: string;
 }): ReactElement {
-  const list = useRef<HTMLUListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const [all, setAll] = useState(false);
-  const shown = all ? acts : acts.slice(0, RECENT);
-  useReorder(list, shown.map(({ id }) => id).join(","));
-  const rest = acts.length - RECENT;
+  const lines = historyLines(acts);
+  useReorder(list, lines.map(({ act }) => act.id).join(","));
+  const entries = lines.map(({ act, undone }) => (
+    <Entry key={act.id} act={act} undone={undone}>
+      <Finance act={act} placementId={placementId} studentId={studentId} />
+    </Entry>
+  ));
+  const recent = <ul className="grid gap-2">{entries.slice(0, RECENT)}</ul>;
   return (
-    <>
-      <ul ref={list} className="grid gap-2 text-caption text-muted-foreground">
-        {shown.map((act) => (
-          <Entry key={act.id} act={act}>
-            <Finance act={act} placementId={placementId} studentId={studentId} />
-          </Entry>
-        ))}
-      </ul>
-      {rest > 0 && (
-        <Button className="w-fit" onClick={() => setAll(!all)} size="inline" variant="link">
-          {all ? copyPt.showFewerRecords : formatMessage(copyPt.renewalMore, rest)}
-        </Button>
+    <div ref={list} className="text-caption text-muted-foreground">
+      {lines.length <= RECENT ? (
+        recent
+      ) : (
+        <Collapsible onOpenChange={setAll} open={all}>
+          {recent}
+          <CollapsibleContent className="-mr-2" motion="height">
+            {/* It scrolls in here, so a long history does not stretch the page. */}
+            <ul className="scrollbar-subtle grid max-h-80 gap-2 overflow-y-auto pt-2 pr-2">
+              {entries.slice(RECENT)}
+            </ul>
+          </CollapsibleContent>
+          <CollapsibleTrigger
+            render={<Button className="mt-3 w-fit" size="inline" variant="link" />}
+          >
+            {all ? copyPt.showFewerRecords : copyPt.viewAll2}
+          </CollapsibleTrigger>
+        </Collapsible>
       )}
-    </>
+    </div>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { useState, type JSX as ReactJSX } from "react";
 import { TaskDialog, NarrativeField } from "~/features/shared/task-form";
@@ -60,7 +61,7 @@ function MovementFields({
       <MovementSummary {...props} />
       {props.decline ? (
         <p className={styles.small}>
-          {copyPt.withdrawsContinuityPeriodCurrentBondContractsOwnDatesConditions}
+          {formatMessage(copyPt.declineKeepsCurrent, props.board.semester.name)}
         </p>
       ) : (
         <>

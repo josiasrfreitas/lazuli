@@ -20,6 +20,10 @@ import { usePlacementModel, type PlacementModel, type PlacementProps } from "./p
 
 type Stages = RouterOutputs["classes"]["formOptions"]["stages"];
 
+/** With nowhere to come from, or the same place kept, there is nothing to ask. */
+const asksSource = ({ row, data }: Pick<PlacementProps, "row" | "data">): boolean =>
+  row?.continuity !== "CHANGE" && data.progress.length > 0;
+
 export function PlacementFields(props: PlacementProps): ReactJSX.Element {
   const { data, board, onClose } = props;
   const options = trpc.classes.formOptions.useQuery();
@@ -49,7 +53,7 @@ export function PlacementFields(props: PlacementProps): ReactJSX.Element {
         board.semester.name,
       )}
       formId="semester-placement"
-      firstField={props.row?.continuity === "CHANGE" ? "" : "placement-source"}
+      firstField={asksSource(props) ? "placement-source" : ""}
       submitLabel={model.planId === "pending" ? copyPt.keepInLine : copyPt.saveProposal}
       onClose={onClose}
       pending={model.pending}
@@ -85,7 +89,7 @@ function PlacementFormBody({
 }): ReactJSX.Element {
   return (
     <form id="semester-placement" noValidate className="grid gap-4 pt-4" onSubmit={model.submit}>
-      {row?.continuity !== "CHANGE" && <PlacementSourceControls data={data} model={model} />}
+      {asksSource({ row, data }) && <PlacementSourceControls data={data} model={model} />}
       <PlacementDestinationControls row={row} board={board} model={model} stages={stages} />
       <Button type="button" variant="secondary" size="sm" className="w-fit" onClick={onCreate}>
         {copyPt.createEmptyClass}
