@@ -104,11 +104,11 @@ function finishTurn(turn: Turn): Turn {
 
 /** The turn after one event. A settled turn ignores whatever still arrives. */
 export function applyEvent(turn: Turn, event: AnswerEvent): Turn {
+  if (turn.status !== "running") return turn;
   // An event from a newer server matches no case: the answer goes on without it.
   return applyKnown(turn, event) ?? turn;
 }
 function applyKnown(turn: Turn, event: AnswerEvent): Turn | undefined {
-  if (turn.status !== "running") return turn;
   switch (event.type) {
     case "reading": {
       return { ...turn, progress: { step: "reading", subject: event.subject } };
