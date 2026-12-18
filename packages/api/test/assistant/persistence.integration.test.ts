@@ -356,7 +356,8 @@ void it("sends the details of the answer only to the developer's account, before
   context.mock.property(process, "env", { OPENAI_API_KEY: "test-only" });
   const answer = JSON.stringify({ parts: [{ type: "text", text: "Pronto." }] });
   context.mock.method(globalThis, "fetch", () => Promise.resolve(catalogStream(false, { answer })));
-  const events = (await ask(crypto.randomUUID()))
+  const answered = await ask(crypto.randomUUID());
+  const events = answered
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line) as { type: string; details?: { tools: object[] } });
@@ -391,7 +392,8 @@ void it("sends the details of the answer only to the developer's account, before
       question: "Quantas turmas?",
     }),
   });
-  const plain = await (await assistantResponse(admin, request)).text();
+  const response = await assistantResponse(admin, request);
+  const plain = await response.text();
   assert.match(plain, /"type":"done"/u);
   assert.doesNotMatch(plain, /"type":"details"/u);
 });

@@ -117,6 +117,14 @@ function outcomeOf(last: AnswerEvent | undefined): AnswerOutcome {
   if (last?.type === "done") return "delivered";
   return last?.type === "failed" ? last.reason : "failed";
 }
+/** The events of the answer, with the details, when there are any, right before the last one. */
+function withDetails(
+  events: readonly AnswerEvent[],
+  details: AnswerDetails | undefined,
+): AnswerEvent[] {
+  const extra: AnswerEvent[] = details ? [{ type: "details", details }] : [];
+  return [...events.slice(0, -1), ...extra, ...events.slice(-1)];
+}
 async function respond(session: Session, request: RequestTurn): Promise<void> {
   const { id, fresh, turn, signal } = request;
   const lease = await begin(session, { sessionId: id, fresh, turn });
@@ -163,11 +171,9 @@ async function answerTurn(
       });
       committed = true;
     }
-    const last = pending.at(-1);
-    for (const event of pending.slice(0, -1)) await send(event);
-    if (details) await send({ type: "details", details: detailsOf(record, details) });
-    if (last) await send(last);
-    return outcomeOf(last);
+    const shown = details && detailsOf(record, details);
+    for (const event of withDetails(pending, shown)) await send(event);
+    return outcomeOf(pending.at(-1));
   } finally {
     try {
       if (!committed) await finish(session, { lease, aborted: signal.aborted });
