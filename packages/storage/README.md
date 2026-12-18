@@ -30,6 +30,9 @@ For each feature:
 5. Process heavy work through the worker with identifiers only; keep bytes and personal data out
    of job payloads and logs.
 
+`system/` holds fixed, versioned files of the app itself, with no person's data and no database record:
+see `packages/api/src/assistant/names/SOURCES.md`.
+
 Existing integrations: `packages/api/src/assessment-files/transport.ts` and
 `packages/api/src/admissions/placement.ts`; worker reads use this same package.
 Student documents, profile photos, QR capture and OCR remain future feature work tracked in

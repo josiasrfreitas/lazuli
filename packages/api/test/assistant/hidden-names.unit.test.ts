@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, it } from "node:test";
 import { Aliases, createAliasBook } from "../../src/assistant/aliases.js";
-import { listFiles, readLists } from "../../src/assistant/names/load.js";
+import { nameListsFolder } from "../../src/assistant/config.js";
+import { listFiles, readLists, readOnce, storedLists } from "../../src/assistant/names/load.js";
+import { listPackage, packLists, readPackage, sha256 } from "../../src/assistant/names/package.js";
 import { lists } from "../support/name-lists.js";
 
 const contact = "[contato não localizado]";
@@ -141,9 +143,67 @@ void it("refuses to read without whole lists", async () => {
   const folder = mkdtempSync(path.join(tmpdir(), "names-"));
   after(() => rmSync(folder, { recursive: true }));
   const refused = { message: "names_unavailable" };
-  await assert.rejects(readLists(null), refused);
   await assert.rejects(readLists(folder), refused);
   for (const { file } of Object.values(listFiles))
     writeFileSync(path.join(folder, file), "clara\t400000\n");
   await assert.rejects(readLists(folder), refused);
+});
+
+const many = (count: number): string =>
+  Array.from({ length: count }, (_row, index) => `w${String(index)}\t9\n`).join("");
+void it("reads the stored package once, after checking its hash, and tries again after a failure", async () => {
+  const bytes = packLists({
+    vocabulary: many(listFiles.vocabulary.rows),
+    first: many(listFiles.first.rows),
+    last: many(listFiles.last.rows),
+  });
+  const file = { bytes, contentType: "application/gzip" };
+  const asked: object[] = [];
+  let answer: (signal?: AbortSignal) => Promise<typeof file> = () =>
+    Promise.reject(new Error("S3 is away"));
+  let expected = sha256(bytes);
+  const storage = {
+    bucket: "private",
+    read: (reference: object, { signal }: { signal?: AbortSignal } = {}) => {
+      asked.push(reference);
+      return answer(signal);
+    },
+  };
+  const read = (): ReturnType<typeof readPackage> =>
+    readPackage({ storage: () => storage, sha256: expected, time: 20 });
+  const names = readOnce(() => storedLists(read));
+  const refused = { message: "names_unavailable" };
+
+  assert.equal(await read(), "package_unreadable");
+  await assert.rejects(names(), refused);
+  answer = (signal) =>
+    new Promise((_resolve, reject) => {
+      // Keeps the process alive while the signal, which does not, runs out.
+      const alive = setTimeout(reject, 1000);
+      signal?.addEventListener("abort", () => {
+        clearTimeout(alive);
+        reject(new Error("aborted"));
+      });
+    });
+  assert.equal(await read(), "package_timeout");
+  await assert.rejects(names(), refused);
+  answer = () => Promise.resolve(file);
+  expected = listPackage.sha256;
+  assert.equal(await read(), "package_altered");
+  await assert.rejects(names(), refused);
+
+  expected = sha256(bytes);
+  asked.length = 0;
+  const [first, second] = await Promise.all([names(), names()]);
+  assert.equal(first, second);
+  assert.equal(await names(), first);
+  assert.deepEqual(asked, [{ bucket: "private", key: listPackage.key }]);
+});
+
+void it("never reads a folder in production", (context) => {
+  context.mock.property(process, "env", {
+    NODE_ENV: "production",
+    ASSISTANT_NAME_LISTS_DIR: "/lists",
+  });
+  assert.equal(nameListsFolder(), null);
 });

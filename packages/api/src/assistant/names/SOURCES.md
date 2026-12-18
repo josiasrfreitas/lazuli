@@ -1,15 +1,28 @@
 # Lists of the names rule
 
 Lápis only lets known words reach the model. The lists that say which words are known, and which
-are names, are third-party data. **They are not in this repository**: where they may live and how
-they are credited is still the owner's decision.
+are names, are third-party data. **They are not in this repository**: the server reads them from
+the private storage the app already has ([ADR 0025](../../../../../docs/decisions/0025-use-aws-for-managed-infrastructure.md)),
+so they are handed to nobody.
 
 ## Where they are read from
 
-`ASSISTANT_NAME_LISTS_DIR` is the folder with the three files below. They are read once, at the
-first question of the process (about 170 ms and 44 MB of memory). If the variable is empty, or a
-file is missing or cut short, Lápis refuses the question (`names_unavailable`) and logs
-`folder_not_set`, `list_unreadable` or `list_incomplete`. It never falls back to the weaker rule.
+One package, `system/assistant-names/v1.json.gz`, in the private bucket of each environment
+(`S3_BUCKET`). `package.ts` fixes its key and SHA-256; a file with another hash is never opened.
+It is read once per process, at the first question, within five seconds. On a failure, Lápis
+refuses the question (`names_unavailable`), logs one code and tries again at the next question. It
+never falls back to the weaker rule.
+
+| Code                 | What happened                                            |
+| -------------------- | -------------------------------------------------------- |
+| `package_unreadable` | the storage refused, is away or does not have the file   |
+| `package_timeout`    | the storage did not finish within five seconds           |
+| `package_altered`    | the file is not the one this version of the code expects |
+| `list_unreadable`    | local folder only: a file is missing                     |
+| `list_incomplete`    | a list is cut short                                      |
+
+`ASSISTANT_NAME_LISTS_DIR`, a folder with the three files below, replaces the package in tests and
+local machines. It is ignored when `NODE_ENV` is `production`.
 
 | File                 | Rows    | What it holds                  | SHA-256 (first 16) |
 | -------------------- | ------- | ------------------------------ | ------------------ |
@@ -17,13 +30,19 @@ file is missing or cut short, Lápis refuses the question (`names_unavailable`) 
 | `ibge-nome.tsv`      | 15,000  | first name, people who have it | `760370c5ba0bfaf1` |
 | `ibge-sobrenome.tsv` | 12,000  | surname, people who have it    | `bd8eb8ad143d45fa` |
 
-Size: 2,245,197 bytes; **754,608 bytes compressed** (`tar.gz` of the three).
+Size: 2,245,197 bytes; **774,011 bytes in the package**.
 
-To build them again, from the fixed versions below:
+To build them again, from the fixed versions below, and pack them:
 
 ```sh
 pnpm -F @lazuli/api exec tsx scripts/lapis-nomes/build-lists.ts <folder>
+pnpm -F @lazuli/api exec tsx scripts/lapis-nomes/pack-lists.ts <folder>
 ```
+
+The second command writes the package in the folder, prints its size and SHA-256 and sends nothing
+anywhere. New lists take a new key (`v2`) and hash, and the package has to be in the bucket before
+the version that asks for it is deployed. Another Node version may compress to other bytes, and so
+to another hash, with the same lists inside.
 
 ## Sources
 

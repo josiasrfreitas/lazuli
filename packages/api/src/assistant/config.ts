@@ -6,7 +6,8 @@ export function lunaLabEnabled(): boolean {
     process.env.ASSISTANT_LAB_MODEL === "gpt-6-luna"
   );
 }
-/** Where the server keeps the lists of the names rule; see `names/README.md`. */
+/** A folder with the lists of the names rule, for tests and local machines only: see `SOURCES.md`. */
 export function nameListsFolder(): string | null {
+  if (process.env.NODE_ENV === "production") return null;
   return process.env.ASSISTANT_NAME_LISTS_DIR || null;
 }

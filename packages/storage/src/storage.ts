@@ -39,8 +39,11 @@ export function createStorage(options: StorageOptions): Storage & { readonly buc
       );
       return reference;
     },
-    async read(file) {
-      const result = await client.send(new GetObjectCommand(objectInput(file, buckets)));
+    async read(file, { signal } = {}) {
+      const result = await client.send(
+        new GetObjectCommand(objectInput(file, buckets)),
+        signal ? { abortSignal: signal } : {},
+      );
       if (!result.Body) throw new Error("Storage returned an empty response body.");
       return {
         bytes: await result.Body.transformToByteArray(),

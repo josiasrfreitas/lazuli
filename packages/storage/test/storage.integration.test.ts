@@ -116,3 +116,33 @@ void it("retries local bucket preparation and transfers private file bytes throu
     );
   }
 });
+
+void it("stops a read that stalls before or in the middle of the body", async () => {
+  const server = createServer((request, response) => {
+    if (!request.url?.includes("body")) return;
+    response.writeHead(200, { "content-length": 100 });
+    response.write("cut");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const storage = createStorage({
+    bucket: "stalled-test",
+    client: {
+      endpoint: `http://127.0.0.1:${address.port}`,
+      region: "us-east-1",
+      credentials: { accessKeyId: "local", secretAccessKey: "local" },
+      forcePathStyle: true,
+    },
+  });
+  try {
+    for (const key of ["head", "body"]) {
+      const signal = AbortSignal.timeout(100);
+      await assert.rejects(storage.read({ bucket: "stalled-test", key }, { signal }), /abort/iu);
+      assert.ok(signal.aborted);
+    }
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
