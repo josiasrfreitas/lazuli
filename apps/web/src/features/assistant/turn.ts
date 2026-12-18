@@ -1,4 +1,4 @@
-import type { AnswerEvent, AnswerFailure, AnswerPart } from "@lazuli/api";
+import type { AnswerDetails, AnswerEvent, AnswerFailure, AnswerPart } from "@lazuli/api";
 
 /*
  * One question and its answer, as the events build it. Pure, so the order of the parts, a stop in
@@ -30,6 +30,8 @@ export type Turn = {
     /** The answer was cut off on the way: the server may have finished it. */
     lost?: boolean;
   } | null;
+  /** What the answer did: sent only to the developer's account, kept only on this screen. */
+  details?: AnswerDetails;
 };
 
 export function startTurn(id: string, question: string): Turn {
@@ -83,6 +85,10 @@ export function stopTurn(turn: Turn): Turn {
   return turn.status === "running" ? { ...turn, status: "stopped", progress: null } : turn;
 }
 
+function withModel(turn: Turn, model: string | undefined): Turn {
+  return model ? { ...turn, model } : turn;
+}
+
 /** An omitted position alone cannot complete a turn. */
 function finishTurn(turn: Turn): Turn {
   return hasText(turn) || turn.parts.some((part) => part.type !== "text" && part.type !== "omitted")
@@ -92,6 +98,10 @@ function finishTurn(turn: Turn): Turn {
 
 /** The turn after one event. A settled turn ignores whatever still arrives. */
 export function applyEvent(turn: Turn, event: AnswerEvent): Turn {
+  // An event from a newer server matches no case: the answer goes on without it.
+  return applyKnown(turn, event) ?? turn;
+}
+function applyKnown(turn: Turn, event: AnswerEvent): Turn | undefined {
   if (turn.status !== "running") return turn;
   switch (event.type) {
     case "reading": {
@@ -119,10 +129,18 @@ export function applyEvent(turn: Turn, event: AnswerEvent): Turn {
     case "failed": {
       return failTurn(turn, { reason: event.reason, retryAfterSeconds: event.retryAfterSeconds });
     }
+    case "details": {
+      return withDetails(turn, event.details);
+    }
     case "done": {
-      return finishTurn(event.model ? { ...turn, model: event.model } : turn);
+      return finishTurn(withModel(turn, event.model));
     }
   }
+}
+/** A developer aid: a malformed one is dropped and the answer goes on. */
+function withDetails(turn: Turn, details: AnswerDetails): Turn {
+  const { tools, pieces } = details as Partial<AnswerDetails>;
+  return Array.isArray(tools) && Array.isArray(pieces) ? { ...turn, details } : turn;
 }
 
 export function turnText(turn: Turn): string {

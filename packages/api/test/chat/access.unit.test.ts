@@ -107,6 +107,8 @@ void it("keeps sessions, the daily allowance and the chat setting for SYSTEM_ADM
     await assert.rejects(caller.chat.saveSettings({ ...settings, updatedAt: null }), { code });
     await assert.rejects(caller.chat.ownVersion(), { code });
     await assert.rejects(caller.chat.setOwnVersion({ version: "LAPIS" }), { code });
+    const person = { userId: ADMIN_FIXTURE.id, version: "LAPIS" as const };
+    await assert.rejects(caller.chat.setPersonVersion(person), { code });
   }
   await assert.rejects(createCaller(contextFor(null)).chat.myUsage(), { code: "UNAUTHORIZED" });
 });

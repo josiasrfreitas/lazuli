@@ -82,12 +82,14 @@ export type { ChatModelId } from "./chat/models.js";
 export type { ChatUIMessage } from "./chat/tools.js";
 export type { ChatViewAsProfile } from "./chat/access.js";
 export type {
+  AnswerDetails,
   AnswerEvent,
   AnswerFailure,
   AnswerPart,
   ChartForm,
   ResultRequest,
   ResultWindow,
+  ToolDetail as AnswerToolDetail,
 } from "./assistant/answer.js";
 export { visibleSubjects } from "./assistant/subjects.js";
 export type { ShownColumn as AssistantColumn } from "./assistant/presentation.js";

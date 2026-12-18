@@ -7,11 +7,13 @@ import { Field, FieldDescription } from "@lazuli/ui/components/field";
 import { Label } from "@lazuli/ui/components/label";
 import { SearchSelect } from "@lazuli/ui/components/search-select";
 import { X } from "lucide-react";
-import { useState, type ReactElement } from "react";
+import { useId, useState, type ReactElement } from "react";
 
 import { trpc } from "~/lib/trpc";
 
+import copyPt from "../../i18n/pt";
 import motion from "./motion.module.css";
+import { LapisChangeStatus, PersonLapis, type LapisChange } from "./person-lapis";
 import { sheetCopy } from "./sheet-copy";
 
 type Person = RouterOutputs["chat"]["people"][number];
@@ -86,6 +88,7 @@ export function PeopleAccess({
         <ChosenPeople
           chosen={chosen}
           known={known}
+          saved={saved}
           onRemove={(removed) => onChange(chosen.filter((id) => id !== removed))}
         />
       )}
@@ -99,40 +102,58 @@ export function PeopleAccess({
 function ChosenPeople({
   chosen,
   known,
+  saved,
   onRemove,
 }: {
   chosen: readonly string[];
   known: readonly Person[];
+  saved: readonly string[];
   onRemove: (id: string) => void;
 }): ReactElement {
+  const hintId = useId();
+  const [change, setChange] = useState<LapisChange | null>(null);
   if (chosen.length === 0)
     return <p className="text-caption text-muted-foreground">{sheetCopy.nobodyAllowed}</p>;
   return (
-    <ul className="grid gap-1">
-      {chosen.map((id) => {
-        const person = known.find((candidate) => candidate.id === id);
-        const name = person?.name ?? sheetCopy.unknownPerson;
-        return (
-          <li
-            className={`flex items-center gap-2 rounded-md bg-muted py-1 pr-1 pl-3 ${motion.enter}`}
-            key={id}
-          >
-            <span className="min-w-0 flex-1 truncate text-control">{name}</span>
-            {person ? (
-              <span className="text-caption text-muted-foreground">{roleLabel(person.role)}</span>
-            ) : null}
-            <Button
-              aria-label={`${sheetCopy.removePerson} ${name}`}
-              onClick={() => onRemove(id)}
-              size="icon-sm"
-              type="button"
-              variant="ghost"
+    <>
+      <FieldDescription id={hintId}>{copyPt.lapisPersonHint}</FieldDescription>
+      <ul className="grid gap-1">
+        {chosen.map((id) => {
+          const person = known.find((candidate) => candidate.id === id);
+          const name = person?.name ?? sheetCopy.unknownPerson;
+          return (
+            <li
+              className={`flex items-center gap-2 rounded-md bg-muted py-1 pr-1 pl-3 ${motion.enter}`}
+              key={id}
             >
-              <X aria-hidden="true" />
-            </Button>
-          </li>
-        );
-      })}
-    </ul>
+              <span className="min-w-0 flex-1 truncate text-control">{name}</span>
+              {person ? (
+                <>
+                  <span className="text-caption text-muted-foreground">
+                    {roleLabel(person.role)}
+                  </span>
+                  <PersonLapis
+                    allowed={saved.includes(id)}
+                    describedBy={hintId}
+                    onChange={setChange}
+                    person={person}
+                  />
+                </>
+              ) : null}
+              <Button
+                aria-label={`${sheetCopy.removePerson} ${name}`}
+                onClick={() => onRemove(id)}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+      <LapisChangeStatus change={change} />
+    </>
   );
 }

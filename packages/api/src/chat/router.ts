@@ -15,9 +15,11 @@ import {
   chatSettingsInputSchema,
   readChatSettings,
   ownVersionInputSchema,
+  personVersionInputSchema,
   readOwnVersion,
   saveChatSettings,
   saveOwnVersion,
+  savePersonVersion,
 } from "./settings.js";
 import { configuredModel } from "./provider.js";
 import { prismaChatStore } from "./store.js";
@@ -157,6 +159,23 @@ export const chatRouter = router({
       describe: () => ({ subject: { type: "school", name: "Versão do chat" } }),
     }),
   ),
+  /** Which chat the Início of someone already allowed to use it opens. It grants nothing. */
+  setPersonVersion: systemAdminProcedure
+    .input(personVersionInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      const { userId, version } = await activityTransaction(ctx, {
+        action: "chat.setPersonVersion",
+        work: (tx) => savePersonVersion(tx, input),
+        describe: ({ changed, ...person }) =>
+          changed
+            ? {
+                subject: { type: "employee", id: person.userId, name: person.name },
+                description: person.version === "LAPIS" ? "Lápis ligado" : "Lápis desligado",
+              }
+            : null,
+      });
+      return { userId, version };
+    }),
   saveSettings: systemAdminProcedure.input(chatSettingsInputSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
       action: "chat.saveSettings",

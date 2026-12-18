@@ -936,6 +936,74 @@ void it("publishes a healthy regular cohort in the next active stage past a Lega
   assert.equal(published.sharedStageId, successor.id);
 });
 
+void it("leaves the end of the track for the team to decide, unless a repeat is confirmed", async () => {
+  const scope = await fixture();
+  const last = scope.catalog.secondStageId;
+  await db.semesterClassPlan.delete({ where: { id: scope.plan.id } });
+  await db.class.update({
+    where: { id: scope.sourceClass.id },
+    data: {
+      scheduleType: "REGULAR",
+      sharedStageId: last,
+      scheduleSlots: {
+        create: {
+          weekday: "MONDAY",
+          startTime: new Date("1970-01-01T14:00Z"),
+          endTime: new Date("1970-01-01T15:00Z"),
+        },
+      },
+    },
+  });
+  const enroll = async (suffix: string): Promise<{ id: string; progressId: string }> => {
+    const student = await createStudentFor(config, { suffix });
+    const source = await caller().enrollment.create({
+      studentId: student.id,
+      classId: scope.sourceClass.id,
+    });
+    return { id: student.id, progressId: source.progress.id };
+  };
+  const finishing = await enroll("Finishing the track");
+  const repeating = await enroll("Repeating the last stage");
+  const assessment = await db.stageAssessment.create({
+    data: {
+      studentId: repeating.id,
+      stageId: last,
+      startedOn: new Date("2085-05-15"),
+      createdById: admin.id,
+      decision: "REPEAT",
+      confirmedAt: new Date("2085-05-15"),
+      confirmedById: admin.id,
+    },
+  });
+  await db.pedagogicalProgress.update({
+    where: { id: repeating.progressId },
+    data: { assessmentId: assessment.id },
+  });
+  const input = { semesterId: scope.semester.id };
+  assert.deepEqual(await caller().semesterOrganization.prepare(input), { plans: 1, students: 2 });
+  assert.deepEqual(await caller().semesterOrganization.prepare(input), { plans: 0, students: 0 });
+  const rows = await db.semesterPlacement.findMany({
+    where: input,
+    select: { studentId: true, mode: true, stageId: true, planId: true },
+  });
+  const byStudent = new Map(rows.map(({ studentId, ...row }) => [studentId, row]));
+  const plan = await db.semesterClassPlan.findFirstOrThrow({ where: input });
+  assert.deepEqual(byStudent.get(finishing.id), { mode: "ADVANCE", stageId: null, planId: null });
+  assert.deepEqual(byStudent.get(repeating.id), {
+    mode: "REPEAT",
+    stageId: last,
+    planId: plan.id,
+  });
+  const central = await caller().semesterOrganization.central.board(input);
+  const person = central.people.find((row) => row.studentId === finishing.id);
+  assert.equal(person?.finishing, "open");
+  const repeat = central.people.find((row) => row.studentId === repeating.id);
+  assert.ok(repeat);
+  assert.equal(repeat.finishing, null);
+  const selection = [{ id: repeat.id, version: repeat.version }];
+  await caller().semesterOrganization.central.decide({ ...input, action: "confirm", selection });
+});
+
 void it("restarts provisional placements while keeping real confirmations, marks, scheduled entries and student follow-up", async () => {
   const scope = await fixture();
   const service = caller().semesterOrganization;

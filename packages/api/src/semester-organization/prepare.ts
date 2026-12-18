@@ -18,7 +18,9 @@ type PreparationClass = Prisma.ClassGetPayload<{
   include: {
     scheduleSlots: true;
     teacherAssignments: true;
-    enrollments: { include: { progressRecords: { include: { stage: true } } } };
+    enrollments: {
+      include: { progressRecords: { include: { stage: true; assessment: true } } };
+    };
   };
 }>;
 type PreparationEnrollment = PreparationClass["enrollments"][number];
@@ -94,7 +96,7 @@ async function preparationClasses(
               startDate: { lte: new Date(today) },
               OR: [{ endDate: null }, { endDate: { gte: new Date(today) } }],
             },
-            include: { stage: true },
+            include: { stage: true, assessment: true },
           },
         },
       },
@@ -194,8 +196,33 @@ async function prepareProgress(
   });
   if (exists) return false;
   const previous = await previousProgressPlacement(context, { scope, enrollment, progress });
-  await persistPreparedProgress(context, { scope, plan, enrollment, progress, previous });
+  const trackEnded = await endsTrack(context, { scope, plan, progress });
+  await persistPreparedProgress(context, {
+    scope,
+    plan,
+    enrollment,
+    progress,
+    previous,
+    trackEnded,
+  });
   return true;
+}
+
+/** With no stage left, the team decides what comes next; only a confirmed repeat stays put. */
+async function endsTrack(
+  context: OrganizationContext,
+  {
+    scope,
+    plan,
+    progress,
+  }: { scope: PreparationScope; plan: ClassPlan; progress: PreparationProgress },
+): Promise<boolean> {
+  if (placementMode(scope, { plan, progress }) !== "REPEAT") return false;
+  const { assessment, stageId } = progress;
+  const repeats = assessment?.decision === "REPEAT" && !!assessment.confirmedAt;
+  if (repeats && !assessment.deletedAt) return false;
+  const successors = await readNextActiveStageIds(context.database, [stageId]);
+  return !successors.get(stageId);
 }
 
 async function persistPreparedProgress(
@@ -206,16 +233,25 @@ async function persistPreparedProgress(
     enrollment,
     progress,
     previous,
+    trackEnded,
   }: {
     scope: PreparationScope;
     plan: ClassPlan;
     enrollment: PreparationEnrollment;
     progress: PreparationProgress;
     previous: Placement | null;
+    trackEnded: boolean;
   },
 ): Promise<void> {
   const row = await context.database.semesterPlacement.create({
-    data: preparedPlacementData(context, { scope, plan, enrollment, progress, previous }),
+    data: preparedPlacementData(context, {
+      scope,
+      plan,
+      enrollment,
+      progress,
+      previous,
+      trackEnded,
+    }),
   });
   await recordPlacementRevision(context, { id: row.id, action: "INHERITED" });
 }
@@ -228,12 +264,14 @@ function preparedPlacementData(
     enrollment,
     progress,
     previous,
+    trackEnded,
   }: {
     scope: PreparationScope;
     plan: ClassPlan;
     enrollment: PreparationEnrollment;
     progress: PreparationProgress;
     previous: Placement | null;
+    trackEnded: boolean;
   },
 ): Prisma.SemesterPlacementUncheckedCreateInput {
   return {
@@ -250,6 +288,7 @@ function preparedPlacementData(
     mode: placementMode(scope, { plan, progress }),
     effectiveDate: scope.current ? enrollment.entryDate : scope.semester.startDate,
     recordedById: context.staffUser.id,
+    ...(trackEnded ? { planId: null, stageId: null, mode: "ADVANCE" as const } : {}),
     ...(scope.current
       ? {
           publishedAt: context.now,
