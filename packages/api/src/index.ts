@@ -85,6 +85,7 @@ export type {
   AnswerDetails,
   AnswerEvent,
   AnswerFailure,
+  HiddenTerm,
   AnswerPart,
   ChartForm,
   ResultRequest,

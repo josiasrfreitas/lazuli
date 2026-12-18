@@ -115,7 +115,12 @@ export function AssistantHome({
           <Opening name={name} />
         ) : (
           <div className={home.transcript}>
-            <AssistantTranscript landing={closed} onRetry={assistant.retry} turns={turns} />
+            <AssistantTranscript
+              landing={closed}
+              onRelease={assistant.release}
+              onRetry={assistant.retry}
+              turns={turns}
+            />
           </div>
         )}
         {notice}

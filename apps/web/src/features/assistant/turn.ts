@@ -1,4 +1,10 @@
-import type { AnswerDetails, AnswerEvent, AnswerFailure, AnswerPart } from "@lazuli/api";
+import type {
+  AnswerDetails,
+  AnswerEvent,
+  AnswerFailure,
+  AnswerPart,
+  HiddenTerm,
+} from "@lazuli/api";
 
 /*
  * One question and its answer, as the events build it. Pure, so the order of the parts, a stop in
@@ -18,6 +24,10 @@ export type Turn = {
   id: string;
   asking: Asking;
   question: string;
+  /** What the server kept from the model in this question. */
+  hidden: readonly HiddenTerm[];
+  /** Words the person let through to ask it. */
+  release: readonly string[];
   status: "running" | "done" | "stopped" | "failed";
   /** What is being done now; null while the answer itself is arriving. */
   progress: Progress | null;
@@ -37,6 +47,8 @@ export function startTurn(id: string, question: string): Turn {
     id,
     asking: { id, repeated: false },
     question,
+    hidden: [],
+    release: [],
     status: "running",
     progress: { step: "understanding" },
     parts: [],
@@ -103,6 +115,9 @@ function applyKnown(turn: Turn, event: AnswerEvent): Turn | undefined {
     }
     case "calculating": {
       return { ...turn, progress: { step: "calculating" } };
+    }
+    case "hidden": {
+      return { ...turn, hidden: event.terms };
     }
     case "text": {
       return appendText(turn, event);

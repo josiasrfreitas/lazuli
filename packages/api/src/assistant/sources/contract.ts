@@ -115,6 +115,7 @@ const markers = [
   "BUSCA",
   "PESSOA_AMBIGUA",
   "PESSOA_NAO_LOCALIZADA",
+  "TERMO",
 ];
 export const aliasPattern = new RegExp("(?:" + markers.join("|") + ")_[0-9]+", "iu");
 export type References = {

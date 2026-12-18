@@ -30,6 +30,8 @@ export type Assistant = {
   stop: () => void;
   /** Asks the last question again, in the place of its answer. */
   retry: () => void;
+  /** Lets Lápis read a word it hid from the last question, and asks it again. */
+  release: (text: string) => void;
   restart: () => void;
 };
 
@@ -40,10 +42,20 @@ function newId(): string {
 type Conversation = { id: string; turns: readonly Turn[] };
 type Run = { turn: Turn; conversation: string; controller: AbortController };
 
-type Question = { text: string; asking?: Asking | null };
+type Question = {
+  text: string;
+  asking?: Asking | null;
+  hidden?: Turn["hidden"];
+  release?: Turn["release"];
+};
 
-function newRun(conversation: string, { text, asking }: Question): Run {
-  const turn = startTurn(newId(), text);
+/** An answer the server already has comes back without saying again what it hid. */
+function repeated(turn: Turn): Omit<Question, "text"> {
+  return { asking: askingToRepeat(turn), hidden: turn.hidden, release: turn.release };
+}
+
+function newRun(conversation: string, { text, asking, hidden = [], release = [] }: Question): Run {
+  const turn = { ...startTurn(newId(), text), hidden, release };
   return {
     turn: asking ? { ...turn, asking } : turn,
     conversation,
@@ -71,8 +83,8 @@ async function* answers(
   { run, renew }: { run: Run; renew: (asking: Asking) => void },
 ): AsyncGenerator<AnswerEvent> {
   const { signal } = run.controller;
-  const { asking, question } = run.turn;
-  const input = { conversation: run.conversation, question };
+  const { asking, question, release } = run.turn;
+  const input = { conversation: run.conversation, question, release };
   // Only the first word can say it: after any other, the server is answering it now.
   let mayBeGone = asking.repeated;
   for await (const event of engine.answer({ ...input, turn: asking.id }, signal)) {
@@ -196,10 +208,11 @@ export function useAssistant(engine: AssistantEngine): Assistant {
     update(run.turn.id, stopTurn);
   }
 
-  function retry(): void {
+  /** Asks the last question again, in its place. */
+  function again(changes: (turn: Turn) => Omit<Question, "text">): void {
     // The button of a conversation that has just been left has nothing to ask in the new one.
     if (!last || shown.id !== conversation.current) return;
-    const run = reserve({ text: last.question, asking: askingToRepeat(last) });
+    const run = reserve({ text: last.question, ...changes(last) });
     if (run) begin(run, (before) => before.slice(0, -1));
   }
 
@@ -219,7 +232,8 @@ export function useAssistant(engine: AssistantEngine): Assistant {
     landing,
     ask,
     stop,
-    retry,
+    retry: () => again(repeated),
+    release: (term) => again((turn) => ({ release: [...turn.release, term] })),
     restart,
   };
 }

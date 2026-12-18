@@ -13,7 +13,13 @@ export type AssistantEngine = {
    * `gone` when it has none. An answer cut off on the way throws or ends without `done`.
    */
   answer: (
-    input: { conversation: string; turn: string; question: string },
+    input: {
+      conversation: string;
+      turn: string;
+      question: string;
+      /** Words of this question the person lets Lápis read, from now on in this conversation. */
+      release?: readonly string[];
+    },
     signal: AbortSignal,
   ) => AsyncIterable<AnswerEvent>;
   read: (request: ResultRequest, signal: AbortSignal) => Promise<ResultWindow>;

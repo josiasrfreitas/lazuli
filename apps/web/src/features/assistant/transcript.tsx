@@ -22,6 +22,7 @@ import { AnswerActions } from "../chat-elements/message-actions";
 import { TechnicalDetails } from "./technical-details";
 import styles from "./assistant.module.css";
 import { ChartPart } from "./chart-part";
+import { HiddenTerms } from "./hidden-terms";
 import { LapisMark, type LapisPose } from "./lapis-mark";
 import { Notice, PartBoundary } from "./part-frame";
 import { TablePart } from "./table-part";
@@ -105,6 +106,8 @@ const FAILURES: Record<AnswerFailure, { message: string; remedy: Remedy }> = {
   expired: { message: copyPt.assistantExpired, remedy: "restart" },
   size: { message: copyPt.assistantSize, remedy: "restart" },
   budget: { message: copyPt.assistantBudget, remedy: null },
+  names_unavailable: { message: copyPt.assistantNamesUnavailable, remedy: "retry" },
+  release_refused: { message: copyPt.assistantReleaseRefused, remedy: null },
   sources: { message: copyPt.assistantNoSubject, remedy: null },
 };
 
@@ -185,13 +188,22 @@ function Answer({
   );
 }
 
-function Question({ text }: { text: string }): ReactElement {
+function Question({
+  turn,
+  onRelease,
+}: {
+  turn: Turn;
+  onRelease: ((text: string) => void) | undefined;
+}): ReactElement {
   return (
     <div className={motion.enter}>
       <Message align="end">
         <MessageContent>
           <MessageHeader className="sr-only">{labCopy.you}</MessageHeader>
-          <Bubble align="end">{text}</Bubble>
+          <Bubble align="end">{turn.question}</Bubble>
+          {turn.hidden.length > 0 ? (
+            <HiddenTerms onRelease={onRelease} terms={turn.hidden} />
+          ) : null}
         </MessageContent>
       </Message>
     </div>
@@ -203,11 +215,13 @@ export function AssistantTranscript({
   turns,
   landing,
   onRetry,
+  onRelease,
 }: {
   turns: readonly Turn[];
   /** The conversation is on its way out: it can be read, not asked again. */
   landing: boolean;
   onRetry: () => void;
+  onRelease: (text: string) => void;
 }): ReactElement {
   const busy = turns.at(-1)?.status === "running";
   return (
@@ -217,7 +231,12 @@ export function AssistantTranscript({
           <MessageScrollerContent aria-busy={busy}>
             {turns.flatMap((turn, index) => [
               <MessageScrollerItem key={`${turn.id}-question`} messageId={turn.id} scrollAnchor>
-                <Question text={turn.question} />
+                <Question
+                  onRelease={
+                    index === turns.length - 1 && !busy && !landing ? onRelease : undefined
+                  }
+                  turn={turn}
+                />
               </MessageScrollerItem>,
               <MessageScrollerItem key={`${turn.id}-answer`} messageId={`${turn.id}-answer`}>
                 <Answer

@@ -23,11 +23,14 @@ import type { Events } from "./tools.js";
 const forbidden = 403,
   badRequest = 400,
   gone = 410;
+/** Sent as they happen; the answer itself waits until the turn is stored. */
+const live = new Set<AnswerEvent["type"]>(["hidden", "reading", "calculating"]);
 type RequestTurn = {
   id: string;
   fresh: boolean;
   turn: string;
   question: string;
+  release: readonly string[];
   signal: AbortSignal;
   send: Events;
 };
@@ -43,7 +46,7 @@ async function generate(
   session: Session,
   { lease, active, request, record, details }: Attempt & { active: Active },
 ): Promise<AnswerEvent[]> {
-  const { signal, send, question } = request;
+  const { signal, send, question, release } = request;
   const { local, history } = active;
   const conversation = (combined: AbortSignal): Promise<Conversation> =>
     openConversation(session, local, { signal: combined });
@@ -73,9 +76,9 @@ async function generate(
   const pending: AnswerEvent[] = [];
   await answer(
     await currentActor(session),
-    { conversation, history, question },
+    { conversation, history, question, release },
     async (event) => {
-      if (event.type === "reading" || event.type === "calculating") await send(event);
+      if (live.has(event.type)) await send(event);
       else pending.push(event);
     },
     signal,
@@ -198,6 +201,7 @@ export async function assistantResponse(session: Session, request: Request): Pro
         send,
         signal,
         question: data.question,
+        release: data.release ?? [],
         fresh: !data.conversation,
       }),
     );
