@@ -245,8 +245,9 @@ function projectedAdditive(
   parsed: Plan,
   { output, indexed }: { output: Row[]; indexed?: Row[] | undefined },
 ): string[] {
-  if (/\bgroup\s+by\b/u.test(parsed.masked)) return [];
   const { select, sources } = parsed;
+  // DISTINCT drops the rows that repeat, and their values with them.
+  if (/\bgroup\s+by\b|^\s*select\s+distinct\b/u.test(parsed.masked)) return [];
   const relation = surface(parsed.masked.slice(parsed.from)).split(
     /\b(?:where|order|limit)\b/u,
   )[0]!;
@@ -256,7 +257,7 @@ function projectedAdditive(
     (relation.match(/\b(?:from|join)\b/gu) ?? []).length !== sources.length
   )
     return [];
-  const fields = select.replace(/^\s*select\s+(?:distinct\s+)?/u, "").trim();
+  const fields = select.replace(/^\s*select\s+/u, "").trim();
   if (sources.length === 1 && /^(?:\w+\.)?\*$/u.test(fields))
     return sources[0]!.table.additive ?? [];
   const names = Object.keys(output[0] ?? {});

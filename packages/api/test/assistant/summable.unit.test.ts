@@ -108,7 +108,6 @@ for (const [engine, query, measure = "total_reais"] of [
   [
     "nested sql",
     "SELECT metodo, SUM(valor_reais) AS total FROM (SELECT * FROM r1 LIMIT 3) GROUP BY metodo",
-    "total",
   ],
 ] as const) {
   void test("a " + engine + " limit leaves no whole to total, average or share", async () => {
@@ -156,7 +155,7 @@ void test("draws averages and rates as bars, never as the parts of a whole", asy
     for (const given of [
       { form: "ring" },
       { form: "pie" },
-      { form: "stacked-100", extra: ["parcelas"] },
+      { form: "stacked", extra: ["parcelas"] },
       { form: "bar", style: { ...plain, labels: "both" } },
     ]) {
       if (measure === "taxa" && given.form !== "ring" && given.form !== "pie") continue;
@@ -233,23 +232,13 @@ for (const [name, query, axes] of [
   ],
   [
     "grouped SQL",
-    "SELECT metodo, ROUND(SUM(valor_reais), 2) AS total FROM r1 GROUP BY metodo ORDER BY 2 DESC",
-    { by: "metodo", measure: "total" },
+    "SELECT metodo, SUM(valor_reais) AS total FROM r1 GROUP BY metodo ORDER BY 2 DESC",
+    method,
   ],
   [
-    "distinct SQL",
-    "SELECT faixa, COUNT(DISTINCT aluno) qtd FROM r1 WHERE situacao<>'PAID' GROUP BY faixa",
-    ages,
-  ],
-  [
-    "SQL with the percentage beside it",
-    "WITH t AS (SELECT faixa, COUNT(*) AS qtd FROM r1 GROUP BY faixa) SELECT faixa, qtd, 100.0*qtd/(SELECT SUM(qtd) FROM t) AS pct FROM t",
-    ages,
-  ],
-  [
-    "SQL with a window",
-    "SELECT faixa, qtd, 100.0*qtd/SUM(qtd) OVER () AS pct FROM (SELECT faixa, COUNT(*) AS qtd FROM r1 GROUP BY faixa)",
-    ages,
+    "SQL with parentheses to spare",
+    "SELECT metodo, (SUM((r1.valor_reais))) AS total, ((COUNT( * ))) qtd FROM r1 GROUP BY metodo",
+    method,
   ],
   [
     "SQL with a condition",
@@ -287,6 +276,23 @@ for (const [name, query] of [
   [
     "an average under the name of a sum",
     "SELECT metodo, SUM(valor_reais) AS qtd FROM (SELECT metodo, AVG(valor_reais) AS valor_reais FROM r1 GROUP BY metodo) GROUP BY metodo",
+  ],
+  [
+    "distinct people, even when they do not overlap,",
+    "SELECT faixa AS metodo, COUNT(DISTINCT aluno) AS qtd FROM r1 GROUP BY faixa",
+  ],
+  [
+    "a rate written after a FILTER",
+    "SELECT metodo, COUNT(*) FILTER (WHERE situacao='PAID') * 100.0 / (COUNT(*)) AS qtd FROM r1 GROUP BY metodo",
+  ],
+  ["a rounded sum", "SELECT metodo, ROUND(SUM(valor_reais), 2) AS qtd FROM r1 GROUP BY metodo"],
+  [
+    "a sum out of a WITH",
+    "WITH t AS (SELECT metodo, COUNT(*) AS qtd FROM r1 GROUP BY metodo) SELECT metodo, qtd FROM t",
+  ],
+  [
+    "rows without their repetitions",
+    "SELECT DISTINCT metodo, valor_reais FROM r1 WHERE faixa<>'Adolescentes'",
   ],
   ["a ratio of sums", "SELECT metodo, SUM(valor_reais)/COUNT(*) AS qtd FROM r1 GROUP BY metodo"],
   [
@@ -335,4 +341,67 @@ void test("opens a ring from before lineage was kept as it was answered", async 
   const raw = JSON.stringify({ parts: [chart({ by: "metodo", measure: "media" })] });
   const opened = await decode(raw, { conversation, results: new Map(), stored: true });
   assert.deepEqual(opened.problems, []);
+});
+
+void test("knows a unit only from the whole expression, through every query it passes", async () => {
+  const units = async (sql: string): Promise<(string | undefined)[]> => {
+    const { columns, measures } = await run(sql);
+    return columns.map(({ name, unit }) => unit ?? measures?.[name]);
+  };
+  for (const [sql, unit] of [
+    ["SELECT SUM(valor_reais)/COUNT(*) AS ticket FROM r1", undefined],
+    ["SELECT 2 * COUNT(*) AS ticket FROM r1", undefined],
+    ["SELECT (AVG((valor_reais))) AS ticket FROM r1", "reais"],
+    ["SELECT COUNT(DISTINCT aluno) ticket FROM r1", "count"],
+    ["WITH t AS (SELECT SUM(valor_reais) AS v FROM r1) SELECT v AS ticket FROM t", "reais"],
+    [
+      "WITH t AS (SELECT SUM(valor_reais)/COUNT(*) AS v FROM r1) SELECT v AS ticket FROM t",
+      undefined,
+    ],
+    [
+      "SELECT SUM(valor_reais) AS ticket FROM r1 UNION ALL SELECT MAX(valor_reais) FROM r1",
+      "reais",
+    ],
+    ["SELECT SUM(valor_reais) AS ticket FROM r1 UNION ALL SELECT COUNT(*) FROM r1", undefined],
+    ["SELECT SUM(valor_reais) AS ticket FROM r1 UNION ALL SELECT 7", undefined],
+  ] as const)
+    assert.deepEqual(await units(sql), [unit], sql);
+  const ticket = await run("SELECT SUM(valor_reais)/COUNT(*) AS ticket FROM r1");
+  const people = await run("SELECT COUNT(*) AS alunos FROM r1");
+  const reason = await refused(compared("ticket", "alunos"), { r1: ticket, r2: people });
+  assert.match(reason, /mesma unidade/u);
+});
+
+void test("gives shares only to one measure divided by a split", async () => {
+  const shares = await run([
+    perGroup({ receita: "sum:valor_reais", parcelas: "count" }),
+    { op: "share", column: "receita", as: "da_receita" },
+    { op: "share", column: "parcelas", as: "das_parcelas" },
+  ]);
+  const both = { by: "metodo", measure: "da_receita" };
+  const full = chart(both, { form: "stacked-100", extra: ["das_parcelas"] });
+  assert.match(
+    await refused(full, { r1: shares }),
+    /uma só medida dividida|uma só medida por split/u,
+  );
+  const grouped = await run([
+    { op: "group", by: ["metodo", "faixa"], metrics: { receita: "sum:valor_reais" } },
+  ]);
+  const divided = { form: "stacked-100", split: "faixa" };
+  await drawn(chart({ by: "metodo", measure: "receita_reais" }, divided), grouped);
+});
+
+void test("piles up only what adds up, and still opens the piles answered before", async () => {
+  const averages = await run([{ ...perGroup({ media: "avg:nota" }), by: ["metodo", "faixa"] }]);
+  const piled = chart({ by: "metodo", measure: "media" }, { form: "stacked", split: "faixa" });
+  assert.match(await refused(piled, { r1: averages }), /aditivas/u);
+  const conversation = {
+    result: () => Promise.resolve(averages),
+    deliver: (text: string) => Promise.resolve({ text, unknown: [] }),
+  };
+  const raw = JSON.stringify({ parts: [piled] });
+  const opened = await decode(raw, { conversation, results: new Map(), stored: true });
+  assert.deepEqual(opened.problems, []);
+  const [piece] = opened.answer;
+  assert.equal(piece?.type === "chart" && piece.measureTotals, undefined);
 });

@@ -148,3 +148,23 @@ void test("keeps the new pieces in the log as they were asked, with a code for e
     { type: "chart", form: "line", outcome: "adapted", code: "chart_many_series" },
   ]);
 });
+
+void test("remembers one line for each piece, however much was changed in it", async () => {
+  const style = {
+    sort: "as-given",
+    top: 3,
+    labels: "none",
+    legend: "auto",
+    highlight: ["Ninguém"],
+    reference: null,
+    palette: "categorical",
+    subtitle: null,
+  };
+  for (const additive of [["valor"], []]) {
+    const told: Told[] = [];
+    const source = { ...byTeacher(12, additive), told };
+    const decoded = await respond([intro, { ...line, style }, line], source);
+    assert.equal(decoded.notes.length, 2, decoded.notes.join("\n"));
+    assert.equal(told.length, 3);
+  }
+});

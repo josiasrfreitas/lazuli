@@ -154,6 +154,21 @@ const revenue: Table = {
   ],
 };
 
+const YEARS = ["2024", "2025"] as const;
+const LAST_QUARTER = 4;
+/** Two whole years, invented: the months above, over and over, under new dates. */
+const years: Table = {
+  columns: revenue.columns,
+  rows: YEARS.flatMap((year) =>
+    Array.from({ length: 12 }, (_row, index) => ({
+      ...at(revenue.rows, index),
+      mes: `${year}-${String(index + 1).padStart(2, "0")}`,
+    })),
+  ),
+};
+const MAKEUPS = "Reposições a marcar";
+const quarter: Table = { columns: revenue.columns, rows: revenue.rows.slice(LAST_QUARTER) };
+
 /** How many students come at each hour of the week. */
 const schedule: Table = recordedResults.get("students_by_slot") ?? { columns: [], rows: [] };
 
@@ -171,7 +186,7 @@ const makeups: Table = {
 };
 
 const tables: ReadonlyMap<string, Table> = new Map(
-  Object.entries({ classes, debts, stages, makeups, revenue, schedule }),
+  Object.entries({ classes, debts, stages, makeups, revenue, years, quarter, schedule }),
 );
 
 type Part = Extract<AnswerEvent, { type: "part" }>["part"];
@@ -294,6 +309,22 @@ const answers: readonly { when: string; parts: readonly (Part | string)[] }[] = 
     parts: [chart("revenue", { ...monthly, form: "combo" })],
   },
   {
+    when: "trimestre",
+    parts: ["O trimestre, mês a mês:", chart("quarter", { ...monthly, form: "bar" })],
+  },
+  {
+    when: "dois anos",
+    parts: ["Os dois últimos anos, mês a mês:", chart("years", { ...monthly, form: "bar" })],
+  },
+  {
+    when: "tudo junto",
+    parts: [
+      "O recebido cresceu até outubro. Três estágios têm reposição a marcar, a primeira **nesta semana**.",
+      chart("revenue", { ...monthly, form: "bar" }),
+      table("makeups", { title: MAKEUPS }),
+    ],
+  },
+  {
     when: "por mês",
     parts: [
       "O recebido cresceu até outubro. Dezembro ainda está em andamento.",
@@ -329,16 +360,13 @@ const answers: readonly { when: string; parts: readonly (Part | string)[] }[] = 
   {
     when: "lado",
     parts: [
-      { ...table("makeups", { title: "Reposições a marcar" }), width: "half" },
+      { ...table("makeups", { title: MAKEUPS }), width: "half" },
       { ...totalled, width: "half" },
     ],
   },
   {
     when: "reposições",
-    parts: [
-      "Três estágios têm reposição a marcar.",
-      table("makeups", { title: "Reposições a marcar" }),
-    ],
+    parts: ["Três estágios têm reposição a marcar.", table("makeups", { title: MAKEUPS })],
   },
   { when: "barras", parts: ["O recebido do mês, por estágio:", totalled] },
   {

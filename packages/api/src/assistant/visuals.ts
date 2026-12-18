@@ -1,5 +1,11 @@
 import { ASSISTANT_LARGEST_PAGE } from "@lazuli/validators";
-import { foldedSeries, shareProblem, temporal, type PieceProblem } from "./chart.js";
+import {
+  foldedSeries,
+  shareProblem,
+  dividesOneMeasure,
+  temporal,
+  type PieceProblem,
+} from "./chart.js";
 import { cutShort, partialResult, sumProblem } from "./summable.js";
 import type { AnswerPart, ChartStyle, NumberValue } from "./answer.js";
 import { metric, round } from "./calculation/metrics.js";
@@ -134,6 +140,16 @@ function requireShares(piece: Chart, result: Result): void {
   const { labels } = piece.style!;
   const unit = units(result.columns).get(piece.y) ?? "";
   if (!["percent", "both"].includes(labels) || percentages.has(unit)) return;
+  requirePart(
+    piece.form !== "stacked" || piece.extra.length === 0 || dividesOneMeasure(piece, result),
+    {
+      code: "chart_shares",
+      text:
+        "labels=" +
+        labels +
+        " em stacked exige uma só medida dividida por split. Use labels=value.",
+    },
+  );
   const problem = shareProblem(piece, result);
   if (problem)
     throw new PartError({
@@ -143,7 +159,10 @@ function requireShares(piece: Chart, result: Result): void {
 }
 /** The totals every share is written over. Without them, the screen offers and writes none. */
 function measureTotals(piece: Chart, result: Result): Pick<Chart, "measureTotals"> {
-  if (shareProblem(piece, result)) return {};
+  // An old pile opens as it was answered, but gets no total that was never proven.
+  const { vouched, ...own } = result;
+  const round = piece.form === "ring" || piece.form === "pie";
+  if (shareProblem(piece, vouched && round ? result : own)) return {};
   const totals = [piece.y, ...piece.extra].map((name) => {
     const known = result.rows.map((row) => row[name]).filter((value) => typeof value === "number");
     return [name, aggregate(known, "sum")] as const;

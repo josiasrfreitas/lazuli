@@ -260,6 +260,11 @@ function tooManySeries(chart: ChartRequest, source: Result): string | undefined 
   return problem?.code === "chart_many_series" ? problem.text : undefined;
 }
 
+function mapNote(chart: ChartRequest, source: Result): string {
+  const reason = reasonFor(sumProblem(source, chart.y)?.text ?? "");
+  return `São ${seriesCount(chart, source.rows)} séries, e ${reason}. Mostro em mapa de calor.`;
+}
+
 /** Too many series of what does not add up: every cell of a heat map, or a table when not even that. */
 async function crowded(value: object, context: Reader): Promise<Recovery | undefined> {
   const read = part.safeParse(value).data;
@@ -267,12 +272,11 @@ async function crowded(value: object, context: Reader): Promise<Recovery | undef
   const source = await availableSource(read.result, context);
   const problem = source && tooManySeries(read, source);
   if (!source || !problem) return;
-  const count = seriesCount(read, source.rows);
   const map = simplify({ ...read, form: "heatmap" }, source);
   if (!map) return asTable(read, { source, problem });
   return {
     piece: map,
-    note: `São ${count} séries, e ${reasonFor(sumProblem(source, read.y)?.text ?? "")}. Mostro em mapa de calor.`,
+    note: mapNote(read, source),
     remember: refusalNote(read, { problem, instead: "um mapa de calor" }),
   };
 }

@@ -79,14 +79,11 @@ export async function runSql(
       limited: limited || limitedInside(request) || tables.some((table) => table.limited),
       narrowed: narrowsSubset(request),
       omitInstallments: /\bfilter\s*\(/iu.test(sql),
-      known: sqlUnits(sql, tables),
+      known: sqlUnits(request, names),
       descriptions: new Map(),
       groupKeys: summary.grouped ? names : [],
       grand: summary.grand,
-      additive:
-        projected.length > 0
-          ? projected
-          : sqlAdditive(request, { names, rows, grand: summary.grand }),
+      additive: projected.length > 0 ? projected : sqlAdditive(request, names),
     },
   };
 }

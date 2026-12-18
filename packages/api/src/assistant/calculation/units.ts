@@ -1,6 +1,7 @@
 import { CalculationError } from "../codes.js";
 import type { Column, Row, Result } from "../result.js";
-import { surface } from "./sql-text.js";
+import type { SqlRequest } from "./contract.js";
+import { queries, type Shape, type Statement } from "./sql-terms.js";
 export type Units = Map<string, string | undefined>;
 function unitOf(column: Column): string | undefined {
   if (column.unit !== undefined) return column.unit;
@@ -36,35 +37,65 @@ export function metricUnit(spec: string, available: Units): string | undefined {
   if (fn === "count" || fn === "distinct") return "count";
   return name && ["sum", "avg", "min", "max"].includes(fn!) ? available.get(name) : undefined;
 }
-// Only direct projections and simple aggregates retain a known currency unit.
-// Never infer the unit of arbitrary arithmetic from the name of an input.
-export function sqlUnits(sql: string, tables: Result[]): Units {
-  const result: Units = new Map();
-  const clean = sql.replaceAll(/'(?:''|[^'])*'/g, "?").replaceAll('"', "");
-  const expr =
-    /(?:\bselect\s+(?:distinct\s+)?|,\s*)(?:(?:sum|avg|min|max)\s*\(\s*(?:distinct\s+)?(?:(\w+)\.)?(\w+)\s*\)|(?:(\w+)\.)?(\w+))(?:\s+as\s+(\w+))?\s*(?=,|\bfrom\b)/gi;
-  for (const match of clean.matchAll(expr)) {
-    const key = (match[2] ?? match[4])!;
-    const labels = unitsNamed(key, { tables, qualifier: match[1] ?? match[3] });
-    if (labels.size === 1) result.set(match[5] ?? key, [...labels][0]);
+type Source = { tables: Result[]; derived: Units };
+/**
+ * The units of a SELECT's columns. Only a whole column or a whole aggregate keeps one, through
+ * every query it passes; any arithmetic leaves the unit unknown, whatever its name says.
+ */
+export function sqlUnits({ sql, tables }: SqlRequest, names: string[]): Units {
+  let units: Units = new Map();
+  const derived: Units = new Map();
+  for (const query of queries(sql)) {
+    units = queryUnits(query, { tables, derived });
+    for (const [name, unit] of units)
+      derived.set(name, !derived.has(name) || derived.get(name) === unit ? unit : undefined);
   }
-  if (/\bselect\s+\*\s+from\b/i.test(clean) && tables.length === 1) return measures(tables[0]!);
-  const outer = surface(clean);
-  for (const match of clean.matchAll(/\bcount\s*\([^()]*\)\s+(?:as\s+)?(\w+)/giu))
-    if (outer[match.index] !== " ") result.set(match[1]!, "count");
+  return new Map(names.map((name) => [name, units.get(name.toLowerCase())]));
+}
+/** A column takes the name that the first SELECT gives it and the unit that all of them agree on. */
+function queryUnits(arms: Statement[], source: Source): Units {
+  const [first] = arms;
+  if (!first) return new Map();
+  if (arms.some(({ star }) => star))
+    return arms.length === 1 ? everyUnit(first, source) : new Map();
+  return new Map(
+    first.terms.flatMap(({ name }, index) => {
+      if (name === undefined) return [];
+      const found = new Set(arms.map(({ terms }) => shapeUnit(terms[index]?.shape, source)));
+      return [[name, found.size === 1 ? [...found][0] : undefined] as const];
+    }),
+  );
+}
+function everyUnit({ terms }: Statement, source: Source): Units {
+  const { tables, derived } = source;
+  const result: Units = new Map(derived);
+  if (tables.length === 1)
+    for (const [name, unit] of measures(tables[0]!)) {
+      const key = name.toLowerCase();
+      result.set(key, !result.has(key) || result.get(key) === unit ? unit : undefined);
+    }
+  for (const { name, shape } of terms)
+    if (name !== undefined) result.set(name, shapeUnit(shape, source));
   return result;
+}
+function shapeUnit(shape: Shape | undefined, source: Source): string | undefined {
+  if (!shape || shape.kind === "unknown") return;
+  if (shape.kind === "aggregate" && shape.call === "count") return "count";
+  const labels = unitsNamed(shape, source);
+  return labels.size === 1 ? [...labels][0] : undefined;
 }
 /** The units of every input column of this name, within the qualified table when there is one. */
 function unitsNamed(
-  key: string,
-  { tables, qualifier }: { tables: Result[]; qualifier: string | undefined },
+  { name, qualifier }: { name: string; qualifier: string | undefined },
+  { tables, derived }: Source,
 ): Set<string | undefined> {
-  const qualified = qualifier !== undefined && tables.some(({ name }) => name === qualifier);
+  const qualified = tables.filter((table) => table.name === qualifier);
   const labels = new Set<string | undefined>();
-  for (const table of tables.filter(({ name }) => !qualified || name === qualifier)) {
+  if (qualified.length === 0 && derived.has(name)) labels.add(derived.get(name));
+  for (const table of qualified.length > 0 ? qualified : tables) {
     const known = measures(table);
-    for (const { name } of table.columns)
-      if (name.toLowerCase() === key.toLowerCase()) labels.add(known.get(name));
+    for (const column of table.columns)
+      if (column.name.toLowerCase() === name) labels.add(known.get(column.name));
   }
   return labels;
 }

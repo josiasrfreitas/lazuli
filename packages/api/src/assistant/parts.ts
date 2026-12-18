@@ -96,11 +96,15 @@ export async function decode(
   const [problems, notes]: [string[], string[]] = [[], []];
   const schema = stored ? storedPart : part;
   let unknown = false;
+  const show = async (text: string): Promise<string> => {
+    const delivered = await conversation.deliver(text);
+    if (delivered.unknown.length > 0) unknown = true;
+    return delivered.text;
+  };
   for (const value of parts) {
     const piece = schema.safeParse(value).data;
     const parsed = piece ? await validate(piece, { conversation, results, stored }) : invalidFormat;
-    const position = answer.length;
-    note(() => tell?.(recordOf(value, parsed), position));
+    note(() => tell?.(recordOf(value, parsed), notes.length));
     notes.push(noteFor(value, parsed));
     if ("code" in parsed) {
       problems.push(`Peça ${answer.length + 1} — ${parsed.text}`);
@@ -109,19 +113,10 @@ export async function decode(
       continue;
     }
     accepted.push(piece!);
-    answer.push(
-      await reveal(parsed, async (text) => {
-        const delivered = await conversation.deliver(text);
-        if (delivered.unknown.length > 0) unknown = true;
-        return delivered.text;
-      }),
-    );
+    answer.push(await reveal(parsed, show));
   }
-  if (!unknown && !answer.some((piece) => hasContent(piece))) {
-    if (stored || !parts.some((value) => visualKind.safeParse(value).success))
-      throw new EngineError("empty_answer");
-    return { ...alternative(problems), refused: visualKinds(parts), notes };
-  }
+  if (!unknown && !answer.some((piece) => hasContent(piece)))
+    return { ...nothingShown(parts, { problems, stored }), notes };
   return { answer, unknown, problems, notes, masked: JSON.stringify({ parts: accepted }) };
 }
 const visualKind = z.object({ type: z.enum(["chart", "table", "numbers"]) });
@@ -133,6 +128,15 @@ function noteFor(value: JsonValue, parsed: PieceProblem | AnswerPart): string {
 function foldedNote(chart: Extract<AnswerPart, { type: "chart" }>): string {
   const { shown, total } = chart.foldedSeries!;
   return `Adaptado: ${visualName(chart)} com ${total} séries mostra as ${shown} maiores pelo total e junta o restante em Outros, porque mais de 8 séries não se distinguem.`;
+}
+/** Every visual was refused: the person is told so. Without even a visual, there was no answer. */
+function nothingShown(
+  parts: JsonValue[],
+  { problems, stored }: { problems: string[]; stored: boolean | undefined },
+): Omit<Decoded, "notes"> {
+  const refused = visualKinds(parts);
+  if (stored || refused.length === 0) throw new EngineError("empty_answer");
+  return { ...alternative(problems), refused };
 }
 function visualKinds(parts: JsonValue[]): string[] {
   return parts.flatMap((value) => visualKind.safeParse(value).data?.type ?? []);
@@ -204,13 +208,13 @@ function reader({ conversation, results }: Reader): (id: string) => Promise<Resu
     }
   };
 }
-const rounds = new Set(["ring", "pie"]);
-/** Only what passed is ever stored, so a stored ring without proof is older than the proof. */
+/** Only what passed is ever stored, so one of these without proof is older than the proof. */
+const proven = new Set(["ring", "pie", "stacked", "stacked-100"]);
 function vouched(
   loaded: Result,
   { piece, stored }: { piece: Candidate; stored: boolean | undefined },
 ): Result {
-  return stored && "form" in piece && rounds.has(piece.form)
+  return stored && "form" in piece && proven.has(piece.form)
     ? { ...loaded, vouched: true }
     : loaded;
 }

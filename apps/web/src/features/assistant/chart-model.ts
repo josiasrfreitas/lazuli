@@ -390,14 +390,18 @@ function formOf(
   return { form: chosen ?? asked, asked };
 }
 
-/** The rows as drawn: those of a timeline keep the months that have no record. */
+/**
+ * The rows as drawn: those of a timeline keep the months that have no record. A heat map does not:
+ * its empty cells already say so, and the months added could pass the number of cells it holds.
+ */
 function drawnRows(
   { rows, repeated }: Plotted,
   { axes, style, form }: { axes: Axes; style: ChartStyle; form: ChartForm },
 ): Point[] {
   const { time } = axes;
   const ordered = ["as-given", "label"].includes(style.sort) || runsInTime({ form, time });
-  return time && ordered && !repeated && !isRound(form) ? withEveryMonth(rows) : rows;
+  const spaced = !isRound(form) && form !== "heatmap";
+  return time && ordered && !repeated && spaced ? withEveryMonth(rows) : rows;
 }
 
 /** Nothing stands out when what was highlighted went into "Outros": the rest is not background. */

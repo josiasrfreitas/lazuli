@@ -100,6 +100,16 @@ void it("refuses a form the data cannot carry instead of drawing another", () =>
   assert.deepEqual(drawn(part("bar"), nine)?.forms, ["bar", "bar-horizontal"]);
 });
 
+void it("draws a heat map of sparse months as the server accepted it, without adding any", () => {
+  const sparse = Array.from({ length: 24 }, (_item, index) => ({
+    mes: `${String(2022 + Math.floor(index / 6))}-${String((index % 6) * 2 + 1).padStart(2, "0")}`,
+    situacao: index % 2 === 0 ? "Pago" : "Aberto",
+    alunos: 1,
+  }));
+  const asked = part("heatmap", { ["x"]: "mes", split: "situacao" });
+  assert.equal(drawn(asked, windowOf(sparse))?.rows.length, 24);
+});
+
 void it("keeps the asked form in the list after the reader picks another", () => {
   const picked = chartModel(part("ring"), { window: bands, chosen: "bar" });
   assert.equal(picked?.form, "bar");

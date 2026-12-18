@@ -175,6 +175,8 @@ function formProblem(chart: Chart, result: Result): PieceProblem | undefined {
     };
   if (chart.form === "heatmap") return heatProblem(chart, rows);
   if (chart.form === "stacked-100") return normalizedProblem(chart, result);
+  if (chart.form === "stacked" && (chart.split !== null || chart.extra.length > 0))
+    return piledProblem(chart, result);
   return;
 }
 function heatProblem(chart: Chart, rows: Row[]): PieceProblem | undefined {
@@ -195,7 +197,21 @@ export function shareProblem(chart: Chart, result: Result): PieceProblem | undef
   }
   return;
 }
+/** A pile shows a sum at its top, so each of its parts has to add up. */
+function piledProblem(chart: Chart, result: Result): PieceProblem | undefined {
+  const problem = shareProblem(chart, result);
+  return problem && { ...problem, text: "stacked empilha valores que se somam. " + problem.text };
+}
+/** Two measures may each add up and still be parts of different wholes. */
+export function dividesOneMeasure(chart: Chart, result: Result): boolean {
+  return result.vouched === true || (chart.split !== null && chart.extra.length === 0);
+}
 function normalizedProblem(chart: Chart, result: Result): PieceProblem | undefined {
+  if (!dividesOneMeasure(chart, result))
+    return {
+      code: "chart_shares",
+      text: "stacked-100 divide uma só medida por split, com extra=[]. Para comparar medidas, use bar com extra.",
+    };
   const problem = shareProblem(chart, result);
   if (problem) return { ...problem, text: "stacked-100 divide um total. " + problem.text };
   const { rows } = result;

@@ -2,7 +2,7 @@ import { withoutInvalidCalls, toolHint } from "./tool-feedback.js";
 import { failureDetails, type FailureDetails } from "./diagnostics.js";
 import { AssistantError } from "./failure.js";
 import { EngineError } from "./engine-error.js";
-import { newRecord, note, type AnswerRecord } from "./record.js";
+import { newRecord, note, type AnswerRecord, type PieceRecord } from "./record.js";
 import { outputLimit } from "./meter.js";
 import {
   NoSuchToolError,
@@ -28,7 +28,7 @@ import { output } from "./parts.js";
 import type { Input } from "./calculation/contract.js";
 import type { Conversation, VisibleSource } from "./session.js";
 import type { Results } from "./result.js";
-import type { Decoded } from "./parts.js";
+import type { Decoded, PieceNote } from "./parts.js";
 
 type OpenTurn = { question: string; history: History; conversation: Conversation };
 type Turn = Omit<OpenTurn, "conversation"> & {
@@ -199,13 +199,12 @@ async function attempt(
   for (const step of steps.slice(0, -1)) {
     messages.push(...withoutInvalidCalls(step.response.messages, rejectedCalls(step.toolCalls)));
   }
-  const number = rewrite ? 2 : 1;
-  const decoded = await decodeResponse(last.text, {
-    conversation,
-    results,
-    tell: (piece) => runState.record.pieces.push({ attempt: number, ...piece }),
-  });
+  const tell = recorder(runState, rewrite ? 2 : 1);
+  const decoded = await decodeResponse(last.text, { conversation, results, tell });
   return { decoded, response: last.response.messages };
+}
+function recorder({ record }: Run, number: PieceRecord["attempt"]): PieceNote {
+  return (piece) => record.pieces.push({ attempt: number, ...piece });
 }
 
 /** Words explain what was refused, and a valid visual of the same kind needs no explanation. */

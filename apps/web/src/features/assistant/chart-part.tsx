@@ -192,6 +192,26 @@ function About({
   );
 }
 
+function Heading({
+  part,
+  model,
+  onForm,
+}: {
+  part: ChartRequest;
+  model: ChartModel | null;
+  onForm: (form: ChartForm) => void;
+}): ReactElement {
+  return (
+    <>
+      <header className={answer.header}>
+        <h3 className={answer.title}>{part.title}</h3>
+        {model ? <About model={model} onForm={onForm} /> : null}
+      </header>
+      {part.style?.subtitle ? <p className={chart.subtitle}>{part.style.subtitle}</p> : null}
+    </>
+  );
+}
+
 export function ChartPart({ part }: { part: ChartRequest }): ReactElement {
   const [chosen, setChosen] = useState<ChartForm | null>(null);
   const { window, failure, retry } = useResult({
@@ -212,11 +232,7 @@ export function ChartPart({ part }: { part: ChartRequest }): ReactElement {
       className={cn(answer.card, styles.card)}
       data-span={chartSpan(model?.form ?? part.form)}
     >
-      <header className={answer.header}>
-        <h3 className={answer.title}>{part.title}</h3>
-        {model ? <About model={model} onForm={choose} /> : null}
-      </header>
-      {part.style?.subtitle ? <p className={chart.subtitle}>{part.style.subtitle}</p> : null}
+      <Heading model={model} onForm={choose} part={part} />
       {window && model ? <Drawn cut={window.cut} model={model} part={part} /> : <ChartWaiting />}
     </section>
   );

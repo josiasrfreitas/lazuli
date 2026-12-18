@@ -50,6 +50,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
+const BY_MONTH = "Recebido por mês";
 function asking(question: string, expected: string): Story {
   return {
     play: async ({ canvas, userEvent }) => {
@@ -80,11 +81,16 @@ export const FirstRows: Story = asking("Só as primeiras", "Vencimento");
 
 export const SideBySide: Story = asking("Lado a lado", "Próxima");
 
-export const MoneyByMonth: Story = asking("Quanto recebemos por mês?", "Recebido por mês");
+export const MoneyByMonth: Story = asking("Quanto recebemos por mês?", BY_MONTH);
 
 /** The same single measure as bars and a line over them. */
-export const BarsAndLine: Story = asking("Mostre em barras e linha", "Recebido por mês");
+export const BarsAndLine: Story = asking("Mostre em barras e linha", BY_MONTH);
 
 export const HeatMap: Story = asking("Quais horários são mais cheios?", "Alunos por dia e horário");
 
 export const TextOnly: Story = asking("Me dê um resumo", "Como está dezembro");
+
+/** Few points, many points, and the three kinds of part in one answer. */
+export const ThreeMonths: Story = asking("Como foi o trimestre?", BY_MONTH);
+export const TwentyFourMonths: Story = asking("E os últimos dois anos?", BY_MONTH);
+export const TextChartAndTable: Story = asking("Mostre tudo junto", "Reposições a marcar");

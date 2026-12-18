@@ -67,11 +67,13 @@ for (const form of chartForms) {
     const piece = {
       ...chart,
       form,
-      split: form === "heatmap" ? "grupo" : null,
-      extra: ["stacked", "stacked-100", "combo"].includes(form) ? ["outros"] : [],
+      split: ["heatmap", "stacked-100"].includes(form) ? "grupo" : null,
+      extra: ["stacked", "combo"].includes(form) ? ["outros"] : [],
     };
-    const decoded = await read(piece);
-    assert.deepEqual(decoded.answer[1], delivered(piece));
+    // Every full bar needs something to divide.
+    const data = form === "stacked-100" ? rows.map((row) => ({ ...row, alunos: 2 })) : rows;
+    const decoded = await read(piece, { data });
+    assert.deepEqual(decoded.answer[1], delivered(piece, data));
     assert.deepEqual(JSON.parse(decoded.masked), { parts: [decoded.answer[0], piece] });
   });
 }
