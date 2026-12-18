@@ -34,6 +34,25 @@ function payment(rows: Item[]): Payment {
     reason: null,
   } as const;
 }
+/**
+ * The contract that counts for each student, from a list that brings the longest first. A semester
+ * under way also counts the ones signed since it began; one still to start only fills the gap.
+ */
+function chooseContracts<Contract extends { studentId: string; startsOn: Date | null }>(
+  contracts: Contract[],
+  { today, start }: { today: string; start: Date },
+): Map<string, Contract> {
+  const reference = new Date(Math.max(start.getTime(), new Date(today).getTime()));
+  const upcoming = (row: Contract): boolean => row.startsOn !== null && row.startsOn > reference;
+  const chosen = new Map<string, Contract>();
+  for (const row of [
+    ...contracts.filter((item) => !upcoming(item)),
+    ...contracts.filter((item) => upcoming(item)),
+  ])
+    if (!chosen.has(row.studentId)) chosen.set(row.studentId, row);
+  return chosen;
+}
+
 export async function renewalFinance(
   db: TransactionClient,
   { ids, today, start }: { ids: string[]; today: string; start: Date },
@@ -52,16 +71,7 @@ export async function renewalFinance(
     },
     orderBy: [{ endsOn: { sort: "desc", nulls: "last" } }, { id: "asc" }],
   });
-  // A semester under way also counts the contracts signed since it began.
-  const reference = new Date(Math.max(start.getTime(), new Date(today).getTime()));
-  const chosen = new Map<string, (typeof contracts)[number]>();
-  const upcoming = new Map<string, (typeof contracts)[number]>();
-  for (const row of contracts) {
-    if (row.startsOn && row.startsOn > reference) {
-      if (!upcoming.has(row.studentId)) upcoming.set(row.studentId, row);
-    } else if (!chosen.has(row.studentId)) chosen.set(row.studentId, row);
-  }
-  for (const [studentId, row] of upcoming) if (!chosen.has(studentId)) chosen.set(studentId, row);
+  const chosen = chooseContracts(contracts, { today, start });
   const orderIds = [...chosen.values()].flatMap((item) => item.orders.map((order) => order.id));
   const installments =
     orderIds.length > 0
