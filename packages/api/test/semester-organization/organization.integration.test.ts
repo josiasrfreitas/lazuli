@@ -877,6 +877,72 @@ void it("keeps an unassigned new student in the next period's queue across repea
   assert.equal(waiting[0]?.planId, null);
 });
 
+void it("forms and publishes a class from the queue with the semester under way", async () => {
+  const scope = await fixture();
+  const service = caller().semesterOrganization;
+  const input = { semesterId: scope.catalog.semesterId };
+  const stageId = scope.catalog.firstStageId;
+  const students = [];
+  for (const suffix of ["One", "Two", "Three", "Four", "Five"]) {
+    const student = await createStudentFor(config, { suffix: `Mid semester ${suffix}` });
+    const placement = await service.savePlacement({
+      ...input,
+      studentId: student.id,
+      stageId,
+      planId: null,
+      sourceProgressId: null,
+      mode: "ENTRY",
+    });
+    students.push({ id: student.id, placementId: placement.id });
+  }
+  const queued = await service.detail(input);
+  const placements = students.map(({ placementId }) => {
+    const row = queued.placements.find((candidate) => candidate.id === placementId);
+    assert.ok(row);
+    return { id: row.id, version: row.version };
+  });
+  const created = await service.savePlan({
+    ...input,
+    scheduleType: "REGULAR",
+    format: "IN_PERSON",
+    sharedStageId: stageId,
+    teacherId: config.teacherId,
+    slots: [{ weekday: "TUESDAY", startTime: "09:00", endTime: "10:00" }],
+    placements,
+  });
+  const board = await service.detail(input);
+  const plan = board.plans.find((row) => row.id === created.id);
+  assert.ok(plan);
+  const rows = board.placements.filter((row) => row.planId === plan.id);
+  assert.equal(rows.length, 5);
+  assert.deepEqual(
+    rows.flatMap((row) => row.blockers),
+    [],
+  );
+  const published = await service.publish({
+    planId: plan.id,
+    version: plan.version,
+    placements: rows.map(({ id, version }) => ({ id, version })),
+  });
+  assert.equal(published.count, 5);
+  assert.ok(published.generation);
+  const group = await db.class.findUniqueOrThrow({
+    where: { id: published.classId },
+    include: { enrollments: { where: { deletedAt: null } } },
+  });
+  // The class starts when its students do, not back at the beginning of the semester.
+  assert.equal(group.startDate?.toISOString().slice(0, 10), "2085-05-15");
+  assert.deepEqual(
+    group.enrollments.map((row) => row.studentId).toSorted(),
+    students.map((row) => row.id).toSorted(),
+  );
+  for (const enrollment of group.enrollments)
+    assert.equal(enrollment.entryDate.toISOString().slice(0, 10), "2085-05-15");
+  const central = await service.central.board(input);
+  assert.equal(central.rooms.find((room) => room.id === plan.id)?.classId, group.id);
+  assert.equal(central.people.filter((person) => person.roomId === plan.id).length, 5);
+});
+
 void it("publishes a healthy regular cohort in the next active stage past a Legacy stage", async () => {
   const scope = await fixture();
   const legacy = await db.stage.update({
