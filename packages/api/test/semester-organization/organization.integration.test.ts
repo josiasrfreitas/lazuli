@@ -938,9 +938,21 @@ void it("forms and publishes a class from the queue with the semester under way"
   );
   for (const enrollment of group.enrollments)
     assert.equal(enrollment.entryDate.toISOString().slice(0, 10), "2085-05-15");
+  // Contracts signed after the semester began, one of them still to start.
+  const [upcoming, ...current] = students.map((row) => row.id);
+  await db.contract.updateMany({
+    where: { studentId: { in: current } },
+    data: { startsOn: new Date("2085-05-15"), endsOn: new Date("2086-05-15") },
+  });
+  await db.contract.updateMany({
+    where: { studentId: upcoming! },
+    data: { startsOn: new Date("2085-05-25"), endsOn: new Date("2086-05-25") },
+  });
   const central = await service.central.board(input);
   assert.equal(central.rooms.find((room) => room.id === plan.id)?.classId, group.id);
-  assert.equal(central.people.filter((person) => person.roomId === plan.id).length, 5);
+  const seated = central.people.filter((person) => person.roomId === plan.id);
+  assert.equal(seated.length, 5);
+  assert.deepEqual(new Set(seated.map((person) => person.financeGap)), new Set([null]));
 });
 
 void it("publishes a healthy regular cohort in the next active stage past a Legacy stage", async () => {
