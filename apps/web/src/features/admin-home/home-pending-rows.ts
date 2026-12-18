@@ -413,7 +413,7 @@ export function formationRow(
   return {
     id: plan.id,
     title: plan.name,
-    href: `/turmas/formacao?semestre=${semesterId}&turma=${plan.id}`,
+    href: `/turmas/formacao/turma/${plan.id}?semestre=${semesterId}`,
     fact: copyPt.belowTheMinimum,
     tone: "info",
     detail: copyPt.studentsExpectedBelowTheMinimum,

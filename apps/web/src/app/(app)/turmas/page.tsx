@@ -7,7 +7,7 @@ import { classListQueryInput } from "~/features/classes/class-list-model";
 import { requirePageAccess } from "~/lib/require-access";
 import { createPageCaller } from "~/lib/page-caller";
 import { redirect } from "next/navigation";
-import { formationUrl } from "~/features/class-organization/links";
+import { formationUrl } from "~/features/class-formation/links";
 
 export const metadata: Metadata = { title: copyPt.classes };
 

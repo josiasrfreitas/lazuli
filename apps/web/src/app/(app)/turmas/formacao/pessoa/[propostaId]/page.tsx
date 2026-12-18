@@ -11,7 +11,7 @@ export default async function Page({
 }: {
   params: Promise<{ propostaId: string }>;
 }): Promise<ReactElement> {
-  await requirePageAccess("/turmas/rematricula/pessoa/[propostaId]");
+  await requirePageAccess("/turmas/formacao/pessoa/[propostaId]");
   const { propostaId } = await params;
   return <PersonPage id={propostaId} />;
 }

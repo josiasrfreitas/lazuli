@@ -14,7 +14,7 @@ const STUDENTS_PATH = "/alunos";
 const TEACHERS_PATH = "/professores";
 const LEADS_PATH = "/interessados";
 const CLASSES_PATH = "/turmas";
-const RENEWAL_PATH = "/turmas/rematricula";
+const FORMATION_PATH = "/turmas/formacao";
 const ASSESSMENTS_PATH = "/avaliacoes";
 const CLASS_RECORDS_PATH = "/aulas";
 const MATERIALS_PATH = "/estagios";
@@ -53,7 +53,7 @@ void describe("role-aware navigation", () => {
         STUDENTS_PATH,
         TEACHERS_PATH,
         CLASSES_PATH,
-        RENEWAL_PATH,
+        FORMATION_PATH,
         CLASS_RECORDS_PATH,
         MATERIALS_PATH,
         "/colaboradores",
@@ -76,7 +76,7 @@ void describe("role-aware navigation", () => {
       { label: null, items: ["Início", "Analytics"] },
       {
         label: PEDAGOGICAL_LABEL,
-        items: [STUDENTS_LABEL, "Docentes", "Turmas", "Rematrícula", "Agenda", "Estágios"],
+        items: [STUDENTS_LABEL, "Docentes", "Turmas", "Formação de turmas", "Agenda", "Estágios"],
       },
       { label: "Comercial e Pessoas", items: ["Colaboradores", "Leads"] },
       {
@@ -109,19 +109,19 @@ void describe("role-aware navigation", () => {
     assert.equal(matchesNavHref({ href: STUDENTS_PATH, pathname: "/alunos-inativos" }), false);
   });
 
-  void it("marks only Rematrícula on its pages, which live under /turmas", () => {
-    for (const pathname of [RENEWAL_PATH, `${RENEWAL_PATH}/turma/um-id`]) {
+  void it("marks only Formação de turmas on its pages, which live under /turmas", () => {
+    for (const pathname of [FORMATION_PATH, `${FORMATION_PATH}/turma/um-id`]) {
       assert.equal(matchesNavHref({ href: CLASSES_PATH, pathname }), false);
-      assert.equal(matchesNavHref({ href: RENEWAL_PATH, pathname }), true);
+      assert.equal(matchesNavHref({ href: FORMATION_PATH, pathname }), true);
     }
-    assert.equal(matchesNavHref({ href: CLASSES_PATH, pathname: "/turmas/formacao" }), true);
+    assert.equal(matchesNavHref({ href: CLASSES_PATH, pathname: "/turmas/um-id" }), true);
     assert.deepEqual(
       navReturnFor({
         pathname: "/alunos/um-id",
         role: "ADMIN",
-        back: `${RENEWAL_PATH}/pessoa/um-id?filtro=atencao`,
+        back: `${FORMATION_PATH}/pessoa/um-id?filtro=atencao`,
       }),
-      { href: `${RENEWAL_PATH}/pessoa/um-id?filtro=atencao`, label: "Rematrícula" },
+      { href: `${FORMATION_PATH}/pessoa/um-id?filtro=atencao`, label: "Formação de turmas" },
     );
   });
 
@@ -157,7 +157,7 @@ void it("shows the restricted profiles only the pages their capabilities open", 
     { label: null, items: ["Início", "Analytics"] },
     {
       label: PEDAGOGICAL_LABEL,
-      items: [STUDENTS_LABEL, "Docentes", "Turmas", "Rematrícula", "Agenda", "Estágios"],
+      items: [STUDENTS_LABEL, "Docentes", "Turmas", "Formação de turmas", "Agenda", "Estágios"],
     },
     { label: "Comercial e Pessoas", items: ["Leads"] },
     { label: "Financeiro", items: ["Contratos", "Recebíveis"] },
@@ -166,7 +166,7 @@ void it("shows the restricted profiles only the pages their capabilities open", 
     { label: null, items: ["Início", "Analytics"] },
     {
       label: PEDAGOGICAL_LABEL,
-      items: [STUDENTS_LABEL, "Docentes", "Turmas", "Rematrícula", "Agenda", "Estágios"],
+      items: [STUDENTS_LABEL, "Docentes", "Turmas", "Formação de turmas", "Agenda", "Estágios"],
     },
     { label: "Comercial e Pessoas", items: ["Leads"] },
   ]);
@@ -184,7 +184,7 @@ void it("leaves Ajustes and the school location out of the menu: they open from 
       STUDENTS_PATH,
       TEACHERS_PATH,
       CLASSES_PATH,
-      RENEWAL_PATH,
+      FORMATION_PATH,
       CLASS_RECORDS_PATH,
       MATERIALS_PATH,
       "/colaboradores",

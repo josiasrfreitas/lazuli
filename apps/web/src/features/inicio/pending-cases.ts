@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { atRisk } from "~/features/class-organization/formation-calendar";
+import { atRisk } from "@lazuli/domain";
 import { trpc } from "~/lib/trpc";
 
 import type { HomeGroup } from "../admin-home/home-parts";
