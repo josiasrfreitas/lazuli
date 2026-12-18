@@ -228,7 +228,7 @@ void it("lists the chosen people by name and removes one before saving", async (
 void it("opens the SYSTEM_ADMIN composer popover with the weekly cost", async () => {
   await openOverlay(<ChatUsageButton />, (dialog) => {
     assert.match(dialog.textContent ?? "", /0,0228 de .*2,1169/u);
-    assert.match(dialog.textContent ?? "", /SYSTEM_ADMIN/u);
+    assert.doesNotMatch(dialog.textContent ?? "", /SYSTEM_ADMIN/u);
   });
 });
 
