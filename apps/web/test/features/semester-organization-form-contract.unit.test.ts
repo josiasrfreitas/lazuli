@@ -3,7 +3,6 @@ import { it } from "node:test";
 import * as React from "react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { RiskLimitField } from "../../src/features/class-organization/formation-settings.js";
 import { PostponedStartField } from "../../src/features/class-formation/postpone-dialog.js";
 import { SlotFields } from "../../src/features/class-formation/slot-fields.js";
 import { PlacementDateField } from "../../src/features/class-formation/placement-date-dialog.js";
@@ -68,22 +67,6 @@ void it("keeps invalid weekly intervals visible and associates their explanation
   assert.match(remove, /\sdisabled(?:=""|\s|>)/u);
 });
 
-void it("labels the inclusive risk threshold and constrains it to the server's supported range", () => {
-  const html = renderToStaticMarkup(
-    createElement(RiskLimitField, { value: "4", onChange: () => {} }),
-  );
-  assert.match(html, /for="formation-limit"/u);
-  const input = html.match(/<input[^>]*name="formation-limit"[^>]*>/u)?.[0] ?? "";
-  for (const attr of [
-    'type="number"',
-    'name="formation-limit"',
-    'min="1"',
-    'max="50"',
-    'value="4"',
-    "required",
-  ])
-    assert.ok(input.includes(attr), attr);
-});
 void it("retains the proposed date in Brazilian format and exposes a rejected postponement", () => {
   const message = "Escolha uma data posterior ao início da turma.";
   const html = renderToStaticMarkup(

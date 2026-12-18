@@ -1,4 +1,4 @@
-import { useRef, type ReactElement } from "react";
+import { useRef, type ReactElement, type ReactNode } from "react";
 
 import copyPt from "../../i18n/pt";
 import { personHref, type Place } from "./location";
@@ -49,7 +49,7 @@ export function UnplacedCard({
   place,
   semesterId,
   action,
-  leads,
+  waiting,
 }: {
   seats: readonly Seat[];
   /** Who studies here and has no proposal in this semester. */
@@ -57,8 +57,8 @@ export function UnplacedCard({
   place: Place;
   semesterId: string;
   action: ReactElement;
-  /** Whoever is not a student yet, outside the count. */
-  leads?: ReactElement | undefined;
+  /** Who waits for something else, outside the count. */
+  waiting?: ReactNode;
 }): ReactElement {
   const amount = seats.length + notPlaced;
   return (
@@ -76,7 +76,7 @@ export function UnplacedCard({
             {counted(notPlaced, [copyPt.renewalOneNotPlaced, copyPt.renewalManyNotPlaced])}
           </p>
         )}
-        {leads}
+        {waiting}
       </div>
       <div className="flex min-h-8 flex-wrap items-center gap-2">{action}</div>
     </li>

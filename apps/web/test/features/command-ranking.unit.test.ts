@@ -9,14 +9,14 @@ import {
   type RankingContext,
 } from "../../src/features/command-palette/model.js";
 
-void it("opens class formation for placement searches and the re-enrollment page for renewal searches", () => {
+void it("opens class formation for placement and renewal searches", () => {
   const pages = pageCommands("ADMIN");
   const context = { pathname: "/" };
   const destination = (query: string): string | undefined =>
     rankCommands(pages, { query, context })[0]?.href;
   assert.equal(destination("alocação"), "/turmas/formacao");
   assert.equal(destination("organizar semestre"), "/turmas/formacao");
-  assert.equal(destination("rematrícula"), "/turmas/rematricula");
+  assert.equal(destination("rematrícula"), "/turmas/formacao");
   assert.equal(
     pageCommands("TEACHER").some((page) => page.href === "/turmas/formacao"),
     false,

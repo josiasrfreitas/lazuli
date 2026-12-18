@@ -183,8 +183,8 @@ function Signs({ seat, detail }: { seat: Seat; detail: PersonDetail | undefined 
 
 /** The profile's own way back leads here again, with the same list. */
 function useProfileHref({ id, studentId }: Person): string {
-  const { semester, filter, list } = useLocation();
-  const back = personHref(id, { semester, filter, list: list ?? undefined });
+  const { semester, filter, view, list } = useLocation();
+  const back = personHref(id, { semester, filter, view, list: list ?? undefined });
   return `/alunos/${studentId}?${new URLSearchParams({ voltar: back }).toString()}`;
 }
 

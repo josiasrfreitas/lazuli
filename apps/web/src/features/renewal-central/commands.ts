@@ -14,7 +14,12 @@ export type Command = Decision extends infer D
     : never
   : never;
 /** What a failed call tells: a message, and the server's code when there is one. */
-export type Failure = { message: string; data?: { code?: string } | null | undefined };
+export type Failure = {
+  message: string;
+  /** Takes the place of "nothing was saved" when only a part was refused. */
+  title?: string;
+  data?: { code?: string } | null | undefined;
+};
 export const failureOf = (error: Error | null): Failure => error ?? { message: "" };
 export type Selection = { id: string; version: number }[];
 
@@ -33,9 +38,9 @@ export function useFailure(
         toastManager.add({ title: conflict, type: "error" });
         return;
       }
-      const { message } = error;
+      const { message, title = copyPt.renewalNotSaved } = error;
       toastManager.add({
-        title: copyPt.renewalNotSaved,
+        title,
         ...(message ? { description: message } : {}),
         type: "error",
       });

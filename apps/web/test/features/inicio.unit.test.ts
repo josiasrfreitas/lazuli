@@ -120,7 +120,7 @@ void describe("Início Pendências panel", () => {
       "/turmas/class-1?secao=aulas&aula=lesson-1&voltar=%2F",
     );
     assert.equal(group("overdue").rows[0]!.href, "/alunos/student-1?secao=financeiro&voltar=%2F");
-    assert.equal(group("formation").rows[0]!.href, "/turmas/formacao?semestre=sem-1&turma=plan-1");
+    assert.equal(group("formation").rows[0]!.href, "/turmas/formacao/turma/plan-1?semestre=sem-1");
   });
 
   void it("counts every case the server reports, not only the preview", () => {

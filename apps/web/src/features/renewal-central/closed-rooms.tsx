@@ -16,24 +16,14 @@ import {
 } from "@lazuli/ui";
 
 import copyPt from "../../i18n/pt";
-import { stageLabel } from "~/features/class-formation/model";
 import { PlanStatusDialog } from "~/features/class-formation/plan-status-dialog";
-import { compactSchedule } from "~/features/class-formation/shared";
-import { pptTeacherLabel } from "~/lib/format";
 import { Blank } from "./empty";
-import type { ClassPlan, OrganizationBoard } from "./formation";
+import { planText, type ClassPlan, type OrganizationBoard } from "./formation";
 import { centralHref, roomHref, type Place } from "./location";
 import { counted } from "./model";
 
 const closedOf = ({ plans }: OrganizationBoard): ClassPlan[] =>
   plans.filter((plan) => !plan.active);
-
-const planTitle = ({ scheduleType, stageCode, teacherName }: ClassPlan): string =>
-  scheduleType === "PERSONALIZED" ? pptTeacherLabel(teacherName) : stageLabel(stageCode);
-const planText = (plan: ClassPlan): string =>
-  [planTitle(plan), plan.slots.length > 0 ? compactSchedule(plan.slots) : copyPt.timetableToSet]
-    .filter(Boolean)
-    .join(", ");
 
 /** A closed class keeps its address, and from there it can open again. */
 export function ClosedRoom({ plan, place }: { plan: ClassPlan; place: Place }): ReactElement {

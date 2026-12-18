@@ -4,7 +4,6 @@ import { useMemo, useRef, useState, type ReactElement, type ReactNode } from "re
 
 import { cn, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 
-import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { BalanceButton } from "./balance";
 import { useCentral, type Central } from "./data";
@@ -12,10 +11,11 @@ import { ClosedRooms } from "./closed-rooms";
 import { FormClass, NewClass } from "./form-class";
 import { useFormation, type OrganizationBoard } from "./formation";
 import { WaitingLeads } from "./leads";
-import { FilterEmpty, FormationButton, LoadFailure, MissingStep } from "./empty";
+import { FilterEmpty, LoadFailure, MissingStep } from "./empty";
 import { Frame, GRID } from "./frame";
 import { ExitPopover } from "./exit-form";
 import { GapsButton } from "./gaps-button";
+import { IncludeStudent, UndatedIntakes } from "./include-student";
 import { useLocation } from "./location";
 import { useChosen, useKeptScroll } from "./memory";
 import {
@@ -39,7 +39,9 @@ import { RoomCard } from "./room-card";
 import { ChosenRooms, type RoomChoice } from "./room-choice";
 import { SemesterSwitch } from "./semester-switch";
 import { SettingsButton } from "./settings";
+import { formationTitle } from "./shared";
 import { UnplacedCard } from "./unplaced-card";
+import { ViewSwitch, Week } from "./week";
 
 const SKELETON_ROOMS = 12;
 const OPTIONS: readonly [Filter, string][] = [
@@ -106,13 +108,17 @@ function visibleUnder(
   };
 }
 
-/** Everyone who waits for a class in one card. Leads show only when the page shows everyone. */
+/**
+ * Everyone who waits for a class in one card, and the way in for who is not in the semester.
+ * Leads and entries without a date show only when the page shows everyone.
+ */
 function Waiting({
-  central: { place, semesterId },
+  central: { place, semesterId, board },
   visible,
   formation,
 }: {
   central: Central;
+  /** Absent under a filter, which is only about who is in the semester. */
   formation: OrganizationBoard | undefined;
   visible: Visible;
 }): ReactElement {
@@ -122,20 +128,24 @@ function Waiting({
         <>
           <PrepareButton amount={visible.notPlaced} semesterId={semesterId} />
           {formation && <FormClass formation={formation} place={place} />}
+          {formation && board && !isOver(board) && <IncludeStudent formation={formation} />}
         </>
       }
-      leads={formation && <WaitingLeads formation={formation} />}
       notPlaced={visible.notPlaced}
       place={place}
       seats={visible.unplaced}
       semesterId={semesterId}
+      waiting={
+        formation && (
+          <div className="grid justify-items-start">
+            <WaitingLeads formation={formation} place={place} />
+            <UndatedIntakes />
+          </div>
+        )
+      }
     />
   );
 }
-
-const someoneWaits = (visible: Visible, formation: OrganizationBoard | undefined): boolean =>
-  visible.unplaced.length + visible.notPlaced > 0 ||
-  (formation?.waitingLeads.some((lead) => !lead.allocationPlanId) ?? false);
 
 function Rooms({
   central,
@@ -153,7 +163,9 @@ function Rooms({
   const list = useRef<HTMLUListElement>(null);
   const keep = useKeptScroll(box, { id: `central:${place.filter}`, ready: visible !== undefined });
   const whole = place.filter === "todas" ? formation : undefined;
-  const someone = visible !== undefined && someoneWaits(visible, whole);
+  const someone =
+    visible !== undefined &&
+    (whole !== undefined || visible.unplaced.length + visible.notPlaced > 0);
   useReorder(
     list,
     visible ? [someone, ...visible.rooms.map(({ room }) => room.id)].join(",") : "loading",
@@ -167,9 +179,7 @@ function Rooms({
       onScroll={keep}
     >
       <ul ref={list} className={GRID}>
-        {visible && someone && (
-          <Waiting central={central} formation={formation} visible={visible} />
-        )}
+        {visible && someone && <Waiting central={central} formation={whole} visible={visible} />}
         {visible
           ? visible.rooms.map((state) => (
               <RoomCard
@@ -189,6 +199,12 @@ function Rooms({
   );
 }
 
+/** In the week only rooms have a place; who has none is in the other view. */
+function isEmpty(visible: Visible | undefined, view: "semana" | null): boolean {
+  if (!visible || visible.rooms.length > 0) return false;
+  return view !== null || visible.unplaced.length + visible.notPlaced === 0;
+}
+
 function Body({
   central,
   school,
@@ -200,16 +216,16 @@ function Body({
   school: School | undefined;
   choice: RoomChoice;
 }): ReactElement {
-  const { filter, setFilter } = useLocation();
+  const { filter, setFilter, view } = useLocation();
   const { board, failed, without, retry } = central;
   const visible = useMemo(
     () => (school && board ? visibleUnder(filter, { school, board }) : undefined),
     [board, filter, school],
   );
   if (failed) return <LoadFailure retry={retry} />;
-  if (without || (board && board.rooms.length === 0))
+  if (without || board?.rooms.length === 0)
     return <MissingStep central={central} formation={formation} />;
-  if (visible && visible.rooms.length + visible.unplaced.length + visible.notPlaced === 0)
+  if (isEmpty(visible, view))
     return (
       <FilterEmpty
         evaluated={board?.evaluated ?? 0}
@@ -217,6 +233,7 @@ function Body({
         showAll={() => setFilter("todas")}
       />
     );
+  if (view === "semana") return <Week place={central.place} states={visible?.rooms} />;
   return <Rooms central={central} choice={choice} formation={formation} visible={visible} />;
 }
 
@@ -242,7 +259,6 @@ function SchoolActions({
       {board && board.today < board.semester.start && (
         <ExitPopover people={[]} pool={board.people} semesterId={semesterId} />
       )}
-      <FormationButton semesterId={semesterId}>{copyPt.classSetup}</FormationButton>
       {board && !isOver(board) && <NewClass place={place} semesterId={semesterId} />}
       {chosen}
     </>
@@ -262,7 +278,7 @@ export function CentralPage(): ReactElement {
     toggle: (id, on) => setPicked(on ? [...picked, id] : picked.filter((one) => one !== id)),
     review: setReview,
   };
-  const chosen = school && (
+  const chosen = school && board && (
     <ChosenRooms
       choice={{
         ...choice,
@@ -271,8 +287,10 @@ export function CentralPage(): ReactElement {
           setPicked([]);
         },
       }}
-      clear={() => setPicked([])}
+      formation={formation}
+      setPicked={setPicked}
       states={school.states}
+      today={board.today}
     />
   );
   const blank = central.failed || central.without || board?.rooms.length === 0;
@@ -281,9 +299,14 @@ export function CentralPage(): ReactElement {
       actions={blank ? null : <SchoolActions board={board} central={central} chosen={chosen} />}
       central={central}
       id="central"
-      lead={<div className={cn(blank && "invisible")}>{<Filters school={school} />}</div>}
+      lead={
+        <div className={cn("flex min-w-0 flex-wrap items-center gap-2", blank && "invisible")}>
+          <Filters school={school} />
+          <ViewSwitch />
+        </div>
+      }
       path={{
-        title: board ? formatMessage(copyPt.renewalOf, board.semester.name) : copyPt.reEnrollment,
+        title: formationTitle(board),
         children: <SemesterSwitch semesterId={semesterId} />,
       }}
       ready={board !== undefined || blank}

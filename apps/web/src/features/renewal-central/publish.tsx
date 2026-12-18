@@ -3,6 +3,7 @@
 import { useState, type ReactElement } from "react";
 
 import { Button, Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@lazuli/ui";
+import { MAX_WITHDRAWN_PUBLICATION } from "@lazuli/validators";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
@@ -13,7 +14,7 @@ import { trpc } from "~/lib/trpc";
 import { failureOf, offerUndo, say, useFailure } from "./commands";
 import {
   entryOf,
-  mayWithdraw,
+  planText,
   type ClassPlan,
   type Obstacle,
   type OrganizationBoard,
@@ -23,61 +24,98 @@ import {
 import { personHref, type Place } from "./location";
 import { counted, fullDate } from "./model";
 
-type Publish = { run: (rows: readonly Placement[]) => Promise<boolean>; busy: boolean };
+export type Batch = { plan: ClassPlan; rows: readonly Placement[] };
+type Publish = {
+  /** Which classes were published, by id. */
+  run: (batches: readonly Batch[]) => Promise<readonly string[]>;
+  busy: boolean;
+};
+type Entry = { id: string; version: number };
+
+/** Already saved: a page that could not be read again must not look like a failure to save. */
+function useReload(): () => Promise<void> {
+  const refresh = useOrganizationRefresh();
+  return () => refresh().catch(() => say(copyPt.renewalSavedNotReloaded));
+}
 
 /**
- * Publishes and, while nobody entered, offers the way back. The entries are read again before the
- * offer: only the server knows which of them are scheduled and with which version.
+ * Publishes class by class, each one whole or not at all, and tells which stayed out. While nobody
+ * entered, offers the way back for all of them, with the versions the server gave.
  */
-function usePublish(plan: ClassPlan, today: string): Publish {
-  const utils = trpc.useUtils();
-  const refresh = useOrganizationRefresh();
+function usePublish(formation: OrganizationBoard, today: string): Publish {
+  const reload = useReload();
   const failure = useFailure();
   const publish = trpc.semesterOrganization.publish.useMutation();
-  const withdraw = trpc.semesterOrganization.withdraw.useMutation();
+  const withdraw = trpc.semesterOrganization.withdrawPublication.useMutation();
   const [busy, setBusy] = useState(false);
 
-  async function undo(rows: readonly Placement[]): Promise<void> {
+  async function undo(placements: Entry[]): Promise<void> {
     try {
-      for (const { id, version } of rows)
-        await withdraw.mutateAsync({ id, version, reason: copyPt.renewalPublishUndoReason });
+      await withdraw.mutateAsync({
+        semesterId: formation.semester.id,
+        placements,
+        reason: copyPt.renewalPublishUndoReason,
+      });
       say(copyPt.renewalPublicationUndone);
     } catch (error) {
       failure(failureOf(error instanceof Error ? error : null));
-    } finally {
-      await refresh();
     }
+    await reload();
   }
 
-  async function announce(rows: readonly Placement[], semesterId: string): Promise<void> {
+  function announce(rows: readonly Placement[], entries: Entry[]): void {
     const done = counted(rows.length, [copyPt.renewalPublishedOne, copyPt.renewalPublishedMany]);
-    const ids = new Set(rows.map((row) => row.id));
-    const formation = await utils.semesterOrganization.detail.fetch({ semesterId });
-    const published = formation.placements.filter((row) => ids.has(row.id));
-    if (published.every((row) => mayWithdraw(row, { formation, today })))
-      offerUndo(done, () => void undo(published));
+    const reversible =
+      entries.length === rows.length &&
+      rows.length <= MAX_WITHDRAWN_PUBLICATION &&
+      !entersToday(rows, { formation, today });
+    if (reversible) offerUndo(done, () => void undo(entries));
     else say(done);
   }
 
-  async function run(rows: readonly Placement[]): Promise<boolean> {
-    const [first] = rows;
-    if (!first || busy) return false;
+  async function run(batches: readonly Batch[]): Promise<readonly string[]> {
+    if (busy) return [];
     setBusy(true);
-    try {
-      await publish.mutateAsync({
-        planId: plan.id,
-        version: plan.version,
-        placements: rows.map(({ id, version }) => ({ id, version })),
-      });
-      await refresh();
-      await announce(rows, first.semesterId);
-      return true;
-    } catch (error) {
-      failure(failureOf(error instanceof Error ? error : null));
-      return false;
-    } finally {
-      setBusy(false);
+    const published: Batch[] = [];
+    const entries: Entry[] = [];
+    const refused: { plan: ClassPlan; error: Error | null }[] = [];
+    for (const { plan, rows } of batches) {
+      try {
+        const { scheduled } = await publish.mutateAsync({
+          planId: plan.id,
+          version: plan.version,
+          placements: rows.map(({ id, version }) => ({ id, version })),
+        });
+        published.push({ plan, rows });
+        entries.push(...scheduled);
+      } catch (error) {
+        refused.push({ plan, error: error instanceof Error ? error : null });
+      }
     }
+    const [first] = refused;
+    if (first && batches.length === 1) failure(failureOf(first.error));
+    else if (first)
+      failure({
+        title: counted(refused.length, [
+          copyPt.renewalRoomNotPublished,
+          copyPt.renewalRoomsNotPublished,
+        ]),
+        message: formatMessage(
+          copyPt.renewalNotPublished,
+          refused.map(({ plan }) => planText(plan)).join("; "),
+          failureOf(first.error).message,
+        ),
+      });
+    // Last, so the way back stays in front of what was refused.
+    if (published.length > 0) {
+      announce(
+        published.flatMap(({ rows }) => rows),
+        entries,
+      );
+      await reload();
+    }
+    setBusy(false);
+    return published.map(({ plan }) => plan.id);
   }
   return { run, busy };
 }
@@ -93,6 +131,16 @@ function entryText(rows: readonly Placement[], formation: OrganizationBoard): st
   );
 }
 
+/** Who enters today is in class at once, so there is no way back to offer. */
+export const entersToday = (
+  rows: readonly Placement[],
+  { formation, today }: { formation: OrganizationBoard; today: string },
+): boolean => rows.some((row) => entryOf(row, formation) <= today);
+
+function NoUndo(): ReactElement {
+  return <p className="text-control text-warning">{copyPt.renewalPublishNoUndo}</p>;
+}
+
 /** Publishing enrolls people, so who, when and who stays out come before the last click. */
 export function PublishRoom({
   plan,
@@ -106,7 +154,7 @@ export function PublishRoom({
   today: string;
 }): ReactElement | null {
   const [open, setOpen] = useState(false);
-  const { run, busy } = usePublish(plan, today);
+  const { run, busy } = usePublish(formation, today);
   if (ready.length === 0) return null;
   const amount = counted(ready.length, [copyPt.renewalPublishOne, copyPt.renewalPublishMany]);
   return (
@@ -118,6 +166,7 @@ export function PublishRoom({
         <div className="grid gap-1">
           <PopoverTitle>{amount}</PopoverTitle>
           <p className="text-control text-muted-foreground">{entryText(ready, formation)}</p>
+          {entersToday(ready, { formation, today }) && <NoUndo />}
           {held > 0 && (
             <p className="text-control text-muted-foreground">
               {counted(held, [copyPt.renewalPublishLeftOne, copyPt.renewalPublishLeftMany])}
@@ -127,7 +176,97 @@ export function PublishRoom({
         <Button
           className="justify-self-end"
           disabled={busy}
-          onClick={() => void run(ready).then((done) => done && setOpen(false))}
+          onClick={() =>
+            void run([{ plan, rows: ready }]).then((done) => done.length > 0 && setOpen(false))
+          }
+          size="sm"
+        >
+          {busy ? copyPt.sending : copyPt.renewalPublishConfirm}
+        </Button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export type PlanPublication = { plan: ClassPlan; publication: Publication };
+
+/** One line for each class: who enters, who stays out and what holds them. */
+function PublicationLine({
+  plan,
+  publication: { ready, held, obstacles },
+}: PlanPublication): ReactElement {
+  return (
+    <li className="grid gap-0.5 py-1.5">
+      <p className="flex items-baseline justify-between gap-3 text-control">
+        <span className="truncate">{planText(plan)}</span>
+        <span className="shrink-0 tabular-nums text-muted-foreground">
+          {ready.length > 0
+            ? counted(ready.length, [copyPt.value1Student, copyPt.formatStudents])
+            : copyPt.renewalNobodyReady}
+        </span>
+      </p>
+      {(held > 0 || ready.length === 0) && obstacles.length > 0 && (
+        <p className="text-caption text-muted-foreground">
+          {held > 0 && (
+            <>{counted(held, [copyPt.renewalPublishLeftOne, copyPt.renewalPublishLeftMany])} </>
+          )}
+          {obstacles.map(({ reason }) => reason).join("; ")}
+        </p>
+      )}
+    </li>
+  );
+}
+
+/** The ticked classes together, with what each one leaves out before the last click. */
+export function PublishRooms({
+  plans,
+  formation,
+  today,
+  onPublished,
+}: {
+  plans: readonly PlanPublication[];
+  formation: OrganizationBoard;
+  today: string;
+  onPublished: (planIds: readonly string[]) => void;
+}): ReactElement | null {
+  const [open, setOpen] = useState(false);
+  const { run, busy } = usePublish(formation, today);
+  const batches = plans
+    .filter(({ publication }) => publication.ready.length > 0)
+    .map(({ plan, publication }) => ({ plan, rows: publication.ready }));
+  const rows = batches.flatMap((batch) => batch.rows);
+  if (rows.length === 0) return null;
+  const amount = counted(rows.length, [copyPt.renewalPublishOne, copyPt.renewalPublishMany]);
+  // Who enters comes first; the classes with nobody ready close the list.
+  const ordered = plans.toSorted(
+    (one, other) =>
+      Number(other.publication.ready.length > 0) - Number(one.publication.ready.length > 0),
+  );
+  return (
+    <Popover onOpenChange={setOpen} open={open}>
+      <PopoverTrigger render={<Button className="lz-arrive tabular-nums" size="sm" />}>
+        {amount}
+      </PopoverTrigger>
+      <PopoverContent align="end" className="grid grid-cols-[minmax(0,1fr)] gap-3" size="lg">
+        <div className="grid gap-1">
+          <PopoverTitle>{amount}</PopoverTitle>
+          <p className="text-control text-muted-foreground">{entryText(rows, formation)}</p>
+          {entersToday(rows, { formation, today }) && <NoUndo />}
+        </div>
+        <ul className="scrollbar-subtle grid max-h-80 grid-cols-[minmax(0,1fr)] divide-y divide-border-subtle overflow-y-auto pr-2">
+          {ordered.map((item) => (
+            <PublicationLine key={item.plan.id} {...item} />
+          ))}
+        </ul>
+        <Button
+          className="justify-self-end"
+          disabled={busy}
+          onClick={() =>
+            void run(batches).then((done) => {
+              setOpen(false);
+              onPublished(done);
+            })
+          }
           size="sm"
         >
           {busy ? copyPt.sending : copyPt.renewalPublishConfirm}
