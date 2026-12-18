@@ -211,7 +211,7 @@ function PendingActionList({
             title={placement.publishedAt ? copyPt.newClassConfirmed : copyPt.confirmProposedClass}
             detail={`${placement.plan?.name} · ${semester.name}`}
             action={placement.publishedAt ? copyPt.viewClass : copyPt.viewProposal}
-            href={`/turmas/formacao?semestre=${semester.id}`}
+            href={`/turmas/formacao/pessoa/${placement.id}?semestre=${semester.id}`}
           />
         </li>
       ))}
