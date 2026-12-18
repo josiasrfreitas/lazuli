@@ -17,24 +17,36 @@ export type Central = {
   retry: () => void;
 };
 
-/** The semester in the address, or the next one. Once it starts, it is still the one shown. */
-export function useCentral(): Central {
+/**
+ * The semester in the address, or the next one. Once it starts, it is still the one shown.
+ * `recordId` is the room or the proposal on screen: opened without a semester, it tells its own.
+ */
+export function useCentral(recordId?: string): Central {
   const { semester, filter } = useLocation();
+  const lost = !semester && recordId !== undefined;
+  const located = trpc.semesterOrganization.central.locate.useQuery(
+    { id: recordId ?? "" },
+    { enabled: lost, retry: false, staleTime: Infinity },
+  );
+  const locating = lost && located.isPending;
   const periods = trpc.semesterOrganization.semesters.useQuery();
   const search = { periods: periods.data ?? [], today: toDateOnlySaoPaulo(new Date()) };
-  const semesterId =
-    resolveSemesterId({ ...search, selectedPeriod: semester ?? "proximo" }) ||
-    resolveSemesterId({ ...search, selectedPeriod: "" });
+  const wanted = semester ?? located.data?.semesterId ?? "proximo";
+  const semesterId = locating
+    ? ""
+    : resolveSemesterId({ ...search, selectedPeriod: wanted }) ||
+      resolveSemesterId({ ...search, selectedPeriod: "" });
   const query = trpc.semesterOrganization.central.board.useQuery(
     { semesterId },
     { enabled: semesterId !== "" },
   );
   return {
     semesterId,
-    place: { semester, filter },
+    // The way to any other page keeps the semester, whoever opened this one without it.
+    place: { semester: semesterId || semester, filter },
     board: query.data,
     query,
-    without: periods.isSuccess && semesterId === "",
+    without: periods.isSuccess && !locating && semesterId === "",
     failed: periods.isError || (query.isError && !query.data),
     retry: () => void (periods.isError ? periods.refetch() : query.refetch()),
   };
