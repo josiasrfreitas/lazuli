@@ -28,7 +28,13 @@ import type { Conversation, VisibleSource } from "./session.js";
 import type { Results } from "./result.js";
 import type { Decoded } from "./parts.js";
 
-type OpenTurn = { question: string; history: History; conversation: Conversation };
+type OpenTurn = {
+  question: string;
+  history: History;
+  conversation: Conversation;
+  /** Terms of this question the person lets through from now on. */
+  release?: readonly string[];
+};
 type Turn = Omit<OpenTurn, "conversation"> & {
   conversation: Conversation | ((signal: AbortSignal) => Promise<Conversation>);
 };
@@ -235,7 +241,7 @@ export async function emit(
 type Arguments = [actor: Actor, turn: Turn, events: Events, cancel: AbortSignal];
 type Answer = (...args: Arguments) => Promise<AnswerPart[]>;
 async function prepare(
-  { conversation, history, question: raw }: OpenTurn,
+  { conversation, history, question: raw, release = [], events }: OpenTurn & { events: Events },
   signal: AbortSignal,
 ): Promise<{
   catalog: readonly VisibleSource[];
@@ -251,7 +257,11 @@ async function prepare(
   if (first && !recent.includes(first)) recent.unshift(first);
   const results = await load(conversation, { ids: recent, signal });
   signal.throwIfAborted();
-  const question = await conversation.mask(raw, previousChoices(history));
+  const { text: question, hidden } = await conversation.protect(raw, {
+    offered: previousChoices(history),
+    release,
+  });
+  if (hidden.length > 0) await events({ type: "hidden", terms: hidden });
   return {
     catalog,
     results,
@@ -307,7 +317,7 @@ export function createAssistant(model: LanguageModel, report: Report = {}): Answ
           ? await turn.conversation(signal)
           : turn.conversation;
       const { catalog, results, question, messages } = await prepare(
-        { ...turn, conversation },
+        { ...turn, conversation, events },
         signal,
       );
       const state = {

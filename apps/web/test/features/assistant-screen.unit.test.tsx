@@ -858,6 +858,36 @@ void it("keeps the draft and the field itself while the server confirms the acce
   client.clear();
 });
 
+void it("says what it hid and lets a word, never a contact, be asked again", async () => {
+  const asked: { release?: readonly string[] | undefined; turn: string }[] = [];
+  const { engine } = spied(async function* ({ release, turn }) {
+    asked.push({ release, turn });
+    const terms = [
+      { text: "Halloween", releasable: true },
+      { text: "82 90000-1234", releasable: false },
+    ].filter(({ text }) => !release?.includes(text));
+    yield { type: "hidden", terms };
+    yield { type: "text", position: 0, delta: "Pronto." };
+    await Promise.resolve();
+    yield { type: "done" };
+  });
+  const screen = open(engine);
+  await press(screen, OVERDUE);
+  await until(() => screen.host.textContent.includes("Pronto."));
+  assert.match(screen.host.textContent, /Por privacidade, o Lápis não leu:Halloween/u);
+  const release = "Liberar “Halloween” nesta conversa e perguntar de novo";
+  const others = [...screen.host.querySelectorAll("button")].filter((one) =>
+    one.getAttribute("aria-label")?.startsWith("Liberar"),
+  );
+  assert.equal(others.length, 1);
+  await press(screen, release);
+  await until(() => asked.length === 2 && screen.host.textContent.includes("Pronto."));
+  assert.deepEqual(asked[1]?.release, ["Halloween"]);
+  assert.notEqual(asked[1]?.turn, asked[0]?.turn);
+  assert.doesNotMatch(screen.host.textContent, /Halloween/u);
+  assert.match(screen.host.textContent, /82 90000-1234/u);
+  screen.close();
+});
 void it("sends each question with the model chosen when it was asked, and names who answered", async () => {
   const asked: (string | undefined)[] = [];
   const waiting: (() => void)[] = [];

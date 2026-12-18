@@ -10,7 +10,15 @@ import type { Context, StaffUser } from "../trpc/context.js";
 import { holdsCapability, isAdministrator } from "../trpc/rbac.js";
 import type { ResultRequest, ResultWindow } from "./answer.js";
 import type { Result, Results } from "./result.js";
-import { Aliases, createAliasBook, type AliasBook, directory, type Revealed } from "./aliases.js";
+import {
+  Aliases,
+  createAliasBook,
+  type AliasBook,
+  directory,
+  type Protected,
+  type Revealed,
+} from "./aliases.js";
+import { nameLists } from "./names/load.js";
 import { sources } from "./sources/index.js";
 import { permitted, querySource, type Request } from "./sources/registry.js";
 import { SourceError, type Column, type Source } from "./sources/contract.js";
@@ -34,10 +42,14 @@ export type Conversation = {
   /** On cancellation or failure discard this turn’s ids. An id is never reassigned. */
   discard(ids: readonly string[]): Promise<void>;
   result(id: string): Promise<Result>;
+  /** Registered people and contacts only. A question goes to the model through `protect`. */
   mask(text: string, offered?: ReadonlySet<string>): Promise<string>;
+  /** Everything the model may read of a question, and what was taken out of it. */
+  protect(text: string, options?: ProtectOptions): Promise<Protected>;
   deliver(text: string): Promise<Revealed>;
   window(request: ResultRequest): Promise<ResultWindow>;
 };
+export type ProtectOptions = { offered?: ReadonlySet<string>; release?: readonly string[] };
 type State = AliasBook & { next: number; scope: string; results: Results };
 /** Private server JSON. Never accept snapshots from the browser or the model. */
 export type ConversationSnapshot = {
@@ -48,6 +60,7 @@ export type ConversationSnapshot = {
   next: number;
   mentions?: string[];
   readIds?: string[];
+  released?: string[];
   ids: [string, string][];
   results: [string, Result][];
 };
@@ -117,6 +130,7 @@ export async function exportConversation(
     next,
     mentions,
     reads,
+    released,
   } = await revalidate(session, conversationId);
   return structuredClone({
     version: 1,
@@ -126,6 +140,7 @@ export async function exportConversation(
     next,
     mentions: [...mentions],
     readIds: [...reads.keys()],
+    released: [...released],
     ids: [...ids],
     results: [...results],
   });
@@ -152,6 +167,7 @@ export async function importConversation(
   conversations.set(conversationId, {
     scope: access,
     mentions: new Set(snapshot.mentions),
+    released: new Set(snapshot.released),
     reads: new Map(
       results
         .filter(([id]) => snapshot.readIds?.includes(id))
@@ -290,6 +306,13 @@ export async function openConversation(
         const directoryEntries = await aliases();
         return directoryEntries.mask(text, offered);
       }),
+    async protect(text, options = {}) {
+      const lists = await nameLists.read();
+      return checked(async ({ aliases }) => {
+        const directoryEntries = await aliases();
+        return directoryEntries.protect(text, { ...options, lists });
+      });
+    },
     deliver: (text) =>
       checked(async ({ aliases, visible }) => {
         const directoryEntries = await aliases();

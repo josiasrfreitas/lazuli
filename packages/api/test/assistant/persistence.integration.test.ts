@@ -13,6 +13,8 @@ import {
 import { previousChoices } from "../../src/assistant/history.js";
 import { assistantResponse } from "../../src/assistant/production.js";
 import { answerLog } from "../../src/assistant/diagnostics.js";
+import { nameLists } from "../../src/assistant/names/load.js";
+import { lists } from "../support/name-lists.js";
 import {
   ADMIN,
   fullNameOf,
@@ -24,6 +26,7 @@ import {
 const session = { db, staffUser: { ...ADMIN, role: "SYSTEM_ADMIN" as const }, now: NOW };
 const where = { id: ADMIN.id };
 const hour = 3_600_000;
+const read = nameLists.read.bind(nameLists);
 const sessionId = crypto.randomUUID();
 async function clean(): Promise<void> {
   await db.chatUsage.deleteMany({ where: { staffUserId: ADMIN.id } });
@@ -32,6 +35,7 @@ async function clean(): Promise<void> {
   await cleanStudentsListFixture();
 }
 before(async () => {
+  nameLists.read = () => Promise.resolve(lists);
   await clean();
   await seedStudentsListFixture();
   await db.user.update({ where, data: { role: "SYSTEM_ADMIN" } });
@@ -396,4 +400,88 @@ void it("sends the details of the answer only to the developer's account, before
   const plain = await response.text();
   assert.match(plain, /"type":"done"/u);
   assert.doesNotMatch(plain, /"type":"details"/u);
+});
+
+async function say(fields: {
+  turn: string;
+  question: string;
+  conversation?: string;
+  release?: string[];
+}): Promise<string> {
+  const request = new Request("http://localhost/api/assistente", {
+    method: "POST",
+    body: JSON.stringify({ type: "answer", ...fields }),
+  });
+  const response = await assistantResponse(session, request);
+  return response.text();
+}
+void it("tells what it hid, puts it back in the answer and lets only a term through", async (context) => {
+  await db.user.update({ where, data: { chatVersion: "LAPIS" } });
+  context.mock.property(process, "env", { OPENAI_API_KEY: "test-only" });
+  const sent: string[] = [];
+  const answer = JSON.stringify({ parts: [{ type: "text", text: "Sobre TERMO_001." }] });
+  context.mock.method(globalThis, "fetch", (_url: string, init: { body: string }) => {
+    sent.push(init.body);
+    return Promise.resolve(catalogStream(false, { answer }));
+  });
+  const written: object[] = [];
+  context.mock.method(answerLog, "write", (details: object) => {
+    written.push(details);
+  });
+  const conversation = crypto.randomUUID();
+  const question = "quermesse deve hoje 82 90000-1234";
+  const first = await say({ turn: conversation, question });
+  assert.match(
+    first,
+    /^\{"type":"hidden","terms":\[\{"text":"quermesse","releasable":true\},\{"text":"82 90000-1234","releasable":false\}\]\}/u,
+  );
+  assert.match(first, /"delta":"Sobre quermesse\."/u);
+  assert.doesNotMatch(sent.join(""), /quermesse|90000/iu);
+
+  const refused = await say({
+    turn: crypto.randomUUID(),
+    conversation,
+    question,
+    release: ["82 90000-1234"],
+  });
+  assert.match(refused, /\{"type":"failed","reason":"release_refused"\}\n$/u);
+  assert.equal(sent.length, 1);
+
+  const released = await say({
+    turn: crypto.randomUUID(),
+    conversation,
+    question,
+    release: ["quermesse"],
+  });
+  assert.doesNotMatch(released, /"text":"quermesse"/u);
+  assert.match(sent.at(-1) ?? "", /quermesse deve hoje/u);
+  assert.doesNotMatch(sent.at(-1) ?? "", /90000/u);
+
+  // It stays released in this conversation, and in no other.
+  await say({ turn: crypto.randomUUID(), conversation, question: "quermesse mais?" });
+  assert.match(sent.at(-1) ?? "", /quermesse mais\?/u);
+  assert.match(
+    await say({ turn: crypto.randomUUID(), question: "quermesse?" }),
+    /"text":"quermesse","releasable":true/u,
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.doesNotMatch(JSON.stringify(written), /quermesse|90000|TERMO/iu);
+});
+
+void it("answers nothing without the lists and says so in a code", async (context) => {
+  await db.user.update({ where, data: { chatVersion: "LAPIS" } });
+  context.mock.property(process, "env", { OPENAI_API_KEY: "test-only" });
+  context.mock.method(nameLists, "read", read);
+  const send = context.mock.method(globalThis, "fetch", () => Promise.reject(new Error("sent")));
+  const written: { outcome?: string }[] = [];
+  context.mock.method(answerLog, "write", (details: object) => {
+    written.push(details);
+  });
+  assert.match(
+    await say({ turn: crypto.randomUUID(), question: "Quantas turmas?" }),
+    /\{"type":"failed","reason":"names_unavailable"\}\n$/u,
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(written[0]?.outcome, "names_unavailable");
+  assert.equal(send.mock.callCount(), 0);
 });
