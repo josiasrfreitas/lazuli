@@ -34,7 +34,7 @@ function useSignature(contractId: string): {
     save: async (version, signedOn) => {
       try {
         const signature = await mutation.mutateAsync({ contractId, version, signedOn });
-        await utils.semesterOrganization.central.invalidate();
+        await utils.semesterOrganization.invalidate();
         return signature;
       } catch (error) {
         failure(failureOf(error instanceof Error ? error : null));

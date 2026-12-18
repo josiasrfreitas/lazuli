@@ -145,7 +145,7 @@ function initialClassPlan({
 > {
   return {
     ...initialPlanFields(plan),
-    ...(!plan && group?.leads[0]
+    ...(!plan && group?.rows.length === 0 && group.leads[0]
       ? {
           kind: group.leads[0].scheduleType ?? "REGULAR",
           format: group.leads[0].format ?? "IN_PERSON",
@@ -174,12 +174,9 @@ function initialStage({ plan, group }: Pick<ClassPlanProps, "plan" | "group">): 
   return plan?.sharedStageId ?? group?.stageId ?? "";
 }
 
-function initialSelected(group: PendingGroup | undefined): string[] {
-  return [
-    ...(group?.rows.map((row) => row.id) ?? []),
-    ...(group?.leads.map((lead) => lead.id) ?? []),
-  ];
-}
+/** Leads are still not students: whoever forms the class decides to count on them. */
+const initialSelected = (group: PendingGroup | undefined): string[] =>
+  group?.rows.map((row) => row.id) ?? [];
 
 function classPlanInput(
   { plan, group, semesterId }: ClassPlanProps,

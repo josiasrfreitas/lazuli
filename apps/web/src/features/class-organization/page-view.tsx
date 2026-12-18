@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@lazuli/ui";
 import { SelectControl } from "~/features/classes/form-controls";
-import { academicPeriodsUrl } from "./links";
+import { academicPeriodsUrl } from "~/features/class-formation/links";
 import { dateOnly } from "~/features/class-formation/shared";
 import { OrganizationAgenda, WeekControls } from "./agenda";
 import { FormationDetailBreadcrumb } from "./formation-detail-breadcrumb";

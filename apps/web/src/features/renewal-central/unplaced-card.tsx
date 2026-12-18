@@ -49,6 +49,7 @@ export function UnplacedCard({
   place,
   semesterId,
   action,
+  leads,
 }: {
   seats: readonly Seat[];
   /** Who studies here and has no proposal in this semester. */
@@ -56,13 +57,16 @@ export function UnplacedCard({
   place: Place;
   semesterId: string;
   action: ReactElement;
+  /** Whoever is not a student yet, outside the count. */
+  leads?: ReactElement | undefined;
 }): ReactElement {
+  const amount = seats.length + notPlaced;
   return (
     <li className={CARD} data-flip="unplaced" data-unplaced>
       <div>
         <h2 className="flex h-6 items-center text-h3 font-semibold">{copyPt.noClass}</h2>
         <p className="h-5 text-caption text-muted-foreground">
-          {counted(seats.length + notPlaced, [copyPt.renewalOnePerson, copyPt.renewalManyPeople])}
+          {counted(amount, [copyPt.renewalOnePerson, copyPt.renewalManyPeople])}
         </p>
       </div>
       <div className="my-2.5 grid content-start gap-3">
@@ -72,8 +76,9 @@ export function UnplacedCard({
             {counted(notPlaced, [copyPt.renewalOneNotPlaced, copyPt.renewalManyNotPlaced])}
           </p>
         )}
+        {leads}
       </div>
-      <div className="flex h-8 items-center">{notPlaced > 0 && action}</div>
+      <div className="flex min-h-8 flex-wrap items-center gap-2">{action}</div>
     </li>
   );
 }

@@ -29,7 +29,7 @@ export function useFailure(
     (error) => {
       const code = error.data?.code;
       if (code === "CONFLICT") {
-        void utils.semesterOrganization.central.invalidate();
+        void utils.semesterOrganization.invalidate();
         toastManager.add({ title: conflict, type: "error" });
         return;
       }
@@ -82,11 +82,11 @@ export function useDecide(semesterId: string): Decide {
     async (command: Command, done: string): Promise<Selection | null> => {
       try {
         const changed = await mutateAsync({ ...command, semesterId });
-        void utils.semesterOrganization.central.invalidate();
+        void utils.semesterOrganization.invalidate();
         offerUndo(done, () => {
           mutateAsync({ semesterId, action: "undo", selection: changed })
             .then(() => {
-              void utils.semesterOrganization.central.invalidate();
+              void utils.semesterOrganization.invalidate();
               toastManager.add({ title: copyPt.renewalUndone, type: "job-success" });
             })
             .catch((error: Error) => failure(error));

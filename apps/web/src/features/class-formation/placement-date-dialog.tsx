@@ -52,7 +52,8 @@ export function PlacementDateDialog({ row, board, onFeedback, onClose }: Props):
         version: row.version,
         semesterId: row.semesterId,
         studentId: row.studentId,
-        sourceProgressId: row.sourceProgressId,
+        // A new entry has no enrollment to continue from, even when an old one is on record.
+        sourceProgressId: row.mode === "ENTRY" ? null : row.sourceProgressId,
         mode: row.mode,
         stageId: row.stageId,
         planId: row.planId,
@@ -64,11 +65,11 @@ export function PlacementDateDialog({ row, board, onFeedback, onClose }: Props):
     <TaskDialog
       compactHeader
       size="compact"
-      title={copyPt.correctTheDurationOfTheProposal}
+      title={copyPt.renewalChangeEntryDate}
       description={row.studentName}
       formId="review-placement-date"
       firstField="review-effective-date"
-      submitLabel="Salvar vigência"
+      submitLabel={copyPt.renewalSaveDate}
       submitDisabled={parseDateBR(value) === original}
       pending={save.isPending}
       error={save.error?.message}
@@ -101,7 +102,7 @@ export function PlacementDateField({
     <div className="max-w-44">
       <TextControl
         name="review-effective-date"
-        label={copyPt.proposedDuration}
+        label={copyPt.renewalEntryDate}
         placeholder={copyPt.ddMmYyyyLabel}
         inputMode="numeric"
         value={value}
