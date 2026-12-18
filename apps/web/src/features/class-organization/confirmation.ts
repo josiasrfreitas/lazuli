@@ -1,5 +1,5 @@
 import copyPt from "../../i18n/pt";
-import type { Placement } from "./model";
+import type { Placement } from "~/features/class-formation/shared";
 
 export const responseLabels = {
   UNDECIDED: copyPt.noSignOfImpediment,

@@ -3,7 +3,7 @@ import { useLayoutEffect, useState, type ReactElement } from "react";
 import { createPortal } from "react-dom";
 import { usePathname, useSearchParams } from "next/navigation";
 import { ReturnBreadcrumb } from "~/components/app-shell/app-breadcrumb";
-import type { ClassPlan } from "./model";
+import type { ClassPlan } from "~/features/class-formation/shared";
 
 export function formationPlanTitle(plan: ClassPlan): string {
   if (plan.scheduleType === "PERSONALIZED") return "PPT";

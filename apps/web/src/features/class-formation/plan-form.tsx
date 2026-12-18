@@ -2,10 +2,10 @@
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
-import { FormationProgress } from "./page-loading";
+import { FormationProgress } from "./progress";
 import { trpc } from "~/lib/trpc";
 import { TaskDialog } from "~/features/shared/task-form";
-import { stageLabel } from "~/features/class-organization/model";
+import { stageLabel } from "./model";
 import { useClassPlanModel, type ClassPlanProps } from "./class-plan-model";
 import { ClassPlanFields } from "./class-plan-fields";
 

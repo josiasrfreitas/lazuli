@@ -13,7 +13,8 @@ import {
   UserPlus,
 } from "lucide-react";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@lazuli/ui";
-import { type ClassPlan, type OrganizationAction } from "./model";
+import type { ClassPlan } from "~/features/class-formation/shared";
+import type { OrganizationAction } from "./model";
 
 import styles from "./formation.module.css";
 

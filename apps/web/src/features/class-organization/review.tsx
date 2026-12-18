@@ -5,7 +5,8 @@ import { useEffect, useMemo, type Dispatch, type ReactElement, type SetStateActi
 import { Button, EmptyState } from "@lazuli/ui";
 import { ArrowLeft, ListChecks, SearchX } from "lucide-react";
 import { isReadyForAllocation } from "./confirmation";
-import type { ClassPlan, OrganizationAction, OrganizationBoard, Placement } from "./model";
+import type { ClassPlan, OrganizationBoard, Placement } from "~/features/class-formation/shared";
+import type { OrganizationAction } from "./model";
 import {
   reviewResults,
   type ChangeCriteria,

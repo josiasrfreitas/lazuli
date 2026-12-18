@@ -1,16 +1,9 @@
 import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { InlineSkeleton } from "@lazuli/ui";
+import { FormationProgress } from "~/features/class-formation/progress";
 import { WeekHeader } from "./week-header";
 import styles from "./formation.module.css";
-
-export function FormationProgress({ label }: { label: string }): ReactElement {
-  return (
-    <div className={styles.progress} role="progressbar" aria-label={label}>
-      <span />
-    </div>
-  );
-}
 
 export function OrganizationLoading({ review = false }: { review?: boolean }): ReactElement {
   if (review)

@@ -2,11 +2,11 @@
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import type { ComponentProps, JSX as ReactJSX } from "react";
-import { FormationProgress } from "./page-loading";
+import { FormationProgress } from "~/features/class-formation/progress";
 import { trpc } from "~/lib/trpc";
 import { RecordState } from "~/features/class-records/shared";
 import { TaskDialog } from "~/features/shared/task-form";
-import type { Placement, OrganizationBoard } from "./shared";
+import type { Placement, OrganizationBoard } from "~/features/class-formation/shared";
 import { PlacementFields } from "./placement-fields";
 
 export function PlacementForm({

@@ -6,7 +6,7 @@ import { Field, Input, Label } from "@lazuli/ui";
 import { RotateCcw } from "lucide-react";
 import { TaskDialog } from "~/features/shared/task-form";
 import { trpc } from "~/lib/trpc";
-import { useOrganizationRefresh, type OrganizationBoard } from "./shared";
+import { useOrganizationRefresh, type OrganizationBoard } from "~/features/class-formation/shared";
 
 const previewOptions = {
   staleTime: 0,

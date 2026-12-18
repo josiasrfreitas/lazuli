@@ -3,10 +3,8 @@ import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { TaskDialog } from "~/features/shared/task-form";
 import { trpc } from "~/lib/trpc";
-import { useOrganizationRefresh } from "~/features/class-organization/shared";
-import type { ClassPlan } from "./model";
-import styles from "./organization.module.css";
-export { ContinuityDialog } from "./continuity-form";
+import { useOrganizationRefresh, type ClassPlan } from "./shared";
+import styles from "./forms.module.css";
 
 function planStatusText(
   open: boolean,

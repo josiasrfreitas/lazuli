@@ -12,8 +12,8 @@ import { useStaffAccess } from "~/lib/staff-access-context";
 import { trpc } from "~/lib/trpc";
 import { hasFormationSignal } from "@lazuli/domain";
 import { CaseForm } from "./case-form";
-import { dateOnly, useOrganizationRefresh } from "./shared";
-import type { Placement } from "./model";
+import { dateOnly, useOrganizationRefresh } from "~/features/class-formation/shared";
+import type { Placement } from "~/features/class-formation/shared";
 import type { ProfileLinks } from "./review-context";
 import styles from "./review-detail.module.css";
 

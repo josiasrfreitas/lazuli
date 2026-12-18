@@ -1,16 +1,20 @@
 "use client";
 import { type JSX as ReactJSX } from "react";
 import { ResetFormationDialog } from "./reset-formation-dialog";
-import { RiskLimitDialog, PostponeDialog } from "./formation-settings";
+import { RiskLimitDialog } from "./formation-settings";
+import { PostponeDialog } from "~/features/class-formation/postpone-dialog";
 import { ClassCreateDialog } from "~/features/classes/create-dialog";
-import { ClassPlanForm } from "~/features/class-organization/plan-form";
+import { ClassPlanForm } from "~/features/class-formation/plan-form";
 import { PlacementForm } from "~/features/class-organization/placement-form";
-import { PlacementDateDialog } from "./placement-date-dialog";
-import { ReasonDialog, PlacementHistory } from "~/features/class-organization/action-dialogs";
-import type { OrganizationAction, OrganizationBoard } from "./model";
-import { ContinuityDialog, PlanStatusDialog } from "./continuity";
+import { PlacementDateDialog } from "~/features/class-formation/placement-date-dialog";
+import { ReasonDialog } from "~/features/class-formation/reason-dialog";
+import { PlacementHistory } from "./action-dialogs";
+import type { OrganizationBoard } from "~/features/class-formation/shared";
+import type { OrganizationAction } from "./model";
+import { PlanStatusDialog } from "~/features/class-formation/plan-status-dialog";
+import { ContinuityDialog } from "./continuity-form";
 import { FindStudent } from "./find-student-dialog";
-import { MovementForm } from "./movement-dialog";
+import { MovementForm } from "~/features/class-formation/movement-dialog";
 
 export type OrganizationDialogProps = {
   action: OrganizationAction;
@@ -137,7 +141,15 @@ function renderPlacementDialogs(props: Props): ReactJSX.Element | null {
     }
     case "move":
     case "decline": {
-      return <MovementForm {...props} rows={action.rows} decline={action.kind === "decline"} />;
+      return (
+        <MovementForm
+          board={board}
+          decline={action.kind === "decline"}
+          onClose={onClose}
+          planId={action.planId}
+          rows={action.rows}
+        />
+      );
     }
     default: {
       return null;

@@ -424,30 +424,6 @@
   min-width: 0;
   padding: 0 0.3rem;
 }
-.progress {
-  overflow: hidden;
-  height: 2px;
-  width: 100%;
-  flex-shrink: 0;
-}
-.progress span {
-  display: block;
-  width: 36%;
-  height: 100%;
-  opacity: 0;
-  background: var(--interactive);
-  animation: formation-progress 1.15s linear 160ms infinite;
-}
-@keyframes formation-progress {
-  from {
-    opacity: 0.75;
-    transform: translateX(-100%);
-  }
-  to {
-    opacity: 0.75;
-    transform: translateX(280%);
-  }
-}
 :global(html[data-formation-panel]) .panel {
   /* Match the global snapshot selectors even after CSS Modules scopes local names. */
   --formation-panel-transition: formation-panel;
@@ -487,10 +463,6 @@
 @media (prefers-reduced-motion: reduce) {
   .board {
     transition: none;
-  }
-  .progress span {
-    animation: none;
-    opacity: 0.8;
   }
 }
 

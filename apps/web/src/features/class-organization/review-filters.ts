@@ -2,7 +2,7 @@ import { normalizeSearch } from "@lazuli/domain";
 import { parseAsBoolean, parseAsString, parseAsStringLiteral, type inferParserType } from "nuqs";
 import { atRisk, significantReduction } from "./formation-calendar";
 import { matchesFilter, rosterAttentionReasons, selectedReviewReasons } from "./attention-reasons";
-import type { OrganizationBoard, Placement } from "./model";
+import type { OrganizationBoard, Placement } from "~/features/class-formation/shared";
 import {
   isReviewDeparture,
   needsReviewDestination,

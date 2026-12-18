@@ -4,7 +4,7 @@ import { useState, type Dispatch, type FormEvent, type SetStateAction } from "re
 import { semesterPlanSchema } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
 import { useValidation } from "~/features/shared/task-form";
-import type { PendingGroup } from "~/features/class-organization/model";
+import type { PendingGroup } from "./model";
 import { useOrganizationRefresh, type ClassPlan } from "./shared";
 import type { SlotDraft } from "./slot-fields";
 

@@ -25,7 +25,7 @@ import {
 import { trpc } from "~/lib/trpc";
 import type { RouterOutputs } from "@lazuli/api";
 import { useSectionCarousel } from "~/lib/use-section-carousel";
-import { PlanStatusDialog } from "~/features/class-organization/continuity";
+import { PlanStatusDialog } from "~/features/class-formation/plan-status-dialog";
 import { ClassPageLoading } from "./class-page-loading";
 import { ClassIdentityHeader, ClassOverview } from "./class-overview";
 import { CapacityDialog } from "./capacity-dialog";

@@ -1,7 +1,7 @@
 import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { teachingWeek, type TeachingDay } from "./formation-calendar";
-import { weekdays } from "./shared";
+import { weekdays } from "~/features/class-formation/shared";
 import styles from "./formation.module.css";
 
 const dayLabels = new Map(Object.entries(weekdays));

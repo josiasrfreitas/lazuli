@@ -1,7 +1,7 @@
 import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { ChevronRight } from "lucide-react";
-import type { OrganizationBoard } from "./model";
+import type { OrganizationBoard } from "~/features/class-formation/shared";
 import type { PanelPerson } from "./use-formation-navigation";
 import styles from "./formation.module.css";
 

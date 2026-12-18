@@ -1,7 +1,7 @@
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import type { ClassPlan } from "./model";
-import { compactSchedule } from "./shared";
+import type { ClassPlan } from "~/features/class-formation/shared";
+import { compactSchedule } from "~/features/class-formation/shared";
 
 type HeadingPlan = Pick<
   ClassPlan,

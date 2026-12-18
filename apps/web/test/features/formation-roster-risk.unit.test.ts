@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { reviewPlacement } from "../support/formation-review.js";
 import { formationBlocker } from "@lazuli/domain";
-import type { Placement } from "../../src/features/class-organization/model.js";
+import type { Placement } from "../../src/features/class-formation/shared.js";
 import {
   rosterAttentionReasons,
   rosterRiskOptions,

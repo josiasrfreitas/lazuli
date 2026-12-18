@@ -1,6 +1,6 @@
 import copyPt from "../../i18n/pt";
-import type { ClassPlan, OrganizationBoard, Placement } from "./model";
-import { reviewEffectiveDate } from "./review-model";
+import type { ClassPlan, OrganizationBoard, Placement } from "~/features/class-formation/shared";
+import { reviewEffectiveDate } from "~/features/class-formation/model";
 
 export const reviewOrders = ["nome", "destino", "vigencia"] as const;
 export type ReviewOrder = (typeof reviewOrders)[number];

@@ -15,7 +15,7 @@ import {
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@lazuli/ui";
 import { SelectControl } from "~/features/classes/form-controls";
 import { academicPeriodsUrl } from "./links";
-import { dateOnly } from "./shared";
+import { dateOnly } from "~/features/class-formation/shared";
 import { OrganizationAgenda, WeekControls } from "./agenda";
 import { FormationDetailBreadcrumb } from "./formation-detail-breadcrumb";
 import { OrganizationReview } from "./review";
@@ -24,7 +24,8 @@ import { useFormationReviewHref, useOpenReviewFormationDetail } from "./review-n
 import { usePlanRosterFilters } from "./plan-roster";
 import { OrganizationDialogs } from "./dialogs";
 import type { OrganizationPageModel } from "./page-model";
-import { OrganizationLoading, FormationProgress } from "./page-loading";
+import { FormationProgress } from "~/features/class-formation/progress";
+import { OrganizationLoading } from "./page-loading";
 import { trpc } from "~/lib/trpc";
 import styles from "./formation.module.css";
 import reviewStyles from "./review.module.css";

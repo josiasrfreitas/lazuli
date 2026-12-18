@@ -9,12 +9,12 @@ import { Button, Checkbox } from "@lazuli/ui";
 import { atRisk, significantReduction } from "./formation-calendar";
 import { isReadyForAllocation } from "./confirmation";
 import { LeadItem } from "./formation-roster";
-import type { ClassPlan, OrganizationBoard, Placement } from "./model";
+import type { ClassPlan, OrganizationBoard, Placement } from "~/features/class-formation/shared";
 import { reviewClassHeading } from "./review-class-heading";
 import { isReviewDeparture, reviewGroupName, type ReviewGroup } from "./review-group-model";
 import { useReviewStudentHref } from "./review-navigation";
 import { ReviewRow } from "./review-row";
-import { compactSchedule } from "./shared";
+import { compactSchedule } from "~/features/class-formation/shared";
 import styles from "./review-groups.module.css";
 
 type Props = {

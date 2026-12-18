@@ -3,7 +3,7 @@ import { exitRiskReasonLabels } from "@lazuli/validators";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import { compactSchedule } from "~/features/class-organization/shared";
+import { compactSchedule } from "~/features/class-formation/shared";
 import { formatScheduleType } from "~/features/classes/labels";
 import { pptTeacherLabel } from "~/lib/format";
 

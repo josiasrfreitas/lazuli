@@ -2,9 +2,9 @@
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
-import type { Placement, OrganizationBoard } from "./model";
+import type { Placement, OrganizationBoard } from "~/features/class-formation/shared";
 import { CaseForm } from "./case-form";
-import { useOrganizationRefresh } from "./shared";
+import { useOrganizationRefresh } from "~/features/class-formation/shared";
 
 type Props = {
   row: Placement;

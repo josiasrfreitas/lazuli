@@ -6,9 +6,8 @@ import { TaskDialog } from "~/features/shared/task-form";
 import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
 import { maskDateBR, parseDateBR } from "~/lib/masks";
 import { trpc } from "~/lib/trpc";
-import type { OrganizationBoard, Placement } from "./model";
-import { reviewEffectiveDate } from "./review-model";
-import { dateOnly, useOrganizationRefresh } from "./shared";
+import { reviewEffectiveDate } from "./model";
+import { dateOnly, useOrganizationRefresh, type OrganizationBoard, type Placement } from "./shared";
 
 type Props = {
   row: Placement;

@@ -8,7 +8,8 @@ import { hasFormationSignal, followsOwnClass } from "@lazuli/domain";
 import { Button } from "@lazuli/ui";
 import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
 import { responseLabels } from "./confirmation";
-import type { ClassPlan, OrganizationAction, OrganizationBoard, Placement } from "./model";
+import type { ClassPlan, OrganizationBoard, Placement } from "~/features/class-formation/shared";
+import type { OrganizationAction } from "./model";
 import { CaseTimeline } from "./case-timeline";
 import { reviewClassHeading } from "./review-class-heading";
 import { ReviewFollowUps, ReviewMetrics, ReviewPending, type ProfileLinks } from "./review-context";
@@ -18,8 +19,9 @@ import {
   reviewDestinationId,
   reviewPlanName,
 } from "./review-group-model";
-import { reviewEffectiveDate, reviewStatus } from "./review-model";
-import { dateOnly, modes } from "./shared";
+import { reviewEffectiveDate } from "~/features/class-formation/model";
+import { reviewStatus } from "./review-model";
+import { dateOnly, modes } from "~/features/class-formation/shared";
 import styles from "./review-detail.module.css";
 
 type Props = {

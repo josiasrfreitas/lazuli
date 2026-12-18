@@ -1,7 +1,6 @@
 import copyPt from "../../i18n/pt";
 import { confirmationLabels } from "./confirmation";
-import type { OrganizationBoard, Placement } from "./model";
-import { dateOnly } from "./shared";
+import type { Placement } from "~/features/class-formation/shared";
 
 type ReviewStatus = {
   label: string;
@@ -21,13 +20,6 @@ export function reviewBlockers(row: Pick<Placement, "blockers">): string[] {
       ),
     ),
   ];
-}
-
-export function reviewEffectiveDate(
-  row: Pick<Placement, "effectiveDate">,
-  board: { semester: Pick<OrganizationBoard["semester"], "startDate"> },
-): string {
-  return dateOnly(row.effectiveDate ?? board.semester.startDate);
 }
 
 export function reviewStatus(row: Placement, ended: boolean): ReviewStatus {

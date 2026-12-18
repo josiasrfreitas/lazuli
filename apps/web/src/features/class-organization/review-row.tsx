@@ -9,7 +9,7 @@ import { StudentAvatar } from "~/components/student-avatar";
 import { rosterAttentionReasons } from "./attention-reasons";
 import { FormationReason } from "./formation-reason";
 import { responseLabels } from "./confirmation";
-import type { ClassPlan, OrganizationBoard, Placement } from "./model";
+import type { ClassPlan, OrganizationBoard, Placement } from "~/features/class-formation/shared";
 import { isReviewDeparture, reviewPlanName } from "./review-group-model";
 import { reviewStatus } from "./review-model";
 import styles from "./review-groups.module.css";
