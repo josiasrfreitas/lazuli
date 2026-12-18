@@ -158,7 +158,8 @@ void it("replays a completed turn and refuses its concurrent duplicate before re
   assert.match(first, /"type":"done"/);
   assert.match(first, /"type":"omitted","position":1/);
   await saveClassList(turn);
-  assert.equal(await ask(turn, replica), first);
+  // The details belong to the live answer only: nothing stores them to send again.
+  assert.equal(await ask(turn, replica), first.replace(/^\{"type":"details".*\n/mu, ""));
   assert.doesNotMatch(first, /matriculado_agora/u);
   assert.equal(send.mock.callCount(), 2);
   assert.equal(await db.chatUsage.count({ where: { sessionId: turn } }), 2);
@@ -353,4 +354,51 @@ void it("answers the same when the log of the answer fails", async (context) => 
   assert.equal(await ask(crypto.randomUUID()), normal);
   assert.match(normal, /"type":"done"/u);
   assert.doesNotMatch(normal, /"type":"failed"/u);
+});
+
+void it("sends the details of the answer only to the developer's account, before it ends", async (context) => {
+  await db.user.update({ where, data: { chatVersion: "LAPIS" } });
+  context.mock.property(process, "env", { OPENAI_API_KEY: "test-only" });
+  const answer = JSON.stringify({ parts: [{ type: "text", text: "Pronto." }] });
+  context.mock.method(globalThis, "fetch", () => Promise.resolve(catalogStream(false, { answer })));
+  const answered = await ask(crypto.randomUUID());
+  const events = answered
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line) as { type: string; details?: { tools: object[] } });
+  assert.deepEqual(
+    events.slice(-2).map(({ type }) => type),
+    ["details", "done"],
+  );
+  assert.ok(Array.isArray(events.at(-2)?.details?.tools));
+  const admin = { ...session, staffUser: ADMIN };
+  const settings = { where: { id: "singleton" } };
+  const granted = await db.chatSettings.findUnique({
+    ...settings,
+    select: { allowedUserIds: true },
+  });
+  await db.chatSettings.upsert({
+    ...settings,
+    create: { id: "singleton", allowedUserIds: [ADMIN.id] },
+    update: { allowedUserIds: [...(granted?.allowedUserIds ?? []), ADMIN.id] },
+  });
+  await db.user.update({ where, data: { role: "ADMIN" } });
+  context.after(async () => {
+    await db.user.update({ where, data: { role: "SYSTEM_ADMIN" } });
+    await (granted
+      ? db.chatSettings.update({ ...settings, data: { allowedUserIds: granted.allowedUserIds } })
+      : db.chatSettings.delete(settings));
+  });
+  const request = new Request("http://localhost/api/assistente", {
+    method: "POST",
+    body: JSON.stringify({
+      type: "answer",
+      turn: crypto.randomUUID(),
+      question: "Quantas turmas?",
+    }),
+  });
+  const response = await assistantResponse(admin, request);
+  const plain = await response.text();
+  assert.match(plain, /"type":"done"/u);
+  assert.doesNotMatch(plain, /"type":"details"/u);
 });

@@ -16,7 +16,13 @@ const relations = {
   confirmedBy: { select: { name: true } },
   stage: { select: stageSelect },
   sourceEnrollment: { select: { classId: true, deletedAt: true } },
-  sourceProgress: { select: { deletedAt: true, stage: { select: stageSelect } } },
+  sourceProgress: {
+    select: {
+      deletedAt: true,
+      stage: { select: stageSelect },
+      assessment: { select: { decision: true, confirmedAt: true, deletedAt: true } },
+    },
+  },
   caseEvents: {
     where: { kind: "RISK" },
     select: { riskReason: true, narrative: true },
@@ -87,6 +93,11 @@ export async function lastStages(
   return lastByStage;
 }
 export function isLast(row: Row, lastByStage: Map<string, boolean>): boolean | null {
-  const stage = row.sourceProgress?.stage;
-  return stage ? (lastByStage.get(stage.id) ?? null) : null;
+  const source = row.sourceProgress;
+  if (!source) return null;
+  const { assessment, stage } = source;
+  // A confirmed repeat stays in the stage, so there is no end of the track to decide yet.
+  if (assessment?.decision === "REPEAT" && assessment.confirmedAt && !assessment.deletedAt)
+    return false;
+  return lastByStage.get(stage.id) ?? null;
 }
