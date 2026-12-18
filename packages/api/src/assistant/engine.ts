@@ -1,3 +1,4 @@
+import type { ToolDetail } from "./answer.js";
 import { failureDetails, type FailureDetails } from "./diagnostics.js";
 import { AssistantError } from "./failure.js";
 import { EngineError } from "./engine-error.js";
@@ -57,6 +58,8 @@ type Report = {
   call?: (name: string, input: object) => void;
   /** Filled while the answer is made, so that it also tells how far a failed one went. */
   record?: AnswerRecord;
+  /** Given only for the developer's account: the whole of each call, for its details. */
+  details?: ToolDetail[];
 };
 type Run = {
   record: AnswerRecord;
@@ -130,6 +133,7 @@ async function attempt(
       catalog,
       previous: runState.previous,
       record: (call) => note(() => runState.record.tools.push(call)),
+      detail: runState.report.details && ((call) => runState.report.details?.push(call)),
     }),
     onStepEnd: async (step) => {
       completed++;
