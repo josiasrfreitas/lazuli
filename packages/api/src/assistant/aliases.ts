@@ -12,6 +12,7 @@ import type { HiddenTerm } from "./answer.js";
 import type { Lists } from "./names/lists.js";
 import { hiddenContact, Sealed, withoutSeals } from "./names/sealed.js";
 import { unknownIn } from "./names/unknown.js";
+import { readable } from "./names/typed.js";
 import { plain } from "./names/words.js";
 import { personDocuments } from "../students/documents.js";
 import type { TransactionClient } from "@lazuli/db";
@@ -165,6 +166,8 @@ export function createAliasBook(): AliasBook {
 }
 const ordinalWidth = 3;
 const maxChoices = 8;
+/** From this length on, a surname is recognized inside a longer word: "wunschdeve". */
+const gluedLength = 5;
 function documentKey(value: string, salt: string): string {
   return createHmac("sha256", salt).update(value).digest("hex");
 }
@@ -263,15 +266,28 @@ export class Aliases implements References {
       : normalize(name).includes(normalize(term));
   }
   private protectedTerms?: Set<string>;
-  containsName(code: string): boolean {
+  /** Every word of every registered name, the former ones included. */
+  private nameParts(): ReadonlySet<string> {
     this.protectedTerms ??= new Set(
       [...this.entries.values()].flatMap((entry) =>
         entry.kind === "TURMA" || entry.kind === "DOCUMENTO"
           ? []
-          : components(personalName(entry.name)),
+          : [entry.name, ...(entry.formerNames ?? [])].flatMap((name) =>
+              components(personalName(name)),
+            ),
       ),
     );
-    const terms = this.protectedTerms;
+    return this.protectedTerms;
+  }
+  /** Holds part of a registered name that is no everyday word, as "wunsch" is and "rosa" is not. */
+  private registered(literal: string, lists: Lists): boolean {
+    const words = components(literal);
+    const inside = (part: string): boolean =>
+      words.some((word) => word === part || (part.length >= gluedLength && word.includes(part)));
+    return [...this.nameParts()].some((part) => inside(part) && lists.reading(part) === "hidden");
+  }
+  containsName(code: string): boolean {
+    const terms = this.nameParts();
     const parts = code
       .replaceAll(/([a-z])([A-Z])/gu, "$1 $2")
       .replaceAll(/([A-Z])([A-Z][a-z])/gu, "$1 $2");
@@ -303,26 +319,29 @@ export class Aliases implements References {
     text: string,
     { lists, offered }: { lists: Lists; offered?: ReadonlySet<string> },
   ): Protected {
-    const clean = withoutSeals(text);
+    const clean = readable(withoutSeals(text));
     const sealed = new Sealed(this.mask(clean, offered));
     const hidden = this.taken;
     const { text: whole } = sealed.codes;
     let output = "",
       cursor = 0;
-    for (const { start, end, contact } of unknownIn(sealed.codes, lists)) {
-      const piece = whole.slice(start, end);
-      if (!contact && this.book.released.has(this.termKey(piece))) continue;
-      output += sealed.open(whole.slice(cursor, start));
-      const literal = sealed.open(piece, (value) => this.typed(value));
-      hidden.push({ text: literal, releasable: !contact });
+    for (const cut of sealed.whole(unknownIn(sealed.codes, lists))) {
+      const { start, end, contact } = cut;
+      const literal = sealed.open(cut, (value) => this.typed(value));
+      const releasable = !contact && !sealed.holds(cut) && !this.registered(literal, lists);
+      if (releasable && this.book.released.has(this.termKey(literal))) continue;
+      // An underscore beside a code would join the two in one word, which no answer could read.
+      output += sealed.open({ start: cursor, end: start }).replace(/(?<!_)_+$/u, " ");
+      hidden.push({ text: literal, releasable });
       output += contact ? hiddenContact : this.marker("TERMO", literal);
       cursor = end;
+      while (whole[cursor] === "_") cursor++;
+      if (cursor > end) output += " ";
     }
-    const order = clean.normalize("NFKC");
     return {
-      text: output + sealed.open(whole.slice(cursor)),
+      text: output + sealed.open({ start: cursor, end: whole.length }),
       hidden: [...new Map(hidden.map((term) => [term.text, term])).values()].toSorted(
-        (left, right) => order.indexOf(left.text) - order.indexOf(right.text),
+        (left, right) => clean.indexOf(left.text) - clean.indexOf(right.text),
       ),
     };
   }

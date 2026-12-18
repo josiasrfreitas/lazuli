@@ -62,7 +62,7 @@ export function alone(word: string, lists: Lists): State {
   if (reading === "known") return "pass";
   return !lists.named(word) && (slip(word) || behind(word, lists)) ? "pass" : "hidden";
 }
-/** "TDAH", "API": a few capitals inside a sentence that is not all in capitals. */
+/** "TDAH", "API": a few capitals inside a sentence that is not all in capitals. Beside a name it is one. */
 export function acronym(literal: string, { text, lists }: { text: string; lists: Lists }): boolean {
   return /^\p{Lu}{2,5}$/u.test(literal) && /\p{Ll}{2}/u.test(text) && !lists.named(plain(literal));
 }

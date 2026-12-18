@@ -14,7 +14,7 @@ const toNumber = String.raw`(?:\s{0,3}(?:em|com|é|eh|s[aã]o|d[aeo]|cart[aã]o|
 
 const papers = [
   new RegExp(
-    String.raw`(?<!\p{L})(?:${paper})(?!\p{L})${gap}((?:\p{L}{1,3}[\s-]?)?${digits}(?:\s{0,2}[-/]?\s{0,2}${issuer})?)${counted}`,
+    String.raw`(?<!\p{L})(?:${paper})(?!\p{L})${gap}((?:(?<!\p{L})\p{L}{1,3}[\s-]?)?${digits}(?:\s{0,2}[-/]?\s{0,2}${issuer})?)${counted}`,
     "giu",
   ),
   // "12.345.678 SSP/AL", "123456 é o rg dela"

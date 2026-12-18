@@ -33,13 +33,13 @@ export class Reader {
     this.list = tokens;
     this.lists = lists;
   }
-  /** The token beside this one, when only spaces or a hyphen stand between them. */
+  /** The token beside this one, when only spaces, a hyphen or an underscore stand between them. */
   private beside(index: number, step: 1 | -1): Token | undefined {
     const here = this.list[index];
     const other = this.list[index + step];
     if (!here || !other) return undefined;
     const [left, right] = step === 1 ? [here, other] : [other, here];
-    return /^[\s-]*$/u.test(this.text.slice(left.end, right.start)) ? other : undefined;
+    return /^[\s_-]*$/u.test(this.text.slice(left.end, right.start)) ? other : undefined;
   }
   private wordAt(index: number): string {
     return this.list[index]?.word ?? "";

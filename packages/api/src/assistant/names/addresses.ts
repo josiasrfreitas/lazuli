@@ -32,6 +32,13 @@ const landmarks = new Set(
     " ",
   ),
 );
+const honours =
+  "d[aeo]s?|doutora?|dra?|dom|dona|prof|professora?|coronel|cel|general|gen|capit[aã]o|major|padre|pe|presidente|pres|senador|sen|governador|gov|deputado|dep|prefeito|vereador|desembargador|des|comendador|almirante|marechal|s[aã]o|santo|santa";
+/** "avenida fernandes lima": a name right after a street is the street, with or without a number. */
+export const streetBefore = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:${road}|condom[ií]nio|residencial|edif[ií]cio|loteamento|bairro)(?:\s+(?:${honours})\.?){0,3}\s+$`,
+  "iu",
+);
 /** Between a street and its number there is a name, not a sentence. */
 const sentence =
   /(?:^|\s)(?:e|que|t[aá]|est[aá]|foi|com|pra|para|por|em|no|na|n[aã]o|os|as|o|a|é|tem|ficou|teve|mais)(?=\s|$)/iu;

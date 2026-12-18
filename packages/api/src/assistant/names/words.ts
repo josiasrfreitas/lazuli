@@ -52,7 +52,7 @@ export const chatWords = list(`
   dez jan fev mar abr mai jun jul ago set out nov seg ter qua qui sex sab dom hr hrs min mins seg
   bj bjs abs att atts sla sei la dar da de do das dos dum duma num numa nuns numas ate pós pre ex
   nois noix mae pai vo vó avo avó tia tio net cade cad vira virou deu ja jaja uns umas boa bom
-  x ok vs etc tv km kg cm mm id nps roi kpi b2b b2c pj clt rh ti
+  av trav rod x ok vs etc tv km kg cm mm id nps roi kpi b2b b2c pj clt rh ti
 `);
 /** English words the census also has as names, and that a class of English uses every day. */
 export const classroomEnglish = list(`

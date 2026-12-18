@@ -1,15 +1,24 @@
 /* What reaches or finds a person, by its shape: none of it may ever be released. */
 import { addresses } from "./addresses.js";
 import { documents } from "./documents.js";
+import { phones } from "./phones.js";
 import { digitWord, spansOf, type Span } from "./span.js";
 
 // Every repetition has a limit, so that a hostile text costs nothing.
 const piece = String.raw`[^\s<>()\[\],;@]{1,80}`;
 const at = String.raw`(?:\s?@\s?|\s?[(\[]\s?(?:arroba|at|@)\s?[)\]]\s?|\s+arroba\s+)`;
+const network = "instagram|insta|facebook|tiktok|telegram|twitter|linkedin|threads|discord|skype";
 const shapes = [
   new RegExp(String.raw`${piece}@${piece}`, "gu"),
-  // "joana @ exemplo.com", "joana (arroba) exemplo.com"
-  new RegExp(String.raw`${piece}${at}${piece}\.${piece}`, "giu"),
+  // "joana @ exemplo.com", "joana (arroba) exemplo.com", "joana @ exemplo . com"
+  new RegExp(String.raw`${piece}${at}${piece}\s{0,3}\.\s{0,3}${piece}`, "giu"),
+  // "joana@ exemplo": glued to what comes before it, the sign is not "aula @ 14h".
+  new RegExp(String.raw`${piece}@\s{1,3}${piece}`, "gu"),
+  // "instagram joana_silva", "insta é joana.silva"
+  new RegExp(
+    String.raw`(?<!\p{L})(?:${network})(?:\s{0,2}(?:[:=-]|\s(?:é|eh|del[ae])(?!\p{L}))){0,3}\s{0,3}(?<!\p{L})((?=[\p{N}_.]{0,30}\p{L})[\p{L}\p{N}_]{1,30}(?:[_.][\p{L}\p{N}_]{1,30}){1,5})`,
+    "giu",
+  ),
   // "joana arroba exemplo ponto com"
   new RegExp(
     String.raw`(?:${piece}\s+(?:ponto|underline|tra[cç]o)\s+)?${piece}\s+arroba\s+${piece}(?:\s+ponto\s+${piece}){0,3}`,
@@ -51,7 +60,13 @@ export function contacts(text: string): Span[] {
   return [
     ...shapes.flatMap((shape) => spansOf(text, shape)),
     ...numbers(text),
+    ...phones(text),
     ...documents(text),
     ...addresses(text),
   ];
 }
+/** "instagram: joanasilva": an unknown word right after the network is the page of somebody. */
+export const pageBefore = new RegExp(
+  String.raw`(?<!\p{L})(?:${network})(?:\s+(?:é|eh|del[ae])){0,2}\s{0,3}[:=-]?\s{1,3}$`,
+  "iu",
+);
