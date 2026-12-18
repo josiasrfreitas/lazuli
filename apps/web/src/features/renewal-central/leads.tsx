@@ -155,7 +155,7 @@ export function WaitingLeads({ formation }: { formation: OrganizationBoard }): R
         {counted(leads.length, [copyPt.renewalOneLeadWaits, copyPt.renewalManyLeadsWait])}
       </PopoverTrigger>
       <PopoverContent align="start" className="grid grid-cols-[minmax(0,1fr)] gap-2" size="lg">
-        <PopoverTitle>{copyPt.renewalLeads}</PopoverTitle>
+        <PopoverTitle>{copyPt.prospects}</PopoverTitle>
         <PopoverDescription>{copyPt.renewalLeadsNotCounted}</PopoverDescription>
         <ul className="scrollbar-subtle grid max-h-96 content-start divide-y divide-border-subtle overflow-y-auto">
           {leads.map((lead) => (
@@ -181,7 +181,7 @@ export function RoomLeads({
   );
   const groups = [
     { title: copyPt.renewalReservedHere, leads: kept },
-    { title: copyPt.renewalLeads, leads: waiting },
+    { title: copyPt.prospects, leads: waiting },
   ].filter(({ leads }) => leads.length > 0);
   if (groups.length === 0) return null;
   return (

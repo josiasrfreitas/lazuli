@@ -259,7 +259,7 @@ export function RoomMenu(props: MenuProps): ReactElement {
                 <MenuAction onClick={start("edit")}>{copyPt.editClass}</MenuAction>
               )}
               {mayPostpone(plan, { formation, today: board.today }) && (
-                <MenuAction onClick={start("postpone")}>{copyPt.renewalPostpone}</MenuAction>
+                <MenuAction onClick={start("postpone")}>{copyPt.poststart}</MenuAction>
               )}
               {!plan.classId && empty && plan.teacherId && (
                 <MenuAction onClick={start("open")}>{copyPt.renewalOpenEmpty}</MenuAction>

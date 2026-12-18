@@ -29,7 +29,7 @@ export function choicesOf(
   const next = inOrder.find((period) => dateOnly(period.startDate) > today);
   const note = ({ id }: Period): string => {
     if (id === current?.id) return copyPt.renewalCurrentSemester;
-    return id === next?.id ? copyPt.renewalNextSemester : "";
+    return id === next?.id ? copyPt.next2 : "";
   };
   return inOrder
     .filter(({ id }) => id === current?.id || id === next?.id || id === shown)

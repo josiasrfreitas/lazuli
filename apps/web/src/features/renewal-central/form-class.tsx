@@ -23,7 +23,7 @@ import { counted } from "./model";
 
 const amountsOf = ({ rows, leads }: PendingGroup): string =>
   [
-    rows.length > 0 && counted(rows.length, [copyPt.renewalWaitingOne, copyPt.renewalWaitingMany]),
+    rows.length > 0 && counted(rows.length, [copyPt.value1Student, copyPt.formatStudents]),
     leads.length > 0 && counted(leads.length, [copyPt.renewalOneLead, copyPt.renewalManyLeads]),
   ]
     .filter(Boolean)

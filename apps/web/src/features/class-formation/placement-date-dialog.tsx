@@ -102,7 +102,7 @@ export function PlacementDateField({
     <div className="max-w-44">
       <TextControl
         name="review-effective-date"
-        label={copyPt.renewalEntryDate}
+        label={copyPt.dateOfEntry}
         placeholder={copyPt.ddMmYyyyLabel}
         inputMode="numeric"
         value={value}

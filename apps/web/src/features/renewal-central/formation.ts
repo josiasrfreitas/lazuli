@@ -69,7 +69,7 @@ const PLAIN = new Map<string, string>([
   ["Contrato termina na primeira metade do período", copyPt.renewalBlockContractEnd],
   ["Material sem compra registrada", copyPt.renewalNoMaterial],
   ["Impedimento sinalizado pela equipe", copyPt.renewalBlockStaff],
-  ["Escolha a nova turma para continuar.", copyPt.renewalBlockChange],
+  ["Escolha a nova turma para continuar.", copyPt.heAskedForAnotherClass],
   ["O plano ou a avaliação PPT mudou após a publicação", copyPt.renewalBlockChanged],
   ["A entrada programada mudou", copyPt.renewalBlockChanged],
 ]);
