@@ -1,12 +1,9 @@
 import type { ReactElement, ReactNode } from "react";
 
-import Link from "next/link";
-
-import { Badge, Button } from "@lazuli/ui";
+import { Button } from "@lazuli/ui";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import { formationUrl } from "~/features/class-organization/links";
 import { useDecide } from "./commands";
 import { FinishChoice } from "./finish-choice";
 import {
@@ -20,40 +17,6 @@ import {
   type Person,
   type PersonDetail,
 } from "./model";
-
-/** Published, the proposal only changes in the class setup; once it starts, in the enrollment. */
-function Elsewhere({
-  person,
-  semesterId,
-}: {
-  person: Person;
-  semesterId: string;
-}): ReactElement | null {
-  if (person.exitFlow === "enrollment")
-    return (
-      <Button
-        nativeButton={false}
-        render={<Link href={`/alunos/${person.studentId}`} />}
-        size="sm"
-        variant="secondary"
-      >
-        {copyPt.renewalExitInEnrollment}
-      </Button>
-    );
-  if (person.exitFlow !== "formation") return null;
-  const href = formationUrl({
-    semestre: semesterId,
-    ...(person.roomId ? { turma: person.roomId } : {}),
-  });
-  return (
-    <>
-      <Badge>{copyPt.published}</Badge>
-      <Button nativeButton={false} render={<Link href={href} />} size="sm" variant="secondary">
-        {copyPt.renewalOpenSetup}
-      </Button>
-    </>
-  );
-}
 
 /**
  * What can be done with this person, the main thing last. `extra` holds the actions of other
@@ -134,7 +97,6 @@ export function PersonActions(props: Props): ReactElement {
   const { person, semesterId, extra } = props;
   return (
     <>
-      <Elsewhere person={person} semesterId={semesterId} />
       {extra}
       {mayDecideEnd(person) && <FinishChoice person={person} semesterId={semesterId} />}
       <Undoing {...props} />
@@ -201,7 +163,7 @@ export function OtherRooms({
   semesterId: string;
 }): ReactElement | null {
   const { run, busy } = useDecide(semesterId);
-  if (person.exitFlow !== "central" || person.exit || person.finishing) return null;
+  if (person.publishedAt || person.exit || person.finishing) return null;
   if (!person.stageId)
     return detail && person.lastStage === false ? (
       <ChooseStage person={person} semesterId={semesterId} stages={detail.stages} />

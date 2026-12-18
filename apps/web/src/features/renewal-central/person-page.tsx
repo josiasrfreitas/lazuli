@@ -13,6 +13,7 @@ import { IntentLink } from "~/components/intent-link";
 import { trpc } from "~/lib/trpc";
 import { useCentral, type Central } from "./data";
 import { LoadFailure } from "./empty";
+import { useFormation } from "./formation";
 import { Frame, GRID } from "./frame";
 import { centralHref, personHref, roomHref, useLocation, type PersonList } from "./location";
 import { useKeptScroll } from "./memory";
@@ -36,6 +37,7 @@ import { ExitPopover, mayLeave } from "./exit-form";
 import { OwnerNotes } from "./owner-notes";
 import { mayFlag, RiskFlag } from "./risk-flag";
 import { OtherRooms, PersonActions } from "./person-actions";
+import { PersonMenu } from "./person-menu";
 import { ExitFacts, Facts } from "./person-facts";
 import { SeatFace } from "./seat";
 import { Seats } from "./seats";
@@ -54,7 +56,7 @@ type PersonModel = {
 };
 
 function usePerson(id: string): PersonModel {
-  const central = useCentral();
+  const central = useCentral(id);
   const { board, semesterId } = central;
   const query = trpc.semesterOrganization.central.person.useQuery(
     { semesterId, id },
@@ -330,6 +332,7 @@ function Actions({
   const { ids, index, go } = useNeighbours(id, model);
   const next = index >= 0 && index < ids.length - 1 ? () => go(index + 1) : undefined;
   const { board, semesterId } = model.central;
+  const formation = useFormation(semesterId);
   const pool = board?.people ?? [];
   const exit = mayLeave(person) ? (
     <ExitPopover key={`exit-${person.id}`} people={[person]} pool={pool} semesterId={semesterId} />
@@ -347,6 +350,12 @@ function Actions({
   );
   const extra = (
     <>
+      <PersonMenu
+        key={`menu-${person.id}`}
+        formation={formation}
+        person={person}
+        today={board?.today}
+      />
       {mayFlag(person) && (
         <RiskFlag key={`risk-${person.id}`} person={person} semesterId={semesterId} />
       )}
