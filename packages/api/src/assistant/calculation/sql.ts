@@ -1,3 +1,4 @@
+import { CalculationError, type CalculationCode } from "../codes.js";
 import { limitedInside, limitRemoves, narrowsSubset, partialResult } from "./sql-subset.js";
 import { sqlAdditive } from "./sql-additive.js";
 import { civilDate } from "./dates.js";
@@ -7,12 +8,23 @@ import type { Coverage } from "../result.js";
 import type { Input, SqlRequest } from "./contract.js";
 import { coverage } from "./coverage.js";
 import type { Output } from "./steps.js";
-import { Workspace } from "./workspace.js";
+import { Workspace, type Outcome } from "./workspace.js";
 import { sqlUnits } from "./units.js";
 import { checkJoin } from "./sql-lineage.js";
 import { sqlTotals } from "./sql-groups.js";
 import { sqlInstallments } from "./sql-installments.js";
 const hintLimit = 1500;
+const unknownNames = [
+  [/^Coluna inexistente/u, "calc_sql_unknown_column"],
+  [/^Coluna ambígua/u, "calc_ambiguous_column"],
+  [/^Tabela inexistente/u, "calc_sql_unknown_table"],
+  [/^Função ausente/u, "calc_sql_unknown_function"],
+] as const;
+/** The worker answers in words. Only these fixed openings are read, never the rest of the hint. */
+function sqlCode({ status, hint = "" }: Exclude<Outcome, { status: "ok" }>): CalculationCode {
+  if (status !== "invalid") return `calc_sql_${status}`;
+  return unknownNames.find(([opening]) => opening.test(hint))?.[1] ?? "calc_sql_invalid";
+}
 export async function runSql(
   input: Input,
   request: SqlRequest,
@@ -33,7 +45,8 @@ export async function runSql(
     partial: "Leia o recorte completo.",
   };
   if (result.status !== "ok")
-    throw new Error(
+    throw new CalculationError(
+      sqlCode(result),
       (result.hint ?? hints[result.status]) +
         " " +
         tables
@@ -44,7 +57,11 @@ export async function runSql(
           .join(" ")
           .slice(0, hintLimit),
     );
-  if (result.truncated) throw new Error("Resultado grande demais. Agrupe ou restrinja o período.");
+  if (result.truncated)
+    throw new CalculationError(
+      "calc_too_large",
+      "Resultado grande demais. Agrupe ou restrinja o período.",
+    );
 
   const projected = await checkJoin(request, result.rows);
   const { rows, columns: names } = result;

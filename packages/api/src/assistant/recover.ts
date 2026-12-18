@@ -5,7 +5,9 @@ import { part, type NumberRequest } from "./part-schema.js";
 import {
   decode,
   problem,
+  describe,
   type Decoded,
+  type PieceNote,
   type Reader,
   partLimit,
   columnLimit,
@@ -175,6 +177,8 @@ type Recovery = {
   remember: string;
   switched?: boolean;
 };
+/** A recovery beside the piece that it stands for. */
+type Repair = Recovery & { asked: object };
 
 async function availableSource(id: string, context: Reader): Promise<Result | undefined> {
   if (!/^r[1-9]\d*$/u.test(id)) return;
@@ -253,7 +257,7 @@ function tooManySeries(chart: ChartRequest, source: Result): string | undefined 
   if (!chartColumns(chart).every((name) => names.has(name))) return;
   if (seriesCount(chart, source.rows) <= maxCategories || foldedSeries(chart, source)) return;
   const problem = chartProblem(chart, source);
-  return problem?.startsWith("split admite") ? problem : undefined;
+  return problem?.code === "chart_many_series" ? problem.text : undefined;
 }
 
 /** Too many series of what does not add up: every cell of a heat map, or a table when not even that. */
@@ -268,7 +272,7 @@ async function crowded(value: object, context: Reader): Promise<Recovery | undef
   if (!map) return asTable(read, { source, problem });
   return {
     piece: map,
-    note: `São ${count} séries, e ${reasonFor(sumProblem(source, read.y) ?? "")}. Mostro em mapa de calor.`,
+    note: `São ${count} séries, e ${reasonFor(sumProblem(source, read.y)?.text ?? "")}. Mostro em mapa de calor.`,
     remember: refusalNote(read, { problem, instead: "um mapa de calor" }),
   };
 }
@@ -317,57 +321,87 @@ function partsOf(raw: string): object[] {
 }
 
 /** Settles here what has one honest answer, so that the model is not asked again for it. */
-async function adapted(
-  raw: string,
-  context: Reader,
-): Promise<{ raw: string; repairs: Recovery[] }> {
-  const parts = partsOf(raw);
-  const repairs: Recovery[] = [];
+async function settle(parts: object[], context: Reader): Promise<Repair[]> {
+  const repairs: Repair[] = [];
   for (const [index, value] of parts.entries()) {
     const fixed = await crowded(value, context);
     if (!fixed) continue;
-    repairs.push(fixed);
+    repairs.push({ ...fixed, asked: value });
     parts[index] = fixed.piece;
   }
-  if (repairs.length === 0) return { raw, repairs };
-  addNotes(parts, { repairs, original: { alternative: false } });
-  return { raw: JSON.stringify({ parts }), repairs };
+  if (repairs.length > 0) addNotes(parts, { repairs, original: { alternative: false } });
+  return repairs;
 }
 
 /** Each refused piece in its own place, as near to what was asked as the data allows. */
 async function repaired(
-  raw: string,
+  parts: object[],
   { context, original }: { context: Reader; original: Decoded },
-): Promise<{ parts: object[]; repairs: Recovery[] }> {
-  const parts = partsOf(raw);
-  const repairs: Recovery[] = [];
+): Promise<Repair[]> {
+  const repairs: Repair[] = [];
   for (const [index, value] of parts.entries()) {
     const prefix = `Peça ${index + 1} — `;
     const problem = original.problems.find((issue) => issue.startsWith(prefix));
     const fixed = problem === undefined ? undefined : await repairPart(value, { context, problem });
     if (!fixed) continue;
-    repairs.push(fixed);
+    repairs.push({ ...fixed, asked: value });
     parts[index] = fixed.piece;
   }
-  return { parts, repairs };
+  return repairs;
+}
+
+/** One line for each piece, with every reason that it has to give. */
+function notesOf(
+  parts: object[],
+  { notes, repairs }: { notes: string[]; repairs: Repair[] },
+): string[] {
+  return parts.flatMap((part, index) => {
+    const remembered = repairs.find(({ piece }) => piece === part)?.remember;
+    return [remembered, notes[index]].filter(Boolean).join(" ") || [];
+  });
+}
+
+/** The log keeps what the model sent: what was settled here as asked, and no text of our own. */
+function telling(
+  parts: object[],
+  { asked, repairs, tell }: { asked: object[]; repairs: Repair[]; tell: PieceNote | undefined },
+): PieceNote {
+  return (record, position) => {
+    const part = parts[position];
+    const fixed = repairs.find(({ piece }) => piece === part);
+    if (fixed)
+      tell?.({ ...describe(fixed.asked), outcome: "adapted", code: "chart_many_series" }, position);
+    else if (!part || asked.includes(part)) tell?.(record, position);
+  };
 }
 
 // Keep the diagnostic for the one model rewrite. Only validated candidates go
 // back through decoding, so history never stores projected values or revealed names.
-export async function decodeResponse(answered: string, context: Reader): Promise<Decoded> {
-  const { raw, repairs: settled } = await adapted(answered, context);
-  const decoded = await decode(raw, context);
-  const remembered = settled.map(({ remember }) => remember);
-  const original = { ...decoded, notes: [...remembered, ...decoded.notes] };
+export async function decodeResponse(
+  answered: string,
+  { tell, ...context }: Reader & { tell?: PieceNote },
+): Promise<Decoded> {
+  const parts = partsOf(answered);
+  const asked = [...parts];
+  const settled = await settle(parts, context);
+  const raw = settled.length > 0 ? JSON.stringify({ parts }) : answered;
+  const decoded = await decode(raw, {
+    ...context,
+    tell: telling(parts, { asked, repairs: settled, tell }),
+  });
+  const original = {
+    ...decoded,
+    notes: notesOf(parts, { notes: decoded.notes, repairs: settled }),
+  };
   if (original.unknown || original.problems.length === 0) return original;
-  const { parts, repairs } = await repaired(raw, { context, original });
+  const repairs = await repaired(parts, { context, original });
   if (repairs.length === 0) return original;
   addNotes(parts, { repairs, original });
   const recovered = await decode(JSON.stringify({ parts }), context);
   if (recovered.unknown || recovered.alternative) return original;
   return {
     ...recovered,
-    notes: [...remembered, ...repairs.map(({ remember }) => remember), ...recovered.notes],
+    notes: notesOf(parts, { notes: recovered.notes, repairs: [...settled, ...repairs] }),
     problems: original.problems,
     ...(original.refused ? { refused: original.refused } : {}),
     recovered: true,

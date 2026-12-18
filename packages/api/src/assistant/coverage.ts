@@ -129,4 +129,6 @@ export const coverage: Record<string, Decision> = {
   NoteRevision: { excluded: "Private note history (ADR 0034)" },
   StoredFile: { excluded: "Private upload metadata (ADR 0034)" },
   NoteAttachment: { excluded: "Private note attachments (ADR 0034)" },
+  CentralCheck: { excluded: "Private re-enrollment review snapshots" },
+  CentralSettings: { excluded: "Internal re-enrollment criteria" },
 };

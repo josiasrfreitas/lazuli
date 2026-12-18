@@ -63,6 +63,9 @@ export const PAGE_ACCESS = {
   "/turmas": ADMINISTRATIVE,
   "/turmas/[id]": ADMINISTRATIVE_AND_TEACHER,
   "/turmas/formacao": ADMINISTRATIVE,
+  "/turmas/rematricula": ADMINISTRATIVE,
+  "/turmas/rematricula/pessoa/[propostaId]": ADMINISTRATIVE,
+  "/turmas/rematricula/turma/[planId]": ADMINISTRATIVE,
 } as const satisfies Record<string, Access>;
 
 export type GuardedPage = keyof typeof PAGE_ACCESS;

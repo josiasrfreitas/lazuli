@@ -1,3 +1,4 @@
+import { CalculationError } from "../codes.js";
 import { rejectAmbiguous } from "./ambiguous-column.js";
 import { UnusedResults } from "./unused-results.js";
 import { civilDate } from "./dates.js";
@@ -66,7 +67,10 @@ export function steps(
   try {
     list = typeof raw === "string" ? (JSON.parse(raw) as JsonValue) : raw;
   } catch {
-    throw new Error("Corrija o JSON de steps. Use um array de objetos com op.");
+    throw new CalculationError(
+      "calc_steps_invalid",
+      "Corrija o JSON de steps. Use um array de objetos com op.",
+    );
   }
   check(
     Array.isArray(list) && list.length > 0 && list.length <= maxSteps,
@@ -253,7 +257,8 @@ class StepRunner {
         break;
       }
       default: {
-        throw new Error(
+        throw new CalculationError(
+          "calc_steps_unknown_operation",
           "Operação desconhecida. Use filter, select, sort, join, period, group, distinct, totals, pivot, share, diff ou variation.",
         );
       }
@@ -267,7 +272,8 @@ class StepRunner {
       !this.names.includes(columnName) &&
       this.names.includes("dias_da_turma")
     )
-      throw new Error(
+      throw new CalculationError(
+        "calc_date",
         "Use dias_da_turma para o dia de aula. Para o dia do registro, use period sobre data com unit weekday.",
       );
     this.columns([columnName]);
@@ -287,7 +293,8 @@ class StepRunner {
   }
   private checkEmptySubset(): void {
     if (this.partial && this.rows.length === 0)
-      throw new Error(
+      throw new CalculationError(
+        "calc_partial_input",
         "O resultado contém apenas um recorte das linhas. Refaça a leitura completa antes de calcular.",
       );
   }
@@ -589,7 +596,7 @@ class StepRunner {
     const [unit, other] = [this.known.get(column), this.known.get(base)];
     // Students over seats is a fair share; money over a percentage is not.
     if (unit !== other && told.has(unit ?? "") && told.has(other ?? ""))
-      throw new Error("Compare medidas da mesma unidade.");
+      throw new CalculationError("calc_mixed_units", "Compare medidas da mesma unidade.");
   }
 }
 function relativeValue(

@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ComponentProps,
   type ReactNode,
@@ -22,6 +23,41 @@ type Context = {
 const PHOTO_BATCH_DELAY_MS = 40;
 const PHOTO_BATCH_LIMIT = 500;
 const Photos = createContext<Context | null>(null);
+
+const NO_PHOTOS = new Map<string, Photo>();
+
+/** The API answers for a limited number of students at a time; a whole school takes a few calls. */
+function usePhotoBatches(ids: string[]): Pick<Context, "photos" | "pending"> {
+  const batches = useMemo(
+    () =>
+      Array.from({ length: Math.ceil(ids.length / PHOTO_BATCH_LIMIT) }, (_unused, index) =>
+        ids.slice(index * PHOTO_BATCH_LIMIT, (index + 1) * PHOTO_BATCH_LIMIT),
+      ),
+    [ids],
+  );
+  const queries = trpc.useQueries((client) =>
+    batches.map((studentIds) =>
+      client.studentDocuments.photos(
+        { studentIds },
+        { staleTime: 60_000, retry: false, refetchOnWindowFocus: false },
+      ),
+    ),
+  );
+  const pending = queries.some((query) => query.isFetching);
+  const version = queries.map((query) => query.dataUpdatedAt).join(",");
+  const [known, setKnown] = useState(NO_PHOTOS);
+  const latest = useRef(queries);
+  useEffect(() => {
+    latest.current = queries;
+  });
+  // Who was already on screen keeps the photo while a new list is asked for.
+  useEffect(() => {
+    if (latest.current.some((query) => query.isPending)) return;
+    const found = latest.current.flatMap((query) => query.data ?? []);
+    setKnown(new Map(found.map((photo) => [photo.studentId, photo])));
+  }, [batches, version]);
+  return { photos: known, pending };
+}
 
 /** Collect mounted identities before issuing one independent metadata query. */
 export function StudentAvatarProvider({ children }: { children: ReactNode }): ReactElement {
@@ -43,24 +79,8 @@ export function StudentAvatarProvider({ children }: { children: ReactNode }): Re
     const timer = setTimeout(() => setBatch(ids), PHOTO_BATCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [ids]);
-  const query = trpc.studentDocuments.photos.useQuery(
-    { studentIds: batch.slice(0, PHOTO_BATCH_LIMIT) },
-    {
-      enabled: batch.length > 0,
-      staleTime: 60_000,
-      placeholderData: (previous) => previous,
-      retry: false,
-      refetchOnWindowFocus: false,
-    },
-  );
-  const photos = useMemo(
-    () => new Map((query.data ?? []).map((photo) => [photo.studentId, photo])),
-    [query.data],
-  );
-  const value = useMemo(
-    () => ({ register, photos, pending: query.isFetching }),
-    [register, photos, query.isFetching],
-  );
+  const { photos, pending } = usePhotoBatches(batch);
+  const value = useMemo(() => ({ register, photos, pending }), [register, photos, pending]);
   return <Photos.Provider value={value}>{children}</Photos.Provider>;
 }
 

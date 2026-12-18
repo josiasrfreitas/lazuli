@@ -1,4 +1,5 @@
 import { additiveColumns } from "./calculation/units.js";
+import type { PieceProblem } from "./chart.js";
 import type { Result } from "./result.js";
 
 /*
@@ -16,13 +17,15 @@ export function cutShort({ cut, total, rows, limited }: Result): boolean {
 }
 
 /** Why the column cannot be added up, or undefined when it can. Without proof, it cannot. */
-export function sumProblem(result: Result, name: string): string | undefined {
+export function sumProblem(result: Result, name: string): PieceProblem | undefined {
   if (result.vouched) return;
-  if (cutShort(result)) return partialResult + alternative;
+  if (cutShort(result)) return { code: "piece_partial_result", text: partialResult + alternative };
   if (additiveColumns(result).includes(name)) return;
-  return (
-    name +
-    " não tem soma comprovada. Só medidas aditivas formam um total: use sum ou count em group, sem médias, percentuais ou contagens distintas que se repetem." +
-    alternative
-  );
+  return {
+    code: "piece_not_additive",
+    text:
+      name +
+      " não tem soma comprovada. Só medidas aditivas formam um total: use sum ou count em group, sem médias, percentuais ou contagens distintas que se repetem." +
+      alternative,
+  };
 }

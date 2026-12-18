@@ -2,6 +2,7 @@ import { namesCrowd, sharesOneWhole } from "@lazuli/domain";
 import { z } from "zod/v4";
 import type { AnswerPart, ChartForm } from "./answer.js";
 import { units } from "./calculation/units.js";
+import type { PieceCode } from "./codes.js";
 import type { Cell, Result, Row } from "./result.js";
 import { sumProblem } from "./summable.js";
 import { limit as maxRows } from "./sources/contract.js";
@@ -16,6 +17,8 @@ const minLinePoints = 3,
   maxExtra = 3,
   minSlices = 2;
 const day = z.iso.date();
+/** Why a piece was refused: the code goes to the log and the text to the model. */
+export type PieceProblem = { code: PieceCode; text: string };
 export function temporal(rows: Row[], chart: Pick<Chart, "x">): boolean {
   return rows.every((row) => {
     const value = row[chart.x];
@@ -39,14 +42,20 @@ export function chartColumns(chart: Chart): string[] {
   return [chart.x, chart.y, ...chart.extra, ...(chart.split === null ? [] : [chart.split])];
 }
 
-function slices(chart: Chart, result: Result): string | undefined {
+function slices(chart: Chart, result: Result): PieceProblem | undefined {
   if (chart.split !== null || chart.extra.length > 0)
-    return "ring e pie usam apenas x e y. Use extra=[] e split=null.";
+    return {
+      code: "chart_slices",
+      text: "ring e pie usam apenas x e y. Use extra=[] e split=null.",
+    };
   const { rows, columns } = result;
   if (!fewSlices(chart, rows))
-    return "ring e pie exigem de 2 a 8 categorias distintas. Agrupe por x ou use barras.";
+    return {
+      code: "chart_slices",
+      text: "ring e pie exigem de 2 a 8 categorias distintas. Agrupe por x ou use barras.",
+    };
   const problem = sumProblem(result, chart.y);
-  if (problem) return "ring e pie dividem um total. " + problem;
+  if (problem) return { ...problem, text: "ring e pie dividem um total. " + problem.text };
   return sliceTotal(chart, rows) ?? sliceShares(chart, { rows, columns });
 }
 
@@ -61,43 +70,59 @@ function fewSlices(chart: Chart, rows: Row[]): boolean {
 function sliceShares(
   chart: Chart,
   { rows, columns }: Pick<Result, "rows" | "columns">,
-): string | undefined {
+): PieceProblem | undefined {
   const measure = { name: chart.y, unit: units(columns).get(chart.y) };
   const values = rows.map((row) => Number(row[chart.y]));
   return sharesOneWhole(measure, values)
     ? undefined
-    : "ring e pie mostram partes de um mesmo total, e estes percentuais não somam 100%. Use barras.";
+    : {
+        code: "chart_slices",
+        text: "ring e pie mostram partes de um mesmo total, e estes percentuais não somam 100%. Use barras.",
+      };
 }
 
-function sliceTotal(chart: Chart, rows: Row[]): string | undefined {
+function sliceTotal(chart: Chart, rows: Row[]): PieceProblem | undefined {
   let sum = 0;
   for (const row of rows) {
     const value = row[chart.y];
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
-      return "ring e pie exigem valores não negativos. Use barras.";
+      return { code: "chart_slices", text: "ring e pie exigem valores não negativos. Use barras." };
     sum += value;
   }
-  return sum > 0 ? undefined : "ring e pie exigem soma maior que zero. Use barras.";
+  return sum > 0
+    ? undefined
+    : { code: "chart_slices", text: "ring e pie exigem soma maior que zero. Use barras." };
 }
 
-function series(chart: Chart, result: Result): string | undefined {
+function series(chart: Chart, result: Result): PieceProblem | undefined {
   const { extra, form } = chart;
   const { rows } = result;
   if (chart.split === null) {
     if (["stacked", "stacked-100"].includes(form) && extra.length === 0)
-      return form + " exige split ou extra. Para uma medida simples use bar.";
+      return {
+        code: "chart_series",
+        text: form + " exige split ou extra. Para uma medida simples use bar.",
+      };
     return;
   }
-  if (extra.length > 0) return "use split ou extra, nunca os dois juntos.";
+  if (extra.length > 0)
+    return { code: "chart_series", text: "use split ou extra, nunca os dois juntos." };
   const pairs = new Set<string>();
   for (const row of rows) {
     const pair = JSON.stringify([row[chart.x], row[chart.split]]);
-    if (pairs.has(pair)) return "par x e split repetido. Agrupe por x e split antes de desenhar.";
+    if (pairs.has(pair))
+      return {
+        code: "chart_series",
+        text: "par x e split repetido. Agrupe por x e split antes de desenhar.",
+      };
     pairs.add(pair);
   }
   const limit = form === "heatmap" ? maxCellsPerAxis : maxCategories;
   if (seriesCount(chart, rows) <= limit || foldedSeries(chart, result)) return;
-  return "split admite até " + limit + " valores. Restrinja as séries ou retire split.";
+  return {
+    code: "chart_many_series",
+    text: "split admite até " + limit + " valores. Restrinja as séries ou retire split.",
+  };
 }
 const namedSeries = maxCategories - 1;
 export function seriesCount({ split }: Chart, rows: Row[]): number {
@@ -116,74 +141,85 @@ export function withoutEcho(piece: Visual): Visual {
   return { ...piece, extra: piece.extra.filter((name) => name !== piece.y) };
 }
 
-export function chartProblem(chart: Chart, result: Result): string | undefined {
+export function chartProblem(chart: Chart, result: Result): PieceProblem | undefined {
   const { rows, columns } = result;
-  if (rows.length === 0) return "o resultado está vazio.";
-  if (chart.extra.length > maxExtra) return "use até 3 medidas em extra.";
+  if (rows.length === 0) return { code: "chart_empty", text: "o resultado está vazio." };
+  if (chart.extra.length > maxExtra)
+    return { code: "chart_extra", text: "use até 3 medidas em extra." };
   const numeric = new Set(
     columns.filter((column) => column.type === "number").map((column) => column.name),
   );
-  if (!numeric.has(chart.y)) return "o eixo y precisa ser numérico.";
+  if (!numeric.has(chart.y))
+    return { code: "chart_not_numeric", text: "o eixo y precisa ser numérico." };
   if (chart.extra.some((name) => !numeric.has(name)))
-    return "use apenas medidas numéricas em extra.";
+    return { code: "chart_not_numeric", text: "use apenas medidas numéricas em extra." };
   const measures = units(columns);
   if (chart.extra.some((name) => measures.get(name) !== measures.get(chart.y)))
-    return "use medidas de extra na mesma unidade de y.";
+    return { code: "chart_mixed_units", text: "use medidas de extra na mesma unidade de y." };
   // A form with a rule of its own for an empty value says it better.
   const problem = formProblem(chart, result);
   if (problem) return problem;
-  if (blank(chart, rows)) return "não há nenhum valor para desenhar nestas medidas.";
+  if (blank(chart, rows))
+    return { code: "chart_no_value", text: "não há nenhum valor para desenhar nestas medidas." };
   if (["ring", "pie"].includes(chart.form)) return slices(chart, result);
   return series(chart, result);
 }
 
-function formProblem(chart: Chart, result: Result): string | undefined {
+function formProblem(chart: Chart, result: Result): PieceProblem | undefined {
   const { rows } = result;
   if (["line", "area"].includes(chart.form)) return timeline(chart, rows);
   if (chart.form === "combo" && (chart.extra.length > 1 || chart.split !== null))
-    return "combo exige y para barras e, para a linha, uma medida em extra ou extra=[] para repetir y, sem split.";
+    return {
+      code: "chart_combo",
+      text: "combo exige y para barras e, para a linha, uma medida em extra ou extra=[] para repetir y, sem split.",
+    };
   if (chart.form === "heatmap") return heatProblem(chart, rows);
   if (chart.form === "stacked-100") return normalizedProblem(chart, result);
   return;
 }
-function heatProblem(chart: Chart, rows: Row[]): string | undefined {
+function heatProblem(chart: Chart, rows: Row[]): PieceProblem | undefined {
   if (chart.split === null || new Set(rows.map((row) => row[chart.x])).size > maxCellsPerAxis)
-    return "heatmap exige split e até 24 valores em cada eixo.";
+    return { code: "chart_heatmap", text: "heatmap exige split e até 24 valores em cada eixo." };
   if (rows.some((row) => !Number.isFinite(row[chart.y])))
-    return "heatmap exige um valor numérico por célula.";
+    return { code: "chart_heatmap", text: "heatmap exige um valor numérico por célula." };
   return;
 }
 /** Why the parts of each category, or the rows of the whole, cannot be written as shares. */
-export function shareProblem(chart: Chart, result: Result): string | undefined {
+export function shareProblem(chart: Chart, result: Result): PieceProblem | undefined {
   // The screen reads this many rows; past them a category could arrive incomplete.
   if (chart.split !== null && result.rows.length > maxRows)
-    return "agrupe antes de calcular a parte de cada categoria.";
+    return { code: "chart_shares", text: "agrupe antes de calcular a parte de cada categoria." };
   for (const name of [chart.y, ...chart.extra]) {
     const problem = sumProblem(result, name);
     if (problem) return problem;
   }
   return;
 }
-function normalizedProblem(chart: Chart, result: Result): string | undefined {
+function normalizedProblem(chart: Chart, result: Result): PieceProblem | undefined {
   const problem = shareProblem(chart, result);
-  if (problem) return "stacked-100 divide um total. " + problem;
+  if (problem) return { ...problem, text: "stacked-100 divide um total. " + problem.text };
   const { rows } = result;
   const totals = new Map<Cell | undefined, number>();
   for (const row of rows) {
     for (const name of [chart.y, ...chart.extra]) {
       const value = row[name];
-      if (typeof value !== "number" || value < 0) return "stacked-100 exige medidas não negativas.";
+      if (typeof value !== "number" || value < 0)
+        return { code: "chart_shares", text: "stacked-100 exige medidas não negativas." };
       const category = row[chart.x];
       totals.set(category, (totals.get(category) ?? 0) + value);
     }
   }
-  if ([...totals.values()].includes(0)) return "stacked-100 exige soma positiva em cada categoria.";
+  if ([...totals.values()].includes(0))
+    return { code: "chart_shares", text: "stacked-100 exige soma positiva em cada categoria." };
   return;
 }
-function timeline(chart: Chart, rows: Row[]): string | undefined {
-  if (!temporal(rows, chart)) return timeRequired;
+function timeline(chart: Chart, rows: Row[]): PieceProblem | undefined {
+  if (!temporal(rows, chart)) return { code: "chart_needs_time", text: timeRequired };
   if (chart.split === null && repeats(rows, chart))
-    return "line e area exigem cada data ou mês uma vez em x. Agrupe por x ou separe com split.";
+    return {
+      code: "chart_repeated_time",
+      text: "line e area exigem cada data ou mês uma vez em x. Agrupe por x ou separe com split.",
+    };
   return;
 }
 function blank(chart: Chart, rows: Row[]): boolean {

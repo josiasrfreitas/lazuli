@@ -123,7 +123,7 @@ async function negotiators(tx: TransactionClient): Promise<SourcePerson[]> {
     names.set(actorId, values);
   }
   if (individual.length > limit || collective.length > limit || names.size > limit)
-    throw new SourceError("Muitos negociadores para proteger os nomes.");
+    throw new SourceError("Muitos negociadores para proteger os nomes.", "read_too_many_rows");
   const users = await tx.user.findMany({
     where: { id: { in: [...names.keys()] } },
     select: { id: true, name: true, isEnabled: true, deletedAt: true },

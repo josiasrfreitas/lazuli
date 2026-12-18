@@ -1,5 +1,5 @@
 import { ASSISTANT_LARGEST_PAGE } from "@lazuli/validators";
-import { foldedSeries, shareProblem, temporal } from "./chart.js";
+import { foldedSeries, shareProblem, temporal, type PieceProblem } from "./chart.js";
 import { cutShort, partialResult, sumProblem } from "./summable.js";
 import type { AnswerPart, ChartStyle, NumberValue } from "./answer.js";
 import { metric, round } from "./calculation/metrics.js";
@@ -14,16 +14,25 @@ const maxItems = 4,
   maxRows = ASSISTANT_LARGEST_PAGE,
   maxHighlights = 3,
   labelLimit = 160;
-export class PartError extends Error {}
-export function requirePart(valid: boolean, reason: string): asserts valid {
-  if (!valid) throw new PartError(reason);
+export class PartError extends Error {
+  constructor(readonly problem: PieceProblem) {
+    super(problem.text);
+  }
+}
+/** A reason in words alone is about the style, which is most of what is checked here. */
+export function requirePart(valid: boolean, reason: string | PieceProblem): asserts valid {
+  if (valid) return;
+  throw new PartError(typeof reason === "string" ? { code: "piece_style", text: reason } : reason);
 }
 function oneLine(text: string): boolean {
   return Boolean(text.trim()) && text.length <= labelLimit && !/[\r\n<>]/u.test(text);
 }
 
 function values(result: Result, name: string): number[] {
-  requirePart(!result.cut && result.total === result.rows.length, "use um resultado completo.");
+  requirePart(!result.cut && result.total === result.rows.length, {
+    code: "piece_partial_result",
+    text: "use um resultado completo.",
+  });
   return result.rows.map((row) => {
     const value = row[name];
     requirePart(
@@ -37,7 +46,10 @@ function checked(operation: () => number): number {
   try {
     return round(operation());
   } catch {
-    throw new PartError("cálculo fora do intervalo exato. Restrinja o resultado.");
+    throw new PartError({
+      code: "piece_numbers",
+      text: "cálculo fora do intervalo exato. Restrinja o resultado.",
+    });
   }
 }
 function aggregate(data: number[], op: "avg" | "sum"): number {
@@ -123,7 +135,11 @@ function requireShares(piece: Chart, result: Result): void {
   const unit = units(result.columns).get(piece.y) ?? "";
   if (!["percent", "both"].includes(labels) || percentages.has(unit)) return;
   const problem = shareProblem(piece, result);
-  if (problem) throw new PartError("labels=" + labels + " escreve a parte de um total. " + problem);
+  if (problem)
+    throw new PartError({
+      ...problem,
+      text: "labels=" + labels + " escreve a parte de um total. " + problem.text,
+    });
 }
 /** The totals every share is written over. Without them, the screen offers and writes none. */
 function measureTotals(piece: Chart, result: Result): Pick<Chart, "measureTotals"> {
@@ -172,7 +188,7 @@ function styledChart(piece: Chart, result: Result): Chart {
   requireOrder(piece, { result, style, points });
   requireShares(piece, result);
   if (!style.reference) return piece;
-  requirePart(!cutShort(result), partialResult);
+  requirePart(!cutShort(result), { code: "piece_partial_result", text: partialResult });
   return { ...piece, referenceValue: reference(values(result, piece.y), style.reference) };
 }
 
@@ -184,20 +200,24 @@ async function measure(
   const { result, column, label } = request;
   requirePart(oneLine(label), "use rótulo de uma linha com até 160 caracteres.");
   const source = await load(result);
-  requirePart(
-    source.rows.length === 1 && source.total === 1 && !source.cut,
-    "cada número exige resultado de uma linha. Agregue com calcular.",
-  );
+  requirePart(source.rows.length === 1 && source.total === 1 && !source.cut, {
+    code: "piece_numbers",
+    text: "cada número exige resultado de uma linha. Agregue com calcular.",
+  });
   requirePart(
     source.columns.some((item) => item.name === column && item.type === "number"),
-    "use coluna numérica existente em " +
-      result +
-      ": " +
-      source.columns
-        .filter((item) => item.type === "number")
-        .map((item) => item.name)
-        .join(", ") +
-      ".",
+    {
+      code: "piece_unknown_column",
+      text:
+        "use coluna numérica existente em " +
+        result +
+        ": " +
+        source.columns
+          .filter((item) => item.type === "number")
+          .map((item) => item.name)
+          .join(", ") +
+        ".",
+    },
   );
   const value = values(source, column)[0]!;
   return { result, column, label, value, unit: units(source.columns).get(column) ?? null };
@@ -215,15 +235,18 @@ async function comparable(
   return sameUnit(await unit(request), await unit(compare));
 }
 export async function numbers(piece: NumberRequest, load: Load): Promise<AnswerPart> {
-  requirePart(piece.items.length > 0 && piece.items.length <= maxItems, "use de 1 a 4 números.");
+  requirePart(piece.items.length > 0 && piece.items.length <= maxItems, {
+    code: "piece_numbers",
+    text: "use de 1 a 4 números.",
+  });
   const items = [];
   for (const request of piece.items) {
     const current = await measure(request, load);
     const compare = request.compare ? await measure(request.compare, load) : null;
-    requirePart(
-      !compare || (await comparable(request, load)),
-      "compare apenas medidas com a mesma unidade comprovada. Calcule as duas com sum, count ou avg da mesma medida em group, ou use compare=null.",
-    );
+    requirePart(!compare || (await comparable(request, load)), {
+      code: "piece_mixed_units",
+      text: "compare apenas medidas com a mesma unidade comprovada. Calcule as duas com sum, count ou avg da mesma medida em group, ou use compare=null.",
+    });
     const difference = compare ? checked(() => current.value - compare.value) : null;
 
     items.push({ ...current, compare, difference });

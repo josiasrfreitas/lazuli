@@ -17,7 +17,7 @@ export function CollapsibleTrigger(props: CollapsiblePrimitive.Trigger.Props): R
 
 /**
  * Opacity and a short rise only, so nothing around the panel is animated; instant under reduced
- * motion. Height is not animated: the content below moves in one step.
+ * motion. The content below moves in one step.
  */
 const fadeMotion = [
   "transition-[opacity,translate] duration-base ease-standard motion-reduce:transition-none",
@@ -25,9 +25,19 @@ const fadeMotion = [
   "data-[ending-style]:-translate-y-1 data-[ending-style]:opacity-0",
 ].join(" ");
 
+/** The content below follows the panel. The clip margin leaves room for the focus ring at the edge. */
+const heightMotion = [
+  "h-(--collapsible-panel-height) overflow-clip [overflow-clip-margin:4px]",
+  "transition-[height,opacity] duration-slow ease-standard motion-reduce:transition-none",
+  "data-[starting-style]:h-0 data-[starting-style]:opacity-0",
+  "data-[ending-style]:h-0 data-[ending-style]:opacity-0",
+].join(" ");
+
+const motions = { none: undefined, fade: fadeMotion, height: heightMotion };
+
 export type CollapsibleContentProps = CollapsiblePrimitive.Panel.Props & {
-  /** `fade`: the panel fades and rises in when it opens and out when it closes. */
-  motion?: "none" | "fade";
+  /** `fade` moves only the panel; `height` also slides what is below it, for a list of sections. */
+  motion?: "none" | "fade" | "height";
 };
 
 export function CollapsibleContent({
@@ -35,7 +45,7 @@ export function CollapsibleContent({
   motion = "none",
   ...props
 }: CollapsibleContentProps): ReactElement {
-  const own = motion === "fade" ? fadeMotion : undefined;
+  const own = motions[motion];
   return (
     <CollapsiblePrimitive.Panel
       className={

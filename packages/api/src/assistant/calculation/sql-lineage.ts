@@ -1,3 +1,4 @@
+import { CalculationError } from "../codes.js";
 import { traceDerivedJoin } from "./sql-projection.js";
 import { requireProof, consumesMeasure } from "./sql-proof.js";
 import type { Result, Row } from "../result.js";
@@ -148,7 +149,10 @@ export async function checkJoin(request: SqlRequest, output: Row[]): Promise<str
   const query = track ? projectionQuery(request, parsed) : identityQuery(request, parsed);
   const result = await new Workspace(request.tables, request.signal).verify(query);
   if (result.status !== "ok" || result.truncated)
-    throw new Error("Não foi possível conferir as linhas de origem. Reduza o recorte.");
+    throw new CalculationError(
+      "calc_join_lost_rows",
+      "Não foi possível conferir as linhas de origem. Reduza o recorte.",
+    );
   let indexed: Row[] | undefined;
   if (track) {
     const rows = alignProjection(parsed, { rows: result.rows, output });
@@ -170,7 +174,11 @@ function validateProjection(indexed: Row[], output: Row[]): void {
     output.every((row, index) =>
       Object.entries(row).every(([key, value]) => indexed[index]?.[key] === value),
     );
-  if (!same) throw new Error("Não foi possível conferir as linhas de origem. Reduza o recorte.");
+  if (!same)
+    throw new CalculationError(
+      "calc_join_lost_rows",
+      "Não foi possível conferir as linhas de origem. Reduza o recorte.",
+    );
 }
 
 function needsCheck(sources: Source[], checks: Measure[]): boolean {

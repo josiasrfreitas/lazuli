@@ -44,4 +44,5 @@
 }
 
 @import "./components/attachment-panel.css";
+@import "./components/notes.css";
 @import "./components/usage-ring.css";

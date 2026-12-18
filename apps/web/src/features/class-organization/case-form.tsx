@@ -7,8 +7,8 @@ import { useState, type FormEvent, type ReactElement } from "react";
 import { Button, FormSection } from "@lazuli/ui";
 import {
   exitRiskReasonLabels,
-  formationCaseSchema,
-  type FormationCaseInput,
+  formationCaseFormSchema,
+  type FormationCaseFormInput,
 } from "@lazuli/validators";
 import { NarrativeField, TaskDialog, useValidation } from "~/features/shared/task-form";
 import { formatDateOnlyBR } from "~/lib/format";
@@ -18,7 +18,7 @@ import { Choices, dateOnly } from "./shared";
 import styles from "./organization.module.css";
 import { useStaffAccess } from "~/lib/staff-access-context";
 
-type Kind = FormationCaseInput["kind"];
+type Kind = FormationCaseFormInput["kind"];
 type Props = {
   id: string;
   semesterId: string;
@@ -123,7 +123,7 @@ type EntryProps = Pick<
 > & {
   pending: boolean;
   validation: ReturnType<typeof useValidation>;
-  onSave: (input: FormationCaseInput) => void;
+  onSave: (input: FormationCaseFormInput) => void;
 };
 const emptyDraft = {
   narrative: "",
@@ -220,7 +220,7 @@ export function CaseEntryForm(props: EntryProps): ReactElement {
     if (props.pending) return;
     const base = { id: props.id, semesterId: props.semesterId, eventId };
     const input = props.validation.validate(
-      formationCaseSchema,
+      formationCaseFormSchema,
       caseInput({ kind, draft, ...base, version: props.version }),
     );
     if (input) props.onSave(input);

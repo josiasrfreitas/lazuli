@@ -91,6 +91,7 @@ export function placementRevisionData(
       effectiveDate: row.effectiveDate ? dateOnly(row.effectiveDate) : null,
       declinedAt: row.declinedAt?.toISOString() ?? null,
       declinedReason: row.declinedReason,
+      exitReasonCode: row.exitReasonCode,
       studentId: row.studentId,
       mode: row.mode,
       stageId: row.stageId,

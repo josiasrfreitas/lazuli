@@ -79,7 +79,10 @@ export const attendance: Source = {
       .limit(limit + 1)
       .execute();
     if (rows.length > limit)
-      throw new SourceError("Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).");
+      throw new SourceError(
+        "Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).",
+        "read_too_many_rows",
+      );
     return rows.map((row) => ({
       ...dateFields(row.day),
       dia_semana: weekdayNames[weekdayOf(row.day)],

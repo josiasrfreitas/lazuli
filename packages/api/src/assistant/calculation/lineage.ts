@@ -1,6 +1,8 @@
+import { CalculationError } from "../codes.js";
 import type { Row } from "../result.js";
 export function duplicated(column: string): never {
-  throw new Error(
+  throw new CalculationError(
+    "calc_join_repeats_rows",
     "A junção repetiu linhas de " +
       column +
       ". Agregue a outra tabela pela chave antes de juntar ou elimine duplicatas pela referência original antes de somar ou contar.",
@@ -90,7 +92,8 @@ export function retainJoinMarker(rows: Row[]): void {
 }
 export function requireOrigins(rows: Row[]): void {
   if (missingOrigins(rows))
-    throw new Error(
+    throw new CalculationError(
+      "calc_join_lost_rows",
       "A identidade das linhas da junção foi perdida. Refaça a junção com os resultados originais antes de somar, calcular a média ou contar.",
     );
 }

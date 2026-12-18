@@ -19,6 +19,9 @@ Placement and academic assessment uploads allow **50 MB per file**. Product cons
 APIs share `MAX_UPLOAD_FILE_BYTES` from `@lazuli/validators`; the generic picker remains
 configurable through `maxSize`.
 
+With `multiple`, `rejection="each"` keeps the good files of a choice and refuses only the bad ones.
+`fileProblem(file, limits)` is the same check for a composition with its own file list.
+
 The picker button supports keyboard input. Drag and drop is an additional desktop input;
 it is never required. `camera` exposes a camera action on narrow or touch screens using
 the device's native file capture support. Image previews use temporary object URLs that
@@ -96,6 +99,36 @@ Employee registration owns the photo and document collection. The teacher record
 uses the same collection as the employee dialog and offers direct upload slots for missing
 identification and contract files. New teaching profiles are created through Colaboradores.
 
+## Files attached to something being written
+
+`useAttachments(initial, { upload, limits })` takes chosen, dropped and pasted files in one place,
+checks each on its own, sends it and lets a failed one try again. `upload` must stop when its
+`signal` is aborted: that happens when the file is removed or the screen closes. A draft that comes
+back starts over what was still on its way. `AttachButton` opens the picker, `AttachmentEditor`
+shows the files while they are written and `AttachmentList` opens the ones already kept. The stories
+are in `Components/Attachments`.
+
+## Notes
+
+`Notes` is the shared block for notes about anything, with files, in `Patterns/Notes`. It knows
+nothing about whose notes they are:
+
+- `notes` carries only what this person may see, newest first, and `editable` what they may change.
+  The server decides both. `undefined` means loading; `onRetry` means it failed.
+- `subjects` carries only the subjects this person may use, the usual one first. `audience` gives,
+  in words, who sees each one, and lets the editor warn when a change opens the note to more people.
+- `reference` is a short text for what the note explains elsewhere, such as a risk. The caller keeps
+  the real link.
+- `onAdd` and `onEdit` reject when they fail, and the text stays in the editor. `describeError` gives
+  words for a failure worth telling apart, such as a version conflict.
+- Closing the editor never asks first; a toast brings the text back. Keep `draft` and `edits`
+  outside the page so leaving it loses nothing.
+- The body is the literal text that was typed. Only `**bold**`, `*italic*` and `- ` or `1. ` lists
+  get a shape, and opening and saving never changes a character.
+- The editor (Tiptap) loads only when someone is about to write.
+
+`NoteCount` and `NoteGlimpse` show that there is something written, for lists and tooltips.
+
 ## Registration attachment panels
 
 `AttachmentPanel`, `AttachmentUploadRow`, `AttachmentRow`, and `AttachmentAdd` are exported
@@ -104,6 +137,7 @@ Employee registration and the teacher record use the themed card surface. Regist
 Each upload row is a dashed drop target built on `FileUpload`: dropping and clicking use identical
 format, size, disabled, and error behavior. Consumers supply upload adapters and review content;
 the design system has no knowledge of storage, OCR, sessions, or authentication.
+`AttachmentRow` takes an optional `file` to show its thumbnail and the state of its transfer.
 Custom student attachments have independent identifiers and persisted title/subtitle metadata.
 Only the standard identity categories trigger extraction. Employee attachments retain their
 existing categories and persist the subtitle alongside the label.

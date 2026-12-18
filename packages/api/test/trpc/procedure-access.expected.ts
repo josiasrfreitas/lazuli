@@ -211,6 +211,14 @@ semesterOrganization.prepare                 mutation  -     yes           yes  
 semesterOrganization.move                    mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.decline                 mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.semesters               query     -     yes           yes    yes          yes        -        -                    -
+semesterOrganization.central.board           query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
+semesterOrganization.central.room            query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
+semesterOrganization.central.person          query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
+semesterOrganization.central.preview         query     -     yes           yes    yes          yes        -        -                    -
+semesterOrganization.central.checks          query     -     yes           yes    yes          yes        -        -                    -
+semesterOrganization.central.decide          mutation  -     yes           yes    yes          yes        -        -                    -
+semesterOrganization.central.check           mutation  -     yes           yes    yes          yes        -        -                    -
+semesterOrganization.central.configure       mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.detail                  query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.students                query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.student                 query     -     yes           yes    yes          yes        -        -                    -
@@ -430,6 +438,7 @@ finance.createPaymentMethod                  mutation  -     yes           yes  
 finance.renegotiationOptions                 query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.previewRenegotiation                 query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.confirmRenegotiation                 mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.setContractSignature                 mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.renewalTerms                         query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.previewTermination                   query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.confirmTermination                   mutation  -     yes           yes    yes          -          -        -                    contracts-receivables

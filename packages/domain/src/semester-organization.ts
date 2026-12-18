@@ -3,6 +3,7 @@ export type SemesterEligibility = {
   entryOn: string;
   studentActive: boolean;
   cohortAdvance?: boolean;
+  changeTrack?: boolean;
   mode: "ENTRY" | "CONTINUE" | "ADVANCE" | "REPEAT";
   stage: { id: string; trackId: string } | null;
   source: {
@@ -68,6 +69,9 @@ function continuationBlockers(input: SemesterEligibility, source: Source): strin
   return blockers;
 }
 
+function changesTrack(input: SemesterEligibility, source: Source): boolean {
+  return Boolean(input.changeTrack && input.stage && input.stage.trackId !== source.trackId);
+}
 function academicDecisionBlockers(input: SemesterEligibility, source: Source): string[] {
   const blockers: string[] = [];
   const advancing = input.mode === "ADVANCE";
@@ -75,7 +79,7 @@ function academicDecisionBlockers(input: SemesterEligibility, source: Source): s
     blockers.push(
       advancing ? "Aprovação pedagógica pendente" : "Confirmação de repetência pendente",
     );
-  if (advancing && !isNextStage(input.stage, source))
+  if (advancing && !changesTrack(input, source) && !isNextStage(input.stage, source))
     blockers.push("Avanço exige o próximo estágio da mesma trilha");
   if (input.mode === "REPEAT" && source.stageId !== input.stage?.id)
     blockers.push("Repetência deve manter o estágio");

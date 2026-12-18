@@ -12,6 +12,7 @@ import {
 } from "../../src/assistant/session.js";
 import { previousChoices } from "../../src/assistant/history.js";
 import { assistantResponse } from "../../src/assistant/production.js";
+import { answerLog } from "../../src/assistant/diagnostics.js";
 import {
   ADMIN,
   fullNameOf,
@@ -331,4 +332,25 @@ void it("groups the same active student records as Analytics on the fixture date
   } finally {
     await forgetConversation(session, active.local);
   }
+});
+
+void it("answers the same when the log of the answer fails", async (context) => {
+  await db.user.update({ where, data: { chatVersion: "LAPIS" } });
+  context.mock.property(process, "env", { OPENAI_API_KEY: "test-only" });
+  const answer = JSON.stringify({ parts: [{ type: "text", text: "Pronto." }] });
+  context.mock.method(globalThis, "fetch", () => Promise.resolve(catalogStream(false, { answer })));
+  const written: object[] = [];
+  const write = context.mock.method(answerLog, "write", (details: object) => {
+    written.push(details);
+  });
+  const normal = await ask(crypto.randomUUID());
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(written.length, 1);
+  assert.doesNotMatch(JSON.stringify(written), /Quantas turmas|Pronto/u);
+  write.mock.mockImplementation(() => {
+    throw new Error("log");
+  });
+  assert.equal(await ask(crypto.randomUUID()), normal);
+  assert.match(normal, /"type":"done"/u);
+  assert.doesNotMatch(normal, /"type":"failed"/u);
 });

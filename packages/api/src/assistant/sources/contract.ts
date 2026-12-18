@@ -1,3 +1,4 @@
+import type { ToolCode } from "../codes.js";
 import { Weekday } from "@lazuli/db/prisma";
 import type { Capability } from "@lazuli/auth/capabilities";
 import type { TransactionClient } from "@lazuli/db";
@@ -152,8 +153,22 @@ export type Source = {
   query(context: ReadContext): Promise<Row[]>;
 };
 
-export class SourceError extends Error {}
+export class SourceError extends Error {
+  constructor(
+    message: string,
+    /** What a log may keep of it: the message names columns, people and values. */
+    readonly code: ToolCode = "read_refused",
+  ) {
+    super(message);
+  }
+}
 export { ASSISTANT_EVERY_ROW as limit } from "@lazuli/validators";
+export function tooManyRows(): SourceError {
+  return new SourceError(
+    "Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).",
+    "read_too_many_rows",
+  );
+}
 export const dateLength = 10;
 const monthLength = 7;
 export function dateFields(date: string | null): { data: string | null; mes: string | null } {

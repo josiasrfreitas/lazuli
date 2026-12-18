@@ -91,16 +91,23 @@ export async function authorizedAttachment(
   if (!row) throw notFound(unavailable);
   return row.file;
 }
-export async function downloadNoteFile(ctx: Context, id: string): Promise<Response> {
+/** The formats a browser shows without running anything: what else is stored is always downloaded. */
+const PREVIEWED = new Set(["application/pdf", "image/jpeg", "image/png"]);
+export async function downloadNoteFile(
+  ctx: Context,
+  { id, request }: { id: string; request: Request },
+): Promise<Response> {
   try {
     const row = await authorizedAttachment(ctx, id);
+    const preview =
+      new URL(request.url).searchParams.get("previa") === "1" && PREVIEWED.has(row.contentType);
     const file = await getStorage().read({ bucket: row.bucket, key: row.key });
     return new Response(Buffer.from(file.bytes), {
       headers: {
         ...headers,
         "Content-Type": row.contentType,
         "X-Content-Type-Options": "nosniff",
-        "Content-Disposition": `attachment; filename="anexo"; filename*=UTF-8''${encodeURIComponent(row.fileName)}`,
+        "Content-Disposition": `${preview ? "inline" : "attachment"}; filename="anexo"; filename*=UTF-8''${encodeURIComponent(row.fileName)}`,
       },
     });
   } catch (error) {

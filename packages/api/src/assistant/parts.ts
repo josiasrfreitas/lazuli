@@ -3,10 +3,18 @@ import { ASSISTANT_TABLE_COLUMNS } from "@lazuli/validators";
 import { EngineError } from "./engine-error.js";
 import { Output } from "ai";
 import { z } from "zod/v4";
-import { chartColumns, chartProblem, legacyForm, timeRequired, withoutEcho } from "./chart.js";
+import {
+  chartColumns,
+  chartProblem,
+  legacyForm,
+  timeRequired,
+  withoutEcho,
+  type PieceProblem,
+} from "./chart.js";
 import { part, storedPart, type Candidate } from "./part-schema.js";
 import { chartProjection, tableProjection, PartError, requirePart, numbers } from "./visuals.js";
 import type { AnswerPart } from "./answer.js";
+import { describePiece, note, type PieceRecord } from "./record.js";
 import type { Conversation } from "./session.js";
 import { refusalNote, visualName } from "./reasons.js";
 import { SourceError } from "./sources/contract.js";
@@ -20,7 +28,7 @@ const envelope = z.strictObject({ parts: z.array(part) });
 export const output = Output.object({ schema: envelope });
 
 type Visual = Extract<AnswerPart, { type: "table" | "chart" }>;
-export function problem(piece: Visual, result: Result): string | undefined {
+export function problem(piece: Visual, result: Result): PieceProblem | undefined {
   const columns = piece.type === "table" ? piece.columns : chartColumns(piece);
   const issue = layoutProblem(piece.title, columns);
   if (issue) return issue;
@@ -28,13 +36,19 @@ export function problem(piece: Visual, result: Result): string | undefined {
 
   const missing = columns.find((name) => !fields.has(name));
   if (missing !== undefined)
-    return `coluna inexistente em ${piece.result}: ${missing}. Colunas disponíveis: ${[...fields.keys()].join(", ")}.`;
+    return {
+      code: "piece_unknown_column",
+      text: `coluna inexistente em ${piece.result}: ${missing}. Colunas disponíveis: ${[...fields.keys()].join(", ")}.`,
+    };
   return piece.type === "chart" ? chartProblem(piece, result) : undefined;
 }
-function layoutProblem(title: string, columns: string[]): string | undefined {
-  if (!title.trim() || title.length > titleLimit) return "use um título de 1 a 160 caracteres.";
-  if (columns.length === 0 || columns.length > columnLimit) return "use de uma a oito colunas.";
-  if (new Set(columns).size !== columns.length) return "não repita colunas.";
+function layoutProblem(title: string, columns: string[]): PieceProblem | undefined {
+  if (!title.trim() || title.length > titleLimit)
+    return { code: "piece_title", text: "use um título de 1 a 160 caracteres." };
+  if (columns.length === 0 || columns.length > columnLimit)
+    return { code: "piece_columns", text: "use de uma a oito colunas." };
+  if (new Set(columns).size !== columns.length)
+    return { code: "piece_columns", text: "não repita colunas." };
   return undefined;
 }
 export type Decoded = {
@@ -47,18 +61,36 @@ export type Decoded = {
   refusedTotal?: boolean;
   unknown: boolean;
   problems: string[];
-  /** What the next turn is told of each visual that did not appear as asked. */
+  /** What the next turn is told of each visual that did not appear as asked; `""` for the others. */
   notes: string[];
 };
 export type Reader = { conversation: Pick<Conversation, "deliver" | "result">; results: Results };
 
+/** Told of each piece as soon as it is checked, so that a refusal is kept even if decoding fails. */
+export type PieceNote = (piece: Omit<PieceRecord, "attempt">, position: number) => void;
+const rawPiece = z.object({ type: z.string().optional(), form: z.string().optional() });
+const invalidFormat: PieceProblem = { code: "piece_format", text: "formato inválido." };
+const envelopeOf = z.strictObject({ parts: z.array(z.unknown()).max(partLimit) });
+export function describe(value: JsonValue | object): Pick<PieceRecord, "type" | "form"> {
+  return describePiece(rawPiece.safeParse(value).data ?? {});
+}
+/** What the log keeps of a piece: as asked, with the code of what kept it from being shown so. */
+function recordOf(
+  value: JsonValue | object,
+  parsed: PieceProblem | AnswerPart,
+): Omit<PieceRecord, "attempt"> {
+  const described = describe(value);
+  if ("code" in parsed) return { ...described, outcome: "refused", code: parsed.code };
+  if (parsed.type !== "chart") return { ...described, outcome: "accepted" };
+  if (parsed.foldedSeries) return { ...described, outcome: "adapted", code: "chart_many_series" };
+  // A chart from before the forms is drawn in one that nobody asked for.
+  return { ...described, outcome: described.form === parsed.form ? "accepted" : "adapted" };
+}
 export async function decode(
   raw: string,
-  { conversation, results, stored }: Reader & { stored?: boolean },
+  { conversation, results, stored, tell }: Reader & { stored?: boolean; tell?: PieceNote },
 ): Promise<Decoded> {
-  const parts = z
-    .strictObject({ parts: z.array(z.unknown()).max(partLimit) })
-    .parse(JSON.parse(raw)).parts as JsonValue[];
+  const parts = envelopeOf.parse(JSON.parse(raw)).parts as JsonValue[];
   // Keep the original aliases for revalidation, but never retry an omitted position.
   const [accepted, answer]: [(Candidate | null)[], (AnswerPart | null)[]] = [[], []];
   const [problems, notes]: [string[], string[]] = [[], []];
@@ -66,12 +98,12 @@ export async function decode(
   let unknown = false;
   for (const value of parts) {
     const piece = schema.safeParse(value).data;
-    const parsed = piece
-      ? await validate(piece, { conversation, results, stored })
-      : "formato inválido.";
-    notes.push(...noteFor(value, parsed));
-    if (typeof parsed === "string") {
-      problems.push(`Peça ${answer.length + 1} — ${parsed}`);
+    const parsed = piece ? await validate(piece, { conversation, results, stored }) : invalidFormat;
+    const position = answer.length;
+    note(() => tell?.(recordOf(value, parsed), position));
+    notes.push(noteFor(value, parsed));
+    if ("code" in parsed) {
+      problems.push(`Peça ${answer.length + 1} — ${parsed.text}`);
       accepted.push(null);
       answer.push(null);
       continue;
@@ -94,9 +126,9 @@ export async function decode(
 }
 const visualKind = z.object({ type: z.enum(["chart", "table", "numbers"]) });
 /** What the next turn is told of a piece: its refusal, or the series added up into "Outros". */
-function noteFor(value: JsonValue, parsed: string | AnswerPart): string[] {
-  if (typeof parsed === "string") return [refusalNote(value, { problem: parsed })];
-  return parsed.type === "chart" && parsed.foldedSeries ? [foldedNote(parsed)] : [];
+function noteFor(value: JsonValue, parsed: PieceProblem | AnswerPart): string {
+  if ("code" in parsed) return refusalNote(value, { problem: parsed.text });
+  return parsed.type === "chart" && parsed.foldedSeries ? foldedNote(parsed) : "";
 }
 function foldedNote(chart: Extract<AnswerPart, { type: "chart" }>): string {
   const { shown, total } = chart.foldedSeries!;
@@ -153,7 +185,10 @@ async function reveal(
 function reader({ conversation, results }: Reader): (id: string) => Promise<Result> {
   const checked = new Map<string, Result>();
   return async (id) => {
-    requirePart(/^r[1-9]\d*$/u.test(id), "use um resultado rN existente.");
+    requirePart(/^r[1-9]\d*$/u.test(id), {
+      code: "piece_unknown_result",
+      text: "use um resultado rN existente.",
+    });
     try {
       const result = checked.get(id) ?? (await conversation.result(id));
       checked.set(id, result);
@@ -161,7 +196,10 @@ function reader({ conversation, results }: Reader): (id: string) => Promise<Resu
       return result;
     } catch (error) {
       if (error instanceof SourceError)
-        throw new PartError(`resultado ${id} inexistente ou indisponível.`);
+        throw new PartError({
+          code: "piece_unknown_result",
+          text: `resultado ${id} inexistente ou indisponível.`,
+        });
       throw error;
     }
   };
@@ -188,7 +226,7 @@ function completed(
 async function validate(
   piece: Candidate,
   { stored, ...context }: Reader & { stored: boolean | undefined },
-): Promise<string | AnswerPart> {
+): Promise<PieceProblem | AnswerPart> {
   if (piece.type === "text") return piece;
   const kind = { table: "tabela", chart: "gráfico", numbers: "números" }[piece.type];
   const load = reader(context);
@@ -202,7 +240,7 @@ async function validate(
       ? tableProjection(visual, result)
       : chartProjection(visual, result);
   } catch (error) {
-    if (error instanceof PartError) return kind + ": " + error.message;
+    if (error instanceof PartError) return { ...error.problem, text: kind + ": " + error.message };
     throw error;
   }
 }

@@ -101,35 +101,70 @@ async function revise(
   });
   return { id: input.id, version: input.version + 1 };
 }
+const person = { select: { name: true } } as const;
+const fileFacts = {
+  select: { id: true, fileName: true, byteLength: true, contentType: true },
+} as const;
 export const notesRouter = router({
   subjects: app.query(({ ctx }) =>
     allowedSubjects(ctx.staffUser.role).map((key) => ({ key, label: noteSubjects[key].label })),
   ),
-  list: app.input(owner).query(({ ctx, input }) =>
-    ctx.db.note.findMany({
+  list: app.input(owner).query(async ({ ctx, input }) => {
+    const notes = await ctx.db.note.findMany({
       where: { AND: [visibleNotes(ctx.staffUser), scope(input)] },
       include: {
-        attachments: {
-          where: { deletedAt: null },
+        author: person,
+        attachments: { where: { deletedAt: null }, select: { file: fileFacts } },
+        revisions: {
           select: {
-            file: { select: { id: true, fileName: true, byteLength: true, contentType: true } },
+            version: true,
+            createdAt: true,
+            editor: person,
+            risks: { select: { riskReason: true }, take: 1 },
           },
+          orderBy: { version: "desc" },
         },
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    }),
-  ),
+    });
+    return notes.map(({ revisions, ...note }) => {
+      const latest = revisions[0];
+      const risk = revisions.flatMap((revision) => revision.risks)[0];
+      return {
+        ...note,
+        /** Decided here: the page only shows what this person may do. */
+        editable: mayChangeNote(ctx.staffUser, note),
+        edited:
+          latest && latest.version > 1
+            ? { at: latest.createdAt, by: latest.editor?.name ?? null }
+            : null,
+        /** The risk this note explains, when someone linked the two. */
+        risk: risk ? { reason: risk.riskReason } : null,
+      };
+    });
+  }),
   count: app
     .input(owner)
     .query(({ ctx, input }) =>
       ctx.db.note.count({ where: { AND: [visibleNotes(ctx.staffUser), scope(input)] } }),
     ),
-  history: app.input(identity).query(({ ctx, input }) =>
-    ctx.db.noteRevision.findMany({
-      where: { noteId: input.id, note: visibleNotes(ctx.staffUser) },
+  history: app.input(identity).query(async ({ ctx, input }) => {
+    const note = { id: input.id, AND: visibleNotes(ctx.staffUser) };
+    const revisions = await ctx.db.noteRevision.findMany({
+      where: { note },
+      include: { editor: person },
       orderBy: { version: "desc" },
-    }),
-  ),
+    });
+    // A file taken off the note is no longer served, so an older version does not offer it.
+    const attached = await ctx.db.noteAttachment.findMany({
+      where: { note, deletedAt: null },
+      select: { file: fileFacts },
+    });
+    return revisions.map((revision) => ({
+      ...revision,
+      files: attached.flatMap(({ file }) => (revision.fileIds.includes(file.id) ? [file] : [])),
+    }));
+  }),
   create: app.input(content.extend({ owner, fileIds })).mutation(({ ctx, input }) =>
     ctx.db.$transaction(async (db) => {
       const { owner: target, fileIds: ids, ...fields } = input;

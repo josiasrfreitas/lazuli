@@ -1,3 +1,4 @@
+import { CalculationError } from "../codes.js";
 import type { Column, Row, Result } from "../result.js";
 import { surface } from "./sql-text.js";
 export type Units = Map<string, string | undefined>;
@@ -86,7 +87,10 @@ export function label(
     return { ...column, name, unit };
   });
   if (new Set(labeled.map((column) => column.name)).size !== columns.length)
-    throw new Error("Use nomes diferentes para as colunas monetárias.");
+    throw new CalculationError(
+      "calc_repeated_name",
+      "Use nomes diferentes para as colunas monetárias.",
+    );
   if (labeled.every((column, index) => column.name === columns[index]!.name))
     return { columns: labeled, rows };
   return {

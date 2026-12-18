@@ -10,6 +10,7 @@ import {
   GraduationCap,
   Home,
   History,
+  RefreshCw,
   Users,
   UserRoundPlus,
 } from "lucide-react";
@@ -40,6 +41,8 @@ export type NavSection = {
 
 export type NavBreadcrumb = { section: string; page: string };
 
+const RENEWAL_PATH = "/turmas/rematricula";
+
 /*
  * Only what exists today. Sections grow with shipped verticals instead of
  * promising screens that are not built (IA: navigation model).
@@ -68,6 +71,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         icon: GraduationCap,
       },
       { href: "/turmas", label: copyPt.classes, icon: BookOpen },
+      { href: RENEWAL_PATH, label: copyPt.reEnrollment, icon: RefreshCw },
       {
         href: "/aulas",
         label: copyPt.schedule,
@@ -183,7 +187,15 @@ export function navSectionsFor(role: StaffRole): NavSection[] {
   });
 }
 
+/** Re-enrollment is under Turmas in the address and an item of its own in the menu. */
+const isRenewal = (pathname: string): boolean =>
+  pathname === RENEWAL_PATH || pathname.startsWith(`${RENEWAL_PATH}/`);
+
+/** The re-enrollment pages draw their own path, next to their title. */
+export const drawsOwnPath = isRenewal;
+
 export function matchesNavHref(input: MatchesNavHrefInput): boolean {
+  if (input.href === "/turmas" && isRenewal(input.pathname)) return false;
   if (input.href === "/professor") return input.pathname === input.href;
   return input.href === "/"
     ? input.pathname === input.href
@@ -232,6 +244,12 @@ export function navReturnFor({
   );
 }
 
+function renewalReturn(url: URL, items: NavItem[]): { href: string; label: string } | null {
+  return items.some(({ href }) => href === RENEWAL_PATH)
+    ? { href: `${url.pathname}${url.search}`, label: copyPt.reEnrollment }
+    : null;
+}
+
 function returnDestination({
   back,
   parent,
@@ -249,6 +267,7 @@ function returnDestination({
     return null;
   }
   if (url.origin !== "https://lazuli.local") return null;
+  if (isRenewal(url.pathname)) return renewalReturn(url, items);
   const item = items.find(
     (candidate) =>
       candidate.href === url.pathname ||

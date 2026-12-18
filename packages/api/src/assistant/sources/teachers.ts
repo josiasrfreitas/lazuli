@@ -37,7 +37,8 @@ export const teachers: Source = {
       input: { search: "", page: 1, pageSize: limit + 1 },
       now,
     });
-    if (page.total > limit) throw new SourceError("Mais de 5000 professores.");
+    if (page.total > limit)
+      throw new SourceError("Mais de 5000 professores.", "read_too_many_rows");
     const ids = personIds?.get("professor");
     const rows = page.rows.filter((row) => !ids || ids.includes(row.id));
     const date = saoPauloDateOnly(now);

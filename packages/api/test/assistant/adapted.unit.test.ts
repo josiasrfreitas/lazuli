@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { decodeResponse } from "../../src/assistant/recover.js";
-import type { Decoded } from "../../src/assistant/parts.js";
+import type { Decoded, PieceNote } from "../../src/assistant/parts.js";
 import type { Result, Row } from "../../src/assistant/result.js";
 import { SourceError } from "../../src/assistant/sources/contract.js";
 
@@ -48,13 +48,18 @@ const line = {
   style: null,
 };
 const intro = { type: "text", text: "Veja mês a mês." };
-function respond(parts: object[], source: Result): Promise<Decoded> {
+type Told = Parameters<PieceNote>[0];
+function respond(parts: object[], source: Result & { told?: Told[] }): Promise<Decoded> {
   const conversation = {
     result: (id: string) =>
       id === "r1" ? Promise.resolve(source) : Promise.reject(new SourceError("Unavailable")),
     deliver: (text: string) => Promise.resolve({ text, unknown: [] }),
   };
-  return decodeResponse(JSON.stringify({ parts }), { conversation, results: new Map() });
+  return decodeResponse(JSON.stringify({ parts }), {
+    conversation,
+    results: new Map(),
+    tell: (piece) => source.told?.push(piece),
+  });
 }
 
 for (const form of ["line", "area", "bar", "stacked"]) {
@@ -125,4 +130,21 @@ void test("leaves a gap only where there is no data to show", async () => {
   const decoded = await respond([intro, { ...line, result: "r9" }], byTeacher(2, ["valor"]));
   assert.equal(decoded.answer[1], null);
   assert.match(decoded.notes[0]!, /não estão neste resultado/u);
+});
+
+void test("keeps the new pieces in the log as they were asked, with a code for each change", async () => {
+  const number = { result: "r1", column: "valor", label: "Agora", compare: null };
+  const numbers = { type: "numbers", width: "full", items: [number] };
+  const told: Told[] = [];
+  const ring = { ...line, form: "ring", split: null };
+  await respond([intro, line, ring, numbers], { ...byTeacher(12, ["valor"]), told });
+  await respond([intro, line], { ...byTeacher(12, []), told });
+  assert.deepEqual(told, [
+    { type: "text", outcome: "accepted" },
+    { type: "chart", form: "line", outcome: "adapted", code: "chart_many_series" },
+    { type: "chart", form: "ring", outcome: "refused", code: "chart_slices" },
+    { type: "numbers", outcome: "refused", code: "piece_numbers" },
+    { type: "text", outcome: "accepted" },
+    { type: "chart", form: "line", outcome: "adapted", code: "chart_many_series" },
+  ]);
 });

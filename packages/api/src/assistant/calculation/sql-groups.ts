@@ -1,3 +1,4 @@
+import { CalculationError } from "../codes.js";
 import type { SqlRequest } from "./contract.js";
 import { Workspace } from "./workspace.js";
 import { maskLiterals } from "./sql-text.js";
@@ -67,6 +68,9 @@ export async function sqlTotals({
     sql.slice(0, start) + "SELECT " + metrics.join(",") + " " + sql.slice(from, group);
   const result = await new Workspace(tables, signal).verify(statement);
   if (result.status !== "ok" || result.truncated || result.rows.length !== 1)
-    throw new Error("Não foi possível conferir o total geral. Reveja o agrupamento.");
+    throw new CalculationError(
+      "calc_unavailable",
+      "Não foi possível conferir o total geral. Reveja o agrupamento.",
+    );
   return { grouped: true, grand: result.rows[0] };
 }

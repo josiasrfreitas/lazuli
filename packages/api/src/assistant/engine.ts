@@ -2,6 +2,7 @@ import { withoutInvalidCalls, toolHint } from "./tool-feedback.js";
 import { failureDetails, type FailureDetails } from "./diagnostics.js";
 import { AssistantError } from "./failure.js";
 import { EngineError } from "./engine-error.js";
+import { newRecord, note, type AnswerRecord } from "./record.js";
 import { outputLimit } from "./meter.js";
 import {
   NoSuchToolError,
@@ -57,8 +58,11 @@ type Report = {
   close?: () => Promise<void>;
   finish?: (usage: LanguageModelUsage) => Promise<void>;
   call?: (name: string, input: object) => void;
+  /** Filled while the answer is made, so that it also tells how far a failed one went. */
+  record?: AnswerRecord;
 };
 type Run = {
+  record: AnswerRecord;
   timing: { step: number; startedAt: number };
   report: Report;
   model: LanguageModel;
@@ -162,6 +166,7 @@ async function attempt(
       abort,
       catalog,
       previous: runState.previous,
+      record: (call) => note(() => runState.record.tools.push(call)),
     }),
     onStepEnd: async (step) => {
       completed++;
@@ -176,6 +181,7 @@ async function attempt(
     stopWhen: () => rewrite || completed >= initialSteps,
     prepareStep: ({ messages: input }) => {
       runState.timing.step++;
+      note(() => runState.record.steps++);
       runState.timing.startedAt = performance.now();
       return {
         toolChoice: rewrite || completed >= initialSteps - 1 ? "none" : "auto",
@@ -193,7 +199,12 @@ async function attempt(
   for (const step of steps.slice(0, -1)) {
     messages.push(...withoutInvalidCalls(step.response.messages, rejectedCalls(step.toolCalls)));
   }
-  const decoded = await decodeResponse(last.text, { conversation, results });
+  const number = rewrite ? 2 : 1;
+  const decoded = await decodeResponse(last.text, {
+    conversation,
+    results,
+    tell: (piece) => runState.record.pieces.push({ attempt: number, ...piece }),
+  });
   return { decoded, response: last.response.messages };
 }
 
@@ -219,23 +230,34 @@ function needsRepair(decoded: Decoded): boolean {
   return decoded.unknown || decoded.problems.length > 0;
 }
 
+async function repair(
+  messages: ModelMessage[],
+  { first, state }: { first: Candidate; state: Run },
+): Promise<Candidate> {
+  note(() => {
+    state.record.repair = first.decoded.unknown ? "unknown_alias" : "refused_piece";
+  });
+  const retry = [...messages, ...first.response, repairRequest(first.decoded)];
+  try {
+    const second = await attempt(retry, { state, rewrite: true });
+    if (second.decoded.unknown) throw new EngineError("unknown_reference");
+    if (first.decoded.unknown || !worse(first.decoded, second.decoded)) return second;
+  } catch (error) {
+    state.signal.throwIfAborted();
+    if (first.decoded.unknown || error instanceof AssistantError) throw error;
+    state.report.failure?.(failureDetails(error instanceof Error ? error : null, state.timing));
+  }
+  return first;
+}
 async function generate(messages: ModelMessage[], state: Run): Promise<Decoded> {
   const first = await attempt(messages, { state, rewrite: false });
-  let chosen = first;
-  if (needsRepair(first.decoded)) {
-    const retry = [...messages, ...first.response, repairRequest(first.decoded)];
-    try {
-      const second = await attempt(retry, { state, rewrite: true });
-      if (second.decoded.unknown) throw new EngineError("unknown_reference");
-      if (first.decoded.unknown || !worse(first.decoded, second.decoded)) chosen = second;
-    } catch (error) {
-      state.signal.throwIfAborted();
-      if (first.decoded.unknown || error instanceof AssistantError) throw error;
-      state.report.failure?.(failureDetails(error instanceof Error ? error : null, state.timing));
-    }
-  }
+  const chosen = needsRepair(first.decoded) ? await repair(messages, { first, state }) : first;
   state.signal.throwIfAborted();
   messages.push(...chosen.response);
+  note(() => {
+    state.record.delivered = chosen === first ? 1 : 2;
+    state.record.fallback = chosen.decoded.alternative ?? false;
+  });
   return chosen.decoded;
 }
 export async function emit(
@@ -339,6 +361,7 @@ export function createAssistant(model: LanguageModel, report: Report = {}): Answ
         signal,
       );
       const state = {
+        record: report.record ?? newRecord(),
         timing,
         report,
         model,

@@ -1,3 +1,4 @@
+import { CalculationError } from "../codes.js";
 import { rejectAmbiguous } from "./ambiguous-column.js";
 import type { Cell, Result, Row } from "../result.js";
 const precision = 10;
@@ -6,7 +7,7 @@ export function check(
   ok: boolean | number | string | Result | undefined | null,
   hint: string,
 ): asserts ok {
-  if (!ok) throw new Error(hint);
+  if (!ok) throw new CalculationError("calc_steps_invalid", hint);
 }
 export const safe = (name: string | undefined): name is string =>
   typeof name === "string" &&
