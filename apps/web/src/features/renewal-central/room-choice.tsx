@@ -27,10 +27,13 @@ export function ConfirmRoom({
   state,
   onReview,
   quiet = false,
+  second = false,
 }: {
   state: RoomState;
   onReview: (review: Review) => void;
   quiet?: boolean;
+  /** Something else is the main action now. */
+  second?: boolean;
 }): ReactElement | null {
   const ready = readyIn(state);
   if (ready === 0) return null;
@@ -41,7 +44,7 @@ export function ConfirmRoom({
         onReview({ title: roomTitle(state.room), roomIds: [state.room.id], only: "confirm" })
       }
       size="sm"
-      variant={quiet ? "secondary" : "primary"}
+      variant={quiet || second ? "secondary" : "primary"}
     >
       {formatMessage(copyPt.renewalConfirmPerson, ready)}
     </Button>

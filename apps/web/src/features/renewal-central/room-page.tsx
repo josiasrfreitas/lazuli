@@ -10,16 +10,27 @@ import { Badge, Button, EmptyState, InlineSkeleton, RecordPager } from "@lazuli/
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import { formationUrl } from "~/features/class-organization/links";
 import { trpc } from "~/lib/trpc";
 import { AsideLayout } from "./aside-layout";
 import { useCentral, type Central } from "./data";
+import { ClosedRoom } from "./closed-rooms";
 import { LoadFailure } from "./empty";
+import { FormClass } from "./form-class";
+import {
+  publicationOf,
+  queueOf,
+  servesLead,
+  useFormation,
+  type ClassPlan,
+  type OrganizationBoard,
+  type Publication,
+} from "./formation";
 import { Frame } from "./frame";
 import { GapsButton } from "./gaps-button";
 import { centralHref, personHref, roomHref } from "./location";
 import {
   counted,
+  isOver,
   matchesFilter,
   roomState,
   roomStates,
@@ -40,6 +51,9 @@ import { useChosen } from "./memory";
 import { DragLayer } from "./drag";
 import { ReviewDialog, type Review } from "./review";
 import { ConfirmRoom } from "./room-choice";
+import { RoomLeads } from "./leads";
+import { PublishObstacles, PublishRoom } from "./publish";
+import { RoomMenu } from "./room-menu";
 import { SelectionBar } from "./selection-bar";
 import { homeItem, isGone, roomSentence } from "./shared";
 
@@ -51,17 +65,28 @@ type RoomModel = {
   /** It was closed, or belongs to another semester. */
   gone: boolean;
   retry: () => void;
+  formation: OrganizationBoard | undefined;
+  /** The same room in the class setup, also after it was closed. */
+  plan: ClassPlan | undefined;
+  publication: Publication | undefined;
 };
 
 /** What the school already brought is on screen at once; the room itself arrives over it. */
 function useRoom(id: string): RoomModel {
-  const central = useCentral();
+  const central = useCentral(id);
   const { board, semesterId } = central;
   const query = trpc.semesterOrganization.central.room.useQuery(
     { semesterId, roomId: id },
     { enabled: semesterId !== "", retry: (count, error) => !isGone(error) && count < 1 },
   );
   const { data } = query;
+  const formation = useFormation(semesterId);
+  const plan = formation?.plans.find((item) => item.id === id);
+  const today = board?.today;
+  const publication = useMemo(
+    () => (formation && plan && today ? publicationOf(plan, { formation, today }) : undefined),
+    [formation, plan, today],
+  );
   const state = useMemo(() => {
     if (data) return roomState(data.room, { people: data.people, minimum: data.settings.minimum });
     const room = board?.rooms.find((item) => item.id === id);
@@ -75,6 +100,9 @@ function useRoom(id: string): RoomModel {
     failed: central.failed || (query.isError && !data),
     gone: isGone(query.error) || central.without,
     retry: () => void query.refetch(),
+    formation,
+    plan,
+    publication,
   };
 }
 /** The other rooms of the list this one was opened from. */
@@ -104,7 +132,7 @@ function RoomPager({ id, central }: { id: string; central: Central }): ReactElem
   );
 }
 
-/** A published room has its own page; until then it only exists in the class setup. */
+/** A published room also has its own page, with its lessons. */
 function SystemRoom({ room }: { room: Room }): ReactElement | null {
   if (!room.classId) return null;
   return (
@@ -188,7 +216,8 @@ function Occupancy({ state, settings }: Pick<RoomModel, "state" | "settings">): 
 }
 
 /** Who has no room and is on the same stage as this one. */
-function WaitingForSeat({ room, central }: { room: Room; central: Central }): ReactElement {
+function WaitingForSeat({ room, model }: { room: Room; model: RoomModel }): ReactElement {
+  const { central, formation, plan } = model;
   const { board, place, semesterId } = central;
   const waiting = useMemo<Seat[] | undefined>(
     () =>
@@ -198,15 +227,25 @@ function WaitingForSeat({ room, central }: { room: Room; central: Central }): Re
       ),
     [board, room.stageId],
   );
+  const interested =
+    plan &&
+    formation?.waitingLeads.some((lead) =>
+      lead.allocationPlanId ? lead.allocationPlanId === plan.id : servesLead(lead, plan),
+    );
   return (
-    <section className="grid content-start gap-3 rounded-lg bg-card p-4 lg:min-h-0 lg:grid-rows-[auto_minmax(0,1fr)]">
-      <h2 className="text-h3 font-semibold">{copyPt.renewalWaitingForSeat}</h2>
+    <section className="scrollbar-subtle grid content-start gap-3 rounded-lg bg-card p-4 lg:min-h-40 lg:overflow-y-auto">
+      <div className="flex min-h-8 items-center justify-between gap-2">
+        <h2 className="text-h3 font-semibold">{copyPt.renewalWaitingForSeat}</h2>
+        {formation && board && crowded(room, { board, formation }) && (
+          <FormClass formation={formation} place={place} stageId={room.stageId} />
+        )}
+      </div>
       {waiting === undefined && <InlineSkeleton className="w-40" />}
-      {waiting?.length === 0 && (
+      {waiting?.length === 0 && !interested && (
         <EmptyState className="py-4" icon={<UserSearch />} title={copyPt.renewalNobodyWaiting} />
       )}
       {waiting && waiting.length > 0 && (
-        <ul className="scrollbar-subtle grid content-start gap-1 overflow-y-auto">
+        <ul className="grid content-start gap-1">
           {waiting.map((seat) => (
             <Case
               key={seat.person.id}
@@ -218,21 +257,22 @@ function WaitingForSeat({ room, central }: { room: Room; central: Central }): Re
           ))}
         </ul>
       )}
+      {formation && plan && <RoomLeads formation={formation} room={plan} />}
     </section>
   );
 }
 
-function SetupLink({ id, semesterId }: { id: string; semesterId: string }): ReactElement {
-  return (
-    <Button
-      nativeButton={false}
-      render={<Link href={formationUrl({ semestre: semesterId, turma: id })} />}
-      size="sm"
-      variant="secondary"
-    >
-      {copyPt.renewalOpenSetup}
-    </Button>
-  );
+/** The rooms of this stage cannot take everyone who waits for it. */
+function crowded(
+  { stageId }: Room,
+  { board, formation }: { board: Board; formation: OrganizationBoard },
+): boolean {
+  if (!stageId || isOver(board)) return false;
+  const seats = board.rooms
+    .filter((room) => room.stageId === stageId)
+    .reduce((sum, room) => sum + room.vacant, 0);
+  const group = queueOf(formation).find((item) => item.stageId === stageId);
+  return group !== undefined && group.rows.length + group.leads.length > seats;
 }
 
 /** Once published, the class carries its own notes and the ones written before. */
@@ -300,11 +340,15 @@ function PickedBar({
   );
 }
 
-function RoomAside({ model: { central, state, settings } }: { model: RoomModel }): ReactElement {
+function RoomAside({ model }: { model: RoomModel }): ReactElement {
+  const { central, state, settings, formation, publication } = model;
   return (
     <>
       <Occupancy settings={settings} state={state} />
-      {state && <WaitingForSeat central={central} room={state.room} />}
+      {formation && publication && central.board && !isOver(central.board) && (
+        <PublishObstacles formation={formation} place={central.place} publication={publication} />
+      )}
+      {state && <WaitingForSeat model={model} room={state.room} />}
     </>
   );
 }
@@ -320,11 +364,12 @@ function Content({
   gaps: boolean;
   onReview: (review: Review) => void;
 }): ReactElement {
-  const { central, state, failed, gone, retry } = model;
+  const { central, state, failed, gone, retry, plan } = model;
   const [picked, setPicked] = useChosen(`room:${id}`);
   const chosen = (state?.seats ?? [])
     .map(({ person }) => person)
     .filter((person) => picked.includes(person.id));
+  if (gone && plan && !plan.active) return <ClosedRoom place={central.place} plan={plan} />;
   if (gone || failed) return <Failure central={central} gone={gone} retry={retry} />;
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -368,6 +413,37 @@ function Content({
   );
 }
 
+/** Publishing is the main action while there is someone to publish; then, confirming. */
+function RoomActions({
+  model: { central, state, formation, plan, publication },
+  onReview,
+}: {
+  model: RoomModel;
+  onReview: (review: Review) => void;
+}): ReactElement | null {
+  const { board } = central;
+  if (!state) return null;
+  const setup =
+    board && formation && plan && publication && !isOver(board)
+      ? { board, formation, plan, publication }
+      : null;
+  const publishing = setup !== null && setup.publication.ready.length > 0;
+  return (
+    <>
+      {setup && (
+        <RoomMenu
+          {...setup}
+          central={central}
+          empty={setup.publication.ready.length === 0}
+          room={state.room}
+        />
+      )}
+      <ConfirmRoom onReview={onReview} second={publishing} state={state} />
+      {setup && <PublishRoom {...setup} today={setup.board.today} />}
+    </>
+  );
+}
+
 /** Level 2: who stays in this room? */
 export function RoomPage({ id }: { id: string }): ReactElement {
   const model = useRoom(id);
@@ -383,14 +459,7 @@ export function RoomPage({ id }: { id: string }): ReactElement {
   );
   return (
     <Frame
-      actions={
-        state && (
-          <>
-            <SetupLink id={id} semesterId={central.semesterId} />
-            <ConfirmRoom onReview={setReview} state={state} />
-          </>
-        )
-      }
+      actions={<RoomActions model={model} onReview={setReview} />}
       central={central}
       id={id}
       lead={gone ? null : lead}
