@@ -286,6 +286,10 @@ const answers: readonly { when: string; parts: readonly (Part | string)[] }[] = 
     parts: [FORMATTED, summary, totalled, "Quer ver quem ainda não pagou?"],
   },
   {
+    when: "resumo",
+    parts: [FORMATTED],
+  },
+  {
     when: "barras e linha",
     parts: [chart("revenue", { ...monthly, form: "combo" })],
   },

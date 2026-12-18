@@ -12,6 +12,7 @@ import answer from "../inicio/answer/answer.module.css";
 import styles from "./assistant.module.css";
 import {
   isPiled,
+  chartSpan,
   isRound,
   isTimeline,
   LYING_DOWN,
@@ -31,7 +32,6 @@ import chart from "./chart.module.css";
 import { formatAmount } from "./columns";
 import { FormSelect } from "./form-select";
 import { tableNotice } from "./table-part";
-import type { Span } from "./table-view";
 import { Notice, ReadNotice } from "./part-frame";
 import { useResult } from "./use-result";
 
@@ -192,15 +192,6 @@ function About({
   );
 }
 
-/** Past this many points a chart takes the whole column. */
-const FEW_POINTS = 8;
-
-/** A ring reads best small, and a few bars spread over a wide card are far from one another. */
-function spanOf(model: ChartModel | null): Span {
-  if (model && isRound(model.form)) return "narrow";
-  return model && model.rows.length > FEW_POINTS ? "column" : "medium";
-}
-
 export function ChartPart({ part }: { part: ChartRequest }): ReactElement {
   const [chosen, setChosen] = useState<ChartForm | null>(null);
   const { window, failure, retry } = useResult({
@@ -219,7 +210,7 @@ export function ChartPart({ part }: { part: ChartRequest }): ReactElement {
     <section
       aria-label={part.title}
       className={cn(answer.card, styles.card)}
-      data-span={spanOf(model)}
+      data-span={chartSpan(model?.form ?? part.form)}
     >
       <header className={answer.header}>
         <h3 className={answer.title}>{part.title}</h3>

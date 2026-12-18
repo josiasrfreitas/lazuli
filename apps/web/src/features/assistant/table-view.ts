@@ -49,14 +49,14 @@ export function scaleOf(rows: readonly Row[], column: Column): { min: number; ma
  * table's own sum. In rem, the same as in the CSS. The conversation's column is `column`; only what
  * does not fit in it goes on to `wide`, to both sides of the column.
  */
-export const SPANS = { narrow: 30, medium: 40, column: 52, wide: 68 } as const;
+export const SPANS = { narrow: 30, medium: 40, column: 60, wide: 68 } as const;
 export type Span = keyof typeof SPANS;
 const ORDER = ["narrow", "medium", "column", "wide"] as const satisfies readonly Span[];
 /** The card's own padding at both sides, less the cells' that reach into it, and the frame. */
 const CARD_ROOM = 6;
 
 /** The most columns each card is expected to hold. */
-const USUAL = { narrow: 2, medium: 4, column: 6, wide: Infinity } as const;
+const USUAL = { narrow: 2, medium: 4, column: 7, wide: Infinity } as const;
 
 /** What the card will probably take, before its rows are here: the number of columns says it. */
 export function expectedSpan(columns: number): Span {

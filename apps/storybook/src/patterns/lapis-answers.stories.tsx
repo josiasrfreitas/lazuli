@@ -86,3 +86,5 @@ export const MoneyByMonth: Story = asking("Quanto recebemos por mês?", "Recebid
 export const BarsAndLine: Story = asking("Mostre em barras e linha", "Recebido por mês");
 
 export const HeatMap: Story = asking("Quais horários são mais cheios?", "Alunos por dia e horário");
+
+export const TextOnly: Story = asking("Me dê um resumo", "Como está dezembro");

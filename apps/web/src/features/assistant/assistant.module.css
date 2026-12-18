@@ -161,14 +161,14 @@
 /* ── The conversation's width ────────────────────────────────────────────────── */
 
 /*
- * One centred column of 52rem. The question, the answer and the composer share both its edges, so
+ * One centred column of 60rem. The question, the answer and the composer share both its edges, so
  * nothing moves sideways between asking and being answered; prose keeps to 45rem of it. Only a
  * table whose columns do not fit leaves the column, to both sides at once. The scroller takes the
  * whole page, gutters included, so the wheel works anywhere and the button down has its place.
  */
 .screen {
   --lapis-reading: 45rem;
-  --lapis-column: 52rem;
+  --lapis-column: 60rem;
   --lapis-widest: 68rem;
   --lapis-gutter: 1.5rem;
   --lapis-measure: var(--lapis-reading);
@@ -301,7 +301,7 @@
 }
 
 .card[data-span="column"] {
-  --span: 52rem;
+  --span: 60rem;
 }
 
 .card[data-span="wide"] {

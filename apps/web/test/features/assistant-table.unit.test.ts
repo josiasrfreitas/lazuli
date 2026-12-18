@@ -11,7 +11,13 @@ import {
   writtenIn,
   type Fit,
 } from "../../src/features/assistant/table-fit";
-import { groupedLines, groupRows, scaleOf, spanFor } from "../../src/features/assistant/table-view";
+import {
+  groupedLines,
+  groupRows,
+  roomIn,
+  scaleOf,
+  spanFor,
+} from "../../src/features/assistant/table-view";
 
 /** Seven pixels a letter: enough to tell what fits from what does not. */
 const ruler = (text: string): number => text.length * 7;
@@ -118,6 +124,11 @@ void it("leaves the column only when the columns do not fit with their headings 
     [2, 5, 8].map((one) => spanOf(one)),
     ["narrow", "column", "wide"],
   );
+});
+
+void it("gives a table sixty rem before it leaves the column, and the phone's own width there", () => {
+  assert.equal(roomIn("column", { width: 1088, rem: 16 }), 954);
+  assert.equal(roomIn("column", { width: 342, rem: 16 }), 336);
 });
 
 void it("names a group again on the page where it goes on, with its whole count", () => {

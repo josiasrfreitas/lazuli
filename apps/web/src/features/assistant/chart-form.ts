@@ -89,6 +89,11 @@ export function isRound(form: ChartForm): boolean {
   return form === "ring" || form === "pie";
 }
 
+/** A ring reads best small. Everything with axes takes the whole column, whatever its points. */
+export function chartSpan(form: ChartForm | undefined): "narrow" | "column" {
+  return form && isRound(form) ? "narrow" : "column";
+}
+
 export function isPiled(form: ChartForm): boolean {
   return form === "stacked" || form === SHARES;
 }

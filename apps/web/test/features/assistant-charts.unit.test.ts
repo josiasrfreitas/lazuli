@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { AssistantColumn, AssistantRow, ResultWindow } from "@lazuli/api";
 
-import type { ChartForm, ChartRequest } from "../../src/features/assistant/chart-form.js";
+import {
+  chartSpan,
+  type ChartForm,
+  type ChartRequest,
+} from "../../src/features/assistant/chart-form.js";
 import {
   chartColumns,
   chartModel,
@@ -153,6 +157,12 @@ void it("draws the seven largest of twelve series and adds the rest up, a namele
   // The five smallest: 1 + 2 + 3 + 4 + 5.
   assert.ok(model?.rows.every((row) => row["value7"] === 15));
   assert.match(model?.colors.at(-1) ?? "", /muted-foreground/u);
+});
+
+void it("gives the whole column to every chart with axes, and a small card to a ring", () => {
+  const wide = ["bar", "bar-horizontal", "stacked", "line", "area", "combo", "heatmap"] as const;
+  for (const form of [...wide, "stacked-100" as const]) assert.equal(chartSpan(form), "column");
+  assert.deepEqual([chartSpan("ring"), chartSpan("pie")], ["narrow", "narrow"]);
 });
 
 void it("names each measure in the legend, and none of them alone in the header", () => {
