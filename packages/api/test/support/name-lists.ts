@@ -3,7 +3,8 @@ import { createLists } from "../../src/assistant/names/lists.js";
 /* A tiny stand-in for the lists, which are built outside the repository. */
 const vocabulary =
   "escreve uma mensagem sobre o saiu hoje de forma deve aula mais conta veio alta horta pagou liga " +
-  "rua escola identidade quanto entrou em sem notas finais nascidos entre data nascimento tem luz passaporte final saldo quantas reais";
+  "rua escola identidade quanto entrou em sem notas finais nascidos entre data nascimento tem luz passaporte final saldo quantas reais " +
+  "mostre as turmas por semestre";
 export const lists = createLists({
   vocabulary: new Map(vocabulary.split(" ").map((word) => [word, 9000])),
   first: new Map([
