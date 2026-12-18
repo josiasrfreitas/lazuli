@@ -997,6 +997,11 @@ void it("leaves the end of the track for the team to decide, unless a repeat is 
   const central = await caller().semesterOrganization.central.board(input);
   const person = central.people.find((row) => row.studentId === finishing.id);
   assert.equal(person?.finishing, "open");
+  const repeat = central.people.find((row) => row.studentId === repeating.id);
+  assert.ok(repeat);
+  assert.equal(repeat.finishing, null);
+  const selection = [{ id: repeat.id, version: repeat.version }];
+  await caller().semesterOrganization.central.decide({ ...input, action: "confirm", selection });
 });
 
 void it("restarts provisional placements while keeping real confirmations, marks, scheduled entries and student follow-up", async () => {
