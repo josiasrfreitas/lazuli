@@ -8042,7 +8042,6 @@
   "chatUsageReached": "Limit reached",
   "chatUsageRenewsIn": "renews in {0}",
   "chatUsageRenewsSoon": "renews in a moment",
-  "chatUsageExempt": "The weekly limit does not block SYSTEM_ADMIN. The school’s monthly limit applies to everyone.",
   "chatUsageEstimated": "estimated",
   "settingsGroupAssistant": "Assistant",
   "settingsAppearance": "Appearance and language",
