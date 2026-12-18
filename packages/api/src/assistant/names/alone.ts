@@ -2,7 +2,7 @@
 import type { Lists } from "./lists.js";
 import { plain, schoolWords } from "./words.js";
 
-export type State = "pass" | "doubtful" | "hidden" | "contact" | "person" | "other";
+export type State = "pass" | "doubtful" | "acronym" | "hidden" | "contact" | "person" | "other";
 
 const shortestFix = 5;
 const endings = ["", "a", "o", "e"];

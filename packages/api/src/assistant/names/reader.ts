@@ -4,6 +4,7 @@ import type { Span } from "./span.js";
 import {
   beforePerson,
   goOn,
+  kin,
   neverNames,
   personVerbs,
   places,
@@ -121,7 +122,19 @@ export class Reader {
   private hides(index: number): boolean {
     const token = this.list[index];
     if (token?.state === "doubtful") return this.named(index);
+    if (token?.state === "acronym") return this.surname(index);
     return token?.state === "pass" && !connectors.has(token.word) && this.drawn(index);
+  }
+  /** "João ZYLB", "a mãe do KWAN", "o KWAN deve": capitals nobody knows, said of a person. */
+  private surname(index: number): boolean {
+    return this.afterPerson(index) || this.acts(index) || this.beside(index, 1)?.word === "deve";
+  }
+  private afterPerson(index: number): boolean {
+    const previous = this.beside(index, -1);
+    if (!previous) return false;
+    if (isName(previous) || beforePerson.has(previous.word)) return true;
+    if (owners.has(previous.word)) return kin.has(this.beside(index - 1, -1)?.word ?? "");
+    return previous.state === "doubtful" && this.lists.opens(previous.word);
   }
   /** A doubtful word, with any clue that it names somebody here. */
   private named(index: number): boolean {

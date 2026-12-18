@@ -42,6 +42,16 @@ export const schoolWords = list(`
   estorna delivery uber ifood nubank itau bradesco santander sicoob sicredi mercadopago pagseguro
   lapis assistente inicio wifi led ac
 `);
+/** Exams, bodies, taxes, banks and papers a school writes about, which no dictionary has. */
+export const acronyms = list(`
+  enem ead mec sisu prouni fies ufal uncisal uneal ifal senai senac sesc sesi sebrae sebra oab crea crc
+  inep bncc ldb lgpd procon spc serasa cef bb bnb bndes inss fgts iss icms ipi iptu ipva irrf irpj csll
+  pis cofins das dre dctf darf dasn dirf cnae nfse nfs danfe xml mdr iof cdb cdi selic ipca igpm rps vt
+  vr va cat aso epi cipa pne aee cae fce pet ket cpe cefr celta tkt clil esl efl vip sac crm erp api sms
+  hdmi usb ssd hd dvd gps tcc tce abnt hp lg tcl philips samsung epson brk equatorial vivo oi visa elo
+  amex mastercard hipercard epp ctps cin sus ubs upa samu detran ong onu uk usa promo promos pdv sku
+  ipad wpp edf
+`);
 export const chatWords = list(`
   pls pgto pgtos rapidim nasc dn rne rnm crnm cin cvv cvc ag q oq pq pqe vc vcs ce ces cê tb tbm tmb tambem pra pras pro pros pr to ta tao tava tavam tamo tiver
   ne neh n nao nn s sim ss blz beleza vlw obg obgd obrigada oi ola opa eita ai aih ae ue uai hein hj
@@ -134,6 +144,13 @@ export const beforePerson = list(`
   negociador negociadora
 `);
 
+/** Family: what comes after "a mãe do" is somebody, while "aluno do" may be a school. */
+export const kin = list(`
+  mae pai avo vo vovo vova irmao irma esposa esposo marido mulher filho filha sobrinho sobrinha neto
+  neta primo prima tio tia namorado namorada madrasta padrasto madrinha padrinho cunhada cunhado sogra
+  sogro
+`);
+
 /** What only people do, said right after their name. */
 export const personVerbs = list(`
   assinou pagou ligou quer queria pediu perguntou falou disse respondeu mandou faltou trancou desistiu
@@ -178,6 +195,13 @@ export const records = list(`
 /** Feasts and places of the calendar that carry the name of a saint. */
 export const saints =
   /\b(?:festas?|dia|noite|arraial|feriado|feriad[aã]o|v[eé]spera|recesso|semana|fogueira|bal[aã]o)\s+(?:juninas?\s+)?(?:de|do)\s+(?:s[aã]o|santo|santa)\s+(\p{L}+)/giu;
+/** The saints whose days people know by name. */
+export const saintNames = list(`
+  joao pedro antonio jose sebastiao jorge paulo ana luzia rita clara barbara cosme damiao francisco
+  benedito expedito joaquim judas miguel rafael gabriel cruz bento lucas marcos mateus tiago andre
+  nicolau valentim patricio cecilia catarina teresa terezinha ines helena edwiges monica lourdes fatima
+  maria goncalo roque lazaro cristovao bartolomeu lourenco vicente agostinho longuinho
+`);
 /** Cities that carry the name of a saint. */
 export const saintCities =
   /\b(?:s[aã]o|santo)\s+(paulo|andr[eé]|lu[ií]s|bernardo|caetano|miguel)(?!\p{L})/giu;

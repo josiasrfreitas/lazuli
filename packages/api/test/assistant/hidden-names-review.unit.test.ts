@@ -84,8 +84,6 @@ void it("hides a phone whatever separates or writes its digits", () => {
     "90000~1234",
     "+55_82_90000_1234",
     "82|3000|1234",
-    "8,2,9,0,0,0,0,1,2,3,4",
-    "8|2|9|0|0|0|0|1|2|3|4",
     [..."82900001234"].map((digit) => `${digit}\uFE0F\u20E3`).join(""),
     [..."82900001234"].map((digit) => `${digit}\uFE0F\u20E3`).join(" "),
     "٨٢ ٩٠٠٠٠ ١٢٣٤",
@@ -143,6 +141,92 @@ void it("tells a code somebody typed from its own", () => {
     ["PESSOA_NAO_LOCALIZADA_001 e Jorge", "PESSOA NAO LOCALIZADA 001 e TERMO_001"],
   ] as const)
     assert.equal(masked(text), output);
+});
+
+void it("passes the acronyms of the school, whatever stands before them", () => {
+  for (const text of [
+    "pagamento do PIX",
+    "cadastro do CPF",
+    "nota do TOEFL",
+    "aluno TDAH",
+    "aula do PPT",
+    "turma do KIDS",
+    "aluno PCD",
+    "prova do ENEM",
+    "nota do EAD",
+    "boleto do FGTS",
+  ])
+    assert.equal(masked(text), text);
+  assert.equal(masked("Jorge TDAH"), "TERMO_001 TDAH");
+});
+
+void it("leaves dates, amounts and grades in a row as they are", () => {
+  for (const text of [
+    "15/9/2026, 1500 reais",
+    "15-9-2026, 1500 reais",
+    "15.9.26, 1500 reais",
+    "de 25, 900, 150, 200",
+    "35, 900, 150, 200",
+    "35, 95000, 3000",
+    "35,95000,3000",
+    "12 | 2500 | 3000",
+    "45 | 2347 | 9512",
+    "12; 2500; 3000",
+    "7,5,9,8,7,6,9,8,7,6,8",
+    "7|5|9|8|7|6|9|8|7|6",
+    "8:00, 9:30, 14:00, 15:30",
+    "12 * 350 * 3000",
+  ])
+    assert.equal(masked(text), text);
+});
+
+void it("does not take a street, a set or a sign for an address or a contact", () => {
+  for (const text of [
+    "rua clara e tem luz",
+    "tv samsung",
+    "tv da escola",
+    "aula@ 20 reais",
+    "aula @ 14h. hoje tem",
+  ])
+    assert.equal(masked(text), text);
+});
+
+void it("locks shortened streets and a page said after its owner", () => {
+  for (const text of [
+    "r. kauê zylber",
+    "tv kauê zylber 12",
+    "Edf. Kauê Zylber",
+    "R. Kauê Zylber",
+  ]) {
+    assert.equal(masked(text), contact, text);
+    locked(text, text);
+  }
+  const page = "o instagram da Ana Carolina é joana_silva22";
+  assert.equal(masked(page), `o instagram da ALUNO_001 é ${contact}`);
+  // The initial of somebody is no street.
+  assert.equal(masked("jorge r. zylber deve"), "TERMO_001 r. TERMO_002 deve");
+});
+
+void it("hides a phone with the other signs", () => {
+  for (const text of [
+    "82;90000;1234",
+    "82:90000:1234",
+    "82*90000*1234",
+    "82; 90000; 1234",
+    "82 3000, 1234",
+    "(82) 3000; 1234",
+  ])
+    assert.equal(masked(text), contact, text);
+  assert.equal(masked("whatsapp 82, 90000, 1500"), `whatsapp ${contact}`);
+  assert.equal(masked("whatsapp 8,2,9,0,0,0,0,1,2,3,4"), `whatsapp ${contact}`);
+});
+
+void it("hides a surname in capitals that owes or has kin, and a name that is no saint", () => {
+  assert.equal(masked("o KWAN deve"), "o TERMO_001 deve");
+  assert.equal(masked("a mãe do KWAN"), "a mãe do TERMO_001");
+  assert.equal(masked("aluno do KWAN"), "aluno do KWAN");
+  assert.equal(masked("semana de santo Kauê"), "semana de santo TERMO_001");
+  assert.equal(masked("semana de santo antônio"), "semana de santo antônio");
 });
 
 void it("reads hostile separators quickly", () => {

@@ -11,12 +11,19 @@ const network = "instagram|insta|facebook|tiktok|telegram|twitter|linkedin|threa
 const shapes = [
   new RegExp(String.raw`${piece}@${piece}`, "gu"),
   // "joana @ exemplo.com", "joana (arroba) exemplo.com", "joana @ exemplo . com"
-  new RegExp(String.raw`${piece}${at}${piece}\s{0,3}\.\s{0,3}${piece}`, "giu"),
-  // "joana@ exemplo": glued to what comes before it, the sign is not "aula @ 14h".
-  new RegExp(String.raw`${piece}@\s{1,3}${piece}`, "gu"),
-  // "instagram joana_silva", "insta é joana.silva"
+  new RegExp(String.raw`${piece}${at}${piece}\.${piece}`, "giu"),
   new RegExp(
-    String.raw`(?<!\p{L})(?:${network})(?:\s{0,2}(?:[:=-]|\s(?:é|eh|del[ae])(?!\p{L}))){0,3}\s{0,3}(?<!\p{L})((?=[\p{N}_.]{0,30}\p{L})[\p{L}\p{N}_]{1,30}(?:[_.][\p{L}\p{N}_]{1,30}){1,5})`,
+    String.raw`${piece}${at}${piece}\s{0,3}\.\s{0,3}(?:com|net|org|edu|gov|br)(?!\p{L})(?:\s{0,3}\.\s{0,3}br(?!\p{L}))?`,
+    "giu",
+  ),
+  // "joana@ gmail": only a known house, since "meta@ 20" is written too.
+  new RegExp(
+    String.raw`${piece}\s{0,3}@\s{0,3}(?:gmail|hotmail|outlook|yahoo|icloud|live|uol|bol|terra)(?!\p{L})`,
+    "giu",
+  ),
+  // "instagram joana_silva", "insta é joana.silva", "o insta da joana é joana_silva"
+  new RegExp(
+    String.raw`(?<!\p{L})(?:${network})(?:\s(?:d[aeo]s?|del[ae])(?:\s\p{L}{1,20}){1,3}(?=\s{0,2}(?:[:=]|\s(?:é|eh)(?!\p{L}))))?(?:\s{0,2}(?:[:=-]|\s(?:é|eh|del[ae])(?!\p{L}))){0,3}\s{0,3}(?<!\p{L})((?=[\p{N}_.]{0,30}\p{L})[\p{L}\p{N}_]{1,30}(?:[_.][\p{L}\p{N}_]{1,30}){1,5})`,
     "giu",
   ),
   // "joana arroba exemplo ponto com"

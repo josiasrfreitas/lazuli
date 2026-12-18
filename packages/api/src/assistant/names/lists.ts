@@ -1,5 +1,6 @@
 /* Decides, once, how each word is taken. The lists themselves stay outside the repository. */
 import {
+  acronyms,
   chatWords,
   classroomEnglish,
   doubtful,
@@ -52,7 +53,7 @@ function sorted({ vocabulary, first, last }: Counts): Record<"known" | "surnames
 export function createLists(counts: Counts): Lists {
   const { first, last } = counts;
   const { known, surnames } = sorted(counts);
-  const ours = [schoolWords, classroomEnglish, chatWords, places, states, neverNames];
+  const ours = [schoolWords, acronyms, classroomEnglish, chatWords, places, states, neverNames];
   return {
     reading: (word) => {
       if (nicknames.has(word)) return "hidden";
@@ -63,7 +64,8 @@ export function createLists(counts: Counts): Lists {
     opens: (word) => (first.get(word) ?? 0) >= manyFirst,
     first: (word) => first.has(word),
     closes: (word) => (last.get(word) ?? 0) > (first.get(word) ?? 0),
-    follows: (word) => last.has(word) && !goOn.has(word) && !schoolWords.has(word),
+    follows: (word) =>
+      last.has(word) && !goOn.has(word) && !schoolWords.has(word) && !acronyms.has(word),
     named: (word) => first.has(word) || last.has(word) || nicknames.has(word),
   };
 }

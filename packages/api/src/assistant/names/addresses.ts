@@ -2,8 +2,8 @@
 import { digitWord, type Span } from "./span.js";
 import { chatWords, neverNames, plain, schoolWords } from "./words.js";
 
-const road = String.raw`rua|avenida|av\.?|travessa|trav\.?|tv\.?|alameda|pra[cç]a|p[cç]a?\.?|ladeira|estrada|rodovia|rod\.?|beco|viela|largo`;
-const estate = String.raw`condom[ií]nio|cond\.?|residencial|res\.?|edif[ií]cio|ed\.?|loteamento|lot\.?|conjunto|conj\.?|s[ií]tio|povoado|bairro|vila`;
+const road = String.raw`rua|avenida|av\.?|travessa|trav\.?|tv\.|alameda|pra[cç]a|p[cç]a?\.?|ladeira|estrada|rodovia|rod\.?|beco|viela|largo`;
+const estate = String.raw`condom[ií]nio|cond\.?|residencial|res\.?|edif[ií]cio|edf\.?|ed\.?|loteamento|lot\.?|conjunto|conj\.?|s[ií]tio|povoado|bairro|vila`;
 const street = `${road}|${estate}`;
 const part = String.raw`(?:n[uú]mero|n[º°.]?(?!\p{L})|quadra|qd\.?|lote|lt\.?|bloco|bl\.?|apto\.?|apartamento|ap\.?|casa|andar|sala|km|torre)`;
 const tail = String.raw`(?:[\s,]*(?:${part}\s*(?:(?:${digitWord})(?:\s+(?:e\s+)?(?:${digitWord}|cem|cento))*|[\p{L}\d]{1,5})(?!\p{L})|\d{1,5}(?:\s*[-/]?\s*[a-zA-Z](?!\p{L}))?(?!\d)))`;
@@ -32,13 +32,17 @@ const landmarks = new Set(
     " ",
   ),
 );
+/** "r. kauê": where a sentence would say "rua"; after a name it is an initial. */
+const shortRoad = String.raw`(?<=(?:^|[,;:(\n]|(?<!\p{L})(?:na|a|da|em|mora|endere[cç]o|é|fica))\s{0,2})r\.`;
 const honours =
   "d[aeo]s?|doutora?|dra?|dom|dona|prof|professora?|coronel|cel|general|gen|capit[aã]o|major|padre|pe|presidente|pres|senador|sen|governador|gov|deputado|dep|prefeito|vereador|desembargador|des|comendador|almirante|marechal|s[aã]o|santo|santa";
 /** "avenida fernandes lima": a name right after a street is the street, with or without a number. */
 export const streetBefore = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(?:${road}|condom[ií]nio|residencial|edif[ií]cio|loteamento|bairro)(?:\s+(?:${honours})\.?){0,3}\s+$`,
+  String.raw`(?<![\p{L}\p{N}])(?:${road}|condom[ií]nio|residencial|edif[ií]cio|loteamento|bairro|tv|edf\.?|(?:ed|cond|res|lot|conj)\.|${shortRoad})(?:\s+(?:${honours})\.?){0,3}\s+$`,
   "iu",
 );
+/** The number of a street found by the name before it. */
+export const houseNumber = /^,?\s{1,3}(?:n[º°.]?\s{0,2})?\d{1,5}(?![\p{L}\d]|[.,:/]\d)/iu;
 /** Between a street and its number there is a name, not a sentence. */
 const sentence =
   /(?:^|\s)(?:e|que|t[aá]|est[aá]|foi|com|pra|para|por|em|no|na|n[aã]o|os|as|o|a|é|tem|ficou|teve|mais)(?=\s|$)/iu;
