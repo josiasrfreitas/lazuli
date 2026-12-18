@@ -22,7 +22,7 @@ type Batch = Selection & {
   start: Date;
   targets: Destinations;
   stage: Stage | null;
-  successors: Map<string, string | null>;
+  lastByStage: Map<string, boolean>;
 };
 function targetPlans({ input, rows }: Selection, previous: Restorations): Destinations {
   const targets = new Map<string, string | null>();
@@ -138,8 +138,8 @@ async function prepareBatch(ctx: Context, input: Decision): Promise<Batch> {
   const previous = await restorations(ctx, { input, rows });
   const targets = await destinations(ctx, { input, rows, start, previous });
   const stage = await stageFor(ctx, { input, rows });
-  const successors = await lastStages(ctx, rows);
-  return { input, rows, start, targets, stage, successors, previous };
+  const lastByStage = await lastStages(ctx, rows);
+  return { input, rows, start, targets, stage, lastByStage, previous };
 }
 const reset = { confirmedAt: null, confirmedById: null };
 
@@ -263,10 +263,10 @@ function updateFor({ row, last, ctx }: Change & { ctx: Context }, batch: Batch):
 }
 type Group = { ids: string[]; data: Update };
 function groupedChanges(ctx: Context, batch: Batch): Map<string, Group> {
-  const { rows, successors } = batch;
+  const { rows, lastByStage } = batch;
   const groups = new Map<string, Group>();
   for (const row of rows) {
-    const last = isLast(row, successors);
+    const last = isLast(row, lastByStage);
     const data = batch.previous.get(row.id) ?? updateFor({ row, last, ctx }, batch);
     const key = JSON.stringify(data);
     const group: Group = groups.get(key) ?? { ids: [], data };

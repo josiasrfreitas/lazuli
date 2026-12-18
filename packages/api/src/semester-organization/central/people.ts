@@ -108,13 +108,13 @@ type Situation = Academic &
   Status & {
     last: boolean | null;
     current: boolean;
+    recorded: Recorded;
     finance: RenewalFinance | null;
     financeGap: string | null;
     roomId: string | null;
     authorized: boolean;
     rooms: Room[];
   };
-const YEAR_MONTHS = 12;
 function renewalFor(
   row: Row,
   { finance, last, current, start }: Situation & { start: string },
@@ -127,9 +127,7 @@ function renewalFor(
   )
     return null;
   if (last) return "decision";
-  return last === false && current && finance.durationMonths === YEAR_MONTHS
-    ? "presumed"
-    : "unrecorded";
+  return last === false && current ? "presumed" : "unrecorded";
 }
 function placementGaps(row: Row, { rooms, roomId }: Situation): string[] {
   const gaps: string[] = [];
@@ -161,22 +159,33 @@ function exitGaps(exit: Exit): string[] {
     ? ["Registro de saída incompleto"]
     : [];
 }
+/** What the school records in the app at all: a kind nobody has is not missing for one student. */
+export type Recorded = { grades: boolean; attendance: boolean };
+export function academicGaps(
+  { grade, attendance }: Pick<Academic, "grade" | "attendance">,
+  recorded: Recorded,
+): string[] {
+  return [
+    ...(recorded.grades && grade === null ? ["Sem nota"] : []),
+    ...(recorded.attendance && attendance === null ? ["Sem frequência"] : []),
+  ];
+}
 function missingInfo(row: Row, info: Situation): string[] {
   const { exit, finishing, current, grade, attendance, last } = info;
   if (exit) return exitGaps(exit);
   if (finishing === "done") return [];
   const gaps = placementGaps(row, info);
   if (current) {
-    if (grade === null) gaps.push("Sem nota");
-    if (attendance === null) gaps.push("Sem frequência");
+    gaps.push(...academicGaps({ grade, attendance }, info.recorded));
     if (last === null) gaps.push("Percurso não informado");
   }
   return [...gaps, ...financialGaps(info)];
 }
 type Resources = {
   rooms: Room[];
-  successors: Map<string, string | null>;
+  lastByStage: Map<string, boolean>;
   members: Set<string>;
+  recorded: Recorded;
   academic: Map<string, FormationAcademics>;
   financial: Map<string, RenewalFinance> | null;
   counts: Map<string | null, number>;
@@ -196,15 +205,25 @@ function exitFlow(started: boolean, publishedAt: Date | null): Person["exitFlow"
   return publishedAt ? "formation" : "central";
 }
 function proposalInfo(row: Row, resources: Resources): Omit<Situation, "roomId"> {
-  const { successors, members, academic, financial, rooms } = resources;
-  const last = isLast(row, successors);
+  const { lastByStage, members, academic, financial, rooms } = resources;
+  const last = isLast(row, lastByStage);
   const current = !!row.sourceEnrollmentId || members.has(row.studentId);
   const scores = academics(academic.get(row.sourceProgressId ?? ""));
   const status = proposalStatus(row, last);
   const finance = financial?.get(row.studentId) ?? null;
   const authorized = financial !== null;
   const financeGap = contractGap(authorized, finance);
-  return { ...scores, ...status, last, current, finance, financeGap, authorized, rooms };
+  return {
+    ...scores,
+    ...status,
+    recorded: resources.recorded,
+    last,
+    current,
+    finance,
+    financeGap,
+    authorized,
+    rooms,
+  };
 }
 function teamSignals(
   row: Row,

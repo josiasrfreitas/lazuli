@@ -232,6 +232,16 @@ async function seed(): Promise<void> {
       },
     },
   });
+  await db.contract.createMany({
+    data: [2, 3, 699].map((index) => ({
+      payerId: key,
+      studentId: ids.at(index)!.studentId,
+      durationMonths: index === 2 ? 6 : null,
+      startsOn: new Date("2096-04-01"),
+      endsOn: day("03-31"),
+      agreedOn: new Date("2096-03-30"),
+    })),
+  });
   await db.semesterPlacement.createMany({
     data: ids.map((row) => ({
       id: row.id,
@@ -253,8 +263,16 @@ async function seed(): Promise<void> {
 void test("central reads 700 students, protects scope and keeps changes atomic", async (context) => {
   context.after(clean);
   await seed();
-  await seedAcademics();
   const api = caller();
+  await context.test("no academic records leave unrelated gaps intact", async () => {
+    const empty = await api.board(scope);
+    assert.equal(empty.hasAcademicData, false);
+    const current = empty.people.find((row) => row.id === selected(0).id)!;
+    assert.ok(current.gaps.includes("Motivo do risco não informado"));
+    assert.ok(!current.gaps.includes("Sem nota"));
+    assert.ok(!current.gaps.includes("Sem frequência"));
+  });
+  await seedAcademics();
   await assert.rejects(caller("TEACHER").board(scope), { code: "FORBIDDEN" });
   await assert.rejects(
     caller("TEACHER").decide({ ...scope, selection: [selected(0)], action: "confirm" }),
@@ -269,6 +287,10 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
       Buffer.byteLength(JSON.stringify(board)) +
       " bytes",
   );
+  assert.equal(board.hasAcademicData, true);
+  const missing = board.people.find((row) => row.id === selected(186).id)!;
+  assert.ok(missing.gaps.includes("Sem nota"));
+  assert.ok(missing.gaps.includes("Sem frequência"));
   assert.equal(board.people.length, 700);
   assert.equal(board.rooms.length, 60);
   const academicResult = (
@@ -311,6 +333,15 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
     assert.equal(JSON.stringify(board).includes("texto privado"), false);
   });
   const overdue = board.people.find((candidate) => candidate.id === selected(1).id)!;
+  await context.test(
+    "renewal ignores recorded duration and preserves final-stage decisions",
+    () => {
+      const renewals = new Map(board.people.map((row) => [row.id, row.renewal]));
+      assert.equal(renewals.get(selected(2).id), "presumed");
+      assert.equal(renewals.get(selected(3).id), "presumed");
+      assert.equal(renewals.get(selected(699).id), "decision");
+    },
+  );
   await context.test("renewal and contract signature", async () => {
     assert.equal(overdue.renewal, "presumed");
     assert.equal(overdue.finance?.lateInstallment, true);
@@ -704,9 +735,8 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
       retired.people.find((candidate) => candidate.id === selected(699).id)?.lastStage,
       true,
     );
-    assert.equal(
-      retired.people.find((candidate) => candidate.id === selected(21).id)?.lastStage,
-      null,
-    );
+    const intermediate = retired.people.find((candidate) => candidate.id === selected(21).id)!;
+    assert.equal(intermediate.lastStage, false);
+    assert.ok(!intermediate.gaps.includes("Percurso não informado"));
   });
 });

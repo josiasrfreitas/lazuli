@@ -43,7 +43,7 @@ export async function placementsFor(
 export async function lastStages(
   { database }: Context,
   rows: Row[],
-): Promise<Map<string, string | null>> {
+): Promise<Map<string, boolean>> {
   const sources = rows.flatMap((row) => {
     const stage = row.sourceProgress?.stage;
     return stage &&
@@ -56,6 +56,8 @@ export async function lastStages(
       : [];
   });
   const successors = await readNextActiveStageIds(database, [...new Set(sources)]);
+  const lastByStage = new Map<string, boolean>();
+  for (const [id, next] of successors) lastByStage.set(id, next === null);
   const legacy = rows.flatMap(({ sourceProgress }) => {
     const stage = sourceProgress?.stage;
     return stage?.status === "LEGACY" &&
@@ -76,12 +78,15 @@ export async function lastStages(
       _max: { sequence: true },
     });
     const last = new Map(ends.map((end) => [end.trackId, end._max.sequence]));
-    for (const stage of legacy)
-      if (last.get(stage.trackId) === stage.sequence) successors.set(stage.id, null);
+    for (const stage of legacy) {
+      const end = last.get(stage.trackId);
+      if (typeof end === "number" && end >= stage.sequence)
+        lastByStage.set(stage.id, end === stage.sequence);
+    }
   }
-  return successors;
+  return lastByStage;
 }
-export function isLast(row: Row, successors: Map<string, string | null>): boolean | null {
+export function isLast(row: Row, lastByStage: Map<string, boolean>): boolean | null {
   const stage = row.sourceProgress?.stage;
-  return stage && successors.has(stage.id) ? successors.get(stage.id) === null : null;
+  return stage ? (lastByStage.get(stage.id) ?? null) : null;
 }

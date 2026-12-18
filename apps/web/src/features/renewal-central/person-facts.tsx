@@ -149,22 +149,24 @@ function ContractFact({ person }: { person: Person }): ReactElement {
 }
 
 function StudentFacts({ person }: { person: Person }): ReactElement {
-  const { grade, attendance, sourceClassId } = person;
-  const classLink = sourceClassId
-    ? { href: `/turmas/${sourceClassId}`, label: copyPt.renewalGoFill }
-    : undefined;
+  const { grade, attendance, sourceClassId, gaps } = person;
+  // Offer to fill only what the server asks for: a school that does not record it is not missing it.
+  const fill = (gap: string): { href: string; label: string } | undefined =>
+    sourceClassId && gaps.includes(gap)
+      ? { href: `/turmas/${sourceClassId}`, label: copyPt.renewalGoFill }
+      : undefined;
   return (
     <>
       <DetailFact label={copyPt.grade}>
         {grade === null ? (
-          <Unknown to={classLink}>{copyPt.renewalNoGradeYet}</Unknown>
+          <Unknown to={fill("Sem nota")}>{copyPt.renewalNoGradeYet}</Unknown>
         ) : (
           <Value alert={raised(person, copyPt.grade)}>{score.format(grade)}</Value>
         )}
       </DetailFact>
       <DetailFact label={copyPt.attendance}>
         {attendance === null ? (
-          <Unknown to={classLink}>{copyPt.renewalNoAttendanceYet}</Unknown>
+          <Unknown to={fill("Sem frequência")}>{copyPt.renewalNoAttendanceYet}</Unknown>
         ) : (
           <Value alert={raised(person, copyPt.attendance)}>
             {Math.round(attendance * PERCENT)}%
