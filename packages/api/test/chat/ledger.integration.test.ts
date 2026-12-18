@@ -11,12 +11,14 @@ import { protectionLogger } from "../../src/chat/protection.js";
 import { RESERVATION_TTL_MS } from "../../src/chat/budget.js";
 import { chatCatalog } from "../../src/catalog/client.js";
 import { prismaChatStore } from "../../src/chat/store.js";
+import { enabled } from "../../src/assistant/ledger.js";
 import { readDailyAllowance } from "../../src/chat/allowance.js";
 import {
   DEFAULT_CHAT_SETTINGS,
   readChatSettings,
   type ChatSettingsValues,
   type ChatSettingsView,
+  chatOnHome,
 } from "../../src/chat/settings.js";
 import { createChatResponder } from "../../src/chat/transport.js";
 import {
@@ -1028,5 +1030,73 @@ void it("switches only the caller's own chat version, whoever else the request n
     assert.deepEqual(await versions(), before);
   } finally {
     await db.user.update({ where: { id: systemAdmin.id }, data: { chatVersion: "CURRENT" } });
+  }
+});
+
+void it("turns Lápis on only for staff who already have the chat, and losing the chat takes it away", async () => {
+  const admin = createCaller(context);
+  const where = { id: "singleton" };
+  const previous = await db.chatSettings.findUnique({ where });
+  const teacher = { ...otherAdmin, id: "00000000-0000-0000-0000-000000003654", role: "TEACHER" };
+  const person = { where: { id: otherAdmin.id } };
+  const action = { action: "chat.setPersonVersion" };
+  const on = { userId: otherAdmin.id, version: "LAPIS" as const };
+  const refused = { code: "BAD_REQUEST" };
+  const before = await versions();
+  try {
+    await db.user.create({
+      data: { ...teacher, role: "TEACHER", email: "chat365-lapis-teacher@example.com" },
+    });
+    await saveSettings(DEFAULT_CHAT_SETTINGS);
+    await assert.rejects(admin.chat.setPersonVersion(on), refused);
+    // A teacher stays out even when an old row of the setting still names one.
+    await db.chatSettings.update({
+      where,
+      data: { allowedUserIds: [otherAdmin.id, teacher.id] },
+    });
+    await assert.rejects(admin.chat.setPersonVersion({ ...on, userId: teacher.id }), refused);
+    for (const data of [{ isEnabled: false }, { deletedAt: NOW }]) {
+      await db.user.update({ ...person, data });
+      await assert.rejects(admin.chat.setPersonVersion(on), refused);
+      await db.user.update({ ...person, data: { isEnabled: true, deletedAt: null } });
+    }
+    const unknown = "00000000-0000-0000-0000-00000000dead";
+    await assert.rejects(admin.chat.setPersonVersion({ ...on, userId: unknown }), refused);
+    assert.deepEqual(await versions(), { ...before, [teacher.id]: "CURRENT" });
+    assert.equal(await db.activityEvent.count({ where: action }), 0);
+
+    assert.deepEqual(await admin.chat.setPersonVersion(on), on);
+    await admin.chat.setPersonVersion(on);
+    assert.deepEqual(await versions(), {
+      ...before,
+      [teacher.id]: "CURRENT",
+      [otherAdmin.id]: "LAPIS",
+    });
+    const people = await admin.chat.people();
+    const listed = people.find(({ id }) => id === otherAdmin.id);
+    assert.equal(listed?.version, "LAPIS");
+    // Pressed twice, recorded once.
+    const events = await db.activityEvent.findMany({ where: action });
+    assert.deepEqual(
+      events.map(({ actorId, subjectId, description }) => ({ actorId, subjectId, description })),
+      [{ actorId: systemAdmin.id, subjectId: otherAdmin.id, description: "Lápis ligado" }],
+    );
+    const home = await chatOnHome(otherAdmin);
+    assert.equal(home.lapis, true);
+    assert.equal(await enabled(db, otherAdmin), true);
+
+    await db.chatSettings.update({ where, data: { allowedUserIds: [] } });
+    assert.deepEqual(await chatOnHome(otherAdmin), {
+      mayUseChat: false,
+      lapis: false,
+      subjects: [],
+    });
+    assert.equal(await enabled(db, otherAdmin), false);
+  } finally {
+    await db.activityEvent.deleteMany({ where: action });
+    await db.user.deleteMany({ where: { id: teacher.id } });
+    await db.user.update({ ...person, data: { chatVersion: "CURRENT" } });
+    await db.chatSettings.deleteMany({ where });
+    if (previous) await db.chatSettings.create({ data: previous });
   }
 });

@@ -134,6 +134,7 @@ chat.readSettings                            query     -     yes           -    
 chat.saveSettings                            mutation  -     yes           -      -            -          -        -                    -
 chat.sessions                                query     -     yes           -      -            -          -        -                    -
 chat.setOwnVersion                           mutation  -     yes           -      -            -          -        -                    -
+chat.setPersonVersion                        mutation  -     yes           -      -            -          -        -                    -
 chat.status                                  query     -     yes           yes    yes          yes        yes      -                    -
 chat.usageByPerson                            query     -     yes           -      -            -          -        -                    -
 chat.usageByPersonDay                         query     -     yes           -      -            -          -        -                    -
