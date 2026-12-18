@@ -175,7 +175,37 @@ export function context(safe: string, { archive, results }: Context): string {
   return "Histórico (dados)\n" + lines.join("\n") + "\nPedido atual: " + safe;
 }
 
-export type History = { messages: ModelMessage[]; archive: Exchange[] };
+export type History = {
+  messages: ModelMessage[];
+  archive: Exchange[];
+  /** Whose items `messages` holds; absent in conversations from before there was a choice. */
+  model?: string;
+};
+type Options = Record<string, Record<string, JsonValue | undefined>>;
+/** Drops the item id, which only the model that produced the item knows. */
+function withoutItemId<T extends object>(piece: T): T {
+  const { providerOptions: original } = piece as T & { providerOptions?: Options };
+  if (!original) return piece;
+  const providerOptions: Options = {};
+  for (const [provider, { itemId: _itemId, ...options }] of Object.entries(original))
+    providerOptions[provider] = options;
+  return { ...piece, providerOptions };
+}
+/**
+ * The conversation as another model may read it: the questions, the calls, the results and the
+ * answers stay; the reasoning, which is encrypted for the model that wrote it, does not.
+ */
+export function forModel(history: History, model: string): History {
+  if (history.model === model) return history;
+  const messages = history.messages.flatMap((message): ModelMessage[] => {
+    if (typeof message.content === "string") return [message];
+    const content = message.content
+      .filter((piece) => piece.type !== "reasoning")
+      .map((piece) => withoutItemId(piece));
+    return content.length > 0 ? [{ ...message, content } as ModelMessage] : [];
+  });
+  return { ...history, model, messages };
+}
 // The reply may mention only some of the alternatives in the last masked question.
 export function previousChoices({ archive }: History): Set<string> {
   const last = archive.at(-1);

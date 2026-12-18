@@ -319,6 +319,10 @@ for (const role of ["ADMIN", "COORDINATOR", "SECRETARY", "SYSTEM_ADMIN", "TEACHE
     assert.equal(status.mayUse, allowed);
     // Which model answers is for the developer only.
     assert.equal("lapisModelId" in status, role === "SYSTEM_ADMIN");
+    assert.deepEqual(
+      status.lapisModels?.map(({ id }) => id),
+      role === "SYSTEM_ADMIN" ? ["gpt-6-luna", "gpt-6.1-terra"] : undefined,
+    );
     assert.equal(disabled.status, 403);
     store.settings.allowedUserIds = [];
     const afterRemoval = await caller.chat.status();

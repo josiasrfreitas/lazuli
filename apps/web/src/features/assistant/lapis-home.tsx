@@ -1,13 +1,11 @@
 "use client";
 
-import { cn } from "@lazuli/ui/lib/utils";
+import type { ChatModelId } from "@lazuli/api";
 import { useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 
 import { trpc } from "~/lib/trpc";
 
-import motion from "../catalog-blocks/motion.module.css";
-import { EnteringLimitNotice } from "../chat-elements/composer-options";
-import { modelLabel } from "../chat-elements/model-select";
+import { EnteringLimitNotice, ModelOptions } from "../chat-elements/composer-options";
 import { useReachedLimit } from "../chat-usage/chat-notice";
 import { ChatUsageButton } from "../chat-usage/usage-button";
 import { NotConfigured } from "../inicio/chat-home";
@@ -30,24 +28,34 @@ function counted(engine: AssistantEngine, onAnswered: () => void): AssistantEngi
   };
 }
 
-/**
- * The person's week and, only for who the server names it to, the model that answers. There is
- * nothing to choose: Lápis runs on one model.
- */
-function LapisOptions(): ReactElement {
+/** The person's week and, only for who the server lets choose, the model of the next question. */
+function LapisOptions({
+  choice,
+  onChoose,
+}: {
+  choice: ChatModelId | undefined;
+  onChoose: (model: ChatModelId) => void;
+}): ReactElement {
   const usage = trpc.chat.myUsage.useQuery();
   const { data: status } = trpc.chat.status.useQuery();
   if (usage.isPending || !status) return <UsageLoading />;
+  if (!status.lapisModels || !status.lapisModelId) return <ChatUsageButton />;
   return (
-    <>
-      <ChatUsageButton />
-      {status.lapisModelId ? (
-        <span className={cn("min-w-0 truncate", motion.fade)}>
-          {modelLabel(status.lapisModelId)}
-        </span>
-      ) : null}
-    </>
+    <ModelOptions
+      compact
+      models={status.lapisModels}
+      onChange={onChoose}
+      showPrice={false}
+      value={choice ?? status.lapisModelId}
+    />
   );
+}
+
+/** The model chosen in this page, for as long as the server still offers it to this person. */
+function useModelChoice(): [ChatModelId | undefined, (model: ChatModelId) => void] {
+  const [chosen, choose] = useState<ChatModelId>();
+  const { data: status } = trpc.chat.status.useQuery();
+  return [status?.lapisModels?.find(({ id }) => id === chosen)?.id, choose];
 }
 
 /** Lápis in the Início, for who has it switched on, under the same limits as the other chat. */
@@ -62,6 +70,7 @@ export default function LapisHome({
 }): ReactElement {
   const utils = trpc.useUtils();
   const reached = useReachedLimit();
+  const [model, chooseModel] = useModelChoice();
   const [engine] = useState(() =>
     counted(httpEngine("/api/assistente"), () => void utils.chat.invalidate()),
   );
@@ -75,7 +84,8 @@ export default function LapisHome({
       blocked={waiting || unconfigured || reached !== null}
       engine={engine}
       notice={notice}
-      options={<LapisOptions />}
+      model={model}
+      options={<LapisOptions choice={model} onChoose={chooseModel} />}
     />
   );
 }
