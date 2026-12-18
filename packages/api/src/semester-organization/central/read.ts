@@ -111,12 +111,14 @@ async function semesterSettings(
 }
 /** Which kinds of academic record the school keeps in the app for its current students. */
 function recordedKinds(
-  rows: { studentId: string; sourceProgressId: string | null }[],
+  rows: { studentId: string; sourceEnrollmentId: string | null; sourceProgressId: string | null }[],
   { members, academic }: { members: Set<string>; academic: Map<string, FormationAcademics> },
 ): Recorded {
-  const records = rows.flatMap(({ studentId, sourceProgressId }) => {
+  const records = rows.flatMap(({ studentId, sourceEnrollmentId, sourceProgressId }) => {
     const record = sourceProgressId ? academic.get(sourceProgressId) : undefined;
-    return members.has(studentId) && record ? [record] : [];
+    // Same "studies today" as each proposal on the board.
+    const current = !!sourceEnrollmentId || members.has(studentId);
+    return current && record ? [record] : [];
   });
   return {
     grades: records.some((record) => record.gradeAverage !== null),
