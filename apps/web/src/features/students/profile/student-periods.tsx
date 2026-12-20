@@ -40,7 +40,7 @@ export function useStudentPeriods(studentId: string): StudentPeriods {
 }
 
 const STATUS: Record<PeriodContract["status"], { label: string; variant: BadgeVariant }> = {
-  CURRENT: { label: copyPt.contractStatusCurrent, variant: "success" },
+  CURRENT: { label: copyPt.current, variant: "success" },
   UPCOMING: { label: copyPt.contractStatusUpcoming, variant: "info" },
   ENDED: { label: copyPt.contractStatusEnded, variant: "neutral" },
   TERMINATED: { label: copyPt.contractStatusTerminated, variant: "warning" },
@@ -153,7 +153,7 @@ export function periodName(period: StudentPeriod): string {
 
 function classSummary(period: StudentPeriod): string {
   if (period.classes.length === 0)
-    return period.contracts.length > 0 ? copyPt.periodFinancialOnly : copyPt.periodNoClass;
+    return period.contracts.length > 0 ? copyPt.periodFinancialOnly : copyPt.noClass;
   return period.classes
     .map((row) => (row.stage ? `${row.className} · ${row.stage}` : row.className))
     .join(" + ");
