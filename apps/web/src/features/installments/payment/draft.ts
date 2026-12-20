@@ -2,7 +2,11 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { CardFeeBearer } from "@lazuli/domain";
 import type { RouterOutputs } from "@lazuli/api";
-import type { FinanceInstallmentRow, PaymentOperationInput } from "@lazuli/validators";
+import type {
+  FinanceInstallmentRow,
+  ManualCharges,
+  PaymentOperationInput,
+} from "@lazuli/validators";
 import { formatDateOnlyBR } from "~/lib/format";
 import { parseDateBR } from "~/lib/masks";
 import { receiptFee } from "./card-fee";
@@ -10,10 +14,17 @@ import { receiptFee } from "./card-fee";
 const MAX_DATABASE_INSTALLMENTS = 2_147_483_647;
 
 export type PreviewRow = RouterOutputs["finance"]["previewPayments"][number];
+/** Fine and interest typed for one charge; interest comes either in reais or as a percentage. */
+export type DraftCharges = {
+  lateFeeCents?: number | null;
+  interestCents?: number | null;
+  interestPct?: string;
+};
 export type DraftItem = {
   row: FinanceInstallmentRow;
   receiptId: string;
   amount: number | null | undefined;
+  charges?: DraftCharges;
 };
 export type PaymentDraft = {
   date: string;
@@ -39,6 +50,7 @@ export type DraftAction =
   | { type: "remove"; id: string }
   | { type: "amount"; id: string; value: number | null }
   | { type: "split"; id: string; receiptId: string }
+  | { type: "charges"; id: string; value: DraftCharges }
   | { type: "total"; id: string; value: number | null }
   | { type: "thirdPartyName"; id: string; value: string }
   | { type: "externalInstallments"; id: string; value: string }
@@ -98,6 +110,9 @@ function updateDraft(
     case "split": {
       return updateDraftItem(state, { id: action.id, changes: { receiptId: action.receiptId } });
     }
+    case "charges": {
+      return updateDraftItem(state, { id: action.id, changes: { charges: action.value } });
+    }
   }
 }
 function changeFee(fees: PaymentDraft["cardFees"], action: FeeAction): PaymentDraft["cardFees"] {
@@ -115,7 +130,7 @@ function changeFee(fees: PaymentDraft["cardFees"], action: FeeAction): PaymentDr
 }
 function updateDraftItem(
   state: PaymentDraft,
-  input: { id: string; changes: Partial<Pick<DraftItem, "amount" | "receiptId">> },
+  input: { id: string; changes: Partial<Pick<DraftItem, "amount" | "receiptId" | "charges">> },
 ): PaymentDraft {
   return {
     ...state,
@@ -168,10 +183,12 @@ export function draftReceipts(
     };
     const amountCents =
       item.amount === undefined ? (line?.quote.receivedCents ?? 0) : (item.amount ?? 0);
+    const charges = itemCharges(item);
     receipt.allocations.push({
       installmentId: item.row.installmentId,
       amountCents,
       version: line?.version ?? "",
+      ...(charges ? { charges } : {}),
     });
     receipt.amountCents += amountCents;
     receipts.set(item.receiptId, receipt);
@@ -193,6 +210,27 @@ export function draftReceipts(
     };
   });
 }
+const PCT_DECIMALS = 10_000;
+/** A percentage typed with a comma or a dot; null when it is not a usable number. */
+export function parsePct(value: string | undefined): number | null {
+  if (!value?.trim()) return null;
+  const pct = Number(value.replace(",", "."));
+  if (!Number.isFinite(pct) || pct < 0) return null;
+  return Math.round(pct * PCT_DECIMALS) / PCT_DECIMALS;
+}
+
+/** What goes to the server: only positive amounts, and interest in the unit it was typed in. */
+export function itemCharges(item: DraftItem): ManualCharges | undefined {
+  const lateFeeCents = item.charges?.lateFeeCents ?? 0;
+  const interestCents = item.charges?.interestCents ?? 0;
+  const interestPct = parsePct(item.charges?.interestPct) ?? 0;
+  const charges: ManualCharges = {
+    ...(lateFeeCents > 0 ? { lateFeeCents } : {}),
+    ...(interestCents > 0 ? { interestCents } : interestPct > 0 ? { interestPct } : {}),
+  };
+  return Object.keys(charges).length > 0 ? charges : undefined;
+}
+
 export function paymentDraftError(draft: PaymentDraft, preview: PreviewRow[]): string | null {
   if (!parseDateBR(draft.date)) return copyPt.enterAValidDate;
   if (draft.items.length === 0) return copyPt.addAtLeastOneReceiver;

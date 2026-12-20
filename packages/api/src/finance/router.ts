@@ -28,6 +28,7 @@ import {
   contractRenegotiationConfirmSchema,
   paymentPreviewSchema,
   paymentOperationSchema,
+  type PaymentOperationInput,
   financeAddInstallmentAdjustmentInputSchema,
   financeBatchReconcileInputSchema,
   financeCreateOrderInputSchema,
@@ -403,7 +404,7 @@ export const financeRouter = router({
           result.length === 1
             ? await payerSubject(database, result[0]!.payerId)
             : { type: "receivable", name: `${result.length} recebimentos` },
-        description: `Total recebido: ${activityMoney(result.reduce((sum, row) => sum + row.amountCents, 0))}.`,
+        description: `Total recebido: ${activityMoney(result.reduce((sum, row) => sum + row.amountCents, 0))}.${manualChargesDescription(input)}`,
         deduplicationKey: `finance.confirmPayments:${input.operationId}`,
       }),
     }),
@@ -652,3 +653,16 @@ export const financeRouter = router({
       );
     }),
 });
+
+/** Fine and interest typed at the counter, so the activity says what was charged beyond the bill. */
+function manualChargesDescription(input: PaymentOperationInput): string {
+  const charges = input.receipts.flatMap((receipt) =>
+    receipt.allocations.flatMap((row) => (row.charges ? [row.charges] : [])),
+  );
+  const lateFee = charges.reduce((sum, row) => sum + (row.lateFeeCents ?? 0), 0);
+  const interest = charges.reduce((sum, row) => sum + (row.interestCents ?? 0), 0);
+  return [
+    lateFee > 0 ? ` Multa: ${activityMoney(lateFee)}.` : "",
+    interest > 0 ? ` Juros: ${activityMoney(interest)}.` : "",
+  ].join("");
+}

@@ -8149,5 +8149,14 @@
   "renewalActUndone": "Última decisão desfeita",
   "renewalActPostponed": "Entrada adiada",
   "renewalActIntake": "Semestre de entrada alterado",
-  "renewalActContinuity": "Continuidade registrada"
+  "renewalActContinuity": "Continuidade registrada",
+  "payAddFeeAndInterest": "Multa e juros",
+  "payFeeAndInterest": "Multa e juros",
+  "payLateFee": "Multa",
+  "payInterest": "Juros",
+  "payInterestPct": "Juros (%)",
+  "formatPayInterestShare": "≈ {0}% do saldo",
+  "formatPayInterestEquals": "= {0}",
+  "formatPayInterestMonthly": "{0}% a.m.",
+  "formatPayInterestReplaces": "substitui juros contratuais de {0}"
 }

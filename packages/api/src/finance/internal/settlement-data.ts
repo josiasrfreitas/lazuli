@@ -1,6 +1,9 @@
 import type { Prisma } from "@lazuli/db";
 import { createHash } from "node:crypto";
+import type { ManualCharges } from "@lazuli/validators";
 import {
+  manualInterestCents,
+  manualInterestRate,
   quoteSettlement,
   settlementInterestDetails,
   saoPauloDateOnly,
@@ -37,11 +40,29 @@ export async function loadSettlementItems(
     include: settlementInclude,
   });
 }
+/** What a typed fine and interest are measured against, before they are added. */
+export type ChargeBasis = {
+  /** Open balance on the payment date, before interest of this payment. */
+  basisCents: number;
+  overdueDays: number;
+  /** Contractual interest that typed interest replaces. */
+  contractInterestCents: number;
+};
+/** Fine and interest typed for this payment, as they will be recorded. */
+export type ManualChargeLine = {
+  lateFeeCents: number;
+  interestCents: number;
+  interestPct: number | null;
+  interestMonthlyPct: number | null;
+  replacedInterestCents: number;
+};
 export type SettlementLine = {
   installmentId: string;
   payerId: string;
   version: string;
   quote: SettlementQuote;
+  chargeBasis: ChargeBasis;
+  manualCharges?: ManualChargeLine;
   interestDetails?: ReturnType<typeof settlementInterestDetails>;
   materialReceipt?: {
     name: string;
@@ -58,6 +79,7 @@ export function settlementLine(input: {
   item: SettlementItem;
   date: string;
   amountCents?: number | undefined;
+  charges?: ManualCharges | undefined;
   now: Date;
 }): SettlementLine {
   const { item, date } = input;
@@ -87,23 +109,89 @@ export function settlementLine(input: {
         })),
     ),
     ...settlementFacts(item),
+    // Interest typed at a payment is a plain charge; only contractual interest is "posted".
     postedInterestCents: item.adjustments
-      .filter((row) => contract && row.type === "INTEREST")
+      .filter((row) => contract && row.type === "INTEREST" && !row.chargeOnly)
       .reduce((sum, row) => sum + row.amountCents, 0),
     effectiveDate: date,
     receivedCents: input.amountCents,
   };
-  const quote = quoteSettlement(calculation);
+  const baseline = quoteSettlement({ ...calculation, receivedCents: undefined });
+  const chargeBasis: ChargeBasis = {
+    basisCents: Math.max(0, baseline.balanceCents),
+    overdueDays: overdueDays(settlementTerms(item).dueDate, date),
+    contractInterestCents: baseline.newInterestCents,
+  };
+  const manualCharges = manualChargeLine(input.charges, chargeBasis);
+  const quote = quoteSettlement(
+    manualCharges
+      ? {
+          ...calculation,
+          chargeAdjustments: [
+            ...(calculation.chargeAdjustments ?? []),
+            ...manualChargeFacts(manualCharges, { date, now: input.now }),
+          ],
+        }
+      : calculation,
+  );
   return {
     installmentId: item.id,
     payerId: item.order.contract?.payerId ?? item.order.payerId ?? "",
     version: createHash("sha256").update(JSON.stringify({ item, date })).digest("hex"),
     quote,
+    chargeBasis,
+    ...(manualCharges ? { manualCharges } : {}),
     ...(quote.newInterestCents > 0
       ? { interestDetails: settlementInterestDetails(calculation) }
       : {}),
     ...materialReceipt(item),
   };
+}
+
+const MILLISECONDS_PER_DAY = 86_400_000;
+function overdueDays(dueDate: string, date: string): number {
+  return Math.max(0, Math.round((Date.parse(date) - Date.parse(dueDate)) / MILLISECONDS_PER_DAY));
+}
+
+/**
+ * Typed interest replaces the contractual interest of this payment instead of adding to it, so a
+ * receipt never charges interest twice; a typed fine always adds.
+ */
+function manualChargeLine(
+  charges: ManualCharges | undefined,
+  basis: ChargeBasis,
+): ManualChargeLine | undefined {
+  const lateFeeCents = charges?.lateFeeCents ?? 0;
+  // A typed percentage becomes cents over the same balance it is shown against.
+  const interestCents =
+    charges?.interestCents ??
+    manualInterestCents({ pct: charges?.interestPct ?? 0, basisCents: basis.basisCents });
+  if (lateFeeCents === 0 && interestCents === 0) return undefined;
+  const rate =
+    interestCents > 0
+      ? manualInterestRate({
+          interestCents,
+          basisCents: basis.basisCents,
+          overdueDays: basis.overdueDays,
+        })
+      : null;
+  return {
+    lateFeeCents,
+    interestCents,
+    interestPct: interestCents > 0 ? (charges?.interestPct ?? rate?.pct ?? null) : null,
+    interestMonthlyPct: rate?.monthlyPct ?? null,
+    replacedInterestCents: interestCents > 0 ? basis.contractInterestCents : 0,
+  };
+}
+
+function manualChargeFacts(
+  charges: ManualChargeLine,
+  at: { date: string; now: Date },
+): { date: string; amountCents: number; recordedAt: string }[] {
+  const recordedAt = at.now.toISOString();
+  return [charges.lateFeeCents, charges.interestCents, -charges.replacedInterestCents]
+    .filter((amountCents) => amountCents !== 0)
+    .map((amountCents) => ({ date: at.date, amountCents, recordedAt }));
 }
 
 function settlementFacts(

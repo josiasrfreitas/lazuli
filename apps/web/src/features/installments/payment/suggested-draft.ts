@@ -2,7 +2,7 @@
 import { keepPreviousData } from "@tanstack/react-query";
 import { parseDateBR } from "~/lib/masks";
 import { trpc, type QueryResult } from "~/lib/trpc";
-import type { PaymentDraft, PreviewRow } from "./draft";
+import { itemCharges, type PaymentDraft, type PreviewRow } from "./draft";
 import type { PaymentFormState } from "./logic";
 import type { PaymentProofDrafts } from "./payment-proof";
 import { suggestedDraft } from "./with-receipt-fields";
@@ -60,10 +60,14 @@ function usePaymentPreview(draft: PaymentDraft): QueryResult<PreviewRow[]> {
   return trpc.finance.previewPayments.useQuery(
     {
       date: date ?? "",
-      items: draft.items.map((item) => ({
-        installmentId: item.row.installmentId,
-        ...(item.amount && item.amount > 0 ? { amountCents: item.amount } : {}),
-      })),
+      items: draft.items.map((item) => {
+        const charges = itemCharges(item);
+        return {
+          installmentId: item.row.installmentId,
+          ...(item.amount && item.amount > 0 ? { amountCents: item.amount } : {}),
+          ...(charges ? { charges } : {}),
+        };
+      }),
     },
     {
       enabled: date !== null && draft.items.length > 0,

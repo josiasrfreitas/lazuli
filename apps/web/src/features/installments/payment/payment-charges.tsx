@@ -20,6 +20,7 @@ import { isLocked, receiptToJoin, type PaymentLine } from "./payment-lines";
 import type { ShownReceipt } from "./leaving-charges";
 import { DetailToggle, PlainButton, Reveal, Value } from "./payment-parts";
 import { ProofButton, ReceiptExtras } from "./payment-receipt-extras";
+import { ManualCharges } from "./payment-manual-charges";
 import styles from "./payment.module.css";
 
 /** Separating a line takes the pressed button away; focus goes to a nearby amount. */
@@ -77,6 +78,7 @@ export function SingleCharge({ line, state }: LineProps): ReactElement {
       <Reveal open={explained && open}>
         <Calculation line={line} />
       </Reveal>
+      <ManualCharges line={line} state={state} />
     </section>
   );
 }
@@ -131,6 +133,7 @@ function ChargeRow({ line, state, leaving, onRemove }: RowProps): ReactElement {
         <Reveal open={open}>
           <div className={styles.rowDetail}>
             <Calculation line={line} />
+            <ManualCharges line={line} state={state} />
             <RowActions
               line={line}
               state={state}
