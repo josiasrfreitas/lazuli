@@ -65,6 +65,7 @@ export type FinanceDatabase = Pick<
   | "contractBook"
   | "contractRenegotiation"
   | "enrollment"
+  | "period"
   | "enrollmentAction"
   | "pedagogicalProgress"
   | "class"

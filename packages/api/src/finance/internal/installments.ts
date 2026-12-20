@@ -132,6 +132,7 @@ function installmentQueryInput(
     businessDate: saoPauloDateOnly(input.now),
     search: input.values.search,
     studentId: input.values.studentId,
+    contractId: input.values.contractId,
     payerId: input.values.payerId,
     statuses: installmentStatuses(input.values),
     origins: input.values.origins,

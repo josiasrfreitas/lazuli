@@ -8157,5 +8157,20 @@
   "cancelMaterialReasonHint": "Required. Recorded in the history.",
   "cancelMaterialKeep": "Keep material",
   "cancelMaterialPaidHint": "This material already has a payment. Reverse the payment before cancelling.",
-  "cancelMaterialDone": "Material cancelled"
+  "cancelMaterialDone": "Material cancelled",
+  "studentPeriodsLabel": "Student periods",
+  "periodAllContracts": "All contracts",
+  "periodAllContractsHint": "Charges from every contract",
+  "periodNoClass": "No class",
+  "periodFinancialOnly": "Financial only",
+  "periodNoContract": "No contract on record",
+  "periodNoContractHint": "No recorded contract covers this period. Older charges, if any, appear under All contracts.",
+  "periodContractChoice": "Period contract",
+  "contractStatusCurrent": "In force",
+  "contractStatusUpcoming": "Upcoming",
+  "contractStatusEnded": "Ended",
+  "contractStatusTerminated": "Terminated",
+  "formatContractTerm": "Contract {0} → {1}",
+  "formatDateRange": "{0} – {1}",
+  "sellBookInContract": "Sell book in this contract"
 }

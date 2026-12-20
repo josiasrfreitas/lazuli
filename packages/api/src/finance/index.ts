@@ -18,6 +18,7 @@ import { readContract } from "./internal/contract-detail.js";
 import { cancelMaterialOrder } from "./internal/material-cancellation.js";
 import { addContractMaterial, contractMaterialOptions } from "./internal/contract-materials.js";
 import { readStudentBooks } from "./internal/student-books.js";
+import { readStudentPeriods } from "./internal/student-periods.js";
 import { readStudentMaterials } from "./internal/student-materials.js";
 import type { AddContractMaterialInput, FinanceCancelMaterialOrderInput } from "@lazuli/validators";
 import {
@@ -123,6 +124,7 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     contractInstallments: (values) => readContractInstallments(db, values),
     studentMaterials: (values) => readStudentMaterials(db, values),
     studentBooks: (values) => readStudentBooks(db, values),
+    studentPeriods: (values) => readStudentPeriods(db, values),
     ...renegotiationFinance(db, staffUserId),
     contractClosings: async (year, now) => {
       const asOf = saoPauloDateOnly(now);
@@ -206,6 +208,10 @@ export interface FinanceModule
     now: Date;
   }) => ReturnType<typeof readStudentMaterials>;
   studentBooks: (values: { studentId: string; now: Date }) => ReturnType<typeof readStudentBooks>;
+  studentPeriods: (values: {
+    studentId: string;
+    now: Date;
+  }) => ReturnType<typeof readStudentPeriods>;
   previewTermination: (id: string, now: Date) => ReturnType<typeof previewContractTermination>;
   confirmTermination: (
     values: ContractTerminationConfirm,
@@ -341,6 +347,7 @@ export {
 
 // The analytical adapter uses the same ledger definitions as finance analytics.
 export { ledgerQuery } from "./internal/installments-query.js";
+export { buildStudentPeriods } from "./internal/student-periods.js";
 export { enrollmentMaterialOutlook } from "./internal/upcoming-material.js";
 export { installmentDetails } from "./internal/installment-details.js";
 export { installmentSnapshot } from "./internal/installments.js";
