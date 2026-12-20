@@ -53,14 +53,14 @@ function manualAdjustments(line: SettlementLine): {
   chargeOnly: boolean;
   ratePct?: number | null;
   rateMonthlyPct?: number | null;
-  rateBasisCents?: number;
-  overdueDays?: number;
+  rateBasisCents?: number | null;
+  overdueDays?: number | null;
 }[] {
   const charges = line.manualCharges;
   if (!charges) return [];
   const basis = {
-    rateBasisCents: line.chargeBasis.basisCents,
-    overdueDays: line.chargeBasis.overdueDays,
+    rateBasisCents: line.chargeBasis?.basisCents ?? null,
+    overdueDays: line.chargeBasis?.overdueDays ?? null,
   };
   return [
     {

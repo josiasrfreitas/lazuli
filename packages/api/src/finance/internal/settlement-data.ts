@@ -61,7 +61,8 @@ export type SettlementLine = {
   payerId: string;
   version: string;
   quote: SettlementQuote;
-  chargeBasis: ChargeBasis;
+  /** Always set by `settlementLine`; optional so hand-built lines in tests stay valid. */
+  chargeBasis?: ChargeBasis;
   manualCharges?: ManualChargeLine;
   interestDetails?: ReturnType<typeof settlementInterestDetails>;
   materialReceipt?: {
