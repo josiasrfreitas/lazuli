@@ -328,20 +328,26 @@ function OverlayDialog({
   onClose: () => void;
 }): ReactElement | null {
   switch (overlay.kind) {
-    case "manage":
+    case "manage": {
       return <ContractRenegotiationDialog contractId={overlay.contractId} onClose={onClose} />;
-    case "terms":
+    }
+    case "terms": {
       return <ContractTermsDialog contractId={overlay.contractId} onClose={onClose} />;
-    case "restructure":
+    }
+    case "restructure": {
       return (
         <ContractRestructureDialog studentId={id} contract={overlay.contract} onClose={onClose} />
       );
-    case "negotiate":
+    }
+    case "negotiate": {
       return <TreatmentDialog studentId={id} initialIds={overlay.ids} onClose={onClose} />;
-    case "reverse":
+    }
+    case "reverse": {
       return <PaymentReversalDialog studentId={id} onClose={onClose} />;
-    default:
+    }
+    default: {
       return null;
+    }
   }
 }
 
