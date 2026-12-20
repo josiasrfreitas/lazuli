@@ -309,3 +309,5 @@ export {
   contractPreviewSnapshotSchema,
 } from "./contract-preview.js";
 export { noteBodySchema } from "./notes.js";
+
+export * from "./contract-restructure.js";
