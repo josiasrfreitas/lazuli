@@ -8158,5 +8158,6 @@
   "formatPayInterestShare": "≈ {0}% of balance",
   "formatPayInterestEquals": "= {0}",
   "formatPayInterestMonthly": "{0}% per month",
-  "formatPayInterestReplaces": "replaces contractual interest of {0}"
+  "formatPayInterestReplaces": "replaces contractual interest of {0}",
+  "formatPayLateFeePart": "+ {0} late fee"
 }

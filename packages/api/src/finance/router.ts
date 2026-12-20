@@ -661,8 +661,12 @@ function manualChargesDescription(input: PaymentOperationInput): string {
   );
   const lateFee = charges.reduce((sum, row) => sum + (row.lateFeeCents ?? 0), 0);
   const interest = charges.reduce((sum, row) => sum + (row.interestCents ?? 0), 0);
+  const ratesOnly = charges.flatMap((row) =>
+    row.interestCents === undefined && row.interestPct ? [`${row.interestPct}%`] : [],
+  );
   return [
     lateFee > 0 ? ` Multa: ${activityMoney(lateFee)}.` : "",
     interest > 0 ? ` Juros: ${activityMoney(interest)}.` : "",
+    ratesOnly.length > 0 ? ` Juros: ${ratesOnly.join(", ")}.` : "",
   ].join("");
 }

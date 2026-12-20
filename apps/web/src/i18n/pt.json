@@ -8158,5 +8158,6 @@
   "formatPayInterestShare": "≈ {0}% do saldo",
   "formatPayInterestEquals": "= {0}",
   "formatPayInterestMonthly": "{0}% a.m.",
-  "formatPayInterestReplaces": "substitui juros contratuais de {0}"
+  "formatPayInterestReplaces": "substitui juros contratuais de {0}",
+  "formatPayLateFeePart": "+ {0} de multa"
 }

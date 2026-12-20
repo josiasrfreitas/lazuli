@@ -183,7 +183,7 @@ export function draftReceipts(
     };
     const amountCents =
       item.amount === undefined ? (line?.quote.receivedCents ?? 0) : (item.amount ?? 0);
-    const charges = itemCharges(item);
+    const charges = withQuotedInterest(itemCharges(item), line?.manualCharges?.interestCents);
     receipt.allocations.push({
       installmentId: item.row.installmentId,
       amountCents,
@@ -229,6 +229,15 @@ export function itemCharges(item: DraftItem): ManualCharges | undefined {
     ...(interestCents > 0 ? { interestCents } : interestPct > 0 ? { interestPct } : {}),
   };
   return Object.keys(charges).length > 0 ? charges : undefined;
+}
+
+/** A typed percentage goes with the amount the preview worked out for it, so both are recorded. */
+function withQuotedInterest(
+  charges: ManualCharges | undefined,
+  quotedCents: number | undefined,
+): ManualCharges | undefined {
+  if (!charges?.interestPct || charges.interestCents !== undefined || !quotedCents) return charges;
+  return { ...charges, interestCents: quotedCents };
 }
 
 export function paymentDraftError(draft: PaymentDraft, preview: PreviewRow[]): string | null {

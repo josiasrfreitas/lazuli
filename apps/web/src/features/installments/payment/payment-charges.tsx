@@ -36,7 +36,12 @@ type LineProps = { line: PaymentLine; state: PaymentFormState };
 function isExplained(line: PaymentLine): boolean {
   const { quote, row } = line;
   if (!quote) return false;
-  return quote.newInterestCents > 0 || quote.discountCents > 0 || row.paidAmountCents > 0;
+  return (
+    quote.newInterestCents > 0 ||
+    quote.discountCents > 0 ||
+    row.paidAmountCents > 0 ||
+    line.manual !== undefined
+  );
 }
 
 /** One charge: the whole dialog is about it, so its amount leads. */
@@ -64,7 +69,7 @@ export function SingleCharge({ line, state }: LineProps): ReactElement {
       {quote && explained && (
         <div className={cn(styles.singleCalc, styles.enter)}>
           <p className={cn(styles.meta, styles.quote)}>
-            <Composition quote={quote} />
+            <Composition quote={quote} manual={line.manual} basis={line.basis} />
           </p>
           <DetailToggle
             open={open}
