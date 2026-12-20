@@ -1,3 +1,9 @@
+import {
+  previewContractRestructure,
+  confirmContractRestructure,
+} from "./internal/contract-restructure.js";
+import type { CancelMaterial } from "./internal/restructure-materials.js";
+import type { ContractRestructurePreview, ContractRestructureConfirm } from "@lazuli/validators";
 import type { readReceivablesDataset } from "./internal/receivables-dataset.js";
 import { expenseAnalytics, type ExpenseAnalytics } from "./internal/expense-analytics.js";
 import {
@@ -100,7 +106,16 @@ import type {
  * `staffUserId` is the acting administrator, stamped onto created/updated rows.
  */
 export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule {
-  return {
+  // Cancellation is supplied by the material service when available (PR #508).
+  const service: FinanceModule & { cancelMaterialOrder?: CancelMaterial } = {
+    previewContractRestructure: (input) =>
+      previewContractRestructure(db, { ...input, staffUserId }),
+    confirmContractRestructure: (input) =>
+      confirmContractRestructure(db, {
+        ...input,
+        staffUserId,
+        cancelMaterialOrder: service.cancelMaterialOrder,
+      }),
     ...expenseReasonOperations(db),
     ...expenseOperations(db, staffUserId),
     ...expenseAnalytics(db),
@@ -156,6 +171,7 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     installments: (values, now) => listInstallments({ database: db, values, now }),
     studentOverdueTotals: (values) => studentOverdueTotals({ database: db, values }),
   };
+  return service;
 }
 
 function renegotiationFinance(
@@ -178,6 +194,15 @@ function renegotiationFinance(
 
 export interface FinanceModule
   extends ExpenseAnalytics, ExpenseOperations, ExpenseReasonOperations {
+  previewContractRestructure: (input: {
+    values: ContractRestructurePreview;
+    now: Date;
+  }) => ReturnType<typeof previewContractRestructure>;
+  confirmContractRestructure: (input: {
+    values: ContractRestructureConfirm;
+    now: Date;
+    actorName: string;
+  }) => ReturnType<typeof confirmContractRestructure>;
   treatmentInstallments: (
     values: FinancialTreatmentInstallments,
     now: Date,

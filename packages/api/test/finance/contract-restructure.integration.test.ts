@@ -1,0 +1,283 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test, after } from "node:test";
+import { db, type TransactionClient } from "@lazuli/db";
+import type { ContractRestructurePreview } from "@lazuli/validators";
+import { finance } from "../../src/finance/index.js";
+import {
+  contractMaterialFixture,
+  TEST_MATERIAL_SETTINGS,
+} from "../support/contract-material-fixture.js";
+import { restructureFixture } from "../support/restructure-fixture.js";
+
+const now = new Date("2026-01-30T12:00:00Z");
+const reason = "Revisão solicitada pelo responsável";
+const actorName = "Remanejamento";
+void after(() => db.$disconnect());
+
+async function scenario(
+  work: (
+    tx: TransactionClient,
+    actor: { staffUserId: string; actorName: string; now: Date },
+  ) => Promise<void>,
+): Promise<void> {
+  const sentinel = new Error("rollback");
+  await assert.rejects(
+    db.$transaction(
+      async (tx) => {
+        const actor = await tx.user.create({
+          data: {
+            id: randomUUID(),
+            email: `${randomUUID()}@example.org`,
+            name: actorName,
+            role: "ADMIN",
+            isEnabled: true,
+          },
+        });
+        await work(tx, { staffUserId: actor.id, actorName, now });
+        throw sentinel;
+      },
+      { timeout: 30_000 },
+    ),
+    (error) => error === sentinel,
+  );
+}
+
+void test("removes the last open line from the ledger and adds a backdated line without reusing its sequence", async () => {
+  await scenario(async (tx, actor) => {
+    const service = finance(tx, actor.staffUserId);
+    const { contractId, orderId, installmentId } = await restructureFixture(tx);
+    const values: ContractRestructurePreview = {
+      contractId,
+      operations: [{ type: "REMOVE", installmentId }],
+    };
+    const preview = await service.previewContractRestructure({ ...actor, values });
+    assert.equal(preview.orders[0]!.beforeCents, 10_001);
+    assert.equal(preview.orders[0]!.afterCents, 0);
+    const command = { ...values, version: preview.version, commandId: randomUUID(), reason };
+    const result = await service.confirmContractRestructure({ ...actor, values: command });
+    assert.deepEqual(
+      await service.confirmContractRestructure({ ...actor, values: command }),
+      result,
+    );
+    await assert.rejects(
+      service.confirmContractRestructure({
+        ...actor,
+        values: { ...command, reason: "Outro motivo" },
+      }),
+      /outro remanejamento/,
+    );
+    const empty = await service.contractInstallments({ orderId, now });
+    assert.deepEqual(empty.rows, []);
+    const audits = await tx.contractRestructure.findMany({ where: { contractId } });
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0]!.reason, reason);
+    assert.equal(audits[0]!.actorId, actor.staffUserId);
+    assert.deepEqual(audits[0]!.snapshot, {
+      ...preview,
+      operations: values.operations,
+      materialOrderIds: [],
+    });
+    const add: ContractRestructurePreview = {
+      contractId,
+      operations: [{ type: "ADD", orderId, dueDate: "2025-01-04", amountCents: 2000 }],
+    };
+    const next = await service.previewContractRestructure({ ...actor, values: add });
+    await service.confirmContractRestructure({
+      ...actor,
+      values: { ...add, version: next.version, commandId: randomUUID(), reason },
+    });
+    const { rows } = await service.contractInstallments({ orderId, now });
+    assert.deepEqual(
+      rows.map((row) => [row.sequenceNumber, row.dueDate, row.expectedAmountCents]),
+      [[2, "2025-01-04", 2000]],
+    );
+    const order = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
+    assert.equal(order.principalAmountCents, 2000);
+    assert.equal(order.installmentCount, 1);
+  });
+});
+
+void test("redistributes unpaid principal over arbitrary dates only with a sufficient explicit term", async () => {
+  await scenario(async (tx, actor) => {
+    const service = finance(tx, actor.staffUserId);
+    const { contractId, orderId, installmentId } = await restructureFixture(tx);
+    const values: ContractRestructurePreview = {
+      contractId,
+      operations: [
+        {
+          type: "REDISTRIBUTE",
+          installmentIds: [installmentId],
+          schedule: [
+            { dueDate: "2025-01-07" },
+            { dueDate: "2025-03-21", amountCents: 1000 },
+            { dueDate: "2025-05-31" },
+          ],
+        },
+      ],
+    };
+    await assert.rejects(service.previewContractRestructure({ ...actor, values }), /vigência/);
+    values.extendEndsOn = "2025-05-31";
+    const preview = await service.previewContractRestructure({ ...actor, values });
+    assert.equal(preview.orders[0]!.afterCents, 10_001);
+    assert.equal(preview.resultingEndsOn, "2025-05-31");
+    await service.confirmContractRestructure({
+      ...actor,
+      values: { ...values, version: preview.version, commandId: randomUUID(), reason },
+    });
+    const rows = await tx.installment.findMany({
+      where: { orderId, deletedAt: null },
+      orderBy: { sequenceNumber: "asc" },
+    });
+    assert.deepEqual(
+      rows.map((row) => [row.amountCents, row.sequenceNumber]),
+      [
+        [4500, 2],
+        [1000, 3],
+        [4501, 4],
+      ],
+    );
+    const updated = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
+    assert.deepEqual(updated.endsOn, new Date("2025-05-31"));
+  });
+});
+
+void test("a changed due date invalidates confirmation and a partial receipt prevents removal or replacement", async () => {
+  await scenario(async (tx, actor) => {
+    const service = finance(tx, actor.staffUserId);
+    const { contractId, installmentId, payerId } = await restructureFixture(tx);
+    const values: ContractRestructurePreview = {
+      contractId,
+      operations: [{ type: "REMOVE", installmentId }],
+    };
+    const { version } = await service.previewContractRestructure({ ...actor, values });
+    await tx.installment.update({
+      where: { id: installmentId },
+      data: { dueDate: new Date("2025-02-13") },
+    });
+    await assert.rejects(
+      service.confirmContractRestructure({
+        ...actor,
+        values: { ...values, commandId: randomUUID(), version, reason },
+      }),
+      /mudaram/,
+    );
+    await tx.paymentEntry.create({
+      data: {
+        payerId,
+        date: new Date("2025-02-13"),
+        method: "PIX",
+        amountCents: 1,
+        allocations: { create: { installmentId, amountCents: 1 } },
+      },
+    });
+    await assert.rejects(service.previewContractRestructure({ ...actor, values }), /com pagamento/);
+    await assert.rejects(
+      service.previewContractRestructure({
+        ...actor,
+        values: {
+          contractId,
+          operations: [
+            {
+              type: "REDISTRIBUTE",
+              installmentIds: [installmentId],
+              schedule: [{ dueDate: "2025-03-10" }],
+            },
+          ],
+        },
+      }),
+      /com pagamento/,
+    );
+    assert.equal(await tx.contractRestructure.count({ where: { contractId } }), 0);
+  });
+});
+
+void test("rejects repeated, unrelated, waived and cancelled sources", async () => {
+  await scenario(async (tx, actor) => {
+    const service = finance(tx, actor.staffUserId);
+    const { contractId, installmentId, orderId } = await restructureFixture(tx);
+    const unrelated = await restructureFixture(tx);
+    const remove = { type: "REMOVE" as const, installmentId };
+    const values = { contractId, operations: [remove] };
+    await assert.rejects(
+      service.previewContractRestructure({
+        ...actor,
+        values: { contractId, operations: [remove, remove] },
+      }),
+      /repetida/,
+    );
+    await assert.rejects(
+      service.previewContractRestructure({
+        ...actor,
+        values: { ...values, contractId: unrelated.contractId },
+      }),
+      /deste contrato/,
+    );
+    await tx.installment.update({
+      where: { id: installmentId },
+      data: { waivedAt: now, waivedReason: reason },
+    });
+    await assert.rejects(service.previewContractRestructure({ ...actor, values }), /dispensada/);
+    await tx.order.update({
+      where: { id: orderId },
+      data: { cancelledAt: now, cancelledReason: reason },
+    });
+    await assert.rejects(
+      service.previewContractRestructure({ ...actor, values }),
+      /deste contrato/,
+    );
+  });
+});
+
+void test("books a material schedule on the past contract at the previewed price", async () => {
+  await scenario(async (tx, actor) => {
+    const service = finance(tx, actor.staffUserId);
+    const { contractId } = await restructureFixture(tx);
+    const settings = {
+      ...TEST_MATERIAL_SETTINGS,
+      tuitionCeilingCents: 30_000,
+      maximumDiscountPct: 20,
+      punctualityDiscountPct: 0,
+      interestRatePctMonthly: 0,
+      cancellationFeePct: 20,
+      materialPriceCents: 0,
+    };
+    await tx.financeSettings.upsert({
+      where: { id: "singleton" },
+      create: { id: "singleton", ...settings },
+      update: settings,
+    });
+    const book = await contractMaterialFixture(tx, "Restructure ");
+    const values: ContractRestructurePreview = {
+      contractId,
+      operations: [
+        {
+          type: "ADD_MATERIAL",
+          firstDueDate: "2025-02-10",
+          material: {
+            ...book,
+            scholarshipAgreement: null,
+            scholarshipPct: 0,
+            schedule: [{ externalInstallments: 1 }],
+          },
+        },
+      ],
+    };
+    const preview = await service.previewContractRestructure({ ...actor, values });
+    assert.equal(preview.orders[0]!.afterCents, 100);
+    assert.equal(preview.orders[0]!.materialName, "Test book");
+    await service.confirmContractRestructure({
+      ...actor,
+      values: { ...values, version: preview.version, commandId: randomUUID(), reason },
+    });
+    const sale = await tx.order.findFirstOrThrow({
+      where: { contractId, kind: "MATERIAL" },
+      include: { installments: true },
+    });
+    assert.equal(sale.installments[0]!.amountCents, 100);
+    assert.equal(
+      await tx.contractBook.count({ where: { contractId, stageId: book.stageIds[0]! } }),
+      1,
+    );
+  });
+});

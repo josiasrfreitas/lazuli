@@ -58,6 +58,7 @@ import { finance } from "./index.js";
 import { installmentPayments, studentPayments } from "./payment-proofs.js";
 import { createPaymentMethod } from "./payment-methods.js";
 import { treatmentProcedures } from "./treatment-procedures.js";
+import { restructureProcedures } from "./restructure-procedures.js";
 import { renewalTerms } from "./internal/renewal.js";
 
 const AGREEMENT_TRANSACTION_TIMEOUT_MS = 30_000;
@@ -81,6 +82,7 @@ const contractsProcedure = capabilityProcedure("contracts-receivables");
 const totalsProcedure = capabilityProcedure("revenue-totals");
 
 export const financeRouter = router({
+  ...restructureProcedures,
   requestContractPreviewDocx,
   contractPreviewDocxStatus,
   requestContractPreviewPdf,

@@ -12,7 +12,7 @@ export function redistributePrincipal(
   totalCents: number,
   schedule: readonly ScheduleLine[],
 ): { dueDate: string; amountCents: number }[] {
-  if (!validAmount(totalCents) || !schedule.length)
+  if (!validAmount(totalCents) || schedule.length === 0)
     throw new Error("Informe o total e pelo menos um vencimento.");
   let remaining = totalCents;
   let open = 0;

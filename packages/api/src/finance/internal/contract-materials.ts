@@ -52,7 +52,12 @@ export async function materialOrderData(input: {
   scheduleAnchor?: { date: string; offset: number };
   period?: { start: string; end: string };
   staffUserId: string;
-}): Promise<Prisma.OrderCreateWithoutContractInput> {
+}): Promise<
+  Prisma.OrderCreateWithoutContractInput & {
+    material: { create: Prisma.MaterialOrderCreateWithoutOrderInput };
+    installments: { create: { sequenceNumber: number; amountCents: number; dueDate: Date }[] };
+  }
+> {
   const { database, material, settings, firstDueDate, staffUserId } = input;
   await assertPriceFitsMethod(database, material);
   const orderedStages = await materialStages(database, material.stageIds);
@@ -470,13 +475,15 @@ function materialDueAnchor(contract: {
 
 type PlannedBook = Prisma.ContractBookGetPayload<Prisma.ContractBookDefaultArgs>;
 
-async function claimPlannedBooks(
+type BookClaim = Pick<AddContractMaterialInput, "contractId" | "semester" | "material">;
+
+export async function claimPlannedBooks(
   database: FinanceDatabase,
   {
     values,
     slots,
   }: {
-    values: AddContractMaterialInput;
+    values: BookClaim;
     slots: PlannedBook[];
   },
 ): Promise<void> {
@@ -501,11 +508,7 @@ async function claimPlannedBooks(
 /** Uses the book reserved for this stage, fills an open slot, or reserves a new one. */
 async function claimPlannedBook(
   database: FinanceDatabase,
-  {
-    values,
-    slots,
-    stageId,
-  }: { values: AddContractMaterialInput; slots: PlannedBook[]; stageId: string },
+  { values, slots, stageId }: { values: BookClaim; slots: PlannedBook[]; stageId: string },
 ): Promise<void> {
   const reserved = slots.some((slot) => slot.stageId === stageId || slot.stageId === null);
   if (values.material.schedule && !reserved) {

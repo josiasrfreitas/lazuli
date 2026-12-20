@@ -97,6 +97,7 @@ export const ACTIVITY_ACTIONS = {
   "finance.batchReconcile": ["FINANCIAL", "Pagamentos conciliados"],
   "finance.terminateContract": ["FINANCIAL", "Contrato rescindido e matrícula encerrada"],
   "finance.renegotiateContract": ["FINANCIAL", "Contrato renegociado"],
+  "finance.restructureContract": ["FINANCIAL", "Contrato remanejado"],
   "finance.recordSignature": ["FINANCIAL", "Assinatura do contrato registrada"],
   "finance.undoSignature": ["FINANCIAL", "Registro de assinatura desfeito"],
   "finance.treatment": ["FINANCIAL", "Tratativa financeira registrada"],

@@ -25,10 +25,12 @@ void test("rejects inconsistent totals, fractional cents and zero installments",
   assert.throws(() => redistributePrincipal(1, []), /vencimento/);
   assert.throws(() => redistributePrincipal(2, dates), /centavo/);
   assert.throws(() => redistributePrincipal(2.5, dates), /total/);
-  for (const amountCents of [0, 1.5, -1, 5, 15]) {
+});
+for (const amountCents of [0, 1.5, -1, 5, 15]) {
+  void test(`rejects an invalid fixed amount of ${amountCents} for a total of 10`, () => {
     assert.throws(
       () => redistributePrincipal(10, [{ dueDate: "2026-01-01", amountCents }]),
       /centavo/,
     );
-  }
-});
+  });
+}
