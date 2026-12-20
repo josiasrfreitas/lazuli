@@ -123,6 +123,7 @@ async function planChanges(database: FinanceDatabase, request: Request): Promise
     today,
     operations,
     items,
+    terms,
     changes,
     materials,
   });
@@ -229,7 +230,6 @@ export async function confirmContractRestructure(
     materials: plan.materials,
     studentId: plan.studentId,
     contractId,
-    staffUserId,
     now,
     reason,
   });

@@ -117,7 +117,6 @@ export async function saveMaterials(
     materials: Change[];
     studentId: string;
     contractId: string;
-    staffUserId: string;
     now: Date;
     reason: string;
   },

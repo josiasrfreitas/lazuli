@@ -24,6 +24,7 @@ const settings = {
   tuitionCeilingCents: 25_000,
   maximumDiscountPct: MAXIMUM_DISCOUNT_PCT,
   punctualityDiscountPct: MAXIMUM_DISCOUNT_PCT,
+  fixedLateFeeCents: 500,
   interestRatePctMonthly: 2,
   cancellationFeePct: 10,
   materialPriceCents: 0,
@@ -118,7 +119,7 @@ async function creationIsAtomicAndStable(): Promise<void> {
   );
   await db.financeSettings.update({
     where: { id: "singleton" },
-    data: { interestRatePctMonthly: 5, maximumDiscountPct: 10 },
+    data: { interestRatePctMonthly: 5, maximumDiscountPct: 10, fixedLateFeeCents: 1000 },
   });
   const replay = await db.$transaction((transaction) =>
     finance(transaction, ADMIN.id).createMonthlyContract(values),
@@ -137,6 +138,7 @@ async function creationIsAtomicAndStable(): Promise<void> {
   const persisted = await db.contract.findUniqueOrThrow({ where: { id: created.id } });
   assert.equal(Number(persisted.interestRatePctMonthly), 2);
   assert.equal(Number(persisted.maximumDiscountPct), MAXIMUM_DISCOUNT_PCT);
+  assert.equal(persisted.fixedLateFeeCents, 500);
 }
 
 async function listingSearchAndStatus(): Promise<void> {

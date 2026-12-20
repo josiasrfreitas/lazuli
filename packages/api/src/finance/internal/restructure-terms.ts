@@ -62,7 +62,7 @@ export async function readContractTerms(
 }
 
 const FULL_SCHOLARSHIP = 100;
-function revisePrice(after: Terms, patch: ContractTermsPatch): void {
+function agreedBase(after: Terms, patch: ContractTermsPatch): number {
   if (after.scholarshipPct > 0 && patch.monthlyAmountCents !== undefined)
     throw badRequest("Informe a mensalidade antes da bolsa.");
   const base =
@@ -77,6 +77,11 @@ function revisePrice(after: Terms, patch: ContractTermsPatch): void {
     base < tuitionFloorCents(after.tuitionCeilingCents, after.maximumDiscountPct)
   )
     throw badRequest("Mensalidade acordada abaixo do mínimo autorizado.");
+  return base;
+}
+
+function revisePrice(after: Terms, patch: ContractTermsPatch): void {
+  const base = agreedBase(after, patch);
   const charged = priceAfterDiscountCents(base, after.scholarshipPct);
   if (charged === 0 && after.scholarshipPct < FULL_SCHOLARSHIP)
     throw badRequest("A bolsa parcial deve manter pelo menos um centavo.");
@@ -110,6 +115,13 @@ export function previewTerms(
   if (changes.length > 1) throw badRequest("Informe as condições do contrato uma única vez.");
   const patch = changes[0]?.terms;
   if (!patch) return { before, after: before };
+  const after = applyTerms(before, patch);
+  if (JSON.stringify(before) === JSON.stringify(after))
+    throw badRequest("Altere ao menos uma condição do contrato.");
+  return { before, after };
+}
+
+function applyTerms(before: Terms, patch: ContractTermsPatch): Terms {
   const after = { ...before };
   for (const [key, value] of Object.entries(patch)) {
     if (value !== undefined) Object.assign(after, { [key]: value });
@@ -120,8 +132,11 @@ export function previewTerms(
     patch.monthlyAmountCents !== undefined
   )
     revisePrice(after, patch);
-  reviseScholarship(after, patch);
-  if (JSON.stringify(before) === JSON.stringify(after))
-    throw badRequest("Altere ao menos uma condição do contrato.");
-  return { before, after };
+  if (
+    patch.scholarshipPct !== undefined ||
+    patch.scholarshipAgreement !== undefined ||
+    patch.punctualityDiscountPct !== undefined
+  )
+    reviseScholarship(after, patch);
+  return after;
 }

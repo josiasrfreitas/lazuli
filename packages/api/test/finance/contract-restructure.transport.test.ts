@@ -21,7 +21,13 @@ void test("HTTP preview and confirmation enforce staff access, serialize totals 
   const commandId = randomUUID();
   const query = {
     path: "finance.previewContractRestructure",
-    body: { contractId, operations: [{ type: "REMOVE", installmentId }] },
+    body: {
+      contractId,
+      operations: [
+        { type: "REMOVE", installmentId },
+        { type: "SET_TERMS", terms: { fixedLateFeeCents: 500, interestRatePctMonthly: 1 } },
+      ],
+    },
   };
   try {
     const unauthenticated = await callHttpQuery({ ...query, staffUser: null });
@@ -52,6 +58,13 @@ void test("HTTP preview and confirmation enforce staff access, serialize totals 
     assert.equal(result.result.data.json.restructureId, audit.id);
     const replay = await callHttpMutation({ path, body });
     assert.deepEqual(await replay.json(), result);
+    const read = await callHttpQuery({ path: "finance.contractTerms", body: { contractId } });
+    assert.equal(read.status, HTTP_OK);
+    const terms = (await read.json()) as {
+      result: { data: { json: { fixedLateFeeCents: number; interestRatePctMonthly: number } } };
+    };
+    assert.equal(terms.result.data.json.fixedLateFeeCents, 500);
+    assert.equal(terms.result.data.json.interestRatePctMonthly, 1);
     const events = await db.activityEvent.findMany({ where: { subjectId: contractId } });
     assert.equal(events.length, 1);
     assert.equal(events[0]!.action, "finance.restructureContract");

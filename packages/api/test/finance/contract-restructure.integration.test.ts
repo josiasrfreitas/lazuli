@@ -284,3 +284,88 @@ void test("books a material schedule on the past contract at the previewed price
     );
   });
 });
+
+void test("audits historical term overrides without rewriting installments or the school reference", async () => {
+  await scenario(async (tx, actor) => {
+    const service = finance(tx, actor.staffUserId);
+    const { contractId, installmentId } = await restructureFixture(tx);
+    const defaults = await service.readSettings();
+    const initial = await service.contractTerms(contractId);
+    assert.equal(initial.fixedLateFeeCents, 0);
+    const terms = {
+      interestRatePctMonthly: 1,
+      fixedLateFeeCents: 500,
+      cancellationFeePct: 0,
+      scholarshipPct: 25,
+      scholarshipAgreement: "Bolsa por mérito",
+      standardPunctualityDiscountPct: 5,
+      tuitionCeilingCents: 15000,
+      maximumDiscountPct: 25,
+      baseMonthlyAmountCents: 12000,
+    };
+    const values: ContractRestructurePreview = {
+      contractId,
+      operations: [{ type: "SET_TERMS", terms }],
+    };
+    const preview = await service.previewContractRestructure({ ...actor, values });
+    assert.deepEqual(preview.terms.before, initial);
+    const expected = { ...initial, ...terms, monthlyAmountCents: 9000, punctualityDiscountPct: 0 };
+    assert.deepEqual(preview.terms.after, expected);
+    assert.deepEqual(await service.contractTerms(contractId), initial);
+    const commandId = randomUUID();
+    await service.confirmContractRestructure({
+      ...actor,
+      values: { ...values, version: preview.version, commandId, reason },
+    });
+    assert.deepEqual(await service.contractTerms(contractId), expected);
+    assert.deepEqual(await service.readSettings(), defaults);
+    const audit = await tx.contractRestructure.findUniqueOrThrow({ where: { commandId } });
+    assert.deepEqual(audit.snapshot, {
+      ...preview,
+      operations: values.operations,
+      materialOrderIds: [],
+    });
+    const original = await tx.installment.findUniqueOrThrow({ where: { id: installmentId } });
+    assert.equal(original.amountCents, 10001);
+    assert.equal(original.deletedAt, null);
+    const restore = await service.previewContractRestructure({
+      ...actor,
+      values: { contractId, operations: [{ type: "SET_TERMS", terms: { scholarshipPct: 0 } }] },
+    });
+    assert.equal(restore.terms.after.monthlyAmountCents, 12000);
+    assert.equal(restore.terms.after.punctualityDiscountPct, 5);
+    assert.equal(restore.terms.after.scholarshipAgreement, null);
+  });
+});
+
+void test("requires a scholarship agreement and invalidates a stale terms preview", async () => {
+  await scenario(async (tx, actor) => {
+    const service = finance(tx, actor.staffUserId);
+    const { contractId } = await restructureFixture(tx);
+    await assert.rejects(
+      service.previewContractRestructure({
+        ...actor,
+        values: { contractId, operations: [{ type: "SET_TERMS", terms: { scholarshipPct: 50 } }] },
+      }),
+      /motivo da bolsa/,
+    );
+    const values: ContractRestructurePreview = {
+      contractId,
+      operations: [
+        { type: "SET_TERMS", terms: { monthlyAmountCents: 9500, punctualityDiscountPct: 2.5 } },
+      ],
+    };
+    const { version } = await service.previewContractRestructure({ ...actor, values });
+    await tx.contract.update({ where: { id: contractId }, data: { fixedLateFeeCents: 750 } });
+    await assert.rejects(
+      service.confirmContractRestructure({
+        ...actor,
+        values: { ...values, version, reason, commandId: randomUUID() },
+      }),
+      /mudaram/,
+    );
+    const actual = await service.contractTerms(contractId);
+    assert.equal(actual.fixedLateFeeCents, 750);
+    assert.equal(actual.monthlyAmountCents, 10001);
+  });
+});
