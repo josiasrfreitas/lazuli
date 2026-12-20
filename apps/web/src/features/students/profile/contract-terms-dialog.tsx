@@ -97,7 +97,10 @@ function TermsEditor({
     const next = termsPatch(terms, form);
     setErrors(next.errors);
     if (Object.keys(next.errors).length > 0) return;
-    if (Object.keys(next.patch).length === 0) return setError(copyPt.contractTermsUnchanged);
+    if (Object.keys(next.patch).length === 0) {
+      setError(copyPt.contractTermsUnchanged);
+      return;
+    }
     setError(undefined);
     setLoading(true);
     try {
@@ -116,7 +119,10 @@ function TermsEditor({
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (!review) return void preview();
+    if (!review) {
+      void preview();
+      return;
+    }
     confirm.mutate({
       contractId,
       operations: [{ type: "SET_TERMS", terms: review.patch }],
