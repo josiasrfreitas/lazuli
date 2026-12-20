@@ -84,7 +84,7 @@ export function ManualCharges({
   const hint = interestHint(line);
   return (
     <fieldset className={styles.manualCharges} disabled={isLocked(state)}>
-      <legend className="sr-only">{copyPt.payFeeAndInterest}</legend>
+      <legend className="sr-only">{copyPt.payAddFeeAndInterest}</legend>
       <label className={styles.manualField}>
         <span className={styles.meta}>{copyPt.payLateFee}</span>
         <CurrencyInput
@@ -97,7 +97,7 @@ export function ManualCharges({
         />
       </label>
       <label className={styles.manualField}>
-        <span className={styles.meta}>{copyPt.payInterest}</span>
+        <span className={styles.meta}>{copyPt.interestCharges}</span>
         <CurrencyInput
           name={`interest-${id}`}
           size="sm"
