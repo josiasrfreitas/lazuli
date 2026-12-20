@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { db, Prisma, type TransactionClient } from "@lazuli/db";
-import { finance } from "../../src/finance/index.js";
+import { finance, ORDER_LOCKED_MESSAGE } from "../../src/finance/index.js";
 import { ADMIN, ensureAdminUser } from "../support/finance-test-support.js";
 
 const ADULT_VERSION = createHash("sha256").update('["single-receipt-v1",6,13600,10]').digest("hex");
@@ -147,14 +147,11 @@ void it("cancels an unpaid material once, keeps its rows and removes it from the
     const cancelled = await service.cancelMaterialOrder(command, NOW);
     assert.equal(cancelled.orderId, orderId);
     assert.equal(cancelled.contractId, contractId);
-    // A retry, even with a new command id, finds the same cancellation instead of failing.
-    const replay = await service.cancelMaterialOrder({ ...command, commandId: randomUUID() }, NOW);
+    // A retry of the same command returns the original cancellation; a new command is refused.
+    const replay = await service.cancelMaterialOrder(command, new Date("2026-02-03T12:00:00Z"));
     assert.deepEqual(replay, cancelled);
     await assert.rejects(
-      service.cancelMaterialOrder(
-        { ...command, commandId: randomUUID(), reason: "Outro motivo" },
-        NOW,
-      ),
+      service.cancelMaterialOrder({ ...command, commandId: randomUUID() }, NOW),
       /já foi cancelado/u,
     );
     const stored = await tx.order.findUniqueOrThrow({
@@ -163,6 +160,7 @@ void it("cancels an unpaid material once, keeps its rows and removes it from the
     });
     assert.equal(stored.cancelledAt?.toISOString(), NOW.toISOString());
     assert.equal(stored.cancelledReason, "Aluno desistiu do livro");
+    assert.equal(stored.cancelledCommandId, command.commandId);
     assert.equal(stored.updatedById, ADMIN.id);
     assert.equal(stored.deletedAt, null);
     assert.equal(stored.installments.length, 1);
@@ -225,6 +223,32 @@ void it("refuses to cancel an order that is not a material", async () => {
     assert.equal(
       (await tx.order.findUniqueOrThrow({ where: { id: tuition.id } })).cancelledAt,
       null,
+    );
+  });
+});
+
+void it("locks a cancelled standalone material against schedule edits", async () => {
+  await scenario(async (tx, { values }) => {
+    const service = finance(tx, ADMIN.id);
+    const schedule = {
+      kind: "MATERIAL" as const,
+      beneficiaryStudentIds: [values.studentId],
+      principalAmountCents: 60000,
+      installmentCount: 2,
+      startDate: new Date("2026-01-03T00:00:00Z"),
+      dueDay: 5,
+    };
+    const created = await service.createOrder({
+      ...schedule,
+      payer: { mode: "existing", payerId: values.payerId },
+    });
+    await service.cancelMaterialOrder(
+      { orderId: created.order.id, reason: "Livro devolvido", commandId: randomUUID() },
+      NOW,
+    );
+    await assert.rejects(
+      service.updateOrder({ ...schedule, orderId: created.order.id, installmentCount: 3 }),
+      (error: Error) => error.message === ORDER_LOCKED_MESSAGE,
     );
   });
 });

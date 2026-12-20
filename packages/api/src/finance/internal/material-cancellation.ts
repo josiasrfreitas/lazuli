@@ -11,8 +11,8 @@ type CancelledMaterial = { orderId: string; contractId: string | null; cancelled
 
 /**
  * Cancels one contract material order without deleting rows. A paid material must have its
- * payments reversed first; ContractBook slots stay as they are. Replaying the same command
- * (same order and reason) returns the original cancellation.
+ * payments reversed first; ContractBook slots stay as they are. The order stores the command id,
+ * so replaying the same command returns the original cancellation.
  */
 export async function cancelMaterialOrder(input: {
   database: FinanceDatabase;
@@ -39,7 +39,7 @@ export async function cancelMaterialOrder(input: {
       contractId: true,
       deletedAt: true,
       cancelledAt: true,
-      cancelledReason: true,
+      cancelledCommandId: true,
       installments: { where: { deletedAt: null }, select: { id: true } },
     },
   });
@@ -47,7 +47,7 @@ export async function cancelMaterialOrder(input: {
     throw notFound("Material não encontrado.");
   }
   if (order.cancelledAt) {
-    if (order.cancelledReason === values.reason) {
+    if (order.cancelledCommandId === values.commandId) {
       return { orderId: order.id, contractId: order.contractId, cancelledAt: order.cancelledAt };
     }
     throw badRequest("Este material já foi cancelado.");
@@ -73,7 +73,12 @@ export async function cancelMaterialOrder(input: {
   }
   await database.order.update({
     where: { id: order.id },
-    data: { cancelledAt: now, cancelledReason: values.reason, updatedById: staffUserId },
+    data: {
+      cancelledAt: now,
+      cancelledReason: values.reason,
+      cancelledCommandId: values.commandId,
+      updatedById: staffUserId,
+    },
   });
   return { orderId: order.id, contractId: order.contractId, cancelledAt: now };
 }

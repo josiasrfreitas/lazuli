@@ -1033,6 +1033,7 @@ model Order {
   signedOrderArtifactId String?   @map("signed_order_artifact_id") @db.Uuid
   cancelledAt           DateTime? @map("cancelled_at") @db.Timestamptz
   cancelledReason       String?   @map("cancelled_reason")
+  cancelledCommandId    String?   @unique @map("cancelled_command_id") @db.Uuid
   createdById           String?   @map("created_by_id") @db.Uuid
   updatedById           String?   @map("updated_by_id") @db.Uuid
 
