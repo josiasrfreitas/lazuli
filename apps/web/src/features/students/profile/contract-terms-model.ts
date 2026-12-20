@@ -80,7 +80,10 @@ function parseNumber(name: NumericTerm, text: string): Parsed {
 }
 
 /** A term the contract never had may stay empty; one it has cannot be cleared. */
-function parseTerm(name: TermName, { text, before }: { text: string; before: unknown }): Parsed {
+function parseTerm(
+  name: TermName,
+  { text, before }: { text: string; before: ContractTerms[TermName] },
+): Parsed {
   const trimmed = text.trim();
   if (name === "scholarshipAgreement") return { value: trimmed === "" ? null : trimmed };
   if (trimmed === "") return before === null ? { value: null } : { error: copyPt.enterAValue };

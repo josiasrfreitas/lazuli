@@ -65,22 +65,20 @@ export function ContractTermsDialog({
   );
 }
 
-function TermsEditor({
-  contractId,
-  terms,
-  onClose,
-}: {
-  contractId: string;
-  terms: ContractTerms;
-  onClose: () => void;
-}): ReactElement {
+type Review = { preview: Preview; patch: ContractTermsPatch };
+type TermsFlow = {
+  review: Review | null;
+  preview: (patch: ContractTermsPatch) => Promise<void>;
+  apply: (reason: string) => void;
+  back: () => void;
+  pending: boolean;
+  error: string | undefined;
+};
+
+/** Preview and confirm through the restructure API; going back starts a new command. */
+function useTermsFlow(contractId: string, onClose: () => void): TermsFlow {
   const utils = trpc.useUtils();
-  const [form, setForm] = useState<TermForm>(() => termForm(terms));
-  const [errors, setErrors] = useState<TermErrors>({});
-  const [review, setReview] = useState<{ preview: Preview; patch: ContractTermsPatch } | null>(
-    null,
-  );
-  const [reason, setReason] = useState("");
+  const [review, setReview] = useState<Review | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [commandId, setCommandId] = useState(() => crypto.randomUUID());
@@ -91,38 +89,23 @@ function TermsEditor({
       onClose();
     },
   });
-  const pending = loading || confirm.isPending;
-
-  async function preview(): Promise<void> {
-    const next = termsPatch(terms, form);
-    setErrors(next.errors);
-    if (Object.keys(next.errors).length > 0) return;
-    if (Object.keys(next.patch).length === 0) {
-      setError(copyPt.contractTermsUnchanged);
-      return;
-    }
+  async function preview(patch: ContractTermsPatch): Promise<void> {
     setError(undefined);
     setLoading(true);
     try {
-      const operations = [{ type: "SET_TERMS" as const, terms: next.patch }];
       const result = await utils.finance.previewContractRestructure.fetch({
         contractId,
-        operations,
+        operations: [{ type: "SET_TERMS", terms: patch }],
       });
-      setReview({ preview: result, patch: next.patch });
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setReview({ preview: result, patch });
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : String(error_));
     } finally {
       setLoading(false);
     }
   }
-
-  function submit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    if (!review) {
-      void preview();
-      return;
-    }
+  function apply(reason: string): void {
+    if (!review) return;
     confirm.mutate({
       contractId,
       operations: [{ type: "SET_TERMS", terms: review.patch }],
@@ -131,11 +114,47 @@ function TermsEditor({
       reason: reason.trim(),
     });
   }
-
   function back(): void {
     setReview(null);
     confirm.reset();
     setCommandId(crypto.randomUUID());
+  }
+  return {
+    review,
+    preview,
+    apply,
+    back,
+    pending: loading || confirm.isPending,
+    error: error ?? confirm.error?.message,
+  };
+}
+
+function TermsEditor({
+  contractId,
+  terms,
+  onClose,
+}: {
+  contractId: string;
+  terms: ContractTerms;
+  onClose: () => void;
+}): ReactElement {
+  const [form, setForm] = useState<TermForm>(() => termForm(terms));
+  const [errors, setErrors] = useState<TermErrors>({});
+  const [unchanged, setUnchanged] = useState(false);
+  const [reason, setReason] = useState("");
+  const flow = useTermsFlow(contractId, onClose);
+
+  function submit(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    if (flow.review) {
+      flow.apply(reason);
+      return;
+    }
+    const next = termsPatch(terms, form);
+    setErrors(next.errors);
+    setUnchanged(Object.keys(next.patch).length === 0);
+    if (Object.keys(next.errors).length === 0 && Object.keys(next.patch).length > 0)
+      void flow.preview(next.patch);
   }
 
   return (
@@ -144,23 +163,23 @@ function TermsEditor({
       description={copyPt.editContractTermsDescription}
       size="medium"
       onClose={onClose}
-      onBack={review ? back : undefined}
-      pending={pending}
+      onBack={flow.review ? flow.back : undefined}
+      pending={flow.pending}
       formId={FORM_ID}
-      firstField={review ? "contract-terms-reason" : FIRST_FIELD}
-      submitLabel={review ? copyPt.confirmContractTerms : copyPt.reviewContractTerms}
-      submitIcon={review ? undefined : <ArrowRight aria-hidden="true" />}
-      submitDisabled={Boolean(review) && reason.trim().length < MIN_REASON}
-      error={error ?? confirm.error?.message}
+      firstField={flow.review ? "contract-terms-reason" : FIRST_FIELD}
+      submitLabel={flow.review ? copyPt.confirmContractTerms : copyPt.reviewContractTerms}
+      submitIcon={flow.review ? undefined : <ArrowRight aria-hidden="true" />}
+      submitDisabled={Boolean(flow.review) && reason.trim().length < MIN_REASON}
+      error={flow.error ?? (unchanged ? copyPt.contractTermsUnchanged : undefined)}
     >
       <form id={FORM_ID} noValidate onSubmit={submit} className="grid gap-6">
-        {review ? (
-          <TermsReview preview={review.preview} reason={reason} onReason={setReason} />
+        {flow.review ? (
+          <TermsReview preview={flow.review.preview} reason={reason} onReason={setReason} />
         ) : (
           <TermsFields
             form={form}
             errors={errors}
-            disabled={pending}
+            disabled={flow.pending}
             onChange={(name, value) => setForm((current) => ({ ...current, [name]: value }))}
           />
         )}
@@ -222,7 +241,7 @@ function TermInput({
 }): ReactElement {
   const unit = isMoneyTerm(field.name) ? "R$" : "%";
   return (
-    <Field name={field.name} className={styles.row}>
+    <Field name={field.name} render={<div className={styles.row} />}>
       <Label htmlFor={field.name}>
         {field.label} <span className="sr-only">({unit})</span>
       </Label>
