@@ -91,7 +91,11 @@ export function SellBookDialog({
     <RecordDialog
       open={open}
       title={target.planned ? copyPt.createCharge : copyPt.sellBook}
-      description={copyPt.createsTheChargeOnTheRecordThePaymentIs}
+      description={`${formatMessage(
+        copyPt.formatContractTerm,
+        formatDateOnlyBR(target.contract.startsOn),
+        formatDateOnlyBR(target.contract.endsOn),
+      )}. ${copyPt.createsTheChargeOnTheRecordThePaymentIs}`}
       onClose={() => {
         if (!pending) onClose();
       }}

@@ -8165,5 +8165,20 @@
   "formatPayInterestEquals": "= {0}",
   "formatPayInterestMonthly": "{0}% per month",
   "formatPayInterestReplaces": "replaces contractual interest of {0}",
-  "formatPayLateFeePart": "+ {0} late fee"
+  "formatPayLateFeePart": "+ {0} late fee",
+  "studentPeriodsLabel": "Student periods",
+  "periodAllContracts": "All contracts",
+  "periodAllContractsHint": "Charges from every contract",
+  "periodNoClass": "No class",
+  "periodFinancialOnly": "Financial only",
+  "periodNoContract": "No contract on record",
+  "periodNoContractHint": "No recorded contract covers this period. Older charges, if any, appear under All contracts.",
+  "periodContractChoice": "Period contract",
+  "contractStatusCurrent": "In force",
+  "contractStatusUpcoming": "Upcoming",
+  "contractStatusEnded": "Ended",
+  "contractStatusTerminated": "Terminated",
+  "formatContractTerm": "Contract {0} → {1}",
+  "formatDateRange": "{0} – {1}",
+  "sellBookInContract": "Sell book in this contract"
 }

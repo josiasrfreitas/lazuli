@@ -31,7 +31,7 @@ import type { CancelMaterialTarget } from "./cancel-material-dialog";
 import { chargeColumns, type ChargeHandlers } from "./charge-columns";
 import type { FinanceRow } from "./finance-columns";
 import { visibleFinanceContracts } from "./finance-contracts";
-import type { StudentFinanceState } from "./finance-logic";
+import { scopedBooks, type StudentFinanceState } from "./finance-logic";
 import {
   BookGroupsLoading,
   openRows,
@@ -70,7 +70,7 @@ export function StudentCharges({
   actions: ChargeActions;
   onReceipt: ChargeHandlers["onReceipt"];
 }): ReactElement {
-  const books = state.books.data;
+  const books = scopedBooks(state);
   const ready = Boolean(books && state.data);
   const arrival = useArrival(ready);
   const handlers: ChargeHandlers = {
@@ -113,13 +113,14 @@ function ChargedBooks({
   ready: boolean;
 }): ReactElement | null {
   const { books, query, situations } = state;
-  if (books.data && (ready || query.isError))
+  const shown = scopedBooks(state);
+  if (shown && (ready || query.isError))
     return (
       <StudentBookGroups
         {...list}
         {...{ situations, handlers }}
         onCancel={onCancelMaterial}
-        books={books.data}
+        books={shown}
       />
     );
   if (books.isError)
@@ -134,8 +135,9 @@ function ChargedBooks({
   return query.isError ? null : <BookGroupsLoading />;
 }
 
-function nothingCharged({ situations, data, books }: StudentFinanceState): boolean {
-  return situations.length === 0 && data?.total === 0 && !hasBooks(books.data);
+function nothingCharged(state: StudentFinanceState): boolean {
+  const { situations, data } = state;
+  return situations.length === 0 && data?.total === 0 && !hasBooks(scopedBooks(state));
 }
 
 function hasBooks(books: StudentBooks | undefined): boolean {
@@ -143,11 +145,13 @@ function hasBooks(books: StudentBooks | undefined): boolean {
 }
 
 /** The oldest open charge, known only while the table is on the page that starts with it. */
-function priorityCharge({ data, books, page }: StudentFinanceState): string | undefined {
-  if (!data || !books.data || page !== 1) return undefined;
+function priorityCharge(state: StudentFinanceState): string | undefined {
+  const { data, page } = state;
+  const books = scopedBooks(state);
+  if (!data || !books || page !== 1) return undefined;
   return [
     ...data.rows.filter((row) => row.collectibleBalanceCents > 0),
-    ...books.data.groups.flatMap((group) => openRows(group)),
+    ...books.groups.flatMap((group) => openRows(group)),
   ]
     .toSorted((left, right) => left.dueDate.localeCompare(right.dueDate))
     .at(0)?.installmentId;
@@ -205,7 +209,9 @@ function FinanceActions({
   state: StudentFinanceState;
   actions: ChargeActions;
 }): ReactElement {
-  const items = state.summary.data ? actionItems(state.summary.data, actions) : [];
+  const items = state.summary.data
+    ? actionItems(state.summary.data, { actions, contractId: state.contractId })
+    : [];
   return (
     <Popover>
       <PopoverTrigger
@@ -235,13 +241,16 @@ type ActionItem = { key: string; label: string; icon: LucideIcon; run: () => voi
 
 function actionItems(
   summary: NonNullable<StudentFinanceState["summary"]["data"]>,
-  actions: ChargeActions,
+  { actions, contractId }: { actions: ChargeActions; contractId: string | undefined },
 ): ActionItem[] {
-  const contracts = visibleFinanceContracts(summary);
+  // The hub's contract when one is chosen; otherwise the ones in force, as before periods.
+  const contracts = contractId
+    ? summary.contracts.filter((contract) => contract.id === contractId)
+    : visibleFinanceContracts(summary);
   const items: (ActionItem | false | undefined)[] = [
     actions.onSell && {
       key: "sell",
-      label: copyPt.sellBook,
+      label: contractId ? copyPt.sellBookInContract : copyPt.sellBook,
       icon: BookPlus,
       run: actions.onSell,
     },

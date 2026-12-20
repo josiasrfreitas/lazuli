@@ -450,6 +450,7 @@ finance.previewTreatment                     query     -     yes           yes  
 finance.confirmTreatment                     mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.studentBooks                         query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.studentMaterials                     query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.studentPeriods                       query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.studentSummary                       query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.analytics                            query     -     yes           yes    -            -          -        -                    revenue-totals
 finance.contractClosings                     query     -     yes           yes    -            -          -        -                    revenue-totals

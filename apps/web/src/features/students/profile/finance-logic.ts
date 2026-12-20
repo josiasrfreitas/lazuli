@@ -19,6 +19,8 @@ export type StudentFinanceState = {
   summary: QueryResult<RouterOutputs["finance"]["studentSummary"]>;
   /** Books and all their installments; they never enter the paginated list. */
   books: QueryResult<RouterOutputs["finance"]["studentBooks"]>;
+  /** The contract the hub shows; undefined shows every contract. */
+  contractId: string | undefined;
   data: FinanceData | undefined;
   page: number;
   setPage: (page: number) => void;
@@ -32,8 +34,12 @@ export type StudentFinanceState = {
 export function useStudentFinance(
   id: string,
   providedSummary?: StudentFinanceState["summary"],
+  contractId?: string,
 ): StudentFinanceState {
-  const [page, setPage] = useState(1);
+  // Another contract starts on its first page.
+  const [paging, setPaging] = useState({ contractId, page: 1 });
+  const page = paging.contractId === contractId ? paging.page : 1;
+  const setPage = (next: number): void => setPaging({ contractId, page: next });
   const [situations, setSelectedSituations] = useState<InstallmentSituation[]>([]);
   const [payment, setPayment] = useState<FinanceInstallmentRow | null>(null);
   const utils = trpc.useUtils();
@@ -49,6 +55,7 @@ export function useStudentFinance(
   const query = trpc.finance.installments.useQuery(
     {
       studentId: id,
+      ...(contractId ? { contractId } : {}),
       view: "all",
       page,
       pageSize: FINANCE_INSTALLMENTS_PAGE_SIZE,
@@ -62,6 +69,7 @@ export function useStudentFinance(
     query,
     summary,
     books,
+    contractId,
     data: query.data?.view === "all" ? query.data : undefined,
     page,
     setPage,
@@ -79,5 +87,17 @@ export function useStudentFinance(
       void utils.finance.studentBooks.invalidate();
       void utils.students.list.invalidate();
     },
+  };
+}
+
+type Books = RouterOutputs["finance"]["studentBooks"];
+
+/** The books of the contract the hub shows, or all of them. */
+export function scopedBooks({ books, contractId }: StudentFinanceState): Books | undefined {
+  if (!books.data || !contractId) return books.data;
+  return {
+    ...books.data,
+    groups: books.data.groups.filter((group) => group.contractId === contractId),
+    planned: books.data.planned.filter((book) => book.contractId === contractId),
   };
 }
