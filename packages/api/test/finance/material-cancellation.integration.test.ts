@@ -4,6 +4,7 @@ import { after, before, it } from "node:test";
 import { db, Prisma, type TransactionClient } from "@lazuli/db";
 import { FINANCE_DUE_DAY_FIFTH } from "@lazuli/domain";
 import { finance, ORDER_LOCKED_MESSAGE } from "../../src/finance/index.js";
+import type { CreateOrderInput } from "../../src/finance/internal/orders.js";
 import { ADMIN, ensureAdminUser } from "../support/finance-test-support.js";
 
 const ADULT_VERSION = createHash("sha256").update('["single-receipt-v1",6,13600,10]').digest("hex");
@@ -227,8 +228,8 @@ void it("refuses to cancel an order that is not a material", async () => {
 void it("locks a cancelled standalone material against schedule edits", async () => {
   await scenario(async (tx, { values }) => {
     const service = finance(tx, ADMIN.id);
-    const schedule = {
-      kind: "MATERIAL" as const,
+    const schedule: Omit<CreateOrderInput, "payer"> = {
+      kind: "MATERIAL",
       beneficiaryStudentIds: [values.studentId],
       principalAmountCents: 60000,
       installmentCount: 2,
@@ -237,7 +238,7 @@ void it("locks a cancelled standalone material against schedule edits", async ()
     };
     const created = await service.createOrder({
       ...schedule,
-      payer: { mode: "existing" as const, payerId: values.payerId },
+      payer: { mode: "existing", payerId: values.payerId },
     });
     await service.cancelMaterialOrder(
       { orderId: created.order.id, reason: "Livro devolvido", commandId: randomUUID() },
