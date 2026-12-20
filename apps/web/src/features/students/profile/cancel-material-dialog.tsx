@@ -53,7 +53,7 @@ export function CancelMaterialDialog({
             {formatMessage(copyPt.formatCancelMaterialOpenAmount, money(target.openCents))}
           </p>
           <Field>
-            <Label htmlFor="cancel-material-reason">{copyPt.cancelMaterialReasonLabel}</Label>
+            <Label htmlFor="cancel-material-reason">{copyPt.reasonForCancellation}</Label>
             <Textarea
               id="cancel-material-reason"
               name="cancel-material-reason"
@@ -80,7 +80,7 @@ export function CancelMaterialDialog({
             variant="destructive"
             disabled={trimmed.length < MIN_REASON_LENGTH || mutation.isPending}
           >
-            {copyPt.cancelMaterialConfirm}
+            {copyPt.cancelMaterial}
           </Button>
         </RecordDialogFooter>
       </form>

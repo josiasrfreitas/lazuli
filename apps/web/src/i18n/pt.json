@@ -8154,9 +8154,7 @@
   "formatCancelMaterialNamed": "Cancelar material {0}",
   "cancelMaterialDescription": "O material deixa de ser cobrado. Os pagamentos e o histórico são mantidos.",
   "formatCancelMaterialOpenAmount": "Valor em aberto que deixa de ser cobrado: {0}",
-  "cancelMaterialReasonLabel": "Motivo do cancelamento",
   "cancelMaterialReasonHint": "Obrigatório. Fica registrado no histórico.",
-  "cancelMaterialConfirm": "Cancelar material",
   "cancelMaterialKeep": "Manter material",
   "cancelMaterialPaidHint": "Este material já tem pagamento. Estorne o pagamento antes de cancelar.",
   "cancelMaterialDone": "Material cancelado"
