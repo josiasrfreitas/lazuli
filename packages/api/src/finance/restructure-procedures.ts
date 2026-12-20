@@ -9,7 +9,7 @@ import { finance } from "./index.js";
 
 const contracts = capabilityProcedure("contracts-receivables");
 const TIMEOUT_MS = 30_000;
-const action = "finance.restructureContract";
+const RESTRUCTURE_ACTION = "finance.restructureContract";
 
 export const restructureProcedures = {
   contractTerms: contracts
@@ -31,7 +31,11 @@ export const restructureProcedures = {
     .input(contractRestructureConfirmSchema)
     .mutation(({ ctx, input }) =>
       activityTransaction(ctx, {
-        action,
+        action:
+          !input.extendEndsOn &&
+          input.operations.every((operation) => operation.type === "SET_TERMS")
+            ? "finance.changeContractTerms"
+            : RESTRUCTURE_ACTION,
         work: (database) =>
           finance(database, ctx.staffUser.id).confirmContractRestructure({
             values: input,
@@ -46,7 +50,8 @@ export const restructureProcedures = {
           return {
             subject: { type: "contract", id: contractId, name: student.fullName },
             description: input.reason,
-            deduplicationKey: `${action}:${input.commandId}`,
+            // Retried confirmations keep the same key even if the activity title has changed.
+            deduplicationKey: `${RESTRUCTURE_ACTION}:${input.commandId}`,
           };
         },
         options: { timeout: TIMEOUT_MS },

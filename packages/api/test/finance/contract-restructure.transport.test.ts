@@ -13,9 +13,71 @@ import { restructureFixture } from "../support/restructure-fixture.js";
 
 void after(() => db.$disconnect());
 
+async function cleanup({
+  contractId,
+  orderId,
+  studentId,
+  payerId,
+}: Awaited<ReturnType<typeof restructureFixture>>): Promise<void> {
+  await db.activityEvent.deleteMany({ where: { subjectId: contractId } });
+  await db.contractRestructure.deleteMany({ where: { contractId } });
+  await db.installment.deleteMany({ where: { orderId } });
+  await db.order.delete({ where: { id: orderId } });
+  await db.contract.delete({ where: { id: contractId } });
+  await db.student.delete({ where: { id: studentId } });
+  await db.payer.delete({ where: { id: payerId } });
+}
+
+void test("a terms-only confirmation records a distinct financial activity once across retries", async () => {
+  await ensureAdminUser();
+  const fixture = await restructureFixture(db);
+  const { contractId } = fixture;
+  try {
+    const values = {
+      contractId,
+      operations: [{ type: "SET_TERMS", terms: { fixedLateFeeCents: 500 } }],
+    };
+    const preview = await callHttpQuery({
+      path: "finance.previewContractRestructure",
+      body: values,
+    });
+    assert.equal(preview.status, HTTP_OK);
+    const response = (await preview.json()) as { result: { data: { json: { version: string } } } };
+    const reason = "Atualização da multa fixa";
+    const command = {
+      path: "finance.confirmContractRestructure",
+      body: {
+        ...values,
+        version: response.result.data.json.version,
+        commandId: randomUUID(),
+        reason,
+      },
+    };
+    const confirmed = await callHttpMutation(command);
+    assert.equal(confirmed.status, HTTP_OK);
+    const replay = await callHttpMutation(command);
+    assert.deepEqual(await replay.json(), await confirmed.json());
+    const events = await db.activityEvent.findMany({
+      where: { subjectId: contractId },
+      select: { action: true, title: true, area: true, description: true },
+    });
+    assert.deepEqual(events, [
+      {
+        action: "finance.changeContractTerms",
+        title: "Condições do contrato alteradas",
+        area: "FINANCIAL",
+        description: reason,
+      },
+    ]);
+  } finally {
+    await cleanup(fixture);
+  }
+});
+
 void test("HTTP preview and confirmation enforce staff access, serialize totals and record one activity per command", async () => {
   await ensureAdminUser();
-  const { contractId, studentId, payerId, orderId, installmentId } = await restructureFixture(db);
+  const fixture = await restructureFixture(db);
+  const { contractId, installmentId } = fixture;
   const path = "finance.confirmContractRestructure";
   const reason = "Alteração combinada com o pagador";
   const commandId = randomUUID();
@@ -72,12 +134,6 @@ void test("HTTP preview and confirmation enforce staff access, serialize totals 
     assert.equal(events[0]!.description, reason);
     assert.equal(events[0]!.title, "Contrato remanejado");
   } finally {
-    await db.activityEvent.deleteMany({ where: { subjectId: contractId } });
-    await db.contractRestructure.deleteMany({ where: { contractId } });
-    await db.installment.deleteMany({ where: { orderId } });
-    await db.order.delete({ where: { id: orderId } });
-    await db.contract.delete({ where: { id: contractId } });
-    await db.student.delete({ where: { id: studentId } });
-    await db.payer.delete({ where: { id: payerId } });
+    await cleanup(fixture);
   }
 });
