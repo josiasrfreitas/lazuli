@@ -12,6 +12,7 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { CancelMaterialDialog, type CancelMaterialTarget } from "./cancel-material-dialog";
 import { ContractRenegotiationDialog } from "./contract-renegotiation-dialog";
+import { ContractRestructureDialog } from "./contract-restructure-dialog";
 import { ContractTermsDialog } from "./contract-terms-dialog";
 import { ContractTerminationNotice } from "./contract-termination-notice";
 import { useStudentFinance, type StudentFinanceState } from "./finance-logic";
@@ -35,6 +36,10 @@ type Overlay =
   | { kind: "negotiate"; ids: string[] }
   | { kind: "manage"; contractId: string }
   | { kind: "terms"; contractId: string }
+  | {
+      kind: "restructure";
+      contract: { id: string; startsOn: string | null; endsOn: string | null };
+    }
   | { kind: "reverse" }
   | { kind: "create" }
   | null;
@@ -75,6 +80,10 @@ export function StudentFinanceSection({
             onReversePayment: () => setOverlay({ kind: "reverse" }),
             onManageContract: (contractId) => setOverlay({ kind: "manage", contractId }),
             onEditTerms: (contractId) => setOverlay({ kind: "terms", contractId }),
+            onRestructure: (contractId) => {
+              const found = data?.contracts.find((item) => item.id === contractId);
+              if (found) setOverlay({ kind: "restructure", contract: found });
+            },
           }}
           onToggle={(orderId) => setOpened((now) => toggled(now, orderId))}
           onCharge={sale.charge}
@@ -324,6 +333,9 @@ function StudentFinanceDialogs({
     <>
       {overlay?.kind === "manage" && (
         <ContractRenegotiationDialog contractId={overlay.contractId} onClose={close} />
+      )}
+      {overlay?.kind === "restructure" && (
+        <ContractRestructureDialog studentId={id} contract={overlay.contract} onClose={close} />
       )}
       {overlay?.kind === "terms" && (
         <ContractTermsDialog contractId={overlay.contractId} onClose={close} />

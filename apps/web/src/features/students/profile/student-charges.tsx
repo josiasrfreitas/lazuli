@@ -2,6 +2,7 @@
 import type { ReactElement, ReactNode } from "react";
 import {
   BookPlus,
+  CalendarCog,
   CircleCheck,
   Ellipsis,
   FilePenLine,
@@ -51,6 +52,7 @@ export type ChargeActions = {
   onReversePayment: () => void;
   onManageContract: (contractId: string) => void;
   onEditTerms: (contractId: string) => void;
+  onRestructure: (contractId: string) => void;
 };
 
 type BookListProps = {
@@ -269,8 +271,14 @@ function actionItems(
       icon: RotateCcw,
       run: actions.onReversePayment,
     },
-    // Terms are edited on the hub's contract, past ones included.
-    contractId && {
+    // Installments and terms change on the hub's contract, past ones included.
+    contractId !== undefined && {
+      key: "restructure",
+      label: copyPt.restructureContract,
+      icon: CalendarCog,
+      run: () => actions.onRestructure(contractId),
+    },
+    contractId !== undefined && {
       key: "terms",
       label: copyPt.editContractTerms,
       icon: SlidersHorizontal,
