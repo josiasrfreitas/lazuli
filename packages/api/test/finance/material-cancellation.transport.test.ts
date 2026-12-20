@@ -76,31 +76,29 @@ void describe("finance.cancelMaterialOrder over the tRPC HTTP boundary", () => {
     const materialId = await createOrder("MATERIAL");
     const tuitionId = await createOrder("TUITION");
     const commandId = crypto.randomUUID();
-    const call = (body: object, staffUser?: null | { role: "TEACHER" }) =>
-      callHttpMutation({
-        path: ACTION,
-        body,
-        ...(staffUser === undefined
-          ? {}
-          : { staffUser: staffUser === null ? null : { ...ADMIN, ...staffUser } }),
-      });
+    assert.equal(await status({ orderId: materialId, reason: "ab", commandId }), HTTP_BAD_REQUEST);
+    assert.equal(await status({ orderId: tuitionId, reason: REASON, commandId }), 404);
     assert.equal(
-      (await call({ orderId: materialId, reason: "ab", commandId })).status,
-      HTTP_BAD_REQUEST,
-    );
-    assert.equal((await call({ orderId: tuitionId, reason: REASON, commandId })).status, 404);
-    assert.equal(
-      (await call({ orderId: materialId, reason: REASON, commandId }, { role: "TEACHER" })).status,
+      await status({ orderId: materialId, reason: REASON, commandId }, { role: "TEACHER" }),
       HTTP_FORBIDDEN,
     );
     assert.equal(
-      (await call({ orderId: materialId, reason: REASON, commandId }, null)).status,
+      await status({ orderId: materialId, reason: REASON, commandId }, null),
       HTTP_UNAUTHORIZED,
     );
-    assert.equal(
-      (await db.order.findUniqueOrThrow({ where: { id: materialId } })).cancelledAt,
-      null,
-    );
+    const material = await db.order.findUniqueOrThrow({ where: { id: materialId } });
+    assert.equal(material.cancelledAt, null);
     assert.equal(await db.activityEvent.count({ where: { action: ACTION } }), 0);
   });
 });
+
+async function status(body: object, staffUser?: null | { role: "TEACHER" }): Promise<number> {
+  const response = await callHttpMutation({
+    path: ACTION,
+    body,
+    ...(staffUser === undefined
+      ? {}
+      : { staffUser: staffUser === null ? null : { ...ADMIN, ...staffUser } }),
+  });
+  return response.status;
+}

@@ -431,6 +431,9 @@ export const installmentAdjustmentTypeSchema = z.enum([
   "CORRECTION",
 ]);
 
+const MIN_CANCELLATION_REASON_LENGTH = 3;
+const MAX_CANCELLATION_REASON_LENGTH = 2000;
+
 /** Input for `finance.cancelMaterialOrder`; `commandId` makes retries idempotent. */
 export const financeCancelMaterialOrderInputSchema = z
   .object({
@@ -438,8 +441,11 @@ export const financeCancelMaterialOrderInputSchema = z
     reason: z
       .string()
       .trim()
-      .min(3, "Informe o motivo do cancelamento.")
-      .max(2000, "O motivo deve ter no máximo 2000 caracteres."),
+      .min(MIN_CANCELLATION_REASON_LENGTH, "Informe o motivo do cancelamento.")
+      .max(
+        MAX_CANCELLATION_REASON_LENGTH,
+        `O motivo deve ter no máximo ${MAX_CANCELLATION_REASON_LENGTH} caracteres.`,
+      ),
     commandId: z.string().uuid(),
   })
   .strict();

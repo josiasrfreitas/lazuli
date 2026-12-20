@@ -52,7 +52,26 @@ export async function cancelMaterialOrder(input: {
     }
     throw badRequest("Este material já foi cancelado.");
   }
-  const installmentIds = order.installments.map((row) => row.id);
+  await assertNoActivePayment(
+    database,
+    order.installments.map((row) => row.id),
+  );
+  await database.order.update({
+    where: { id: order.id },
+    data: {
+      cancelledAt: now,
+      cancelledReason: values.reason,
+      cancelledCommandId: values.commandId,
+      updatedById: staffUserId,
+    },
+  });
+  return { orderId: order.id, contractId: order.contractId, cancelledAt: now };
+}
+
+async function assertNoActivePayment(
+  database: FinanceDatabase,
+  installmentIds: string[],
+): Promise<void> {
   await lockInstallments(database, installmentIds);
   const allocations = await database.paymentAllocation.findMany({
     where: {
@@ -71,14 +90,4 @@ export async function cancelMaterialOrder(input: {
   if (allocations.some((allocation) => remainingAllocationCents(allocation) > 0)) {
     throw badRequest(PAID_MATERIAL_MESSAGE);
   }
-  await database.order.update({
-    where: { id: order.id },
-    data: {
-      cancelledAt: now,
-      cancelledReason: values.reason,
-      cancelledCommandId: values.commandId,
-      updatedById: staffUserId,
-    },
-  });
-  return { orderId: order.id, contractId: order.contractId, cancelledAt: now };
 }

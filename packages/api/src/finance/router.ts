@@ -42,8 +42,6 @@ import {
   financeWaiveInstallmentInputSchema,
   payerCreateProcedureInputSchema,
   createMonthlyContractInputSchema,
-  addContractMaterialInputSchema,
-  financeCancelMaterialOrderInputSchema,
   listContractsInputSchema,
   contractPartySearchInputSchema,
 } from "@lazuli/validators";
@@ -59,12 +57,12 @@ import { finance } from "./index.js";
 import { installmentPayments, studentPayments } from "./payment-proofs.js";
 import { createPaymentMethod } from "./payment-methods.js";
 import { treatmentProcedures } from "./treatment-procedures.js";
+import { contractMaterialProcedures } from "./contract-material-procedures.js";
 import { renewalTerms } from "./internal/renewal.js";
 
 const AGREEMENT_TRANSACTION_TIMEOUT_MS = 30_000;
 const INSTALLMENTS_TRANSACTION_TIMEOUT_MS = 15_000;
 /** Ten years of monthly receivables is far beyond any material plan. */
-const MAX_PLANNED_MATERIAL_LINES = 120;
 const CREATE_ORDER_ACTION = "finance.createOrder";
 const processLogger = createServiceLogger("web");
 const expensesProcedure = capabilityProcedure("expenses");
@@ -461,68 +459,7 @@ export const financeRouter = router({
   contractMaterialOptions: adminProcedure.query(({ ctx }) =>
     finance(ctx.db, ctx.staffUser.id).contractMaterialOptions(),
   ),
-  planContractMaterials: contractsProcedure
-    .input(
-      z
-        .array(addContractMaterialInputSchema)
-        .min(1)
-        .max(MAX_PLANNED_MATERIAL_LINES)
-        .refine(
-          (rows) =>
-            rows.every(
-              (row) =>
-                row.contractId === rows[0]?.contractId &&
-                row.material.schedule &&
-                !row.material.receivedMethod,
-            ),
-          "Confira os recebíveis do contrato.",
-        ),
-    )
-    .mutation(({ ctx, input }) =>
-      activityTransaction(ctx, {
-        action: CREATE_ORDER_ACTION,
-        work: async (tx) => {
-          const service = finance(tx, ctx.staffUser.id);
-          const orders = [];
-          for (const line of input) orders.push(await service.addContractMaterial(line));
-          return orders;
-        },
-        describe: async (orders, database) => ({
-          subject: await orderSubject(database, orders[0]!.orderId),
-          description: "Planejamento de cobrança de material registrado.",
-          deduplicationKey: `finance.createOrder:${orders[0]!.orderId}`,
-        }),
-      }),
-    ),
-  addContractMaterial: contractsProcedure
-    .input(addContractMaterialInputSchema)
-    .mutation(({ ctx, input }) =>
-      activityTransaction(ctx, {
-        action: input.material.receivedMethod ? "finance.registerPayment" : CREATE_ORDER_ACTION,
-        work: (tx) => finance(tx, ctx.staffUser.id).addContractMaterial(input),
-        describe: async (result, database) => ({
-          subject: await orderSubject(database, result.orderId),
-          description: input.material.receivedMethod
-            ? "Pagamento de material registrado."
-            : "Aquisição de material vinculada ao contrato.",
-          deduplicationKey: `finance.createOrder:${result.orderId}`,
-        }),
-      }),
-    ),
-  cancelMaterialOrder: adminProcedure
-    .input(financeCancelMaterialOrderInputSchema)
-    .mutation(({ ctx, input }) =>
-      activityTransaction(ctx, {
-        action: "finance.cancelMaterialOrder",
-        work: (tx) =>
-          finance(tx, ctx.staffUser.id).cancelMaterialOrder(input, ctx.now ?? new Date()),
-        describe: async (result, database) => ({
-          subject: await orderSubject(database, result.orderId),
-          description: input.reason,
-          deduplicationKey: `finance.cancelMaterialOrder:${input.commandId}`,
-        }),
-      }),
-    ),
+  ...contractMaterialProcedures,
   listContracts: contractsProcedure
     .input(listContractsInputSchema)
     .query(({ ctx, input }) =>
