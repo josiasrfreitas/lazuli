@@ -130,7 +130,7 @@ function checkTotal(plan: TuitionChange, items: SettlementItem[]): void {
 }
 
 function sources(
-  operation: Exclude<Operation, { type: "ADD_MATERIAL" | "CANCEL_MATERIAL" }>,
+  operation: Exclude<Operation, { type: "ADD_MATERIAL" | "CANCEL_MATERIAL" | "SET_TERMS" }>,
   context: Context,
 ): SettlementItem[] {
   if (operation.type === "ADD") return [];
@@ -143,7 +143,7 @@ function sources(
 export function tuitionChanges(operations: Operation[], context: Context): TuitionChange[] {
   const plans = new Map<string, TuitionChange>();
   const tuition = operations.filter(
-    (row) => row.type !== "ADD_MATERIAL" && row.type !== "CANCEL_MATERIAL",
+    (row) => row.type === "REMOVE" || row.type === "ADD" || row.type === "REDISTRIBUTE",
   );
   for (const operation of tuition) {
     const selected = sources(operation, context);

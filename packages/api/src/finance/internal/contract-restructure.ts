@@ -5,6 +5,7 @@ import type { ContractRestructurePreview, ContractRestructureConfirm } from "@la
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { lockInstallments } from "./payment-store.js";
 import { loadSettlementItems } from "./settlement-data.js";
+import { termsSelect, previewTerms } from "./restructure-terms.js";
 import { tuitionChanges, type OrderChange, type Term } from "./restructure-schedule.js";
 import { materialChanges, saveMaterials, type CancelMaterial } from "./restructure-materials.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
@@ -18,7 +19,12 @@ type Confirmation = Request & {
   actorName: string;
 };
 type Result = { contractId: string; restructureId: string };
-type Preview = Term & { contractId: string; version: string; orders: OrderChange[] };
+type Preview = Term & {
+  terms: ReturnType<typeof previewTerms>;
+  contractId: string;
+  version: string;
+  orders: OrderChange[];
+};
 type Plan = {
   preview: Preview;
   today: string;
@@ -52,6 +58,7 @@ function contractTerm(
 }
 
 const restructureSelect = {
+  ...termsSelect,
   studentId: true,
   updatedAt: true,
   startsOn: true,
@@ -92,6 +99,7 @@ async function planChanges(database: FinanceDatabase, request: Request): Promise
     select: restructureSelect,
   });
   if (!contract) throw notFound("Contrato não encontrado.");
+  const terms = previewTerms(contract, operations);
   const term = contractTerm(contract, extendEndsOn);
   const { orders, studentId } = contract;
   const ids = orders.flatMap((order) =>
@@ -119,7 +127,7 @@ async function planChanges(database: FinanceDatabase, request: Request): Promise
     materials,
   });
   return {
-    preview: { contractId, version, ...term, orders: changes },
+    preview: { contractId, version, ...term, terms, orders: changes },
     tuition,
     materials,
     today,
@@ -181,7 +189,8 @@ async function saveTuition(
     data: {
       principalAmountCents: totals._sum.amountCents ?? 0,
       installmentCount: totals._count,
-      firstDueDate: totals._min.dueDate,
+      // Contract detail and material purchases still need an anchor for an empty schedule.
+      ...(totals._min.dueDate && { firstDueDate: totals._min.dueDate }),
       updatedById: staffUserId,
     },
   });
@@ -205,10 +214,14 @@ export async function confirmContractRestructure(
   const plan = await planChanges(database, request);
   if (plan.preview.version !== values.version)
     throw badRequest("O contrato ou as parcelas mudaram. Atualize a prévia antes de confirmar.");
-  if (extendEndsOn)
+  const termsChanged = values.operations.some((row) => row.type === "SET_TERMS");
+  if (extendEndsOn || termsChanged)
     await database.contract.update({
       where: { id: contractId },
-      data: { endsOn: toDateOnly(extendEndsOn) },
+      data: {
+        ...(extendEndsOn && { endsOn: toDateOnly(extendEndsOn) }),
+        ...(termsChanged && plan.preview.terms.after),
+      },
     });
   for (const change of plan.tuition) await saveTuition(database, { change, staffUserId, now });
   const materialOrderIds = await saveMaterials(database, {

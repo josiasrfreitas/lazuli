@@ -911,6 +911,7 @@ model FinanceSettings {
   adultMaterialInstallmentCents Int @default(13600) @map("adult_material_installment_cents")
   materialCardFeePct Decimal @default(10) @map("material_card_fee_pct") @db.Decimal(7, 4)
   materialCashDiscountPct Decimal @default(10) @map("material_cash_discount_pct") @db.Decimal(7, 4)
+  fixedLateFeeCents Int @default(0) @map("fixed_late_fee_cents")
   interestRatePctMonthly Decimal? @default(2) @map("interest_rate_pct_monthly") @db.Decimal(7, 4)
   updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz
   updatedById            String?  @map("updated_by_id") @db.Uuid
@@ -983,6 +984,7 @@ model Contract {
   tuitionCeilingCents Int? @map("tuition_ceiling_cents")
   maximumDiscountPct Decimal? @map("maximum_discount_pct") @db.Decimal(7, 4)
   punctualityDiscountPct Decimal? @map("punctuality_discount_pct") @db.Decimal(7, 4)
+  fixedLateFeeCents Int @default(0) @map("fixed_late_fee_cents")
   interestRatePctMonthly Decimal? @default(2) @map("interest_rate_pct_monthly") @db.Decimal(7, 4)
   cancellationFeePct Decimal? @map("cancellation_fee_pct") @db.Decimal(7, 4)
 

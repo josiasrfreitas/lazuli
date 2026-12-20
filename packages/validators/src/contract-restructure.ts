@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { percentage } from "./finance-settings.js";
 import { civilDateSchema } from "./civil-date.js";
 import { contractMaterialInputSchema } from "./contracts.js";
 
@@ -9,7 +10,30 @@ const MIN_REASON = 5;
 const id = z.string().uuid();
 const cents = z.number().int().positive().max(MAX_CENTS);
 const scheduleLine = z.object({ dueDate: civilDateSchema, amountCents: cents.optional() }).strict();
+const MAX_AGREEMENT = 5000;
+const termsPatch = z
+  .object({
+    interestRatePctMonthly: percentage,
+    fixedLateFeeCents: cents.or(z.literal(0)),
+    cancellationFeePct: percentage,
+    punctualityDiscountPct: percentage,
+    standardPunctualityDiscountPct: percentage,
+    maximumDiscountPct: percentage,
+    tuitionCeilingCents: cents,
+    baseMonthlyAmountCents: cents,
+    monthlyAmountCents: cents,
+    scholarshipPct: percentage,
+    scholarshipAgreement: z.string().trim().min(1).max(MAX_AGREEMENT).nullable(),
+  })
+  .partial()
+  .strict()
+  .refine(
+    (patch) => Object.values(patch).some((value) => value !== undefined),
+    "Informe as condições a alterar.",
+  );
+export type ContractTermsPatch = z.infer<typeof termsPatch>;
 const operation = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("SET_TERMS"), terms: termsPatch }).strict(),
   z.object({ type: z.literal("REMOVE"), installmentId: id }).strict(),
   z
     .object({ type: z.literal("ADD"), orderId: id, dueDate: civilDateSchema, amountCents: cents })

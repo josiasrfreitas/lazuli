@@ -1,4 +1,5 @@
 import {
+  z,
   contractRestructureConfirmSchema,
   contractRestructurePreviewSchema,
 } from "@lazuli/validators";
@@ -11,6 +12,9 @@ const TIMEOUT_MS = 30_000;
 const action = "finance.restructureContract";
 
 export const restructureProcedures = {
+  contractTerms: contracts
+    .input(z.object({ contractId: z.string().uuid() }).strict())
+    .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).contractTerms(input.contractId)),
   previewContractRestructure: contracts
     .input(contractRestructurePreviewSchema)
     .query(({ ctx, input }) =>

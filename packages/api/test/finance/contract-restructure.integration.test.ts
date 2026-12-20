@@ -69,6 +69,9 @@ void test("removes the last open line from the ledger and adds a backdated line 
     );
     const empty = await service.contractInstallments({ orderId, now });
     assert.deepEqual(empty.rows, []);
+    const detail = await service.readContract(contractId, now);
+    assert.equal(detail.installmentCount, 0);
+    assert.equal(detail.principalAmountCents, 0);
     const audits = await tx.contractRestructure.findMany({ where: { contractId } });
     assert.equal(audits.length, 1);
     assert.equal(audits[0]!.reason, reason);
