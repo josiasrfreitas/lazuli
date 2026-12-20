@@ -43,6 +43,7 @@ import {
   payerCreateProcedureInputSchema,
   createMonthlyContractInputSchema,
   addContractMaterialInputSchema,
+  financeCancelMaterialOrderInputSchema,
   listContractsInputSchema,
   contractPartySearchInputSchema,
 } from "@lazuli/validators";
@@ -505,6 +506,20 @@ export const financeRouter = router({
             ? "Pagamento de material registrado."
             : "Aquisição de material vinculada ao contrato.",
           deduplicationKey: `finance.createOrder:${result.orderId}`,
+        }),
+      }),
+    ),
+  cancelMaterialOrder: adminProcedure
+    .input(financeCancelMaterialOrderInputSchema)
+    .mutation(({ ctx, input }) =>
+      activityTransaction(ctx, {
+        action: "finance.cancelMaterialOrder",
+        work: (tx) =>
+          finance(tx, ctx.staffUser.id).cancelMaterialOrder(input, ctx.now ?? new Date()),
+        describe: async (result, database) => ({
+          subject: await orderSubject(database, result.orderId),
+          description: input.reason,
+          deduplicationKey: `finance.cancelMaterialOrder:${input.commandId}`,
         }),
       }),
     ),

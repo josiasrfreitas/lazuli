@@ -8149,5 +8149,15 @@
   "renewalActUndone": "Last decision undone",
   "renewalActPostponed": "Entry postponed",
   "renewalActIntake": "Entry semester changed",
-  "renewalActContinuity": "Continuity recorded"
+  "renewalActContinuity": "Continuity recorded",
+  "cancelMaterial": "Cancel material",
+  "formatCancelMaterialNamed": "Cancel material {0}",
+  "cancelMaterialDescription": "The material is no longer charged. Payments and history are kept.",
+  "formatCancelMaterialOpenAmount": "Open amount no longer charged: {0}",
+  "cancelMaterialReasonLabel": "Cancellation reason",
+  "cancelMaterialReasonHint": "Required. Recorded in the history.",
+  "cancelMaterialConfirm": "Cancel material",
+  "cancelMaterialKeep": "Keep material",
+  "cancelMaterialPaidHint": "This material already has a payment. Reverse the payment before cancelling.",
+  "cancelMaterialDone": "Material cancelled"
 }

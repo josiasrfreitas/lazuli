@@ -431,6 +431,21 @@ export const installmentAdjustmentTypeSchema = z.enum([
   "CORRECTION",
 ]);
 
+/** Input for `finance.cancelMaterialOrder`; `commandId` makes retries idempotent. */
+export const financeCancelMaterialOrderInputSchema = z
+  .object({
+    orderId: z.string().uuid(),
+    reason: z
+      .string()
+      .trim()
+      .min(3, "Informe o motivo do cancelamento.")
+      .max(2000, "O motivo deve ter no máximo 2000 caracteres."),
+    commandId: z.string().uuid(),
+  })
+  .strict();
+
+export type FinanceCancelMaterialOrderInput = z.infer<typeof financeCancelMaterialOrderInputSchema>;
+
 /**
  * Input for `finance.waiveInstallment` (S-FIN-5).
  */
