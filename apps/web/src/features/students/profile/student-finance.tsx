@@ -50,7 +50,7 @@ export function StudentFinanceSection({
 }): ReactElement {
   const periods = useStudentPeriods(id);
   const { period, contract } = periods.selection;
-  const state = useStudentFinance(id, summary, contract?.id);
+  const state = useStudentFinance(id, { summary, contractId: contract?.id });
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const sale = useBookSale(state);

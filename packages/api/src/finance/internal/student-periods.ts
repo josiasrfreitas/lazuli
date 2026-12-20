@@ -123,7 +123,10 @@ export function buildStudentPeriods(input: {
             id: row.id,
             startsOn: row.startsOn,
             endsOn: row.endsOn,
-            status: status(row, input.today),
+            status: status(
+              { terminated: row.terminated, startsOn: row.startsOn, endsOn: row.endsOn },
+              input.today,
+            ),
           },
         ]
       : [],
@@ -170,7 +173,7 @@ export function buildStudentPeriods(input: {
 }
 
 function status(
-  row: ContractRow & { startsOn: string; endsOn: string },
+  row: Pick<ContractRow, "terminated"> & { startsOn: string; endsOn: string },
   today: string,
 ): PeriodContractStatus {
   if (row.terminated) return "TERMINATED";
