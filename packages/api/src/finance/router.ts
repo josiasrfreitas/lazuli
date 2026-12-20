@@ -5,7 +5,7 @@ import { upcoming } from "./internal/upcoming.js";
 import { moneySeries } from "./internal/money-series.js";
 import { TRPCError } from "@trpc/server";
 import { assertCapability } from "../trpc/rbac.js";
-import { activityMoney } from "../activity/format.js";
+import { activityMoney, manualChargesDescription } from "../activity/format.js";
 import { payerSubject, orderSubject, installmentSubject } from "../activity/subjects.js";
 import { activityTransaction } from "../activity/record.js";
 import { createServiceLogger, logDevelopmentProcess } from "@lazuli/logging";
@@ -28,7 +28,6 @@ import {
   contractRenegotiationConfirmSchema,
   paymentPreviewSchema,
   paymentOperationSchema,
-  type PaymentOperationInput,
   financeAddInstallmentAdjustmentInputSchema,
   financeBatchReconcileInputSchema,
   financeCreateOrderInputSchema,
@@ -653,20 +652,3 @@ export const financeRouter = router({
       );
     }),
 });
-
-/** Fine and interest typed at the counter, so the activity says what was charged beyond the bill. */
-function manualChargesDescription(input: PaymentOperationInput): string {
-  const charges = input.receipts.flatMap((receipt) =>
-    receipt.allocations.flatMap((row) => (row.charges ? [row.charges] : [])),
-  );
-  const lateFee = charges.reduce((sum, row) => sum + (row.lateFeeCents ?? 0), 0);
-  const interest = charges.reduce((sum, row) => sum + (row.interestCents ?? 0), 0);
-  const ratesOnly = charges.flatMap((row) =>
-    row.interestCents === undefined && row.interestPct ? [`${row.interestPct}%`] : [],
-  );
-  return [
-    lateFee > 0 ? ` Multa: ${activityMoney(lateFee)}.` : "",
-    interest > 0 ? ` Juros: ${activityMoney(interest)}.` : "",
-    ratesOnly.length > 0 ? ` Juros: ${ratesOnly.join(", ")}.` : "",
-  ].join("");
-}

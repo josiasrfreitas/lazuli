@@ -14,35 +14,47 @@ import styles from "./payment.module.css";
 
 const pct = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+type Basis = NonNullable<PaymentLine["basis"]>;
+
+/** The interest in cents, from the amount typed or from the percentage over the balance. */
+function typedInterest(line: PaymentLine, basis: Basis): { cents: number; fromPct: boolean } {
+  const charges = line.item.charges;
+  const typedCents = charges?.interestCents ?? null;
+  if (typedCents !== null) return { cents: typedCents, fromPct: false };
+  const typedPct = parsePct(charges?.interestPct);
+  if (typedPct === null) return { cents: 0, fromPct: false };
+  return {
+    cents: manualInterestCents({ pct: typedPct, basisCents: basis.basisCents }),
+    fromPct: true,
+  };
+}
+
 /** What the typed interest stands for, worked out while it is typed. */
 export function interestHint(line: PaymentLine): string | null {
-  const charges = line.item.charges;
   const basis = line.basis;
   if (!basis || basis.basisCents <= 0) return null;
-  const typedPct = parsePct(charges?.interestPct);
-  const cents =
-    charges?.interestCents ??
-    (typedPct === null ? 0 : manualInterestCents({ pct: typedPct, basisCents: basis.basisCents }));
-  if (!cents) return null;
-  const rate = manualInterestRate({
-    interestCents: cents,
-    basisCents: basis.basisCents,
-    overdueDays: basis.overdueDays,
-  });
+  const { cents, fromPct } = typedInterest(line, basis);
+  const rate =
+    cents > 0
+      ? manualInterestRate({
+          interestCents: cents,
+          basisCents: basis.basisCents,
+          overdueDays: basis.overdueDays,
+        })
+      : null;
   if (!rate) return null;
-  const share =
-    typedPct !== null && (charges?.interestCents ?? null) === null
+  const parts = [
+    fromPct
       ? formatMessage(copyPt.formatPayInterestEquals, money(cents))
-      : formatMessage(copyPt.formatPayInterestShare, pct.format(rate.pct));
-  const monthly =
+      : formatMessage(copyPt.formatPayInterestShare, pct.format(rate.pct)),
     rate.monthlyPct === null
-      ? ""
-      : ` · ${formatMessage(copyPt.formatPayInterestMonthly, pct.format(rate.monthlyPct))}`;
-  const replaced =
+      ? null
+      : formatMessage(copyPt.formatPayInterestMonthly, pct.format(rate.monthlyPct)),
     basis.contractInterestCents > 0
-      ? ` · ${formatMessage(copyPt.formatPayInterestReplaces, money(basis.contractInterestCents))}`
-      : "";
-  return `${share}${monthly}${replaced}`;
+      ? formatMessage(copyPt.formatPayInterestReplaces, money(basis.contractInterestCents))
+      : null,
+  ];
+  return parts.filter(Boolean).join(" · ");
 }
 
 /** Fine and interest typed at the counter for one charge; closed until somebody needs it. */

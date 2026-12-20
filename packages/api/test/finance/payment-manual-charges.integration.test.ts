@@ -133,9 +133,8 @@ void describe("fine and interest typed when registering a payment", () => {
     });
     assert.equal(command.receipts[0]?.amountCents, 101_250);
     await confirmPaymentCommand(command);
-    const typed = (await adjustments(item.installmentId)).find(
-      (row) => row.type === "INTEREST" && row.chargeOnly,
-    );
+    const rows = await adjustments(item.installmentId);
+    const typed = rows.find((row) => row.type === "INTEREST" && row.chargeOnly);
     assert.equal(typed?.amountCents, 1250);
     assert.equal(typed?.ratePct, "1.2500");
   });

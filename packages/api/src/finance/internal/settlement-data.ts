@@ -162,27 +162,36 @@ function manualChargeLine(
   charges: ManualCharges | undefined,
   basis: ChargeBasis,
 ): ManualChargeLine | undefined {
-  const lateFeeCents = charges?.lateFeeCents ?? 0;
-  // A typed percentage becomes cents over the same balance it is shown against.
-  const interestCents =
-    charges?.interestCents ??
-    manualInterestCents({ pct: charges?.interestPct ?? 0, basisCents: basis.basisCents });
+  if (!charges) return undefined;
+  const lateFeeCents = charges.lateFeeCents ?? 0;
+  const interestCents = typedInterestCents(charges, basis);
   if (lateFeeCents === 0 && interestCents === 0) return undefined;
-  const rate =
-    interestCents > 0
-      ? manualInterestRate({
-          interestCents,
-          basisCents: basis.basisCents,
-          overdueDays: basis.overdueDays,
-        })
-      : null;
+  if (interestCents === 0)
+    return {
+      lateFeeCents,
+      interestCents,
+      interestPct: null,
+      interestMonthlyPct: null,
+      replacedInterestCents: 0,
+    };
+  const rate = manualInterestRate({
+    interestCents,
+    basisCents: basis.basisCents,
+    overdueDays: basis.overdueDays,
+  });
   return {
     lateFeeCents,
     interestCents,
-    interestPct: interestCents > 0 ? (charges?.interestPct ?? rate?.pct ?? null) : null,
+    interestPct: charges.interestPct ?? rate?.pct ?? null,
     interestMonthlyPct: rate?.monthlyPct ?? null,
-    replacedInterestCents: interestCents > 0 ? basis.contractInterestCents : 0,
+    replacedInterestCents: basis.contractInterestCents,
   };
+}
+
+/** A typed percentage becomes cents over the same balance it is shown against. */
+function typedInterestCents(charges: ManualCharges, basis: ChargeBasis): number {
+  if (charges.interestCents !== undefined) return charges.interestCents;
+  return manualInterestCents({ pct: charges.interestPct ?? 0, basisCents: basis.basisCents });
 }
 
 function manualChargeFacts(
