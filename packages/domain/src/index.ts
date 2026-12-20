@@ -259,3 +259,5 @@ export { planMetrics, atRisk, resolveSemesterId } from "./formation-risk.js";
 export * from "./pending-urgency.js";
 export * from "./notes.js";
 export { namesCrowd, sharesOneWhole } from "./chart-form.js";
+
+export { redistributePrincipal } from "./redistribute-principal.js";

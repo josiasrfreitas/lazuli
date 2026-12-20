@@ -43,6 +43,7 @@ export const coverage: Record<string, Decision> = {
   FinanceSettings: { excluded: "Internal billing configuration" },
   Payer: { covered: ["lista_parcelas"] },
   Contract: { covered: ["lista_contratos", "lista_alunos"] },
+  ContractRestructure: { excluded: "Internal audit snapshots of contract terms and schedules" },
   ContractRenegotiation: { covered: ["lista_acordos", "lista_parcelas_acordos"] },
   Order: { covered: ["lista_parcelas"] },
   OrderBeneficiary: { covered: ["lista_parcelas"] },

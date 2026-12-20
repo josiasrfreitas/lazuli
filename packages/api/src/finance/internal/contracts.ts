@@ -179,6 +179,7 @@ function priorSettings(
         maximumDiscountPct: prior.maximumDiscountPct,
         punctualityDiscountPct:
           prior.standardPunctualityDiscountPct ?? prior.punctualityDiscountPct!,
+        fixedLateFeeCents: prior.fixedLateFeeCents,
         interestRatePctMonthly: prior.interestRatePctMonthly,
         cancellationFeePct: prior.cancellationFeePct,
       }
@@ -268,6 +269,7 @@ async function persistContract(input: PersistContractInput): Promise<ContractLis
     maximumDiscountPct: settings.maximumDiscountPct,
     punctualityDiscountPct: (values.scholarshipPct ?? 0) > 0 ? 0 : terms.punctualityDiscountPct,
     standardPunctualityDiscountPct: terms.punctualityDiscountPct,
+    fixedLateFeeCents: settings.fixedLateFeeCents,
     interestRatePctMonthly: settings.interestRatePctMonthly,
     cancellationFeePct: settings.cancellationFeePct,
     ...plannedBooksData(values.books),
@@ -565,6 +567,7 @@ export async function readContractOffer(database: FinanceDatabase): Promise<{
   tuitionCeilingCents: number;
   maximumDiscountPct: number;
   punctualityDiscountPct: number;
+  fixedLateFeeCents?: number;
   interestRatePctMonthly: number;
   cancellationFeePct: number;
 } | null> {
@@ -581,6 +584,7 @@ export async function readContractOffer(database: FinanceDatabase): Promise<{
     tuitionCeilingCents: row.tuitionCeilingCents,
     maximumDiscountPct: Number(row.maximumDiscountPct),
     punctualityDiscountPct: Number(row.punctualityDiscountPct),
+    fixedLateFeeCents: row.fixedLateFeeCents,
     interestRatePctMonthly: Number(row.interestRatePctMonthly),
     cancellationFeePct: Number(row.cancellationFeePct),
   };

@@ -1,0 +1,127 @@
+import type { Prisma } from "@lazuli/db";
+import { priceAfterDiscountCents } from "@lazuli/domain";
+import {
+  tuitionFloorCents,
+  type ContractTermsPatch,
+  type ContractRestructurePreview,
+} from "@lazuli/validators";
+import { badRequest, notFound } from "../../trpc/errors.js";
+import type { FinanceDatabase } from "./shared.js";
+
+export const termsSelect = {
+  tuitionCeilingCents: true,
+  maximumDiscountPct: true,
+  monthlyAmountCents: true,
+  baseMonthlyAmountCents: true,
+  scholarshipPct: true,
+  scholarshipAgreement: true,
+  punctualityDiscountPct: true,
+  standardPunctualityDiscountPct: true,
+  interestRatePctMonthly: true,
+  cancellationFeePct: true,
+  fixedLateFeeCents: true,
+} satisfies Prisma.ContractSelect;
+
+type Row = Prisma.ContractGetPayload<{ select: typeof termsSelect }>;
+type Terms = {
+  [Field in keyof Row]: Row[Field] extends Prisma.Decimal | null
+    ? number | Extract<Row[Field], null>
+    : Row[Field];
+};
+
+function percent(value: Prisma.Decimal | null): number | null {
+  return value === null ? null : Number(value);
+}
+
+function project(row: Row): Terms {
+  return {
+    tuitionCeilingCents: row.tuitionCeilingCents,
+    maximumDiscountPct: percent(row.maximumDiscountPct),
+    monthlyAmountCents: row.monthlyAmountCents,
+    baseMonthlyAmountCents: row.baseMonthlyAmountCents,
+    scholarshipPct: Number(row.scholarshipPct),
+    scholarshipAgreement: row.scholarshipAgreement,
+    punctualityDiscountPct: percent(row.punctualityDiscountPct),
+    standardPunctualityDiscountPct: percent(row.standardPunctualityDiscountPct),
+    interestRatePctMonthly: percent(row.interestRatePctMonthly),
+    cancellationFeePct: percent(row.cancellationFeePct),
+    fixedLateFeeCents: row.fixedLateFeeCents,
+  };
+}
+
+export async function readContractTerms(
+  database: FinanceDatabase,
+  contractId: string,
+): Promise<Terms> {
+  const row = await database.contract.findFirst({
+    where: { id: contractId, deletedAt: null },
+    select: termsSelect,
+  });
+  if (!row) throw notFound("Contrato não encontrado.");
+  return project(row);
+}
+
+const FULL_SCHOLARSHIP = 100;
+function revisePrice(after: Terms, patch: ContractTermsPatch): void {
+  if (after.scholarshipPct > 0 && patch.monthlyAmountCents !== undefined)
+    throw badRequest("Informe a mensalidade antes da bolsa.");
+  const base =
+    patch.baseMonthlyAmountCents ??
+    patch.monthlyAmountCents ??
+    after.baseMonthlyAmountCents ??
+    after.monthlyAmountCents;
+  if (!base) throw badRequest("Informe a mensalidade base.");
+  if (
+    after.tuitionCeilingCents !== null &&
+    after.maximumDiscountPct !== null &&
+    base < tuitionFloorCents(after.tuitionCeilingCents, after.maximumDiscountPct)
+  )
+    throw badRequest("Mensalidade acordada abaixo do mínimo autorizado.");
+  const charged = priceAfterDiscountCents(base, after.scholarshipPct);
+  if (charged === 0 && after.scholarshipPct < FULL_SCHOLARSHIP)
+    throw badRequest("A bolsa parcial deve manter pelo menos um centavo.");
+  if (patch.monthlyAmountCents !== undefined && charged !== patch.monthlyAmountCents)
+    throw badRequest("Confira o valor líquido da mensalidade.");
+  after.baseMonthlyAmountCents = base;
+  after.monthlyAmountCents = charged;
+}
+
+function reviseScholarship(after: Terms, patch: ContractTermsPatch): void {
+  if (after.scholarshipPct > 0) {
+    if (!after.scholarshipAgreement?.trim()) throw badRequest("Informe o motivo da bolsa.");
+    if (patch.punctualityDiscountPct)
+      throw badRequest("A bolsa não acumula desconto de pontualidade.");
+    after.punctualityDiscountPct = 0;
+  } else {
+    if (patch.scholarshipAgreement) throw badRequest("Informe o percentual da bolsa.");
+    after.scholarshipAgreement = null;
+    if (patch.scholarshipPct === 0 && patch.punctualityDiscountPct === undefined)
+      after.punctualityDiscountPct =
+        after.standardPunctualityDiscountPct ?? after.punctualityDiscountPct;
+  }
+}
+
+export function previewTerms(
+  row: Row,
+  operations: ContractRestructurePreview["operations"],
+): { before: Terms; after: Terms } {
+  const before = project(row);
+  const changes = operations.filter((operation) => operation.type === "SET_TERMS");
+  if (changes.length > 1) throw badRequest("Informe as condições do contrato uma única vez.");
+  const patch = changes[0]?.terms;
+  if (!patch) return { before, after: before };
+  const after = { ...before };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value !== undefined) Object.assign(after, { [key]: value });
+  }
+  if (
+    patch.scholarshipPct !== undefined ||
+    patch.baseMonthlyAmountCents !== undefined ||
+    patch.monthlyAmountCents !== undefined
+  )
+    revisePrice(after, patch);
+  reviseScholarship(after, patch);
+  if (JSON.stringify(before) === JSON.stringify(after))
+    throw badRequest("Altere ao menos uma condição do contrato.");
+  return { before, after };
+}
