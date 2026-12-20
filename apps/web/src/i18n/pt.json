@@ -8170,5 +8170,22 @@
   "contractStatusTerminated": "Rescindido",
   "formatContractTerm": "Contrato {0} → {1}",
   "formatDateRange": "{0} – {1}",
-  "sellBookInContract": "Vender livro neste contrato"
+  "sellBookInContract": "Vender livro neste contrato",
+  "contractTermsAmounts": "Valores cobrados",
+  "contractTermsCharges": "Encargos por atraso",
+  "contractTermsLimits": "Limites do contrato",
+  "contractTermsLateFee": "Multa por atraso",
+  "contractTermsStandardPunctuality": "Pontualidade padrão da escola",
+  "contractTermsCeiling": "Teto da mensalidade",
+  "editContractTerms": "Editar condições",
+  "editContractTermsDescription": "Muda só as condições deste contrato. As parcelas já criadas continuam como estão.",
+  "reviewContractTerms": "Revisar alterações",
+  "confirmContractTerms": "Confirmar alterações",
+  "contractTermsReason": "Motivo da alteração",
+  "contractTermsReasonHint": "Obrigatório, com ao menos 5 caracteres. Fica no histórico do contrato.",
+  "contractTermsSaved": "Condições atualizadas",
+  "contractTermsUnchanged": "Nenhuma condição foi alterada.",
+  "contractTermsBefore": "Antes",
+  "contractTermsAfter": "Depois",
+  "contractTermsChangesLabel": "Condições que mudam"
 }
