@@ -33,8 +33,10 @@ export type StudentFinanceState = {
 
 export function useStudentFinance(
   id: string,
-  providedSummary?: StudentFinanceState["summary"],
-  contractId?: string,
+  {
+    summary: providedSummary,
+    contractId,
+  }: { summary?: StudentFinanceState["summary"] | undefined; contractId?: string | undefined } = {},
 ): StudentFinanceState {
   // Another contract starts on its first page.
   const [paging, setPaging] = useState({ contractId, page: 1 });

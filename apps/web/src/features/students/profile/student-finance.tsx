@@ -55,7 +55,7 @@ export function StudentFinanceSection({
 }): ReactElement {
   const periods = useStudentPeriods(id);
   const { period, contract } = periods.selection;
-  const state = useStudentFinance(id, summary, contract?.id);
+  const state = useStudentFinance(id, { summary, contractId: contract?.id });
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const sale = useBookSale(state);
@@ -317,6 +317,34 @@ function NewStudentContract({
   );
 }
 
+/** One dialog per overlay kind; the payment dialog stays apart, driven by the ledger. */
+function OverlayDialog({
+  id,
+  overlay,
+  onClose,
+}: {
+  id: string;
+  overlay: NonNullable<Overlay>;
+  onClose: () => void;
+}): ReactElement | null {
+  switch (overlay.kind) {
+    case "manage":
+      return <ContractRenegotiationDialog contractId={overlay.contractId} onClose={onClose} />;
+    case "terms":
+      return <ContractTermsDialog contractId={overlay.contractId} onClose={onClose} />;
+    case "restructure":
+      return (
+        <ContractRestructureDialog studentId={id} contract={overlay.contract} onClose={onClose} />
+      );
+    case "negotiate":
+      return <TreatmentDialog studentId={id} initialIds={overlay.ids} onClose={onClose} />;
+    case "reverse":
+      return <PaymentReversalDialog studentId={id} onClose={onClose} />;
+    default:
+      return null;
+  }
+}
+
 function StudentFinanceDialogs({
   id,
   state,
@@ -331,19 +359,7 @@ function StudentFinanceDialogs({
   const close = (): void => setOverlay(null);
   return (
     <>
-      {overlay?.kind === "manage" && (
-        <ContractRenegotiationDialog contractId={overlay.contractId} onClose={close} />
-      )}
-      {overlay?.kind === "restructure" && (
-        <ContractRestructureDialog studentId={id} contract={overlay.contract} onClose={close} />
-      )}
-      {overlay?.kind === "terms" && (
-        <ContractTermsDialog contractId={overlay.contractId} onClose={close} />
-      )}
-      {overlay?.kind === "negotiate" && (
-        <TreatmentDialog studentId={id} initialIds={overlay.ids} onClose={close} />
-      )}
-      {overlay?.kind === "reverse" && <PaymentReversalDialog studentId={id} onClose={close} />}
+      {overlay && <OverlayDialog id={id} overlay={overlay} onClose={close} />}
       {state.payment && (
         <PaymentDialog
           open

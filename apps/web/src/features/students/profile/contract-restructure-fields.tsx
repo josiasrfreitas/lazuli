@@ -189,7 +189,7 @@ function LineList({
         const id = `${prefix}-${line.key}`;
         return (
           <li key={line.key} className={styles.line}>
-            <Field className={styles.lineField}>
+            <Field render={<div className={styles.lineField} />}>
               <Label htmlFor={`${id}-date`} className="sr-only">
                 {copyPt.dueDate} {index + 1}
               </Label>
@@ -202,7 +202,7 @@ function LineList({
                 onChange={(event) => update(line.key, { dueDate: event.target.value })}
               />
             </Field>
-            <Field className={styles.lineField}>
+            <Field render={<div className={styles.lineField} />}>
               <Label htmlFor={`${id}-amount`} className="sr-only">
                 {copyPt.amount} {index + 1} (R$)
               </Label>
@@ -228,9 +228,9 @@ function LineList({
               <Trash2 aria-hidden="true" />
             </Button>
             {error && (
-              <FieldError match className={styles.lineError}>
-                {error}
-              </FieldError>
+              <div className={styles.lineError}>
+                <FieldError match>{error}</FieldError>
+              </div>
             )}
           </li>
         );
@@ -241,7 +241,7 @@ function LineList({
 
 function EndsOnField({ draft, errors, endsOn, onChange }: Props): ReactElement {
   return (
-    <Field className={styles.endsOn}>
+    <Field render={<div className={styles.endsOn} />}>
       <Label htmlFor="restructure-ends-on">{copyPt.restructureEndsOn}</Label>
       <Input
         id="restructure-ends-on"

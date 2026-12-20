@@ -78,8 +78,8 @@ void it("lists each changed term with its unit, before and after", () => {
   assert.deepEqual(
     termChanges(terms, after).map(({ name, before, after: next }) => [
       name,
-      before.replace(/\s/gu, " "),
-      next.replace(/\s/gu, " "),
+      before.replaceAll(/\s/gu, " "),
+      next.replaceAll(/\s/gu, " "),
     ]),
     [
       ["scholarshipPct", "0%", "50%"],

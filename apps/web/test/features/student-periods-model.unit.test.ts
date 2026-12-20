@@ -39,13 +39,13 @@ const periods = [
 ];
 const none = { period: null, contract: null };
 
-test("opens today's period and its contract in force", () => {
+void test("opens today's period and its contract in force", () => {
   const selection = selectPeriod(periods, none);
   assert.equal(selection.period?.key, "2026.2");
   assert.equal(selection.contract?.id, "current");
 });
 
-test("follows the URL, and prefers the contract in force when a period has two", () => {
+void test("follows the URL, and prefers the contract in force when a period has two", () => {
   assert.equal(selectPeriod(periods, { period: "2026.1", contract: null }).contract?.id, "current");
   assert.equal(
     selectPeriod(periods, { period: "2026.1", contract: "ended" }).contract?.id,
@@ -57,12 +57,12 @@ test("follows the URL, and prefers the contract in force when a period has two",
   );
 });
 
-test("shows every contract on request or when the student has no period", () => {
+void test("shows every contract on request or when the student has no period", () => {
   assert.deepEqual(selectPeriod(periods, { period: ALL_PERIODS, contract: null }), none);
   assert.deepEqual(selectPeriod([], none), none);
 });
 
-test("falls back to the latest period, and a period without a contract selects none", () => {
+void test("falls back to the latest period, and a period without a contract selects none", () => {
   const past = [period("2024.2", { classes: [] }), period("2025.1")];
   const selection = selectPeriod(past, { period: "gone", contract: null });
   assert.equal(selection.period?.key, "2025.1");

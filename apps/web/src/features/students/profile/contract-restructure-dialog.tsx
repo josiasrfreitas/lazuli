@@ -107,8 +107,8 @@ function useRestructure(contract: Contract, onClose: () => void): Flow {
         ...input,
       });
       setReview({ preview: result, input });
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : String(error_));
     } finally {
       setLoading(false);
     }
