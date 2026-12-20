@@ -8187,5 +8187,6 @@
   "contractTermsUnchanged": "No term was changed.",
   "contractTermsBefore": "Before",
   "contractTermsAfter": "After",
-  "contractTermsChangesLabel": "Terms that change"
+  "contractTermsChangesLabel": "Terms that change",
+  "financeLateFeeHint": "Fixed amount per installment paid late."
 }

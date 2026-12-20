@@ -8187,5 +8187,6 @@
   "contractTermsUnchanged": "Nenhuma condição foi alterada.",
   "contractTermsBefore": "Antes",
   "contractTermsAfter": "Depois",
-  "contractTermsChangesLabel": "Condições que mudam"
+  "contractTermsChangesLabel": "Condições que mudam",
+  "financeLateFeeHint": "Valor fixo por parcela paga com atraso."
 }

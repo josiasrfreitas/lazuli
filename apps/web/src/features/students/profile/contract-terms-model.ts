@@ -1,29 +1,20 @@
 import copyPt from "../../../i18n/pt";
+import type { RouterOutputs } from "@lazuli/api";
+import { contractRestructurePreviewSchema, type ContractTermsPatch } from "@lazuli/validators";
 import { formatBRLFromCents as money } from "~/lib/format";
 
 const CENTS_PER_REAL = 100;
-const MAX_PERCENT = 100;
 const PERCENT_DIGITS = 4;
+const SCHEMA_PROBE_ID = "00000000-0000-4000-8000-000000000000";
+const TERM_PATH_INDEX = 3;
 
-/** The financial terms a contract copied from the school rule; mirrors `finance.contractTerms`. */
-export type ContractTerms = {
-  fixedLateFeeCents: number;
-  scholarshipPct: number;
-  scholarshipAgreement: string | null;
-  interestRatePctMonthly: number | null;
-  cancellationFeePct: number | null;
-  punctualityDiscountPct: number | null;
-  standardPunctualityDiscountPct: number | null;
-  maximumDiscountPct: number | null;
-  tuitionCeilingCents: number | null;
-  baseMonthlyAmountCents: number | null;
-  monthlyAmountCents: number | null;
-};
+/** The financial terms a contract copied from the school rule when it was signed. */
+export type ContractTerms = RouterOutputs["finance"]["contractTerms"];
 export type TermName = keyof ContractTerms;
 type NumericTerm = Exclude<TermName, "scholarshipAgreement">;
 export type TermForm = Record<TermName, string>;
 export type TermErrors = Partial<Record<TermName, string>>;
-export type TermField = { name: NumericTerm; label: string; required: boolean };
+export type TermField = { name: NumericTerm; label: string };
 export type TermChange = { name: TermName; label: string; before: string; after: string };
 
 /** Grouped as staff read a contract: what is charged, what is added when late, the limits. */
@@ -31,34 +22,26 @@ export const TERM_GROUPS: readonly { label: string; fields: readonly TermField[]
   {
     label: copyPt.contractTermsAmounts,
     fields: [
-      {
-        name: "baseMonthlyAmountCents",
-        label: copyPt.monthlyBeforeTheScholarship,
-        required: false,
-      },
-      { name: "scholarshipPct", label: copyPt.scholarship, required: true },
-      { name: "monthlyAmountCents", label: copyPt.tuitionPayment, required: false },
-      { name: "punctualityDiscountPct", label: copyPt.punctuality, required: false },
+      { name: "baseMonthlyAmountCents", label: copyPt.monthlyBeforeTheScholarship },
+      { name: "scholarshipPct", label: copyPt.scholarship },
+      { name: "monthlyAmountCents", label: copyPt.tuitionPayment },
+      { name: "punctualityDiscountPct", label: copyPt.punctuality },
     ],
   },
   {
     label: copyPt.contractTermsCharges,
     fields: [
-      { name: "interestRatePctMonthly", label: copyPt.interestPerMonth, required: false },
-      { name: "fixedLateFeeCents", label: copyPt.contractTermsLateFee, required: true },
-      { name: "cancellationFeePct", label: copyPt.fineOfWithdrawal, required: false },
+      { name: "interestRatePctMonthly", label: copyPt.interestPerMonth },
+      { name: "fixedLateFeeCents", label: copyPt.contractTermsLateFee },
+      { name: "cancellationFeePct", label: copyPt.fineOfWithdrawal },
     ],
   },
   {
     label: copyPt.contractTermsLimits,
     fields: [
-      { name: "tuitionCeilingCents", label: copyPt.contractTermsCeiling, required: false },
-      { name: "maximumDiscountPct", label: copyPt.maximumDiscount, required: false },
-      {
-        name: "standardPunctualityDiscountPct",
-        label: copyPt.contractTermsStandardPunctuality,
-        required: false,
-      },
+      { name: "tuitionCeilingCents", label: copyPt.contractTermsCeiling },
+      { name: "maximumDiscountPct", label: copyPt.maximumDiscount },
+      { name: "standardPunctualityDiscountPct", label: copyPt.contractTermsStandardPunctuality },
     ],
   },
 ];
@@ -87,44 +70,55 @@ export function termForm(terms: ContractTerms): TermForm {
   return Object.fromEntries(NAMES.map((name) => [name, fieldText(name, terms[name])])) as TermForm;
 }
 
-function parseNumber(name: NumericTerm, text: string): number | string {
+type Parsed = { value: number | string | null } | { error: string };
+
+function parseNumber(name: NumericTerm, text: string): Parsed {
   const pattern = isMoneyTerm(name) ? /^\d+(?:,\d{1,2})?$/u : /^\d+(?:,\d{1,4})?$/u;
-  if (!pattern.test(text)) return copyPt.useANumberLike10Or05;
+  if (!pattern.test(text)) return { error: copyPt.useANumberLike10Or05 };
   const value = Number(text.replace(",", "."));
-  if (isMoneyTerm(name)) return Math.round(value * CENTS_PER_REAL);
-  return value > MAX_PERCENT ? copyPt.useAPercentageBetween0And100 : value;
+  return { value: isMoneyTerm(name) ? Math.round(value * CENTS_PER_REAL) : value };
 }
 
-function parseTerm(
-  name: TermName,
-  { text, required }: { text: string; required: boolean },
-): { value: number | string | null } | { error: string } {
-  const trimmed = text.trim().replace(".", ",");
+/** A term the contract never had may stay empty; one it has cannot be cleared. */
+function parseTerm(name: TermName, { text, before }: { text: string; before: unknown }): Parsed {
+  const trimmed = text.trim();
   if (name === "scholarshipAgreement") return { value: trimmed === "" ? null : trimmed };
-  if (trimmed === "") return required ? { error: copyPt.enterAValue } : { value: null };
-  const parsed = parseNumber(name, trimmed);
-  return typeof parsed === "string" ? { error: parsed } : { value: parsed };
+  if (trimmed === "") return before === null ? { value: null } : { error: copyPt.enterAValue };
+  return parseNumber(name, trimmed.replace(".", ","));
 }
 
-const REQUIRED = new Set(
-  TERM_GROUPS.flatMap((group) => group.fields.filter((field) => field.required)).map(
-    (field) => field.name as TermName,
-  ),
-);
+/** The server's own rules (ranges, positive amounts) checked before asking for a preview. */
+function schemaErrors(patch: ContractTermsPatch): TermErrors {
+  const parsed = contractRestructurePreviewSchema.safeParse({
+    contractId: SCHEMA_PROBE_ID,
+    operations: [{ type: "SET_TERMS", terms: patch }],
+  });
+  const errors: TermErrors = {};
+  for (const issue of parsed.success ? [] : parsed.error.issues) {
+    const name = issue.path[TERM_PATH_INDEX] as TermName | undefined;
+    if (name && !errors[name])
+      errors[name] = isMoneyTerm(name)
+        ? copyPt.useANumberLike10Or05
+        : copyPt.useAPercentageBetween0And100;
+  }
+  return errors;
+}
 
 /** Only the terms staff changed go to the preview; the server keeps the rest. */
 export function termsPatch(
   before: ContractTerms,
   form: TermForm,
-): { patch: Partial<ContractTerms>; errors: TermErrors } {
+): { patch: ContractTermsPatch; errors: TermErrors } {
   const patch: Record<string, number | string | null> = {};
   const errors: TermErrors = {};
   for (const name of NAMES) {
-    const parsed = parseTerm(name, { text: form[name], required: REQUIRED.has(name) });
+    const parsed = parseTerm(name, { text: form[name], before: before[name] });
     if ("error" in parsed) errors[name] = parsed.error;
     else if (parsed.value !== before[name]) patch[name] = parsed.value;
   }
-  return { patch: patch as Partial<ContractTerms>, errors };
+  const changes = patch as ContractTermsPatch;
+  if (Object.keys(changes).length === 0) return { patch: changes, errors };
+  return { patch: changes, errors: { ...schemaErrors(changes), ...errors } };
 }
 
 /** How a term reads in the preview, with its unit. */
