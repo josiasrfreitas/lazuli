@@ -174,17 +174,28 @@ function manualChargeLine(
       interestMonthlyPct: null,
       replacedInterestCents: 0,
     };
-  const rate = manualInterestRate({
-    interestCents,
-    basisCents: basis.basisCents,
-    overdueDays: basis.overdueDays,
-  });
   return {
     lateFeeCents,
     interestCents,
-    interestPct: charges.interestPct ?? rate?.pct ?? null,
-    interestMonthlyPct: rate?.monthlyPct ?? null,
+    ...typedInterestRate({ interestCents, typedPct: charges.interestPct, basis }),
     replacedInterestCents: basis.contractInterestCents,
+  };
+}
+
+/** The rate stored with typed interest: the one typed, or the one the amount stands for. */
+function typedInterestRate(input: {
+  interestCents: number;
+  typedPct: number | undefined;
+  basis: ChargeBasis;
+}): Pick<ManualChargeLine, "interestPct" | "interestMonthlyPct"> {
+  const rate = manualInterestRate({
+    interestCents: input.interestCents,
+    basisCents: input.basis.basisCents,
+    overdueDays: input.basis.overdueDays,
+  });
+  return {
+    interestPct: input.typedPct ?? rate?.pct ?? null,
+    interestMonthlyPct: rate?.monthlyPct ?? null,
   };
 }
 
