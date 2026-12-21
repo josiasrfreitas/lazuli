@@ -16,6 +16,7 @@ type QueryInput = {
 } & Pick<
   FinanceInstallmentsInput,
   | "studentId"
+  | "contractId"
   | "payerId"
   | "statuses"
   | "origins"
@@ -178,6 +179,11 @@ export function ledgerQuery(input: QueryInput): QueryCreator<LedgerDatabase> {
         input.payerId === undefined
           ? sql<boolean>`true`
           : sql<boolean>`"Payer".id = ${input.payerId}::uuid`,
+      )
+      .where(
+        input.contractId === undefined
+          ? sql<boolean>`true`
+          : sql<boolean>`"Order".contract_id = ${input.contractId}::uuid`,
       );
     return query;
   }) as object as QueryCreator<LedgerDatabase>;

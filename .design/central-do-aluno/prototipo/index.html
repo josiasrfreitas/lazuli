@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<title>Central do aluno · protótipo</title>
+<!-- PROTÓTIPO DESCARTÁVEL. Um layout: escolher o período e editar contrato + turma + estágio + livro dele. Dados fictícios. -->
+<style>
+  :root {
+    --bg: #eef0f5; --card: #fff; --sunken: #f4f5f9; --ink: #1b1f33; --muted: #5d6478;
+    --rule: #dde0ea; --primary: #2a3a8f; --primary-ink: #fff; --accent: #e6e9f6;
+    --ok: #2d6a3e; --ok-bg: #e5f2e8; --warn: #8a5a00; --warn-bg: #fbf1dc;
+    --danger: #a3302a; --danger-bg: #f9e5e3; --neutral-bg: #eceef3;
+    --display: "Newsreader", Georgia, serif; --body: "Hanken Grotesk", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.4 var(--body); color: var(--ink); background: var(--bg); display: grid; grid-template-columns: 48px 1fr; overflow: hidden; }
+  .rail { background: #1e2a6b; }
+  .page { display: grid; grid-template-rows: auto auto 1fr; min-height: 0; padding: 12px 20px 16px; gap: 12px; }
+  .head { display: flex; align-items: center; gap: 12px; }
+  .head h1 { font: 500 28px/1.1 var(--display); margin: 0; }
+  .tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--rule); }
+  .tabs span { padding: 6px 0; color: var(--muted); }
+  .tabs .on { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px var(--primary); }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: 12px; background: var(--neutral-bg); color: var(--muted); white-space: nowrap; }
+  .b-ok { background: var(--ok-bg); color: var(--ok); } .b-warn { background: var(--warn-bg); color: var(--warn); }
+  .b-danger { background: var(--danger-bg); color: var(--danger); } .b-info { background: var(--accent); color: var(--primary); }
+  .btn { font: 600 13.5px var(--body); border: 0; border-radius: 8px; padding: 7px 12px; background: var(--neutral-bg); color: var(--ink); cursor: pointer; white-space: nowrap; }
+  .btn.primary { background: var(--primary); color: var(--primary-ink); }
+  .btn.ghost { background: transparent; color: var(--primary); padding: 7px 8px; }
+  .card { background: var(--card); border-radius: 12px; }
+  .muted { color: var(--muted); } .cap { font-size: 13px; color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; text-align: right; }
+  table { width: 100%; border-collapse: collapse; }
+  th { font: 600 13px var(--body); color: var(--muted); text-align: left; padding: 6px 10px; box-shadow: inset 0 -1px var(--rule); position: sticky; top: 0; background: var(--card); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  h2 { font: 600 17px var(--body); margin: 0; }
+  h3 { font: 600 14px var(--body); margin: 0; }
+  .scroll { overflow: auto; min-height: 0; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .spread { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .alt { display: none; min-height: 0; } .alt.show { display: grid; }
+  .label { position: fixed; right: 12px; bottom: 10px; background: #1b1f33; color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 12px; }
+
+  #p { grid-template-rows: auto 1fr; gap: 10px; }
+  #p .periods { display: flex; gap: 6px; overflow-x: auto; }
+  #p .per { background: var(--card); border-radius: 10px; padding: 7px 12px; display: grid; gap: 2px; font-weight: 600; min-width: 150px; cursor: pointer; }
+  #p .per small { font: 400 13px var(--body); color: var(--muted); } #p .per em { font-style: normal; justify-self: start; }
+  #p .per.sel { background: var(--accent); box-shadow: inset 0 -3px var(--primary); }
+  #p .pane { display: grid; grid-template-rows: auto auto 1fr; gap: 10px; padding: 14px 16px; min-height: 0; }
+</style>
+</head>
+<body>
+<div class="rail"></div>
+<main class="page">
+  <div class="head">
+    <div style="width:40px;height:40px;border-radius:50%;background:#c9cede"></div>
+    <h1>Bruno Sales</h1><span class="badge b-ok">Ativo</span>
+  </div>
+  <div class="tabs"><span>Visão geral</span><span>Cadastro</span><span>Pedagógico</span><span>Planejamento</span><span class="on">Contratos e financeiro</span></div>
+
+  <section id="p" class="alt show">
+    <div class="periods">
+      <span class="per">2024.2<small>Kids 5 · Starter</small><em class="badge b-warn">sem contrato</em></span>
+      <span class="per">2025.1<small>Aulas particulares</small><em class="badge">só financeiro</em></span>
+      <span class="per">2025.2<small>Teens 3 · Essentials 1</small><em class="badge">encerrado</em></span>
+      <span class="per">2026.1<small>Adultos · Essentials 2</small><em class="badge">vigente</em></span>
+      <span class="per sel">2026.2<small>Adultos · Transitions 1</small><em class="badge b-danger">R$ 125 vencido</em></span>
+      <span class="per">2027.1<small>rematrícula pendente</small></span>
+    </div>
+    <div class="card pane">
+      <div class="spread">
+        <div><h2>2026.2 · Adultos Ter/Qui 19h · Transitions 1</h2>
+          <span class="cap">Contrato anual mai/26 → mai/27 (vigente) · pagador Carlos Sales Azevedo · todo dia 10 · livro Blue Book quitado</span></div>
+        <div class="row"><button class="btn">Mais ações ▾</button><button class="btn primary">Receber</button></div>
+      </div>
+      <div class="row cap">Mais ações: Vender livro neste contrato · Cancelar livro · Remanejar parcelas · Renegociar · Rescindir…</div>
+      <div class="scroll">
+        <table><thead><tr><th>Cobrança</th><th>Vencimento</th><th class="num">Valor</th><th class="num">Pago</th><th>Situação</th><th></th></tr></thead><tbody>
+        <tr><td>Blue Book</td><td>10/05/2026</td><td class="num">R$ 664,20</td><td class="num">R$ 664,20</td><td><span class="badge b-ok">Quitado</span></td><td></td></tr>
+        <tr><td>Mensalidade 7/12</td><td>10/11/2026</td><td class="num">R$ 250,00</td><td class="num">R$ 250,00</td><td><span class="badge b-ok">Paga</span></td><td></td></tr>
+        <tr><td>Mensalidade 8/12</td><td>10/12/2026</td><td class="num">R$ 250,00</td><td class="num">R$ 125,00</td><td><span class="badge b-danger">Vencida · parcial</span></td><td><button class="btn ghost">Receber</button></td></tr>
+        <tr><td>Mensalidade 9/12</td><td>10/01/2027</td><td class="num">R$ 250,00</td><td class="num">—</td><td><span class="badge">A vencer</span></td><td><button class="btn ghost">Receber</button></td></tr>
+        <tr><td>Mensalidade 10/12</td><td>10/02/2027</td><td class="num">R$ 250,00</td><td class="num">—</td><td><span class="badge">A vencer</span></td><td><button class="btn ghost">Receber</button></td></tr>
+        <tr><td>Mensalidade 11/12</td><td>10/03/2027</td><td class="num">R$ 250,00</td><td class="num">—</td><td><span class="badge">A vencer</span></td><td><button class="btn ghost">Receber</button></td></tr>
+        <tr><td>Mensalidade 12/12</td><td>10/04/2027</td><td class="num">R$ 250,00</td><td class="num">—</td><td><span class="badge">A vencer</span></td><td><button class="btn ghost">Receber</button></td></tr>
+        </tbody></table>
+      </div>
+    </div>
+  </section>
+</main>
+
+</body>
+</html>

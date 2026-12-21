@@ -66,12 +66,12 @@ export type FinanceDatabase = Pick<
   | "contractRenegotiation"
   | "contractRestructure"
   | "enrollment"
+  | "period"
   | "enrollmentAction"
   | "pedagogicalProgress"
   | "class"
   | "stage"
   | "semesterPlacement"
-  | "period"
   | "track"
   | "user"
 >;

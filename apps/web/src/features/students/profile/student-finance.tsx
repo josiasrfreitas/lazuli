@@ -18,10 +18,11 @@ import { FinanceOverview } from "./finance-overview";
 import type { StudentProfile } from "./logic";
 import { PaymentReversalDialog } from "./payment-reversal-dialog";
 import { ReceiptDialog } from "./receipt-dialog";
-import { contractById, sellingContract } from "./sell-book-model";
+import { contractById, sellingContract, type SaleContract } from "./sell-book-model";
 import { SellBookDialog, type SaleTarget } from "./sell-book-dialog";
 import { openRows, type PlannedBook } from "./student-book-groups";
 import { CHARGE_ACTIONS_ID, StudentCharges } from "./student-charges";
+import { StudentPeriodPicker, useStudentPeriods } from "./student-periods";
 import styles from "./student-charges.module.css";
 
 const NewContractDialog = dynamic(() =>
@@ -45,7 +46,9 @@ export function StudentFinanceSection({
   profile?: StudentProfile | undefined;
   summary?: StudentFinanceState["summary"] | undefined;
 }): ReactElement {
-  const state = useStudentFinance(id, summary);
+  const periods = useStudentPeriods(id);
+  const { period, contract } = periods.selection;
+  const state = useStudentFinance(id, { summary, contractId: contract?.id });
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const sale = useBookSale(state);
@@ -59,19 +62,23 @@ export function StudentFinanceSection({
   return (
     <div className="grid min-w-0 gap-6">
       <FinanceStanding {...{ state, profile }} onCreate={() => setOverlay({ kind: "create" })} />
-      <StudentCharges
-        {...{ state, opened, highlighted }}
-        actions={{
-          onSell: data && sellingContract(data) ? () => sale.start(null) : undefined,
-          onNegotiate: (ids) => setOverlay({ kind: "negotiate", ids }),
-          onReversePayment: () => setOverlay({ kind: "reverse" }),
-          onManageContract: (contractId) => setOverlay({ kind: "manage", contractId }),
-        }}
-        onToggle={(orderId) => setOpened((now) => toggled(now, orderId))}
-        onCharge={sale.charge}
-        onReceipt={receipt.show}
-        onCancelMaterial={setCancelTarget}
-      />
+      <StudentPeriodPicker periods={periods} />
+      {/* A period with no contract on record has nothing of its own to charge. */}
+      {(!period || contract) && (
+        <StudentCharges
+          {...{ state, opened, highlighted }}
+          actions={{
+            onSell: data && saleContract(state) ? () => sale.start(null) : undefined,
+            onNegotiate: (ids) => setOverlay({ kind: "negotiate", ids }),
+            onReversePayment: () => setOverlay({ kind: "reverse" }),
+            onManageContract: (contractId) => setOverlay({ kind: "manage", contractId }),
+          }}
+          onToggle={(orderId) => setOpened((now) => toggled(now, orderId))}
+          onCharge={sale.charge}
+          onReceipt={receipt.show}
+          onCancelMaterial={setCancelTarget}
+        />
+      )}
       <NewStudentContract {...{ id, profile, overlay, setOverlay }} />
       <StudentFinanceDialogs {...{ id, state, overlay, setOverlay }} />
       {receipt.shown && (
@@ -163,7 +170,14 @@ type BookSale = {
   returnFocus: () => HTMLElement | null;
 };
 
-function useBookSale({ summary }: StudentFinanceState): BookSale {
+/** The hub's contract when one is chosen; otherwise the one in force today. */
+function saleContract({ summary, contractId }: StudentFinanceState): SaleContract | null {
+  if (!summary.data) return null;
+  return contractId ? contractById(summary.data, contractId) : sellingContract(summary.data);
+}
+
+function useBookSale(state: StudentFinanceState): BookSale {
+  const { summary } = state;
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<SaleTarget | null>(null);
   const opener = useRef<Element | null>(null);
@@ -177,7 +191,7 @@ function useBookSale({ summary }: StudentFinanceState): BookSale {
     open,
     target,
     start: (stageId) => {
-      const contract = summary.data && sellingContract(summary.data);
+      const contract = saleContract(state);
       show(contract ? { contract, stageId } : null);
     },
     charge: (planned) => {
