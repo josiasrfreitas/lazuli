@@ -140,8 +140,7 @@ export function Composition({
       {money(balanceCents)}
       {interestCents > 0 && ` ${formatMessage(copyPt.formatPayInterestPart, money(interestCents))}`}
       {lateFeeCents > 0 && ` ${formatMessage(copyPt.formatPayLateFeePart, money(lateFeeCents))}`}
-      {forgivenCents > 0 &&
-        ` ${formatMessage(copyPt.formatPayForgivenPart, money(forgivenCents))}`}
+      {forgivenCents > 0 && ` ${formatMessage(copyPt.formatPayForgivenPart, money(forgivenCents))}`}
       {quote.discountCents > 0 && (
         <span className="text-success">
           {" "}

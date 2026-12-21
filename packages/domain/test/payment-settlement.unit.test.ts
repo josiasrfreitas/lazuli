@@ -26,7 +26,10 @@ void describe("payment settlement", () => {
     assert.equal(granted.discountCents, 20_000);
     assert.equal(granted.settlementCents, 100_000 + 500 + granted.newInterestCents - 20_000);
     const paidDiscounted = { ...late, payments: [{ date: "2026-02-01", amountCents: 80_000 }] };
-    assert.equal(quoteSettlement({ ...paidDiscounted, grantDiscountAnyDate: true }).discountCents, 0);
+    assert.equal(
+      quoteSettlement({ ...paidDiscounted, grantDiscountAnyDate: true }).discountCents,
+      0,
+    );
   });
   void it("starts charging interest on refunded principal only after the refund date", () => {
     const input: SettlementInput = {
