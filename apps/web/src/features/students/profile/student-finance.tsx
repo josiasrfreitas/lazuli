@@ -12,6 +12,7 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { CancelMaterialDialog, type CancelMaterialTarget } from "./cancel-material-dialog";
 import { ContractRenegotiationDialog } from "./contract-renegotiation-dialog";
+import { ContractTermsDialog } from "./contract-terms-dialog";
 import { ContractTerminationNotice } from "./contract-termination-notice";
 import { useStudentFinance, type StudentFinanceState } from "./finance-logic";
 import { FinanceOverview } from "./finance-overview";
@@ -33,6 +34,7 @@ type Summary = NonNullable<StudentFinanceState["summary"]["data"]>;
 type Overlay =
   | { kind: "negotiate"; ids: string[] }
   | { kind: "manage"; contractId: string }
+  | { kind: "terms"; contractId: string }
   | { kind: "reverse" }
   | { kind: "create" }
   | null;
@@ -72,6 +74,7 @@ export function StudentFinanceSection({
             onNegotiate: (ids) => setOverlay({ kind: "negotiate", ids }),
             onReversePayment: () => setOverlay({ kind: "reverse" }),
             onManageContract: (contractId) => setOverlay({ kind: "manage", contractId }),
+            onEditTerms: (contractId) => setOverlay({ kind: "terms", contractId }),
           }}
           onToggle={(orderId) => setOpened((now) => toggled(now, orderId))}
           onCharge={sale.charge}
@@ -305,6 +308,35 @@ function NewStudentContract({
   );
 }
 
+/** One dialog per overlay kind; the payment dialog stays apart, driven by the ledger. */
+function OverlayDialog({
+  id,
+  overlay,
+  onClose,
+}: {
+  id: string;
+  overlay: NonNullable<Overlay>;
+  onClose: () => void;
+}): ReactElement | null {
+  switch (overlay.kind) {
+    case "manage": {
+      return <ContractRenegotiationDialog contractId={overlay.contractId} onClose={onClose} />;
+    }
+    case "terms": {
+      return <ContractTermsDialog contractId={overlay.contractId} onClose={onClose} />;
+    }
+    case "negotiate": {
+      return <TreatmentDialog studentId={id} initialIds={overlay.ids} onClose={onClose} />;
+    }
+    case "reverse": {
+      return <PaymentReversalDialog studentId={id} onClose={onClose} />;
+    }
+    default: {
+      return null;
+    }
+  }
+}
+
 function StudentFinanceDialogs({
   id,
   state,
@@ -319,13 +351,7 @@ function StudentFinanceDialogs({
   const close = (): void => setOverlay(null);
   return (
     <>
-      {overlay?.kind === "manage" && (
-        <ContractRenegotiationDialog contractId={overlay.contractId} onClose={close} />
-      )}
-      {overlay?.kind === "negotiate" && (
-        <TreatmentDialog studentId={id} initialIds={overlay.ids} onClose={close} />
-      )}
-      {overlay?.kind === "reverse" && <PaymentReversalDialog studentId={id} onClose={close} />}
+      {overlay && <OverlayDialog id={id} overlay={overlay} onClose={close} />}
       {state.payment && (
         <PaymentDialog
           open

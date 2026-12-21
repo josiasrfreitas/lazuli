@@ -55,6 +55,12 @@ const CHARGES: readonly Setting[] = [
     placeholder: "2",
   },
   {
+    name: "fixedLateFeeCents",
+    label: copyPt.contractTermsLateFee,
+    hint: copyPt.financeLateFeeHint,
+    placeholder: "0,00",
+  },
+  {
     name: "cancellationFeePct",
     label: copyPt.fineOfWithdrawal,
     hint: copyPt.financeCancellationHint,
@@ -77,7 +83,13 @@ const BOOKS: readonly Setting[] = [
 ];
 
 /** The unit sits inside the field, where the reading view writes it. */
-function UnitField({ unit, children }: { unit: "R$" | "%"; children: ReactNode }): ReactElement {
+export function UnitField({
+  unit,
+  children,
+}: {
+  unit: "R$" | "%";
+  children: ReactNode;
+}): ReactElement {
   return (
     <span className={styles.unitField} data-unit={unit === "%" ? "after" : "before"}>
       {children}
