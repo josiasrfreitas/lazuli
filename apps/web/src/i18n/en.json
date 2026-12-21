@@ -8149,5 +8149,13 @@
   "renewalActUndone": "Last decision undone",
   "renewalActPostponed": "Entry postponed",
   "renewalActIntake": "Entry semester changed",
-  "renewalActContinuity": "Continuity recorded"
+  "renewalActContinuity": "Continuity recorded",
+  "payAddFeeAndInterest": "Fine and interest",
+  "payLateFee": "Fine",
+  "payInterestPct": "Interest (%)",
+  "formatPayInterestShare": "≈ {0}% of balance",
+  "formatPayInterestEquals": "= {0}",
+  "formatPayInterestMonthly": "{0}% per month",
+  "formatPayInterestReplaces": "replaces contractual interest of {0}",
+  "formatPayLateFeePart": "+ {0} late fee"
 }

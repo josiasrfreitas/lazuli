@@ -5,7 +5,7 @@ import { upcoming } from "./internal/upcoming.js";
 import { moneySeries } from "./internal/money-series.js";
 import { TRPCError } from "@trpc/server";
 import { assertCapability } from "../trpc/rbac.js";
-import { activityMoney } from "../activity/format.js";
+import { activityMoney, manualChargesDescription } from "../activity/format.js";
 import { payerSubject, orderSubject, installmentSubject } from "../activity/subjects.js";
 import { activityTransaction } from "../activity/record.js";
 import { createServiceLogger, logDevelopmentProcess } from "@lazuli/logging";
@@ -403,7 +403,7 @@ export const financeRouter = router({
           result.length === 1
             ? await payerSubject(database, result[0]!.payerId)
             : { type: "receivable", name: `${result.length} recebimentos` },
-        description: `Total recebido: ${activityMoney(result.reduce((sum, row) => sum + row.amountCents, 0))}.`,
+        description: `Total recebido: ${activityMoney(result.reduce((sum, row) => sum + row.amountCents, 0))}.${manualChargesDescription(input)}`,
         deduplicationKey: `finance.confirmPayments:${input.operationId}`,
       }),
     }),

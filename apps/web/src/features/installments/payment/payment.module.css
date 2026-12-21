@@ -586,3 +586,21 @@
     transition: none;
   }
 }
+
+.manualCharges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.25rem 0.75rem;
+}
+.manualField {
+  display: grid;
+  gap: 0.125rem;
+}
+.manualHint {
+  flex-basis: 100%;
+  min-height: 1lh;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}

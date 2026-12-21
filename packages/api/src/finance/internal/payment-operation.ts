@@ -58,6 +58,7 @@ async function validateOperation(
         item,
         date: input.values.date,
         amountCents: allocation.amountCents,
+        charges: allocation.charges,
         now: input.now,
       });
       if (line.payerId !== receipt.payerId)

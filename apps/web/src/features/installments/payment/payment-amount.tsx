@@ -117,7 +117,28 @@ export function RowExtra({
 }
 
 /** How the amount is made up, in words; zero parts are left out. */
-export function Composition({ quote }: { quote: NonNullable<PaymentLine["quote"]> }): ReactElement {
+export function Composition({
+  quote,
+  manual,
+  basis,
+}: {
+  quote: NonNullable<PaymentLine["quote"]>;
+  manual?: PaymentLine["manual"];
+  basis?: PaymentLine["basis"];
+}): ReactElement {
+  // Typed fine and interest are shown as such, over the balance they were measured against.
+  if (manual && basis) {
+    const interestCents = manual.interestCents > 0 ? manual.interestCents : quote.newInterestCents;
+    return (
+      <span className="font-numeric">
+        {money(basis.basisCents)}
+        {interestCents > 0 &&
+          ` ${formatMessage(copyPt.formatPayInterestPart, money(interestCents))}`}
+        {manual.lateFeeCents > 0 &&
+          ` ${formatMessage(copyPt.formatPayLateFeePart, money(manual.lateFeeCents))}`}
+      </span>
+    );
+  }
   return (
     <span className="font-numeric">
       {money(quote.balanceCents)}

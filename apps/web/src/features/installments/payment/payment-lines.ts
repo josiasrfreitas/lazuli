@@ -18,6 +18,10 @@ export type PaymentLine = {
   student: string;
   quote: PreviewLine["quote"] | undefined;
   interest: PreviewLine["interestDetails"];
+  /** What typed fine and interest are measured against. */
+  basis: PreviewLine["chargeBasis"] | undefined;
+  /** Fine and interest typed for this charge, as the server will record them. */
+  manual: PreviewLine["manualCharges"] | undefined;
   amount: number | null;
   invalid: boolean;
   error: string | null;
@@ -62,6 +66,8 @@ function paymentLine(item: DraftItem, state: PaymentFormState): PaymentLine {
     student: studentNames(item.row),
     quote,
     interest: line?.interestDetails,
+    basis: line?.chargeBasis,
+    manual: line?.manualCharges,
     ...typedAmount(item, quote),
     error: lineError(item, { preview, error: state.error }),
     // On the date of receipt, like the interest, not on the day of registration.

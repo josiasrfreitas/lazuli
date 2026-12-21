@@ -34,6 +34,7 @@ export async function previewPayments(input: {
           item,
           date: input.values.date,
           amountCents: row.amountCents,
+          charges: row.charges,
           now: input.now,
         }),
         error: null,
