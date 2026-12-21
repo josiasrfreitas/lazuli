@@ -249,3 +249,66 @@ void it("locks a cancelled standalone material against schedule edits", async ()
     );
   });
 });
+
+void it("removes a planned book only once no live sale of its stage remains on the contract", async () => {
+  await scenario(async (tx, { stageId, values }) => {
+    const service = finance(tx, ADMIN.id);
+    // A book promised in the contract and charged at signing, as the contract form does it.
+    const contract = await service.createMonthlyContract({
+      ...values,
+      books: [
+        {
+          stageId,
+          acquisitionSemester: null,
+          acquisition: {
+            stageIds: [stageId],
+            category: "ADULT",
+            payment: "INSTALLMENTS",
+            installmentCount: 6,
+            quoteVersion: ADULT_VERSION,
+            expectedTotalCents: 81600,
+          },
+        },
+      ],
+    });
+    const contractId = contract.id;
+    const detail = await service.readContract(contractId, NOW);
+    const orderId = detail.orders.find((item) => item.kind === "MATERIAL")!.id;
+    const slot = await tx.contractBook.findFirstOrThrow({ where: { contractId, stageId } });
+    const command = {
+      contractId,
+      semester: slot.semester,
+      reason: "Aluna não vai usar o livro",
+      commandId: randomUUID(),
+    };
+    // The sale is live, so the promised book stays.
+    await assert.rejects(service.removePlannedBook(command), /Cancele o material/u);
+    assert.ok(
+      await tx.contractBook.findUnique({
+        where: { contractId_semester: { contractId, semester: slot.semester } },
+      }),
+    );
+    await service.cancelMaterialOrder(
+      { orderId, reason: "Aluna não vai usar o livro", commandId: randomUUID() },
+      NOW,
+    );
+    const removed = await service.removePlannedBook(command);
+    assert.deepEqual(removed, {
+      contractId,
+      semester: slot.semester,
+      stageId,
+      stageName: "Essentials 1",
+    });
+    const remaining = await tx.contractBook.findMany({ where: { contractId } });
+    assert.equal(
+      remaining.some((row) => row.semester === slot.semester),
+      false,
+    );
+    const books = await service.studentBooks({ studentId: values.studentId, now: NOW });
+    assert.equal(
+      books.planned.some((book) => book.contractId === contractId && book.stageId === stageId),
+      false,
+    );
+    await assert.rejects(service.removePlannedBook(command), /não encontrado/u);
+  });
+});

@@ -8221,5 +8221,10 @@
   "restructureReason": "Motivo do remanejamento",
   "payGrantPunctuality": "Aplicar desconto de pontualidade",
   "payForgiveCharges": "Perdoar encargos",
-  "formatPayForgivenPart": "− {0} de encargos perdoados"
+  "formatPayForgivenPart": "− {0} de encargos perdoados",
+  "formatRemovePlannedBookNamed": "Remover {0} do contrato",
+  "removePlannedBookDescription": "O livro deixa de constar como combinado neste contrato. Nada foi cobrado por ele.",
+  "removePlannedBookReason": "Motivo da remoção",
+  "removePlannedBookKeep": "Manter livro",
+  "removePlannedBookDone": "Livro removido do contrato"
 }

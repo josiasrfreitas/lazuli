@@ -11,6 +11,7 @@ import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { CancelMaterialDialog, type CancelMaterialTarget } from "./cancel-material-dialog";
+import { RemovePlannedBookDialog } from "./remove-planned-book-dialog";
 import { ContractRenegotiationDialog } from "./contract-renegotiation-dialog";
 import { ContractRestructureDialog } from "./contract-restructure-dialog";
 import { ContractTermsDialog } from "./contract-terms-dialog";
@@ -61,6 +62,7 @@ export function StudentFinanceSection({
   const sale = useBookSale(state);
   const receipt = useReceipt();
   const [cancelTarget, setCancelTarget] = useState<CancelMaterialTarget | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<PlannedBook | null>(null);
   const highlighted = useMaterialLink(state, {
     openBook: (orderId) => setOpened((now) => new Set([...now, orderId])),
     sell: sale.start,
@@ -89,6 +91,7 @@ export function StudentFinanceSection({
           onCharge={sale.charge}
           onReceipt={receipt.show}
           onCancelMaterial={setCancelTarget}
+          onRemovePlanned={setRemoveTarget}
         />
       )}
       <NewStudentContract {...{ id, profile, overlay, setOverlay }} />
@@ -102,6 +105,13 @@ export function StudentFinanceSection({
           open
           target={cancelTarget}
           onClose={() => setCancelTarget(null)}
+        />
+      )}
+      {removeTarget && (
+        <RemovePlannedBookDialog
+          key={`${removeTarget.contractId}-${removeTarget.semester}`}
+          book={removeTarget}
+          onClose={() => setRemoveTarget(null)}
         />
       )}
       <StudentBookSale

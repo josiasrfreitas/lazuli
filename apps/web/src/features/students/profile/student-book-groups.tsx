@@ -36,6 +36,7 @@ export function StudentBookGroups({
   highlighted,
   onToggle,
   onCharge,
+  onRemovePlanned,
   handlers,
   onCancel,
 }: Shared & {
@@ -45,6 +46,7 @@ export function StudentBookGroups({
   highlighted: boolean;
   onToggle: (orderId: string) => void;
   onCharge: (book: PlannedBook) => void;
+  onRemovePlanned: (book: PlannedBook) => void;
 }): ReactElement | null {
   const list = useRef<HTMLUListElement>(null);
   const [all, setAll] = useState(false);
@@ -64,7 +66,12 @@ export function StudentBookGroups({
   return (
     <ul ref={list} className={`${styles.books} ${motion.stagger}`}>
       {planned.map((book) => (
-        <Planned key={`${book.contractId}-${book.semester}`} book={book} onCharge={onCharge} />
+        <Planned
+          key={`${book.contractId}-${book.semester}`}
+          book={book}
+          onCharge={onCharge}
+          onRemove={onRemovePlanned}
+        />
       ))}
       {shown.map((group) => (
         <Book
@@ -89,9 +96,11 @@ export function StudentBookGroups({
 function Planned({
   book,
   onCharge,
+  onRemove,
 }: {
   book: PlannedBook;
   onCharge: (book: PlannedBook) => void;
+  onRemove: (book: PlannedBook) => void;
 }): ReactElement {
   const name = book.name ?? copyPt.bookToSet;
   return (
@@ -122,6 +131,16 @@ function Planned({
             onClick={() => onCharge(book)}
           >
             <Plus aria-hidden="true" /> {copyPt.createCharge}
+          </Button>
+          {/* Rare and destructive: an icon beside the charge, named in full for screen readers. */}
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={formatMessage(copyPt.formatRemovePlannedBookNamed, name)}
+            title={copyPt.restructureRemove}
+            onClick={() => onRemove(book)}
+          >
+            <Trash2 aria-hidden="true" />
           </Button>
         </div>
       </div>

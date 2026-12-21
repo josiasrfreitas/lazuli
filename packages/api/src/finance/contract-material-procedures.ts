@@ -1,6 +1,7 @@
 import {
   addContractMaterialInputSchema,
   financeCancelMaterialOrderInputSchema,
+  financeRemovePlannedBookInputSchema,
   z,
 } from "@lazuli/validators";
 import { orderSubject } from "../activity/subjects.js";
@@ -12,7 +13,7 @@ const MAX_PLANNED_MATERIAL_LINES = 120;
 const CREATE_ORDER_ACTION = "finance.createOrder";
 const contractsProcedure = capabilityProcedure("contracts-receivables");
 
-/** Books inside a contract: plan several, add one, cancel one. */
+/** Books inside a contract: plan several, add one, cancel one, drop one never charged. */
 export const contractMaterialProcedures = {
   planContractMaterials: contractsProcedure
     .input(
@@ -74,6 +75,25 @@ export const contractMaterialProcedures = {
           description: input.reason,
           deduplicationKey: `finance.cancelMaterialOrder:${input.commandId}`,
         }),
+      }),
+    ),
+  removePlannedBook: contractsProcedure
+    .input(financeRemovePlannedBookInputSchema)
+    .mutation(({ ctx, input }) =>
+      activityTransaction(ctx, {
+        action: "finance.removePlannedBook",
+        work: (tx) => finance(tx, ctx.staffUser.id).removePlannedBook(input),
+        describe: async (result, database) => {
+          const { student } = await database.contract.findUniqueOrThrow({
+            where: { id: result.contractId },
+            select: { student: { select: { fullName: true } } },
+          });
+          return {
+            subject: { type: "contract", id: result.contractId, name: student.fullName },
+            description: `${result.stageName ?? "Livro a definir"}: ${input.reason}`,
+            deduplicationKey: `finance.removePlannedBook:${input.commandId}`,
+          };
+        },
       }),
     ),
 };

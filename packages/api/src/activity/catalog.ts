@@ -103,6 +103,7 @@ export const ACTIVITY_ACTIONS = {
   "finance.undoSignature": ["FINANCIAL", "Registro de assinatura desfeito"],
   "finance.treatment": ["FINANCIAL", "Tratativa financeira registrada"],
   "finance.cancelMaterialOrder": ["FINANCIAL", "Material cancelado"],
+  "finance.removePlannedBook": ["FINANCIAL", "Livro combinado removido do contrato"],
   "finance.waiveInstallment": ["FINANCIAL", "Parcela dispensada"],
   "finance.addInstallmentAdjustment": ["FINANCIAL", "Parcela ajustada"],
   "finance.saveSettings": ["FINANCIAL", "Condições financeiras atualizadas"],

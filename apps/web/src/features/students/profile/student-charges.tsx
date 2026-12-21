@@ -60,6 +60,7 @@ type BookListProps = {
   highlighted: boolean;
   onToggle: (orderId: string) => void;
   onCharge: (book: PlannedBook) => void;
+  onRemovePlanned: (book: PlannedBook) => void;
   onCancelMaterial: (target: CancelMaterialTarget) => void;
 };
 
