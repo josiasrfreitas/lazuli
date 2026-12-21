@@ -1,0 +1,79 @@
+import { z } from "zod";
+import { percentage } from "./finance-settings.js";
+import { civilDateSchema } from "./civil-date.js";
+import { contractMaterialInputSchema } from "./contracts.js";
+
+const MAX_LINES = 120;
+const MAX_CENTS = 2_147_483_647;
+const MAX_REASON = 2000;
+const MIN_REASON = 5;
+const id = z.string().uuid();
+const cents = z.number().int().positive().max(MAX_CENTS);
+const scheduleLine = z.object({ dueDate: civilDateSchema, amountCents: cents.optional() }).strict();
+const MAX_AGREEMENT = 5000;
+const termsPatch = z
+  .object({
+    interestRatePctMonthly: percentage,
+    fixedLateFeeCents: cents.or(z.literal(0)),
+    cancellationFeePct: percentage,
+    punctualityDiscountPct: percentage,
+    standardPunctualityDiscountPct: percentage,
+    maximumDiscountPct: percentage,
+    tuitionCeilingCents: cents,
+    baseMonthlyAmountCents: cents,
+    monthlyAmountCents: cents,
+    scholarshipPct: percentage,
+    scholarshipAgreement: z.string().trim().min(1).max(MAX_AGREEMENT).nullable(),
+  })
+  .partial()
+  .strict()
+  .refine(
+    (patch) => Object.values(patch).some((value) => value !== undefined),
+    "Informe as condições a alterar.",
+  );
+export type ContractTermsPatch = z.infer<typeof termsPatch>;
+const operation = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("SET_TERMS"), terms: termsPatch }).strict(),
+  z.object({ type: z.literal("REMOVE"), installmentId: id }).strict(),
+  z
+    .object({ type: z.literal("ADD"), orderId: id, dueDate: civilDateSchema, amountCents: cents })
+    .strict(),
+  z
+    .object({
+      type: z.literal("REDISTRIBUTE"),
+      installmentIds: z.array(id).min(1).max(MAX_LINES),
+      totalCents: cents.optional(),
+      schedule: z.array(scheduleLine).min(1).max(MAX_LINES),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("ADD_MATERIAL"),
+      firstDueDate: civilDateSchema,
+      material: contractMaterialInputSchema.refine(
+        (value) => !value.receivedMethod && Boolean(value.schedule),
+        "Informe o plano de pagamento do material sem registrar recebimento.",
+      ),
+    })
+    .strict(),
+  z.object({ type: z.literal("CANCEL_MATERIAL"), orderId: id }).strict(),
+]);
+
+export const contractRestructurePreviewSchema = z
+  .object({
+    contractId: id,
+    extendEndsOn: civilDateSchema.optional(),
+    operations: z.array(operation).min(1).max(MAX_LINES),
+  })
+  .strict();
+
+export const contractRestructureConfirmSchema = contractRestructurePreviewSchema
+  .extend({
+    commandId: id,
+    version: z.string().min(1),
+    reason: z.string().trim().min(MIN_REASON, "Informe o motivo do remanejamento.").max(MAX_REASON),
+  })
+  .strict();
+
+export type ContractRestructurePreview = z.infer<typeof contractRestructurePreviewSchema>;
+export type ContractRestructureConfirm = z.infer<typeof contractRestructureConfirmSchema>;

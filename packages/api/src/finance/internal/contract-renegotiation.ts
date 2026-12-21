@@ -113,16 +113,21 @@ async function loadRenegotiationHistory(
   return history.map((row) => ({ ...row, effectiveDate: toDateOnlyString(row.effectiveDate) }));
 }
 
-function reductionLine(
+export function adjustedPrincipalCents(item: SettlementItem): number {
+  return (
+    item.amountCents +
+    item.adjustments
+      .filter((row) => row.type !== "INTEREST" && row.type !== "LATE_FEE" && !row.chargeOnly)
+      .reduce((sum, row) => sum + row.amountCents, 0)
+  );
+}
+
+export function reductionLine(
   item: SettlementItem,
   { today, now }: { today: string; now: Date },
 ): ReductionLine {
   const { quote, version } = settlementLine({ item, date: today, now });
-  const principalCents =
-    item.amountCents +
-    item.adjustments
-      .filter((row) => row.type !== "INTEREST" && row.type !== "LATE_FEE" && !row.chargeOnly)
-      .reduce((sum, row) => sum + row.amountCents, 0);
+  const principalCents = adjustedPrincipalCents(item);
   const balanceCents = quote.balanceCents + quote.newInterestCents;
   const openPrincipalCents = Math.max(0, balanceCents - quote.outstandingChargesCents);
   return {

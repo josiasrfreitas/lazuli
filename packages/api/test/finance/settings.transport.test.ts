@@ -15,6 +15,7 @@ const TEACHER = { ...ADMIN, role: "TEACHER" as const };
 const settings = {
   tuitionCeilingCents: 25_000,
   maximumDiscountPct: 20,
+  fixedLateFeeCents: 500,
   interestRatePctMonthly: 2,
   cancellationFeePct: 10,
   materialPriceCents: 12_000,
@@ -68,8 +69,17 @@ void describe("settings over HTTP", { concurrency: 1 }, () => {
     const read = await callHttpQuery({ path: "finance.readSettings", staffUser: SYSTEM_ADMIN });
     assert.equal(read.status, HTTP_OK);
     const payload = (await read.json()) as {
-      result: { data: { json: { tuitionFloorCents: number; materialPriceCents: number } } };
+      result: {
+        data: {
+          json: {
+            fixedLateFeeCents: number;
+            tuitionFloorCents: number;
+            materialPriceCents: number;
+          };
+        };
+      };
     };
+    assert.equal(payload.result.data.json.fixedLateFeeCents, 500);
     assert.equal(payload.result.data.json.tuitionFloorCents, EXPECTED_FLOOR_CENTS);
     assert.equal(payload.result.data.json.materialPriceCents, EXPECTED_MATERIAL_CENTS);
   });

@@ -42,6 +42,7 @@ type RenewalTerms = {
     tuitionCeilingCents: number;
     maximumDiscountPct: number;
     punctualityDiscountPct: number;
+    fixedLateFeeCents?: number;
     interestRatePctMonthly: number;
     cancellationFeePct: number;
   };
@@ -108,6 +109,7 @@ function projectRenewal(row: RenewalRow): Omit<RenewalTerms, "material"> {
       punctualityDiscountPct: Number(
         row.standardPunctualityDiscountPct ?? row.punctualityDiscountPct,
       ),
+      fixedLateFeeCents: row.fixedLateFeeCents,
       interestRatePctMonthly: Number(row.interestRatePctMonthly),
       cancellationFeePct: Number(row.cancellationFeePct),
     },
