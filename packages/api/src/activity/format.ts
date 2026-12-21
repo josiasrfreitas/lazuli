@@ -1,4 +1,4 @@
-import type { PaymentOperationInput } from "@lazuli/validators";
+import type { ManualCharges, PaymentOperationInput } from "@lazuli/validators";
 const CENTS_PER_UNIT = 100;
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 export function activityMoney(cents: number): string {
@@ -19,5 +19,16 @@ export function manualChargesDescription(input: PaymentOperationInput): string {
     lateFee > 0 ? ` Multa: ${activityMoney(lateFee)}.` : "",
     interest > 0 ? ` Juros: ${activityMoney(interest)}.` : "",
     ratesOnly.length > 0 ? ` Juros: ${ratesOnly.join(", ")}.` : "",
+    punctualityDescription(charges),
   ].join("");
+}
+
+function punctualityDescription(charges: ManualCharges[]): string {
+  const granted = charges.filter((row) => row.grantPunctualityDiscount);
+  if (granted.length === 0) return "";
+  const forgiven = granted.filter((row) => row.forgiveCharges).length;
+  const prefix = " Desconto de pontualidade concedido fora do prazo.";
+  if (forgiven === 0) return `${prefix} Encargos mantidos.`;
+  if (forgiven === granted.length) return `${prefix} Encargos perdoados.`;
+  return `${prefix} Encargos perdoados em ${forgiven} de ${granted.length} parcelas.`;
 }

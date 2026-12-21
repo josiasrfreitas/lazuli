@@ -4,7 +4,7 @@ import copyPt from "../../../i18n/pt";
 import { useId, useState, type ReactElement } from "react";
 import { Plus } from "lucide-react";
 import { manualInterestCents, manualInterestRate } from "@lazuli/domain";
-import { CurrencyInput, Input } from "@lazuli/ui";
+import { Checkbox, CurrencyInput, Input } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { parsePct, type DraftCharges } from "./draft";
 import type { PaymentFormState } from "./logic";
@@ -57,6 +57,15 @@ export function interestHint(line: PaymentLine): string | null {
   return parts.filter(Boolean).join(" · ");
 }
 
+function hasTypedCharges(charges: DraftCharges): boolean {
+  return [
+    charges.lateFeeCents,
+    charges.interestCents,
+    charges.interestPct,
+    charges.grantPunctualityDiscount,
+  ].some(Boolean);
+}
+
 /** Fine and interest typed at the counter for one charge; closed until somebody needs it. */
 export function ManualCharges({
   line,
@@ -66,9 +75,7 @@ export function ManualCharges({
   state: PaymentFormState;
 }): ReactElement {
   const charges = line.item.charges ?? {};
-  const typed =
-    Boolean(charges.lateFeeCents) || Boolean(charges.interestCents) || Boolean(charges.interestPct);
-  const [open, setOpen] = useState(typed);
+  const [open, setOpen] = useState(() => hasTypedCharges(charges));
   const hintId = useId();
   const id = line.row.installmentId;
   const change = (value: DraftCharges): void =>
@@ -127,6 +134,50 @@ export function ManualCharges({
       <p id={hintId} className={styles.manualHint} aria-live="polite">
         {hint}
       </p>
+      <PunctualityChoice line={line} charges={charges} onChange={change} />
     </fieldset>
+  );
+}
+
+/**
+ * Opt-in: the contract's punctuality discount on a late payment, keeping or forgiving the charges.
+ * Offered only when the contract has a discount the normal rule does not already grant.
+ */
+function PunctualityChoice({
+  line,
+  charges,
+  onChange,
+}: {
+  line: PaymentLine;
+  charges: DraftCharges;
+  onChange: (value: DraftCharges) => void;
+}): ReactElement | null {
+  const id = line.row.installmentId;
+  const granted = charges.grantPunctualityDiscount === true;
+  const offered = (line.basis?.punctualityDiscountCents ?? 0) > 0;
+  if (!offered || (!granted && (line.quote?.discountCents ?? 0) > 0)) return null;
+  return (
+    <div className={styles.manualChoices}>
+      <label className={styles.manualChoice}>
+        <Checkbox
+          name={`grant-punctuality-${id}`}
+          checked={granted}
+          onCheckedChange={(checked) =>
+            onChange({ grantPunctualityDiscount: checked, forgiveCharges: false })
+          }
+        />
+        {copyPt.payGrantPunctuality}
+      </label>
+      {granted && (
+        <label className={styles.manualChoice}>
+          <Checkbox
+            name={`forgive-charges-${id}`}
+            checked={charges.forgiveCharges === true}
+            onCheckedChange={(checked) => onChange({ forgiveCharges: checked })}
+          />
+          {copyPt.payForgiveCharges}
+        </label>
+      )}
+    </div>
   );
 }

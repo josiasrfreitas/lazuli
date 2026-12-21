@@ -116,34 +116,44 @@ export function RowExtra({
   return null;
 }
 
-/** How the amount is made up, in words; zero parts are left out. */
-export function Composition({
-  quote,
-  manual,
-  basis,
-}: {
+type CompositionInput = {
   quote: NonNullable<PaymentLine["quote"]>;
   manual?: PaymentLine["manual"];
   basis?: PaymentLine["basis"];
-}): ReactElement {
-  // Typed fine and interest are shown as such, over the balance they were measured against.
-  if (manual && basis) {
-    const interestCents = manual.interestCents > 0 ? manual.interestCents : quote.newInterestCents;
-    return (
-      <span className="font-numeric">
-        {money(basis.basisCents)}
-        {interestCents > 0 &&
-          ` ${formatMessage(copyPt.formatPayInterestPart, money(interestCents))}`}
-        {manual.lateFeeCents > 0 &&
-          ` ${formatMessage(copyPt.formatPayLateFeePart, money(manual.lateFeeCents))}`}
-      </span>
-    );
-  }
+  punctuality?: PaymentLine["punctuality"];
+};
+
+/** Typed fine and interest are shown over the balance they were measured against. */
+function compositionParts({ quote, manual, basis, punctuality }: CompositionInput): {
+  balanceCents: number;
+  interestCents: number;
+  lateFeeCents: number;
+  forgivenCents: number;
+} {
+  const typed = manual !== undefined || punctuality !== undefined;
+  return {
+    balanceCents: typed && basis ? basis.basisCents : quote.balanceCents,
+    interestCents:
+      manual && manual.interestCents > 0 ? manual.interestCents : quote.newInterestCents,
+    lateFeeCents: manual?.lateFeeCents ?? 0,
+    forgivenCents: punctuality?.forgivenChargesCents ?? 0,
+  };
+}
+
+/** How the amount is made up, in words; zero parts are left out. */
+export function Composition({ quote, manual, basis, punctuality }: CompositionInput): ReactElement {
+  const { balanceCents, interestCents, lateFeeCents, forgivenCents } = compositionParts({
+    quote,
+    manual,
+    basis,
+    punctuality,
+  });
   return (
     <span className="font-numeric">
-      {money(quote.balanceCents)}
-      {quote.newInterestCents > 0 &&
-        ` ${formatMessage(copyPt.formatPayInterestPart, money(quote.newInterestCents))}`}
+      {money(balanceCents)}
+      {interestCents > 0 && ` ${formatMessage(copyPt.formatPayInterestPart, money(interestCents))}`}
+      {lateFeeCents > 0 && ` ${formatMessage(copyPt.formatPayLateFeePart, money(lateFeeCents))}`}
+      {forgivenCents > 0 && ` ${formatMessage(copyPt.formatPayForgivenPart, money(forgivenCents))}`}
       {quote.discountCents > 0 && (
         <span className="text-success">
           {" "}

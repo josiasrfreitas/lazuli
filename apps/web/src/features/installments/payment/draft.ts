@@ -19,6 +19,9 @@ export type DraftCharges = {
   lateFeeCents?: number | null;
   interestCents?: number | null;
   interestPct?: string;
+  /** Opt-in: the punctuality discount whatever the date; may also forgive the charges. */
+  grantPunctualityDiscount?: boolean;
+  forgiveCharges?: boolean;
 };
 export type DraftItem = {
   row: FinanceInstallmentRow;
@@ -231,8 +234,16 @@ export function itemCharges(item: DraftItem): ManualCharges | undefined {
   const charges: ManualCharges = {
     ...(lateFeeCents > 0 ? { lateFeeCents } : {}),
     ...typedInterest(item.charges),
+    ...punctualityChoice(item.charges),
   };
   return Object.keys(charges).length > 0 ? charges : undefined;
+}
+
+function punctualityChoice(charges: DraftCharges | undefined): ManualCharges {
+  if (!charges?.grantPunctualityDiscount) return {};
+  return charges.forgiveCharges
+    ? { grantPunctualityDiscount: true, forgiveCharges: true }
+    : { grantPunctualityDiscount: true };
 }
 
 function typedInterest(charges: DraftCharges | undefined): ManualCharges {

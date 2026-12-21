@@ -45,6 +45,8 @@ export type SettlementInput = {
   suspensions?: { date: string; newDueDate: string; recordedAt?: string }[];
   effectiveDate: string;
   receivedCents?: number | undefined;
+  /** Staff opt-in: grant the punctuality discount whatever the date, charges or posted interest. */
+  grantDiscountAnyDate?: boolean;
 };
 export type SettlementQuote = {
   balanceCents: number;
@@ -93,11 +95,15 @@ export function quoteSettlement(input: SettlementInput): SettlementQuote {
 }
 
 function discountAvailable(input: SettlementInput, paid: number): number {
-  if (input.suspensions?.length || input.chargeAdjustments?.length) return 0;
-  if (input.effectiveDate > input.terms.dueDate || recordedAdjustments(input) !== 0) return 0;
+  if (!input.grantDiscountAnyDate && !onTimeWithoutCharges(input)) return 0;
   const discounted = priceAfterDiscountCents(input.nominalCents, input.terms.discountPct);
   if (paid >= discounted) return 0;
   return input.nominalCents - discounted;
+}
+
+function onTimeWithoutCharges(input: SettlementInput): boolean {
+  if (input.suspensions?.length || input.chargeAdjustments?.length) return false;
+  return input.effectiveDate <= input.terms.dueDate && recordedAdjustments(input) === 0;
 }
 
 export type SettlementInterestPeriod = {

@@ -1,4 +1,4 @@
-import type { SettlementLine } from "./settlement-data.js";
+import { PUNCTUALITY_REASONS, type SettlementLine } from "./settlement-data.js";
 import { badRequest } from "../../trpc/errors.js";
 import { type FinanceDatabase, toDateOnly } from "./shared.js";
 
@@ -27,10 +27,14 @@ export async function persistSettlementAdjustments(input: {
       {
         type: "DISCOUNT" as const,
         amountCents: -line.quote.discountCents,
-        reason: "Pontualidade contratual",
+        reason: line.punctuality ? PUNCTUALITY_REASONS.granted : PUNCTUALITY_REASONS.onTime,
       },
     ];
-    for (const adjustment of [...adjustments, ...manualAdjustments(line)]) {
+    for (const adjustment of [
+      ...adjustments,
+      ...manualAdjustments(line),
+      ...forgivenAdjustments(line),
+    ]) {
       if (adjustment.amountCents === 0) continue;
       await input.database.installmentAdjustment.create({
         data: {
@@ -43,6 +47,19 @@ export async function persistSettlementAdjustments(input: {
       });
     }
   }
+}
+
+/** Every fine and interest open on the payment date, cancelled when staff forgive them. */
+function forgivenAdjustments(line: SettlementLine): ReturnType<typeof manualAdjustments> {
+  const forgiven = line.punctuality?.forgivenChargesCents ?? 0;
+  return [
+    {
+      type: "CORRECTION",
+      amountCents: -forgiven,
+      reason: "Encargos perdoados com o desconto de pontualidade",
+      chargeOnly: true,
+    },
+  ];
 }
 
 /** Fine and interest typed at the payment, recorded as charges with the rate they stood for. */

@@ -8158,7 +8158,7 @@
   "cancelMaterialKeep": "Manter material",
   "cancelMaterialPaidHint": "Este material já tem pagamento. Estorne o pagamento antes de cancelar.",
   "cancelMaterialDone": "Material cancelado",
-  "payAddFeeAndInterest": "Multa e juros",
+  "payAddFeeAndInterest": "Multa, juros e desconto",
   "payLateFee": "Multa",
   "payInterestPct": "Juros (%)",
   "formatPayInterestShare": "≈ {0}% do saldo",
@@ -8218,5 +8218,8 @@
   "restructureConfirm": "Confirmar remanejamento",
   "restructureChargesDropped": "Encargos que deixam de ser cobrados:",
   "restructurePaidKept": "Parcelas pagas não mudam.",
-  "restructureReason": "Motivo do remanejamento"
+  "restructureReason": "Motivo do remanejamento",
+  "payGrantPunctuality": "Aplicar desconto de pontualidade",
+  "payForgiveCharges": "Perdoar encargos",
+  "formatPayForgivenPart": "− {0} de encargos perdoados"
 }

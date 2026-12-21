@@ -40,7 +40,8 @@ function isExplained(line: PaymentLine): boolean {
     quote.newInterestCents > 0 ||
     quote.discountCents > 0 ||
     row.paidAmountCents > 0 ||
-    line.manual !== undefined
+    line.manual !== undefined ||
+    line.punctuality !== undefined
   );
 }
 
@@ -69,7 +70,12 @@ export function SingleCharge({ line, state }: LineProps): ReactElement {
       {quote && explained && (
         <div className={cn(styles.singleCalc, styles.enter)}>
           <p className={cn(styles.meta, styles.quote)}>
-            <Composition quote={quote} manual={line.manual} basis={line.basis} />
+            <Composition
+              quote={quote}
+              manual={line.manual}
+              basis={line.basis}
+              punctuality={line.punctuality}
+            />
           </p>
           <DetailToggle
             open={open}
