@@ -57,6 +57,15 @@ export function interestHint(line: PaymentLine): string | null {
   return parts.filter(Boolean).join(" · ");
 }
 
+function hasTypedCharges(charges: DraftCharges): boolean {
+  return [
+    charges.lateFeeCents,
+    charges.interestCents,
+    charges.interestPct,
+    charges.grantPunctualityDiscount,
+  ].some(Boolean);
+}
+
 /** Fine and interest typed at the counter for one charge; closed until somebody needs it. */
 export function ManualCharges({
   line,
@@ -66,12 +75,7 @@ export function ManualCharges({
   state: PaymentFormState;
 }): ReactElement {
   const charges = line.item.charges ?? {};
-  const typed =
-    Boolean(charges.lateFeeCents) ||
-    Boolean(charges.interestCents) ||
-    Boolean(charges.interestPct) ||
-    Boolean(charges.grantPunctualityDiscount);
-  const [open, setOpen] = useState(typed);
+  const [open, setOpen] = useState(() => hasTypedCharges(charges));
   const hintId = useId();
   const id = line.row.installmentId;
   const change = (value: DraftCharges): void =>

@@ -43,7 +43,10 @@ async function adjustments(
   }));
 }
 
-async function contractualInterest(item: { installmentId: string; payerId: string }) {
+async function contractualInterest(item: {
+  installmentId: string;
+  payerId: string;
+}): Promise<number> {
   const plain = await paymentCommand({ ...item, date: LATE });
   const interest = (plain.receipts[0]?.amountCents ?? 0) - NOMINAL;
   assert.ok(interest > 0, "the fixture accrues contractual interest after 30 days");
