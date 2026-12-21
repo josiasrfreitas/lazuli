@@ -23,11 +23,16 @@ import type {
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { readContract } from "./internal/contract-detail.js";
 import { cancelMaterialOrder } from "./internal/material-cancellation.js";
+import { removePlannedBook } from "./internal/planned-book-removal.js";
 import { addContractMaterial, contractMaterialOptions } from "./internal/contract-materials.js";
 import { readStudentBooks } from "./internal/student-books.js";
 import { readStudentPeriods } from "./internal/student-periods.js";
 import { readStudentMaterials } from "./internal/student-materials.js";
-import type { AddContractMaterialInput, FinanceCancelMaterialOrderInput } from "@lazuli/validators";
+import type {
+  AddContractMaterialInput,
+  FinanceCancelMaterialOrderInput,
+  FinanceRemovePlannedBookInput,
+} from "@lazuli/validators";
 import {
   previewContractTermination,
   confirmContractTermination,
@@ -153,6 +158,7 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     addContractMaterial: (values) => addContractMaterial({ database: db, staffUserId, values }),
     cancelMaterialOrder: (values, now) =>
       cancelMaterialOrder({ database: db, staffUserId, values, now }),
+    removePlannedBook: (values) => removePlannedBook(db, values),
     contractMaterialOptions: () => contractMaterialOptions(db),
     readSettings: () => readSettings(db),
     readMaterialPrice: () => readMaterialPrice(db),
@@ -230,6 +236,9 @@ export interface FinanceModule
     values: FinanceCancelMaterialOrderInput,
     now: Date,
   ) => ReturnType<typeof cancelMaterialOrder>;
+  removePlannedBook: (
+    values: FinanceRemovePlannedBookInput,
+  ) => ReturnType<typeof removePlannedBook>;
   contractMaterialOptions: () => ReturnType<typeof contractMaterialOptions>;
   studentMaterials: (values: {
     studentId: string;

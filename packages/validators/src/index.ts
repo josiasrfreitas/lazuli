@@ -18,7 +18,7 @@ export type { CreateMonthlyContractInput } from "./contracts.js";
 export { financeSettingsInputSchema, tuitionFloorCents } from "./finance-settings.js";
 export type { FinanceSettingsUpdate } from "./finance-settings.js";
 export type { FinanceSettingsInput } from "./finance-settings.js";
-export type { FinanceCancelMaterialOrderInput } from "./finance.js";
+export type { FinanceCancelMaterialOrderInput, FinanceRemovePlannedBookInput } from "./finance.js";
 export { STUDENT_FILTER_OPTION_SEARCH_MAX_LENGTH } from "./student-list.js";
 /** Zod schemas shared by API, workers, and scripts (§2.1). */
 export { z } from "zod";
@@ -151,6 +151,7 @@ export {
   financeUpdateOrderInputSchema,
   financeWaiveInstallmentInputSchema,
   financeCancelMaterialOrderInputSchema,
+  financeRemovePlannedBookInputSchema,
   installmentAdjustmentTypeSchema,
   orderKindSchema,
   payerCreateInputSchema,

@@ -8221,5 +8221,10 @@
   "restructureReason": "Reason for the rearrangement",
   "payGrantPunctuality": "Apply punctuality discount",
   "payForgiveCharges": "Forgive charges",
-  "formatPayForgivenPart": "− {0} forgiven charges"
+  "formatPayForgivenPart": "− {0} forgiven charges",
+  "formatRemovePlannedBookNamed": "Remove {0} from the contract",
+  "removePlannedBookDescription": "The book is no longer listed as agreed in this contract. Nothing was charged for it.",
+  "removePlannedBookReason": "Reason for removal",
+  "removePlannedBookKeep": "Keep book",
+  "removePlannedBookDone": "Book removed from the contract"
 }

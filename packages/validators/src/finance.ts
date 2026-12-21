@@ -454,6 +454,25 @@ export const financeCancelMaterialOrderInputSchema = z
 
 export type FinanceCancelMaterialOrderInput = z.infer<typeof financeCancelMaterialOrderInputSchema>;
 
+/** Input for `finance.removePlannedBook`: a book promised in the contract that was never charged. */
+export const financeRemovePlannedBookInputSchema = z
+  .object({
+    contractId: z.string().uuid(),
+    semester: z.number().int().positive(),
+    reason: z
+      .string()
+      .trim()
+      .min(MIN_CANCELLATION_REASON_LENGTH, "Informe o motivo da remoção.")
+      .max(
+        MAX_CANCELLATION_REASON_LENGTH,
+        `O motivo deve ter no máximo ${MAX_CANCELLATION_REASON_LENGTH} caracteres.`,
+      ),
+    commandId: z.string().uuid(),
+  })
+  .strict();
+
+export type FinanceRemovePlannedBookInput = z.infer<typeof financeRemovePlannedBookInputSchema>;
+
 /**
  * Input for `finance.waiveInstallment` (S-FIN-5).
  */

@@ -84,9 +84,10 @@
 }
 .bookAction {
   display: flex;
-  width: 9.5rem;
+  width: 11.75rem;
   flex: none;
   justify-content: flex-end;
+  gap: 0.25rem;
 }
 .bookTable {
   padding: 0 1rem 1rem 2.25rem;
