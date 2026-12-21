@@ -270,7 +270,7 @@ function actionItems(
       run: actions.onReversePayment,
     },
     // Terms are edited on the hub's contract, past ones included.
-    contractId && {
+    contractId !== undefined && {
       key: "terms",
       label: copyPt.editContractTerms,
       icon: SlidersHorizontal,
