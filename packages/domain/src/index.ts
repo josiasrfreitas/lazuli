@@ -109,6 +109,11 @@ export {
   type SettlementInput,
   type SettlementQuote,
 } from "./payment-settlement.js";
+export {
+  manualInterestCents,
+  manualInterestRate,
+  type ManualInterestRate,
+} from "./manual-charges.js";
 export { CLASS_REFERENCE_CAPACITY, classOccupancyLevel } from "./class-occupancy.js";
 export {
   weekDates,

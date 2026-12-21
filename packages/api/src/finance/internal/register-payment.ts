@@ -249,6 +249,9 @@ function validateAllocation(values: {
     throw badRequest(INSTALLMENT_PAYER_MISMATCH_MESSAGE);
   }
   if (installment.waivedAt !== null) throw badRequest(WAIVED_INSTALLMENT_ALLOCATION_MESSAGE);
+  if (installment.order.cancelledAt !== null) {
+    throw badRequest("Esta parcela pertence a um pedido cancelado e não recebe pagamentos.");
+  }
   if (installment.order.contract !== null) {
     return;
   }

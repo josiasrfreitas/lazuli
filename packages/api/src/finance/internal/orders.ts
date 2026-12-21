@@ -259,6 +259,7 @@ async function persistOrderSchedule(input: {
 type LoadedEditableOrder = {
   id: string;
   contractId: string | null;
+  cancelledAt: Date | null;
   installments: Array<{
     waivedAt: Date | null;
     _count: { allocations: number; adjustments: number; agreements: number };
@@ -274,6 +275,7 @@ async function loadEditableOrder(
     select: {
       id: true,
       contractId: true,
+      cancelledAt: true,
       installments: {
         select: {
           waivedAt: true,
@@ -291,6 +293,7 @@ async function loadEditableOrder(
 }
 
 function assertOrderEditable(order: LoadedEditableOrder): void {
+  if (order.cancelledAt !== null) throw orderLocked();
   const hasFinancialActivity = order.installments.some(
     (installment) =>
       installment.waivedAt !== null ||

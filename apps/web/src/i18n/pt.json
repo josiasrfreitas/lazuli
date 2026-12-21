@@ -8149,5 +8149,21 @@
   "renewalActUndone": "Última decisão desfeita",
   "renewalActPostponed": "Entrada adiada",
   "renewalActIntake": "Semestre de entrada alterado",
-  "renewalActContinuity": "Continuidade registrada"
+  "renewalActContinuity": "Continuidade registrada",
+  "cancelMaterial": "Cancelar material",
+  "formatCancelMaterialNamed": "Cancelar material {0}",
+  "cancelMaterialDescription": "O material deixa de ser cobrado. Os pagamentos e o histórico são mantidos.",
+  "formatCancelMaterialOpenAmount": "Valor em aberto que deixa de ser cobrado: {0}",
+  "cancelMaterialReasonHint": "Obrigatório. Fica registrado no histórico.",
+  "cancelMaterialKeep": "Manter material",
+  "cancelMaterialPaidHint": "Este material já tem pagamento. Estorne o pagamento antes de cancelar.",
+  "cancelMaterialDone": "Material cancelado",
+  "payAddFeeAndInterest": "Multa e juros",
+  "payLateFee": "Multa",
+  "payInterestPct": "Juros (%)",
+  "formatPayInterestShare": "≈ {0}% do saldo",
+  "formatPayInterestEquals": "= {0}",
+  "formatPayInterestMonthly": "{0}% a.m.",
+  "formatPayInterestReplaces": "substitui juros contratuais de {0}",
+  "formatPayLateFeePart": "+ {0} de multa"
 }

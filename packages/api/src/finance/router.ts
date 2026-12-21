@@ -5,7 +5,7 @@ import { upcoming } from "./internal/upcoming.js";
 import { moneySeries } from "./internal/money-series.js";
 import { TRPCError } from "@trpc/server";
 import { assertCapability } from "../trpc/rbac.js";
-import { activityMoney } from "../activity/format.js";
+import { activityMoney, manualChargesDescription } from "../activity/format.js";
 import { payerSubject, orderSubject, installmentSubject } from "../activity/subjects.js";
 import { activityTransaction } from "../activity/record.js";
 import { createServiceLogger, logDevelopmentProcess } from "@lazuli/logging";
@@ -42,7 +42,6 @@ import {
   financeWaiveInstallmentInputSchema,
   payerCreateProcedureInputSchema,
   createMonthlyContractInputSchema,
-  addContractMaterialInputSchema,
   listContractsInputSchema,
   contractPartySearchInputSchema,
 } from "@lazuli/validators";
@@ -59,12 +58,12 @@ import { finance } from "./index.js";
 import { installmentPayments, studentPayments } from "./payment-proofs.js";
 import { createPaymentMethod } from "./payment-methods.js";
 import { treatmentProcedures } from "./treatment-procedures.js";
+import { contractMaterialProcedures } from "./contract-material-procedures.js";
 import { renewalTerms } from "./internal/renewal.js";
 
 const AGREEMENT_TRANSACTION_TIMEOUT_MS = 30_000;
 const INSTALLMENTS_TRANSACTION_TIMEOUT_MS = 15_000;
 /** Ten years of monthly receivables is far beyond any material plan. */
-const MAX_PLANNED_MATERIAL_LINES = 120;
 const CREATE_ORDER_ACTION = "finance.createOrder";
 const processLogger = createServiceLogger("web");
 const expensesProcedure = capabilityProcedure("expenses");
@@ -405,7 +404,7 @@ export const financeRouter = router({
           result.length === 1
             ? await payerSubject(database, result[0]!.payerId)
             : { type: "receivable", name: `${result.length} recebimentos` },
-        description: `Total recebido: ${activityMoney(result.reduce((sum, row) => sum + row.amountCents, 0))}.`,
+        description: `Total recebido: ${activityMoney(result.reduce((sum, row) => sum + row.amountCents, 0))}.${manualChargesDescription(input)}`,
         deduplicationKey: `finance.confirmPayments:${input.operationId}`,
       }),
     }),
@@ -462,54 +461,7 @@ export const financeRouter = router({
   contractMaterialOptions: adminProcedure.query(({ ctx }) =>
     finance(ctx.db, ctx.staffUser.id).contractMaterialOptions(),
   ),
-  planContractMaterials: contractsProcedure
-    .input(
-      z
-        .array(addContractMaterialInputSchema)
-        .min(1)
-        .max(MAX_PLANNED_MATERIAL_LINES)
-        .refine(
-          (rows) =>
-            rows.every(
-              (row) =>
-                row.contractId === rows[0]?.contractId &&
-                row.material.schedule &&
-                !row.material.receivedMethod,
-            ),
-          "Confira os recebíveis do contrato.",
-        ),
-    )
-    .mutation(({ ctx, input }) =>
-      activityTransaction(ctx, {
-        action: CREATE_ORDER_ACTION,
-        work: async (tx) => {
-          const service = finance(tx, ctx.staffUser.id);
-          const orders = [];
-          for (const line of input) orders.push(await service.addContractMaterial(line));
-          return orders;
-        },
-        describe: async (orders, database) => ({
-          subject: await orderSubject(database, orders[0]!.orderId),
-          description: "Planejamento de cobrança de material registrado.",
-          deduplicationKey: `finance.createOrder:${orders[0]!.orderId}`,
-        }),
-      }),
-    ),
-  addContractMaterial: contractsProcedure
-    .input(addContractMaterialInputSchema)
-    .mutation(({ ctx, input }) =>
-      activityTransaction(ctx, {
-        action: input.material.receivedMethod ? "finance.registerPayment" : CREATE_ORDER_ACTION,
-        work: (tx) => finance(tx, ctx.staffUser.id).addContractMaterial(input),
-        describe: async (result, database) => ({
-          subject: await orderSubject(database, result.orderId),
-          description: input.material.receivedMethod
-            ? "Pagamento de material registrado."
-            : "Aquisição de material vinculada ao contrato.",
-          deduplicationKey: `finance.createOrder:${result.orderId}`,
-        }),
-      }),
-    ),
+  ...contractMaterialProcedures,
   listContracts: contractsProcedure
     .input(listContractsInputSchema)
     .query(({ ctx, input }) =>

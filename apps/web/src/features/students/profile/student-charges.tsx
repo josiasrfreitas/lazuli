@@ -27,6 +27,7 @@ import type { InstallmentSituation } from "~/features/installments/column-policy
 import { INSTALLMENT_STATUSES, INSTALLMENT_STATUS_LABELS } from "~/features/installments/filters";
 import { formatDateOnlyBR } from "~/lib/format";
 import copyPt from "../../../i18n/pt";
+import type { CancelMaterialTarget } from "./cancel-material-dialog";
 import { chargeColumns, type ChargeHandlers } from "./charge-columns";
 import type { FinanceRow } from "./finance-columns";
 import { visibleFinanceContracts } from "./finance-contracts";
@@ -55,6 +56,7 @@ type BookListProps = {
   highlighted: boolean;
   onToggle: (orderId: string) => void;
   onCharge: (book: PlannedBook) => void;
+  onCancelMaterial: (target: CancelMaterialTarget) => void;
 };
 
 /** The student's charges: books grouped on top, everything else in the paginated table. */
@@ -103,6 +105,7 @@ function ChargedBooks({
   state,
   handlers,
   ready,
+  onCancelMaterial,
   ...list
 }: BookListProps & {
   state: StudentFinanceState;
@@ -111,7 +114,14 @@ function ChargedBooks({
 }): ReactElement | null {
   const { books, query, situations } = state;
   if (books.data && (ready || query.isError))
-    return <StudentBookGroups {...list} {...{ situations, handlers }} books={books.data} />;
+    return (
+      <StudentBookGroups
+        {...list}
+        {...{ situations, handlers }}
+        onCancel={onCancelMaterial}
+        books={books.data}
+      />
+    );
   if (books.isError)
     return (
       <ToastAlert variant="destructive">
