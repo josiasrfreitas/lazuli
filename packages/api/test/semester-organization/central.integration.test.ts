@@ -13,6 +13,7 @@ void test("entry requires both payments and signature", () => {
   assert.equal(entryState(["overdue", "paid", "unknown"]), "overdue");
 });
 const now = new Date("2097-04-15T15:00:00Z");
+const ONE_MINUTE_MS = 60_000;
 const day = (month: string): Date => new Date("2097-" + month + "T00:00:00Z");
 const key = randomUUID();
 const actor = {
@@ -533,7 +534,11 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
       version: flagged.version,
     };
     await assert.rejects(organization.recordCase({ ...resolve, version: 1 }), { code: "CONFLICT" });
-    await organization.recordCase(resolve);
+    // The resolution comes after the risk; the same instant would leave their order to the IDs.
+    const later = new Date(now.getTime() + ONE_MINUTE_MS);
+    await createCaller({ db, staffUser: actor, now: later }).semesterOrganization.recordCase(
+      resolve,
+    );
     const resolvedDetail = await api.person({ ...scope, id: risk.id });
     assert.equal(resolvedDetail.person.riskActive, false);
     const history = await organization.caseHistory({ id: risk.id });
