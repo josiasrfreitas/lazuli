@@ -30,7 +30,7 @@ export async function persistSettlementAdjustments(input: {
         reason: "Pontualidade contratual",
       },
     ];
-    for (const adjustment of adjustments) {
+    for (const adjustment of [...adjustments, ...manualAdjustments(line)]) {
       if (adjustment.amountCents === 0) continue;
       await input.database.installmentAdjustment.create({
         data: {
@@ -43,4 +43,48 @@ export async function persistSettlementAdjustments(input: {
       });
     }
   }
+}
+
+/** Fine and interest typed at the payment, recorded as charges with the rate they stood for. */
+function manualAdjustments(line: SettlementLine): {
+  type: "INTEREST" | "LATE_FEE" | "CORRECTION";
+  amountCents: number;
+  reason: string;
+  chargeOnly: boolean;
+  ratePct?: number | null;
+  rateMonthlyPct?: number | null;
+  rateBasisCents?: number | null;
+  overdueDays?: number | null;
+}[] {
+  const charges = line.manualCharges;
+  if (!charges) return [];
+  const basis = {
+    rateBasisCents: line.chargeBasis?.basisCents ?? null,
+    overdueDays: line.chargeBasis?.overdueDays ?? null,
+  };
+  return [
+    {
+      type: "LATE_FEE",
+      amountCents: charges.lateFeeCents,
+      reason: "Multa informada no recebimento",
+      chargeOnly: true,
+      ...basis,
+    },
+    {
+      type: "INTEREST",
+      amountCents: charges.interestCents,
+      reason: "Juros informados no recebimento",
+      chargeOnly: true,
+      ratePct: charges.interestPct,
+      rateMonthlyPct: charges.interestMonthlyPct,
+      ...basis,
+    },
+    {
+      // Contractual interest is still posted above, then cancelled here: the typed one replaces it.
+      type: "CORRECTION",
+      amountCents: -charges.replacedInterestCents,
+      reason: "Juros contratuais substituídos pelos juros informados",
+      chargeOnly: true,
+    },
+  ];
 }

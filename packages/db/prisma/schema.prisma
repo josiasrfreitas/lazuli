@@ -1109,6 +1109,11 @@ model InstallmentAdjustment {
   renegotiation ContractRenegotiation? @relation(fields: [renegotiationId], references: [id], onDelete: Restrict)
   @@index([renegotiationId])
   chargeOnly Boolean @default(false) @map("charge_only")
+  /// Interest typed when registering a payment: the percentage over the open balance it stood for.
+  ratePct        Decimal? @map("rate_pct") @db.Decimal(9, 4)
+  rateMonthlyPct Decimal? @map("rate_monthly_pct") @db.Decimal(9, 4)
+  rateBasisCents Int?     @map("rate_basis_cents")
+  overdueDays    Int?     @map("overdue_days")
   effectiveDate DateTime? @map("effective_date") @db.Date
   id            String                    @id @default(uuid()) @db.Uuid
   createdAt     DateTime                  @default(now()) @map("created_at") @db.Timestamptz

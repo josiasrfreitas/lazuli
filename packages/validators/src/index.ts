@@ -186,6 +186,8 @@ export {
   MAX_THIRD_PARTY_NAME_LENGTH,
   paymentPreviewSchema,
   paymentOperationSchema,
+  manualChargesSchema,
+  type ManualCharges,
   type PaymentPreviewInput,
   type PaymentCardFee,
   type PaymentOperationInput,
