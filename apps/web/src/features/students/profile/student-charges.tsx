@@ -7,6 +7,7 @@ import {
   FilePenLine,
   Handshake,
   RotateCcw,
+  SlidersHorizontal,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -49,6 +50,7 @@ export type ChargeActions = {
   onNegotiate: (ids: string[]) => void;
   onReversePayment: () => void;
   onManageContract: (contractId: string) => void;
+  onEditTerms: (contractId: string) => void;
 };
 
 type BookListProps = {
@@ -266,6 +268,13 @@ function actionItems(
       label: copyPt.cancelReversePayment,
       icon: RotateCcw,
       run: actions.onReversePayment,
+    },
+    // Terms are edited on the hub's contract, past ones included.
+    contractId !== undefined && {
+      key: "terms",
+      label: copyPt.editContractTerms,
+      icon: SlidersHorizontal,
+      run: () => actions.onEditTerms(contractId),
     },
     ...contracts.map((contract) => ({
       key: contract.id,
