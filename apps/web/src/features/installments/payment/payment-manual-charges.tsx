@@ -4,7 +4,7 @@ import copyPt from "../../../i18n/pt";
 import { useId, useState, type ReactElement } from "react";
 import { Plus } from "lucide-react";
 import { manualInterestCents, manualInterestRate } from "@lazuli/domain";
-import { Checkbox, CurrencyInput, Input, Label } from "@lazuli/ui";
+import { Checkbox, CurrencyInput, Input } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { parsePct, type DraftCharges } from "./draft";
 import type { PaymentFormState } from "./logic";
@@ -154,25 +154,25 @@ function PunctualityChoice({
   if (!offered || (!granted && (line.quote?.discountCents ?? 0) > 0)) return null;
   return (
     <div className={styles.manualChoices}>
-      <span className={styles.manualChoice}>
+      <label className={styles.manualChoice}>
         <Checkbox
-          id={`grant-punctuality-${id}`}
+          name={`grant-punctuality-${id}`}
           checked={granted}
           onCheckedChange={(checked) =>
-            onChange({ grantPunctualityDiscount: checked === true, forgiveCharges: false })
+            onChange({ grantPunctualityDiscount: checked, forgiveCharges: false })
           }
         />
-        <Label htmlFor={`grant-punctuality-${id}`}>{copyPt.payGrantPunctuality}</Label>
-      </span>
+        {copyPt.payGrantPunctuality}
+      </label>
       {granted && (
-        <span className={styles.manualChoice}>
+        <label className={styles.manualChoice}>
           <Checkbox
-            id={`forgive-charges-${id}`}
+            name={`forgive-charges-${id}`}
             checked={charges.forgiveCharges === true}
-            onCheckedChange={(checked) => onChange({ forgiveCharges: checked === true })}
+            onCheckedChange={(checked) => onChange({ forgiveCharges: checked })}
           />
-          <Label htmlFor={`forgive-charges-${id}`}>{copyPt.payForgiveCharges}</Label>
-        </span>
+          {copyPt.payForgiveCharges}
+        </label>
       )}
     </div>
   );

@@ -65,16 +65,16 @@ void describe("punctuality discount granted outside its normal rule", () => {
     assert.deepEqual(await adjustments(item.installmentId), [
       { type: "INTEREST", amountCents: interest, chargeOnly: false, reason: "Juros contratuais" },
       {
-        type: "DISCOUNT",
-        amountCents: -DISCOUNT,
-        chargeOnly: false,
-        reason: "Desconto de pontualidade concedido fora do prazo",
-      },
-      {
         type: "LATE_FEE",
         amountCents: 500,
         chargeOnly: true,
         reason: "Multa informada no recebimento",
+      },
+      {
+        type: "DISCOUNT",
+        amountCents: -DISCOUNT,
+        chargeOnly: false,
+        reason: "Desconto de pontualidade concedido fora do prazo",
       },
     ]);
     assert.deepEqual(await collectible(item.installmentId), {
@@ -97,16 +97,16 @@ void describe("punctuality discount granted outside its normal rule", () => {
     assert.deepEqual(await adjustments(item.installmentId), [
       { type: "INTEREST", amountCents: interest, chargeOnly: false, reason: "Juros contratuais" },
       {
-        type: "DISCOUNT",
-        amountCents: -DISCOUNT,
-        chargeOnly: false,
-        reason: "Desconto de pontualidade concedido fora do prazo",
-      },
-      {
         type: "LATE_FEE",
         amountCents: 500,
         chargeOnly: true,
         reason: "Multa informada no recebimento",
+      },
+      {
+        type: "DISCOUNT",
+        amountCents: -DISCOUNT,
+        chargeOnly: false,
+        reason: "Desconto de pontualidade concedido fora do prazo",
       },
       {
         type: "CORRECTION",

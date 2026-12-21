@@ -607,6 +607,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
+  font-size: var(--lz-text-caption);
 }
 .manualHint {
   flex-basis: 100%;
