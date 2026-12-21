@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState, type ReactElement } from "react";
-import { BookOpen, ChevronDown, DollarSign, Plus } from "lucide-react";
+import { BookOpen, ChevronDown, DollarSign, Plus, Trash2 } from "lucide-react";
 import { Badge, Button, DataTable, InlineSkeleton } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
 import { Meter, type Tone } from "~/features/analytics/meter";
@@ -10,6 +10,7 @@ import { INSTALLMENT_STATUS_LABELS } from "~/features/installments/filters";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import type { CancelMaterialTarget } from "./cancel-material-dialog";
 import { chargeColumns, type ChargeHandlers } from "./charge-columns";
 import styles from "./student-book-groups.module.css";
 
@@ -21,7 +22,11 @@ export function openRows(group: BookGroup): BookGroup["rows"] {
   return group.rows.filter((row) => row.collectibleBalanceCents > 0);
 }
 
-type Shared = { situations: InstallmentSituation[]; handlers: ChargeHandlers };
+type Shared = {
+  situations: InstallmentSituation[];
+  handlers: ChargeHandlers;
+  onCancel: (target: CancelMaterialTarget) => void;
+};
 
 /** Books stay above the paginated table, so paging never splits or hides one. */
 export function StudentBookGroups({
@@ -32,6 +37,7 @@ export function StudentBookGroups({
   onToggle,
   onCharge,
   handlers,
+  onCancel,
 }: Shared & {
   books: StudentBooks;
   opened: ReadonlySet<string>;
@@ -63,7 +69,7 @@ export function StudentBookGroups({
       {shown.map((group) => (
         <Book
           key={group.orderId}
-          {...{ group, situations, handlers }}
+          {...{ group, situations, handlers, onCancel }}
           open={opened.has(group.orderId)}
           onToggle={() => onToggle(group.orderId)}
         />
@@ -180,6 +186,7 @@ function Book({
   open,
   onToggle,
   handlers,
+  onCancel,
 }: Shared & { group: BookGroup; open: boolean; onToggle: () => void }): ReactElement {
   const panelId = useId();
   const name = group.name ?? copyPt.educationalMaterial;
@@ -231,10 +238,41 @@ function Book({
               errorTitle=""
               empty={{ title: "", description: "" }}
             />
+            <CancelMaterial {...{ group, name, onCancel }} />
           </div>
         </div>
       </div>
     </li>
+  );
+}
+
+/** Rare and destructive: it stays below the installments, apart from the receiving actions. */
+function CancelMaterial({
+  group,
+  name,
+  onCancel,
+}: {
+  group: BookGroup;
+  name: string;
+  onCancel: Shared["onCancel"];
+}): ReactElement {
+  const paid = group.rows.some((row) => row.paidAmountCents > 0);
+  const openCents = openRows(group).reduce((sum, row) => sum + row.collectibleBalanceCents, 0);
+  const hintId = `cancel-material-hint-${group.orderId}`;
+  return (
+    <div className={styles.bookCancel}>
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={paid}
+        aria-describedby={paid ? hintId : undefined}
+        aria-label={formatMessage(copyPt.formatCancelMaterialNamed, name)}
+        onClick={() => onCancel({ orderId: group.orderId, name, openCents })}
+      >
+        <Trash2 aria-hidden="true" /> {copyPt.cancelMaterial}
+      </Button>
+      {paid && <small id={hintId}>{copyPt.cancelMaterialPaidHint}</small>}
+    </div>
   );
 }
 

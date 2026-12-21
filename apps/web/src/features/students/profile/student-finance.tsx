@@ -10,6 +10,7 @@ import { PaymentDialog } from "~/features/installments/payment/payment-dialog";
 import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { CancelMaterialDialog, type CancelMaterialTarget } from "./cancel-material-dialog";
 import { ContractRenegotiationDialog } from "./contract-renegotiation-dialog";
 import { ContractTerminationNotice } from "./contract-termination-notice";
 import { useStudentFinance, type StudentFinanceState } from "./finance-logic";
@@ -49,6 +50,7 @@ export function StudentFinanceSection({
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const sale = useBookSale(state);
   const receipt = useReceipt();
+  const [cancelTarget, setCancelTarget] = useState<CancelMaterialTarget | null>(null);
   const highlighted = useMaterialLink(state, {
     openBook: (orderId) => setOpened((now) => new Set([...now, orderId])),
     sell: sale.start,
@@ -68,11 +70,20 @@ export function StudentFinanceSection({
         onToggle={(orderId) => setOpened((now) => toggled(now, orderId))}
         onCharge={sale.charge}
         onReceipt={receipt.show}
+        onCancelMaterial={setCancelTarget}
       />
       <NewStudentContract {...{ id, profile, overlay, setOverlay }} />
       <StudentFinanceDialogs {...{ id, state, overlay, setOverlay }} />
       {receipt.shown && (
         <ReceiptDialog {...receipt.shown} open={receipt.open} onClose={receipt.close} />
+      )}
+      {cancelTarget && (
+        <CancelMaterialDialog
+          key={cancelTarget.orderId}
+          open
+          target={cancelTarget}
+          onClose={() => setCancelTarget(null)}
+        />
       )}
       <StudentBookSale
         {...{ sale, state }}
