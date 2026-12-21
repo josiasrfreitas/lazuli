@@ -99,26 +99,49 @@ export function StudentFinanceSection({
       {receipt.shown && (
         <ReceiptDialog {...receipt.shown} open={receipt.open} onClose={receipt.close} />
       )}
+      <BookChangeDialogs
+        {...{ cancelTarget, removeTarget }}
+        onClose={() => {
+          setCancelTarget(null);
+          setRemoveTarget(null);
+        }}
+      />
+      <StudentBookSale
+        {...{ sale, state }}
+        onSold={(orderId) => setOpened((now) => new Set([...now, orderId]))}
+      />
+    </div>
+  );
+}
+
+/** Confirmation dialogs for undoing a book: cancelling its sale or dropping the plan. */
+function BookChangeDialogs({
+  cancelTarget,
+  removeTarget,
+  onClose,
+}: {
+  cancelTarget: CancelMaterialTarget | null;
+  removeTarget: PlannedBook | null;
+  onClose: () => void;
+}): ReactElement {
+  return (
+    <>
       {cancelTarget && (
         <CancelMaterialDialog
           key={cancelTarget.orderId}
           open
           target={cancelTarget}
-          onClose={() => setCancelTarget(null)}
+          onClose={onClose}
         />
       )}
       {removeTarget && (
         <RemovePlannedBookDialog
           key={`${removeTarget.contractId}-${removeTarget.semester}`}
           book={removeTarget}
-          onClose={() => setRemoveTarget(null)}
+          onClose={onClose}
         />
       )}
-      <StudentBookSale
-        {...{ sale, state }}
-        onSold={(orderId) => setOpened((now) => new Set([...now, orderId]))}
-      />
-    </div>
+    </>
   );
 }
 
