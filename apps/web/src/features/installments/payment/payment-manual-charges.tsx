@@ -4,7 +4,7 @@ import copyPt from "../../../i18n/pt";
 import { useId, useState, type ReactElement } from "react";
 import { Plus } from "lucide-react";
 import { manualInterestCents, manualInterestRate } from "@lazuli/domain";
-import { CurrencyInput, Input } from "@lazuli/ui";
+import { Checkbox, CurrencyInput, Input, Label } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { parsePct, type DraftCharges } from "./draft";
 import type { PaymentFormState } from "./logic";
@@ -67,7 +67,10 @@ export function ManualCharges({
 }): ReactElement {
   const charges = line.item.charges ?? {};
   const typed =
-    Boolean(charges.lateFeeCents) || Boolean(charges.interestCents) || Boolean(charges.interestPct);
+    Boolean(charges.lateFeeCents) ||
+    Boolean(charges.interestCents) ||
+    Boolean(charges.interestPct) ||
+    Boolean(charges.grantPunctualityDiscount);
   const [open, setOpen] = useState(typed);
   const hintId = useId();
   const id = line.row.installmentId;
@@ -127,6 +130,50 @@ export function ManualCharges({
       <p id={hintId} className={styles.manualHint} aria-live="polite">
         {hint}
       </p>
+      <PunctualityChoice line={line} charges={charges} onChange={change} />
     </fieldset>
+  );
+}
+
+/**
+ * Opt-in: the contract's punctuality discount on a late payment, keeping or forgiving the charges.
+ * Offered only when the contract has a discount the normal rule does not already grant.
+ */
+function PunctualityChoice({
+  line,
+  charges,
+  onChange,
+}: {
+  line: PaymentLine;
+  charges: DraftCharges;
+  onChange: (value: DraftCharges) => void;
+}): ReactElement | null {
+  const id = line.row.installmentId;
+  const granted = charges.grantPunctualityDiscount === true;
+  const offered = (line.basis?.punctualityDiscountCents ?? 0) > 0;
+  if (!offered || (!granted && (line.quote?.discountCents ?? 0) > 0)) return null;
+  return (
+    <div className={styles.manualChoices}>
+      <span className={styles.manualChoice}>
+        <Checkbox
+          id={`grant-punctuality-${id}`}
+          checked={granted}
+          onCheckedChange={(checked) =>
+            onChange({ grantPunctualityDiscount: checked === true, forgiveCharges: false })
+          }
+        />
+        <Label htmlFor={`grant-punctuality-${id}`}>{copyPt.payGrantPunctuality}</Label>
+      </span>
+      {granted && (
+        <span className={styles.manualChoice}>
+          <Checkbox
+            id={`forgive-charges-${id}`}
+            checked={charges.forgiveCharges === true}
+            onCheckedChange={(checked) => onChange({ forgiveCharges: checked === true })}
+          />
+          <Label htmlFor={`forgive-charges-${id}`}>{copyPt.payForgiveCharges}</Label>
+        </span>
+      )}
+    </div>
   );
 }

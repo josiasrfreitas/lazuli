@@ -121,29 +121,27 @@ export function Composition({
   quote,
   manual,
   basis,
+  punctuality,
 }: {
   quote: NonNullable<PaymentLine["quote"]>;
   manual?: PaymentLine["manual"];
   basis?: PaymentLine["basis"];
+  punctuality?: PaymentLine["punctuality"];
 }): ReactElement {
-  // Typed fine and interest are shown as such, over the balance they were measured against.
-  if (manual && basis) {
-    const interestCents = manual.interestCents > 0 ? manual.interestCents : quote.newInterestCents;
-    return (
-      <span className="font-numeric">
-        {money(basis.basisCents)}
-        {interestCents > 0 &&
-          ` ${formatMessage(copyPt.formatPayInterestPart, money(interestCents))}`}
-        {manual.lateFeeCents > 0 &&
-          ` ${formatMessage(copyPt.formatPayLateFeePart, money(manual.lateFeeCents))}`}
-      </span>
-    );
-  }
+  // Typed fine and interest are shown over the balance they were measured against.
+  const typed = manual !== undefined || punctuality !== undefined;
+  const balanceCents = typed && basis ? basis.basisCents : quote.balanceCents;
+  const interestCents =
+    manual && manual.interestCents > 0 ? manual.interestCents : quote.newInterestCents;
+  const lateFeeCents = manual?.lateFeeCents ?? 0;
+  const forgivenCents = punctuality?.forgivenChargesCents ?? 0;
   return (
     <span className="font-numeric">
-      {money(quote.balanceCents)}
-      {quote.newInterestCents > 0 &&
-        ` ${formatMessage(copyPt.formatPayInterestPart, money(quote.newInterestCents))}`}
+      {money(balanceCents)}
+      {interestCents > 0 && ` ${formatMessage(copyPt.formatPayInterestPart, money(interestCents))}`}
+      {lateFeeCents > 0 && ` ${formatMessage(copyPt.formatPayLateFeePart, money(lateFeeCents))}`}
+      {forgivenCents > 0 &&
+        ` ${formatMessage(copyPt.formatPayForgivenPart, money(forgivenCents))}`}
       {quote.discountCents > 0 && (
         <span className="text-success">
           {" "}

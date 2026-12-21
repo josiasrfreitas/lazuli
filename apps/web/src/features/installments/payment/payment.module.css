@@ -597,6 +597,17 @@
   display: grid;
   gap: 0.125rem;
 }
+.manualChoices {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+.manualChoice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
 .manualHint {
   flex-basis: 100%;
   min-height: 1lh;

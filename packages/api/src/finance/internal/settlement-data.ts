@@ -47,6 +47,8 @@ export type ChargeBasis = {
   overdueDays: number;
   /** Contractual interest that typed interest replaces. */
   contractInterestCents: number;
+  /** Punctuality discount staff may grant on this payment, whatever the date; 0 when none. */
+  punctualityDiscountCents?: number;
 };
 /** Fine and interest typed for this payment, as they will be recorded. */
 export type ManualChargeLine = {
@@ -56,6 +58,8 @@ export type ManualChargeLine = {
   interestMonthlyPct: number | null;
   replacedInterestCents: number;
 };
+/** The punctuality discount granted at staff's request, and the charges forgiven with it. */
+export type PunctualityOverride = { forgivenChargesCents: number };
 export type SettlementLine = {
   installmentId: string;
   payerId: string;
@@ -64,6 +68,8 @@ export type SettlementLine = {
   /** Always set by `settlementLine`; optional so hand-built lines in tests stay valid. */
   chargeBasis?: ChargeBasis;
   manualCharges?: ManualChargeLine;
+  /** Set when staff granted the punctuality discount outside its normal rule. */
+  punctuality?: PunctualityOverride;
   interestDetails?: ReturnType<typeof settlementInterestDetails>;
   materialReceipt?: {
     name: string;
@@ -85,6 +91,7 @@ export function settlementLine(input: {
 }): SettlementLine {
   const { item, date } = input;
   validateSettlementItem(input);
+  assertDiscountNotGranted(item, input.charges);
   const contract = item.order.kind === "TUITION" ? item.order.contract : null;
   const calculation: SettlementInput = {
     nominalCents: item.amountCents,
@@ -122,19 +129,19 @@ export function settlementLine(input: {
     basisCents: Math.max(0, baseline.balanceCents),
     overdueDays: overdueDays(settlementTerms(item).dueDate, date),
     contractInterestCents: baseline.newInterestCents,
+    punctualityDiscountCents: quoteSettlement({
+      ...calculation,
+      receivedCents: undefined,
+      grantDiscountAnyDate: true,
+    }).discountCents,
   };
   const manualCharges = manualChargeLine(input.charges, chargeBasis);
-  const quote = quoteSettlement(
-    manualCharges
-      ? {
-          ...calculation,
-          chargeAdjustments: [
-            ...(calculation.chargeAdjustments ?? []),
-            ...manualChargeFacts(manualCharges, { date, now: input.now }),
-          ],
-        }
-      : calculation,
-  );
+  const { quote, punctuality } = chargedQuote({
+    calculation,
+    facts: manualCharges ? manualChargeFacts(manualCharges, { date, now: input.now }) : [],
+    charges: input.charges,
+    at: { date, now: input.now },
+  });
   return {
     installmentId: item.id,
     payerId: item.order.contract?.payerId ?? item.order.payerId ?? "",
@@ -142,11 +149,57 @@ export function settlementLine(input: {
     quote,
     chargeBasis,
     ...(manualCharges ? { manualCharges } : {}),
+    ...(punctuality ? { punctuality } : {}),
     ...(quote.newInterestCents > 0
       ? { interestDetails: settlementInterestDetails(calculation) }
       : {}),
     ...materialReceipt(item),
   };
+}
+
+/**
+ * Quotes the receipt with typed charges and, when staff opt in, the punctuality discount at any
+ * date. Forgiving charges cancels every fine and interest still open on the payment date, typed or
+ * contractual, with one more negative charge on top of the ones it cancels.
+ */
+function chargedQuote(input: {
+  calculation: SettlementInput;
+  facts: { date: string; amountCents: number; recordedAt: string }[];
+  charges: ManualCharges | undefined;
+  at: { date: string; now: Date };
+}): { quote: SettlementQuote; punctuality?: PunctualityOverride } {
+  const grant = input.charges?.grantPunctualityDiscount === true;
+  const withFacts = (facts: typeof input.facts): SettlementInput => ({
+    ...input.calculation,
+    grantDiscountAnyDate: grant,
+    chargeAdjustments: [...(input.calculation.chargeAdjustments ?? []), ...facts],
+  });
+  const quote = quoteSettlement(withFacts(input.facts));
+  if (!grant) return { quote };
+  const forgivenChargesCents = input.charges?.forgiveCharges ? quote.outstandingChargesCents : 0;
+  if (forgivenChargesCents === 0) return { quote, punctuality: { forgivenChargesCents } };
+  const forgiven = {
+    date: input.at.date,
+    amountCents: -forgivenChargesCents,
+    recordedAt: input.at.now.toISOString(),
+  };
+  return {
+    quote: quoteSettlement(withFacts([...input.facts, forgiven])),
+    punctuality: { forgivenChargesCents },
+  };
+}
+
+export const PUNCTUALITY_REASONS = {
+  onTime: "Pontualidade contratual",
+  granted: "Desconto de pontualidade concedido fora do prazo",
+} as const;
+
+/** A punctuality discount already on the books, on time or granted, is never granted again. */
+function assertDiscountNotGranted(item: SettlementItem, charges: ManualCharges | undefined): void {
+  if (!charges?.grantPunctualityDiscount) return;
+  const reasons: string[] = Object.values(PUNCTUALITY_REASONS);
+  if (item.adjustments.some((row) => row.type === "DISCOUNT" && reasons.includes(row.reason ?? "")))
+    throw badRequest(`Parcela ${item.sequenceNumber}: desconto de pontualidade já concedido.`);
 }
 
 const MILLISECONDS_PER_DAY = 86_400_000;

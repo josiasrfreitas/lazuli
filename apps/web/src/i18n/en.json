@@ -8158,7 +8158,7 @@
   "cancelMaterialKeep": "Keep material",
   "cancelMaterialPaidHint": "This material already has a payment. Reverse the payment before cancelling.",
   "cancelMaterialDone": "Material cancelled",
-  "payAddFeeAndInterest": "Fine and interest",
+  "payAddFeeAndInterest": "Fine, interest and discount",
   "payLateFee": "Fine",
   "payInterestPct": "Interest (%)",
   "formatPayInterestShare": "≈ {0}% of balance",
@@ -8218,5 +8218,8 @@
   "restructureConfirm": "Confirm rearrangement",
   "restructureChargesDropped": "Charges no longer due:",
   "restructurePaidKept": "Paid installments do not change.",
-  "restructureReason": "Reason for the rearrangement"
+  "restructureReason": "Reason for the rearrangement",
+  "payGrantPunctuality": "Apply punctuality discount",
+  "payForgiveCharges": "Forgive charges",
+  "formatPayForgivenPart": "− {0} forgiven charges"
 }

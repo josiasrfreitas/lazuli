@@ -27,8 +27,16 @@ export const manualChargesSchema = z
         message: "Use até quatro casas decimais nos juros.",
       })
       .optional(),
+    /** Opt-in: grant the contract's punctuality discount even when overdue or paid late. */
+    grantPunctualityDiscount: z.boolean().optional(),
+    /** With the discount granted, also forgive every fine and interest of this receipt. */
+    forgiveCharges: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .refine((charges) => !charges.forgiveCharges || charges.grantPunctualityDiscount, {
+    message: "Perdoar encargos exige aplicar o desconto de pontualidade.",
+    path: ["forgiveCharges"],
+  });
 export type ManualCharges = z.infer<typeof manualChargesSchema>;
 export const paymentPreviewSchema = z
   .object({
