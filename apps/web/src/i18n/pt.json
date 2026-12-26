@@ -8226,5 +8226,17 @@
   "removePlannedBookDescription": "O livro deixa de constar como combinado neste contrato. Nada foi cobrado por ele.",
   "removePlannedBookReason": "Motivo da remoção",
   "removePlannedBookKeep": "Manter livro",
-  "removePlannedBookDone": "Livro removido do contrato"
+  "removePlannedBookDone": "Livro removido do contrato",
+  "formatBornOn": "nasc. {0}",
+  "formatGuardianIs": "resp. {0}",
+  "renewalIncludeHere": "Incluir neste semestre",
+  "renewalPrepareFrom": "Traga de uma vez os alunos de {0}. Depois, retire só quem não fica.",
+  "renewalLeftOutOne": "1 aluno ficou de fora",
+  "renewalLeftOutMany": "{0} alunos ficaram de fora",
+  "renewalLeftOutNote": "Eram do semestre anterior ou já estudam neste, e não têm lugar aqui. Inclua quem deve entrar.",
+  "renewalConflict": "Já tem matrícula aberta",
+  "formatRenewalConflict": "({0}), na mesma trilha. Não dá para publicar outra entrada enquanto ela estiver aberta.",
+  "renewalConflictAdvice": "Se o aluno sai dessa turma para esta, use-a como origem. Se o curso já terminou, encerre a matrícula.",
+  "renewalUseAsOrigin": "Usar como origem",
+  "renewalRegisterContract": "Registrar contrato"
 }

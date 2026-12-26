@@ -8226,5 +8226,17 @@
   "removePlannedBookDescription": "The book is no longer listed as agreed in this contract. Nothing was charged for it.",
   "removePlannedBookReason": "Reason for removal",
   "removePlannedBookKeep": "Keep book",
-  "removePlannedBookDone": "Book removed from the contract"
+  "removePlannedBookDone": "Book removed from the contract",
+  "formatBornOn": "born {0}",
+  "formatGuardianIs": "guardian {0}",
+  "renewalIncludeHere": "Include in this semester",
+  "renewalPrepareFrom": "Bring every student from {0} at once. Then remove only who is not staying.",
+  "renewalLeftOutOne": "1 student was left out",
+  "renewalLeftOutMany": "{0} students were left out",
+  "renewalLeftOutNote": "They were in the previous semester or already study in this one, and have no place here. Include who should come in.",
+  "renewalConflict": "There is an open enrollment",
+  "formatRenewalConflict": "({0}), in the same track. Another entry cannot be published while it is open.",
+  "renewalConflictAdvice": "If the student is leaving that class for this one, use it as the origin. If the course is over, end the enrollment.",
+  "renewalUseAsOrigin": "Use as origin",
+  "renewalRegisterContract": "Register contract"
 }

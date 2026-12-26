@@ -372,7 +372,7 @@ for (const { moment, today } of MOMENTS)
       const input = { semesterId: scope.semesterId };
       const board = await scope.service.central.board(input);
       assert.deepEqual(
-        new Map(board.unprepared.map((person) => [person.studentId, person.active])),
+        new Map(board.unprepared.map((person) => [person.studentId, person.preparable])),
         new Map([
           [ready, true],
           [inactive, false],

@@ -19,6 +19,8 @@ type Enrollment = {
   studentId: string;
   classId: string;
   student: { fullName: string; status: string; birthDate: Date | null };
+  class: { status: string };
+  progressRecords: { id: string }[];
 };
 type Roster = {
   source: Source;
@@ -38,8 +40,8 @@ export type Board = {
     name: string;
     classId: string;
     birthDate: string | null;
-    /** Preparing brings only active registrations. */
-    active: boolean;
+    /** Preparing would bring them; otherwise `leftOut` says why not. */
+    preparable: boolean;
     reason: string;
   }[];
   roster: Roster | null;
@@ -70,6 +72,12 @@ async function population(
         studentId: true,
         classId: true,
         student: { select: { fullName: true, status: true, birthDate: true } },
+        class: { select: { status: true } },
+        progressRecords: {
+          where: { deletedAt: null, endDate: null },
+          select: { id: true },
+          take: 1,
+        },
       },
     });
   const initial = await at(source.startDate);
@@ -164,7 +172,10 @@ function unpreparedOf(roster: Roster | null, prepared: Set<string>): Board["unpr
         name: enrollment.student.fullName,
         classId: enrollment.classId,
         birthDate: enrollment.student.birthDate && dateOnly(enrollment.student.birthDate),
-        active: enrollment.student.status === "ACTIVE",
+        preparable:
+          enrollment.student.status === "ACTIVE" &&
+          enrollment.class.status === "ACTIVE" &&
+          enrollment.progressRecords.length > 0,
         reason: "Use Colocar alunos atuais para preparar as propostas.",
       })) ?? []
   );

@@ -32,7 +32,15 @@ const progressInclude = {
       track: { include: { stages: { where: { deletedAt: null }, orderBy: { sequence: "asc" } } } },
     },
   },
-  enrollment: { include: { class: { include: { semester: { select: { name: true } } } } } },
+  enrollment: {
+    include: {
+      class: { include: { semester: { select: { name: true } } } },
+      actions: {
+        where: { status: "SCHEDULED", deletedAt: null, kind: { in: ["PAUSE", "EXIT"] } },
+        select: { effectiveDate: true },
+      },
+    },
+  },
   assessment: { select: { decision: true, confirmedAt: true } },
   stagePlan: { select: { plannedEndOn: true } },
 } satisfies Prisma.PedagogicalProgressInclude;

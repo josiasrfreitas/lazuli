@@ -21,7 +21,7 @@ import { FormClass, NewClass } from "./form-class";
 import { queueOf, type OrganizationBoard } from "./formation";
 import { UndatedIntakes } from "./include-student";
 import { counted, type Board, type Filter } from "./model";
-import { PrepareButton } from "./prepare-button";
+import { bringsFrom, preparable, PrepareButton } from "./prepare-button";
 
 /** Fills the page when there is nothing to list. */
 export function Blank({ children }: { children: ReactNode }): ReactElement {
@@ -82,10 +82,10 @@ function FirstRoom({
   formation: OrganizationBoard | undefined;
 }): ReactElement {
   const queue = formation !== undefined && queueOf(formation).length > 0;
-  const prepare = board.unprepared.length;
+  const prepare = preparable(board);
   return (
     <div className="flex flex-wrap justify-center gap-2">
-      <PrepareButton amount={prepare} semesterId={semesterId} />
+      <PrepareButton board={board} semesterId={semesterId} />
       {queue && (
         <FormClass
           formation={formation}
@@ -111,7 +111,10 @@ export function MissingStep({
   formation: OrganizationBoard | undefined;
 }): ReactElement {
   const { board } = central;
-  const waiting = board && waitingText(board);
+  const source = bringsFrom(board);
+  const waiting = source
+    ? formatMessage(copyPt.renewalPrepareFrom, source)
+    : board && waitingText(board);
   return (
     <Blank>
       <EmptyState

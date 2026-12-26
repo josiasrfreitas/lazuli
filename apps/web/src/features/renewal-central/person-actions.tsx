@@ -107,6 +107,25 @@ export function PersonActions(props: Props): ReactElement {
 
 type Stage = PersonDetail["stages"][number];
 
+/** The stages of their track, or of every track for who comes in without one. */
+export function stageChoices(
+  stages: readonly Stage[],
+  trackId: string | null,
+): { track: string; stages: Stage[] }[] {
+  const groups = new Map<string, { track: string; stages: Stage[] }>();
+  for (const stage of stages) {
+    if (trackId && stage.trackId !== trackId) continue;
+    const group = groups.get(stage.trackId) ?? { track: stage.track.name, stages: [] };
+    group.stages.push(stage);
+    groups.set(stage.trackId, group);
+  }
+  return [...groups.values()];
+}
+
+/** At the end of the track the question is what comes next, not the stage. */
+export const mayChooseStage = (person: Pick<Person, "stageId" | "lastStage">): boolean =>
+  !person.stageId && !person.lastStage;
+
 /** Without a stage no room can be offered, so the stage is the question. */
 function ChooseStage({
   person,
@@ -118,34 +137,39 @@ function ChooseStage({
   semesterId: string;
 }): ReactElement {
   const { run, busy } = useDecide(semesterId);
-  const own = stages.filter((stage) => !person.trackId || stage.trackId === person.trackId);
+  const groups = stageChoices(stages, person.trackId);
   return (
     <section className="lz-arrive grid content-start gap-3 rounded-lg bg-card p-4">
       <h2 className="text-h3 font-semibold">{copyPt.renewalDefineStage}</h2>
-      <div className="grid grid-cols-2 gap-2">
-        {own.map((stage) => (
-          <Button
-            key={stage.id}
-            className="px-2"
-            disabled={busy}
-            onClick={() =>
-              void run(
-                {
-                  action: "stage",
-                  stageId: stage.id,
-                  selection: [{ id: person.id, version: person.version }],
-                },
-                copyPt.setStage,
-              )
-            }
-            size="sm"
-            title={stage.track.name}
-            variant="secondary"
-          >
-            <span className="truncate">{stage.name}</span>
-          </Button>
-        ))}
-      </div>
+      {groups.map((group) => (
+        <div key={group.track} className="grid grid-cols-2 gap-2">
+          {groups.length > 1 && (
+            <h3 className="col-span-2 text-caption text-muted-foreground">{group.track}</h3>
+          )}
+          {group.stages.map((stage) => (
+            <Button
+              key={stage.id}
+              className="px-2"
+              disabled={busy}
+              onClick={() =>
+                void run(
+                  {
+                    action: "stage",
+                    stageId: stage.id,
+                    selection: [{ id: person.id, version: person.version }],
+                  },
+                  copyPt.setStage,
+                )
+              }
+              size="sm"
+              title={stage.track.name}
+              variant="secondary"
+            >
+              <span className="truncate">{stage.name}</span>
+            </Button>
+          ))}
+        </div>
+      ))}
     </section>
   );
 }
@@ -165,7 +189,7 @@ export function OtherRooms({
   const { run, busy } = useDecide(semesterId);
   if (person.publishedAt || person.exit || person.finishing) return null;
   if (!person.stageId)
-    return detail && person.lastStage === false ? (
+    return detail && mayChooseStage(person) ? (
       <ChooseStage person={person} semesterId={semesterId} stages={detail.stages} />
     ) : null;
   if (!mayMove(person)) return null;
