@@ -16,16 +16,14 @@ export async function lockSchedule(database: FinanceDatabase, contractId: string
 type SaveInput = {
   change: TuitionChange;
   context: SaveContext;
-  now: Date;
 };
 
 export async function saveTuition(database: FinanceDatabase, input: SaveInput): Promise<void> {
   const {
     change: { orderId, removed, added, moved },
     context,
-    now,
   } = input;
-  const { staffUserId } = context;
+  const { staffUserId, now } = context;
   if (removed.length > 0)
     await database.installment.updateMany({
       where: { orderId, id: { in: removed.map((row) => row.installmentId) } },

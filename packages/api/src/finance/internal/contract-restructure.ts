@@ -215,8 +215,8 @@ export async function confirmContractRestructure(
   const reason = restructureReason(values, plan.tuition);
   const before = await readTuitionState(database, contractId);
   await saveContract(database, { values, preview: plan.preview });
-  const context = { staffUserId, actorName, commandId, fingerprint, reason, today: plan.today };
-  for (const change of plan.tuition) await saveTuition(database, { change, context, now });
+  const context = { staffUserId, now };
+  for (const change of plan.tuition) await saveTuition(database, { change, context });
   const materialOrderIds = await saveMaterials(database, {
     cancelMaterialOrder: request.cancelMaterialOrder,
     materials: plan.materials,

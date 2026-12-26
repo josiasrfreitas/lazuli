@@ -12,11 +12,12 @@ type Line = { sequenceNumber: number; dueDate: string; amountCents: number };
 type Removal = Line & { installmentId: string; chargesCents: number };
 type Renumbered = { installmentId: string; from: number; to: number };
 /** Limits staff may cross on purpose; the preview names each one before confirmation. */
-export type RestructureWarning = {
-  code: "OUTSIDE_TERM" | "PAST_DUE_DATE" | "CHARGES_CHANGED" | "HAS_PAYMENTS" | "WAIVED";
-  sequenceNumber: number;
-  dueDate: string;
-};
+export type RestructureWarning = { sequenceNumber: number; dueDate: string } & (
+  | { code: "OUTSIDE_TERM" | "PAST_DUE_DATE" | "HAS_PAYMENTS" | "WAIVED" }
+  | { code: "CHARGES_CHANGED" | "POSTED_INTEREST"; beforeCents: number; afterCents: number }
+);
+type WithoutLine<T> = T extends object ? Omit<T, "sequenceNumber" | "dueDate"> : never;
+type Warning = WithoutLine<RestructureWarning>;
 export type OrderChange = {
   orderId: string | null;
   kind: "TUITION" | "MATERIAL";
@@ -124,11 +125,9 @@ function subtract(plan: TuitionChange, input: { item: SettlementItem; context: C
 function checkTotal(plan: TuitionChange, items: SettlementItem[]): void {
   const removed = new Set(plan.removed.map((row) => row.installmentId));
   const remaining = items.filter((row) => row.orderId === plan.orderId && !removed.has(row.id));
-  // Moves with history leave the nominal value alone and record the difference as a correction.
-  const corrected = plan.moved.filter((row) => !row.history);
   const nominal =
     remaining.reduce((sum, row) => sum + row.amountCents, 0) +
-    corrected.reduce((sum, row) => sum + row.resultingAmountCents - row.amountCents, 0) +
+    plan.moved.reduce((sum, row) => sum + row.nominalChangeCents, 0) +
     plan.added.reduce((sum, row) => sum + row.amountCents, 0);
   if (nominal > MAX_CENTS || plan.afterCents > MAX_CENTS)
     throw badRequest("O total do pedido ultrapassa o limite permitido.");
@@ -154,7 +153,7 @@ function applyOperation(
     assertUnplanned(plan, item);
     const move = moveLine(operation, { ...context, item });
     plan.moved.push(move);
-    plan.afterCents += move.resultingAmountCents - move.amountCents;
+    plan.afterCents += move.nominalChangeCents;
     return;
   }
   const removed = selected.map((item) => subtract(plan, { item, context }));
@@ -200,44 +199,60 @@ function outsideTerm(dueDate: string, { startsOn, resultingEndsOn }: Term): bool
   );
 }
 
+function moveWarnings(row: Move, { term, today }: Pick<Context, "term" | "today">): Warning[] {
+  const { chargesCents, resultingChargesCents, resultingDueDate, postedInterest } = row;
+  const dateChanged = resultingDueDate !== row.dueDate;
+  const owedCents = row.waived ? 0 : row.resultingAmountCents + resultingChargesCents;
+  const warnings: Warning[] = [];
+  if (dateChanged && outsideTerm(resultingDueDate, term)) warnings.push({ code: "OUTSIDE_TERM" });
+  if (dateChanged && resultingDueDate < today && owedCents > 0)
+    warnings.push({ code: "PAST_DUE_DATE" });
+  if (chargesCents !== resultingChargesCents)
+    warnings.push({
+      code: "CHARGES_CHANGED",
+      beforeCents: chargesCents,
+      afterCents: resultingChargesCents,
+    });
+  if (postedInterest)
+    warnings.push({
+      code: "POSTED_INTEREST",
+      beforeCents: postedInterest.beforeCents,
+      afterCents: postedInterest.afterCents,
+    });
+  if (row.paidCents > 0) warnings.push({ code: "HAS_PAYMENTS" });
+  if (row.waived) warnings.push({ code: "WAIVED" });
+  return warnings;
+}
+
+function addWarnings(
+  { dueDate }: Line,
+  { term, today }: Pick<Context, "term" | "today">,
+): Warning[] {
+  const warnings: Warning[] = [];
+  if (outsideTerm(dueDate, term)) warnings.push({ code: "OUTSIDE_TERM" });
+  if (dueDate < today) warnings.push({ code: "PAST_DUE_DATE" });
+  return warnings;
+}
+
 export function tuitionWarnings(
   changes: OrderChange[],
-  { term, today }: Pick<Context, "term" | "today">,
+  context: Pick<Context, "term" | "today">,
 ): RestructureWarning[] {
   const added = changes.flatMap((plan) =>
     plan.added.map((line) => ({
-      sequenceNumber: line.sequenceNumber,
-      dueDate: line.dueDate,
-      codes: {
-        OUTSIDE_TERM: outsideTerm(line.dueDate, term),
-        PAST_DUE_DATE: line.dueDate < today,
-      },
+      line: { sequenceNumber: line.sequenceNumber, dueDate: line.dueDate },
+      warnings: addWarnings(line, context),
     })),
   );
   const moved = changes.flatMap((plan) =>
-    plan.moved.map((row) => {
-      const dueDate = row.resultingDueDate;
-      const dateChanged = dueDate !== row.dueDate;
-      return {
-        sequenceNumber: row.resultingSequenceNumber,
-        dueDate,
-        codes: {
-          OUTSIDE_TERM: dateChanged && outsideTerm(dueDate, term),
-          PAST_DUE_DATE: dateChanged && dueDate < today && !row.waived,
-          CHARGES_CHANGED: row.chargesCents !== row.resultingChargesCents,
-          HAS_PAYMENTS: row.paidCents > 0,
-          WAIVED: row.waived,
-        },
-      };
-    }),
+    plan.moved.map((row) => ({
+      line: { sequenceNumber: row.resultingSequenceNumber, dueDate: row.resultingDueDate },
+      warnings: moveWarnings(row, context),
+    })),
   );
   return [...added, ...moved]
-    .toSorted((left, right) => left.sequenceNumber - right.sequenceNumber)
-    .flatMap(({ codes, ...line }) =>
-      Object.entries(codes)
-        .filter(([, applies]) => applies)
-        .map(([code]) => ({ code: code as RestructureWarning["code"], ...line })),
-    );
+    .toSorted((left, right) => left.line.sequenceNumber - right.line.sequenceNumber)
+    .flatMap(({ line, warnings }) => warnings.map((warning) => ({ ...warning, ...line })));
 }
 
 export function tuitionChanges(operations: Operation[], context: Context): TuitionChange[] {

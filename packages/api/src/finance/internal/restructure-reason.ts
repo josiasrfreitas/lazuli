@@ -20,7 +20,7 @@ function moveText({ moved }: TuitionChange): string | null {
   const changes: string[] = [];
   if (line.dueDate !== line.resultingDueDate)
     changes.push(`vencimento de ${dateBR(line.dueDate)} para ${dateBR(line.resultingDueDate)}`);
-  if (line.amountCents !== line.resultingAmountCents)
+  if (line.nominalChangeCents !== 0)
     changes.push(`valor de ${money(line.amountCents)} para ${money(line.resultingAmountCents)}`);
   return `Parcela ${line.sequenceNumber}: ${changes.join(" e ")}`;
 }
