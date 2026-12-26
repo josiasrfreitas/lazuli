@@ -49,35 +49,41 @@ segredos ou dados pessoais. Registrar separadamente o que foi implementado, apli
       worker indisponível, falhas de tarefas e saturação do banco. Verificar ausência de dados
       pessoais e segredos nos logs e na telemetria.
 
-## Ensaio, virada e reversão
+## Ensaio, virada e recuperação
+
+Por decisão do proprietário, a transição de cada ambiente termina na troca do registro A
+para o IP do balanceador do GCP. Só é possível abortar antes dessa troca. Não criar ponte,
+proxy, encaminhamento de tráfego entre nuvens ou fallback para a AWS. Planejar manutenção
+durante a propagação do DNS. Clientes com o IP antigo em cache podem ficar sem acesso.
 
 1. Ensaiar em staging com seus próprios dados. Avaliar inicialmente `us-central1` e uma
    instância compartilhada `db-f1-micro`. Medir partida a frio, latência a partir do Brasil,
    memória, conexões, carga simultânea da web e worker, tempo de restauração e custo.
    Ajustar capacidade e região conforme os resultados antes de produção. Registrar janela,
-   tolerância de indisponibilidade e critérios de desempenho. Ensaiar a reversão.
-2. Preparar o destino sem tráfego público de usuários nem consumidores ativos. Reduzir o TTL
-   com antecedência, realizar cópia inicial protegida e preservar a origem. Bloquear escritas,
-   inclusive uploads pendentes, drenar tarefas e parar consumidores antes da cópia final.
+   tolerância de indisponibilidade e critérios de desempenho. Ensaiar a interrupção da virada
+   antes da troca de DNS e a recuperação no GCP.
+2. Preparar o destino sem tráfego público de usuários nem consumidores ativos. Conferir o TTL
+   com antecedência e aguardar a expiração do valor anterior se houver redução. Realizar a
+   cópia inicial protegida e preservar a origem. Bloquear escritas, inclusive uploads pendentes,
+   drenar tarefas e parar consumidores antes da cópia final.
    Registrar tarefas pendentes e efeitos externos para evitar reenvio de e-mails e duplicações.
 3. Gerar backup consistente e sincronizar o delta final, incluindo exclusões. Comparar contagens
    por tabela, sequências, integridade referencial, migrações, permissões, chaves, tamanhos e
    hashes dos objetos. Resolver divergências antes de liberar a escrita. Guardar manifestos e
    cópias temporárias com acesso restrito e prazo de remoção.
-4. Repetir em produção após aceite de staging. Validar em manutenção o destino, trocar DNS,
-   conferir HTTPS e autenticação, ativar apenas o worker de destino e liberar escritas.
-   Manter a origem sem escritas durante a propagação. Monitorar erros, filas, latência,
-   conexões e integridade. Preservar imagens, segredos, estados e recursos AWS para retorno.
-5. Em falha de integridade, isolamento, autenticação, processamento ou desempenho fora do
-   acordado, suspender a virada. Antes da primeira escrita no destino, restaurar o roteamento e
-   retomar a origem. Após qualquer escrita, congelar ambos os lados, parar o worker, preservar
-   o destino e reconciliar banco, arquivos, exclusões e tarefas de volta à AWS. Validar os dados
-   e a compatibilidade do schema antes de reativar a origem. Se a reconciliação falhar, manter
-   manutenção até recuperar os dados. Uma troca de DNS sozinha perderia alterações.
-6. Encerrar a janela de reversão após validar os critérios nos dois ambientes e a restauração.
-   Registrar custos medidos e evidências. Só então desativar os recursos AWS em ordem de
-   dependência, preservando backups exigidos e o estado até concluir a baixa. Revogar acessos,
-   retirar automações antigas, conferir cobranças residuais e atualizar os guias operacionais.
+4. Antes de trocar o A, testar o destino com o domínio real e resolução local. Se falhar,
+   manter o DNS original, isolar o destino e confirmar a integridade da origem antes de
+   retomar o atendimento e o consumidor AWS. Só avançar com recuperação independente
+   comprovada no GCP e autorização do proprietário.
+5. Trocar o A diretamente para o balanceador do GCP. Manter a origem fora de serviço e
+   as escritas suspensas durante a propagação. Conferir os servidores autoritativos e
+   resolvedores públicos, HTTPS, autenticação e arquivos. Ativar apenas o worker de destino
+   e liberar escritas após validação. Monitorar erros, filas, latência e integridade.
+   Repetir em produção após aceite de staging.
+6. Em falha após a troca, manter ou retomar a manutenção, suspender escritas e o worker
+   afetado e preservar os dados mais recentes. Recuperar no GCP com revisão compatível
+   ou restauração isolada. Reconciliar alterações, arquivos, exclusões e efeitos das tarefas
+   antes de reabrir. Não repontar DNS nem reativar serviços na AWS.
 
 ## Ensaio de dados em 26/12/2026
 
@@ -105,7 +111,7 @@ drenar filas e recapturar o PostgreSQL em destino vazio. A ferramenta de arquivo
 incrementos por novas chaves e interrompe em divergências ou extras. Se houver alterações ou
 exclusões, copiar o conjunto atual completo para outro bucket privado vazio, verificar e
 repontar a configuração de forma coordenada com o banco. Manter a cópia anterior isolada
-durante a janela de retorno, respeitando retenção e obrigações de remoção. Revalidar
+até validar a recuperação no GCP, respeitando retenção e obrigações de remoção. Revalidar
 referências e permissões antes de liberar tráfego.
 
 ## Critérios antes de o proprietário desligar a AWS
@@ -123,9 +129,15 @@ referências e permissões antes de liberar tráfego.
       checksums e testar leitura do estado em backend isolado sem aplicar mudanças. Garantir que
       as chaves necessárias continuarão disponíveis sem a AWS. Se o provedor de segredos ainda
       depender de KMS na AWS, resolver essa dependência e repetir o teste antes da baixa.
-- [ ] Validar serviços, DNS, filas, integrações, acessos e custos no GCP e encerrar a janela
-      de retorno com o proprietário. Entregar o inventário final de recursos, dependências
-      e cobranças. A desativação da AWS fica a cargo do proprietário.
+- [ ] Após os dois cortes e a conferência final dos backups, retirar os workflows de
+      implantação, aplicação e preview AWS, inclusive em PRs. Remover credenciais e variáveis
+      exclusivas da AWS das automações e do ambiente de migração. Preservar os acessos
+      administrativos do proprietário e as chaves de recuperação dos arquivos cifrados.
+      Confirmar que CI, build, publicação e operação não fazem chamadas à AWS.
+- [ ] Validar serviços, DNS, filas, integrações, acessos e custos no GCP. Só então entregar
+      ao proprietário as evidências e o inventário de recursos, dependências e cobranças
+      residuais. O proprietário fará pessoalmente o desligamento total da AWS. A equipe
+      de migração não deve excluir nenhum recurso AWS.
 
 ## Preparação de produção em 26/12/2026
 
