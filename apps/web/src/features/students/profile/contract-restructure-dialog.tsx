@@ -4,33 +4,29 @@ import { useState, type FormEvent, type ReactElement } from "react";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import { Button, toastManager } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
-import { FINANCE_INSTALLMENTS_PAGE_SIZE_OPTIONS } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
-import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
-import { NarrativeField, TaskDialog } from "~/features/shared/task-form";
+import { formatDateOnlyBR } from "~/lib/format";
+import { TaskDialog } from "~/features/shared/task-form";
 import { FinancialDialogLoading } from "~/features/financial-treatments/financial-dialog-loading";
 import {
   EMPTY_DRAFT,
   draftOperations,
-  tuitionRows,
+  draftTotal,
   type DraftErrors,
   type RestructureDraft,
   type RestructureInput,
   type ScheduleRow,
 } from "./contract-restructure-model";
 import { RestructureFields } from "./contract-restructure-fields";
-import styles from "./contract-restructure.module.css";
+import { RestructureReview, RestructureTotal } from "./contract-restructure-review";
 
 type Preview = RouterOutputs["finance"]["previewContractRestructure"];
 type Contract = { id: string; startsOn: string | null; endsOn: string | null };
 const FORM_ID = "contract-restructure";
 const MIN_REASON = 5;
-const PAGE_SIZE =
-  FINANCE_INSTALLMENTS_PAGE_SIZE_OPTIONS.at(-1) ?? FINANCE_INSTALLMENTS_PAGE_SIZE_OPTIONS[0];
 
-/** Moves, removes or adds open tuition installments of one contract, past ones included. */
+/** Moves, resizes, removes or adds tuition installments of one contract, past ones included. */
 export function ContractRestructureDialog({
-  studentId,
   contract,
   onClose,
 }: {
@@ -38,21 +34,13 @@ export function ContractRestructureDialog({
   contract: Contract;
   onClose: () => void;
 }): ReactElement {
-  const rows = trpc.finance.installments.useQuery(
-    {
-      studentId,
-      contractId: contract.id,
-      view: "all",
-      page: 1,
-      pageSize: PAGE_SIZE,
-      origins: ["TUITION"],
-    },
-    { retry: false, refetchOnWindowFocus: false },
+  // Amounts owed change with payments and with the day, so a cached schedule is never edited.
+  const rows = trpc.finance.contractRestructureSchedule.useQuery(
+    { contractId: contract.id },
+    { retry: false, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false },
   );
-  if (rows.data?.view === "all")
-    return (
-      <RestructureEditor contract={contract} rows={tuitionRows(rows.data.rows)} onClose={onClose} />
-    );
+  if (rows.data)
+    return <RestructureEditor contract={contract} rows={rows.data.rows} onClose={onClose} />;
   return (
     <TaskDialog
       title={copyPt.restructureContract}
@@ -63,9 +51,9 @@ export function ContractRestructureDialog({
       firstField={FORM_ID}
       submitLabel={copyPt.restructureReview}
       submitDisabled
-      error={rows.error?.message}
+      error={rows.isFetching ? undefined : rows.error?.message}
     >
-      {rows.isPending ? (
+      {rows.isFetching ? (
         <FinancialDialogLoading />
       ) : (
         <Button variant="secondary" size="sm" onClick={() => void rows.refetch()}>
@@ -81,6 +69,9 @@ type Flow = {
   preview: (input: RestructureInput) => Promise<void>;
   apply: (reason: string) => void;
   back: () => void;
+  /** Reads the contract again with the same request, after it changed under this review. */
+  refresh: () => void;
+  calculating: boolean;
   pending: boolean;
   error: string | undefined;
 };
@@ -102,10 +93,11 @@ function useRestructure(contract: Contract, onClose: () => void): Flow {
     setError(undefined);
     setLoading(true);
     try {
-      const result = await utils.finance.previewContractRestructure.fetch({
-        contractId: contract.id,
-        ...input,
-      });
+      // A cached preview carries an old version and could never be confirmed.
+      const result = await utils.finance.previewContractRestructure.fetch(
+        { contractId: contract.id, ...input },
+        { staleTime: 0 },
+      );
       setReview({ preview: result, input });
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : String(error_));
@@ -128,11 +120,19 @@ function useRestructure(contract: Contract, onClose: () => void): Flow {
     confirm.reset();
     setCommandId(crypto.randomUUID());
   }
+  function refresh(): void {
+    if (!review) return;
+    confirm.reset();
+    void utils.finance.contractRestructureSchedule.invalidate();
+    void preview(review.input);
+  }
   return {
     review,
     preview,
     apply,
     back,
+    refresh,
+    calculating: loading,
     pending: loading || confirm.isPending,
     error: error ?? confirm.error?.message,
   };
@@ -151,6 +151,9 @@ function RestructureEditor({
   const [errors, setErrors] = useState<DraftErrors>({});
   const [reason, setReason] = useState("");
   const flow = useRestructure(contract, onClose);
+
+  const total =
+    previewTotal(flow.review?.preview) ?? draftTotal(draft, { rows, endsOn: contract.endsOn });
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -171,16 +174,29 @@ function RestructureEditor({
       onClose={onClose}
       onBack={flow.review ? flow.back : undefined}
       pending={flow.pending}
+      pendingLabel={pendingLabel(flow)}
       formId={FORM_ID}
       firstField={flow.review ? "restructure-reason" : FORM_ID}
       submitLabel={flow.review ? copyPt.restructureConfirm : copyPt.restructureReview}
       submitIcon={flow.review ? undefined : <ArrowRight aria-hidden="true" />}
       submitDisabled={Boolean(flow.review) && reason.trim().length < MIN_REASON}
       error={flow.error}
+      footerSummary={<RestructureTotal total={total} />}
     >
-      <form id={FORM_ID} noValidate onSubmit={submit} className="grid gap-6">
+      <form
+        id={FORM_ID}
+        noValidate
+        onSubmit={submit}
+        className="grid gap-6"
+        aria-busy={flow.calculating}
+      >
         {flow.review ? (
-          <RestructureReview preview={flow.review.preview} reason={reason} onReason={setReason} />
+          <ReviewStep
+            flow={flow}
+            preview={flow.review.preview}
+            reason={reason}
+            onReason={setReason}
+          />
         ) : (
           <fieldset className="grid min-w-0 gap-6" disabled={flow.pending}>
             <RestructureFields
@@ -197,70 +213,46 @@ function RestructureEditor({
   );
 }
 
-function contractTerm({ startsOn, endsOn }: Contract): string {
-  return `${copyPt.contract} ${startsOn ? formatDateOnlyBR(startsOn) : "—"} → ${endsOn ? formatDateOnlyBR(endsOn) : "—"}`;
+function pendingLabel({ calculating, review }: Flow): string {
+  if (!calculating) return copyPt.savingEllipsis;
+  return review ? copyPt.restructureRecalculating : copyPt.restructureCalculating;
 }
 
-function RestructureReview({
-  preview,
-  reason,
-  onReason,
-}: {
-  preview: Preview;
-  reason: string;
-  onReason: (value: string) => void;
-}): ReactElement {
+function ReviewStep({
+  flow,
+  ...review
+}: { flow: Flow } & Parameters<typeof RestructureReview>[0]): ReactElement {
   return (
     <>
-      {preview.resultingEndsOn !== preview.endsOn && preview.resultingEndsOn && (
-        <p className={styles.hint}>
-          {copyPt.restructureEndsOn}: {preview.endsOn ? formatDateOnlyBR(preview.endsOn) : "—"} →{" "}
-          <strong>{formatDateOnlyBR(preview.resultingEndsOn)}</strong>
-        </p>
-      )}
-      {preview.orders.map((order) => (
-        <section
-          key={order.orderId ?? order.materialName ?? order.kind}
-          className={styles.section}
-          aria-label={order.materialName ?? copyPt.tuitionPayments}
+      <RestructureReview {...review} />
+      {flow.error && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="justify-self-start"
+          disabled={flow.pending}
+          onClick={flow.refresh}
         >
-          <h3 className={styles.heading}>
-            {order.materialName ?? copyPt.tuitionPayments} · {money(order.beforeCents)} →{" "}
-            {money(order.afterCents)}
-          </h3>
-          <ul className={styles.changes}>
-            {order.removed.map((line) => (
-              <li key={line.installmentId} data-change="removed">
-                <span>
-                  {copyPt.installment} {line.sequenceNumber} · {formatDateOnlyBR(line.dueDate)}
-                </span>
-                <s>{money(line.amountCents)}</s>
-                {line.chargesCents > 0 && (
-                  <span className={styles.locked}>
-                    {copyPt.restructureChargesDropped} {money(line.chargesCents)}
-                  </span>
-                )}
-              </li>
-            ))}
-            {order.added.map((line) => (
-              <li key={`${line.sequenceNumber}-${line.dueDate}`} data-change="added">
-                <span>
-                  {copyPt.installment} {line.sequenceNumber} · {formatDateOnlyBR(line.dueDate)}
-                </span>
-                <strong>{money(line.amountCents)}</strong>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-      <p className={styles.hint}>{copyPt.restructurePaidKept}</p>
-      <NarrativeField
-        name="restructure-reason"
-        label={copyPt.restructureReason}
-        value={reason}
-        onChange={onReason}
-        placeholder={copyPt.contractTermsReasonHint}
-      />
+          <RefreshCw aria-hidden /> {copyPt.restructureRecalculate}
+        </Button>
+      )}
     </>
   );
+}
+
+/** Tuition only: this dialog never changes material charges. */
+function previewTotal(
+  preview: Preview | undefined,
+): { beforeCents: number; afterCents: number } | null {
+  const orders = preview?.orders ?? [];
+  if (orders.length === 0) return null;
+  return {
+    beforeCents: orders.reduce((sum, order) => sum + order.beforeCents, 0),
+    afterCents: orders.reduce((sum, order) => sum + order.afterCents, 0),
+  };
+}
+
+function contractTerm({ startsOn, endsOn }: Contract): string {
+  return `${copyPt.contract} ${startsOn ? formatDateOnlyBR(startsOn) : "—"} → ${endsOn ? formatDateOnlyBR(endsOn) : "—"}`;
 }

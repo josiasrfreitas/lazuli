@@ -12,10 +12,9 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@lazuli/ui";
+import { formatMessage } from "../../../i18n/format-message";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import {
-  isMovable,
-  lockedReason,
   newLine,
   withSelection,
   type DraftErrors,
@@ -87,14 +86,16 @@ function InstallmentTable({ rows, draft, onChange }: Props): ReactElement {
       </thead>
       <tbody>
         {rows.map((row) => {
-          const locked = lockedReason(row);
+          const notes = rowNotes(row);
           const label = `${copyPt.installment} ${row.sequenceNumber} · ${formatDateOnlyBR(row.dueDate)}`;
           return (
-            <tr key={row.installmentId} data-locked={locked ? "" : undefined}>
+            <tr
+              key={row.installmentId}
+              data-locked={row.waived || row.openPrincipalCents === 0 ? "" : undefined}
+            >
               <td>
                 <Checkbox
                   aria-label={label}
-                  disabled={!isMovable(row)}
                   checked={draft.selected.includes(row.installmentId)}
                   onCheckedChange={(checked) => toggle(row.installmentId, checked === true)}
                 />
@@ -102,8 +103,12 @@ function InstallmentTable({ rows, draft, onChange }: Props): ReactElement {
               <td>{row.sequenceNumber}</td>
               <td>{formatDateOnlyBR(row.dueDate)}</td>
               <td className={styles.amount}>
-                {money(row.expectedAmountCents)}
-                {locked && <span className={styles.locked}>{locked}</span>}
+                {money(row.amountCents)}
+                {notes.map((note) => (
+                  <span key={note} className={styles.locked}>
+                    {note}
+                  </span>
+                ))}
               </td>
             </tr>
           );
@@ -113,10 +118,22 @@ function InstallmentTable({ rows, draft, onChange }: Props): ReactElement {
   );
 }
 
+/** What sets a row apart from its agreed amount: waiver, payment, and charges kept separately. */
+function rowNotes(row: ScheduleRow): string[] {
+  if (row.waived) return [copyPt.waivedFeminine];
+  const notes: string[] = [];
+  if (row.paidCents > 0) notes.push(copyPt.restructureLockedPaid);
+  if (row.paidCents > 0 && row.openPrincipalCents > 0)
+    notes.push(formatMessage(copyPt.formatRestructureOpen, money(row.openPrincipalCents)));
+  if (row.chargesCents > 0)
+    notes.push(formatMessage(copyPt.formatRestructureCharges, money(row.chargesCents)));
+  return notes;
+}
+
 function SelectionPlan({ rows, draft, errors, onChange }: Props): ReactElement {
-  const open = rows
-    .filter((row) => draft.selected.includes(row.installmentId))
-    .reduce((sum, row) => sum + row.expectedAmountCents, 0);
+  const chosen = rows.filter((row) => draft.selected.includes(row.installmentId));
+  const open = chosen.reduce((sum, row) => sum + row.openPrincipalCents, 0);
+  const charges = chosen.reduce((sum, row) => sum + row.chargesCents, 0);
   return (
     <section className={styles.section} aria-labelledby="restructure-plan">
       <h3 id="restructure-plan" className={styles.heading}>
@@ -125,6 +142,11 @@ function SelectionPlan({ rows, draft, errors, onChange }: Props): ReactElement {
           : `${draft.selected.length} ${copyPt.restructureManySelected}`}{" "}
         · {money(open)}
       </h3>
+      {charges > 0 && (
+        <p className={styles.hint}>
+          {formatMessage(copyPt.formatRestructureChargesApart, money(charges))}
+        </p>
+      )}
       <SegmentedControl
         size="sm"
         aria-label={copyPt.restructureWhatHappens}
@@ -213,6 +235,7 @@ function LineList({
                 autoComplete="off"
                 size="compact-responsive"
                 placeholder={amountPlaceholder}
+                disabled={line.dateOnly}
                 invalid={Boolean(error)}
                 value={line.amount}
                 onChange={(event) => update(line.key, { amount: event.target.value })}
@@ -222,6 +245,7 @@ function LineList({
               type="button"
               variant="ghost"
               size="icon-sm"
+              disabled={line.dateOnly}
               aria-label={`${copyPt.restructureRemoveLine} ${index + 1}`}
               onClick={() => onChange(lines.filter((item) => item.key !== line.key))}
             >

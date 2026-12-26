@@ -1,0 +1,168 @@
+import copyPt from "../../../i18n/pt";
+import type { ReactElement } from "react";
+import { Alert } from "@lazuli/ui";
+import type { RouterOutputs } from "@lazuli/api";
+import { formatMessage } from "../../../i18n/format-message";
+import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
+import { NarrativeField } from "~/features/shared/task-form";
+import styles from "./contract-restructure.module.css";
+
+type Preview = RouterOutputs["finance"]["previewContractRestructure"];
+type OrderChange = Preview["orders"][number];
+type Move = OrderChange["moved"][number];
+type Warning = Preview["warnings"][number];
+
+/** The tuition total this draft leaves, always beside the button that moves it forward. */
+export function RestructureTotal({
+  total,
+}: {
+  total: { beforeCents: number; afterCents: number } | null;
+}): ReactElement {
+  return (
+    <p className={styles.total} role="status">
+      {total ? (
+        <>
+          <span>{copyPt.restructureTotal}</span>
+          <strong>
+            {total.afterCents === total.beforeCents
+              ? money(total.beforeCents)
+              : `${money(total.beforeCents)} → ${money(total.afterCents)}`}
+          </strong>
+          <span>{totalDifference(total)}</span>
+        </>
+      ) : (
+        <span>{copyPt.restructureTotalPending}</span>
+      )}
+    </p>
+  );
+}
+
+function totalDifference(total: { beforeCents: number; afterCents: number }): string {
+  const cents = total.afterCents - total.beforeCents;
+  if (cents === 0) return copyPt.restructureTotalSame;
+  const pattern = cents > 0 ? copyPt.formatRestructureTotalUp : copyPt.formatRestructureTotalDown;
+  return formatMessage(pattern, money(Math.abs(cents)));
+}
+
+function warningText({ code, sequenceNumber, dueDate }: Warning): string {
+  const patterns: Record<Warning["code"], string> = {
+    OUTSIDE_TERM: copyPt.formatRestructureWarnTerm,
+    PAST_DUE_DATE: copyPt.formatRestructureWarnPast,
+    CHARGES_CHANGED: copyPt.formatRestructureWarnCharges,
+    HAS_PAYMENTS: copyPt.formatRestructureWarnPaid,
+    WAIVED: copyPt.formatRestructureWarnWaived,
+  };
+  return formatMessage(patterns[code], sequenceNumber, formatDateOnlyBR(dueDate));
+}
+
+export function RestructureReview({
+  preview,
+  reason,
+  onReason,
+}: {
+  preview: Preview;
+  reason: string;
+  onReason: (value: string) => void;
+}): ReactElement {
+  return (
+    <>
+      {preview.warnings.length > 0 && (
+        <Alert role="note" variant="warning">
+          <strong>{copyPt.restructureCheckFirst}</strong>
+          <ul>
+            {preview.warnings.map((warning) => (
+              <li key={`${warning.code}-${warning.sequenceNumber}-${warning.dueDate}`}>
+                {warningText(warning)}
+              </li>
+            ))}
+          </ul>
+        </Alert>
+      )}
+      {preview.resultingEndsOn !== preview.endsOn && preview.resultingEndsOn && (
+        <p className={styles.hint}>
+          {copyPt.restructureEndsOn}: {preview.endsOn ? formatDateOnlyBR(preview.endsOn) : "—"} →{" "}
+          <strong>{formatDateOnlyBR(preview.resultingEndsOn)}</strong>
+        </p>
+      )}
+      {preview.orders.map((order) => (
+        <OrderReview key={order.orderId ?? order.materialName ?? order.kind} order={order} />
+      ))}
+      <p className={styles.hint}>{copyPt.restructurePaidKept}</p>
+      <NarrativeField
+        name="restructure-reason"
+        label={copyPt.restructureReason}
+        value={reason}
+        onChange={onReason}
+        placeholder={copyPt.contractTermsReasonHint}
+      />
+    </>
+  );
+}
+
+function OrderReview({ order }: { order: OrderChange }): ReactElement {
+  const moved = new Set(order.moved.map((row) => row.installmentId));
+  const others = order.renumbered.filter((row) => !moved.has(row.installmentId)).length;
+  return (
+    <section className={styles.section} aria-label={order.materialName ?? copyPt.tuitionPayments}>
+      <h3 className={styles.heading}>{order.materialName ?? copyPt.tuitionPayments}</h3>
+      <ul className={styles.changes}>
+        {order.moved.map((row) => (
+          <MovedLine key={row.installmentId} row={row} />
+        ))}
+        {order.removed.map((line) => (
+          <li key={line.installmentId} data-change="removed">
+            <span>
+              {copyPt.installment} {line.sequenceNumber} · {formatDateOnlyBR(line.dueDate)}
+            </span>
+            <s>{money(line.amountCents)}</s>
+            {line.chargesCents > 0 && (
+              <span className={styles.locked}>
+                {copyPt.restructureChargesDropped} {money(line.chargesCents)}
+              </span>
+            )}
+          </li>
+        ))}
+        {order.added.map((line) => (
+          <li key={line.sequenceNumber} data-change="added">
+            <span>
+              {copyPt.installment} {line.sequenceNumber} · {formatDateOnlyBR(line.dueDate)}
+            </span>
+            <strong>{money(line.amountCents)}</strong>
+          </li>
+        ))}
+      </ul>
+      {others > 0 && (
+        <p className={styles.hint}>{formatMessage(copyPt.formatRestructureRenumbered, others)}</p>
+      )}
+    </section>
+  );
+}
+
+function MovedLine({ row }: { row: Move }): ReactElement {
+  const renumbered = row.resultingSequenceNumber !== row.sequenceNumber;
+  const charges = row.chargesCents + row.resultingChargesCents > 0;
+  return (
+    <li data-change="moved">
+      <span>
+        {copyPt.installment} {row.sequenceNumber}
+        {renumbered &&
+          ` (${formatMessage(copyPt.formatRestructureBecomes, row.resultingSequenceNumber)})`}{" "}
+        · {formatDateOnlyBR(row.dueDate)}
+        {row.resultingDueDate !== row.dueDate && ` → ${formatDateOnlyBR(row.resultingDueDate)}`}
+      </span>
+      {row.resultingAmountCents !== row.amountCents && <s>{money(row.amountCents)}</s>}
+      <strong>{money(row.resultingAmountCents)}</strong>
+      {charges && (
+        <span className={styles.locked}>
+          {row.chargesCents === row.resultingChargesCents
+            ? formatMessage(copyPt.formatRestructureChargesKept, money(row.chargesCents))
+            : formatMessage(
+                copyPt.formatRestructureChargesChange,
+                money(row.chargesCents),
+                money(row.resultingChargesCents),
+              )}
+        </span>
+      )}
+    </li>
+  );
+}

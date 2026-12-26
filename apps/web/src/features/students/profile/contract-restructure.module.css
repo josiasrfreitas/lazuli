@@ -76,6 +76,18 @@
 .changes li[data-change="removed"] {
   color: var(--muted-foreground);
 }
+.total {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  padding-top: 0.75rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+  font-variant-numeric: tabular-nums;
+}
+.total strong {
+  color: var(--foreground);
+}
 
 @media (max-width: 40rem) {
   .line {
