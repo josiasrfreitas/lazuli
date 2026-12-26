@@ -38,12 +38,12 @@ const operation = z.discriminatedUnion("type", [
   z
     .object({ type: z.literal("ADD"), orderId: id, dueDate: civilDateSchema, amountCents: cents })
     .strict(),
-  // Keeps the installment: `amountCents` is its new open principal, omitted when only the date moves.
+  // Keeps the installment. Send what changes: `amountCents` is its new open principal.
   z
     .object({
       type: z.literal("MOVE"),
       installmentId: id,
-      dueDate: civilDateSchema,
+      dueDate: civilDateSchema.optional(),
       amountCents: cents.optional(),
     })
     .strict(),
@@ -91,11 +91,18 @@ export const contractRestructurePreviewSchema = previewFields.refine(
   NOTHING_TO_CHANGE,
 );
 
+const reason = z
+  .string()
+  .trim()
+  .min(MIN_REASON, "Informe o motivo do remanejamento.")
+  .max(MAX_REASON);
+
+/** Omit the reason only when one installment is moved or removed: the server describes it. */
 export const contractRestructureConfirmSchema = previewFields
   .extend({
     commandId: id,
     version: z.string().min(1),
-    reason: z.string().trim().min(MIN_REASON, "Informe o motivo do remanejamento.").max(MAX_REASON),
+    reason: reason.optional(),
   })
   .strict()
   .refine(changesSomething, NOTHING_TO_CHANGE);

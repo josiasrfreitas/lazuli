@@ -70,3 +70,13 @@ void test("accepts a date-only move and an extension alone, but never an empty r
     false,
   ]);
 });
+
+void test("lets the server describe a small edit and accepts an amount without a date", () => {
+  const edit = {
+    contractId,
+    operations: [{ type: "MOVE", installmentId: randomUUID(), amountCents: 45_000 }],
+    version: "abc",
+    commandId: randomUUID(),
+  };
+  assert.deepEqual(contractRestructureConfirmSchema.parse(edit), edit);
+});

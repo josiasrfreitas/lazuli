@@ -1,6 +1,17 @@
+import { lockInstallments } from "./payment-store.js";
 import { saveMove, type SaveContext } from "./restructure-move.js";
 import type { TuitionChange } from "./restructure-schedule.js";
 import { toDateOnly, type FinanceDatabase } from "./shared.js";
+
+export async function lockSchedule(database: FinanceDatabase, contractId: string): Promise<void> {
+  await database.$queryRaw`SELECT id FROM "Contract" WHERE id = ${contractId}::uuid FOR UPDATE`;
+  await database.$queryRaw`SELECT id FROM "Order" WHERE contract_id = ${contractId}::uuid ORDER BY id FOR UPDATE`;
+  const rows = await database.installment.findMany({
+    where: { order: { contractId, deletedAt: null, cancelledAt: null }, deletedAt: null },
+    select: { id: true },
+  });
+  await lockInstallments(database, rows.map((row) => row.id).toSorted());
+}
 
 type SaveInput = {
   change: TuitionChange;
@@ -21,7 +32,7 @@ export async function saveTuition(database: FinanceDatabase, input: SaveInput): 
       data: { deletedAt: now, updatedById: staffUserId },
     });
   for (const move of moved) await saveMove(database, { move, context });
-  await saveNumbers(database, input);
+  await saveNumbers(database, { orderId, staffUserId, renumbered: input.change.renumbered });
   if (added.length > 0)
     await database.installment.createMany({
       data: added.map((line) => ({
@@ -39,11 +50,11 @@ export async function saveTuition(database: FinanceDatabase, input: SaveInput): 
  * An active order never repeats a number, not even between two statements. The rows that change
  * first leave the range in use, then each takes its final number.
  */
-async function saveNumbers(database: FinanceDatabase, input: SaveInput): Promise<void> {
-  const {
-    change: { orderId, renumbered },
-    context: { staffUserId },
-  } = input;
+async function saveNumbers(
+  database: FinanceDatabase,
+  input: { orderId: string; staffUserId: string; renumbered: TuitionChange["renumbered"] },
+): Promise<void> {
+  const { orderId, staffUserId, renumbered } = input;
   if (renumbered.length === 0) return;
   const { _max } = await database.installment.aggregate({
     where: { orderId },
@@ -61,6 +72,28 @@ async function saveNumbers(database: FinanceDatabase, input: SaveInput): Promise
     });
 }
 
+/** Numbers the active rows 1..n by due date; `previous` numbers settle rows due the same day. */
+export async function numberByDueDate(
+  database: FinanceDatabase,
+  input: { orderId: string; staffUserId: string; previous: ReadonlyMap<string, number> },
+): Promise<void> {
+  const { orderId, staffUserId, previous } = input;
+  const rows = await database.installment.findMany({
+    where: { orderId },
+    select: { id: true, sequenceNumber: true, dueDate: true },
+  });
+  const order = (row: { id: string; sequenceNumber: number }): number =>
+    previous.get(row.id) ?? row.sequenceNumber;
+  const renumbered = rows
+    .toSorted(
+      (left, right) =>
+        left.dueDate.getTime() - right.dueDate.getTime() || order(left) - order(right),
+    )
+    .map((row, index) => ({ installmentId: row.id, from: row.sequenceNumber, to: index + 1 }))
+    .filter((row) => row.from !== row.to);
+  await saveNumbers(database, { orderId, staffUserId, renumbered });
+}
+
 /** The day most installments fall due; a tie keeps the agreed day, or else the latest one. */
 function usualDueDay(dates: Date[], agreed: number): number {
   const counts = new Map<number, number>();
@@ -74,10 +107,12 @@ function usualDueDay(dates: Date[], agreed: number): number {
   return latest?.getUTCDate() ?? agreed;
 }
 
-async function saveOrder(
+/** Refreshes the order from its rows; an undo passes the due day it had before. */
+export async function saveOrder(
   database: FinanceDatabase,
-  { orderId, staffUserId }: { orderId: string; staffUserId: string },
+  input: { orderId: string; staffUserId: string; dueDay?: number },
 ): Promise<void> {
+  const { orderId, staffUserId } = input;
   const { dueDay, installments } = await database.order.findUniqueOrThrow({
     where: { id: orderId },
     select: {
@@ -96,7 +131,7 @@ async function saveOrder(
       // Order stores nominal principal. Existing adjustments are still applied by the ledger.
       principalAmountCents: installments.reduce((sum, row) => sum + row.amountCents, 0),
       installmentCount: installments.length,
-      dueDay: usualDueDay(dates, dueDay),
+      dueDay: input.dueDay ?? usualDueDay(dates, dueDay),
       // Contract detail and material purchases still need an anchor for an empty schedule.
       ...(dates[0] && { firstDueDate: dates[0] }),
       updatedById: staffUserId,

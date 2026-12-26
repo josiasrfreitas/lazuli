@@ -3,13 +3,33 @@ import {
   contractRestructureConfirmSchema,
   contractRestructurePreviewSchema,
 } from "@lazuli/validators";
-import { activityTransaction } from "../activity/record.js";
+import type { TransactionClient } from "@lazuli/db";
+import { activityTransaction, type ActivityDetails } from "../activity/record.js";
 import { capabilityProcedure } from "../trpc/init.js";
 import { finance } from "./index.js";
 
 const contracts = capabilityProcedure("contracts-receivables");
 const TIMEOUT_MS = 30_000;
 const RESTRUCTURE_ACTION = "finance.restructureContract";
+
+/** The recorded reason, since small edits get one from the server. */
+async function describeRestructure(
+  database: TransactionClient,
+  input: { result: { restructureId: string }; deduplicationKey: string },
+): Promise<ActivityDetails> {
+  const { reason, contract } = await database.contractRestructure.findUniqueOrThrow({
+    where: { id: input.result.restructureId },
+    select: {
+      reason: true,
+      contract: { select: { id: true, student: { select: { fullName: true } } } },
+    },
+  });
+  return {
+    subject: { type: "contract", id: contract.id, name: contract.student.fullName },
+    description: reason,
+    deduplicationKey: input.deduplicationKey,
+  };
+}
 
 export const restructureProcedures = {
   contractTerms: contracts
@@ -50,18 +70,12 @@ export const restructureProcedures = {
             actorName: ctx.staffUser.name,
             now: ctx.now ?? new Date(),
           }),
-        describe: async ({ contractId }, database) => {
-          const { student } = await database.contract.findUniqueOrThrow({
-            where: { id: contractId },
-            select: { student: { select: { fullName: true } } },
-          });
-          return {
-            subject: { type: "contract", id: contractId, name: student.fullName },
-            description: input.reason,
+        describe: (result, database) =>
+          describeRestructure(database, {
+            result,
             // Retried confirmations keep the same key even if the activity title has changed.
             deduplicationKey: `${RESTRUCTURE_ACTION}:${input.commandId}`,
-          };
-        },
+          }),
         options: { timeout: TIMEOUT_MS },
       }),
     ),

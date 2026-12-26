@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { nearestContractUnits, saoPauloDateOnly } from "@lazuli/domain";
 import type { ContractRestructurePreview, ContractRestructureConfirm } from "@lazuli/validators";
 import { badRequest, notFound } from "../../trpc/errors.js";
-import { lockInstallments } from "./payment-store.js";
 import { loadSettlementItems } from "./settlement-data.js";
 import { termsSelect, previewTerms } from "./restructure-terms.js";
 import {
@@ -13,7 +12,8 @@ import {
   type RestructureWarning,
   type Term,
 } from "./restructure-schedule.js";
-import { saveTuition } from "./restructure-save.js";
+import { lockSchedule, saveTuition } from "./restructure-save.js";
+import { restructureReason } from "./restructure-reason.js";
 import { materialChanges, saveMaterials, type CancelMaterial } from "./restructure-materials.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
@@ -174,14 +174,23 @@ export async function previewContractRestructure(
   return preview;
 }
 
-async function lockSchedule(database: FinanceDatabase, contractId: string): Promise<void> {
-  await database.$queryRaw`SELECT id FROM "Contract" WHERE id = ${contractId}::uuid FOR UPDATE`;
-  await database.$queryRaw`SELECT id FROM "Order" WHERE contract_id = ${contractId}::uuid ORDER BY id FOR UPDATE`;
-  const rows = await database.installment.findMany({
-    where: { order: { contractId, deletedAt: null, cancelledAt: null }, deletedAt: null },
-    select: { id: true },
+async function saveContract(
+  database: FinanceDatabase,
+  { values, preview }: { values: ContractRestructureConfirm; preview: Preview },
+): Promise<void> {
+  const { contractId, extendEndsOn, operations } = values;
+  const termsChanged = operations.some((row) => row.type === "SET_TERMS");
+  if (!extendEndsOn && !termsChanged) return;
+  await database.contract.update({
+    where: { id: contractId },
+    data: {
+      ...(extendEndsOn && {
+        endsOn: toDateOnly(extendEndsOn),
+        durationMonths: preview.resultingDurationMonths,
+      }),
+      ...(termsChanged && preview.terms.after),
+    },
   });
-  await lockInstallments(database, rows.map((row) => row.id).toSorted());
 }
 
 export async function confirmContractRestructure(
@@ -189,7 +198,7 @@ export async function confirmContractRestructure(
   request: Confirmation,
 ): Promise<Result> {
   const { values, staffUserId, actorName, now } = request;
-  const { commandId, contractId, reason, extendEndsOn } = values;
+  const { commandId, contractId } = values;
   await database.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${commandId}, 0))`;
   const fingerprint = hash(values);
   const previous = await database.contractRestructure.findUnique({ where: { commandId } });
@@ -202,18 +211,8 @@ export async function confirmContractRestructure(
   const plan = await planChanges(database, request);
   if (plan.preview.version !== values.version)
     throw badRequest("O contrato ou as parcelas mudaram. Atualize a prévia antes de confirmar.");
-  const termsChanged = values.operations.some((row) => row.type === "SET_TERMS");
-  if (extendEndsOn || termsChanged)
-    await database.contract.update({
-      where: { id: contractId },
-      data: {
-        ...(extendEndsOn && {
-          endsOn: toDateOnly(extendEndsOn),
-          durationMonths: plan.preview.resultingDurationMonths,
-        }),
-        ...(termsChanged && plan.preview.terms.after),
-      },
-    });
+  const reason = restructureReason(values, plan.tuition);
+  await saveContract(database, { values, preview: plan.preview });
   const context = { staffUserId, actorName, commandId, fingerprint, reason, today: plan.today };
   for (const change of plan.tuition) await saveTuition(database, { change, context, now });
   const materialOrderIds = await saveMaterials(database, {

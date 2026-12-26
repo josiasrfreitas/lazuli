@@ -87,27 +87,34 @@ function keepsHistory(
   return change.chargesCents > 0 && (change.inFuture || !change.dateChanged);
 }
 
+function assertAmountOpen(item: SettlementItem, paidCents: number): void {
+  if (item.waivedAt || paidCents > 0)
+    throw badRequest(
+      `Parcela ${item.sequenceNumber}: com pagamento ou dispensa, só pode mudar de data.`,
+    );
+}
+
 export function moveLine(operation: MoveOperation, input: Clock & { item: SettlementItem }): Move {
   const { item, today, now } = input;
   const before = amounts(item, { today, now });
   const dueDate = toDateOnlyString(item.dueDate);
-  const resultingAmountCents = operation.amountCents ?? before.amountCents;
-  const dateChanged = operation.dueDate !== dueDate;
+  const {
+    dueDate: resultingDueDate = dueDate,
+    amountCents: resultingAmountCents = before.amountCents,
+  } = operation;
+  const dateChanged = resultingDueDate !== dueDate;
   const amountChanged = resultingAmountCents !== before.amountCents;
   if (!dateChanged && !amountChanged)
     throw badRequest(`Altere a data ou o valor da parcela ${item.sequenceNumber}.`);
-  if (amountChanged && (item.waivedAt || before.paidCents > 0))
-    throw badRequest(
-      `Parcela ${item.sequenceNumber}: com pagamento ou dispensa, só pode mudar de data.`,
-    );
+  if (amountChanged) assertAmountOpen(item, before.paidCents);
   const history = keepsHistory(item, {
     dateChanged,
-    inFuture: operation.dueDate > today,
+    inFuture: resultingDueDate > today,
     chargesCents: before.chargesCents,
   });
   const corrected = {
     ...item,
-    dueDate: toDateOnly(operation.dueDate),
+    dueDate: toDateOnly(resultingDueDate),
     amountCents: resultingAmountCents,
   };
   return {
@@ -115,7 +122,7 @@ export function moveLine(operation: MoveOperation, input: Clock & { item: Settle
     sequenceNumber: item.sequenceNumber,
     resultingSequenceNumber: item.sequenceNumber,
     dueDate,
-    resultingDueDate: operation.dueDate,
+    resultingDueDate,
     amountCents: before.amountCents,
     resultingAmountCents,
     chargesCents: before.chargesCents,
