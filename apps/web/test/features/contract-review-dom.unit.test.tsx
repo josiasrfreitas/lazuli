@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import { mount, press, type, waitFor, type Answer } from "../support/trpc-dom.js";
+import { mount, press, settle, type, waitFor, type Answer } from "../support/trpc-dom.js";
+
+// jsdom has no CSS.escape, which the dialog uses to focus its first field; these names need none.
+Object.assign(globalThis, { CSS: { escape: (name: string) => name } });
 
 const { ContractTermsDialog } =
   await import("../../src/features/students/profile/contract-terms-dialog.js");
@@ -62,13 +65,13 @@ void it("shows a tuition below the minimum before confirming, from a fresh previ
   };
   unmount = await mount(<CachedTerms />, answer);
   await waitFor("the terms load", () => document.querySelector("#baseMonthlyAmountCents") !== null);
-  type("#baseMonthlyAmountCents", "100,00");
-  press("Revisar alterações");
+  await settle(() => type("#baseMonthlyAmountCents", "100,00"));
+  await settle(() => press("Revisar alterações"));
   await waitFor("the review", () => page().includes("Confira antes de confirmar"));
   assert.match(page(), /mensalidade de R\$ 100,00 fica abaixo do mínimo da escola, R\$ 160,00/);
-  press("Voltar");
+  await settle(() => press("Voltar"));
   await waitFor("the form again", () => document.querySelector("#baseMonthlyAmountCents") !== null);
-  press("Revisar alterações");
+  await settle(() => press("Revisar alterações"));
   await waitFor("the second review", () => page().includes("Confira antes de confirmar"));
   assert.equal(previews, 2);
 });

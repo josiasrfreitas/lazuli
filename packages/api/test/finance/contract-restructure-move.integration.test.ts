@@ -305,6 +305,7 @@ void test("a settled installment moves without debt or credit", async () => {
 void test("a negotiated due date is changed only where it was negotiated", async () => {
   await scenario(overdue, async (scene) => {
     const id = scene.ids[0]!;
+    const actor = await scene.tx.user.findFirstOrThrow({ where: { name: "Remanejamento" } });
     await scene.tx.installmentAgreement.create({
       data: {
         installmentId: id,
@@ -317,8 +318,8 @@ void test("a negotiated due date is changed only where it was negotiated", async
         reductionCents: 0,
         previousBalanceCents: 50_000,
         reason,
-        actorId: randomUUID(),
-        actorName: "Remanejamento",
+        actorId: actor.id,
+        actorName: actor.name,
       },
     });
     await assert.rejects(
