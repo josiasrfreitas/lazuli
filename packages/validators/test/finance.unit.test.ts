@@ -216,8 +216,13 @@ void describe("finance order input", () => {
 
     assert.equal(existing.payer?.mode, "existing");
     assert.equal(existing.startDate?.toISOString(), "2026-02-01T00:00:00.000Z");
-    assert.ok(inline.payer?.mode === "create");
-    assert.equal(inline.payer.name, "Responsavel");
+    assert.deepEqual(inline.payer, {
+      mode: "create",
+      name: "Responsavel",
+      documentType: "RG",
+      documentNumber: "1234567",
+      phone: "82999990000",
+    });
   });
 
   void it("rejects commercial order fields that cannot generate installments", () => {
