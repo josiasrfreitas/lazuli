@@ -24,6 +24,8 @@ Object.assign(globalThis, {
   HTMLInputElement: window.HTMLInputElement,
   MutationObserver: window.MutationObserver,
   ResizeObserver: NoResizeObserver,
+  // jsdom has no CSS namespace; ids in the app need no escaping.
+  CSS: { escape: String },
   getComputedStyle: window.getComputedStyle,
   requestAnimationFrame: window.requestAnimationFrame,
   cancelAnimationFrame: window.cancelAnimationFrame,

@@ -5,7 +5,7 @@ import type { ReactElement } from "react";
 import { cn, CurrencyInput } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import type { PaymentFormState } from "./logic";
-import type { PaymentLine } from "./payment-lines";
+import { chargedInterestCents, type PaymentLine } from "./payment-lines";
 import { Value } from "./payment-parts";
 import styles from "./payment.module.css";
 
@@ -103,10 +103,11 @@ export function RowExtra({
   const { quote, invalid } = line;
   if (!quote || invalid || quote.remainingCents > 0)
     return <AmountEffect line={line} loading={loading} />;
-  if (quote.newInterestCents > 0)
-    return (
-      <Value>{formatMessage(copyPt.formatPayRowInterest, money(quote.newInterestCents))}</Value>
-    );
+  if (line.forgivenCents > 0)
+    return <Value>{formatMessage(copyPt.formatPayForgivenPart, money(line.forgivenCents))}</Value>;
+  const interestCents = chargedInterestCents({ ...line, quote });
+  if (interestCents > 0)
+    return <Value>{formatMessage(copyPt.formatPayRowInterest, money(interestCents))}</Value>;
   if (quote.discountCents > 0)
     return (
       <Value className="text-success">
@@ -116,41 +117,31 @@ export function RowExtra({
   return null;
 }
 
-type CompositionInput = {
-  quote: NonNullable<PaymentLine["quote"]>;
-  manual?: PaymentLine["manual"];
-  basis?: PaymentLine["basis"];
-  punctuality?: PaymentLine["punctuality"];
-};
+type CompositionInput = Pick<
+  PaymentLine,
+  "manual" | "basis" | "punctualityGranted" | "forgivenCents"
+> & { quote: NonNullable<PaymentLine["quote"]> };
 
 /** Typed fine and interest are shown over the balance they were measured against. */
-function compositionParts({ quote, manual, basis, punctuality }: CompositionInput): {
-  balanceCents: number;
-  interestCents: number;
-  lateFeeCents: number;
-  forgivenCents: number;
-} {
-  const typed = manual !== undefined || punctuality !== undefined;
-  return {
-    balanceCents: typed && basis ? basis.basisCents : quote.balanceCents,
-    interestCents:
-      manual && manual.interestCents > 0 ? manual.interestCents : quote.newInterestCents,
-    lateFeeCents: manual?.lateFeeCents ?? 0,
-    forgivenCents: punctuality?.forgivenChargesCents ?? 0,
-  };
+function composedBalanceCents({
+  quote,
+  manual,
+  basis,
+  punctualityGranted,
+  forgivenCents,
+}: CompositionInput): number {
+  const typed = manual !== undefined || punctualityGranted || forgivenCents > 0;
+  return typed && basis ? basis.basisCents : quote.balanceCents;
 }
 
 /** How the amount is made up, in words; zero parts are left out. */
-export function Composition({ quote, manual, basis, punctuality }: CompositionInput): ReactElement {
-  const { balanceCents, interestCents, lateFeeCents, forgivenCents } = compositionParts({
-    quote,
-    manual,
-    basis,
-    punctuality,
-  });
+export function Composition({ line }: { line: CompositionInput }): ReactElement {
+  const { quote, manual, forgivenCents } = line;
+  const interestCents = chargedInterestCents(line);
+  const lateFeeCents = manual?.lateFeeCents ?? 0;
   return (
     <span className="font-numeric">
-      {money(balanceCents)}
+      {money(composedBalanceCents(line))}
       {interestCents > 0 && ` ${formatMessage(copyPt.formatPayInterestPart, money(interestCents))}`}
       {lateFeeCents > 0 && ` ${formatMessage(copyPt.formatPayLateFeePart, money(lateFeeCents))}`}
       {forgivenCents > 0 && ` ${formatMessage(copyPt.formatPayForgivenPart, money(forgivenCents))}`}
