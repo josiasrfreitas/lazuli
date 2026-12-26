@@ -23,6 +23,13 @@ const time = new Intl.DateTimeFormat("pt-BR", { timeStyle: "short", timeZone: TI
 
 type ChargeDatabase = Pick<FinanceDatabase, "order" | "paymentEntry">;
 
+function chargeLabel(item: SettlementItem, total: number): string {
+  const position = total > 1 ? `${item.sequenceNumber}/${total}` : "";
+  return item.order.material
+    ? [item.order.material.name, position].filter(Boolean).join(" · ")
+    : [ORIGIN_LABELS[item.order.kind], position].filter(Boolean).join(" ");
+}
+
 /** The charge in the words of the payment form: "Mensalidade 4/12 de Ana Lima". */
 export async function chargeName(database: ChargeDatabase, item: SettlementItem): Promise<string> {
   const order = await database.order.findUnique({
@@ -38,14 +45,12 @@ export async function chargeName(database: ChargeDatabase, item: SettlementItem)
       },
     },
   });
-  const total = order?._count.installments ?? 0;
-  const position = total > 1 ? `${item.sequenceNumber}/${total}` : "";
-  const label = item.order.material
-    ? [item.order.material.name, position].filter(Boolean).join(" · ")
-    : [ORIGIN_LABELS[item.order.kind], position].filter(Boolean).join(" ");
-  const students = order?.beneficiaries.map(({ student }) => student.fullName) ?? [];
-  if (order?.contract) students.push(order.contract.student.fullName);
-  const names = [...new Set(students)].join(", ") || order?.payer?.name;
+  const label = chargeLabel(item, order?._count.installments ?? 0);
+  if (!order) return label;
+  const students = [...order.beneficiaries, order.contract].flatMap((owner) =>
+    owner ? [owner.student.fullName] : [],
+  );
+  const names = [...new Set(students)].join(", ") || order.payer?.name;
   return names ? `${label} de ${names}` : label;
 }
 

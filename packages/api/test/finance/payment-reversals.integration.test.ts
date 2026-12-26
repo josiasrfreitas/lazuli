@@ -102,16 +102,17 @@ void it("reopens installment balance with partial cancellation and refund while 
   );
 });
 
+async function renameStudent(contractId: string, fullName: string): Promise<string> {
+  const { studentId } = await db.contract.findUniqueOrThrow({ where: { id: contractId } });
+  await db.student.update({ where: { id: studentId }, data: { fullName } });
+  return studentId;
+}
+
 void it("names the student of every installment a shared payment covers", async () => {
   const ana = await paymentFixture(PREFIX);
   const bruno = await paymentFixture(PREFIX, ana.payerId);
-  const studentOf = async (contractId: string, fullName: string): Promise<string> => {
-    const { studentId } = await db.contract.findUniqueOrThrow({ where: { id: contractId } });
-    await db.student.update({ where: { id: studentId }, data: { fullName } });
-    return studentId;
-  };
-  const anaId = await studentOf(ana.contractId, `${PREFIX}Ana`);
-  const brunoId = await studentOf(bruno.contractId, `${PREFIX}Bruno`);
+  const anaId = await renameStudent(ana.contractId, `${PREFIX}Ana`);
+  const brunoId = await renameStudent(bruno.contractId, `${PREFIX}Bruno`);
   const left = await paymentCommand({ ...ana, date: "2026-01-31" });
   const right = await paymentCommand({ ...bruno, date: "2026-01-31" });
   const [one] = left.receipts;

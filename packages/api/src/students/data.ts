@@ -84,9 +84,8 @@ export async function readStudentProfile(input: {
   }
 
   const started = await hasEffectiveEnrollment(input.database, { studentId: student.id, today });
-  const namesake = (await loadNamesakes(input.database, { studentIds: [student.id], now })).get(
-    student.id,
-  );
+  const namesakes = await loadNamesakes(input.database, { studentIds: [student.id], now });
+  const namesake = namesakes.get(student.id);
   const linked = student.recordsNotes[0];
   const fallback = student._count.recordsNotes === 0 ? student.notes : null;
   const { notes, ...version } = profileFields(linked, fallback);
