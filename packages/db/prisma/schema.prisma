@@ -214,6 +214,7 @@ model User {
   updatedFinanceSettings        FinanceSettings[]       @relation("FinanceSettingsUpdater")
   requestedArtifacts            GeneratedArtifact[]     @relation("ArtifactRequester")
   financialTreatments           InstallmentAgreement[]
+  undoneTreatments              InstallmentAgreement[] @relation("InstallmentAgreementUndoer")
   recordedEnrollmentActions     EnrollmentAction[]      @relation("EnrollmentActionRecorder")
   cancelledEnrollmentActions    EnrollmentAction[]      @relation("EnrollmentActionCanceller")
   sessionGenerationRequests SessionGenerationRequest[]
@@ -1382,6 +1383,12 @@ model InstallmentAgreement {
   actorName            String      @map("actor_name")
   actor                User        @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  /// Undone, never removed: the row stays in the history with who undid it and why.
+  deletedAt            DateTime?   @map("deleted_at") @db.Timestamptz
+  undoneById           String?     @map("undone_by_id") @db.Uuid
+  undoneByName         String?     @map("undone_by_name")
+  undoReason           String?     @map("undo_reason")
+  undoneBy             User?       @relation("InstallmentAgreementUndoer", fields: [undoneById], references: [id], onDelete: Restrict, onUpdate: NoAction)
   installment          Installment @relation(fields: [installmentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   @@unique([commandId, installmentId])
   @@index([installmentId, createdAt])

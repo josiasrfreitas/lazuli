@@ -20,6 +20,7 @@ const UUID_ENTITY_EXCEPTIONS = new Set([
   "RateLimit",
   "Session",
   "Verification",
+  // Undone agreements stay readable as history; ledger reads filter `deletedAt` themselves.
   "InstallmentAgreement",
   "SemesterPlacementEvent",
   "MaterialOrder",
