@@ -157,6 +157,8 @@ export const financeInstallmentRowSchema = z
     description: z.string().nullable().optional(),
     chargeSource: chargeSourceSchema.optional(),
     status: financeInstallmentStatusSchema,
+    /** The settlement of an ended contract, or an installment that this settlement replaced. */
+    terminationRole: z.enum(["SETTLEMENT", "REPLACED"]).optional(),
     overdueDays: z.number().int().nonnegative(),
     suspendedUntil: civilDateSchema.nullable().optional(),
   })

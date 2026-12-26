@@ -26,13 +26,12 @@ export function ContractTerminationNotice({
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div>
             <AlertTitle>
-              {copyPt.contractTerminated} {formatDateOnlyBR(termination.date)}
+              {termination.kind === "PAUSE"
+                ? copyPt.terminationNoticePause
+                : copyPt.contractTerminated}{" "}
+              {formatDateOnlyBR(termination.date)}
             </AlertTitle>
-            <AlertDescription>
-              {studentId
-                ? copyPt.theAcademicHistoryHasBeenPreservedSeeCorrectFinancial
-                : copyPt.terminationDoesNotGiveUpOutstandingCollectionsPaymentsReceived}
-            </AlertDescription>
+            <AlertDescription>{noticeText(termination, studentId !== undefined)}</AlertDescription>
           </div>
           {studentId && (
             <Button
@@ -48,4 +47,11 @@ export function ContractTerminationNotice({
       </AlertContent>
     </Alert>
   );
+}
+
+function noticeText(termination: NonNullable<Termination>, academic: boolean): string {
+  if (academic) return copyPt.theAcademicHistoryHasBeenPreservedSeeCorrectFinancial;
+  return termination.hasSettlement
+    ? copyPt.terminationNoticeSettlement
+    : copyPt.terminationNoticeNoSettlement;
 }

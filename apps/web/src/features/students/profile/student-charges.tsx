@@ -1,14 +1,15 @@
 "use client";
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import {
   BookPlus,
   CalendarCog,
   CircleCheck,
   Ellipsis,
-  FilePenLine,
+  FileX2,
   Handshake,
   RotateCcw,
   SlidersHorizontal,
+  TrendingDown,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -30,6 +31,7 @@ import { INSTALLMENT_STATUSES, INSTALLMENT_STATUS_LABELS } from "~/features/inst
 import { formatDateOnlyBR } from "~/lib/format";
 import copyPt from "../../../i18n/pt";
 import type { CancelMaterialTarget } from "./cancel-material-dialog";
+import { ContractTerminationDialog } from "./contract-termination-dialog";
 import { chargeColumns, type ChargeHandlers } from "./charge-columns";
 import type { FinanceRow } from "./finance-columns";
 import { visibleFinanceContracts } from "./finance-contracts";
@@ -214,31 +216,38 @@ function FinanceActions({
   state: StudentFinanceState;
   actions: ChargeActions;
 }): ReactElement {
+  const [ending, setEnding] = useState<string | null>(null);
   const items = state.summary.data
-    ? actionItems(state.summary.data, { actions, contractId: state.contractId })
+    ? actionItems(state.summary.data, {
+        actions: { ...actions, onEndContract: setEnding },
+        contractId: state.contractId,
+      })
     : [];
   return (
-    <Popover>
-      <PopoverTrigger
-        id={CHARGE_ACTIONS_ID}
-        render={<Button variant="secondary" size="sm" disabled={items.length === 0} />}
-      >
-        <Ellipsis aria-hidden="true" /> {copyPt.otherActions}
-      </PopoverTrigger>
-      <PopoverContent align="end" size="menu">
-        <div className="grid min-w-64 gap-0.5">
-          {items.map(({ key, label, icon: Icon, run }) => (
-            <PopoverClose
-              key={key}
-              className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-control text-popover-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:shadow-focus [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
-              onClick={run}
-            >
-              <Icon aria-hidden="true" /> {label}
-            </PopoverClose>
-          ))}
-        </div>
-      </PopoverContent>
-    </Popover>
+    <>
+      <Popover>
+        <PopoverTrigger
+          id={CHARGE_ACTIONS_ID}
+          render={<Button variant="secondary" size="sm" disabled={items.length === 0} />}
+        >
+          <Ellipsis aria-hidden="true" /> {copyPt.otherActions}
+        </PopoverTrigger>
+        <PopoverContent align="end" size="menu">
+          <div className="grid min-w-64 gap-0.5">
+            {items.map(({ key, label, icon: Icon, run }) => (
+              <PopoverClose
+                key={key}
+                className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-control text-popover-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:shadow-focus [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
+                onClick={run}
+              >
+                <Icon aria-hidden="true" /> {label}
+              </PopoverClose>
+            ))}
+          </div>
+        </PopoverContent>
+      </Popover>
+      {ending && <ContractTerminationDialog contractId={ending} onClose={() => setEnding(null)} />}
+    </>
   );
 }
 
@@ -246,7 +255,13 @@ type ActionItem = { key: string; label: string; icon: LucideIcon; run: () => voi
 
 function actionItems(
   summary: NonNullable<StudentFinanceState["summary"]["data"]>,
-  { actions, contractId }: { actions: ChargeActions; contractId: string | undefined },
+  {
+    actions,
+    contractId,
+  }: {
+    actions: ChargeActions & { onEndContract: (contractId: string) => void };
+    contractId: string | undefined;
+  },
 ): ActionItem[] {
   // The hub's contract when one is chosen; otherwise the ones in force, as before periods.
   const contracts = contractId
@@ -285,15 +300,26 @@ function actionItems(
       icon: SlidersHorizontal,
       run: () => actions.onEditTerms(contractId),
     },
-    ...contracts.map((contract) => ({
-      key: contract.id,
-      label:
+    ...contracts.flatMap((contract) => {
+      const suffix =
         contracts.length > 1 && contract.startsOn
-          ? `${copyPt.renegotiateTerminate} · ${formatDateOnlyBR(contract.startsOn)}`
-          : copyPt.renegotiateTerminate,
-      icon: FilePenLine,
-      run: () => actions.onManageContract(contract.id),
-    })),
+          ? ` · ${formatDateOnlyBR(contract.startsOn)}`
+          : "";
+      return [
+        {
+          key: `reduce-${contract.id}`,
+          label: `${copyPt.reduceMonthly}${suffix}`,
+          icon: TrendingDown,
+          run: () => actions.onManageContract(contract.id),
+        },
+        {
+          key: `end-${contract.id}`,
+          label: `${copyPt.terminationMenu}${suffix}`,
+          icon: FileX2,
+          run: () => actions.onEndContract(contract.id),
+        },
+      ];
+    }),
   ];
   return items.filter((item): item is ActionItem => Boolean(item));
 }

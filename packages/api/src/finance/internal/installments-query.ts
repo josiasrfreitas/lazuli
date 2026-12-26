@@ -77,6 +77,7 @@ export type InstallmentQueryRow = Omit<
   | "payer"
   | "beneficiaries"
   | "suspendedUntil"
+  | "terminationRole"
   | "material"
   | "paidOn"
   | "paymentMethodNames"
@@ -169,6 +170,8 @@ export function ledgerQuery(input: QueryInput): QueryCreator<LedgerDatabase> {
       .where("Order.deleted_at", "is", null)
       .where("Order.cancelled_at", "is", null)
       .where("Payer.deleted_at", "is", null)
+      .where("Contract.deleted_at", "is", null)
+      .where(studentNotDeleted())
       .where(matchesStudent(input.studentId))
       .where(
         input.installmentIds
@@ -185,19 +188,39 @@ export function ledgerQuery(input: QueryInput): QueryCreator<LedgerDatabase> {
           ? sql<boolean>`true`
           : sql<boolean>`"Payer".id = ${input.payerId}::uuid`,
       )
-      .where(
-        input.contractId === undefined
-          ? sql<boolean>`true`
-          : sql<boolean>`"Order".contract_id = ${input.contractId}::uuid`,
-      );
+      .where(input.contractId === undefined ? sql<boolean>`true` : ofContract(input.contractId));
     return query;
   }) as object as QueryCreator<LedgerDatabase>;
+}
+
+/** The settlement of an ended contract belongs to it, although the order carries only its payer. */
+function ofContract(contractId: string): RawBuilder<boolean> {
+  return sql<boolean>`
+    ("Order".contract_id = ${contractId}::uuid or "Order".id::text = (
+      select ended.termination_snapshot->>'settlementOrderId' from "Contract" ended
+      where ended.id = ${contractId}::uuid
+    ))
+  `;
+}
+
+/** A charge of a deleted student is not collected, whoever its payer is. */
+function studentNotDeleted(): RawBuilder<boolean> {
+  return sql<boolean>`
+    not exists (
+        select 1 from "Student" owner
+        where owner.id = "Contract".student_id and owner.deleted_at is not null
+      ) and not exists (
+        select 1 from "OrderBeneficiary" link join "Student" owner on owner.id = link.student_id
+        where link.order_id = "Order".id and link.deleted_at is null
+          and owner.deleted_at is not null
+      )
+  `;
 }
 
 function matchesStudent(studentId: string | undefined): RawBuilder<boolean> {
   if (studentId === undefined) return sql<boolean>`true`;
   return sql<boolean>`
-    "Contract".deleted_at is null and exists (
+    exists (
         select 1 from "Student" student
         where student.id = ${studentId}::uuid and student.deleted_at is null
           and ("Contract".student_id = student.id or exists (

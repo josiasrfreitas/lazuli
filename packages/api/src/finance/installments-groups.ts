@@ -53,6 +53,7 @@ export function toPublicRow(
     description: chargeDescription({ kind: row.origin, description: row.description ?? null }),
     chargeSource: row.chargeSource,
     status: row.status,
+    ...(row.terminationRole ? { terminationRole: row.terminationRole } : {}),
     overdueDays: row.overdueDays,
     ...(row.suspendedUntil ? { suspendedUntil: row.suspendedUntil } : {}),
   };

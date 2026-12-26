@@ -76,8 +76,14 @@ export function originLabel(origin: FinanceInstallmentRow["origin"]): string {
   }[origin];
 }
 
-/** The name of a charge: what staff wrote says more than its kind, and replaces "Outro". */
-export function chargeLabel(row: Pick<FinanceInstallmentRow, "origin" | "description">): string {
+/**
+ * The name of a charge: the settlement of an ended contract is named as such; otherwise what staff
+ * wrote says more than its kind, and replaces "Outro".
+ */
+export function chargeLabel(
+  row: Pick<FinanceInstallmentRow, "origin" | "description" | "terminationRole">,
+): string {
+  if (row.terminationRole === "SETTLEMENT") return copyPt.terminationSettlement;
   if (!row.description) return originLabel(row.origin);
   return row.origin === "OTHER"
     ? row.description
@@ -91,6 +97,7 @@ type InstallmentStatusRow = Pick<
   | "overdueDays"
   | "collectibleBalanceCents"
   | "suspendedUntil"
+  | "terminationRole"
 >;
 
 export function installmentStatusBadge(
@@ -104,6 +111,12 @@ export function installmentStatusBadge(
       return { label: copyPt.paidFeminine, variant: "success" };
     }
     case "WAIVED": {
+      if (row.terminationRole === "REPLACED")
+        return {
+          label: copyPt.terminationReplaced,
+          variant: "neutral",
+          description: copyPt.terminationReplacedHint,
+        };
       return { label: copyPt.waivedFeminine, variant: "neutral" };
     }
     case "OVERDUE": {

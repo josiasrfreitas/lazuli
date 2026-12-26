@@ -1,101 +1,63 @@
 "use client";
 import copyPt from "../../../i18n/pt";
-import { useEffect, type FormEvent, type JSX as ReactJSX } from "react";
-import { ArrowRight, RefreshCw, X } from "lucide-react";
-import { Button } from "@lazuli/ui";
+import type { FormEvent, ReactElement } from "react";
+import { RefreshCw } from "lucide-react";
+import { Button, toastManager } from "@lazuli/ui";
+import type { ContractTerminationKind } from "@lazuli/validators";
 import { FinancialDialogLoading } from "~/features/financial-treatments/financial-dialog-loading";
 import { TaskDialog } from "~/features/shared/task-form";
 import { trpc } from "~/lib/trpc";
-import { TerminationView } from "./contract-termination-view";
-import { ContractRenegotiationMode } from "./contract-renegotiation-mode";
 import {
   terminationAmounts,
   useTerminationState,
   validateTermination,
   type TerminationPreview,
 } from "./contract-termination-state";
+import { TerminationView } from "./contract-termination-view";
 
-export function ContractTerminationDialog({
-  contractId,
-  onClose,
-  onReduce,
-  onBusyChange,
-}: {
+type DialogProps = {
   contractId: string;
+  /** What staff already said happened, when they come from the student's status. */
+  kind?: ContractTerminationKind | undefined;
   onClose: () => void;
-  onReduce?: (() => void) | undefined;
-  onBusyChange: (busy: boolean) => void;
-}): ReactJSX.Element {
+  onDone?: (() => void) | undefined;
+};
+
+/** Ends a contract, for good or for a pause, choosing which overdue installments are charged. */
+export function ContractTerminationDialog({ contractId, ...props }: DialogProps): ReactElement {
   const preview = trpc.finance.previewTermination.useQuery(
     { contractId },
     { retry: false, refetchOnWindowFocus: false },
   );
+  const refresh = (): void => void preview.refetch();
   if (preview.data)
     return (
       <TerminationForm
         key={preview.data.version}
+        {...props}
         preview={preview.data}
-        onClose={onClose}
-        onReduce={onReduce}
-        onBusyChange={onBusyChange}
-        onRefresh={() => {
-          void preview.refetch();
-        }}
+        onRefresh={refresh}
       />
     );
   return (
-    <TerminationPreviewLoading
-      pending={preview.isPending}
-      error={preview.error?.message}
-      onClose={onClose}
-      onReduce={onReduce}
-      onRetry={() => {
-        void preview.refetch();
-      }}
-    />
-  );
-}
-
-function TerminationPreviewLoading({
-  pending,
-  error,
-  onClose,
-  onRetry,
-  onReduce,
-}: {
-  pending: boolean;
-  error: string | undefined;
-  onClose: () => void;
-  onRetry: () => void;
-  onReduce?: (() => void) | undefined;
-}): ReactJSX.Element {
-  return (
     <TaskDialog
-      embedded
       layout="termination"
       bodyLayout="termination"
       size="wide"
-      compactHeader
-      headerAction={
-        onReduce ? <ContractRenegotiationMode value="terminate" onChange={onReduce} /> : undefined
-      }
-      actionSize="sm"
-      title={copyPt.renegotiateContract}
-      description={copyPt.checkTheHitBeforeYouConfirm}
-      onClose={onClose}
+      title={copyPt.terminationTitle}
+      description={copyPt.terminationLoadingDescription}
+      onClose={props.onClose}
       pending={false}
       formId="termination-loading"
-      firstField="termination-fee"
-      submitLabel="Revisar rescisão"
-      submitIcon={<ArrowRight aria-hidden="true" />}
-      cancelIcon={<X aria-hidden="true" />}
+      firstField=""
+      submitLabel={copyPt.terminationReview}
       submitDisabled
-      error={error}
+      error={preview.error?.message}
     >
-      {pending ? (
+      {preview.isPending ? (
         <FinancialDialogLoading termination />
       ) : (
-        <Button variant="secondary" onClick={onRetry}>
+        <Button variant="secondary" onClick={refresh}>
           <RefreshCw aria-hidden="true" />
           {copyPt.tryAgain2}
         </Button>
@@ -106,71 +68,47 @@ function TerminationPreviewLoading({
 
 function TerminationForm({
   preview,
+  kind,
   onClose,
+  onDone,
   onRefresh,
-  onReduce,
-  onBusyChange,
-}: {
+}: Omit<DialogProps, "contractId"> & {
   preview: TerminationPreview;
-  onClose: () => void;
   onRefresh: () => void;
-  onReduce?: (() => void) | undefined;
-  onBusyChange: (busy: boolean) => void;
-}): ReactJSX.Element {
+}): ReactElement {
   const utils = trpc.useUtils();
-  const state = useTerminationState(preview);
+  const state = useTerminationState(preview, kind);
   const mutation = trpc.finance.confirmTermination.useMutation({
-    onSuccess: async () => {
+    onSuccess: async (_result, { kind: confirmed }) => {
       await utils.invalidate();
+      toastManager.add({
+        title:
+          confirmed === "PAUSE" ? copyPt.terminationDonePause : copyPt.terminationDoneWithdrawal,
+        type: "success",
+      });
       onClose();
+      onDone?.();
     },
   });
-  useEffect(() => onBusyChange(mutation.isPending), [mutation.isPending, onBusyChange]);
-  const amounts = terminationAmounts(preview, state);
+  const amounts = terminationAmounts(preview, state.draft);
+  const submit = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    if (mutation.isPending) return;
+    const { input, errors } = validateTermination(preview, { draft: state.draft, amounts });
+    if (!input) {
+      state.setErrors(errors);
+      return;
+    }
+    if (state.review) mutation.mutate(input);
+    else state.setReview(true);
+  };
   return (
     <TerminationView
-      preview={preview}
-      state={state}
-      amounts={amounts}
-      onClose={onClose}
-      onReduce={onReduce}
-      onRefresh={onRefresh}
-      onSubmit={(event) =>
-        submitTermination(event, { preview, state, amounts, confirm: mutation.mutate })
-      }
+      {...{ preview, state, amounts, onClose, onRefresh }}
+      onSubmit={submit}
       onReset={mutation.reset}
       pending={mutation.isPending}
       mutationError={mutation.error?.message}
     />
   );
-}
-
-function submitTermination(
-  event: FormEvent<HTMLFormElement>,
-  {
-    preview,
-    state,
-    amounts,
-    confirm,
-  }: {
-    preview: TerminationPreview;
-    state: ReturnType<typeof useTerminationState>;
-    amounts: ReturnType<typeof terminationAmounts>;
-    confirm: (input: NonNullable<ReturnType<typeof validateTermination>["input"]>) => void;
-  },
-): void {
-  event.preventDefault();
-  state.setError(undefined);
-  state.setEnrollmentError(undefined);
-  const validation = validateTermination(preview, { state, amounts });
-  if (!validation.input) {
-    if (validation.field === "enrollment") state.setEnrollmentError(validation.error);
-    else state.setError(validation.error);
-    return;
-  }
-  if (!state.review) {
-    state.setReview(true);
-    return;
-  }
-  confirm(validation.input);
 }

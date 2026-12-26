@@ -15,7 +15,7 @@ import {
   type StudentContractPreviewInput,
 } from "@lazuli/domain";
 import type { Prisma } from "@lazuli/db";
-import type { ChargeSource } from "@lazuli/validators";
+import type { ChargeSource, ContractTerminationKind } from "@lazuli/validators";
 import { chargeDescription, chargeSource } from "./charge-source.js";
 import { sql } from "kysely";
 import { notFound } from "../../trpc/errors.js";
@@ -162,14 +162,36 @@ function debtState(totals: {
 async function readLatestTermination(
   database: FinanceDatabase,
   studentId: string,
-): Promise<{ contractId: string; date: string } | null> {
+): Promise<{
+  contractId: string;
+  date: string;
+  kind: ContractTerminationKind;
+  /** Whether anything was left to pay when the contract ended. */
+  hasSettlement: boolean;
+} | null> {
   const contract = await database.contract.findFirst({
     where: { studentId, deletedAt: null, terminatedAt: { not: null } },
-    select: { id: true, terminatedAt: true },
+    select: { id: true, terminatedAt: true, terminationSnapshot: true },
     orderBy: [{ terminatedAt: "desc" }, { id: "desc" }],
   });
   return contract?.terminatedAt
-    ? { contractId: contract.id, date: saoPauloDateOnly(contract.terminatedAt) }
+    ? {
+        contractId: contract.id,
+        date: saoPauloDateOnly(contract.terminatedAt),
+        kind: terminationKind(contract.terminationSnapshot),
+        hasSettlement: snapshotValue(contract.terminationSnapshot, "settlementOrderId") !== null,
+      }
+    : null;
+}
+
+/** Terminations recorded before pauses existed carry no kind. */
+function terminationKind(snapshot: Prisma.JsonValue): ContractTerminationKind {
+  return snapshotValue(snapshot, "kind") === "PAUSE" ? "PAUSE" : "WITHDRAWAL";
+}
+
+function snapshotValue(snapshot: Prisma.JsonValue, key: string): Prisma.JsonValue {
+  return typeof snapshot === "object" && snapshot !== null && !Array.isArray(snapshot)
+    ? (snapshot[key] ?? null)
     : null;
 }
 

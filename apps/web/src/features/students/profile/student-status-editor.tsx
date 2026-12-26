@@ -5,7 +5,9 @@ import { Button, ToastAlert } from "@lazuli/ui";
 import { studentStatusSchema, STUDENT_STATUS_LABELS } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
 import { SelectControl } from "../../classes/form-controls";
+import { ContractTerminationDialog } from "./contract-termination-dialog";
 import type { StudentProfile } from "./logic";
+import { OpenTuitionQuestion, useTuitionDecision } from "./open-tuition-question";
 import styles from "./student-registration.module.css";
 
 export function StudentStatusEditor({
@@ -31,43 +33,96 @@ export function StudentStatusEditor({
       onSaved();
     },
   });
-  const choices = profile.availableStatuses.map((value) => ({
+  const dirty = status !== profile.contact.status;
+  const { ending, setEnding, ...decision } = useTuitionDecision(
+    profile.id,
+    dirty && (status === "DROPPED" || status === "SUSPENDED"),
+  );
+  return (
+    <>
+      <form
+        className={styles.editor}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (dirty && !change.isPending)
+            decision.answer(() => change.mutate({ id: profile.id, status }));
+        }}
+      >
+        <SelectControl
+          name="student-status"
+          label={copyPt.status}
+          choices={statusChoices(profile)}
+          value={status}
+          onChange={(value) => {
+            const next = studentStatusSchema.parse(value);
+            setStatus(next);
+            onDirtyChange(next !== profile.contact.status);
+          }}
+        />
+        <StatusConsequence status={status} dirty={dirty} />
+        <OpenTuitionQuestion {...decision} />
+        {change.error && <ToastAlert variant="destructive">{change.error.message}</ToastAlert>}
+        <div className={styles.editActions}>
+          <Button type="button" variant="ghost" disabled={change.isPending} onClick={onCancel}>
+            {copyPt.cancel}
+          </Button>
+          <Button
+            type="submit"
+            disabled={!dirty || decision.tuition.kind === "loading"}
+            loading={change.isPending}
+          >
+            {decision.endsContract ? copyPt.statusContinueToContract : copyPt.saveChanges}
+          </Button>
+        </div>
+      </form>
+      {ending && (
+        <EndingContract
+          {...{ status, onSaved }}
+          contractId={ending}
+          onClose={() => setEnding(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function StatusConsequence({
+  status,
+  dirty,
+}: {
+  status: StudentProfile["contact"]["status"];
+  dirty: boolean;
+}): ReactElement | null {
+  if (status === "INACTIVE") return <p>{copyPt.noReturnFromTheStudentOrGuardian}</p>;
+  return dirty && ["COMPLETED", "DROPPED", "SUSPENDED"].includes(status) ? (
+    <p>{copyPt.enrollmentsProgressWillClosedTodayIfEntryWillCancelled}</p>
+  ) : null;
+}
+
+function EndingContract({
+  status,
+  contractId,
+  onClose,
+  onSaved,
+}: {
+  status: StudentProfile["contact"]["status"];
+  contractId: string;
+  onClose: () => void;
+  onSaved: () => void;
+}): ReactElement {
+  return (
+    <ContractTerminationDialog
+      contractId={contractId}
+      kind={status === "SUSPENDED" ? "PAUSE" : "WITHDRAWAL"}
+      onClose={onClose}
+      onDone={onSaved}
+    />
+  );
+}
+
+function statusChoices(profile: StudentProfile): { value: string; label: string }[] {
+  return profile.availableStatuses.map((value) => ({
     value,
     label: STUDENT_STATUS_LABELS[value],
   }));
-  const dirty = status !== profile.contact.status;
-  return (
-    <form
-      className={styles.editor}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (dirty && !change.isPending) change.mutate({ id: profile.id, status });
-      }}
-    >
-      <SelectControl
-        name="student-status"
-        label={copyPt.status}
-        choices={choices}
-        value={status}
-        onChange={(value) => {
-          const next = studentStatusSchema.parse(value);
-          setStatus(next);
-          onDirtyChange(next !== profile.contact.status);
-        }}
-      />
-      {status === "INACTIVE" && <p>{copyPt.noReturnFromTheStudentOrGuardian}</p>}
-      {dirty && ["COMPLETED", "DROPPED", "SUSPENDED"].includes(status) && (
-        <p>{copyPt.enrollmentsProgressWillClosedTodayIfEntryWillCancelled}</p>
-      )}
-      {change.error && <ToastAlert variant="destructive">{change.error.message}</ToastAlert>}
-      <div className={styles.editActions}>
-        <Button type="button" variant="ghost" disabled={change.isPending} onClick={onCancel}>
-          {copyPt.cancel}
-        </Button>
-        <Button type="submit" disabled={!dirty} loading={change.isPending}>
-          {copyPt.saveChanges}
-        </Button>
-      </div>
-    </form>
-  );
 }
