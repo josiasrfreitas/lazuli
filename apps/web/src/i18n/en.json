@@ -8250,5 +8250,21 @@
   "removePlannedBookDescription": "The book is no longer listed as agreed in this contract. Nothing was charged for it.",
   "removePlannedBookReason": "Reason for removal",
   "removePlannedBookKeep": "Keep book",
-  "removePlannedBookDone": "Book removed from the contract"
+  "removePlannedBookDone": "Book removed from the contract",
+  "undoTreatment": "Undo negotiation",
+  "undoTreatmentPending": "Undoing…",
+  "undoTreatmentDescription": "The installment goes back to what it was before the negotiation.",
+  "formatUndoTreatmentOf": "{0} · installment {1}, negotiated on {2} by {3}",
+  "formatUndoTreatmentFrom": "Undo the negotiation of {0}",
+  "formatUndoTreatmentDueDate": "The due date goes back from {0} to {1}.",
+  "formatUndoTreatmentCharges": "The {0} of forgiven charges no longer applies.",
+  "undoTreatmentKeepsHistory": "The negotiation stays in the history, marked as undone.",
+  "undoTreatmentReasonExample": "E.g.: the family had already paid before the agreement.",
+  "undoTreatmentDone": "Negotiation undone",
+  "undoTreatmentUncertain": "Could not confirm whether the negotiation was undone. Try again: it will not be undone twice.",
+  "undoTreatmentMissing": "This installment has no negotiation in force.",
+  "formatUndoneTreatment": "Undone by {0} on {1}",
+  "payZeroInterest": "No interest on this payment",
+  "formatPayBeforeAgreement": "This date is before the negotiation of {0}: the amount counts only what existed on the payment day.",
+  "formatPayStillOwedLater": "With the later entries, {0} remain open."
 }

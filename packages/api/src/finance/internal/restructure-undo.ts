@@ -125,7 +125,7 @@ function installmentBlock(after: InstallmentState, row: InstallmentRow | undefin
   if (current.waived !== after.waived)
     return `${name} foi dispensada depois desta alteração. Faça um novo remanejamento.`;
   if (!sameIds(current.agreementIds, after.agreementIds))
-    return `${name} teve o vencimento negociado depois desta alteração. Faça um novo remanejamento.`;
+    return `${name} teve uma negociação feita ou desfeita depois desta alteração. Faça um novo remanejamento.`;
   if (!sameIds(adjustmentIds, after.adjustmentIds))
     return `${name} teve encargo, desconto ou redução lançado depois desta alteração. Faça um novo remanejamento.`;
   if (
@@ -174,11 +174,15 @@ export async function restructureHistory(
   }));
 }
 
+/** Who undoes, when and why, as kept beside everything taken back. */
+type Undoer = { staffUserId: string; actorName: string; reason: string; now: Date };
+
 async function restoreInstallment(
   database: FinanceDatabase,
-  input: { row: UndoData["installments"][number]; parked: number; staffUserId: string; now: Date },
+  input: { row: UndoData["installments"][number]; parked: number; undoer: Undoer },
 ): Promise<void> {
-  const { row, parked, staffUserId, now } = input;
+  const { row, parked, undoer } = input;
+  const { staffUserId, actorName, reason, now } = undoer;
   const { id, before, after } = row;
   if (!before) {
     await database.installment.update({
@@ -201,7 +205,15 @@ async function restoreInstallment(
     where: { id: { in: added("adjustmentIds") } },
     data: { deletedAt: now, updatedById: staffUserId },
   });
-  await database.installmentAgreement.deleteMany({ where: { id: { in: added("agreementIds") } } });
+  await database.installmentAgreement.updateMany({
+    where: { id: { in: added("agreementIds") }, deletedAt: null },
+    data: {
+      deletedAt: now,
+      undoneById: staffUserId,
+      undoneByName: actorName,
+      undoReason: reason,
+    },
+  });
   await database.installment.update({
     where: { id },
     data: {
@@ -241,11 +253,11 @@ async function restore(
     contractId: string;
     undo: UndoData;
     state: TuitionState;
-    staffUserId: string;
-    now: Date;
+    undoer: Undoer;
   },
 ): Promise<void> {
-  const { contractId, undo, state, staffUserId, now } = input;
+  const { contractId, undo, state, undoer } = input;
+  const { staffUserId, now } = undoer;
   const { endsOn, ...fields } = undo.contract.before;
   if (Object.keys(undo.contract.before).length > 0)
     await database.contract.update({
@@ -266,7 +278,7 @@ async function restore(
     ...[...state.installments.values()].map((row) => row.state.sequenceNumber),
   );
   for (const [index, row] of rows.entries())
-    await restoreInstallment(database, { row, parked: highest + index + 1, staffUserId, now });
+    await restoreInstallment(database, { row, parked: highest + index + 1, undoer });
   const previous = new Map(
     rows.flatMap((row) => (row.before ? [[row.id, row.before.sequenceNumber] as const] : [])),
   );
@@ -305,37 +317,19 @@ export async function undoContractRestructure(
   const blocked = blockedBy(entry, current);
   if (blocked) throw badRequest(blocked);
   const undo = entry.data.undo!;
-  // Agreements have no soft delete; the full rows stay in this record.
-  const cancelledAgreements = await database.installmentAgreement.findMany({
-    where: {
-      id: {
-        in: undo.installments.flatMap((row) =>
-          row.after.agreementIds.filter((id) => !row.before?.agreementIds.includes(id)),
-        ),
-      },
-    },
-  });
-  await restore(database, { contractId, undo, state: current.state, staffUserId, now });
+  const reason = values.reason ?? `Desfeita a alteração de ${label(entry)}`;
+  const undoer = { staffUserId, actorName, reason, now };
+  await restore(database, { contractId, undo, state: current.state, undoer });
   const audit = await database.contractRestructure.create({
     data: {
       commandId,
       contractId,
       fingerprint,
-      reason: values.reason ?? `Desfeita a alteração de ${label(entry)}`,
+      reason,
       actorId: staffUserId,
       actorName,
       effectiveDate: toDateOnly(saoPauloDateOnly(now)),
-      snapshot: {
-        undoes: entry.id,
-        restored: undo,
-        cancelledAgreements: cancelledAgreements.map((row) => ({
-          ...row,
-          effectiveDate: toDateOnlyString(row.effectiveDate),
-          previousDueDate: toDateOnlyString(row.previousDueDate),
-          newDueDate: row.newDueDate && toDateOnlyString(row.newDueDate),
-          createdAt: row.createdAt.toISOString(),
-        })),
-      },
+      snapshot: { undoes: entry.id, restored: undo },
     },
   });
   return { contractId, restructureId: audit.id };

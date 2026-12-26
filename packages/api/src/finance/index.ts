@@ -21,10 +21,12 @@ import { expenseOperations, type ExpenseOperations } from "./internal/expenses.j
 import { treatmentInstallments } from "./internal/treatment-data.js";
 import { previewTreatment } from "./internal/treatment-preview.js";
 import { confirmTreatment, treatmentHistory } from "./internal/treatment-confirm.js";
+import { treatmentUndoOptions, undoTreatment } from "./internal/treatment-undo.js";
 import type {
   FinancialTreatmentInstallments,
   FinancialTreatmentPreview,
   FinancialTreatmentConfirm,
+  FinancialTreatmentUndo,
 } from "@lazuli/validators";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { readContract } from "./internal/contract-detail.js";
@@ -141,6 +143,9 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     previewTreatment: (values, now) => previewTreatment(db, { values, now }),
     confirmTreatment: (values, { actorName, now }) =>
       confirmTreatment({ database: db, values, actor: { id: staffUserId, name: actorName }, now }),
+    treatmentUndoOptions: (installmentId) => treatmentUndoOptions(db, installmentId),
+    undoTreatment: (values, { actorName, now }) =>
+      undoTreatment({ database: db, values, actor: { id: staffUserId, name: actorName }, now }),
     treatmentHistory: (studentId) => treatmentHistory(db, studentId),
     previewTermination: (id, now) => previewContractTermination(db, { contractId: id, now }),
     confirmTermination: (values, now) =>
@@ -248,6 +253,11 @@ export interface FinanceModule
     values: FinancialTreatmentConfirm,
     context: { actorName: string; now: Date },
   ) => ReturnType<typeof confirmTreatment>;
+  treatmentUndoOptions: (installmentId: string) => ReturnType<typeof treatmentUndoOptions>;
+  undoTreatment: (
+    values: FinancialTreatmentUndo,
+    context: { actorName: string; now: Date },
+  ) => ReturnType<typeof undoTreatment>;
   treatmentHistory: (studentId: string) => ReturnType<typeof treatmentHistory>;
   readContract: (id: string, now: Date) => ReturnType<typeof readContract>;
   addContractMaterial: (values: AddContractMaterialInput) => ReturnType<typeof addContractMaterial>;

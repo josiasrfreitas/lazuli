@@ -3,7 +3,8 @@ import type { PaymentAllocation, PaymentEntry } from "@lazuli/db";
 import type { PaymentCardFee } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { assertFeeFitsMethod } from "./card-fee.js";
-import type { FinanceDatabase } from "./shared.js";
+import { reconcileAfterPayment } from "./settlement-corrections.js";
+import { type FinanceDatabase, toDateOnlyString } from "./shared.js";
 
 export type PaymentAllocationInput = {
   installmentId: string;
@@ -111,6 +112,11 @@ export async function persistPayment(input: {
   });
 
   const allocations = await persistAllocations(input, paymentEntry.id);
+  await reconcileAfterPayment(input.database, {
+    installmentIds: allocations.map((row) => row.installmentId),
+    date: toDateOnlyString(input.values.date),
+    staffUserId: input.staffUserId,
+  });
   return { paymentEntry, allocations };
 }
 

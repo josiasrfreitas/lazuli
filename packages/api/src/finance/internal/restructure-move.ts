@@ -66,7 +66,7 @@ function amounts(item: SettlementItem, clock: Clock): Amounts {
 function assertDateOpen(item: SettlementItem): void {
   if (item.agreements.length > 0)
     throw badRequest(
-      `Parcela ${item.sequenceNumber}: tem negociação registrada. Mude o vencimento em Negociar parcelas.`,
+      `Parcela ${item.sequenceNumber}: tem negociação registrada. Mude o vencimento em Negociar parcelas ou desfaça a negociação.`,
     );
 }
 

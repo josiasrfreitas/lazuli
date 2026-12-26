@@ -5,7 +5,9 @@ import { reversedCardFeeCents, saoPauloDateOnly, type CardFeeBearer } from "@laz
 import type { financeReversePaymentInputSchema, z } from "@lazuli/validators";
 
 import { badRequest, notFound } from "../../trpc/errors.js";
-import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
+import { lockInstallments } from "./payment-store.js";
+import { releaseCancelledEntries } from "./payment-cancellation.js";
+import { sortStrings, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 export type ReversePaymentInput = z.infer<typeof financeReversePaymentInputSchema>;
 const DATE_ONLY_LENGTH = 10;
@@ -253,7 +255,7 @@ export async function reversePayment(input: {
   assertAvailableAllocations({ values, payment, amountCents });
   await validateRefundMethod(database, values);
   const occurredOn = reversalDate({ values, paymentDate: payment.date, now: input.now });
-  return database.paymentReversal.create({
+  const reversal = await database.paymentReversal.create({
     data: {
       commandId: values.commandId,
       commandFingerprint: fingerprint(values),
@@ -274,6 +276,15 @@ export async function reversePayment(input: {
     },
     select: { id: true, paymentEntryId: true, kind: true, amountCents: true },
   });
+  if (values.kind === "CANCELLATION") {
+    const cancelled = new Set(values.allocations.map((row) => row.paymentAllocationId));
+    const installmentIds = payment.allocations
+      .filter((row) => cancelled.has(row.id))
+      .map((row) => row.installmentId);
+    await lockInstallments(database, sortStrings(installmentIds));
+    await releaseCancelledEntries(database, { installmentIds, staffUserId: input.staffUserId });
+  }
+  return reversal;
 }
 
 /** Another return changes the balance and the share of the fee that was shown. */

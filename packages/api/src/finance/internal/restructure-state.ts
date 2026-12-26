@@ -55,7 +55,7 @@ const stateInclude = {
     select: { id: true, reason: true, effectiveDate: true, createdAt: true },
     orderBy: { id: "asc" },
   },
-  agreements: { select: { id: true }, orderBy: { id: "asc" } },
+  agreements: { where: { deletedAt: null }, select: { id: true }, orderBy: { id: "asc" } },
   allocations: {
     where: { deletedAt: null, paymentEntry: { deletedAt: null } },
     select: {

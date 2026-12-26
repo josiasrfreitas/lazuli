@@ -8250,5 +8250,21 @@
   "removePlannedBookDescription": "O livro deixa de constar como combinado neste contrato. Nada foi cobrado por ele.",
   "removePlannedBookReason": "Motivo da remoção",
   "removePlannedBookKeep": "Manter livro",
-  "removePlannedBookDone": "Livro removido do contrato"
+  "removePlannedBookDone": "Livro removido do contrato",
+  "undoTreatment": "Desfazer negociação",
+  "undoTreatmentPending": "Desfazendo…",
+  "undoTreatmentDescription": "A parcela volta a valer como antes da negociação.",
+  "formatUndoTreatmentOf": "{0} · parcela {1}, negociada em {2} por {3}",
+  "formatUndoTreatmentFrom": "Desfazer a negociação de {0}",
+  "formatUndoTreatmentDueDate": "O vencimento volta de {0} para {1}.",
+  "formatUndoTreatmentCharges": "O perdão de {0} em encargos deixa de valer.",
+  "undoTreatmentKeepsHistory": "A negociação continua no histórico, marcada como desfeita.",
+  "undoTreatmentReasonExample": "Ex.: a família já havia pago antes do acordo.",
+  "undoTreatmentDone": "Negociação desfeita",
+  "undoTreatmentUncertain": "Não foi possível confirmar se a negociação foi desfeita. Tente de novo: ela não será desfeita duas vezes.",
+  "undoTreatmentMissing": "Esta parcela não tem negociação em vigor.",
+  "formatUndoneTreatment": "Desfeita por {0} em {1}",
+  "payZeroInterest": "Sem juros neste pagamento",
+  "formatPayBeforeAgreement": "Esta data é anterior à negociação de {0}: o valor considera só o que já existia no dia do pagamento.",
+  "formatPayStillOwedLater": "Com os lançamentos posteriores, ficam {0} em aberto."
 }

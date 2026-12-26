@@ -1,4 +1,5 @@
 import { settlementLine, type SettlementItem } from "./settlement-data.js";
+import { CORRECTION_REASONS } from "./settlement-history.js";
 import type { FinanceDatabase } from "./shared.js";
 
 type Clock = { today: string; now: Date };
@@ -11,13 +12,16 @@ export type InterestCorrection = {
   afterCents: number;
 };
 
-const isPosted = (row: Adjustment): boolean => row.type === "INTEREST" && !row.chargeOnly;
+const isInterest = (row: Adjustment): boolean => row.type === "INTEREST" && !row.chargeOnly;
+/** Interest taken back by a backdated payment belongs with the interest it corrects. */
+const isPosted = (row: Adjustment): boolean =>
+  isInterest(row) || (row.type === "CORRECTION" && row.reason === CORRECTION_REASONS.interest);
 const sum = (rows: Adjustment[]): number => rows.reduce((total, row) => total + row.amountCents, 0);
 
 /** Interest the terms produce up to today, whatever was already posted. */
 function accruedInterest(item: SettlementItem, { today, now }: Clock): number {
   const posted = item.adjustments.filter((row) => isPosted(row));
-  const [first] = posted;
+  const first = posted.find((row) => isInterest(row));
   // The same cents as a plain charge keep the balance and leave all interest to be calculated.
   const neutral = first && {
     ...first,
@@ -61,7 +65,7 @@ export function withInterest(
   correction: InterestCorrection | null,
 ): SettlementItem {
   if (!correction) return item;
-  const replaced = item.adjustments.find((row) => isPosted(row))!;
+  const replaced = item.adjustments.find((row) => isInterest(row))!;
   return {
     ...item,
     adjustments: [
