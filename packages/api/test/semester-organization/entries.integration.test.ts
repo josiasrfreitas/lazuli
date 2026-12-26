@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, beforeEach, describe, it } from "node:test";
 import { createCaller, type StaffUser } from "@lazuli/api";
-import { db } from "@lazuli/db";
+import { db, type Prisma } from "@lazuli/db";
 import { SESSIONS_GENERATE_WORKFLOW } from "@lazuli/job-contracts";
 import {
   cleanEnrollmentFixtures,
@@ -451,32 +451,46 @@ for (const { moment, today } of MOMENTS)
       assert.ok(row.publishedAt);
     });
 
-    void it("holds only the lead whose level is not confirmed yet", async () => {
+    void it("holds only the lead that cannot enroll yet, with the reason", async () => {
       const scope = await scene(today);
       const studentId = await scope.student("Interessado");
-      const id = await propose(scope, { studentId });
-      const { stageId } = await db.semesterPlacement.findUniqueOrThrow({ where: { id } });
+      const classmate = await scope.student("Colega");
+      await propose(scope, { studentId });
+      const ready = await propose(scope, { studentId: classmate });
       const lead = await db.admissionCandidate.create({
         data: {
           fullName: `${config.prefix}Interessado`,
           phone: "11999990489",
           status: "WAITING",
-          stageId,
+          stageId: scope.firstId,
           studentId,
           recordedById: admin.id,
         },
       });
+      const blockersWith = async (
+        data: Prisma.AdmissionCandidateUncheckedUpdateInput,
+      ): Promise<string[] | undefined> => {
+        await db.admissionCandidate.update({ where: { id: lead.id }, data });
+        const row = await rowOf(scope, studentId);
+        return row?.blockers;
+      };
       try {
-        const held = await rowOf(scope, studentId);
-        assert.deepEqual(held?.blockers, [
+        assert.deepEqual(await blockersWith({}), [
           "Confirme a experiência e o estágio no cadastro do lead",
         ]);
-        await db.admissionCandidate.update({
-          where: { id: lead.id },
-          data: { englishExperience: "NONE" },
+        assert.deepEqual(await blockersWith({ englishExperience: "SOME" }), [
+          "Conclua o nivelamento e registre o estágio antes da matrícula",
+        ]);
+        assert.deepEqual(
+          await blockersWith({ englishExperience: "NONE", contactRole: "GUARDIAN" }),
+          ["Informe nome e telefone ou e-mail do responsável para matricular o menor"],
+        );
+        assert.equal(await publish(scope, { id: ready }), 1);
+        const guardian = await db.guardian.create({
+          data: { fullName: `${config.prefix}Mãe`, phone: "11999990488" },
         });
-        const ready = await rowOf(scope, studentId);
-        assert.deepEqual(ready?.blockers, []);
+        await db.student.update({ where: { id: studentId }, data: { guardianId: guardian.id } });
+        assert.deepEqual(await blockersWith({}), []);
       } finally {
         await db.admissionCandidate.delete({ where: { id: lead.id } });
       }

@@ -22,9 +22,7 @@ import {
 import { requestSessionGeneration } from "../session-generation/requests.js";
 import { recordActivity } from "../activity/record.js";
 import { badRequest, notFound } from "../trpc/errors.js";
-import { lockCandidate, readCandidate } from "../admissions/candidates.js";
-import { assertPlacementReady } from "../admissions/placement.js";
-import { requireLeadGuardian } from "../admissions/guardian.js";
+import { lockCandidate } from "../admissions/candidates.js";
 import {
   lockSemester,
   assertVersion,
@@ -35,7 +33,6 @@ import {
 import { readSemester, type PlacementRow } from "./queries.js";
 
 type Plan = Prisma.SemesterClassPlanGetPayload<Prisma.SemesterClassPlanDefaultArgs>;
-type Lead = Prisma.AdmissionCandidateGetPayload<Prisma.AdmissionCandidateDefaultArgs>;
 type CurrentPlan = Awaited<ReturnType<typeof readSemester>>["plans"][number];
 type BoardPlacement = Awaited<ReturnType<typeof readSemester>>["placements"][number];
 const PLAN_NOT_FOUND = "Turma planejada não encontrada.";
@@ -58,10 +55,9 @@ export async function publishPlacements(
   if (!plan) throw notFound(PLAN_NOT_FOUND);
   const semester = await lockSemester(context, plan.semesterId);
   await lockTeacher(context.database, plan.teacherId ?? "");
-  const leads = await lockPublicationTargets(context, { plan, semester, input });
+  await lockPublicationTargets(context, { plan, semester, input });
   const board = await readSemester(context, semester.id);
   const { current, selected } = selectPublication(context, { board, plan, semester, input });
-  await assertPublicationLeads(context, { leads, selected });
   await assertPublicationTeacher(context, { current, selected, semester });
   const { classId, generationRequestId } = await publicationClass(context, {
     current,
@@ -96,7 +92,7 @@ export async function publishPlacements(
 async function lockPublicationTargets(
   context: OrganizationContext,
   { plan, semester, input }: { plan: Plan; semester: Period; input: PublishSemesterInput },
-): Promise<Lead[]> {
+): Promise<void> {
   const targets = await context.database.semesterPlacement.findMany({
     where: {
       id: { in: input.placements.map((row) => row.id) },
@@ -118,7 +114,6 @@ async function lockPublicationTargets(
   for (const lead of leads) await lockCandidate(context.database, lead.id);
   for (const studentId of [...new Set(targets.map((row) => row.studentId))].toSorted())
     await lockStudentEnrollment(context.database, studentId);
-  return leads;
 }
 
 function selectPublication(
@@ -172,31 +167,6 @@ function selectedPlacement(
   if (row.publishedAt) throw badRequest("Um dos alunos já foi publicado. Atualize a página.");
   if (row.blockers.length > 0) throw badRequest(`${row.studentName}: ${row.blockers.join("; ")}.`);
   return row;
-}
-
-async function assertPublicationLeads(
-  context: OrganizationContext,
-  { leads, selected }: { leads: Lead[]; selected: BoardPlacement[] },
-): Promise<void> {
-  for (const lead of leads) {
-    const candidate = await readCandidate(context.database, lead.id);
-    const row = selected.find((item) => item.studentId === candidate.studentId);
-    if (!row) continue;
-    if (
-      !candidate.stageId ||
-      candidate.stageId !== row.stageId ||
-      candidate.englishExperience === "UNKNOWN"
-    )
-      throw badRequest(
-        `${candidate.fullName}: confirme a experiência e o estágio no cadastro do lead.`,
-      );
-    if (candidate.englishExperience === "SOME")
-      await assertPlacementReady(context.database, candidate);
-    await requireLeadGuardian(context.database, {
-      candidate,
-      student: { mode: "existing", id: row.studentId },
-    });
-  }
 }
 
 async function assertPublicationTeacher(

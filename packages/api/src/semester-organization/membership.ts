@@ -105,23 +105,3 @@ export async function placementConflicts(
 
 export const conflictBlockers = (conflict: EnrollmentConflict | null): string[] =>
   conflict ? [`Já tem matrícula aberta em ${conflict.className} (${conflict.semesterName})`] : [];
-
-/** Proposals of a waiting lead that publication would refuse, taking the whole class with it. */
-export async function unconfirmedLeads(
-  context: OrganizationContext,
-  semesterId: string,
-): Promise<Set<string>> {
-  const { rows } = await sql<{ id: string }>`
-    SELECT placement.id
-    FROM "SemesterPlacement" AS placement
-    JOIN "AdmissionCandidate" AS lead ON lead.student_id = placement.student_id
-      AND lead.status = 'WAITING' AND lead.deleted_at IS NULL
-    WHERE placement.semester_id = ${semesterId}::uuid AND placement.deleted_at IS NULL
-      AND placement.published_at IS NULL AND placement.declined_at IS NULL
-      AND (lead.english_experience = 'UNKNOWN' OR lead.stage_id IS DISTINCT FROM placement.stage_id)
-  `.execute(context.database.$kysely);
-  return new Set(rows.map((row) => row.id));
-}
-
-export const leadBlockers = (unconfirmed: boolean): string[] =>
-  unconfirmed ? ["Confirme a experiência e o estágio no cadastro do lead"] : [];
