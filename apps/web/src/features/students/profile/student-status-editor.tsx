@@ -33,10 +33,6 @@ export function StudentStatusEditor({
       onSaved();
     },
   });
-  const choices = profile.availableStatuses.map((value) => ({
-    value,
-    label: STUDENT_STATUS_LABELS[value],
-  }));
   const dirty = status !== profile.contact.status;
   const { ending, setEnding, ...decision } = useTuitionDecision(
     profile.id,
@@ -55,7 +51,7 @@ export function StudentStatusEditor({
         <SelectControl
           name="student-status"
           label={copyPt.status}
-          choices={choices}
+          choices={statusChoices(profile)}
           value={status}
           onChange={(value) => {
             const next = studentStatusSchema.parse(value);
@@ -80,11 +76,10 @@ export function StudentStatusEditor({
         </div>
       </form>
       {ending && (
-        <ContractTerminationDialog
+        <EndingContract
+          {...{ status, onSaved }}
           contractId={ending}
-          kind={status === "SUSPENDED" ? "PAUSE" : "WITHDRAWAL"}
           onClose={() => setEnding(null)}
-          onDone={onSaved}
         />
       )}
     </>
@@ -102,4 +97,32 @@ function StatusConsequence({
   return dirty && ["COMPLETED", "DROPPED", "SUSPENDED"].includes(status) ? (
     <p>{copyPt.enrollmentsProgressWillClosedTodayIfEntryWillCancelled}</p>
   ) : null;
+}
+
+function EndingContract({
+  status,
+  contractId,
+  onClose,
+  onSaved,
+}: {
+  status: StudentProfile["contact"]["status"];
+  contractId: string;
+  onClose: () => void;
+  onSaved: () => void;
+}): ReactElement {
+  return (
+    <ContractTerminationDialog
+      contractId={contractId}
+      kind={status === "SUSPENDED" ? "PAUSE" : "WITHDRAWAL"}
+      onClose={onClose}
+      onDone={onSaved}
+    />
+  );
+}
+
+function statusChoices(profile: StudentProfile): { value: string; label: string }[] {
+  return profile.availableStatuses.map((value) => ({
+    value,
+    label: STUDENT_STATUS_LABELS[value],
+  }));
 }
