@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { z, type ContractRestructureUndo } from "@lazuli/validators";
 import { badRequest, notFound } from "../../trpc/errors.js";
+import { interestCorrection, saveInterest } from "./restructure-interest.js";
 import { lockSchedule, numberByDueDate, saveOrder } from "./restructure-save.js";
 import {
   readTuitionState,
@@ -11,6 +12,7 @@ import {
   type TuitionState,
   type UndoData,
 } from "./restructure-state.js";
+import { loadSettlementItems } from "./settlement-data.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 const TERM_FIELDS = new Set(["endsOn", "durationMonths"]);
@@ -24,6 +26,8 @@ type Entry = Prisma.ContractRestructureGetPayload<object> & {
 };
 type Contract = { terminatedAt: Date | null; renewals: { id: string }[] };
 type Situation = { contract: Contract; entries: Entry[]; undone: Set<string>; state: TuitionState };
+
+type InstallmentRow = NonNullable<ReturnType<TuitionState["installments"]["get"]>>;
 
 type HistoryRow = {
   id: string;
@@ -103,11 +107,16 @@ function contractBlock(undo: UndoData, { contract, state }: Situation): string |
 const sameIds = (left: string[], right: string[]): boolean =>
   left.length === right.length && left.every((id) => right.includes(id));
 
-function installmentBlock(
-  after: InstallmentState,
-  current: InstallmentState | undefined,
-): string | null {
-  if (!current) return "Uma mensalidade desta alteração foi cancelada depois.";
+/** What a payment returned in full left behind is not a change of its own. */
+function leftovers(after: InstallmentState, row: InstallmentRow): string[] {
+  return row.returnedAdjustmentIds.filter((id) => !after.adjustmentIds.includes(id));
+}
+
+function installmentBlock(after: InstallmentState, row: InstallmentRow | undefined): string | null {
+  if (!row) return "Uma mensalidade desta alteração foi cancelada depois.";
+  const current = row.state;
+  const ignored = leftovers(after, row);
+  const adjustmentIds = current.adjustmentIds.filter((id) => !ignored.includes(id));
   const name = `Parcela ${current.sequenceNumber}`;
   if (current.paidCents > after.paidCents)
     return `${name} recebeu pagamento depois desta alteração. Estorne o pagamento primeiro.`;
@@ -117,7 +126,7 @@ function installmentBlock(
     return `${name} foi dispensada depois desta alteração. Faça um novo remanejamento.`;
   if (!sameIds(current.agreementIds, after.agreementIds))
     return `${name} teve o vencimento negociado depois desta alteração. Faça um novo remanejamento.`;
-  if (!sameIds(current.adjustmentIds, after.adjustmentIds))
+  if (!sameIds(adjustmentIds, after.adjustmentIds))
     return `${name} teve encargo, desconto ou redução lançado depois desta alteração. Faça um novo remanejamento.`;
   if (
     current.deleted !== after.deleted ||
@@ -137,7 +146,7 @@ function blockedBy(entry: Entry, now: Situation): string | null {
     return "Esta alteração incluiu material. Cancele ou registre o material pela ficha do aluno.";
   if (!undo) return "Esta alteração é anterior à opção de desfazer. Faça um novo remanejamento.";
   const installments = undo.installments.map((row) =>
-    installmentBlock(row.after, now.state.installments.get(row.id)?.state),
+    installmentBlock(row.after, now.state.installments.get(row.id)),
   );
   return (
     laterChange(entry, { undo, now }) ??
@@ -180,6 +189,14 @@ async function restoreInstallment(
   }
   const added = (field: "adjustmentIds" | "agreementIds"): string[] =>
     after[field].filter((fact) => !before[field].includes(fact));
+  // Posted interest the change replaced comes back as the same rows.
+  await database.installmentAdjustment.updateMany({
+    where: {
+      id: { in: before.adjustmentIds.filter((fact) => !after.adjustmentIds.includes(fact)) },
+      deletedAt: { not: null },
+    },
+    data: { deletedAt: null, updatedById: staffUserId },
+  });
   await database.installmentAdjustment.updateMany({
     where: { id: { in: added("adjustmentIds") } },
     data: { deletedAt: now, updatedById: staffUserId },
@@ -197,6 +214,25 @@ async function restoreInstallment(
       updatedById: staffUserId,
     },
   });
+}
+
+/** Interest posted by a returned payment followed the dates being undone; the old ones rule now. */
+async function correctLeftovers(
+  database: FinanceDatabase,
+  input: { undo: UndoData; state: TuitionState; staffUserId: string; now: Date },
+): Promise<void> {
+  const { undo, state, staffUserId, now } = input;
+  const ids = undo.installments
+    .filter((row) => row.before && !row.before.deleted)
+    .filter((row) => leftovers(row.after, state.installments.get(row.id)!).length > 0)
+    .map((row) => row.id);
+  if (ids.length === 0) return;
+  const clock = { today: saoPauloDateOnly(now), now };
+  for (const item of await loadSettlementItems(database, ids)) {
+    const correction = interestCorrection(item, clock);
+    if (correction)
+      await saveInterest(database, { installmentId: item.id, correction, staffUserId, now });
+  }
 }
 
 async function restore(
@@ -238,6 +274,7 @@ async function restore(
     await numberByDueDate(database, { orderId, staffUserId, previous });
     await saveOrder(database, { orderId, staffUserId, dueDay });
   }
+  await correctLeftovers(database, { undo, state, staffUserId, now });
 }
 
 type UndoRequest = {

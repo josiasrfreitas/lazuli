@@ -1,6 +1,7 @@
 import type { Prisma } from "@lazuli/db";
 import { z } from "@lazuli/validators";
 import { remainingAllocationCents } from "./payment-net.js";
+import { PAYMENT_REASONS } from "./settlement-write.js";
 import { termsSelect } from "./restructure-terms.js";
 import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
@@ -36,7 +37,12 @@ export const undoDataSchema = z.object({
 export type UndoData = z.infer<typeof undoDataSchema>;
 export type InstallmentState = z.infer<typeof installmentState>;
 type ContractState = z.infer<typeof contractState>;
-type Row = { orderId: string; state: InstallmentState };
+type Row = {
+  orderId: string;
+  state: InstallmentState;
+  /** Discounts and interest left by payments that were later returned in full. */
+  returnedAdjustmentIds: string[];
+};
 export type TuitionState = {
   contract: ContractState;
   orders: UndoData["orders"];
@@ -44,12 +50,17 @@ export type TuitionState = {
 };
 
 const stateInclude = {
-  adjustments: { where: { deletedAt: null }, select: { id: true }, orderBy: { id: "asc" } },
+  adjustments: {
+    where: { deletedAt: null },
+    select: { id: true, reason: true, effectiveDate: true, createdAt: true },
+    orderBy: { id: "asc" },
+  },
   agreements: { select: { id: true }, orderBy: { id: "asc" } },
   allocations: {
     where: { deletedAt: null, paymentEntry: { deletedAt: null } },
     select: {
       amountCents: true,
+      paymentEntry: { select: { date: true, createdAt: true } },
       reversals: {
         where: { deletedAt: null, reversal: { deletedAt: null } },
         select: { amountCents: true },
@@ -58,9 +69,30 @@ const stateInclude = {
   },
 } satisfies Prisma.InstallmentInclude;
 
-function installmentRow(row: Prisma.InstallmentGetPayload<{ include: typeof stateInclude }>): Row {
+type StoredRow = Prisma.InstallmentGetPayload<{ include: typeof stateInclude }>;
+
+/** A payment writes its adjustments just before itself, so each belongs to the next one that day. */
+function returnedAdjustments({ adjustments, allocations }: StoredRow): string[] {
+  const payments = allocations.toSorted(
+    (left, right) => left.paymentEntry.createdAt.getTime() - right.paymentEntry.createdAt.getTime(),
+  );
+  return adjustments
+    .filter(({ reason, effectiveDate, createdAt }) => {
+      if (!reason || !PAYMENT_REASONS.has(reason)) return false;
+      const payment = payments.find(
+        ({ paymentEntry }) =>
+          paymentEntry.createdAt >= createdAt &&
+          paymentEntry.date.getTime() === effectiveDate?.getTime(),
+      );
+      return payment !== undefined && remainingAllocationCents(payment) === 0;
+    })
+    .map((line) => line.id);
+}
+
+function installmentRow(row: StoredRow): Row {
   return {
     orderId: row.orderId,
+    returnedAdjustmentIds: returnedAdjustments(row),
     state: {
       dueDate: toDateOnlyString(row.dueDate),
       amountCents: row.amountCents,

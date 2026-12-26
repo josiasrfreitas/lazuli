@@ -2,6 +2,19 @@ import { PUNCTUALITY_REASONS, type SettlementLine } from "./settlement-data.js";
 import { badRequest } from "../../trpc/errors.js";
 import { type FinanceDatabase, toDateOnly } from "./shared.js";
 
+const REASONS = {
+  interest: "Juros contratuais",
+  forgiven: "Encargos perdoados com o desconto de pontualidade",
+  typedFee: "Multa informada no recebimento",
+  typedInterest: "Juros informados no recebimento",
+  replaced: "Juros contratuais substituídos pelos juros informados",
+} as const;
+/** Adjustments a payment writes with itself; nothing else links them to it. */
+export const PAYMENT_REASONS: ReadonlySet<string> = new Set([
+  ...Object.values(REASONS),
+  ...Object.values(PUNCTUALITY_REASONS),
+]);
+
 export function assertReceivablePayment(line: SettlementLine): void {
   const { quote } = line;
   if (quote.receivedCents <= 0 || quote.settlementCents <= 0 || quote.remainingCents < 0) {
@@ -22,7 +35,7 @@ export async function persistSettlementAdjustments(input: {
       {
         type: "INTEREST" as const,
         amountCents: line.quote.newInterestCents,
-        reason: "Juros contratuais",
+        reason: REASONS.interest,
       },
       {
         type: "DISCOUNT" as const,
@@ -56,7 +69,7 @@ function forgivenAdjustments(line: SettlementLine): ReturnType<typeof manualAdju
     {
       type: "CORRECTION",
       amountCents: -forgiven,
-      reason: "Encargos perdoados com o desconto de pontualidade",
+      reason: REASONS.forgiven,
       chargeOnly: true,
     },
   ];
@@ -83,14 +96,14 @@ function manualAdjustments(line: SettlementLine): {
     {
       type: "LATE_FEE",
       amountCents: charges.lateFeeCents,
-      reason: "Multa informada no recebimento",
+      reason: REASONS.typedFee,
       chargeOnly: true,
       ...basis,
     },
     {
       type: "INTEREST",
       amountCents: charges.interestCents,
-      reason: "Juros informados no recebimento",
+      reason: REASONS.typedInterest,
       chargeOnly: true,
       ratePct: charges.interestPct,
       rateMonthlyPct: charges.interestMonthlyPct,
@@ -100,7 +113,7 @@ function manualAdjustments(line: SettlementLine): {
       // Contractual interest is still posted above, then cancelled here: the typed one replaces it.
       type: "CORRECTION",
       amountCents: -charges.replacedInterestCents,
-      reason: "Juros contratuais substituídos pelos juros informados",
+      reason: REASONS.replaced,
       chargeOnly: true,
     },
   ];
