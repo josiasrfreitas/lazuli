@@ -23,7 +23,13 @@ import {
   type NextSemester,
   type SemesterContract,
 } from "./contract-coverage.js";
-import { conflictBlockers, placementConflicts, type EnrollmentConflict } from "./membership.js";
+import {
+  conflictBlockers,
+  leadBlockers,
+  placementConflicts,
+  unconfirmedLeads,
+  type EnrollmentConflict,
+} from "./membership.js";
 import {
   dateOnly,
   readSlots,
@@ -380,12 +386,17 @@ export async function readSemester(
     readClassPlans(context, semesterId),
     readPlacementRows(context, semesterId),
   ]);
-  const [{ contracts, sourceClasses, nextSemester, waitingLeads }, signals, conflicts] =
-    await Promise.all([
-      semesterRelations(context, { semester, rows }),
-      readFormationSignals(context, rows),
-      placementConflicts(context, semesterId),
-    ]);
+  const [
+    { contracts, sourceClasses, nextSemester, waitingLeads },
+    signals,
+    conflicts,
+    unconfirmed,
+  ] = await Promise.all([
+    semesterRelations(context, { semester, rows }),
+    readFormationSignals(context, rows),
+    placementConflicts(context, semesterId),
+    unconfirmedLeads(context, semesterId),
+  ]);
   const byStudent = new Map<string, typeof contracts>();
   for (const contract of contracts) {
     const group = byStudent.get(contract.studentId);
@@ -400,6 +411,7 @@ export async function readSemester(
       contracts: byStudent.get(row.studentId) ?? [],
       signals,
       conflict: conflicts.get(row.id) ?? null,
+      leadUnconfirmed: unconfirmed.has(row.id),
       nextSemester,
       sourceClass: sourceClasses.find((group) => group.id === row.sourceClassId) ?? null,
       plan: byPlan.get(row.planId ?? "") ?? null,
@@ -428,6 +440,7 @@ type PlacementViewOptions = {
   signals: Awaited<ReturnType<typeof readFormationSignals>>;
   row: PlacementRow;
   conflict: EnrollmentConflict | null;
+  leadUnconfirmed: boolean;
   semester: Period;
   contracts: SemesterContract[];
   nextSemester: NextSemester | null;
@@ -462,6 +475,7 @@ function placementView(context: OrganizationContext, options: PlacementViewOptio
     ? []
     : [
         ...conflictBlockers(conflict),
+        ...leadBlockers(options.leadUnconfirmed),
         ...reviewReasons,
         ...placementViewBlockers(context, { row, semester, plan, continuing }),
       ];

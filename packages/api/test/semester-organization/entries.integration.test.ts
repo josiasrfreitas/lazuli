@@ -437,6 +437,37 @@ for (const { moment, today } of MOMENTS)
       assert.equal(await db.semesterPlacement.count({ where: { ...input, studentId } }), 1);
     });
 
+    void it("holds only the lead whose level is not confirmed yet", async () => {
+      const scope = await scene(today);
+      const studentId = await scope.student("Interessado");
+      const id = await propose(scope, { studentId });
+      const { stageId } = await db.semesterPlacement.findUniqueOrThrow({ where: { id } });
+      const lead = await db.admissionCandidate.create({
+        data: {
+          fullName: `${config.prefix}Interessado`,
+          phone: "11999990489",
+          status: "WAITING",
+          stageId,
+          studentId,
+          recordedById: admin.id,
+        },
+      });
+      try {
+        const held = await rowOf(scope, studentId);
+        assert.deepEqual(held?.blockers, [
+          "Confirme a experiência e o estágio no cadastro do lead",
+        ]);
+        await db.admissionCandidate.update({
+          where: { id: lead.id },
+          data: { englishExperience: "NONE" },
+        });
+        const ready = await rowOf(scope, studentId);
+        assert.deepEqual(ready?.blockers, []);
+      } finally {
+        await db.admissionCandidate.delete({ where: { id: lead.id } });
+      }
+    });
+
     void it("publishes without a contract and keeps it pending", async () => {
       const scope = await scene(today);
       const studentId = await scope.student("Sem contrato");
