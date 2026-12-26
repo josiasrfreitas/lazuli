@@ -51,15 +51,23 @@ function warningText(warning: Warning): string {
       money(warning.baseCents),
       money(warning.floorCents),
     );
-  const { code, sequenceNumber, dueDate } = warning;
-  const patterns: Record<typeof code, string> = {
+  const { sequenceNumber, dueDate } = warning;
+  if ("beforeCents" in warning)
+    return formatMessage(
+      warning.code === "POSTED_INTEREST"
+        ? copyPt.formatRestructureWarnPosted
+        : copyPt.formatRestructureWarnCharges,
+      sequenceNumber,
+      money(warning.beforeCents),
+      money(warning.afterCents),
+    );
+  const patterns: Record<typeof warning.code, string> = {
     OUTSIDE_TERM: copyPt.formatRestructureWarnTerm,
     PAST_DUE_DATE: copyPt.formatRestructureWarnPast,
-    CHARGES_CHANGED: copyPt.formatRestructureWarnCharges,
     HAS_PAYMENTS: copyPt.formatRestructureWarnPaid,
     WAIVED: copyPt.formatRestructureWarnWaived,
   };
-  return formatMessage(patterns[code], sequenceNumber, formatDateOnlyBR(dueDate));
+  return formatMessage(patterns[warning.code], sequenceNumber, formatDateOnlyBR(dueDate));
 }
 
 /** What staff must see before confirming; any screen over this preview can show it. */
@@ -116,7 +124,7 @@ export function RestructureReview({
 
 function OrderReview({ order }: { order: OrderChange }): ReactElement {
   const moved = new Set(order.moved.map((row) => row.installmentId));
-  const others = order.renumbered.filter((row) => !moved.has(row.installmentId)).length;
+  const others = order.renumbered.filter((row) => !moved.has(row.installmentId));
   return (
     <section className={styles.section} aria-label={order.materialName ?? copyPt.tuitionPayments}>
       <h3 className={styles.heading}>{order.materialName ?? copyPt.tuitionPayments}</h3>
@@ -146,8 +154,11 @@ function OrderReview({ order }: { order: OrderChange }): ReactElement {
           </li>
         ))}
       </ul>
-      {others > 0 && (
-        <p className={styles.hint}>{formatMessage(copyPt.formatRestructureRenumbered, others)}</p>
+      {others.length > 0 && (
+        <p className={styles.hint}>
+          {copyPt.restructureRenumbered}{" "}
+          {others.map(({ from, to }) => `${from} → ${to}`).join(", ")}
+        </p>
       )}
     </section>
   );
