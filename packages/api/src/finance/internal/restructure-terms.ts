@@ -71,12 +71,6 @@ function agreedBase(after: Terms, patch: ContractTermsPatch): number {
     after.baseMonthlyAmountCents ??
     after.monthlyAmountCents;
   if (!base) throw badRequest("Informe a mensalidade base.");
-  if (
-    after.tuitionCeilingCents !== null &&
-    after.maximumDiscountPct !== null &&
-    base < tuitionFloorCents(after.tuitionCeilingCents, after.maximumDiscountPct)
-  )
-    throw badRequest("Mensalidade acordada abaixo do mínimo autorizado.");
   return base;
 }
 
@@ -104,6 +98,22 @@ function reviseScholarship(after: Terms, patch: ContractTermsPatch): void {
       after.punctualityDiscountPct =
         after.standardPunctualityDiscountPct ?? after.punctualityDiscountPct;
   }
+}
+
+export type FloorWarning = { code: "BELOW_FLOOR"; baseCents: number; floorCents: number };
+const PRICE_FIELDS = [
+  "baseMonthlyAmountCents",
+  "tuitionCeilingCents",
+  "maximumDiscountPct",
+] as const;
+
+/** Staff may agree on less than the school's minimum, as at creation, once they have seen it. */
+export function floorWarning({ before, after }: { before: Terms; after: Terms }): FloorWarning[] {
+  if (PRICE_FIELDS.every((field) => before[field] === after[field])) return [];
+  const { baseMonthlyAmountCents: baseCents, tuitionCeilingCents, maximumDiscountPct } = after;
+  if (baseCents === null || tuitionCeilingCents === null || maximumDiscountPct === null) return [];
+  const floorCents = tuitionFloorCents(tuitionCeilingCents, maximumDiscountPct);
+  return baseCents < floorCents ? [{ code: "BELOW_FLOOR", baseCents, floorCents }] : [];
 }
 
 export function previewTerms(

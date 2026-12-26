@@ -44,8 +44,15 @@ function totalDifference(total: { beforeCents: number; afterCents: number }): st
   return formatMessage(pattern, money(Math.abs(cents)));
 }
 
-function warningText({ code, sequenceNumber, dueDate }: Warning): string {
-  const patterns: Record<Warning["code"], string> = {
+function warningText(warning: Warning): string {
+  if (warning.code === "BELOW_FLOOR")
+    return formatMessage(
+      copyPt.formatRestructureWarnFloor,
+      money(warning.baseCents),
+      money(warning.floorCents),
+    );
+  const { code, sequenceNumber, dueDate } = warning;
+  const patterns: Record<typeof code, string> = {
     OUTSIDE_TERM: copyPt.formatRestructureWarnTerm,
     PAST_DUE_DATE: copyPt.formatRestructureWarnPast,
     CHARGES_CHANGED: copyPt.formatRestructureWarnCharges,
@@ -53,6 +60,25 @@ function warningText({ code, sequenceNumber, dueDate }: Warning): string {
     WAIVED: copyPt.formatRestructureWarnWaived,
   };
   return formatMessage(patterns[code], sequenceNumber, formatDateOnlyBR(dueDate));
+}
+
+/** What staff must see before confirming; any screen over this preview can show it. */
+export function RestructureWarnings({
+  warnings,
+}: {
+  warnings: Preview["warnings"];
+}): ReactElement | null {
+  if (warnings.length === 0) return null;
+  return (
+    <Alert role="note" variant="warning">
+      <strong>{copyPt.restructureCheckFirst}</strong>
+      <ul>
+        {warnings.map((warning) => (
+          <li key={warningText(warning)}>{warningText(warning)}</li>
+        ))}
+      </ul>
+    </Alert>
+  );
 }
 
 export function RestructureReview({
@@ -66,18 +92,7 @@ export function RestructureReview({
 }): ReactElement {
   return (
     <>
-      {preview.warnings.length > 0 && (
-        <Alert role="note" variant="warning">
-          <strong>{copyPt.restructureCheckFirst}</strong>
-          <ul>
-            {preview.warnings.map((warning) => (
-              <li key={`${warning.code}-${warning.sequenceNumber}-${warning.dueDate}`}>
-                {warningText(warning)}
-              </li>
-            ))}
-          </ul>
-        </Alert>
-      )}
+      <RestructureWarnings warnings={preview.warnings} />
       {preview.resultingEndsOn !== preview.endsOn && preview.resultingEndsOn && (
         <p className={styles.hint}>
           {copyPt.restructureEndsOn}: {preview.endsOn ? formatDateOnlyBR(preview.endsOn) : "—"} →{" "}

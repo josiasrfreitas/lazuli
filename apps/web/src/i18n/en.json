@@ -8236,6 +8236,7 @@
   "formatRestructureChargesChange": "Charges: {0} → {1}",
   "formatRestructureBecomes": "becomes number {0}",
   "formatRestructureRenumbered": "{0} installments change number to follow due-date order.",
+  "formatRestructureWarnFloor": "The {0} tuition is below the school's minimum of {1}.",
   "formatRestructureWarnTerm": "Installment {0}: {1} is outside the contract term.",
   "formatRestructureWarnPast": "Installment {0}: {1} has passed. It becomes overdue and interest counts from that date.",
   "formatRestructureWarnCharges": "Installment {0}: charges are recalculated from the new due date.",

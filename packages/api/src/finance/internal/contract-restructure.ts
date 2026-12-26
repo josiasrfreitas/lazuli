@@ -4,7 +4,7 @@ import { nearestContractUnits, saoPauloDateOnly } from "@lazuli/domain";
 import type { ContractRestructurePreview, ContractRestructureConfirm } from "@lazuli/validators";
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { loadSettlementItems } from "./settlement-data.js";
-import { termsSelect, previewTerms } from "./restructure-terms.js";
+import { floorWarning, termsSelect, previewTerms, type FloorWarning } from "./restructure-terms.js";
 import {
   tuitionChanges,
   tuitionWarnings,
@@ -34,7 +34,7 @@ type Preview = Term & {
   /** Renewals prefill their duration from here, so it follows an extended term. */
   resultingDurationMonths: number | null;
   orders: OrderChange[];
-  warnings: RestructureWarning[];
+  warnings: (RestructureWarning | FloorWarning)[];
 };
 type Plan = {
   preview: Preview;
@@ -158,7 +158,7 @@ async function planChanges(database: FinanceDatabase, request: Request): Promise
       }),
       terms,
       orders: changes,
-      warnings: tuitionWarnings(tuition, { term, today }),
+      warnings: [...floorWarning(terms), ...tuitionWarnings(tuition, { term, today })],
     },
     tuition,
     materials,

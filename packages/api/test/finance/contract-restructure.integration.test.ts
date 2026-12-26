@@ -383,3 +383,37 @@ void test("requires a scholarship agreement and invalidates a stale terms previe
     assert.equal(actual.monthlyAmountCents, 10001);
   });
 });
+
+void test("warns about a tuition of R$ 100 below the school's minimum and still saves it", async () => {
+  await scenario(async (tx, actor) => {
+    const service = finance(tx, actor.staffUserId);
+    const { contractId } = await restructureFixture(tx);
+    // R$ 200,00 with at most 20% off: the school's minimum is R$ 160,00.
+    await tx.contract.update({
+      where: { id: contractId },
+      data: { tuitionCeilingCents: 20_000, maximumDiscountPct: 20 },
+    });
+    const values: ContractRestructurePreview = {
+      contractId,
+      operations: [{ type: "SET_TERMS", terms: { monthlyAmountCents: 10_000 } }],
+    };
+    const preview = await service.previewContractRestructure({ ...actor, values });
+    assert.deepEqual(preview.warnings, [
+      { code: "BELOW_FLOOR", baseCents: 10_000, floorCents: 16_000 },
+    ]);
+    await service.confirmContractRestructure({
+      ...actor,
+      values: { ...values, version: preview.version, commandId: randomUUID(), reason },
+    });
+    const terms = await service.contractTerms(contractId);
+    assert.equal(terms.monthlyAmountCents, 10_000);
+    const allowed = await service.previewContractRestructure({
+      ...actor,
+      values: {
+        contractId,
+        operations: [{ type: "SET_TERMS", terms: { monthlyAmountCents: 16_000 } }],
+      },
+    });
+    assert.deepEqual(allowed.warnings, []);
+  });
+});

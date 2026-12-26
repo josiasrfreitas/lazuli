@@ -8236,6 +8236,7 @@
   "formatRestructureChargesChange": "Encargos: {0} → {1}",
   "formatRestructureBecomes": "passa a ser a {0}",
   "formatRestructureRenumbered": "{0} parcelas mudam de número para seguir a ordem dos vencimentos.",
+  "formatRestructureWarnFloor": "A mensalidade de {0} fica abaixo do mínimo da escola, {1}.",
   "formatRestructureWarnTerm": "Parcela {0}: {1} fica fora da vigência do contrato.",
   "formatRestructureWarnPast": "Parcela {0}: {1} já passou. Ela fica vencida e os juros contam desde essa data.",
   "formatRestructureWarnCharges": "Parcela {0}: os encargos são recalculados pelo novo vencimento.",
