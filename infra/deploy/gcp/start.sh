@@ -15,8 +15,7 @@ fi
 node scripts/runtime-check.mjs --remote
 node scripts/turbo-env-check.mjs
 if [ "$1" = web ]; then
-  cd apps/web
-  exec node node_modules/next/dist/bin/next start --hostname 0.0.0.0 --port "${PORT:-8080}"
+  exec node infra/deploy/gcp/web.mjs
 fi
 
 cd apps/worker

@@ -77,6 +77,24 @@ Só passar `workerCount` para 1 após drenar e parar o worker antigo daquele ten
 uma tarefa real e conferir o resultado persistido. Ao encerrar testes em staging, voltar a
 zero e aplicar a stack. A abertura pública exige a validação do domínio e do TLS.
 
+## Anexos de até 50 MiB
+
+O Caddy recebe h2c em `PORT` e encaminha HTTP/1 para o Next em `127.0.0.1:3000`.
+O TLS termina no Google. O processo principal encerra o proxy antes do Next e sai
+com erro se qualquer um dos dois terminar inesperadamente. Incluir o digest validado em
+[`h2cImages`](../../gcp/README.md#uploads-grandes-e-compatibilidade-de-revisão) antes do deploy.
+Sem isso o Cloud Run mantém o limite HTTP/1 da revisão anterior.
+
+O nivelamento envia base64 em JSON, cerca de 66,7 MiB para um anexo de 50 MiB.
+Essas chamadas ficam fora dos lotes tRPC. O proxy e o [buffer do Next](https://nextjs.org/docs/app/api-reference/config/next-config-js/proxyClientMaxBodySize)
+aceitam 72 MiB para acomodar o envelope sem alterar a validação de tamanho do arquivo.
+
+O smoke usa dois envios simultâneos sem sessão para verificar a barreira de autorização.
+O pico de memória do contêiner web exclui o cliente e não inclui a persistência autenticada.
+Um servidor de teste isolado confere os cabeçalhos, o tamanho e o SHA-256 de transferências
+binárias e em base64. O servidor de teste fica fora da imagem publicada. Ainda é necessário
+validar upload e download autenticados pelo domínio de staging antes da virada.
+
 ## Validação do worker sem disputar filas
 
 1. Rodar `bash infra/deploy/gcp/smoke.sh IMAGEM_LOCAL staging` (ou `prod`) na raiz. O Docker desativa

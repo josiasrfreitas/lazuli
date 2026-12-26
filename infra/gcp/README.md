@@ -158,3 +158,22 @@ manual zero e sem token Hatchet. O teste HTTP buscou apenas `GET /login` na URL
 do serviço, sem cookies e sem seguir redirecionamentos. Sem identidade recebeu 403. Com token de identidade no cabeçalho `X-Serverless-Authorization` recebeu
 200 e o HTML de login. Não houve envio de formulário, disparo de tarefas,
 teste de autenticação de usuário ou troca de DNS nesse ensaio.
+
+## Uploads grandes e compatibilidade de revisão
+
+O [limite HTTP/1 do Cloud Run](https://cloud.google.com/run/quotas) é 32 MiB.
+Para arquivos de até 50 MiB, a imagem web deve aceitar HTTP/2 sem TLS interno
+na porta 8080. Incluir seu endereço completo com digest em `h2cImages` da stack
+após validar a imagem. A lista só admite imagens do repositório do ambiente.
+O Pulumi seleciona a porta `h2c`, 2 GiB e concorrência 2 para essas revisões.
+Voltar a um digest anterior fora da lista recupera HTTP/1 e seu limite menor.
+Não ativar h2c para uma imagem anterior sem suporte ao protocolo.
+
+O [balanceador com NEG serverless](https://cloud.google.com/run/docs/configuring/http2)
+usa a configuração do Cloud Run. Antes da virada, testar em staging com TLS e
+HTTP/2 negociado, preservando o domínio e a origem. Com um usuário de teste
+autorizado, enviar arquivo sintético válido de 50 MiB pela rota real, comparar
+o tamanho e hash do download e remover o arquivo. Conferir a rejeição de um
+arquivo de 50 MiB mais um byte. Repetir duas transferências simultâneas e
+acompanhar memória da revisão. Um teste de acesso sem sessão só valida a
+barreira de autorização.

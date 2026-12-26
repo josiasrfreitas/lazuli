@@ -17,6 +17,8 @@
 !infra/deploy/migrate.mjs
 !infra/deploy/check-database.mjs
 !infra/deploy/gcp/start.sh
+!infra/deploy/gcp/web.mjs
+!infra/deploy/gcp/Caddyfile
 !infra/deploy/gcp/migrate.mjs
 !infra/migration/postgres/admin.mjs
 **/Pulumi*.yaml

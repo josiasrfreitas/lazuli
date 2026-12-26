@@ -9,7 +9,7 @@ case "$environment" in
   prod) origin=https://lazuli.fisklagarto.com.br ;;
   *) exit 2 ;;
 esac
-args=(--network none --platform linux/amd64
+args=(--network none --platform linux/amd64 --memory=2g
   -e LAZULI_ENV="$environment" -e PORT=8181
   -e APP_URL="$origin" -e BETTER_AUTH_URL="$origin"
   -e BETTER_AUTH_SECRET=synthetic-test-only-auth-secret-00000000
@@ -39,6 +39,16 @@ docker exec "$container" node -e '
     }
     throw new Error("Web startup failed");
   })()'
+# Run the client in its own memory cgroup, sharing only the isolated loopback.
+transfer() {
+  docker run --rm -i --network "container:$container" --platform linux/amd64 \
+    --entrypoint node "$image" --input-type=module - "$@" < infra/deploy/gcp/transfer-smoke.mjs
+}
+transfer
+docker exec "$container" node -e '
+  const fs = require("node:fs");
+  if (fs.existsSync("/sys/fs/cgroup/memory.peak"))
+    console.log("Web cgroup peak bytes:", fs.readFileSync("/sys/fs/cgroup/memory.peak", "utf8").trim());'
 # Rosetta can crash esbuild's Go GC. Limit the workaround to this offline
 # worker checks on ARM hosts; deployed workers use the normal Go runtime.
 emulation=()
@@ -88,3 +98,25 @@ docker run --rm "${args[@]}" "${emulation[@]}" \
   -e NODE_OPTIONS=--import=/app/packages/integrations/worker-smoke.mjs \
   -e LAZULI_WORKER_READY_FILE=/tmp/lazuli-worker-ready "$image" worker
 echo 'PASS: worker guards, 8 tasks, 6 schedules, readiness and SIGTERM with offline Hatchet stub'
+docker stop --time 12 "$container" >/dev/null
+[[ $(docker inspect --format '{{.State.ExitCode}}' "$container") == 0 ]]
+docker rm "$container" >/dev/null
+container=$(docker run -d --network none --platform linux/amd64 --memory=2g \
+  --mount "type=bind,src=$PWD/infra/deploy/gcp/transfer-server.mjs,dst=/tmp/transfer-server.mjs,readonly" \
+  -e PORT=8181 --entrypoint /bin/sh "$image" -c \
+  'node /tmp/transfer-server.mjs & exec caddy run --config infra/deploy/gcp/Caddyfile')
+docker exec "$container" node -e '
+  (async () => {
+    for (let i = 0; i < 100; i++) {
+      const ready = await Promise.all([3000,8181].map(port => new Promise(resolve => {
+        const socket = require("node:net").connect(port, "127.0.0.1");
+        socket.on("connect", () => { socket.destroy(); resolve(true); });
+        socket.on("error", () => resolve(false));
+      })));
+      if (ready.every(Boolean)) return;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    throw new Error("Test origin startup failed");
+  })()'
+transfer --echo
+echo 'PASS: h2c, trusted headers, 50 MiB binary and base64 round trips, web shutdown'

@@ -69,7 +69,9 @@ EXPOSE 3000
 CMD ["pnpm", "start:remote"]
 
 # Cloud Run Jobs reach Cloud SQL using the migration identity over private IP.
+FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS caddy
 FROM runtime AS cloud-run
+COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 ADD --chmod=0555 --checksum=sha256:9fe4c977265867453b033db36e2d59953ef1562951477163dd9bf4cced1b8025 \
     https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.28.4/cloud-sql-proxy.linux.amd64 /usr/local/bin/cloud-sql-proxy
 RUN test "$(node -p process.arch)" = x64 && cloud-sql-proxy --version \

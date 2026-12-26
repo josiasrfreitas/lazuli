@@ -35,7 +35,10 @@ export function runtime({
   const config = new pulumi.Config();
   const image = config.get("image") ?? "";
   const migrationImage = config.get("migrationImage") ?? "";
-  for (const ref of [image, migrationImage]) {
+  const h2cImages = config.getObject<string[]>("h2cImages") ?? [];
+  if (!Array.isArray(h2cImages) || h2cImages.some((ref) => typeof ref !== "string" || !ref))
+    throw new Error("Expected a list of approved h2c image digests.");
+  for (const ref of [image, migrationImage, ...h2cImages]) {
     if (
       ref &&
       (!ref.startsWith(registry + "/") ||
@@ -43,6 +46,8 @@ export function runtime({
     )
       throw new Error("Use a digest in the environment registry.");
   }
+  // Rollbacks to Next.js-only images need HTTP/1, even after a newer image used h2c.
+  const useH2c = h2cImages.includes(image);
   const workerCount = config.getNumber("workerCount") ?? 0;
   if (![0, 1].includes(workerCount)) throw new Error("workerCount must be 0 or 1.");
   const common = { location: region, deletionProtection: true };
@@ -70,7 +75,7 @@ export function runtime({
     image: role === "migrate" ? migrationImage : image,
     commands: ["/bin/sh"],
     args: ["infra/deploy/gcp/start.sh", role],
-    resources: { limits: { cpu: "1", memory: "1Gi" } },
+    resources: { limits: { cpu: "1", memory: role === "web" && useH2c ? "2Gi" : "1Gi" } },
     volumeMounts: [{ name: "ca", mountPath: "/etc/lazuli" }],
   });
   const env = (name: string, value: pulumi.Input<string>) => ({ name, value });
@@ -151,11 +156,11 @@ export function runtime({
         ...connection,
         serviceAccount: app.email,
         scaling: { minInstanceCount: 0, maxInstanceCount: 2 },
-        maxInstanceRequestConcurrency: 8,
+        maxInstanceRequestConcurrency: useH2c ? 2 : 8,
         containers: [
           {
             ...container("web"),
-            ports: { containerPort: 8080 },
+            ports: { containerPort: 8080, ...(useH2c ? { name: "h2c" } : {}) },
             envs: [
               ...appEnv,
               env("GOOGLE_CLOUD_QUOTA_PROJECT", project),

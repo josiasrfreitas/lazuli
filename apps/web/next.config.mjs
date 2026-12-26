@@ -55,6 +55,8 @@ const config = {
     qualities: [DEFAULT_IMAGE_QUALITY, LOGIN_IMAGE_QUALITY],
   },
   experimental: {
+    // A single 50 MiB placement attachment is ~66.7 MiB as base64 in tRPC JSON.
+    proxyClientMaxBodySize: "72mb",
     useTypeScriptCli: true,
     cpus: 2,
   },
