@@ -127,6 +127,58 @@ export async function pay(
   });
 }
 
+/** Receives through the real payment flow, with its interest and discount; omits cents to settle. */
+export async function receive(
+  { service, payerId }: Scene,
+  input: { id: string; date: string; cents?: number },
+): Promise<{ id: string; amountCents: number }> {
+  const { id: installmentId, date, cents } = input;
+  const [quoted] = await service.previewPayments(
+    { date, items: [{ installmentId, ...(cents !== undefined && { amountCents: cents }) }] },
+    now,
+  );
+  assert.ok(quoted?.line, quoted?.error);
+  const { version, quote } = quoted.line;
+  const amountCents = quote.receivedCents;
+  const [payment] = await service.confirmPayments(
+    {
+      operationId: randomUUID(),
+      date,
+      method: "PIX",
+      receipts: [
+        {
+          commandId: randomUUID(),
+          payerId,
+          amountCents,
+          allocations: [{ installmentId, amountCents, version }],
+        },
+      ],
+    },
+    now,
+  );
+  return { id: payment!.id, amountCents };
+}
+
+/** Cancels a whole payment the way staff do; what it posted stays on the installment. */
+export async function giveBack(
+  { tx, service }: Scene,
+  payment: { id: string; amountCents: number },
+): Promise<void> {
+  const { id: paymentAllocationId } = await tx.paymentAllocation.findFirstOrThrow({
+    where: { paymentEntryId: payment.id },
+  });
+  await service.reversePayment(
+    {
+      commandId: randomUUID(),
+      paymentEntryId: payment.id,
+      kind: "CANCELLATION",
+      seenAvailableCents: payment.amountCents,
+      allocations: [{ paymentAllocationId, amountCents: payment.amountCents }],
+    },
+    now,
+  );
+}
+
 /** Open principal and charges as staff would read them on a later day. */
 export async function owed(
   scene: Scene,

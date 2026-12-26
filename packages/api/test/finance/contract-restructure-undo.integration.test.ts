@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test, after } from "node:test";
 import { db } from "@lazuli/db";
-import { now, owed, pay, reason, scenario } from "../support/restructure-scenario.js";
+import { giveBack, now, owed, reason, receive, scenario } from "../support/restructure-scenario.js";
 
 const term: [string, string] = ["2026-01-01", "2026-12-31"];
 const pair: [string, number][] = [
@@ -98,48 +98,89 @@ void test("undoing a move with interest returns to the old due date and its runn
       });
       assert.deepEqual(await owed(scene, { id, on: "2026-03-01" }), {
         principal: 40_000,
-        charges: 1_000,
+        charges: 0,
       });
-      const undoId = await scene.undo(moved);
+      await scene.undo(moved);
       // As if it had never moved: R$ 500,00 for 60 days at 2% a month is R$ 20,00.
       assert.deepEqual(await owed(scene, { id, on: "2026-03-01" }), {
         principal: 50_000,
         charges: 2_000,
       });
       assert.deepEqual(await scene.schedule(), [[1, "2025-12-31", 50_000]]);
-      const audit = await scene.tx.contractRestructure.findUniqueOrThrow({ where: { id: undoId } });
-      const { cancelledAgreements } = audit.snapshot as {
-        cancelledAgreements: { newDueDate: string; previousDueDate: string }[];
-      };
-      assert.deepEqual(
-        cancelledAgreements.map((row) => [row.previousDueDate, row.newDueDate]),
-        [["2025-12-31", "2026-03-01"]],
-      );
     },
   );
 });
 
-void test("a later payment blocks the undo until it is reversed", async () => {
+void test("a payment of R$ 450 blocks the undo until it is really reversed", async () => {
+  await scenario({ lines: pair, term }, async (scene) => {
+    const { tx, contractId } = scene;
+    const [first] = scene.ids as [string, string];
+    await tx.contract.update({ where: { id: contractId }, data: { punctualityDiscountPct: 10 } });
+    const moved = await scene.edit({ type: "MOVE", installmentId: first, dueDate: "2026-03-20" });
+    const payment = await receive(scene, { id: first, date: "2026-01-30" });
+    assert.equal(payment.amountCents, 45_000);
+    await assert.rejects(scene.undo(moved), /Parcela 1 recebeu pagamento.*Estorne o pagamento/);
+    await giveBack(scene, payment);
+    // The punctuality discount outlives the payment that granted it.
+    const discount = await tx.installmentAdjustment.findFirstOrThrow({
+      where: { installmentId: first, deletedAt: null },
+    });
+    assert.equal(discount.amountCents, -5_000);
+    await scene.undo(moved);
+    const row = await tx.installment.findUniqueOrThrow({ where: { id: first } });
+    assert.deepEqual([row.dueDate, row.amountCents], [new Date("2026-03-10"), 50_000]);
+  });
+});
+
+void test("a discount granted outside any payment still blocks the undo", async () => {
   await scenario({ lines: pair, term }, async (scene) => {
     const [first] = scene.ids as [string, string];
-    const moved = await scene.edit({
-      type: "MOVE",
-      installmentId: first,
-      dueDate: "2026-03-20",
+    const moved = await scene.edit({ type: "MOVE", installmentId: first, dueDate: "2026-03-20" });
+    await giveBack(scene, await receive(scene, { id: first, date: "2026-01-30", cents: 1_000 }));
+    await scene.tx.installmentAdjustment.create({
+      data: {
+        installmentId: first,
+        type: "DISCOUNT",
+        amountCents: -2_000,
+        reason: "Bolsa",
+        effectiveDate: new Date("2026-01-30"),
+      },
     });
-    await pay(scene, { id: first, date: "2026-01-30", cents: 20_000 });
-    await assert.rejects(scene.undo(moved), /Parcela 1 recebeu pagamento.*Estorne o pagamento/);
-    const allocation = await scene.tx.paymentAllocation.findFirstOrThrow({
-      where: { installmentId: first },
-    });
-    await scene.tx.paymentAllocation.update({
-      where: { id: allocation.id },
-      data: { deletedAt: now },
-    });
-    await scene.undo(moved);
-    const [restored] = await scene.schedule();
-    assert.deepEqual(restored, [1, "2026-03-10", 50_000]);
+    await assert.rejects(scene.undo(moved), /encargo, desconto ou redução lançado depois/);
   });
+});
+
+void test("interest left by a returned payment follows the restored due date", async () => {
+  await scenario(
+    { lines: [["2026-01-15", 50_000]], interestPct: 2, term: ["2025-12-01", "2026-12-31"] },
+    async (scene) => {
+      const id = scene.ids[0]!;
+      const moved = await scene.edit({ type: "MOVE", installmentId: id, dueDate: "2025-12-31" });
+      // Thirty days late posts R$ 10,00; the restored date is only fifteen days late.
+      await giveBack(scene, await receive(scene, { id, date: "2026-01-30", cents: 20_000 }));
+      await scene.undo(moved);
+      assert.deepEqual(await owed(scene, { id, on: "2026-01-30" }), {
+        principal: 50_000,
+        charges: 500,
+      });
+    },
+  );
+});
+
+void test("undoing a move brings back the interest a standing payment had posted", async () => {
+  await scenario(
+    { lines: [["2025-12-31", 50_000]], interestPct: 2, term: ["2025-12-01", "2026-12-31"] },
+    async (scene) => {
+      const id = scene.ids[0]!;
+      await receive(scene, { id, date: "2026-01-05", cents: 20_000 });
+      const posted = { where: { installmentId: id, deletedAt: null }, select: { id: true } };
+      const original = await scene.tx.installmentAdjustment.findMany(posted);
+      const moved = await scene.edit({ type: "MOVE", installmentId: id, dueDate: "2026-03-01" });
+      assert.deepEqual(await scene.tx.installmentAdjustment.findMany(posted), []);
+      await scene.undo(moved);
+      assert.deepEqual(await scene.tx.installmentAdjustment.findMany(posted), original);
+    },
+  );
 });
 
 void test("changes to the same installment are undone newest first; unrelated ones do not wait", async () => {

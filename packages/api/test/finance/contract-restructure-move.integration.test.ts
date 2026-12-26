@@ -3,7 +3,15 @@ import { randomUUID } from "node:crypto";
 import { test, after } from "node:test";
 import { db } from "@lazuli/db";
 import { createMonthlyContractInputSchema } from "@lazuli/validators";
-import { now, owed, pay, reason, renewal, scenario } from "../support/restructure-scenario.js";
+import {
+  now,
+  owed,
+  pay,
+  reason,
+  receive,
+  renewal,
+  scenario,
+} from "../support/restructure-scenario.js";
 
 void after(() => db.$disconnect());
 
@@ -93,25 +101,26 @@ void test("the schedule and the preview share the principal and show R$ 10 of in
       ]);
       assert.equal(preview.orders[0]!.afterCents, 50_000);
       assert.equal(preview.orders[0]!.moved[0]!.chargesCents, 1_000);
-      assert.equal(preview.orders[0]!.moved[0]!.resultingChargesCents, 1_000);
+      assert.equal(preview.orders[0]!.moved[0]!.resultingChargesCents, 0);
       const posted = await scene.service.contractRestructureSchedule(scene.contractId, now);
       assert.equal(posted.rows[0]!.openPrincipalCents, 50_000);
-      assert.equal(posted.rows[0]!.chargesCents, 1_000);
-      assert.deepEqual(await scene.schedule(), [[1, "2026-03-01", 51_000]]);
-      // Nothing accrues before the new date; 30 days after it, another R$ 10,00.
+      assert.equal(posted.rows[0]!.chargesCents, 0);
+      assert.deepEqual(await scene.schedule(), [[1, "2026-03-01", 50_000]]);
+      // Nothing accrues before the new date; 30 days after it, R$ 10,00.
       assert.deepEqual(await owed(scene, { id, on: "2026-03-01" }), {
         principal: 50_000,
-        charges: 1_000,
+        charges: 0,
       });
       assert.deepEqual(await owed(scene, { id, on: "2026-03-31" }), {
         principal: 50_000,
-        charges: 2_000,
+        charges: 1_000,
       });
+      assert.equal(await scene.tx.installmentAgreement.count({ where: { installmentId: id } }), 0);
     },
   );
 });
 
-void test("lowering an installment with interest keeps the interest and reduces the principal", async () => {
+void test("lowering an installment with interest charges it over the new amount", async () => {
   await scenario(
     { lines: [["2025-12-31", 50_000]], interestPct: 2, term: ["2025-12-01", "2026-12-31"] },
     async (scene) => {
@@ -121,7 +130,7 @@ void test("lowering an installment with interest keeps the interest and reduces 
       ]);
       assert.deepEqual(await owed(scene, { id, on: "2026-01-30" }), {
         principal: 40_000,
-        charges: 1_000,
+        charges: 800,
       });
     },
   );
@@ -138,7 +147,13 @@ void test("an untouched overdue date corrected in the past recalculates its inte
       assert.deepEqual([moved.chargesCents, moved.resultingChargesCents], [1_000, 500]);
       assert.deepEqual(preview.warnings, [
         { code: "PAST_DUE_DATE", sequenceNumber: 1, dueDate: "2026-01-15" },
-        { code: "CHARGES_CHANGED", sequenceNumber: 1, dueDate: "2026-01-15" },
+        {
+          code: "CHARGES_CHANGED",
+          beforeCents: 1_000,
+          afterCents: 500,
+          sequenceNumber: 1,
+          dueDate: "2026-01-15",
+        },
       ]);
       const after = await owed(scene, { id: scene.ids[0]!, on: "2026-01-30" });
       assert.deepEqual(after, { principal: 50_000, charges: 500 });
@@ -189,44 +204,128 @@ void test("splitting one of 12 adds the 13th of 13 without a gap", async () => {
   });
 });
 
-void test("a partly paid installment changes date with its ledger intact but not amount", async () => {
-  await scenario(
-    { lines: [["2025-12-31", 50_000]], interestPct: 2, term: ["2025-12-01", "2026-12-31"] },
-    async (scene) => {
+const overdue = {
+  lines: [["2025-12-31", 50_000]] as [string, number][],
+  interestPct: 2,
+  term: ["2025-12-01", "2026-12-31"] as [string, string],
+};
+
+void test("one step or two leave the same R$ 500 with the same interest", async () => {
+  const outcome = async (dates: string[]): Promise<{ principal: number; charges: number }> => {
+    const read: { principal: number; charges: number }[] = [];
+    await scenario(overdue, async (scene) => {
       const id = scene.ids[0]!;
-      await pay(scene, { id, date: "2025-12-31", cents: 20_000 });
-      const move = { type: "MOVE" as const, installmentId: id };
-      await assert.rejects(
-        scene.preview([{ ...move, dueDate: "2026-03-01", amountCents: 10_000 }]),
-        /só pode mudar de data/,
-      );
-      await assert.rejects(scene.preview([{ ...move, dueDate: "2026-01-15" }]), /posterior a hoje/);
-      const preview = await scene.confirm([{ ...move, dueDate: "2026-03-01" }]);
-      assert.equal(preview.orders[0]!.beforeCents, 50_000);
-      assert.equal(preview.orders[0]!.afterCents, 50_000);
+      for (const dueDate of dates)
+        await scene.confirm([{ type: "MOVE", installmentId: id, dueDate }]);
+      read.push(await owed(scene, { id, on: "2026-01-30" }));
+    });
+    return read[0]!;
+  };
+  // Fifteen days late at 2% a month over R$ 500,00, whatever the way there.
+  const expected = { principal: 50_000, charges: 500 };
+  assert.deepEqual(await outcome(["2026-01-15"]), expected);
+  assert.deepEqual(await outcome(["2026-03-01", "2026-01-15"]), expected);
+});
+
+void test("a partly paid installment moves to a past date and replays its payment", async () => {
+  await scenario(overdue, async (scene) => {
+    const id = scene.ids[0]!;
+    await pay(scene, { id, date: "2026-01-05", cents: 20_000 });
+    const move = { type: "MOVE" as const, installmentId: id };
+    await assert.rejects(
+      scene.preview([{ ...move, dueDate: "2026-03-01", amountCents: 10_000 }]),
+      /só pode mudar de data/,
+    );
+    const preview = await scene.confirm([{ ...move, dueDate: "2026-01-15" }]);
+    const [order] = preview.orders;
+    assert.deepEqual([order!.beforeCents, order!.afterCents], [50_000, 50_000]);
+    // Before: R$ 1,67 paid by 05/01 and R$ 5,02 since then over R$ 301,67. After: 15 days over R$ 300.
+    const moved = order!.moved[0]!;
+    assert.deepEqual([moved.amountCents, moved.chargesCents], [30_167, 502]);
+    assert.deepEqual([moved.resultingAmountCents, moved.resultingChargesCents], [30_000, 300]);
+    assert.deepEqual(
+      preview.warnings.map((row) => row.code),
+      ["PAST_DUE_DATE", "CHARGES_CHANGED", "HAS_PAYMENTS"],
+    );
+    assert.deepEqual(await owed(scene, { id, on: "2026-01-30" }), {
+      principal: 30_000,
+      charges: 300,
+    });
+    assert.equal(await scene.tx.installmentAgreement.count({ where: { installmentId: id } }), 0);
+    await assert.rejects(scene.preview([{ type: "REMOVE", installmentId: id }]), /com pagamento/);
+  });
+});
+
+void test("interest posted by a payment follows the date there and back", async () => {
+  await scenario(overdue, async (scene) => {
+    const id = scene.ids[0]!;
+    // Five days late: the payment posts R$ 1,67 of interest.
+    await receive(scene, { id, date: "2026-01-05", cents: 20_000 });
+    const away = await scene.confirm([{ type: "MOVE", installmentId: id, dueDate: "2026-03-01" }]);
+    const { code, ...posted } = away.warnings.find((row) => row.code === "POSTED_INTEREST")!;
+    assert.equal(code, "POSTED_INTEREST");
+    assert.deepEqual(posted, {
+      beforeCents: 167,
+      afterCents: 0,
+      sequenceNumber: 1,
+      dueDate: "2026-03-01",
+    });
+    assert.deepEqual(await owed(scene, { id, on: "2026-01-30" }), {
+      principal: 30_000,
+      charges: 0,
+    });
+    await scene.confirm([{ type: "MOVE", installmentId: id, dueDate: "2025-12-31" }]);
+    assert.deepEqual(await owed(scene, { id, on: "2026-01-30" }), {
+      principal: 30_167,
+      charges: 502,
+    });
+  });
+});
+
+void test("a settled installment moves without debt or credit", async () => {
+  for (const dueDate of ["2026-01-15", "2025-12-20", "2026-03-01"])
+    await scenario(overdue, async (scene) => {
+      const id = scene.ids[0]!;
+      const { amountCents } = await receive(scene, { id, date: "2026-01-05" });
+      assert.equal(amountCents, 50_167);
+      const preview = await scene.confirm([{ type: "MOVE", installmentId: id, dueDate }]);
       assert.deepEqual(
-        preview.warnings.map((row) => row.code),
+        preview.warnings.map((row) => row.code).filter((code) => code !== "OUTSIDE_TERM"),
         ["HAS_PAYMENTS"],
       );
-      // R$ 300,00 open for 30 days at 2% is R$ 6,00, booked before the date moves.
-      assert.deepEqual(await owed(scene, { id, on: "2026-03-01" }), {
-        principal: 30_000,
-        charges: 600,
+      assert.deepEqual(await owed(scene, { id, on: "2026-01-30" }), { principal: 0, charges: 0 });
+      const { _sum } = await scene.tx.installmentAdjustment.aggregate({
+        where: { installmentId: id, deletedAt: null },
+        _sum: { amountCents: true },
       });
-      const agreement = await scene.tx.installmentAgreement.findFirstOrThrow({
-        where: { installmentId: id },
-      });
-      assert.deepEqual(agreement.previousDueDate, new Date("2025-12-31"));
-      assert.equal(agreement.reductionCents, 0);
-      // A second move must replace the date the settlement reads from the agreement.
-      await scene.confirm([{ ...move, dueDate: "2026-04-01" }]);
-      assert.deepEqual(await owed(scene, { id, on: "2026-04-01" }), {
-        principal: 30_000,
-        charges: 600,
-      });
-      await assert.rejects(scene.preview([{ type: "REMOVE", installmentId: id }]), /com pagamento/);
-    },
-  );
+      assert.equal(_sum.amountCents, 167);
+    });
+});
+
+void test("a negotiated due date is changed only where it was negotiated", async () => {
+  await scenario(overdue, async (scene) => {
+    const id = scene.ids[0]!;
+    await scene.tx.installmentAgreement.create({
+      data: {
+        installmentId: id,
+        commandId: randomUUID(),
+        commandFingerprint: "fixture",
+        effectiveDate: new Date("2026-01-10"),
+        previousDueDate: new Date("2025-12-31"),
+        newDueDate: new Date("2026-02-10"),
+        previousChargesCents: 0,
+        reductionCents: 0,
+        previousBalanceCents: 50_000,
+        reason,
+        actorId: randomUUID(),
+        actorName: "Remanejamento",
+      },
+    });
+    await assert.rejects(
+      scene.preview([{ type: "MOVE", installmentId: id, dueDate: "2026-03-01" }]),
+      /tem negociação registrada/,
+    );
+  });
 });
 
 void test("a waived installment changes date, stays waived and cannot change amount", async () => {
@@ -291,5 +390,20 @@ void test("refuses a move that changes nothing or repeats an installment", async
     await assert.rejects(scene.preview([move]), /Altere a data ou o valor/);
     const moved = { ...move, dueDate: "2026-03-11" };
     await assert.rejects(scene.preview([moved, moved]), /repetida/);
+  });
+});
+
+void test("an emptied contract still names the order that receives new installments", async () => {
+  await scenario({ lines: [["2026-03-10", 50_000]], term: fullYear }, async (scene) => {
+    await scene.confirm([{ type: "REMOVE", installmentId: scene.ids[0]! }]);
+    const { rows, orderId } = await scene.service.contractRestructureSchedule(
+      scene.contractId,
+      now,
+    );
+    assert.deepEqual([rows, orderId], [[], scene.orderId]);
+    await scene.confirm([
+      { type: "ADD", orderId: orderId!, dueDate: "2026-04-10", amountCents: 45_000 },
+    ]);
+    assert.deepEqual(await scene.schedule(), [[1, "2026-04-10", 45_000]]);
   });
 });
