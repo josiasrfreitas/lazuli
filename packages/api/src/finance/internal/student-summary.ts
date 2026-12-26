@@ -15,6 +15,7 @@ import {
   type StudentContractPreviewInput,
 } from "@lazuli/domain";
 import type { Prisma } from "@lazuli/db";
+import type { ContractTerminationKind } from "@lazuli/validators";
 import { sql } from "kysely";
 import { notFound } from "../../trpc/errors.js";
 import { ledgerQuery } from "./installments-query.js";
@@ -160,15 +161,29 @@ function debtState(totals: {
 async function readLatestTermination(
   database: FinanceDatabase,
   studentId: string,
-): Promise<{ contractId: string; date: string } | null> {
+): Promise<{ contractId: string; date: string; kind: ContractTerminationKind } | null> {
   const contract = await database.contract.findFirst({
     where: { studentId, deletedAt: null, terminatedAt: { not: null } },
-    select: { id: true, terminatedAt: true },
+    select: { id: true, terminatedAt: true, terminationSnapshot: true },
     orderBy: [{ terminatedAt: "desc" }, { id: "desc" }],
   });
   return contract?.terminatedAt
-    ? { contractId: contract.id, date: saoPauloDateOnly(contract.terminatedAt) }
+    ? {
+        contractId: contract.id,
+        date: saoPauloDateOnly(contract.terminatedAt),
+        kind: terminationKind(contract.terminationSnapshot),
+      }
     : null;
+}
+
+/** Terminations recorded before pauses existed carry no kind. */
+function terminationKind(snapshot: Prisma.JsonValue): ContractTerminationKind {
+  const pause =
+    typeof snapshot === "object" &&
+    snapshot !== null &&
+    !Array.isArray(snapshot) &&
+    snapshot.kind === "PAUSE";
+  return pause ? "PAUSE" : "WITHDRAWAL";
 }
 
 type ItemBalance = {

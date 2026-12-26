@@ -1,4 +1,8 @@
-import type { ManualCharges, PaymentOperationInput } from "@lazuli/validators";
+import type {
+  ContractTerminationConfirm,
+  ManualCharges,
+  PaymentOperationInput,
+} from "@lazuli/validators";
 const CENTS_PER_UNIT = 100;
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 export function activityMoney(cents: number): string {
@@ -31,4 +35,19 @@ function punctualityDescription(charges: ManualCharges[]): string {
   if (forgiven === 0) return `${prefix} Encargos mantidos.`;
   if (forgiven === granted.length) return `${prefix} Encargos perdoados.`;
   return `${prefix} Encargos perdoados em ${forgiven} de ${granted.length} parcelas.`;
+}
+
+export function terminationDescription(
+  input: ContractTerminationConfirm,
+  outcome: { effectiveDate: string; waivedOverdueCents: number; totalCents: number },
+): string {
+  return [
+    `Encerrado em ${outcome.effectiveDate.split("-").toReversed().join("/")}.`,
+    `Parcelas vencidas canceladas sem cobrança: ${activityMoney(outcome.waivedOverdueCents)}.`,
+    `Multa negociada: ${input.feePct}%.`,
+    `Encargos mantidos: ${activityMoney(input.retainedChargesCents)}.`,
+    `Total do acerto: ${activityMoney(outcome.totalCents)}.`,
+    `${input.enrollmentIds.length} matrícula(s) encerrada(s).`,
+    input.reason,
+  ].join(" ");
 }

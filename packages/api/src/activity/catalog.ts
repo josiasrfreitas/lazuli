@@ -96,6 +96,7 @@ export const ACTIVITY_ACTIONS = {
   "finance.attachRefundProof": ["FINANCIAL", "Comprovante de devolução anexado"],
   "finance.batchReconcile": ["FINANCIAL", "Pagamentos conciliados"],
   "finance.terminateContract": ["FINANCIAL", "Contrato rescindido e matrícula encerrada"],
+  "finance.pauseContract": ["FINANCIAL", "Contrato encerrado por pausa nos estudos"],
   "finance.renegotiateContract": ["FINANCIAL", "Contrato renegociado"],
   "finance.restructureContract": ["FINANCIAL", "Contrato remanejado"],
   "finance.changeContractTerms": ["FINANCIAL", "Condições do contrato alteradas"],

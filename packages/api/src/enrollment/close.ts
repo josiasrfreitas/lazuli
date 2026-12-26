@@ -25,6 +25,8 @@ export async function closeEnrollment(input: {
   enrollmentId: string;
   reason: CloseEnrollmentReason;
   effectiveDate?: Date;
+  /** The caller has checked the records after this past date. */
+  allowPast?: boolean;
   staffUserId: string;
   now: Date;
 }): Promise<CloseEnrollmentResult> {
@@ -37,7 +39,7 @@ export async function closeEnrollment(input: {
   const today = saoPauloDateOnly(input.now);
   const effectiveDate = input.effectiveDate ?? new Date(today);
   const day = dateOnlyUtc(effectiveDate);
-  if (day < today || day < dateOnlyUtc(active.entryDate)) {
+  if ((day < today && !input.allowPast) || day < dateOnlyUtc(active.entryDate)) {
     throw badRequest("A data efetiva deve ser hoje ou futura, após a entrada.");
   }
   const scheduled = await input.database.enrollmentAction.count({
@@ -48,7 +50,8 @@ export async function closeEnrollment(input: {
     },
   });
   if (scheduled > 0) throw badRequest("Já existe uma saída programada para este vínculo.");
-  if (day === today) {
+  const applies = day <= today;
+  if (applies) {
     await closeActiveEnrollment({
       database: input.database,
       enrollmentId: input.enrollmentId,
@@ -60,7 +63,7 @@ export async function closeEnrollment(input: {
     data: {
       enrollmentId: input.enrollmentId,
       kind: closureKind(input.reason),
-      status: day === today ? "APPLIED" : "SCHEDULED",
+      status: applies ? "APPLIED" : "SCHEDULED",
       effectiveDate,
       recordedById: input.staffUserId,
     },

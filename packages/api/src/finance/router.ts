@@ -5,7 +5,11 @@ import { upcoming } from "./internal/upcoming.js";
 import { moneySeries } from "./internal/money-series.js";
 import { TRPCError } from "@trpc/server";
 import { assertCapability } from "../trpc/rbac.js";
-import { activityMoney, manualChargesDescription } from "../activity/format.js";
+import {
+  activityMoney,
+  manualChargesDescription,
+  terminationDescription,
+} from "../activity/format.js";
 import { payerSubject, orderSubject, installmentSubject } from "../activity/subjects.js";
 import { activityTransaction } from "../activity/record.js";
 import { createServiceLogger, logDevelopmentProcess } from "@lazuli/logging";
@@ -320,7 +324,7 @@ export const financeRouter = router({
     .input(contractTerminationConfirmSchema)
     .mutation(({ ctx, input }) =>
       activityTransaction(ctx, {
-        action: "finance.terminateContract",
+        action: input.kind === "PAUSE" ? "finance.pauseContract" : "finance.terminateContract",
         work: (tx) =>
           finance(tx, ctx.staffUser.id).confirmTermination(input, ctx.now ?? new Date()),
         describe: async (result, db) => {
@@ -334,7 +338,7 @@ export const financeRouter = router({
               id: result.contractId,
               name: student.fullName,
             },
-            description: `Multa negociada: ${input.feePct}%. Encargos mantidos: ${activityMoney(input.retainedChargesCents)}. ${input.enrollmentIds.length} matrícula(s) encerrada(s). ${input.reason}`,
+            description: result.outcome ? terminationDescription(input, result.outcome) : undefined,
             deduplicationKey: `finance.terminateContract:${input.commandId}`,
           };
         },
