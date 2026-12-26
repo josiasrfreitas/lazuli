@@ -2,6 +2,7 @@ import {
   previewContractRestructure,
   confirmContractRestructure,
 } from "./internal/contract-restructure.js";
+import { restructureSchedule } from "./internal/restructure-move.js";
 import { readContractTerms } from "./internal/restructure-terms.js";
 import type { CancelMaterial } from "./internal/restructure-materials.js";
 import type { ContractRestructurePreview, ContractRestructureConfirm } from "@lazuli/validators";
@@ -117,6 +118,7 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
   // Cancellation is supplied by the material service when available (PR #508).
   const service: FinanceModule & { cancelMaterialOrder?: CancelMaterial } = {
     contractTerms: (contractId) => readContractTerms(db, contractId),
+    contractRestructureSchedule: (contractId, now) => restructureSchedule(db, { contractId, now }),
     previewContractRestructure: (input) =>
       previewContractRestructure(db, { ...input, staffUserId }),
     confirmContractRestructure: (input) =>
@@ -208,6 +210,10 @@ function renegotiationFinance(
 export interface FinanceModule
   extends ExpenseAnalytics, ExpenseOperations, ExpenseReasonOperations {
   contractTerms: (contractId: string) => ReturnType<typeof readContractTerms>;
+  contractRestructureSchedule: (
+    contractId: string,
+    now: Date,
+  ) => ReturnType<typeof restructureSchedule>;
   previewContractRestructure: (input: {
     values: ContractRestructurePreview;
     now: Date;

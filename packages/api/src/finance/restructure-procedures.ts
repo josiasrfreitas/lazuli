@@ -15,6 +15,14 @@ export const restructureProcedures = {
   contractTerms: contracts
     .input(z.object({ contractId: z.string().uuid() }).strict())
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).contractTerms(input.contractId)),
+  contractRestructureSchedule: contracts
+    .input(z.object({ contractId: z.string().uuid() }).strict())
+    .query(({ ctx, input }) =>
+      finance(ctx.db, ctx.staffUser.id).contractRestructureSchedule(
+        input.contractId,
+        ctx.now ?? new Date(),
+      ),
+    ),
   previewContractRestructure: contracts
     .input(contractRestructurePreviewSchema)
     .query(({ ctx, input }) =>

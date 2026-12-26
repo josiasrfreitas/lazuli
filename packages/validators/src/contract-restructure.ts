@@ -38,6 +38,15 @@ const operation = z.discriminatedUnion("type", [
   z
     .object({ type: z.literal("ADD"), orderId: id, dueDate: civilDateSchema, amountCents: cents })
     .strict(),
+  // Keeps the installment: `amountCents` is its new open principal, omitted when only the date moves.
+  z
+    .object({
+      type: z.literal("MOVE"),
+      installmentId: id,
+      dueDate: civilDateSchema,
+      amountCents: cents.optional(),
+    })
+    .strict(),
   z
     .object({
       type: z.literal("REDISTRIBUTE"),
@@ -59,21 +68,37 @@ const operation = z.discriminatedUnion("type", [
   z.object({ type: z.literal("CANCEL_MATERIAL"), orderId: id }).strict(),
 ]);
 
-export const contractRestructurePreviewSchema = z
+const previewFields = z
   .object({
     contractId: id,
     extendEndsOn: civilDateSchema.optional(),
-    operations: z.array(operation).min(1).max(MAX_LINES),
+    operations: z.array(operation).max(MAX_LINES),
   })
   .strict();
+const NOTHING_TO_CHANGE = {
+  path: ["operations"],
+  message: "Informe uma alteração ou a nova data de término.",
+};
+function changesSomething(value: {
+  operations: readonly object[];
+  extendEndsOn?: string | undefined;
+}): boolean {
+  return value.operations.length > 0 || value.extendEndsOn !== undefined;
+}
 
-export const contractRestructureConfirmSchema = contractRestructurePreviewSchema
+export const contractRestructurePreviewSchema = previewFields.refine(
+  changesSomething,
+  NOTHING_TO_CHANGE,
+);
+
+export const contractRestructureConfirmSchema = previewFields
   .extend({
     commandId: id,
     version: z.string().min(1),
     reason: z.string().trim().min(MIN_REASON, "Informe o motivo do remanejamento.").max(MAX_REASON),
   })
-  .strict();
+  .strict()
+  .refine(changesSomething, NOTHING_TO_CHANGE);
 
 export type ContractRestructurePreview = z.infer<typeof contractRestructurePreviewSchema>;
 export type ContractRestructureConfirm = z.infer<typeof contractRestructureConfirmSchema>;

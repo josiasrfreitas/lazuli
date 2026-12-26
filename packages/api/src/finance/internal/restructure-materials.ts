@@ -56,6 +56,8 @@ function cancellation(orderId: string, context: Context): Change {
           chargesCents: 0,
         })),
       added: [],
+      moved: [],
+      renumbered: [],
     },
   };
 }
@@ -99,6 +101,8 @@ export async function materialChanges(
           dueDate: toDateOnlyString(dueDate),
           amountCents,
         })),
+        moved: [],
+        renumbered: [],
       },
     });
   }

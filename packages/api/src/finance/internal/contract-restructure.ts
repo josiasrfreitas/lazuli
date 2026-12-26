@@ -1,12 +1,19 @@
 import type { Prisma } from "@lazuli/db";
 import { createHash } from "node:crypto";
-import { saoPauloDateOnly } from "@lazuli/domain";
+import { nearestContractUnits, saoPauloDateOnly } from "@lazuli/domain";
 import type { ContractRestructurePreview, ContractRestructureConfirm } from "@lazuli/validators";
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { lockInstallments } from "./payment-store.js";
 import { loadSettlementItems } from "./settlement-data.js";
 import { termsSelect, previewTerms } from "./restructure-terms.js";
-import { tuitionChanges, type OrderChange, type Term } from "./restructure-schedule.js";
+import {
+  tuitionChanges,
+  tuitionWarnings,
+  type OrderChange,
+  type RestructureWarning,
+  type Term,
+} from "./restructure-schedule.js";
+import { saveTuition } from "./restructure-save.js";
 import { materialChanges, saveMaterials, type CancelMaterial } from "./restructure-materials.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
@@ -23,7 +30,10 @@ type Preview = Term & {
   terms: ReturnType<typeof previewTerms>;
   contractId: string;
   version: string;
+  /** Renewals prefill their duration from here, so it follows an extended term. */
+  resultingDurationMonths: number | null;
   orders: OrderChange[];
+  warnings: RestructureWarning[];
 };
 type Plan = {
   preview: Preview;
@@ -57,8 +67,17 @@ function contractTerm(
   return { startsOn, endsOn, resultingEndsOn: extendEndsOn ?? endsOn };
 }
 
+function resultingDuration(
+  current: number | null,
+  { term, extended }: { term: Term; extended: boolean },
+): number | null {
+  if (!extended || !term.startsOn || !term.resultingEndsOn) return current;
+  return nearestContractUnits({ start: term.startsOn, end: term.resultingEndsOn });
+}
+
 const restructureSelect = {
   ...termsSelect,
+  durationMonths: true,
   studentId: true,
   updatedAt: true,
   startsOn: true,
@@ -128,7 +147,18 @@ async function planChanges(database: FinanceDatabase, request: Request): Promise
     materials,
   });
   return {
-    preview: { contractId, version, ...term, terms, orders: changes },
+    preview: {
+      contractId,
+      version,
+      ...term,
+      resultingDurationMonths: resultingDuration(contract.durationMonths, {
+        term,
+        extended: Boolean(extendEndsOn),
+      }),
+      terms,
+      orders: changes,
+      warnings: tuitionWarnings(tuition, { term, today }),
+    },
     tuition,
     materials,
     today,
@@ -154,49 +184,6 @@ async function lockSchedule(database: FinanceDatabase, contractId: string): Prom
   await lockInstallments(database, rows.map((row) => row.id).toSorted());
 }
 
-async function saveTuition(
-  database: FinanceDatabase,
-  input: { change: Plan["tuition"][number]; staffUserId: string; now: Date },
-): Promise<void> {
-  const {
-    change: { orderId, removed, added },
-    staffUserId,
-    now,
-  } = input;
-  if (removed.length > 0)
-    await database.installment.updateMany({
-      where: { orderId, id: { in: removed.map((row) => row.installmentId) } },
-      data: { deletedAt: now, updatedById: staffUserId },
-    });
-  if (added.length > 0)
-    await database.installment.createMany({
-      data: added.map((line) => ({
-        ...line,
-        orderId,
-        dueDate: toDateOnly(line.dueDate),
-        createdById: staffUserId,
-        updatedById: staffUserId,
-      })),
-    });
-  // Order stores nominal principal. Existing adjustments are still applied by the ledger.
-  const totals = await database.installment.aggregate({
-    where: { orderId, deletedAt: null },
-    _count: true,
-    _sum: { amountCents: true },
-    _min: { dueDate: true },
-  });
-  await database.order.update({
-    where: { id: orderId },
-    data: {
-      principalAmountCents: totals._sum.amountCents ?? 0,
-      installmentCount: totals._count,
-      // Contract detail and material purchases still need an anchor for an empty schedule.
-      ...(totals._min.dueDate && { firstDueDate: totals._min.dueDate }),
-      updatedById: staffUserId,
-    },
-  });
-}
-
 export async function confirmContractRestructure(
   database: FinanceDatabase,
   request: Confirmation,
@@ -220,11 +207,15 @@ export async function confirmContractRestructure(
     await database.contract.update({
       where: { id: contractId },
       data: {
-        ...(extendEndsOn && { endsOn: toDateOnly(extendEndsOn) }),
+        ...(extendEndsOn && {
+          endsOn: toDateOnly(extendEndsOn),
+          durationMonths: plan.preview.resultingDurationMonths,
+        }),
         ...(termsChanged && plan.preview.terms.after),
       },
     });
-  for (const change of plan.tuition) await saveTuition(database, { change, staffUserId, now });
+  const context = { staffUserId, actorName, commandId, fingerprint, reason, today: plan.today };
+  for (const change of plan.tuition) await saveTuition(database, { change, context, now });
   const materialOrderIds = await saveMaterials(database, {
     cancelMaterialOrder: request.cancelMaterialOrder,
     materials: plan.materials,

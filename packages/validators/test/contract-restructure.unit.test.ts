@@ -52,3 +52,21 @@ void test("older settings edits can omit the fee without resetting it", () => {
   const school = { ...defaults, fixedLateFeeCents: 500 };
   assert.deepEqual(financeSettingsInputSchema.parse(school), school);
 });
+
+void test("accepts a date-only move and an extension alone, but never an empty request", () => {
+  const move = { type: "MOVE", installmentId: randomUUID(), dueDate: "2026-03-25" };
+  const values = { contractId, operations: [move] };
+  assert.deepEqual(contractRestructurePreviewSchema.parse(values), values);
+  const confirmation = { version: "abc", commandId: randomUUID(), reason: "Acordo com a família" };
+  const accepts = (request: object): boolean[] => [
+    contractRestructurePreviewSchema.safeParse(request).success,
+    contractRestructureConfirmSchema.safeParse({ ...request, ...confirmation }).success,
+  ];
+  const extension = { contractId, operations: [], extendEndsOn: "2027-03-31" };
+  assert.deepEqual(accepts(extension), [true, true]);
+  assert.deepEqual(accepts({ contractId, operations: [] }), [false, false]);
+  assert.deepEqual(accepts({ contractId, operations: [{ ...move, amountCents: 0 }] }), [
+    false,
+    false,
+  ]);
+});

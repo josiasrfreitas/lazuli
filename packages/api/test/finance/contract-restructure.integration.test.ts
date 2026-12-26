@@ -43,7 +43,7 @@ async function scenario(
   );
 }
 
-void test("removes the last open line from the ledger and adds a backdated line without reusing its sequence", async () => {
+void test("removes the last open line, keeps it in the audit, and numbers the new schedule from one", async () => {
   await scenario(async (tx, actor) => {
     const service = finance(tx, actor.staffUserId);
     const { contractId, orderId, installmentId } = await restructureFixture(tx);
@@ -93,15 +93,21 @@ void test("removes the last open line from the ledger and adds a backdated line 
     const { rows } = await service.contractInstallments({ orderId, now });
     assert.deepEqual(
       rows.map((row) => [row.sequenceNumber, row.dueDate, row.expectedAmountCents]),
-      [[2, "2025-01-04", 2000]],
+      [[1, "2025-01-04", 2000]],
     );
+    // The removed row keeps its own number and identity, so the audit still points at it.
+    const removed = await tx.installment.findFirstOrThrow({
+      where: { id: installmentId, deletedAt: { not: null } },
+    });
+    assert.equal(removed.sequenceNumber, 1);
+    assert.deepEqual(removed.deletedAt, now);
     const order = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
     assert.equal(order.principalAmountCents, 2000);
     assert.equal(order.installmentCount, 1);
   });
 });
 
-void test("redistributes unpaid principal over arbitrary dates only with a sufficient explicit term", async () => {
+void test("redistributes unpaid principal over arbitrary dates and warns about dates outside the term", async () => {
   await scenario(async (tx, actor) => {
     const service = finance(tx, actor.staffUserId);
     const { contractId, orderId, installmentId } = await restructureFixture(tx);
@@ -119,7 +125,11 @@ void test("redistributes unpaid principal over arbitrary dates only with a suffi
         },
       ],
     };
-    await assert.rejects(service.previewContractRestructure({ ...actor, values }), /vigência/);
+    const outside = await service.previewContractRestructure({ ...actor, values });
+    assert.deepEqual(
+      outside.warnings.filter((row) => row.code === "OUTSIDE_TERM"),
+      [{ code: "OUTSIDE_TERM", sequenceNumber: 3, dueDate: "2025-05-31" }],
+    );
     values.extendEndsOn = "2025-05-31";
     const preview = await service.previewContractRestructure({ ...actor, values });
     assert.equal(preview.orders[0]!.afterCents, 10_001);
@@ -135,13 +145,15 @@ void test("redistributes unpaid principal over arbitrary dates only with a suffi
     assert.deepEqual(
       rows.map((row) => [row.amountCents, row.sequenceNumber]),
       [
-        [4500, 2],
-        [1000, 3],
-        [4501, 4],
+        [4500, 1],
+        [1000, 2],
+        [4501, 3],
       ],
     );
     const updated = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
     assert.deepEqual(updated.endsOn, new Date("2025-05-31"));
+    // 2025-01-01 to 2025-05-31 is nearest to five months; the fixture was agreed for four.
+    assert.equal(updated.durationMonths, 5);
   });
 });
 
