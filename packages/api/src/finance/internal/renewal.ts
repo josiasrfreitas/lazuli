@@ -1,5 +1,6 @@
-import type { FinanceDatabase } from "./shared.js";
+import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
 import type { Prisma } from "@lazuli/db";
+import { nearestContractUnits } from "@lazuli/domain";
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { renewalMaterials } from "./renewal-materials.js";
 
@@ -89,19 +90,30 @@ function assertRenewalReady(row: RenewalRow): void {
     );
 }
 
+/** The registered term wins over the stored duration, which older extensions left behind. */
+function agreedMonths(row: RenewalRow): number {
+  if (!row.startsOn || !row.endsOn || row.endsOn <= row.startsOn) return row.durationMonths!;
+  return nearestContractUnits({
+    start: toDateOnlyString(row.startsOn),
+    end: toDateOnlyString(row.endsOn),
+  });
+}
+
 function projectRenewal(row: RenewalRow): Omit<RenewalTerms, "material"> {
+  const durationMonths = agreedMonths(row);
   return {
     id: row.id,
     updatedAt: row.updatedAt,
     student: row.student,
     payer: row.payer,
     endsOn: row.endsOn!.toISOString().slice(0, ISO_DATE_LENGTH),
-    durationMonths: row.durationMonths!,
+    durationMonths,
     monthlyAmountCents: row.monthlyAmountCents!,
     baseMonthlyAmountCents: row.baseMonthlyAmountCents ?? row.monthlyAmountCents!,
     scholarshipPct: Number(row.scholarshipPct),
     scholarshipAgreement: row.scholarshipAgreement,
-    installmentCount: row.orders[0]?.installmentCount ?? row.durationMonths!,
+    // A restructured schedule may be empty or longer than its months; a new contract cannot.
+    installmentCount: Math.min(row.orders[0]?.installmentCount || durationMonths, durationMonths),
     dueDay: row.orders[0]?.dueDay ?? row.endsOn!.getUTCDate(),
     offer: {
       tuitionCeilingCents: row.tuitionCeilingCents!,
