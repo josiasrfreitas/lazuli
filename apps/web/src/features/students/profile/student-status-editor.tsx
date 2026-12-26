@@ -1,7 +1,7 @@
 "use client";
 import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
-import { Button, FieldError, SegmentedControl, SegmentedControlItem, ToastAlert } from "@lazuli/ui";
+import { Button, SegmentedControl, SegmentedControlItem, ToastAlert } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
 import { studentStatusSchema, STUDENT_STATUS_LABELS } from "@lazuli/validators";
 import { formatBRLFromCents as money } from "~/lib/format";
@@ -158,7 +158,11 @@ export function OpenTuitionQuestion({
       {choice && (
         <p>{choice === "END" ? copyPt.statusEndContractHint : copyPt.statusKeepChargingHint}</p>
       )}
-      <FieldError match={missing}>{copyPt.statusChooseOpenTuition}</FieldError>
+      {missing && (
+        <p role="alert" className="text-caption text-destructive">
+          {copyPt.statusChooseOpenTuition}
+        </p>
+      )}
     </div>
   );
 }
