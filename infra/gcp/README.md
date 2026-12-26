@@ -105,8 +105,8 @@ A promoção é administrativa e separada do build. Antes de automatizá-la,
 isolar o estado de implantação por ambiente, usar outro provedor WIF preso ao
 workflow de promoção e conceder acesso apenas aos serviços Cloud Run,
 às contas de execução e à leitura de imagens do mesmo ambiente. Exigir
-digest publicado para a revisão aprovada, serializar com a implantação AWS
-e suspender o CD de origem antes da virada. Não atribuir à identidade de
+digest publicado para a revisão aprovada e executar uma implantação por vez.
+Durante a transição, manter o CD da origem desativado. Não atribuir à identidade de
 promoção permissões de editar IAM, de criar provedores WIF ou de ler a
 passphrase das stacks administrativas.
 

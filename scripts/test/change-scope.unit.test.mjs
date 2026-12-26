@@ -7,7 +7,8 @@ describe("affectsApplication", () => {
   const cases = [
     { files: ["infra/deploy/host.sh", "infra/pulumi/compute.ts"], app: false },
     { files: ["docs/decisions/0032-x.md", "README.md", "infra/INTEGRATIONS.md"], app: false },
-    { files: [".github/workflows/infra-preview.yml"], app: false },
+    { files: [".github/workflows/gcp-image-check.yml"], app: true },
+    { files: [".github/workflows/infra-new.yml"], app: true },
     { files: ["infra/pulumi/compute.ts", "packages/api/src/index.ts"], app: true },
     { files: ["apps/web/README.md"], app: true },
     { files: ["packages/db/CHANGELOG.md"], app: true },

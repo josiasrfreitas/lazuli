@@ -10,12 +10,7 @@ const READ_BY_APPLICATION = [
   /^infra\/deploy\/(?:Dockerfile|(?:check-database|migrate)\.mjs|gcp\/[^/]+\.(?:sh|mjs))$/u,
   /^infra\/migration\/postgres\/admin\.mjs$/u,
 ];
-const OUTSIDE_APPLICATION = [
-  /^infra\//,
-  /^docs\//,
-  /^\.github\/workflows\/infra-[^/]+\.yml$/,
-  /^(?!apps\/|packages\/)[^]*\.md$/,
-];
+const OUTSIDE_APPLICATION = [/^infra\//, /^docs\//, /^(?!apps\/|packages\/)[^]*\.md$/];
 
 export function affectsApplication(files) {
   if (files.length === 0) return true;
