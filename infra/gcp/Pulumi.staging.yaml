@@ -5,5 +5,8 @@ config:
   lazuli-gcp:legacyBuckets: lazuli-staging-private-files-dc8dd46
   lazuli-gcp:workerCount: "0"
   lazuli-gcp:publicWeb: "false"
-  lazuli-gcp:migrationImage: us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-staging/lazuli@sha256:56138566a2c2baa526a1817726e0e49caf6fd9677efe7755254cf648858b20f0
-  lazuli-gcp:image: us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-staging/lazuli@sha256:56138566a2c2baa526a1817726e0e49caf6fd9677efe7755254cf648858b20f0
+  lazuli-gcp:migrationImage: us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-staging/lazuli@sha256:6553d4920c75418b2f62af0f9fb48095ae06a2d5f59261b749f92f510d9d8ee0
+  lazuli-gcp:image: us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-staging/lazuli@sha256:6553d4920c75418b2f62af0f9fb48095ae06a2d5f59261b749f92f510d9d8ee0
+  lazuli-gcp:h2cImages:
+    - us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-staging/lazuli@sha256:e6178b1731d8b2c32c4fa2824d94ce438947c31494a24be1b0abad5b7b5ccdcb
+    - us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-staging/lazuli@sha256:6553d4920c75418b2f62af0f9fb48095ae06a2d5f59261b749f92f510d9d8ee0

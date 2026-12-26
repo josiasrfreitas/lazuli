@@ -195,6 +195,7 @@ export function runtime({
             envs: [
               // A disabled pool must not authenticate against the source tenant even during a rollout.
               ...appEnv.filter(({ name }) => workerCount === 1 || name !== "HATCHET_CLIENT_TOKEN"),
+              env("LAZULI_DB_POOL_MAX", "2"),
               env("IDENTITY_OCR_PROVIDER", "vision"),
               ...optional.filter((key) => key === "SENTRY_WORKER_DSN").map(secret),
             ],
