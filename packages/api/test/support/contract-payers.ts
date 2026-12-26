@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { db } from "@lazuli/db";
+import { db, Prisma } from "@lazuli/db";
 import type { CreateMonthlyContractInput } from "@lazuli/validators";
 import { ensureAdminUser } from "./finance-test-support.js";
 
@@ -43,6 +43,10 @@ export async function contractPayerFixture(
     adultMaterialInstallments: 1,
     adultMaterialInstallmentCents: 100,
     materialCardFeePct: 0,
+    // Anything saved by hand or by another test would change the quoted price.
+    childMaterialCashPriceCents: null,
+    adultMaterialCashPriceCents: null,
+    materialCardFeeRates: Prisma.DbNull,
   };
   await db.financeSettings.upsert({
     where: { id: "singleton" },

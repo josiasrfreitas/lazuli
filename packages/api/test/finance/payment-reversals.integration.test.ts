@@ -23,6 +23,20 @@ void after(async () => {
   await cleanPaymentOperations(PREFIX);
 });
 
+void it("quotes the fixture's own price whatever the school had saved before", async () => {
+  await paymentFixture(PREFIX);
+  await db.financeSettings.update({
+    where: { id: "singleton" },
+    data: { adultMaterialCashPriceCents: 9_900, materialCardFeeRates: { "1": 3.5 } },
+  });
+  const fixture = await paymentFixture(PREFIX);
+  const { amountCents } = await db.installment.findUniqueOrThrow({
+    where: { id: fixture.installmentId },
+  });
+  // Four months of R$ 250,00 in one installment.
+  assert.equal(amountCents, 100_000);
+});
+
 void it("reopens installment balance with partial cancellation and refund while preserving the receipt", async () => {
   const fixture = await paymentFixture(PREFIX);
   const [payment] = await confirmPaymentCommand(
