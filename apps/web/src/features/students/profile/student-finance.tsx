@@ -55,8 +55,12 @@ export function StudentFinanceSection({
   summary?: StudentFinanceState["summary"] | undefined;
 }): ReactElement {
   const periods = useStudentPeriods(id);
-  const { period, contract } = periods.selection;
-  const state = useStudentFinance(id, { summary, contractId: contract?.id });
+  const { contract } = periods.selection;
+  const state = useStudentFinance(id, {
+    summary,
+    contractId: contract?.id,
+    scopeReady: Boolean(periods.query.data) || periods.query.isError,
+  });
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const sale = useBookSale(state);
@@ -72,28 +76,25 @@ export function StudentFinanceSection({
     <div className="grid min-w-0 gap-6">
       <FinanceStanding {...{ state, profile }} onCreate={() => setOverlay({ kind: "create" })} />
       <StudentPeriodPicker periods={periods} />
-      {/* A period with no contract on record has nothing of its own to charge. */}
-      {(!period || contract) && (
-        <StudentCharges
-          {...{ state, opened, highlighted }}
-          actions={{
-            onSell: data && saleContract(state) ? () => sale.start(null) : undefined,
-            onNegotiate: (ids) => setOverlay({ kind: "negotiate", ids }),
-            onReversePayment: () => setOverlay({ kind: "reverse" }),
-            onManageContract: (contractId) => setOverlay({ kind: "manage", contractId }),
-            onEditTerms: (contractId) => setOverlay({ kind: "terms", contractId }),
-            onRestructure: (contractId) => {
-              const found = data?.contracts.find((item) => item.id === contractId);
-              if (found) setOverlay({ kind: "restructure", contract: found });
-            },
-          }}
-          onToggle={(orderId) => setOpened((now) => toggled(now, orderId))}
-          onCharge={sale.charge}
-          onReceipt={receipt.show}
-          onCancelMaterial={setCancelTarget}
-          onRemovePlanned={setRemoveTarget}
-        />
-      )}
+      <StudentCharges
+        {...{ state, opened, highlighted }}
+        actions={{
+          onSell: data && saleContract(state) ? () => sale.start(null) : undefined,
+          onNegotiate: (ids) => setOverlay({ kind: "negotiate", ids }),
+          onReversePayment: () => setOverlay({ kind: "reverse" }),
+          onManageContract: (contractId) => setOverlay({ kind: "manage", contractId }),
+          onEditTerms: (contractId) => setOverlay({ kind: "terms", contractId }),
+          onRestructure: (contractId) => {
+            const found = data?.contracts.find((item) => item.id === contractId);
+            if (found) setOverlay({ kind: "restructure", contract: found });
+          },
+        }}
+        onToggle={(orderId) => setOpened((now) => toggled(now, orderId))}
+        onCharge={sale.charge}
+        onReceipt={receipt.show}
+        onCancelMaterial={setCancelTarget}
+        onRemovePlanned={setRemoveTarget}
+      />
       <NewStudentContract {...{ id, profile, overlay, setOverlay }} />
       <StudentFinanceDialogs {...{ id, state, overlay, setOverlay }} />
       {receipt.shown && (

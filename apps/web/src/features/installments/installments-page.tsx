@@ -12,13 +12,14 @@ import {
 import { useRouter } from "next/navigation";
 import { DollarSign, Handshake, X } from "lucide-react";
 import { isNegotiableInstallment } from "@lazuli/domain";
-import { Button, DataTablePage, FloatingToolbar, TablePagination, toastManager } from "@lazuli/ui";
+import { Button, DataTablePage, FloatingToolbar, TablePagination } from "@lazuli/ui";
 import {
   financeInstallmentsPaginationPolicy,
   financeOverduePaginationPolicy,
   type FinanceInstallmentRow,
 } from "@lazuli/validators";
 import { tablePaginationPropsFor } from "~/lib/pagination";
+import { useAnnouncePayment } from "./announce-payment";
 import { hasInstallmentFilters, type InstallmentFilters } from "./filters";
 import { InstallmentActionsContext } from "./installment-actions";
 import { InstallmentsTable } from "./installments-table";
@@ -47,6 +48,7 @@ type EntrySession = {
 function useEntrySession(clear: () => void): EntrySession {
   const [session, setSession] = useState<FinanceInstallmentRow[] | null>(null);
   const [open, setOpen] = useState(false);
+  const announcePayment = useAnnouncePayment();
   return {
     session,
     open,
@@ -64,7 +66,7 @@ function useEntrySession(clear: () => void): EntrySession {
       setSession(null);
       setOpen(false);
       clear();
-      toastManager.add({ title: copyPt.paymentRegistered2, type: "success", timeout: 5000 });
+      void announcePayment();
     },
   };
 }
@@ -202,6 +204,8 @@ function InstallmentsTableContent({
   const situations = filters.status === "vencidas" ? (["OVERDUE"] as const) : filters.situations;
   return (
     <InstallmentsTable
+      // Another search or filter starts unscrolled, with the names in view.
+      key={JSON.stringify({ ...filters, page: undefined, pageSize: undefined })}
       {...tableData(data)}
       situations={situations}
       onRowClick={onRowClick}
@@ -458,6 +462,7 @@ function InstallmentRowPaymentDialog({
   setPaymentRow,
   setRows,
 }: InstallmentDialogsProps & { paymentRow: FinanceInstallmentRow }): ReactElement {
+  const announcePayment = useAnnouncePayment();
   return (
     <PaymentDialog
       key={paymentRow.installmentId}
@@ -471,7 +476,7 @@ function InstallmentRowPaymentDialog({
           current.filter((row) => row.installmentId !== paymentRow.installmentId),
         );
         setPaymentRow(null);
-        toastManager.add({ title: copyPt.paymentRegistered2, type: "success", timeout: 5000 });
+        void announcePayment();
       }}
     />
   );

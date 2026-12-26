@@ -38,7 +38,8 @@ export function useTweenedNumber(target: number): number {
     const origin = from.current;
     let frame = 0;
     const step = (now: number): void => {
-      const progress = Math.min((now - start) / VALUE_MS, 1);
+      // The frame's timestamp can precede `start`, which would overshoot backwards.
+      const progress = Math.min(Math.max((now - start) / VALUE_MS, 0), 1);
       const value = origin + (target - origin) * easeOut(progress);
       from.current = value;
       setShown(value);

@@ -45,17 +45,22 @@ export function contractById(summary: Summary, id: string): SaleContract | null 
   );
 }
 
-/** The next monthly due date still inside the contract; today when there is none left. */
+/**
+ * The next monthly due date still inside the contract; today when there is none left. A finished
+ * contract gets its last monthly due date, or its last day.
+ */
 export function firstDueSuggestion(contract: SaleContract, today: string): string {
   const { firstDueDate, startsOn, endsOn } = contract;
   const earliest = today > startsOn ? today : startsOn;
+  let latest: string | undefined;
   if (firstDueDate)
     for (let month = 0; ; month += 1) {
       const due = addCalendarMonths(firstDueDate, month);
       if (due > endsOn) break;
       if (due >= earliest) return due;
+      if (due >= startsOn) latest = due;
     }
-  return earliest;
+  return earliest > endsOn ? (latest ?? endsOn) : earliest;
 }
 
 /** The contract row this sale fills, as the server picks it: the same book, else an open one. */

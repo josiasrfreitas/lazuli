@@ -16,6 +16,8 @@ export type FinanceRow = FinanceInstallmentRow & { id: string };
 /** What a charge is, when it is due and how much; its actions belong to each screen. */
 export function chargeFactColumns(
   situations: readonly InstallmentSituation[],
+  /** Only on a list that spans contracts: the term of the one a charge belongs to. */
+  terms?: ReadonlyMap<string, string>,
 ): DataTableColumn<FinanceRow>[] {
   const mode = installmentColumnMode(situations);
   const overdue = mode === "unpaid" && situations[0] === "OVERDUE";
@@ -23,8 +25,8 @@ export function chargeFactColumns(
     {
       id: "kind",
       header: copyPt.type,
-      width: "standard",
-      cell: (row) => <ChargeKind row={row} />,
+      width: terms ? "medium" : "standard",
+      cell: (row) => <ChargeKind row={row} term={terms?.get(row.orderId)} />,
     },
     {
       id: "due",
@@ -80,7 +82,13 @@ function conditionalFinanceColumns(
   return columns;
 }
 
-function ChargeKind({ row }: { row: FinanceInstallmentRow }): ReactElement {
+function ChargeKind({
+  row,
+  term,
+}: {
+  row: FinanceInstallmentRow;
+  term: string | undefined;
+}): ReactElement {
   const Icon = row.origin === "MATERIAL" ? BookOpen : GraduationCap;
   return (
     <div className="grid gap-1">
@@ -89,6 +97,7 @@ function ChargeKind({ row }: { row: FinanceInstallmentRow }): ReactElement {
         <span className="min-w-0 break-words">{chargeLabel(row)}</span>
       </span>
       <span className="text-caption text-muted-foreground">{chargeKindDetail(row)}</span>
+      {term && <span className="text-caption text-muted-foreground">{term}</span>}
     </div>
   );
 }

@@ -18,6 +18,7 @@ export type ChargeHandlers = {
   onReceive: (row: FinanceInstallmentRow) => void;
   onNegotiate: (row: FinanceInstallmentRow) => void;
   onReceipt: (row: FinanceInstallmentRow, options?: { attach: boolean }) => void;
+  contractTerms?: ReadonlyMap<string, string> | undefined;
 };
 
 /** "Connect 3, parcela 2 de 3, vencimento 10/01/2027": names the charge in every action label. */
@@ -37,7 +38,7 @@ export function chargeColumns(
   { situations, book = false }: { situations: InstallmentSituation[]; book?: boolean },
 ): DataTableColumn<FinanceRow>[] {
   return [
-    ...chargeFactColumns(situations).map((column) =>
+    ...chargeFactColumns(situations, handlers.contractTerms).map((column) =>
       book && column.id === "kind"
         ? { ...column, header: copyPt.installment, cell: installmentCell }
         : column,

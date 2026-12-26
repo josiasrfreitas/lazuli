@@ -9,8 +9,9 @@
   min-width: 0;
   gap: 0.5rem;
   overflow-x: auto;
-  padding: 0.25rem;
-  margin: -0.25rem;
+  /* No inline bleed: it widened the record panel. The focus ring is drawn inside instead. */
+  padding-block: 0.25rem;
+  margin-block: -0.25rem;
   scrollbar-width: thin;
 }
 .period {
@@ -33,7 +34,7 @@
 }
 .period:focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 .period[aria-pressed="true"] {
   background: var(--accent);
