@@ -6,6 +6,7 @@ import {
   type FinanceInstallmentRow,
 } from "@lazuli/validators";
 import { trpc, type QueryResult } from "~/lib/trpc";
+import { useAnnouncePayment } from "~/features/installments/announce-payment";
 import { INSTALLMENT_STATUSES } from "~/features/installments/filters";
 import type { InstallmentSituation } from "~/features/installments/column-policy";
 
@@ -50,6 +51,7 @@ export function useStudentFinance(
   const [situations, setSelectedSituations] = useState<InstallmentSituation[]>([]);
   const [payment, setPayment] = useState<FinanceInstallmentRow | null>(null);
   const utils = trpc.useUtils();
+  const announcePayment = useAnnouncePayment();
   const ownSummary = trpc.finance.studentSummary.useQuery(
     { studentId: id },
     {
@@ -103,6 +105,7 @@ export function useStudentFinance(
       void utils.finance.installments.invalidate();
       void utils.finance.studentBooks.invalidate();
       void utils.students.list.invalidate();
+      void announcePayment();
     },
   };
 }

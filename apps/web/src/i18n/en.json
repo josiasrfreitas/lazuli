@@ -4502,6 +4502,8 @@
   "paymentProvidedForInTheFirstSemester": "Payment provided for in the first semester",
   "paymentRegistered": "Payment registered",
   "paymentRegistered2": "Payment registered.",
+  "chargesAreStillUpdating": "The charges are still updating.",
+  "chargesCouldNotBeUpdated": "The charges could not be updated. Reload the page.",
   "paymentRegisteredVoucherWillBeAvailableInstallmentHistory": "Payment registered. The voucher will be available in the installment history.",
   "paymentValueCannotBeNegative": "Payment value cannot be negative.",
   "paymentValueMustBeWhole": "Payment value must be whole.",
