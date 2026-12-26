@@ -94,11 +94,13 @@ export {
   priceAfterDiscountCents,
   punctualityDiscountOnPayment,
 } from "./monthly-contract.js";
-export type { MonthlyContractTerms } from "./monthly-contract.js";
+export { splitPrincipal } from "./installment-amounts.js";
+export type { ContractWarning, MonthlyContractTerms } from "./monthly-contract.js";
 
 export {
   deriveContractFinancialSummary,
   deriveContractServiceStatus,
+  suggestContractForDate,
   type ContractFinancialStatus,
   type ContractFinancialSummary,
   type ContractServiceStatus,

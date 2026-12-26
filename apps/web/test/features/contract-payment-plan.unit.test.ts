@@ -146,7 +146,7 @@ void it("submits the active plan and ignores the inactive special draft", () => 
   assert.equal(special?.endsOn, "2026-05-31");
 });
 
-for (const installmentCount of ["", "0", "1.5", "5", "invalid"]) {
+for (const installmentCount of ["", "0", "1.5", "121", "invalid"]) {
   void it(`directs quantity error to its field for ${JSON.stringify(installmentCount)}`, () => {
     const invalid = { ...fields, installmentCount };
     const parsed = contractInputFromFields(invalid, commandId);
