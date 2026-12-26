@@ -155,6 +155,8 @@ export type BookView = {
   issue: string;
   /** What is only wrong once the person tries to move on. */
   pending: string;
+  /** Worth a look, but accepted: a due date outside the contract term. */
+  notice: string;
 };
 
 export function bookView(
@@ -187,7 +189,8 @@ export function bookView(
     lines,
     custom: hasCustomAmounts(schedule),
     issue: quote.error || scheduleIssue(schedule, quote.net),
-    pending: pendingIssue(terms, { lines, period, net: quote.net }),
+    pending: pendingIssue(terms, { lines, net: quote.net }),
+    notice: quote.net > 0 && outsideTerm(lines, period) ? copyPt.bookDueOutsideTheTerm : "",
   };
 }
 
@@ -204,12 +207,12 @@ function safeQuote(
 
 function pendingIssue(
   terms: ContractMaterialInput,
-  { lines, period, net }: { lines: ScheduleLineView[]; period: BookPeriod; net: number },
+  { lines, net }: { lines: ScheduleLineView[]; net: number },
 ): string {
   if (reasonMissing(terms)) return copyPt.enterTheReasonForTheBookScholarship;
   if (net <= 0) return "";
   if (lines.some((line) => !line.due)) return copyPt.enterTheDueDateOfEachInstallment;
-  return datesFit(lines, period) ? "" : copyPt.theBookDueDatesMustBeInOrderAnd;
+  return datesInOrder(lines) ? "" : copyPt.theBookDueDatesMustBeInOrderAnd;
 }
 
 /** A cheaper book needs a written reason. */
@@ -217,11 +220,15 @@ export function reasonMissing(terms: ContractMaterialInput): boolean {
   return (terms.scholarshipPct ?? 0) > 0 && !terms.scholarshipAgreement?.trim();
 }
 
-function datesFit(lines: ScheduleLineView[], { startsOn, endsOn }: BookPeriod): boolean {
-  if (!startsOn || !endsOn) return true;
+function outsideTerm(lines: ScheduleLineView[], { startsOn, endsOn }: BookPeriod): boolean {
+  if (!startsOn || !endsOn) return false;
+  return lines.some(({ due }) => Boolean(due) && (due < startsOn || due > endsOn));
+}
+
+function datesInOrder(lines: ScheduleLineView[]): boolean {
   return materialDueDatesInPeriod(
     lines.map((line) => ({ externalInstallments: 1, dueDate: line.due })),
-    { startsOn, endsOn, firstDueDate: lines[0]?.due ?? "" },
+    { firstDueDate: lines[0]?.due ?? "" },
   );
 }
 
