@@ -134,3 +134,19 @@ void test("only a contract in force today can sell a book", () => {
   assert.equal(sellingContract(summary("2026-12-16", "2027-12-15")), null);
   assert.equal(sellingContract(summary("2025-12-01", "2026-12-14")), null);
 });
+
+void test("a finished contract proposes a first due date inside its own term", () => {
+  const finished = { ...contract, startsOn: "2025-06-10", endsOn: "2026-06-09" };
+  const today = "2026-12-26";
+  // The last monthly due date of the term, on the tuition's day.
+  assert.equal(
+    firstDueSuggestion({ ...finished, firstDueDate: "2025-06-20" }, today),
+    "2026-05-20",
+  );
+  // Without tuition to follow, or with none of its dates inside the term, the last day.
+  assert.equal(firstDueSuggestion({ ...finished, firstDueDate: null }, today), "2026-06-09");
+  assert.equal(
+    firstDueSuggestion({ ...finished, firstDueDate: "2026-07-20" }, today),
+    "2026-06-09",
+  );
+});
