@@ -51,5 +51,19 @@ export const financialTreatmentConfirmSchema = z
     version: z.string().min(1),
   })
   .strict();
+export const financialTreatmentUndoOptionsSchema = z
+  .object({ installmentId: z.string().uuid() })
+  .strict();
+export const financialTreatmentUndoSchema = z
+  .object({
+    agreementId: z.string().uuid(),
+    reason: z
+      .string()
+      .trim()
+      .min(MIN_REASON, "Informe por que a negociação será desfeita.")
+      .max(MAX_REASON),
+  })
+  .strict();
+export type FinancialTreatmentUndo = z.infer<typeof financialTreatmentUndoSchema>;
 export type FinancialTreatmentPreview = z.infer<typeof financialTreatmentPreviewSchema>;
 export type FinancialTreatmentConfirm = z.infer<typeof financialTreatmentConfirmSchema>;

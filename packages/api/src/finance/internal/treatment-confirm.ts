@@ -6,6 +6,9 @@ import { previewTreatment, treatmentHash, type TreatmentLine } from "./treatment
 import { treatmentScope } from "./treatment-data.js";
 import { type FinanceDatabase, toDateOnly } from "./shared.js";
 
+/** Marks the interest a negotiation posts, so undoing it finds the entry again. */
+export const TREATMENT_INTEREST_REASON = "Juros apurados na tratativa";
+
 type ConfirmInput = {
   database: FinanceDatabase;
   values: FinancialTreatmentConfirm;
@@ -89,7 +92,7 @@ async function treatmentAdjustments(
       type: "INTEREST" as const,
       amountCents: line.newInterestCents,
       chargeOnly: false,
-      reason: "Juros apurados na tratativa",
+      reason: TREATMENT_INTEREST_REASON,
     },
     {
       type: "CORRECTION" as const,
@@ -115,6 +118,7 @@ type TreatmentHistoryRow = InstallmentAgreement & {
   installment: { sequenceNumber: number; order: { kind: Order["kind"] } };
 };
 
+/** Every negotiation, undone ones included. */
 export async function treatmentHistory(
   database: FinanceDatabase,
   studentId: string,

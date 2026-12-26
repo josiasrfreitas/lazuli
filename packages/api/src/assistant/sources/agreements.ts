@@ -44,7 +44,7 @@ async function events(context: ReadContext): Promise<Event[]> {
     ...(actors && { actorId: { in: [...actors] } }),
   };
   const individual = await tx.installmentAgreement.findMany({
-    where: { ...filter, installment },
+    where: { ...filter, deletedAt: null, installment },
     select: {
       commandId: true,
       previousBalanceCents: true,

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import { db } from "@lazuli/db";
@@ -219,17 +218,13 @@ async function assertUnsupportedOperations(fixture: Fixture): Promise<void> {
     }),
     /outro pagador/,
   );
-  await assert.rejects(
-    api.registerPayment({
-      commandId: randomUUID(),
-      payerId: fixture.payer.id,
-      date: DUE,
-      amountCents: AMOUNT,
-      method: "PIX",
-      allocations: allocation,
-    }),
-    /Contrato sem condições de juros definidas/,
+  // Without a punctuality term the installment is payable by its plain amount.
+  const [payable] = await api.previewPayments(
+    { date: "2026-02-10", items: [{ installmentId: fixture.installmentId }] },
+    NOW,
   );
+  assert.equal(payable?.error, null);
+  assert.equal(payable?.line?.quote.settlementCents, AMOUNT);
   const batch = await api.batchReconcile({
     date: DUE,
     method: "PIX",

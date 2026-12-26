@@ -2,6 +2,16 @@ import { PUNCTUALITY_REASONS, type SettlementLine } from "./settlement-data.js";
 import { badRequest } from "../../trpc/errors.js";
 import { type FinanceDatabase, toDateOnly } from "./shared.js";
 
+/** Entries chosen for one receipt; they go with it when it is cancelled. */
+export const RECEIPT_CHARGE_REASONS = {
+  lateFee: "Multa informada no recebimento",
+  interest: "Juros informados no recebimento",
+  replacedInterest: "Juros contratuais substituídos pelos juros informados",
+  waivedInterest: "Juros contratuais dispensados no recebimento",
+  forgivenWithDiscount: "Encargos perdoados com o desconto de pontualidade",
+  forgiven: "Encargos perdoados no recebimento",
+} as const;
+
 export function assertReceivablePayment(line: SettlementLine): void {
   const { quote } = line;
   if (quote.receivedCents <= 0 || quote.settlementCents <= 0 || quote.remainingCents < 0) {
@@ -18,6 +28,18 @@ export async function persistSettlementAdjustments(input: {
   lines: SettlementLine[];
 }): Promise<void> {
   for (const line of input.lines) {
+    if (line.later && line.later.discountCents > 0)
+      await input.database.installmentAdjustment.create({
+        data: {
+          installmentId: line.installmentId,
+          type: "DISCOUNT",
+          amountCents: -line.later.discountCents,
+          reason: PUNCTUALITY_REASONS.onTime,
+          effectiveDate: toDateOnly(line.later.through),
+          createdById: input.staffUserId,
+          updatedById: input.staffUserId,
+        },
+      });
     const adjustments = [
       {
         type: "INTEREST" as const,
@@ -27,7 +49,7 @@ export async function persistSettlementAdjustments(input: {
       {
         type: "DISCOUNT" as const,
         amountCents: -line.quote.discountCents,
-        reason: line.punctuality ? PUNCTUALITY_REASONS.granted : PUNCTUALITY_REASONS.onTime,
+        reason: line.punctualityGranted ? PUNCTUALITY_REASONS.granted : PUNCTUALITY_REASONS.onTime,
       },
     ];
     for (const adjustment of [
@@ -51,12 +73,13 @@ export async function persistSettlementAdjustments(input: {
 
 /** Every fine and interest open on the payment date, cancelled when staff forgive them. */
 function forgivenAdjustments(line: SettlementLine): ReturnType<typeof manualAdjustments> {
-  const forgiven = line.punctuality?.forgivenChargesCents ?? 0;
   return [
     {
       type: "CORRECTION",
-      amountCents: -forgiven,
-      reason: "Encargos perdoados com o desconto de pontualidade",
+      amountCents: -(line.forgivenChargesCents ?? 0),
+      reason: line.punctualityGranted
+        ? RECEIPT_CHARGE_REASONS.forgivenWithDiscount
+        : RECEIPT_CHARGE_REASONS.forgiven,
       chargeOnly: true,
     },
   ];
@@ -83,24 +106,27 @@ function manualAdjustments(line: SettlementLine): {
     {
       type: "LATE_FEE",
       amountCents: charges.lateFeeCents,
-      reason: "Multa informada no recebimento",
+      reason: RECEIPT_CHARGE_REASONS.lateFee,
       chargeOnly: true,
       ...basis,
     },
     {
       type: "INTEREST",
       amountCents: charges.interestCents,
-      reason: "Juros informados no recebimento",
+      reason: RECEIPT_CHARGE_REASONS.interest,
       chargeOnly: true,
       ratePct: charges.interestPct,
       rateMonthlyPct: charges.interestMonthlyPct,
       ...basis,
     },
     {
-      // Contractual interest is still posted above, then cancelled here: the typed one replaces it.
+      // Contractual interest is still posted above, then cancelled here: the typed one replaces it, zero too.
       type: "CORRECTION",
       amountCents: -charges.replacedInterestCents,
-      reason: "Juros contratuais substituídos pelos juros informados",
+      reason:
+        charges.interestCents > 0
+          ? RECEIPT_CHARGE_REASONS.replacedInterest
+          : RECEIPT_CHARGE_REASONS.waivedInterest,
       chargeOnly: true,
     },
   ];

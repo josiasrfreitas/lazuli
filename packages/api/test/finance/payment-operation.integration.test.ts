@@ -128,7 +128,7 @@ void describe("payment operations", () => {
       new Set([first.payerId, second.payerId]),
     );
   });
-  void it("rolls back adjustments and receipts after failure and rejects retroactivity, surplus and future dates", async () => {
+  void it("rolls back adjustments and receipts after failure and rejects surplus behind a later receipt, surplus and future dates", async () => {
     const item = await paymentFixture(PREFIX);
     const command = await paymentCommand({ ...item, date: "2026-02-10", amountCents: 1000 });
     await assert.rejects(
@@ -147,10 +147,10 @@ void describe("payment operations", () => {
     await assert.rejects(confirmPaymentCommand(excessive), /não exceder/);
     await confirmPaymentCommand(command);
     const preview = await finance(db, ADMIN.id).previewPayments(
-      { date: "2026-02-09", items: [{ installmentId: item.installmentId }] },
+      { date: "2026-02-09", items: [{ installmentId: item.installmentId, amountCents: 100_600 }] },
       PAYMENT_NOW,
     );
-    assert.match(preview[0]?.error ?? "", /anterior/);
+    assert.match(preview[0]?.error ?? "", /R\$\s10,00 em 10\/02\/2026/);
     const future = await finance(db, ADMIN.id).previewPayments(
       { date: "2026-10-01", items: [{ installmentId: item.installmentId }] },
       PAYMENT_NOW,
