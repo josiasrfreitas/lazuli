@@ -81,7 +81,7 @@ export const progressSummarySelect = {
   startDate: true,
 } as const;
 
-export type EnrollmentCloseReason = "TRANSFERRED" | "DROPPED" | "SUSPENDED";
+export type EnrollmentCloseReason = "TRANSFERRED" | "DROPPED" | "SUSPENDED" | "COMPLETED";
 
 const activeEnrollmentSelect = {
   id: true,

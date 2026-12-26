@@ -17,7 +17,7 @@ import { saoPauloDateOnly } from "@lazuli/domain";
 
 import { adminProcedure, router } from "../trpc/init.js";
 import { advanceStage } from "./advance.js";
-import { closeEnrollment } from "./close.js";
+import { closeEnrollment, type CloseEnrollmentReason } from "./close.js";
 import { cancelScheduledAction } from "./scheduled.js";
 import { returnEnrollment } from "./return.js";
 import { applyEnrollmentCorrection, previewEnrollmentCorrection } from "./correction.js";
@@ -34,6 +34,12 @@ const enrollmentProcedure = adminProcedure.use(async ({ next }) => {
   }
   return result;
 });
+
+const CLOSURE_DESCRIPTION: Record<CloseEnrollmentReason, string> = {
+  COMPLETED: "Conclusão do curso.",
+  DROPPED: "Saída da matrícula.",
+  SUSPENDED: "Pausa da matrícula.",
+};
 
 export const enrollmentRouter = router({
   searchCandidates: enrollmentProcedure
@@ -83,7 +89,7 @@ export const enrollmentRouter = router({
         }),
       describe: async (_result, database) => ({
         subject: await enrollmentSubject(database, input.enrollmentId),
-        description: input.reason === "SUSPENDED" ? "Pausa da matrícula." : "Saída da matrícula.",
+        description: CLOSURE_DESCRIPTION[input.reason],
       }),
     }),
   ),

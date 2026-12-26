@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 
+import { db } from "@lazuli/db";
 import {
   CLASS_ARCHIVED_MESSAGE,
   CLASS_NOT_FOUND_MESSAGE,
@@ -75,6 +76,7 @@ void describe("enrollment.close", () => {
 
   registerDropClose();
   registerPauseClose();
+  registerCompletedClose();
   registerCloseNotFound();
   registerCloseAlreadyClosed();
 });
@@ -122,6 +124,34 @@ function registerPauseClose(): void {
 
     assert.equal(result.exitReason, "SUSPENDED");
     await assertEnrollmentClosed({ enrollmentId, exitReason: "SUSPENDED" });
+  });
+}
+
+function registerCompletedClose(): void {
+  void it("concludes an enrollment today and refuses to schedule the conclusion", async () => {
+    const catalog = await setup();
+    const enrollmentId = await enrollPersonalizedStudent({
+      catalog,
+      code: "completed",
+      name: "Completed Student",
+      stageId: catalog.firstStageId,
+    });
+    await assert.rejects(
+      caller().enrollment.close({
+        enrollmentId,
+        reason: "COMPLETED",
+        effectiveDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      }),
+      /data de hoje/u,
+    );
+
+    await caller().enrollment.close({ enrollmentId, reason: "COMPLETED" });
+
+    await assertEnrollmentClosed({ enrollmentId, exitReason: "COMPLETED" });
+    const action = await db.enrollmentAction.findFirstOrThrow({
+      where: { enrollmentId, kind: "EXIT" },
+    });
+    assert.equal(action.status, "APPLIED");
   });
 }
 
