@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { RenewalConfirmationNotice } from "../../src/features/contracts/contract-renewal-confirmation.js";
+import { ContractConfirmationNotice } from "../../src/features/contracts/contract-confirmation-notice.js";
 import {
   initialRenewalFields,
   renewalSubmission,
@@ -94,7 +94,7 @@ for (const [name, fields, expected] of [
     assert.equal(renewalSubmission(current, keyOf(first)).status, "READY");
     // The form itself lets the person reach the confirmation.
     const { offer } = data;
-    const setup = { fields: current.fields, offer, advisoryLimits: true };
+    const setup = { fields: current.fields, offer };
     assert.deepEqual(setupValidation({ ...setup, commandId }), {});
     assert.notEqual(setupTuitionPreview(setup), null);
   });
@@ -111,11 +111,14 @@ void it("names the values beside the checkbox and says why it did not finish", (
   const render = (invalid: boolean): string =>
     plain(
       renderToStaticMarkup(
-        <RenewalConfirmationNotice
+        <ContractConfirmationNotice
           confirmation={result.confirmation}
-          confirmed={false}
-          invalid={invalid}
-          onConfirm={() => {}}
+          terms={{
+            confirmedKey: "",
+            asked: { key: invalid ? result.confirmation.key : "", times: 0 },
+            confirm: () => {},
+            ask: () => {},
+          }}
         />,
       ),
     );

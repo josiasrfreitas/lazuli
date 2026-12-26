@@ -1,23 +1,28 @@
 "use client";
-import { useId, type ReactElement } from "react";
+import { useEffect, useId, useRef, type ReactElement } from "react";
 import { TriangleAlert } from "lucide-react";
 import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle, Checkbox } from "@lazuli/ui";
 import copyPt from "../../i18n/pt";
-import type { RenewalConfirmation } from "./contract-renewal-model";
+import type { ConfirmedTerms, ContractConfirmation } from "./contract-confirmation";
 
 /** Unusual terms are accepted once the person confirms the exact values. */
-export function RenewalConfirmationNotice({
+export function ContractConfirmationNotice({
   confirmation,
-  confirmed,
-  invalid,
-  onConfirm,
+  terms,
 }: {
-  confirmation: RenewalConfirmation;
-  confirmed: boolean;
-  invalid: boolean;
-  onConfirm: (confirmed: boolean) => void;
+  confirmation: ContractConfirmation;
+  terms: ConfirmedTerms;
 }): ReactElement {
   const errorId = useId();
+  const checkbox = useRef<HTMLElement>(null);
+  const { key, times } = terms.asked;
+  const invalid = key === confirmation.key;
+  const seen = useRef(times);
+  useEffect(() => {
+    if (seen.current === times) return;
+    seen.current = times;
+    checkbox.current?.focus();
+  }, [times]);
   return (
     <Alert role="group" variant="warning" aria-label={copyPt.valuesToConfirm}>
       <AlertIcon>
@@ -31,16 +36,17 @@ export function RenewalConfirmationNotice({
         <AlertDescription>{confirmation.limits}</AlertDescription>
         <label className="mt-3 flex items-start gap-2 text-control font-medium">
           <Checkbox
-            checked={confirmed}
+            ref={checkbox}
+            checked={terms.confirmedKey === confirmation.key}
             aria-invalid={invalid}
             aria-describedby={invalid ? errorId : undefined}
-            onCheckedChange={(checked) => onConfirm(checked)}
+            onCheckedChange={(checked) => terms.confirm(checked ? confirmation.key : "")}
           />
           {confirmation.statement}
         </label>
         {invalid && (
           <p id={errorId} role="alert" className="mt-1 text-caption text-destructive">
-            {copyPt.confirmTheValuesToFinishTheRenewal}
+            {copyPt.confirmTheValuesToFinish}
           </p>
         )}
       </AlertContent>

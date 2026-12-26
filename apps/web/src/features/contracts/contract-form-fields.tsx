@@ -54,8 +54,6 @@ export type FormProps = {
   } | null;
   onMonthlyAmountBlur?: (() => void) | undefined;
   allowEnrollmentFee?: boolean;
-  /** Price floor and term length are only warnings, confirmed at the end. */
-  advisoryLimits?: boolean | undefined;
   change: (name: keyof ContractFields, value: string) => void;
 };
 

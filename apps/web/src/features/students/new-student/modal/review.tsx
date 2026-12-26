@@ -3,6 +3,7 @@
 import { CheckCircle2, CircleAlert, Clock3 } from "lucide-react";
 import type { ReactElement } from "react";
 
+import { ContractConfirmationNotice } from "~/features/contracts/contract-confirmation-notice";
 import motion from "~/features/shared/form-motion.module.css";
 import copyPt from "../../../../i18n/pt";
 import type { EnrollmentModel } from "../new-student-dialog";
@@ -23,6 +24,8 @@ function PendingReview({
   const blockers = blockersOf(model, draft);
   const later = pendingLater(model);
   const documents = missingDocumentsText(model);
+  const { confirmation } = draft;
+  const unconfirmed = confirmation !== null && confirmation.key !== model.terms.confirmedKey;
   return (
     <div className={styles.pending}>
       {blockers.length > 0 ? (
@@ -38,7 +41,10 @@ function PendingReview({
           </ul>
         </div>
       ) : null}
-      {blockers.length + later.length === 0 ? (
+      {confirmation ? (
+        <ContractConfirmationNotice confirmation={confirmation} terms={model.terms} />
+      ) : null}
+      {!unconfirmed && blockers.length + later.length === 0 ? (
         <div className={`${styles.group} ${motion.enter}`} data-tone="clear">
           <h3>
             <CheckCircle2 aria-hidden="true" className="size-4" />

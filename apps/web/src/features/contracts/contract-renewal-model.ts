@@ -2,19 +2,24 @@
 import copyPt from "../../i18n/pt";
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import type { RouterOutputs } from "@lazuli/api";
-import { addCalendarMonths, previewMonthlyContract } from "@lazuli/domain";
-import { contractBookDueDates, type CreateMonthlyContractInput } from "@lazuli/validators";
+import { addCalendarMonths } from "@lazuli/domain";
+import type { CreateMonthlyContractInput } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
-import { formatMessage } from "../../i18n/format-message";
-import { formatBRLFromCents, formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
+import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
 import { maskDateBR, parseDateBR } from "~/lib/masks";
 import {
   emptyContractFields,
   contractInputFromFields,
   payerDocumentFields,
+  previewContractInput,
   type ContractFields,
 } from "~/features/contracts/contract-form-model";
-import { setupPlanLabel } from "./contract-setup-model";
+import {
+  contractConfirmation,
+  useConfirmedTerms,
+  type ConfirmedTerms,
+  type ContractConfirmation,
+} from "./contract-confirmation";
 import {
   useContractFormState,
   fieldErrors,
@@ -31,27 +36,17 @@ export type RenewalModel = {
   restoreTerms: () => void;
   firstDueDate: string;
   dueError: string;
-  confirmation: RenewalConfirmation | null;
-  confirmed: boolean;
-  confirmationError: boolean;
-  confirm: (confirmed: boolean) => void;
+  confirmation: ContractConfirmation | null;
+  terms: ConfirmedTerms;
   pending: boolean;
   error: string | undefined;
   submit: (event: FormEvent<HTMLFormElement>) => void;
   changeDueDate: (value: string) => void;
 };
-/** Unusual terms, and the sentence naming the values the person agrees to. */
-export type RenewalConfirmation = {
-  /** Changes with the warnings or the values, so an earlier confirmation stops counting. */
-  key: string;
-  warnings: string[];
-  limits: string;
-  statement: string;
-};
 type RenewalSubmission =
   | { status: "INVALID_DUE_DATE" }
   | { status: "INVALID"; errors: ReturnType<typeof fieldErrors> }
-  | { status: "CONFIRM"; confirmation: RenewalConfirmation }
+  | { status: "CONFIRM"; confirmation: ContractConfirmation }
   | { status: "READY"; values: CreateMonthlyContractInput };
 type RenewalDraft = {
   data: RenewalTerms;
@@ -82,9 +77,8 @@ export function useRenewalModel({
     commandId: state.commandId.current,
     firstDueDate: due.firstDueDate,
   };
-  const confirmation = renewalConfirmation(draft);
-  const [confirmedKey, setConfirmedKey] = useState("");
-  const [confirmationError, setConfirmationError] = useState(false);
+  const confirmation = contractConfirmation(renewalInput(draft), data.offer);
+  const terms = useConfirmedTerms();
   const utils = trpc.useUtils();
   const mutation = trpc.finance.createMonthlyContract.useMutation({
     onSuccess: async () => {
@@ -96,8 +90,8 @@ export function useRenewalModel({
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (mutation.isPending) return;
-    const result = renewalSubmission(draft, confirmedKey);
-    setConfirmationError(result.status === "CONFIRM");
+    const result = renewalSubmission(draft, terms.confirmedKey);
+    if (result.status === "CONFIRM") terms.ask(result.confirmation.key);
     if (result.status === "INVALID_DUE_DATE") due.setDueError(copyPt.enterAValidFirstDueDate);
     if (result.status === "INVALID") state.setErrors(result.errors);
     if (result.status === "READY") mutation.mutate(result.values);
@@ -107,12 +101,7 @@ export function useRenewalModel({
     restoreTerms,
     ...due,
     confirmation,
-    confirmed: confirmation !== null && confirmedKey === confirmation.key,
-    confirmationError,
-    confirm: (confirmed) => {
-      setConfirmedKey(confirmed ? (confirmation?.key ?? "") : "");
-      setConfirmationError(false);
-    },
+    terms,
     pending: mutation.isPending,
     error: mutation.error?.message,
     submit,
@@ -294,68 +283,25 @@ function initialDueDate(data: RenewalTerms, firstDueDate: string): string {
   return formatDateOnlyBR(date.toISOString().slice(0, ISO_DATE_LENGTH));
 }
 
-function renewalPreview({
-  data,
-  fields,
-  commandId,
-  firstDueDate,
-}: RenewalDraft): ReturnType<typeof previewMonthlyContract> | null {
-  const parsed = contractInputFromFields(fields, commandId, data.id);
-  const dueDate = parseDateBR(firstDueDate);
-  if (!parsed.success || !dueDate) return null;
-  try {
-    return previewMonthlyContract({
-      ...data.offer,
-      ...parsed.data,
-      firstDueDate: dueDate,
-      bookDueDates: contractBookDueDates(parsed.data),
-      punctualityDiscountPct:
-        parsed.data.punctualityDiscountPct ?? data.offer.punctualityDiscountPct,
-    });
-  } catch {
-    /* Invalid drafts remain editable until submission. */
-    return null;
-  }
-}
-
-export function renewalConfirmation(draft: RenewalDraft): RenewalConfirmation | null {
-  const preview = renewalPreview(draft);
-  if (!preview || preview.warnings.length === 0) return null;
-  const monthly = formatBRLFromCents(
-    Math.round(Number(draft.fields.monthlyAmount.replace(",", ".")) * CENTS_PER_REAL),
-  );
-  const warnings = preview.warnings.map((warning) => warning.message);
-  const statement =
-    preview.installments.length === 0
-      ? formatMessage(copyPt.formatConfirmRenewalFullScholarship, monthly)
-      : formatMessage(
-          copyPt.formatConfirmRenewalValues,
-          monthly,
-          setupPlanLabel(preview),
-          formatBRLFromCents(preview.principalAmountCents),
-        );
-  return {
-    key: [...warnings, statement].join(" "),
-    warnings,
-    limits: formatMessage(
-      copyPt.formatMinimumTuitionAndReference,
-      formatBRLFromCents(preview.floorCents),
-      formatBRLFromCents(draft.data.offer.tuitionCeilingCents),
-    ),
-    statement,
-  };
+/** The terms as they would be sent: the first due date has its own field in this form. */
+function renewalInput(draft: RenewalDraft): ReturnType<typeof contractInputFromFields> | null {
+  const firstDueDate = parseDateBR(draft.firstDueDate);
+  if (!firstDueDate) return null;
+  const parsed = contractInputFromFields(draft.fields, draft.commandId, draft.data.id);
+  return parsed.success
+    ? { ...parsed, data: { ...parsed.data, firstDueDate, renewedFromId: draft.data.id } }
+    : parsed;
 }
 
 /** What happens when the person finishes: only values already confirmed as shown are sent. */
 export function renewalSubmission(draft: RenewalDraft, confirmedKey: string): RenewalSubmission {
-  const { data, fields, commandId } = draft;
-  const firstDueDate = parseDateBR(draft.firstDueDate);
-  if (!firstDueDate) return { status: "INVALID_DUE_DATE" };
-  const values = contractInputFromFields(fields, commandId, data.id);
-  const preview = renewalPreview(draft);
+  const { offer } = draft.data;
+  const values = renewalInput(draft);
+  if (!values) return { status: "INVALID_DUE_DATE" };
+  const preview = previewContractInput(values, offer);
   if (!values.success || !preview)
     return { status: "INVALID", errors: fieldErrors(values, Boolean(preview)) };
-  const confirmation = renewalConfirmation(draft);
+  const confirmation = contractConfirmation(values, offer);
   if (confirmation && confirmation.key !== confirmedKey) return { status: "CONFIRM", confirmation };
-  return { status: "READY", values: { ...values.data, firstDueDate, renewedFromId: data.id } };
+  return { status: "READY", values: values.data };
 }

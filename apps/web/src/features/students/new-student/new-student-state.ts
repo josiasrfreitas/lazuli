@@ -13,6 +13,7 @@ import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
 import { parseDateBR } from "~/lib/masks";
 import type { SearchSelectOption } from "@lazuli/ui";
 import type { IntakePendingItem } from "./new-student-save";
+import { useConfirmedTerms, type ConfirmedTerms } from "~/features/contracts/contract-confirmation";
 import { useContractFormState, useContractOffer } from "~/features/contracts/new-contract-state";
 import type { LeadRegistration } from "~/features/admissions/lead-capture-dialog";
 import { useDiscardScope } from "~/features/shared/use-discard-scope";
@@ -157,6 +158,8 @@ export function useEnrollmentFlow(initialStep: IntakeStep = "student"): Enrollme
 export type EnrollmentContract = {
   contract: ReturnType<typeof useContractFormState>;
   offer: ReturnType<typeof useContractOffer>;
+  /** What the person already agreed to outside the school limits. */
+  terms: ConfirmedTerms;
 };
 
 /**
@@ -194,5 +197,5 @@ export function useEnrollmentContract(
   };
   useDefaultFirstDueDate(contractOpen, contractState);
   const offer = useContractOffer(contractOpen, contract.setSuggestedMonthlyAmount);
-  return { contract, offer };
+  return { contract, offer, terms: useConfirmedTerms() };
 }

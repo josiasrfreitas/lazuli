@@ -17,7 +17,7 @@ import {
 } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { ContractSetup } from "~/features/contracts/contract-setup";
-import { RenewalConfirmationNotice } from "./contract-renewal-confirmation";
+import { ContractConfirmationNotice } from "./contract-confirmation-notice";
 import { useRenewalModel } from "./contract-renewal-model";
 import layout from "~/features/contracts/contract-setup.module.css";
 import styles from "./contract-renewal.module.css";
@@ -134,15 +134,9 @@ function RenewalFields({
       pending={model.pending}
       studentKnown
       allowEnrollmentFee
-      advisoryLimits
       reviewNotice={
         model.confirmation && (
-          <RenewalConfirmationNotice
-            confirmation={model.confirmation}
-            confirmed={model.confirmed}
-            invalid={model.confirmationError}
-            onConfirm={model.confirm}
-          />
+          <ContractConfirmationNotice confirmation={model.confirmation} terms={model.terms} />
         )
       }
       billingFirstDueDate={{ value: model.firstDueDate, onChange: model.changeDueDate }}

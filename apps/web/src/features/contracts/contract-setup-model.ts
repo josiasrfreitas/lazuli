@@ -6,6 +6,7 @@ import {
   contractInputFromFields,
   durationFromDates,
   installmentBreakdown,
+  MAX_CONTRACT_MONTHS,
   punctualityInput,
   scholarshipInput,
   type ContractFields,
@@ -15,7 +16,6 @@ import { fieldErrors, monthlyAmountError } from "./new-contract-state";
 export const setupSteps = ["parties", "tuition", "material", "review"] as const;
 export type SetupStep = (typeof setupSteps)[number];
 export type SetupErrors = FormProps["errors"];
-export const MAX_CONTRACT_MONTHS = 120;
 const PERCENT_DIVISOR = 100;
 
 export const setupTitles: Record<SetupStep, string> = {
@@ -41,30 +41,21 @@ export function stepForField(name: string): SetupStep {
   return "parties";
 }
 
-function priceError(
-  fields: ContractFields,
-  { offer, advisoryLimits }: { offer: FormProps["offer"]; advisoryLimits: boolean | undefined },
-): string | undefined {
-  return monthlyAmountError(fields.monthlyAmount, advisoryLimits ? null : offer);
-}
-
 /** Tuition stays visible while unrelated party or material fields are incomplete. */
 export function setupTuitionPreview({
   fields,
   offer,
   billingFirstDueDate,
-  advisoryLimits,
 }: {
   fields: ContractFields;
   offer: FormProps["offer"];
   billingFirstDueDate?: string | undefined;
-  advisoryLimits?: boolean | undefined;
 }): FormProps["preview"] {
   const start = parseDateBR(fields.firstDueDate);
   const due = billingFirstDueDate ?? parseDateBR(fields.billingFirstDueDate ?? fields.firstDueDate);
   const duration = durationFromDates(fields);
   if (!offer || !start || !due || !validDuration(duration)) return null;
-  if (priceError(fields, { offer, advisoryLimits })) return null;
+  if (monthlyAmountError(fields.monthlyAmount)) return null;
   try {
     return previewMonthlyContract({
       ...offer,
@@ -119,18 +110,15 @@ export function setupValidation({
   commandId,
   offer,
   parsed,
-  advisoryLimits,
 }: {
   fields: ContractFields;
   commandId: string;
   offer: FormProps["offer"];
   parsed?: ReturnType<typeof contractInputFromFields> | undefined;
-  /** Leaves the price floor and the term length to a confirmation. */
-  advisoryLimits?: boolean | undefined;
 }): SetupErrors {
   const errors = fieldErrors(parsed ?? contractInputFromFields(fields, commandId), true);
   validatePartyFields(fields, errors);
-  validateTuitionFields(fields, { offer, errors, advisoryLimits });
+  validateTuitionFields(fields, { offer, errors });
   validateMaterialFields(fields, errors);
   return errors;
 }
@@ -148,19 +136,12 @@ function validatePartyFields(fields: ContractFields, errors: SetupErrors): void 
 
 function validateTuitionFields(
   fields: ContractFields,
-  {
-    offer,
-    errors,
-    advisoryLimits,
-  }: { offer: FormProps["offer"]; errors: SetupErrors; advisoryLimits: boolean | undefined },
+  { offer, errors }: { offer: FormProps["offer"]; errors: SetupErrors },
 ): void {
-  const monthlyError = priceError(fields, { offer, advisoryLimits });
+  const monthlyError = monthlyAmountError(fields.monthlyAmount);
   if (monthlyError) errors.monthlyAmount = monthlyError;
   const duration = durationFromDates(fields);
-  validateInstallmentCount(fields, {
-    limit: advisoryLimits ? MAX_CONTRACT_MONTHS : duration,
-    errors,
-  });
+  validateInstallmentCount(fields, errors);
   if (fields.scholarshipMode !== "NONE" && !fields.scholarshipAgreement.trim()) {
     errors.scholarshipAgreement = "Descreva o acordo da bolsa.";
   }
@@ -169,22 +150,16 @@ function validateTuitionFields(
     offer &&
     !hasTuitionError &&
     validDuration(duration) &&
-    !setupTuitionPreview({ fields, offer, advisoryLimits })
+    !setupTuitionPreview({ fields, offer })
   )
     errors.monthlyAmount = "Confira a mensalidade, a bolsa e a quantidade de parcelas.";
 }
 
-function validateInstallmentCount(
-  fields: ContractFields,
-  { limit, errors }: { limit: number; errors: SetupErrors },
-): void {
+function validateInstallmentCount(fields: ContractFields, errors: SetupErrors): void {
   if (fields.paymentPlan !== "special" || fields.scholarshipMode === "FULL") return;
   const count = Number(fields.installmentCount);
-  if (!Number.isInteger(count) || count < 1 || count > limit)
-    errors.installmentCount =
-      limit === MAX_CONTRACT_MONTHS
-        ? `Informe de 1 a ${MAX_CONTRACT_MONTHS} parcelas.`
-        : "Informe de 1 até o número de meses do contrato.";
+  if (!Number.isInteger(count) || count < 1 || count > MAX_CONTRACT_MONTHS)
+    errors.installmentCount = `Informe de 1 a ${MAX_CONTRACT_MONTHS} parcelas.`;
 }
 
 function validateMaterialFields(fields: ContractFields, errors: SetupErrors): void {

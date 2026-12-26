@@ -15,12 +15,15 @@ import { ArrowLeft, ArrowRight, Check, ChevronDown } from "lucide-react";
 import { ToastAlert, Button } from "@lazuli/ui";
 import { parseDateBR } from "~/lib/masks";
 import type { FormProps } from "./contract-form-fields";
-import { contractInputFromFields, durationFromDates } from "./contract-form-model";
+import {
+  contractInputFromFields,
+  durationFromDates,
+  MAX_CONTRACT_MONTHS,
+} from "./contract-form-model";
 import type { ContractFormState, ContractOperation } from "./new-contract-state";
 import { validatePrice } from "./new-contract-state";
 import {
   firstInvalidStep,
-  MAX_CONTRACT_MONTHS,
   setupSteps,
   setupTitles,
   setupTuitionPreview,
@@ -44,7 +47,6 @@ type Props = {
   studentKnown?: boolean;
   renewedFromId?: string;
   allowEnrollmentFee?: boolean;
-  advisoryLimits?: boolean;
   /** Shown under the review, such as values that need a confirmation. */
   reviewNotice?: ReactNode;
   billingFirstDueDate?: { value: string; onChange: (value: string) => void };
@@ -109,7 +111,6 @@ function collectSetupErrors({
     fields,
     commandId: state.commandId.current,
     offer: offer.data,
-    advisoryLimits: props.advisoryLimits,
     parsed:
       props.parseInput?.() ??
       contractInputFromFields(fields, state.commandId.current, props.renewedFromId),
@@ -183,7 +184,6 @@ function useSetupData(props: Props): {
   const preview = setupTuitionPreview({
     fields,
     offer: offer.data,
-    advisoryLimits: props.advisoryLimits,
     billingFirstDueDate: props.billingFirstDueDate
       ? (parseDateBR(props.billingFirstDueDate.value) ?? undefined)
       : undefined,
@@ -194,8 +194,7 @@ function useSetupData(props: Props): {
     change: state.change,
     offer: offer.data,
     preview,
-    advisoryLimits: props.advisoryLimits,
-    onMonthlyAmountBlur: () => validatePrice(state, props.advisoryLimits ? null : offer.data),
+    onMonthlyAmountBlur: () => validatePrice(state),
   };
   return { fields, material, preview, formProps };
 }
