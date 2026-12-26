@@ -158,9 +158,14 @@ function SelectionPlan({ rows, draft, errors, onChange }: Props): ReactElement {
         <SegmentedControlItem value="redistribute">
           {copyPt.restructureRedistribute}
         </SegmentedControlItem>
+        <SegmentedControlItem value="shift">{copyPt.restructureShift}</SegmentedControlItem>
         <SegmentedControlItem value="remove">{copyPt.restructureRemove}</SegmentedControlItem>
       </SegmentedControl>
-      {draft.action === "redistribute" ? (
+      {draft.action === "shift" && (
+        <ShiftFields draft={draft} errors={errors} onChange={onChange} />
+      )}
+      {draft.action === "remove" && <p className={styles.hint}>{copyPt.restructureRemoveHint}</p>}
+      {draft.action === "redistribute" && (
         <>
           <p className={styles.hint}>{copyPt.restructureRedistributeHint}</p>
           <LineList
@@ -180,10 +185,45 @@ function SelectionPlan({ rows, draft, errors, onChange }: Props): ReactElement {
             <Plus aria-hidden="true" /> {copyPt.restructureAddDate}
           </Button>
         </>
-      ) : (
-        <p className={styles.hint}>{copyPt.restructureRemoveHint}</p>
       )}
     </section>
+  );
+}
+
+function ShiftFields({
+  draft,
+  errors,
+  onChange,
+}: Pick<Props, "draft" | "errors" | "onChange">): ReactElement {
+  const { shift } = draft;
+  const fields = [
+    { name: "months" as const, label: copyPt.restructureShiftMonths },
+    { name: "dueDay" as const, label: copyPt.restructureShiftDay },
+  ];
+  return (
+    <>
+      <p className={styles.hint}>{copyPt.restructureShiftHint}</p>
+      <div className={styles.shift}>
+        {fields.map(({ name, label }) => (
+          <Field key={name} render={<div className={styles.endsOn} />}>
+            <Label htmlFor={`restructure-shift-${name}`}>{label}</Label>
+            <Input
+              id={`restructure-shift-${name}`}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              size="compact-responsive"
+              invalid={Boolean(errors.shift)}
+              value={shift[name]}
+              onChange={(event) =>
+                onChange({ ...draft, shift: { ...shift, [name]: event.target.value } })
+              }
+            />
+          </Field>
+        ))}
+      </div>
+      {errors.shift && <FieldError match>{errors.shift}</FieldError>}
+    </>
   );
 }
 

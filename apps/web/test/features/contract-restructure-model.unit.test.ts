@@ -189,3 +189,20 @@ void it("adds the first installment to a contract left without any", () => {
     { type: "ADD", orderId: ORDER, dueDate: "2026-04-10", amountCents: 45_000 },
   ]);
 });
+
+void it("shifts from the earliest chosen installment, by months, day or both", () => {
+  const draft = { ...choose(smaller, overdue), action: "shift" as const };
+  const shifted = (shift: { months: string; dueDay: string }): object =>
+    draftOperations({ ...draft, shift }, contract).input.operations;
+  const base = { type: "SHIFT", installmentId: overdue.installmentId };
+  assert.deepEqual(draftOperations(draft, contract).input.operations, [{ ...base, months: 1 }]);
+  assert.deepEqual(shifted({ months: "2", dueDay: "25" }), [{ ...base, months: 2, dueDay: 25 }]);
+  assert.deepEqual(shifted({ months: "", dueDay: "5" }), [{ ...base, dueDay: 5 }]);
+  assert.deepEqual(draftTotal(draft, contract), { beforeCents: 130_000, afterCents: 130_000 });
+  for (const shift of [
+    { months: "0", dueDay: "" },
+    { months: "1,5", dueDay: "" },
+    { months: "1", dueDay: "32" },
+  ])
+    assert.deepEqual(Object.keys(draftOperations({ ...draft, shift }, contract).errors), ["shift"]);
+});

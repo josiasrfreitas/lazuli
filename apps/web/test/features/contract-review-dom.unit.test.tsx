@@ -55,6 +55,7 @@ void it("shows a tuition below the minimum before confirming, from a fresh previ
         endsOn: null,
         resultingEndsOn: null,
         resultingDurationMonths: 12,
+        shift: null,
         orders: [],
         terms: {
           before: terms,
@@ -99,6 +100,14 @@ void it("names every installment whose number follows a move", async () => {
             dueDate: "2026-02-20",
           },
         ],
+        shift: {
+          fromSequenceNumber: 5,
+          movedCount: 2,
+          months: 1,
+          dueDay: null,
+          lastDueDate: "2026-07-10",
+          kept: [{ sequenceNumber: 6, dueDate: "2026-06-10", reason: "PAID" }],
+        },
         orders: [
           {
             orderId: id(9),
@@ -136,6 +145,7 @@ void it("names every installment whose number follows a move", async () => {
     />,
     () => ({ data: null }),
   );
+  assert.match(page(), /2 parcelas mudam de data. Ficam onde estão: 6 \(com pagamento\)/);
   assert.match(page(), /ordem dos vencimentos: 3 → 4, 4 → 5/);
   assert.match(page(), /encargos passam de R\$ 6,69 para R\$ 3,00/);
 });

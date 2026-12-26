@@ -4,6 +4,8 @@ import { redistributePrincipal } from "@lazuli/domain";
 import type { ContractRestructurePreview } from "@lazuli/validators";
 
 const CENTS_PER_REAL = 100;
+const MAX_SHIFT_MONTHS = 60;
+const LAST_DAY = 31;
 const MONEY = /^\d+(?:,\d{1,2})?$/u;
 const DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
@@ -24,13 +26,16 @@ export type RestructureSource = {
   orderId: string | null;
   endsOn: string | null;
 };
-export type RestructureAction = "redistribute" | "remove";
+export type RestructureAction = "redistribute" | "shift" | "remove";
+/** How far the first chosen installment and the unpaid ones after it go. */
+export type ShiftDraft = { months: string; dueDay: string };
 /** What staff are building: which installments move, how, and any extra ones. */
 export type RestructureDraft = {
   selected: readonly string[];
   action: RestructureAction;
   lines: readonly DraftLine[];
   added: readonly DraftLine[];
+  shift: ShiftDraft;
   endsOn: string;
 };
 export type DraftErrors = Partial<Record<string, string>>;
@@ -42,6 +47,7 @@ export const EMPTY_DRAFT: RestructureDraft = {
   action: "redistribute",
   lines: [],
   added: [],
+  shift: { months: "1", dueDay: "" },
   endsOn: "",
 };
 
@@ -153,11 +159,45 @@ function moveOperation(
   ];
 }
 
+/** A blank field changes nothing; what is typed must be whole and in range. */
+function wholeNumber(text: string, max: number): number | null {
+  const trimmed = text.trim();
+  if (trimmed === "") return 0;
+  const value = Number(trimmed);
+  return /^\d{1,2}$/u.test(trimmed) && value <= max ? value : null;
+}
+
+function shiftOperation(
+  { shift }: RestructureDraft,
+  { chosen, errors }: { chosen: readonly ScheduleRow[]; errors: DraftErrors },
+): Operation[] {
+  const first = chosen.toSorted(
+    (left, right) =>
+      left.dueDate.localeCompare(right.dueDate) || left.sequenceNumber - right.sequenceNumber,
+  )[0];
+  if (!first) return [];
+  const months = wholeNumber(shift.months, MAX_SHIFT_MONTHS);
+  const dueDay = wholeNumber(shift.dueDay, LAST_DAY);
+  if (months === null || dueDay === null || months + dueDay === 0) {
+    errors.shift = copyPt.restructureShiftInvalid;
+    return [];
+  }
+  return [
+    {
+      type: "SHIFT",
+      installmentId: first.installmentId,
+      ...(months > 0 && { months }),
+      ...(dueDay > 0 && { dueDay }),
+    },
+  ];
+}
+
 function selectionOperations(
   draft: RestructureDraft,
   { rows, errors }: { rows: readonly ScheduleRow[]; errors: DraftErrors },
 ): Operation[] {
   const chosen = rows.filter((row) => draft.selected.includes(row.installmentId));
+  if (draft.action === "shift") return shiftOperation(draft, { chosen, errors });
   if (draft.action === "remove") {
     if (chosen.some((row) => isDateOnly(row))) errors.selection = copyPt.restructureCannotRemove;
     return removals(chosen);
@@ -213,7 +253,7 @@ export function draftOperations(
   ];
   const extend = draft.endsOn !== "" && draft.endsOn !== endsOn;
   if (extend && !DATE.test(draft.endsOn)) errors.endsOn = copyPt.enterTheDate;
-  if (operations.length === 0 && !extend && !errors.selection)
+  if (operations.length === 0 && !extend && !errors.selection && !errors.shift)
     errors.selection = copyPt.restructureNothingChosen;
   return {
     input: { operations, ...(extend ? { extendEndsOn: draft.endsOn } : {}) },

@@ -101,6 +101,7 @@ export function RestructureReview({
   return (
     <>
       <RestructureWarnings warnings={preview.warnings} />
+      {preview.shift && <ShiftSummary shift={preview.shift} />}
       {preview.resultingEndsOn !== preview.endsOn && preview.resultingEndsOn && (
         <p className={styles.hint}>
           {copyPt.restructureEndsOn}: {preview.endsOn ? formatDateOnlyBR(preview.endsOn) : "—"} →{" "}
@@ -119,6 +120,23 @@ export function RestructureReview({
         placeholder={copyPt.contractTermsReasonHint}
       />
     </>
+  );
+}
+
+function ShiftSummary({ shift }: { shift: NonNullable<Preview["shift"]> }): ReactElement {
+  const kept = shift.kept.map(
+    (row) =>
+      `${row.sequenceNumber} (${row.reason === "PAID" ? copyPt.restructureShiftPaid : copyPt.restructureShiftNegotiated})`,
+  );
+  return (
+    <p>
+      <strong>
+        {shift.movedCount === 1
+          ? copyPt.restructureShiftOne
+          : formatMessage(copyPt.formatRestructureShiftMany, shift.movedCount)}
+      </strong>
+      {kept.length > 0 && ` ${copyPt.restructureShiftKept} ${kept.join(", ")}.`}
+    </p>
   );
 }
 
