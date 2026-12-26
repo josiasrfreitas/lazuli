@@ -15,7 +15,7 @@ import { useCentral, type Central } from "./data";
 import { LoadFailure } from "./empty";
 import { ConflictNotice } from "./conflict-notice";
 import { ContractStep } from "./contract-step";
-import { useFormation } from "./formation";
+import { plainReason, useFormation } from "./formation";
 import { Frame, GRID } from "./frame";
 import { centralHref, personHref, roomHref, useLocation, type PersonList } from "./location";
 import { useKeptScroll } from "./memory";
@@ -156,6 +156,22 @@ const TOLD = new Set([
   "Sem turma",
 ]);
 
+/** What the contract still lacks, before and after the publication. */
+function ContractSigns({ id }: { id: string }): ReactElement | null {
+  const { semesterId } = useCentral(id);
+  const row = useFormation(semesterId)?.placements.find((item) => item.id === id);
+  if (!row) return null;
+  return (
+    <>
+      {row.warnings.map((reason) => (
+        <Badge key={reason} className="lz-arrive" variant="warning">
+          {plainReason(reason)}
+        </Badge>
+      ))}
+    </>
+  );
+}
+
 function Signs({ seat, detail }: { seat: Seat; detail: PersonDetail | undefined }): ReactElement {
   const { person } = seat;
   const settled = person.exit !== null || person.finishing === "done";
@@ -167,6 +183,7 @@ function Signs({ seat, detail }: { seat: Seat; detail: PersonDetail | undefined 
     <div className="flex flex-wrap items-center gap-2">
       <StateBadge {...seat} />
       {!person.roomId && !settled && <Badge variant="warning">{copyPt.noClass}</Badge>}
+      {!settled && <ContractSigns id={person.id} />}
       {signals.map((label) => (
         <Badge key={label}>{label}</Badge>
       ))}

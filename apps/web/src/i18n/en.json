@@ -8080,6 +8080,8 @@
   "renewalPublishEnterFrom": "They join between {0} and {1}.",
   "renewalPublishLeftOne": "1 student is left out for something missing.",
   "renewalPublishLeftMany": "{0} students are left out for something missing.",
+  "renewalPublishPendingOne": "1 student joins with the contract pending:",
+  "renewalPublishPendingMany": "{0} students join with the contract pending:",
   "renewalPublishConfirm": "Publish",
   "renewalPublishedOne": "1 student published",
   "renewalPublishedMany": "{0} students published",

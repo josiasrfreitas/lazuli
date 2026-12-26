@@ -8080,6 +8080,8 @@
   "renewalPublishEnterFrom": "Entram entre {0} e {1}.",
   "renewalPublishLeftOne": "1 aluno fica de fora por pendência.",
   "renewalPublishLeftMany": "{0} alunos ficam de fora por pendência.",
+  "renewalPublishPendingOne": "1 aluno entra com o contrato pendente:",
+  "renewalPublishPendingMany": "{0} alunos entram com o contrato pendente:",
   "renewalPublishConfirm": "Publicar",
   "renewalPublishedOne": "1 aluno publicado",
   "renewalPublishedMany": "{0} alunos publicados",

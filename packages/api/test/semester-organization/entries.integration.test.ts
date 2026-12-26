@@ -436,6 +436,29 @@ for (const { moment, today } of MOMENTS)
       assert.equal(again.students, 0);
       assert.equal(await db.semesterPlacement.count({ where: { ...input, studentId } }), 1);
     });
+
+    void it("publishes without a contract and keeps it pending", async () => {
+      const scope = await scene(today);
+      const studentId = await scope.student("Sem contrato");
+      await db.contract.deleteMany({ where: { studentId } });
+      const id = await propose(scope, { studentId });
+      const draft = await rowOf(scope, studentId);
+      assert.deepEqual(draft?.blockers, []);
+      assert.deepEqual(draft.warnings, ["Sem contrato vigente"]);
+      assert.equal(await publish(scope, { id }), 1);
+      const published = await rowOf(scope, studentId);
+      assert.deepEqual(published?.blockers, []);
+      assert.deepEqual(published.warnings, ["Sem contrato vigente"]);
+      const person = await personOf(scope, studentId);
+      assert.ok(person?.gaps.includes("Contrato não registrado"));
+      // Outside the formation the contract is still required.
+      const other = await scope.student("Matrícula direta");
+      await db.contract.deleteMany({ where: { studentId: other } });
+      await assert.rejects(
+        scope.api.enrollment.create({ studentId: other, classId: scope.regular.id }),
+        /contrato ativo/,
+      );
+    });
   });
 
 /** Published and attending, then the enrollment is closed by hand. */

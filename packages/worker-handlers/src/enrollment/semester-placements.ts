@@ -11,7 +11,7 @@ import {
   formationContractStatus,
   semesterPlacementBlockers,
 } from "@lazuli/domain";
-import { z } from "@lazuli/validators";
+import { publishedContractSchema, z } from "@lazuli/validators";
 import { include, dateOnly, type Placement } from "./semester-placement-data.js";
 import { eligibility } from "./semester-placement-eligibility.js";
 
@@ -111,10 +111,12 @@ async function scheduledFormationBlockers(
       ])
     : [];
   const metrics = academic?.get(row.sourceProgressId ?? "");
+  const published = publishedContractSchema.safeParse(row.publishedEvidence);
   return formationPlacementBlockers({
     continuing,
     continuity: row.continuity,
     contractStatus: placementContractStatus(row, entryOn),
+    acceptedContract: published.success ? published.data.contractStatus : "COVERED",
     materialMissing: missingMaterial(row, materials),
     grades: metrics?.grades,
     attendanceFlagged: metrics?.attendanceFlagged ?? false,

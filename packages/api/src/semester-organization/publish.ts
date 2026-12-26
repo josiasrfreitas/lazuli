@@ -364,6 +364,7 @@ async function markPlacementPublished(
         assessmentId: row.assessmentId,
         stagePlanId: row.stagePlanId,
         assessmentVersion: row.assessmentVersion,
+        contractStatus: row.attention.contractStatus,
         continuityAssumedWithoutRecords: row.continuityAssumed,
       },
     },
@@ -445,6 +446,8 @@ async function openPublishedStudent(
     entryDate,
     stageId: row.stageId!,
     capacityOverrideReason: undefined,
+    // The board warned and keeps it pending: the contract does not hold the entry.
+    contractPending: row.attention.contractStatus === "MISSING",
     ...(row.mode === "CONTINUE"
       ? { assessmentId: row.assessmentId, stagePlanId: row.stagePlanId }
       : {}),

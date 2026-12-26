@@ -479,3 +479,20 @@ void it("returns a published repeat to review once a grade exists without a conf
   const source = await db.enrollment.findUniqueOrThrow({ where: { id: data.source.id } });
   assert.equal(source.exitDate, null);
 });
+
+void it("applies an entry the team published knowing the contract was missing", async () => {
+  const data = await fixture();
+  await db.contract.deleteMany({ where: { studentId: data.student.id } });
+  await db.semesterPlacement.update({
+    where: { id: data.placement.id },
+    data: { publishedEvidence: { contractStatus: "MISSING" } },
+  });
+  await db.$transaction((database) => processDueEnrollmentActions({ database, now: due }));
+  const row = await db.semesterPlacement.findUniqueOrThrow({
+    where: { id: data.placement.id },
+    include: { entryAction: true, sourceEnrollment: true },
+  });
+  assert.ok(row.publishedAt);
+  assert.equal(row.entryAction?.status, "APPLIED");
+  assert.equal(row.sourceEnrollment?.exitReason, "TRANSFERRED");
+});

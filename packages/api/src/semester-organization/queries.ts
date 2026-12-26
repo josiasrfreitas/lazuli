@@ -6,12 +6,14 @@ import {
   saoPauloDateOnly,
   followsOwnClass,
   formationPlacementBlockers,
+  formationContractWarnings,
   periodConfirmation,
   type PeriodConfirmation,
+  type FormationContractStatus,
   semesterPlacementBlockers,
   type SemesterEligibility,
 } from "@lazuli/domain";
-import { z } from "@lazuli/validators";
+import { publishedContractSchema, z } from "@lazuli/validators";
 import type { Prisma, Period } from "@lazuli/db";
 import { readAssessmentsWithGrades, readNextActiveStageIds } from "@lazuli/db/formation";
 import {
@@ -356,6 +358,8 @@ type PlacementView = Omit<PlacementRow, "sourceNextStageId" | "sourceGradesRecor
     /** An enrollment to end or to use as the origin before this one can be published. */
     conflict: EnrollmentConflict | null;
     blockers: string[];
+    /** What stays pending without holding the publication, also once it is made. */
+    warnings: string[];
   };
 type SemesterView = {
   semester: Period;
@@ -442,10 +446,13 @@ function placementView(context: OrganizationContext, options: PlacementViewOptio
     signals: options.signals,
   });
   const continuing = row.mode !== "ENTRY" && followsOwnClass(row.sourceClassId, plan);
+  const followsClass = continuing || row.classClosurePending;
+  const warnings = contractWarnings(row, { attention, continuing: followsClass });
   const reviewReasons = formationPlacementBlockers({
     ...attention,
+    acceptedContract: acceptedContract(row),
     classClosurePending: row.classClosurePending,
-    continuing: continuing || row.classClosurePending,
+    continuing: followsClass,
     continuity: row.continuity,
     exitRiskActive: row.exitRiskActive,
     staffImpediment: Boolean(row.attentionNote?.trim()),
@@ -467,13 +474,28 @@ function placementView(context: OrganizationContext, options: PlacementViewOptio
     ...placement,
     continuityAssumed: continuityAssumed(row, { semester, plan }),
     attention,
-    confirmation: viewConfirmation(row, { continuing, blockers }),
+    confirmation: viewConfirmation(row, { continuing, blockers, pending: warnings.length > 0 }),
     ...contractCoverage(contracts, { row, semester, nextSemester, coverageDate }),
     sourceSchedule: sourceSchedule(sourceClass),
     sourceTeacher: sourceClass ? (usualTeacherOn(sourceClass, context.now)?.name ?? null) : null,
     conflict,
     blockers,
+    warnings,
   };
+}
+
+function contractWarnings(
+  row: PlacementRow,
+  { attention, continuing }: { attention: FormationAttention; continuing: boolean },
+): string[] {
+  return row.declinedAt ? [] : formationContractWarnings({ ...attention, continuing });
+}
+
+/** A draft accepts any coverage. A publication from before this was recorded required it whole. */
+function acceptedContract(row: PlacementRow): FormationContractStatus | null {
+  if (!row.publishedAt) return null;
+  const evidence = publishedContractSchema.safeParse(row.publishedEvidence);
+  return evidence.success ? evidence.data.contractStatus : "COVERED";
 }
 
 function continuityAssumed(
@@ -486,7 +508,7 @@ function continuityAssumed(
 
 function viewConfirmation(
   row: PlacementRow,
-  { continuing, blockers }: { continuing: boolean; blockers: string[] },
+  { continuing, blockers, pending }: { continuing: boolean; blockers: string[]; pending: boolean },
 ): PlacementView["confirmation"] {
   if (row.classClosurePending && !row.declinedAt) return "BLOCKED";
   return periodConfirmation({
@@ -497,6 +519,7 @@ function viewConfirmation(
     ),
     continuing,
     ready: Boolean(row.planId) && blockers.length === 0,
+    pending,
   });
 }
 
