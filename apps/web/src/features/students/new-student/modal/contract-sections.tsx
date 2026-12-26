@@ -150,7 +150,7 @@ function CountField({ model }: { model: EnrollmentModel }): ReactElement {
       label={copyPt.installments}
       name="installmentCount"
       onChange={(value) => {
-        const next = boundedInstallmentInput(value, duration);
+        const next = boundedInstallmentInput(value);
         change("installmentCount", next);
         change("paymentPlan", next === standard ? "common" : "special");
       }}
@@ -161,14 +161,14 @@ function CountField({ model }: { model: EnrollmentModel }): ReactElement {
 }
 
 function AmountField({ model }: { model: EnrollmentModel }): ReactElement {
-  const { contract, offer } = model;
+  const { contract } = model;
   const amount = contract.fields.monthlyAmount.trim();
   return (
     <MoneyField
       error={contract.errors.monthlyAmount}
       label={copyPt.amount}
       name="monthlyAmount"
-      onBlur={() => validatePrice(contract, offer.data)}
+      onBlur={() => validatePrice(contract)}
       onChange={(cents) =>
         contract.change("monthlyAmount", cents === null ? "" : (cents / CENTS).toFixed(2))
       }

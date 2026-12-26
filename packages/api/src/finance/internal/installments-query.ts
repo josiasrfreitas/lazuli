@@ -1,6 +1,7 @@
 import type { DatabaseClient, KyselyDatabase } from "@lazuli/db";
 import {
   FINANCE_OVERDUE_PAYERS_PAGE_SIZE,
+  type ChargeSource,
   type FinanceInstallmentRow,
   type FinanceInstallmentsInput,
 } from "@lazuli/validators";
@@ -80,7 +81,11 @@ export type InstallmentQueryRow = Omit<
   | "paidOn"
   | "paymentMethodNames"
   | "hasProof"
+  | "description"
+  | "chargeSource"
 > & {
+  description: string | null;
+  chargeSource: ChargeSource;
   paidOn: string | null;
   material: NonNullable<FinanceInstallmentRow["material"]> | null;
   suspendedUntil: string | null;
@@ -310,6 +315,10 @@ function ledgerSelection(input: {
       number | null
     >`case when "Order".kind = 'TUITION' and not exists (select 1 from "InstallmentAgreement" agreement where agreement.installment_id = "Installment".id and agreement.deleted_at is null) and "Contract".punctuality_discount_pct is not null and "Installment".waived_at is null and "Installment".due_date >= ${input.businessDate}::date and ${input.paid} <= round("Installment".amount_cents * (1 - "Contract".punctuality_discount_pct / 100))::integer and ${input.paid} < ${input.expected} then round("Installment".amount_cents * (1 - "Contract".punctuality_discount_pct / 100))::integer else null end`.as(
       "onTimeAmountCents",
+    ),
+    "Order.description as description",
+    sql<ChargeSource>`case when "Order".contract_id is null then 'STANDALONE' when "Order".command_id is null then 'CONTRACT' else 'LINKED' end`.as(
+      "chargeSource",
     ),
     input.status.as("status"),
     input.overdue.as("overdueDays"),

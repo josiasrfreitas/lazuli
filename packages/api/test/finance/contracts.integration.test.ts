@@ -426,7 +426,7 @@ void describe("special contract plan persistence", { concurrency: 1 }, () => {
 });
 
 void describe("monthly contract creation", { concurrency: 1 }, () => {
-  void it("renews the same student's contract without an enrollment fee", async () => {
+  void it("renews the same student's contract with an optional enrollment fee on its own date", async () => {
     const { values } = await fixture();
     const original = await db.$transaction((tx) =>
       finance(tx, ADMIN.id).createMonthlyContract({ ...values, enrollmentFeeCents: 12_500 }),
@@ -440,26 +440,41 @@ void describe("monthly contract creation", { concurrency: 1 }, () => {
       startsOn: "2027-03-16",
       firstDueDate: "2027-03-31",
     };
-    await assert.rejects(
-      db.$transaction((tx) =>
-        finance(tx, ADMIN.id).createMonthlyContract({ ...renewal, enrollmentFeeCents: 12_500 }),
-      ),
-      /rematrícula é gratuita/u,
-    );
     const created = await db.$transaction((tx) =>
-      finance(tx, ADMIN.id).createMonthlyContract(renewal),
+      finance(tx, ADMIN.id).createMonthlyContract({
+        ...renewal,
+        enrollmentFeeCents: 12_500,
+        enrollmentFeeDueDate: "2027-02-17",
+      }),
     );
     const persisted = await db.contract.findUniqueOrThrow({
       where: { id: created.id },
-      include: { orders: true },
+      include: { orders: { include: { installments: true } } },
     });
     assert.equal(persisted.studentId, values.studentId);
     assert.equal(persisted.renewedFromId, original.id);
     assert.equal(Number(persisted.interestRatePctMonthly), 2);
-    assert.deepEqual(
-      persisted.orders.map((order) => order.kind),
-      ["TUITION"],
+    assert.deepEqual(persisted.orders.map((order) => order.kind).toSorted(), [
+      "ENROLLMENT_FEE",
+      "TUITION",
+    ]);
+    const fee = persisted.orders.find((order) => order.kind === "ENROLLMENT_FEE");
+    assert.equal(fee?.installments[0]?.amountCents, 12_500);
+    assert.equal(fee?.installments[0]?.dueDate.toISOString().slice(0, 10), "2027-02-17");
+  });
+  void it("accepts more installments than months and a price below the discount floor", async () => {
+    const { values } = await fixture();
+    const created = await db.$transaction((tx) =>
+      finance(tx, ADMIN.id).createMonthlyContract({
+        ...values,
+        durationMonths: 2,
+        installmentCount: 5,
+        monthlyAmountCents: 10_000,
+      }),
     );
+    assert.equal(created.installmentCount, 5);
+    assert.equal(created.principalAmountCents, 20_000);
+    assert.equal(created.uniformInstallmentAmountCents, 4000);
   });
   void it("creates one enrollment fee charge due on the agreement date", async () => {
     const { values } = await fixture();

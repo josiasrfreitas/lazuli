@@ -2,7 +2,7 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
 import { parseDateBR } from "~/lib/masks";
-import { originLabel } from "../view-model";
+import { chargeLabel as chargeName } from "../view-model";
 import { receiptFee, type ReceiptFee } from "./card-fee";
 import { draftReceipts, type DraftItem, type PaymentDraft, type PreviewRow } from "./draft";
 import type { PaymentFormState } from "./logic";
@@ -44,12 +44,13 @@ export type PaymentReceipt = ReturnType<typeof draftReceipts>[number] & {
 
 type LabelledCharge = Pick<
   FinanceInstallmentRow,
-  "material" | "origin" | "scheduleTotal" | "sequenceNumber"
+  "description" | "material" | "origin" | "scheduleTotal" | "sequenceNumber"
 >;
 export function chargeLabel(row: LabelledCharge): string {
   const position = row.scheduleTotal > 1 ? `${row.sequenceNumber}/${row.scheduleTotal}` : "";
-  if (row.material) return [row.material.name, position].filter(Boolean).join(" · ");
-  return [originLabel(row.origin), position].filter(Boolean).join(" ");
+  const name = row.material?.name ?? chargeName(row);
+  const separator = row.material || row.description ? " · " : " ";
+  return [name, position].filter(Boolean).join(separator);
 }
 
 export function studentNames(row: FinanceInstallmentRow): string {

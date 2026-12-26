@@ -123,12 +123,12 @@ async function createThroughHttp(): Promise<void> {
       durationMonths: 12,
       firstDueDate: "2026-03-31",
       monthlyAmountCents: 25_000,
-      installmentCount: 13,
+      installmentCount: 121,
     },
   });
   assert.equal(invalid.status, 400);
   const failure = (await invalid.json()) as { error: { json: { message: string } } };
-  assert.match(failure.error.json.message, /quantidade de parcelas/);
+  assert.match(failure.error.json.message, /até 120 parcelas/);
   assert.equal(await db.contract.count({ where: { commandId } }), 0);
   const overflowCommandId = randomUUID();
   const overflow = await callHttpMutation({

@@ -1,7 +1,7 @@
 "use client";
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { BookScheduleSummary } from "./book-schedule";
 import { parseDateBR } from "~/lib/masks";
 import { contractBooks } from "./semester-books";
@@ -145,7 +145,7 @@ function TuitionPaymentPlan({ fields, errors, change }: FormProps): ReactElement
           value={fullScholarship ? "0" : count}
           invalid={!fullScholarship && Boolean(errors.installmentCount)}
           onChange={(event) => {
-            const next = boundedInstallmentInput(event.target.value, duration);
+            const next = boundedInstallmentInput(event.target.value);
             change("installmentCount", next);
             change("paymentPlan", next === defaultCount ? "common" : "special");
           }}
@@ -284,9 +284,11 @@ export function SetupReview({
   material,
   onEdit,
   billingFirstDueDate,
+  notice,
 }: FormProps & {
   material: SetupMaterial;
   onEdit: (step: SetupStep) => void;
+  notice?: ReactNode;
   billingFirstDueDate?: string | undefined;
 }): ReactElement {
   return (
@@ -305,6 +307,7 @@ export function SetupReview({
         billingFirstDueDate={billingFirstDueDate}
       />
       <p className={styles.help}>{copyPt.onceYouFinishTheChargesWillAppearInThe}</p>
+      {notice}
     </div>
   );
 }

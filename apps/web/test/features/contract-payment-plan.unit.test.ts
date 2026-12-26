@@ -114,10 +114,11 @@ void it("prefills the global tuition while preserving a manually edited monthly 
   );
 });
 
-void it("allows a monthly amount above the reference and keeps the discount floor", () => {
-  assert.equal(monthlyAmountError("260,00", offer), undefined);
-  assert.equal(monthlyAmountError("200,00", offer), undefined);
-  assert.match(monthlyAmountError("199,99", offer) ?? "", /pelo menos.*200,00/u);
+void it("allows a monthly amount above the reference or below the discount floor, and refuses an impossible one", () => {
+  assert.equal(monthlyAmountError("260,00"), undefined);
+  assert.equal(monthlyAmountError("25,00"), undefined);
+  for (const impossible of ["", "0", "-25,00", "abc"])
+    assert.notEqual(monthlyAmountError(impossible), undefined);
   assert.equal(
     contractPreview({ ...fields, monthlyAmount: "260,00" }, offer)?.chargedMonthlyCents,
     26_000,
@@ -146,7 +147,7 @@ void it("submits the active plan and ignores the inactive special draft", () => 
   assert.equal(special?.endsOn, "2026-05-31");
 });
 
-for (const installmentCount of ["", "0", "1.5", "5", "invalid"]) {
+for (const installmentCount of ["", "0", "1.5", "121", "invalid"]) {
   void it(`directs quantity error to its field for ${JSON.stringify(installmentCount)}`, () => {
     const invalid = { ...fields, installmentCount };
     const parsed = contractInputFromFields(invalid, commandId);

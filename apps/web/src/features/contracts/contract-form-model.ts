@@ -2,6 +2,7 @@ import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { nearestContractUnits, previewMonthlyContract } from "@lazuli/domain";
 import {
+  contractBookDueDates,
   createMonthlyContractInputSchema,
   type studentCreateInputSchema,
   type z,
@@ -13,6 +14,8 @@ import { materialCardFeeInput } from "./material-card-fee";
 
 const CENTS_PER_REAL = 100;
 const MAX_PERCENT = 100;
+/** The longest contract, and the most installments one can have. */
+export const MAX_CONTRACT_MONTHS = 120;
 
 export type ContractFields = {
   // Comma-separated UUID draft keeps the shared string-field form interface; commas preserve empty book slots.
@@ -147,9 +150,9 @@ export function durationFromDates(fields: ContractFields, monthsPerUnit = 1): nu
   return start && end ? nearestContractUnits({ start, end }, monthsPerUnit) : Number.NaN;
 }
 
-export function boundedInstallmentInput(value: string, duration: number): string {
-  if (!/^\d+$/.test(value) || !Number.isFinite(duration)) return "";
-  return String(Math.min(Number(value), duration));
+export function boundedInstallmentInput(value: string): string {
+  if (!/^\d+$/.test(value)) return "";
+  return String(Math.min(Number(value), MAX_CONTRACT_MONTHS));
 }
 
 export function contractPeriodLabel(fields: ContractFields): string {
@@ -323,6 +326,7 @@ export function previewContractInput(
     return previewMonthlyContract({
       ...offer,
       ...parsed.data,
+      bookDueDates: contractBookDueDates(parsed.data),
       punctualityDiscountPct: parsed.data.punctualityDiscountPct ?? offer.punctualityDiscountPct,
     });
   } catch {

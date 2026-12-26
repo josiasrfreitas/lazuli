@@ -20,6 +20,7 @@ const renewalInclude = {
   },
   orders: {
     where: { kind: "TUITION", deletedAt: null, cancelledAt: null },
+    orderBy: { createdAt: "asc" },
     take: 1,
     select: { installmentCount: true, dueDay: true },
   },

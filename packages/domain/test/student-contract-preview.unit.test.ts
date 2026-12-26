@@ -151,3 +151,14 @@ void test("não substitui plano ausente por zero nem aceita estágio ou turma pr
   });
   assert.deepEqual(withoutHistory.pending, ["Conferir estágios"]);
 });
+
+void test("um contrato registrado sem material não fica pendente de estágios", () => {
+  const preview = previewStudentContract({
+    ...studentContractExamples.EX3,
+    priorMaterialPayments: [],
+    withoutMaterial: true,
+  });
+  assert.deepEqual(preview.pending, []);
+  assert.equal(preview.stages, "");
+  assert.match(preview.material?.total ?? "", /^R\$\s0,00$/u);
+});

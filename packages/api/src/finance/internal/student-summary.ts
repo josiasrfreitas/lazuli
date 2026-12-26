@@ -15,6 +15,8 @@ import {
   type StudentContractPreviewInput,
 } from "@lazuli/domain";
 import type { Prisma } from "@lazuli/db";
+import type { ChargeSource } from "@lazuli/validators";
+import { chargeDescription, chargeSource } from "./charge-source.js";
 import { sql } from "kysely";
 import { notFound } from "../../trpc/errors.js";
 import { ledgerQuery } from "./installments-query.js";
@@ -217,8 +219,12 @@ const studentContractSelect = {
   },
   orders: {
     where: { deletedAt: null, cancelledAt: null },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: {
       id: true,
+      commandId: true,
+      contractId: true,
+      description: true,
       dueDay: true,
       firstDueDate: true,
       principalAmountCents: true,
@@ -296,6 +302,10 @@ type StudentContractView = {
     }[];
     collection: ReturnType<typeof itemCollection>;
     kind: StudentContract["orders"][number]["kind"];
+    /** The name of the charge; always filled when the kind is OTHER. */
+    description?: string | null;
+    /** LINKED was posted on its own; as tuition it keeps the contract's discount and interest. */
+    chargeSource?: ChargeSource;
     materialName: string | null;
     material:
       | (Omit<
@@ -415,6 +425,8 @@ const projectStudentContract = (
     }),
     collection: itemCollection(balances.filter((row) => row.orderId === order.id)),
     kind: order.kind,
+    description: chargeDescription(order),
+    chargeSource: chargeSource(order),
     materialName: order.material?.name ?? null,
     material: order.material
       ? {
@@ -504,7 +516,8 @@ function draftTerms(
   { asOf, history }: { asOf: string; history: Awaited<ReturnType<typeof paidMaterialHistory>> },
 ): DraftTerms {
   const tuition = contract.orders
-    .filter((row) => row.kind === "TUITION")
+    // The document prints the agreed plan, not tuition posted later on its own.
+    .filter((row) => row.kind === "TUITION" && row.commandId === null)
     .flatMap((row) => row.installments)
     .toSorted((left, right) => left.dueDate.getTime() - right.dueDate.getTime());
   const materials = contract.orders.filter((row) => row.kind === "MATERIAL");
@@ -530,6 +543,7 @@ function draftTerms(
       sales,
       payments,
     }),
+    ...absentMaterialTerms(contract, materials.length),
     tuitionInstallmentsCents: tuition.map(
       (line) => line.amountCents + renegotiatedAdjustment(line),
     ),
@@ -554,6 +568,16 @@ function draftTerms(
       correctionIndex: null,
     },
   };
+}
+
+/** Imported contracts may simply lack this record, so they still ask for a review. */
+function absentMaterialTerms(
+  contract: StudentContract,
+  saleCount: number,
+): Pick<DraftTerms, "materialInstallmentsCents" | "withoutMaterial"> | null {
+  return contract.commandId && contract.plannedBooks.length === 0 && saleCount === 0
+    ? { materialInstallmentsCents: [], withoutMaterial: true }
+    : null;
 }
 
 function materialPayments(order: StudentContract["orders"][number]): number[] | null {

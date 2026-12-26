@@ -41,7 +41,9 @@ function itemDiscount(row: FinanceSchedule, tuition?: TuitionTerms): number {
       0,
       row.material.listPriceCents - (row.material.chargedAmountCents ?? row.totalCents),
     );
-  if (row.kind !== "TUITION" || !tuition || tuition.scholarshipPct <= 0) return 0;
+  // Tuition posted on its own has its own price: the scholarship was never applied to it.
+  if (row.kind !== "TUITION" || row.chargeSource === "LINKED") return 0;
+  if (!tuition || tuition.scholarshipPct <= 0) return 0;
   const monthlyDiscount = (tuition.baseMonthlyAmountCents ?? 0) - (tuition.monthlyAmountCents ?? 0);
   return Math.max(0, monthlyDiscount) * row.installmentCount;
 }

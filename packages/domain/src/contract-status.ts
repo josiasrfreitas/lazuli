@@ -30,6 +30,19 @@ export function deriveContractServiceStatus(input: {
   return today > input.endsOn ? "ENDED" : "ACTIVE";
 }
 
+/** The contract whose inclusive term covers a date; the latest to start wins an overlap. */
+export function suggestContractForDate<
+  Contract extends { startsOn: string | null; endsOn: string | null },
+>(contracts: readonly Contract[], date: string): Contract | null {
+  let suggested: Contract | null = null;
+  for (const contract of contracts) {
+    const { startsOn, endsOn } = contract;
+    if (!startsOn || !endsOn || date < startsOn || date > endsOn) continue;
+    if (!suggested?.startsOn || startsOn > suggested.startsOn) suggested = contract;
+  }
+  return suggested;
+}
+
 /** Only registered adjustments and allocations count; previews never become debt. */
 export function deriveContractFinancialSummary(
   input: DeriveOrderLedgerInput & { installmentCount: number },

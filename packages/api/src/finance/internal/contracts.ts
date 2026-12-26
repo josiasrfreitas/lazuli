@@ -1,3 +1,4 @@
+import { enrollmentFeeOrderData } from "./contract-enrollment-fee.js";
 import { materialOrderData, receiveNewMaterial } from "./contract-materials.js";
 import { readMaterialCoverage } from "@lazuli/db/material-purchases";
 import { assertBooksNotSold } from "./material-resale.js";
@@ -95,15 +96,6 @@ async function readyTerms(input: {
     assertContractParties(database, values),
   ]);
   const prior = await renewalPrior(database, values);
-  if (!prior && !values.material && !values.books) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "Inclua o material para criar um novo contrato.",
-    });
-  }
-  if (prior && (values.enrollmentFeeCents ?? 0) > 0) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "A rematrícula é gratuita." });
-  }
   const settings = priorSettings(schoolSettings, prior);
   assertReadySettings(settings);
   const punctualityDiscountPct =
@@ -208,7 +200,7 @@ function monthlyPreview(terms: MonthlyContractTerms): ReturnType<typeof previewM
   } catch {
     throw new TRPCError({
       code: "BAD_REQUEST",
-      message: "Confira a mensalidade e a quantidade de parcelas autorizadas.",
+      message: "Confira a mensalidade, a bolsa e a quantidade de parcelas.",
     });
   }
 }
@@ -329,7 +321,13 @@ async function contractOrders(
     terms: { settings, preview },
   } = input;
   const enrollmentFee = values.enrollmentFeeCents
-    ? enrollmentFeeOrderData({ values, staffUserId })
+    ? enrollmentFeeOrderData({
+        fee: {
+          amountCents: values.enrollmentFeeCents,
+          dueDate: values.enrollmentFeeDueDate ?? values.agreedOn,
+        },
+        staffUserId,
+      })
     : null;
   const acquisitions = contractAcquisitions(values);
   const materials = [];
@@ -340,7 +338,8 @@ async function contractOrders(
         material,
         settings,
         firstDueDate: material.firstDueDate ?? values.firstDueDate,
-        period: { start: values.startsOn, end: preview.endsOn },
+        // A date outside the term is a warning in the preview, not a refusal.
+        period: {},
         staffUserId,
       }),
     );
@@ -351,33 +350,6 @@ async function contractOrders(
     ...(enrollmentFee ? [enrollmentFee] : []),
     ...materials,
   ];
-}
-
-function enrollmentFeeOrderData(input: {
-  values: CreateMonthlyContractInput;
-  staffUserId: string;
-}): Prisma.OrderCreateWithoutContractInput {
-  const { values, staffUserId } = input;
-  const dueDate = toDateOnly(values.agreedOn);
-  return {
-    kind: "ENROLLMENT_FEE",
-    principalAmountCents: values.enrollmentFeeCents!,
-    startDate: dueDate,
-    dueDay: Number(values.agreedOn.slice(DUE_DAY_START, DUE_DAY_END)),
-    firstDueDate: dueDate,
-    installmentCount: 1,
-    createdBy: { connect: { id: staffUserId } },
-    updatedBy: { connect: { id: staffUserId } },
-    installments: {
-      create: {
-        sequenceNumber: 1,
-        amountCents: values.enrollmentFeeCents!,
-        dueDate,
-        createdById: staffUserId,
-        updatedById: staffUserId,
-      },
-    },
-  };
 }
 
 function tuitionOrderData(input: {
