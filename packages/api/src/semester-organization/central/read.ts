@@ -1,7 +1,7 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { readFormationAcademics, type FormationAcademics } from "@lazuli/db/formation";
 import { roomsFor, physicalSeats, summarizeRooms, type Summary, type Room } from "./rooms.js";
-import { placementsFor, lastStages } from "./placements.js";
+import { placementsFor, lastStages, type Row } from "./placements.js";
 import { peopleFor, type Person, type Recorded } from "./people.js";
 import { enrolledOn } from "@lazuli/db/enrollment-on";
 import { renewalFinance } from "../../finance/index.js";
@@ -9,12 +9,17 @@ import { visibleNotes } from "../../notes/scope.js";
 import { holdsCapability } from "../../trpc/rbac.js";
 import { notFound } from "../../trpc/errors.js";
 import { dateOnly, type OrganizationContext } from "../data.js";
+import { endedPlacements } from "../membership.js";
 import { criteria, defaults } from "./contracts.js";
 
 type Context = OrganizationContext;
 
 type Source = { id: string; name: string; startDate: Date; endDate: Date };
-type Enrollment = { studentId: string; classId: string; student: { fullName: string } };
+type Enrollment = {
+  studentId: string;
+  classId: string;
+  student: { fullName: string; status: string; birthDate: Date | null };
+};
 type Roster = {
   source: Source;
   initial: Enrollment[];
@@ -28,7 +33,15 @@ export type Board = {
   settings: { version: number; minimum: number; criteria: typeof defaults };
   rooms: Summary[];
   people: Person[];
-  unprepared: { studentId: string; name: string; classId: string; reason: string }[];
+  unprepared: {
+    studentId: string;
+    name: string;
+    classId: string;
+    birthDate: string | null;
+    /** Preparing brings only active registrations. */
+    active: boolean;
+    reason: string;
+  }[];
   roster: Roster | null;
   missing: number;
   evaluated: number;
@@ -53,7 +66,11 @@ async function population(
         student: where.student,
         AND: [{ OR: [{ exitReason: null }, { exitReason: { not: "CORRECTION" } }] }],
       },
-      select: { studentId: true, classId: true, student: { select: { fullName: true } } },
+      select: {
+        studentId: true,
+        classId: true,
+        student: { select: { fullName: true, status: true, birthDate: true } },
+      },
     });
   const initial = await at(source.startDate);
   const current = await at(today);
@@ -125,12 +142,39 @@ function recordedKinds(
     attendance: records.some((record) => record.attendance !== null),
   };
 }
+/** Whoever left the semester frees the seat; the search offers them as a new entry. */
+async function boardPlacements(
+  ctx: Context,
+  semesterId: string,
+): Promise<{ rows: Row[]; prepared: Set<string> }> {
+  const placements = await placementsFor(ctx, { semesterId });
+  const ended = await endedPlacements(ctx, { semesterId });
+  return {
+    rows: placements.filter((row) => !ended.has(row.id)),
+    prepared: new Set(placements.map((row) => row.studentId)),
+  };
+}
+/** Who studies in the previous semester and has no proposal yet. */
+function unpreparedOf(roster: Roster | null, prepared: Set<string>): Board["unprepared"] {
+  return (
+    roster?.current
+      .filter((enrollment) => !prepared.has(enrollment.studentId))
+      .map((enrollment) => ({
+        studentId: enrollment.studentId,
+        name: enrollment.student.fullName,
+        classId: enrollment.classId,
+        birthDate: enrollment.student.birthDate && dateOnly(enrollment.student.birthDate),
+        active: enrollment.student.status === "ACTIVE",
+        reason: "Use Colocar alunos atuais para preparar as propostas.",
+      })) ?? []
+  );
+}
 export async function readCentral(ctx: Context, semesterId: string): Promise<Board> {
   const { database: db, staffUser, now } = ctx;
   const today = saoPauloDateOnly(now);
   const { target, settings } = await semesterSettings(ctx, semesterId);
   const rooms = await roomsFor(ctx, semesterId);
-  const rows = await placementsFor(ctx, { semesterId });
+  const { rows, prepared } = await boardPlacements(ctx, semesterId);
   const roster = await population(ctx, { start: target.startDate, today: new Date(today) });
   const lastByStage = await lastStages(ctx, rows);
   const academic = await readFormationAcademics(db, {
@@ -160,16 +204,7 @@ export async function readCentral(ctx: Context, semesterId: string): Promise<Boa
   });
   const physical = await physicalSeats(ctx, { rooms, start: target.startDate });
   const summary = summarizeRooms(rooms, { people, physical, minimum: settings.minimum, counts });
-  const prepared = new Set(studentIds);
-  const unprepared =
-    roster?.current
-      .filter((enrollment) => !prepared.has(enrollment.studentId))
-      .map((enrollment) => ({
-        studentId: enrollment.studentId,
-        name: enrollment.student.fullName,
-        classId: enrollment.classId,
-        reason: "Use Colocar alunos atuais para preparar as propostas.",
-      })) ?? [];
+  const unprepared = unpreparedOf(roster, prepared);
   return {
     semester: {
       id: semesterId,

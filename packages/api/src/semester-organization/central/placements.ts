@@ -12,10 +12,10 @@ const stageSelect = {
   track: { select: { name: true, status: true, deletedAt: true } },
 } as const;
 const relations = {
-  student: { select: { fullName: true } },
+  student: { select: { fullName: true, birthDate: true } },
   confirmedBy: { select: { name: true } },
   stage: { select: stageSelect },
-  sourceEnrollment: { select: { classId: true, deletedAt: true } },
+  sourceEnrollment: { select: { classId: true, deletedAt: true, exitDate: true } },
   sourceProgress: {
     select: {
       deletedAt: true,
