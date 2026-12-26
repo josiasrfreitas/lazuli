@@ -50,6 +50,8 @@ export const ACTIVITY_ACTIONS = {
   "students.updateContact": ["PEDAGOGICAL", "Contato do aluno atualizado"],
   "students.updateNotes": ["PEDAGOGICAL", "Observações do aluno atualizadas"],
   "students.setStatus": ["PEDAGOGICAL", "Situação do aluno alterada"],
+  "students.delete": ["PEDAGOGICAL", "Cadastro de aluno excluído"],
+  "students.restore": ["PEDAGOGICAL", "Cadastro de aluno restaurado"],
   "classes.create": ["PEDAGOGICAL", "Turma criada"],
   "classes.updateCapacity": ["PEDAGOGICAL", "Capacidade da turma atualizada"],
   "classes.archive": ["PEDAGOGICAL", "Turma arquivada"],

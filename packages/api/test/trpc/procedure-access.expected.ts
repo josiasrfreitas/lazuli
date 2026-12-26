@@ -74,6 +74,8 @@ export const HANDLER_RULES = {
 /** The kinds of data the owner separates by profile. Everything else is `-`. */
 export const DATA_CLASSES = {
   "personal-notes": "personal notes, including family and health information",
+  "student-removal":
+    "deleting a student registered by mistake, with contracts, charges and enrollments, and restoring it",
   expenses: "expenses, payable installments, supplier payments and their proofs",
   "revenue-totals":
     "school-level billing: how much came in and how much is expected (finance analytics, receipts and forecast, contract closings by value, average ticket)",
@@ -96,6 +98,7 @@ export const CAPABILITY_HOLDERS = {
   "staff-records": ["SYSTEM_ADMIN", "ADMIN"],
   "teacher-performance": ["SYSTEM_ADMIN", "ADMIN"],
   "personal-notes": ["SYSTEM_ADMIN", "ADMIN"],
+  "student-removal": ["SYSTEM_ADMIN", "ADMIN"],
 } as const;
 
 export const PROCEDURE_ACCESS_TABLE = `
@@ -263,6 +266,9 @@ students.completeCreation                    mutation  -     yes           yes  
 students.updateContact                       mutation  -     yes           yes    yes          yes        -        -                    -
 students.updateNotes                         mutation  -     yes           yes    yes          yes        -        -                    -
 students.setStatus                           mutation  -     yes           yes    yes          yes        -        -                    -
+students.previewDeletion                     query     -     yes           yes    -            -          -        -                    contracts-receivables,student-removal
+students.delete                              mutation  -     yes           yes    -            -          -        -                    contracts-receivables,student-removal
+students.restore                             mutation  -     yes           yes    -            -          -        -                    contracts-receivables,student-removal
 
 classes.generation                           query     -     yes           yes    yes          yes        -        -                    -
 classes.sessions                             query     -     yes           yes    yes          yes        -        -                    -

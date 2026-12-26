@@ -164,6 +164,8 @@ export function ledgerQuery(input: QueryInput): QueryCreator<LedgerDatabase> {
       .where("Order.deleted_at", "is", null)
       .where("Order.cancelled_at", "is", null)
       .where("Payer.deleted_at", "is", null)
+      .where("Contract.deleted_at", "is", null)
+      .where(studentNotDeleted())
       .where(matchesStudent(input.studentId))
       .where(
         input.installmentIds
@@ -189,10 +191,24 @@ export function ledgerQuery(input: QueryInput): QueryCreator<LedgerDatabase> {
   }) as object as QueryCreator<LedgerDatabase>;
 }
 
+/** A charge of a deleted student is not collected, whoever its payer is. */
+function studentNotDeleted(): RawBuilder<boolean> {
+  return sql<boolean>`
+    not exists (
+        select 1 from "Student" owner
+        where owner.id = "Contract".student_id and owner.deleted_at is not null
+      ) and not exists (
+        select 1 from "OrderBeneficiary" link join "Student" owner on owner.id = link.student_id
+        where link.order_id = "Order".id and link.deleted_at is null
+          and owner.deleted_at is not null
+      )
+  `;
+}
+
 function matchesStudent(studentId: string | undefined): RawBuilder<boolean> {
   if (studentId === undefined) return sql<boolean>`true`;
   return sql<boolean>`
-    "Contract".deleted_at is null and exists (
+    exists (
         select 1 from "Student" student
         where student.id = ${studentId}::uuid and student.deleted_at is null
           and ("Contract".student_id = student.id or exists (

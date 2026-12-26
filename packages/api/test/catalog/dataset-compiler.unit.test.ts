@@ -68,13 +68,13 @@ async function compile(status: string, payer: string): Promise<CompiledQuery> {
 // Reviewed vocabulary for ledgerQuery plus the selected dimensions and measures.
 // Include unquoted identifiers in the SQL fragments, not just Kysely's quoted names.
 const ledgerNames = `Contract Installment InstallmentAdjustment InstallmentAgreement MaterialOrder
-Order Payer PaymentAllocation PaymentEntry adjustment_totals agreement allocation allocation_totals
+Order OrderBeneficiary Payer PaymentAllocation PaymentEntry Student adjustment_totals agreement allocation allocation_totals
 amount_cents cancelled_at collectibleBalanceCents contract_id deleted_at dueDate dueDateSort due_date
-expectedAmountCents id installmentId installment_count installment_id kind ledger material name
-onTimeAmountCents orderId order_id origin originalAmountCents overdueDays paidAmountCents paidOn
+expectedAmountCents id installmentId installment_count installment_id kind ledger link material name
+onTimeAmountCents orderId order_id origin originalAmountCents owner overdueDays paidAmountCents paidOn
 payerId payerName payer_id payment payment_allocation_id payment_entry_id payment_reversal_allocations
 payment_reversal_id payment_reversals punctuality_discount_pct quoted_installments reversal reversal_line
-scheduleTotal schedule_totals sequenceNumber sequence_number status suspendedUntil suspended_until waived_at`;
+scheduleTotal schedule_totals sequenceNumber sequence_number status student_id suspendedUntil suspended_until waived_at`;
 const projectionNames = "mes pagador pagador_id pagadores parcelas previsto saldo";
 const syntax = `and as by case coalesce count date date_trunc desc distinct else end exists float8 from
 greatest group inner integer is join json_build_object left limit max not null on order round select
