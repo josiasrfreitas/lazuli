@@ -19,6 +19,7 @@ const TERM_FIELDS = new Set(["endsOn", "durationMonths"]);
 const snapshotSchema = z.object({
   undo: undoDataSchema.optional(),
   undoes: z.string().optional(),
+  changes: z.string().optional(),
   materialOrderIds: z.array(z.string()).optional(),
 });
 type Entry = Prisma.ContractRestructureGetPayload<object> & {
@@ -36,6 +37,8 @@ type HistoryRow = {
   actorName: string;
   reason: string;
   kind: "RESTRUCTURE" | "UNDO";
+  /** What became of each date and amount, "de X para Y"; null when no installment changed. */
+  changes: string | null;
   /** For an undo, the record it reversed. */
   undoes: string | null;
   undone: boolean;
@@ -167,6 +170,7 @@ export async function restructureHistory(
     effectiveDate: toDateOnlyString(entry.effectiveDate),
     actorName: entry.actorName,
     reason: entry.reason,
+    changes: entry.data.changes || null,
     kind: entry.data.undoes ? "UNDO" : "RESTRUCTURE",
     undoes: entry.data.undoes ?? null,
     undone: now.undone.has(entry.id),
@@ -193,14 +197,6 @@ async function restoreInstallment(
   }
   const added = (field: "adjustmentIds" | "agreementIds"): string[] =>
     after[field].filter((fact) => !before[field].includes(fact));
-  // Posted interest the change replaced comes back as the same rows.
-  await database.installmentAdjustment.updateMany({
-    where: {
-      id: { in: before.adjustmentIds.filter((fact) => !after.adjustmentIds.includes(fact)) },
-      deletedAt: { not: null },
-    },
-    data: { deletedAt: null, updatedById: staffUserId },
-  });
   await database.installmentAdjustment.updateMany({
     where: { id: { in: added("adjustmentIds") } },
     data: { deletedAt: now, updatedById: staffUserId },
@@ -228,17 +224,15 @@ async function restoreInstallment(
   });
 }
 
-/** Interest posted by a returned payment followed the dates being undone; the old ones rule now. */
-async function correctLeftovers(
+/** Corrections follow the dates and amounts, so the restored ones need their own. */
+async function correctRestored(
   database: FinanceDatabase,
-  input: { undo: UndoData; state: TuitionState; staffUserId: string; now: Date },
+  input: { undo: UndoData; staffUserId: string; now: Date },
 ): Promise<void> {
-  const { undo, state, staffUserId, now } = input;
+  const { undo, staffUserId, now } = input;
   const ids = undo.installments
     .filter((row) => row.before && !row.before.deleted)
-    .filter((row) => leftovers(row.after, state.installments.get(row.id)!).length > 0)
     .map((row) => row.id);
-  if (ids.length === 0) return;
   const clock = { today: saoPauloDateOnly(now), now };
   for (const item of await loadSettlementItems(database, ids)) {
     const correction = interestCorrection(item, clock);
@@ -286,7 +280,7 @@ async function restore(
     await numberByDueDate(database, { orderId, staffUserId, previous });
     await saveOrder(database, { orderId, staffUserId, dueDay });
   }
-  await correctLeftovers(database, { undo, state, staffUserId, now });
+  await correctRestored(database, { undo, staffUserId, now });
 }
 
 type UndoRequest = {

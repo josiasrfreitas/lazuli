@@ -18,6 +18,7 @@ void test("one installment changes from the table with a reason written by the s
     await scene.edit({ type: "MOVE", installmentId: first, amountCents: 45_000 });
     await scene.edit({ type: "REMOVE", installmentId: second });
     const history = await scene.service.contractRestructureHistory(scene.contractId);
+    assert.ok(history.every((row) => row.changes === row.reason));
     assert.deepEqual(history.map((row) => row.reason).toSorted(), [
       "Parcela 1 removida: 10/04/2026, R$ 300,00",
       "Parcela 1: vencimento de 10/03/2026 para 20/05/2026",
@@ -173,7 +174,7 @@ void test("interest left by a returned payment follows the restored due date", a
   );
 });
 
-void test("undoing a move brings back the interest a standing payment had posted", async () => {
+void test("undoing a move leaves only the interest a standing payment had posted", async () => {
   await scenario(
     { lines: [["2025-12-31", 50_000]], interestPct: 2, term: ["2025-12-01", "2026-12-31"] },
     async (scene) => {
@@ -182,7 +183,10 @@ void test("undoing a move brings back the interest a standing payment had posted
       const posted = { where: { installmentId: id, deletedAt: null }, select: { id: true } };
       const original = await scene.tx.installmentAdjustment.findMany(posted);
       const moved = await scene.edit({ type: "MOVE", installmentId: id, dueDate: "2026-03-01" });
-      assert.deepEqual(await scene.tx.installmentAdjustment.findMany(posted), []);
+      assert.deepEqual(await owed(scene, { id, on: "2026-01-30" }), {
+        principal: 30_000,
+        charges: 0,
+      });
       await scene.undo(moved);
       assert.deepEqual(await scene.tx.installmentAdjustment.findMany(posted), original);
     },

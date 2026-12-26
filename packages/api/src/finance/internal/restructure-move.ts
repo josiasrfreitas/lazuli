@@ -31,7 +31,7 @@ export type Move = {
   resultingChargesCents: number;
   paidCents: number;
   waived: boolean;
-  /** Interest on the books that the new terms do not support, and what replaces it. */
+  /** Interest and forgiveness on the books that the new terms do not support. */
   postedInterest: InterestCorrection | null;
 };
 
@@ -64,7 +64,8 @@ function amounts(item: SettlementItem, clock: Clock): Amounts {
 
 /** A negotiation fixes the date the settlement reads, so the row alone cannot move it. */
 function assertDateOpen(item: SettlementItem): void {
-  if (item.agreements.length > 0)
+  // A waived installment owes nothing, so no settlement reads its date.
+  if (!item.waivedAt && item.agreements.length > 0)
     throw badRequest(
       `Parcela ${item.sequenceNumber}: tem negociação registrada. Mude o vencimento em Negociar parcelas ou desfaça a negociação.`,
     );
@@ -102,7 +103,7 @@ export function moveLine(operation: MoveOperation, input: Clock & { item: Settle
       `Parcela ${item.sequenceNumber}: o valor não cobre as reduções já registradas.`,
     );
   const postedInterest = interestCorrection(corrected, clock);
-  const after = amounts(withInterest(corrected, postedInterest), clock);
+  const after = amounts(withInterest(corrected, { correction: postedInterest, now }), clock);
   return {
     installmentId: item.id,
     sequenceNumber: item.sequenceNumber,

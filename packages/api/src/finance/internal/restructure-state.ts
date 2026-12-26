@@ -1,6 +1,7 @@
 import type { Prisma } from "@lazuli/db";
 import { z } from "@lazuli/validators";
 import { remainingAllocationCents } from "./payment-net.js";
+import { CORRECTION_REASONS } from "./settlement-history.js";
 import { PAYMENT_REASONS } from "./settlement-write.js";
 import { termsSelect } from "./restructure-terms.js";
 import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
@@ -69,6 +70,8 @@ const stateInclude = {
   },
 } satisfies Prisma.InstallmentInclude;
 
+/** Worked out again from the other facts whenever they change, so never a change themselves. */
+const DERIVED: ReadonlySet<string> = new Set(Object.values(CORRECTION_REASONS));
 type StoredRow = Prisma.InstallmentGetPayload<{ include: typeof stateInclude }>;
 
 /** A payment writes its adjustments just before itself, so each belongs to the next one that day. */
@@ -102,7 +105,9 @@ function installmentRow(row: StoredRow): Row {
       deleted: row.deletedAt !== null,
       waived: row.waivedAt !== null,
       paidCents: row.allocations.reduce((sum, line) => sum + remainingAllocationCents(line), 0),
-      adjustmentIds: row.adjustments.map((line) => line.id),
+      adjustmentIds: row.adjustments
+        .filter((line) => !DERIVED.has(line.reason ?? ""))
+        .map((line) => line.id),
       agreementIds: row.agreements.map((line) => line.id),
     },
   };

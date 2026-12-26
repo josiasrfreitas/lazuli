@@ -218,7 +218,7 @@ function moveWarnings(row: Move, context: Pick<Context, "term" | "today">): Warn
       beforeCents: chargesCents,
       afterCents: resultingChargesCents,
     });
-  if (postedInterest)
+  if (postedInterest && postedInterest.beforeCents !== postedInterest.afterCents)
     warnings.push({
       code: "POSTED_INTEREST",
       beforeCents: postedInterest.beforeCents,

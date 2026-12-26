@@ -279,6 +279,36 @@ void test("interest posted by a payment follows the date there and back", async 
   });
 });
 
+void test("interest taken back by a backdated payment is not mistaken for forgiveness", async () => {
+  await scenario(overdue, async (scene) => {
+    const id = scene.ids[0]!;
+    await receive(scene, { id, date: "2026-01-30", cents: 20_000 });
+    await receive(scene, { id, date: "2026-01-02", cents: 25_000 });
+    await scene.confirm([{ type: "MOVE", installmentId: id, dueDate: "2026-03-01" }]);
+    // Nothing is late any more: R$ 500,00 less R$ 450,00.
+    assert.deepEqual(await owed(scene, { id, on: "2026-01-30" }), { principal: 5_000, charges: 0 });
+  });
+});
+
+void test("forgiven interest does not hide the interest of the new date", async () => {
+  await scenario(overdue, async (scene) => {
+    const id = scene.ids[0]!;
+    // Twenty days late: R$ 6,67 is forgiven and R$ 200,00 goes to the principal.
+    await receive(scene, {
+      id,
+      date: "2026-01-20",
+      cents: 20_000,
+      charges: { forgiveCharges: true },
+    });
+    await scene.confirm([{ type: "MOVE", installmentId: id, dueDate: "2026-01-25" }]);
+    // Five days at 2% a month over the R$ 300,00 left.
+    assert.deepEqual(await owed(scene, { id, on: "2026-01-30" }), {
+      principal: 30_000,
+      charges: 100,
+    });
+  });
+});
+
 void test("a settled installment moves without debt or credit", async () => {
   for (const dueDate of ["2026-01-15", "2025-12-20", "2026-03-01"])
     await scenario(overdue, async (scene) => {
@@ -323,6 +353,14 @@ void test("a negotiated due date is changed only where it was negotiated", async
       scene.preview([{ type: "MOVE", installmentId: id, dueDate: "2026-03-01" }]),
       /tem negociação registrada/,
     );
+    // Waived, it can no longer be negotiated, and nothing is worked out from its date.
+    await scene.tx.installment.update({
+      where: { id },
+      data: { waivedAt: now, waivedReason: reason },
+    });
+    await scene.confirm([{ type: "MOVE", installmentId: id, dueDate: "2026-03-01" }]);
+    const row = await scene.tx.installment.findUniqueOrThrow({ where: { id } });
+    assert.deepEqual([row.dueDate, row.waivedAt], [new Date("2026-03-01"), now]);
   });
 });
 

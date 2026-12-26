@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createCaller } from "@lazuli/api";
 import { db, type TransactionClient } from "@lazuli/db";
-import type { ContractRestructurePreview } from "@lazuli/validators";
+import type { ContractRestructurePreview, ManualCharges } from "@lazuli/validators";
 import { finance, type FinanceModule } from "../../src/finance/index.js";
 import { ADMIN, contextFor } from "./finance-test-support.js";
 import { restructureFixture, scheduleFixture } from "./restructure-fixture.js";
@@ -130,11 +130,15 @@ export async function pay(
 /** Receives through the real payment flow, with its interest and discount; omits cents to settle. */
 export async function receive(
   { service, payerId }: Scene,
-  input: { id: string; date: string; cents?: number },
+  input: { id: string; date: string; cents?: number; charges?: ManualCharges },
 ): Promise<{ id: string; amountCents: number }> {
-  const { id: installmentId, date, cents } = input;
+  const { id: installmentId, date, cents, charges } = input;
+  const typed = charges ? { charges } : {};
   const [quoted] = await service.previewPayments(
-    { date, items: [{ installmentId, ...(cents !== undefined && { amountCents: cents }) }] },
+    {
+      date,
+      items: [{ installmentId, ...(cents !== undefined && { amountCents: cents }), ...typed }],
+    },
     now,
   );
   assert.ok(quoted?.line, quoted?.error ?? "Sem cotação");
@@ -150,7 +154,7 @@ export async function receive(
           commandId: randomUUID(),
           payerId,
           amountCents,
-          allocations: [{ installmentId, amountCents, version }],
+          allocations: [{ installmentId, amountCents, version, ...typed }],
         },
       ],
     },
