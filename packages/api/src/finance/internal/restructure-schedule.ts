@@ -199,14 +199,19 @@ function outsideTerm(dueDate: string, { startsOn, resultingEndsOn }: Term): bool
   );
 }
 
-function moveWarnings(row: Move, { term, today }: Pick<Context, "term" | "today">): Warning[] {
-  const { chargesCents, resultingChargesCents, resultingDueDate, postedInterest } = row;
-  const dateChanged = resultingDueDate !== row.dueDate;
-  const owedCents = row.waived ? 0 : row.resultingAmountCents + resultingChargesCents;
+function dateWarnings(row: Move, { term, today }: Pick<Context, "term" | "today">): Warning[] {
+  const { dueDate, resultingDueDate, waived } = row;
+  if (resultingDueDate === dueDate) return [];
+  const owedCents = waived ? 0 : row.resultingAmountCents + row.resultingChargesCents;
   const warnings: Warning[] = [];
-  if (dateChanged && outsideTerm(resultingDueDate, term)) warnings.push({ code: "OUTSIDE_TERM" });
-  if (dateChanged && resultingDueDate < today && owedCents > 0)
-    warnings.push({ code: "PAST_DUE_DATE" });
+  if (outsideTerm(resultingDueDate, term)) warnings.push({ code: "OUTSIDE_TERM" });
+  if (resultingDueDate < today && owedCents > 0) warnings.push({ code: "PAST_DUE_DATE" });
+  return warnings;
+}
+
+function moveWarnings(row: Move, context: Pick<Context, "term" | "today">): Warning[] {
+  const { chargesCents, resultingChargesCents, postedInterest } = row;
+  const warnings = dateWarnings(row, context);
   if (chargesCents !== resultingChargesCents)
     warnings.push({
       code: "CHARGES_CHANGED",

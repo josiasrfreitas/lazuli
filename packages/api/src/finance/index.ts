@@ -124,12 +124,7 @@ import type {
 export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule {
   // Cancellation is supplied by the material service when available (PR #508).
   const service: FinanceModule & { cancelMaterialOrder?: CancelMaterial } = {
-    contractTerms: (contractId) => readContractTerms(db, contractId),
-    contractRestructureSchedule: (contractId, now) => restructureSchedule(db, { contractId, now }),
-    contractRestructureHistory: (contractId) => restructureHistory(db, contractId),
-    undoContractRestructure: (input) => undoContractRestructure(db, { ...input, staffUserId }),
-    previewContractRestructure: (input) =>
-      previewContractRestructure(db, { ...input, staffUserId }),
+    ...restructureFinance(db, staffUserId),
     confirmContractRestructure: (input) =>
       confirmContractRestructure(db, {
         ...input,
@@ -199,6 +194,27 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     studentOverdueTotals: (values) => studentOverdueTotals({ database: db, values }),
   };
   return service;
+}
+
+function restructureFinance(
+  db: FinanceDatabase,
+  staffUserId: string,
+): Pick<
+  FinanceModule,
+  | "contractTerms"
+  | "contractRestructureSchedule"
+  | "contractRestructureHistory"
+  | "undoContractRestructure"
+  | "previewContractRestructure"
+> {
+  return {
+    contractTerms: (contractId) => readContractTerms(db, contractId),
+    contractRestructureSchedule: (contractId, now) => restructureSchedule(db, { contractId, now }),
+    contractRestructureHistory: (contractId) => restructureHistory(db, contractId),
+    undoContractRestructure: (input) => undoContractRestructure(db, { ...input, staffUserId }),
+    previewContractRestructure: (input) =>
+      previewContractRestructure(db, { ...input, staffUserId }),
+  };
 }
 
 function renegotiationFinance(

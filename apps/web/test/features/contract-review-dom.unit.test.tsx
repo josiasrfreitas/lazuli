@@ -19,6 +19,7 @@ afterEach(async () => {
 });
 
 const CONTRACT = "00000000-0000-4000-8000-0000000000c1";
+const id = (value: number): string => `00000000-0000-4000-8000-00000000000${value}`;
 const terms = {
   baseMonthlyAmountCents: 20_000,
   scholarshipPct: 0,
@@ -77,7 +78,6 @@ void it("shows a tuition below the minimum before confirming, from a fresh previ
 });
 
 void it("names every installment whose number follows a move", async () => {
-  const id = (value: number): string => `00000000-0000-4000-8000-00000000000${value}`;
   unmount = await mount(
     <RestructureReview
       reason=""

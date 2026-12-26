@@ -137,7 +137,7 @@ export async function receive(
     { date, items: [{ installmentId, ...(cents !== undefined && { amountCents: cents }) }] },
     now,
   );
-  assert.ok(quoted?.line, quoted?.error);
+  assert.ok(quoted?.line, quoted?.error ?? "Sem cotação");
   const { version, quote } = quoted.line;
   const amountCents = quote.receivedCents;
   const [payment] = await service.confirmPayments(

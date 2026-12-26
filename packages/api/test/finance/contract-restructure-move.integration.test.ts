@@ -211,20 +211,17 @@ const overdue = {
 };
 
 void test("one step or two leave the same R$ 500 with the same interest", async () => {
-  const outcome = async (dates: string[]): Promise<{ principal: number; charges: number }> => {
-    const read: { principal: number; charges: number }[] = [];
+  for (const dates of [["2026-01-15"], ["2026-03-01", "2026-01-15"]])
     await scenario(overdue, async (scene) => {
       const id = scene.ids[0]!;
       for (const dueDate of dates)
         await scene.confirm([{ type: "MOVE", installmentId: id, dueDate }]);
-      read.push(await owed(scene, { id, on: "2026-01-30" }));
+      // Fifteen days late at 2% a month over R$ 500,00, whatever the way there.
+      assert.deepEqual(await owed(scene, { id, on: "2026-01-30" }), {
+        principal: 50_000,
+        charges: 500,
+      });
     });
-    return read[0]!;
-  };
-  // Fifteen days late at 2% a month over R$ 500,00, whatever the way there.
-  const expected = { principal: 50_000, charges: 500 };
-  assert.deepEqual(await outcome(["2026-01-15"]), expected);
-  assert.deepEqual(await outcome(["2026-03-01", "2026-01-15"]), expected);
 });
 
 void test("a partly paid installment moves to a past date and replays its payment", async () => {
