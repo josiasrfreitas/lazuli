@@ -22,6 +22,7 @@ import {
   toPublicRow,
 } from "../installments-groups.js";
 import { readInstallmentReceipts } from "./installment-receipts.js";
+import { loadNamesakes, namedStudent } from "../../students/namesakes.js";
 import type { FinanceDatabase } from "./shared.js";
 
 type InstallmentsResponseBody = Omit<Extract<FinanceInstallmentsOutput, { view: "all" }>, "view">;
@@ -38,6 +39,7 @@ export async function listInstallments(input: {
   if (input.values.view === "overdue") {
     return listOverdueInstallments({
       database: input.database,
+      now: input.now,
       queryInput,
       page: input.values.page,
       counts,
@@ -46,6 +48,7 @@ export async function listInstallments(input: {
   if (input.values.view === "grouped") {
     return listGroupedInstallments({
       database: input.database,
+      now: input.now,
       queryInput,
       page: input.values.page,
       counts,
@@ -61,10 +64,10 @@ export async function listInstallments(input: {
     pageSize: input.values.pageSize,
   });
   const [beneficiaries, receipts] = await Promise.all([
-    loadBeneficiaries(
-      input.database,
-      rows.map((row) => row.orderId),
-    ),
+    loadBeneficiaries(input.database, {
+      orderIds: rows.map((row) => row.orderId),
+      now: input.now,
+    }),
     readInstallmentReceipts(
       input.database,
       rows.filter((row) => row.status === "PAID").map((row) => row.installmentId),
@@ -117,10 +120,10 @@ export async function installmentSnapshot(
     dueTo,
   });
   if (rows.length === pageSize) return null;
-  const beneficiaries = await loadBeneficiaries(
-    database,
-    rows.map((row) => row.orderId),
-  );
+  const beneficiaries = await loadBeneficiaries(database, {
+    orderIds: rows.map((row) => row.orderId),
+    now,
+  });
   return rows.map((row) => toPublicRow(row, beneficiaries));
 }
 
@@ -167,7 +170,7 @@ function studentInitialFilter(
 
 async function loadBeneficiaries(
   database: FinanceDatabase,
-  orderIds: string[],
+  { orderIds, now }: { orderIds: string[]; now: Date },
 ): Promise<LoadedBeneficiaries> {
   if (orderIds.length === 0) {
     return { byOrder: new Map(), ordered: [] };
@@ -201,34 +204,31 @@ async function loadBeneficiaries(
     .orderBy(STUDENT_NAME_COLUMN, "asc")
     .orderBy(STUDENT_ID_COLUMN, "asc")
     .execute();
+  const all = [...rows, ...contractualRows];
+  const namesakes = await loadNamesakes(database, {
+    studentIds: all.map((row) => row.studentId),
+    now,
+  });
   const byOrder = new Map<string, FinanceInstallmentRow["beneficiaries"]>();
-  for (const row of [...rows, ...contractualRows]) {
-    const existing = byOrder.get(row.orderId) ?? [];
-    existing.push({ studentId: row.studentId, fullName: row.fullName });
-    byOrder.set(row.orderId, existing);
-  }
-  return {
-    byOrder,
-    ordered: [...rows, ...contractualRows].map(({ studentId, fullName }) => ({
-      studentId,
-      fullName,
-    })),
-  };
+  for (const row of all)
+    byOrder.set(row.orderId, [...(byOrder.get(row.orderId) ?? []), namedStudent(row, namesakes)]);
+  return { byOrder, ordered: all.map((row) => namedStudent(row, namesakes)) };
 }
 
 async function listOverdueInstallments(input: {
   database: FinanceDatabase;
+  now: Date;
   queryInput: Omit<Parameters<typeof loadOverduePage>[0], "page">;
   page: number;
   counts: FinanceInstallmentsOutput["counts"];
 }): Promise<Extract<FinanceInstallmentsOutput, { view: "overdue" }>> {
-  const { database, queryInput, page, counts } = input;
+  const { database, now, queryInput, page, counts } = input;
   const total = await loadOverdueTotal(queryInput);
   const rows = await loadOverduePage({ ...queryInput, page });
-  const beneficiaries = await loadBeneficiaries(
-    database,
-    rows.map((row) => row.orderId),
-  );
+  const beneficiaries = await loadBeneficiaries(database, {
+    orderIds: rows.map((row) => row.orderId),
+    now,
+  });
   return {
     view: "overdue",
     groups: groupOverdueRows(rows, beneficiaries),
@@ -242,17 +242,18 @@ async function listOverdueInstallments(input: {
 
 async function listGroupedInstallments(input: {
   database: FinanceDatabase;
+  now: Date;
   queryInput: Omit<Parameters<typeof loadGroupedPage>[0], "page">;
   page: number;
   counts: FinanceInstallmentsOutput["counts"];
 }): Promise<Extract<FinanceInstallmentsOutput, { view: "grouped" }>> {
-  const { database, queryInput, page, counts } = input;
+  const { database, now, queryInput, page, counts } = input;
   const total = await loadGroupedTotal(queryInput);
   const rows = await loadGroupedPage({ ...queryInput, page });
-  const beneficiaries = await loadBeneficiaries(
-    database,
-    rows.map((row) => row.orderId),
-  );
+  const beneficiaries = await loadBeneficiaries(database, {
+    orderIds: rows.map((row) => row.orderId),
+    now,
+  });
   return {
     view: "grouped",
     groups: groupPayerRows(rows, beneficiaries),
