@@ -17,7 +17,7 @@ import {
 
 /*
  * The stat block: one number computed from the rows, counted up when it appears and gliding to each
- * new value; an optional comparison computed the same way, stated in words.
+ * new value, except money, which is shown as is; an optional comparison computed the same way, stated in words.
  */
 
 function typeOf(columns: readonly ResultColumn[], name: string): ResultColumn["type"] {
@@ -51,6 +51,12 @@ function referenceOf(input: { block: StatBlock; results: Results }): number | nu
   });
 }
 
+/** Money is never shown mid-glide: every step would read as a real amount. */
+function useShownValue(value: number, type: ResultColumn["type"]): number {
+  const gliding = useTweenedNumber(value);
+  return type === "money" ? value : gliding;
+}
+
 export function BlockStat({
   block,
   results,
@@ -67,7 +73,7 @@ export function BlockStat({
     column: block.column,
     aggregate: block.aggregate,
   });
-  const shown = useTweenedNumber(value ?? 0);
+  const shown = useShownValue(value ?? 0, type);
   const { comparison } = block;
   const other = comparison ? okRows(results, comparison.result) : null;
   const reference = referenceOf({ block, results });

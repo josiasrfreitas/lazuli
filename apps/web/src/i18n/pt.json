@@ -4502,6 +4502,8 @@
   "paymentProvidedForInTheFirstSemester": "Pagamento previsto no 1º semestre",
   "paymentRegistered": "Pagamento registrado",
   "paymentRegistered2": "Pagamento registrado.",
+  "chargesAreStillUpdating": "As cobranças ainda estão sendo atualizadas.",
+  "chargesCouldNotBeUpdated": "Não foi possível atualizar as cobranças. Recarregue a página.",
   "paymentRegisteredVoucherWillBeAvailableInstallmentHistory": "Pagamento registrado. O comprovante ficará disponível no histórico das parcelas.",
   "paymentValueCannotBeNegative": "Valor do pagamento nao pode ser negativo.",
   "paymentValueMustBeWhole": "Valor do pagamento deve ser inteiro.",

@@ -4,6 +4,7 @@ import { toastManager } from "@lazuli/ui";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { useState, type ReactElement } from "react";
 import { mount, press, settle, type Wire } from "../support/trpc-dom.js";
+import { PAYMENT_ROW } from "../support/payment-draft.js";
 
 // Motion allowed, as in a browser: a tweened figure would start from zero here.
 globalThis.matchMedia = (query) =>
@@ -18,8 +19,7 @@ const { FinanceOverview } = await import("../../src/features/students/profile/fi
 const { useStudentFinance } = await import("../../src/features/students/profile/finance-logic.js");
 const { StudentFinanceSection } =
   await import("../../src/features/students/profile/student-finance.js");
-const { useAnnouncePayment } = await import("../../src/features/installments/announce-payment.js");
-const { trpc } = await import("../../src/lib/trpc.js");
+const { TweenedValue } = await import("../../src/features/analytics/card-frame.js");
 
 let unmount: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -101,6 +101,13 @@ void it("never shows one contract's rows as another's, nor all of them as one's"
   for (const { scope, rows } of seen) assert.ok(rows === "" || rows === scope, `${scope}: ${rows}`);
 });
 
+const contractOf = (id: string, year: number): object => ({
+  id,
+  startsOn: `${year}-01-10`,
+  endsOn: `${year}-12-09`,
+  schedules: [{ id: `order-${year}`, kind: "TUITION" }],
+});
+
 void it("keeps the student's charges on screen for a period without a contract", async () => {
   const period = {
     key: "2026.2",
@@ -112,10 +119,19 @@ void it("keeps the student's charges on screen for a period without a contract",
     contracts: [],
   };
   const answers: Record<string, Wire> = {
-    "finance.studentSummary": SUMMARY,
+    "finance.studentSummary": {
+      ...SUMMARY,
+      contracts: [contractOf("new", 2026), contractOf("old", 2025)],
+    },
     "finance.studentPeriods": [period],
     "finance.studentBooks": { groups: [], planned: [], suggestedStageId: null },
-    "finance.installments": list(),
+    "finance.installments": list(
+      [2025, 2026].map((year) => ({
+        ...PAYMENT_ROW,
+        installmentId: `charge-${year}`,
+        orderId: `order-${year}`,
+      })),
+    ),
   };
   unmount = await mount(
     <NuqsTestingAdapter>
@@ -125,38 +141,43 @@ void it("keeps the student's charges on screen for a period without a contract",
   );
   assert.ok(document.querySelector("#student-charges-heading"));
   assert.match(document.body.textContent ?? "", /as cobranças do aluno em todos os contratos/);
+  const rows = [...document.querySelectorAll("tbody tr")].map((row) => row.textContent ?? "");
+  assert.match(rows[0]!, /10\/01\/2025 – 09\/12\/2025/);
+  assert.match(rows[1]!, /10\/01\/2026 – 09\/12\/2026/);
 });
 
-void it("says the payment is in only after the list shows it", async () => {
-  let paid = false;
-  const atToast: string[] = [];
+void it("confirms a payment registered from the student record", async () => {
+  const titles: Parameters<typeof toastManager.add>[0]["title"][] = [];
   const add = toastManager.add;
-  toastManager.add = () => {
-    atToast.push(document.querySelector("output")?.textContent ?? "");
+  toastManager.add = (({ title }: Parameters<typeof add>[0]) => {
+    titles.push(title);
     return "toast";
-  };
-  function Listing(): ReactElement {
-    const query = trpc.finance.installments.useQuery({ view: "all", page: 1, pageSize: 25 });
-    const announce = useAnnouncePayment();
+  }) as typeof add;
+  function Record(): ReactElement {
+    const state = useStudentFinance(STUDENT);
     return (
-      <>
-        <output>{query.data?.view === "all" ? `${query.data.total}` : ""}</output>
-        <button
-          type="button"
-          onClick={() => void announce({ names: ["Ana Lima"], amountCents: 23_000 })}
-        >
-          pay
-        </button>
-      </>
+      <button
+        type="button"
+        onClick={() => state.registered({ names: ["Ana Lima"], amountCents: 23_000 })}
+      >
+        pay
+      </button>
     );
   }
   try {
-    unmount = await mount(<Listing />, () => ({ data: list(paid ? [] : [{}]) }));
-    paid = true;
+    unmount = await mount(<Record />, () => ({ data: list() }));
     await settle(() => press("pay"));
     await settle();
-    assert.deepEqual(atToast, ["0"]);
+    assert.deepEqual(titles, ["Pagamento registrado: Ana Lima, R$\u00A0230,00."]);
   } finally {
     toastManager.add = add;
   }
+});
+
+void it("never counts money up, from the shared tween either", async () => {
+  unmount = await mount(
+    <TweenedValue value={54_000} format={(cents) => `R$ ${Math.round(cents)}`} />,
+    () => ({ data: null }),
+  );
+  assert.equal(document.querySelector('[aria-hidden="true"]')?.textContent, "R$ 54000");
 });

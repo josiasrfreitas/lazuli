@@ -202,8 +202,8 @@ function InstallmentsTableContent({
   const situations = filters.status === "vencidas" ? (["OVERDUE"] as const) : filters.situations;
   return (
     <InstallmentsTable
-      // Another search starts unscrolled, with the names in view.
-      key={filters.search}
+      // Another search or filter starts unscrolled, with the names in view.
+      key={JSON.stringify({ ...filters, page: undefined, pageSize: undefined })}
       {...tableData(data)}
       situations={situations}
       onRowClick={onRowClick}
