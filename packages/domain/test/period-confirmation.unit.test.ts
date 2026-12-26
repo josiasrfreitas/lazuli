@@ -82,8 +82,6 @@ void it("keeps academic and staff reasons independent from an active exit risk o
   const signals = {
     continuing: true,
     continuity: "STAY",
-    contractStatus: "COVERED" as const,
-    acceptedContract: null,
     materialMissing: false,
     grades: "NEEDS_SUPPORT",
     attendanceFlagged: false,
@@ -110,7 +108,7 @@ void it("keeps academic and staff reasons independent from an active exit risk o
   );
 });
 
-void it("warns of a missing contract and holds only coverage lost after the publication", () => {
+void it("warns of a missing or short contract and never holds the entry", () => {
   const signals = {
     continuing: true,
     continuity: "UNDECIDED",
@@ -125,12 +123,6 @@ void it("warns of a missing contract and holds only coverage lost after the publ
   assert.deepEqual(formationContractWarnings(missing), ["Sem contrato vigente"]);
   assert.deepEqual(formationContractWarnings(early), [label]);
   assert.deepEqual(formationContractWarnings({ ...early, continuing: false }), []);
-  for (const draft of [missing, early])
-    assert.deepEqual(formationPlacementBlockers({ ...draft, acceptedContract: null }), []);
-  assert.deepEqual(formationPlacementBlockers({ ...missing, acceptedContract: "MISSING" }), []);
-  assert.deepEqual(formationPlacementBlockers({ ...early, acceptedContract: "MISSING" }), []);
-  assert.deepEqual(formationPlacementBlockers({ ...missing, acceptedContract: "EARLY_END" }), [
-    "Sem contrato vigente",
-  ]);
-  assert.deepEqual(formationPlacementBlockers({ ...early, acceptedContract: "COVERED" }), [label]);
+  assert.deepEqual(formationPlacementBlockers(missing), []);
+  assert.deepEqual(formationPlacementBlockers(early), []);
 });

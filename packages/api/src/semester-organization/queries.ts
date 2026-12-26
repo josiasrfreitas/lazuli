@@ -9,11 +9,10 @@ import {
   formationContractWarnings,
   periodConfirmation,
   type PeriodConfirmation,
-  type FormationContractStatus,
   semesterPlacementBlockers,
   type SemesterEligibility,
 } from "@lazuli/domain";
-import { publishedContractSchema, z } from "@lazuli/validators";
+import { z } from "@lazuli/validators";
 import type { Prisma, Period } from "@lazuli/db";
 import { readAssessmentsWithGrades, readNextActiveStageIds } from "@lazuli/db/formation";
 import {
@@ -463,7 +462,6 @@ function placementView(context: OrganizationContext, options: PlacementViewOptio
   const warnings = contractWarnings(row, { attention, continuing: followsClass });
   const reviewReasons = formationPlacementBlockers({
     ...attention,
-    acceptedContract: acceptedContract(row),
     classClosurePending: row.classClosurePending,
     continuing: followsClass,
     continuity: row.continuity,
@@ -503,13 +501,6 @@ function contractWarnings(
   { attention, continuing }: { attention: FormationAttention; continuing: boolean },
 ): string[] {
   return row.declinedAt ? [] : formationContractWarnings({ ...attention, continuing });
-}
-
-/** A draft accepts any coverage. A publication from before this was recorded required it whole. */
-function acceptedContract(row: PlacementRow): FormationContractStatus | null {
-  if (!row.publishedAt) return null;
-  const evidence = publishedContractSchema.safeParse(row.publishedEvidence);
-  return evidence.success ? evidence.data.contractStatus : "COVERED";
 }
 
 function continuityAssumed(

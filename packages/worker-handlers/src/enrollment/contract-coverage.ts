@@ -1,5 +1,4 @@
 import { contractAt, effectiveEnrollmentHistory, type TransactionClient } from "@lazuli/db";
-import { publishedContractSchema } from "@lazuli/validators";
 
 type Entry = {
   id: string;
@@ -17,11 +16,12 @@ export async function canApplyEntry(database: TransactionClient, input: Entry): 
   });
   await lockStudent(database, studentId);
   if (!(await studentMayEnter(database, { input, studentId }))) return false;
+  if (await enteredByFormation(database, input.id)) return true;
   const contract = await database.contract.findFirst({
     where: { studentId, ...contractAt(input.effectiveDate) },
     select: { id: true },
   });
-  return contract !== null || (await publishedWithoutContract(database, input.id));
+  return contract !== null;
 }
 
 async function studentMayEnter(
@@ -42,17 +42,15 @@ async function studentMayEnter(
   return student !== null;
 }
 
-/** The team published knowing the contract was missing; it stays pending on the board. */
-async function publishedWithoutContract(
+/** The team decided this entry. A contract missing by now stays as a warning on the board. */
+async function enteredByFormation(
   database: TransactionClient,
   entryActionId: string,
 ): Promise<boolean> {
-  const placement = await database.semesterPlacement.findFirst({
+  const published = await database.semesterPlacement.count({
     where: { entryActionId, publishedAt: { not: null }, deletedAt: null },
-    select: { publishedEvidence: true },
   });
-  const evidence = publishedContractSchema.safeParse(placement?.publishedEvidence);
-  return evidence.success && evidence.data.contractStatus === "MISSING";
+  return published > 0;
 }
 
 async function lockStudent(database: TransactionClient, studentId: string): Promise<void> {

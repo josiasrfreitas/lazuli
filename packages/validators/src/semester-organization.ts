@@ -64,10 +64,6 @@ export const semesterPlanSchema = semesterScopeSchema
         message: "Os horários da turma se sobrepõem.",
       });
   });
-/** Contract coverage the team knew of when it published, kept with the publication. */
-export const publishedContractSchema = z.object({
-  contractStatus: z.enum(["MISSING", "EARLY_END", "COVERED"]),
-});
 export const semesterPlacementSchema = semesterScopeSchema
   .extend({
     id: id.optional(),

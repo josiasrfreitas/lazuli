@@ -7,11 +7,9 @@ import { readAcquiredStages } from "@lazuli/db/material-purchases";
 import {
   followsOwnClass,
   formationPlacementBlockers,
-  contractCoverageEnd,
-  formationContractStatus,
   semesterPlacementBlockers,
 } from "@lazuli/domain";
-import { publishedContractSchema, z } from "@lazuli/validators";
+import { z } from "@lazuli/validators";
 import { include, dateOnly, type Placement } from "./semester-placement-data.js";
 import { eligibility } from "./semester-placement-eligibility.js";
 
@@ -53,7 +51,6 @@ async function placementBlockers(
     row,
     now,
     continuing,
-    entryOn: input.entryOn,
   });
   return [...semesterPlacementBlockers(input), ...formation, ...changeBlockers(row, input.entryOn)];
 }
@@ -75,31 +72,9 @@ function continuesOwnClass(row: Placement): boolean {
   );
 }
 
-function placementContractStatus(
-  row: Placement,
-  entryOn: string,
-): ReturnType<typeof formationContractStatus> {
-  const contractEnd = contractCoverageEnd(
-    row.student.contracts.map(({ startsOn, endsOn }) => ({
-      startsOn: startsOn && dateOnly(startsOn),
-      endsOn: endsOn && dateOnly(endsOn),
-    })),
-    entryOn,
-  );
-  return formationContractStatus(contractEnd, {
-    from: dateOnly(row.semester.startDate),
-    through: dateOnly(row.semester.endDate),
-  });
-}
-
 async function scheduledFormationBlockers(
   database: TransactionClient,
-  {
-    row,
-    now,
-    continuing,
-    entryOn,
-  }: { row: Placement; now: Date; continuing: boolean; entryOn: string },
+  { row, now, continuing }: { row: Placement; now: Date; continuing: boolean },
 ): Promise<string[]> {
   const [academic, materials] = continuing
     ? await Promise.all([
@@ -111,12 +86,9 @@ async function scheduledFormationBlockers(
       ])
     : [];
   const metrics = academic?.get(row.sourceProgressId ?? "");
-  const published = publishedContractSchema.safeParse(row.publishedEvidence);
   return formationPlacementBlockers({
     continuing,
     continuity: row.continuity,
-    contractStatus: placementContractStatus(row, entryOn),
-    acceptedContract: published.success ? published.data.contractStatus : "COVERED",
     materialMissing: missingMaterial(row, materials),
     grades: metrics?.grades,
     attendanceFlagged: metrics?.attendanceFlagged ?? false,

@@ -437,6 +437,20 @@ for (const { moment, today } of MOMENTS)
       assert.equal(await db.semesterPlacement.count({ where: { ...input, studentId } }), 1);
     });
 
+    void it("keeps the entry and warns when the contract is lost after the publication", async () => {
+      const scope = await scene(today);
+      const studentId = await scope.student("Contrato perdido");
+      const id = await propose(scope, { studentId });
+      const draft = await rowOf(scope, studentId);
+      assert.deepEqual(draft?.warnings, []);
+      assert.equal(await publish(scope, { id }), 1);
+      await db.contract.deleteMany({ where: { studentId } });
+      const row = await rowOf(scope, studentId);
+      assert.deepEqual(row?.blockers, []);
+      assert.deepEqual(row.warnings, ["Sem contrato vigente"]);
+      assert.ok(row.publishedAt);
+    });
+
     void it("holds only the lead whose level is not confirmed yet", async () => {
       const scope = await scene(today);
       const studentId = await scope.student("Interessado");

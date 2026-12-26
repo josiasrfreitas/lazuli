@@ -74,10 +74,9 @@ type ContractInput = {
   continuing: boolean;
   contractStatus: FormationContractStatus;
 };
-type FormationBlockerInput = ContractInput & {
+type FormationBlockerInput = {
+  continuing: boolean;
   continuity: string;
-  /** Coverage the team knew when it published. Null while the proposal is still a draft. */
-  acceptedContract: FormationContractStatus | null;
   materialMissing: boolean;
   grades: string | undefined;
   attendanceFlagged: boolean;
@@ -86,26 +85,11 @@ type FormationBlockerInput = ContractInput & {
   classClosurePending?: boolean;
 };
 
-const CONTRACT_LACK: Record<FormationContractStatus, number> = {
-  COVERED: 0,
-  EARLY_END: 1,
-  MISSING: 2,
-};
-
-/** What the contract leaves pending. It warns at publication and never holds the entry. */
+/** What the contract leaves pending. It warns before and after the entry and never holds it. */
 export function formationContractWarnings(input: ContractInput): string[] {
   if (input.contractStatus === "MISSING") return [formationBlocker.missingContract];
   return input.continuing && input.contractStatus === "EARLY_END"
     ? [formationBlocker.earlyContractEnd]
-    : [];
-}
-
-/** Coverage lost after the publication changes what the team decided on, so it holds the entry. */
-function contractBlockers(input: FormationBlockerInput): string[] {
-  const { acceptedContract, contractStatus } = input;
-  if (acceptedContract === null) return [];
-  return CONTRACT_LACK[contractStatus] > CONTRACT_LACK[acceptedContract]
-    ? formationContractWarnings(input)
     : [];
 }
 
@@ -121,7 +105,6 @@ function continuationBlockers(input: FormationBlockerInput): string[] {
 export function formationPlacementBlockers(input: FormationBlockerInput): string[] {
   const reasons: string[] = [];
   if (input.classClosurePending) reasons.push(formationBlocker.classClosed);
-  reasons.push(...contractBlockers(input));
   if (input.staffImpediment) reasons.push(formationBlocker.staff);
   if (input.exitRiskActive || input.continuity === "LEAVING")
     reasons.push(formationBlocker.leaving);
