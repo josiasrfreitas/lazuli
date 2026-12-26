@@ -27,12 +27,11 @@ import {
 import { FINANCE_INSTALLMENTS_PAGE_SIZE } from "@lazuli/validators";
 import type { InstallmentSituation } from "~/features/installments/column-policy";
 import { INSTALLMENT_STATUSES, INSTALLMENT_STATUS_LABELS } from "~/features/installments/filters";
-import { formatDateOnlyBR } from "~/lib/format";
 import copyPt from "../../../i18n/pt";
 import type { CancelMaterialTarget } from "./cancel-material-dialog";
 import { chargeColumns, type ChargeHandlers } from "./charge-columns";
 import type { FinanceRow } from "./finance-columns";
-import { visibleFinanceContracts } from "./finance-contracts";
+import { contractTerm, termsByOrder, visibleFinanceContracts } from "./finance-contracts";
 import { scopedBooks, type StudentFinanceState } from "./finance-logic";
 import {
   BookGroupsLoading,
@@ -83,6 +82,9 @@ export function StudentCharges({
     onReceive: state.setPayment,
     onNegotiate: (row) => actions.onNegotiate([row.installmentId]),
     onReceipt,
+    // Without one contract chosen, two of them can each have their "parcela 4 de 12".
+    contractTerms:
+      state.contractId || !state.summary.data ? undefined : termsByOrder(state.summary.data),
   };
   const empty = ready && nothingCharged(state);
   return (
@@ -287,10 +289,10 @@ function actionItems(
     },
     ...contracts.map((contract) => ({
       key: contract.id,
-      label:
-        contracts.length > 1 && contract.startsOn
-          ? `${copyPt.renegotiateTerminate} · ${formatDateOnlyBR(contract.startsOn)}`
-          : copyPt.renegotiateTerminate,
+      // Named whenever the list spans contracts, so this never acts on an unnamed one.
+      label: [copyPt.renegotiateTerminate, contractId ? null : contractTerm(contract)]
+        .filter(Boolean)
+        .join(" · "),
       icon: FilePenLine,
       run: () => actions.onManageContract(contract.id),
     })),
