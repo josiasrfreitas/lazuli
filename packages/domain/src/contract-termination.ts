@@ -60,6 +60,28 @@ export function terminationSettlement(
   };
 }
 
+export type StudentSituation = {
+  status: string;
+  /** Another contract still in force. */
+  otherContract: boolean;
+  /** Classes the student is already set to start later. */
+  upcomingEnrollments: number;
+};
+
+/**
+ * The student leaves or pauses with the contract, unless something else keeps them at the school.
+ * Null means the status stays as it is.
+ */
+export function studentStatusAfterTermination(
+  situation: StudentSituation,
+  terms: { kind: "WITHDRAWAL" | "PAUSE"; enrollmentsKept: number },
+): "DROPPED" | "SUSPENDED" | null {
+  const next = terms.kind === "PAUSE" ? "SUSPENDED" : "DROPPED";
+  const stays =
+    situation.otherContract || situation.upcomingEnrollments > 0 || terms.enrollmentsKept > 0;
+  return stays || situation.status === "COMPLETED" || situation.status === next ? null : next;
+}
+
 function principal(lines: readonly TerminationDebt[]): number {
   return lines.reduce((sum, line) => sum + line.principalCents, 0);
 }

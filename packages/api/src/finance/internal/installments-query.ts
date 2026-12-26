@@ -76,6 +76,7 @@ export type InstallmentQueryRow = Omit<
   | "payer"
   | "beneficiaries"
   | "suspendedUntil"
+  | "terminationRole"
   | "material"
   | "paidOn"
   | "paymentMethodNames"
@@ -182,13 +183,19 @@ export function ledgerQuery(input: QueryInput): QueryCreator<LedgerDatabase> {
           ? sql<boolean>`true`
           : sql<boolean>`"Payer".id = ${input.payerId}::uuid`,
       )
-      .where(
-        input.contractId === undefined
-          ? sql<boolean>`true`
-          : sql<boolean>`"Order".contract_id = ${input.contractId}::uuid`,
-      );
+      .where(input.contractId === undefined ? sql<boolean>`true` : ofContract(input.contractId));
     return query;
   }) as object as QueryCreator<LedgerDatabase>;
+}
+
+/** The settlement of an ended contract belongs to it, although the order carries only its payer. */
+function ofContract(contractId: string): RawBuilder<boolean> {
+  return sql<boolean>`(
+    "Order".contract_id = ${contractId}::uuid or "Order".id::text = (
+      select ended.termination_snapshot->>'settlementOrderId' from "Contract" ended
+      where ended.id = ${contractId}::uuid
+    )
+  )`;
 }
 
 /** A charge of a deleted student is not collected, whoever its payer is. */

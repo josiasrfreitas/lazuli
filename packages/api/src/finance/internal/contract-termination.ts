@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
-import { saoPauloDateOnly, terminationFeeCents, terminationSettlement } from "@lazuli/domain";
-import type { TerminationSettlement } from "@lazuli/domain";
+import {
+  saoPauloDateOnly,
+  studentStatusAfterTermination,
+  terminationFeeCents,
+  terminationSettlement,
+} from "@lazuli/domain";
+import type { StudentSituation, TerminationSettlement } from "@lazuli/domain";
 import type { Prisma } from "@lazuli/db";
 import {
   DEFAULT_TERMINATION_FEE_PCT,
@@ -9,6 +14,8 @@ import {
 } from "@lazuli/validators";
 import { closeEnrollment } from "../../enrollment/close.js";
 import { lockStudentEnrollment } from "../../enrollment/data.js";
+import { hasEffectiveEnrollment } from "../../students/status-options.js";
+import { setStudentStatus } from "../../students/status.js";
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { loadSettlementItems, settlementLine } from "./settlement-data.js";
 import { lockInstallments } from "./payment-store.js";
@@ -47,6 +54,7 @@ const enrollmentSelect = {
   },
 } satisfies Prisma.EnrollmentSelect;
 type Enrollment = Prisma.EnrollmentGetPayload<{ select: typeof enrollmentSelect }>;
+type SituatedContract = { id: string; studentId: string; student: { status: string } };
 type TerminationLine = {
   id: string;
   sequence: number;
@@ -72,6 +80,8 @@ type TerminationPreview = {
   defaultFeePct: number;
   defaultFeeCents: number;
   lines: TerminationLine[];
+  /** Decides whether the student leaves or pauses together with the contract. */
+  student: StudentSituation;
   enrollments: {
     id: string;
     className: string;
@@ -94,7 +104,7 @@ export async function previewContractTermination(
   const today = saoPauloDateOnly(now);
   const contract = await database.contract.findUnique({
     where: { id: contractId },
-    include: { student: { select: { id: true, fullName: true } } },
+    include: { student: { select: { id: true, fullName: true, status: true } } },
   });
   if (!contract || contract.deletedAt) throw notFound("Contrato não encontrado.");
   if (contract.terminatedAt) throw badRequest("Este contrato já foi rescindido.");
@@ -115,6 +125,7 @@ export async function previewContractTermination(
     lines,
     today,
   );
+  const student = await studentSituation(database, { contract, today });
   const defaultFeePct = Number(contract.cancellationFeePct ?? DEFAULT_TERMINATION_FEE_PCT);
   return {
     contractId,
@@ -135,8 +146,37 @@ export async function previewContractTermination(
     defaultFeePct,
     defaultFeeCents: terminationFeeCents(openPrincipalCents, defaultFeePct),
     lines,
+    student,
     enrollments: enrollments.map((row) => projectEnrollment(row)),
-    version: hash({ contract, today, lines, enrollments, items }),
+    version: hash({ contract, today, lines, student, enrollments, items }),
+  };
+}
+
+async function studentSituation(
+  database: FinanceDatabase,
+  { contract, today }: { contract: SituatedContract; today: string },
+): Promise<StudentSituation> {
+  const { studentId } = contract;
+  const day = toDateOnly(today);
+  // Before the first class, a scheduled entry is cancelled with the withdrawal.
+  const started = await hasEffectiveEnrollment(database, { studentId, today: day });
+  return {
+    status: contract.student.status,
+    otherContract:
+      (await database.contract.count({
+        where: {
+          studentId,
+          id: { not: contract.id },
+          deletedAt: null,
+          terminatedAt: null,
+          OR: [{ endsOn: null }, { endsOn: { gte: day } }],
+        },
+      })) > 0,
+    upcomingEnrollments: started
+      ? await database.enrollment.count({
+          where: { studentId, deletedAt: null, exitDate: null, entryDate: { gt: day } },
+        })
+      : 0,
   };
 }
 
@@ -279,7 +319,13 @@ export async function confirmContractTermination(input: {
   contractId: string;
   studentId: string;
   /** Null when the same confirmation is replayed: its audit record already exists. */
-  outcome: { effectiveDate: string; waivedOverdueCents: number; totalCents: number } | null;
+  outcome: {
+    effectiveDate: string;
+    waivedOverdueCents: number;
+    totalCents: number;
+    /** Null when the student keeps the status they had. */
+    studentStatus: ReturnType<typeof studentStatusAfterTermination>;
+  } | null;
 }> {
   const { database, values, staffUserId, now } = input;
   await database.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${values.commandId}, 0))`;
@@ -310,7 +356,7 @@ export async function confirmContractTermination(input: {
     totalCents,
     staffUserId,
   });
-  await persistTermination({
+  const studentStatus = await persistTermination({
     database,
     contract,
     values,
@@ -328,6 +374,7 @@ export async function confirmContractTermination(input: {
       effectiveDate: terms.effectiveDate,
       waivedOverdueCents: terms.settlement.waivedOverduePrincipalCents,
       totalCents,
+      studentStatus,
     },
   };
 }
@@ -469,7 +516,7 @@ async function persistTermination(input: {
   staffUserId: string;
   now: Date;
   fingerprint: string;
-}): Promise<void> {
+}): Promise<ReturnType<typeof studentStatusAfterTermination>> {
   const {
     database,
     contract,
@@ -493,6 +540,17 @@ async function persistTermination(input: {
       staffUserId,
       now,
     });
+  const studentStatus = studentStatusAfterTermination(preview.student, {
+    kind,
+    enrollmentsKept: preview.enrollments.length - values.enrollmentIds.length,
+  });
+  if (studentStatus)
+    await setStudentStatus({
+      database,
+      now,
+      staffUserId,
+      values: { id: contract.studentId, status: studentStatus },
+    });
   await database.contract.update({
     where: { id: contract.id },
     data: {
@@ -507,11 +565,13 @@ async function persistTermination(input: {
         effectiveDate,
         waivedInstallmentIds: terms.waivedInstallmentIds,
         settlementOrderId,
+        studentStatus,
         actorId: staffUserId,
         recordedAt: now.toISOString(),
       },
     },
   });
+  return studentStatus;
 }
 
 /** Keeps the civil date the same whichever zone reads the instant back. */

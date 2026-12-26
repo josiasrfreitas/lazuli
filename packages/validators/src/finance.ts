@@ -144,6 +144,8 @@ export const financeInstallmentRowSchema = z
     collectibleBalanceCents: z.number().int().nonnegative(),
     onTimeAmountCents: z.number().int().nonnegative().nullable(),
     status: financeInstallmentStatusSchema,
+    /** The settlement of an ended contract, or an installment that this settlement replaced. */
+    terminationRole: z.enum(["SETTLEMENT", "REPLACED"]).optional(),
     overdueDays: z.number().int().nonnegative(),
     suspendedUntil: civilDateSchema.nullable().optional(),
   })

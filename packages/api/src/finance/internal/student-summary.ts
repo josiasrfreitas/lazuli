@@ -161,7 +161,13 @@ function debtState(totals: {
 async function readLatestTermination(
   database: FinanceDatabase,
   studentId: string,
-): Promise<{ contractId: string; date: string; kind: ContractTerminationKind } | null> {
+): Promise<{
+  contractId: string;
+  date: string;
+  kind: ContractTerminationKind;
+  /** Whether anything was left to pay when the contract ended. */
+  hasSettlement: boolean;
+} | null> {
   const contract = await database.contract.findFirst({
     where: { studentId, deletedAt: null, terminatedAt: { not: null } },
     select: { id: true, terminatedAt: true, terminationSnapshot: true },
@@ -172,18 +178,20 @@ async function readLatestTermination(
         contractId: contract.id,
         date: saoPauloDateOnly(contract.terminatedAt),
         kind: terminationKind(contract.terminationSnapshot),
+        hasSettlement: snapshotValue(contract.terminationSnapshot, "settlementOrderId") !== null,
       }
     : null;
 }
 
 /** Terminations recorded before pauses existed carry no kind. */
 function terminationKind(snapshot: Prisma.JsonValue): ContractTerminationKind {
-  const pause =
-    typeof snapshot === "object" &&
-    snapshot !== null &&
-    !Array.isArray(snapshot) &&
-    snapshot.kind === "PAUSE";
-  return pause ? "PAUSE" : "WITHDRAWAL";
+  return snapshotValue(snapshot, "kind") === "PAUSE" ? "PAUSE" : "WITHDRAWAL";
+}
+
+function snapshotValue(snapshot: Prisma.JsonValue, key: string): Prisma.JsonValue {
+  return typeof snapshot === "object" && snapshot !== null && !Array.isArray(snapshot)
+    ? (snapshot[key] ?? null)
+    : null;
 }
 
 type ItemBalance = {

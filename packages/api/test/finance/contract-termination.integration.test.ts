@@ -4,6 +4,7 @@ import { after, test } from "node:test";
 import { db, type TransactionClient } from "@lazuli/db";
 import type { ContractTerminationConfirm } from "@lazuli/validators";
 import { finance } from "../../src/finance/index.js";
+import { contractMaterialFixture } from "../support/contract-material-fixture.js";
 import {
   markAttendance,
   payInstallment,
@@ -76,6 +77,56 @@ void test("a withdrawal without penalty cancels overdue and future tuition and c
       where: { id: school.enrollmentId },
     });
     assert.equal(enrollment.exitReason, "DROPPED");
+    const student = await tx.student.findUniqueOrThrow({ where: { id: school.studentId } });
+    assert.equal(student.status, "DROPPED");
+  });
+});
+
+void test("the settlement is found from the contract, and replaced tuition is told from forgiven", async () => {
+  await rolledBack(async (tx) => {
+    const school = await siblingsFixture(tx);
+    await terminate(tx, school, { waivedInstallmentIds: [school.installmentIds[0]!] });
+    const listed = await finance(tx, school.actorId).installments(
+      { view: "all", page: 1, pageSize: 25, contractId: school.contractId },
+      NOW,
+    );
+    assert.ok("rows" in listed);
+    const roles = new Map(listed.rows.map((row) => [row.installmentId, row.terminationRole]));
+    // Forgiven, replaced by the settlement, and the two that were never due.
+    assert.deepEqual(
+      school.installmentIds.map((id) => roles.get(id)),
+      [undefined, "REPLACED", undefined, undefined],
+    );
+    const settlements = listed.rows.filter((row) => row.terminationRole === "SETTLEMENT");
+    assert.deepEqual(
+      settlements.map((row) => [row.origin, row.collectibleBalanceCents]),
+      [["OTHER", 30_000]],
+    );
+    const sibling = await finance(tx, school.actorId).installments(
+      { view: "all", page: 1, pageSize: 25, contractId: school.siblingContractId },
+      NOW,
+    );
+    assert.ok("rows" in sibling && sibling.rows.every((row) => !row.terminationRole));
+  });
+});
+
+void test("the student keeps the status while another contract is in force", async () => {
+  await rolledBack(async (tx) => {
+    const school = await siblingsFixture(tx);
+    await finance(tx, school.actorId).createMonthlyContract({
+      commandId: randomUUID(),
+      studentId: school.studentId,
+      payerId: school.payerId,
+      agreedOn: "2026-02-01",
+      startsOn: "2026-05-01",
+      durationMonths: 4,
+      firstDueDate: "2026-05-10",
+      monthlyAmountCents: 30_000,
+      material: await contractMaterialFixture(tx, `Fixture ${randomUUID().slice(0, 8)} `),
+    });
+    await terminate(tx, school, { waivedInstallmentIds: school.installmentIds.slice(0, 2) });
+    const student = await tx.student.findUniqueOrThrow({ where: { id: school.studentId } });
+    assert.equal(student.status, "ACTIVE");
   });
 });
 
@@ -180,7 +231,10 @@ void test("a pause in the past closes the enrollment as paused and releases what
       contractId: school.contractId,
       date: "2026-01-20",
       kind: "PAUSE",
+      hasSettlement: false,
     });
+    const student = await tx.student.findUniqueOrThrow({ where: { id: school.studentId } });
+    assert.equal(student.status, "SUSPENDED");
   });
 });
 

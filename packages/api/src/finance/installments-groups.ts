@@ -50,6 +50,7 @@ export function toPublicRow(
     collectibleBalanceCents: row.collectibleBalanceCents,
     onTimeAmountCents: row.onTimeAmountCents,
     status: row.status,
+    ...(row.terminationRole ? { terminationRole: row.terminationRole } : {}),
     overdueDays: row.overdueDays,
     ...(row.suspendedUntil ? { suspendedUntil: row.suspendedUntil } : {}),
   };

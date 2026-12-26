@@ -1,8 +1,8 @@
 import type { studentSetStatusInputSchema, z } from "@lazuli/validators";
 import { saoPauloDateOnly } from "@lazuli/domain";
 
-import { lockStudentEnrollment } from "../enrollment/data.js";
-import type { TransactionClient } from "@lazuli/db";
+import { lockStudentEnrollment, type EnrollmentDatabase } from "../enrollment/data.js";
+import type { PlacementReviewDatabase } from "@lazuli/db/semester-placement-review";
 import { hasEffectiveEnrollment, studentStatusOptions } from "./status-options.js";
 import { cancelFirstEntries } from "./cancel-first-entries.js";
 import { badRequest, notFound } from "../trpc/errors.js";
@@ -16,7 +16,7 @@ type LifecycleClosingStatus = Extract<
 >;
 
 export async function setStudentStatus(input: {
-  database: TransactionClient;
+  database: EnrollmentDatabase & PlacementReviewDatabase & StudentDatabase;
   now: Date;
   staffUserId: string;
   values: StudentSetStatusInput;

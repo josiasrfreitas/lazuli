@@ -23,6 +23,7 @@ import {
 } from "../installments-groups.js";
 import { readInstallmentReceipts } from "./installment-receipts.js";
 import type { FinanceDatabase } from "./shared.js";
+import { withTerminationRoles } from "./termination-roles.js";
 
 type InstallmentsResponseBody = Omit<Extract<FinanceInstallmentsOutput, { view: "all" }>, "view">;
 const STUDENT_NAME_COLUMN = "Student.full_name";
@@ -54,12 +55,15 @@ export async function listInstallments(input: {
   const { studentFilter, total } = studentInitialFilter(input.values, counts);
   if (input.values.studentFilter === "auto" && studentFilter === "overdue")
     queryInput.statuses = ["OVERDUE"];
-  const rows = await loadInstallmentPage({
-    ...queryInput,
-    view: input.values.view,
-    page: input.values.page,
-    pageSize: input.values.pageSize,
-  });
+  const rows = await withTerminationRoles(
+    input.database,
+    await loadInstallmentPage({
+      ...queryInput,
+      view: input.values.view,
+      page: input.values.page,
+      pageSize: input.values.pageSize,
+    }),
+  );
   const [beneficiaries, receipts] = await Promise.all([
     loadBeneficiaries(
       input.database,
@@ -224,7 +228,7 @@ async function listOverdueInstallments(input: {
 }): Promise<Extract<FinanceInstallmentsOutput, { view: "overdue" }>> {
   const { database, queryInput, page, counts } = input;
   const total = await loadOverdueTotal(queryInput);
-  const rows = await loadOverduePage({ ...queryInput, page });
+  const rows = await withTerminationRoles(database, await loadOverduePage({ ...queryInput, page }));
   const beneficiaries = await loadBeneficiaries(
     database,
     rows.map((row) => row.orderId),
@@ -248,7 +252,7 @@ async function listGroupedInstallments(input: {
 }): Promise<Extract<FinanceInstallmentsOutput, { view: "grouped" }>> {
   const { database, queryInput, page, counts } = input;
   const total = await loadGroupedTotal(queryInput);
-  const rows = await loadGroupedPage({ ...queryInput, page });
+  const rows = await withTerminationRoles(database, await loadGroupedPage({ ...queryInput, page }));
   const beneficiaries = await loadBeneficiaries(
     database,
     rows.map((row) => row.orderId),

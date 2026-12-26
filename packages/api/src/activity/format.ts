@@ -3,6 +3,7 @@ import type {
   ManualCharges,
   PaymentOperationInput,
 } from "@lazuli/validators";
+import { STUDENT_STATUS_LABELS } from "@lazuli/validators";
 const CENTS_PER_UNIT = 100;
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 export function activityMoney(cents: number): string {
@@ -39,7 +40,12 @@ function punctualityDescription(charges: ManualCharges[]): string {
 
 export function terminationDescription(
   input: ContractTerminationConfirm,
-  outcome: { effectiveDate: string; waivedOverdueCents: number; totalCents: number },
+  outcome: {
+    effectiveDate: string;
+    waivedOverdueCents: number;
+    totalCents: number;
+    studentStatus: "DROPPED" | "SUSPENDED" | null;
+  },
 ): string {
   return [
     `Encerrado em ${outcome.effectiveDate.split("-").toReversed().join("/")}.`,
@@ -48,6 +54,9 @@ export function terminationDescription(
     `Encargos mantidos: ${activityMoney(input.retainedChargesCents)}.`,
     `Total do acerto: ${activityMoney(outcome.totalCents)}.`,
     `${input.enrollmentIds.length} matrícula(s) encerrada(s).`,
+    ...(outcome.studentStatus
+      ? [`Situação do aluno: ${STUDENT_STATUS_LABELS[outcome.studentStatus]}.`]
+      : []),
     input.reason,
   ].join(" ");
 }
