@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 
 import Link from "next/link";
 
@@ -17,7 +17,7 @@ import copyPt from "../../i18n/pt";
 import { FindStudent } from "~/features/class-formation/find-student-dialog";
 import { PlacementForm } from "~/features/class-formation/placement-form";
 import { trpc } from "~/lib/trpc";
-import { say } from "./commands";
+import { say, useFailure } from "./commands";
 import type { OrganizationBoard } from "./formation";
 import { counted } from "./model";
 
@@ -47,6 +47,28 @@ export function IncludeStudent({ formation }: { formation: OrganizationBoard }):
       )}
     </>
   );
+}
+
+/** The same form for someone already found, from a page that may not have the classes loaded yet. */
+export function IncludeInSemester({
+  studentId,
+  semesterId,
+  onClose,
+}: {
+  studentId: string;
+  semesterId: string;
+  onClose: () => void;
+}): ReactElement | null {
+  const { data, error } = trpc.semesterOrganization.detail.useQuery({ semesterId });
+  const failure = useFailure();
+  const failed = error !== null && data === undefined;
+  useEffect(() => {
+    if (!failed) return;
+    failure({ message: error?.message ?? "", title: copyPt.renewalNotLoaded });
+    onClose();
+  }, [error, failed, failure, onClose]);
+  if (!data) return null;
+  return <PlacementForm board={data} onClose={onClose} onFeedback={say} studentId={studentId} />;
 }
 
 /** They enrolled before the school had a semester to put them in. The record is where it is set. */

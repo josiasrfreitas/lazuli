@@ -141,6 +141,26 @@ function NoUndo(): ReactElement {
   return <p className="text-control text-warning">{copyPt.renewalPublishNoUndo}</p>;
 }
 
+const NAMED = 3;
+
+/** Who enters with something still to settle, such as the contract. It does not hold them. */
+export function pendingText(rows: readonly Placement[]): string | null {
+  const names = rows.filter((row) => row.warnings.length > 0).map((row) => row.studentName);
+  if (names.length === 0) return null;
+  const amount = counted(names.length, [
+    copyPt.renewalPublishPendingOne,
+    copyPt.renewalPublishPendingMany,
+  ]);
+  const shown = names.slice(0, NAMED).join(", ");
+  const rest = names.length - NAMED;
+  return `${amount} ${rest > 0 ? formatMessage(copyPt.renewalAndMore, shown, rest) : shown}.`;
+}
+
+function PendingContracts({ rows }: { rows: readonly Placement[] }): ReactElement | null {
+  const text = pendingText(rows);
+  return text ? <p className="text-control text-warning">{text}</p> : null;
+}
+
 /** Publishing enrolls people, so who, when and who stays out come before the last click. */
 export function PublishRoom({
   plan,
@@ -167,6 +187,7 @@ export function PublishRoom({
           <PopoverTitle>{amount}</PopoverTitle>
           <p className="text-control text-muted-foreground">{entryText(ready, formation)}</p>
           {entersToday(ready, { formation, today }) && <NoUndo />}
+          <PendingContracts rows={ready} />
           {held > 0 && (
             <p className="text-control text-muted-foreground">
               {counted(held, [copyPt.renewalPublishLeftOne, copyPt.renewalPublishLeftMany])}
@@ -252,6 +273,7 @@ export function PublishRooms({
           <PopoverTitle>{amount}</PopoverTitle>
           <p className="text-control text-muted-foreground">{entryText(rows, formation)}</p>
           {entersToday(rows, { formation, today }) && <NoUndo />}
+          <PendingContracts rows={rows} />
         </div>
         <ul className="scrollbar-subtle grid max-h-80 grid-cols-[minmax(0,1fr)] divide-y divide-border-subtle overflow-y-auto pr-2">
           {ordered.map((item) => (

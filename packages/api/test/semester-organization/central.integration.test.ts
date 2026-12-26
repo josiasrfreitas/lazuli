@@ -472,6 +472,18 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
   await context.test("moves and exits", async () => {
     await assert.rejects(api.decide(move), { code: "BAD_REQUEST" });
     await assert.rejects(api.decide({ ...move, planId: roomIds[59]! }), { code: "BAD_REQUEST" });
+    // Rooms hold twelve people each, and 25 seats are a reference, not a block.
+    const crowd = ids.filter(({ index }) => index < 690 && [10, 11].includes(index % 58));
+    const over = await api.decide({
+      ...move,
+      planId: roomIds[12]!,
+      selection: crowd.map(({ index }) => selected(index)),
+    });
+    const { rooms } = await api.board(scope);
+    const crowded = rooms.find(({ id }) => id === roomIds[12]);
+    assert.ok(crowded && crowded.taken > crowded.capacity);
+    assert.equal(crowded.vacant, 0);
+    await api.decide({ ...scope, action: "undoMove", selection: over });
     const changed = await api.decide({ ...move, planId: roomIds[5]! });
     const outgoing = await api.preview({
       ...scope,

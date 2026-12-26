@@ -21,7 +21,7 @@ import { say } from "./commands";
 import type { Central } from "./data";
 import { mayPostpone, type ClassPlan, type OrganizationBoard } from "./formation";
 import { roomHref } from "./location";
-import { roomSchedule, roomTitle, type Board, type Room } from "./model";
+import { roomSchedule, roomTitle, seatedFirst, takes, type Board, type Room } from "./model";
 
 type Task = "edit" | "postpone" | "open" | "join" | "close";
 const JOIN_FORM = "renewal-join";
@@ -69,17 +69,18 @@ export function MenuAction({
   );
 }
 
-/** Rooms with a seat for everyone of this one, which teach what it teaches. */
+/** Rooms which teach what this one teaches, those with a seat for everyone first. */
 const takers = ({ rooms, people }: Board, room: Room): Room[] => {
   const moving = people.filter((person) => person.roomId === room.id && !person.exit);
-  return rooms.filter(
+  const others = rooms.filter(
     (other) =>
       other.id !== room.id &&
-      other.vacant >= moving.length &&
+      takes(other, moving.length) &&
       (other.scheduleType === "PERSONALIZED" ||
         moving.every((person) => person.stageId === other.stageId)) &&
       (moving.length > 0 || other.stageId === room.stageId),
   );
+  return seatedFirst(others, moving.length);
 };
 
 function JoinTarget({

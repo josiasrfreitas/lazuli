@@ -208,6 +208,7 @@ semesterOrganization.studentIntent           query     -     yes           yes  
 semesterOrganization.prepare                 mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.move                    mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.decline                 mutation  -     yes           yes    yes          yes        -        -                    -
+semesterOrganization.leftOut                 query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.semesters               query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.central.board           query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 semesterOrganization.central.room            query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables

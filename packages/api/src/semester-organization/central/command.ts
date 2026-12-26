@@ -9,6 +9,7 @@ import {
   placementRevisionData,
   type OrganizationContext as Context,
 } from "../data.js";
+import { originEnded } from "../membership.js";
 import { roomsFor, physicalSeats, type Room } from "./rooms.js";
 import { isLast, lastStages, placementsFor, type Row } from "./placements.js";
 import type { Decision, Settings } from "./contracts.js";
@@ -83,7 +84,9 @@ async function destinations(
     const next = used.get(id) ?? new Set<string>();
     if (next.has(row.studentId)) throw badRequest("Aluno já ocupa uma vaga nesta turma.");
     next.add(row.studentId);
-    if (next.size > room.capacity) throw badRequest("Não há vagas para todo o grupo.");
+    // Other rooms may go over: the screen shows it, and the team decides.
+    if (room.scheduleType === "VIP" && next.size > room.capacity)
+      throw badRequest("Não há vagas para todo o grupo.");
     used.set(id, next);
   }
   return targets;
@@ -254,9 +257,9 @@ function moveData(
   return {
     planId,
     classClosurePending: false,
-    // Who left a closed class starts over in the new one: that enrollment has ended.
-    ...(row.classClosurePending && row.mode === "ENTRY"
-      ? { sourceEnrollmentId: null, sourceProgressId: null }
+    // That enrollment has ended, so they start over in the new class.
+    ...((row.classClosurePending && row.mode === "ENTRY") || originEnded(row.sourceEnrollment, now)
+      ? { mode: "ENTRY" as const, sourceEnrollmentId: null, sourceProgressId: null }
       : {}),
     ...entryDate(row, { opening: opening.get(planId ?? "") ?? "", start, now }),
   };

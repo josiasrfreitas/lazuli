@@ -321,17 +321,15 @@ export async function openEnrollmentAtStage(input: {
   entryDate: Date;
   stageId: string;
   capacityOverrideReason: string | undefined;
+  /** Class formation enrolls without a contract and shows it as pending. */
+  contractPending?: boolean;
   stagePlanId?: string | null;
   assessmentId?: string | null;
 }): Promise<{ enrollment: EnrollmentSummary; progress: ProgressSummary }> {
   await lockStudentEnrollment(input.database, input.studentId);
   await assertVipSeatAvailable(input);
   await assertTrackAvailable(input);
-  const contract = await input.database.contract.findFirst({
-    where: { studentId: input.studentId, ...contractAt(input.entryDate) },
-    select: { id: true },
-  });
-  if (!contract) throw badRequest(MISSING_ENTRY_CONTRACT);
+  if (!input.contractPending) await assertEntryContract(input);
   const enrollment = await input.database.enrollment.create({
     data: {
       studentId: input.studentId,
@@ -355,6 +353,18 @@ export async function openEnrollmentAtStage(input: {
   });
 
   return { enrollment, progress };
+}
+
+async function assertEntryContract(input: {
+  database: EnrollmentDatabase;
+  studentId: string;
+  entryDate: Date;
+}): Promise<void> {
+  const contract = await input.database.contract.findFirst({
+    where: { studentId: input.studentId, ...contractAt(input.entryDate) },
+    select: { id: true },
+  });
+  if (!contract) throw badRequest(MISSING_ENTRY_CONTRACT);
 }
 
 async function assertVipSeatAvailable(input: {

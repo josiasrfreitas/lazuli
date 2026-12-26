@@ -241,6 +241,7 @@ export {
   formationContractStatus,
   formationTeachingDay,
   formationPlacementBlockers,
+  formationContractWarnings,
   formationBlocker,
   hasFormationSignal,
   MISSING_ENTRY_CONTRACT,

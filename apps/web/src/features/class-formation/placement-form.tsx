@@ -14,6 +14,7 @@ export function PlacementForm({
   row,
   board,
   initialPlanId,
+  originEnrollmentId,
   onClose,
   onFeedback,
 }: {
@@ -21,6 +22,8 @@ export function PlacementForm({
   row?: Placement;
   board: OrganizationBoard;
   initialPlanId?: string;
+  /** Opens with this enrollment as the origin. */
+  originEnrollmentId?: string;
   onClose: () => void;
   onFeedback: (message: string) => void;
 }): ReactJSX.Element {
@@ -35,6 +38,7 @@ export function PlacementForm({
       row={row}
       board={board}
       initialPlanId={initialPlanId}
+      originEnrollmentId={originEnrollmentId}
       onClose={onClose}
       onFeedback={onFeedback}
     />
