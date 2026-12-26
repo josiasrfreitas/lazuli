@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { settlementCorrections } from "../src/settlement-corrections.js";
+import { completedDiscountCents, settlementCorrections } from "../src/settlement-corrections.js";
 import type { SettlementInput } from "../src/payment-settlement.js";
 
 /** R$ 1.000,00 due 31/01 at 2% a month: 66.67 cents a day. */
@@ -92,5 +92,27 @@ void describe("corrections for a payment dated before facts already on the books
       postedInterestCents: 333,
     });
     assert.equal(result.balanceCents, -10_000);
+  });
+});
+
+void describe("punctuality discount completed by receipts entered out of order", () => {
+  const onTime = { ...base, effectiveDate: "2026-01-25" };
+  const first = { date: "2026-01-20", amountCents: 60_000 };
+
+  void it("is earned once together they reach the discounted price by the due date", () => {
+    for (const [amountCents, discountCents] of [
+      [20_000, 20_000],
+      [19_999, 0],
+    ] as const) {
+      const payments = [first, { date: "2026-01-25", amountCents }];
+      assert.equal(completedDiscountCents({ ...onTime, payments }), discountCents);
+    }
+  });
+
+  void it("is not earned after the due date nor granted twice", () => {
+    const payments = [first, { date: "2026-02-10", amountCents: 20_000 }];
+    assert.equal(completedDiscountCents({ ...base, payments }), 0);
+    const principalAdjustments = [{ date: "2026-01-25", amountCents: -20_000 }];
+    assert.equal(completedDiscountCents({ ...onTime, payments, principalAdjustments }), 0);
   });
 });

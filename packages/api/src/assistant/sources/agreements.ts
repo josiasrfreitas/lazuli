@@ -56,7 +56,7 @@ async function events(context: ReadContext): Promise<Event[]> {
       previousDueDate: true,
       newDueDate: true,
     },
-    orderBy: { effectiveDate: "asc" },
+    orderBy: [{ effectiveDate: "asc" }, { createdAt: "asc" }, { id: "asc" }],
     take: limit + 1,
   });
   const active = { deletedAt: null, installment };

@@ -90,7 +90,7 @@ async function cancel(
 /** What the receivables list says is still owed. */
 async function recordedBalance(item: Item): Promise<number> {
   const list = await finance(db, ADMIN.id).installments(
-    { view: "all", page: 1, pageSize: 100, search: PREFIX },
+    { view: "all", page: 1, pageSize: 50, search: PREFIX },
     PAYMENT_NOW,
   );
   assert.ok("rows" in list);
@@ -395,7 +395,8 @@ void describe("cancelling a receipt takes back what it was granted or charged", 
     await cancel(wrong);
     assert.equal(await recordedBalance(item), 100_000);
     assert.equal(await settlementOn(item, "2026-02-15"), 101_000);
-    assert.equal((await pay(item, { date: "2026-01-30" })).amountCents, 80_000);
+    const right = await pay(item, { date: "2026-01-30" });
+    assert.equal(right.amountCents, 80_000);
     assert.equal(await recordedBalance(item), 0);
   });
 
@@ -423,7 +424,8 @@ void describe("cancelling a receipt takes back what it was granted or charged", 
     assert.equal(wrong.amountCents, 81_000);
     await cancel(wrong);
     assert.equal(await recordedBalance(item), 101_000);
-    assert.equal((await pay(item, { date: "2026-02-15", charges })).amountCents, 81_000);
+    const right = await pay(item, { date: "2026-02-15", charges });
+    assert.equal(right.amountCents, 81_000);
     assert.equal(await recordedBalance(item), 0);
   });
 
