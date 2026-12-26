@@ -14,21 +14,25 @@ const TIMEOUT_MS = 30_000;
 const RESTRUCTURE_ACTION = "finance.restructureContract";
 const UNDO_ACTION = "finance.undoContractRestructure";
 
-/** The recorded reason, since small edits get one from the server. */
+const snapshotSchema = z.object({ changes: z.string().optional() });
+
+/** The recorded reason, unless it already is the list of changes, and every date and amount. */
 async function describeRestructure(
   database: TransactionClient,
   input: { result: { restructureId: string }; deduplicationKey: string },
 ): Promise<ActivityDetails> {
-  const { reason, contract } = await database.contractRestructure.findUniqueOrThrow({
+  const { reason, snapshot, contract } = await database.contractRestructure.findUniqueOrThrow({
     where: { id: input.result.restructureId },
     select: {
       reason: true,
+      snapshot: true,
       contract: { select: { id: true, student: { select: { fullName: true } } } },
     },
   });
+  const changes = snapshotSchema.safeParse(snapshot).data?.changes;
   return {
     subject: { type: "contract", id: contract.id, name: contract.student.fullName },
-    description: reason,
+    description: changes && changes !== reason ? `${reason} · ${changes}` : reason,
     deduplicationKey: input.deduplicationKey,
   };
 }

@@ -13,7 +13,7 @@ import {
   type Term,
 } from "./restructure-schedule.js";
 import { lockSchedule, saveTuition } from "./restructure-save.js";
-import { restructureReason } from "./restructure-reason.js";
+import { changesText, restructureReason } from "./restructure-reason.js";
 import { readTuitionState, undoData } from "./restructure-state.js";
 import { materialChanges, saveMaterials, type CancelMaterial } from "./restructure-materials.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
@@ -235,7 +235,13 @@ export async function confirmContractRestructure(
       actorId: staffUserId,
       actorName,
       effectiveDate: toDateOnly(plan.today),
-      snapshot: { ...plan.preview, operations: values.operations, materialOrderIds, undo },
+      snapshot: {
+        ...plan.preview,
+        operations: values.operations,
+        materialOrderIds,
+        undo,
+        changes: changesText(plan.tuition),
+      },
     },
   });
   return { contractId, restructureId: audit.id };

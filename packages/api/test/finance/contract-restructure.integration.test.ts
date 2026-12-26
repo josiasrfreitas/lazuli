@@ -81,6 +81,7 @@ void test("removes the last open line, keeps it in the audit, and numbers the ne
       ...preview,
       operations: values.operations,
       materialOrderIds: [],
+      changes: "Parcela 1 removida: 10/02/2025, R$ 100,01",
     });
     const add: ContractRestructurePreview = {
       contractId,

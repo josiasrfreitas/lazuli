@@ -131,7 +131,7 @@ void test("HTTP preview and confirmation enforce staff access, serialize totals 
     assert.equal(events.length, 1);
     assert.equal(events[0]!.action, "finance.restructureContract");
     assert.equal(events[0]!.actorId, ADMIN.id);
-    assert.equal(events[0]!.description, reason);
+    assert.equal(events[0]!.description, `${reason} · Parcela 1 removida: 10/02/2025, R$ 100,01`);
     assert.equal(events[0]!.title, "Contrato remanejado");
   } finally {
     await cleanup(fixture);
