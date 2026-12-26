@@ -10,11 +10,11 @@ const ZERO_INTEREST = 0n;
 
 type InterestTerms = { dueDate: string; monthlyPct: number };
 
-function roundedInterest(value: bigint): number {
+export function roundedInterest(value: bigint): number {
   return Number((value + DENOMINATOR / ROUNDING_DIVISOR) / DENOMINATOR);
 }
 
-function accrueInterest(input: {
+export function accrueInterest(input: {
   terms: InterestTerms;
   from: string;
   through: string;
@@ -57,7 +57,7 @@ export type SettlementQuote = {
   remainingCents: number;
   outstandingChargesCents: number;
 };
-type AccrualState = {
+export type AccrualState = {
   principal: number;
   interest: bigint;
   paidInterest: number;
@@ -69,9 +69,7 @@ type AccrualState = {
 
 /** Read-only calculation for one installment; never rewrites earlier financial facts. */
 export function quoteSettlement(input: SettlementInput): SettlementQuote {
-  const paid =
-    input.payments.reduce((sum, payment) => sum + payment.amountCents, 0) -
-    (input.refunds ?? []).reduce((sum, refund) => sum + refund.amountCents, 0);
+  const paid = paidCents(input);
   const balanceCents = input.nominalCents + recordedAdjustments(input) - paid;
   const accrued = interestThroughDate(input);
   const newInterestCents =
@@ -94,6 +92,13 @@ export function quoteSettlement(input: SettlementInput): SettlementQuote {
   };
 }
 
+export function paidCents(input: Pick<SettlementInput, "payments" | "refunds">): number {
+  return (
+    input.payments.reduce((sum, payment) => sum + payment.amountCents, 0) -
+    (input.refunds ?? []).reduce((sum, refund) => sum + refund.amountCents, 0)
+  );
+}
+
 function discountAvailable(input: SettlementInput, paid: number): number {
   if (!input.grantDiscountAnyDate && !onTimeWithoutCharges(input)) return 0;
   const discounted = priceAfterDiscountCents(input.nominalCents, input.terms.discountPct);
@@ -101,7 +106,7 @@ function discountAvailable(input: SettlementInput, paid: number): number {
   return input.nominalCents - discounted;
 }
 
-function onTimeWithoutCharges(input: SettlementInput): boolean {
+export function onTimeWithoutCharges(input: SettlementInput): boolean {
   if (input.suspensions?.length || input.chargeAdjustments?.length) return false;
   return input.effectiveDate <= input.terms.dueDate && recordedAdjustments(input) === 0;
 }
@@ -164,11 +169,10 @@ function recordInterestPeriod(
   });
 }
 
-function interestThroughDate(
-  input: SettlementInput,
-  periods?: SettlementInterestPeriod[],
-): { total: number; outstanding: number } {
-  let state: AccrualState = {
+export function initialAccrual(
+  input: Pick<SettlementInput, "nominalCents" | "terms">,
+): AccrualState {
+  return {
     principal: input.nominalCents,
     interest: 0n,
     paidInterest: 0,
@@ -177,6 +181,13 @@ function interestThroughDate(
     dueDate: input.terms.dueDate,
     charges: 0,
   };
+}
+
+function interestThroughDate(
+  input: SettlementInput,
+  periods?: SettlementInterestPeriod[],
+): { total: number; outstanding: number } {
+  let state = initialAccrual(input);
   for (const fact of orderedFacts(input)) {
     if (fact.date > input.effectiveDate) throw new Error("Pagamento anterior a fato já efetivado.");
     recordInterestPeriod(periods, state, fact.date, input.terms.monthlyPct);
@@ -193,7 +204,7 @@ function interestThroughDate(
   return { total, outstanding: total + state.charges - state.paidInterest };
 }
 
-function applyHistoricalFact(input: {
+export function applyHistoricalFact(input: {
   state: AccrualState;
   fact: SettlementFact;
   terms: InterestTerms;
@@ -262,7 +273,7 @@ function applyHistoricalFact(input: {
 type SettlementFact =
   | (SettlementPayment & { kind: "payment" | "refund" | "adjustment" | "charge" })
   | { kind: "suspension"; date: string; newDueDate: string; recordedAt?: string };
-function orderedFacts(input: SettlementInput): SettlementFact[] {
+export function orderedFacts(input: SettlementInput): SettlementFact[] {
   const facts: SettlementFact[] = [
     ...input.principalAdjustments.map((fact) => ({ ...fact, kind: "adjustment" as const })),
     ...(input.chargeAdjustments ?? []).map((fact) => ({ ...fact, kind: "charge" as const })),
@@ -284,7 +295,7 @@ function orderedFacts(input: SettlementInput): SettlementFact[] {
   }
   return result;
 }
-function recordedAdjustments(input: SettlementInput): number {
+export function recordedAdjustments(input: SettlementInput): number {
   return (
     input.postedInterestCents +
     (input.chargeAdjustments ?? []).reduce((sum, fact) => sum + fact.amountCents, 0) +

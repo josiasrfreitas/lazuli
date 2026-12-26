@@ -107,8 +107,14 @@ export {
   quoteSettlement,
   settlementInterestDetails,
   type SettlementInput,
+  type SettlementPayment,
   type SettlementQuote,
 } from "./payment-settlement.js";
+export {
+  completedDiscountCents,
+  settlementCorrections,
+  type SettlementCorrections,
+} from "./settlement-corrections.js";
 export {
   manualInterestCents,
   manualInterestRate,
