@@ -69,7 +69,9 @@ export async function siblingsFixture(tx: TransactionClient): Promise<SchoolFixt
       year: 2026,
     },
   });
-  const enroll = async (fullName: string) => {
+  const enroll = async (
+    fullName: string,
+  ): Promise<{ studentId: string; contractId: string; enrollmentId: string }> => {
     const student = await tx.student.create({ data: { fullName, status: "ACTIVE" } });
     const contract = await finance(tx, actorId).createMonthlyContract({
       commandId: randomUUID(),

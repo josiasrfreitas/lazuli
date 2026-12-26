@@ -175,28 +175,13 @@ export type TerminationValidation =
   | { input: TerminationInput; errors?: never }
   | { input?: never; errors: TerminationErrors };
 
+type Validated = { draft: TerminationDraft; amounts: TerminationAmounts };
+
 export function validateTermination(
   preview: TerminationPreview,
-  { draft, amounts }: { draft: TerminationDraft; amounts: TerminationAmounts },
+  { draft, amounts }: Validated,
 ): TerminationValidation {
-  const total = amounts.settlement.totalCents;
-  const dueDate = total > 0 ? parseDateBR(draft.dueDate) : preview.today;
-  const errors: TerminationErrors = {
-    ...(!amounts.validDate && {
-      effectiveDate: formatMessage(
-        copyPt.terminationFormatDateInvalid,
-        formatDateOnlyBR(preview.earliestEffectiveDate),
-      ),
-    }),
-    ...(!amounts.validFee && { fee: copyPt.pleaseInformTheFineAndTheNegotiatedCharges }),
-    ...(amounts.chargesCents > amounts.settlement.keptChargesCents && {
-      charges: copyPt.theNegotiatedChargesShallNotExceedTheCostsIncurred,
-    }),
-    ...((dueDate === null || dueDate < preview.today) && {
-      dueDate: copyPt.terminationSettlementDueInvalid,
-    }),
-    ...enrollmentError(preview, draft),
-  };
+  const dueDate = settlementDueDate(preview, { draft, amounts });
   const parsed = contractTerminationConfirmSchema.safeParse({
     contractId: preview.contractId,
     commandId: draft.commandId,
@@ -211,17 +196,43 @@ export function validateTermination(
     reason: draft.reason,
     acknowledged: true,
   });
-  if (!parsed.success)
-    for (const issue of parsed.error.issues) {
-      if (issue.path[0] === "reason") errors.reason ??= issue.message;
-      else if (issue.path[0] === "feePct") errors.fee ??= issue.message;
-    }
-  return parsed.success && Object.keys(errors).length === 0
-    ? { input: parsed.data }
-    : {
-        errors:
-          Object.keys(errors).length > 0 ? errors : { reason: copyPt.checkTheTerminationData },
-      };
+  const errors: TerminationErrors = {
+    ...schemaErrors(parsed.error?.issues ?? []),
+    ...amountErrors(preview, amounts),
+    ...(dueDate === null && { dueDate: copyPt.terminationSettlementDueInvalid }),
+    ...enrollmentError(preview, draft),
+  };
+  return parsed.success && Object.keys(errors).length === 0 ? { input: parsed.data } : { errors };
+}
+
+/** Null when it has to be corrected; without a settlement nothing falls due. */
+function settlementDueDate(
+  preview: TerminationPreview,
+  { draft, amounts }: Validated,
+): string | null {
+  if (amounts.settlement.totalCents === 0) return preview.today;
+  const typed = parseDateBR(draft.dueDate);
+  return typed !== null && typed >= preview.today ? typed : null;
+}
+
+/** Anything the form has no field for is said beside the reason, the last one before the button. */
+function schemaErrors(issues: { path: PropertyKey[]; message: string }[]): TerminationErrors {
+  return Object.fromEntries(
+    issues.map(({ path, message }) => [path[0] === "feePct" ? "fee" : "reason", message]),
+  );
+}
+
+function amountErrors(preview: TerminationPreview, amounts: TerminationAmounts): TerminationErrors {
+  const earliest = formatDateOnlyBR(preview.earliestEffectiveDate);
+  return {
+    ...(!amounts.validDate && {
+      effectiveDate: formatMessage(copyPt.terminationFormatDateInvalid, earliest),
+    }),
+    ...(!amounts.validFee && { fee: copyPt.pleaseInformTheFineAndTheNegotiatedCharges }),
+    ...(amounts.chargesCents > amounts.settlement.keptChargesCents && {
+      charges: copyPt.theNegotiatedChargesShallNotExceedTheCostsIncurred,
+    }),
+  };
 }
 
 function enrollmentError(

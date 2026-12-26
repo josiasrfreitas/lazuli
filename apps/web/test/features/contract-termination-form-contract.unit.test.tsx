@@ -13,15 +13,15 @@ import {
 import {
   OpenTuitionQuestion,
   openTuition,
-} from "../../src/features/students/profile/student-status-editor";
+} from "../../src/features/students/profile/open-tuition-question";
 
 const id = (last: number): string => `00000000-0000-4000-8000-00000000000${last}`;
-const line = (last: number, dueDate: string, chargesCents = 0) => ({
-  id: id(last),
-  sequence: last,
+const line = (sequence: number, dueDate: string): TerminationPreview["lines"][number] => ({
+  id: id(sequence),
+  sequence,
   dueDate,
   principalCents: 25_000,
-  chargesCents,
+  chargesCents: 0,
   version: "v",
   paidCents: 0,
 });
@@ -38,7 +38,11 @@ const preview: TerminationPreview = {
   chargesCents: 700,
   defaultFeePct: 10,
   defaultFeeCents: 7500,
-  lines: [line(1, "2026-01-25", 500), line(2, "2026-02-10", 200), line(3, "2026-03-10")],
+  lines: [
+    { ...line(1, "2026-01-25"), chargesCents: 500 },
+    { ...line(2, "2026-02-10"), chargesCents: 200 },
+    line(3, "2026-03-10"),
+  ],
   student: { status: "ACTIVE", otherContract: false, upcomingEnrollments: 0 },
   enrollments: [
     {
@@ -136,13 +140,18 @@ void test("a pause starts without the fee, and another contract keeps the studen
 
 void test("pausing or leaving asks about the tuition still open", () => {
   type Contracts = Parameters<typeof openTuition>[0];
-  const schedule = (kind: string, collection: object) => ({ kind, collection });
   const contracts = [
     {
       id: id(9),
       schedules: [
-        schedule("TUITION", { balanceCents: 225_000, count: 12, paidCount: 2, waivedCount: 1 }),
-        schedule("MATERIAL", { balanceCents: 50_000, count: 1, paidCount: 0, waivedCount: 0 }),
+        {
+          kind: "TUITION",
+          collection: { balanceCents: 225_000, count: 12, paidCount: 2, waivedCount: 1 },
+        },
+        {
+          kind: "MATERIAL",
+          collection: { balanceCents: 50_000, count: 1, paidCount: 0, waivedCount: 0 },
+        },
       ],
     },
   ] as object as Contracts;

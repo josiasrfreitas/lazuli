@@ -190,12 +190,12 @@ export function ledgerQuery(input: QueryInput): QueryCreator<LedgerDatabase> {
 
 /** The settlement of an ended contract belongs to it, although the order carries only its payer. */
 function ofContract(contractId: string): RawBuilder<boolean> {
-  return sql<boolean>`(
-    "Order".contract_id = ${contractId}::uuid or "Order".id::text = (
+  return sql<boolean>`
+    ("Order".contract_id = ${contractId}::uuid or "Order".id::text = (
       select ended.termination_snapshot->>'settlementOrderId' from "Contract" ended
       where ended.id = ${contractId}::uuid
-    )
-  )`;
+    ))
+  `;
 }
 
 /** A charge of a deleted student is not collected, whoever its payer is. */

@@ -75,36 +75,67 @@ export function DeleteStudentDialog({
           <form id={FORM_ID} noValidate className="grid gap-4" onSubmit={submit}>
             <DeletionReview preview={data} />
             {ready && (
-              <fieldset disabled={mutation.isPending}>
-                <NarrativeField
-                  name="delete-student-reason"
-                  label={copyPt.deleteStudentReason}
-                  placeholder={copyPt.deleteStudentReasonPlaceholder}
-                  rows={2}
-                  value={reason}
-                  error={reasonError}
-                  onChange={(next) => {
-                    setReason(next);
-                    setReasonError(undefined);
-                  }}
-                />
-              </fieldset>
+              <ReasonField
+                disabled={mutation.isPending}
+                value={reason}
+                error={reasonError}
+                onChange={(next) => {
+                  setReason(next);
+                  setReasonError(undefined);
+                }}
+              />
             )}
             {mutation.error && <DeletionError message={mutation.error.message} onRetry={recheck} />}
           </form>
         )}
       </RecordDialogBody>
-      <RecordDialogFooter>
-        <Button type="button" variant="secondary" disabled={mutation.isPending} onClick={onClose}>
-          {copyPt.deleteStudentKeep}
-        </Button>
-        {ready && (
-          <Button type="submit" form={FORM_ID} variant="destructive" loading={mutation.isPending}>
-            {mutation.isPending ? copyPt.deleteStudentPending : copyPt.deleteStudentAction}
-          </Button>
-        )}
-      </RecordDialogFooter>
+      <DeletionActions ready={ready} pending={mutation.isPending} onClose={onClose} />
     </RecordDialog>
+  );
+}
+
+function ReasonField({
+  disabled,
+  ...field
+}: {
+  disabled: boolean;
+  value: string;
+  error: string | undefined;
+  onChange: (value: string) => void;
+}): ReactElement {
+  return (
+    <fieldset disabled={disabled}>
+      <NarrativeField
+        {...field}
+        name="delete-student-reason"
+        label={copyPt.deleteStudentReason}
+        placeholder={copyPt.deleteStudentReasonPlaceholder}
+        rows={2}
+      />
+    </fieldset>
+  );
+}
+
+function DeletionActions({
+  ready,
+  pending,
+  onClose,
+}: {
+  ready: boolean;
+  pending: boolean;
+  onClose: () => void;
+}): ReactElement {
+  return (
+    <RecordDialogFooter>
+      <Button type="button" variant="secondary" disabled={pending} onClick={onClose}>
+        {copyPt.deleteStudentKeep}
+      </Button>
+      {ready && (
+        <Button type="submit" form={FORM_ID} variant="destructive" loading={pending}>
+          {pending ? copyPt.deleteStudentPending : copyPt.deleteStudentAction}
+        </Button>
+      )}
+    </RecordDialogFooter>
   );
 }
 

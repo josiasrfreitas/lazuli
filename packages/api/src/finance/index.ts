@@ -347,6 +347,11 @@ export interface FinanceModule
 
 export type { BatchReconcileResult } from "./internal/batch-reconcile.js";
 export type { AddInstallmentAdjustmentResult, WaiveInstallmentResult } from "./treatments/index.js";
+export {
+  lockOrderInstallments,
+  readStudentRemovalFinance,
+  type StudentRemovalFinance,
+} from "./internal/student-removal.js";
 export type { OverdueListResult } from "./internal/ledger-read.js";
 export type { OrderScheduleResult } from "./internal/orders.js";
 export type { RegisterPaymentResult } from "./internal/register-payment.js";

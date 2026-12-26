@@ -1,25 +1,19 @@
 import { createHash } from "node:crypto";
 import type { TransactionClient } from "@lazuli/db";
-import { saoPauloDateOnly } from "@lazuli/domain";
 import type { StudentDeletion } from "@lazuli/validators";
-import { sql } from "kysely";
 import { lockStudentEnrollment } from "../enrollment/data.js";
-import { ledgerQuery } from "../finance/internal/installments-query.js";
-import { remainingAllocationCents } from "../finance/internal/payment-net.js";
-import { lockInstallments } from "../finance/internal/payment-store.js";
+import {
+  lockOrderInstallments,
+  readStudentRemovalFinance,
+  type StudentRemovalFinance,
+} from "../finance/index.js";
 import { badRequest, notFound } from "../trpc/errors.js";
 import { stampStudent, studentOrderIds } from "./deletion-cascade.js";
 import { STUDENT_NOT_FOUND_MESSAGE } from "./errors.js";
 
-export type StudentDeletionPreview = {
+export type StudentDeletionPreview = StudentRemovalFinance & {
   studentId: string;
   studentName: string;
-  contracts: number;
-  openCharges: { count: number; cents: number };
-  /** Receipts not fully reversed. While there is any, the student cannot be deleted. */
-  payments: { count: number; cents: number };
-  /** Kept as they are, with every other student they pay for. */
-  payers: string[];
   classes: string[];
   attendance: number;
   /** Next-period placements and scheduled appointments. */
@@ -44,7 +38,7 @@ export async function previewStudentDeletion({
   if (!student) throw notFound(STUDENT_NOT_FOUND_MESSAGE);
   const orderIds = await studentOrderIds(database, { studentId: id, deletedAt: null });
   const facts = {
-    ...(await financeFacts(database, { studentId: id, orderIds, now })),
+    ...(await readStudentRemovalFinance(database, { studentId: id, orderIds, now })),
     ...(await academicFacts(database, id)),
     ...(await recordFacts(database, id)),
   };
@@ -52,70 +46,6 @@ export async function previewStudentDeletion({
     .update(JSON.stringify([student.updatedAt, orderIds, facts]))
     .digest("hex");
   return { studentId: id, studentName: student.fullName, ...facts, version };
-}
-
-type FinanceFacts = Pick<
-  StudentDeletionPreview,
-  "contracts" | "openCharges" | "payments" | "payers"
->;
-async function financeFacts(
-  database: TransactionClient,
-  { studentId, orderIds, now }: { studentId: string; orderIds: string[]; now: Date },
-): Promise<FinanceFacts> {
-  const contracts = await database.contract.findMany({
-    where: { studentId, deletedAt: null },
-    select: { payer: { select: { name: true } } },
-  });
-  const orders = await database.order.findMany({
-    where: { id: { in: orderIds }, payerId: { not: null } },
-    select: { payer: { select: { name: true } } },
-  });
-  const openCharges = await ledgerQuery({
-    kysely: database.$kysely,
-    businessDate: saoPauloDateOnly(now),
-    search: undefined,
-    studentId,
-  })
-    .selectFrom("ledger")
-    .select([
-      sql<number>`count(*)::int`.as("count"),
-      sql<number>`coalesce(sum("collectibleBalanceCents"), 0)::float8`.as("cents"),
-    ])
-    .where("collectibleBalanceCents", ">", 0)
-    .executeTakeFirstOrThrow();
-  const names = [...contracts, ...orders].flatMap(({ payer }) => (payer ? [payer.name] : []));
-  return {
-    contracts: contracts.length,
-    openCharges,
-    payments: await activePayments(database, orderIds),
-    payers: [...new Set(names)].toSorted((left, right) => left.localeCompare(right, "pt-BR")),
-  };
-}
-
-async function activePayments(
-  database: TransactionClient,
-  orderIds: string[],
-): Promise<{ count: number; cents: number }> {
-  const allocations = await database.paymentAllocation.findMany({
-    where: {
-      deletedAt: null,
-      paymentEntry: { deletedAt: null },
-      installment: { orderId: { in: orderIds } },
-    },
-    select: {
-      paymentEntryId: true,
-      amountCents: true,
-      reversals: {
-        where: { deletedAt: null, reversal: { deletedAt: null } },
-        select: { amountCents: true },
-      },
-    },
-  });
-  const active = allocations.filter((row) => remainingAllocationCents(row) > 0);
-  return {
-    count: new Set(active.map((row) => row.paymentEntryId)).size,
-    cents: active.reduce((sum, row) => sum + remainingAllocationCents(row), 0),
-  };
 }
 
 async function academicFacts(
@@ -169,11 +99,7 @@ export async function deleteStudent({
   const studentId = values.id;
   await lockStudent(database, studentId);
   const orderIds = await studentOrderIds(database, { studentId, deletedAt: null });
-  const installments = await database.installment.findMany({
-    where: { orderId: { in: orderIds } },
-    select: { id: true },
-  });
-  await lockInstallments(database, installments.map(({ id }) => id).toSorted());
+  await lockOrderInstallments(database, orderIds);
   const preview = await previewStudentDeletion({ database, id: studentId, now });
   // Said before the version check: a payment received meanwhile is the reason that matters.
   if (preview.payments.count > 0)

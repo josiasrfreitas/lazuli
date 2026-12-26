@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
-import { db, type TransactionClient } from "@lazuli/db";
+import { db, type Prisma, type TransactionClient } from "@lazuli/db";
 import type { ContractTerminationConfirm } from "@lazuli/validators";
 import { finance } from "../../src/finance/index.js";
 import { contractMaterialFixture } from "../support/contract-material-fixture.js";
@@ -17,9 +17,10 @@ import {
 const NOW = new Date("2026-02-15T15:00:00Z");
 void after(() => db.$disconnect());
 
+type Scene = { tx: TransactionClient; school: SchoolFixture };
+
 async function terminate(
-  tx: TransactionClient,
-  school: SchoolFixture,
+  { tx, school }: Scene,
   values: Partial<ContractTerminationConfirm>,
 ): Promise<ContractTerminationConfirm> {
   const service = finance(tx, school.actorId);
@@ -40,7 +41,11 @@ async function terminate(
   return input;
 }
 
-async function contractState(tx: TransactionClient, school: SchoolFixture) {
+async function contractState({ tx, school }: Scene): Promise<{
+  contract: Prisma.ContractGetPayload<Record<string, never>>;
+  installments: Prisma.InstallmentGetPayload<Record<string, never>>[];
+  settlements: Prisma.OrderGetPayload<{ include: { installments: true } }>[];
+}> {
   const contract = await tx.contract.findUniqueOrThrow({ where: { id: school.contractId } });
   const installments = await tx.installment.findMany({
     where: { id: { in: school.installmentIds } },
@@ -56,10 +61,13 @@ async function contractState(tx: TransactionClient, school: SchoolFixture) {
 void test("a withdrawal without penalty cancels overdue and future tuition and creates no charge", async () => {
   await rolledBack(async (tx) => {
     const school = await siblingsFixture(tx);
-    const input = await terminate(tx, school, {
-      waivedInstallmentIds: school.installmentIds.slice(0, 2),
-    });
-    const { contract, installments, settlements } = await contractState(tx, school);
+    const input = await terminate(
+      { tx, school },
+      {
+        waivedInstallmentIds: school.installmentIds.slice(0, 2),
+      },
+    );
+    const { contract, installments, settlements } = await contractState({ tx, school });
     assert.deepEqual(settlements, []);
     assert.equal(installments.filter((row) => row.waivedAt !== null).length, 4);
     assert.ok(installments.every((row) => row.waivedReason?.includes("duas aulas")));
@@ -85,7 +93,7 @@ void test("a withdrawal without penalty cancels overdue and future tuition and c
 void test("the settlement is found from the contract, and replaced tuition is told from forgiven", async () => {
   await rolledBack(async (tx) => {
     const school = await siblingsFixture(tx);
-    await terminate(tx, school, { waivedInstallmentIds: [school.installmentIds[0]!] });
+    await terminate({ tx, school }, { waivedInstallmentIds: [school.installmentIds[0]!] });
     const listed = await finance(tx, school.actorId).installments(
       { view: "all", page: 1, pageSize: 25, contractId: school.contractId },
       NOW,
@@ -124,7 +132,7 @@ void test("the student keeps the status while another contract is in force", asy
       monthlyAmountCents: 30_000,
       material: await contractMaterialFixture(tx, `Fixture ${randomUUID().slice(0, 8)} `),
     });
-    await terminate(tx, school, { waivedInstallmentIds: school.installmentIds.slice(0, 2) });
+    await terminate({ tx, school }, { waivedInstallmentIds: school.installmentIds.slice(0, 2) });
     const student = await tx.student.findUniqueOrThrow({ where: { id: school.studentId } });
     assert.equal(student.status, "ACTIVE");
   });
@@ -133,11 +141,14 @@ void test("the student keeps the status while another contract is in force", asy
 void test("a mixed selection charges only the overdue tuition that was kept, plus the fee", async () => {
   await rolledBack(async (tx) => {
     const school = await siblingsFixture(tx);
-    await terminate(tx, school, {
-      feePct: 10,
-      waivedInstallmentIds: [school.installmentIds[0]!],
-    });
-    const { settlements } = await contractState(tx, school);
+    await terminate(
+      { tx, school },
+      {
+        feePct: 10,
+        waivedInstallmentIds: [school.installmentIds[0]!],
+      },
+    );
+    const { settlements } = await contractState({ tx, school });
     // 300,00 kept from February and 10% of the 1.200,00 still unpaid.
     assert.deepEqual(
       settlements.map((order) => order.installments.map((row) => row.amountCents)),
@@ -149,8 +160,8 @@ void test("a mixed selection charges only the overdue tuition that was kept, plu
 void test("omitting the selection keeps charging every overdue tuition", async () => {
   await rolledBack(async (tx) => {
     const school = await siblingsFixture(tx);
-    await terminate(tx, school, {});
-    const { settlements } = await contractState(tx, school);
+    await terminate({ tx, school }, {});
+    const { settlements } = await contractState({ tx, school });
     assert.equal(settlements[0]?.principalAmountCents, 60_000);
   });
 });
@@ -160,7 +171,7 @@ void test("only overdue tuition of the contract can be chosen", async () => {
     const school = await siblingsFixture(tx);
     for (const id of [school.installmentIds[3]!, randomUUID()])
       await assert.rejects(
-        terminate(tx, school, { waivedInstallmentIds: [id] }),
+        terminate({ tx, school }, { waivedInstallmentIds: [id] }),
         /parcelas vencidas deste contrato/,
       );
   });
@@ -177,11 +188,11 @@ void test("payments stay on record, and the date cannot precede the last one", a
       date: "2026-01-20",
     });
     await assert.rejects(
-      terminate(tx, school, { effectiveDate: "2026-01-19" }),
+      terminate({ tx, school }, { effectiveDate: "2026-01-19" }),
       /a partir de 20\/01\/2026/,
     );
-    await terminate(tx, school, { waivedInstallmentIds: [school.installmentIds[1]!] });
-    const { installments, settlements } = await contractState(tx, school);
+    await terminate({ tx, school }, { waivedInstallmentIds: [school.installmentIds[1]!] });
+    const { installments, settlements } = await contractState({ tx, school });
     assert.equal(installments[0]!.waivedAt, null);
     assert.deepEqual(settlements, []);
     const summary = await finance(tx, school.actorId).studentSummary({
@@ -199,15 +210,18 @@ void test("a pause in the past closes the enrollment as paused and releases what
     await markAttendance(tx, { ...school, date: "2026-01-14", status: "PRESENT" });
     await markAttendance(tx, { ...school, date: "2026-01-21", status: "ABSENT" });
     await assert.rejects(
-      terminate(tx, school, { kind: "PAUSE", effectiveDate: "2026-01-14" }),
+      terminate({ tx, school }, { kind: "PAUSE", effectiveDate: "2026-01-14" }),
       /a partir de 15\/01\/2026/,
     );
-    await terminate(tx, school, {
-      kind: "PAUSE",
-      effectiveDate: "2026-01-20",
-      waivedInstallmentIds: [school.installmentIds[0]!],
-    });
-    const { contract, installments, settlements } = await contractState(tx, school);
+    await terminate(
+      { tx, school },
+      {
+        kind: "PAUSE",
+        effectiveDate: "2026-01-20",
+        waivedInstallmentIds: [school.installmentIds[0]!],
+      },
+    );
+    const { contract, installments, settlements } = await contractState({ tx, school });
     assert.deepEqual(settlements, []);
     assert.equal(contract.terminatedAt?.toISOString(), "2026-01-20T15:00:00.000Z");
     // The decision was taken today, whatever date it takes effect.
@@ -242,7 +256,7 @@ void test("a future effective date is refused", async () => {
   await rolledBack(async (tx) => {
     const school = await siblingsFixture(tx);
     await assert.rejects(
-      terminate(tx, school, { effectiveDate: "2026-02-16" }),
+      terminate({ tx, school }, { effectiveDate: "2026-02-16" }),
       /não pode ser futura/,
     );
   });

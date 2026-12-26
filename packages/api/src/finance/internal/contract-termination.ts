@@ -414,22 +414,30 @@ function validateTermination(
     feePct: values.feePct,
     retainedChargesCents: values.retainedChargesCents,
   });
-  if (
-    new Set(waivedInstallmentIds).size !== waivedInstallmentIds.length ||
-    waivedInstallmentIds.some((id) => !settlement.overdueIds.includes(id))
-  )
+  assertWaivedSelection(waivedInstallmentIds, settlement);
+  assertSettlementTerms(values, { settlement, today: preview.today });
+  assertEnrollmentSelection(values, preview);
+  return { kind, effectiveDate, waivedInstallmentIds, settlement };
+}
+
+function assertWaivedSelection(ids: string[], { overdueIds }: TerminationSettlement): void {
+  if (new Set(ids).size !== ids.length || ids.some((id) => !overdueIds.includes(id)))
     throw badRequest("Escolha apenas parcelas vencidas deste contrato para cancelar sem cobrar.");
-  if (values.retainedChargesCents > settlement.keptChargesCents)
+}
+
+function assertSettlementTerms(
+  values: ContractTerminationConfirm,
+  { settlement, today }: { settlement: TerminationSettlement; today: string },
+): void {
+  const { totalCents, keptChargesCents } = settlement;
+  if (values.retainedChargesCents > keptChargesCents)
     throw badRequest(
       "Os encargos negociados não podem ultrapassar os encargos das parcelas mantidas na cobrança.",
     );
-  assertEnrollmentSelection(values, preview);
-  const { totalCents } = settlement;
-  if (totalCents > 0 && values.dueDate < preview.today)
+  if (totalCents > 0 && values.dueDate < today)
     throw badRequest("O vencimento do acerto deve ser hoje ou uma data futura.");
   if (!Number.isSafeInteger(totalCents) || totalCents > MAX_DATABASE_INTEGER_CENTS)
     throw badRequest("O valor do acerto ultrapassa o limite permitido.");
-  return { kind, effectiveDate, waivedInstallmentIds, settlement };
 }
 
 function assertEffectiveDate(effectiveDate: string, preview: TerminationPreview): void {
