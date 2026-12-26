@@ -129,6 +129,7 @@ export {
   makeupScheduleInputSchema,
 } from "./makeup.js";
 export {
+  contractEnrollmentFeeInputSchema,
   dueDaySchema,
   FINANCE_INSTALLMENTS_PAGE_SIZE,
   FINANCE_INSTALLMENTS_PAGE_SIZE_OPTIONS,
@@ -162,6 +163,7 @@ export {
   MAX_PAYMENT_METHOD_NAME_LENGTH,
 } from "./finance.js";
 export type {
+  ContractEnrollmentFeeInput,
   FinanceOverduePayerGroup,
   FinancePayerGroup,
   FinanceInstallmentRow,

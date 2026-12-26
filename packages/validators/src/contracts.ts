@@ -161,7 +161,8 @@ function scholarshipIssues(input: MaterialTerms): MaterialIssue[] {
 
 export function materialDueDatesInPeriod(
   schedule: NonNullable<ContractMaterialInput["schedule"]>,
-  period: { firstDueDate: string; startsOn: string; endsOn: string },
+  /** Without term limits only the first date and the order are checked. */
+  period: { firstDueDate: string; startsOn?: string | undefined; endsOn?: string | undefined },
 ): boolean {
   let previous = "";
   return schedule.every((row, index) => {
@@ -169,8 +170,8 @@ export function materialDueDatesInPeriod(
     const valid =
       (index !== 0 || due === period.firstDueDate) &&
       due >= previous &&
-      due >= period.startsOn &&
-      due <= period.endsOn;
+      (period.startsOn === undefined || due >= period.startsOn) &&
+      (period.endsOn === undefined || due <= period.endsOn);
     previous = due;
     return valid;
   });
@@ -269,10 +270,17 @@ export const createMonthlyContractInputSchema = z
     startsOn: civilDateSchema,
     endsOn: civilDateSchema.optional(),
     durationMonths: z.number().int().min(1).max(MAX_DURATION_MONTHS),
-    installmentCount: z.number().int().positive().optional(),
+    installmentCount: z
+      .number()
+      .int()
+      .positive()
+      .max(MAX_DURATION_MONTHS, `Use até ${MAX_DURATION_MONTHS} parcelas.`)
+      .optional(),
     firstDueDate: civilDateSchema,
     monthlyAmountCents: z.number().int().positive().max(MAX_MONTHLY_AMOUNT_CENTS),
     enrollmentFeeCents: z.number().int().nonnegative().max(MAX_PERSISTED_AMOUNT_CENTS).optional(),
+    /** Left out, the fee is due on the agreement date. */
+    enrollmentFeeDueDate: civilDateSchema.optional(),
     punctualityDiscountPct: percentage.optional(),
     scholarshipPct: scholarshipPercentage.optional(),
     scholarshipAgreement: z
@@ -342,29 +350,6 @@ export const createMonthlyContractInputSchema = z
         path: ["books"],
         message:
           "Todo livro do contrato gera uma cobrança. Escolha o livro e confira os termos, ou remova-o.",
-      });
-    }
-    if (!input.books && !input.renewedFromId && !input.material) {
-      context.addIssue({
-        code: "custom",
-        path: ["material", "stageIds"],
-        message: "Inclua o material para criar um novo contrato.",
-      });
-    }
-  })
-  .superRefine((input, context) => {
-    if (input.renewedFromId && (input.enrollmentFeeCents ?? 0) > 0) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["enrollmentFeeCents"],
-        message: "A rematrícula é gratuita.",
-      });
-    }
-    if (input.installmentCount !== undefined && input.installmentCount > input.durationMonths) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["installmentCount"],
-        message: "A quantidade de parcelas não pode ultrapassar a duração do contrato em meses.",
       });
     }
   })

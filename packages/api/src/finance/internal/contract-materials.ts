@@ -50,7 +50,8 @@ export async function materialOrderData(input: {
   settings: FinanceSettings | null;
   firstDueDate: string;
   scheduleAnchor?: { date: string; offset: number };
-  period?: { start: string; end: string };
+  /** Limits a planned schedule to a term; an empty period only checks the order of the dates. */
+  period?: { start?: string; end?: string };
   staffUserId: string;
 }): Promise<
   Prisma.OrderCreateWithoutContractInput & {
@@ -357,13 +358,14 @@ export async function addContractMaterial(input: {
       });
     return { orderId: existing.orderId, contractId: existing.order.contractId! };
   }
-  const { contractId, anchor, monthDistance, period } = await materialContract(database, values);
+  const { contractId, anchor, monthDistance } = await materialContract(database, values);
   const settings = await database.financeSettings.findUnique({ where: { id: "singleton" } });
   const data = await materialOrderData({
     database,
     settings,
     material: values.material,
-    ...(period && { period }),
+    // A sale posted later may fall due before or after the contract term.
+    period: {},
     firstDueDate: values.firstDueDate,
     ...(values.material.receivedMethod || values.material.schedule
       ? {}
@@ -402,13 +404,16 @@ async function materialContract(
   contractId: string;
   anchor: string;
   monthDistance: number;
-  period: { start: string; end: string } | null;
 }> {
   await database.$queryRaw`SELECT id FROM "Contract" WHERE id = ${values.contractId}::uuid FOR UPDATE`;
   const contract = await database.contract.findFirst({
     where: { id: values.contractId, deletedAt: null, terminatedAt: null },
     include: {
-      orders: { where: { kind: "TUITION", deletedAt: null, cancelledAt: null }, take: 1 },
+      orders: {
+        where: { kind: "TUITION", deletedAt: null, cancelledAt: null },
+        orderBy: { createdAt: "asc" },
+        take: 1,
+      },
     },
   });
   const first = contract && materialDueAnchor(contract);
@@ -420,25 +425,16 @@ async function materialContract(
   await claimPlannedBooks(database, { values, slots });
   const anchor = toDateOnlyString(first);
   const monthDistance = monthsBetween(anchor, values.firstDueDate);
-  const period = contractPeriod(contract);
-  assertFirstDueDate(values, { anchor, monthDistance, period });
-  return { contractId: contract.id, anchor, monthDistance, period };
+  assertFirstDueDate(values, { anchor, monthDistance });
+  return { contractId: contract.id, anchor, monthDistance };
 }
 
 function assertFirstDueDate(
   values: AddContractMaterialInput,
-  {
-    anchor,
-    monthDistance,
-    period,
-  }: { anchor: string; monthDistance: number; period: { start: string; end: string } | null },
+  { anchor, monthDistance }: { anchor: string; monthDistance: number },
 ): void {
-  // A planned schedule may start any day inside the contract; other purchases follow tuition.
-  if (values.material.schedule) {
-    if (!period || values.firstDueDate < period.start || values.firstDueDate > period.end)
-      throw badRequest("O primeiro vencimento deve estar na vigência do contrato.");
-    return;
-  }
+  // A planned schedule may start on any day; other purchases follow tuition.
+  if (values.material.schedule) return;
   if (!values.material.receivedMethod && values.semester === undefined)
     assertMaterialDueDate({ anchor, monthDistance, firstDueDate: values.firstDueDate });
 }
@@ -452,14 +448,6 @@ function monthIndex(date: string): number {
 
 function monthsBetween(from: string, to: string): number {
   return monthIndex(to) - monthIndex(from);
-}
-
-function contractPeriod(contract: {
-  startsOn: Date | null;
-  endsOn: Date | null;
-}): { start: string; end: string } | null {
-  if (!contract.startsOn || !contract.endsOn) return null;
-  return { start: toDateOnlyString(contract.startsOn), end: toDateOnlyString(contract.endsOn) };
 }
 
 function materialDueAnchor(contract: {

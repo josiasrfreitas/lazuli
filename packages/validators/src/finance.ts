@@ -25,6 +25,9 @@ const FINANCE_DUE_DAY_TWENTY_FIFTH = 25;
 const MAX_PAYMENT_METHOD_CODE_LENGTH = 64;
 export const MAX_PAYMENT_METHOD_NAME_LENGTH = 60;
 
+const MAX_PERSISTED_AMOUNT_CENTS = 2_147_483_647;
+const MAX_ORDER_INSTALLMENTS = 120;
+
 const requiredText = z.string().trim().min(1, REQUIRED_TEXT_MESSAGE);
 const optionalText = z.string().trim().min(1, REQUIRED_TEXT_MESSAGE).nullish();
 
@@ -302,25 +305,81 @@ const orderCommercialFieldsSchema = z.object({
   principalAmountCents: z
     .number()
     .int("Valor principal deve ser inteiro.")
-    .positive("Valor principal deve ser maior que zero."),
+    .positive("Valor principal deve ser maior que zero.")
+    .max(MAX_PERSISTED_AMOUNT_CENTS, "O valor ultrapassa o limite permitido."),
   installmentCount: z
     .number()
     .int("Quantidade de parcelas deve ser inteira.")
-    .min(1, "Informe ao menos uma parcela."),
-  startDate: dateOnlyInputSchema,
-  dueDay: dueDaySchema,
+    .min(1, "Informe ao menos uma parcela.")
+    .max(MAX_ORDER_INSTALLMENTS, `Use até ${MAX_ORDER_INSTALLMENTS} parcelas.`)
+    .default(1),
+  /** First due date, on any day, past or future; the next installments follow it monthly. */
+  firstDueDate: civilDateSchema.optional(),
+  /** Older form: the first installment falls on the next `dueDay` after `startDate`. */
+  startDate: dateOnlyInputSchema.optional(),
+  dueDay: dueDaySchema.optional(),
   signedOrderArtifactId: z.string().uuid("Identificador de artefato invalido.").optional(),
 });
 
+function checkOrderSchedule(
+  input: Pick<
+    z.infer<typeof orderCommercialFieldsSchema>,
+    "principalAmountCents" | "installmentCount" | "firstDueDate" | "startDate" | "dueDay"
+  >,
+  context: z.RefinementCtx,
+): void {
+  const derived = input.startDate !== undefined && input.dueDay !== undefined;
+  const partial = input.startDate !== undefined || input.dueDay !== undefined;
+  if (input.firstDueDate === undefined ? !derived : partial)
+    context.addIssue({
+      code: "custom",
+      path: ["firstDueDate"],
+      message: "Informe o primeiro vencimento.",
+    });
+  if (input.principalAmountCents < input.installmentCount)
+    context.addIssue({
+      code: "custom",
+      path: ["installmentCount"],
+      message: "Cada parcela deve ter pelo menos um centavo.",
+    });
+}
+
 /**
- * Input for `finance.createOrder` (S-FIN-1). Payer existence and beneficiary student
- * validation are enforced in the service layer.
+ * Input for `finance.createOrder` (S-FIN-1): one charge of any kind, on its own or linked to a
+ * current or finished contract. A linked charge is owed by the contract's payer, so it takes
+ * `contractId` in place of `payer`. Existence checks are enforced in the service layer.
  */
 export const financeCreateOrderInputSchema = orderCommercialFieldsSchema
   .extend({
-    payer: financePayerInputSchema,
+    /** Makes retries return the first charge; required when a contract is linked. */
+    commandId: z.string().uuid().optional(),
+    contractId: z.string().uuid("Identificador de contrato invalido.").optional(),
+    payer: financePayerInputSchema.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine(checkOrderSchedule)
+  .superRefine((input, context) => {
+    if ((input.contractId === undefined) === (input.payer === undefined))
+      context.addIssue({
+        code: "custom",
+        path: ["payer"],
+        message: input.contractId
+          ? "O pagador desta cobrança é o do contrato."
+          : "Informe o pagador ou escolha um contrato.",
+      });
+    if (input.contractId && !input.commandId)
+      context.addIssue({
+        code: "custom",
+        path: ["commandId"],
+        message: "Informe o identificador da operação.",
+      });
+    if (input.contractId && input.kind === "MATERIAL")
+      context.addIssue({
+        code: "custom",
+        path: ["kind"],
+        message: "Use a venda de livro para cobrar material neste contrato.",
+      });
+  });
 
 /**
  * Input for `finance.updateOrder` (S-FIN-1 edit cutoff). Payer changes are out of scope
@@ -330,7 +389,8 @@ export const financeUpdateOrderInputSchema = orderCommercialFieldsSchema
   .extend({
     orderId: z.string().uuid(INVALID_ORDER_ID_MESSAGE),
   })
-  .strict();
+  .strict()
+  .superRefine(checkOrderSchedule);
 
 export const financeRegisterPaymentInputSchema = z
   .object({
@@ -472,6 +532,33 @@ export const financeRemovePlannedBookInputSchema = z
   .strict();
 
 export type FinanceRemovePlannedBookInput = z.infer<typeof financeRemovePlannedBookInputSchema>;
+
+/**
+ * Input for `finance.setContractEnrollmentFee`: the fee the contract should have. Null removes it.
+ */
+export const contractEnrollmentFeeInputSchema = z
+  .object({
+    contractId: z.string().uuid(),
+    fee: z
+      .object({
+        amountCents: z
+          .number()
+          .int()
+          .positive("Informe um valor maior que zero.")
+          .max(MAX_PERSISTED_AMOUNT_CENTS, "O valor ultrapassa o limite permitido."),
+        dueDate: civilDateSchema,
+      })
+      .strict()
+      .nullable(),
+    reason: z.string().trim().max(MAX_CANCELLATION_REASON_LENGTH).optional(),
+  })
+  .strict()
+  .refine(
+    (input) => input.fee !== null || (input.reason?.length ?? 0) >= MIN_CANCELLATION_REASON_LENGTH,
+    { path: ["reason"], message: "Informe o motivo da remoção." },
+  );
+
+export type ContractEnrollmentFeeInput = z.infer<typeof contractEnrollmentFeeInputSchema>;
 
 /**
  * Input for `finance.waiveInstallment` (S-FIN-5).

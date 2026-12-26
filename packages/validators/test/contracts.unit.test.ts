@@ -34,30 +34,18 @@ const TOO_LONG_QUERY_LENGTH = 81;
 const TOO_LONG_QUERY = "a".repeat(TOO_LONG_QUERY_LENGTH);
 
 void describe("monthly contract input", () => {
-  void it("accepts an optional enrollment fee on an initial contract and keeps renewals free", () => {
-    assert.equal(
-      createMonthlyContractInputSchema.parse({ ...VALID_INPUT, enrollmentFeeCents: 12_500 })
-        .enrollmentFeeCents,
-      12_500,
-    );
-    assert.equal(
-      createMonthlyContractInputSchema.parse({
-        ...VALID_INPUT,
-        renewedFromId: VALID_INPUT.commandId,
-        enrollmentFeeCents: 0,
-      }).enrollmentFeeCents,
-      0,
-    );
-    const renewal = createMonthlyContractInputSchema.safeParse({
-      ...VALID_INPUT,
-      renewedFromId: VALID_INPUT.commandId,
-      enrollmentFeeCents: 12_500,
-    });
-    assert.equal(renewal.success, false);
-    assert.deepEqual(
-      renewal.error?.issues.map((issue) => issue.path.join(".")),
-      ["enrollmentFeeCents"],
-    );
+  void it("accepts an optional enrollment fee with its own due date on new contracts and renewals", () => {
+    const fee = { enrollmentFeeCents: 12_500, enrollmentFeeDueDate: "2026-02-07" };
+    for (const origin of [{}, { renewedFromId: VALID_INPUT.commandId }]) {
+      const parsed = createMonthlyContractInputSchema.parse({ ...VALID_INPUT, ...origin, ...fee });
+      assert.equal(parsed.enrollmentFeeCents, 12_500);
+      assert.equal(parsed.enrollmentFeeDueDate, "2026-02-07");
+    }
+    assert.equal(createMonthlyContractInputSchema.parse(VALID_INPUT).enrollmentFeeCents, undefined);
+  });
+  void it("does not require material on a new contract", () => {
+    const { material: _material, ...withoutMaterial } = VALID_INPUT;
+    assert.equal(createMonthlyContractInputSchema.safeParse(withoutMaterial).success, true);
   });
   void it("accepts civil dates, the full duration and price limits, and four decimal places", () => {
     const parsed = createMonthlyContractInputSchema.parse({
@@ -291,7 +279,7 @@ void describe("special installment count", () => {
       );
     });
   }
-  for (const installmentCount of [0, -1, 1.5, 13, Number.POSITIVE_INFINITY]) {
+  for (const installmentCount of [0, -1, 1.5, 121, Number.POSITIVE_INFINITY]) {
     void it(`rejects ${installmentCount} at the quantity field`, () => {
       const result = createMonthlyContractInputSchema.safeParse({
         ...VALID_INPUT,
