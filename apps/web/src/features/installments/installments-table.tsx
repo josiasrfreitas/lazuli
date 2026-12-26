@@ -97,8 +97,8 @@ function installmentIdentityColumns(grouped: boolean): DataTableColumn<FinanceIn
     {
       id: "origin",
       header: copyPt.source2,
-      width: "narrow",
-      cell: (row) => installmentVm(row, "").origin,
+      width: "standard",
+      cell: (row) => <span className="break-words">{installmentVm(row, "").origin}</span>,
     },
     ...(grouped
       ? []

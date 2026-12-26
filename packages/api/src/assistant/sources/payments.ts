@@ -17,6 +17,7 @@ import {
 } from "./contract.js";
 import { calendarDate, calendarFields, cents, complete, dateRange } from "./events.js";
 import { installments } from "./installments.js";
+import { describedCharge } from "./labels.js";
 
 export const paymentColumns = {
   pagamento: field("Pagamento", reference),
@@ -45,6 +46,7 @@ export const payments: Source = {
     parcela: field("Parcela", reference),
     contrato: field("Contrato", reference),
     tipo: installments.columns.tipo!,
+    descricao: installments.columns.descricao!,
     original_reais: field("Valor original", quantity("reais")),
     estorno_integral: field("Estorno integral", flag),
   },
@@ -64,7 +66,9 @@ export const payments: Source = {
         ...allocationAmounts,
         installmentId: true,
         paymentEntry: { select: receiptFields },
-        installment: { select: { order: { select: { kind: true, contractId: true } } } },
+        installment: {
+          select: { order: { select: { kind: true, contractId: true, description: true } } },
+        },
       },
       take: limit + 1,
     });
@@ -81,6 +85,7 @@ export const payments: Source = {
         parcela: references.token(row.installmentId),
         contrato: order.contractId ? references.token(order.contractId) : null,
         tipo: order.kind,
+        descricao: describedCharge(references, order.description),
         metodo: entry.method,
         original_reais: row.amountCents / cents,
         estorno_reais: reversed / cents,

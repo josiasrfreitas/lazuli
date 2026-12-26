@@ -13,6 +13,7 @@ import {
 } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { useContractFilters } from "./contract-filters";
+import { ContractConfirmationNotice } from "./contract-confirmation-notice";
 import { ContractSetup } from "./contract-setup";
 import { ContractsTable } from "./contracts-table";
 import { ContractsToolbar } from "./contracts-toolbar";
@@ -59,6 +60,14 @@ export function NewContractDialog({
               offer={operation.offer}
               pending={operation.pending}
               completeLabel="Criar contrato"
+              reviewNotice={
+                operation.confirmation && (
+                  <ContractConfirmationNotice
+                    confirmation={operation.confirmation}
+                    terms={operation.terms}
+                  />
+                )
+              }
               onComplete={operation.submit}
               onBack={() => operation.close(false)}
             />

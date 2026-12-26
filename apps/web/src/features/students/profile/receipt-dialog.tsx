@@ -9,7 +9,7 @@ import {
   type FinanceInstallmentRow,
 } from "@lazuli/validators";
 import { uploadPaymentProof } from "~/features/installments/payment/payment-proof";
-import { originLabel } from "~/features/installments/view-model";
+import { chargeLabel } from "~/features/installments/view-model";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
@@ -51,7 +51,7 @@ export function ReceiptDialog({
 }
 
 function receiptSubject(row: FinanceInstallmentRow): string {
-  const name = row.material?.name ?? originLabel(row.origin);
+  const name = row.material?.name ?? chargeLabel(row);
   return row.scheduleTotal === 1
     ? name
     : formatMessage(copyPt.formatInstallmentOf2, name, row.sequenceNumber, row.scheduleTotal);

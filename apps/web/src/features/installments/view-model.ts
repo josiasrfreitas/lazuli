@@ -61,7 +61,7 @@ export function overduePayerSummaryVm(group: FinanceOverduePayerGroup): OverdueP
 export function installmentVm(row: FinanceInstallmentRow, today: string): InstallmentVm {
   return {
     sequence: formatMessage(copyPt.formatOf3, row.sequenceNumber, row.scheduleTotal),
-    origin: originLabel(row.origin),
+    origin: chargeLabel(row),
     dueDate: formatDateOnlyBR(row.dueDate),
     badge: installmentStatusBadge(row, today),
   };
@@ -74,6 +74,14 @@ export function originLabel(origin: FinanceInstallmentRow["origin"]): string {
     MATERIAL: "Material",
     OTHER: copyPt.other,
   }[origin];
+}
+
+/** The name of a charge: what staff wrote says more than its kind, and replaces "Outro". */
+export function chargeLabel(row: Pick<FinanceInstallmentRow, "origin" | "description">): string {
+  if (!row.description) return originLabel(row.origin);
+  return row.origin === "OTHER"
+    ? row.description
+    : `${originLabel(row.origin)} · ${row.description}`;
 }
 type InstallmentStatusRow = Pick<
   FinanceInstallmentRow,

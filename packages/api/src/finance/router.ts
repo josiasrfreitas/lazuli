@@ -6,7 +6,7 @@ import { moneySeries } from "./internal/money-series.js";
 import { TRPCError } from "@trpc/server";
 import { assertCapability } from "../trpc/rbac.js";
 import { activityMoney, manualChargesDescription } from "../activity/format.js";
-import { payerSubject, orderSubject, installmentSubject } from "../activity/subjects.js";
+import { payerSubject, installmentSubject } from "../activity/subjects.js";
 import { activityTransaction } from "../activity/record.js";
 import { createServiceLogger, logDevelopmentProcess } from "@lazuli/logging";
 import {
@@ -30,7 +30,6 @@ import {
   paymentOperationSchema,
   financeAddInstallmentAdjustmentInputSchema,
   financeBatchReconcileInputSchema,
-  financeCreateOrderInputSchema,
   financeInstallmentsInputSchema,
   financeStudentSummaryInputSchema,
   financeInstallmentsOutputSchema,
@@ -38,7 +37,6 @@ import {
   financeReversePaymentInputSchema,
   financeCreatePaymentMethodInputSchema,
   financeSettingsInputSchema,
-  financeUpdateOrderInputSchema,
   financeWaiveInstallmentInputSchema,
   payerCreateProcedureInputSchema,
   createMonthlyContractInputSchema,
@@ -54,17 +52,18 @@ import {
   contractPreviewPdfStatus,
 } from "./contract-preview-pdf.js";
 import { restructureProcedures } from "./restructure-procedures.js";
+import { chargeProcedures } from "./charge-procedures.js";
 import { finance } from "./index.js";
 import { installmentPayments, studentPayments } from "./payment-proofs.js";
 import { createPaymentMethod } from "./payment-methods.js";
 import { treatmentProcedures } from "./treatment-procedures.js";
 import { contractMaterialProcedures } from "./contract-material-procedures.js";
+import { enrollmentFeeProcedures } from "./enrollment-fee-procedures.js";
 import { renewalTerms } from "./internal/renewal.js";
 
 const AGREEMENT_TRANSACTION_TIMEOUT_MS = 30_000;
 const INSTALLMENTS_TRANSACTION_TIMEOUT_MS = 15_000;
 /** Ten years of monthly receivables is far beyond any material plan. */
-const CREATE_ORDER_ACTION = "finance.createOrder";
 const processLogger = createServiceLogger("web");
 const expensesProcedure = capabilityProcedure("expenses");
 const ONE_YEAR = 12;
@@ -470,6 +469,7 @@ export const financeRouter = router({
     finance(ctx.db, ctx.staffUser.id).contractMaterialOptions(),
   ),
   ...contractMaterialProcedures,
+  ...enrollmentFeeProcedures,
   listContracts: contractsProcedure
     .input(listContractsInputSchema)
     .query(({ ctx, input }) =>
@@ -494,27 +494,7 @@ export const financeRouter = router({
   readContractOffer: adminProcedure.query(({ ctx }) =>
     finance(ctx.db, ctx.staffUser.id).readContractOffer(),
   ),
-  createOrder: contractsProcedure.input(financeCreateOrderInputSchema).mutation(({ ctx, input }) =>
-    activityTransaction(ctx, {
-      action: CREATE_ORDER_ACTION,
-      work: (tx) => finance(tx, ctx.staffUser.id).createOrder(input),
-      describe: async (result, database) => ({
-        subject: await orderSubject(database, result.order.id),
-        description: `Valor: ${activityMoney(result.order.principalAmountCents)}.`,
-        deduplicationKey: `finance.createOrder:${result.order.id}`,
-      }),
-    }),
-  ),
-  updateOrder: contractsProcedure.input(financeUpdateOrderInputSchema).mutation(({ ctx, input }) =>
-    activityTransaction(ctx, {
-      action: "finance.updateOrder",
-      work: (tx) => finance(tx, ctx.staffUser.id).updateOrder(input),
-      describe: async (result, database) => ({
-        subject: await orderSubject(database, result.order.id),
-        description: `Valor: ${activityMoney(result.order.principalAmountCents)}.`,
-      }),
-    }),
-  ),
+  ...chargeProcedures,
   registerPayment: contractsProcedure
     .input(financeRegisterPaymentInputSchema)
     .mutation(async ({ ctx, input }) => {

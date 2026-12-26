@@ -235,7 +235,7 @@ function registerUpdateOrderCutoffErrors(): void {
       },
     });
 
-    assert.equal(await rejectionMessage(updateOrderFixture(created)), ORDER_LOCKED_MESSAGE);
+    assert.match(await rejectionMessage(updateOrderFixture(created)), /Estorne o pagamento/);
   });
 
   void it("rejects updates after an installment waiver exists", async () => {

@@ -271,6 +271,11 @@ function ContractNotes({ contract }: { contract: FinanceContract }): ReactElemen
 }
 
 function itemName(item: FinanceSchedule): string {
+  if (!item.description) return kindName(item);
+  return item.kind === "OTHER" ? item.description : `${kindName(item)} · ${item.description}`;
+}
+
+function kindName(item: FinanceSchedule): string {
   if (item.kind === "ENROLLMENT_FEE") return copyPt.enrollmentFee;
   if (item.kind === "OTHER") return copyPt.otherBilling;
   if (item.kind === "TUITION") return copyPt.tuitionPayments;

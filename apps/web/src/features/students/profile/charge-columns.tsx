@@ -5,7 +5,7 @@ import { isNegotiableInstallment } from "@lazuli/domain";
 import { Button, Tooltip, TooltipContent, TooltipTrigger, type DataTableColumn } from "@lazuli/ui";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
 import type { InstallmentSituation } from "~/features/installments/column-policy";
-import { originLabel } from "~/features/installments/view-model";
+import { chargeLabel } from "~/features/installments/view-model";
 import { formatDateOnlyBR } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
@@ -24,7 +24,7 @@ export type ChargeHandlers = {
 function chargeSubject(row: FinanceInstallmentRow): string {
   return formatMessage(
     copyPt.formatInstallmentOfDue2,
-    row.material?.name ?? originLabel(row.origin),
+    row.material?.name ?? chargeLabel(row),
     row.sequenceNumber,
     row.scheduleTotal,
     formatDateOnlyBR(row.dueDate),

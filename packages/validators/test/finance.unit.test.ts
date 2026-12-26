@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import {
   FINANCE_INSTALLMENTS_PAGE_SIZE,
+  contractEnrollmentFeeInputSchema,
   dueDaySchema,
   financeAddInstallmentAdjustmentInputSchema,
   financeBatchReconcileInputSchema,
@@ -68,6 +69,78 @@ for (const beneficiaryStudentIds of [[], [STUDENT_ID, ORDER_ID]]) {
     );
   });
 }
+
+function paths(value: Record<string, string | number | object | undefined>): string[] {
+  const result = financeCreateOrderInputSchema.safeParse(value);
+  return result.error?.issues.map((issue) => issue.path.join(".")) ?? [];
+}
+
+void describe("flexible charge input", () => {
+  const charge = {
+    kind: "OTHER",
+    beneficiaryStudentIds: [STUDENT_ID],
+    principalAmountCents: 9900,
+    firstDueDate: "2025-11-17",
+  };
+  const payer = { mode: "existing", payerId: PAYER_ID };
+
+  void it("accepts any past day in one installment, with a payer or with a contract", () => {
+    const loose = financeCreateOrderInputSchema.parse({ ...charge, payer });
+    assert.equal(loose.firstDueDate, "2025-11-17");
+    assert.equal(loose.installmentCount, 1);
+    const linked = { ...charge, contractId: ORDER_ID, commandId: ARTIFACT_ID };
+    assert.deepEqual(paths(linked), []);
+  });
+
+  void it("takes the payer from the contract and needs exactly one of them", () => {
+    assert.deepEqual(paths(charge), ["payer"]);
+    assert.deepEqual(paths({ ...charge, payer, contractId: ORDER_ID, commandId: ARTIFACT_ID }), [
+      "payer",
+    ]);
+  });
+
+  void it("needs a command to link a charge and sends contract books to the sale", () => {
+    assert.deepEqual(paths({ ...charge, contractId: ORDER_ID }), ["commandId"]);
+    assert.deepEqual(
+      paths({ ...charge, kind: "MATERIAL", contractId: ORDER_ID, commandId: ARTIFACT_ID }),
+      ["kind"],
+    );
+    assert.deepEqual(paths({ ...charge, kind: "MATERIAL", payer }), []);
+  });
+
+  void it("needs one schedule form and at least one cent in each installment", () => {
+    assert.deepEqual(paths({ ...charge, payer, startDate: START_DATE, dueDay: 10 }), [
+      "firstDueDate",
+    ]);
+    assert.deepEqual(paths({ ...charge, payer, firstDueDate: undefined }), ["firstDueDate"]);
+    assert.deepEqual(paths({ ...charge, payer, principalAmountCents: 2, installmentCount: 3 }), [
+      "installmentCount",
+    ]);
+    assert.deepEqual(paths({ ...charge, payer, principalAmountCents: 2_147_483_648 }), [
+      "principalAmountCents",
+    ]);
+  });
+});
+
+void describe("contract enrollment fee input", () => {
+  const contractId = ORDER_ID;
+  void it("sets an amount and any date, and asks why a fee is removed", () => {
+    const fee = { amountCents: 12_500, dueDate: "2025-01-31" };
+    assert.deepEqual(contractEnrollmentFeeInputSchema.parse({ contractId, fee }).fee, fee);
+    const removal = { contractId, fee: null };
+    assert.equal(contractEnrollmentFeeInputSchema.safeParse(removal).success, false);
+    assert.equal(
+      contractEnrollmentFeeInputSchema.safeParse({ ...removal, reason: "Isenção acordada" })
+        .success,
+      true,
+    );
+    assert.equal(
+      contractEnrollmentFeeInputSchema.safeParse({ contractId, fee: { ...fee, amountCents: 0 } })
+        .success,
+      false,
+    );
+  });
+});
 
 void describe("finance enum input", () => {
   void it("accepts only the school due-day options", () => {
@@ -141,10 +214,15 @@ void describe("finance order input", () => {
       signedOrderArtifactId: undefined,
     });
 
-    assert.equal(existing.payer.mode, "existing");
-    assert.equal(existing.startDate.toISOString(), "2026-02-01T00:00:00.000Z");
-    assert.equal(inline.payer.mode, "create");
-    assert.equal(inline.payer.name, "Responsavel");
+    assert.equal(existing.payer?.mode, "existing");
+    assert.equal(existing.startDate?.toISOString(), "2026-02-01T00:00:00.000Z");
+    assert.deepEqual(inline.payer, {
+      mode: "create",
+      name: "Responsavel",
+      documentType: "RG",
+      documentNumber: "1234567",
+      phone: "82999990000",
+    });
   });
 
   void it("rejects commercial order fields that cannot generate installments", () => {

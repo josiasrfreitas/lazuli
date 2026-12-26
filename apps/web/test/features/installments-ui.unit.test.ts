@@ -304,8 +304,8 @@ void test("flat and grouped rows show distinct origins under visible column head
   );
   for (const markup of [flat, grouped]) {
     assert.match(markup, />Origem<\/th>/u);
-    assert.match(markup, />Mensalidade<\/td>/u);
-    assert.match(markup, />Taxa de matrícula<\/td>/u);
+    assert.match(markup, />Mensalidade(?:<\/span>)?<\/td>/u);
+    assert.match(markup, />Taxa de matrícula(?:<\/span>)?<\/td>/u);
     assert.doesNotMatch(markup, /<thead[^>]*sr-only/u);
   }
   assert.equal(countMatches(grouped, /data-slot="overdue-payer-group"/gu), 1);

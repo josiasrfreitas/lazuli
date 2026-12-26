@@ -9,6 +9,7 @@ import type { Context, StaffUser } from "../trpc/context.js";
 import { recordActivity } from "../activity/record.js";
 import { payerSubject } from "../activity/subjects.js";
 import { holdsCapability } from "../trpc/rbac.js";
+import { chargeDescription } from "./internal/charge-source.js";
 import { toDateOnlyString } from "./internal/shared.js";
 import {
   activeAllocation,
@@ -126,7 +127,7 @@ type StudentPaymentsPage = {
     date: string;
     amountCents: number;
     availableAmountCents: number;
-    installments: Array<{ sequenceNumber: number; kind: OrderKind }>;
+    installments: Array<{ sequenceNumber: number; kind: OrderKind; description: string | null }>;
     reversals: Array<{
       id: string;
       kind: "CANCELLATION" | "REFUND";
@@ -162,7 +163,7 @@ export async function studentPayments(
         where: studentPaymentAllocationWhere(input.studentId),
         select: {
           installment: {
-            select: { sequenceNumber: true, order: { select: { kind: true } } },
+            select: { sequenceNumber: true, order: { select: { kind: true, description: true } } },
           },
         },
       },
@@ -194,6 +195,7 @@ export async function studentPayments(
       installments: allocations.map(({ installment }) => ({
         sequenceNumber: installment.sequenceNumber,
         kind: installment.order.kind,
+        description: chargeDescription(installment.order),
       })),
       date: toDateOnlyString(row.date),
       availableAmountCents: paymentAmounts(row).available,

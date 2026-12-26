@@ -8,18 +8,22 @@ import {
   useState,
   type FormEvent,
   type ReactElement,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown } from "lucide-react";
 import { ToastAlert, Button } from "@lazuli/ui";
 import { parseDateBR } from "~/lib/masks";
 import type { FormProps } from "./contract-form-fields";
-import { contractInputFromFields, durationFromDates } from "./contract-form-model";
+import {
+  contractInputFromFields,
+  durationFromDates,
+  MAX_CONTRACT_MONTHS,
+} from "./contract-form-model";
 import type { ContractFormState, ContractOperation } from "./new-contract-state";
 import { validatePrice } from "./new-contract-state";
 import {
   firstInvalidStep,
-  MAX_CONTRACT_MONTHS,
   setupSteps,
   setupTitles,
   setupTuitionPreview,
@@ -43,6 +47,8 @@ type Props = {
   studentKnown?: boolean;
   renewedFromId?: string;
   allowEnrollmentFee?: boolean;
+  /** Shown under the review, such as values that need a confirmation. */
+  reviewNotice?: ReactNode;
   billingFirstDueDate?: { value: string; onChange: (value: string) => void };
   deferStudentValidation?: boolean;
   parseInput?: () => ReturnType<typeof contractInputFromFields>;
@@ -188,7 +194,7 @@ function useSetupData(props: Props): {
     change: state.change,
     offer: offer.data,
     preview,
-    onMonthlyAmountBlur: () => validatePrice(state, offer.data),
+    onMonthlyAmountBlur: () => validatePrice(state),
   };
   return { fields, material, preview, formProps };
 }
@@ -530,6 +536,7 @@ function SetupStepFields({
         {...formProps}
         material={material}
         onEdit={onEdit}
+        notice={props.reviewNotice}
         billingFirstDueDate={props.billingFirstDueDate?.value}
       />
     );

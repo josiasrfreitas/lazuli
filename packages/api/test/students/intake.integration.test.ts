@@ -6,7 +6,7 @@ import {
 import { literalNote } from "../support/note-text.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, beforeEach, it } from "node:test";
+import { after, beforeEach, it, type TestContext } from "node:test";
 import type { RouterInputs } from "@lazuli/api";
 import { db } from "@lazuli/db";
 import { studentIntakeEnrollSchema } from "@lazuli/validators";
@@ -97,7 +97,9 @@ function input(): RouterInputs["students"]["enrollNew"] {
   };
 }
 
-void it("preserves literal student notes during enrollment in a class", async (testContext) => {
+async function contractIntake(
+  testContext: TestContext,
+): Promise<RouterInputs["students"]["enrollNew"]> {
   const base = await harness.seedBaseScenario();
   const values = input();
   const prefix = harness.ns.prefix + "contract ";
@@ -110,7 +112,6 @@ void it("preserves literal student notes during enrollment in a class", async (t
     await db.contract.deleteMany({ where: contract });
     await cleanContractPayers(prefix);
   });
-  values.student.notes = literalNote;
   values.contract = {
     ...terms,
     newStudent: values.student,
@@ -121,11 +122,62 @@ void it("preserves literal student notes during enrollment in a class", async (t
   values.leadRegistration = null;
   values.classId = base.classId;
   values.stageId = base.stageId;
+  return values;
+}
+
+void it("preserves literal student notes during enrollment in a class", async (testContext) => {
+  const values = await contractIntake(testContext);
+  values.student.notes = literalNote;
   const caller = harness.caller(undefined, now);
   const result = await caller.students.enrollNew(values);
   assert.ok(result.enrollmentId);
   const profile = await caller.students.byId({ id: result.studentId });
   assert.equal(profile.notes, literalNote);
+});
+
+/** The school limits here are R$ 200 for the lowest tuition and one installment a month. */
+for (const [name, terms, expected] of [
+  [
+    "a tuition of R$ 25 under the floor",
+    { monthlyAmountCents: 2500 },
+    { count: 12, amounts: [2500] },
+  ],
+  [
+    "120 installments in 12 months",
+    { monthlyAmountCents: 25_000, installmentCount: 120 },
+    { count: 120, amounts: [2500] },
+  ],
+] as const) {
+  void it(`registers a student with ${name} once confirmed`, async (testContext) => {
+    const values = await contractIntake(testContext);
+    values.contract = { ...values.contract!, ...terms };
+    const caller = harness.caller(undefined, now);
+    const result = await caller.students.enrollNew(values);
+    const installments = await db.installment.findMany({
+      where: { order: { kind: "TUITION", contract: { studentId: result.studentId } } },
+      select: { amountCents: true },
+    });
+    assert.equal(installments.length, expected.count);
+    assert.deepEqual(
+      [...new Set(installments.map(({ amountCents }) => amountCents))],
+      expected.amounts,
+    );
+  });
+}
+
+void it("still refuses a registration with an impossible tuition", async (testContext) => {
+  const values = await contractIntake(testContext);
+  const caller = harness.caller(undefined, now);
+  for (const terms of [
+    { monthlyAmountCents: -2500 },
+    { installmentCount: 121 },
+    { firstDueDate: "2091-02-30" },
+  ])
+    await assert.rejects(
+      caller.students.enrollNew({ ...values, contract: { ...values.contract!, ...terms } }),
+      { code: "BAD_REQUEST" },
+    );
+  assert.equal(await db.student.count({ where: { fullName: values.student.fullName } }), 0);
 });
 
 void it("commits a beginner lead and documented student once and leaves the class pending", async () => {

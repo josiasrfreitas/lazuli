@@ -241,23 +241,24 @@ function PaymentRowSummary({ payment }: { payment: Payment }): ReactElement {
   );
 }
 
-function paymentReference(payment: Payment): string {
+export function paymentReference(payment: Pick<Payment, "installments">): string {
+  // A charge posted with a name is known by it, not by its kind or number.
+  const named = payment.installments.flatMap((item) => item.description ?? []);
+  const installments = payment.installments.filter((item) => !item.description);
   const tuition = [
     ...new Set(
-      payment.installments
-        .filter((item) => item.kind === "TUITION")
-        .map((item) => item.sequenceNumber),
+      installments.filter((item) => item.kind === "TUITION").map((item) => item.sequenceNumber),
     ),
   ].toSorted((left, right) => left - right);
   const labels =
     tuition.length > 0
       ? [`${tuition.length === 1 ? copyPt.installment : copyPt.installments} ${tuition.join(", ")}`]
       : [];
-  if (payment.installments.some((item) => item.kind === "MATERIAL"))
+  if (installments.some((item) => item.kind === "MATERIAL"))
     labels.push(copyPt.educationalMaterial);
-  if (payment.installments.some((item) => item.kind === "ENROLLMENT_FEE"))
-    labels.push(copyPt.enrollment);
-  if (payment.installments.some((item) => item.kind === "OTHER")) labels.push(copyPt.otherCharges);
+  if (installments.some((item) => item.kind === "ENROLLMENT_FEE")) labels.push(copyPt.enrollment);
+  if (installments.some((item) => item.kind === "OTHER")) labels.push(copyPt.otherCharges);
+  labels.push(...new Set(named));
   return labels.join(" · ") || copyPt.receipt2;
 }
 

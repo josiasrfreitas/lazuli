@@ -11,6 +11,7 @@ export {
 export {
   contractMaterialInputSchema,
   addContractMaterialInputSchema,
+  contractBookDueDates,
   materialDueDatesInPeriod,
 } from "./contracts.js";
 export type { ContractMaterialInput, AddContractMaterialInput } from "./contracts.js";
@@ -129,6 +130,7 @@ export {
   makeupScheduleInputSchema,
 } from "./makeup.js";
 export {
+  contractEnrollmentFeeInputSchema,
   dueDaySchema,
   FINANCE_INSTALLMENTS_PAGE_SIZE,
   FINANCE_INSTALLMENTS_PAGE_SIZE_OPTIONS,
@@ -139,6 +141,8 @@ export {
   financeOverduePayerGroupSchema,
   financeInstallmentCountsSchema,
   financeInstallmentRowSchema,
+  chargeSourceSchema,
+  type ChargeSource,
   financeInstallmentsInputSchema,
   financeStudentSummaryInputSchema,
   financeInstallmentsOutputSchema,
@@ -151,6 +155,8 @@ export {
   financeUpdateOrderInputSchema,
   financeWaiveInstallmentInputSchema,
   financeCancelMaterialOrderInputSchema,
+  financeCancelChargeInputSchema,
+  type FinanceCancelChargeInput,
   financeRemovePlannedBookInputSchema,
   installmentAdjustmentTypeSchema,
   orderKindSchema,
@@ -162,6 +168,7 @@ export {
   MAX_PAYMENT_METHOD_NAME_LENGTH,
 } from "./finance.js";
 export type {
+  ContractEnrollmentFeeInput,
   FinanceOverduePayerGroup,
   FinancePayerGroup,
   FinanceInstallmentRow,

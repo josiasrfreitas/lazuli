@@ -8,6 +8,7 @@ import {
   month,
   category,
   field,
+  label,
   reference,
   person,
   quantity,
@@ -19,6 +20,7 @@ import {
   type Source,
   type ReadContext,
 } from "./contract.js";
+import { describedCharge } from "./labels.js";
 const money = quantity("reais");
 const cents = 100;
 
@@ -70,6 +72,7 @@ export const installments: Source = {
         OTHER: "Outro",
       }),
     ),
+    descricao: field("Descrição da cobrança", label),
     pagador: field("Pagador", person),
     aluno: field("Aluno", person),
     beneficiarios: field("Beneficiários", quantity("people")),
@@ -134,6 +137,7 @@ export async function installmentRows(
       pedido: references.token(item.orderId),
       numero: item.sequenceNumber,
       tipo: item.origin,
+      descricao: describedCharge(references, item.description),
       pagador: references.token(item.payer.id),
       aluno: item.beneficiaries.length === 1 && only ? references.token(only.studentId) : null,
       beneficiarios: item.beneficiaries.length,

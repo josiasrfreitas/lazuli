@@ -12,8 +12,21 @@ export type MonthlyContractTerms = {
   maximumDiscountPct: number;
   punctualityDiscountPct: number;
   scholarshipPct?: number | undefined;
+  /** Planned due dates of the books sold with the contract. */
+  bookDueDates?: readonly string[] | undefined;
 };
 
+/** A commercial condition worth reviewing. It never blocks the contract. */
+export type ContractWarning = {
+  code:
+    | "INSTALLMENTS_EXCEED_DURATION"
+    | "ABOVE_PRICE_CEILING"
+    | "BELOW_DISCOUNT_FLOOR"
+    | "BOOK_DUE_OUTSIDE_TERM";
+  message: string;
+};
+
+const MAX_INSTALLMENT_COUNT = 120;
 const PERCENT_UNITS = 1_000_000;
 const PERCENT_TO_UNITS = 10_000;
 const YEAR_END = 4;
@@ -101,9 +114,10 @@ export function previewMonthlyContract(terms: MonthlyContractTerms): {
   onTimeMonthlyCents: number;
   floorCents: number;
   installments: Array<{ sequenceNumber: number; amountCents: number; dueDate: string }>;
+  warnings: ContractWarning[];
 } {
   const installmentCount = terms.installmentCount ?? terms.durationMonths;
-  assertInstallmentCount(installmentCount, terms.durationMonths);
+  assertInstallmentCount(installmentCount);
   // Validate the reference price before applying the separately agreed scholarship.
   persistiblePrincipalCents(terms.durationMonths, terms.monthlyAmountCents);
   const scholarshipPct = terms.scholarshipPct ?? 0;
@@ -113,6 +127,8 @@ export function previewMonthlyContract(terms: MonthlyContractTerms): {
     throw new Error("A bolsa parcial deve manter uma mensalidade de pelo menos um centavo.");
   }
   const principalAmountCents = terms.durationMonths * chargedMonthlyCents;
+  if (principalAmountCents > 0 && principalAmountCents < installmentCount)
+    throw new Error("Cada parcela deve ter pelo menos um centavo.");
   const numerator =
     BigInt(terms.tuitionCeilingCents) *
     BigInt(PERCENT_UNITS - Math.round(terms.maximumDiscountPct * PERCENT_TO_UNITS));
@@ -121,10 +137,9 @@ export function previewMonthlyContract(terms: MonthlyContractTerms): {
     chargedMonthlyCents,
     scholarshipPct > 0 ? 0 : terms.punctualityDiscountPct,
   );
-  if (terms.monthlyAmountCents < floorCents)
-    throw new Error("Mensalidade acordada abaixo do mínimo autorizado.");
+  const endsOn = terms.endsOn ?? addCalendarMonths(terms.startsOn, terms.durationMonths);
   return {
-    endsOn: terms.endsOn ?? addCalendarMonths(terms.startsOn, terms.durationMonths),
+    endsOn,
     chargedMonthlyCents,
     principalAmountCents,
     onTimeMonthlyCents,
@@ -137,12 +152,45 @@ export function previewMonthlyContract(terms: MonthlyContractTerms): {
       amountCents,
       dueDate: addCalendarMonths(terms.firstDueDate, index),
     })),
+    warnings: contractWarnings(terms, { installmentCount, floorCents, endsOn }),
   };
 }
 
-function assertInstallmentCount(count: number, durationMonths: number): void {
-  if (Number.isInteger(count) && count >= 1 && count <= durationMonths) return;
-  throw new Error("Informe uma quantidade inteira entre 1 e a duração do contrato em meses.");
+function contractWarnings(
+  terms: MonthlyContractTerms,
+  {
+    installmentCount,
+    floorCents,
+    endsOn,
+  }: { installmentCount: number; floorCents: number; endsOn: string },
+): ContractWarning[] {
+  const warnings: ContractWarning[] = [];
+  if (installmentCount > terms.durationMonths)
+    warnings.push({
+      code: "INSTALLMENTS_EXCEED_DURATION",
+      message: "Há mais parcelas do que meses de contrato.",
+    });
+  if (terms.monthlyAmountCents > terms.tuitionCeilingCents)
+    warnings.push({
+      code: "ABOVE_PRICE_CEILING",
+      message: "A mensalidade está acima do valor de referência.",
+    });
+  if (terms.monthlyAmountCents < floorCents)
+    warnings.push({
+      code: "BELOW_DISCOUNT_FLOOR",
+      message: "A mensalidade está abaixo do mínimo com o desconto máximo.",
+    });
+  if (terms.bookDueDates?.some((due) => due < terms.startsOn || due > endsOn))
+    warnings.push({
+      code: "BOOK_DUE_OUTSIDE_TERM",
+      message: "Há vencimento de livro fora da vigência do contrato.",
+    });
+  return warnings;
+}
+
+function assertInstallmentCount(count: number): void {
+  if (Number.isInteger(count) && count >= 1 && count <= MAX_INSTALLMENT_COUNT) return;
+  throw new Error(`Informe uma quantidade inteira entre 1 e ${MAX_INSTALLMENT_COUNT} parcelas.`);
 }
 
 function assertScholarshipPercent(percent: number): void {

@@ -467,12 +467,14 @@ finance.contractMaterialOptions              query     -     yes           yes  
 finance.planContractMaterials                mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.addContractMaterial                  mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.cancelMaterialOrder                  mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.setContractEnrollmentFee             mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.removePlannedBook                    mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.listContracts                        query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.searchContractParties                query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.readContractOffer                    query     -     yes           yes    yes          yes        -        -                    -
 finance.createOrder                          mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.updateOrder                          mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.cancelCharge                         mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.registerPayment                      mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.reversePayment                       mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.batchReconcile                       mutation  -     yes           yes    yes          -          -        -                    contracts-receivables

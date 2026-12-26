@@ -1,5 +1,4 @@
 "use client";
-import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import {
   useCallback,
@@ -12,16 +11,21 @@ import {
   type SetStateAction,
 } from "react";
 import { addCalendarMonths } from "@lazuli/domain";
-import { tuitionFloorCents } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
-import { formatBRLFromCents, formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
+import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
 import { parseDateBR } from "~/lib/masks";
+import {
+  contractConfirmation,
+  useConfirmedTerms,
+  type ConfirmedTerms,
+  type ContractConfirmation,
+} from "./contract-confirmation";
 import type { FormProps } from "./contract-form-fields";
 import {
   contractInputFromFields,
-  contractPreview,
   durationFromDates,
   emptyContractFields,
+  previewContractInput,
   suggestMonthlyAmount,
   type ContractFields,
 } from "./contract-form-model";
@@ -180,7 +184,7 @@ export function fieldErrors(parsed: ParsedInput, hasPreview: boolean): Errors {
     for (const issue of parsed.error.issues) assignIssue(errors, issue);
   }
   if (parsed.success && !hasPreview)
-    errors.monthlyAmount = "A mensalidade acordada deve respeitar o piso autorizado.";
+    errors.monthlyAmount = "Confira a mensalidade, a bolsa e a quantidade de parcelas.";
   return errors;
 }
 
@@ -345,32 +349,25 @@ export type ContractOperation = {
     isError: boolean;
     refetch: () => void;
   };
-  preview: ReturnType<typeof contractPreview>;
+  confirmation: ContractConfirmation | null;
+  terms: ConfirmedTerms;
   pending: boolean;
-  validateMonthlyAmount: () => void;
   close: (next: boolean) => void;
   submit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
 };
 
-export function monthlyAmountError(text: string, offer: FormProps["offer"]): string | undefined {
+/** Only an impossible amount is an error; one under the school floor is confirmed at the end. */
+export function monthlyAmountError(text: string): string | undefined {
   const value = text.trim();
   const amount = Math.round(Number(value.replace(",", ".")) * CENTS_PER_REAL);
   if (!/^\d+(?:[.,]\d{1,2})?$/u.test(value) || !Number.isSafeInteger(amount) || amount <= 0) {
     return copyPt.enterAValidMonthlyFee;
   }
-  if (!offer) return undefined;
-  const floor = tuitionFloorCents(offer.tuitionCeilingCents, offer.maximumDiscountPct);
-  if (amount < floor) {
-    return formatMessage(
-      copyPt.formatTheAgreedMonthlyTuitionMustBeAtLeast,
-      formatBRLFromCents(floor),
-    );
-  }
   return undefined;
 }
 
-export function validatePrice(state: ContractFormState, offer: FormProps["offer"]): void {
-  state.setFieldError("monthlyAmount", monthlyAmountError(state.fields.monthlyAmount, offer));
+export function validatePrice(state: ContractFormState): void {
+  state.setFieldError("monthlyAmount", monthlyAmountError(state.fields.monthlyAmount));
 }
 
 export function useContractOffer(
@@ -398,28 +395,41 @@ export function useContractOperation(input: ContractOperationInput): ContractOpe
   const create = trpc.finance.createMonthlyContract.useMutation();
   const submitting = useRef(false);
   const utils = trpc.useUtils();
-  const preview = contractPreview(state.fields, offer.data);
+  const terms = useConfirmedTerms();
+  const parsed = contractInputFromFields(state.fields, state.commandId.current);
+  const confirmation = contractConfirmation(parsed, offer.data);
+  const reset = (): void => {
+    state.reset();
+    terms.confirm("");
+  };
   const close = (next: boolean): void => {
     if (!next && submitting.current) return;
-    if (!next) state.reset();
+    if (!next) reset();
     input.onOpenChange(next);
+  };
+  /** Shows what the contract still needs: a valid value, or a confirmation of unusual ones. */
+  const ready = (): boolean => {
+    const preview = previewContractInput(parsed, offer.data);
+    if (!preview) {
+      state.setErrors(fieldErrors(parsed, false));
+      focusFirstInvalid(state.popup);
+      return false;
+    }
+    if (!confirmation || confirmation.key === terms.confirmedKey) return true;
+    terms.ask(confirmation.key);
+    return false;
   };
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (submitting.current) return;
-    const parsed = contractInputFromFields(state.fields, state.commandId.current);
-    if (!parsed.success || !preview) {
-      state.setErrors(fieldErrors(parsed, Boolean(preview)));
-      focusFirstInvalid(state.popup);
-      return;
-    }
+    if (!ready() || !parsed.success) return;
     try {
       submitting.current = true;
       await create.mutateAsync(parsed.data);
       void utils.finance.searchContractParties.invalidate();
       void utils.students.invalidate();
       input.onCreated();
-      state.reset();
+      reset();
       input.onOpenChange(false);
     } catch (error) {
       void utils.finance.readMaterialPrice.invalidate();
@@ -432,10 +442,10 @@ export function useContractOperation(input: ContractOperationInput): ContractOpe
   };
   return {
     offer,
-    preview,
+    confirmation,
+    terms,
     pending: create.isPending,
     close,
     submit,
-    validateMonthlyAmount: () => validatePrice(state, offer.data),
   };
 }

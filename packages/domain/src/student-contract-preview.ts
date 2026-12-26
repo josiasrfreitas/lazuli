@@ -29,6 +29,8 @@ export type StudentContractPreviewInput = {
   onTimeMonthlyCents: number | null;
   /** An empty list denotes confirmed zero charge. Null denotes unknown terms. */
   materialInstallmentsCents: readonly number[] | null;
+  /** The contract was agreed with no book at all, so there is no stage to review. */
+  withoutMaterial?: boolean | undefined;
   materialOffers: readonly MaterialOffer[];
   priorMaterialPayments: readonly { books: readonly string[]; paidOn: string }[];
   contractualObservations: string;
@@ -191,6 +193,7 @@ function missingContractingParty(input: StudentContractPreviewInput): string[] {
 }
 
 function stagesNeedReview(input: StudentContractPreviewInput): boolean {
+  if (input.withoutMaterial && input.stages.length === 0) return false;
   // EX3 records previously paid books without a new material purchase.
   const alreadyPaid =
     input.materialInstallmentsCents?.length === 0 &&
