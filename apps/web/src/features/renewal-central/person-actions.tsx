@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
 
-import { Button } from "@lazuli/ui";
+import { Button, cn } from "@lazuli/ui";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
@@ -10,6 +10,7 @@ import {
   mayConfirm,
   mayMove,
   mayUnconfirm,
+  occupancy,
   roomsFor,
   roomSchedule,
   roomTitle,
@@ -210,8 +211,13 @@ export function OtherRooms({
             <li key={room.id} className="lz-arrive flex h-12 items-center gap-2">
               <span className="grid min-w-0 flex-1">
                 <span className="truncate text-control">{roomSchedule(room)}</span>
-                <span className="text-caption tabular-nums text-muted-foreground">
-                  {room.taken}/{room.capacity}
+                <span
+                  className={cn(
+                    "text-caption tabular-nums",
+                    room.vacant > 0 ? "text-muted-foreground" : "text-warning",
+                  )}
+                >
+                  {occupancy(room, 1)}
                 </span>
               </span>
               <Button

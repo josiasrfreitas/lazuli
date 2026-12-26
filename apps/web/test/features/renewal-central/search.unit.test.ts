@@ -3,7 +3,13 @@ import { it } from "node:test";
 
 import copyPt from "../../../src/i18n/pt";
 import type { RegisteredStudent } from "../../../src/features/class-formation/student-details";
-import type { Board, Person } from "../../../src/features/renewal-central/model";
+import {
+  occupancy,
+  roomsFor,
+  type Board,
+  type Person,
+  type Room,
+} from "../../../src/features/renewal-central/model";
 import { mayChooseStage, stageChoices } from "../../../src/features/renewal-central/person-actions";
 import { preparable } from "../../../src/features/renewal-central/prepare-button";
 import { findPeople } from "../../../src/features/renewal-central/search";
@@ -117,4 +123,24 @@ void it("asks the stage of who never studied here, among every track", () => {
 void it("counts to prepare only who the server would bring", () => {
   const [one] = board().unprepared;
   assert.equal(preparable({ unprepared: [one!, { ...one!, preparable: false }] }), 1);
+});
+
+const room = (id: string, values: Partial<Room>): Room =>
+  ({ id, stageId: "e1", scheduleType: "REGULAR", capacity: 8, ...values }) as Room;
+
+void it("offers full rooms after the others, and never a taken VIP room", () => {
+  const rooms = [
+    room("full", { taken: 8, vacant: 0 }),
+    room("vip", { scheduleType: "VIP", capacity: 1, taken: 1, vacant: 0 }),
+    room("free", { taken: 5, vacant: 3 }),
+  ];
+  const person = { roomId: null, stageId: "e1" } as Person;
+  const offered = roomsFor(rooms, { person });
+  assert.deepEqual(
+    offered.map(({ id }) => id),
+    ["free", "full"],
+  );
+  assert.equal(occupancy(offered[0]!, 1), "5/8");
+  assert.equal(occupancy(offered[0]!, 4), "5/8, passa do limite");
+  assert.equal(occupancy(offered[1]!, 1), "8/8, passa do limite");
 });

@@ -84,7 +84,9 @@ async function destinations(
     const next = used.get(id) ?? new Set<string>();
     if (next.has(row.studentId)) throw badRequest("Aluno já ocupa uma vaga nesta turma.");
     next.add(row.studentId);
-    if (next.size > room.capacity) throw badRequest("Não há vagas para todo o grupo.");
+    // Other rooms may go over: the screen shows it, and the team decides.
+    if (room.scheduleType === "VIP" && next.size > room.capacity)
+      throw badRequest("Não há vagas para todo o grupo.");
     used.set(id, next);
   }
   return targets;
