@@ -51,7 +51,7 @@ function answering(server: Server): Answer {
     if (server.signedOut) return { refused: "Sessão ausente.", code: "UNAUTHORIZED" };
     if (path === "finance.paymentMethods") return { data: METHODS };
     if (path === "finance.previewPayments")
-      return { data: quotes(input as { items: { installmentId: string }[] }) };
+      return { data: quotes(input as Parameters<typeof quotes>[0]) };
     if (path === "finance.confirmPayments") {
       const command = input as PaymentOperationInput;
       server.sent.push(command);
@@ -90,7 +90,7 @@ const router = {
 };
 async function openPage(server = newServer()): Promise<Server> {
   unmount = await mount(
-    <AppRouterContext.Provider value={router as never}>
+    <AppRouterContext.Provider value={router}>
       <NuqsTestingAdapter>
         <InstallmentsPage />
       </NuqsTestingAdapter>
@@ -132,7 +132,11 @@ const pay = (): Promise<void> =>
 const escape = (): Promise<void> =>
   settle(() =>
     (document.activeElement ?? document.body).dispatchEvent(
-      new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      new globalThis.window.KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
     ),
   );
 /** The selection bar comes after the button at the top of the page. */

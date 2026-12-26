@@ -4,10 +4,10 @@ import type { ReactElement } from "react";
 import { Button } from "@lazuli/ui";
 
 /** The server refused the call before doing anything: only signing in again is missing. */
-export function isSignedOut(error: unknown): boolean {
+export function isSignedOut(error: object | null | undefined): boolean {
   return (
     error instanceof Error &&
-    (error as { data?: { code?: string } | null }).data?.code === "UNAUTHORIZED"
+    (error as Error & { data?: { code?: string } | null }).data?.code === "UNAUTHORIZED"
   );
 }
 

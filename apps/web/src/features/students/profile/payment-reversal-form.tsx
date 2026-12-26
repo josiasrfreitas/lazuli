@@ -161,8 +161,20 @@ function reversalTotals(
   };
 }
 
+/** Tells the dialog whether the form still says what it opened with. */
+function useTouched(fields: ReversalFields, onChange: (touched: boolean) => void): void {
+  const { kind, amounts, date, method, reference, reason, proof } = fields;
+  const typed = JSON.stringify([kind, amounts, date, method, reference, reason, proof?.name]);
+  const [untouched] = useState(typed);
+  const touched = typed !== untouched;
+  useEffect(() => {
+    onChange(touched);
+    return () => onChange(false);
+  }, [onChange, touched]);
+}
+
 const useReversalFields = (props: FormProps): ReversalFields => {
-  const { options, attempt, onTouchedChange } = props;
+  const { options, attempt } = props;
   const today = saoPauloDateOnly(new Date());
   const defaults = reversalDefaults(attempt, today);
   const [kind, setKind] = useState<Kind>(defaults.kind);
@@ -177,17 +189,9 @@ const useReversalFields = (props: FormProps): ReversalFields => {
   const [error, setError] = useState("");
   const [signedOut, setSignedOut] = useState(false);
   const [committedId, setCommittedId] = useState<string | null>(null);
-  const [uploadId] = useState(() => crypto.randomUUID());
-  const [commandId] = useState(() => crypto.randomUUID());
+  const [ids] = useState(() => ({ uploadId: crypto.randomUUID(), commandId: crypto.randomUUID() }));
   const reverse = trpc.finance.reversePayment.useMutation();
   const [uploading, setUploading] = useState(false);
-  const typed = JSON.stringify([kind, amounts, date, method, reference, reason]);
-  const [untouched] = useState(typed);
-  const touched = typed !== untouched || proof !== undefined;
-  useEffect(() => {
-    onTouchedChange(touched);
-    return () => onTouchedChange(false);
-  }, [onTouchedChange, touched]);
   const { allocations, total, tooMuch } = reversalTotals(options, amounts);
   const busy = reverse.isPending || uploading;
   const locked = busy || Boolean(attempt) || Boolean(committedId);
@@ -213,8 +217,7 @@ const useReversalFields = (props: FormProps): ReversalFields => {
     setSignedOut,
     committedId,
     setCommittedId,
-    uploadId,
-    commandId,
+    ...ids,
     reverse,
     uploading,
     setUploading,
@@ -268,6 +271,30 @@ function isReversalRejected(error_: Error | null): boolean {
   return ["BAD_REQUEST", "CONFLICT", "FORBIDDEN"].includes(code ?? "");
 }
 
+function explainFailure({
+  props,
+  state,
+  failure,
+}: {
+  props: FormProps;
+  state: ReversalFields;
+  failure: Error | null;
+}): void {
+  if (isSignedOut(failure)) {
+    // Nothing was recorded. The form keeps its command id, so sending again is the same command.
+    if (!props.uncertain) props.onAttemptChange(null);
+    state.setSignedOut(true);
+    return;
+  }
+  const rejected = isReversalRejected(failure);
+  if (rejected) {
+    props.onAttemptChange(null);
+    void props.onStale();
+  }
+  props.onUncertainChange(!rejected);
+  state.setError(reversalErrorMessage(failure, rejected));
+}
+
 function useConfirmAction(input: {
   props: FormProps;
   state: ReversalFields;
@@ -287,20 +314,7 @@ function useConfirmAction(input: {
       state.setCommittedId(result.id);
       await (command.kind === "REFUND" && state.proof ? upload(result.id) : props.onSaved());
     } catch (error_) {
-      const failure = error_ instanceof Error ? error_ : null;
-      if (isSignedOut(failure)) {
-        // Nothing was recorded. The form keeps its command id, so sending again is the same command.
-        if (!props.uncertain) props.onAttemptChange(null);
-        state.setSignedOut(true);
-        return;
-      }
-      const rejected = isReversalRejected(failure);
-      if (rejected) {
-        props.onAttemptChange(null);
-        void props.onStale();
-      }
-      props.onUncertainChange(!rejected);
-      state.setError(reversalErrorMessage(failure, rejected));
+      explainFailure({ props, state, failure: error_ instanceof Error ? error_ : null });
     } finally {
       props.onBusyChange(false);
     }
@@ -349,6 +363,7 @@ function useSubmitAction(input: {
 
 export function PaymentReversalForm(props: FormProps): ReactElement {
   const state = useReversalFields(props);
+  useTouched(state, props.onTouchedChange);
   const upload = useUploadAction(props, state);
   const confirm = useConfirmAction({ props, state, upload });
   const submit = useSubmitAction({ props, state, confirm });

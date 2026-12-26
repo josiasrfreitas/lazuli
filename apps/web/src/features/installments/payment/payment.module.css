@@ -94,9 +94,6 @@
   flex: 1;
   flex-direction: column;
 }
-.body {
-  min-width: 0;
-}
 .notice {
   display: grid;
   flex-shrink: 0;
@@ -641,7 +638,7 @@
     margin-inline: -1.5rem;
     padding-inline: 1.5rem;
   }
-  .form .body {
+  .form [data-slot="dialog-body"] {
     margin-inline: 0;
     padding-inline: 0;
     overflow: visible;

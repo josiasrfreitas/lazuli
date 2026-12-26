@@ -281,7 +281,7 @@ export function PaymentForm({
       <fieldset disabled={isLocked(state)} className="contents">
         <legend className="sr-only">{copyPt.dataFromReceipt}</legend>
         <div ref={fields} className="contents">
-          <DialogBody className={cn(styles.body, "flex flex-col gap-1 pt-4 pb-2")}>
+          <DialogBody className="flex flex-col gap-1 pt-4 pb-2">
             {last && <LastPayment payment={last} state={state} />}
             {shown.length === 1 && only ? (
               <SingleCharge key={only.row.installmentId} line={only} state={state} />

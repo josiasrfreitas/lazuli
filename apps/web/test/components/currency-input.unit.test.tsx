@@ -26,11 +26,13 @@ const field = (): HTMLInputElement => document.querySelector<HTMLInputElement>("
 const shown = (): string => field().value.replaceAll(/\s/gu, " ");
 const selection = (): (number | null)[] => [field().selectionStart, field().selectionEnd];
 const fire = (event: Event): Promise<void> => settle(() => field().dispatchEvent(event));
-const pointerDown = (): Event => new window.MouseEvent("pointerdown", { bubbles: true });
-const click = (): Event => new window.MouseEvent("click", { bubbles: true });
+const pointerDown = (): Event => new globalThis.window.MouseEvent("pointerdown", { bubbles: true });
+const click = (): Event => new globalThis.window.MouseEvent("click", { bubbles: true });
 async function keys(text: string): Promise<void> {
   for (const key of text)
-    await fire(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    await fire(
+      new globalThis.window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+    );
 }
 
 void it("replaces the amount on screen with the first digits typed", async () => {

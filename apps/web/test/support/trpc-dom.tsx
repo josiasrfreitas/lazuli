@@ -35,7 +35,7 @@ Object.assign(globalThis, {
 window.Element.prototype.scrollIntoView = () => {};
 window.Element.prototype.getAnimations = () => [];
 // jsdom has none; Base UI's checkbox forwards its clicks as one.
-Object.assign(window, { PointerEvent: window.PointerEvent ?? window.MouseEvent });
+if (!("PointerEvent" in window)) Object.assign(window, { PointerEvent: window.MouseEvent });
 
 /** What a fake answer carries; the app reads it through its own types. */
 export type Wire = object | null;

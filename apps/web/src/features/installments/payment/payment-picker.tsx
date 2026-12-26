@@ -94,32 +94,41 @@ function ChargeSearch({
           }}
         />
       </div>
-      {query.isError && isSignedOut(query.error) && (
-        <div className={styles.searchStatus}>
-          <SessionExpired
-            onSignedIn={() => {
-              field.current?.querySelector("input")?.focus();
-              void query.refetch();
-            }}
-          />
-        </div>
-      )}
-      {query.isError && !isSignedOut(query.error) && (
-        <div>
-          <Button type="button" size="sm" variant="secondary" onClick={() => void query.refetch()}>
-            {copyPt.searchFailedTryAgain}
-          </Button>
-        </div>
+      {query.isError && (
+        <SearchFailure
+          error={query.error}
+          onRetry={() => {
+            // The pressed button goes away with the notice.
+            field.current?.querySelector("input")?.focus();
+            void query.refetch();
+          }}
+        />
       )}
       {!query.isError && (
         <SearchResults
-          rows={data && (data.view === "all" || data.view === "paid") ? data.rows : null}
+          rows={data && "rows" in data ? data.rows : null}
           state={state}
           payers={payers}
           fetching={query.isFetching}
         />
       )}
       <SearchPagination page={page} pages={data?.pageCount ?? 1} setPage={setPage} />
+    </div>
+  );
+}
+
+function SearchFailure({ error, onRetry }: { error: object; onRetry: () => void }): ReactElement {
+  if (isSignedOut(error))
+    return (
+      <div className={styles.searchStatus}>
+        <SessionExpired onSignedIn={onRetry} />
+      </div>
+    );
+  return (
+    <div>
+      <Button type="button" size="sm" variant="secondary" onClick={onRetry}>
+        {copyPt.searchFailedTryAgain}
+      </Button>
     </div>
   );
 }

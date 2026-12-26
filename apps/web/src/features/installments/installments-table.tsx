@@ -80,10 +80,17 @@ function InstallmentAmount({
 
 function NamedPerson({
   person,
+  payerName,
 }: {
   person: FinanceInstallmentRow["beneficiaries"][number];
+  payerName: string;
 }): ReactElement {
-  const hint = namesakeHint(person.namesake);
+  const { namesake } = person;
+  // The payer's column, right beside it, usually says the responsible already.
+  const hint =
+    namesake?.className && namesake.responsible === payerName
+      ? namesake.className
+      : namesakeHint(namesake);
   return (
     <span className="block">
       {person.fullName}
@@ -130,7 +137,7 @@ function installmentIdentityColumns(grouped: boolean): DataTableColumn<FinanceIn
         <span className="break-words">
           {row.beneficiaries.length === 0 && "—"}
           {row.beneficiaries.map((person) => (
-            <NamedPerson key={person.studentId} person={person} />
+            <NamedPerson key={person.studentId} person={person} payerName={row.payer.name} />
           ))}
         </span>
       ),
