@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { createCaller } from "@lazuli/api";
 import { db, Prisma, type TransactionClient } from "@lazuli/db";
+import type { AddContractMaterialInput } from "@lazuli/validators";
 import { readAcquiredStages } from "../../src/finance/index.js";
 import { readMaterialCoverage, soldStages } from "@lazuli/db/material-purchases";
 import { finance } from "../../src/finance/index.js";
@@ -1569,5 +1570,56 @@ void it("plans book receivables without a payment method at nominal value", asyn
     assert.equal(first?.line?.materialReceipt?.chargedCents, 20000);
     assert.equal(first?.line?.materialReceipt?.feeCents, 0);
     assert.equal(first?.line?.materialReceipt?.plannedMethod, undefined);
+  });
+});
+
+void it("sells a book due outside the term at creation and later on a terminated contract", async () => {
+  await scenario(async (tx, { stageId, values }) => {
+    const service = finance(tx, ADMIN.id);
+    const price = (await service.readMaterialPrice())!.adult;
+    const book = (id: string, dueDate: string): AddContractMaterialInput["material"] => ({
+      stageIds: [id],
+      category: "ADULT",
+      payment: "CASH",
+      installmentCount: 1,
+      quoteVersion: price.version,
+      expectedTotalCents: price.cashCents,
+      firstDueDate: dueDate,
+      schedule: [{ externalInstallments: 1, dueDate }],
+    });
+    const contract = await service.createMonthlyContract({
+      ...values,
+      books: [{ stageId, acquisitionSemester: null, acquisition: book(stageId, "2031-01-10") }],
+    });
+    const dueDates = async (): Promise<string[]> => {
+      const lines = await tx.installment.findMany({
+        where: { order: { contractId: contract.id, kind: "MATERIAL" } },
+        orderBy: { dueDate: "asc" },
+      });
+      return lines.map((line) => line.dueDate.toISOString().slice(0, 10));
+    };
+    assert.deepEqual(await dueDates(), ["2031-01-10"]);
+    const { version } = await service.previewTermination(contract.id, NOW);
+    await service.confirmTermination(
+      {
+        contractId: contract.id,
+        commandId: randomUUID(),
+        version,
+        reason: "Mudança de cidade",
+        feePct: 0,
+        retainedChargesCents: 0,
+        dueDate: "2031-01-10",
+        enrollmentIds: [],
+        acknowledged: true,
+      },
+      NOW,
+    );
+    await service.addContractMaterial({
+      commandId: randomUUID(),
+      contractId: contract.id,
+      firstDueDate: "2031-02-10",
+      material: book(await nextStage(tx, stageId), "2031-02-10"),
+    });
+    assert.deepEqual(await dueDates(), ["2031-01-10", "2031-02-10"]);
   });
 });

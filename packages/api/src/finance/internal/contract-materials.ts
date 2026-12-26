@@ -407,7 +407,7 @@ async function materialContract(
 }> {
   await database.$queryRaw`SELECT id FROM "Contract" WHERE id = ${values.contractId}::uuid FOR UPDATE`;
   const contract = await database.contract.findFirst({
-    where: { id: values.contractId, deletedAt: null, terminatedAt: null },
+    where: { id: values.contractId, deletedAt: null },
     include: {
       orders: {
         where: { kind: "TUITION", deletedAt: null, cancelledAt: null },
