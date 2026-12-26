@@ -151,13 +151,14 @@ export async function saveMove(
 export async function restructureSchedule(
   database: FinanceDatabase,
   { contractId, now }: { contractId: string; now: Date },
-): Promise<{ rows: RestructureRow[] }> {
+): Promise<{ rows: RestructureRow[]; orderId: string | null }> {
   const contract = await database.contract.findFirst({
     where: { id: contractId, deletedAt: null },
     select: {
       orders: {
         where: { kind: "TUITION", deletedAt: null, cancelledAt: null },
-        select: { installments: { where: { deletedAt: null }, select: { id: true } } },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, installments: { where: { deletedAt: null }, select: { id: true } } },
       },
     },
   });
@@ -182,6 +183,8 @@ export async function restructureSchedule(
     };
   });
   return {
+    // Named apart from the rows, so a contract left without installments can still receive one.
+    orderId: contract.orders[0]?.id ?? null,
     rows: rows.toSorted(
       (left, right) =>
         left.dueDate.localeCompare(right.dueDate) || left.sequenceNumber - right.sequenceNumber,

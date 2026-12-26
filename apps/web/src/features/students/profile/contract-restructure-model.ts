@@ -18,6 +18,12 @@ export type DraftLine = {
   /** Waived or paid: only the date may change. */
   dateOnly?: boolean;
 };
+/** What the draft is checked against; an emptied contract has an order but no rows. */
+export type RestructureSource = {
+  rows: readonly ScheduleRow[];
+  orderId: string | null;
+  endsOn: string | null;
+};
 export type RestructureAction = "redistribute" | "remove";
 /** What staff are building: which installments move, how, and any extra ones. */
 export type RestructureDraft = {
@@ -177,7 +183,7 @@ function selectionOperations(
 
 function addedOperations(
   draft: RestructureDraft,
-  { orderId, errors }: { orderId: string | undefined; errors: DraftErrors },
+  { orderId, errors }: { orderId: string | null; errors: DraftErrors },
 ): Operation[] {
   if (!orderId) return [];
   return draft.added.map((line) => {
@@ -187,18 +193,20 @@ function addedOperations(
   });
 }
 
-function tuitionOrder(draft: RestructureDraft, rows: readonly ScheduleRow[]): string | undefined {
+function tuitionOrder(draft: RestructureDraft, source: RestructureSource): string | null {
+  const { rows, orderId } = source;
   const chosen = rows.find((row) => draft.selected.includes(row.installmentId)) ?? rows[0];
-  return chosen?.orderId;
+  return chosen?.orderId ?? orderId;
 }
 
 /** The preview request, or the fields to fix first. */
 export function draftOperations(
   draft: RestructureDraft,
-  { rows, endsOn }: { rows: readonly ScheduleRow[]; endsOn: string | null },
+  source: RestructureSource,
 ): { input: RestructureInput; errors: DraftErrors } {
+  const { rows, endsOn } = source;
   const errors: DraftErrors = {};
-  const orderId = tuitionOrder(draft, rows);
+  const orderId = tuitionOrder(draft, source);
   const operations = [
     ...selectionOperations(draft, { rows, errors }),
     ...addedOperations(draft, { orderId, errors }),
@@ -216,9 +224,10 @@ export function draftOperations(
 /** The contract's tuition before and after the draft, or null while a field is still invalid. */
 export function draftTotal(
   draft: RestructureDraft,
-  { rows, endsOn }: { rows: readonly ScheduleRow[]; endsOn: string | null },
+  source: RestructureSource,
 ): { beforeCents: number; afterCents: number } | null {
-  const { input, errors } = draftOperations(draft, { rows, endsOn });
+  const { rows } = source;
+  const { input, errors } = draftOperations(draft, source);
   const untouched = input.operations.length === 0;
   if (!untouched && Object.keys(errors).length > 0) return null;
   const beforeCents = rows.reduce((sum, row) => sum + row.amountCents, 0);

@@ -15,7 +15,7 @@ import {
   type DraftErrors,
   type RestructureDraft,
   type RestructureInput,
-  type ScheduleRow,
+  type RestructureSource,
 } from "./contract-restructure-model";
 import { RestructureFields } from "./contract-restructure-fields";
 import { RestructureReview, RestructureTotal } from "./contract-restructure-review";
@@ -40,7 +40,7 @@ export function ContractRestructureDialog({
     { retry: false, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false },
   );
   if (rows.data)
-    return <RestructureEditor contract={contract} rows={rows.data.rows} onClose={onClose} />;
+    return <RestructureEditor contract={contract} schedule={rows.data} onClose={onClose} />;
   return (
     <TaskDialog
       title={copyPt.restructureContract}
@@ -140,11 +140,11 @@ function useRestructure(contract: Contract, onClose: () => void): Flow {
 
 function RestructureEditor({
   contract,
-  rows,
+  schedule,
   onClose,
 }: {
   contract: Contract;
-  rows: ScheduleRow[];
+  schedule: Pick<RestructureSource, "rows" | "orderId">;
   onClose: () => void;
 }): ReactElement {
   const [draft, setDraft] = useState<RestructureDraft>(EMPTY_DRAFT);
@@ -152,8 +152,8 @@ function RestructureEditor({
   const [reason, setReason] = useState("");
   const flow = useRestructure(contract, onClose);
 
-  const total =
-    previewTotal(flow.review?.preview) ?? draftTotal(draft, { rows, endsOn: contract.endsOn });
+  const source = { ...schedule, endsOn: contract.endsOn };
+  const total = previewTotal(flow.review?.preview) ?? draftTotal(draft, source);
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -161,7 +161,7 @@ function RestructureEditor({
       flow.apply(reason);
       return;
     }
-    const next = draftOperations(draft, { rows, endsOn: contract.endsOn });
+    const next = draftOperations(draft, source);
     setErrors(next.errors);
     if (Object.keys(next.errors).length === 0) void flow.preview(next.input);
   }
@@ -200,7 +200,7 @@ function RestructureEditor({
         ) : (
           <fieldset className="grid min-w-0 gap-6" disabled={flow.pending}>
             <RestructureFields
-              rows={rows}
+              rows={schedule.rows}
               draft={draft}
               errors={errors}
               endsOn={contract.endsOn}

@@ -34,7 +34,7 @@ const paid = row(1, { openPrincipalCents: 30_000, paidCents: 20_000 });
 const overdue = row(2, { chargesCents: 1_000 });
 const smaller = row(3, { amountCents: 30_000, openPrincipalCents: 30_000 });
 const rows = [paid, overdue, smaller];
-const contract = { rows, endsOn: "2026-12-31" };
+const contract = { rows, orderId: ORDER, endsOn: "2026-12-31" };
 
 function choose(...selected: ScheduleRow[]): RestructureDraft {
   return withSelection(EMPTY_DRAFT, {
@@ -179,4 +179,13 @@ void it("asks for what is missing before any preview", () => {
   const added = newLine("", "");
   const { errors } = draftOperations({ ...EMPTY_DRAFT, added: [added] }, contract);
   assert.ok(errors[`added.${added.key}`]);
+});
+
+void it("adds the first installment to a contract left without any", () => {
+  const added = [{ ...newLine("2026-04-10", "450,00") }];
+  const { input, errors } = draftOperations({ ...EMPTY_DRAFT, added }, { ...contract, rows: [] });
+  assert.deepEqual(errors, {});
+  assert.deepEqual(input.operations, [
+    { type: "ADD", orderId: ORDER, dueDate: "2026-04-10", amountCents: 45_000 },
+  ]);
 });
