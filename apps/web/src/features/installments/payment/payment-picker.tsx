@@ -5,7 +5,8 @@ import { useId, useRef, useState, type ReactElement } from "react";
 import { Plus, Search, Trash2, X } from "lucide-react";
 import { Button, cn, Input } from "@lazuli/ui";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
-import { firstTwoNames, formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
+import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
+import { isSignedOut, SessionExpired } from "~/features/shared/session-expired";
 import { usePaymentSearch, type PaymentFormState } from "./logic";
 import { chargeLabel, studentNames } from "./payment-lines";
 import { PlainButton, Reveal } from "./payment-parts";
@@ -66,6 +67,7 @@ function ChargeSearch({
 }): ReactElement {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const field = useRef<HTMLDivElement>(null);
   const payers = new Map(state.draft.items.map(({ row }) => [row.payer.id, row.payer.name]));
   const [payer] = payers.values();
   const suggested = payers.size === 1 && payer ? payer : "";
@@ -73,7 +75,7 @@ function ChargeSearch({
   const { data } = query;
   return (
     <div className={styles.search}>
-      <div className={styles.searchField}>
+      <div ref={field} className={styles.searchField}>
         <Search aria-hidden />
         <Input
           name="search"
@@ -92,13 +94,24 @@ function ChargeSearch({
           }}
         />
       </div>
-      {query.isError ? (
+      {query.isError && isSignedOut(query.error) && (
+        <div className={styles.searchStatus}>
+          <SessionExpired
+            onSignedIn={() => {
+              field.current?.querySelector("input")?.focus();
+              void query.refetch();
+            }}
+          />
+        </div>
+      )}
+      {query.isError && !isSignedOut(query.error) && (
         <div>
           <Button type="button" size="sm" variant="secondary" onClick={() => void query.refetch()}>
             {copyPt.searchFailedTryAgain}
           </Button>
         </div>
-      ) : (
+      )}
+      {!query.isError && (
         <SearchResults
           rows={data && (data.view === "all" || data.view === "paid") ? data.rows : null}
           state={state}
@@ -136,13 +149,17 @@ function SearchResults({
         <li key={row.installmentId}>
           <button
             type="button"
-            onClick={() => state.dispatch({ type: "add", row, receiptId: crypto.randomUUID() })}
+            // Until the answer arrives the list is of another search, or from before a payment.
+            aria-disabled={fetching || undefined}
+            onClick={() => {
+              if (!fetching) addCharge(row, state);
+            }}
           >
             <Plus aria-hidden />
             <span className={styles.resultName}>
               {chargeLabel(row)}{" "}
               <span className={styles.meta}>
-                {firstTwoNames(studentNames(row))}
+                {studentNames(row)}
                 {!payers.has(row.payer.id) && ` · ${row.payer.name}`}
               </span>
             </span>
@@ -152,6 +169,16 @@ function SearchResults({
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The pressed result leaves the list; the amount it became is the next thing to check. */
+function addCharge(row: FinanceInstallmentRow, state: PaymentFormState): void {
+  state.dispatch({ type: "add", row, receiptId: crypto.randomUUID() });
+  globalThis.requestAnimationFrame(() =>
+    document
+      .querySelector<HTMLInputElement>(`input[name="received-${row.installmentId}"]`)
+      ?.focus({ preventScroll: true }),
   );
 }
 

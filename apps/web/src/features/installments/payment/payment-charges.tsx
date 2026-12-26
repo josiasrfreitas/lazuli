@@ -117,9 +117,7 @@ function ChargeRow({ line, state, leaving, onRemove }: RowProps): ReactElement {
         <div className={styles.rowLine}>
           <p className={styles.rowName}>
             <span>{line.label}</span>
-            <span className={styles.meta} title={line.student}>
-              {line.student.split(" ", 1)[0]}
-            </span>
+            <span className={styles.meta}>{line.student}</span>
           </p>
           <p className={cn(styles.meta, styles.rowDue)}>
             <Due dueDate={line.row.dueDate} overdueDays={line.overdueDays} short />

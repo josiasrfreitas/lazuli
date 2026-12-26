@@ -408,6 +408,7 @@ function StudentFinanceDialogs({
             if (!open) state.setPayment(null);
           }}
           onRegistered={state.registered}
+          focusAfter={() => document.querySelector<HTMLElement>("#student-charges-heading")}
         />
       )}
     </>

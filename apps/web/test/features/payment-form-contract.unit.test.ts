@@ -21,6 +21,8 @@ const state: PaymentFormState = {
   error: null,
   submitting: false,
   uncertain: false,
+  signedOut: false,
+  touched: false,
   registered: false,
   uploading: false,
   proofs: {},

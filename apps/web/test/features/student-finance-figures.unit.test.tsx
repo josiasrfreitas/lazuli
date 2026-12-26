@@ -141,7 +141,10 @@ void it("says the payment is in only after the list shows it", async () => {
     return (
       <>
         <output>{query.data?.view === "all" ? `${query.data.total}` : ""}</output>
-        <button type="button" onClick={() => void announce()}>
+        <button
+          type="button"
+          onClick={() => void announce({ names: ["Ana Lima"], amountCents: 23_000 })}
+        >
           pay
         </button>
       </>

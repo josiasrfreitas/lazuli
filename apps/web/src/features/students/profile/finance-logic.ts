@@ -7,6 +7,8 @@ import {
 } from "@lazuli/validators";
 import { trpc, type QueryResult } from "~/lib/trpc";
 import { INSTALLMENT_STATUSES } from "~/features/installments/filters";
+import { useAnnouncePayment } from "~/features/installments/announce-payment";
+import type { RegisteredPayment } from "~/features/installments/payment/registered-payment";
 import type { InstallmentSituation } from "~/features/installments/column-policy";
 
 export type FinanceData = Extract<RouterOutputs["finance"]["installments"], { view: "all" }>;
@@ -27,7 +29,7 @@ export type StudentFinanceState = {
   setSituations: (values: string[]) => void;
   payment: FinanceInstallmentRow | null;
   setPayment: (row: FinanceInstallmentRow | null) => void;
-  registered: () => void;
+  registered: (payment: RegisteredPayment) => void;
 };
 
 export function useStudentFinance(
@@ -50,6 +52,7 @@ export function useStudentFinance(
   const [situations, setSelectedSituations] = useState<InstallmentSituation[]>([]);
   const [payment, setPayment] = useState<FinanceInstallmentRow | null>(null);
   const utils = trpc.useUtils();
+  const announcePayment = useAnnouncePayment();
   const ownSummary = trpc.finance.studentSummary.useQuery(
     { studentId: id },
     {
@@ -97,12 +100,13 @@ export function useStudentFinance(
       setSelectedSituations(INSTALLMENT_STATUSES.filter((status) => values.includes(status)));
       setPage(1);
     },
-    registered: (): void => {
+    registered: (payment): void => {
       setPayment(null);
       setPage(1);
       void utils.finance.installments.invalidate();
       void utils.finance.studentBooks.invalidate();
       void utils.students.list.invalidate();
+      void announcePayment(payment);
     },
   };
 }
