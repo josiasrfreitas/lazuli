@@ -4,7 +4,11 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const READ_BY_APPLICATION = [/^infra\/local\//];
+const READ_BY_APPLICATION = [
+  /^infra\/local\//,
+  /^infra\/deploy\/(?:Dockerfile|(?:check-database|migrate)\.mjs|gcp\/[^/]+\.(?:sh|mjs))$/u,
+  /^infra\/migration\/postgres\/admin\.mjs$/u,
+];
 const OUTSIDE_APPLICATION = [
   /^infra\//,
   /^docs\//,

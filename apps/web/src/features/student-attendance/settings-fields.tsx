@@ -16,6 +16,7 @@ import { SchoolLocationMap } from "./location-map";
 import { useSchoolAddressSearch, type SchoolAddressSearch } from "./location-search";
 import { DEFAULT_RADIUS_METERS, numericValue, type Values } from "./settings-values";
 import type { SettingsModel } from "./settings-model";
+import { GoogleAttribution } from "~/features/shared/google-attribution";
 import styles from "./settings.module.css";
 
 const COMPACT_RADIUS_METERS = 50;
@@ -40,6 +41,7 @@ export function AttendanceSettingsForm({ model }: { model: SettingsModel }): Rea
   const search = useSchoolAddressSearch({
     label: model.fields.addressLabel,
     onSelect: model.setPoint,
+    onPreview: model.previewLocation,
     onClear: model.clearPoint,
   });
   const busy = model.save.isPending || model.locating || search.resolving;
@@ -63,6 +65,7 @@ export function AttendanceSettingsForm({ model }: { model: SettingsModel }): Rea
         <AdvancedSettings model={model} disabled={busy} />
       </div>
       <SchoolLocationMap
+        preview={model.preview}
         point={model.point}
         radius={radius}
         disabled={busy}
@@ -96,6 +99,7 @@ function SchoolAddressField({
             value={search.selected}
             query={search.query}
             options={search.options}
+            attribution={search.google ? <GoogleAttribution /> : undefined}
             onQueryChange={search.change}
             onSelect={(option) => void search.select(option)}
             onClear={search.clear}
@@ -122,6 +126,11 @@ function SchoolAddressField({
           <LocateFixed aria-hidden="true" />
         </Button>
       </div>
+      {model.preview && (
+        <p role="status" className="text-caption">
+          Marque a entrada da escola no mapa ou use o GPS para definir o ponto.
+        </p>
+      )}
       {model.point && (
         <div className={styles.selectedAddress}>
           <Check aria-hidden="true" />

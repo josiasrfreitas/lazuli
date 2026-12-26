@@ -8,7 +8,7 @@
     "test": "node --import tsx --test test/*.test.mjs"
   },
   "dependencies": {
-    "@aws-sdk/client-textract": "3.1152.0",
+    "@lazuli/integrations": "workspace:*",
     "@lazuli/domain": "workspace:*",
     "@lazuli/ui": "workspace:*",
     "lucide-react": "catalog:",

@@ -1,0 +1,9 @@
+encryptionsalt: v1:aa7w3zuAjE0wAHtp+5asXA==:v1:jJM9LvPlw15t0XPm:XudWyUJgPpbtqxxdM+YwGNg9S5Y8fQ==
+config:
+  lazuli-gcp:appUrl: https://staging.lazuli.fisklagarto.com.br
+  lazuli-gcp:emailFrom: Lazuli <noreply@staging.lazuli.fisklagarto.com.br>
+  lazuli-gcp:legacyBuckets: lazuli-staging-private-files-dc8dd46
+  lazuli-gcp:workerCount: "0"
+  lazuli-gcp:publicWeb: "false"
+  lazuli-gcp:migrationImage: us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-staging/lazuli@sha256:56138566a2c2baa526a1817726e0e49caf6fd9677efe7755254cf648858b20f0
+  lazuli-gcp:image: us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-staging/lazuli@sha256:56138566a2c2baa526a1817726e0e49caf6fd9677efe7755254cf648858b20f0

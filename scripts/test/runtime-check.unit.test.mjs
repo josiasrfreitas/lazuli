@@ -97,3 +97,32 @@ void describe("remote runtime isolation", () => {
     assert.match(result.stderr, /LAZULI_ENV=staging or LAZULI_ENV=prod/);
   });
 });
+
+void describe("GCS runtime isolation", () => {
+  const gcs = {
+    STORAGE_PROVIDER: "gcs",
+    GCS_BUCKET: "lazuli-staging-private-files",
+    GCS_LEGACY_BUCKETS: "lazuli-staging-old, lazuli-staging-older",
+    S3_BUCKET: undefined,
+    AWS_REGION: undefined,
+  };
+  void it("accepts GCS with the attached service account and no AWS settings", () => {
+    const result = check(gcs);
+    assert.equal(result.status, 0, result.stderr);
+  });
+  for (const [name, value] of Object.entries({
+    GCS_BUCKET: "",
+    GCS_LEGACY_BUCKETS: "lazuli-staging-old,lazuli-prod-older",
+    S3_ENDPOINT: "http://localhost:9090",
+    S3_BUCKET: "lazuli-staging-old",
+    STORAGE_EMULATOR_HOST: "http://localhost:4443",
+    GOOGLE_APPLICATION_CREDENTIALS: "/tmp/key.json",
+    STORAGE_PROVIDER: "unknown",
+  })) {
+    void it(`rejects invalid ${name} in GCS deployments`, () => {
+      const result = check({ ...gcs, [name]: value });
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, new RegExp(name));
+    });
+  }
+});

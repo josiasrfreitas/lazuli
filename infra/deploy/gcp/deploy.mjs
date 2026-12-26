@@ -1,0 +1,69 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const cwd = fileURLToPath(new URL("../../gcp/", import.meta.url));
+const [environment, image] = process.argv.slice(2);
+if (!["staging", "prod"].includes(environment) || !image) {
+  throw new Error("Usage: deploy.mjs <staging|prod> <Artifact Registry image@sha256:digest>");
+}
+
+const stack = ["--stack", environment, "--non-interactive"];
+function outputs() {
+  return JSON.parse(
+    execFileSync("pulumi", ["stack", "output", "--json", ...stack], {
+      cwd,
+      encoding: "utf8",
+    }),
+  );
+}
+
+function apply(...options) {
+  execFileSync("pulumi", ["up", ...stack, "--yes", "--suppress-outputs", ...options], {
+    cwd,
+    stdio: "inherit",
+  });
+}
+
+const { project, region, registry, environment: target, currentImage } = outputs();
+const prefix = `${registry}/lazuli@sha256:`;
+if (
+  target !== environment ||
+  !project ||
+  !region ||
+  registry !== `${region}-docker.pkg.dev/${project}/lazuli-${environment}` ||
+  !image.startsWith(prefix) ||
+  !/^[a-f0-9]{64}$/.test(image.slice(prefix.length))
+)
+  throw new Error("Expected immutable Lazuli image in this stack's repository");
+
+const jobUrn = `urn:pulumi:${environment}::lazuli-gcp::gcp:cloudrunv2/job:Job::migrate`;
+const migration = ["--config", `migrationImage=${image}`];
+// Infrastructure prerequisites must already exist. Restrict this update to the
+// job so no new website or consumer can start before the schema is ready.
+apply(
+  "--target",
+  jobUrn,
+  ...migration,
+  ...(currentImage ? ["--config", `image=${currentImage}`] : []),
+);
+const { migrationJob } = outputs();
+if (!migrationJob) throw new Error("Missing migration job");
+const scope = ["--project", project, "--region", region];
+const deployed = execFileSync(
+  "gcloud",
+  [
+    "run",
+    "jobs",
+    "describe",
+    migrationJob,
+    ...scope,
+    "--format=value(spec.template.spec.template.spec.containers[0].image)",
+  ],
+  { encoding: "utf8" },
+).trim();
+if (deployed !== image) throw new Error("Migration job image differs from the release digest");
+
+execFileSync("gcloud", ["run", "jobs", "execute", migrationJob, ...scope, "--wait"], {
+  stdio: "inherit",
+});
+apply(...migration, "--config", `image=${image}`);

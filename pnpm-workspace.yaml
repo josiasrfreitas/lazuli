@@ -3,6 +3,7 @@ packages:
   - "packages/*"
   - "tooling/*"
   - "infra/pulumi"
+  - "infra/gcp"
 
 allowBuilds:
   "@hatchet-dev/typescript-sdk": false

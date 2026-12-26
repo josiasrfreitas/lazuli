@@ -1,3 +1,4 @@
+import { googleBrowserKey, googleMapsEnabled } from "@lazuli/integrations/address-search";
 import { readSchoolMapAsset } from "@lazuli/integrations/school-map";
 import { createServiceLogger, safeError } from "@lazuli/logging";
 import type { Context } from "../trpc/context.js";
@@ -10,6 +11,15 @@ export async function schoolMapResponse(context: Context, request: Request): Pro
   if (!context.staffUser) return new Response(null, { status: 401 });
   if (!isAdministrator(context.staffUser)) return new Response(null, { status: 403 });
   const url = new URL(request.url);
+  if (url.pathname === BASE_PATH + "config") {
+    return Response.json(
+      googleMapsEnabled()
+        ? { provider: "google", browserKey: googleBrowserKey() }
+        : { provider: "aws" },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
+  if (googleMapsEnabled()) return new Response(null, { status: 404 });
   try {
     const asset = await readSchoolMapAsset({
       path: url.pathname

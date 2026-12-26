@@ -1,0 +1,135 @@
+# Deploy do Lazuli no Cloud Run
+
+O [item de migração](../../../docs/work-items/migracao-aws-google-cloud.md) define os critérios
+de virada e reversão. Estes scripts operam sobre a [infraestrutura Pulumi](../../gcp/).
+Executar da raiz, em uma revisão aprovada, com operações de infraestrutura e deploy
+serializadas. O deploy inicial mantém a web privada e o worker parado enquanto a AWS atende.
+
+## Imagem
+
+O [Dockerfile](../Dockerfile) mantém o alvo padrão da AWS. O alvo `cloud-run` inclui o
+[Cloud SQL Auth Proxy](https://github.com/GoogleCloudPlatform/cloud-sql-proxy/releases/tag/v2.28.4)
+com checksum fixado. Web, worker e migrações usam o mesmo digest Linux amd64 por ambiente.
+São necessários Docker com Buildx, Bash, Git, jq, Node 22, Pulumi e gcloud.
+
+```sh
+# Verificação local, sem publicar
+bash infra/deploy/gcp/build.sh staging
+bash infra/deploy/gcp/smoke.sh "lazuli-gcp:staging-$(git rev-parse HEAD)"
+node --test scripts/test/gcp-deploy.unit.test.mjs
+```
+
+O build usa o SHA do Git em `SENTRY_RELEASE` e lê o DSN público `SENTRY_WEB_DSN`.
+Produção requer o DSN e `SENTRY_AUTH_TOKEN` via secret do BuildKit para enviar os mapas de código.
+A aplicação usa o ambiente de build para a telemetria do navegador. Gerar a imagem específica
+de cada ambiente a partir da mesma revisão. Não promover o bundle de staging para produção.
+
+O workflow `gcp-build.yml` exige uma CI bem-sucedida para o SHA de `main` e o ambiente
+GitHub correspondente. O [armazenamento containerd](https://docs.docker.com/build/metadata/attestations/)
+mantém o índice OCI e os metadados de proveniência. Antes do push, o script confere o digest
+local e testa essa mesma imagem sem rede externa. Após publicar, confere o digest remoto.
+O workflow não implanta a aplicação.
+
+## Antes da primeira publicação
+
+Aplicar as stacks base, criar os usuários SQL e preparar os dados. Conferir os segredos e
+permissões, o preview e as configurações da stack. Não incluir alterações de infraestrutura
+não relacionadas no segundo `pulumi up`. Usar credenciais temporárias e autenticar Docker
+no host do Artifact Registry. Preservar `workerCount=0` e `publicWeb=false` durante o ensaio.
+
+| Origem                      | Valores                                                                                                                                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Configuração da stack       | `appUrl` (origem HTTPS sem barra final), `emailFrom`, `legacyBuckets` (nomes do mesmo ambiente separados por vírgulas), `optionalSecrets`, `workerCount`, `publicWeb`                            |
+| Web e worker                | `NODE_ENV=production`, `LAZULI_ENV`, `STORAGE_PROVIDER=gcs`, `GCS_BUCKET`, `GCS_LEGACY_BUCKETS`, `APP_URL` igual a `BETTER_AUTH_URL`, `EMAIL_FROM`, `HATCHET_CLIENT_NAMESPACE=lazuli-<ambiente>` |
+| Secret Manager por ambiente | `DATABASE_URL` para o usuário runtime, `BETTER_AUTH_SECRET`, `HATCHET_CLIENT_TOKEN`, `RESEND_API_KEY` e `SERVER_CA`. Usar remetente e chave próprios de staging                                  |
+| Mapas na web                | `GOOGLE_CLOUD_QUOTA_PROJECT` para ADC e `GOOGLE_MAPS_BROWSER_KEY` restrita à API Maps JS e às origens do ambiente. [Contrato de endereços](../../../packages/integrations/src/address-search.md) |
+| OCR no worker               | A stack define `IDENTITY_OCR_PROVIDER=vision` e usa ADC. GCS também seleciona Vision por padrão                                                                                                  |
+| Opcionais                   | `OPENAI_API_KEY` e `ANTHROPIC_API_KEY` na web, `SENTRY_WORKER_DSN` no worker                                                                                                                     |
+| Job                         | `LAZULI_ENV`, `CLOUD_SQL_INSTANCE` e `MIGRATION_URL` injetado como `DATABASE_URL` para o usuário owner                                                                                           |
+
+Web e worker acessam o IP privado com a CA exclusiva da instância em
+`/etc/lazuli/server-ca.pem` e parâmetros
+`sslmode=verify-ca&sslrootcert=/etc/lazuli/server-ca.pem&uselibpqcompat=true`.
+O Job usa sua identidade com acesso Cloud SQL Client e o proxy local em `127.0.0.1:15432`.
+Apenas a conexão interna ao contêiner usa `sslmode=disable`. O proxy estabelece o túnel
+autenticado pelo IP privado. O usuário deve ser `lazuli_<ambiente>_owner` no banco
+`lazuli_<ambiente>`. O runtime usa `lazuli_<ambiente>_runtime`.
+
+## Publicação e validação
+
+```sh
+registry=$(pulumi -C infra/gcp stack output registry --stack staging)
+bash infra/deploy/gcp/build.sh staging "$registry"
+# Use a referência completa com digest impressa no fim do build
+node infra/deploy/gcp/deploy.mjs staging "$registry/lazuli@sha256:<digest>"
+```
+
+A publicação usa tag imutável por revisão. Para repetir um deploy, reutilizar o digest.
+O script atualiza apenas o Job, verifica sua imagem e espera o resultado do Prisma.
+Em falha, investigar em ambiente privado e corrigir antes de repetir. Não desfazer schema
+automaticamente. O segundo apply usa a imagem verificada na web e no worker. Os parâmetros
+`--config` do Pulumi atualizam o YAML da stack. Conservar os digests efetivos nos próximos
+applies e conferir o preview para evitar regressão de versão.
+
+Validar `/login` com identidade autorizada, acesso ao banco, cookies no domínio final,
+envio de e-mail, arquivos privados e permissões cruzadas. A porta da web vem de `PORT`.
+Só passar `workerCount` para 1 após drenar e parar o worker antigo daquele tenant. Executar
+uma tarefa real e conferir o resultado persistido. Ao encerrar testes em staging, voltar a
+zero e aplicar a stack. A abertura pública exige a validação do domínio e do TLS.
+
+## Validação do worker sem disputar filas
+
+1. Rodar `bash infra/deploy/gcp/smoke.sh IMAGEM_LOCAL staging` (ou `prod`) na raiz. O Docker desativa
+   a rede externa e usa valores sintéticos. O teste monta `worker-smoke.mjs` em modo
+   somente leitura, substitui `HatchetClient.init` no processo e inspeciona as definições
+   sem chamar os handlers. O arquivo fica fora da imagem publicada.
+2. Manter `workerCount=0`. Conferir no Cloud Run a escala manual zero, digest esperado
+   e ausência de `HATCHET_CLIENT_TOKEN` no modelo do worker. Segundo a
+   [documentação de escala manual](https://docs.cloud.google.com/run/docs/configuring/workerpools/manual-scaling),
+   zero desativa o pool. A revisão sozinha não comprova inicialização nem registro.
+   A web ainda tem token e pode enviar tarefas à origem. Restringir os testes ao que
+   não despacha trabalho enquanto o tenant for compartilhado.
+3. Para ensaio conectado antes do corte, usar tenant Hatchet descartável, banco e bucket
+   isolados com dados sintéticos e e-mail bloqueado. Manter o namespace esperado pelo
+   preflight. Um sufixo temporário é recusado e por si só não isolaria os efeitos dos
+   agendamentos de despesas, matrícula, arquivos, saúde, calendário e planos. A recuperação
+   de arquivos pode excluir objetos. Conferir e remover os agendamentos do ensaio ao final.
+4. No corte, suspender produtores, conferir pendências e próximas execuções periódicas,
+   drenar e parar o consumidor AWS antes de habilitar o pool via Pulumi. Verificar
+   registro no Hatchet e resultado de uma tarefa sintética antes de liberar a web.
+   Para reverter, suspender produtores, drenar, voltar o pool a zero, confirmar a saída
+   no Hatchet e reconciliar os dados antes de retomar a origem.
+
+## Evidências de staging em 26/12/2026
+
+Registro privado `us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-staging/lazuli`.
+Imagens de ensaio locais publicadas por digest a partir da árvore de trabalho da migração.
+A primeira contém os scripts administrativos. A segunda inclui Vision e Google Maps.
+
+| Tag                      | Digest                                                                    |
+| ------------------------ | ------------------------------------------------------------------------- |
+| `bootstrap-532b43a37344` | `sha256:532b43a37344ffa20e30811c625c778bfc1e3ee72fd7c0edd21682df6fbe730b` |
+| `trial-56138566a2c2`     | `sha256:56138566a2c2baa526a1817726e0e49caf6fd9677efe7755254cf648858b20f0` |
+
+- Artifact Registry confirmou o digest da imagem de ensaio. O build verificou o processo
+  SQLite, Prisma CLI x64 e o proxy. O contexto inclui somente os scripts de infraestrutura
+  necessários ao runtime, sem arquivos Pulumi, chaves ou arquivos de ambiente.
+- Em Docker sem rede externa e sem credenciais de nuvem, a imagem respondeu HTTP 200
+  em `/login` na porta 8181, importou o worker e recusou o usuário runtime no Job.
+  Na imagem `trial-56138566a2c2`, o worker recusou token ausente e namespace efêmero.
+  Com Hatchet simulado, passou pelo entrypoint, preparou oito tarefas e seis agendamentos,
+  criou o marcador de prontidão e o removeu após SIGTERM.
+  Com `STORAGE_PROVIDER=gcs`, os testes confirmaram GCS, Vision e somente a configuração
+  Google para administradores. Os caminhos antigos de estilo e tiles retornaram 404.
+  Credenciais de Places ausentes deixaram a busca indisponível. Os SDKs AWS continuam na
+  imagem para a origem durante a reversão. A configuração GCP não precisa de chaves AWS.
+- Com ADC local, a API Vision reconheceu as duas linhas de um JPEG sintético sem dados
+  pessoais. Places e Address Validation responderam a uma busca de via pública brasileira.
+  O navegador integrado do Orca exibiu a atribuição Google Maps, o mapa e o raio. Ao
+  selecionar uma sugestão, latitude e longitude permaneceram vazias até o clique manual.
+  Na matrícula, a seleção pelo teclado preencheu rua, bairro, cidade, UF e CEP e focou
+  o número. Conferência em 1366 × 768, 1440 × 900 e 390 × 844 sem gravar o cadastro
+  ou o ponto. A chave temporária restrita à origem local foi excluída.
+- Os testes dos scripts simularam Pulumi e gcloud para verificar interrupção em falha de
+  migração ou divergência de digest. Os testes locais não comprovam execução do Job no
+  Cloud SQL, consumo real do Hatchet, autenticação no domínio final ou virada de produção.

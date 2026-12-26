@@ -1,0 +1,17 @@
+{
+  "name": "@lazuli/infra-gcp",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@pulumi/gcp": "10.6.0",
+    "@pulumi/pulumi": "3.271.0"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "6.0.2"
+  }
+}

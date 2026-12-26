@@ -1,7 +1,7 @@
 import { reportError } from "@lazuli/logging";
 import type { DatabaseClient } from "@lazuli/db";
 import { extractIdentityDocument } from "@lazuli/domain";
-import { textractIdentityOcr, type IdentityOcr } from "@lazuli/integrations/identity-ocr";
+import { identityOcr, type IdentityOcr } from "@lazuli/integrations/identity-ocr";
 import { getStorage, type Storage } from "@lazuli/storage";
 
 const LEASE_MS = 300_000;
@@ -27,7 +27,7 @@ export async function processStudentDocument(
     const row = await database.studentDocumentFile.findFirst({ where });
     if (!row) return;
     const file = await (dependencies?.storage ?? getStorage()).read(row);
-    const lines = await (dependencies?.ocr ?? textractIdentityOcr).read(file.bytes);
+    const lines = await (dependencies?.ocr ?? identityOcr()).read(file.bytes);
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(
       new Date(),
     );

@@ -1,16 +1,23 @@
 import {
+  googleSuggestions,
+  validateGoogleAddress,
+  googleMapCenter,
+} from "./address-search/google.js";
+export { googleMapsEnabled, googleBrowserKey } from "./address-search/env.js";
+import {
   AutocompleteCommand,
   GetPlaceCommand,
   GeoPlacesClient,
   type GetPlaceCommandOutput,
 } from "@aws-sdk/client-geo-places";
-import { readAddressSearchRegion } from "./address-search/env.js";
+import { googleMapsEnabled, readAddressSearchRegion } from "./address-search/env.js";
 
 const ADDRESS_SEARCH_TIMEOUT_MS = 5000;
 const MAX_LATITUDE = 90;
 const MAX_LONGITUDE = 180;
 
 export interface AddressSuggestion {
+  provider?: "google";
   id: string;
   label: string;
 }
@@ -35,6 +42,7 @@ function places(): GeoPlacesClient {
 }
 
 export async function searchAddresses(query: string): Promise<AddressSuggestion[]> {
+  if (googleMapsEnabled()) return googleSuggestions(query);
   const result = await places().send(
     new AutocompleteCommand({
       QueryText: query,
@@ -49,8 +57,9 @@ export async function searchAddresses(query: string): Promise<AddressSuggestion[
   );
 }
 
-/** Suggestions are transient; fetch storage-authorized details before persisting an address. */
-export async function resolveAddress(placeId: string): Promise<ResolvedAddress> {
+/** Suggestions are transient. Return editable address fields for staff review. */
+export async function resolveAddress(placeId: string, label?: string): Promise<ResolvedAddress> {
+  if (googleMapsEnabled()) return validateGoogleAddress(label ?? "");
   const result = await storedPlace(placeId);
   return toResolvedAddress(result.Address);
 }
@@ -59,7 +68,9 @@ export async function resolveAddressLocation(placeId: string): Promise<{
   label: string;
   latitude: number;
   longitude: number;
+  previewOnly?: boolean;
 }> {
+  if (googleMapsEnabled()) return googleMapCenter(placeId);
   const result = await storedPlace(placeId);
   const [longitude, latitude] = result.Position ?? [];
   if (

@@ -13,13 +13,14 @@
     "test:integration": "node ../../scripts/run-test-tier.mjs integration"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1152.0"
+    "@aws-sdk/client-s3": "3.1152.0",
+    "@google-cloud/storage": "9.1.0"
   },
   "devDependencies": {
     "@lazuli/eslint-config": "workspace:*",
     "@lazuli/tsconfig": "workspace:*",
     "@types/node": "catalog:",
-    "typescript": "catalog:",
-    "tsx": "catalog:"
+    "tsx": "catalog:",
+    "typescript": "catalog:"
   }
 }
