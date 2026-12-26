@@ -61,7 +61,7 @@ export function overduePayerSummaryVm(group: FinanceOverduePayerGroup): OverdueP
 export function installmentVm(row: FinanceInstallmentRow, today: string): InstallmentVm {
   return {
     sequence: formatMessage(copyPt.formatOf3, row.sequenceNumber, row.scheduleTotal),
-    origin: originLabel(row.origin),
+    origin: chargeLabel(row),
     dueDate: formatDateOnlyBR(row.dueDate),
     badge: installmentStatusBadge(row, today),
   };
@@ -75,6 +75,16 @@ export function originLabel(origin: FinanceInstallmentRow["origin"]): string {
     OTHER: copyPt.other,
   }[origin];
 }
+
+/** Names the settlement of an ended contract, which on its own is only an "other" charge. */
+export function chargeLabel(
+  row: Pick<FinanceInstallmentRow, "origin" | "terminationRole">,
+): string {
+  return row.terminationRole === "SETTLEMENT"
+    ? copyPt.terminationSettlement
+    : originLabel(row.origin);
+}
+
 type InstallmentStatusRow = Pick<
   FinanceInstallmentRow,
   | "status"
@@ -83,6 +93,7 @@ type InstallmentStatusRow = Pick<
   | "overdueDays"
   | "collectibleBalanceCents"
   | "suspendedUntil"
+  | "terminationRole"
 >;
 
 export function installmentStatusBadge(
@@ -96,6 +107,12 @@ export function installmentStatusBadge(
       return { label: copyPt.paidFeminine, variant: "success" };
     }
     case "WAIVED": {
+      if (row.terminationRole === "REPLACED")
+        return {
+          label: copyPt.terminationReplaced,
+          variant: "neutral",
+          description: copyPt.terminationReplacedHint,
+        };
       return { label: copyPt.waivedFeminine, variant: "neutral" };
     }
     case "OVERDUE": {

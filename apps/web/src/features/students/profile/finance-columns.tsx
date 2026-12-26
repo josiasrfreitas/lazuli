@@ -5,7 +5,7 @@ import type { ReactElement } from "react";
 import { Badge, type DataTableColumn } from "@lazuli/ui";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
-import { installmentVm, businessDate, originLabel } from "~/features/installments/view-model";
+import { installmentVm, businessDate, chargeLabel } from "~/features/installments/view-model";
 import {
   installmentColumnMode,
   type InstallmentSituation,
@@ -86,7 +86,7 @@ function ChargeKind({ row }: { row: FinanceInstallmentRow }): ReactElement {
     <div className="grid gap-1">
       <span className="flex items-center gap-2 font-medium">
         <Icon className="size-4 shrink-0 text-icon" aria-hidden="true" />
-        {originLabel(row.origin)}
+        {chargeLabel(row)}
       </span>
       <span className="text-caption text-muted-foreground">{chargeKindDetail(row)}</span>
     </div>
