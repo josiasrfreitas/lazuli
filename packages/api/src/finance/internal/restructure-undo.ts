@@ -170,7 +170,7 @@ export async function restructureHistory(
     effectiveDate: toDateOnlyString(entry.effectiveDate),
     actorName: entry.actorName,
     reason: entry.reason,
-    changes: entry.data.changes || null,
+    changes: entry.data.changes ?? null,
     kind: entry.data.undoes ? "UNDO" : "RESTRUCTURE",
     undoes: entry.data.undoes ?? null,
     undone: now.undone.has(entry.id),

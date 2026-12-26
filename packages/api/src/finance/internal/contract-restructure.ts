@@ -13,6 +13,7 @@ import {
   type Term,
 } from "./restructure-schedule.js";
 import { lockSchedule, saveTuition } from "./restructure-save.js";
+import { expandShift, type Shift } from "./restructure-shift.js";
 import { changesText, restructureReason } from "./restructure-reason.js";
 import { readTuitionState, undoData } from "./restructure-state.js";
 import { materialChanges, saveMaterials, type CancelMaterial } from "./restructure-materials.js";
@@ -33,6 +34,8 @@ type Preview = Term & {
   version: string;
   /** Renewals prefill their duration from here, so it follows an extended term. */
   resultingDurationMonths: number | null;
+  /** How many installments a shift moves and which stay; null for other changes. */
+  shift: Shift | null;
   orders: OrderChange[];
   warnings: (RestructureWarning | FloorWarning)[];
 };
@@ -44,15 +47,14 @@ type Plan = {
   materials: Awaited<ReturnType<typeof materialChanges>>;
 };
 
-function contractTerm(
-  contract: {
-    startsOn: Date | null;
-    endsOn: Date | null;
-    terminatedAt: Date | null;
-    renewals: { startsOn: Date | null }[];
-  },
-  extendEndsOn: string | undefined,
-): Term {
+type ContractRow = {
+  startsOn: Date | null;
+  endsOn: Date | null;
+  terminatedAt: Date | null;
+  renewals: { startsOn: Date | null }[];
+};
+
+function contractTerm(contract: ContractRow, extendEndsOn: string | undefined): Term {
   const startsOn = contract.startsOn && toDateOnlyString(contract.startsOn);
   const endsOn = contract.endsOn && toDateOnlyString(contract.endsOn);
   if (extendEndsOn) {
@@ -66,6 +68,22 @@ function contractTerm(
       throw badRequest("A prorrogação não pode sobrepor a renovação.");
   }
   return { startsOn, endsOn, resultingEndsOn: extendEndsOn ?? endsOn };
+}
+
+/**
+ * A shift takes the term with it, up to the last due date. The agreed months do not change: the
+ * same installments are only paid later. A term that cannot grow leaves a warning per installment.
+ */
+function stretchedEnd(
+  contract: Pick<ContractRow, "endsOn" | "terminatedAt" | "renewals">,
+  shift: Shift | null,
+): string | undefined {
+  if (!shift || !contract.endsOn || contract.terminatedAt) return undefined;
+  const { lastDueDate } = shift;
+  const renewed = contract.renewals.some(
+    (row) => row.startsOn && toDateOnlyString(row.startsOn) <= lastDueDate,
+  );
+  return !renewed && lastDueDate > toDateOnlyString(contract.endsOn) ? lastDueDate : undefined;
 }
 
 function resultingDuration(
@@ -96,6 +114,7 @@ const restructureSelect = {
     select: {
       id: true,
       kind: true,
+      dueDay: true,
       updatedAt: true,
       principalAmountCents: true,
       material: { select: { name: true } },
@@ -120,14 +139,16 @@ async function planChanges(database: FinanceDatabase, request: Request): Promise
   });
   if (!contract) throw notFound("Contrato não encontrado.");
   const terms = previewTerms(contract, operations);
-  const term = contractTerm(contract, extendEndsOn);
   const { orders, studentId } = contract;
   const ids = orders.flatMap((order) =>
     order.installments.filter((row) => !row.deletedAt).map((row) => row.id),
   );
   const loaded = await loadSettlementItems(database, ids);
   const items = loaded.toSorted((left, right) => left.id.localeCompare(right.id));
-  const tuition = tuitionChanges(operations, { orders, items, term, today, now });
+  const expanded = expandShift(operations, { items, orders });
+  const { shift } = expanded;
+  const term = contractTerm(contract, extendEndsOn ?? stretchedEnd(contract, shift));
+  const tuition = tuitionChanges(expanded.operations, { orders, items, term, today, now });
   const materials = await materialChanges(database, {
     orders,
     items,
@@ -157,6 +178,7 @@ async function planChanges(database: FinanceDatabase, request: Request): Promise
         extended: Boolean(extendEndsOn),
       }),
       terms,
+      shift,
       orders: changes,
       warnings: [...floorWarning(terms), ...tuitionWarnings(tuition, { term, today })],
     },
@@ -179,14 +201,16 @@ async function saveContract(
   database: FinanceDatabase,
   { values, preview }: { values: ContractRestructureConfirm; preview: Preview },
 ): Promise<void> {
-  const { contractId, extendEndsOn, operations } = values;
+  const { contractId, operations } = values;
+  const { resultingEndsOn } = preview;
+  const extended = resultingEndsOn !== null && resultingEndsOn !== preview.endsOn;
   const termsChanged = operations.some((row) => row.type === "SET_TERMS");
-  if (!extendEndsOn && !termsChanged) return;
+  if (!extended && !termsChanged) return;
   await database.contract.update({
     where: { id: contractId },
     data: {
-      ...(extendEndsOn && {
-        endsOn: toDateOnly(extendEndsOn),
+      ...(extended && {
+        endsOn: toDateOnly(resultingEndsOn),
         durationMonths: preview.resultingDurationMonths,
       }),
       ...(termsChanged && preview.terms.after),
@@ -212,11 +236,12 @@ export async function confirmContractRestructure(
   const plan = await planChanges(database, request);
   if (plan.preview.version !== values.version)
     throw badRequest("O contrato ou as parcelas mudaram. Atualize a prévia antes de confirmar.");
-  const reason = restructureReason(values, plan.tuition);
+  const reason = restructureReason(values, { tuition: plan.tuition, shift: plan.preview.shift });
   const before = await readTuitionState(database, contractId);
   await saveContract(database, { values, preview: plan.preview });
   const context = { staffUserId, now };
-  for (const change of plan.tuition) await saveTuition(database, { change, context });
+  for (const change of plan.tuition)
+    await saveTuition(database, { change, context, keepsDueDay: plan.preview.shift });
   const materialOrderIds = await saveMaterials(database, {
     cancelMaterialOrder: request.cancelMaterialOrder,
     materials: plan.materials,
@@ -240,7 +265,7 @@ export async function confirmContractRestructure(
         operations: values.operations,
         materialOrderIds,
         undo,
-        changes: changesText(plan.tuition),
+        changes: changesText(plan.tuition, plan.preview) || undefined,
       },
     },
   });

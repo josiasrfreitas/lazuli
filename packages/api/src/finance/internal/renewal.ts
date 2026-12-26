@@ -90,13 +90,20 @@ function assertRenewalReady(row: RenewalRow): void {
     );
 }
 
-/** The registered term wins over the stored duration, which older extensions left behind. */
+/**
+ * Older extensions added installments without updating the stored duration; only then does the
+ * registered term tell the months. A term stretched by moving the same installments does not.
+ */
 function agreedMonths(row: RenewalRow): number {
-  if (!row.startsOn || !row.endsOn || row.endsOn <= row.startsOn) return row.durationMonths!;
-  return nearestContractUnits({
+  const durationMonths = row.durationMonths!;
+  const count = row.orders[0]?.installmentCount ?? 0;
+  if (count <= durationMonths) return durationMonths;
+  if (!row.startsOn || !row.endsOn || row.endsOn <= row.startsOn) return durationMonths;
+  const registered = nearestContractUnits({
     start: toDateOnlyString(row.startsOn),
     end: toDateOnlyString(row.endsOn),
   });
+  return Math.max(durationMonths, registered);
 }
 
 function projectRenewal(row: RenewalRow): Omit<RenewalTerms, "material"> {

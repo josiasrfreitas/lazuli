@@ -16,6 +16,8 @@ export async function lockSchedule(database: FinanceDatabase, contractId: string
 type SaveInput = {
   change: TuitionChange;
   context: SaveContext;
+  /** A shift keeps the agreed day, or sets it, whatever the short months did to the dates. */
+  keepsDueDay: { dueDay: number | null } | null;
 };
 
 export async function saveTuition(database: FinanceDatabase, input: SaveInput): Promise<void> {
@@ -41,7 +43,20 @@ export async function saveTuition(database: FinanceDatabase, input: SaveInput): 
         updatedById: staffUserId,
       })),
     });
-  await saveOrder(database, { orderId, staffUserId });
+  const agreed = input.keepsDueDay && (await agreedDueDay(database, orderId));
+  await saveOrder(database, {
+    orderId,
+    staffUserId,
+    ...(agreed && { dueDay: input.keepsDueDay?.dueDay ?? agreed }),
+  });
+}
+
+async function agreedDueDay(database: FinanceDatabase, orderId: string): Promise<number> {
+  const { dueDay } = await database.order.findUniqueOrThrow({
+    where: { id: orderId },
+    select: { dueDay: true },
+  });
+  return dueDay;
 }
 
 /**
