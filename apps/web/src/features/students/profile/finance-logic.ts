@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { keepPreviousData } from "@tanstack/react-query";
 import type { RouterOutputs } from "@lazuli/api";
 import {
   FINANCE_INSTALLMENTS_PAGE_SIZE,
@@ -36,7 +35,13 @@ export function useStudentFinance(
   {
     summary: providedSummary,
     contractId,
-  }: { summary?: StudentFinanceState["summary"] | undefined; contractId?: string | undefined } = {},
+    scopeReady = true,
+  }: {
+    summary?: StudentFinanceState["summary"] | undefined;
+    contractId?: string | undefined;
+    /** False until the periods say which contract is shown. */
+    scopeReady?: boolean;
+  } = {},
 ): StudentFinanceState {
   // Another contract starts on its first page.
   const [paging, setPaging] = useState({ contractId, page: 1 });
@@ -64,15 +69,25 @@ export function useStudentFinance(
       origins: LISTED_ORIGINS,
       ...(situations.length > 0 ? { statuses: situations } : {}),
     },
-    // The current rows stay in place while another page or filter arrives.
-    { staleTime: 0, placeholderData: keepPreviousData },
+    {
+      staleTime: 0,
+      // The current rows stay while another page or filter of the same scope arrives.
+      placeholderData: (previous, previousQuery) => {
+        const key = previousQuery?.queryKey as
+          | readonly [readonly string[], { input?: { studentId?: string; contractId?: string } }]
+          | undefined;
+        const before = key?.[1].input;
+        return before?.studentId === id && before.contractId === contractId ? previous : undefined;
+      },
+    },
   );
   return {
     query,
     summary,
     books,
     contractId,
-    data: query.data?.view === "all" ? query.data : undefined,
+    // Until then the read spans every contract: not the figures of the one about to be shown.
+    data: scopeReady && query.data?.view === "all" ? query.data : undefined,
     page,
     setPage,
     situations,

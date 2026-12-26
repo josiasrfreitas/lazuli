@@ -8171,7 +8171,7 @@
   "periodAllContractsHint": "Charges from every contract",
   "periodFinancialOnly": "Financial only",
   "periodNoContract": "No contract on record",
-  "periodNoContractHint": "No recorded contract covers this period. Older charges, if any, appear under All contracts.",
+  "periodNoContractHint": "No recorded contract covers this period. Below are the student's charges from all contracts.",
   "periodContractChoice": "Period contract",
   "contractStatusUpcoming": "Upcoming",
   "contractStatusEnded": "Ended",
