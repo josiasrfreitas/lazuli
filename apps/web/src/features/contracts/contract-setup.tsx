@@ -87,15 +87,9 @@ type SubmitContext = {
   setDueError: (value: string) => void;
 };
 
-function billingDueIsInvalid({
-  props,
-  fields,
-  step,
-}: Pick<SubmitContext, "props" | "fields" | "step">): boolean {
+function billingDueIsInvalid({ props, step }: Pick<SubmitContext, "props" | "step">): boolean {
   if (!props.billingFirstDueDate || (step !== "parties" && step !== "review")) return false;
-  const due = parseDateBR(props.billingFirstDueDate.value);
-  const start = parseDateBR(fields.firstDueDate);
-  return !due || Boolean(start && due < start);
+  return !parseDateBR(props.billingFirstDueDate.value);
 }
 
 function collectSetupErrors({
@@ -137,8 +131,8 @@ function createSubmitHandler(context: SubmitContext): (event: FormEvent<HTMLForm
     event.preventDefault();
     const { props, steps, fields, material, step, index, go, panel, setDueError } = context;
     if (props.pending || !props.offer.data) return;
-    if (billingDueIsInvalid({ props, fields, step })) {
-      setDueError(copyPt.pleaseReportValidDueDateFromStartContract);
+    if (billingDueIsInvalid({ props, step })) {
+      setDueError(copyPt.enterAValidFirstDueDate);
       go("parties");
       focusPanel(panel.current, true);
       return;

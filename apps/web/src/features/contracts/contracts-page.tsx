@@ -34,6 +34,7 @@ export function NewContractDialog({
 }): ReactElement {
   const state = useContractFormState(open, {
     initialFields: { ...emptyContractFields, ...initialFields },
+    suggestFirstDue: true,
   });
   const operation = useContractOperation({ open, onOpenChange, onCreated, state });
   return (

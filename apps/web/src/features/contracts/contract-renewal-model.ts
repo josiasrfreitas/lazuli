@@ -69,7 +69,7 @@ export function useRenewalModel({
 }): RenewalModel {
   const [initial] = useState(() => emptyRenewalFields(data));
   const state = useContractFormState(true, { initialFields: initial, suggestAgreementDate: false });
-  const due = useRenewalDueDate();
+  const due = useRenewalDueDate(data);
   const restoreTerms = (): void => restoreRenewalTerms(data, { state, due });
   const draft: RenewalDraft = {
     data,
@@ -146,8 +146,11 @@ function restoreRenewalTerms(
   }
 }
 
-function useRenewalDueDate(): RenewalDue {
-  const [firstDueDate, setFirstDueDate] = useState("");
+/** Suggested once, when the renewal opens. Only this field and the previous terms change it. */
+function useRenewalDueDate(data: RenewalTerms): RenewalDue {
+  const [firstDueDate, setFirstDueDate] = useState(() =>
+    initialDueDate(data, initialRenewalFields(data).firstDueDate),
+  );
   const [dueError, setDueError] = useState("");
   return {
     firstDueDate,
