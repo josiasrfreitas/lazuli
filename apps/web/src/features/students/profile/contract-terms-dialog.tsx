@@ -20,6 +20,7 @@ import {
   type TermField,
   type TermForm,
 } from "./contract-terms-model";
+import { RestructureWarnings } from "./contract-restructure-review";
 import styles from "./contract-terms-dialog.module.css";
 
 type Preview = RouterOutputs["finance"]["previewContractRestructure"];
@@ -93,10 +94,11 @@ function useTermsFlow(contractId: string, onClose: () => void): TermsFlow {
     setError(undefined);
     setLoading(true);
     try {
-      const result = await utils.finance.previewContractRestructure.fetch({
-        contractId,
-        operations: [{ type: "SET_TERMS", terms: patch }],
-      });
+      // A cached preview carries an old version and could never be confirmed.
+      const result = await utils.finance.previewContractRestructure.fetch(
+        { contractId, operations: [{ type: "SET_TERMS", terms: patch }] },
+        { staleTime: 0 },
+      );
       setReview({ preview: result, patch });
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : String(error_));
@@ -275,6 +277,7 @@ function TermsReview({
   const changes = termChanges(preview.terms.before, preview.terms.after);
   return (
     <>
+      <RestructureWarnings warnings={preview.warnings} />
       <table className={styles.changes} aria-label={copyPt.contractTermsChangesLabel}>
         <thead>
           <tr>
