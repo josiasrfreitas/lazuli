@@ -1,7 +1,7 @@
 "use client";
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { BookScheduleSummary } from "./book-schedule";
 import { parseDateBR } from "~/lib/masks";
 import { contractBooks } from "./semester-books";
@@ -35,7 +35,12 @@ import { TextField } from "./contract-text-field";
 import { ContractScholarshipFields } from "./contract-scholarship-fields";
 import { ContractPayerFields } from "./contract-payer-fields";
 import { MaterialQuoteSummary, type SetupMaterial } from "./contract-setup-material";
-import { onTimePlanLabel, setupPlanLabel, type SetupStep } from "./contract-setup-model";
+import {
+  MAX_CONTRACT_MONTHS,
+  onTimePlanLabel,
+  setupPlanLabel,
+  type SetupStep,
+} from "./contract-setup-model";
 import styles from "./contract-setup.module.css";
 
 const CENTS_PER_REAL = 100;
@@ -126,7 +131,7 @@ export function SetupTuition(
   );
 }
 
-function TuitionPaymentPlan({ fields, errors, change }: FormProps): ReactElement {
+function TuitionPaymentPlan({ fields, errors, change, advisoryLimits }: FormProps): ReactElement {
   const fullScholarship = fields.scholarshipMode === "FULL";
   const duration = durationFromDates(fields);
   const defaultCount = Number.isInteger(duration) && duration > 0 ? String(duration) : "";
@@ -145,7 +150,10 @@ function TuitionPaymentPlan({ fields, errors, change }: FormProps): ReactElement
           value={fullScholarship ? "0" : count}
           invalid={!fullScholarship && Boolean(errors.installmentCount)}
           onChange={(event) => {
-            const next = boundedInstallmentInput(event.target.value, duration);
+            const next = boundedInstallmentInput(
+              event.target.value,
+              advisoryLimits ? MAX_CONTRACT_MONTHS : duration,
+            );
             change("installmentCount", next);
             change("paymentPlan", next === defaultCount ? "common" : "special");
           }}
@@ -284,9 +292,11 @@ export function SetupReview({
   material,
   onEdit,
   billingFirstDueDate,
+  notice,
 }: FormProps & {
   material: SetupMaterial;
   onEdit: (step: SetupStep) => void;
+  notice?: ReactNode;
   billingFirstDueDate?: string | undefined;
 }): ReactElement {
   return (
@@ -305,6 +315,7 @@ export function SetupReview({
         billingFirstDueDate={billingFirstDueDate}
       />
       <p className={styles.help}>{copyPt.onceYouFinishTheChargesWillAppearInThe}</p>
+      {notice}
     </div>
   );
 }

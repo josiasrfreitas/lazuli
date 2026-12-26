@@ -8,6 +8,7 @@ import {
   useState,
   type FormEvent,
   type ReactElement,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown } from "lucide-react";
@@ -43,6 +44,9 @@ type Props = {
   studentKnown?: boolean;
   renewedFromId?: string;
   allowEnrollmentFee?: boolean;
+  advisoryLimits?: boolean;
+  /** Shown under the review, such as values that need a confirmation. */
+  reviewNotice?: ReactNode;
   billingFirstDueDate?: { value: string; onChange: (value: string) => void };
   deferStudentValidation?: boolean;
   parseInput?: () => ReturnType<typeof contractInputFromFields>;
@@ -105,6 +109,7 @@ function collectSetupErrors({
     fields,
     commandId: state.commandId.current,
     offer: offer.data,
+    advisoryLimits: props.advisoryLimits,
     parsed:
       props.parseInput?.() ??
       contractInputFromFields(fields, state.commandId.current, props.renewedFromId),
@@ -178,6 +183,7 @@ function useSetupData(props: Props): {
   const preview = setupTuitionPreview({
     fields,
     offer: offer.data,
+    advisoryLimits: props.advisoryLimits,
     billingFirstDueDate: props.billingFirstDueDate
       ? (parseDateBR(props.billingFirstDueDate.value) ?? undefined)
       : undefined,
@@ -188,7 +194,8 @@ function useSetupData(props: Props): {
     change: state.change,
     offer: offer.data,
     preview,
-    onMonthlyAmountBlur: () => validatePrice(state, offer.data),
+    advisoryLimits: props.advisoryLimits,
+    onMonthlyAmountBlur: () => validatePrice(state, props.advisoryLimits ? null : offer.data),
   };
   return { fields, material, preview, formProps };
 }
@@ -530,6 +537,7 @@ function SetupStepFields({
         {...formProps}
         material={material}
         onEdit={onEdit}
+        notice={props.reviewNotice}
         billingFirstDueDate={props.billingFirstDueDate?.value}
       />
     );

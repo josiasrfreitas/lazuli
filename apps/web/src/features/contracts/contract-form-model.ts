@@ -2,6 +2,7 @@ import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { nearestContractUnits, previewMonthlyContract } from "@lazuli/domain";
 import {
+  contractBookDueDates,
   createMonthlyContractInputSchema,
   type studentCreateInputSchema,
   type z,
@@ -323,6 +324,7 @@ export function previewContractInput(
     return previewMonthlyContract({
       ...offer,
       ...parsed.data,
+      bookDueDates: contractBookDueDates(parsed.data),
       punctualityDiscountPct: parsed.data.punctualityDiscountPct ?? offer.punctualityDiscountPct,
     });
   } catch {

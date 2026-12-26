@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { RenewalConfirmationNotice } from "../../src/features/contracts/contract-renewal-confirmation.js";
+import {
+  initialRenewalFields,
+  renewalSubmission,
+} from "../../src/features/contracts/contract-renewal-model.js";
+import {
+  setupTuitionPreview,
+  setupValidation,
+} from "../../src/features/contracts/contract-setup-model.js";
+
+type Draft = Parameters<typeof renewalSubmission>[0];
+type Submission = ReturnType<typeof renewalSubmission>;
+const commandId = "00000000-0000-4000-8000-000000000009";
+/** R$ 250 for 12 months; the largest discount leaves a R$ 200 floor. */
+const data: Draft["data"] = {
+  id: "00000000-0000-4000-8000-000000000001",
+  updatedAt: new Date("2026-12-01T12:00:00Z"),
+  student: { id: "00000000-0000-4000-8000-000000000002", fullName: "Aluna de teste" },
+  payer: {
+    id: "00000000-0000-4000-8000-000000000003",
+    name: "Pagador de teste",
+    documentType: null,
+    documentNumber: null,
+    additionalRg: null,
+    phone: null,
+    email: null,
+  },
+  endsOn: "2026-12-31",
+  durationMonths: 12,
+  monthlyAmountCents: 25_000,
+  baseMonthlyAmountCents: 25_000,
+  scholarshipPct: 0,
+  scholarshipAgreement: null,
+  installmentCount: 12,
+  dueDay: 10,
+  material: null,
+  offer: {
+    tuitionCeilingCents: 25_000,
+    maximumDiscountPct: 20,
+    punctualityDiscountPct: 0,
+    interestRatePctMonthly: 1,
+    cancellationFeePct: 20,
+  },
+};
+const draft = (fields: Partial<Draft["fields"]>): Draft => ({
+  data,
+  commandId,
+  firstDueDate: "10/01/2027",
+  fields: { ...initialRenewalFields(data), ...fields },
+});
+const plain = (text: string): string => text.replaceAll("\u00A0", " ");
+const asked = (result: Submission): { warnings: string[]; statement: string } | null =>
+  result.status === "CONFIRM"
+    ? {
+        warnings: result.confirmation.warnings,
+        statement: plain(result.confirmation.statement),
+      }
+    : null;
+const keyOf = (result: Submission): string =>
+  result.status === "CONFIRM" ? result.confirmation.key : "";
+
+void it("sends usual terms, with the enrollment fee, without asking", () => {
+  const result = renewalSubmission(draft({ enrollmentFee: "80.00" }), "");
+  assert.equal(result.status, "READY");
+  assert.equal(result.status === "READY" ? result.values.enrollmentFeeCents : null, 8000);
+});
+
+for (const [name, fields, expected] of [
+  [
+    "R$ 25 typed for R$ 250 under a R$ 200 floor",
+    { monthlyAmount: "25.00" },
+    {
+      warnings: ["A mensalidade está abaixo do mínimo com o desconto máximo."],
+      statement: "Confirmo a mensalidade de R$ 25,00, em 12 × R$ 25,00, com total de R$ 300,00.",
+    },
+  ],
+  [
+    "120 installments in 12 months",
+    { paymentPlan: "special", installmentCount: "120" },
+    {
+      warnings: ["Há mais parcelas do que meses de contrato."],
+      statement:
+        "Confirmo a mensalidade de R$ 250,00, em 120 × R$ 25,00, com total de R$ 3.000,00.",
+    },
+  ],
+] as const) {
+  void it(`asks to confirm the values and then accepts ${name}`, () => {
+    const current = draft(fields);
+    const first = renewalSubmission(current, "");
+    assert.deepEqual(asked(first), expected);
+    assert.equal(renewalSubmission(current, keyOf(first)).status, "READY");
+    // The form itself lets the person reach the confirmation.
+    const { offer } = data;
+    const setup = { fields: current.fields, offer, advisoryLimits: true };
+    assert.deepEqual(setupValidation({ ...setup, commandId }), {});
+    assert.notEqual(setupTuitionPreview(setup), null);
+  });
+}
+
+void it("asks again when the values change after the confirmation", () => {
+  const confirmed = keyOf(renewalSubmission(draft({ monthlyAmount: "25.00" }), ""));
+  assert.equal(renewalSubmission(draft({ monthlyAmount: "26.00" }), confirmed).status, "CONFIRM");
+});
+
+void it("names the values beside the checkbox and says why it did not finish", () => {
+  const result = renewalSubmission(draft({ monthlyAmount: "25.00" }), "");
+  if (result.status !== "CONFIRM") throw new Error("Expected a confirmation");
+  const render = (invalid: boolean): string =>
+    plain(
+      renderToStaticMarkup(
+        <RenewalConfirmationNotice
+          confirmation={result.confirmation}
+          confirmed={false}
+          invalid={invalid}
+          onConfirm={() => {}}
+        />,
+      ),
+    );
+  assert.match(render(false), /Mínimo com o desconto máximo: R\$ 200,00/u);
+  assert.match(render(false), /role="checkbox"/u);
+  assert.match(render(false), /Confirmo a mensalidade de R\$ 25,00, em 12 × R\$ 25,00/u);
+  assert.doesNotMatch(render(false), /role="alert"/u);
+  assert.match(render(true), /role="alert"[^>]*>Confirme os valores/u);
+});
