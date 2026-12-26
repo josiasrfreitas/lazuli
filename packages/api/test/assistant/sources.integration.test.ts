@@ -227,6 +227,7 @@ void it("projects the authorized ledger in reais without exposing payer or benef
     pedido: "REF_002",
     numero: 1,
     tipo: "TUITION",
+    descricao: null,
     pagador: "PAGADOR_001",
     aluno: "ALUNO_001",
     beneficiarios: 1,
@@ -244,6 +245,27 @@ void it("projects the authorized ledger in reais without exposing payer or benef
     vencida_em_aberto: true,
     grupo: "normal",
   });
+});
+
+void it("names a loose charge in the installment list", async (context) => {
+  context.after(cleanInstallmentsTestData);
+  const date = "2026-04-10";
+  const order = await createInstallmentOrder({ dueDate: date, kind: "OTHER" });
+  const references = { ...session.references, token: () => "REF_001", containsName: () => false };
+  const read = async (): Promise<(string | number | boolean | null | undefined)[]> => {
+    const reply = await readSource(
+      { ...session, references },
+      { nome: "lista_parcelas", filtros: { de: date, ate: date, tipo: "OTHER" } },
+    );
+    assert.equal(reply.status, "ok");
+    return reply.result.rows.map((row) => row.descricao);
+  };
+  assert.deepEqual(await read(), ["Outra cobrança"]);
+  await db.order.update({
+    where: { id: order.orderId },
+    data: { description: "Prova internacional" },
+  });
+  assert.deepEqual(await read(), ["Prova internacional"]);
 });
 
 void it("returns a complete zero for a valid installment status missing from the date range", async (context) => {
