@@ -1058,6 +1058,8 @@ model Order {
   /// Set only on charges posted on their own; charges created with a contract have none.
   commandId             String?   @unique @map("command_id") @db.Uuid
   commandFingerprint    String?   @map("command_fingerprint")
+  /// Short name typed with the charge; never set on contract tuition or books.
+  description           String?
   createdById           String?   @map("created_by_id") @db.Uuid
   updatedById           String?   @map("updated_by_id") @db.Uuid
 

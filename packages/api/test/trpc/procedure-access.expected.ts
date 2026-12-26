@@ -473,6 +473,7 @@ finance.searchContractParties                query     -     yes           yes  
 finance.readContractOffer                    query     -     yes           yes    yes          yes        -        -                    -
 finance.createOrder                          mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.updateOrder                          mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.cancelCharge                         mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.registerPayment                      mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.reversePayment                       mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.batchReconcile                       mutation  -     yes           yes    yes          -          -        -                    contracts-receivables

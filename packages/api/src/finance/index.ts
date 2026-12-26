@@ -32,6 +32,7 @@ import { readStudentMaterials } from "./internal/student-materials.js";
 import type {
   AddContractMaterialInput,
   ContractEnrollmentFeeInput,
+  FinanceCancelChargeInput,
   FinanceCancelMaterialOrderInput,
   FinanceRemovePlannedBookInput,
 } from "@lazuli/validators";
@@ -76,7 +77,8 @@ import {
   receivablesSnapshot,
   type OverdueListResult,
 } from "./internal/ledger-read.js";
-import { createOrder, updateOrder, type OrderScheduleResult } from "./internal/orders.js";
+import { cancelCharge, updateOrder } from "./internal/charge-changes.js";
+import { createOrder, type OrderScheduleResult } from "./internal/orders.js";
 import { createPayer } from "./internal/payers.js";
 import {
   findPaymentCommand,
@@ -175,6 +177,7 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     readContractOffer: () => readContractOffer(db),
     createOrder: (values) => createOrder({ database: db, values, staffUserId }),
     updateOrder: (values) => updateOrder({ database: db, values, staffUserId }),
+    cancelCharge: (values, now) => cancelCharge({ database: db, staffUserId, values, now }),
     registerPayment: (values) => registerPayment({ database: db, values, staffUserId }),
     paymentReversalOptions: (paymentEntryId) => paymentReversalOptions(db, paymentEntryId),
     reversePayment: (values, now) => reversePayment({ database: db, values, staffUserId, now }),
@@ -319,7 +322,8 @@ export interface FinanceModule
   ) => Promise<OrderScheduleResult>;
   updateOrder: (
     values: z.infer<typeof financeUpdateOrderInputSchema>,
-  ) => Promise<OrderScheduleResult>;
+  ) => ReturnType<typeof updateOrder>;
+  cancelCharge: (values: FinanceCancelChargeInput, now: Date) => ReturnType<typeof cancelCharge>;
   registerPayment: (
     values: z.infer<typeof financeRegisterPaymentInputSchema>,
   ) => Promise<RegisterPaymentResult>;

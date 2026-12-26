@@ -3,7 +3,11 @@ import { randomUUID } from "node:crypto";
 import { after, it } from "node:test";
 import { createCaller } from "@lazuli/api";
 import { db, type TransactionClient } from "@lazuli/db";
-import { financeCreateOrderInputSchema } from "@lazuli/validators";
+import {
+  financeCreateOrderInputSchema,
+  financeInstallmentsInputSchema,
+  financeUpdateOrderInputSchema,
+} from "@lazuli/validators";
 import { finance, type FinanceModule } from "../../src/finance/index.js";
 import { ADMIN, ensureAdminUser } from "../support/finance-test-support.js";
 import { restructureFixture } from "../support/restructure-fixture.js";
@@ -120,7 +124,7 @@ void it("links charges of every loose kind to a finished contract, once per comm
   });
 });
 
-void it("refuses another student's contract, a terminated contract and a second fee", async () => {
+void it("refuses another student's contract and a second fee", async () => {
   await scenario(async ({ tx, service, studentId, contractId }) => {
     const linked = { contractId, commandId: randomUUID() };
     const other = await tx.student.create({
@@ -133,19 +137,6 @@ void it("refuses another student's contract, a terminated contract and a second 
         charge(studentId, { ...linked, commandId: randomUUID(), kind: "ENROLLMENT_FEE" }),
       ),
       /já tem taxa de matrícula/,
-    );
-    await tx.contract.update({
-      where: { id: contractId },
-      data: {
-        terminatedAt: NOW,
-        terminationCommandId: randomUUID(),
-        terminationFingerprint: "fixture",
-        terminationSnapshot: {},
-      },
-    });
-    await assert.rejects(
-      service.createOrder(charge(studentId, { ...linked, commandId: randomUUID() })),
-      /rescindido/,
     );
   });
 });
@@ -220,24 +211,304 @@ void it("requires reversing the payment before removing the fee or going below i
   });
 });
 
-void it("records a fee change in the activity log and nothing when it stays the same", async () => {
+type Order = Awaited<ReturnType<FinanceModule["createOrder"]>>["order"];
+
+const correction = (
+  studentId: string,
+  { order, ...values }: { order: Order } & Record<string, string | number | object | null>,
+): Parameters<FinanceModule["updateOrder"]>[0] =>
+  financeUpdateOrderInputSchema.parse({
+    orderId: order.id,
+    kind: order.kind,
+    beneficiaryStudentIds: [studentId],
+    principalAmountCents: 9900,
+    firstDueDate: "2025-11-17",
+    ...values,
+  });
+
+void it("corrects and removes a charge of every loose kind, with or without a contract", async () => {
+  await scenario(async ({ tx, service, studentId, payerId, contractId }) => {
+    const standalone = { payer: { mode: "existing", payerId } };
+    for (const [kind, linked] of [
+      ["OTHER", true],
+      ["TUITION", true],
+      ["ENROLLMENT_FEE", true],
+      ["OTHER", false],
+      ["TUITION", false],
+      ["ENROLLMENT_FEE", false],
+      ["MATERIAL", false],
+    ] as const) {
+      const { order, installments } = await service.createOrder(
+        charge(studentId, {
+          kind,
+          principalAmountCents: 99_000,
+          ...(linked ? { contractId, commandId: randomUUID() } : standalone),
+        }),
+      );
+      const values = correction(studentId, {
+        order,
+        firstDueDate: "2025-12-31",
+        description: "Segunda via",
+      });
+      const fixed = await service.updateOrder(values);
+      assert.deepEqual(fixed.previous, {
+        principalAmountCents: 99_000,
+        installmentCount: 1,
+        firstDueDate: "2025-11-17",
+        description: kind === "OTHER" ? "Outra cobrança" : null,
+      });
+      assert.equal(fixed.order.payerId, payerId);
+      assert.equal(fixed.order.description, "Segunda via");
+      assert.deepEqual(
+        fixed.installments.map((row) => [row.id, row.amountCents, day(row.dueDate)]),
+        [[installments[0]!.id, 9900, "2025-12-31"]],
+      );
+      const repeated = await service.updateOrder(values);
+      assert.equal(repeated.previous, null);
+      const removal = { orderId: order.id, reason: "Lançada em dobro", commandId: randomUUID() };
+      const removed = await service.cancelCharge(removal, NOW);
+      assert.deepEqual(await service.cancelCharge(removal, NOW), removed);
+      const stored = await tx.order.findUniqueOrThrow({ where: { id: order.id } });
+      assert.equal(stored.cancelledReason, "Lançada em dobro");
+      await assert.rejects(
+        service.updateOrder({ ...values, principalAmountCents: 1 }),
+        /bloqueado/,
+      );
+    }
+    const summary = await service.studentSummary({ studentId, now: NOW });
+    assert.equal(summary.overdueCents, 10_001);
+  });
+});
+
+void it("asks for the reversal before correcting or removing a paid charge", async () => {
+  await scenario(async ({ tx, service, studentId, payerId, contractId }) => {
+    const { order } = await service.createOrder(
+      charge(studentId, { contractId, commandId: randomUUID(), principalAmountCents: 99_000 }),
+    );
+    const receipt = await pay(tx, { payerId, orderId: order.id, amountCents: 5000 });
+    const fixed = correction(studentId, { order });
+    const removal = { orderId: order.id, reason: "Valor errado", commandId: randomUUID() };
+    await assert.rejects(service.updateOrder(fixed), /Estorne o pagamento/);
+    await assert.rejects(service.cancelCharge(removal, NOW), /Estorne o pagamento/);
+    await service.reversePayment(
+      {
+        commandId: randomUUID(),
+        paymentEntryId: receipt.entryId,
+        kind: "CANCELLATION",
+        seenAvailableCents: 5000,
+        allocations: [{ paymentAllocationId: receipt.allocationId, amountCents: 5000 }],
+      },
+      NOW,
+    );
+    await assert.rejects(
+      service.updateOrder(correction(studentId, { order, installmentCount: 2 })),
+      /pagamento estornado/,
+    );
+    const corrected = await service.updateOrder(fixed);
+    assert.equal(corrected.order.principalAmountCents, 9900);
+    const removed = await service.cancelCharge(removal, NOW);
+    assert.equal(removed.orderId, order.id);
+  });
+});
+
+void it("keeps the contract's own charges out of the loose correction", async () => {
+  await scenario(async ({ service, studentId, contractId, orderId }) => {
+    const removal = { orderId, reason: "Valor errado", commandId: randomUUID() };
+    await assert.rejects(service.cancelCharge(removal, NOW), /faz parte do contrato/);
+    const { order } = await service.createOrder(
+      charge(studentId, { contractId, commandId: randomUUID() }),
+    );
+    await assert.rejects(
+      service.updateOrder(correction(studentId, { order: { ...order, id: orderId } })),
+      /faz parte do contrato/,
+    );
+    await assert.rejects(
+      service.updateOrder(correction(studentId, { order, kind: "TUITION" })),
+      /mudar o tipo/,
+    );
+    const split = await service.updateOrder(
+      correction(studentId, { order, installmentCount: 3, principalAmountCents: 10_000 }),
+    );
+    assert.deepEqual(
+      split.installments.map((row) => row.amountCents),
+      [3333, 3333, 3334],
+    );
+  });
+});
+
+const names = (
+  rows: {
+    kind: string;
+    description?: string | null | undefined;
+    chargeSource?: string | undefined;
+  }[],
+): string[] =>
+  rows.map((row) => [row.kind, row.description ?? "-", row.chargeSource].join("|")).toSorted();
+
+void it("names the charge and tells where it came from in the lists", async () => {
+  await scenario(async ({ service, studentId, payerId, contractId }) => {
+    const linked = (): Record<string, string> => ({ contractId, commandId: randomUUID() });
+    await service.createOrder(charge(studentId, { ...linked(), description: "Prova extra" }));
+    await service.createOrder(charge(studentId, { ...linked(), kind: "TUITION" }));
+    await service.createOrder(charge(studentId, { payer: { mode: "existing", payerId } }));
+    const inContract = ["OTHER|Prova extra|LINKED", "TUITION|-|CONTRACT", "TUITION|-|LINKED"];
+    const summary = await service.studentSummary({ studentId, now: NOW });
+    assert.deepEqual(names(summary.contracts[0]!.schedules), inContract);
+    const listed = await service.installments(
+      financeInstallmentsInputSchema.parse({ view: "all", studentId }),
+      NOW,
+    );
+    const rows = listed.view === "all" ? listed.rows : [];
+    assert.deepEqual(names(rows.map((row) => ({ ...row, kind: row.origin }))), [
+      "OTHER|Outra cobrança|STANDALONE",
+      ...inContract,
+    ]);
+  });
+});
+
+void it("charges a terminated contract without touching what the termination settled", async () => {
+  await scenario(async ({ tx, service, studentId, contractId, installmentId }) => {
+    const linked = (): Record<string, string> => ({ contractId, commandId: randomUUID() });
+    const { order: earlier } = await service.createOrder(
+      charge(studentId, { ...linked(), kind: "TUITION" }),
+    );
+    const { version } = await service.previewTermination(contractId, NOW);
+    await service.confirmTermination(
+      {
+        contractId,
+        commandId: randomUUID(),
+        version,
+        reason: "Mudança de cidade",
+        feePct: 10,
+        retainedChargesCents: 0,
+        dueDate: "2026-12-30",
+        enrollmentIds: [],
+        acknowledged: true,
+      },
+      NOW,
+    );
+    const settled = {
+      contract: await tx.contract.findUniqueOrThrow({ where: { id: contractId } }),
+      waived: await tx.installment.findMany({
+        where: { waivedAt: { not: null }, order: { contractId } },
+        orderBy: { id: "asc" },
+      }),
+      settlement: await tx.order.findFirstOrThrow({
+        where: { contractId: null, beneficiaries: { some: { studentId } } },
+        include: { installments: true },
+      }),
+    };
+    assert.ok(settled.waived.some((row) => row.id === installmentId));
+    assert.equal(settled.waived.length, 2);
+
+    const { order } = await service.createOrder(charge(studentId, linked()));
+    await service.updateOrder(correction(studentId, { order, principalAmountCents: 5000 }));
+    const fee = { amountCents: 12_500, dueDate: "2026-12-31" };
+    const added = await service.setContractEnrollmentFee({ contractId, fee }, NOW);
+    assert.equal(added.change, "ADDED");
+    const removal = { reason: "Valor errado", commandId: randomUUID() };
+    await assert.rejects(
+      service.cancelCharge({ ...removal, orderId: earlier.id }, NOW),
+      /acerto da rescisão/,
+    );
+    await assert.rejects(
+      service.cancelCharge({ ...removal, orderId: settled.settlement.id }, NOW),
+      /acerto de uma rescisão/,
+    );
+
+    assert.deepEqual(
+      await tx.contract.findUniqueOrThrow({ where: { id: contractId } }),
+      settled.contract,
+    );
+    assert.deepEqual(
+      await tx.installment.findMany({
+        where: { waivedAt: { not: null }, order: { contractId } },
+        orderBy: { id: "asc" },
+      }),
+      settled.waived,
+    );
+    assert.deepEqual(
+      await tx.order.findUniqueOrThrow({
+        where: { id: settled.settlement.id },
+        include: { installments: true },
+      }),
+      settled.settlement,
+    );
+  });
+});
+
+/** Commits the fixture, because concurrent requests need their own transactions. */
+async function committed(
+  work: (input: { caller: ReturnType<typeof createCaller> } & Fixture) => Promise<void>,
+): Promise<void> {
   await ensureAdminUser();
-  const { contractId, studentId, payerId } = await db.$transaction((tx) => restructureFixture(tx));
-  const caller = createCaller({ db, staffUser: ADMIN, now: NOW });
-  const activity = { subjectId: contractId, action: "finance.setContractEnrollmentFee" };
+  const fixture = await db.$transaction((tx) => restructureFixture(tx));
+  const { contractId, studentId, payerId } = fixture;
   try {
-    const input = { contractId, fee: { amountCents: 12_500, dueDate: "2026-02-07" } };
-    await caller.finance.setContractEnrollmentFee(input);
-    await caller.finance.setContractEnrollmentFee(input);
-    const events = await db.activityEvent.findMany({ where: activity });
-    assert.equal(events.length, 1);
-    assert.match(events[0]?.description ?? "", /125,00, vencimento em 07\/02\/2026/);
+    await work({ caller: createCaller({ db, staffUser: ADMIN, now: NOW }), ...fixture });
   } finally {
-    await db.activityEvent.deleteMany({ where: activity });
+    const orders = await db.order.findMany({ where: { contractId }, select: { id: true } });
+    const subjects = [contractId, ...orders.map((row) => row.id)];
+    await db.activityEvent.deleteMany({ where: { subjectId: { in: subjects } } });
     await db.installment.deleteMany({ where: { order: { contractId } } });
     await db.order.deleteMany({ where: { contractId } });
     await db.contract.delete({ where: { id: contractId } });
     await db.student.delete({ where: { id: studentId } });
     await db.payer.delete({ where: { id: payerId } });
   }
+}
+
+const three = <Result>(send: () => Promise<Result>): Promise<Result[]> =>
+  Promise.all([send(), send(), send()]);
+
+void it("answers three identical concurrent requests with one effect and one record", async () => {
+  await committed(async ({ caller, studentId, contractId }) => {
+    const values = charge(studentId, {
+      contractId,
+      commandId: randomUUID(),
+      principalAmountCents: 99_000,
+      description: "Segunda via",
+    });
+    const created = await three(() => caller.finance.createOrder(values));
+    const { order } = created[0]!;
+    assert.deepEqual(new Set(created.map((row) => row.order.id)), new Set([order.id]));
+    assert.equal(await db.installment.count({ where: { orderId: order.id } }), 1);
+
+    const fixed = correction(studentId, { order, installmentCount: 2 });
+    const updated = await three(() => caller.finance.updateOrder(fixed));
+    assert.equal(updated.filter((row) => row.previous !== null).length, 1);
+    assert.equal(await db.installment.count({ where: { orderId: order.id } }), 2);
+
+    const removal = { orderId: order.id, reason: "Lançada em dobro", commandId: randomUUID() };
+    await three(() => caller.finance.cancelCharge(removal));
+
+    const events = await db.activityEvent.findMany({
+      where: { subjectId: order.id },
+      select: { action: true, description: true },
+    });
+    const text = new Map(
+      events.map((row) => [row.action, (row.description ?? "").replaceAll("\u00A0", " ")]),
+    );
+    assert.equal(events.length, 3);
+    assert.equal(
+      text.get("finance.createOrder"),
+      "Tipo: outra. Valor: R$ 990,00. Vencimento: 17/11/2025. Descrição: Segunda via. Contrato: 01/01/2025 a 01/05/2025.",
+    );
+    assert.equal(
+      text.get("finance.updateOrder"),
+      "Antes: Valor: R$ 990,00. Vencimento: 17/11/2025. Descrição: Segunda via. Agora: Valor: R$ 99,00. 2 parcelas, primeiro vencimento: 17/11/2025. Descrição: Segunda via.",
+    );
+    assert.equal(text.get("finance.cancelCharge"), "Lançada em dobro");
+  });
+});
+
+void it("records a fee change in the activity log and nothing when it stays the same", async () => {
+  await committed(async ({ caller, contractId }) => {
+    const input = { contractId, fee: { amountCents: 12_500, dueDate: "2026-02-07" } };
+    await caller.finance.setContractEnrollmentFee(input);
+    await caller.finance.setContractEnrollmentFee(input);
+    const events = await db.activityEvent.findMany({ where: { subjectId: contractId } });
+    assert.equal(events.length, 1);
+    assert.match(events[0]?.description ?? "", /125,00, vencimento em 07\/02\/2026/);
+  });
 });

@@ -15,19 +15,20 @@ export type EnrollmentFeeChange = {
   after: Fee | null;
 };
 
-/** Current and finished contracts take charges; a terminated one was already settled. */
-export async function lockOpenContract(
+/**
+ * Current, finished and terminated contracts take new charges. A termination only settled the
+ * tuition open on that day; what is posted later never touches it.
+ */
+export async function lockContract(
   database: FinanceDatabase,
   contractId: string,
 ): Promise<ContractParties> {
   await database.$queryRaw`SELECT id FROM "Contract" WHERE id = ${contractId}::uuid FOR UPDATE`;
   const contract = await database.contract.findFirst({
     where: { id: contractId, deletedAt: null },
-    select: { id: true, payerId: true, studentId: true, terminatedAt: true },
+    select: { id: true, payerId: true, studentId: true },
   });
   if (!contract) throw notFound("Contrato não encontrado.");
-  if (contract.terminatedAt)
-    throw badRequest("Este contrato foi rescindido. Lance a cobrança sem contrato.");
   return contract;
 }
 
@@ -98,7 +99,7 @@ export async function setContractEnrollmentFee(input: {
   now: Date;
 }): Promise<EnrollmentFeeChange> {
   const { database, values, staffUserId, now } = input;
-  const { id: contractId } = await lockOpenContract(database, values.contractId);
+  const { id: contractId } = await lockContract(database, values.contractId);
   const order = await lockFee(database, contractId);
   const before = order && {
     amountCents: order.principalAmountCents,
