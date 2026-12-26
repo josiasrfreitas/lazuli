@@ -107,5 +107,10 @@ export const contractRestructureConfirmSchema = previewFields
   .strict()
   .refine(changesSomething, NOTHING_TO_CHANGE);
 
+export const contractRestructureUndoSchema = z
+  .object({ contractId: id, restructureId: id, commandId: id, reason: reason.optional() })
+  .strict();
+export type ContractRestructureUndo = z.infer<typeof contractRestructureUndoSchema>;
+
 export type ContractRestructurePreview = z.infer<typeof contractRestructurePreviewSchema>;
 export type ContractRestructureConfirm = z.infer<typeof contractRestructureConfirmSchema>;

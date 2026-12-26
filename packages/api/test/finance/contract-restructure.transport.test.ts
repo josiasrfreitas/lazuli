@@ -137,3 +137,51 @@ void test("HTTP preview and confirmation enforce staff access, serialize totals 
     await cleanup(fixture);
   }
 });
+
+void test("HTTP edits one installment without a reason and undoes it from the history", async () => {
+  await ensureAdminUser();
+  const fixture = await restructureFixture(db);
+  const { contractId, installmentId, orderId } = fixture;
+  const values = {
+    contractId,
+    operations: [{ type: "MOVE", installmentId, dueDate: "2025-02-20" }],
+  };
+  type Body<T> = { result: { data: { json: T } } };
+  try {
+    const preview = await callHttpQuery({
+      path: "finance.previewContractRestructure",
+      body: values,
+    });
+    const { version } = ((await preview.json()) as Body<{ version: string }>).result.data.json;
+    const confirmed = await callHttpMutation({
+      path: "finance.confirmContractRestructure",
+      body: { ...values, version, commandId: randomUUID() },
+    });
+    assert.equal(confirmed.status, HTTP_OK);
+    const { restructureId } = ((await confirmed.json()) as Body<{ restructureId: string }>).result
+      .data.json;
+    const undo = {
+      path: "finance.undoContractRestructure",
+      body: { contractId, restructureId, commandId: randomUUID() },
+    };
+    const denied = await callHttpMutation({ ...undo, staffUser: { ...ADMIN, role: "TEACHER" } });
+    assert.equal(denied.status, 403);
+    const undone = await callHttpMutation(undo);
+    assert.equal(undone.status, HTTP_OK);
+    const replay = await callHttpMutation(undo);
+    assert.deepEqual(await replay.json(), await undone.json());
+    const row = await db.installment.findFirstOrThrow({ where: { orderId } });
+    assert.deepEqual(row.dueDate, new Date("2025-02-10"));
+    const events = await db.activityEvent.findMany({
+      where: { subjectId: contractId },
+      orderBy: { action: "asc" },
+    });
+    assert.deepEqual(
+      events.map((event) => event.action),
+      ["finance.restructureContract", "finance.undoContractRestructure"],
+    );
+    assert.equal(events[0]!.description, "Parcela 1: vencimento de 10/02/2025 para 20/02/2025");
+  } finally {
+    await cleanup(fixture);
+  }
+});

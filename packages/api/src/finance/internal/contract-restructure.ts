@@ -14,6 +14,7 @@ import {
 } from "./restructure-schedule.js";
 import { lockSchedule, saveTuition } from "./restructure-save.js";
 import { restructureReason } from "./restructure-reason.js";
+import { readTuitionState, undoData } from "./restructure-state.js";
 import { materialChanges, saveMaterials, type CancelMaterial } from "./restructure-materials.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
@@ -212,6 +213,7 @@ export async function confirmContractRestructure(
   if (plan.preview.version !== values.version)
     throw badRequest("O contrato ou as parcelas mudaram. Atualize a prévia antes de confirmar.");
   const reason = restructureReason(values, plan.tuition);
+  const before = await readTuitionState(database, contractId);
   await saveContract(database, { values, preview: plan.preview });
   const context = { staffUserId, actorName, commandId, fingerprint, reason, today: plan.today };
   for (const change of plan.tuition) await saveTuition(database, { change, context, now });
@@ -223,6 +225,7 @@ export async function confirmContractRestructure(
     now,
     reason,
   });
+  const undo = undoData(before, await readTuitionState(database, contractId));
   const audit = await database.contractRestructure.create({
     data: {
       commandId,
@@ -232,7 +235,7 @@ export async function confirmContractRestructure(
       actorId: staffUserId,
       actorName,
       effectiveDate: toDateOnly(plan.today),
-      snapshot: { ...plan.preview, operations: values.operations, materialOrderIds },
+      snapshot: { ...plan.preview, operations: values.operations, materialOrderIds, undo },
     },
   });
   return { contractId, restructureId: audit.id };

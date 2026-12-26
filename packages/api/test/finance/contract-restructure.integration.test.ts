@@ -76,7 +76,8 @@ void test("removes the last open line, keeps it in the audit, and numbers the ne
     assert.equal(audits.length, 1);
     assert.equal(audits[0]!.reason, reason);
     assert.equal(audits[0]!.actorId, actor.staffUserId);
-    assert.deepEqual(audits[0]!.snapshot, {
+    const { undo: _undo, ...recorded } = audits[0]!.snapshot as { undo: object };
+    assert.deepEqual(recorded, {
       ...preview,
       operations: values.operations,
       materialOrderIds: [],
@@ -332,7 +333,8 @@ void test("audits historical term overrides without rewriting installments or th
     assert.deepEqual(await service.contractTerms(contractId), expected);
     assert.deepEqual(await service.readSettings(), defaults);
     const audit = await tx.contractRestructure.findUniqueOrThrow({ where: { commandId } });
-    assert.deepEqual(audit.snapshot, {
+    const { undo: _undo, ...recorded } = audit.snapshot as { undo: object };
+    assert.deepEqual(recorded, {
       ...preview,
       operations: values.operations,
       materialOrderIds: [],

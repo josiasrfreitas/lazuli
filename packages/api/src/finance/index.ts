@@ -3,9 +3,14 @@ import {
   confirmContractRestructure,
 } from "./internal/contract-restructure.js";
 import { restructureSchedule } from "./internal/restructure-move.js";
+import { restructureHistory, undoContractRestructure } from "./internal/restructure-undo.js";
 import { readContractTerms } from "./internal/restructure-terms.js";
 import type { CancelMaterial } from "./internal/restructure-materials.js";
-import type { ContractRestructurePreview, ContractRestructureConfirm } from "@lazuli/validators";
+import type {
+  ContractRestructurePreview,
+  ContractRestructureConfirm,
+  ContractRestructureUndo,
+} from "@lazuli/validators";
 import type { readReceivablesDataset } from "./internal/receivables-dataset.js";
 import { expenseAnalytics, type ExpenseAnalytics } from "./internal/expense-analytics.js";
 import {
@@ -119,6 +124,8 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
   const service: FinanceModule & { cancelMaterialOrder?: CancelMaterial } = {
     contractTerms: (contractId) => readContractTerms(db, contractId),
     contractRestructureSchedule: (contractId, now) => restructureSchedule(db, { contractId, now }),
+    contractRestructureHistory: (contractId) => restructureHistory(db, contractId),
+    undoContractRestructure: (input) => undoContractRestructure(db, { ...input, staffUserId }),
     previewContractRestructure: (input) =>
       previewContractRestructure(db, { ...input, staffUserId }),
     confirmContractRestructure: (input) =>
@@ -214,6 +221,12 @@ export interface FinanceModule
     contractId: string,
     now: Date,
   ) => ReturnType<typeof restructureSchedule>;
+  contractRestructureHistory: (contractId: string) => ReturnType<typeof restructureHistory>;
+  undoContractRestructure: (input: {
+    values: ContractRestructureUndo;
+    now: Date;
+    actorName: string;
+  }) => ReturnType<typeof undoContractRestructure>;
   previewContractRestructure: (input: {
     values: ContractRestructurePreview;
     now: Date;

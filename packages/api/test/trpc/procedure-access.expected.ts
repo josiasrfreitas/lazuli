@@ -441,6 +441,8 @@ finance.contractTerms                        query     -     yes           yes  
 finance.contractRestructureSchedule          query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.previewContractRestructure           query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.confirmContractRestructure           mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.contractRestructureHistory           query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.undoContractRestructure              mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.setContractSignature                 mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.renewalTerms                         query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.previewTermination                   query     -     yes           yes    yes          -          -        -                    contracts-receivables

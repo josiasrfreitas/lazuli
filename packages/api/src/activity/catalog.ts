@@ -98,6 +98,7 @@ export const ACTIVITY_ACTIONS = {
   "finance.terminateContract": ["FINANCIAL", "Contrato rescindido e matrícula encerrada"],
   "finance.renegotiateContract": ["FINANCIAL", "Contrato renegociado"],
   "finance.restructureContract": ["FINANCIAL", "Contrato remanejado"],
+  "finance.undoContractRestructure": ["FINANCIAL", "Alteração do contrato desfeita"],
   "finance.changeContractTerms": ["FINANCIAL", "Condições do contrato alteradas"],
   "finance.recordSignature": ["FINANCIAL", "Assinatura do contrato registrada"],
   "finance.undoSignature": ["FINANCIAL", "Registro de assinatura desfeito"],

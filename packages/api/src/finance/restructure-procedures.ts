@@ -2,6 +2,7 @@ import {
   z,
   contractRestructureConfirmSchema,
   contractRestructurePreviewSchema,
+  contractRestructureUndoSchema,
 } from "@lazuli/validators";
 import type { TransactionClient } from "@lazuli/db";
 import { activityTransaction, type ActivityDetails } from "../activity/record.js";
@@ -11,6 +12,7 @@ import { finance } from "./index.js";
 const contracts = capabilityProcedure("contracts-receivables");
 const TIMEOUT_MS = 30_000;
 const RESTRUCTURE_ACTION = "finance.restructureContract";
+const UNDO_ACTION = "finance.undoContractRestructure";
 
 /** The recorded reason, since small edits get one from the server. */
 async function describeRestructure(
@@ -75,6 +77,30 @@ export const restructureProcedures = {
             result,
             // Retried confirmations keep the same key even if the activity title has changed.
             deduplicationKey: `${RESTRUCTURE_ACTION}:${input.commandId}`,
+          }),
+        options: { timeout: TIMEOUT_MS },
+      }),
+    ),
+  contractRestructureHistory: contracts
+    .input(z.object({ contractId: z.string().uuid() }).strict())
+    .query(({ ctx, input }) =>
+      finance(ctx.db, ctx.staffUser.id).contractRestructureHistory(input.contractId),
+    ),
+  undoContractRestructure: contracts
+    .input(contractRestructureUndoSchema)
+    .mutation(({ ctx, input }) =>
+      activityTransaction(ctx, {
+        action: UNDO_ACTION,
+        work: (database) =>
+          finance(database, ctx.staffUser.id).undoContractRestructure({
+            values: input,
+            actorName: ctx.staffUser.name,
+            now: ctx.now ?? new Date(),
+          }),
+        describe: (result, database) =>
+          describeRestructure(database, {
+            result,
+            deduplicationKey: `${UNDO_ACTION}:${input.commandId}`,
           }),
         options: { timeout: TIMEOUT_MS },
       }),
