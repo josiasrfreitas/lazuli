@@ -117,6 +117,13 @@ export const financeInstallmentsInputSchema = z
 
 export const financeStudentSummaryInputSchema = z.object({ studentId: z.string().uuid() }).strict();
 
+/**
+ * CONTRACT: agreed with the contract. LINKED: posted on its own in a contract; tuition posted this
+ * way keeps the contract's punctuality discount and interest. STANDALONE: without a contract.
+ */
+export const chargeSourceSchema = z.enum(["CONTRACT", "LINKED", "STANDALONE"]);
+export type ChargeSource = z.infer<typeof chargeSourceSchema>;
+
 export const financeInstallmentRowSchema = z
   .object({
     installmentId: z.string().uuid(),
@@ -146,6 +153,9 @@ export const financeInstallmentRowSchema = z
     paidAmountCents: z.number().int(),
     collectibleBalanceCents: z.number().int().nonnegative(),
     onTimeAmountCents: z.number().int().nonnegative().nullable(),
+    /** The name of the charge. The API always fills it when `origin` is OTHER. */
+    description: z.string().nullable().optional(),
+    chargeSource: chargeSourceSchema.optional(),
     status: financeInstallmentStatusSchema,
     overdueDays: z.number().int().nonnegative(),
     suspendedUntil: civilDateSchema.nullable().optional(),
@@ -297,6 +307,16 @@ export const financePayerInputSchema = z
     if (!parsed.success) for (const issue of parsed.error.issues) context.addIssue(issue);
   });
 
+const MAX_CHARGE_DESCRIPTION_LENGTH = 120;
+const chargeDescriptionSchema = z
+  .string()
+  .trim()
+  .min(1, "Informe a descrição da cobrança.")
+  .max(
+    MAX_CHARGE_DESCRIPTION_LENGTH,
+    `Use até ${MAX_CHARGE_DESCRIPTION_LENGTH} caracteres na descrição.`,
+  );
+
 const orderCommercialFieldsSchema = z.object({
   kind: orderKindSchema,
   beneficiaryStudentIds: z
@@ -354,6 +374,7 @@ export const financeCreateOrderInputSchema = orderCommercialFieldsSchema
     /** Makes retries return the first charge; required when a contract is linked. */
     commandId: z.string().uuid().optional(),
     contractId: z.string().uuid("Identificador de contrato invalido.").optional(),
+    description: chargeDescriptionSchema.optional(),
     payer: financePayerInputSchema.optional(),
   })
   .strict()
@@ -382,12 +403,14 @@ export const financeCreateOrderInputSchema = orderCommercialFieldsSchema
   });
 
 /**
- * Input for `finance.updateOrder` (S-FIN-1 edit cutoff). Payer changes are out of scope
- * for MVP; commercial fields may be edited only while the order has no financial activity.
+ * Input for `finance.updateOrder`: corrects a charge posted by `finance.createOrder`, with or
+ * without a contract. Payer changes are out of scope, and an active payment is reversed first.
  */
 export const financeUpdateOrderInputSchema = orderCommercialFieldsSchema
   .extend({
     orderId: z.string().uuid(INVALID_ORDER_ID_MESSAGE),
+    /** Left out, the description stays; null clears it. */
+    description: chargeDescriptionSchema.nullish(),
   })
   .strict()
   .superRefine(checkOrderSchedule);
@@ -511,6 +534,10 @@ export const financeCancelMaterialOrderInputSchema = z
     commandId: z.string().uuid(),
   })
   .strict();
+
+/** Input for `finance.cancelCharge`: removes a charge posted by `finance.createOrder`. */
+export const financeCancelChargeInputSchema = financeCancelMaterialOrderInputSchema;
+export type FinanceCancelChargeInput = z.infer<typeof financeCancelChargeInputSchema>;
 
 export type FinanceCancelMaterialOrderInput = z.infer<typeof financeCancelMaterialOrderInputSchema>;
 

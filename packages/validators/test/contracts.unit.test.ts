@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  contractBookDueDates,
   contractPartySearchInputSchema,
   createMonthlyContractInputSchema,
   listContractsInputSchema,
@@ -341,6 +342,32 @@ void describe("contract books", () => {
       });
       assert.deepEqual(parsed.books, [charged]);
     }
+  });
+
+  const parseBookDates = (
+    ...dates: string[]
+  ): ReturnType<typeof createMonthlyContractInputSchema.safeParse> =>
+    createMonthlyContractInputSchema.safeParse({
+      ...contract,
+      books: [
+        {
+          ...charged,
+          acquisition: {
+            ...acquisition,
+            firstDueDate: dates[0],
+            schedule: dates.map((dueDate) => ({ externalInstallments: 1, dueDate })),
+          },
+        },
+      ],
+    });
+
+  void it("accepts a book due outside the term and still refuses dates out of order", () => {
+    const outside = parseBookDates("2020-01-10", "2040-01-10");
+    assert.deepEqual(contractBookDueDates(outside.data!), ["2020-01-10", "2040-01-10"]);
+    assert.deepEqual(
+      parseBookDates("2040-01-10", "2020-01-10").error?.issues.map((issue) => issue.message),
+      ["Confira a ordem dos vencimentos do livro."],
+    );
   });
 
   void it("refuses a book that is only planned, in a new contract and a renewal", () => {

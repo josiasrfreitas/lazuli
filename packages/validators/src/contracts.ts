@@ -187,26 +187,37 @@ export const addContractMaterialInputSchema = z
   })
   .strict();
 
-function acquisitionsFitContract(
-  input: {
-    books?: { acquisition?: ContractMaterialInput | undefined }[] | undefined;
-    material?: ContractMaterialInput | undefined;
-    startsOn: string;
-    firstDueDate: string;
-  },
-  endsOn: string,
-): boolean {
-  const acquisitions =
+type ContractBooks = {
+  books?: { acquisition?: ContractMaterialInput | undefined }[] | undefined;
+  material?: ContractMaterialInput | undefined;
+  firstDueDate: string;
+};
+
+function contractAcquisitions(input: ContractBooks): ContractMaterialInput[] {
+  return (
     input.books?.flatMap((book) => (book.acquisition ? [book.acquisition] : [])) ??
-    (input.material ? [input.material] : []);
-  return acquisitions.every(
+    (input.material ? [input.material] : [])
+  );
+}
+
+/** A book may fall due outside the term; only the order of its dates is an error. */
+function acquisitionDatesInOrder(input: ContractBooks): boolean {
+  return contractAcquisitions(input).every(
     (material) =>
       !material.schedule ||
       materialDueDatesInPeriod(material.schedule, {
-        startsOn: input.startsOn,
-        endsOn,
         firstDueDate: material.firstDueDate ?? input.firstDueDate,
       }),
+  );
+}
+
+/** Planned due dates of the books, for the warning about dates outside the term. */
+export function contractBookDueDates(input: ContractBooks): string[] {
+  return contractAcquisitions(input).flatMap((material) =>
+    (material.schedule ?? []).map(
+      (line, index) =>
+        line.dueDate ?? addCalendarMonths(material.firstDueDate ?? input.firstDueDate, index),
+    ),
   );
 }
 
@@ -328,12 +339,11 @@ export const createMonthlyContractInputSchema = z
     }
   })
   .superRefine((input, context) => {
-    const end = input.endsOn ?? addCalendarMonths(input.startsOn, input.durationMonths);
-    if (!acquisitionsFitContract(input, end))
+    if (!acquisitionDatesInOrder(input))
       context.addIssue({
         code: "custom",
         path: ["books"],
-        message: "Confira a ordem dos vencimentos e a vigência do contrato.",
+        message: "Confira a ordem dos vencimentos do livro.",
       });
   })
   .superRefine((input, context) => {

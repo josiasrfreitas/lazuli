@@ -338,7 +338,8 @@ async function contractOrders(
         material,
         settings,
         firstDueDate: material.firstDueDate ?? values.firstDueDate,
-        period: { start: values.startsOn, end: preview.endsOn },
+        // A date outside the term is a warning in the preview, not a refusal.
+        period: {},
         staffUserId,
       }),
     );

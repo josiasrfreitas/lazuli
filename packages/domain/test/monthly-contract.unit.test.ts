@@ -89,6 +89,11 @@ void describe("monthly contract", () => {
     assert.equal(preview.floorCents, 20_000);
     assert.equal(preview.onTimeMonthlyCents, 18_400);
     assert.deepEqual(preview.warnings, []);
+    const codes = (bookDueDates: string[]): string[] =>
+      previewMonthlyContract({ ...terms, bookDueDates }).warnings.map((warning) => warning.code);
+    assert.deepEqual(codes(["2026-03-15", "2026-04-15"]), []);
+    assert.deepEqual(codes(["2026-03-14"]), ["BOOK_DUE_OUTSIDE_TERM"]);
+    assert.deepEqual(codes(["2026-04-16"]), ["BOOK_DUE_OUTSIDE_TERM"]);
     const below = previewMonthlyContract({ ...terms, monthlyAmountCents: 19_999 });
     assert.equal(below.chargedMonthlyCents, 19_999);
     assert.deepEqual(

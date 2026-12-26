@@ -12,11 +12,17 @@ export type MonthlyContractTerms = {
   maximumDiscountPct: number;
   punctualityDiscountPct: number;
   scholarshipPct?: number | undefined;
+  /** Planned due dates of the books sold with the contract. */
+  bookDueDates?: readonly string[] | undefined;
 };
 
 /** A commercial condition worth reviewing. It never blocks the contract. */
 export type ContractWarning = {
-  code: "INSTALLMENTS_EXCEED_DURATION" | "ABOVE_PRICE_CEILING" | "BELOW_DISCOUNT_FLOOR";
+  code:
+    | "INSTALLMENTS_EXCEED_DURATION"
+    | "ABOVE_PRICE_CEILING"
+    | "BELOW_DISCOUNT_FLOOR"
+    | "BOOK_DUE_OUTSIDE_TERM";
   message: string;
 };
 
@@ -131,8 +137,9 @@ export function previewMonthlyContract(terms: MonthlyContractTerms): {
     chargedMonthlyCents,
     scholarshipPct > 0 ? 0 : terms.punctualityDiscountPct,
   );
+  const endsOn = terms.endsOn ?? addCalendarMonths(terms.startsOn, terms.durationMonths);
   return {
-    endsOn: terms.endsOn ?? addCalendarMonths(terms.startsOn, terms.durationMonths),
+    endsOn,
     chargedMonthlyCents,
     principalAmountCents,
     onTimeMonthlyCents,
@@ -145,13 +152,17 @@ export function previewMonthlyContract(terms: MonthlyContractTerms): {
       amountCents,
       dueDate: addCalendarMonths(terms.firstDueDate, index),
     })),
-    warnings: contractWarnings(terms, { installmentCount, floorCents }),
+    warnings: contractWarnings(terms, { installmentCount, floorCents, endsOn }),
   };
 }
 
 function contractWarnings(
   terms: MonthlyContractTerms,
-  { installmentCount, floorCents }: { installmentCount: number; floorCents: number },
+  {
+    installmentCount,
+    floorCents,
+    endsOn,
+  }: { installmentCount: number; floorCents: number; endsOn: string },
 ): ContractWarning[] {
   const warnings: ContractWarning[] = [];
   if (installmentCount > terms.durationMonths)
@@ -168,6 +179,11 @@ function contractWarnings(
     warnings.push({
       code: "BELOW_DISCOUNT_FLOOR",
       message: "A mensalidade está abaixo do mínimo com o desconto máximo.",
+    });
+  if (terms.bookDueDates?.some((due) => due < terms.startsOn || due > endsOn))
+    warnings.push({
+      code: "BOOK_DUE_OUTSIDE_TERM",
+      message: "Há vencimento de livro fora da vigência do contrato.",
     });
   return warnings;
 }
