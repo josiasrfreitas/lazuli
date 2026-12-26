@@ -1,8 +1,11 @@
+import { identityOcrProvider } from "./env.js";
 import {
   DetectDocumentTextCommand,
   TextractClient,
   type BoundingBox,
+  type Block,
 } from "@aws-sdk/client-textract";
+import { visionIdentityOcr } from "./vision-ocr.js";
 import type { IdentityOcrLine } from "@lazuli/domain";
 
 /** OCR engines return geometry and text; field interpretation belongs to domain. */
@@ -20,20 +23,24 @@ export const textractIdentityOcr: IdentityOcr = {
         abortSignal: AbortSignal.timeout(OCR_TIMEOUT_MS),
       },
     );
-    return (result.Blocks ?? [])
-      .filter((block) => block.BlockType === "LINE")
-      .map((block, index) => {
-        const box = block.Geometry?.BoundingBox;
-        return {
-          id: block.Id ?? `line-${index}`,
-          text: block.Text ?? "",
-          page: block.Page ?? 1,
-          ...(block.Confidence === undefined ? {} : { confidence: block.Confidence }),
-          ...lineBox(box),
-        };
-      });
+    return identityLines(result.Blocks ?? []);
   },
 };
+
+export function identityLines(blocks: Block[]): IdentityOcrLine[] {
+  return blocks
+    .filter((block) => block.BlockType === "LINE")
+    .map((block, index) => {
+      const box = block.Geometry?.BoundingBox;
+      return {
+        id: block.Id ?? `line-${index}`,
+        text: block.Text ?? "",
+        page: block.Page ?? 1,
+        ...(block.Confidence === undefined ? {} : { confidence: block.Confidence }),
+        ...lineBox(box),
+      };
+    });
+}
 
 function lineBox(box: BoundingBox | undefined): Pick<IdentityOcrLine, "box"> {
   if (
@@ -44,4 +51,9 @@ function lineBox(box: BoundingBox | undefined): Pick<IdentityOcrLine, "box"> {
   )
     return {};
   return { box: { left: box.Left, top: box.Top, width: box.Width, height: box.Height } };
+}
+
+/** Choose once per call. An OCR error must never send the document to a second cloud. */
+export function identityOcr(env?: NodeJS.ProcessEnv): IdentityOcr {
+  return identityOcrProvider(env) === "vision" ? visionIdentityOcr : textractIdentityOcr;
 }

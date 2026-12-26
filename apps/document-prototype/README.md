@@ -9,8 +9,12 @@ From the repository root:
 
 ```sh
 pnpm --filter @lazuli/document-prototype build
-LAZULI_ENV=local AWS_PROFILE=lazuli PROTOTYPE_ADMIN_SECRET=<random-secret-at-least-32-characters> pnpm --filter @lazuli/document-prototype start
+LAZULI_ENV=local IDENTITY_OCR_PROVIDER=vision PROTOTYPE_ADMIN_SECRET=<random-secret-at-least-32-characters> pnpm --filter @lazuli/document-prototype start
 ```
+
+Vision uses Application Default Credentials with access to the Cloud Vision API.
+Use synthetic images for testing. The AWS rollback path uses `IDENTITY_OCR_PROVIDER=textract`
+with `AWS_REGION=us-east-2` and an authorized profile. An error never retries the image with another provider.
 
 The server listens on `127.0.0.1:3099`. An operator issues a session via
 `POST /document-prototype/internal/sessions` with `x-prototype-admin`. The returned
@@ -21,7 +25,7 @@ Restart revokes every session. Fields are extracted by `@lazuli/domain` using do
 or ambiguous values remain empty and must be reviewed against the original document.
 
 Scanic detects edges and provides manual corner adjustment. Up to two cropped sides
-are composed into one JPEG and sent to Textract DetectDocumentText in a dedicated
+are composed into one JPEG and sent to the selected OCR provider in a dedicated
 worker thread. Images and OCR results live only in memory. No student database,
 file storage or Hatchet integration is involved. The worker is an experiment, not the
 production worker-boundary implementation.

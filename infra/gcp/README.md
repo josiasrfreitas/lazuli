@@ -1,0 +1,179 @@
+# Infraestrutura Google Cloud
+
+O projeto é `united-bebop-515312-q5` (638318145145), região `us-central1`.
+A [ADR 0035](../../docs/decisions/0035-migrar-infraestrutura-para-google-cloud.md)
+e o [item de migração](../../docs/work-items/migracao-aws-google-cloud.md) definem a
+virada. As stacks AWS e seu estado continuam independentes.
+
+## Estado e recuperação
+
+O backend em `Pulumi.yaml` usa o bucket privado versionado criado uma única vez por
+`infra/gcp/bootstrap-state.sh`. O bootstrap exige a conta de faturamento vinculada,
+as APIs de Storage, Cloud Run, Cloud SQL Admin, Secret Manager, Artifact Registry,
+IAM, IAM Credentials, STS, Compute, Service Networking, Cloud Build, Vision e Cloud Billing Budget habilitadas.
+A primeira configuração usou uma passphrase aleatória de 48 bytes em base64 guardada
+em arquivo de modo 0600. A cópia administrativa no Secret Manager é independente
+do estado. O runtime e o migrador não devem receber acesso a ela.
+
+Em uma máquina nova, usar uma identidade administrativa com acesso ao projeto e
+ao estado. Recuperar a passphrase sem imprimi-la, a partir da raiz do repositório.
+
+```sh
+gcloud auth login
+gcloud auth application-default login --project=united-bebop-515312-q5
+export PULUMI_CONFIG_PASSPHRASE_FILE="$HOME/.config/lazuli/gcp-pulumi-passphrase"
+(
+  set -eu
+  umask 077
+  mkdir -p "$HOME/.config/lazuli"
+  test ! -e "$PULUMI_CONFIG_PASSPHRASE_FILE"
+  gcloud secrets versions access latest --secret=lazuli-pulumi-passphrase \
+    --project=united-bebop-515312-q5 --out-file="$PULUMI_CONFIG_PASSPHRASE_FILE"
+)
+pulumi -C infra/gcp stack ls
+```
+
+Quando só a sessão do gcloud estiver disponível, limitar as credenciais temporárias
+ao subprocesso. Manter o rastreamento do shell desativado. A variável
+`GOOG_AUTH_TOKEN` atende ao backend GCS e `GOOGLE_OAUTH_ACCESS_TOKEN` ao provider.
+
+```sh
+(
+  set +x
+  token="$(gcloud auth print-access-token)" || exit 1
+  GOOG_AUTH_TOKEN="$token" GOOGLE_OAUTH_ACCESS_TOKEN="$token" \
+    pulumi -C infra/gcp preview --stack shared --suppress-outputs
+)
+```
+
+Em perda de checkpoint, suspender outras operações, preservar a geração atual e
+revisar gerações anteriores de `.pulumi/stacks/lazuli-gcp/<stack>.json` no GCS.
+Restaurar somente a geração validada, conferir a stack, fazer `pulumi refresh --preview-only`
+e reconciliar divergências com os recursos reais antes de qualquer aplicação.
+Não reinicializar stacks existentes. Versionamento não recupera um projeto excluído.
+
+## Operação
+
+Na primeira criação de uma stack ausente, usar `pulumi -C infra/gcp stack init NOME`.
+Em cada etapa, revisar o preview antes de aplicar. Verificar ao final com
+`pulumi -C infra/gcp preview --stack NOME --expect-no-changes --suppress-outputs`.
+
+- `billing` acompanha apenas este projeto, em reais, antes dos créditos. Alertas para
+  destinatários padrão da conta em 50%, 80%, 100% de R$ 250 e previsão de 100%.
+  O orçamento não interrompe o consumo. Consultar orçamentos existentes antes de criar.
+  A chave `billingAccount` fica criptografada na configuração da stack. Em um
+  novo bootstrap, confirmar o vínculo do projeto e informar o ID pelo prompt
+  de `pulumi -C infra/gcp config set billingAccount --secret --stack billing`.
+  Evitar valores na linha de comando e em logs.
+- `shared` provisiona VPC, peering e PostgreSQL 16 privado compartilhado. Retenção de
+  sete backups e sete dias de recuperação pontual. Testar restauração separadamente.
+- `staging` e `prod` dependem de `shared`. Cada ambiente tem subnet, banco, bucket,
+  repositório Docker e identidades separados. A primeira aplicação cria os segredos
+  vazios, exceto o certificado da instância e a chave de mapa. Criar papéis SQL pelo job administrativo
+  isolado e gravar versões de segredos no Secret Manager, fora de Pulumi.
+
+Os nomes de segredo seguem `lazuli-<ambiente>-<CHAVE>`. Somente o migrador lê
+`MIGRATION_URL` entre as identidades de execução. Ele acessa o Cloud SQL pelo
+proxy privado. O runtime usa `DATABASE_URL` com verificação da CA dedicada em
+`/etc/lazuli/server-ca.pem`. Web e worker exigem `BETTER_AUTH_SECRET`,
+`HATCHET_CLIENT_TOKEN` e `RESEND_API_KEY` próprios. Evitar compartilhamento
+de tokens entre ambientes e de consumidores entre nuvens.
+
+## Ativação por versão
+
+Sem imagens configuradas não há job, web ou pool. Configurar `migrationImage`
+com digest completo do repositório do ambiente e executar o job com sucesso
+antes de promover o mesmo digest em `image`. Usar `appUrl` (origem HTTPS),
+`emailFrom`, opcionalmente `legacyBuckets` (lista separada por vírgulas) e
+`optionalSecrets` (array de nomes de segredos já populados). A web começa
+exigindo autenticação IAM e escala de zero a duas instâncias por revisão.
+`publicWeb=true` libera invocação pública. `workerCount` inicia em zero.
+Só definir 1 após drenar o consumidor anterior e confirmar a autorização da virada.
+Validar a contagem real de instâncias e tarefas do Hatchet em cada etapa.
+
+## Publicação e permissões
+
+O workflow manual `gcp-build.yml` exige CI aprovada para o SHA de `main`.
+O provedor GitHub valida os IDs do repositório e proprietário, a referência
+do workflow, o evento e o ambiente `app-staging` ou `app-prod`.
+O build só pode gravar no Artifact Registry do ambiente. Conferir o digest
+no resumo da execução. Não expor passphrase, estado nem segredos de execução
+ao build. Web e worker usam contas distintas. Só a do worker recebe a função
+de consumidor de APIs para o OCR no Vision.
+
+A promoção é administrativa e separada do build. Antes de automatizá-la,
+isolar o estado de implantação por ambiente, usar outro provedor WIF preso ao
+workflow de promoção e conceder acesso apenas aos serviços Cloud Run,
+às contas de execução e à leitura de imagens do mesmo ambiente. Exigir
+digest publicado para a revisão aprovada, serializar com a implantação AWS
+e suspender o CD de origem antes da virada. Não atribuir à identidade de
+promoção permissões de editar IAM, de criar provedores WIF ou de ler a
+passphrase das stacks administrativas.
+
+## Domínios e certificados
+
+A stack `edge` exige a API do Certificate Manager. Inicialmente ela cria só
+as autorizações DNS por projeto para os dois hosts, sem criar registros.
+Ler os CNAMEs por `pulumi -C infra/gcp stack output dnsRecords --stack edge --json`.
+Mantê-los publicados no DNS autoritativo para emissão e renovação. O TTL proposto
+é de 600 segundos. Não trocar o registro A durante essa etapa.
+
+Após confirmar os CNAMEs, incluir o ambiente na lista `certificates` da stack.
+Conferir que o certificado gerenciado está `ACTIVE`. Só então, com a web do ambiente
+implantada, incluir o ambiente na lista `routes` para configurar o balanceador
+global com IPv4 único, redirecionamento HTTP para HTTPS, certificado por host e
+backend de Cloud Run por ambiente sem cache de CDN. Iniciar com staging.
+A configuração `publicWeb=true` limita o ingresso da internet ao balanceador.
+Antes de trocar o A, validar TLS, sessão e respostas com o domínio real e
+resolução local para o IP global. A troca de DNS depende da janela de virada.
+
+## Segredos da origem
+
+O script `node infra/migration/runtime-secrets.mjs staging --check` verifica o
+perfil AWS `lazuli-migration` e as chaves permitidas. Usar `--copy` apenas após
+confirmar o ambiente. A cópia compara os valores em memória e recusa sobrescrever
+um segredo divergente. Banco, CA, chave de mapa e configurações de URL seguem
+o destino. Preservar o segredo de autenticação durante a migração de sessões.
+Ao usar `prod`, as chaves opcionais de OpenAI e Anthropic também entram na lista.
+
+Ativar as APIs de Maps JavaScript, Places (New), Address Validation e API Keys.
+A chave de navegador gerada por Pulumi fica limitada a Maps JavaScript e ao
+domínio HTTPS do ambiente. A versão do Secret Manager fica disponível apenas
+à web entre as contas de execução. Chamadas de servidor usam a identidade web.
+
+## Monitoramento e ensaio privado
+
+A configuração opcional `notificationChannel` recebe o ID numérico de um canal
+existente do Cloud Monitoring por stack. Sem esse ID não há alertas operacionais
+provisionados por Pulumi. A stack `shared` observa CPU média do PostgreSQL acima de
+80% durante dez minutos. As stacks da aplicação acompanham falhas de migração,
+respostas HTTP 5xx e, quando o consumidor deve estar ativo, ausência de instâncias
+e mensagens de falha nas tarefas. Testar cada política e a entrega ao canal em
+staging antes da virada. Um processo em execução não garante conexão com o Hatchet.
+
+No ensaio privado de 26/12/2026, o job `lazuli-staging-migrate-k6r2d` terminou
+com sucesso. O serviço e o pool foram implantados pelo mesmo digest em
+`Pulumi.staging.yaml`. O Cloud Run confirmou ambos prontos, o pool com contagem
+manual zero e sem token Hatchet. O teste HTTP buscou apenas `GET /login` na URL
+do serviço, sem cookies e sem seguir redirecionamentos. Sem identidade recebeu 403. Com token de identidade no cabeçalho `X-Serverless-Authorization` recebeu
+200 e o HTML de login. Não houve envio de formulário, disparo de tarefas,
+teste de autenticação de usuário ou troca de DNS nesse ensaio.
+
+## Uploads grandes e compatibilidade de revisão
+
+O [limite HTTP/1 do Cloud Run](https://cloud.google.com/run/quotas) é 32 MiB.
+Para arquivos de até 50 MiB, a imagem web deve aceitar HTTP/2 sem TLS interno
+na porta 8080. Incluir seu endereço completo com digest em `h2cImages` da stack
+após validar a imagem. A lista só admite imagens do repositório do ambiente.
+O Pulumi seleciona a porta `h2c`, 2 GiB e concorrência 2 para essas revisões.
+Voltar a um digest anterior fora da lista recupera HTTP/1 e seu limite menor.
+Não ativar h2c para uma imagem anterior sem suporte ao protocolo.
+
+O [balanceador com NEG serverless](https://cloud.google.com/run/docs/configuring/http2)
+usa a configuração do Cloud Run. Antes da virada, testar em staging com TLS e
+HTTP/2 negociado, preservando o domínio e a origem. Com um usuário de teste
+autorizado, enviar arquivo sintético válido de 50 MiB pela rota real, comparar
+o tamanho e hash do download e remover o arquivo. Conferir a rejeição de um
+arquivo de 50 MiB mais um byte. Repetir duas transferências simultâneas e
+acompanhar memória da revisão. Um teste de acesso sem sessão só valida a
+barreira de autorização.
