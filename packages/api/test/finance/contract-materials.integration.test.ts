@@ -1032,10 +1032,48 @@ void it("offers a book the previous contract only planned as a renewal suggestio
   });
 });
 
-void it("rejects an initial contract without material before persisting it", async () => {
-  await scenario(async (tx, { values }) => {
-    await assert.rejects(finance(tx, ADMIN.id).createMonthlyContract(values), /Inclua o material/);
-    assert.equal(await tx.contract.count({ where: { studentId: values.studentId } }), 0);
+void it("creates an initial contract without material and sells a book on it after the term", async () => {
+  await scenario(async (tx, { stageId, values }) => {
+    const service = finance(tx, ADMIN.id);
+    const contract = await service.createMonthlyContract(values);
+    assert.deepEqual(contract.materials, []);
+    const { contracts } = await service.studentSummary({ studentId: values.studentId, now: NOW });
+    assert.equal(contracts[0]?.draftTerms?.withoutMaterial, true);
+    assert.deepEqual(contracts[0]?.draftTerms?.materialInstallmentsCents, []);
+    const sale = {
+      contractId: contract.id,
+      material: {
+        stageIds: [stageId],
+        category: "ADULT" as const,
+        payment: "CASH" as const,
+        installmentCount: 1,
+        quoteVersion: ADULT_VERSION,
+        expectedTotalCents: 73440,
+      },
+    };
+    const planned = {
+      ...sale,
+      commandId: randomUUID(),
+      firstDueDate: "2029-07-17",
+      material: {
+        ...sale.material,
+        schedule: [
+          { externalInstallments: 1, dueDate: "2029-07-17" },
+          { externalInstallments: 1, dueDate: "2029-07-09" },
+        ],
+      },
+    };
+    await assert.rejects(service.addContractMaterial(planned), /ordem dos vencimentos/);
+    planned.material.schedule[1]!.dueDate = "2029-08-09";
+    const { orderId } = await service.addContractMaterial(planned);
+    const lines = await tx.installment.findMany({
+      where: { orderId },
+      orderBy: { sequenceNumber: "asc" },
+    });
+    assert.deepEqual(
+      lines.map((line) => line.dueDate.toISOString().slice(0, 10)),
+      ["2029-07-17", "2029-08-09"],
+    );
   });
 });
 

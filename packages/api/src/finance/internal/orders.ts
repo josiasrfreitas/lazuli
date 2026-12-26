@@ -1,5 +1,11 @@
-import { generateInstallments, type GeneratedInstallment } from "@lazuli/domain";
-import type { Order } from "@lazuli/db";
+import { createHash } from "node:crypto";
+import {
+  addCalendarMonths,
+  generateInstallments,
+  splitPrincipal,
+  type GeneratedInstallment,
+} from "@lazuli/domain";
+import type { Order, Prisma } from "@lazuli/db";
 import type {
   financeCreateOrderInputSchema,
   financeUpdateOrderInputSchema,
@@ -7,7 +13,10 @@ import type {
 } from "@lazuli/validators";
 
 import { createPayer } from "./payers.js";
-import { notFound } from "../../trpc/errors.js";
+import { TRPCError } from "@trpc/server";
+import { lockCreationCommand } from "../../creation-command.js";
+import { badRequest, notFound } from "../../trpc/errors.js";
+import { assertNoEnrollmentFee, lockOpenContract } from "./contract-enrollment-fee.js";
 import {
   orderLocked,
   ORDER_NOT_FOUND_MESSAGE,
@@ -24,6 +33,7 @@ export type UpdateOrderInput = z.infer<typeof financeUpdateOrderInputSchema>;
 export type OrderSummary = {
   id: string;
   payerId: string;
+  contractId: string | null;
   kind: Order["kind"];
   principalAmountCents: number;
   startDate: Date;
@@ -54,6 +64,7 @@ export type OrderScheduleResult = {
 const orderSummarySelect = {
   id: true,
   payerId: true,
+  contractId: true,
   kind: true,
   principalAmountCents: true,
   startDate: true,
@@ -75,39 +86,97 @@ const beneficiarySummarySelect = {
   studentId: true,
 } as const;
 
-export async function createOrder(input: {
+type CreateOrderRequest = {
   database: FinanceDatabase;
   values: CreateOrderInput;
   staffUserId: string;
-}): Promise<OrderScheduleResult> {
-  const payerId = await resolvePayerId(input);
-  await assertBeneficiaryStudentsExist(input.database, input.values.beneficiaryStudentIds);
+};
 
-  const generatedInstallments = generateOrderInstallments(input.values);
-
-  const order = await input.database.order.create({
+/** Posts one charge. A linked charge takes payer and student from its contract. */
+export async function createOrder(input: CreateOrderRequest): Promise<OrderScheduleResult> {
+  const { database, values, staffUserId } = input;
+  if (values.commandId) {
+    await lockCreationCommand(database, values.commandId);
+    const existing = await findOrderCommand(database, values);
+    if (existing) return existing;
+  }
+  const { payerId, contractId } = await resolveOrderParties(input);
+  const generatedInstallments = generateOrderInstallments(values);
+  const order = await database.order.create({
     data: {
-      payerId,
-      kind: input.values.kind,
-      principalAmountCents: input.values.principalAmountCents,
-      startDate: input.values.startDate,
-      dueDay: input.values.dueDay,
-      signedOrderArtifactId: input.values.signedOrderArtifactId ?? null,
-      createdById: input.staffUserId,
-      updatedById: input.staffUserId,
+      ...(contractId ? { contractId } : { payerId }),
+      kind: values.kind,
+      ...orderScheduleData(values, generatedInstallments),
+      signedOrderArtifactId: values.signedOrderArtifactId ?? null,
+      ...(values.commandId && {
+        commandId: values.commandId,
+        commandFingerprint: orderFingerprint(values),
+      }),
+      createdById: staffUserId,
+      updatedById: staffUserId,
     },
     select: orderSummarySelect,
   });
 
   const schedule = await persistOrderSchedule({
-    database: input.database,
+    database,
     orderId: order.id,
-    beneficiaryStudentIds: input.values.beneficiaryStudentIds,
+    // The contract already names the student; the database refuses a second source.
+    beneficiaryStudentIds: contractId ? [] : values.beneficiaryStudentIds,
     generatedInstallments,
-    staffUserId: input.staffUserId,
+    staffUserId,
   });
 
   return { order: { ...order, payerId }, ...schedule };
+}
+
+function orderFingerprint(values: CreateOrderInput): string {
+  return createHash("sha256").update(JSON.stringify(values)).digest("hex");
+}
+
+async function findOrderCommand(
+  database: FinanceDatabase,
+  values: CreateOrderInput,
+): Promise<OrderScheduleResult | null> {
+  const existing = await database.order.findUnique({
+    where: { commandId: values.commandId! },
+    select: {
+      ...orderSummarySelect,
+      commandFingerprint: true,
+      contract: { select: { payerId: true } },
+      installments: { orderBy: { sequenceNumber: "asc" }, select: installmentSummarySelect },
+      beneficiaries: { select: beneficiarySummarySelect },
+    },
+  });
+  if (!existing) return null;
+  const { commandFingerprint, contract, installments, beneficiaries, ...order } = existing;
+  if (commandFingerprint !== orderFingerprint(values))
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "Identidade de cobrança usada com dados diferentes.",
+    });
+  return {
+    order: { ...order, payerId: contract?.payerId ?? order.payerId! },
+    installments,
+    beneficiaries,
+  };
+}
+
+async function resolveOrderParties(
+  input: CreateOrderRequest,
+): Promise<{ payerId: string; contractId: string | null }> {
+  const { database, values } = input;
+  if (!values.contractId) {
+    const payerId = await resolvePayerId(input);
+    await assertBeneficiaryStudentsExist(database, values.beneficiaryStudentIds);
+    return { payerId, contractId: null };
+  }
+  const contract = await lockOpenContract(database, values.contractId);
+  if (contract.studentId !== values.beneficiaryStudentIds[0])
+    throw badRequest("O contrato escolhido é de outro aluno.");
+  // One fee per contract: it is printed in the document and edited in one place.
+  if (values.kind === "ENROLLMENT_FEE") await assertNoEnrollmentFee(database, contract.id);
+  return { payerId: contract.payerId, contractId: contract.id };
 }
 
 export async function updateOrder(input: {
@@ -134,9 +203,7 @@ export async function updateOrder(input: {
     where: { id: input.values.orderId },
     data: {
       kind: input.values.kind,
-      principalAmountCents: input.values.principalAmountCents,
-      startDate: input.values.startDate,
-      dueDay: input.values.dueDay,
+      ...orderScheduleData(input.values, generatedInstallments),
       signedOrderArtifactId: input.values.signedOrderArtifactId ?? null,
       updatedById: input.staffUserId,
     },
@@ -157,28 +224,51 @@ export async function updateOrder(input: {
   return { order: { ...order, payerId: order.payerId! }, ...schedule };
 }
 
-function generateOrderInstallments(values: {
-  principalAmountCents: number;
-  installmentCount: number;
-  startDate: Date;
-  dueDay: CreateOrderInput["dueDay"];
-}): GeneratedInstallment[] {
+type ScheduleValues = Pick<
+  CreateOrderInput,
+  "principalAmountCents" | "installmentCount" | "firstDueDate" | "startDate" | "dueDay"
+>;
+
+function generateOrderInstallments(values: ScheduleValues): GeneratedInstallment[] {
+  const { principalAmountCents, installmentCount, firstDueDate, startDate, dueDay } = values;
+  if (firstDueDate)
+    return splitPrincipal(principalAmountCents, installmentCount).map((amountCents, index) => ({
+      sequenceNumber: index + 1,
+      amountCents,
+      dueDate: addCalendarMonths(firstDueDate, index),
+    }));
+  if (!startDate || dueDay === undefined) throw badRequest("Informe o primeiro vencimento.");
   return generateInstallments({
-    principalAmountCents: values.principalAmountCents,
-    installmentCount: values.installmentCount,
-    startDate: toDateOnlyString(values.startDate),
-    dueDay: values.dueDay,
+    principalAmountCents,
+    installmentCount,
+    startDate: toDateOnlyString(startDate),
+    dueDay,
   });
 }
 
-async function resolvePayerId(input: {
-  database: FinanceDatabase;
-  values: CreateOrderInput;
-  staffUserId: string;
-}): Promise<string> {
-  if (input.values.payer.mode === "existing") {
+function orderScheduleData(
+  values: ScheduleValues,
+  installments: GeneratedInstallment[],
+): Pick<
+  Prisma.OrderUncheckedCreateInput,
+  "principalAmountCents" | "startDate" | "dueDay" | "firstDueDate" | "installmentCount"
+> {
+  const firstDueDate = toDateOnly(installments[0]!.dueDate);
+  return {
+    principalAmountCents: values.principalAmountCents,
+    startDate: values.startDate ?? firstDueDate,
+    dueDay: values.dueDay ?? firstDueDate.getUTCDate(),
+    firstDueDate,
+    installmentCount: installments.length,
+  };
+}
+
+async function resolvePayerId(input: CreateOrderRequest): Promise<string> {
+  const requested = input.values.payer;
+  if (!requested) throw badRequest("Informe o pagador ou escolha um contrato.");
+  if (requested.mode === "existing") {
     const payer = await input.database.payer.findUnique({
-      where: { id: input.values.payer.payerId },
+      where: { id: requested.payerId },
       select: { id: true },
     });
 
@@ -191,7 +281,7 @@ async function resolvePayerId(input: {
 
   const payer = await createPayer({
     database: input.database,
-    values: input.values.payer,
+    values: requested,
     staffUserId: input.staffUserId,
   });
 

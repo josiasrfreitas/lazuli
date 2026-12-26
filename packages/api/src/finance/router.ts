@@ -59,6 +59,7 @@ import { installmentPayments, studentPayments } from "./payment-proofs.js";
 import { createPaymentMethod } from "./payment-methods.js";
 import { treatmentProcedures } from "./treatment-procedures.js";
 import { contractMaterialProcedures } from "./contract-material-procedures.js";
+import { enrollmentFeeProcedures } from "./enrollment-fee-procedures.js";
 import { renewalTerms } from "./internal/renewal.js";
 
 const AGREEMENT_TRANSACTION_TIMEOUT_MS = 30_000;
@@ -470,6 +471,7 @@ export const financeRouter = router({
     finance(ctx.db, ctx.staffUser.id).contractMaterialOptions(),
   ),
   ...contractMaterialProcedures,
+  ...enrollmentFeeProcedures,
   listContracts: contractsProcedure
     .input(listContractsInputSchema)
     .query(({ ctx, input }) =>
