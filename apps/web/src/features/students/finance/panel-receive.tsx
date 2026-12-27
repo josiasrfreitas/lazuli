@@ -3,6 +3,7 @@ import { useState, type ReactElement, type ReactNode } from "react";
 import { Checkbox } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
+  accountOf,
   agreeableInterest,
   chargeStatus,
   enrollmentOf,
@@ -115,7 +116,7 @@ function useReceipt(saved: Charge, editing: boolean) {
 
   const weekend = isWeekendDelay(charge.due, on);
   // The money keeps its real day; only the account is made as if it were the due date.
-  const expected = expectedOn(charge, enrollment, weekend && onTime ? charge.due : on);
+  const expected = expectedOn(accountOf(base, charge), weekend && onTime ? charge.due : on);
   const cents = touched ? typed : expected.total;
   const reading = readReceipt({ expected, received: cents ?? 0, typedFee: fee, withoutFees });
   const surplus = reading.extra > 0 ? surplusOf(expected, cents ?? 0, withoutFees) : 0;
@@ -178,6 +179,7 @@ function useReceipt(saved: Charge, editing: boolean) {
   return {
     charge,
     enrollment,
+    overdue: chargeStatus(accountOf(base, charge), today) === "late",
     expected,
     reading,
     answer,
@@ -304,7 +306,7 @@ export function ReceivePanel({
         <Notice>{copyPt.ledgerUnusualAmount}</Notice>
       ) : null}
       {on > today ? <Notice>{copyPt.ledgerFutureDay}</Notice> : null}
-      {!enrollment && chargeStatus(charge, enrollment, today) === "late" ? (
+      {!enrollment && form.overdue ? (
         <p className={styles.quiet}>{copyPt.ledgerLooseLate}</p>
       ) : null}
     </Panel>
@@ -358,7 +360,7 @@ function Check({
 
 /** What the button is about to write. */
 function Outcome({ form }: { form: Form }): ReactElement {
-  const { charge, enrollment, next, on, undecided } = form;
+  const { charge, next, on, undecided } = form;
   if (undecided)
     return <>{form.answer === "elsewhere" ? copyPt.ledgerPickCharge : copyPt.ledgerSayWhatItIs}</>;
   if (form.spread) {
@@ -369,15 +371,12 @@ function Outcome({ form }: { form: Form }): ReactElement {
     );
   }
   const after = next?.charges.find(({ id }) => id === charge.id);
-  if (!after || chargeStatus(after, enrollment, on) !== "partial")
-    return <>{copyPt.ledgerWillBePaid}</>;
+  const account = next && after ? accountOf(next, after) : null;
+  if (!account || chargeStatus(account, on) !== "partial") return <>{copyPt.ledgerWillBePaid}</>;
   return (
     <>
       {copyPt.ledgerWillBePartialBefore} <strong>{copyPt.ledgerWillBePartialStrong}</strong>
-      {formatMessage(
-        copyPt.ledgerWillBePartialAfter,
-        money(expectedOn(after, enrollment, on).total),
-      )}
+      {formatMessage(copyPt.ledgerWillBePartialAfter, money(expectedOn(account, on).total))}
     </>
   );
 }

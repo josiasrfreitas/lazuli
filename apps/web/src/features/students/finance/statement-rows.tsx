@@ -12,6 +12,7 @@ import {
   creditOf,
   receivedOf,
   sameFacts,
+  type Account,
   type Charge,
   type LedgerEnrollment,
   type Place,
@@ -45,16 +46,12 @@ function useInSight(current: boolean): RefObject<HTMLTableRowElement | null> {
   return row;
 }
 
-function situation(
-  charge: Charge,
-  enrollment: LedgerEnrollment | undefined,
-  today: string,
-): { text: string; detail?: string } {
-  switch (chargeStatus(charge, enrollment, today)) {
+function situation(account: Account, today: string): { text: string; detail?: string } {
+  switch (chargeStatus(account, today)) {
     case "canceled":
       return { text: copyPt.ledgerCanceled };
     case "partial": {
-      const { total, lateFee, interest } = expectedOn(charge, enrollment, today);
+      const { total, lateFee, interest } = expectedOn(account, today);
       return {
         text: copyPt.ledgerPartial,
         detail: formatMessage(
@@ -66,13 +63,10 @@ function situation(
     case "paid":
       return { text: copyPt.ledgerPaid };
     case "late": {
-      const { days } = expectedOn(charge, enrollment, today);
+      const { days } = expectedOn(account, today);
       return {
         text: plural(days, [copyPt.ledgerDueDaysOne, copyPt.ledgerDueDaysMany]),
-        detail: formatMessage(
-          copyPt.ledgerTodayAmount,
-          money(owedToday(charge, enrollment, today)),
-        ),
+        detail: formatMessage(copyPt.ledgerTodayAmount, money(owedToday(account, today))),
       };
     }
     default:
@@ -83,8 +77,8 @@ function situation(
 export type ChargeRowProps = {
   charge: Charge;
   was: Charge | undefined;
-  enrollment: LedgerEnrollment | undefined;
-  wasEnrollment: LedgerEnrollment | undefined;
+  account: Account;
+  wasAccount: Account | undefined;
   /** Leaves the list with what the panel proposes. */
   gone: boolean;
   proposing: boolean;
@@ -98,8 +92,8 @@ export type ChargeRowProps = {
 export const ChargeRow = memo(function ChargeRow({
   charge,
   was,
-  enrollment,
-  wasEnrollment,
+  account,
+  wasAccount,
   gone,
   proposing,
   place,
@@ -109,11 +103,11 @@ export const ChargeRow = memo(function ChargeRow({
 }: ChargeRowProps): ReactElement {
   const { open, toggle } = useActions();
   const row = useInSight(current);
-  const { text, detail } = situation(charge, enrollment, today);
+  const { text, detail } = situation(account, today);
   const fresh = !was && proposing;
   const moved = (key: "due" | "cents" | "receipts"): boolean =>
     !gone && (fresh || (was !== undefined && !sameFacts(was[key], charge[key])));
-  const wasText = was ? situation(was, wasEnrollment, today).text : "";
+  const wasText = wasAccount ? situation(wasAccount, today).text : "";
   const idle = fresh || gone;
   const show = (): void => {
     if (!idle) open({ kind: "charge", id: charge.id });
@@ -125,7 +119,7 @@ export const ChargeRow = memo(function ChargeRow({
       className={styles.row}
       data-gone={gone || undefined}
       data-pencil={fresh || undefined}
-      data-status={chargeStatus(charge, enrollment, today)}
+      data-status={chargeStatus(account, today)}
       ref={row}
       onClick={(event) => {
         if (event.target instanceof Element && event.target.closest("button,[role=checkbox]"))

@@ -9,6 +9,7 @@ import {
   lastOnTime,
   monthOf,
   receivedOf,
+  accountOf,
   remainingOf,
   yearOf,
   type Charge,
@@ -143,7 +144,7 @@ export function SheetRows({ state, setState, fixing }: Props): ReactElement {
               const index = order.get(row.id);
               const name = chargeLabel(row);
               const late = !isPaid(row) && !row.canceled && lastOnTime(row.due) < state.today;
-              const left = remainingOf(row, undefined);
+              const left = remainingOf(accountOf({ charges: state.rows, enrollments: [] }, row));
               return (
                 <Row
                   key={row.id}

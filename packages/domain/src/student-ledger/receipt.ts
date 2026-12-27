@@ -1,4 +1,14 @@
-import { enrollmentOf, monthlyInterest, openTuition, type Expected } from "./charges.js";
+import type { SettlementPayment } from "../payment-settlement.js";
+import type { SettlementHistory } from "../settlement-corrections.js";
+import { accountOf, nextRecordedAt, type Account } from "./account.js";
+import {
+  enrollmentOf,
+  expectedOn,
+  monthlyInterest,
+  openTuition,
+  takesMoney,
+  type Expected,
+} from "./charges.js";
 import { withoutCreditsFrom } from "./credits.js";
 import { withTermFrom } from "./terms.js";
 import {
@@ -126,20 +136,69 @@ export function agreeableInterest(interest: number, days: number, base: number):
   return monthly <= base * UNUSUAL_MONTH ? monthly : 0;
 }
 
-function settledBy({ reading, answer, expected, cents }: NewReceipt): Settled {
-  const { lateFee, interest, extra } = reading;
-  const fees = answer === "open" || (extra > 0 && answer === "fee");
-  const keptDiscount = reading.case === "late-discount";
+function settledBy({ reading, answer, expected, cents }: Omit<NewReceipt, "id" | "on">): Settled {
+  const { extra } = reading;
   const owedFees = expected.lateFee + expected.interest;
+  if (answer === "open") {
+    // The late fee and the interest are paid first. The discount waits for what settles the charge.
+    const lateFee = Math.min(cents, expected.lateFee);
+    const interest = Math.min(cents - lateFee, expected.interest);
+    const pending = owedFees - lateFee - interest;
+    return { ...NOTHING_SETTLED, lateFee, interest, pending };
+  }
+  const fees = extra > 0 && answer === "fee";
   // Forgiven fees were never charged: they do not lower what the charge itself is worth.
   const short = Math.max(0, expected.base - reading.punctual - cents);
   return {
-    punctual: keptDiscount && answer === "open" ? 0 : reading.punctual,
-    lateFee: fees ? lateFee : 0,
-    interest: fees ? interest : 0,
+    punctual: reading.punctual,
+    lateFee: fees ? reading.lateFee : 0,
+    interest: fees ? reading.interest : 0,
     forgiven: answer === "forgive" ? short : 0,
     excess: extra > 0 && !fees ? extra : 0,
-    pending: answer === "open" ? Math.max(0, owedFees - lateFee - interest) : 0,
+    pending: 0,
+  };
+}
+
+/** The same entries the server writes for this receipt, so what comes next is quoted over them. */
+function recorded(
+  account: Account,
+  { receipt, settled }: { receipt: NewReceipt; settled: Settled },
+): SettlementHistory {
+  const { history } = account;
+  const { id, on, cents, expected, answer } = receipt;
+  const real = expectedOn(account, on);
+  const before = real.lateFee - real.suggestedFee + real.interest - real.newInterest;
+  const { lateFee, interest, pending } = settled;
+  const charged = lateFee + interest + pending - before;
+  const pendingFee = expected.lateFee - expected.suggestedFee;
+  const newFee = answer === "open" ? expected.suggestedFee : Math.max(0, lateFee - pendingFee);
+  const fee = Math.min(Math.max(0, charged), newFee);
+  const typed = Math.max(0, charged) - fee;
+  const recordedAt = nextRecordedAt(history);
+  const fact = (amountCents: number, waives?: SettlementPayment["waives"]): SettlementPayment[] =>
+    amountCents === 0
+      ? []
+      : [{ date: on, amountCents, sourceId: id, recordedAt, ...(waives ? { waives } : {}) }];
+  const replaced = typed === real.newInterest ? 0 : real.newInterest;
+  return {
+    ...history,
+    payments: [...history.payments, ...fact(cents - settled.excess)],
+    principalAdjustments: [
+      ...history.principalAdjustments,
+      ...fact(-settled.punctual),
+      ...fact(-settled.forgiven),
+    ],
+    postedInterest: [...history.postedInterest, ...fact(real.newInterest)],
+    chargeAdjustments: [
+      ...history.chargeAdjustments,
+      ...fact(fee),
+      ...(replaced > 0 ? [...fact(typed), ...fact(-replaced, "newInterest")] : []),
+      ...fact(Math.min(0, charged), "everything"),
+    ],
+    grantDates:
+      settled.punctual > 0 && on > account.charge.due
+        ? [...history.grantDates, on]
+        : history.grantDates,
   };
 }
 function joined(a: Settled, b: Settled): Settled {
@@ -171,7 +230,13 @@ export function withReceipt<T extends LedgerFacts>(
   receipt: NewReceipt,
 ): T {
   const { id, on, cents, method, reading, answer, expected, agreeFrom, apart } = receipt;
+  const account = accountOf(ledger, charge);
+  if (!Number.isSafeInteger(cents) || cents <= 0 || !takesMoney(account)) return ledger;
   const settled = settledBy(receipt);
+  const timelines = {
+    ...ledger.timelines,
+    [charge.id]: recorded(account, { receipt, settled }),
+  };
   const paid: Charge = {
     ...charge,
     receipts: [...charge.receipts, { id, on, cents, method }],
@@ -209,7 +274,7 @@ export function withReceipt<T extends LedgerFacts>(
     if (monthly > 0) agreed = withTermFrom(agreed, { name: "interest", cents: monthly, from });
     enrollments = enrollments.map((item) => (item.id === enrollment.id ? agreed : item));
   }
-  return { ...ledger, charges, enrollments };
+  return { ...ledger, charges, enrollments, timelines };
 }
 
 /** Money above this charge goes to the next tuition, or waits in the enrollment to be given back. */

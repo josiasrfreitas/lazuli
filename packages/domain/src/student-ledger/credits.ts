@@ -61,6 +61,14 @@ export function resettleCredits<T extends LedgerFacts>(
   };
 }
 
+/** By charge, how much of what it received above went to other charges or to an enrollment. */
+export function creditsGiven({ charges, enrollments }: LedgerFacts): Map<string, number> {
+  const given = new Map<string, number>();
+  for (const { credits } of [...charges, ...enrollments])
+    for (const { from, cents } of credits) given.set(from, (given.get(from) ?? 0) + cents);
+  return given;
+}
+
 /** The credit that came from a receipt goes away with it. */
 export function withoutCreditsFrom<T extends LedgerFacts>(ledger: T, chargeId: string): T {
   const keep = <R extends { credits: Credit[] }>(row: R): R =>

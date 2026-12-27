@@ -1,6 +1,7 @@
 export * from "./types.js";
 export * from "./dates.js";
 export * from "./terms.js";
+export { accountOf, balanceOf, creditSource, percentOf, type Account } from "./account.js";
 export * from "./charges.js";
 export * from "./schedule.js";
 export * from "./credits.js";

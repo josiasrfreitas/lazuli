@@ -10,6 +10,7 @@ import {
   matchDues,
   monthKey,
   receivedOf,
+  accountOf,
   remainingOf,
   reorder,
   type Charge,
@@ -400,6 +401,9 @@ export function sheetTotals(state: SheetState): SheetTotals {
     total,
     onTime: total - (state.terms.punctuality ?? 0) * tuition.length,
     received: active.reduce((all, row) => all + receivedOf(row), 0),
-    missing: active.reduce((all, row) => all + remainingOf(row, undefined), 0),
+    missing: active.reduce(
+      (all, row) => all + remainingOf(accountOf({ charges: active, enrollments: [] }, row)),
+      0,
+    ),
   };
 }

@@ -3,9 +3,9 @@ import { useState, type ReactElement } from "react";
 import { Button } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
+  accountOf,
   chargeStatus,
   creditOf,
-  enrollmentOf,
   expectedOn,
   isPaid,
   ledgerSummary,
@@ -82,9 +82,9 @@ function PaidView({
 }): ReactElement {
   const { open, save, locked, today } = useStore();
   const ledger = useLedger();
-  const enrollment = enrollmentOf(charge, ledger.enrollments);
-  const partial = chargeStatus(charge, enrollment, today) === "partial";
-  const owed = expectedOn(charge, enrollment, today);
+  const account = accountOf(ledger, charge);
+  const partial = chargeStatus(account, today) === "partial";
+  const owed = expectedOn(account, today);
   const next = ledgerSummary(
     { ...ledger, charges: ledger.charges.filter(({ id }) => id !== charge.id) },
     today,

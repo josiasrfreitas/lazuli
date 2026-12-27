@@ -3,9 +3,9 @@ import { Fragment, useEffect, useMemo, useState, type ReactElement } from "react
 import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@lazuli/ui";
 import { Plus, Undo2 } from "lucide-react";
 import {
+  accountOf,
   byDate,
   chargeStatus,
-  enrollmentOf,
   placesOf,
   sameFacts,
   type Charge,
@@ -57,7 +57,7 @@ function groupsOf(input: {
     // What the open panel is changing never hides behind a filter.
     if (filter === "all" || changed.has(row.id)) return true;
     if (filter !== "due") return row.kind === filter;
-    const status = chargeStatus(row, enrollmentOf(row, view.enrollments), today);
+    const status = chargeStatus(accountOf(view, row), today);
     return status === "late" || status === "open" || status === "partial";
   });
   const enrollments = [
@@ -231,14 +231,14 @@ function Groups({
                   charge={row}
                   chosen={picked.includes(row.id)}
                   current={target.kind === "charge" && target.id === row.id && picked.length === 0}
-                  enrollment={enrollmentOf(row, view.enrollments)}
+                  account={accountOf(gone.has(row.id) ? saved : view, row)}
                   gone={gone.has(row.id)}
                   key={row.id}
                   place={gone.has(row.id) || !row.enrollmentId ? undefined : places.get(row.id)}
                   proposing={proposal !== null}
                   today={today}
                   was={was}
-                  wasEnrollment={was && enrollmentOf(was, saved.enrollments)}
+                  wasAccount={was && accountOf(saved, was)}
                 />
               );
             })}

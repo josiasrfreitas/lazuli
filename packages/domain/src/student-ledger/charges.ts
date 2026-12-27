@@ -1,3 +1,6 @@
+import { quoteSettlement } from "../payment-settlement.js";
+import { settlementKnownOn } from "../settlement-corrections.js";
+import { accountOf, balanceOf, nextRecordedAt, type Account } from "./account.js";
 import { daysBetween, lastOnTime } from "./dates.js";
 import { termOf } from "./terms.js";
 import type { Charge, ClassStay, LedgerEnrollment, LedgerFacts } from "./types.js";
@@ -59,79 +62,64 @@ export function baseOf(charge: Charge, enrollment: LedgerEnrollment | undefined)
   return Math.max(0, charge.cents - discount - creditOf(charge));
 }
 
-/** More time was already the favour: the discount for paying on time does not come on top of it. */
-function punctualityOf(charge: Charge, enrollment: LedgerEnrollment | undefined): number {
-  return charge.extended ? 0 : (termOf(charge, enrollment, "punctuality") ?? 0);
-}
-
-/** What is still open of the charge itself after a payment that did not cover it. */
-export function remainingOf(charge: Charge, enrollment: LedgerEnrollment | undefined): number {
-  const last = charge.receipts.at(-1);
-  if (!last || charge.canceled) return 0;
-  const base = baseOf(charge, enrollment);
-  const received = receivedOf(charge);
-  const { settled } = charge;
-  if (!settled) {
-    const onTime = last.on <= lastOnTime(charge.due);
-    const punctual = onTime ? punctualityOf(charge, enrollment) : 0;
-    return Math.max(0, base - punctual - received);
-  }
-  const forPrincipal = received - settled.lateFee - settled.interest - settled.excess;
-  return Math.max(0, base - settled.punctual - settled.forgiven - forPrincipal);
-}
 /** Paid only in part: something of the charge, or of its late fee and interest, is still owed. */
-export function isPartial(charge: Charge, enrollment: LedgerEnrollment | undefined): boolean {
-  if (!isPaid(charge) || charge.canceled) return false;
-  return remainingOf(charge, enrollment) > 0 || (charge.settled?.pending ?? 0) > 0;
+export function isPartial(account: Account): boolean {
+  const { charge } = account;
+  return isPaid(charge) && !charge.canceled && balanceOf(account) > 0;
+}
+/** What is still open of the charge itself after a payment that did not cover it. */
+export function remainingOf(account: Account): number {
+  if (!isPartial(account)) return 0;
+  return Math.max(0, balanceOf(account) - (account.charge.settled?.pending ?? 0));
+}
+/** Whether money can still come in for it. */
+export function takesMoney(account: Account): boolean {
+  return !account.charge.canceled && (!isPaid(account.charge) || isPartial(account));
 }
 
 export type Expected = {
+  /** What is open of the charge itself. */
   base: number;
+  /** The discount this payment has, or that could still be granted once it is late. */
   punctual: number;
   lateFee: number;
   interest: number;
+  /** The part of `lateFee` that nobody recorded yet: agreed, and up to who receives to take. */
+  suggestedFee: number;
+  /** Interest since the last fact, which this payment records. */
+  newInterest: number;
   days: number;
   late: boolean;
   total: number;
 };
 /**
- * What the agreement asks for when the money comes in on this day. Interest is simple, by the day,
- * over what is open of the charge; after a short payment it goes on from that day (decision 0027).
+ * What is owed when the money comes in on this day: the same quote, over the same dated facts, that
+ * the server charges by (decision 0027). Only the agreed late fee is added to it.
  */
-export function expectedOn(
-  charge: Charge,
-  enrollment: LedgerEnrollment | undefined,
-  on: string,
-): Expected {
-  const partial = isPartial(charge, enrollment);
-  const base = partial ? remainingOf(charge, enrollment) : baseOf(charge, enrollment);
+export function expectedOn({ charge, enrollment, history }: Account, on: string): Expected {
+  const input = settlementKnownOn(history, on);
+  const quote = quoteSettlement(input);
+  const { settlementCents, outstandingChargesCents: owed, newInterestCents } = quote;
   const late = Boolean(on) && on > lastOnTime(charge.due);
-  const paidOn = charge.receipts.at(-1)?.on ?? "";
-  const { extended, settled } = charge;
-  const start = extended?.from ?? charge.due;
-  const since = partial && paidOn > start ? paidOn : start;
-  const days = late ? Math.max(0, daysBetween(since, on)) : 0;
-  const punctual = partial ? 0 : Math.min(base, punctualityOf(charge, enrollment));
+  const agreedFee = termOf(charge, enrollment, "lateFee") ?? 0;
+  const paidFee = charge.settled?.lateFee ?? 0;
   // The late fee is charged once: with the first money that comes in late.
-  const charged = partial && (paidOn > lastOnTime(charge.due) || (settled?.lateFee ?? 0) > 0);
-  const agreedFee = late && !charged ? (termOf(charge, enrollment, "lateFee") ?? 0) : 0;
-  const pending = settled?.pending ?? 0;
-  // After more time was given, what is kept from before is interest.
-  const lateFee = agreedFee + (extended ? 0 : pending);
-  const keptInterest = partial ? pending : (extended?.owed ?? 0);
-  const kept = extended ? keptInterest : 0;
-  const monthly = late ? (termOf(charge, enrollment, "interest") ?? 0) : 0;
-  const whole = baseOf(charge, enrollment);
-  const share = partial && whole > 0 ? base / whole : 1;
-  const interest = Math.round((monthly * share * days) / DAYS_PER_MONTH) + kept;
+  const suggestedFee = late && paidFee === 0 && settlementCents > 0 ? agreedFee : 0;
+  const pendingFee = paidFee > 0 ? Math.min(owed, Math.max(0, agreedFee - paidFee)) : 0;
+  const punctual = late
+    ? quoteSettlement({ ...input, grantDiscountAnyDate: true }).discountCents
+    : quote.discountCents;
+  const paidOn = charge.receipts.at(-1)?.on ?? "";
   return {
-    base,
+    base: settlementCents + quote.discountCents - owed,
     punctual,
-    lateFee,
-    interest,
-    days,
+    lateFee: suggestedFee + pendingFee,
+    interest: owed - pendingFee,
+    suggestedFee,
+    newInterest: newInterestCents,
+    days: late ? Math.max(0, daysBetween(paidOn > charge.due ? paidOn : charge.due, on)) : 0,
     late,
-    total: (late ? base : base - punctual) + lateFee + interest,
+    total: settlementCents + suggestedFee,
   };
 }
 export function monthlyInterest(interest: number, days: number): number {
@@ -139,36 +127,42 @@ export function monthlyInterest(interest: number, days: number): number {
 }
 
 /** More time to pay: what the delay cost so far stays owed, and nothing else runs until `due`. */
-export function giveMoreTime(
+export function giveMoreTime<T extends LedgerFacts>(
+  ledger: T,
   charge: Charge,
-  enrollment: LedgerEnrollment | undefined,
   { due, today }: { due: string; today: string },
-): Charge {
-  const owed = expectedOn(charge, enrollment, today).interest;
-  const extended = { on: today, owed, from: due };
-  if (!isPartial(charge, enrollment) || !charge.settled) return { ...charge, due, extended };
-  const settled = { ...charge.settled, pending: charge.settled.pending + owed };
-  return { ...charge, due, extended, settled };
+): T {
+  const account = accountOf(ledger, charge);
+  if (!takesMoney(account)) return ledger;
+  const added = expectedOn(account, today).newInterest;
+  const extended = { on: today, owed: (charge.extended?.owed ?? 0) + added, from: due };
+  const settled = charge.settled && {
+    ...charge.settled,
+    pending: charge.settled.pending + added,
+  };
+  const charges = ledger.charges.map((row) =>
+    row.id === charge.id ? { ...charge, due, extended, settled } : row,
+  );
+  const { history } = account;
+  const at = { date: today, recordedAt: nextRecordedAt(history) };
+  const posted = { ...at, amountCents: added, sourceId: `term:${today}` };
+  const timeline = {
+    ...history,
+    postedInterest: added > 0 ? [...history.postedInterest, posted] : history.postedInterest,
+    suspensions: [...history.suspensions, { ...at, newDueDate: due }],
+  };
+  return { ...ledger, charges, timelines: { ...ledger.timelines, [charge.id]: timeline } };
 }
 
 export type ChargeStatus = "paid" | "partial" | "late" | "open" | "canceled";
-export function chargeStatus(
-  charge: Charge,
-  enrollment: LedgerEnrollment | undefined,
-  today: string,
-): ChargeStatus {
+export function chargeStatus(account: Account, today: string): ChargeStatus {
+  const { charge } = account;
   if (charge.canceled) return "canceled";
-  if (isPaid(charge)) return isPartial(charge, enrollment) ? "partial" : "paid";
+  if (isPaid(charge)) return isPartial(account) ? "partial" : "paid";
   return lastOnTime(charge.due) < today ? "late" : "open";
 }
-export function owedToday(
-  charge: Charge,
-  enrollment: LedgerEnrollment | undefined,
-  today: string,
-): number {
-  const status = chargeStatus(charge, enrollment, today);
-  if (status === "paid" || status === "canceled") return 0;
-  return expectedOn(charge, enrollment, today).total;
+export function owedToday(account: Account, today: string): number {
+  return takesMoney(account) ? expectedOn(account, today).total : 0;
 }
 
 export type LedgerSummary = {
@@ -193,12 +187,12 @@ export function ledgerSummary(ledger: LedgerFacts, today: string): LedgerSummary
   const year = today.slice(0, today.indexOf("-") + 1);
   for (const charge of byDate(ledger.charges)) {
     for (const { on, cents } of charge.receipts) if (on.startsWith(year)) summary.received += cents;
-    const enrollment = enrollmentOf(charge, ledger.enrollments);
-    const status = chargeStatus(charge, enrollment, today);
-    if (status === "paid" || status === "canceled") continue;
+    const account = accountOf(ledger, charge);
+    if (!takesMoney(account)) continue;
     summary.oldest ??= charge;
-    const owed = expectedOn(charge, enrollment, today).total;
-    if (status === "open") {
+    const owed = expectedOn(account, today).total;
+    // One paid in part is only late once its date passes, like any other.
+    if (lastOnTime(charge.due) >= today) {
       if (!summary.next) {
         summary.next = charge;
         summary.nextCents = owed;

@@ -1,3 +1,5 @@
+import type { SettlementHistory } from "../settlement-corrections.js";
+
 /** The money of one student, as the finance page reads it and as a save writes it back. */
 export type LedgerKind = "TUITION" | "ENROLLMENT_FEE" | "MATERIAL" | "OTHER";
 export type TermName = "lateFee" | "interest" | "punctuality" | "discount";
@@ -77,7 +79,12 @@ export type LedgerEnrollment = {
   credits: Credit[];
 };
 
-export type LedgerFacts = { enrollments: LedgerEnrollment[]; charges: Charge[] };
+export type LedgerFacts = {
+  enrollments: LedgerEnrollment[];
+  charges: Charge[];
+  /** By charge, every dated fact the server charges by. Never part of a save. */
+  timelines?: Record<string, SettlementHistory> | undefined;
+};
 
 export const NO_TERMS: LedgerTerms = {
   lateFee: null,
