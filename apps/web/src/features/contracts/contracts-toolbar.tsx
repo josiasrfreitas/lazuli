@@ -14,15 +14,10 @@ import {
 import { TableSearch } from "~/components/table-search";
 import { CONTRACT_SEARCH_MAX_LENGTH, type ContractFilters } from "./contract-filters";
 import { trpc } from "~/lib/trpc";
+import { STATUS_LABELS } from "./contract-record";
 
 const PARTY_RESULT_LIMIT = 20;
-const STATUS_OPTIONS = [
-  { id: "INADIMPLENTE", label: copyPt.pastDue },
-  { id: "EM_DIA", label: copyPt.upToDate },
-  { id: "QUITADO", label: copyPt.paidInFull },
-  { id: "SEM_SALDO", label: copyPt.noBalanceToBeCharged },
-  { id: "CANCELADO", label: copyPt.cancelledFeminine },
-];
+const STATUS_OPTIONS = Object.entries(STATUS_LABELS).map(([id, label]) => ({ id, label }));
 type PartyRow = { id: string; name: string };
 type PartyResultInput = {
   query: string;
@@ -133,7 +128,7 @@ function contractPartyFilterFields(input: ContractPartyFiltersInput): TableFilte
 function contractTermFilterField(filters: ContractFilters): TableFilterField {
   return {
     id: "term",
-    label: copyPt.effectivePeriod,
+    label: copyPt.period,
     kind: "period",
     from: filters.startsFrom ?? "",
     to: filters.endsTo ?? "",

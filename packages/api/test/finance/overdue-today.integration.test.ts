@@ -7,6 +7,7 @@ import {
   readOverdueContracts,
   withDebtToday,
 } from "../../src/finance/index.js";
+import { readStudentLedgers } from "../../src/finance/internal/student-ledger.js";
 import { scenario, type Scene } from "../support/restructure-scenario.js";
 
 const DUE = "2025-12-10";
@@ -90,6 +91,14 @@ void test("students, home and enrollments say the same as the student page, book
 
     const { rows } = await service.listContracts({ page: 1, studentId, now });
     assert.equal(rows[0]?.overdueTodayCents, page - 2_000);
+
+    const [ledger] = await readStudentLedgers(tx, { studentIds: [studentId], now });
+    const { id, start, end, endedOn, agreed, classes } = ledger!.enrollments.find(
+      (row) => row.contractId === contractId,
+    )!;
+    const grouped = await service.listContracts({ page: 1, studentId, now, grouped: true });
+    assert.equal(grouped.rows[0]?.overdueTodayCents, page - 2_000);
+    assert.deepEqual(grouped.rows[0]?.enrollment, { id, start, end, endedOn, agreed, classes });
   });
 });
 
