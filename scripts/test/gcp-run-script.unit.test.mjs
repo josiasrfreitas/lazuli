@@ -11,14 +11,16 @@ const script = fileURLToPath(new URL("../../infra/deploy/gcp/run-script.mjs", im
 
 const migration = {
   name: "jobs/lazuli-prod-migrate/executions/lazuli-prod-migrate-a",
-  completionTime: "2026-12-27T00:00:00Z",
+  createTime: "2026-12-27T00:00:00Z",
+  completionTime: "2026-12-27T00:01:00Z",
   succeededCount: 1,
   template: { containers: [{ image, args: ["infra/deploy/gcp/start.sh", "migrate"] }] },
 };
 
 /** `vm` is what the VM answers; without it, the VM cannot be read. */
 function run(context, args, options = {}) {
-  const { lines = [], succeeded = true, webImage = image, vm, last = migration, ...rest } = options;
+  const { lines = [], succeeded = true, webImage = image, vm, ...rest } = options;
+  const { last = migration, older = [] } = rest;
   const bin = mkdtempSync(path.join(tmpdir(), "lazuli-script-"));
   context.after(() => rmSync(bin, { recursive: true, force: true }));
   const log = path.join(bin, "actions");
@@ -45,8 +47,10 @@ function run(context, args, options = {}) {
   };
   writeFileSync(
     cloud,
-    `globalThis.fetch = async (url) => Response.json(String(url).includes("/executions?")
-  ? ${JSON.stringify({ executions: [last] })} : ${JSON.stringify(job)});`,
+    `const pages = ${JSON.stringify([[last], older])};
+globalThis.fetch = async (url) => Response.json(!String(url).includes("/executions?")
+  ? ${JSON.stringify(job)}
+  : String(url).includes("pageToken=2") ? { executions: pages[1] } : { executions: pages[0], nextPageToken: "2" });`,
   );
   const status = file("status", {
     status: { completionTime: "2026-12-27T00:00:00Z", ...(succeeded && { succeededCount: 1 }) },
@@ -119,6 +123,10 @@ test("in production goes by the release active on the VM, not by the Cloud Run w
   const answered = run(context, production, { vm, webImage: "older", lines: ["PASS: 1"] });
   assert.equal(answered.code, 0, answered.error);
   assert.ok(started(answered));
+  assert.match(
+    answered.error,
+    /^Image registry\/lazuli@sha256:abc\nExecution staging-migrate-x1$/m,
+  );
   const read = answered.actions.find((line) => line.startsWith("compute ssh"));
   assert.match(read, /--tunnel-through-iap .*activated && cat \/opt\/lazuli\/config\.json/);
 });
@@ -126,9 +134,17 @@ test("in production goes by the release active on the VM, not by the Cloud Run w
 test("in production refuses another release, a failed migration and a VM it cannot read", (context) => {
   const vm = JSON.stringify({ image });
   const failed = { ...migration, succeededCount: 0, failedCount: 1 };
+  const running = {
+    name: `${migration.name}0`,
+    createTime: "2026-12-26T00:00:00Z",
+    template: {
+      containers: [{ image, args: ["infra/deploy/gcp/start.sh", ...production.slice(1)] }],
+    },
+  };
   for (const [options, message] of [
     [{ vm: JSON.stringify({ image: "older" }) }, /same image/],
     [{ vm, last: failed }, /migration did not succeed/],
+    [{ vm, older: [running] }, /has not finished: lazuli-prod-migrate-a0/],
     [{}, /could not read which release is active on the VM/],
     [{ vm: "not json" }, /could not read which release is active on the VM/],
     [{ vm, stack: { productionVmName: "" } }, /no production VM/],

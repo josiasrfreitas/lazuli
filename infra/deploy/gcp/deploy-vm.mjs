@@ -67,43 +67,61 @@ export function amd64Image(image, bytes) {
 
 const entrypoint = "infra/deploy/gcp/start.sh";
 const argsOf = ({ template }) => template?.containers?.[0]?.args ?? [];
+const nameOf = ({ name }) => name?.split("/").at(-1);
 const isMigration = (execution) => argsOf(execution).join(" ") === `${entrypoint} migrate`;
 
 // run-script.mjs overrides the arguments of one execution, and the execution keeps them.
-function isFinishedScript(execution) {
+function isScript(execution) {
   const [start, script] = argsOf(execution);
-  return start === entrypoint && SCRIPTS.includes(script) && Boolean(execution.completionTime);
+  return start === entrypoint && SCRIPTS.includes(script);
 }
 
 const succeeded = ({ completionTime, succeededCount, failedCount, cancelledCount }) =>
   Boolean(completionTime) && succeededCount === 1 && !failedCount && !cancelledCount;
 
-/** Newest first. Whatever is not a data script that ended has to be a migration that worked. */
-async function lastMigration(read, latest) {
+/** Far above what one job gathers. Past it nothing is concluded, so nothing running is missed. */
+const MAX_PAGES = 100;
+
+/** Every page: one still running may be older than any other and come anywhere. */
+async function allExecutions(read) {
+  const all = [];
   let page = "";
-  let first = true;
-  do {
+  for (let count = 0; count < MAX_PAGES; count += 1) {
     const { executions = [], nextPageToken } = await read(
       `jobs/lazuli-prod-migrate/executions?pageSize=100${page}`,
     );
-    if (first && (!latest || executions[0]?.name?.split("/").at(-1) !== latest)) return undefined;
-    first = false;
-    const found = executions.find((execution) => !isFinishedScript(execution));
-    if (found) return found;
-    page = nextPageToken ? `&pageToken=${encodeURIComponent(nextPageToken)}` : "";
-  } while (page);
-  return undefined;
+    all.push(...executions);
+    if (!nextPageToken) return all;
+    page = `&pageToken=${encodeURIComponent(nextPageToken)}`;
+  }
+  throw new Error("Too many executions of the migration job to be sure that none is running");
+}
+
+/** The last one that is not a data script, by its date and not by its place in the list. */
+async function lastMigration(read, latest) {
+  const executions = await allExecutions(read);
+  const running = executions.find(({ completionTime }) => !completionTime);
+  if (running)
+    throw new Error(`An execution of the migration job has not finished: ${nameOf(running)}`);
+  // A list that does not have the newest one yet could be missing others.
+  if (!latest || !executions.some((execution) => nameOf(execution) === latest)) return undefined;
+  const dated = executions
+    .filter((execution) => !isScript(execution))
+    .map((execution) => ({ execution, at: Date.parse(execution.createTime) }));
+  if (dated.some(({ at }) => Number.isNaN(at))) return undefined;
+  const [last, before] = dated.toSorted((left, right) => right.at - left.at);
+  return last?.at === before?.at ? undefined : last.execution;
 }
 
 export async function verifyRelease(read, config, resolvePlatform) {
   const job = await read("jobs/lazuli-prod-migrate");
-  const latest = job.latestCreatedExecution?.name?.split("/").at(-1);
+  const latest = nameOf(job.latestCreatedExecution ?? {});
   const result = await lastMigration(read, latest);
   if (
     !result ||
     !isMigration(result) ||
     !succeeded(result) ||
-    !/^lazuli-prod-migrate-[a-z0-9]+$/.test(result.name?.split("/").at(-1)) ||
+    !/^lazuli-prod-migrate-[a-z0-9]+$/.test(nameOf(result)) ||
     job.template?.template?.containers?.[0]?.image !== config.image
   ) {
     throw new Error("Last production migration did not succeed with this digest");
