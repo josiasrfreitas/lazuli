@@ -428,7 +428,7 @@ void it("reconciles the single annual transition and the distinct pending queue 
 
 /** Reserving the place is not a renewal: it confirms when the contract reaches the entry. */
 async function publishWithoutContract(id: string): Promise<void> {
-  const confirmed = async (): Promise<unknown> => {
+  const confirmed = async (): Promise<number> => {
     const result = await runDataset(
       { db, staffUser: staff("ADMIN"), client: "chat", now: before },
       {
@@ -440,7 +440,7 @@ async function publishWithoutContract(id: string): Promise<void> {
       },
     );
     assert.equal(result.status, "ok");
-    return result.rows[0]?.["rematricula.alunos"] ?? 0;
+    return Number(result.rows[0]?.["rematricula.alunos"] ?? 0);
   };
   const { studentId } = await db.semesterPlacement.update({
     where: { id },

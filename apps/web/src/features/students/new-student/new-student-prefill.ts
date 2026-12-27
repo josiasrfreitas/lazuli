@@ -84,14 +84,19 @@ export function suggestedContractStart(
     today: string;
   },
 ): string | undefined {
-  const saved = pending && existingStudentSelections(pending);
-  const kept =
-    saved?.entryPeriod === chosen.entryPeriod &&
-    saved.selectedId === chosen.selectedId &&
-    saved.stageId === chosen.stageId;
-  if (kept && pending?.firstEntryOn && pending.firstEntryOn > today) return pending.firstEntryOn;
+  const entryOn = pending?.firstEntryOn;
+  if (entryOn && entryOn > today && keepsSavedDestination(chosen, pending)) return entryOn;
   if (chosen.entryPeriod !== "NEXT" || !periodStart) return undefined;
   return classStart && classStart > periodStart ? classStart : periodStart;
+}
+
+function keepsSavedDestination(chosen: Selection, pending: PendingActions): boolean {
+  const saved = existingStudentSelections(pending);
+  return (
+    saved.entryPeriod === chosen.entryPeriod &&
+    saved.selectedId === chosen.selectedId &&
+    saved.stageId === chosen.stageId
+  );
 }
 
 function selectedStageId(

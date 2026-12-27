@@ -5,12 +5,12 @@ import { campaignWindow, measure, terms } from "../definitions.js";
 import { renewalDimensions } from "../dimensions.js";
 
 /** Published knowing there was no contract (`f`), and none reaching the entry was registered since. */
-const awaitsContract = sql`(
-  coalesce(f.published_evidence->>'contractStatus','')='MISSING' and not exists (
+const awaitsContract = sql`
+  (coalesce(f.published_evidence->>'contractStatus','')='MISSING' and not exists (
     select from "Contract" k where k.student_id=f.student_id and k.deleted_at is null
       and k.terminated_at is null and k.ends_on>=coalesce(f.effective_date,p.start_date)
-  )
-)`;
+  ))
+`;
 
 // Build the campaign from active memberships, independently of proposals.
 function semesterRenewals({ today, request }: FactScope): AliasedExpression<Event, "event"> {

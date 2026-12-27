@@ -464,8 +464,7 @@ function placementView(context: OrganizationContext, options: PlacementViewOptio
   const blockers = settled
     ? []
     : [
-        ...conflictBlockers(conflict),
-        ...(options.leadObstacle ? [options.leadObstacle] : []),
+        ...enrollmentBlockers(options),
         ...reviewReasons,
         ...placementViewBlockers(context, { row, semester, plan, continuing }),
       ];
@@ -486,6 +485,10 @@ function placementView(context: OrganizationContext, options: PlacementViewOptio
     blockers,
     warnings,
   };
+}
+
+function enrollmentBlockers({ conflict, leadObstacle }: PlacementViewOptions): string[] {
+  return [...conflictBlockers(conflict), ...(leadObstacle ? [leadObstacle] : [])];
 }
 
 function contractWarnings(

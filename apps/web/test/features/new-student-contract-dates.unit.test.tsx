@@ -25,9 +25,15 @@ type State = ReturnType<typeof useContractFormState>;
 const today = toDateOnlySaoPaulo(new Date());
 const inMonths = (months: number): string => addCalendarMonths(today, months);
 
+const run = (work: () => void): Promise<void> =>
+  act(async () => {
+    work();
+    await Promise.resolve();
+  });
+
 /** The contract step as it runs: the start arrives when the queries answer. */
 function mounted(): {
-  show: (start: string | undefined) => Promise<void>;
+  show: (start?: string) => Promise<void>;
   type: (name: "firstDueDate" | "billingFirstDueDate", iso: string) => Promise<void>;
   dates: () => (string | undefined)[];
 } {
@@ -40,11 +46,6 @@ function mounted(): {
   }
   const root = createRoot(window.document.body);
   const last = (): State => seen.at(-1)!;
-  const run = (work: () => void): Promise<void> =>
-    act(async () => {
-      work();
-      await Promise.resolve();
-    });
   return {
     show: (start) => run(() => root.render(<Step start={start} />)),
     type: (name, iso) => run(() => last().change(name, formatDateOnlyBR(iso))),
@@ -55,7 +56,7 @@ const br = (...dates: string[]): string[] => dates.map((date) => formatDateOnlyB
 
 void it("moves the start and the first charge when the entry date loads late", async () => {
   const step = mounted();
-  await step.show(undefined);
+  await step.show();
   assert.deepEqual(step.dates(), br(today, inMonths(1)));
   await step.show(inMonths(3));
   assert.deepEqual(step.dates(), br(inMonths(3), inMonths(3)));
