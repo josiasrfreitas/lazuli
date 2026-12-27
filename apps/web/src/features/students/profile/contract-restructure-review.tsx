@@ -64,6 +64,13 @@ function termWarningText(warning: TermWarning): string {
 }
 
 function warningText(warning: Warning): string {
+  const text = plainWarningText(warning);
+  return "materialName" in warning && warning.materialName
+    ? `${warning.materialName}. ${text}`
+    : text;
+}
+
+function plainWarningText(warning: Warning): string {
   if ("resultingEndsOn" in warning) return termWarningText(warning);
   if (warning.code === "BELOW_FLOOR")
     return formatMessage(

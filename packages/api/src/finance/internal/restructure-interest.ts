@@ -132,7 +132,10 @@ export function interestCorrection(item: SettlementItem): InterestCorrection | n
   const replaced = item.adjustments.filter((row) => isBackdatedCorrection(row));
   const current = replaced.map((row) => ({ ...row, date: adjustmentDate(row) }));
   const corrections = wantedCorrections(item);
-  const entries = [...corrections, ...wantedDiscount(withEntries(item, corrections))];
+  const entries = [
+    ...corrections,
+    ...wantedDiscount(withEntries(item, { entries: corrections, now: new Date() })),
+  ];
   if (keys(current) === keys(entries)) return null;
   const postedCents = sum(item.adjustments.filter((row) => isPostedInterest(row)));
   return {
@@ -154,7 +157,10 @@ const columns = ({ role, amountCents, reason, date, paymentAllocationId }: Entry
     effectiveDate: toDateOnly(date),
   }) as const;
 
-function withEntries(item: SettlementItem, entries: Entry[], now = new Date()): SettlementItem {
+function withEntries(
+  item: SettlementItem,
+  { entries, now }: { entries: Entry[]; now: Date },
+): SettlementItem {
   const added = entries.map((entry): Adjustment => ({
     ...columns(entry),
     id: "",
@@ -182,7 +188,9 @@ export function withInterest(
   item: SettlementItem,
   input: { correction: InterestCorrection | null; now: Date },
 ): SettlementItem {
-  return input.correction ? withEntries(item, input.correction.entries, input.now) : item;
+  return input.correction
+    ? withEntries(item, { entries: input.correction.entries, now: input.now })
+    : item;
 }
 
 export async function saveInterest(

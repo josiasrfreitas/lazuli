@@ -143,7 +143,11 @@ async function planChanges(
   const terms = previewTerms(contract, operations);
   const expanded = expandShift(operations, { items, orders });
   const { shift } = expanded;
-  const term = contractTerm(contract, extendEndsOn ?? stretchedEnd(contract, shift));
+  // Only lessons stretch the term; a book paid later does not.
+  const shifted = operations.find((row) => row.type === "SHIFT")?.installmentId;
+  const lessons = items.some((row) => row.id === shifted && row.order.kind === "TUITION");
+  const tuitionShift = lessons ? shift : null;
+  const term = contractTerm(contract, extendEndsOn ?? stretchedEnd(contract, tuitionShift));
   const tuition = tuitionChanges(expanded.operations, { orders, items, term, today, now });
   const materials = await materialChanges(database, {
     orders,
@@ -210,6 +214,22 @@ async function saveContract(
   });
 }
 
+/** What staff reviewed, planned again under the lock; anything else has to be reviewed again. */
+async function reviewedPlan(database: FinanceDatabase, request: Confirmation): Promise<Plan> {
+  const { contractId, version } = request.values;
+  await lockSchedule(database, contractId);
+  const loaded = await loadContract(database, contractId);
+  // Before any other check: what was reviewed is gone, so its values would only look mistyped.
+  if (version.split(VERSION_SEPARATOR)[0] !== loaded.state)
+    throw conflict(
+      "Este contrato mudou enquanto você editava. Confira os dados atuais e revise de novo.",
+    );
+  const plan = await planChanges(database, { request, loaded });
+  if (plan.preview.version !== version)
+    throw badRequest("O resultado mudou desde a prévia. Revise de novo antes de confirmar.");
+  return plan;
+}
+
 export async function confirmContractRestructure(
   database: FinanceDatabase,
   request: Confirmation,
@@ -224,16 +244,7 @@ export async function confirmContractRestructure(
       throw badRequest("Esta confirmação já foi usada para outro remanejamento.");
     return { contractId, restructureId: previous.id };
   }
-  await lockSchedule(database, contractId);
-  const loaded = await loadContract(database, contractId);
-  // Before any other check: what was reviewed is gone, so its values would only look mistyped.
-  if (values.version.split(VERSION_SEPARATOR)[0] !== loaded.state)
-    throw conflict(
-      "Este contrato mudou enquanto você editava. Confira os dados atuais e revise de novo.",
-    );
-  const plan = await planChanges(database, { request, loaded });
-  if (plan.preview.version !== values.version)
-    throw badRequest("O resultado mudou desde a prévia. Revise de novo antes de confirmar.");
+  const plan = await reviewedPlan(database, request);
   const reason = restructureReason(values, { tuition: plan.tuition, shift: plan.preview.shift });
   const before = await readTuitionState(database, contractId);
   await saveContract(database, { values, preview: plan.preview });

@@ -121,7 +121,7 @@ function leftovers(after: InstallmentState, row: InstallmentRow): string[] {
 }
 
 function installmentBlock(after: InstallmentState, row: InstallmentRow | undefined): string | null {
-  if (!row) return "Uma mensalidade desta alteração foi cancelada depois.";
+  if (!row) return "Uma cobrança desta alteração foi cancelada depois.";
   const current = row.state;
   const ignored = leftovers(after, row);
   const adjustmentIds = current.adjustmentIds.filter((id) => !ignored.includes(id));
@@ -222,6 +222,7 @@ async function restoreInstallment(
       amountCents: before.amountCents,
       suspendedUntil: before.suspendedUntil && toDateOnly(before.suspendedUntil),
       overdueD30EmailSentAt: before.overdueEmailSentAt,
+      ...(before.cardFeeCents !== undefined && { plannedCardFeeCents: before.cardFeeCents }),
       // A restored row takes a free number until the whole order is numbered again.
       ...(after.deleted && { deletedAt: null, sequenceNumber: parked }),
       updatedById: staffUserId,
@@ -277,9 +278,10 @@ async function restore(
   const previous = new Map(
     rows.flatMap((row) => (row.before ? [[row.id, row.before.sequenceNumber] as const] : [])),
   );
-  for (const { id: orderId, dueDay } of undo.orders) {
+  for (const { id: orderId, dueDay, sale } of undo.orders) {
     await numberByDueDate(database, { orderId, staffUserId, previous });
     await saveOrder(database, { orderId, staffUserId, dueDay });
+    if (sale) await database.materialOrder.update({ where: { orderId }, data: sale });
   }
   await correctRestored(database, { undo, staffUserId, now });
 }
