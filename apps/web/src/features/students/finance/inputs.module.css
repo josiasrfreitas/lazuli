@@ -1,12 +1,17 @@
 .field {
   display: grid;
   min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 0.25rem;
 }
 
 .field[data-wide] {
   grid-column: 1 / -1;
+}
+
+.count {
+  display: grid;
 }
 
 .search {
@@ -45,11 +50,30 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* As wide as what they hold, wherever the field stands. */
+.money input {
+  max-width: 8rem;
+}
+
+.date input {
+  max-width: 7.5rem;
+}
+
+.count input {
+  max-width: 4.5rem;
+}
+
 .share {
   position: absolute;
-  inset: 0 0.625rem 0 auto;
+  top: 0;
+  left: 0;
   display: grid;
-  place-items: center;
+  width: 100%;
+  max-width: 8rem;
+  height: var(--lz-control-sm);
+  align-items: center;
+  justify-items: end;
+  padding-right: 0.625rem;
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
   font-variant-numeric: tabular-nums;

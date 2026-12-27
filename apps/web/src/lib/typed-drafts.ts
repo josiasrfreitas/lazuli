@@ -69,6 +69,8 @@ export function clearTypedDrafts(): void {
 }
 /** Called before anything reads a draft: what somebody else typed in this tab is erased. */
 export function claimTypedDrafts(personId: string): void {
+  // The server renders the same page and keeps nobody's draft.
+  if (typeof window === "undefined") return;
   if (storage((session) => session.getItem(TYPIST)) === personId) return;
   clearTypedDrafts();
   storage((session) => session.setItem(TYPIST, personId));

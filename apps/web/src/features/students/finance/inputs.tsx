@@ -26,13 +26,17 @@ export function Field({
   hint,
   children,
   wide = false,
+  id: known,
 }: {
   label: string;
+  /** When something else looks for the field. */
+  id?: string;
   hint?: ReactNode;
   children: (id: string) => ReactNode;
   wide?: boolean;
 }): ReactElement {
-  const id = useId();
+  const own = useId();
+  const id = known ?? own;
   return (
     <div className={styles.field} data-wide={wide || undefined}>
       <label className={styles.label} htmlFor={id}>
@@ -100,6 +104,11 @@ export function dateWaits(form: HTMLFormElement | null): boolean {
   const field = form?.querySelector<HTMLInputElement>("[data-unsettled]");
   field?.focus();
   return Boolean(field);
+}
+
+/** A field for a small number. */
+export function Few({ children }: { children: ReactElement }): ReactElement {
+  return <span className={styles.count}>{children}</span>;
 }
 
 const FULL = 10;
@@ -288,13 +297,16 @@ export function MonthStep({
   value,
   onChange,
   label,
+  idle = copyPt.ledgerNoShift,
 }: {
   value: number;
   onChange: (value: number) => void;
   label: string;
+  /** What it says while nothing moved, where no label tells what it moves. */
+  idle?: string;
 }): ReactElement {
   const size = plural(Math.abs(value), [copyPt.ledgerMonthOne, copyPt.blocksMonths]);
-  let words = copyPt.ledgerNoShift;
+  let words = idle;
   if (value !== 0)
     words = formatMessage(value > 0 ? copyPt.ledgerForward : copyPt.ledgerBackward, size);
   return (

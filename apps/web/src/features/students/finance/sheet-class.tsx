@@ -5,12 +5,22 @@ import { Badge, Button, InlineSkeleton, Switch } from "@lazuli/ui";
 import { CONTINUITY_KINDS, type ContinuityKind } from "@lazuli/domain";
 import { addMonths, type ClassStay } from "@lazuli/domain/student-ledger";
 import { FORMATION_PATH } from "~/features/class-formation/links";
-import { offeredClasses, sameClass, type Study } from "~/features/continuity/continuity-model";
+import { sameClass, type Study } from "~/features/continuity/continuity-model";
 import { formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { choose, roomDetail, standingText, suggested, useGoing, type GoingOn } from "./going";
-import { Choice, DateBox, Pick } from "./inputs";
+import {
+  choose,
+  inPeriod,
+  offeredIn,
+  roomDetail,
+  standingText,
+  suggested,
+  useGoing,
+  type GoingOn,
+} from "./going";
+import { ClassPick, asOption, useRooms } from "./class-pick";
+import { Choice, DateBox } from "./inputs";
 import type { Part } from "./sheet-parts";
 import { firstDayIn, goingTo, outsideRoom } from "./sheet-state";
 import { useLedger } from "./store";
@@ -31,8 +41,9 @@ export function NextClass({ state, setState, period }: Part & { period: Period }
   const { today } = useLedger();
   useEffect(() => {
     // It answers late, so it only fills what nobody answered yet.
-    if (data) setState((now) => (now.classes.length > 0 ? now : suggested(data, now)));
-  }, [data, setState]);
+    if (data) setState((now) => suggested(data, now));
+    // Another period may ask for another class.
+  }, [data, period.start, period.end, setState]);
   if (going.loading) return <LoadingClass />;
   if (!study)
     return (
@@ -45,13 +56,13 @@ export function NextClass({ state, setState, period }: Part & { period: Period }
             </button>
           </p>
         ) : null}
-        <Classes setState={setState} start={period.start} state={state} />
+        <Classes period={period} setState={setState} state={state} />
       </>
     );
   const settled = study.move?.scheduled ? study.move : null;
   const on = settled !== null || state.classes.length > 0;
   const { kind, offered } = going;
-  const first = offered.suggested ?? offered.classes[0] ?? null;
+  const first = offered.suggested ?? offered.classes.find((item) => inPeriod(item, period)) ?? null;
   return (
     <section className={styles.extra}>
       <label>
@@ -106,7 +117,10 @@ function ChooseRoom({
   const [stay] = state.classes;
   const same = room !== null && sameClass(study, room);
   const goOn = (next: ContinuityKind, from: Study): void => {
-    const { suggested: best } = offeredClasses(from, { kind: next, classes: data?.classes ?? [] });
+    const { suggested: best } = offeredIn(period, from, {
+      kind: next,
+      classes: data?.classes ?? [],
+    });
     setState((now) => choose(now, from, { kind: next, room: best, today, byHand: true }));
   };
   return (
@@ -132,20 +146,14 @@ function ChooseRoom({
       />
       {offered.classes.length > 0 ? (
         <div className={styles.stay}>
-          <Pick
-            label={copyPt.class}
+          <ClassPick
+            none={copyPt.stillNoClass}
             onChange={(key) => {
               const next = offered.classes.find((item) => item.key === key) ?? null;
               setState((now) => choose(now, study, { kind, room: next, today, byHand: true }));
             }}
-            options={[
-              { id: "", label: copyPt.stillNoClass },
-              ...offered.classes.map((item) => ({
-                id: item.key,
-                label: `${item.name} · ${roomDetail(item, offered.suggested)}`,
-                short: item.name,
-              })),
-            ]}
+            options={offered.classes.map((item) => asOption(item))}
+            suggested={offered.suggested?.key ?? null}
             value={room?.key ?? ""}
           />
           <DateBox
@@ -182,7 +190,7 @@ function ChooseRoom({
       {offered.suggested ? null : (
         <p className={styles.quiet}>
           {stage
-            ? formatMessage(copyPt.formatContinuityNoRoom, stage)
+            ? formatMessage(copyPt.ledgerNoRoomInPeriod, stage)
             : formatMessage(copyPt.formatContinuityLastStage, study.stage.name)}{" "}
           {stage ? (
             <Link className={styles.again} href={FORMATION_PATH} target="_blank">
@@ -211,8 +219,9 @@ function LoadingClass(): ReactElement {
 }
 
 /** One enrollment, as many classes as it takes. Each one starts on a day; the money does not move. */
-export function Classes({ state, setState, start }: Part & { start: string }): ReactElement {
-  const { classes: options } = useLedger();
+export function Classes({ state, setState, period }: Part & { period: Period }): ReactElement {
+  const { start } = period;
+  const options = useRooms(period);
   const set = (classes: ClassStay[]): void => setState((now) => ({ ...now, classes }));
   // The class is chosen, never guessed: until then it counts as pending.
   const stayFrom = (from: string): ClassStay => ({
@@ -254,20 +263,16 @@ export function Classes({ state, setState, start }: Part & { start: string }): R
       ) : null}
       {state.classes.map((stay) => (
         <div className={styles.stay} data-enter key={stay.id}>
-          <Pick
-            label={copyPt.class}
+          <ClassPick
             onChange={(classId) => {
-              const name = options.find(({ id }) => id === classId)?.name ?? stay.name;
+              const name = options.find(({ key }) => key === classId)?.name ?? stay.name;
               set(
                 state.classes.map((item) =>
                   item.id === stay.id ? { ...item, classId, name } : item,
                 ),
               );
             }}
-            options={[
-              { id: "", label: copyPt.chooseStudentClass },
-              ...options.map((item) => ({ id: item.id, label: item.name })),
-            ]}
+            options={options}
             value={stay.classId}
           />
           <DateBox

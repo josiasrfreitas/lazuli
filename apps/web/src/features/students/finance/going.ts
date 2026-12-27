@@ -1,9 +1,10 @@
 import type { RouterOutputs } from "@lazuli/api";
-import type { ContinuityKind } from "@lazuli/domain";
+import { continuityFits, type ContinuityKind } from "@lazuli/domain";
 import { compactSchedule } from "~/features/class-formation/shared";
 import {
   initialAnswer,
   offeredClasses,
+  openProposal,
   sameClass,
   targetStageId,
   type Continuity,
@@ -33,8 +34,32 @@ export type GoingOn = {
   retry: () => void;
 };
 
+type Period = { start: string; end: string };
+/** A class already over when the enrollment starts, or only opening after it, is not for it. */
+export const inPeriod = (
+  room: Pick<NextClass, "semesterStart" | "semesterEnd">,
+  { start, end }: Period,
+): boolean => room.semesterEnd >= start && room.semesterStart <= end;
+
+/** The classes of the period first; only one of them can be the suggestion. */
+export function offeredIn(
+  period: Period,
+  study: Study | undefined,
+  scope: { kind: ContinuityKind; classes: readonly NextClass[] },
+): OfferedClasses {
+  if (!study) return { suggested: null, classes: [] };
+  const { classes } = offeredClasses(study, scope);
+  const now = classes.filter((room) => inPeriod(room, period));
+  const fits = { origin: study.origin, kind: scope.kind };
+  return {
+    suggested: now.find((room) => continuityFits(fits, room)) ?? null,
+    classes: [...now, ...classes.filter((room) => !now.includes(room))],
+  };
+}
+
 /** Where the student stands and the classes that take them, open or planned in the Formação. */
-export function useGoing({ going }: SheetState, enabled: boolean): GoingOn {
+export function useGoing(state: SheetState, enabled: boolean): GoingOn {
+  const { going } = state;
   const { studentId } = useLedger();
   const query = trpc.continuity.read.useQuery(
     { studentId },
@@ -45,7 +70,7 @@ export function useGoing({ going }: SheetState, enabled: boolean): GoingOn {
     data?.studies.find(({ progressId }) => progressId === going?.progressId) ?? data?.studies[0];
   const classes = data?.classes ?? [];
   const kind = going?.kind ?? initialAnswer(study, classes).kind;
-  const offered = offeredClasses(study, { kind, classes });
+  const offered = offeredIn(enrollmentFrom(state, undefined), study, { kind, classes });
   const room = offered.classes.find(({ key }) => key === going?.room?.key) ?? null;
   return {
     data,
@@ -94,11 +119,21 @@ export function choose(
 /** What the conversation opens with: what the Formação agreed, else the closest class. */
 export function suggested(data: Continuity, state: SheetState): SheetState {
   const [study] = data.studies;
-  if (!study || state.goingByHand || state.going) return state;
+  if (!study || state.goingByHand) return state;
+  // Classes written by hand, without a study behind them.
+  if (!state.going && state.classes.length > 0) return state;
   if (study.move?.scheduled) return state;
-  const { kind, key } = initialAnswer(study, data.classes);
-  const { classes } = offeredClasses(study, { kind, classes: data.classes });
-  const room = classes.find((item) => item.key === key) ?? null;
+  const { kind } = initialAnswer(study, data.classes);
+  const period = enrollmentFrom(state, undefined);
+  const { suggested: best, classes } = offeredIn(period, study, { kind, classes: data.classes });
+  const agreed = classes.find(
+    (item) => item.key === openProposal(study)?.classKey && inPeriod(item, period),
+  );
+  // Nobody changes stage in the middle of a semester unless that was decided.
+  const timely =
+    best !== null && (best.semesterStart > study.origin.semesterStart || study.decision !== null);
+  const room = agreed ?? (timely ? best : null);
+  if (state.going && (state.going.room?.key ?? null) === (room?.key ?? null)) return state;
   return choose(state, study, { kind, room, today: data.today, byHand: false });
 }
 
@@ -106,7 +141,6 @@ export function suggested(data: Continuity, state: SheetState): SheetState {
 export function roomDetail(room: NextClass, first: NextClass | null): string {
   const seats = room.capacity - room.taken;
   return [
-    room.semester,
     room.slots.length > 0 ? compactSchedule(room.slots) : copyPt.timetableToSet,
     room.teacher ?? copyPt.continuityNoTeacher,
     room.full ? copyPt.ledgerRoomFull : plural(seats, [copyPt.ledgerSeat, copyPt.ledgerSeats]),

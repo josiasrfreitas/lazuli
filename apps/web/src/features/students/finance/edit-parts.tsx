@@ -4,6 +4,7 @@ import { Input } from "@lazuli/ui";
 import {
   TERM_NAMES,
   accountOf,
+  enrollmentOf,
   expectedOn,
   paidAfterTime,
   termOf,
@@ -131,7 +132,7 @@ function freedom(
 }
 const KINDS = (["ENROLLMENT_FEE", "OTHER"] as const).map((id) => ({ id, label: KIND_LABEL[id] }));
 
-/** What the charge is, in one line; it rarely changes, so its fields wait for "Trocar". */
+/** What the charge is. "Trocar" is there only when it can be another thing. */
 export function Identity({
   charge,
   fields,
@@ -149,15 +150,12 @@ export function Identity({
   if (!open)
     return (
       <Summary
-        action={copyPt.change}
+        action={free.kind || free.enrollment ? copyPt.change : null}
         onOpen={() => setOpen(true)}
         text={[
           KIND_LABEL[fields.kind],
-          fields.description,
           enrollment ? enrollmentTitle(enrollment) : copyPt.ledgerNoEnrollment,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
+        ].join(" · ")}
       />
     );
   return (
@@ -171,36 +169,74 @@ export function Identity({
           value={fields.kind === "OTHER" ? "OTHER" : "ENROLLMENT_FEE"}
         />
       ) : null}
-      <div className={styles.grid}>
-        <Field label={copyPt.description}>
+      {free.enrollment ? (
+        <Field label={copyPt.enrollment}>
           {(id) => (
-            <Input
-              autoFocus
+            <Pick
               id={id}
-              onChange={(event) => set({ description: event.target.value })}
-              placeholder={copyPt.optional}
-              size="sm"
-              value={fields.description}
+              onChange={(enrollmentId) => set({ enrollmentId })}
+              options={[
+                { id: "", label: copyPt.ledgerNoEnrollment },
+                ...enrollments.map((item) => ({ id: item.id, label: enrollmentName(item) })),
+              ]}
+              value={fields.enrollmentId}
             />
           )}
         </Field>
-        {free.enrollment ? (
-          <Field label={copyPt.enrollment}>
-            {(id) => (
-              <Pick
-                id={id}
-                onChange={(enrollmentId) => set({ enrollmentId })}
-                options={[
-                  { id: "", label: copyPt.ledgerNoEnrollment },
-                  ...enrollments.map((item) => ({ id: item.id, label: enrollmentName(item) })),
-                ]}
-                value={fields.enrollmentId}
-              />
-            )}
-          </Field>
-        ) : null}
-      </div>
+      ) : null}
     </div>
+  );
+}
+
+/**
+ * The words of a charge. For a loose one or a book they are its name; for tuition and fee, which
+ * already have one, a note. The server keeps both in the charge itself, so only this page reads them.
+ */
+export function Words({
+  charge,
+  fields,
+  set,
+}: {
+  charge: Charge;
+  fields: Fields;
+  set: Set;
+}): ReactElement {
+  const { enrollments } = useLedger();
+  const [open, setOpen] = useState(false);
+  const { kind, description } = fields;
+  const contract = enrollmentOf(charge, enrollments)?.contractId;
+  const isName = kind === "OTHER" || kind === "MATERIAL";
+  // The book of a contract already came with its name.
+  const always = kind === "OTHER" || (kind === "MATERIAL" && !contract);
+  if (always || open)
+    return (
+      <Field
+        {...(isName ? {} : { hint: copyPt.ledgerNoteWhere })}
+        label={isName ? copyPt.name : copyPt.note}
+      >
+        {(id) => (
+          <Input
+            autoFocus={open}
+            id={id}
+            onChange={(event) => set({ description: event.target.value })}
+            size="sm"
+            value={description}
+          />
+        )}
+      </Field>
+    );
+  if (!description)
+    return (
+      <button className={styles.link} onClick={() => setOpen(true)} type="button">
+        {isName ? copyPt.ledgerGiveName : copyPt.ledgerAddNoteLine}
+      </button>
+    );
+  return (
+    <Summary
+      action={isName ? copyPt.ledgerChangeName : copyPt.edit}
+      onOpen={() => setOpen(true)}
+      text={isName ? description : formatMessage(copyPt.ledgerNoteIs, description)}
+    />
   );
 }
 
@@ -210,15 +246,18 @@ function Summary({
   onOpen,
 }: {
   text: string;
-  action: string;
+  /** Null when there is nothing to change. */
+  action: string | null;
   onOpen: () => void;
 }): ReactElement {
   return (
     <div className={styles.line}>
       <span>{text}</span>
-      <button className={styles.link} onClick={onOpen} type="button">
-        {action}
-      </button>
+      {action ? (
+        <button className={styles.link} onClick={onOpen} type="button">
+          {action}
+        </button>
+      ) : null}
     </div>
   );
 }

@@ -2,32 +2,19 @@
 import { useState, type ReactElement, type ReactNode } from "react";
 import { Input, Switch } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
-import {
-  TERM_NAMES,
-  ledgerSummary,
-  type Charge,
-  type LedgerKind,
-} from "@lazuli/domain/student-ledger";
-import { formatMessage } from "../../../i18n/format-message";
+import { TERM_NAMES, ledgerSummary } from "@lazuli/domain/student-ledger";
 import copyPt from "../../../i18n/pt";
-import { BookPick } from "./book-pick";
-import { useBooks, type BookChoice } from "./books";
-import { useGoing } from "./going";
-import { Choice, DateBox, Field, Money } from "./inputs";
+import { Few, Choice, DateBox, Field, Money } from "./inputs";
 import { PayerPick } from "./payer-pick";
 import { Classes, NextClass } from "./sheet-class";
 import {
   MAX_COUNT,
-  addedExtra,
   enrollmentFrom,
   firstOf,
-  patched,
-  removed,
   replan,
   tuitionIn,
   withAgreement,
   withAmount,
-  withBook,
   type SheetState,
 } from "./sheet-state";
 import { useLedger, useStore, type SheetMode } from "./store";
@@ -39,9 +26,18 @@ export type Part = {
   setState: (change: (now: SheetState) => SheetState) => void;
 };
 
-function Group({ title, children }: { title: string; children: ReactNode }): ReactElement {
+function Group({
+  title,
+  layout,
+  children,
+}: {
+  title: string;
+  /** "beside" puts the title on the line of its only answer; "plain" leaves it to the labels. */
+  layout: "beside" | "plain";
+  children: ReactNode;
+}): ReactElement {
   return (
-    <section className={styles.group}>
+    <section className={styles.group} data-layout={layout}>
       <h3>{title}</h3>
       {children}
     </section>
@@ -77,7 +73,7 @@ export function Conditions({
   };
   return (
     <>
-      <Group title={copyPt.period}>
+      <Group layout="plain" title={copyPt.period}>
         <div className={styles.four}>
           <Field label={copyPt.home}>
             {(id) => (
@@ -104,7 +100,7 @@ export function Conditions({
       {mode === "renew" ? (
         <NextClass period={enrollment} setState={setState} state={state} />
       ) : (
-        <Classes setState={setState} start={enrollment.start} state={state} />
+        <Classes period={enrollment} setState={setState} state={state} />
       )}
       <section className={styles.extra}>
         <label>
@@ -120,10 +116,10 @@ export function Conditions({
         {state.agreed ? (
           <div className={styles.agreement} data-enter>
             <div className={styles.three}>
-              <Field label={copyPt.tuitionPayment}>
-                {() => (
+              <Field id="mensalidade" label={copyPt.tuitionPayment}>
+                {(id) => (
                   <Money
-                    id="mensalidade"
+                    id={id}
                     onChange={(cents) => setState((now) => withAmount(now, cents, fixing))}
                     placeholder={count === 0 ? copyPt.fullScholarship : money(0)}
                     value={state.monthly || null}
@@ -132,15 +128,17 @@ export function Conditions({
               </Field>
               <Field label={copyPt.installments}>
                 {(id) => (
-                  <Input
-                    id={id}
-                    inputMode="numeric"
-                    onBlur={() => setTyping(null)}
-                    onChange={(event) => recount(event.target.value)}
-                    onFocus={(event) => event.currentTarget.select()}
-                    size="sm"
-                    value={typing ?? String(count)}
-                  />
+                  <Few>
+                    <Input
+                      id={id}
+                      inputMode="numeric"
+                      onBlur={() => setTyping(null)}
+                      onChange={(event) => recount(event.target.value)}
+                      onFocus={(event) => event.currentTarget.select()}
+                      size="sm"
+                      value={typing ?? String(count)}
+                    />
+                  </Few>
                 )}
               </Field>
               <Field label={copyPt.value1StDueDate}>
@@ -158,7 +156,7 @@ export function Conditions({
             {count === 0 ? (
               <p className={styles.quiet}>{copyPt.ledgerFullScholarshipSheet}</p>
             ) : (
-              <div className={styles.four}>
+              <div className={styles.terms}>
                 {TERM_NAMES.map((name) => (
                   <Field key={name} label={TERM_LABEL[name]}>
                     {(id) => (
@@ -188,131 +186,7 @@ export function Conditions({
           </div>
         ) : null}
       </section>
-      <div className={styles.extras}>
-        <Extra
-          kind="ENROLLMENT_FEE"
-          setState={setState}
-          state={state}
-          title={copyPt.enrollmentFee}
-        />
-        <BookExtra
-          contractId={contractId}
-          renewing={mode === "renew"}
-          setState={setState}
-          state={state}
-        />
-      </div>
     </>
-  );
-}
-
-/** Enrollment fee and book: in or out, one press. They are lines of the same list. */
-function Extra({
-  kind,
-  title,
-  state,
-  setState,
-  onAdd,
-  children,
-}: Part & {
-  kind: LedgerKind;
-  title: string;
-  onAdd?: () => void;
-  /** What the line is, below its amount and its date. */
-  children?: (row: Charge) => ReactNode;
-}): ReactElement {
-  const rows = state.rows.filter((row) => row.kind === kind && !row.canceled);
-  const on = rows.length > 0;
-  return (
-    <section className={styles.extra} data-on={on || undefined}>
-      <label>
-        <Switch
-          checked={on}
-          onCheckedChange={(next) => {
-            if (next && onAdd) onAdd();
-            else
-              setState((now) =>
-                next
-                  ? addedExtra(now, kind)
-                  : rows.reduce((all, row) => removed(all, row.id, true), now),
-              );
-          }}
-        />
-        <span>{title}</span>
-      </label>
-      {rows.map((row) => (
-        <div className={styles.line} data-enter key={row.id}>
-          {children?.(row)}
-          <div className={children ? styles.four : styles.three}>
-            <Money
-              label={formatMessage(copyPt.ledgerAmountOf, title)}
-              onChange={(cents) => setState((now) => patched(now, row.id, { cents: cents ?? 0 }))}
-              value={row.cents || null}
-            />
-            <DateBox
-              label={formatMessage(copyPt.ledgerDueOf, title)}
-              onCommit={(iso) => setState((now) => patched(now, row.id, { due: iso }))}
-              value={row.due}
-            />
-            {children ? null : (
-              <Input
-                aria-label={copyPt.description}
-                onChange={(event) =>
-                  setState((now) => patched(now, row.id, { description: event.target.value }))
-                }
-                placeholder={copyPt.description}
-                size="sm"
-                value={row.description}
-              />
-            )}
-          </div>
-        </div>
-      ))}
-    </section>
-  );
-}
-
-/** The book comes from the catalog with its price; turning it on brings the one needed next. */
-function BookExtra({
-  state,
-  setState,
-  contractId,
-  renewing,
-}: Part & { contractId: string | null; renewing: boolean }): ReactElement {
-  const books = useBooks(true);
-  const { stageId } = useGoing(state, renewing);
-  const choose = (now: SheetState, id: string, choice: BookChoice): SheetState =>
-    withBook(now, {
-      id,
-      choice,
-      price: choice.stageId ? books.priceOf(choice.stageId, contractId) : null,
-    });
-  const next = renewing ? stageId : books.suggested;
-  const wanted = next && !books.owns(next) ? next : null;
-  return (
-    <Extra
-      kind="MATERIAL"
-      onAdd={() =>
-        setState((now) => {
-          const added = addedExtra(now, "MATERIAL");
-          const id = added.rows.at(-1)?.id;
-          const name = wanted && books.nameOf(wanted);
-          return id && name ? choose(added, id, { stageId: wanted, name }) : added;
-        })
-      }
-      setState={setState}
-      state={state}
-      title={copyPt.book}
-    >
-      {(row) => (
-        <BookPick
-          bare
-          books={books}
-          onChange={(choice) => setState((now) => choose(now, row.id, choice))}
-          value={{ stageId: state.books[row.id] ?? null, name: row.description }}
-        />
-      )}
-    </Extra>
   );
 }
 
@@ -321,7 +195,7 @@ export function Continuity({ state, setState }: Part): ReactElement {
   const { today } = useStore();
   const { late, lateCount } = ledgerSummary(useLedger(), today);
   return (
-    <Group title={copyPt.currentEnrollment}>
+    <Group layout="beside" title={copyPt.currentEnrollment}>
       <Choice
         hidden
         label={copyPt.currentEnrollment}

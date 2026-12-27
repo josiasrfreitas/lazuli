@@ -15,7 +15,12 @@ export type LedgerExtras = Pick<
   "others" | "payments" | "refunds" | "risks"
 > & {
   /** Sales of catalog books. No charge at all is a full scholarship, and says why. */
-  books?: { stageId: string; chargeIds: string[]; scholarshipAgreement?: string }[];
+  books?: {
+    stageId: string;
+    chargeIds: string[];
+    enrollmentId?: string | null;
+    scholarshipAgreement?: string;
+  }[];
   /** How the student goes on from the class they are in. */
   move?: ContinuityMoveInput;
   /** Asked only when the student's record has nobody. */

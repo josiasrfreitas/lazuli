@@ -2,11 +2,14 @@
 import { useState, type ReactElement } from "react";
 import { Button } from "@lazuli/ui";
 import {
+  addMonths,
   asMoreTime,
   askedCharges,
+  dayOf,
   enrollmentOf,
   isPaid,
   monthKey,
+  monthsBetween,
   openTuition,
   postpone,
   sameFacts,
@@ -24,11 +27,12 @@ import {
   OwnTerms,
   WHY_LABEL,
   WhyChanged,
+  Words,
   whyFacts,
   type Fields,
   type Why,
 } from "./edit-parts";
-import { Choice, DateBox, Field, Money } from "./inputs";
+import { Choice, DateBox, Field, Money, MonthStep } from "./inputs";
 import { Panel } from "./panel";
 import { ReasonField, reasonGiven, reasonLength, withReason } from "./reason";
 import { useLedger, useProposal, useStore } from "./store";
@@ -78,6 +82,9 @@ function useEdit(charge: Charge) {
     own: charge.own,
   });
   const [reach, setReach] = useState<"one" | "next" | null>(null);
+  // The day somebody wrote stays the day of every month the steps go through.
+  const [day, setDay] = useState(dayOf(charge.due));
+  const [stepped, setStepped] = useState(false);
   const [why, setWhy] = useState<Why>("more");
   const [reason, setReason] = useState("");
   const { cents, due } = fields;
@@ -89,7 +96,7 @@ function useEdit(charge: Charge) {
   const asks = askedCharges(ledger, alone.next, today).length > 0;
   // Moving to another month moves the plan; an overdue one going ahead is usually only about it.
   const moves = dateChanged && monthKey(due) !== monthKey(charge.due) && !asks;
-  const scope = reach ?? (moves ? "next" : "one");
+  const scope = reach ?? (moves || (stepped && dateChanged) ? "next" : "one");
   const wide = sharable && scope === "next";
   const plain = wide ? edited(ledger, { charge, fields, wide }) : alone;
   const asked = askedCharges(ledger, plain.next, today);
@@ -99,6 +106,17 @@ function useEdit(charge: Charge) {
   return {
     fields,
     set: (patch: Partial<Fields>): void => setFields((now) => ({ ...now, ...patch })),
+    months: due ? monthsBetween(charge.due, due) : 0,
+    setDue: (iso: string): void => {
+      setFields((now) => ({ ...now, due: iso }));
+      setStepped(false);
+      if (iso) setDay(dayOf(iso));
+    },
+    /** One press takes it and the ones after it, unless the person said only this one. */
+    step: (months: number): void => {
+      setFields((now) => ({ ...now, due: addMonths(charge.due, months, day) }));
+      setStepped(true);
+    },
     after,
     sharable,
     scope,
@@ -177,11 +195,21 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
             <DateBox
               disabled={Boolean(charge.extended)}
               id={id}
-              onCommit={(iso) => set({ due: iso })}
+              onCommit={form.setDue}
               value={fields.due}
             />
           )}
         </Field>
+        {charge.extended ? null : (
+          <div className={styles.whole}>
+            <MonthStep
+              idle={copyPt.ledgerShiftIdle}
+              label={copyPt.ledgerShiftDue}
+              onChange={form.step}
+              value={form.months}
+            />
+          </div>
+        )}
       </div>
       {form.asked > 0 ? (
         <WhyChanged {...form.facts} onChange={form.setWhy} value={form.why} />
@@ -208,6 +236,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
         </div>
       ) : null}
       <Identity charge={charge} fields={fields} set={set} />
+      <Words charge={charge} fields={fields} set={set} />
       {isPaid(charge) ? null : (
         <OwnTerms
           base={fields.cents}
