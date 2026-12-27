@@ -473,8 +473,15 @@ export function extrasOf(state: SheetState): LedgerExtras {
     if (!stageId) return [];
     const why = state.gifts[id];
     return why === undefined
-      ? [{ stageId, chargeIds: [id] }]
-      : [{ stageId, chargeIds: [], enrollmentId: state.id, scholarshipAgreement: why.trim() }];
+      ? [{ stageIds: [stageId], chargeIds: [id] }]
+      : [
+          {
+            stageIds: [stageId],
+            chargeIds: [],
+            enrollmentId: state.id,
+            scholarshipAgreement: why.trim(),
+          },
+        ];
   });
   const from = classes[0]?.from;
   return {

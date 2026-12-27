@@ -369,9 +369,9 @@ void test("a free book is written without a charge, and the order by hand is kep
     [paidBook.id],
   );
   assert.deepEqual(sheetState.extrasOf(state).books, [
-    { stageId: SECOND, chargeIds: [paidBook.id] },
+    { stageIds: [SECOND], chargeIds: [paidBook.id] },
     {
-      stageId: FIRST,
+      stageIds: [FIRST],
       chargeIds: [],
       enrollmentId: state.id,
       scholarshipAgreement: "Bolsa integral",
