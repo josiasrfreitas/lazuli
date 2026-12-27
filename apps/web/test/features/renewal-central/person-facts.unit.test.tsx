@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import copyPt from "../../../src/i18n/pt";
-import type { Person } from "../../../src/features/renewal-central/model";
+import type { Person, PersonDetail } from "../../../src/features/renewal-central/model";
 import { Facts } from "../../../src/features/renewal-central/person-facts";
+import { EnrollmentFact } from "../../../src/features/renewal-central/person-enrollment";
 
 const person = (gaps: string[]): Person => {
   const facts: Partial<Person> = {
@@ -24,9 +26,58 @@ const person = (gaps: string[]): Person => {
 };
 
 void it("offers to fill a grade or attendance only when the server asks for it", () => {
-  const silent = renderToStaticMarkup(<Facts person={person([])} />);
+  const silent = renderToStaticMarkup(
+    <Facts enrollment={null} person={person([])} warnings={[]} />,
+  );
   assert.match(silent, new RegExp(copyPt.renewalNoGradeYet));
   assert.doesNotMatch(silent, new RegExp(copyPt.renewalGoFill));
-  const asked = renderToStaticMarkup(<Facts person={person(["Sem nota"])} />);
+  const asked = renderToStaticMarkup(
+    <Facts enrollment={null} person={person(["Sem nota"])} warnings={[]} />,
+  );
   assert.equal(asked.split(copyPt.renewalGoFill).length - 1, 1);
+});
+
+type Enrollment = NonNullable<PersonDetail["enrollment"]>;
+const covered: Enrollment = {
+  semester: "2027.1",
+  current: { id: "e", start: "2027-02-01", end: "2027-12-15", agreed: true },
+  last: null,
+  fee: { state: "paid", on: null },
+  book: { state: "paid", on: null },
+};
+const line = (enrollment: Enrollment | null, warnings: string[] = []): string =>
+  renderToStaticMarkup(
+    <NuqsTestingAdapter>
+      <EnrollmentFact enrollment={enrollment} person={person([])} warnings={warnings} />
+    </NuqsTestingAdapter>,
+  );
+
+void it("tells a settled enrollment quietly, and puts a badge only on what is missing", () => {
+  const settled = line(covered);
+  assert.match(settled, /01\/02\/2027 a 15\/12\/2027/);
+  assert.match(settled, /Taxa paga · Livro pago/);
+  assert.doesNotMatch(settled, /data-slot="badge"/);
+  const late = line({ ...covered, book: { state: "late", on: "2027-02-10" } });
+  assert.match(late, /Livro venceu em 10\/02\/2027/);
+  assert.equal(late.split('data-slot="badge"').length - 1, 1);
+});
+
+void it("says once that the semester has no contract, beside the enrollment that ends before", () => {
+  const html = line(
+    {
+      ...covered,
+      current: null,
+      last: { id: "p", start: "2026-02-01", end: "2026-12-15" },
+      fee: null,
+      book: null,
+    },
+    ["Sem contrato vigente"],
+  );
+  assert.match(html, /Matrícula 2027\.1/);
+  assert.match(html, /Matrícula 2026\.1 até 15\/12\/2026/);
+  assert.equal(html.split("Sem contrato").length - 1, 1);
+});
+
+void it("tells nothing of the contract to who may not see it", () => {
+  assert.match(line(null), /Acesso financeiro restrito/);
 });

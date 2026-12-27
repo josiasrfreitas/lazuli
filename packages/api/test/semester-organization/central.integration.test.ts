@@ -351,6 +351,14 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
     assert.equal(overdue.gaps.includes("Sem resposta da escola"), false);
     const overdueDetail = await api.person({ ...scope, id: overdue.id });
     assert.equal(overdueDetail.awaitingSchoolResponse, true);
+    // The same enrollment the student's own page reads, and nothing for who may not see contracts.
+    const ledger = await createCaller({ db, staffUser: actor, now }).finance.studentLedger({
+      studentId: overdue.studentId,
+    });
+    const told = overdueDetail.enrollment;
+    assert.ok(ledger.enrollments.some(({ id }) => id === (told?.current ?? told?.last)?.id));
+    const hidden = await caller("SECRETARY").person({ ...scope, id: overdue.id });
+    assert.equal(hidden.enrollment, null);
     const personDetail = await api.person({ ...scope, id: person.id });
     assert.equal(personDetail.awaitingSchoolResponse, false);
     const signature = {
