@@ -1,4 +1,4 @@
-import { saoPauloDateOnly, type SettlementHistory } from "@lazuli/domain";
+import { saoPauloDateOnly, type ReceiptChoice, type SettlementHistory } from "@lazuli/domain";
 import type { LedgerCharge, LedgerEnrollment, SaveStudentLedgerInput } from "@lazuli/validators";
 import type { Target } from "./student-ledger-funding.js";
 import type { SoldBook } from "./student-ledger-books.js";
@@ -15,6 +15,8 @@ export type LedgerContext = {
   /** The sentence of the change; it is also the reason of whatever asks for one. */
   text: string;
   payerId: string | undefined;
+  /** New money is all of one payer; undoing may touch what several payments did. */
+  onePayer: boolean;
   refunds: NonNullable<SaveStudentLedgerInput["refunds"]>;
   payments: NonNullable<SaveStudentLedgerInput["payments"]>;
   books: NonNullable<SaveStudentLedgerInput["books"]>;
@@ -35,13 +37,25 @@ export type ChargePlan = {
   enrollment: LedgerEnrollment | undefined;
   sent: Target[];
   targets: Target[];
+  /** Receipts to enter with a decision already made, instead of one found from what was sent. */
+  posted?: {
+    receipt: LedgerCharge["receipts"][number];
+    own: number;
+    choice: ReceiptChoice;
+    /** Gives up whatever the receipt leaves owed. */
+    writtenOff: boolean;
+    targets: Target[];
+  }[];
 };
 
 const MIN_REASON = 3;
 export function ledgerContext(
   database: FinanceDatabase,
   input: Pick<LedgerContext, "studentId" | "actor" | "now" | "text"> &
-    Partial<Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments" | "books">>,
+    Partial<
+      Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments" | "books"> &
+        Pick<LedgerContext, "onePayer">
+    >,
 ): LedgerContext {
   return {
     database,
@@ -51,6 +65,7 @@ export function ledgerContext(
     today: saoPauloDateOnly(input.now),
     text: input.text.length < MIN_REASON ? "Alteração no financeiro do aluno" : input.text,
     payerId: input.payerId,
+    onePayer: input.onePayer ?? false,
     refunds: input.refunds ?? [],
     payments: input.payments ?? [],
     books: input.books ?? [],

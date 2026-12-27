@@ -86,3 +86,14 @@ Na versão com a migração `20261226190000_book_without_contract`, pausar as gr
 não vender livro sem contrato antes de a web e o worker antigos saírem do ar. A versão antiga não
 enxerga essas vendas e pode trocar o valor delas pelo editor de cobranças. Depois da primeira venda
 desse tipo, não voltar para a versão antiga sem manter as gravações pausadas.
+
+## Primeira versão que grava pela página do aluno
+
+A migração `20261227000000_student_ledger_writes` acrescenta valores a listas do banco, como a forma
+de pagamento não informada e o desconto fixo. A versão antiga falha ao ler uma linha com um desses
+valores.
+
+1. Pausar as gravações e fazer o backup do banco.
+2. Tirar do ar a web e o worker antigos antes de liberar a versão nova.
+3. Depois da primeira gravação pela página do aluno, voltar para a versão antiga exige restaurar o
+   backup. O que foi gravado depois dele se perde e precisa ser lançado de novo.

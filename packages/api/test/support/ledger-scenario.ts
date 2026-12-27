@@ -28,11 +28,14 @@ export type LedgerPage = {
   reload: () => Promise<StudentLedger>;
   save: (wanted: Facts, extra?: Extra) => Promise<StudentLedger>;
   change: (id: string, change: Partial<LedgerCharge>) => Promise<StudentLedger>;
+  /** The server's own answer to a corrected or removed receipt, leaving nothing behind. */
+  preview: (input: Correction) => Promise<StudentLedger>;
   revert: (changeId: string, reach?: "ONLY" | "SINCE") => Promise<StudentLedger>;
   receive: (input: Received, extra?: Extra) => Promise<string>;
   paid: (input: Received) => { wanted: Facts; receiptId: string };
 };
 type Facts = { enrollments: LedgerEnrollment[]; charges: LedgerCharge[] };
+export type Correction = { id: string; change: Partial<LedgerCharge>; extra?: Extra };
 type Received = {
   id: string;
   on: string;
@@ -122,6 +125,21 @@ export async function ledgerPage(scene: Scene, studentId?: string): Promise<Ledg
         enrollments: page.ledger.enrollments,
         charges: page.ledger.charges.map((row) => (row.id === id ? { ...row, ...change } : row)),
       }),
+    preview: async ({ id, change, extra = {} }) => {
+      const { enrollments, charges } = page.ledger;
+      const wanted = {
+        enrollments,
+        charges: charges.map((row) => (row.id === id ? { ...row, ...change } : row)),
+      };
+      await tx.$executeRaw`SAVEPOINT preview`;
+      try {
+        return studentLedgerSchema.parse(
+          await service.previewStudentLedger(request(page, { wanted, extra }), { actorName, now }),
+        );
+      } finally {
+        await tx.$executeRaw`ROLLBACK TO SAVEPOINT preview`;
+      }
+    },
     revert: async (changeId, reach = "ONLY") => {
       const values = revertStudentLedgerInputSchema.parse({
         studentId: student,
@@ -161,4 +179,27 @@ export function newCharge(change: Partial<LedgerCharge>): LedgerCharge {
     past: false,
     ...change,
   };
+}
+
+/** Another student with one open charge, of the same payer unless told otherwise. */
+export async function sibling(
+  scene: Pick<Scene, "tx" | "payerId">,
+): Promise<{ studentId: string; chargeId: string }> {
+  const student = await scene.tx.student.create({ data: { fullName: "Outro Aluno" } });
+  const order = await scene.tx.order.create({
+    data: {
+      payerId: scene.payerId,
+      kind: "OTHER",
+      principalAmountCents: 8_000,
+      startDate: new Date("2026-02-10"),
+      dueDay: 10,
+      installmentCount: 1,
+      beneficiaries: { create: { studentId: student.id } },
+      installments: {
+        create: { sequenceNumber: 1, amountCents: 8_000, dueDate: new Date("2026-02-10") },
+      },
+    },
+    include: { installments: true },
+  });
+  return { studentId: student.id, chargeId: order.installments[0]!.id };
 }
