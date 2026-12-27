@@ -217,7 +217,7 @@ function useContractFilterFields(filters: ContractFilters): TableFilterField[] {
       kind: "options",
       options: [
         { id: "ACQUIRED", label: copyPt.withRegisteredAcquisition },
-        { id: "PLANNED", label: copyPt.withBookToBePurchased },
+        { id: "PLANNED", label: copyPt.contractsBookToBuy },
       ],
       selected: filters.materialState ? [filters.materialState] : [],
       onChange: (ids) => filters.setFilters({ material: ids.at(-1) ?? null }),

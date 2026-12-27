@@ -14,7 +14,7 @@ import { trpc } from "~/lib/trpc";
 import { useCentral, type Central } from "./data";
 import { LoadFailure } from "./empty";
 import { ConflictNotice } from "./conflict-notice";
-import { ContractStep } from "./contract-step";
+import { PersonStep } from "./contract-step";
 import { useFormation, type Placement } from "./formation";
 import { Frame, GRID } from "./frame";
 import { centralHref, personHref, roomHref, useLocation, type PersonList } from "./location";
@@ -268,7 +268,7 @@ function Summary({
         enrollment={detail?.enrollment}
         lacks={{ ...lacksOf(row), stage: person?.stage ?? null }}
         person={person}
-        step={person && <ContractStep key={person.id} person={person} />}
+        step={person && <PersonStep key={person.id} part="contract" person={person} />}
       />
       {person && <ExitFacts person={person} />}
     </section>
@@ -341,6 +341,7 @@ function Content({ id, model }: { id: string; model: PersonModel }): ReactElemen
               semesterId={central.semesterId}
             />
           )}
+          {person && <PersonStep key={person.id} part="class" person={person} />}
           {detail && <Track detail={detail} />}
         </aside>
       </div>
