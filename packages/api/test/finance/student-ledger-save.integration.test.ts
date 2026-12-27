@@ -642,3 +642,36 @@ void test("a save whose answer was lost is found by its command", async () => {
     assert.deepEqual(await service.studentLedgerCommand(other), { saved: false });
   });
 });
+
+void test("late fee and interest of a receipt are corrected without changing its money", async () => {
+  await scenario(contract, async (scene) => {
+    const page = await ledgerPage(scene);
+    const [id] = scene.ids as [string];
+    for (const earlier of [0, 5_000]) {
+      if (earlier > 0) await page.receive({ id, on: "2026-01-10", cents: earlier });
+      const last = earlier > 0 ? 7_000 : 4_000;
+      await page.receive({ id, on: TODAY, cents: last, lateFee: 300 });
+      const received = page.ledger;
+      const { settled, receipts } = page.charge(id);
+      const total = settled!.lateFee + settled!.interest;
+      for (const lateFee of [200, 300, 0]) {
+        const before = page.ledger;
+        const wanted = { ...settled!, lateFee, interest: total - lateFee };
+        await page.change(id, { settled: wanted });
+        assert.deepEqual(page.charge(id).settled, wanted);
+        assert.deepEqual(page.charge(id).receipts, receipts);
+        assert.deepEqual(page.ledger.balances, received.balances);
+        await assertUndoes(page, before);
+      }
+      if (earlier > 0) {
+        // That much interest came with the earlier receipt, which stays as it is.
+        const beyond = { ...settled!, lateFee: total - 50, interest: 50 };
+        await scene.tx.$executeRaw`SAVEPOINT beyond`;
+        await assert.rejects(page.change(id, { settled: beyond }), /Retire o recebimento/);
+        await scene.tx.$executeRaw`ROLLBACK TO SAVEPOINT beyond`;
+        await page.reload();
+      }
+      await page.revert(lastChange(received), "SINCE");
+    }
+  });
+});

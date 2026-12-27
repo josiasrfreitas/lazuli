@@ -105,6 +105,15 @@ export function plainFacts({ enrollments, charges }: Facts): Facts {
   };
 }
 
+/**
+ * The same receipts told apart in another way between late fee and interest. The sum is the same, so
+ * the comparison of plain facts does not see it.
+ */
+export const movesSplit = (now: LedgerCharge | null, wanted: LedgerCharge | null): boolean =>
+  Boolean(now?.settled && wanted?.settled) &&
+  now!.settled!.lateFee !== wanted!.settled!.lateFee &&
+  sameFacts(plainCharge(now!, undefined).receipts, plainCharge(wanted!, undefined).receipts);
+
 const facts = ({ enrollments, charges }: Facts): LedgerFacts => ({ enrollments, charges });
 
 type Change = {
