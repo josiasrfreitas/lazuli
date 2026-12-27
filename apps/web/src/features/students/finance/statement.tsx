@@ -14,7 +14,7 @@ import {
   type LedgerKind,
 } from "@lazuli/domain/student-ledger";
 import copyPt from "../../../i18n/pt";
-import { Choice } from "./inputs";
+import { Choice, Pick } from "./inputs";
 import { COLUMNS, ChargeRow, GroupRow, WaitingRows, settledOf } from "./statement-rows";
 import { useStore } from "./store";
 import styles from "./statement.module.css";
@@ -140,7 +140,23 @@ export function Statement(): ReactElement {
   return (
     <section aria-label={copyPt.collectionsAndReceipts} className={styles.card}>
       <div className={styles.toolbar}>
-        <Choice hidden label={copyPt.show} onChange={setFilter} options={FILTERS} value={filter} />
+        <div className={styles.kinds}>
+          <Choice
+            hidden
+            label={copyPt.show}
+            onChange={setFilter}
+            options={FILTERS}
+            value={filter}
+          />
+        </div>
+        <div className={styles.kind}>
+          <Pick
+            label={copyPt.ledgerKindOfCharge}
+            onChange={(id) => setFilter(FILTERS.find((item) => item.id === id)?.id ?? "all")}
+            options={FILTERS}
+            value={filter}
+          />
+        </div>
         <Button
           disabled={!ledger}
           onClick={() => open({ kind: "add" })}
@@ -163,9 +179,9 @@ export function Statement(): ReactElement {
               <TableHead className="w-10" />
               <TableHead>{copyPt.charge}</TableHead>
               <TableHead className="w-28">{copyPt.dueDate}</TableHead>
-              <TableHead className="w-28 text-right">{copyPt.amount}</TableHead>
-              <TableHead className="w-48 pl-6">{copyPt.received}</TableHead>
-              <TableHead className="w-60">{copyPt.status}</TableHead>
+              <TableHead className="w-36 text-right">{copyPt.amount}</TableHead>
+              <TableHead className="w-52 pl-6">{copyPt.received}</TableHead>
+              <TableHead className="w-48">{copyPt.status}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

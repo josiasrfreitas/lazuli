@@ -41,9 +41,7 @@
   flex-direction: column;
   gap: 0.875rem;
   overflow-y: auto;
-  /* The fields keep their place when the text grows past the panel. */
-  scrollbar-gutter: stable;
-  padding: 0.25rem 0.5rem 0.5rem 1.125rem;
+  padding: 0.25rem 1.125rem 0.5rem;
 }
 
 .panel > footer {
