@@ -144,7 +144,7 @@ void describe("payment operations", () => {
       0,
     );
     const excessive = await paymentCommand({ ...item, date: "2026-02-10", amountCents: 101_001 });
-    await assert.rejects(confirmPaymentCommand(excessive), /não exceder/);
+    await assert.rejects(confirmPaymentCommand(excessive), /não pode passar/);
     await confirmPaymentCommand(command);
     const preview = await finance(db, ADMIN.id).previewPayments(
       { date: "2026-02-09", items: [{ installmentId: item.installmentId, amountCents: 100_600 }] },

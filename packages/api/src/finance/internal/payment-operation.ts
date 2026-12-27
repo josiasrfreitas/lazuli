@@ -3,8 +3,17 @@ import { createHash } from "node:crypto";
 import type { PaymentOperationInput } from "@lazuli/validators";
 import { lockInstallments, persistPayment, type PaymentEntrySummary } from "./payment-store.js";
 import { assertCardFee } from "./card-fee.js";
-import { loadSettlementItems, settlementLine, type SettlementLine } from "./settlement-data.js";
-import { assertReceivablePayment, persistSettlementAdjustments } from "./settlement-write.js";
+import {
+  loadSettlementItems,
+  settlementLine,
+  type SettlementItem,
+  type SettlementLine,
+} from "./settlement-data.js";
+import {
+  isReceivablePayment,
+  persistSettlementAdjustments,
+  unreceivablePayment,
+} from "./settlement-write.js";
 import { chargeName, staleCharge } from "./stale-charge.js";
 import { badRequest } from "../../trpc/errors.js";
 import { sortStrings, toDateOnly, type FinanceDatabase } from "./shared.js";
@@ -58,21 +67,32 @@ async function validateOperation(
         throw badRequest(
           "Uma das cobranças não foi encontrada. Atualize a lista e escolha de novo.",
         );
-      const line = settlementLine({
-        item,
-        date: input.values.date,
-        amountCents: allocation.amountCents,
-        charges: allocation.charges,
-        now: input.now,
-      });
-      if (line.payerId !== receipt.payerId)
-        throw badRequest(`${await chargeName(input.database, item)} pertence a outro pagador.`);
-      if (line.version !== allocation.version) throw await staleCharge(input.database, item);
-      assertReceivablePayment(line);
+      const line = await agreedLine(input, { item, allocation, payerId: receipt.payerId });
       lines.push(line);
     }
   }
   return lines;
+}
+
+type Allocation = PaymentOperationInput["receipts"][number]["allocations"][number];
+
+/** The charge as it is now, refused when it is not what staff saw. */
+async function agreedLine(
+  { database, values, now }: OperationContext,
+  { item, allocation, payerId }: { item: SettlementItem; allocation: Allocation; payerId: string },
+): Promise<SettlementLine> {
+  const line = settlementLine({
+    item,
+    date: values.date,
+    amountCents: allocation.amountCents,
+    charges: allocation.charges,
+    now,
+  });
+  if (line.payerId !== payerId)
+    throw badRequest(`${await chargeName(database, item)} pertence a outro pagador.`);
+  if (line.version !== allocation.version) throw await staleCharge(database, item);
+  if (!isReceivablePayment(line)) throw unreceivablePayment(await chargeName(database, item));
+  return line;
 }
 
 async function isCredit({ database, values }: OperationContext): Promise<boolean> {

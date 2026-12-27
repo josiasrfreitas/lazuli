@@ -4,9 +4,11 @@ import {
   agreementAfter,
   loadSettlementItems,
   settlementLine,
+  type SettlementItem,
   type SettlementLine,
 } from "./settlement-data.js";
 import { agreedCardFee, configuredCardFees, isBook, type CardFeeTerms } from "./card-fee.js";
+import { suggestedLateFee, termsContract } from "./settlement-history.js";
 import type { FinanceDatabase } from "./shared.js";
 
 export type PaymentPreviewRow = {
@@ -15,6 +17,14 @@ export type PaymentPreviewRow = {
   error: string | null;
   /** A negotiation in force dated after the payment, which staff may want to undo. */
   agreementDate?: string;
+  /** What the contract charges for delay today, for staff to compare with what they type. */
+  contractTerms?: {
+    contractId: string;
+    interestRatePctMonthly: number | null;
+    fixedLateFeeCents: number;
+  };
+  /** The contract's fine, to suggest when the payment is dated after `after`. */
+  suggestedLateFee?: { cents: number; after: string };
   /** Present on book charges, the only ones with a card fee. */
   cardFee?: CardFeeTerms;
 };
@@ -35,7 +45,12 @@ export async function previewPayments(input: {
     if (!item)
       return { installmentId: row.installmentId, line: null, error: "Parcela não encontrada." };
     const agreed = agreementAfter(item, input.values.date);
-    const agreement = agreed ? { agreementDate: agreed } : {};
+    const lateFee = suggestedLateFee(item);
+    const agreement = {
+      ...(agreed ? { agreementDate: agreed } : {}),
+      ...(lateFee ? { suggestedLateFee: lateFee } : {}),
+      ...contractTerms(item),
+    };
     try {
       return {
         installmentId: item.id,
@@ -55,4 +70,16 @@ export async function previewPayments(input: {
       return { installmentId: item.id, line: null, error: error.message, ...agreement };
     }
   });
+}
+
+function contractTerms(item: SettlementItem): Pick<PaymentPreviewRow, "contractTerms"> {
+  const contract = termsContract(item);
+  if (!contract) return {};
+  return {
+    contractTerms: {
+      contractId: contract.id,
+      interestRatePctMonthly: contract.interestRatePctMonthly?.toNumber() ?? null,
+      fixedLateFeeCents: contract.fixedLateFeeCents,
+    },
+  };
 }

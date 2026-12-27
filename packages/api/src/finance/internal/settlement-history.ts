@@ -174,10 +174,29 @@ export function lastFactDate(history: SettlementHistory): string {
 
 /** A contract without a rate or a discount has no such term: nothing is worked out for it. */
 export function settlementTerms(item: SettlementItem): SettlementInput["terms"] {
-  const contract = item.order.kind === "TUITION" ? item.order.contract : null;
+  const contract = termsContract(item);
   return {
     dueDate: toDateOnlyString(item.agreements[0]?.previousDueDate ?? item.dueDate),
     monthlyPct: contract?.interestRatePctMonthly?.toNumber() ?? 0,
     discountPct: contract?.punctualityDiscountPct?.toNumber() ?? 0,
   };
+}
+
+/** Charges and discounts are terms of the tuition only; a fee or a book under it has none. */
+export function termsContract(item: SettlementItem): SettlementItem["order"]["contract"] {
+  return item.order.kind === "TUITION" ? item.order.contract : null;
+}
+
+/**
+ * The contract's fine for an installment paid after `after`: something to suggest, never owed by
+ * itself. It is charged once, so it is gone when a fine still stands or nothing is open.
+ */
+export function suggestedLateFee(item: SettlementItem): { cents: number; after: string } | null {
+  const cents = termsContract(item)?.fixedLateFeeCents ?? 0;
+  if (cents <= 0 || item.adjustments.some((row) => row.type === "LATE_FEE" && row.amountCents > 0))
+    return null;
+  const chargedCents = item.adjustments.reduce((sum, row) => sum + row.amountCents, 0);
+  const heldCents = item.allocations.reduce((sum, row) => sum + netCents(row), 0);
+  if (item.amountCents + chargedCents - heldCents <= 0) return null;
+  return { cents, after: toDateOnlyString(item.dueDate) };
 }
