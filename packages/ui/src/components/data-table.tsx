@@ -16,7 +16,7 @@ export type DataTableColumn<Row> = {
   cell: (row: Row) => ReactNode;
   numeric?: boolean;
   centered?: boolean;
-  width?: "wide" | "medium" | "standard" | "narrow" | "selection" | "actions";
+  width?: "wide" | "medium" | "standard" | "compact" | "narrow" | "selection" | "actions";
 };
 
 export type DataTableState<Row> =
@@ -47,6 +47,7 @@ const COLUMN_WIDTHS = {
   wide: 240,
   medium: 192,
   standard: 144,
+  compact: 124,
   narrow: 112,
   selection: 40,
   // A 32px icon button plus the standard cell horizontal padding.

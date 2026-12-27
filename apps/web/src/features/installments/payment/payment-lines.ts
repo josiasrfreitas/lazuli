@@ -9,6 +9,7 @@ import { draftReceipts, type DraftItem, type PaymentDraft, type PreviewRow } fro
 import type { PaymentFormState } from "./logic";
 
 const MILLISECONDS_PER_DAY = 86_400_000;
+export type GuidedReceipt = NonNullable<PreviewRow["guidance"]>["receipts"][number];
 type PreviewLine = NonNullable<PreviewRow["line"]>;
 
 /** One charge as the form shows it: what was typed over what the server quoted. */
@@ -33,6 +34,8 @@ export type PaymentLine = {
   amount: number | null;
   invalid: boolean;
   error: string | null;
+  /** What the refusal asks to cancel before this payment fits. */
+  toCancel: GuidedReceipt[];
   overdueDays: number;
 };
 export type PaymentReceipt = ReturnType<typeof draftReceipts>[number] & {
@@ -92,6 +95,7 @@ function paymentLine(item: DraftItem, state: PaymentFormState): PaymentLine {
     agreementDate: preview?.agreementDate,
     ...typedAmount(item, quote),
     error: lineError(item, { preview, error: state.error }),
+    toCancel: preview?.guidance?.code === "CANCEL_RECEIPTS" ? preview.guidance.receipts : [],
     // On the date of receipt, like the interest, not on the day of registration.
     overdueDays: overdueOn(item.row.dueDate, parseDateBR(state.draft.date)),
   };

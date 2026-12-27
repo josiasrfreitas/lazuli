@@ -150,7 +150,7 @@ const TEAM_RISK = "Risco informado pela equipe";
 const TOLD = new Set([
   "Sem nota",
   "Sem frequência",
-  "Matrícula sem informação",
+  "Taxa de matrícula sem informação",
   "Material sem informação",
   "Assinatura sem informação",
   "Sem turma",

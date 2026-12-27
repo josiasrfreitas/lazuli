@@ -6,8 +6,8 @@ import type { FinanceDatabase } from "./shared.js";
 const ORIGIN_LABELS = {
   TUITION: "Mensalidade",
   ENROLLMENT_FEE: "Taxa de matrícula",
-  MATERIAL: "Material",
-  OTHER: "Outro",
+  MATERIAL: "Livro",
+  OTHER: "Avulsa",
 } as const;
 
 const CENTS_PER_UNIT = 100;

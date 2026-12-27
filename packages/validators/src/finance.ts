@@ -158,6 +158,8 @@ export const financeInstallmentRowSchema = z
     expectedAmountCents: z.number().int(),
     paidAmountCents: z.number().int(),
     collectibleBalanceCents: z.number().int().nonnegative(),
+    /** Only on what a screen shows as overdue: with late fee and interest, as the student page. */
+    owedTodayCents: z.number().int().nonnegative().optional(),
     onTimeAmountCents: z.number().int().nonnegative().nullable(),
     /** The name of the charge. The API always fills it when `origin` is OTHER. */
     description: z.string().nullable().optional(),
@@ -189,6 +191,7 @@ export const financeOverduePayerGroupSchema = z
     payer: financeInstallmentRowSchema.shape.payer,
     installmentCount: z.number().int().positive(),
     collectibleBalanceCents: z.number().int().positive(),
+    owedTodayCents: z.number().int().nonnegative().optional(),
     maxOverdueDays: z.number().int().positive(),
     beneficiaries: financeInstallmentRowSchema.shape.beneficiaries,
     rows: z.array(financeOverdueInstallmentRowSchema),
@@ -201,6 +204,7 @@ export const financePayerGroupSchema = z
     payer: financeInstallmentRowSchema.shape.payer,
     installmentCount: z.number().int().positive(),
     collectibleBalanceCents: z.number().int().nonnegative(),
+    owedTodayCents: z.number().int().nonnegative().optional(),
     paidAmountCents: z.number().int().nonnegative(),
     maxOverdueDays: z.number().int().nonnegative(),
     beneficiaries: financeInstallmentRowSchema.shape.beneficiaries,

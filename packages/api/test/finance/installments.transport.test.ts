@@ -76,6 +76,7 @@ function registerSerializationTest(): void {
       status: "OVERDUE",
       suspendedUntil: null,
       overdueDays: 1,
+      owedTodayCents: 10_000,
     });
   });
 }

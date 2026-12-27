@@ -7,6 +7,7 @@ import {
   moveInput,
   NO_CLASS,
   offeredClasses,
+  returningStatus,
   targetStageId,
   type Continuity,
   type NextClass,
@@ -158,7 +159,7 @@ const contract = (endsOn: string): Contract => ({
 
 void test("is named after what is missing: the contract, or only the class", () => {
   const data = (finance: Continuity["finance"]): Continuity => ({
-    student: { id: "student", fullName: "Aluna de teste" },
+    student: { id: "student", fullName: "Aluna de teste", status: "ACTIVE" },
     today: "2093-05-10",
     studies: [study],
     entry: null,
@@ -181,4 +182,19 @@ void test("is named after what is missing: the contract, or only the class", () 
   assert.equal(continuityStep(ending, { ...study, proposal }), "RENEW");
   assert.equal(continuityStep(data({ overdueCents: 0, contracts: [] }), study), "REGISTER");
   assert.equal(continuityStep(data(null), study), "MOVE");
+});
+
+void test("tells which situation ends by entering the class, and only when one does", () => {
+  const as = (
+    status: Continuity["student"]["status"],
+    to: NextClass | null = room("up"),
+  ): string | null =>
+    returningStatus({ id: "student", fullName: "Aluna de teste", status }, { study, room: to });
+  assert.equal(as("INACTIVE"), "Inativo");
+  assert.equal(as("DROPPED"), "Desistente");
+  assert.equal(as("ACTIVE"), null);
+  assert.equal(as("INTAKE"), null);
+  assert.equal(as("INACTIVE", null), null);
+  assert.equal(as("INACTIVE", room("planned", { classId: null })), null);
+  assert.equal(as("INACTIVE", room("same", { classId: "now" })), null);
 });

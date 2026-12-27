@@ -257,6 +257,11 @@ export function ClassReview({ choice }: { choice: ClassChoice }): ReactElement {
         {(room ?? move) && <span>{label}</span>}
       </p>
       <p className={styles.quiet}>{summary.detail}</p>
+      {choice.returnsFrom && (
+        <p className={styles.attention}>
+          {formatMessage(copyPt.studentReturnsToActive, choice.returnsFrom)}
+        </p>
+      )}
       {room?.full && <p className={styles.attention}>{copyPt.continuityFullReview}</p>}
       {leavesUncovered(choice) && <p className={styles.attention}>{coverageText(choice)}</p>}
     </div>

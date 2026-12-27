@@ -112,7 +112,7 @@ function EntryFacts({ person }: { person: Person }): ReactElement {
   const { entry } = person;
   return (
     <>
-      <EntryFact item={entry?.enrollment ?? null} label={copyPt.enrollment} person={person} />
+      <EntryFact item={entry?.enrollment ?? null} label={copyPt.enrollmentFee} person={person} />
       <EntryFact item={entry?.material ?? null} label={copyPt.materials} person={person} />
       <EntryFact item={entry?.signature ?? null} label={copyPt.contract} person={person} signed />
     </>

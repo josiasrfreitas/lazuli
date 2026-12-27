@@ -11,6 +11,7 @@ import {
   saoPauloDateOnly,
   type ContinuityOrigin,
 } from "@lazuli/domain";
+import type { STUDENT_STATUS_LABELS } from "@lazuli/validators";
 import { finance } from "../finance/index.js";
 import { dateOnly } from "../semester-organization/data.js";
 import { holdsCapability } from "../trpc/rbac.js";
@@ -52,7 +53,7 @@ type OpenStudy = {
   move: RecordedMove | null;
 };
 export type Continuity = {
-  student: { id: string; fullName: string };
+  student: { id: string; fullName: string; status: keyof typeof STUDENT_STATUS_LABELS };
   today: string;
   studies: OpenStudy[];
   /** The first class of someone who has none under way, already recorded or only proposed. */
@@ -79,7 +80,7 @@ export async function readContinuity(
   const { database, now } = context;
   const student = await database.student.findFirst({
     where: { id: studentId, deletedAt: null },
-    select: { id: true, fullName: true },
+    select: { id: true, fullName: true, status: true },
   });
   if (!student) throw notFound("Aluno não encontrado.");
   const [studies, classes, coverage, contracts] = await Promise.all([

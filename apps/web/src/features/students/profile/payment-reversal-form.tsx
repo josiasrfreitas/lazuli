@@ -40,9 +40,17 @@ type Method = RouterOutputs["finance"]["paymentMethods"][number];
 type Kind = "CANCELLATION" | "REFUND";
 export type Attempt = z.infer<typeof financeReversePaymentInputSchema>;
 
+/** What another screen told staff to cancel, so nobody has to look for it or work it out. */
+export type AskedCancellation = {
+  paymentEntryId: string;
+  paymentAllocationId: string;
+  amountCents: number;
+};
+
 type FormProps = {
   /** Whose record this is: a shared payment starts with this student's part only. */
   studentId: string;
+  asked?: AskedCancellation | undefined;
   options: Options;
   methods: Method[];
   methodsLoading: boolean;
@@ -102,7 +110,17 @@ function initialAmounts({
   options,
   attempt,
   studentId,
-}: Pick<FormProps, "options" | "attempt" | "studentId">): Record<string, number | null> {
+  asked,
+}: Pick<FormProps, "options" | "attempt" | "studentId" | "asked">): Record<string, number | null> {
+  if (!attempt && asked?.paymentEntryId === options.paymentEntryId)
+    return Object.fromEntries(
+      options.allocations.map((row) => [
+        row.id,
+        row.id === asked.paymentAllocationId
+          ? Math.min(asked.amountCents, row.availableAmountCents)
+          : 0,
+      ]),
+    );
   return Object.fromEntries(
     options.allocations.map((row) => [
       row.id,
@@ -114,7 +132,7 @@ function initialAmounts({
 
 function reversalDefaults(
   attempt: Attempt | null,
-  today: string,
+  { today, isAsked }: { today: string; isAsked: boolean },
 ): {
   kind: Kind;
   date: string;
@@ -123,7 +141,7 @@ function reversalDefaults(
   reason: string;
 } {
   return {
-    kind: attempt?.kind ?? "REFUND",
+    kind: attempt?.kind ?? (isAsked ? "CANCELLATION" : "REFUND"),
     date: defaultRefundDate(attempt, today),
     method: attempt?.refundMethod ?? "",
     reference: attempt?.refundReference ?? "",
@@ -176,7 +194,10 @@ function useTouched(fields: ReversalFields, onChange: (touched: boolean) => void
 const useReversalFields = (props: FormProps): ReversalFields => {
   const { options, attempt } = props;
   const today = saoPauloDateOnly(new Date());
-  const defaults = reversalDefaults(attempt, today);
+  const defaults = reversalDefaults(attempt, {
+    today,
+    isAsked: props.asked?.paymentEntryId === options.paymentEntryId,
+  });
   const [kind, setKind] = useState<Kind>(defaults.kind);
   const [amounts, setAmounts] = useState<Record<string, number | null>>(() =>
     initialAmounts(props),
@@ -332,6 +353,8 @@ function useSubmitAction(input: {
 }): (event: FormEvent<HTMLFormElement>) => void {
   return (event) => {
     event.preventDefault();
+    // Opened from the payment form, the event would reach that form too.
+    event.stopPropagation();
     const { props, state, confirm } = input;
     if (props.attempt || state.locked || disabledSubmit(state)) return;
     const date = parseDateBR(state.date);

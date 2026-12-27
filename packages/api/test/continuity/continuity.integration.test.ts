@@ -532,6 +532,23 @@ void describe("two people and going back", () => {
     assert.match(String(refused?.reason), /já foi registrada/u);
   });
 
+  void it("says the student is inactive before the move that makes them active again", async () => {
+    const scope = await scene();
+    const status = async () =>
+      (await scope.api.continuity.read({ studentId: scope.studentId })).student.status;
+    await db.student.update({ where: { id: scope.studentId }, data: { status: "INACTIVE" } });
+    assert.equal(await status(), "INACTIVE");
+    await save(scope, {
+      move: {
+        ...goingUp(scope),
+        kind: "TRANSFER",
+        target: { classId: scope.beside },
+        effectiveDate: TODAY,
+      },
+    });
+    assert.equal(await status(), "ACTIVE");
+  });
+
   void it("undoes a scheduled move and gives the proposal back", async () => {
     const scope = await scene();
     await scope.api.semesterOrganization.prepare({ semesterId: scope.nextSemesterId });

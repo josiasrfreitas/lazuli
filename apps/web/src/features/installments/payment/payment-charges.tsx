@@ -20,6 +20,7 @@ import { isLocked, receiptToJoin, type PaymentLine } from "./payment-lines";
 import type { ShownReceipt } from "./leaving-charges";
 import { DetailToggle, PlainButton, Reveal, Value } from "./payment-parts";
 import { ProofButton, ReceiptExtras } from "./payment-receipt-extras";
+import { GuidedCancellation } from "./guided-cancellation";
 import { LaterFacts } from "./payment-later-facts";
 import { ManualCharges } from "./payment-manual-charges";
 import styles from "./payment.module.css";
@@ -69,6 +70,7 @@ export function SingleCharge({ line, state }: LineProps): ReactElement {
         </div>
       </div>
       <LineError line={line} />
+      <GuidedCancellation line={line} state={state} />
       <LaterFacts line={line} state={state} />
       {quote && explained && (
         <div className={cn(styles.singleCalc, styles.enter)}>
@@ -137,6 +139,7 @@ function ChargeRow({ line, state, leaving, onRemove }: RowProps): ReactElement {
           />
         </div>
         <LineError line={line} />
+        <GuidedCancellation line={line} state={state} />
         <LaterFacts line={line} state={state} />
         <Reveal open={open}>
           <div className={styles.rowDetail}>

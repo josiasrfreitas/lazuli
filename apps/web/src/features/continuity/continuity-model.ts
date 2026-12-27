@@ -7,7 +7,7 @@ import {
   type ContinuityKind,
   type FormationContractStatus,
 } from "@lazuli/domain";
-import type { ContinuityMoveInput } from "@lazuli/validators";
+import { STUDENT_STATUS_LABELS, type ContinuityMoveInput } from "@lazuli/validators";
 
 export type Continuity = RouterOutputs["continuity"]["read"];
 export type Study = Continuity["studies"][number];
@@ -22,6 +22,17 @@ export type OfferedClasses = { suggested: NextClass | null; classes: NextClass[]
 /** A personalized class follows each student's stage, so the same class receives the next one. */
 export const sameClass = (study: Study, room: NextClass): boolean =>
   room.classId === study.origin.classId;
+
+/** The situation this change ends, as entering a class makes the student active again. */
+export function returningStatus(
+  { status }: Continuity["student"],
+  { study, room }: { study: Study | undefined; room: NextClass | null },
+): string | null {
+  if (status === "ACTIVE" || status === "INTAKE") return null;
+  // A class still being planned has nobody in it yet, and a new stage alone is not an entry.
+  if (!study || !room?.classId || sameClass(study, room)) return null;
+  return STUDENT_STATUS_LABELS[status];
+}
 
 function mayReceive(
   study: Study,
