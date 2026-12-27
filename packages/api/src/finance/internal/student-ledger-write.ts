@@ -144,7 +144,9 @@ async function takeBackMoney(
     if (rows.length === 0) continue;
     await takeBackReceipts(
       context,
-      rows.flatMap(({ receiptIds }) => receiptIds),
+      rows.flatMap(({ id, receiptIds }) =>
+        receiptIds.map((receiptId) => ({ chargeId: id, receiptId })),
+      ),
     );
     misfit = await settleRest(
       context,

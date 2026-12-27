@@ -4,7 +4,7 @@ import { badRequest } from "../../trpc/errors.js";
 import { persistPayment, type PaymentAllocationInput } from "./payment-store.js";
 import { loadSettlementItems, settlementLine, type SettlementItem } from "./settlement-data.js";
 import { persistSettlementAdjustments } from "./settlement-write.js";
-import { receiptOrigins, type ReceiptOrigin } from "./student-ledger-cancel.js";
+import { assertNewReceipts, receiptOrigins, type ReceiptOrigin } from "./student-ledger-cancel.js";
 import { chosenReceipt, type ChosenReceipt } from "./student-ledger-choice.js";
 import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
 import { chargeTitle } from "./student-ledger-facts.js";
@@ -183,10 +183,12 @@ async function writeChosen(
 
 /** Late fee, interest, discounts and forgiveness of one receipt, all as they were previewed. */
 async function writeSettlement(context: LedgerContext, entry: Entry): Promise<ManualCharges> {
-  await writeOff(context, entry);
-  return entry.chosen
+  const charges = await (entry.chosen
     ? writeChosen(context, { entry, choice: entry.chosen.choice })
-    : writeShared(context, entry);
+    : writeShared(context, entry));
+  // What is given up is what the money leaves, so it is written after the money finds its price.
+  await writeOff(context, entry);
+  return charges;
 }
 
 async function writeShared(context: LedgerContext, entry: Entry): Promise<ManualCharges> {
@@ -368,6 +370,15 @@ async function writeGroup(
   return paymentEntry.id;
 }
 
+/** Money somebody hands over now is one person's, also when it is split among students. */
+function assertOnePayer({ onePayer }: LedgerContext, entries: Entry[]): void {
+  const payers = new Set(entries.filter(({ origin }) => !origin).map(({ payerId }) => payerId));
+  if (onePayer && payers.size > 1)
+    throw badRequest(
+      "As cobranças escolhidas têm pagadores diferentes. Nada foi salvo; registre um recebimento para cada pagador.",
+    );
+}
+
 /** Enters what is missing of every charge, the oldest day first, one payment at a time. */
 export async function enterReceipts(context: LedgerContext, plans: ChargePlan[]): Promise<void> {
   const { database } = context;
@@ -383,10 +394,11 @@ export async function enterReceipts(context: LedgerContext, plans: ChargePlan[])
   }));
   const paid = pending.filter(({ rows }) => rows.length > 0);
   if (paid.length === 0) return;
-  const origins = await receiptOrigins(
-    database,
-    paid.flatMap(({ rows }) => rows.map(({ receipt }) => receipt.id)),
+  const receipts = paid.flatMap(({ plan, rows }) =>
+    rows.map(({ receipt }) => ({ chargeId: plan.id, receiptId: receipt.id })),
   );
+  await assertNewReceipts(database, receipts);
+  const origins = await receiptOrigins(database, receipts);
   const entries = paid.flatMap(({ plan, rows }) => {
     const item = items.find(({ id }) => id === plan.id);
     if (!item) throw badRequest("Uma das cobranças não está mais disponível.");
@@ -400,6 +412,7 @@ export async function enterReceipts(context: LedgerContext, plans: ChargePlan[])
       origin: origins.get(row.receipt.id),
     }));
   });
+  assertOnePayer(context, entries);
   const firsts = new Map<string, string>();
   for (const group of groupEntries(entries, context)) {
     const id = await writeGroup(context, { group, first: firsts.get(group.key) });
