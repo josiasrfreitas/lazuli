@@ -4,7 +4,7 @@ import { Prisma } from "@lazuli/db/prisma";
 import { saoPauloDateOnly, type ContractFinancialStatus } from "@lazuli/domain";
 
 import type { FinanceDatabase } from "./shared.js";
-import { studentOrders } from "./upcoming-material.js";
+import { needsBook } from "./upcoming-material.js";
 
 const PAGE_SIZE = 25;
 
@@ -101,13 +101,7 @@ export function candidateConditions(options: ContractStatusPageOptions): Prisma.
     conditions.push(
       Prisma.sql`EXISTS (SELECT 1 FROM "Order" o JOIN "MaterialOrder" m ON m.order_id=o.id WHERE o.contract_id=c.id AND o.deleted_at IS NULL AND o.cancelled_at IS NULL)`,
     );
-  if (options.materialState === "PLANNED")
-    conditions.push(
-      Prisma.sql`EXISTS (SELECT 1 FROM "ContractBook" b WHERE b.contract_id=c.id AND NOT EXISTS (
-        SELECT 1 FROM (${studentOrders(Prisma.sql`c.student_id`)}) owned JOIN "Order" o ON o.id=owned.id JOIN "MaterialOrder" m ON m.order_id=o.id
-        WHERE o.deleted_at IS NULL AND o.cancelled_at IS NULL
-          AND (m.stage_id=b.stage_id OR EXISTS (SELECT 1 FROM "MaterialOrderItem" i WHERE i.order_id=o.id AND i.stage_id=b.stage_id))))`,
-    );
+  if (options.materialState === "PLANNED") conditions.push(needsBook(Prisma.sql`c.student_id`));
   const query = normalizeSearch(options.query ?? "");
   if (query) {
     conditions.push(Prisma.sql`(
