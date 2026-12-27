@@ -84,6 +84,7 @@ function RecordForm({
         await refresh();
         say(copyPt.renewalRecorded);
       }}
+      risks={row.risks}
       semesterId={row.semesterId}
       version={row.version}
       {...(task === "schedule" ? { initialKind: "SCHEDULE_RISK" as const } : {})}

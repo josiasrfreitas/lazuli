@@ -70,11 +70,21 @@ export function studentLedger(
     ],
     charges: charges as StudentLedger["charges"],
     balances: {},
+    timelines: {},
+    cardFees: {},
     unlinkedClasses: [],
-    details: { payer: null, contracts: {}, payments: {}, agreements: [], renegotiations: [] },
+    pending: [],
+    details: {
+      payer: null,
+      contracts: {},
+      payments: {},
+      planned: {},
+      agreements: [],
+      renegotiations: [],
+    },
     changes: [],
     classes: [],
-    methods: [{ code: "PIX", name: "Pix" }],
+    methods: [{ code: "PIX", name: "Pix", credit: false }],
     ...patch,
   };
 }

@@ -12,6 +12,7 @@ import { ClosePanel } from "./panel-close";
 import { EnrollmentPanel, StartPanel } from "./panel-enrollment";
 import { LogPanel } from "./panel-log";
 import { ManyPanel } from "./panel-many";
+import { PendingLinks } from "./pending-links";
 import { SheetFrame, preloadSheet } from "./sheet-frame";
 import { Statement } from "./statement";
 import { StoreProvider, useStore } from "./store";
@@ -52,6 +53,7 @@ function Workspace(): ReactElement {
   return (
     <div className={styles.page}>
       <FinanceHeader />
+      <PendingLinks />
       <div className={styles.halves}>
         <Statement />
         <aside
