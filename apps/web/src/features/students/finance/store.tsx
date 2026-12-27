@@ -189,9 +189,11 @@ export function StoreProvider({
 
 /** A form shows its result in the list while it is open, and takes it away when it closes. */
 export function useProposal(next: LedgerFacts | null): void {
-  const { propose } = useStore();
+  const { propose, ledger } = useStore();
+  const saved: LedgerFacts | undefined = ledger;
   const latest = useRef(next);
-  latest.current = next;
+  // Whatever only rebuilt the charges is still quoted over the facts the server read.
+  latest.current = next && { ...next, timelines: next.timelines ?? saved?.timelines };
   const signature = JSON.stringify(next);
   useEffect(() => {
     propose(latest.current);

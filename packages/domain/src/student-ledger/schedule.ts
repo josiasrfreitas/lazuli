@@ -40,7 +40,7 @@ export type Postponed<T> = {
 };
 /**
  * A due date changes and the unpaid installments after it keep their distance. The period goes
- * along with the last one. Paid installments never move.
+ * along with the last one. Paid installments never move, nor one whose date was agreed on its own.
  */
 export function postpone<T extends LedgerFacts>(
   ledger: T,
@@ -52,7 +52,9 @@ export function postpone<T extends LedgerFacts>(
   const tuition = tuitionOf(ledger.charges, enrollment.id);
   const after = move.onlyThis
     ? []
-    : tuition.filter((item) => item.id !== row.id && !isPaid(item) && item.due >= row.due);
+    : tuition.filter(
+        (item) => item.id !== row.id && !isPaid(item) && !item.extended && item.due >= row.due,
+      );
   const dues = duesFrom([row, ...after], move.due);
   const charges = ledger.charges.map((item) => ({ ...item, due: dues.get(item.id) ?? item.due }));
   const lastBefore = tuition.at(-1)?.due ?? row.due;

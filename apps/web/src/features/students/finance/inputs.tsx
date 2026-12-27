@@ -95,6 +95,7 @@ export function DateBox({
   label,
   placeholder = copyPt.ledgerDatePattern,
   bare = false,
+  disabled = false,
 }: {
   id?: string;
   value: string;
@@ -103,6 +104,7 @@ export function DateBox({
   label?: string;
   placeholder?: string;
   bare?: boolean;
+  disabled?: boolean;
 }): ReactElement {
   const { today } = useStore();
   const written = value ? formatDateOnlyBR(value) : "";
@@ -138,6 +140,7 @@ export function DateBox({
       <Input
         aria-label={label}
         autoComplete="off"
+        disabled={disabled}
         id={id}
         inputMode="numeric"
         invalid={wrong}
