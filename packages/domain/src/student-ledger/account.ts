@@ -34,13 +34,14 @@ export function balanceOf({ history }: Account): number {
   return nominalCents + sumOf(principalAdjustments) + charges - sumOf(payments) + sumOf(refunds);
 }
 
+const AFTER_EVERYTHING = Date.parse("9999-01-01");
 /** What the server has not read yet comes after everything it has. */
 export function nextRecordedAt(history: SettlementHistory): string {
   const { payments, refunds, principalAdjustments, chargeAdjustments, postedInterest } = history;
   const count = [payments, refunds, principalAdjustments, chargeAdjustments, postedInterest]
     .map((rows) => rows.length)
     .reduce((sum, length) => sum + length, history.suspensions.length);
-  return `9999-${String(count).padStart(6, "0")}`;
+  return new Date(AFTER_EVERYTHING + count).toISOString();
 }
 
 function netOf(charge: Charge, enrollment: LedgerEnrollment | undefined): number {
@@ -150,6 +151,13 @@ function withCredits(
   };
 }
 
+/** Told apart from what came with money: those entries have the identity of what paid them. */
+export function isTermEntry(history: SettlementHistory): (row: SettlementPayment) => boolean {
+  const paying = new Set(history.payments.map(({ sourceId }) => sourceId));
+  return ({ sourceId }) =>
+    sourceId !== undefined && !paying.has(sourceId) && !sourceId.startsWith(CREDIT);
+}
+
 /** More time given or taken back since the timeline was read. */
 function withExtension(
   { due, extended }: Pick<Charge, "due" | "extended">,
@@ -159,10 +167,10 @@ function withExtension(
   const { suspensions } = history;
   const isTerm = ({ sourceId }: SettlementPayment): boolean =>
     !sourceId || (!receiptIds.has(sourceId) && !sourceId.startsWith(CREDIT));
+  const isAgreed = isTermEntry(history);
   const fromTerm = (rows: SettlementPayment[]): SettlementPayment[] =>
-    rows.filter((row) => row.sourceId && isTerm(row));
+    rows.filter((row) => !receiptIds.has(row.sourceId ?? "") && isAgreed(row));
   if (!extended) {
-    if (suspensions.length === 0) return { ...history, terms: { ...history.terms, dueDate: due } };
     const taken = new Set([
       ...fromTerm(history.postedInterest),
       ...fromTerm(history.chargeAdjustments),
@@ -196,6 +204,8 @@ function withExtension(
       ({ date }) => date === on,
     );
   if (known) {
+    if (!last && history.terms.dueDate !== due)
+      return { ...history, suspensions: [{ date: on, newDueDate: due }] };
     if (!last || last.newDueDate === due) return history;
     return { ...history, suspensions: [...suspensions.slice(0, -1), { ...last, newDueDate: due }] };
   }

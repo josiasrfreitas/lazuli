@@ -1,10 +1,11 @@
 import { TRPCError } from "@trpc/server";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
 import { badRequest, conflict } from "../../trpc/errors.js";
-import { settleCancellation } from "./payment-cancellation.js";
+import { settleCancellation, settleRefund } from "./payment-cancellation.js";
 import { loadSettlementItems } from "./settlement-data.js";
 import { listedBalanceCents } from "./settlement-history.js";
 import { takeBackReceipts } from "./student-ledger-cancel.js";
+import { isAgreedAgain, isRecharged, replayReceipts } from "./student-ledger-recharge.js";
 import { sellBooks } from "./student-ledger-books.js";
 import { restoreCharges, writeCharges } from "./student-ledger-charges.js";
 import { chosenReceipt } from "./student-ledger-choice.js";
@@ -84,12 +85,15 @@ const targetText = (rows: Target[]): string =>
 const sameTargets = ({ sent, targets }: ChargePlan): boolean =>
   targetText(sent) === targetText(targets);
 
+/** The receipts stay, and what they were charged is worked out again once the charge is written. */
+const chargedAgain = (context: LedgerContext, plan: ChargePlan): boolean =>
+  isRecharged(plan) || isAgreedAgain(context, plan);
+
 /** Whether the receipts still on the charge already are, or can grow into, what is wanted. */
 function fits(plan: ChargePlan, context: LedgerContext): boolean {
   const { now, wanted, sent, targets } = plan;
-  if (!now) return true;
-  if (!wanted) return now.receipts.length === 0;
-  if (now.receipts.length === 0) return true;
+  if (!now || now.receipts.length === 0 || chargedAgain(context, plan)) return true;
+  if (!wanted) return false;
   if (keptReceipts(now.receipts, wanted.receipts) < now.receipts.length) return false;
   if (chosenReceipt(plan, context.now)) return true;
   if (keptReceipts(now.receipts, wanted.receipts, "BY_DATE") < now.receipts.length) return false;
@@ -204,7 +208,8 @@ export async function reachLedger(
   for (const goal of goals)
     students.push({ ...goal, now: await readFacts(context, goal.studentId) });
   for (const student of students) await restoreRemoved(context, student);
-  if (await writeRefunds(context, students))
+  const unsettled = await writeRefunds(context, students);
+  if (unsettled)
     for (const student of students) student.now = await readFacts(context, student.studentId);
   const misfit = await takeBackMoney(context, students);
   const payerId = context.payerId ?? (await payerOf(context));
@@ -226,6 +231,7 @@ export async function reachLedger(
       ...student.now,
       charges: carried(student),
     };
+    await chargeAgain(context, { student, plans, unsettled: unsettled ?? [] });
   }
   await enterReceipts(
     context,
@@ -233,6 +239,40 @@ export async function reachLedger(
   );
   await assertBooks(context, [...new Set(touched)]);
   return confirm(context, { students, misfit });
+}
+
+/**
+ * Works out again what the receipts of a charge were charged, now that its date, amount or terms
+ * are others. One that still ends differently from the preview is entered again as it was seen.
+ */
+async function chargeAgain(
+  context: LedgerContext,
+  { student, plans, unsettled }: { student: Student; plans: ChargePlan[]; unsettled: string[] },
+): Promise<void> {
+  const recharged = plans.filter((plan) => isRecharged(plan)).map(({ id }) => id);
+  const agreed = plans.filter((plan) => isAgreedAgain(context, plan)).map(({ id }) => id);
+  const ids = [...recharged, ...agreed, ...unsettled];
+  if (ids.length === 0) return;
+  await replayReceipts(context, recharged);
+  if (unsettled.length > 0)
+    await settleRefund(context.database, {
+      installmentIds: unsettled,
+      staffUserId: context.actor.id,
+    });
+  const takeOver = async (): Promise<void> => {
+    const { charges } = await readFacts(context, student.studentId);
+    const found = byId(charges.filter(({ id }) => ids.includes(id)));
+    student.now.charges = student.now.charges.map((row) => found.get(row.id) ?? row);
+  };
+  await takeOver();
+  const off = plansOf(student).filter(({ id }) => ids.includes(id));
+  const receipts = off.flatMap(({ id, now }) =>
+    (now?.receipts ?? []).map((receipt) => ({ chargeId: id, receiptId: receipt.id })),
+  );
+  if (receipts.length === 0) return;
+  const paymentAllocationIds = await takeBackReceipts(context, receipts);
+  await settleRest(context, { installmentIds: off.map(({ id }) => id), paymentAllocationIds });
+  await takeOver();
 }
 
 async function confirm(

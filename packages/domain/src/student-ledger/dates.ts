@@ -28,6 +28,15 @@ export function addMonths(iso: string, count: number, day = dayOf(iso)): string 
   const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
   return new Date(Date.UTC(year, month, Math.min(day, last))).toISOString().slice(0, ISO_LENGTH);
 }
+const LONGEST_MONTH = 31;
+/** Whether the date is where this day falls in its month: the 31st is on 28/02 and on 30/04. */
+export function fallsOn(iso: string, day: number): boolean {
+  return addMonths(iso, 0, day) === iso;
+}
+/** The end of a period some months away; one that ends with the month still does. */
+export function endAfter(end: string, months: number): string {
+  return addMonths(end, months, fallsOn(end, LONGEST_MONTH) ? LONGEST_MONTH : dayOf(end));
+}
 export function monthsBetween(from: string, to: string): number {
   return (yearOf(to) - yearOf(from)) * MONTHS + monthOf(to) - monthOf(from);
 }
