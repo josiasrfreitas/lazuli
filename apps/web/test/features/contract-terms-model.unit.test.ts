@@ -54,6 +54,18 @@ void it("keeps a term the contract never had empty, but never clears one it has"
   assert.deepEqual(termsPatch(terms, { ...termForm(terms), maximumDiscountPct: "" }).patch, {});
 });
 
+void it("empties interest or punctuality into no terms, shown apart from 0%", () => {
+  const form = { ...termForm(terms), interestRatePctMonthly: "" };
+  assert.deepEqual(termsPatch(terms, form), {
+    patch: { interestRatePctMonthly: null },
+    errors: {},
+  });
+  const [cleared] = termChanges(terms, { ...terms, interestRatePctMonthly: null });
+  assert.equal(cleared?.after, "Sem termos");
+  const [zero] = termChanges(terms, { ...terms, interestRatePctMonthly: 0 });
+  assert.equal(zero?.after, "0%");
+});
+
 void it("rejects what the server would reject before asking for a preview", () => {
   const form = {
     ...termForm(terms),

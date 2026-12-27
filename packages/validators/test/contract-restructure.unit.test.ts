@@ -35,6 +35,16 @@ void test("permits zero and fractional percentages but requires whole cents and 
     false,
   );
 });
+void test("interest and punctuality can each be left without a term, which is not zero", () => {
+  for (const terms of [{ interestRatePctMonthly: null }, { punctualityDiscountPct: null }]) {
+    const values = termsRequest(terms);
+    assert.deepEqual(contractRestructurePreviewSchema.parse(values), values);
+  }
+  assert.equal(
+    contractRestructurePreviewSchema.safeParse(termsRequest({ tuitionCeilingCents: null })).success,
+    false,
+  );
+});
 for (const fixedLateFeeCents of [-1, 0.5, 2147483648]) {
   void test(`rejects a fixed late fee of ${fixedLateFeeCents} in school and contract settings`, () => {
     assert.equal(

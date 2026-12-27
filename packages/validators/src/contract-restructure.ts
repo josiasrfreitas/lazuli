@@ -13,12 +13,13 @@ const scheduleLine = z.object({ dueDate: civilDateSchema, amountCents: cents.opt
 const MAX_AGREEMENT = 5000;
 const MAX_SHIFT_MONTHS = 60;
 const LAST_DAY = 31;
+/** Null leaves the contract without that term: nothing is worked out for it. Zero is a term. */
 const termsPatch = z
   .object({
-    interestRatePctMonthly: percentage,
+    interestRatePctMonthly: percentage.nullable(),
     fixedLateFeeCents: cents.or(z.literal(0)),
     cancellationFeePct: percentage,
-    punctualityDiscountPct: percentage,
+    punctualityDiscountPct: percentage.nullable(),
     standardPunctualityDiscountPct: percentage,
     maximumDiscountPct: percentage,
     tuitionCeilingCents: cents,
