@@ -50,6 +50,7 @@ not rewrite history.
 | [0033 Camada de dados para agentes](0033-camada-de-dados-para-agentes.md)                                                 | Proposed   |
 | [0034 Notas com dono tipado e arquivos privados](0034-notas-e-arquivos-privados.md)                                       | Accepted   |
 | [0035 Migrar infraestrutura para Google Cloud](0035-migrar-infraestrutura-para-google-cloud.md)                           | Accepted   |
+| [0036 Matrícula como período do aluno na escola](0036-matricula-como-periodo-do-aluno.md)                                 | Proposed   |
 
 Use this compact template:
 

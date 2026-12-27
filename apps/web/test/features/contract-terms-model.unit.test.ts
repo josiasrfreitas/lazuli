@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 
 import {
+  reachText,
+  scopedPatch,
   shareCents,
   shareText,
   withShare,
@@ -103,6 +105,23 @@ void it("lists each changed term with its unit, before and after", () => {
       ["monthlyAmountCents", "R$ 250,00", "R$ 125,00"],
     ],
   );
+});
+
+void it("extends today's terms to the whole contract without a change to type", () => {
+  const nothing = { before: terms, patch: {} };
+  assert.deepEqual(scopedPatch(nothing, "UPCOMING"), {});
+  assert.deepEqual(scopedPatch(nothing, "ALL"), { interestRatePctMonthly: 2 });
+  const patch = { fixedLateFeeCents: 500 };
+  assert.deepEqual(scopedPatch({ before: terms, patch }, "ALL"), patch);
+});
+
+void it("says what happens to overdue tuition", () => {
+  const none = { count: 0, beforeCents: 0, afterCents: 0 };
+  const reach = { scope: "UPCOMING" as const, keepingOldTerms: 2, overdue: none };
+  assert.match(reachText(reach)!, /continuam como estavam: 2/);
+  assert.equal(reachText({ ...reach, keepingOldTerms: 0 }), null);
+  const overdue = { count: 1, beforeCents: 51_000, afterCents: 52_000 };
+  assert.match(reachText({ scope: "ALL", keepingOldTerms: 0, overdue })!, /510,00 para .*520,00/);
 });
 
 void it("takes interest and discounts in reais and keeps the percentage the contract needs", () => {

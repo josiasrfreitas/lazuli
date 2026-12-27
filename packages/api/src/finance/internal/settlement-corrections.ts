@@ -1,11 +1,10 @@
-import { settlementCorrections } from "@lazuli/domain";
+import { historyCorrections, lastFactDate } from "@lazuli/domain";
 import { badRequest } from "../../trpc/errors.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
 import {
   adjustmentDate,
   CORRECTION_REASONS,
   isBackdatedCorrection,
-  lastFactDate,
   settlementHistory,
 } from "./settlement-history.js";
 import { type FinanceDatabase, toDateOnly } from "./shared.js";
@@ -67,9 +66,9 @@ async function reconcileItems(
 ): Promise<void> {
   const { database } = input;
   for (const item of items) {
-    const { entries: wanted, creditCents } = input.keepsPaidInterest
-      ? cappedCorrections(item)
-      : wantedCorrections(item);
+    const { entries: wanted, creditCents } = wantedCorrections(item, {
+      keepsPaidInterest: input.keepsPaidInterest === true,
+    });
     if (creditCents > 0)
       throw badRequest(
         `Parcela ${item.sequenceNumber}: os recebimentos que restam passariam do valor da parcela. Estorne primeiro o recebimento mais recente dela.`,
@@ -107,26 +106,12 @@ async function reconcileItems(
 
 type Wanted = { entries: CorrectionEntry[]; creditCents: number };
 
-/** Interest already paid is not given back as credit: the latest corrections give way first. */
-export function cappedCorrections(item: SettlementItem): Wanted {
-  const { entries, creditCents } = wantedCorrections(item);
-  let excess = creditCents;
-  const capped = entries.toReversed().flatMap((row) => {
-    if (row.role !== "BACKDATED_INTEREST" || row.amountCents >= 0) return [row];
-    const kept = Math.min(excess, -row.amountCents);
-    excess -= kept;
-    return row.amountCents + kept === 0 ? [] : [{ ...row, amountCents: row.amountCents + kept }];
-  });
-  return { entries: capped.toReversed(), creditCents: excess };
-}
-
-/** Replays every dated fact against the terms, whatever was corrected before. */
-export function wantedCorrections(item: SettlementItem): Wanted {
-  const history = settlementHistory(
-    item,
-    item.adjustments.filter((row) => !isBackdatedCorrection(row)),
-  );
-  const { interest, waivers, balanceCents } = settlementCorrections(history, lastFactDate(history));
+/** Interest already paid is not given back as credit when `keepsPaidInterest`. */
+export function wantedCorrections(
+  item: SettlementItem,
+  options: { keepsPaidInterest?: boolean } = {},
+): Wanted {
+  const { interest, waivers, creditCents } = historyCorrections(settlementHistory(item), options);
   const entries = [
     ...waivers.map(({ sourceId, ...row }) => ({
       ...row,
@@ -141,7 +126,7 @@ export function wantedCorrections(item: SettlementItem): Wanted {
       agreementId: null,
     })),
   ];
-  return { entries, creditCents: Math.max(0, -balanceCents) };
+  return { entries, creditCents };
 }
 
 function sameEntries(

@@ -115,6 +115,20 @@ export {
   type SettlementQuote,
 } from "./payment-settlement.js";
 export {
+  fitReceipt,
+  historyCorrections,
+  lastFactDate,
+  recordReceipt,
+  settledFrom,
+  type FittedReceipt,
+  type LaterFacts,
+  type PricedReceipt,
+  type ReceiptChoice,
+  type ReceiptRefusal,
+  type ReceiptRequest,
+  type SettledParts,
+} from "./settlement-receipt.js";
+export {
   completedDiscount,
   settlementCorrections,
   settlementKnownOn,
@@ -280,3 +294,4 @@ export * from "./notes.js";
 export { namesCrowd, sharesOneWhole } from "./chart-form.js";
 
 export { redistributePrincipal } from "./redistribute-principal.js";
+export { linkClasses, type ClassLink } from "./registration-links.js";

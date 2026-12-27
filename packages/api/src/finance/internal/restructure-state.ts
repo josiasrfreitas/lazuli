@@ -1,6 +1,7 @@
 import type { Prisma } from "@lazuli/db";
 import { z } from "@lazuli/validators";
 import { remainingAllocationCents } from "./payment-net.js";
+import { agreedTerms, storedTermsSchema, type InstallmentTerms } from "./installment-terms.js";
 import { isBackdatedCorrection } from "./settlement-history.js";
 import { termsSelect } from "./restructure-terms.js";
 import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
@@ -43,6 +44,16 @@ export const undoDataSchema = z.object({
       after: installmentState,
     }),
   ),
+  /** Terms an installment came to keep, or stopped keeping; null follows the contract. */
+  terms: z
+    .array(
+      z.object({
+        id: z.string(),
+        before: storedTermsSchema.nullable(),
+        after: storedTermsSchema.nullable(),
+      }),
+    )
+    .optional(),
 });
 export type UndoData = z.infer<typeof undoDataSchema>;
 export type InstallmentState = z.infer<typeof installmentState>;
@@ -50,6 +61,7 @@ type ContractState = z.infer<typeof contractState>;
 type Row = {
   orderId: string;
   state: InstallmentState;
+  agreedTerms: InstallmentTerms | null;
   /** Discounts and interest left by payments that were later returned in full. */
   returnedAdjustmentIds: string[];
 };
@@ -94,6 +106,7 @@ function returnedAdjustments({ adjustments, allocations }: StoredRow): string[] 
 function installmentRow(row: StoredRow): Row {
   return {
     orderId: row.orderId,
+    agreedTerms: agreedTerms(row),
     returnedAdjustmentIds: returnedAdjustments(row),
     state: {
       dueDate: toDateOnlyString(row.dueDate),
@@ -176,10 +189,17 @@ export function undoData(before: TuitionState, after: TuitionState): UndoData {
     if (previous && sameState(previous, row.state)) return [];
     return [{ id, orderId: row.orderId, before: previous, after: row.state }];
   });
+  const terms = [...after.installments].flatMap(([id, row]) => {
+    const previous = before.installments.get(id);
+    if (!previous || JSON.stringify(previous.agreedTerms) === JSON.stringify(row.agreedTerms))
+      return [];
+    return [{ id, before: previous.agreedTerms, after: row.agreedTerms }];
+  });
   const touched = new Set(installments.map((row) => row.orderId));
   return {
     contract: { before: pick(before.contract), after: pick(after.contract) },
     orders: before.orders.filter((row) => touched.has(row.id)),
     installments,
+    ...(terms.length > 0 && { terms }),
   };
 }

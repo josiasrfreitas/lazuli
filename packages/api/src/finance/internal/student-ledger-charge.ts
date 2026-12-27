@@ -1,0 +1,126 @@
+import { priceAfterDiscountCents, settledFrom, type SettlementHistory } from "@lazuli/domain";
+import { z, type LedgerCharge, type LedgerEnrollment } from "@lazuli/validators";
+import { storedTermsSchema } from "./installment-terms.js";
+import type { AdjustmentRow, ChargeRow, ContractRow } from "./student-ledger-query.js";
+
+const PERCENT = 100;
+type Terms = LedgerEnrollment["rules"][number]["terms"];
+type Rates = Pick<ContractRow, "interestPct" | "punctualityPct" | "lateFeeCents" | "discountCents">;
+const TERM_NAMES = ["lateFee", "interest", "punctuality", "discount"] as const;
+const storedJsonSchema = z.string().transform((text) => storedTermsSchema.parse(JSON.parse(text)));
+
+/** The stored percentages in money, for a charge of this amount; the fixed discount comes first. */
+export function termsOn(amountCents: number | null, rates: Rates): Terms {
+  const { interestPct, punctualityPct, lateFeeCents, discountCents } = rates;
+  const baseCents = amountCents === null ? null : Math.max(0, amountCents - (discountCents ?? 0));
+  const onBase = (
+    pct: number | null,
+    amount: (base: number, pct: number) => number,
+  ): number | null => (pct === null || baseCents === null ? null : amount(baseCents, pct));
+  return {
+    lateFee: lateFeeCents,
+    interest: onBase(interestPct, (base, pct) => Math.round((base * pct) / PERCENT)),
+    punctuality: onBase(punctualityPct, (base, pct) => base - priceAfterDiscountCents(base, pct)),
+    discount: discountCents,
+  };
+}
+
+const sum = (rows: readonly { cents: number }[]): number =>
+  rows.reduce((total, row) => total + row.cents, 0);
+/** A discount or a correction staff made on the charge itself, not on one of its receipts. */
+const changesAmount = ({ type, role, receiptId, chargeOnly }: AdjustmentRow): boolean =>
+  receiptId === null &&
+  role === null &&
+  !chargeOnly &&
+  (type === "DISCOUNT" || type === "CORRECTION");
+const isPunctuality = ({ role }: AdjustmentRow): boolean => role === "RECEIPT_PUNCTUALITY";
+const isWriteOff = ({ role }: AdjustmentRow): boolean => role === "RECEIPT_WRITE_OFF";
+const isFixedDiscount = ({ role }: AdjustmentRow): boolean => role === "FIXED_DISCOUNT";
+
+/** Late fee and interest that no receipt still standing brought: a negotiation posted them. */
+function unpaidCharges(charges: AdjustmentRow[], receipts: ChargeRow["receipts"]): number {
+  const received = new Set(receipts.map(({ ownId }) => ownId));
+  return sum(charges.filter(({ receiptId }) => !receiptId || !received.has(receiptId)));
+}
+
+function ownTerms(
+  row: ChargeRow,
+  { contract, ...input }: { contract: ContractRow | undefined; cents: number; discount: number },
+): LedgerCharge["own"] {
+  const { cents, discount } = input;
+  if (row.kind !== "TUITION" || !contract) return discount > 0 ? { discount } : {};
+  const agreed = row.agreedTerms === null ? null : storedJsonSchema.parse(row.agreedTerms);
+  const followed = termsOn(contract.monthlyCents, contract);
+  const terms = termsOn(cents, {
+    ...contract,
+    ...(agreed && {
+      interestPct: agreed.interestRatePctMonthly,
+      punctualityPct: agreed.punctualityDiscountPct,
+      lateFeeCents: agreed.fixedLateFeeCents,
+    }),
+    // None at all and a discount of zero are the same charge.
+    discountCents: discount === (contract.discountCents ?? 0) ? contract.discountCents : discount,
+  });
+  return Object.fromEntries(
+    TERM_NAMES.filter((name) => terms[name] !== followed[name]).map((name) => [name, terms[name]]),
+  );
+}
+
+function extendedOf(row: ChargeRow, charges: AdjustmentRow[]): LedgerCharge["extended"] {
+  const agreement = row.agreements.find(({ undone }) => !undone);
+  if (!agreement) return null;
+  const { on } = agreement;
+  return {
+    on,
+    owed: Math.max(0, unpaidCharges(charges, row.receipts)),
+    from: on > row.due ? on : row.due,
+  };
+}
+
+export function ledgerCharge(
+  row: ChargeRow,
+  input: {
+    contract: ContractRow | undefined;
+    enrollmentId: string | null;
+    timeline: SettlementHistory;
+  },
+): { charge: LedgerCharge; balance: number } {
+  const { contract, enrollmentId, timeline } = input;
+  const changed = sum(row.adjustments.filter((entry) => changesAmount(entry)));
+  const fixed = sum(row.adjustments.filter((entry) => isFixedDiscount(entry)));
+  const entries = row.adjustments.filter(
+    (entry) => !changesAmount(entry) && !isFixedDiscount(entry),
+  );
+  const own = row.receipts.reduce((total, receipt) => total + receipt.own, 0);
+  const owed = row.cents + sum(row.adjustments) - own - sum(row.credits);
+  const cents = row.cents + Math.max(0, changed);
+  const discount = Math.max(0, -changed) - fixed;
+  const received = row.receipts.length > 0;
+  const canceled = row.canceled || (row.waived && !received);
+  return {
+    charge: {
+      id: row.id,
+      kind: row.kind,
+      description: row.description ?? "",
+      enrollmentId,
+      due: row.due,
+      cents,
+      own: ownTerms(row, { contract, cents, discount }),
+      credits: row.credits,
+      receipts: row.receipts.map((receipt) => ({
+        id: receipt.id,
+        on: receipt.on,
+        cents: receipt.cents,
+        method: receipt.method,
+      })),
+      settled: received ? settledFrom(timeline, row.receipts) : null,
+      extended: extendedOf(
+        row,
+        entries.filter((entry) => !isPunctuality(entry) && !isWriteOff(entry)),
+      ),
+      canceled,
+      past: row.recordedLate,
+    },
+    balance: canceled || row.waived ? 0 : Math.max(0, owed),
+  };
+}

@@ -39,6 +39,13 @@ docker exec "$container" node -e '
     }
     throw new Error("Web startup failed");
   })()'
+# The data scripts of a release are in the image and import without a build.
+docker exec "$container" node --input-type=module -e '
+  import { accessSync } from "node:fs";
+  await import("/app/infra/deploy/registrations-backfill.mjs");
+  await import("/app/packages/db/src/adjustment-links.mjs");
+  for (const name of ["create-registrations", "link-adjustments"])
+    accessSync(`/app/infra/deploy/${name}.mjs`);'
 # Run the client in its own memory cgroup, sharing only the isolated loopback.
 transfer() {
   docker run --rm -i --network "container:$container" --platform linux/amd64 \

@@ -16,6 +16,9 @@ export type PaymentAllocationInput = {
   installmentId: string;
   amountCents: number;
   charges?: ManualCharges | undefined;
+  /** Identity of a receipt that is being entered again, or that also gave credit to others. */
+  receiptId?: string | undefined;
+  creditFromId?: string | undefined;
 };
 
 export type LoadedInstallment = {
@@ -56,6 +59,7 @@ const RECEIPT_ROLES: NonNullable<InstallmentAdjustment["role"]>[] = [
   "RECEIPT_TYPED_INTEREST",
   "RECEIPT_REPLACED_INTEREST",
   "RECEIPT_FORGIVENESS",
+  "RECEIPT_WRITE_OFF",
 ];
 
 export const paymentEntrySelect = {
@@ -79,6 +83,11 @@ export const paymentAllocationSelect = {
 export async function persistPayment(input: {
   database: FinanceDatabase;
   values: {
+    id?: string | undefined;
+    /** First of the payments that share proofs. */
+    groupId?: string | undefined;
+    /** A receipt that only changes keeps the method it had, still offered or not. */
+    keepsMethod?: true | undefined;
     commandId?: string | undefined;
     commandFingerprint?: string | undefined;
     payerId: string;
@@ -94,11 +103,7 @@ export async function persistPayment(input: {
   allocationRows: PaymentAllocationInput[];
   staffUserId: string;
 }): Promise<{ paymentEntry: PaymentEntrySummary; allocations: PaymentAllocationSummary[] }> {
-  const method = await input.database.paymentMethod.findFirst({
-    where: { code: input.values.method, active: true, deletedAt: null },
-    select: { id: true, allowsExternalInstallments: true },
-  });
-  if (!method) throw badRequest("Selecione uma forma de pagamento disponível.");
+  const method = await paymentMethodFor(input.database, input.values);
   const externalInstallments = validatedExternalInstallments(
     input.values.externalInstallments,
     method.allowsExternalInstallments,
@@ -110,6 +115,8 @@ export async function persistPayment(input: {
   });
   const paymentEntry = await input.database.paymentEntry.create({
     data: {
+      ...(input.values.id && { id: input.values.id }),
+      groupId: input.values.groupId ?? null,
       payerId: input.values.payerId,
       commandId: input.values.commandId ?? null,
       commandFingerprint: input.values.commandFingerprint ?? null,
@@ -135,6 +142,18 @@ export async function persistPayment(input: {
     staffUserId: input.staffUserId,
   });
   return { paymentEntry, allocations };
+}
+
+async function paymentMethodFor(
+  database: FinanceDatabase,
+  { method: code, keepsMethod }: { method: string; keepsMethod?: true | undefined },
+): Promise<{ allowsExternalInstallments: boolean }> {
+  const method = await database.paymentMethod.findFirst({
+    where: { code, ...(keepsMethod ? {} : { active: true }), deletedAt: null },
+    select: { allowsExternalInstallments: true },
+  });
+  if (!method) throw badRequest("Selecione uma forma de pagamento disponível.");
+  return method;
 }
 
 function storedCardFee(
@@ -165,6 +184,8 @@ async function persistAllocations(
           paymentEntryId,
           installmentId: allocation.installmentId,
           amountCents: allocation.amountCents,
+          receiptId: allocation.receiptId ?? null,
+          creditFromId: allocation.creditFromId ?? null,
           ...chosenTerms(allocation.charges),
           createdById: input.staffUserId,
           updatedById: input.staffUserId,
