@@ -46,12 +46,11 @@ type Store = Actions & {
   draft: SheetDraft | null;
   setDraft: (draft: SheetDraft | null) => void;
   saving: boolean;
-  /** Nothing can be written now: a save is on its way, or the page only reads. */
+  /** For what is not saved yet, or while a save is on its way. */
   locked: boolean;
   readOnly: boolean;
   /** Why the last save did not happen; what was typed is still there. */
   failure: LedgerSaving["failure"];
-  refresh: () => void;
   save: (next: LedgerFacts, text: string, after?: () => void, extras?: LedgerExtras) => void;
   revert: (change: LedgerChange, all?: boolean) => void;
   /** Counts what was saved here, so forms start again from the new facts. */
@@ -85,7 +84,7 @@ export function StoreProvider({
   today,
   load,
   readOnly,
-  saving: { ledger, saving, failure, send, dismiss, refresh, leave },
+  saving: { ledger, saving, failure, send, dismiss, leave },
   children,
 }: {
   studentName: string;
@@ -153,7 +152,6 @@ export function StoreProvider({
       locked: saving || readOnly,
       readOnly,
       failure,
-      refresh,
       save: (next, text, after, extras) =>
         send({ kind: "save", next, text, extras }, () => landed(after)),
       revert: (change, all = false) =>
@@ -174,7 +172,6 @@ export function StoreProvider({
       saving,
       readOnly,
       failure,
-      refresh,
       send,
       move,
       landed,

@@ -30,7 +30,7 @@ const DEEDS: { id: Deed; label: string }[] = [
   { id: "cents", label: copyPt.ledgerManyAmount },
   { id: "dates", label: copyPt.ledgerManyDates },
   { id: "cancel", label: copyPt.ledgerCancelCharge },
-  { id: "remove", label: copyPt.ledgerRemove },
+  { id: "remove", label: copyPt.delete },
 ];
 const DONE: Record<Deed, readonly [string, string]> = {
   paid: [copyPt.ledgerDidPayOne, copyPt.ledgerDidPayMany],
@@ -110,12 +110,12 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
       action={copyPt.ledgerApply}
       aside={
         <Button onClick={clear} size="sm" type="button" variant="ghost">
-          {copyPt.ledgerClearPicked}
+          {copyPt.clearSelection}
         </Button>
       }
       closable={false}
       note={formatMessage(
-        copyPt.ledgerInTotal,
+        copyPt.inicioPendingTotalShort,
         money(rows.reduce((sum, row) => sum + row.cents, 0)),
       )}
       onSubmit={() => {
@@ -125,7 +125,7 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
       }}
       ready={changed && reasonGiven(reason, length)}
       sentence={changed ? copyPt.ledgerInPencil : ""}
-      title={plural(rows.length, [copyPt.ledgerChargeOne, copyPt.ledgerChargeMany])}
+      title={plural(rows.length, [copyPt.ledgerChargeOne, copyPt.formatPayCharges])}
       tone={deed === "remove" ? "destructive" : "primary"}
     >
       <Choice

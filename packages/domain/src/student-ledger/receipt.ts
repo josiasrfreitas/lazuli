@@ -1,6 +1,13 @@
-import type { SettlementPayment } from "../payment-settlement.js";
 import type { SettlementHistory } from "../settlement-corrections.js";
-import { accountOf, nextRecordedAt, type Account } from "./account.js";
+import {
+  fitReceipt,
+  lastFactDate,
+  recordReceipt,
+  settledFrom,
+  type ReceiptChoice,
+  type ReceiptRefusal,
+} from "../settlement-receipt.js";
+import { accountOf, balanceOf, nextRecordedAt, type Account } from "./account.js";
 import {
   enrollmentOf,
   expectedOn,
@@ -9,16 +16,9 @@ import {
   takesMoney,
   type Expected,
 } from "./charges.js";
-import { withoutCreditsFrom } from "./credits.js";
+import { creditsGiven, withoutCreditsFrom } from "./credits.js";
 import { withTermFrom } from "./terms.js";
-import {
-  NOTHING_SETTLED,
-  type Charge,
-  type Credit,
-  type LedgerFacts,
-  type Receipt,
-  type Settled,
-} from "./types.js";
+import { type Charge, type Credit, type LedgerFacts, type Receipt, type Settled } from "./types.js";
 
 /** What to do with the part of the money that the agreement does not explain. */
 export type ReceiptAnswer = "open" | "forgive" | "later" | "fee" | "next" | "keep";
@@ -136,81 +136,129 @@ export function agreeableInterest(interest: number, days: number, base: number):
   return monthly <= base * UNUSUAL_MONTH ? monthly : 0;
 }
 
-function settledBy({ reading, answer, expected, cents }: Omit<NewReceipt, "id" | "on">): Settled {
-  const { extra } = reading;
-  const owedFees = expected.lateFee + expected.interest;
+type Posted = { history: SettlementHistory; settled: Settled };
+
+/** The late fee and the interest this money is for, in what staff can decide about a payment. */
+function choiceOf(
+  account: Account,
+  { on, reading, answer, expected }: NewReceipt,
+): { choice: ReceiptChoice; waivedCents: number } {
+  const real = expectedOn(account, on);
+  const typed = (cents: number): number | undefined =>
+    cents === real.newInterest ? undefined : cents;
+  // The discount of a partial payment waits for the one that settles the charge.
+  const grantsPunctuality =
+    answer !== "open" && reading.punctual > 0 && on > account.charge.due ? true : undefined;
   if (answer === "open") {
-    // The late fee and the interest are paid first. The discount waits for what settles the charge.
-    const lateFee = Math.min(cents, expected.lateFee);
-    const interest = Math.min(cents - lateFee, expected.interest);
-    const pending = owedFees - lateFee - interest;
-    return { ...NOTHING_SETTLED, lateFee, interest, pending };
+    const { suggestedFee, newInterest } = expected;
+    const choice = { lateFeeCents: suggestedFee, interestCents: typed(newInterest) };
+    return { choice, waivedCents: 0 };
   }
-  const fees = extra > 0 && answer === "fee";
-  // Forgiven fees were never charged: they do not lower what the charge itself is worth.
-  const short = Math.max(0, expected.base - reading.punctual - cents);
+  if (answer !== "fee")
+    return { choice: { grantsPunctuality, forgivesCharges: true }, waivedCents: 0 };
+  const recordedFee = real.lateFee - real.suggestedFee;
+  const charged =
+    reading.lateFee + reading.interest - recordedFee - real.interest + real.newInterest;
+  const lateFeeCents = Math.min(Math.max(0, charged), Math.max(0, reading.lateFee - recordedFee));
   return {
-    punctual: reading.punctual,
-    lateFee: fees ? reading.lateFee : 0,
-    interest: fees ? reading.interest : 0,
-    forgiven: answer === "forgive" ? short : 0,
-    excess: extra > 0 && !fees ? extra : 0,
-    pending: 0,
+    choice: { lateFeeCents, interestCents: typed(Math.max(0, charged) - lateFeeCents) },
+    // Less than what was already recorded: the rest of it is given up.
+    waivedCents: Math.max(0, -charged),
   };
 }
 
-/** The same entries the server writes for this receipt, so what comes next is quoted over them. */
-function recorded(
+/** The books after this receipt, by the same functions that record it on the server. */
+function posted(
   account: Account,
-  { receipt, settled }: { receipt: NewReceipt; settled: Settled },
-): SettlementHistory {
-  const { history } = account;
-  const { id, on, cents, expected, answer } = receipt;
-  const real = expectedOn(account, on);
-  const before = real.lateFee - real.suggestedFee + real.interest - real.newInterest;
-  const { lateFee, interest, pending } = settled;
-  const charged = lateFee + interest + pending - before;
-  const pendingFee = expected.lateFee - expected.suggestedFee;
-  const newFee = answer === "open" ? expected.suggestedFee : Math.max(0, lateFee - pendingFee);
-  const fee = Math.min(Math.max(0, charged), newFee);
-  const typed = Math.max(0, charged) - fee;
-  const recordedAt = nextRecordedAt(history);
-  const fact = (amountCents: number, waives?: SettlementPayment["waives"]): SettlementPayment[] =>
-    amountCents === 0
-      ? []
-      : [{ date: on, amountCents, sourceId: id, recordedAt, ...(waives ? { waives } : {}) }];
-  const replaced = typed === real.newInterest ? 0 : real.newInterest;
+  receipt: NewReceipt,
+): (Posted & { refusal: null }) | { refusal: ReceiptRefusal } {
+  const { id, on, cents, reading, answer, expected } = receipt;
+  const { charge } = account;
+  const recordedAt = nextRecordedAt(account.history);
+  const { choice, waivedCents } = choiceOf(account, receipt);
+  const waiver = { date: on, amountCents: -waivedCents, sourceId: id, recordedAt };
+  const history: SettlementHistory =
+    waivedCents === 0
+      ? account.history
+      : {
+          ...account.history,
+          chargeAdjustments: [
+            ...account.history.chargeAdjustments,
+            { ...waiver, waives: "everything" },
+          ],
+        };
+  const excess = answer === "fee" ? 0 : reading.extra;
+  const request = { history, date: on, amountCents: cents - excess, choice, recordedAt };
+  const { priced, refusal } = fitReceipt(request);
+  if (refusal) return { refusal };
+  const forgivenCents =
+    answer === "forgive" ? Math.max(0, expected.base - reading.punctual - cents) : 0;
+  // Whoever paid in full did not take the discount; forgiving the rest gives it all the same.
+  const discountCents = answer === "open" ? priced.quote.discountCents : reading.punctual;
+  const after = recordReceipt(request, {
+    priced: { ...priced, quote: { ...priced.quote, discountCents } },
+    sourceId: id,
+    forgivenCents,
+  });
+  const left = -balanceOf({ ...account, history: after });
+  if (left > 0)
+    return {
+      refusal: {
+        kind: "LEFT_OVER",
+        receivedCents: cents - excess,
+        leftOverCents: left,
+        fitsCents: Math.max(0, cents - excess - left),
+        through: lastFactDate(after),
+      },
+    };
   return {
-    ...history,
-    payments: [...history.payments, ...fact(cents - settled.excess)],
-    principalAdjustments: [
-      ...history.principalAdjustments,
-      ...fact(-settled.punctual),
-      ...fact(-settled.forgiven),
-    ],
-    postedInterest: [...history.postedInterest, ...fact(real.newInterest)],
-    chargeAdjustments: [
-      ...history.chargeAdjustments,
-      ...fact(fee).map((row) => ({ ...row, mark: "lateFee" as const })),
-      ...(replaced > 0 ? [...fact(typed), ...fact(-replaced, "newInterest")] : []),
-      ...fact(Math.min(0, charged), "everything"),
-    ],
-    grantDates:
-      settled.punctual > 0 && on > account.charge.due
-        ? [...history.grantDates, on]
-        : history.grantDates,
+    history: after,
+    settled: settledFrom(after, [...charge.receipts, { id, cents }]),
+    refusal: null,
   };
 }
-function joined(a: Settled, b: Settled): Settled {
+
+/**
+ * What can still come in on a day. It is the price of that day, except when something was recorded
+ * after it: then only what the later facts leave open can be received.
+ */
+export function receivableOn(
+  account: Account,
+  on: string,
+): { expected: Expected; refusal: ReceiptRefusal | null } {
+  const expected = expectedOn(account, on);
+  const { history } = account;
+  if (!on || lastFactDate(history) <= on) return { expected, refusal: null };
+  const { priced, refusal } = fitReceipt({
+    history,
+    date: on,
+    choice: { lateFeeCents: expected.suggestedFee },
+    recordedAt: nextRecordedAt(history),
+  });
+  if (refusal) return { expected, refusal };
+  const total = priced.quote.receivedCents;
+  const discount = priced.quote.discountCents;
+  const fees = Math.min(total, expected.lateFee + expected.interest);
   return {
-    punctual: a.punctual + b.punctual,
-    lateFee: a.lateFee + b.lateFee,
-    interest: a.interest + b.interest,
-    forgiven: a.forgiven + b.forgiven,
-    excess: a.excess + b.excess,
-    // The newer payment already counted what the older one had left.
-    pending: b.pending,
+    expected: { ...expected, total, punctual: discount, base: total + discount - fees },
+    refusal: null,
   };
+}
+
+/** Whether something else happened to the charge after its last receipt, which depends on it. */
+export function hasLaterFacts(account: Account): boolean {
+  const { charge, history } = account;
+  const last = charge.receipts.at(-1);
+  if (!last) return false;
+  const own = history.payments.find(({ sourceId }) => sourceId === last.id);
+  const { chargeAdjustments, postedInterest, suspensions } = history;
+  return (
+    lastFactDate(history) > last.on ||
+    [...chargeAdjustments, ...postedInterest].some(({ mark }) => mark === "correction") ||
+    suspensions.some(
+      ({ date, recordedAt }) => date === last.on && (recordedAt ?? "") > (own?.recordedAt ?? ""),
+    )
+  );
 }
 
 export type NewReceipt = Receipt & {
@@ -232,15 +280,16 @@ export function withReceipt<T extends LedgerFacts>(
   const { id, on, cents, method, reading, answer, expected, agreeFrom, apart } = receipt;
   const account = accountOf(ledger, charge);
   if (!Number.isSafeInteger(cents) || cents <= 0 || !takesMoney(account)) return ledger;
-  const settled = settledBy(receipt);
-  const timelines = {
-    ...ledger.timelines,
-    [charge.id]: recorded(account, { receipt, settled }),
-  };
+  const books = posted(account, receipt);
+  if (books.refusal) return ledger;
+  const { settled } = books;
+  const timelines = { ...ledger.timelines, [charge.id]: books.history };
   const paid: Charge = {
     ...charge,
-    receipts: [...charge.receipts, { id, on, cents, method }],
-    settled: joined(charge.settled ?? NOTHING_SETTLED, settled),
+    receipts: [...charge.receipts, { id, on, cents, method }].toSorted((a, b) =>
+      a.on.localeCompare(b.on),
+    ),
+    settled,
   };
   let { charges, enrollments } = ledger;
   charges = charges.map((row) => (row.id === charge.id ? paid : row));
@@ -268,9 +317,9 @@ export function withReceipt<T extends LedgerFacts>(
   if (agreeFrom !== null && enrollment) {
     let agreed = enrollment;
     const from = agreeFrom;
-    if (settled.lateFee > 0)
-      agreed = withTermFrom(agreed, { name: "lateFee", cents: settled.lateFee, from });
-    const monthly = agreeableInterest(settled.interest, expected.days, charge.cents);
+    if (reading.lateFee > 0)
+      agreed = withTermFrom(agreed, { name: "lateFee", cents: reading.lateFee, from });
+    const monthly = agreeableInterest(reading.interest, expected.days, charge.cents);
     if (monthly > 0) agreed = withTermFrom(agreed, { name: "interest", cents: monthly, from });
     enrollments = enrollments.map((item) => (item.id === enrollment.id ? agreed : item));
   }
@@ -298,13 +347,30 @@ export function nextCharge(ledger: LedgerFacts, charge: Charge): Charge | undefi
     : undefined;
 }
 
-/** The charge as if nothing had come in, and without the credit its money had given to others. */
-export function withoutReceipts<T extends LedgerFacts>(ledger: T, chargeId: string): T {
+/** Why this money cannot be written down as it is; null when it can. */
+export function receiptRefusal(
+  ledger: LedgerFacts,
+  charge: Charge,
+  receipt: NewReceipt,
+): ReceiptRefusal | null {
+  return posted(accountOf(ledger, charge), receipt).refusal;
+}
+
+/** The charge before its last receipt, and without the credit that money had given to others. */
+export function withoutLastReceipt<T extends LedgerFacts>(ledger: T, chargeId: string): T {
   const clean = withoutCreditsFrom(ledger, chargeId);
-  return {
+  const charge = clean.charges.find(({ id }) => id === chargeId);
+  if (!charge) return ledger;
+  const receipts = charge.receipts.slice(0, -1);
+  const before: Charge = { ...charge, receipts, settled: null };
+  const { history } = accountOf(clean, before);
+  const settled = receipts.length > 0 ? settledFrom(history, receipts) : null;
+  const after = {
     ...clean,
-    charges: clean.charges.map((row) =>
-      row.id === chargeId ? { ...row, receipts: [], settled: null } : row,
-    ),
+    charges: clean.charges.map((row) => (row === charge ? { ...before, settled } : row)),
   };
+  // What an older receipt had above the charge goes back to where it was.
+  const given = creditsGiven(ledger).get(chargeId) ?? 0;
+  const kept = Math.min(given, settled?.excess ?? 0);
+  return kept > 0 ? withCredit(after, charge, kept) : after;
 }

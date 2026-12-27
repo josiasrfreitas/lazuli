@@ -93,7 +93,7 @@ export function DateBox({
   onCommit,
   near,
   label,
-  placeholder = copyPt.ledgerDatePattern,
+  placeholder = copyPt.ddMmYyyyLabel,
   bare = false,
   disabled = false,
 }: {
@@ -293,7 +293,7 @@ export function MonthStep({
   onChange: (value: number) => void;
   label: string;
 }): ReactElement {
-  const size = plural(Math.abs(value), [copyPt.ledgerMonthOne, copyPt.ledgerMonthMany]);
+  const size = plural(Math.abs(value), [copyPt.ledgerMonthOne, copyPt.blocksMonths]);
   let words = copyPt.ledgerNoShift;
   if (value !== 0)
     words = formatMessage(value > 0 ? copyPt.ledgerForward : copyPt.ledgerBackward, size);

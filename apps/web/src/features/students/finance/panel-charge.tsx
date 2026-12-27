@@ -10,7 +10,8 @@ import {
   isPaid,
   ledgerSummary,
   receivedOf,
-  withoutReceipts,
+  hasLaterFacts,
+  withoutLastReceipt,
   type Charge,
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
@@ -39,7 +40,7 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
         setStep("view");
       }}
       options={[
-        { id: "receive", label: paid ? copyPt.ledgerPayment : copyPt.ledgerReceive },
+        { id: "receive", label: paid ? copyPt.payment : copyPt.receive },
         { id: "edit", label: copyPt.ledgerChangeCharge },
       ]}
       value={tab}
@@ -80,11 +81,14 @@ function PaidView({
   onFix: () => void;
   onMore: () => void;
 }): ReactElement {
-  const { open, save, locked, today } = useStore();
+  const { open, save, saving, today } = useStore();
   const ledger = useLedger();
   const account = accountOf(ledger, charge);
   const partial = chargeStatus(account, today) === "partial";
   const owed = expectedOn(account, today);
+  const several = charge.receipts.length > 1;
+  // What came later was worked out over this receipt, so it goes back first.
+  const held = hasLaterFacts(account);
   const next = ledgerSummary(
     { ...ledger, charges: ledger.charges.filter(({ id }) => id !== charge.id) },
     today,
@@ -110,9 +114,9 @@ function PaidView({
           ) : null}
         </>
       }
-      note={formatMessage(copyPt.ledgerChargeDue, nameOf(charge), date(charge.due))}
+      note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
       title={
-        partial ? formatMessage(copyPt.ledgerStillMissing, money(owed.total)) : copyPt.ledgerPaid
+        partial ? formatMessage(copyPt.formatPayMissing, money(owed.total)) : copyPt.paidFeminine
       }
     >
       {tabs}
@@ -126,25 +130,34 @@ function PaidView({
           )}
         </p>
       ) : null}
-      <div className={styles.pair}>
-        <Button onClick={onFix} size="sm" type="button" variant="link">
-          {copyPt.ledgerFixReceipt}
-        </Button>
-        <Button
-          disabled={locked}
-          onClick={() =>
-            save(
-              withoutReceipts(ledger, charge.id),
-              formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge).toLowerCase()),
-            )
-          }
-          size="sm"
-          type="button"
-          variant="destructive-ghost"
-        >
-          {copyPt.ledgerWithdraw}
-        </Button>
-      </div>
+      {held ? (
+        <p className={styles.quiet}>
+          {copyPt.ledgerReceiptHeld}{" "}
+          <button className={styles.link} onClick={() => open({ kind: "log" })} type="button">
+            {copyPt.ledgerSeeChanges}
+          </button>
+        </p>
+      ) : (
+        <div className={styles.pair}>
+          <Button onClick={onFix} size="sm" type="button" variant="link">
+            {several ? copyPt.ledgerFixLastReceipt : copyPt.ledgerFixReceipt}
+          </Button>
+          <Button
+            disabled={saving}
+            onClick={() =>
+              save(
+                withoutLastReceipt(ledger, charge.id),
+                formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge).toLowerCase()),
+              )
+            }
+            size="sm"
+            type="button"
+            variant="destructive-ghost"
+          >
+            {several ? copyPt.ledgerWithdrawLast : copyPt.ledgerWithdraw}
+          </Button>
+        </div>
+      )}
     </Panel>
   );
 }
@@ -155,14 +168,14 @@ function PaidAccount({ charge }: { charge: Charge }): ReactElement {
   const facts: [string, number][] = [
     [copyPt.ledgerCredit, creditOf(charge)],
     [copyPt.ledgerPunctualityTerm, settled?.punctual ?? 0],
-    [copyPt.ledgerLateFee, settled?.lateFee ?? 0],
-    [copyPt.ledgerInterest, settled?.interest ?? 0],
+    [copyPt.payLateFee, settled?.lateFee ?? 0],
+    [copyPt.interestCharges, settled?.interest ?? 0],
     [copyPt.ledgerForgiven, settled?.forgiven ?? 0],
     [copyPt.ledgerExcess, settled?.excess ?? 0],
   ];
   return (
     <div className={styles.account}>
-      <Line label={copyPt.ledgerAgreed}>{money(charge.cents)}</Line>
+      <Line label={copyPt.agreed}>{money(charge.cents)}</Line>
       {facts
         .filter(([, cents]) => cents > 0)
         .map(([label, cents]) => (
@@ -182,7 +195,7 @@ function PaidAccount({ charge }: { charge: Charge }): ReactElement {
           {money(cents)}
         </Line>
       ))}
-      <Line label={copyPt.ledgerReceived} strong>
+      <Line label={copyPt.received} strong>
         {money(receivedOf(charge))}
       </Line>
     </div>
