@@ -157,6 +157,12 @@ as imagens da versão ativa e do contêiner anterior reservado para rollback per
 O marcador do worker comprova registro inicial; não substitui um job real nem monitoramento
 contínuo de conexão. Smoke funcional de negócio e teste de restauração continuam separados.
 
+Na primeira versão com venda de livro sem contrato (`20261226190000_book_without_contract`),
+pausar as gravações do financeiro e não vender livro sem contrato antes de web e worker antigos
+saírem do ar (passo 5). A versão antiga não enxerga essas vendas e pode trocar o valor delas pelo
+editor de cobranças. Depois da primeira venda desse tipo, não voltar para a versão antiga sem
+manter as gravações pausadas.
+
 Staging não é iniciado automaticamente pelo deploy: ligar pela stack e, ao terminar os
 testes, voltar `running=false` e aplicar. Esse estado deve ser versionado para evitar drift.
 Disco e Elastic IP continuam cobrados enquanto a EC2 estiver desligada. Imagens ECR também
