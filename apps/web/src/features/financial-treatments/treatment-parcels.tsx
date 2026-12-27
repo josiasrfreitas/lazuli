@@ -161,12 +161,11 @@ function Parcel({
 function ParcelAmount({ row, state }: StateProps & { row: TreatmentRow }): ReactElement {
   const wanted = state.selected.includes(row.id) ? treatmentReduction(row, state) : 0;
   const cut = wanted > row.chargesCents ? 0 : wanted;
+  const owed = row.balanceCents + (state.suspension ? 0 : row.agreedLateFeeCents);
   return (
     <div className={styles.parcelAmount}>
-      {cut > 0 && (
-        <s className={cn(shared.meta, shared.enter, "font-numeric")}>{money(row.balanceCents)}</s>
-      )}
-      <Value className={styles.parcelTotal}>{money(row.balanceCents - cut)}</Value>
+      {cut > 0 && <s className={cn(shared.meta, shared.enter, "font-numeric")}>{money(owed)}</s>}
+      <Value className={styles.parcelTotal}>{money(owed - cut)}</Value>
     </div>
   );
 }

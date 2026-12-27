@@ -1,7 +1,6 @@
 import { contractSignature, signatureSelect } from "./signature.js";
 import type { Prisma } from "@lazuli/db";
 import type { MaterialCoverage } from "@lazuli/db/material-purchases";
-import type { ContractEnrollment } from "./contract-enrollments.js";
 import type { MaterialOutlook } from "./upcoming-material.js";
 import {
   formatClassScheduleType,
@@ -27,8 +26,6 @@ export type ContractListRow = {
     acquired: boolean;
     awaitingPayment: boolean;
   }>;
-  /** Only the list grouped by student reads it; null when the student page shows none. */
-  enrollment?: ContractEnrollment | null;
   renewalPending?: boolean;
   materialDue?: string | null;
   materialOutlook?: MaterialOutlook[];
@@ -256,16 +253,23 @@ function sumReversals(reversals: { amountCents: number }[]): number {
   return reversals.reduce((total, reversal) => total + reversal.amountCents, 0);
 }
 
+export const studentOf = (
+  student: SelectedContract["student"],
+  now: Date,
+): ContractListRow["student"] => ({
+  id: student.id,
+  fullName: student.fullName,
+  placements: academicPlacements(student, now),
+});
+
 export function toRow(
   row: SelectedContract,
   { now = new Date(), coverage }: { now?: Date; coverage?: MaterialCoverage | undefined } = {},
 ): ContractListRow {
   const order = requiredTuitionOrder(row);
-  const materialOrders = row.orders.filter(
-    (entry) => entry.kind === "MATERIAL" && !entry.cancelledAt,
-  );
+  const materialOrders = materialOrdersOf(row.orders);
   const amounts = contractAmounts(order, { materialOrders, now });
-  const tuition = tuitionDetails({ order, row, now });
+  const tuition = tuitionDetails(order, now);
   return {
     id: row.id,
     plannedBooks: row.plannedBooks.map((book) => ({
@@ -276,11 +280,7 @@ export function toRow(
       ...plannedBookCoverage(book.stageId, { coverage, materialOrders }),
     })),
     payer: row.payer,
-    student: {
-      id: row.student.id,
-      fullName: row.student.fullName,
-      placements: academicPlacements(row.student, now),
-    },
+    student: studentOf(row.student, now),
     agreedOn: toDateOnlyString(row.agreedOn!),
     signature: contractSignature(row),
     startsOn: toDateOnlyString(row.startsOn!),
@@ -291,25 +291,49 @@ export function toRow(
     scholarshipAgreement: row.scholarshipAgreement,
     ...amounts,
     ...tuition,
-    status: contractStatus(row, { tuition: tuition.status, now }),
+    firstDueDate: toDateOnlyString(order?.firstDueDate ?? row.startsOn!),
+    status: linesStatus(
+      { orders: row.orders, ended: row.terminatedAt !== null },
+      { tuition: tuition.status, now },
+    ),
     serviceStatus: contractServiceStatus(row, now),
   };
 }
 
+type OwnOrders = { orders: SelectedContract["orders"]; ended: boolean };
+const materialOrdersOf = (orders: SelectedContract["orders"]): SelectedContract["orders"] =>
+  orders.filter((entry) => entry.kind === "MATERIAL" && !entry.cancelledAt);
+
+/** What a list tells of an enrollment that has charges and no contract. */
+export function ordersOutlook(
+  own: OwnOrders,
+  now: Date,
+): Omit<TuitionDetails, "financialSummary"> & Pick<ContractListRow, "materials"> {
+  const { financialSummary: _summary, ...tuition } = tuitionDetails(
+    contractTuition(own.orders),
+    now,
+  );
+  return {
+    ...tuition,
+    status: linesStatus(own, { tuition: tuition.status, now }),
+    materials: materialOrdersOf(own.orders).map((entry) => materialSummary(entry, now)),
+  };
+}
+
 /** Late with the fee or a book is late too, as on the student page; keep in step with the SQL. */
-function contractStatus(
-  row: SelectedContract,
+function linesStatus(
+  { orders, ended }: OwnOrders,
   { tuition, now }: { tuition: ContractListRow["status"]; now: Date },
 ): ContractListRow["status"] {
-  if (row.terminatedAt || tuition === "CANCELADO") return "CANCELADO";
-  const late = row.orders.some(
+  if (ended || tuition === "CANCELADO") return "CANCELADO";
+  const late = orders.some(
     (order) => orderFinancialSummary(order, now).financialSummary.overdueCents > 0,
   );
   return late ? "INADIMPLENTE" : tuition;
 }
 
 /** Every charge of the contract past its date; the ones already settled are worth nothing today. */
-export function pastDueInstallmentIds(row: SelectedContract, now: Date): string[] {
+export function pastDueInstallmentIds(row: Pick<SelectedContract, "orders">, now: Date): string[] {
   const today = saoPauloDateOnly(now);
   return row.orders
     .filter((order) => orderFinancialSummary(order, now).financialSummary.overdueCents > 0)
@@ -318,27 +342,21 @@ export function pastDueInstallmentIds(row: SelectedContract, now: Date): string[
     .map(({ id }) => id);
 }
 
-function tuitionDetails({
-  order,
-  row,
-  now,
-}: {
-  order: SelectedContract["orders"][number] | undefined;
-  row: SelectedContract;
-  now: Date;
-}): Pick<
+type TuitionDetails = Pick<
   ContractListRow,
   | "installmentCount"
   | "uniformInstallmentAmountCents"
-  | "firstDueDate"
   | "status"
   | "paymentProgress"
   | "financialSummary"
-> {
+>;
+function tuitionDetails(
+  order: SelectedContract["orders"][number] | undefined,
+  now: Date,
+): TuitionDetails {
   return {
     installmentCount: order?.installmentCount ?? 0,
     uniformInstallmentAmountCents: order ? uniformInstallmentAmount(order) : null,
-    firstDueDate: toDateOnlyString(order?.firstDueDate ?? row.startsOn!),
     ...orderFinancialSummary(order, now),
   };
 }

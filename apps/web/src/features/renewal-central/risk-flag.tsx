@@ -28,8 +28,9 @@ function useActId(): { current: () => string; spent: () => void } {
   };
 }
 
+/** A risk already on the screen can always be taken off, whoever it was put on. */
 export const mayFlag = (person: Person): boolean =>
-  !person.entry && !person.exit && person.finishing !== "done";
+  person.riskActive || (!person.entry && !person.exit && person.finishing !== "done");
 
 /** The risks that were on the screen, so another one is never closed along. */
 type Seen = Pick<Person, "version" | "risks">;

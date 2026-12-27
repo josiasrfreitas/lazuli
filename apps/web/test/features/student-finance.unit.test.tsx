@@ -139,3 +139,12 @@ void test("an agreement in force is told, locks the date and can be undone", asy
   assert.match(said(panel()), /O vencimento volta para 26\/11\/2026/u);
   assert.equal(rowOf("05/01/2027"), undefined);
 });
+
+void test("a tuition paid in part is not counted as paid", async () => {
+  const part = tuition(1, "2026-12-30", {
+    receipts: [{ id: chargeId(60), on: TODAY, cents: 5000, method: "PIX" }],
+  });
+  await openPage(() => studentLedger([part, tuition(2, "2027-01-11")]));
+  assert.match(said(rowOf("30/12/2026")), /Parcial/u);
+  assert.match(said(document.querySelector("tbody")), /0 de 2 pagas/u);
+});

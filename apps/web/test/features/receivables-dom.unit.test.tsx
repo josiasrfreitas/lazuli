@@ -106,6 +106,7 @@ type Row = {
   dueDate: string;
   balanceCents: number;
   chargesCents: number;
+  agreedLateFeeCents: number;
   sequenceNumber: number;
   party: { key: string; name: string };
 };
@@ -118,6 +119,7 @@ const row = (id: string, name: string): Row => ({
   dueDate: "2026-08-15",
   balanceCents: 26_933,
   chargesCents: 1933,
+  agreedLateFeeCents: 0,
   party: { key: `student-${name}`, name },
 });
 

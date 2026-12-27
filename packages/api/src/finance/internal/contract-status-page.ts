@@ -12,11 +12,11 @@ const PAGE_SIZE = 25;
  * The same registered balances and paid-installment rule used by the domain summary. What is overdue
  * counts the fee and the books of the contract too; being paid in full is about the tuition.
  */
-export const STATUS_FACTS = Prisma.sql`
+export const statusFacts = (own: Prisma.Sql): Prisma.Sql => Prisma.sql`
   LEFT JOIN LATERAL (
     SELECT bool_and(o.cancelled_at IS NOT NULL) AS cancelled, COALESCE(SUM(o.installment_count), 0) AS installment_count
     FROM "Order" o
-    WHERE o.contract_id = filtered.id AND o.kind = 'TUITION' AND o.deleted_at IS NULL
+    WHERE ${own} AND o.kind = 'TUITION' AND o.deleted_at IS NULL
   ) contract_order ON true
   LEFT JOIN LATERAL (
     SELECT
@@ -51,13 +51,13 @@ export const STATUS_FACTS = Prisma.sql`
       JOIN "PaymentEntry" p ON p.id = a.payment_entry_id AND p.deleted_at IS NULL
       WHERE a.installment_id = i.id AND a.deleted_at IS NULL
     ) allocation ON true
-    WHERE o.contract_id = filtered.id AND o.deleted_at IS NULL AND i.deleted_at IS NULL
+    WHERE ${own} AND o.deleted_at IS NULL AND i.deleted_at IS NULL
   ) facts ON true
 `;
 
 export const FINANCIAL_STATUS = Prisma.sql`
   CASE
-    WHEN filtered.terminated_at IS NOT NULL OR contract_order.cancelled THEN 'CANCELADO'
+    WHEN filtered.ended OR contract_order.cancelled THEN 'CANCELADO'
     WHEN facts.overdue_cents > 0 THEN 'INADIMPLENTE'
     WHEN contract_order.installment_count > 0
       AND facts.paid_count = contract_order.installment_count THEN 'QUITADO'
@@ -79,6 +79,16 @@ export type ContractStatusPageOptions = {
   now: Date;
 };
 
+export const hasSchedule = (
+  studentId: Prisma.Sql,
+  type: NonNullable<ContractStatusPageOptions["scheduleType"]>,
+): Prisma.Sql => Prisma.sql`EXISTS (
+    SELECT 1 FROM "Enrollment" e JOIN "Class" cl ON cl.id = e.class_id
+    WHERE e.student_id = ${studentId} AND e.deleted_at IS NULL AND cl.deleted_at IS NULL
+      AND e.entry_date <= (SELECT today FROM params) AND (e.exit_date IS NULL OR e.exit_date > (SELECT today FROM params))
+      AND cl.schedule_type = ${type}::"ClassScheduleType"
+  )`;
+
 export function candidateConditions(options: ContractStatusPageOptions): Prisma.Sql {
   const conditions = [Prisma.sql`c.command_id IS NOT NULL`, Prisma.sql`c.deleted_at IS NULL`];
   if (options.payerId) conditions.push(Prisma.sql`c.payer_id = ${options.payerId}::uuid`);
@@ -86,12 +96,7 @@ export function candidateConditions(options: ContractStatusPageOptions): Prisma.
   if (options.startsFrom) conditions.push(Prisma.sql`c.ends_on >= ${options.startsFrom}::date`);
   if (options.endsTo) conditions.push(Prisma.sql`c.starts_on <= ${options.endsTo}::date`);
   if (options.scheduleType)
-    conditions.push(Prisma.sql`EXISTS (
-    SELECT 1 FROM "Enrollment" e JOIN "Class" cl ON cl.id = e.class_id
-    WHERE e.student_id = c.student_id AND e.deleted_at IS NULL AND cl.deleted_at IS NULL
-      AND e.entry_date <= (SELECT today FROM params) AND (e.exit_date IS NULL OR e.exit_date > (SELECT today FROM params))
-      AND cl.schedule_type = ${options.scheduleType}::"ClassScheduleType"
-  )`);
+    conditions.push(hasSchedule(Prisma.sql`c.student_id`, options.scheduleType));
   if (options.materialState === "ACQUIRED")
     conditions.push(
       Prisma.sql`EXISTS (SELECT 1 FROM "Order" o JOIN "MaterialOrder" m ON m.order_id=o.id WHERE o.contract_id=c.id AND o.deleted_at IS NULL AND o.cancelled_at IS NULL)`,
@@ -122,7 +127,7 @@ export async function contractStatusPage(
   const rows = await database.$queryRaw<Array<{ id: string | null; total: bigint }>>(Prisma.sql`
     WITH params AS (SELECT ${today}::date AS today),
     filtered AS MATERIALIZED (
-      SELECT c.id, c.agreed_on, c.terminated_at
+      SELECT c.id, c.agreed_on, c.terminated_at IS NOT NULL AS ended
       FROM "Contract" c
       JOIN "Student" s ON s.id = c.student_id
       JOIN "Payer" p ON p.id = c.payer_id
@@ -131,7 +136,7 @@ export async function contractStatusPage(
     scored AS MATERIALIZED (
       SELECT filtered.id, filtered.agreed_on, ${FINANCIAL_STATUS} AS status
       FROM filtered CROSS JOIN params
-      ${STATUS_FACTS}
+      ${statusFacts(Prisma.sql`o.contract_id = filtered.id`)}
     ),
     matching AS MATERIALIZED (
       SELECT id, agreed_on FROM scored WHERE status = ${options.status}

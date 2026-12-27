@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db } from "@lazuli/db";
 import { ledgerSummary } from "@lazuli/domain/student-ledger";
@@ -96,7 +97,7 @@ void test("students, home and enrollments say the same as the student page, book
     const { id, start, end, endedOn, agreed, classes } = ledger!.enrollments.find(
       (row) => row.contractId === contractId,
     )!;
-    const grouped = await service.listContracts({ page: 1, studentId, now, grouped: true });
+    const grouped = await service.listEnrollments({ page: 1, studentId, now });
     assert.equal(grouped.rows[0]?.overdueTodayCents, page - 2_000);
     assert.deepEqual(grouped.rows[0]?.enrollment, { id, start, end, endedOn, agreed, classes });
   });
@@ -112,15 +113,43 @@ void test("a late fee alone puts the enrollment among the ones with something ov
     assert.equal(upToDate.rows[0]?.overdueTodayCents, 0);
 
     await charge(scene, { kind: "ENROLLMENT_FEE", cents: 5_000, contractId, studentId });
-    for (const grouped of [false, true]) {
-      const late = await service.listContracts({ ...filter, grouped, status: "INADIMPLENTE" });
+    for (const list of [service.listContracts, service.listEnrollments]) {
+      const late = await list({ ...filter, status: "INADIMPLENTE" });
       assert.deepEqual(
         late.rows.map((row) => [row.id, row.status]),
         [[contractId, "INADIMPLENTE"]],
       );
       assert.ok(late.rows[0]!.overdueTodayCents! >= 5_000);
-      const others = await service.listContracts({ ...filter, grouped, status: "EM_DIA" });
+      const others = await list({ ...filter, status: "EM_DIA" });
       assert.equal(others.total, 0);
     }
+  });
+});
+
+void test("an agreement says what is really left, with the late fee that nobody forgave", async () => {
+  await scenario({ ...contract, lines: [[DUE, 30_002]] }, async (scene) => {
+    const { tx, service, contractId, ids } = scene;
+    const installmentId = ids[0]!;
+    await tx.contract.update({ where: { id: contractId }, data: { fixedLateFeeCents: 500 } });
+    const read = async (): Promise<{ late: number; left: number; without: number }> => {
+      const { rows } = await service.treatmentInstallments(
+        { installmentIds: [installmentId] },
+        now,
+      );
+      const { balanceCents, chargesCents, agreedLateFeeCents } = rows[0]!;
+      const { page } = await everywhere(scene);
+      const left = balanceCents + agreedLateFeeCents;
+      return { late: page, left, without: left - chargesCents };
+    };
+    const before = await read();
+    assert.equal(before.left, before.late);
+    const values = { rows: [{ installmentId, reductionCents: 0, forgiveCharges: true }] };
+    const { version } = await service.previewTreatment(values, now);
+    await service.confirmTreatment(
+      { ...values, version, reason: "Combinado fictício", commandId: randomUUID() },
+      { actorName: "Equipe", now },
+    );
+    const { late, left } = await read();
+    assert.deepEqual([left, late], [before.without, before.without]);
   });
 });

@@ -430,14 +430,18 @@ export const listContractsInputSchema = z
     payerId: z.string().uuid().optional(),
     studentId: z.string().uuid().optional(),
     scheduleType: z.enum(["REGULAR", "PERSONALIZED", "VIP"]).optional(),
-    followUp: z.boolean().optional(),
-    grouped: z.boolean().optional(),
     materialState: z.enum(["ACQUIRED", "PLANNED"]).optional(),
     startsFrom: civilDateSchema.optional(),
     endsTo: civilDateSchema.optional(),
     status: z.enum(["INADIMPLENTE", "EM_DIA", "QUITADO", "SEM_SALDO", "CANCELADO"]).optional(),
   })
   .strict();
+
+/** By enrollment, with its contract or still without one, whole students at a time. */
+export const listEnrollmentsInputSchema = listContractsInputSchema.extend({
+  followUp: z.boolean().optional(),
+  missing: z.enum(["CONTRACT", "CLASS"]).optional(),
+});
 
 export const contractPartySearchInputSchema = z
   .object({

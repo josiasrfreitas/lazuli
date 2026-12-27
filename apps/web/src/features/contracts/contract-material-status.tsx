@@ -38,6 +38,7 @@ type Books = {
 
 /** Without a current class, only what the contract itself recorded can be summarized. */
 function contractStatus({ row, purchases }: Omit<Books, "outlook">): Status | null {
+  if (row.contractId === null) return null;
   const planned = row.plannedBooks ?? [];
   const needed = planned.filter((slot) => !slot.acquired && !slot.awaitingPayment);
   if (needed.some((slot) => !slot.stageId || !slot.acquisitionSemester)) return UNDECIDED;

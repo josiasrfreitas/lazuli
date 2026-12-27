@@ -8,6 +8,7 @@ export type { StudentCompletionInput, StudentPedagogyIntake } from "./student-co
 export {
   createMonthlyContractInputSchema,
   listContractsInputSchema,
+  listEnrollmentsInputSchema,
   contractPartySearchInputSchema,
 } from "./contracts.js";
 export {
