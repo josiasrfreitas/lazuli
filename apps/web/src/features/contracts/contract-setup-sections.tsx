@@ -309,6 +309,8 @@ export function SetupReview({
   billingFirstDueDate?: string | undefined;
 }): ReactElement {
   const contract = steps.includes("tuition");
+  const { total } = agreementTotal({ fields, preview, material, contract });
+  const charged = steps.includes("material") && (contract || total > 0);
   return (
     <div className={styles.fields}>
       {classStep && (
@@ -342,15 +344,13 @@ export function SetupReview({
           billingFirstDueDate={billingFirstDueDate}
         />
       )}
-      {classStep && steps.includes("material") && (
+      {classStep && charged && (
         <p className={styles.reviewTotal}>
           <span>{contract ? copyPt.contractGrandTotal : copyPt.continuityTotal}</span>
-          <strong>{money(agreementTotal({ fields, preview, material, contract }).total)}</strong>
+          <strong>{money(total)}</strong>
         </p>
       )}
-      {steps.includes("material") && (
-        <p className={styles.help}>{copyPt.onceYouFinishTheChargesWillAppearInThe}</p>
-      )}
+      {charged && <p className={styles.help}>{copyPt.onceYouFinishTheChargesWillAppearInThe}</p>}
       {notice}
     </div>
   );

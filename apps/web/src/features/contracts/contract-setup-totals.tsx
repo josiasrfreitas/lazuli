@@ -58,6 +58,8 @@ function LiveValue({
 
 type TotalsProps = Pick<FormProps, "fields" | "preview" | "offer"> & {
   material: SetupMaterial;
+  /** Only the grand total, where the rows above already say what is in it. */
+  compact?: boolean;
   /** False when only books are charged, on a contract that stays as it is. */
   contract?: boolean;
 };
@@ -134,41 +136,46 @@ export function SetupTotals({
   offer,
   material,
   contract = true,
-}: TotalsProps): ReactElement {
+  compact = false,
+}: TotalsProps): ReactElement | null {
   const { course, onTimeCourse, punctual } = tuitionTotals({ fields, preview, offer });
   const books = plannedBooks(fields, material);
   const { fee, total } = agreementTotal({ fields, preview, material, contract });
+  // Books are optional on a contract that stays: with none there is nothing to add up.
+  if (!contract && total === 0) return null;
   const courseDetail = describeCourse({ fields, preview }, punctual);
   const booksDetail = describeBooks(books);
   return (
     <section className={styles.totals} aria-label={copyPt.contractTotals} aria-live="polite">
-      <dl className={styles.totalsList}>
-        {contract && (
+      {!compact && (
+        <dl className={styles.totalsList}>
+          {contract && (
+            <div>
+              <dt>{copyPt.course}</dt>
+              <dd>
+                <LiveValue value={preview ? money(course) : "—"} />
+              </dd>
+              <dd className={styles.totalsDetail}>{courseDetail}</dd>
+            </div>
+          )}
+          {fee > 0 && (
+            <div>
+              <dt>{copyPt.enrollmentFee}</dt>
+              <dd>
+                <LiveValue value={money(fee)} />
+              </dd>
+            </div>
+          )}
           <div>
-            <dt>{copyPt.course}</dt>
+            <dt>{copyPt.materials}</dt>
             <dd>
-              <LiveValue value={preview ? money(course) : "—"} />
+              <LiveValue value={books ? money(books.cents) : "—"} />
             </dd>
-            <dd className={styles.totalsDetail}>{courseDetail}</dd>
+            <dd className={styles.totalsDetail}>{booksDetail}</dd>
           </div>
-        )}
-        {fee > 0 && (
-          <div>
-            <dt>{copyPt.enrollmentFee}</dt>
-            <dd>
-              <LiveValue value={money(fee)} />
-            </dd>
-          </div>
-        )}
-        <div>
-          <dt>{copyPt.materials}</dt>
-          <dd>
-            <LiveValue value={books ? money(books.cents) : "—"} />
-          </dd>
-          <dd className={styles.totalsDetail}>{booksDetail}</dd>
-        </div>
-      </dl>
-      <div className={styles.totalsGrand}>
+        </dl>
+      )}
+      <div className={styles.totalsGrand} data-compact={compact || undefined}>
         <span>{contract ? copyPt.contractGrandTotal : copyPt.continuityTotal}</span>
         <LiveValue value={money(total)} className={styles.totalsGrandValue} />
       </div>

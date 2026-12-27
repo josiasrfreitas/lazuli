@@ -147,6 +147,7 @@ export function SetupSummary({
           preview={preview}
           offer={offer}
           material={material}
+          compact={Boolean(classStep)}
           contract={steps.includes("tuition") || !classStep}
         />
       )}

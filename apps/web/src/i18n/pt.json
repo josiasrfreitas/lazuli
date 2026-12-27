@@ -8253,7 +8253,7 @@
   "formatContinuitySeats": "{0} de {1} vagas livres",
   "formatContinuityFull": "Cheia: {0} de {1}",
   "continuityNoTeacher": "Professor a definir",
-  "continuityNoClassYetDetail": "Renove agora e escolha a turma depois.",
+  "continuityNoClassYetDetail": "Deixe a turma para depois.",
   "formatContinuityNoRoom": "Ainda não há turma de {0} aberta ou planejada.",
   "formatContinuityLastStage": "{0} é o último estágio da trilha.",
   "continuityOpenFormation": "Planejar em Formação de turmas",
@@ -8293,5 +8293,10 @@
   "formatContractRateOfTuition": "{0}% da mensalidade",
   "formatContractRatePerMonth": "{0}% ao mês, proporcional aos dias de atraso",
   "contractIfLate": "Se atrasar",
-  "contractLateFeeNote": "Uma vez por mensalidade atrasada"
+  "contractLateFeeNote": "Uma vez por mensalidade atrasada",
+  "formatContinuityCameFrom": "Veio de {0} em {1}.",
+  "continuityAdvanced": "Subiu de estágio",
+  "continuityRepeated": "Repetiu o estágio",
+  "continuityChangedClass": "Mudou de turma",
+  "renewalActIndividual": "Definida na rematrícula do aluno"
 }

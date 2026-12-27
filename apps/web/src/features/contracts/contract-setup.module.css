@@ -603,3 +603,7 @@
   font-weight: 500;
   color: var(--heading);
 }
+.totalsGrand[data-compact] {
+  padding-top: 0;
+  border-top: 0;
+}

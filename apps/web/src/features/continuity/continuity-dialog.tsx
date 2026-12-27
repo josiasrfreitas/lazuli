@@ -72,6 +72,7 @@ export function ContinuityDialog({ onClose, ...start }: ContinuityDialogProps): 
                 data={query.data}
                 start={start}
                 onClose={close}
+                onSaved={onClose}
                 onPendingChange={setPending}
               />
             ) : (
@@ -160,6 +161,7 @@ function ContinuityFlow({
   termsError,
   offer,
   onClose,
+  onSaved,
   onPendingChange,
 }: Session & {
   data: Continuity;
@@ -176,7 +178,7 @@ function ContinuityFlow({
     terms,
     offer,
     onSaved: () => {
-      onClose();
+      onSaved();
       toastManager.add({ title: savedTitle(choice), type: "success" });
     },
   });

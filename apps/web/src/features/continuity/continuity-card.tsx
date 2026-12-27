@@ -85,6 +85,10 @@ function mayUndo(move: NonNullable<Study["move"]>, today: string): boolean {
   );
 }
 
+type Pending = {
+  items: string[];
+  /** The contract or the book is still to be settled. */ unfinished: boolean;
+};
 type Plan = { title: ReactNode; detail: string; pending: string[]; action: string };
 
 function nextPlan(data: Continuity, study: Study): Plan {
@@ -94,7 +98,6 @@ function nextPlan(data: Continuity, study: Study): Plan {
   const key = scheduled?.classKey ?? agreed?.classKey ?? null;
   const room = data.classes.find((item) => item.key === key) ?? null;
   const pending = pendingItems(data, { study, room, from: scheduled?.effectiveDate });
-  const lacksContract = pending.length > 0 && Boolean(data.finance);
   if (scheduled)
     return {
       title: scheduled.stage ?? scheduled.className,
@@ -103,8 +106,8 @@ function nextPlan(data: Continuity, study: Study): Plan {
         room ? roomSchedule(room) : scheduled.className,
         formatDateOnlyBR(scheduled.effectiveDate),
       ),
-      pending,
-      action: lacksContract ? copyPt.continuityFinish : copyPt.continuityReview,
+      pending: pending.items,
+      action: pending.unfinished ? copyPt.continuityFinish : copyPt.continuityReview,
     };
   if (room)
     return {
@@ -114,15 +117,28 @@ function nextPlan(data: Continuity, study: Study): Plan {
         roomSchedule(room),
         room.semester,
       ),
-      pending,
-      action: copyPt.continuityFinish,
+      pending: pending.items,
+      action:
+        agreed?.confirmed && !pending.unfinished
+          ? copyPt.continuityReview
+          : copyPt.continuityFinish,
     };
   return {
     title: copyPt.tbd,
-    detail: nextStage
-      ? formatMessage(copyPt.formatContinuityNextStage, nextStage.name)
-      : formatMessage(copyPt.formatContinuityLastStage, study.stage.name),
-    pending,
+    detail: [
+      move &&
+        formatMessage(
+          copyPt.formatContinuityCameFrom,
+          move.className,
+          formatDateOnlyBR(move.effectiveDate),
+        ),
+      nextStage
+        ? formatMessage(copyPt.formatContinuityNextStage, nextStage.name)
+        : formatMessage(copyPt.formatContinuityLastStage, study.stage.name),
+    ]
+      .filter(Boolean)
+      .join(" "),
+    pending: pending.items,
     action: copyPt.reEnroll,
   };
 }
@@ -134,9 +150,9 @@ function pendingItems(
     room,
     from,
   }: { study: Study; room: Continuity["classes"][number] | null; from: string | undefined },
-): string[] {
+): Pending {
   const { finance, today, ownedStageIds } = data;
-  if (!finance) return [];
+  if (!finance) return { items: [], unfinished: false };
   const start = from ?? room?.opensOn ?? today;
   const situation = contractSituation(finance.contracts, {
     today,
@@ -144,7 +160,8 @@ function pendingItems(
     through: room?.semesterEnd ?? study.semesterEnd,
   });
   const contract = ((): string | null => {
-    if (situation.status === "COVERED") return null;
+    // Without a next class there is no later date to compare: the end is said either way.
+    if (situation.status === "COVERED" && (room || from || !situation.lastEnd)) return null;
     return situation.lastEnd
       ? formatMessage(copyPt.formatContinuityContractUntil, formatDateOnlyBR(situation.lastEnd))
       : copyPt.noContract;
@@ -152,11 +169,13 @@ function pendingItems(
   const stageId = room
     ? targetStageId(study, { kind: study.proposal?.kind ?? "ADVANCE", room })
     : null;
-  return [
-    contract,
-    stageId && !ownedStageIds.includes(stageId) ? copyPt.continuityBookMissing : null,
+  const book = stageId && !ownedStageIds.includes(stageId) ? copyPt.continuityBookMissing : null;
+  const overdue =
     finance.overdueCents > 0
       ? formatMessage(copyPt.formatContinuityOverdue, formatBRLFromCents(finance.overdueCents))
-      : null,
-  ].filter((item) => item !== null);
+      : null;
+  return {
+    items: [contract, book, overdue].filter((item) => item !== null),
+    unfinished: contract !== null || book !== null,
+  };
 }

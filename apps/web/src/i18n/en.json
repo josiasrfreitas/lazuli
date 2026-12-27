@@ -8253,7 +8253,7 @@
   "formatContinuitySeats": "{0} of {1} seats free",
   "formatContinuityFull": "Full: {0} of {1}",
   "continuityNoTeacher": "Teacher to be set",
-  "continuityNoClassYetDetail": "Renew now and choose the class later.",
+  "continuityNoClassYetDetail": "Leave the class for later.",
   "formatContinuityNoRoom": "There is no {0} class open or planned yet.",
   "formatContinuityLastStage": "{0} is the last stage of the track.",
   "continuityOpenFormation": "Plan it in Class formation",
@@ -8293,5 +8293,10 @@
   "formatContractRateOfTuition": "{0}% of the tuition",
   "formatContractRatePerMonth": "{0}% per month, prorated by days late",
   "contractIfLate": "If it is late",
-  "contractLateFeeNote": "Once per late tuition"
+  "contractLateFeeNote": "Once per late tuition",
+  "formatContinuityCameFrom": "Came from {0} on {1}.",
+  "continuityAdvanced": "Moved up a stage",
+  "continuityRepeated": "Repeated the stage",
+  "continuityChangedClass": "Changed class",
+  "renewalActIndividual": "Settled in the student's re-enrollment"
 }

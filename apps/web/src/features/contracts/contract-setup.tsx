@@ -1,6 +1,6 @@
 "use client";
 import copyPt from "../../i18n/pt";
-import { SemesterBooks } from "./semester-books";
+import { SemesterBooks, usePricedBooks } from "./semester-books";
 import {
   useEffect,
   useId,
@@ -200,6 +200,13 @@ function useSetupData(props: Props): {
     fields,
     change: state.change,
     suggestedStageId: props.suggestedStageId,
+  });
+  usePricedBooks({
+    enabled: Boolean(props.classStep),
+    fields,
+    change: state.change,
+    material,
+    contractId: props.renewedFromId,
   });
   const preview = setupTuitionPreview({
     fields,

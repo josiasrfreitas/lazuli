@@ -9,7 +9,7 @@ import { NO_CLASS, sameClass, type NextClass, type Study } from "./continuity-mo
 import type { ClassChoice } from "./use-class-choice";
 import styles from "./continuity.module.css";
 
-const FIRST_OPTIONS = 3;
+const FIRST_OPTIONS = 2;
 
 /** What the student will study there: a personalized class has no stage of its own. */
 export function roomStage(

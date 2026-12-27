@@ -161,10 +161,11 @@ export function useContinuityTerms({
   const lineCommands = useRef(new Map<string, string>());
   const utils = trpc.useUtils();
   const save = trpc.continuity.save.useMutation({
-    onSuccess: async () => {
-      // One decision with many views: the record, the board, the class and the finance.
-      await utils.invalidate();
+    onSuccess: () => {
+      // Close first: the renewed contract would restart this conversation from the new terms.
       onSaved();
+      // One decision with many views: the record, the board, the class and the finance.
+      void utils.invalidate();
     },
   });
   const draft = offer && {
