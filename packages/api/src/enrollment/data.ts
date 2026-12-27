@@ -64,6 +64,7 @@ export type EnrollableClass = {
   status: "ACTIVE" | "ARCHIVED";
   scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   sharedStageId: string | null;
+  semesterId: string | null;
   capacity: number;
 };
 
@@ -89,7 +90,7 @@ const activeEnrollmentSelect = {
   classId: true,
   entryDate: true,
   exitDate: true,
-  class: { select: { scheduleType: true } },
+  class: { select: { scheduleType: true, semesterId: true } },
   progressRecords: {
     where: { endDate: null, deletedAt: null },
     select: { stageId: true, stagePlanId: true, assessmentId: true },
@@ -230,7 +231,14 @@ export async function loadEnrollableClass(input: {
 }): Promise<EnrollableClass> {
   const classRow = await input.database.class.findUnique({
     where: { id: input.classId },
-    select: { id: true, status: true, scheduleType: true, sharedStageId: true, capacity: true },
+    select: {
+      id: true,
+      status: true,
+      scheduleType: true,
+      sharedStageId: true,
+      semesterId: true,
+      capacity: true,
+    },
   });
 
   if (classRow === null) {

@@ -240,6 +240,11 @@ for (const { moment, today } of MOMENTS)
       assert.equal(detailed?.birthDate, "2080-03-04");
       assert.equal(detailed.guardianName, `${config.prefix}Responsável`);
       assert.equal(found.rows.find((row) => row.id === paused)?.status, "SUSPENDED");
+      const inverted = await search(scope, "parada  ana");
+      assert.deepEqual(
+        inverted.rows.map((row) => row.id),
+        [paused],
+      );
       await propose(scope, { studentId: one });
       const after = await search(scope, "ana teste");
       assert.ok(!after.rows.some((row) => row.id === one));
@@ -565,6 +570,25 @@ void it("keeps the entry date when only the registration goes on, and tells it t
   await scope.enroll(studentId);
   const studying = await scope.api.students.pendingActions({ id: studentId });
   assert.equal(studying.firstEntryOn, null);
+});
+
+void it("asks for a contract to transfer into another semester outside the formation", async () => {
+  const scope = await scene("2091-07-10");
+  const studentId = await scope.student("Outro semestre");
+  await db.contract.deleteMany({ where: { studentId } });
+  const enrollmentId = await scope.enroll(studentId);
+  const later = await createPersonalizedClassFor(config, {
+    code: "semestre-seguinte",
+    semesterId: scope.semesterId,
+  });
+  await assert.rejects(
+    scope.api.enrollment.transfer({
+      enrollmentId,
+      targetClassId: later.id,
+      entryDate: new Date("2091-08-01"),
+    }),
+    /contrato ativo na data de entrada/,
+  );
 });
 
 void it("lists the second course that preparing a semester under way leaves behind", async () => {

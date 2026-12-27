@@ -1,7 +1,7 @@
-import { searchMatchKysely } from "../search.js";
+import { normalizedKysely, searchMatchKysely } from "../search.js";
 import { sql, type RawBuilder } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
-import { saoPauloDateOnly } from "@lazuli/domain";
+import { normalizeSearch, saoPauloDateOnly } from "@lazuli/domain";
 import type { OrganizationContext } from "./data.js";
 import { notFound } from "../trpc/errors.js";
 import { placementEnded } from "./membership.js";
@@ -52,6 +52,19 @@ type StudentDetail = {
   lead: Lead | null;
 };
 
+/** Every word, in any order, as in the search of the page; or the usual approximate match. */
+function nameMatches(search: string): RawBuilder<boolean> {
+  const name = sql.ref("student.full_name");
+  const words = search
+    .split(/\s+/u)
+    .map((word) => normalizeSearch(word))
+    .filter(Boolean);
+  const close = searchMatchKysely(name, search);
+  if (words.length < 2) return close;
+  const every = words.map((word) => sql`strpos(${normalizedKysely(name)}, ${word}) > 0`);
+  return sql<boolean>`(${close} OR (${sql.join(every, sql` AND `)}))`;
+}
+
 export async function organizationStudents(
   context: OrganizationContext,
   input: { semesterId: string; search: string; page: number; unassigned: boolean },
@@ -60,7 +73,7 @@ export async function organizationStudents(
   let base = context.database.$kysely
     .selectFrom("Student as student")
     .where("student.deleted_at", "is", null)
-    .where(searchMatchKysely(sql.ref("student.full_name"), input.search));
+    .where(nameMatches(input.search));
   if (input.unassigned) base = base.where(unassignedStudent(context, input.semesterId));
   const [total, rows] = await Promise.all([
     base.select(sql<number>`count(*)::int`.as("count")).executeTakeFirstOrThrow(),

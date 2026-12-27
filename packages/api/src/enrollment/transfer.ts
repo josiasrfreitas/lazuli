@@ -123,8 +123,9 @@ async function moveEnrollment(input: {
       input.source.progressRecords.find((progress) => progress.stageId === input.stageId)
         ?.assessmentId ?? null,
     capacityOverrideReason: input.capacityOverrideReason,
-    // They already study here: the missing contract warns and does not hold them in the old class.
-    contractPending: true,
+    // They already study in this semester: the missing contract warns and does not hold them in the
+    // old class. Going into another semester is an entry, which needs one outside class formation.
+    contractPending: input.source.class.semesterId === input.target.semesterId,
   });
   const covered = await hasEntryContract({
     database: input.database,
