@@ -206,7 +206,7 @@ const ENTRY: readonly { label: string; missing: string }[] = [
 ];
 
 type Owed = { state: string; date: string | null } | null;
-export const SETTLED = new Set(["paid", "waived", "signed"]);
+const SETTLED = new Set(["paid", "waived", "signed"]);
 
 function owedNote(item: Owed, { label, missing }: { label: string; missing: string }): string {
   if (!item || item.state === "unknown") return copyPt.renewalEntryUnknown;

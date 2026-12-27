@@ -35,7 +35,7 @@ const toasts: Shown[] = [];
 // Of nobody's page, so it is received in the payment dialog.
 const CHARGE = { ...PAYMENT_ROW, beneficiaries: [] };
 const CONFIRMATION = `Pagamento registrado: ${PAYMENT_ROW.payer.name}, R$\u00A0230,00.`;
-const ROW_ACTION = "Registrar pagamento:";
+const ROW_ACTION = "Receber:";
 const rowListed = (): boolean => Boolean(document.querySelector(`[aria-label^="${ROW_ACTION}"]`));
 const add = toastManager.add;
 toastManager.add = (({ title, description }: Toast) => {

@@ -1,7 +1,7 @@
 "use client";
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import { useState, useRef, useSyncExternalStore, type ReactElement, type RefObject } from "react";
+import { useState, useRef, type ReactElement, type RefObject } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { RouterOutputs } from "@lazuli/api";
@@ -17,6 +17,7 @@ import {
   type DataTableState,
 } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
+import { useCompactColumns } from "~/lib/use-compact-columns";
 import { formatBRLFromCents, formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
 import { financeInstallmentsPaginationPolicy as pagination } from "@lazuli/validators";
 import { ChangeRecurrenceDialog } from "./change-recurrence-dialog";
@@ -142,20 +143,6 @@ const purchaseColumns: DataTableColumn<Payable>[] = [
   amountColumn,
   { ...openColumn, header: copyPt.outstanding, width: "narrow" },
 ];
-
-const compactQuery = "(max-width: 639px)";
-function subscribeCompact(update: () => void): () => void {
-  const media = globalThis.matchMedia(compactQuery);
-  media.addEventListener("change", update);
-  return () => media.removeEventListener("change", update);
-}
-function useCompactColumns(): boolean {
-  return useSyncExternalStore(
-    subscribeCompact,
-    () => globalThis.matchMedia(compactQuery).matches,
-    () => false,
-  );
-}
 
 function purchaseLabel(row: Expense | Payable): ReactElement {
   return (

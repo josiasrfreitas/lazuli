@@ -69,8 +69,18 @@ void it("tells a settled enrollment quietly, and puts a badge only on what is mi
   assert.match(next, new RegExp(copyPt.contractsBookToBuy));
   assert.doesNotMatch(next, /Livro pago/);
   const late = line({ ...covered, book: { state: "late", on: "2027-02-10" } });
-  assert.match(late, /Livro venceu em 10\/02\/2027/);
+  assert.match(late, /Cobrança de livro venceu em 10\/02\/2027/);
   assert.equal(late.split('data-slot="badge"').length - 1, 1);
+});
+
+void it("never asks to buy a book that is already sold and only waits for the payment", () => {
+  const late = { state: "late", on: "2027-02-10" } as const;
+  const overdue = line({ ...covered, book: late, bookSold: true }, { bookMissing: true });
+  assert.match(overdue, /Cobrança de livro venceu/);
+  assert.doesNotMatch(overdue, new RegExp(copyPt.contractsBookToBuy));
+  const elsewhere = line({ ...covered, bookSold: true }, { bookMissing: true });
+  assert.match(elsewhere, new RegExp(copyPt.contractsBookUnpaid));
+  assert.doesNotMatch(elsewhere, new RegExp(copyPt.contractsBookToBuy));
 });
 
 void it("says once that the semester has no contract, beside the enrollment that ends before", () => {
@@ -84,8 +94,8 @@ void it("says once that the semester has no contract, beside the enrollment that
     },
     { warnings: ["Sem contrato vigente"] },
   );
-  assert.match(html, /Matrícula 2027\.1/);
-  assert.match(html, /Matrícula 2026\.1 até 15\/12\/2026/);
+  assert.match(html, /Próximo período, 2027\.1/);
+  assert.match(html, /Matrícula atual, 2026\.1|Última matrícula, 2026\.1/);
   assert.equal(html.split("Sem contrato").length - 1, 1);
 });
 

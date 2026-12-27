@@ -114,7 +114,7 @@ function SelectionToolbar({
       )}
       <Button size="sm" onClick={begin}>
         <DollarSign aria-hidden="true" />
-        {copyPt.registerPayment}
+        {copyPt.receive}
       </Button>
     </FloatingToolbar>
   );
@@ -256,7 +256,7 @@ function InstallmentsTableFrame({
           ) !== "paid" && (
             <Button size="sm" data-register-payment onClick={() => beginPayment([])}>
               <DollarSign aria-hidden="true" />
-              {copyPt.registerPayment}
+              {copyPt.receive}
             </Button>
           )}
         </div>

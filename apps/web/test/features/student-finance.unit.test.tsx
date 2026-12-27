@@ -191,3 +191,10 @@ void test("tuition has a note, a loose charge has a name, and only what can chan
   assert.match(said(panel()), /Taxa de matrícula/u);
   assert.throws(() => fieldOf("Observação"));
 });
+
+void test("what is still owed names only the fees there are", async () => {
+  const { feesWords } = await import("../../src/features/students/finance/texts.js");
+  assert.equal(feesWords({ lateFee: 500, interest: 0 }), "multa");
+  assert.equal(feesWords({ lateFee: 0, interest: 250 }), "juros até hoje");
+  assert.equal(feesWords({ lateFee: 500, interest: 250 }), "multa e juros até hoje");
+});

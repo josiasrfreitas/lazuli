@@ -26,6 +26,8 @@ import {
 type Props = {
   person: Person;
   semesterId: string;
+  /** The class of the next semester that confirming accepts. */
+  room?: string | undefined;
   extra?: ReactNode;
   /** Going to the next person of the list, when there is one. */
   next?: (() => void) | undefined;
@@ -67,7 +69,7 @@ function Undoing({ person, semesterId }: Props): ReactElement {
 }
 
 /** The main thing: confirming, or going on to the next person once there is nothing to confirm. */
-function Main({ person, semesterId, next }: Props): ReactElement | null {
+function Main({ person, semesterId, room, next }: Props): ReactElement | null {
   const { run, busy } = useDecide(semesterId);
   const selection = [{ id: person.id, version: person.version }];
   if (mayConfirm(person))
@@ -79,7 +81,7 @@ function Main({ person, semesterId, next }: Props): ReactElement | null {
         }
         size="sm"
       >
-        {copyPt.confirm}
+        {room ? formatMessage(copyPt.formatConfirmIn, room) : copyPt.confirm}
       </Button>
     );
   if (!next) return null;

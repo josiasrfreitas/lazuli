@@ -55,6 +55,7 @@ export const personDetail = app
         });
         const enrollment = await readSemesterEnrollment(context, {
           studentId: person.studentId,
+          stageId: person.stageId,
           semester: board.semester,
         });
         return {
