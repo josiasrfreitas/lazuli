@@ -244,7 +244,18 @@ void it("locks a cancelled standalone material against schedule edits", async ()
       NOW,
     );
     await assert.rejects(
-      service.updateOrder({ ...schedule, orderId: created.order.id, installmentCount: 3 }),
+      service.updateOrder({
+        ...schedule,
+        orderId: created.order.id,
+        installmentCount: 3,
+        seen: {
+          kind: "MATERIAL",
+          principalAmountCents: 60000,
+          installmentCount: 2,
+          firstDueDate: "2026-01-05",
+          description: null,
+        },
+      }),
       (error: Error) => error.message === ORDER_LOCKED_MESSAGE,
     );
   });

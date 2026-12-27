@@ -2,6 +2,7 @@
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import type { ReactElement, ReactNode } from "react";
+import { FirstDueNotice } from "./first-due-notice";
 import { BookScheduleSummary } from "./book-schedule";
 import { parseDateBR } from "~/lib/masks";
 import { contractBooks } from "./semester-books";
@@ -86,6 +87,10 @@ export function SetupParties(
             />
           )}
         </div>
+        <FirstDueNotice
+          due={props.billingFirstDueDate?.value ?? props.fields.billingFirstDueDate}
+          fields={props.fields}
+        />
       </FormSection>
     </div>
   );

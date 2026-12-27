@@ -1,9 +1,11 @@
 import type { Prisma } from "@lazuli/db";
 import type { GeneratedInstallment } from "@lazuli/domain";
 import type { FinanceCancelChargeInput } from "@lazuli/validators";
+import { TRPCError } from "@trpc/server";
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { chargeDescription } from "./charge-source.js";
 import { assertNoActivePayment } from "./material-cancellation.js";
+import { lockInstallments } from "./payment-store.js";
 import {
   assertBeneficiaryStudentsExist,
   generateOrderInstallments,
@@ -44,6 +46,7 @@ const chargeSelect = {
   cancelledAt: true,
   cancelledCommandId: true,
   contract: { select: { payerId: true, studentId: true, terminatedAt: true } },
+  material: { select: { orderId: true } },
   beneficiaries: {
     where: { deletedAt: null },
     select: { id: true, orderId: true, studentId: true },
@@ -64,7 +67,10 @@ const chargeSelect = {
 } satisfies Prisma.OrderSelect;
 type Charge = Prisma.OrderGetPayload<{ select: typeof chargeSelect }>;
 
-/** Same lock order as the other contract commands: contract, order, then installments. */
+/**
+ * Same lock order as the other contract commands: contract, order, then installments. The charge
+ * is read after the last lock, so a waiver or a discount saved meanwhile is never missed.
+ */
 async function lockCharge(database: FinanceDatabase, orderId: string): Promise<Charge> {
   const found = await database.order.findUnique({
     where: { id: orderId },
@@ -74,6 +80,14 @@ async function lockCharge(database: FinanceDatabase, orderId: string): Promise<C
   if (found.contractId)
     await database.$queryRaw`SELECT id FROM "Contract" WHERE id = ${found.contractId}::uuid FOR UPDATE`;
   await database.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId}::uuid FOR UPDATE`;
+  const lines = await database.installment.findMany({
+    where: { orderId },
+    select: { id: true },
+  });
+  await lockInstallments(
+    database,
+    lines.map((row) => row.id),
+  );
   const charge = await database.order.findUnique({ where: { id: orderId }, select: chargeSelect });
   if (!charge || charge.deletedAt) throw notFound(ORDER_NOT_FOUND_MESSAGE);
   await assertPostedOnItsOwn(database, charge);
@@ -110,48 +124,96 @@ export async function updateOrder(input: {
   const { database, values, staffUserId } = input;
   const charge = await lockCharge(database, values.orderId);
   if (charge.cancelledAt) throw orderLocked();
+  assertNotBookSale(charge);
   await assertPartiesKept(database, { charge, values });
   const generated = generateOrderInstallments(values);
   const description = values.description === undefined ? charge.description : values.description;
   if (isUnchanged(charge, { values, generated, description })) {
-    const { installments, beneficiaries } = charge;
     return {
       order: summarizeOrder(charge, payerOf(charge)),
-      installments: installments.map(({ id, orderId, sequenceNumber, amountCents, dueDate }) => ({
-        id,
-        orderId,
-        sequenceNumber,
-        amountCents,
-        dueDate,
-      })),
-      beneficiaries,
+      ...currentSchedule(charge),
       previous: null,
     };
   }
-  await assertChargeUnpaid(database, charge);
-  assertTermsOpen(charge);
+  assertSeen(charge, values.seen);
+  const renamed = isUnchanged(charge, { values, generated, description: charge.description });
+  if (!renamed) {
+    await assertChargeUnpaid(database, charge);
+    assertTermsOpen(charge);
+    assertCountOpen(charge, generated.length);
+  }
   const order = await database.order.update({
     where: { id: charge.id },
     data: {
       kind: values.kind,
       description,
-      ...orderScheduleData(values, generated),
-      signedOrderArtifactId: values.signedOrderArtifactId ?? null,
+      ...(!renamed && {
+        ...orderScheduleData(values, generated),
+        signedOrderArtifactId: values.signedOrderArtifactId ?? null,
+      }),
       updatedById: staffUserId,
     },
     select: orderSummarySelect,
   });
-  const schedule = await replaceSchedule({ database, charge, values, generated, staffUserId });
+  const schedule = renamed
+    ? currentSchedule(charge)
+    : await replaceSchedule({ database, charge, values, generated, staffUserId });
   return {
     order: summarizeOrder(order, payerOf(charge)),
     ...schedule,
-    previous: {
-      principalAmountCents: charge.principalAmountCents,
-      installmentCount: charge.installments.length,
-      firstDueDate: toDateOnlyString(charge.installments[0]!.dueDate),
-      description: chargeDescription(charge),
-    },
+    previous: chargeTerms(charge),
   };
+}
+
+function currentSchedule({
+  installments,
+  beneficiaries,
+}: Charge): Pick<OrderScheduleResult, "installments" | "beneficiaries"> {
+  return {
+    installments: installments.map(({ id, orderId, sequenceNumber, amountCents, dueDate }) => ({
+      id,
+      orderId,
+      sequenceNumber,
+      amountCents,
+      dueDate,
+    })),
+    beneficiaries,
+  };
+}
+
+function chargeTerms(charge: Charge): ChargeTerms {
+  return {
+    principalAmountCents: charge.principalAmountCents,
+    installmentCount: charge.installments.length,
+    // A restructured contract may have removed every installment of a charge posted in it.
+    firstDueDate: toDateOnlyString(charge.installments[0]?.dueDate ?? charge.startDate),
+    description: chargeDescription(charge),
+  };
+}
+
+/** The form was filled over these terms; anything else means someone saved in between. */
+function assertSeen(charge: Charge, seen: UpdateOrderInput["seen"]): void {
+  const current = chargeTerms(charge);
+  const same =
+    charge.kind === seen.kind &&
+    current.principalAmountCents === seen.principalAmountCents &&
+    current.installmentCount === seen.installmentCount &&
+    (current.installmentCount === 0 || current.firstDueDate === seen.firstDueDate) &&
+    current.description === seen.description;
+  if (!same)
+    throw new TRPCError({
+      code: "CONFLICT",
+      message:
+        "Alguém alterou esta cobrança depois que você abriu a edição. Atualize a tela e confira os valores.",
+    });
+}
+
+/** A book sale also keeps its price and scholarship, which this correction does not know. */
+function assertNotBookSale(charge: Charge): void {
+  if (charge.material)
+    throw badRequest(
+      "Esta cobrança é a venda de um livro. Para corrigi-la, cancele a venda e venda o livro de novo.",
+    );
 }
 
 function payerOf(charge: Charge): string {
@@ -211,6 +273,15 @@ function assertTermsOpen(charge: Charge): void {
   if (decided) throw orderLocked();
 }
 
+/** Reversed receipts still point to the installments, so another number cannot replace them. */
+function assertCountOpen(charge: Charge, count: number): void {
+  if (charge.installments.length === count) return;
+  if (charge.installments.some((row) => row._count.allocations > 0))
+    throw badRequest(
+      "Esta cobrança já teve pagamento estornado. Para mudar a quantidade de parcelas, remova-a e lance outra.",
+    );
+}
+
 async function replaceSchedule(input: {
   database: FinanceDatabase;
   charge: Charge;
@@ -222,12 +293,9 @@ async function replaceSchedule(input: {
   const beneficiaryStudentIds = charge.contract ? [] : values.beneficiaryStudentIds;
   await database.orderBeneficiary.deleteMany({ where: { orderId: charge.id } });
   if (charge.installments.length !== generated.length) {
-    // Reversed receipts still point to these installments, so they cannot be replaced.
-    if (charge.installments.some((row) => row._count.allocations > 0))
-      throw badRequest(
-        "Esta cobrança já teve pagamento estornado. Para mudar a quantidade de parcelas, remova-a e lance outra.",
-      );
-    await database.installment.deleteMany({ where: { orderId: charge.id } });
+    await database.installment.deleteMany({
+      where: { id: { in: charge.installments.map((row) => row.id) } },
+    });
     return persistOrderSchedule({
       database,
       orderId: charge.id,

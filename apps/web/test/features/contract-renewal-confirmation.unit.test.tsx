@@ -101,6 +101,32 @@ for (const [name, fields, expected] of [
   });
 }
 
+const bookDueOn = (...dates: string[]): Partial<Draft["fields"]> => ({
+  materialBooks: JSON.stringify([
+    {
+      stageId: data.id,
+      acquisitionSemester: null,
+      acquisition: {
+        stageIds: [data.id],
+        category: "ADULT",
+        payment: "CASH",
+        installmentCount: 1,
+        quoteVersion: "a".repeat(64),
+        expectedTotalCents: 10_000,
+        schedule: dates.map((dueDate) => ({ externalInstallments: 1, dueDate })),
+      },
+    },
+  ]),
+});
+
+void it("checks the dates of a book against the first due date, not the start of the term", () => {
+  const following = draft(bookDueOn("2027-01-10", "2027-02-10"));
+  assert.equal(renewalSubmission(following, "").status, "READY");
+  // The term starts on 01/01, and the second date comes before the first.
+  const inverted = draft(bookDueOn("2027-01-10", "2027-01-05"));
+  assert.equal(renewalSubmission(inverted, "").status, "INVALID");
+});
+
 void it("asks again when the values change after the confirmation", () => {
   const confirmed = keyOf(renewalSubmission(draft({ monthlyAmount: "25.00" }), ""));
   assert.equal(renewalSubmission(draft({ monthlyAmount: "26.00" }), confirmed).status, "CONFIRM");

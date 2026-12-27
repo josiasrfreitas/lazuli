@@ -8,6 +8,7 @@ import {
   financeAddInstallmentAdjustmentInputSchema,
   financeBatchReconcileInputSchema,
   financeCreateOrderInputSchema,
+  financeCancelMaterialOrderInputSchema,
   financeInstallmentsInputSchema,
   financeInstallmentsOutputSchema,
   financeRegisterPaymentInputSchema,
@@ -35,6 +36,13 @@ const DISCOUNT_ADJUSTMENT_CENTS = -500;
 const OVERLONG_INSTALLMENT_SEARCH_LENGTH = 81;
 const LEAP_DAY = "2024-02-29";
 
+const SEEN = {
+  kind: "TUITION",
+  principalAmountCents: 1000,
+  installmentCount: 1,
+  firstDueDate: START_DATE,
+  description: null,
+};
 const ORDER_FIELDS = {
   kind: "TUITION",
   beneficiaryStudentIds: [STUDENT_ID],
@@ -55,6 +63,7 @@ for (const beneficiaryStudentIds of [[], [STUDENT_ID, ORDER_ID]]) {
     const update = financeUpdateOrderInputSchema.safeParse({
       ...ORDER_FIELDS,
       orderId: ORDER_ID,
+      seen: SEEN,
       beneficiaryStudentIds,
     });
     assert.equal(create.success, false);
@@ -295,6 +304,7 @@ void describe("finance payer input", () => {
     const parsed = financeUpdateOrderInputSchema.parse({
       ...ORDER_FIELDS,
       orderId: ORDER_ID,
+      seen: SEEN,
     });
 
     assert.equal(parsed.orderId, ORDER_ID);
@@ -306,6 +316,31 @@ void describe("finance payer input", () => {
       false,
     );
   });
+});
+
+const reason = (text: string): string | undefined => {
+  const command = { orderId: ORDER_ID, commandId: ARTIFACT_ID, reason: text };
+  return financeCancelMaterialOrderInputSchema.safeParse(command).data?.reason;
+};
+
+void it("keeps the name of a charge visible, in one line and storable", () => {
+  const name = (description: string): string | undefined => {
+    const parsed = financeCreateOrderInputSchema.safeParse({
+      ...ORDER_FIELDS,
+      kind: "OTHER",
+      payer: { mode: "existing", payerId: PAYER_ID },
+      description,
+    });
+    return parsed.success ? parsed.data.description : undefined;
+  };
+  assert.equal(name(" Segunda via\r\n do livro\n"), "Segunda via do livro");
+  assert.equal(name("Prova\u0000 extra"), undefined);
+  for (const invisible of ["\u200B", " \u2060\uFEFF ", "\u3164", "\u2800", "\n"])
+    assert.equal(name(invisible), undefined);
+
+  assert.equal(reason("Lançada\r\nem dobro"), "Lançada\nem dobro");
+  assert.equal(reason("Lançada\u0000"), undefined);
+  assert.equal(reason("\u200B\u200B\u200B"), undefined);
 });
 
 void describe("finance payment registration input", () => {

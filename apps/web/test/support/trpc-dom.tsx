@@ -22,6 +22,8 @@ Object.assign(globalThis, {
   Element: window.Element,
   HTMLElement: window.HTMLElement,
   HTMLInputElement: window.HTMLInputElement,
+  HTMLDetailsElement: window.HTMLDetailsElement,
+  HTMLTextAreaElement: window.HTMLTextAreaElement,
   MutationObserver: window.MutationObserver,
   ResizeObserver: NoResizeObserver,
   getComputedStyle: window.getComputedStyle,
@@ -30,6 +32,7 @@ Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
 });
 window.Element.prototype.scrollIntoView = () => {};
+window.Element.prototype.scrollTo = () => {};
 
 /** What a fake answer carries; the app reads it through its own types. */
 export type Wire = object | null;

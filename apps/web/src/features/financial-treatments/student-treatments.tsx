@@ -5,7 +5,7 @@ import type { RouterOutputs } from "@lazuli/api";
 import { Button, InlineSkeleton } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
-import { originLabel } from "~/features/installments/view-model";
+import { chargeLabel } from "~/features/installments/view-model";
 
 const DATE_LENGTH = 10;
 type HistoryRow = RouterOutputs["finance"]["treatmentHistory"][number];
@@ -47,10 +47,11 @@ export function StudentTreatments({ studentId }: { studentId: string }): ReactEl
   );
 }
 function HistoryItem({ row }: { row: HistoryRow }): ReactElement {
+  const { kind, description } = row.installment.order;
   return (
     <li className="grid gap-1 border-b border-border pb-3">
       <p className="font-medium">
-        {originLabel(row.installment.order.kind)} {copyPt.bulletInstallment}{" "}
+        {chargeLabel({ origin: kind, description })} {copyPt.bulletInstallment}{" "}
         {row.installment.sequenceNumber}
       </p>
       {row.newDueDate && (

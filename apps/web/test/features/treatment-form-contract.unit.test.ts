@@ -16,6 +16,7 @@ const row = {
   sequenceNumber: 1,
   scheduleTotal: 12,
   origin: "TUITION" as const,
+  description: "Mensalidade",
   dueDate: "2026-01-31",
   balanceCents: 101_000,
   chargesCents: 1000,

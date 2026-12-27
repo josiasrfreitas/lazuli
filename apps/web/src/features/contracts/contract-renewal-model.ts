@@ -168,11 +168,9 @@ export function renewalInput(
 ): ReturnType<typeof contractInputFromFields> | null {
   const firstDueDate = parseDateBR(draft.firstDueDate);
   if (!firstDueDate) return null;
-  const parsed = contractInputFromFields(draft.fields, draft.commandId, draft.data.id);
-  const { id } = draft.data;
-  return parsed.success
-    ? { ...parsed, data: { ...parsed.data, firstDueDate, ...(id ? { renewedFromId: id } : {}) } }
-    : parsed;
+  // The books are checked against the first due date, so it has to be there from the start.
+  const fields = { ...draft.fields, billingFirstDueDate: draft.firstDueDate };
+  return contractInputFromFields(fields, draft.commandId, draft.data.id);
 }
 
 /** What happens when the person finishes: only values already confirmed as shown are sent. */

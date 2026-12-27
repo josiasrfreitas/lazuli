@@ -161,17 +161,24 @@ async function findOrderCommand(
     select: {
       ...orderSummarySelect,
       commandFingerprint: true,
+      cancelledAt: true,
       contract: { select: { payerId: true } },
       installments: { orderBy: { sequenceNumber: "asc" }, select: installmentSummarySelect },
       beneficiaries: { select: beneficiarySummarySelect },
     },
   });
   if (!existing) return null;
-  const { commandFingerprint, contract, installments, beneficiaries, ...order } = existing;
+  const { commandFingerprint, cancelledAt, contract, installments, beneficiaries, ...order } =
+    existing;
   if (commandFingerprint !== orderFingerprint(values))
     throw new TRPCError({
       code: "CONFLICT",
       message: "Identidade de cobrança usada com dados diferentes.",
+    });
+  if (cancelledAt)
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "Esta cobrança já foi lançada e depois removida. Para cobrar de novo, lance outra.",
     });
   return {
     order: summarizeOrder(order, contract?.payerId ?? order.payerId!),

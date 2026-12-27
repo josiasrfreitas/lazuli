@@ -34,6 +34,8 @@ export type ContinuityDialogProps = {
   onClose: () => void;
 };
 type Session = Pick<ContinuityDialogProps, "onClose"> & {
+  /** Closes even while the save is still settling, when leaving is otherwise held. */
+  onSaved: () => void;
   onPendingChange: (busy: boolean) => void;
 };
 
