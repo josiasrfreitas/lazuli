@@ -71,7 +71,7 @@ function useUndoTermination({ contractId, kind, onClose }: UndoProps): UndoState
 
 const UNDO_TITLES = {
   PAUSE: copyPt.undoPause,
-  COMPLETION: copyPt.undoCompletion,
+  COMPLETION: copyPt.renewalUndoFinish,
   WITHDRAWAL: copyPt.undoTermination,
 };
 

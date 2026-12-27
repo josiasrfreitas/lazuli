@@ -3,6 +3,7 @@ import {
   fitReceipt,
   lastFactDate,
   recordReceipt,
+  recordRefund,
   settledFrom,
   type ReceiptChoice,
   type ReceiptRefusal,
@@ -145,6 +146,8 @@ export function readReceipt(input: ReadingInput): ReceiptReading {
 const UNUSUAL_MONTH = 0.2;
 /** A few days can turn into an absurd month; then only the late fee is offered as an agreement. */
 export function agreeableInterest(interest: number, days: number, base: number): number {
+  // Without the days it counts, nobody can say how much it is by the month.
+  if (days <= 0) return 0;
   const monthly = monthlyInterest(interest, days);
   return monthly <= base * UNUSUAL_MONTH ? monthly : 0;
 }
@@ -411,28 +414,74 @@ export function withoutLastReceipt<T extends LedgerFacts>(ledger: T, chargeId: s
     ...clean,
     charges: clean.charges.map((row) => (row === charge ? { ...before, settled } : row)),
   };
-  // What an older receipt had above the charge goes back to where it was.
-  const given = creditsGiven(ledger).get(chargeId) ?? 0;
-  const kept = Math.min(given, settled?.excess ?? 0);
-  return kept > 0
-    ? withCredit(after, charge, { cents: kept, on: receipts.at(-1)?.on ?? "" })
-    : after;
+  return withOlderCredit(after, { before: ledger, charge, on: receipts.at(-1)?.on ?? "" });
+}
+
+/** What an older receipt had above the charge goes back to where it was. */
+function withOlderCredit<T extends LedgerFacts>(
+  ledger: T,
+  { before, charge, on }: { before: LedgerFacts; charge: Charge; on: string },
+): T {
+  const settled = ledger.charges.find(({ id }) => id === charge.id)?.settled;
+  const given = creditsGiven(before).get(charge.id) ?? 0;
+  const cents = Math.min(given, settled?.excess ?? 0);
+  return cents > 0 ? withCredit(ledger, charge, { cents, on }) : ledger;
+}
+
+/** What a receipt still has on its own charge; the rest of it went somewhere else. */
+function heldBy(history: SettlementHistory, receiptId: string): number {
+  const own = (rows: SettlementHistory["payments"]): number =>
+    rows
+      .filter(({ sourceId }) => sourceId === receiptId)
+      .reduce((sum, { amountCents }) => sum + amountCents, 0);
+  return own(history.payments) - own(history.refunds);
 }
 
 /**
- * The last receipt given back: it stays, with nothing kept of it, because it was no mistake. The
- * credit it had given to others goes back with it.
+ * Money of the last receipt given back on a day, all of it unless told otherwise. The receipt stays,
+ * because it was no mistake: its late fee and its interest are owed again, not forgiven. The credit
+ * it had given to others goes back first, so a part that does not cover it cannot be told here.
  */
-export function givenBack<T extends LedgerFacts>(ledger: T, chargeId: string): T {
-  const clean = withoutCreditsFrom(ledger, chargeId);
+export function givenBack<T extends LedgerFacts>(
+  ledger: T,
+  chargeId: string,
+  { on, cents }: { on: string; cents?: number },
+): T {
+  const charge = ledger.charges.find(({ id }) => id === chargeId);
+  const last = charge?.receipts.at(-1);
+  if (!charge || !last) return ledger;
+  const { history } = accountOf(ledger, charge);
+  const held = heldBy(history, last.id);
+  const elsewhere = last.cents - held;
+  const back = cents ?? last.cents;
+  if (back <= 0 || back > last.cents || back < elsewhere) return ledger;
+  const after = recordRefund(history, {
+    sourceId: last.id,
+    date: on,
+    amountCents: back - elsewhere,
+    recordedAt: nextRecordedAt(history),
+  });
+  const receipts = [...charge.receipts.slice(0, -1), { ...last, cents: last.cents - back }];
+  if (elsewhere === 0) return withBack(ledger, { charge, receipts, history: after });
+  const clean = withBack(withoutCreditsFrom(ledger, chargeId), {
+    charge,
+    receipts,
+    history: after,
+  });
+  return withOlderCredit(clean, { before: ledger, charge, on: receipts.at(-2)?.on ?? "" });
+}
+
+function withBack<T extends LedgerFacts>(
+  ledger: T,
+  { charge, receipts, history }: Pick<Account, "charge" | "history"> & { receipts: Receipt[] },
+): T {
+  const settled = settledFrom(history, receipts);
   return {
-    ...clean,
-    charges: clean.charges.map((row) => {
-      const last = row.receipts.at(-1);
-      if (row.id !== chargeId || !last) return row;
-      const receipts = [...row.receipts.slice(0, -1), { ...last, cents: 0 }];
-      return { ...row, receipts, settled: row.settled && { ...row.settled, excess: 0 } };
-    }),
+    ...ledger,
+    timelines: { ...ledger.timelines, [charge.id]: history },
+    charges: ledger.charges.map((row) =>
+      row.id === charge.id ? { ...row, receipts, settled } : row,
+    ),
   };
 }
 

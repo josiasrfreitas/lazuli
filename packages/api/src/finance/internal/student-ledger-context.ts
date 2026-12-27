@@ -10,6 +10,7 @@ import type { ClosedEnrollment } from "./student-ledger-closing.js";
 import type { WrittenSheet } from "./student-ledger-sheet-record.js";
 import type { Target } from "./student-ledger-funding.js";
 import type { SoldBook } from "./student-ledger-books.js";
+import type { PlannedTerms } from "./material-schedule.js";
 import type { FinanceDatabase } from "./shared.js";
 
 export type LedgerActor = { id: string; name: string };
@@ -39,6 +40,9 @@ export type LedgerContext = {
   /** Filled along the way: what `closing` did. */
   closed: ClosedEnrollment | null;
   books: NonNullable<SaveStudentLedgerInput["books"]>;
+  sales: NonNullable<SaveStudentLedgerInput["sales"]>;
+  /** Filled along the way: how each installment of a catalog book is expected to come in. */
+  planned: Map<string, PlannedTerms>;
   /** Filled along the way: what `books` sold. */
   sold: SoldBook[];
   /** Filled along the way: the order a new charge goes into, by charge or by what they share. */
@@ -74,7 +78,7 @@ export function ledgerContext(
   database: FinanceDatabase,
   input: Pick<LedgerContext, "studentId" | "actor" | "now" | "text" | "commandId"> &
     Partial<
-      Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments" | "books"> &
+      Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments" | "books" | "sales"> &
         Pick<LedgerContext, "closing" | "sheet" | "undoing" | "onePayer">
     > & { risks?: LedgerContext["risks"] | undefined },
 ): LedgerContext {
@@ -96,6 +100,8 @@ export function ledgerContext(
     undoing: input.undoing ?? [],
     closed: null,
     books: input.books ?? [],
+    sales: input.sales ?? [],
+    planned: new Map(),
     sold: [],
     orders: new Map(),
     risks: input.risks === null ? null : (input.risks ?? []),

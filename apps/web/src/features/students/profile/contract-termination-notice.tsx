@@ -56,7 +56,7 @@ export function ContractTerminationNotice({
 
 const UNDO_LABELS = {
   PAUSE: copyPt.undoPause,
-  COMPLETION: copyPt.undoCompletion,
+  COMPLETION: copyPt.renewalUndoFinish,
   WITHDRAWAL: copyPt.undoTermination,
 };
 

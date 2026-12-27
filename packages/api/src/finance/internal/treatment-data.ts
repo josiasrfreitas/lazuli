@@ -8,6 +8,7 @@ import { isNegotiableInstallment, saoPauloDateOnly } from "@lazuli/domain";
 import { sql } from "kysely";
 import { badRequest } from "../../trpc/errors.js";
 import { chargeDescription } from "./charge-source.js";
+import { owedTodayByCharge } from "./installments-owed.js";
 import { ledgerQuery } from "./installments-query.js";
 import { loadSettlementItems, settlementLine } from "./settlement-data.js";
 import { type FinanceDatabase, toDateOnlyString } from "./shared.js";
@@ -27,6 +28,8 @@ export type TreatmentRow = {
   dueDate: string;
   balanceCents: number;
   chargesCents: number;
+  /** Agreed for paying late and not on the books yet, so no agreement here forgives it. */
+  agreedLateFeeCents: number;
   suspendedUntil: string | null;
 };
 
@@ -109,6 +112,9 @@ export function treatmentParty(parties: Map<string, TreatmentParty>, id: string)
   return party;
 }
 
+const studentOf = (party: TreatmentParty | undefined): string | null =>
+  !party || party.key.startsWith("payer:") ? null : (party.key.split(":")[0] ?? null);
+
 export async function treatmentInstallments(
   database: FinanceDatabase,
   input: { values: FinancialTreatmentInstallments; now: Date },
@@ -140,11 +146,16 @@ export async function treatmentInstallments(
   const selected = [...described.keys()];
   const parties = await treatmentParties(database, { ids: selected, studentId: values.studentId });
   const items = await loadSettlementItems(database, selected);
+  const owed = await owedTodayByCharge(database, {
+    overdue: selected.map((id) => ({ id, studentId: studentOf(parties.get(id)), bookedCents: 0 })),
+    now,
+  });
   const rows = items
     .filter((item) => parties.has(item.id))
     .map((item) => {
       const { quote } = settlementLine({ item, date: saoPauloDateOnly(now), now });
       const ledger = described.get(item.id);
+      const balanceCents = quote.balanceCents + quote.newInterestCents;
       return {
         id: item.id,
         party: treatmentParty(parties, item.id),
@@ -157,8 +168,9 @@ export async function treatmentInstallments(
           description: ledger?.description ?? null,
         }),
         dueDate: toDateOnlyString(item.dueDate),
-        balanceCents: quote.balanceCents + quote.newInterestCents,
+        balanceCents,
         chargesCents: quote.outstandingChargesCents,
+        agreedLateFeeCents: Math.max(0, (owed.get(item.id) ?? 0) - balanceCents),
         suspendedUntil: item.suspendedUntil ? toDateOnlyString(item.suspendedUntil) : null,
       };
     })

@@ -30,6 +30,7 @@ const FIELDS: Partial<Record<keyof LedgerCharge, string>> = {
   settled: "divisão do recebido",
   extended: "prazo dado",
   canceled: "cancelamento",
+  bookKept: "livro que fica com o aluno",
   past: "cobrança antiga",
 };
 const ENROLLMENT_FIELDS: Partial<Record<keyof LedgerEnrollment, string>> = {
@@ -91,9 +92,14 @@ function plainSettled({ settled, receipts }: LedgerCharge): Settled | null {
   return { ...rest, lateFee: 0, interest: lateFee + interest };
 }
 
-function plainCharge(charge: LedgerCharge, enrollment: LedgerEnrollment | undefined): LedgerCharge {
+function plainCharge(
+  { bookKept, ...charge }: LedgerCharge,
+  enrollment: LedgerEnrollment | undefined,
+): LedgerCharge {
   return {
     ...charge,
+    // Only a canceled book can be kept.
+    ...(bookKept && charge.canceled && charge.kind === "MATERIAL" && { bookKept }),
     own: plainOwn(charge, enrollment),
     credits: plainCredits(charge.credits),
     receipts: charge.receipts.toSorted(
@@ -117,6 +123,15 @@ export function plainFacts({ enrollments, charges }: Facts): Facts {
     charges: charges.map((row) => plainCharge(row, known.get(row.enrollmentId ?? ""))),
   };
 }
+
+/**
+ * The same receipts told apart in another way between late fee and interest. The sum is the same, so
+ * the comparison of plain facts does not see it.
+ */
+export const movesSplit = (now: LedgerCharge | null, wanted: LedgerCharge | null): boolean =>
+  Boolean(now?.settled && wanted?.settled) &&
+  now!.settled!.lateFee !== wanted!.settled!.lateFee &&
+  sameFacts(plainCharge(now!, undefined).receipts, plainCharge(wanted!, undefined).receipts);
 
 const facts = ({ enrollments, charges }: Facts): LedgerFacts => ({ enrollments, charges });
 

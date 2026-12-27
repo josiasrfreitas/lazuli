@@ -14,15 +14,11 @@ import {
 import { TableSearch } from "~/components/table-search";
 import { CONTRACT_SEARCH_MAX_LENGTH, type ContractFilters } from "./contract-filters";
 import { trpc } from "~/lib/trpc";
+import { STATUS_LABELS } from "./contract-record";
 
 const PARTY_RESULT_LIMIT = 20;
-const STATUS_OPTIONS = [
-  { id: "INADIMPLENTE", label: copyPt.pastDue },
-  { id: "EM_DIA", label: copyPt.upToDate },
-  { id: "QUITADO", label: copyPt.paidInFull },
-  { id: "SEM_SALDO", label: copyPt.noBalanceToBeCharged },
-  { id: "CANCELADO", label: copyPt.cancelledFeminine },
-];
+const STATUS_OPTIONS = Object.entries(STATUS_LABELS).map(([id, label]) => ({ id, label }));
+const MISSING_IDS = { CONTRACT: ["contrato"], CLASS: ["turma"], NONE: [] };
 type PartyRow = { id: string; name: string };
 type PartyResultInput = {
   query: string;
@@ -133,7 +129,7 @@ function contractPartyFilterFields(input: ContractPartyFiltersInput): TableFilte
 function contractTermFilterField(filters: ContractFilters): TableFilterField {
   return {
     id: "term",
-    label: copyPt.effectivePeriod,
+    label: copyPt.period,
     kind: "period",
     from: filters.startsFrom ?? "",
     to: filters.endsTo ?? "",
@@ -145,6 +141,22 @@ function contractTermFilterField(filters: ContractFilters): TableFilterField {
       filters.setFilters({ vigenciaDe: from || null, vigenciaAte: to || null });
     },
     onClear: () => filters.setFilters({ vigenciaDe: null, vigenciaAte: null }),
+  };
+}
+
+function missingFilterField({ missing, setFilters }: ContractFilters): TableFilterField {
+  return {
+    id: "missing",
+    label: copyPt.contractsMissing,
+    kind: "options",
+    promoted: true,
+    options: [
+      { id: "contrato", label: copyPt.noContract },
+      { id: "turma", label: copyPt.noClass },
+    ],
+    selected: MISSING_IDS[missing ?? "NONE"],
+    onChange: (ids) => setFilters({ falta: ids.at(-1) ?? null }),
+    onClear: () => setFilters({ falta: null }),
   };
 }
 
@@ -211,6 +223,7 @@ function useContractFilterFields(filters: ContractFilters): TableFilterField[] {
       onChange: (ids) => filters.setFilters({ material: ids.at(-1) ?? null }),
       onClear: () => filters.setFilters({ material: null }),
     },
+    missingFilterField(filters),
     contractTermFilterField(filters),
     contractStatusFilterField(filters),
     {
@@ -245,7 +258,7 @@ function ContractSearch({ filters }: { filters: ContractFilters }): ReactElement
 }
 
 const FOLLOW_UP_INLINE_MIN_WIDTH = 840;
-const NEW_CONTRACT_LABEL_MIN_WIDTH = 600;
+const NEW_ENROLLMENT_LABEL_MIN_WIDTH = 600;
 
 export function ContractsToolbar({
   filters,
@@ -301,13 +314,14 @@ export function ContractsToolbar({
               vigenciaAte: null,
               modalidade: null,
               situacao: null,
+              falta: null,
             })
           }
         />
         <Button onClick={onNew} size="sm">
           <Plus aria-hidden="true" className="size-4" />
-          <span className={width < NEW_CONTRACT_LABEL_MIN_WIDTH ? "sr-only" : undefined}>
-            {copyPt.newContract}
+          <span className={width < NEW_ENROLLMENT_LABEL_MIN_WIDTH ? "sr-only" : undefined}>
+            {copyPt.ledgerNewEnrollment}
           </span>
         </Button>
       </div>

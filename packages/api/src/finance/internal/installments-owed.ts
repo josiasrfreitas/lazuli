@@ -17,7 +17,13 @@ export async function owedTodayByCharge(
   const owed = new Map(overdue.map((row) => [row.id, row.bookedCents]));
   const studentIds = new Set(overdue.flatMap(({ studentId }) => (studentId ? [studentId] : [])));
   if (studentIds.size === 0) return owed;
-  for (const ledger of await readStudentLedgers(database, { studentIds: [...studentIds], now }))
+  const chargeIds = [...owed.keys()];
+  const ledgers = await readStudentLedgers(database, {
+    studentIds: [...studentIds],
+    chargeIds,
+    now,
+  });
+  for (const ledger of ledgers)
     for (const charge of ledger.charges)
       if (owed.has(charge.id))
         owed.set(charge.id, owedToday(accountOf(ledger, charge), ledger.today));

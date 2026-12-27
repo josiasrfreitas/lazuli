@@ -61,12 +61,64 @@ async function committed(
     await db.studentLedgerCommand.deleteMany({ where: { studentId } });
     await db.installment.deleteMany({ where: { orderId, deletedAt } });
     await db.orderBeneficiary.deleteMany({ where: { orderId, deletedAt } });
+    await db.materialOrderItem.deleteMany({ where: { orderId } });
     await db.materialOrder.deleteMany({ where: { orderId } });
     await db.order.deleteMany({ where: { id: orderId, deletedAt } });
     await db.payer.deleteMany({ where: { documentNumber: PERSON.documentNumber } });
     await db.student.deleteMany({ where: { id: studentId, deletedAt } });
   }
 }
+
+/** Two people with the same page open, each selling the same book of the catalog. */
+void test("the same book sold twice at the same time is one sale, and another only when confirmed", async () => {
+  const key = randomUUID();
+  const line = await db.productLine.create({
+    data: {
+      key,
+      name: key,
+      tracks: {
+        create: {
+          name: key,
+          stages: { create: { name: "Essentials 1", internalCode: "E1", sequence: 1 } },
+        },
+      },
+    },
+    include: { tracks: { include: { stages: true } } },
+  });
+  const [track] = line.tracks;
+  const stageId = track!.stages[0]!.id;
+  try {
+    await committed(async (studentId, request) => {
+      const sale = (extra: Partial<SaveStudentLedgerInput> = {}): SaveStudentLedgerInput => {
+        const values = request();
+        const chargeIds = values.charges.put.map(({ id }) => id);
+        return { ...values, books: [{ stageIds: [stageId], chargeIds }], ...extra };
+      };
+      const sales = (): Promise<number> =>
+        db.materialOrder.count({ where: { stageId, order: { deletedAt: null } } });
+      const results = await Promise.allSettled([save(sale()), save(sale())]);
+      assert.deepEqual(results.map(({ status }) => status).toSorted(), ["fulfilled", "rejected"]);
+      assert.equal(await sales(), 1);
+      const { version, details } = await finance(db, ADMIN.id).studentLedger({ studentId, now });
+      const [seen] = details.soldBooks;
+      const confirmed = (): SaveStudentLedgerInput => {
+        const values = sale({ version, newPayer: undefined });
+        return {
+          ...values,
+          books: values.books!.map((book) => ({ ...book, soldBeforeIds: [seen!.orderId] })),
+        };
+      };
+      await assert.rejects(save(sale({ version, newPayer: undefined })), /já foi vendido/);
+      const both = await Promise.allSettled([save(confirmed()), save(confirmed())]);
+      assert.deepEqual(both.map(({ status }) => status).toSorted(), ["fulfilled", "rejected"]);
+      assert.equal(await sales(), 2);
+    });
+  } finally {
+    await db.stage.deleteMany({ where: { trackId: track!.id } });
+    await db.track.delete({ where: { id: track!.id } });
+    await db.productLine.delete({ where: { id: line.id } });
+  }
+});
 
 const written = async (studentId: string): Promise<number[]> => [
   await db.order.count({ where: { beneficiaries: { some: { studentId } } } }),

@@ -1,7 +1,6 @@
 import { settleRegistrations } from "@lazuli/db/registrations";
 import { enrollmentFeeOrderData } from "./contract-enrollment-fee.js";
 import { materialOrderData, receiveNewMaterial } from "./contract-materials.js";
-import { readMaterialCoverage } from "@lazuli/db/material-purchases";
 import { assertBooksNotSold } from "./material-resale.js";
 import { searchIds } from "../../search.js";
 import { createHash } from "node:crypto";
@@ -17,7 +16,6 @@ import type { CreateMonthlyContractInput } from "@lazuli/validators";
 import { TRPCError } from "@trpc/server";
 
 import { contractSelect, toRow, type ContractListRow } from "./contracts-select.js";
-import { groupedContractPage } from "./grouped-contract-page.js";
 import { contractStatusPage } from "./contract-status-page.js";
 import { overdueTodayByContract } from "./overdue-contracts.js";
 import { createStudent } from "../../students/data.js";
@@ -459,8 +457,6 @@ type ContractListOptions = {
   query?: string;
   payerId?: string | undefined;
   studentId?: string | undefined;
-  followUp?: boolean | undefined;
-  grouped?: boolean | undefined;
   materialState?: "ACQUIRED" | "PLANNED" | undefined;
   scheduleType?: "REGULAR" | "PERSONALIZED" | "VIP" | undefined;
   startsFrom?: string | undefined;
@@ -497,41 +493,6 @@ function contractListWhere(options: ContractListOptions): Prisma.ContractWhereIn
 
 const CONTRACT_PAGE_SIZE = 25;
 
-async function listGroupedContracts(
-  database: FinanceDatabase,
-  options: ContractListOptions & { now: Date },
-): ReturnType<typeof listContracts> {
-  const grouped = await groupedContractPage(database, options);
-  const contracts = await database.contract.findMany({
-    where: { id: { in: grouped.ids } },
-    select: contractSelect,
-  });
-  const overdue = await overdueTodayByContract(database, { contracts, now: options.now });
-  const byId = new Map(contracts.map((contract) => [contract.id, contract]));
-  const coverage = await readMaterialCoverage(database, [
-    ...new Set(contracts.map((row) => row.student.id)),
-  ]);
-  return {
-    rows: grouped.ids.flatMap((id) => {
-      const row = byId.get(id);
-      if (!row) return [];
-      const materials = grouped.materials.get(row.student.id) ?? [];
-      return [
-        {
-          ...toRow(row, { now: options.now, coverage: coverage.get(row.student.id) }),
-          overdueTodayCents: overdue.get(id) ?? 0,
-          renewalPending: grouped.renewals.has(id),
-          materialDue: materials.find((book) => book.status === "ACQUIRE")?.name ?? null,
-          materialOutlook: materials,
-        },
-      ];
-    }),
-    page: options.page,
-    pageSize: CONTRACT_PAGE_SIZE,
-    total: grouped.total,
-  };
-}
-
 export async function listContracts(
   database: FinanceDatabase,
   options: ContractListOptions,
@@ -543,9 +504,6 @@ export async function listContracts(
 }> {
   const { page, now = new Date() } = options;
   const pageSize = CONTRACT_PAGE_SIZE;
-  if (options.grouped) {
-    return listGroupedContracts(database, { ...options, now });
-  }
   const where = contractListWhere(options);
   if (options.query) {
     const [students, payers] = await Promise.all([

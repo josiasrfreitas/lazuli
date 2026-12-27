@@ -10,9 +10,12 @@ const LIST_WAIT_MS = 1500;
 
 type Refresh = "updated" | "updating" | "failed";
 
-function announcePayment(payment: RegisteredPayment, refresh: Refresh): void {
+/** The payment itself, or what the student's record wrote about it. */
+type News = RegisteredPayment | string;
+
+function announcePayment(payment: News, refresh: Refresh): void {
   toastManager.add({
-    title: registeredMessage(payment),
+    title: typeof payment === "string" ? payment : registeredMessage(payment),
     ...(refresh === "updating" && { description: copyPt.chargesAreStillUpdating }),
     ...(refresh === "failed" && { description: copyPt.chargesCouldNotBeUpdated }),
     type: refresh === "failed" ? "warning" : "success",
@@ -30,7 +33,7 @@ function screen(): string {
  * Says the payment is in once the charges on screen show it. The payment is already saved, so a
  * slow or failed refresh never holds the confirmation back: it is named instead.
  */
-export function useAnnouncePayment(): (payment: RegisteredPayment) => Promise<void> {
+export function useAnnouncePayment(): (payment: News) => Promise<void> {
   const utils = trpc.useUtils();
   async function refresh(): Promise<Refresh> {
     // Joins the refetch already under way, the payment dialog's.

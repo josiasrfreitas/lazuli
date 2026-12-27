@@ -78,6 +78,9 @@ export type ChargeRow = {
   due: string;
   cents: number;
   recordedLate: boolean;
+  bookKept: boolean;
+  /** Only without a contract. */
+  payer: Payer | null;
   waived: boolean;
   canceled: boolean;
   agreedTerms: string | null;
@@ -110,6 +113,7 @@ export type LedgerRows = {
   renegotiations: (Omit<Details["renegotiations"][number], "enrollmentId"> & {
     contractId: string;
   })[];
+  soldBooks: Details["soldBooks"];
   /** Of the newest charge without a contract. */
   lastPayer: Payer | null;
   classes: { id: string; name: string }[];
@@ -121,7 +125,12 @@ export type LedgerRows = {
 export const NO_METHOD = "NOT_INFORMED";
 
 /** One student by id, or by the column of a query over several. */
-type Reader = { studentId: string | Prisma.Sql; today: string };
+type Reader = {
+  studentId: string | Prisma.Sql;
+  today: string;
+  /** Only these charges, for who needs nothing of the others; all of them when left out. */
+  chargeIds?: readonly string[] | undefined;
+};
 
 /** Only students who share a payer can be received together, so only their changes are read. */
 const elsewhereJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.sql`
@@ -304,7 +313,7 @@ const receiptsJson = Prisma.sql`
         ) found) receipt where receipt.place = 1)
 `;
 
-const chargesJson = (): Prisma.Sql => Prisma.sql`
+const chargesJson = ({ chargeIds }: Pick<Reader, "chargeIds">): Prisma.Sql => Prisma.sql`
       'charges', (select coalesce(json_agg(json_build_object(
         'id', installment.id,
         'kind', "order".kind,
@@ -314,6 +323,9 @@ const chargesJson = (): Prisma.Sql => Prisma.sql`
         'due', installment.due_date,
         'cents', installment.amount_cents,
         'recordedLate', installment.recorded_late,
+        'bookKept', installment.book_kept,
+        'payer', (select json_build_object('id', payer.id, 'name', payer.name)
+          from "Payer" payer where payer.id = "order".payer_id),
         'waived', installment.waived_at is not null,
         'canceled', "order".cancelled_at is not null,
         'agreedTerms', installment.agreed_terms::text,
@@ -360,6 +372,7 @@ const chargesJson = (): Prisma.Sql => Prisma.sql`
         join "Order" "order" on "order".id = own_order.id
         join "Installment" installment on installment.order_id = "order".id
           and installment.deleted_at is null and installment.excess_of_id is null
+          ${chargeIds ? Prisma.sql`and installment.id = any(${chargeIds}::uuid[])` : Prisma.empty}
         left join "MaterialOrder" material on material.order_id = "order".id)
 `;
 
@@ -413,6 +426,21 @@ const optionsJson = (input: Pick<Reader, "today">): Prisma.Sql => Prisma.sql`
         'actorName', actor_name
       ) order by created_at desc, id), '[]') from "ContractRenegotiation"
         where contract_id in (select id from contract) and deleted_at is null),
+      'soldBooks', (select coalesce(json_agg(json_build_object(
+        'stageId', stage_id, 'name', name, 'orderId', id, 'on', sold_on
+      ) order by stage_id), '[]') from (
+        select distinct on (book.stage_id) book.stage_id, stage.name, "order".id,
+          ("order".created_at at time zone 'America/Sao_Paulo')::date as sold_on
+        from own_order
+        join "Order" "order" on "order".id = own_order.id and "order".cancelled_at is null
+        join "MaterialOrder" material on material.order_id = "order".id
+        cross join lateral (
+          select stage_id from "MaterialOrderItem" where order_id = "order".id
+          union select material.stage_id
+        ) book
+        join "Stage" stage on stage.id = book.stage_id
+        order by book.stage_id, "order".created_at desc, "order".id
+      ) sold),
       'lastPayer', (select json_build_object('id', payer.id, 'name', payer.name)
         from own_order join "Order" "order" on "order".id = own_order.id
         join "Payer" payer on payer.id = "order".payer_id and payer.deleted_at is null
@@ -443,7 +471,7 @@ const ledgerSql = (input: Reader): Prisma.Sql => Prisma.sql`
       'linking', ${Prisma.raw(REGISTRATION_FACTS)},
       ${agreementsJson()},
       ${staysJson(input)},
-      ${chargesJson()},
+      ${chargesJson(input)},
       ${moneyKeptJson(input)},
       ${elsewhereJson(input)},
       ${optionsJson(input)}
@@ -462,12 +490,15 @@ export async function loadLedgerRows(
 /** The same reading for the students a list shows; `student` is the name each reading uses inside. */
 export async function loadLedgerRowsOf(
   database: Pick<FinanceDatabase, "$queryRaw">,
-  { studentIds, today }: { studentIds: readonly string[]; today: string },
+  {
+    studentIds,
+    ...reader
+  }: { studentIds: readonly string[] } & Pick<Reader, "today" | "chargeIds">,
 ): Promise<{ studentId: string; ledger: LedgerRows }[]> {
   if (studentIds.length === 0) return [];
   return database.$queryRaw`
     select listed.id as "studentId", own.ledger from "Student" listed
-    cross join lateral (${ledgerSql({ studentId: Prisma.sql`listed.id`, today })}) own
+    cross join lateral (${ledgerSql({ studentId: Prisma.sql`listed.id`, ...reader })}) own
     where listed.id = any(${studentIds}::uuid[])
   `;
 }

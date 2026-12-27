@@ -817,7 +817,7 @@ void test("money given back leaves its discount on the charge, and it is not off
     on: "2026-06-08",
     cents: 22_500,
   });
-  const owed = quoteIn(givenBack(paid, "a"), "a", TODAY);
+  const owed = quoteIn(givenBack(paid, "a", { on: TODAY }), "a", TODAY);
   assert.deepEqual([owed.late, owed.punctual], [true, 0]);
   assert.equal(quoteIn(withoutLastReceipt(paid, "a"), "a", TODAY).punctual, 2500);
 });

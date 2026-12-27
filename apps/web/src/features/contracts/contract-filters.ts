@@ -18,7 +18,12 @@ const parsers = {
   material: parseAsString,
   modalidade: parseAsString,
   situacao: parseAsString,
+  falta: parseAsString,
   pagina: parseAsString,
+};
+const MISSING: Partial<Record<string, "CONTRACT" | "CLASS">> = {
+  contrato: "CONTRACT",
+  turma: "CLASS",
 };
 type Params = { [K in keyof typeof parsers]: string | null };
 export type ContractFilters = {
@@ -31,6 +36,7 @@ export type ContractFilters = {
   startsFrom: string | undefined;
   endsTo: string | undefined;
   status: z.infer<typeof statusSchema> | undefined;
+  missing: "CONTRACT" | "CLASS" | undefined;
   page: number;
   setFilters: (patch: Partial<Params>) => void;
   setPage: (page: number) => void;
@@ -60,6 +66,7 @@ export function useContractFilters(): ContractFilters {
     startsFrom,
     endsTo,
     status: valid(statusSchema, params.situacao) as z.infer<typeof statusSchema> | undefined,
+    missing: MISSING[params.falta ?? ""],
     page,
   };
   const setFilters = useCallback(
@@ -79,11 +86,10 @@ export function useContractFilters(): ContractFilters {
 
 export function contractListInput(
   filters: ContractFilters,
-): RouterInputs["finance"]["listContracts"] {
+): RouterInputs["finance"]["listEnrollments"] {
   const { page, search, payerId, studentId, startsFrom, endsTo, status } = filters;
   return {
     page,
-    grouped: true,
     materialState: filters.materialState,
     followUp: filters.followUp,
     query: search.trim(),
@@ -93,5 +99,6 @@ export function contractListInput(
     startsFrom,
     endsTo,
     status,
+    missing: filters.missing,
   };
 }

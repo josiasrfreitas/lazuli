@@ -2,13 +2,22 @@ import { readMaterialCoverage, soldStages } from "@lazuli/db/material-purchases"
 import { TRPCError } from "@trpc/server";
 import type { FinanceDatabase } from "./shared.js";
 
+export async function lockMaterialSales(
+  database: FinanceDatabase,
+  studentId: string,
+): Promise<void> {
+  await database.$queryRaw`
+    SELECT pg_advisory_xact_lock(hashtextextended(${`material-sale:${studentId}`}, 0)) IS NULL AS locked
+  `;
+}
+
 /**
  * A book is sold once per student. Suggestions and pickers already hide sold stages, but a
  * renewal opened before another sale, or a manual reselection, would still reach the server,
  * so every new material receivable is checked here, inside the saving transaction.
  *
  * Sales of one student are serialized by an advisory lock, so two concurrent saves cannot both
- * see the stage as unsold. A cancelled sale frees its book again; a forgiven one does not.
+ * see the stage as unsold. Only the student's finance page sells another copy, once confirmed. A cancelled sale frees its book again; a forgiven one does not.
  */
 export async function assertBooksNotSold(
   database: FinanceDatabase,
@@ -20,9 +29,7 @@ export async function assertBooksNotSold(
       code: "BAD_REQUEST",
       message: "O mesmo livro aparece mais de uma vez nesta venda.",
     });
-  await database.$queryRaw`
-    SELECT pg_advisory_xact_lock(hashtextextended(${`material-sale:${studentId}`}, 0)) IS NULL AS locked
-  `;
+  await lockMaterialSales(database, studentId);
   const coverage = await readMaterialCoverage(database, [studentId]);
   const sold = soldStages(coverage.get(studentId));
   const repeated = stageIds.filter((stageId) => sold.has(stageId));

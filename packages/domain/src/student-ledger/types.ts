@@ -45,6 +45,8 @@ export type Charge = {
   receipts: Receipt[];
   settled: Settled | null;
   canceled: boolean;
+  /** Of a canceled charge of a book: the debt is forgiven and the student keeps the book. */
+  bookKept?: true | undefined;
   /** Written down after the fact. The terms of the agreement apply all the same. */
   past: boolean;
   extended?: Extended | null | undefined;

@@ -17,14 +17,14 @@ import { linkEntries, lockInstallments } from "./payment-store.js";
 import { readClosed } from "./student-ledger-closing.js";
 import { readSoldBooks, sellAgain, takeBackBooks } from "./student-ledger-books.js";
 import { ledgerContext, type LedgerActor, type LedgerContext } from "./student-ledger-context.js";
-import { chargeTitle, factsChange, type Facts } from "./student-ledger-facts.js";
+import { chargeTitle, factsChange, movesSplit, type Facts } from "./student-ledger-facts.js";
 import { assertStillOwed } from "./student-ledger-owed.js";
 import { assertUnused, sheetAsStored } from "./student-ledger-sheet.js";
 import { holdFormation } from "./student-ledger-sheet-classes.js";
 import { readWritten } from "./student-ledger-sheet-record.js";
 import { reachLedger, type LedgerGoal } from "./student-ledger-write.js";
-import { resolvePayer } from "./orders.js";
 import { riskSentence } from "./student-ledger-risk.js";
+import { assertNewPerson, createPayer } from "./payers.js";
 import { chargeVersion } from "./student-ledger-others.js";
 import { readStudentLedger } from "./student-ledger.js";
 import { sortStrings, type FinanceDatabase } from "./shared.js";
@@ -252,24 +252,44 @@ const settledOthers = (changes: OtherChange[], reached: Map<string, Facts>): Oth
       reached.get(change.studentId)?.charges.find(({ id }) => id === change.id) ?? change.after,
   }));
 
-/** Someone new is only put on record when a charge is really in their name. */
+/** Someone new is put on record together with a charge in their name, or not at all. */
 async function payerFor({
   database,
-  values: { payerId, newPayer },
+  values: { payerId, newPayer, payerIsAnother },
   actor,
 }: Request<SaveStudentLedgerInput>): Promise<string | undefined> {
   if (newPayer) {
-    const payer = await resolvePayer({
-      database,
-      payer: { mode: "create", ...newPayer },
-      staffUserId: actor.id,
-    });
+    if (!payerIsAnother) await assertNewPerson(database, newPayer);
+    const payer = await createPayer({ database, values: newPayer, staffUserId: actor.id });
     return payer.id;
   }
   if (!payerId) return undefined;
   const known = await database.payer.findUnique({ where: { id: payerId }, select: { id: true } });
   if (!known) throw badRequest("O pagador escolhido não está mais no cadastro. Escolha outro.");
   return known.id;
+}
+
+/** Late fee and interest moved from one to the other have to be on the books as they were sent. */
+function assertSplits(put: LedgerCharge[], sides: { before: Facts; reached: Facts }): void {
+  const before = new Map(sides.before.charges.map((row) => [row.id, row]));
+  const reached = new Map(sides.reached.charges.map((row) => [row.id, row]));
+  const missed = put.find(
+    (charge) =>
+      movesSplit(before.get(charge.id) ?? null, charge) &&
+      movesSplit(reached.get(charge.id) ?? null, charge),
+  );
+  if (missed)
+    throw conflict(
+      `Nada foi salvo: ${chargeTitle(missed)} tem outros lançamentos que não deixam mudar só a divisão entre multa e juros. Retire o recebimento e lance de novo.`,
+    );
+}
+
+async function assertPayerUsed(database: FinanceDatabase, payerId: string): Promise<void> {
+  const order = await database.order.findFirst({ where: { payerId }, select: { id: true } });
+  if (!order)
+    throw badRequest(
+      "Nenhuma cobrança nova ficou com este pagador, e ele não foi cadastrado. Lance uma cobrança para ele.",
+    );
 }
 
 /** Saves everything that was previewed, or nothing. */
@@ -294,6 +314,8 @@ export async function saveStudentLedger(
   const payerId = await payerFor(request);
   const context = ledgerContext(database, { ...values, payerId, actor, now, onePayer: true });
   const reached = await reachLedger(context, [{ studentId, wanted }, ...others.goals]);
+  assertSplits(values.charges.put, { before: ledger, reached: reached.get(studentId)! });
+  if (values.newPayer && payerId) await assertPayerUsed(database, payerId);
   const change = factsChange(ledger, reached.get(studentId)!);
   await database.studentLedgerChange.create({
     data: {
@@ -315,13 +337,30 @@ export async function saveStudentLedger(
 const touches = (change: LedgerChange, id: string): boolean =>
   change.charges.some((row) => row.id === id) || change.enrollments.some((row) => row.id === id);
 
+/** Why an enrollment that another screen changed cannot be taken back. */
+function changedElsewhere(
+  ledger: StudentLedger,
+  { change, id }: { change: LedgerChange; id: string },
+): string {
+  const { before, after } = change.enrollments.find((pair) => pair.id === id)!;
+  const wanted = change.undone ? after : before;
+  const now = ledger.enrollments.find((row) => row.id === id);
+  const riskOnly = before && after && sameFacts({ ...before, risk: after.risk }, after);
+  if (!riskOnly || !now || now.risk !== wanted?.risk)
+    return "Esta matrícula mudou depois, em outra tela. Ajuste a matrícula à mão.";
+  const done = now.risk
+    ? "O risco já foi sinalizado na Formação de turmas."
+    : "O sinal de risco já foi tirado na Formação de turmas.";
+  return `${done} Não há o que ${change.undone ? "refazer" : "desfazer"}.`;
+}
+
 /** What stands in the way of undoing one change alone, with the way out. */
 function assertFlips(ledger: StudentLedger, change: LedgerChange): StudentLedger {
   const flipped = flipChange(ledger, change.id);
   const done = flipped.changes.find(({ id }) => id === change.id)!;
+  const charge = change.charges.find((pair) => !done.charges.some(({ id }) => id === pair.id));
   const missing =
-    change.charges.find((pair) => !done.charges.some(({ id }) => id === pair.id)) ??
-    change.enrollments.find((pair) => !done.enrollments.some(({ id }) => id === pair.id));
+    charge ?? change.enrollments.find((pair) => !done.enrollments.some(({ id }) => id === pair.id));
   if (!missing) return flipped;
   const position = ledger.changes.findIndex(({ id }) => id === change.id);
   const later = ledger.changes
@@ -329,10 +368,12 @@ function assertFlips(ledger: StudentLedger, change: LedgerChange): StudentLedger
     .findLast((row) => !row.undone && touches(row, missing.id));
   if (!later)
     throw conflict(
-      "Uma parte desta alteração mudou depois, em outra tela. Ajuste a cobrança à mão.",
+      charge
+        ? "Uma parte desta alteração mudou depois, em outra tela. Ajuste a cobrança à mão."
+        : changedElsewhere(ledger, { change, id: missing.id }),
     );
   throw conflict(
-    `Esta alteração não volta sozinha: “${later.text}” mudou a mesma cobrança depois. Desfaça essa primeiro ou volte para antes desta.`,
+    `Esta alteração não volta sozinha: “${later.text}” mudou a mesma ${charge ? "cobrança" : "matrícula"} depois. Desfaça essa primeiro ou volte para antes desta.`,
   );
 }
 
