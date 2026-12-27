@@ -2,6 +2,7 @@ import { priceAfterDiscountCents } from "@lazuli/domain";
 import copyPt from "../../../i18n/pt";
 import type { RouterOutputs } from "@lazuli/api";
 import { contractRestructurePreviewSchema, type ContractTermsPatch } from "@lazuli/validators";
+import { formatMessage } from "../../../i18n/format-message";
 import { formatBRLFromCents as money } from "~/lib/format";
 
 const CENTS_PER_REAL = 100;
@@ -177,7 +178,7 @@ function parseTerm(
 function schemaErrors(patch: ContractTermsPatch): TermErrors {
   const parsed = contractRestructurePreviewSchema.safeParse({
     contractId: SCHEMA_PROBE_ID,
-    operations: [{ type: "SET_TERMS", terms: patch }],
+    operations: [{ type: "SET_TERMS", terms: patch, scope: "UPCOMING" }],
   });
   const errors: TermErrors = {};
   for (const issue of parsed.success ? [] : parsed.error.issues) {
@@ -207,6 +208,31 @@ export function termsPatch(
   const changes = patch as ContractTermsPatch;
   if (Object.keys(changes).length === 0) return { patch: changes, errors };
   return { patch: changes, errors: { ...schemaErrors(changes), ...errors } };
+}
+
+type Reach = NonNullable<RouterOutputs["finance"]["previewContractRestructure"]["termsReach"]>;
+export type TermsScope = Reach["scope"];
+
+/** Applied to the whole contract, today's terms reach installments that had kept older ones. */
+export function scopedPatch(
+  { before, patch }: { before: ContractTerms; patch: ContractTermsPatch },
+  scope: TermsScope,
+): ContractTermsPatch {
+  return scope === "ALL" && Object.keys(patch).length === 0
+    ? { interestRatePctMonthly: before.interestRatePctMonthly }
+    : patch;
+}
+
+/** Which overdue installments keep the old terms, or what the new ones change in them. */
+export function reachText({ keepingOldTerms, overdue }: Reach): string | null {
+  if (keepingOldTerms > 0) return formatMessage(copyPt.formatContractTermsKept, keepingOldTerms);
+  if (overdue.count === 0) return null;
+  return formatMessage(
+    copyPt.formatContractTermsOverdue,
+    overdue.count,
+    money(overdue.beforeCents),
+    money(overdue.afterCents),
+  );
 }
 
 /** How a term reads in the preview, with its unit. */

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { z, type ContractRestructureUndo } from "@lazuli/validators";
 import { badRequest, conflict, notFound } from "../../trpc/errors.js";
+import { installmentTerms } from "./installment-terms.js";
 import { correctInterest } from "./restructure-interest.js";
 import { lockSchedule, numberByDueDate, saveOrder } from "./restructure-save.js";
 import {
@@ -12,7 +13,8 @@ import {
   type TuitionState,
   type UndoData,
 } from "./restructure-state.js";
-import { loadSettlementItems } from "./settlement-data.js";
+import { isSettled, saveInstallmentTerms } from "./restructure-terms-scope.js";
+import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 const TERM_FIELDS = new Set(["endsOn", "durationMonths"]);
@@ -80,6 +82,7 @@ function touches(undo: UndoData): Set<string> {
   return new Set([
     ...undo.installments.map((row) => row.id),
     ...Object.keys(undo.contract.after).map((field) => (TERM_FIELDS.has(field) ? "term" : "terms")),
+    ...(undo.terms?.length ? ["terms"] : []),
   ]);
 }
 
@@ -233,14 +236,28 @@ async function restoreInstallment(
 /** Corrections follow the dates and amounts, so the restored ones need their own. */
 async function correctRestored(
   database: FinanceDatabase,
-  input: { undo: UndoData; staffUserId: string; now: Date },
+  input: { undo: UndoData; previous: SettlementItem[]; staffUserId: string; now: Date },
 ): Promise<void> {
-  const { undo, staffUserId, now } = input;
-  const ids = undo.installments
-    .filter((row) => row.before && !row.before.deleted)
-    .map((row) => row.id);
-  const items = await loadSettlementItems(database, ids);
-  await correctInterest(database, { items, staffUserId, now });
+  const { undo, previous, staffUserId, now } = input;
+  const restored = new Set(
+    undo.installments.filter((row) => row.before && !row.before.deleted).map((row) => row.id),
+  );
+  const had = new Map(previous.map((item) => [item.id, installmentTerms(item)]));
+  const items = await loadSettlementItems(database, [...new Set([...had.keys(), ...restored])]);
+  const revised = items.filter((item) => {
+    const terms = had.get(item.id);
+    return terms && JSON.stringify(terms) !== JSON.stringify(installmentTerms(item));
+  });
+  // Settled since then under the undone terms: it keeps them, or it would open again.
+  for (const item of revised.filter((row) => isSettled(row)))
+    await saveInstallmentTerms(database, {
+      installmentId: item.id,
+      stored: had.get(item.id) ?? null,
+    });
+  const open = items.filter(
+    (item) => restored.has(item.id) || (revised.includes(item) && !isSettled(item)),
+  );
+  await correctInterest(database, { items: open, staffUserId, now });
 }
 
 async function restore(
@@ -254,6 +271,11 @@ async function restore(
 ): Promise<void> {
   const { contractId, undo, state, undoer } = input;
   const { staffUserId, now } = undoer;
+  const active = [...state.installments].filter(([, row]) => !row.state.deleted);
+  const previousItems = await loadSettlementItems(
+    database,
+    active.map(([id]) => id),
+  );
   const { endsOn, ...fields } = undo.contract.before;
   if (Object.keys(undo.contract.before).length > 0)
     await database.contract.update({
@@ -265,6 +287,8 @@ async function restore(
         }),
       },
     });
+  for (const row of undo.terms ?? [])
+    await saveInstallmentTerms(database, { installmentId: row.id, stored: row.before });
   // Created rows leave first, so nothing restored can meet them.
   const rows = undo.installments.toSorted(
     (left, right) => Number(left.before !== null) - Number(right.before !== null),
@@ -283,7 +307,7 @@ async function restore(
     await saveOrder(database, { orderId, staffUserId, dueDay });
     if (sale) await database.materialOrder.update({ where: { orderId }, data: sale });
   }
-  await correctRestored(database, { undo, staffUserId, now });
+  await correctRestored(database, { undo, previous: previousItems, staffUserId, now });
 }
 
 type UndoRequest = {

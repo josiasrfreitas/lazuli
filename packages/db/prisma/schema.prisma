@@ -214,6 +214,8 @@ model User {
   createdOrderBeneficiaries     OrderBeneficiary[]      @relation("OrderBeneficiaryCreator")
   updatedOrderBeneficiaries     OrderBeneficiary[]      @relation("OrderBeneficiaryUpdater")
   createdInstallments           Installment[]           @relation("InstallmentCreator")
+  createdRegistrations          Registration[]          @relation("RegistrationCreator")
+  updatedRegistrations          Registration[]          @relation("RegistrationUpdater")
   updatedInstallments           Installment[]           @relation("InstallmentUpdater")
   createdInstallmentAdjustments InstallmentAdjustment[] @relation("InstallmentAdjustmentCreator")
   updatedInstallmentAdjustments InstallmentAdjustment[] @relation("InstallmentAdjustmentUpdater")
@@ -324,6 +326,7 @@ model RateLimit {
 }
 
 model Student {
+  registrations Registration[]
   recordsNotes Note[]
   undatedIntake UndatedStudentIntake?
   healthPending StudentHealthPending?
@@ -637,6 +640,7 @@ model Stage {
 }
 
 model Enrollment {
+  registrations RegistrationEnrollment[]
   attendanceDeclarations AttendanceDeclaration[]
   id                     String                @id @default(uuid()) @db.Uuid
   createdAt              DateTime              @default(now()) @map("created_at") @db.Timestamptz
@@ -962,6 +966,10 @@ model Payer {
 }
 
 model Contract {
+  registrationId String? @unique @map("registration_id") @db.Uuid
+  registration Registration? @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  /// Taken off every tuition whatever the payment date; empty was never agreed.
+  fixedDiscountCents Int? @map("fixed_discount_cents")
   signedOn DateTime? @map("signed_on") @db.Date
   signatureRecordedById String? @map("signature_recorded_by_id") @db.Uuid
   signatureRecordedBy User? @relation(fields: [signatureRecordedById], references: [id], onDelete: Restrict)
@@ -1011,6 +1019,56 @@ model Contract {
   @@index([studentId])
 }
 
+/// Matrícula: one agreed period of the student in the school, with at most one contract and a
+/// sequence of classes. Enrollment is the link to one class.
+model Registration {
+  id          String    @id @default(uuid()) @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz
+  studentId   String    @map("student_id") @db.Uuid
+  /// Only while there is no contract, which otherwise says the period and the end.
+  startsOn    DateTime? @map("starts_on") @db.Date
+  endsOn      DateTime? @map("ends_on") @db.Date
+  endedOn     DateTime? @map("ended_on") @db.Date
+  risk        Boolean   @default(false)
+  renewedFromId String? @map("renewed_from_id") @db.Uuid
+  /// Run of the backfill script that made this row, so it can be undone; empty when staff did.
+  backfillRunId  String? @map("backfill_run_id") @db.Uuid
+  backfillReason String? @map("backfill_reason")
+  createdById String?   @map("created_by_id") @db.Uuid
+  updatedById String?   @map("updated_by_id") @db.Uuid
+  student     Student        @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  renewedFrom Registration?  @relation("RegistrationRenewal", fields: [renewedFromId], references: [id], onDelete: Restrict)
+  renewals    Registration[] @relation("RegistrationRenewal")
+  createdBy   User?          @relation("RegistrationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy   User?          @relation("RegistrationUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
+  contract    Contract?
+  orders      Order[]
+  enrollments RegistrationEnrollment[]
+
+  @@index([studentId])
+  @@index([renewedFromId])
+  @@index([createdById])
+  @@index([updatedById])
+  @@map("registrations")
+}
+
+/// A class can run through a renewal, so it may belong to more than one registration.
+model RegistrationEnrollment {
+  registrationId String   @map("registration_id") @db.Uuid
+  enrollmentId   String   @map("enrollment_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  backfillRunId  String?  @map("backfill_run_id") @db.Uuid
+  backfillReason String?  @map("backfill_reason")
+  registration   Registration @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  enrollment     Enrollment   @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+
+  @@id([registrationId, enrollmentId])
+  @@index([enrollmentId])
+  @@map("registration_enrollments")
+}
+
 model ContractRestructure {
   id String @id @default(uuid()) @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
@@ -1053,6 +1111,10 @@ model ContractRenegotiation {
 }
 
 model Order {
+  /// Only without a contract; an order of a contract belongs to the contract's registration.
+  registrationId String? @map("registration_id") @db.Uuid
+  registration Registration? @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  @@index([registrationId])
   material MaterialOrder?
   id                    String    @id @default(uuid()) @db.Uuid
   createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz
@@ -1115,6 +1177,10 @@ model OrderBeneficiary {
 }
 
 model Installment {
+  /// Name of this installment alone, when it differs from its order.
+  description String?
+  /// Written after the fact: no late fee or interest starts by itself.
+  recordedLate Boolean @default(false) @map("recorded_late")
   plannedPaymentMethod PaymentMethod? @relation(fields: [plannedMethod], references: [code], onDelete: NoAction, onUpdate: NoAction)
   plannedMethod String? @map("planned_method")
   plannedExternalInstallments Int? @map("planned_external_installments")
@@ -1132,6 +1198,8 @@ model Installment {
   dueDate               DateTime  @map("due_date") @db.Date
   waivedAt              DateTime? @map("waived_at") @db.Timestamptz
   waivedReason          String?   @map("waived_reason")
+  /// Terms this installment keeps when the contract changes them; empty follows the contract.
+  agreedTerms           Json?     @map("agreed_terms")
   overdueD30EmailSentAt DateTime? @map("overdue_d30_email_sent_at") @db.Timestamptz
   createdById           String?   @map("created_by_id") @db.Uuid
   updatedById           String?   @map("updated_by_id") @db.Uuid

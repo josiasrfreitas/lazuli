@@ -4,6 +4,7 @@ import {
   type SettlementInput,
   type SettlementPayment,
 } from "@lazuli/domain";
+import { installmentTerms } from "./installment-terms.js";
 import type { SettlementItem } from "./settlement-data.js";
 import { toDateOnlyString } from "./shared.js";
 
@@ -186,11 +187,11 @@ export function lastFactDate(history: SettlementHistory): string {
 
 /** A contract without a rate or a discount has no such term: nothing is worked out for it. */
 export function settlementTerms(item: SettlementItem): SettlementInput["terms"] {
-  const contract = termsContract(item);
+  const terms = installmentTerms(item);
   return {
     dueDate: toDateOnlyString(item.agreements[0]?.previousDueDate ?? item.dueDate),
-    monthlyPct: contract?.interestRatePctMonthly?.toNumber() ?? 0,
-    discountPct: contract?.punctualityDiscountPct?.toNumber() ?? 0,
+    monthlyPct: terms?.interestRatePctMonthly ?? 0,
+    discountPct: terms?.punctualityDiscountPct ?? 0,
   };
 }
 
@@ -204,7 +205,7 @@ export function termsContract(item: SettlementItem): SettlementItem["order"]["co
  * itself. It is charged once, so it is gone when a fine still stands or nothing is open.
  */
 export function suggestedLateFee(item: SettlementItem): { cents: number; after: string } | null {
-  const cents = termsContract(item)?.fixedLateFeeCents ?? 0;
+  const cents = installmentTerms(item)?.fixedLateFeeCents ?? 0;
   if (cents <= 0 || item.adjustments.some((row) => row.type === "LATE_FEE" && row.amountCents > 0))
     return null;
   const chargedCents = item.adjustments.reduce((sum, row) => sum + row.amountCents, 0);

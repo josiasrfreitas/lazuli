@@ -75,7 +75,9 @@ async function quoted(installmentId: string, date: string): Promise<Preview> {
 }
 
 async function saveFine(contractId: string): Promise<void> {
-  const operations = [{ type: "SET_TERMS" as const, terms: { fixedLateFeeCents: FINE } }];
+  const operations = [
+    { type: "SET_TERMS" as const, scope: "UPCOMING" as const, terms: { fixedLateFeeCents: FINE } },
+  ];
   const { version } = await caller().finance.previewContractRestructure({ contractId, operations });
   await caller().finance.confirmContractRestructure({
     contractId,

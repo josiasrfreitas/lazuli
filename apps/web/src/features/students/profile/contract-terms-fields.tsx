@@ -1,6 +1,13 @@
 "use client";
 import type { ReactElement } from "react";
-import { Field, FieldError, Input, Label } from "@lazuli/ui";
+import {
+  Field,
+  FieldError,
+  Input,
+  Label,
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@lazuli/ui";
 import { NarrativeField } from "~/features/shared/task-form";
 import { UnitField } from "~/features/settings/settings-sections";
 import { formatBRLFromCents as brl } from "~/lib/format";
@@ -21,6 +28,7 @@ import {
   type TermErrors,
   type TermField,
   type TermForm,
+  type TermsScope,
 } from "./contract-terms-model";
 import { MoneyField } from "./money-field";
 import styles from "./contract-terms.module.css";
@@ -160,5 +168,36 @@ export function TermsChanges({
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** Whether overdue installments keep the terms they had. */
+export function TermsScopeField({
+  scope,
+  disabled,
+  onScope,
+}: {
+  scope: TermsScope;
+  disabled: boolean;
+  onScope: (scope: TermsScope) => void;
+}): ReactElement {
+  return (
+    <div className="grid gap-2">
+      <span className={styles.legend}>{copyPt.contractTermsReach}</span>
+      <SegmentedControl
+        aria-label={copyPt.contractTermsReach}
+        value={scope}
+        disabled={disabled}
+        onValueChange={(value) => {
+          if (value === "ALL" || value === "UPCOMING") onScope(value);
+        }}
+      >
+        <SegmentedControlItem value="UPCOMING">{copyPt.contractTermsUpcoming}</SegmentedControlItem>
+        <SegmentedControlItem value="ALL">{copyPt.contractTermsAll}</SegmentedControlItem>
+      </SegmentedControl>
+      <p className="text-sm text-muted-foreground">
+        {scope === "ALL" ? copyPt.contractTermsAllHint : copyPt.contractTermsUpcomingHint}
+      </p>
+    </div>
   );
 }

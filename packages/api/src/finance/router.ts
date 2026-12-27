@@ -57,6 +57,7 @@ import {
   requestContractPreviewPdf,
   contractPreviewPdfStatus,
 } from "./contract-preview-pdf.js";
+import { ledgerProcedures } from "./ledger-procedures.js";
 import { restructureProcedures } from "./restructure-procedures.js";
 import { chargeProcedures } from "./charge-procedures.js";
 import { finance } from "./index.js";
@@ -87,6 +88,7 @@ const totalsProcedure = capabilityProcedure("revenue-totals");
 
 export const financeRouter = router({
   ...restructureProcedures,
+  ...ledgerProcedures,
   requestContractPreviewDocx,
   contractPreviewDocxStatus,
   requestContractPreviewPdf,

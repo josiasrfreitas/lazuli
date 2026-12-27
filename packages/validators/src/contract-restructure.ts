@@ -36,7 +36,17 @@ const termsPatch = z
   );
 export type ContractTermsPatch = z.infer<typeof termsPatch>;
 const operation = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("SET_TERMS"), terms: termsPatch }).strict(),
+  // From now on, overdue installments keep the old terms. For all, only settled ones do; sending
+  // a term as it is today extends today's terms to the installments that had kept others.
+  z
+    .object({
+      type: z.literal("SET_TERMS"),
+      terms: termsPatch,
+      scope: z.enum(["UPCOMING", "ALL"], {
+        required_error: "Escolha se as condições valem daqui para a frente ou no contrato todo.",
+      }),
+    })
+    .strict(),
   z.object({ type: z.literal("REMOVE"), installmentId: id }).strict(),
   z
     .object({ type: z.literal("ADD"), orderId: id, dueDate: civilDateSchema, amountCents: cents })

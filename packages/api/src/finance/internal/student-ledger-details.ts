@@ -1,0 +1,39 @@
+import type { StudentLedger } from "@lazuli/validators";
+import type { LedgerRows } from "./student-ledger-query.js";
+
+type Details = StudentLedger["details"];
+
+/** What surrounds the money: who pays, signatures, proofs and what was negotiated. */
+export function ledgerDetails(
+  rows: LedgerRows,
+  enrollmentOf: ReadonlyMap<string, string>,
+): Details {
+  const newest = rows.contracts.toSorted((left, right) =>
+    (right.startsOn ?? right.createdOn).localeCompare(left.startsOn ?? left.createdOn),
+  )[0];
+  const contracts: Details["contracts"] = {};
+  for (const row of rows.contracts) {
+    const { payer, signedOn, signatureVersion, scholarshipPct, scholarshipAgreement } = row;
+    contracts[enrollmentOf.get(row.id) ?? row.id] = {
+      payer,
+      signedOn,
+      signatureVersion,
+      scholarshipPct,
+      scholarshipAgreement,
+    };
+  }
+  return {
+    payer: newest?.payer ?? rows.lastPayer,
+    contracts,
+    payments: Object.fromEntries(
+      rows.charges.flatMap(({ receipts }) => receipts.map(({ id, payment }) => [id, payment])),
+    ),
+    agreements: rows.charges
+      .flatMap(({ id, agreements }) => agreements.map((row) => ({ ...row, chargeId: id })))
+      .toSorted((left, right) => right.on.localeCompare(left.on)),
+    renegotiations: rows.renegotiations.map(({ contractId, ...row }) => ({
+      ...row,
+      enrollmentId: enrollmentOf.get(contractId) ?? contractId,
+    })),
+  };
+}
