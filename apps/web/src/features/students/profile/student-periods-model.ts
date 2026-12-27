@@ -18,6 +18,7 @@ const STATUS_ORDER: readonly PeriodContract["status"][] = [
   "UPCOMING",
   "ENDED",
   "TERMINATED",
+  "PAUSED",
 ];
 
 /**

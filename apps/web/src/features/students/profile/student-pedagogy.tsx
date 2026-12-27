@@ -176,14 +176,27 @@ function NoCurrentEnrollment({
         {title}
       </h2>
       <p className="max-w-md text-sm leading-relaxed text-muted-foreground">{description}</p>
-      {!upcoming && !hasHistory && <StudentChooseClass studentId={studentId} />}
-      {!upcoming && hasHistory && active && (
-        <Button nativeButton={false} render={<Link href="/turmas" />}>
-          {copyPt.chooseStudentClass} <ArrowRight aria-hidden="true" />
-        </Button>
-      )}
+      {!upcoming && <ChooseClassAction {...{ hasHistory, studentId, active }} />}
     </section>
   );
+}
+
+/** The first class has its own step here; a returning student joins from the class itself. */
+function ChooseClassAction({
+  hasHistory,
+  studentId,
+  active,
+}: {
+  hasHistory: boolean;
+  studentId: string;
+  active: boolean;
+}): ReactElement | null {
+  if (!hasHistory) return <StudentChooseClass studentId={studentId} />;
+  return active ? (
+    <Button nativeButton={false} render={<Link href="/turmas" />}>
+      {copyPt.chooseStudentClass} <ArrowRight aria-hidden="true" />
+    </Button>
+  ) : null;
 }
 
 function emptyEnrollmentContent({

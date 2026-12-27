@@ -44,6 +44,7 @@ const STATUS: Record<PeriodContract["status"], { label: string; variant: BadgeVa
   UPCOMING: { label: copyPt.contractStatusUpcoming, variant: "info" },
   ENDED: { label: copyPt.contractStatusEnded, variant: "neutral" },
   TERMINATED: { label: copyPt.contractStatusTerminated, variant: "warning" },
+  PAUSED: { label: copyPt.contractStatusPaused, variant: "warning" },
 };
 
 export function StudentPeriodPicker({ periods }: { periods: StudentPeriods }): ReactElement | null {
