@@ -1,9 +1,10 @@
 import { Prisma } from "@lazuli/db/prisma";
 import { REGISTRATION_FACTS } from "@lazuli/db/registration-sync";
 import type { RegistrationFacts } from "@lazuli/domain/registration-links";
-import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
+import type { LedgerCharge, SignedPlan, StudentLedger } from "@lazuli/validators";
 import type { SettlementItem } from "./settlement-data.js";
 import type { FinanceDatabase } from "./shared.js";
+import { signedPlanSql } from "./signature.js";
 
 type Details = StudentLedger["details"];
 type Payer = { id: string; name: string };
@@ -11,6 +12,7 @@ export type RegistrationRow = {
   id: string;
   startsOn: string | null;
   endsOn: string | null;
+  endsOfDay: number | null;
   endedOn: string | null;
   createdOn: string;
   risk: boolean;
@@ -20,6 +22,7 @@ export type ContractRow = {
   registrationId: string | null;
   startsOn: string | null;
   endsOn: string | null;
+  endsOfDay: number | null;
   endedOn: string | null;
   createdOn: string;
   monthlyCents: number | null;
@@ -30,6 +33,7 @@ export type ContractRow = {
   payer: Payer;
   signedOn: string | null;
   signatureVersion: number;
+  signedPlan: SignedPlan | null;
   scholarshipPct: number;
   scholarshipAgreement: string | null;
 };
@@ -74,6 +78,7 @@ export type ChargeRow = {
   contractId: string | null;
   description: string | null;
   due: string;
+  ofDay: number | null;
   cents: number;
   recordedLate: boolean;
   bookKept: boolean;
@@ -186,7 +191,8 @@ const ownRows = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.sql`
 
 const agreementsJson = (): Prisma.Sql => Prisma.sql`
       'registrations', (select coalesce(json_agg(json_build_object(
-        'id', id, 'startsOn', starts_on, 'endsOn', ends_on, 'endedOn', ended_on, 'risk', risk,
+        'id', id, 'startsOn', starts_on, 'endsOn', ends_on, 'endsOfDay', ends_of_day,
+        'endedOn', ended_on, 'risk', risk,
         'createdOn', (created_at at time zone 'America/Sao_Paulo')::date
       ) order by id), '[]') from registration),
       'contracts', (select coalesce(json_agg(json_build_object(
@@ -194,6 +200,7 @@ const agreementsJson = (): Prisma.Sql => Prisma.sql`
         'registrationId', (select id from registration where id = contract.registration_id),
         'startsOn', starts_on,
         'endsOn', ends_on,
+        'endsOfDay', ends_of_day,
         'endedOn', (terminated_at at time zone 'America/Sao_Paulo')::date,
         'createdOn', (created_at at time zone 'America/Sao_Paulo')::date,
         'monthlyCents', monthly_amount_cents,
@@ -205,6 +212,7 @@ const agreementsJson = (): Prisma.Sql => Prisma.sql`
           from "Payer" payer where payer.id = contract.payer_id),
         'signedOn', signed_on,
         'signatureVersion', signature_version,
+        'signedPlan', ${signedPlanSql(Prisma.raw("contract"))},
         'scholarshipPct', scholarship_pct,
         'scholarshipAgreement', scholarship_agreement
       ) order by id), '[]') from contract)
@@ -275,6 +283,7 @@ const chargesJson = (): Prisma.Sql => Prisma.sql`
         'contractId', "order".contract_id,
         'description', coalesce(installment.description, "order".description, material.name),
         'due', installment.due_date,
+        'ofDay', installment.of_day,
         'cents', installment.amount_cents,
         'recordedLate', installment.recorded_late,
         'bookKept', installment.book_kept,

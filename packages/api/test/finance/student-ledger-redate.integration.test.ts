@@ -10,7 +10,7 @@ import { scenario } from "../support/restructure-scenario.js";
 void after(() => db.$disconnect());
 const TODAY = "2026-01-30";
 const LATE_FEE = 500;
-type Receipt = { on: string; cents: number; fee?: true; back?: number };
+type Receipt = { on: string; cents: number; fee?: boolean; back?: number };
 
 /** R$ 300, a late fee of R$ 5 or none, interest of R$ 6 a month and R$ 30 off when paid on time. */
 const run = (

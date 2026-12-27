@@ -353,5 +353,6 @@ export type {
   PayerOpenChargesInput,
   RevertStudentLedgerInput,
   SaveStudentLedgerInput,
+  SignedPlan,
   StudentLedger,
 } from "./student-ledger.js";

@@ -305,7 +305,7 @@ void test("several charges change, are canceled, come back and leave together", 
     await page.receive({ id: soon, on: TODAY, cents: 27_000 });
     const canceled = many({ do: "cancel" });
     assert.deepEqual(
-      canceled.kept.map(({ id }) => id),
+      canceled.kept.map(({ charge: { id } }) => id),
       [soon],
     );
     await assertSaves(page, canceled.ledger);

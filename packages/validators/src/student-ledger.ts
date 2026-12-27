@@ -23,6 +23,9 @@ const cents = z
   .nonnegative("O valor não pode ser negativo.")
   .max(MAX_CENTS, "O valor passa do limite de R$ 21.474.836,47.");
 
+const LONGEST_MONTH = 31;
+const dayOfMonthSchema = z.number().int().min(1).max(LONGEST_MONTH);
+
 /** Null was never agreed; zero was agreed as "none". Every term is money, never a percentage. */
 const termsSchema = z
   .object({
@@ -62,6 +65,8 @@ export const ledgerEnrollmentSchema = z
     agreed: z.boolean(),
     start: civilDateSchema,
     end: civilDateSchema,
+    /** The day of the month the end really falls on, while a short month holds it back. */
+    endOfDay: dayOfMonthSchema.optional(),
     endedOn: civilDateSchema.nullable(),
     /** Null while unknown, and for a full scholarship. */
     monthly: cents.nullable(),
@@ -124,6 +129,8 @@ export const ledgerChargeSchema = z
     description: z.string().trim().max(MAX_TEXT, `Use até ${MAX_TEXT} caracteres na descrição.`),
     enrollmentId: id.nullable(),
     due: civilDateSchema,
+    /** The day of the month it really falls on, while a short month holds it back. */
+    ofDay: dayOfMonthSchema.optional(),
     /** The agreed amount, before any discount, late fee or interest. */
     cents,
     /** Terms of this charge alone; an absent one follows the enrollment, null is without it. */
@@ -180,6 +187,16 @@ const ledgerChangeSchema = z
   })
   .strict();
 
+/** The tuition plan of a contract on the day it was signed. */
+const signedPlanSchema = z
+  .object({
+    count: z.number().int(),
+    totalCents: z.number().int(),
+    endsOn: civilDateSchema.nullable(),
+  })
+  .strict();
+export type SignedPlan = z.infer<typeof signedPlanSchema>;
+
 const payerSchema = z.object({ id, name: z.string() }).strict();
 
 /** Facts around the money that the page shows and other operations change: never part of a save. */
@@ -195,6 +212,8 @@ const ledgerDetailsSchema = z
           payer: payerSchema,
           signedOn: civilDateSchema.nullable(),
           signatureVersion: z.number().int(),
+          /** What was signed, when the plan is another by now; null while they are the same. */
+          signedPlan: signedPlanSchema.nullable(),
           scholarshipPct: z.number(),
           scholarshipAgreement: z.string().nullable(),
         })

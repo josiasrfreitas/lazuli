@@ -1,4 +1,5 @@
 import { priceAfterDiscountCents, settledFrom, type SettlementHistory } from "@lazuli/domain";
+import { holdsBack } from "@lazuli/domain/student-ledger";
 import { z, type LedgerCharge, type LedgerEnrollment } from "@lazuli/validators";
 import { storedTermsSchema } from "./installment-terms.js";
 import type { AdjustmentRow, ChargeRow, ContractRow } from "./student-ledger-query.js";
@@ -117,6 +118,8 @@ export function ledgerCharge(
       description: row.description ?? "",
       enrollmentId,
       due: row.due,
+      // Another screen may have changed the date without knowing about the day.
+      ...(row.ofDay !== null && holdsBack(row.due, row.ofDay) && { ofDay: row.ofDay }),
       cents,
       own: ownTerms(row, { contract, cents, discount }),
       credits: row.credits,

@@ -17,13 +17,14 @@ import {
   type StudentContractPreviewInput,
 } from "@lazuli/domain";
 import type { Prisma } from "@lazuli/db";
-import type { ChargeSource, ContractTerminationKind } from "@lazuli/validators";
+import type { ChargeSource, ContractTerminationKind, SignedPlan } from "@lazuli/validators";
 import { chargeDescription, chargeSource } from "./charge-source.js";
 import { sql } from "kysely";
 import { notFound } from "../../trpc/errors.js";
 import { ledgerQuery } from "./installments-query.js";
 import { STUDENT_NOT_FOUND_MESSAGE, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 import { readStudentPaymentHistory } from "./student-summary-history.js";
+import { signedPlans, type contractSignature } from "./signature.js";
 import { hasSettlement, terminationKind } from "./termination-snapshot.js";
 
 type LedgerInput = Parameters<typeof ledgerQuery>[0];
@@ -195,6 +196,7 @@ type ItemBalance = {
 };
 const studentContractSelect = {
   id: true,
+  signedOn: true,
   commandId: true,
   scholarshipPct: true,
   scholarshipAgreement: true,
@@ -298,6 +300,8 @@ type StudentContract = Prisma.ContractGetPayload<{ select: typeof studentContrac
 type StudentContractView = {
   id: string;
   draftTerms?: ReturnType<typeof draftTerms>;
+  /** When it was signed; the file made now is another one, and says so. */
+  signature?: Pick<ReturnType<typeof contractSignature>, "date" | "signedPlan">;
   hasDetail: boolean;
   scholarshipPct: number;
   scholarshipAgreement: string | null;
@@ -392,8 +396,13 @@ async function readStudentContractTerms(
   });
   const needHistory = contracts.some((row) => row.plannedBooks.length > 0);
   const history = needHistory ? await paidMaterialHistory(database, options) : [];
+  const changed = await signedPlans(
+    database,
+    contracts.map(({ id }) => id),
+  );
   return contracts.map((contract) =>
     projectStudentContract(contract, {
+      signedPlan: changed.get(contract.id) ?? null,
       balances,
       now: options.now,
       terms: draftTerms(contract, { asOf: options.asOf, history }),
@@ -407,8 +416,15 @@ const projectStudentContract = (
     balances,
     terms,
     now,
-  }: { balances: ItemBalance[]; terms: ReturnType<typeof draftTerms>; now: Date },
+    signedPlan,
+  }: {
+    balances: ItemBalance[];
+    terms: ReturnType<typeof draftTerms>;
+    now: Date;
+    signedPlan: SignedPlan | null;
+  },
 ): StudentContractView => ({
+  signature: { date: contract.signedOn && toDateOnlyString(contract.signedOn), signedPlan },
   draftTerms: terms,
   id: contract.id,
   hasDetail: Boolean(contract.commandId),

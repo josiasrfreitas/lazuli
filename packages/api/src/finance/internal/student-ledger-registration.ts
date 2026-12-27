@@ -66,18 +66,19 @@ export async function writePeriods(
   { database, studentId, actor }: LedgerContext,
   { before, wanted }: { before: Facts; wanted: Facts },
 ): Promise<void> {
-  const known = new Map(before.enrollments.map((row) => [row.id, row.end]));
-  for (const { id, start, end } of wanted.enrollments) {
-    if (!known.has(id) || known.get(id) === end) continue;
-    const endsOn = toDateOnly(end);
+  const known = new Map(before.enrollments.map((row) => [row.id, row]));
+  for (const { id, start, end, endOfDay } of wanted.enrollments) {
+    const now = known.get(id);
+    if (!now || (now.end === end && now.endOfDay === endOfDay)) continue;
+    const day = { endsOn: toDateOnly(end), endsOfDay: endOfDay ?? null };
     await database.registration.updateMany({
       where: { id, studentId },
-      data: { endsOn, updatedById: actor.id },
+      data: { ...day, updatedById: actor.id },
     });
     await database.contract.updateMany({
       where: { studentId, OR: [{ id }, { registrationId: id }] },
       data: {
-        endsOn,
+        ...day,
         ...(end > start && { durationMonths: nearestContractUnits({ start, end }) }),
       },
     });

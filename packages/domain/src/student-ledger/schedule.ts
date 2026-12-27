@@ -3,8 +3,9 @@ import {
   addMonths,
   dayOf,
   daysBetween,
-  endAfter,
+  dayOfEnd,
   fallsOn,
+  holdsBack,
   monthKey,
   monthsBetween,
 } from "./dates.js";
@@ -62,6 +63,28 @@ export function duesFrom(
   ).set(start.id, first);
 }
 
+/** The day an installment goes back to: the one it was held back from, or its sequence's. */
+export function dayOfDue(charges: readonly Charge[], row: Charge): number {
+  if (row.ofDay !== undefined && fallsOn(row.due, row.ofDay)) return row.ofDay;
+  const day = dayOfSequence(charges, row);
+  return fallsOn(row.due, day) ? day : dayOf(row.due);
+}
+/** Moved charges remember the day a short month held them back from, when no other one tells it. */
+export function withDays<T extends LedgerFacts>(ledger: T, days: ReadonlyMap<string, number>): T {
+  const charges = ledger.charges.map((row) => {
+    const day = days.get(row.id);
+    if (day === undefined || !holdsBack(row.due, day)) return row;
+    return dayOfDue(ledger.charges, row) === day ? row : { ...row, ofDay: day };
+  });
+  return { ...ledger, charges };
+}
+
+type Period = LedgerFacts["enrollments"][number];
+function endMovedBy({ endOfDay: _held, ...row }: Period, [months, day]: [number, number]): Period {
+  const end = addMonths(row.end, months, day);
+  return { ...row, end, ...(holdsBack(end, day) && { endOfDay: day }) };
+}
+
 /** The period goes along with the last installment, forward or back. */
 export function withEndMoved<T extends LedgerFacts>(
   { before, after }: { before: LedgerFacts; after: T },
@@ -75,8 +98,10 @@ export function withEndMoved<T extends LedgerFacts>(
     ...after,
     enrollments: after.enrollments.map((row) => {
       if (row.id !== enrollmentId || row.endedOn) return row;
-      const end = row.end === was ? last : endAfter(row.end, monthsBetween(was, last));
-      return { ...row, end: end < last ? last : end };
+      if (row.end === was && row.endOfDay === undefined) return { ...row, end: last };
+      const moved = endMovedBy(row, [monthsBetween(was, last), dayOfEnd(row)]);
+      // One left before the last installment on purpose stays as far from it.
+      return was <= row.end && moved.end < last ? { ...row, end: last } : moved;
     }),
   };
 }
@@ -105,7 +130,7 @@ export type Postponed<T> = {
 };
 /**
  * A due date changes and the unpaid installments after it keep their distance. The period goes
- * along with the last one. Paid installments never move, nor one whose date was agreed on its own.
+ * along with the last one, unless only this one moves. Paid installments never move, nor one whose date was agreed on its own.
  */
 export function postpone<T extends LedgerFacts>(
   ledger: T,
@@ -124,7 +149,9 @@ export function postpone<T extends LedgerFacts>(
   const charges = ledger.charges.map((item) =>
     withDue(ledger, item, dues.get(item.id) ?? item.due),
   );
-  const next = withEndMoved({ before: ledger, after: { ...ledger, charges } }, enrollment.id);
+  const next = move.onlyThis
+    ? { ...ledger, charges }
+    : withEndMoved({ before: ledger, after: { ...ledger, charges } }, enrollment.id);
   const end = next.enrollments.find(({ id }) => id === enrollment.id)?.end ?? enrollment.end;
   return {
     ledger: next,

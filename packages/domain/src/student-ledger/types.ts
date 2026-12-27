@@ -47,6 +47,8 @@ export type Charge = {
   description: string;
   enrollmentId: string | null;
   due: string;
+  /** The day of the month it really falls on, while a short month holds it back. */
+  ofDay?: number | undefined;
   cents: number;
   /** What this charge has of its own. Absent follows the enrollment; `null` is without it. */
   own: { [name in TermName]?: number | null | undefined };
@@ -81,6 +83,8 @@ export type LedgerEnrollment = {
   agreed: boolean;
   start: string;
   end: string;
+  /** The day of the month the end really falls on, while a short month holds it back. */
+  endOfDay?: number | undefined;
   endedOn: string | null;
   monthly: number | null;
   /** Tuitions it had before, so an installment left behind can still follow. */
