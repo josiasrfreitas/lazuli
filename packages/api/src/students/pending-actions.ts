@@ -6,6 +6,7 @@ import {
 } from "@lazuli/domain";
 import { isMinorInSaoPaulo } from "./date-rules.js";
 import { notFound } from "../trpc/errors.js";
+import { dateOnlyUtc } from "../enrollment/effective-date.js";
 
 const pendingStudentSelect = {
   id: true,
@@ -72,6 +73,8 @@ type PendingResult = {
   contract: PendingStudent["contracts"][number] | null;
   futurePlacement: PendingStudent["semesterPlacements"][number] | null;
   undatedIntake: PendingStudent["undatedIntake"];
+  /** The day a new student is set to start. Null for who already studied here. */
+  firstEntryOn: string | null;
   lead: PendingLead | null;
 };
 
@@ -165,6 +168,7 @@ export async function readStudentPendingActions(
     contract: options.finance ? (student.contracts[0] ?? null) : null,
     futurePlacement: student.semesterPlacements[0] ?? null,
     undatedIntake: student.undatedIntake,
+    firstEntryOn: await firstEntryDay(database, { studentId: student.id, now }),
     lead: lead
       ? {
           id: lead.id,
@@ -175,6 +179,32 @@ export async function readStudentPendingActions(
         }
       : null,
   };
+}
+
+/** The scheduled enrollment tells it. Without one, the proposal of this semester or the next does. */
+async function firstEntryDay(
+  database: Prisma.TransactionClient,
+  { studentId, now }: { studentId: string; now: Date },
+): Promise<string | null> {
+  const today = new Date(saoPauloDateOnly(now));
+  const enrollment = await database.enrollment.findFirst({
+    where: { studentId, deletedAt: null },
+    orderBy: { entryDate: "asc" },
+    select: { entryDate: true },
+  });
+  if (enrollment) return enrollment.entryDate > today ? dateOnlyUtc(enrollment.entryDate) : null;
+  const placement = await database.semesterPlacement.findFirst({
+    where: {
+      studentId,
+      mode: "ENTRY",
+      deletedAt: null,
+      declinedAt: null,
+      semester: { deletedAt: null, endDate: { gte: today } },
+    },
+    orderBy: { semester: { startDate: "asc" } },
+    select: { effectiveDate: true, semester: { select: { startDate: true } } },
+  });
+  return placement ? dateOnlyUtc(placement.effectiveDate ?? placement.semester.startDate) : null;
 }
 
 function updatePlacementAction(
