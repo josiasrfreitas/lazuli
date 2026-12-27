@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   accountOf,
+  chargeStatus,
   giveMoreTime,
   hasLaterFacts,
   NO_TERMS,
@@ -10,6 +11,7 @@ import {
   receivableOn,
   withReceipt,
   withoutLastReceipt,
+  takesMoney,
   type Account,
   type LedgerFacts,
   type NewReceipt,
@@ -115,4 +117,28 @@ void test("an agreement after a receipt holds it in place", () => {
   const time = { due: "2027-01-10", today: "2026-12-10" };
   const agreed = giveMoreTime(once, chargeIn(once), time);
   assert.equal(hasLaterFacts(accountIn(agreed)), true);
+});
+
+void test("an amount far above what is owed is never read as a late fee by itself", () => {
+  const read = (received: number, on: string) => {
+    const { expected } = receivableOn(accountIn(start), on);
+    return readReceipt({ expected, received, typedFee: null, withoutFees: false });
+  };
+  assert.equal(read(26_500, "2026-12-10").ask, false);
+  assert.equal(read(250_000, "2026-12-10").ask, true);
+  assert.equal(read(26_500, "2026-11-10").ask, false);
+  assert.equal(read(250_000, "2026-11-10").ask, true);
+});
+
+void test("credit fills one tuition after the other, and what is left stays with the enrollment", () => {
+  const ahead = ["2026-12-10", "2027-01-10"].map((due) => ({ ...chargeIn(start), id: due, due }));
+  const ledger = { ...start, charges: [...start.charges, ...ahead] };
+  const paid = receive(ledger, { id: "a", on: "2026-11-10", cents: 80_000, answer: "next" });
+  assert.deepEqual(
+    paid.charges.map(({ credits }) => credits.map(({ cents }) => cents)),
+    [[], [25_000], [25_000]],
+  );
+  assert.deepEqual(paid.enrollments[0]?.credits, [{ from: ID, cents: 5_000 }]);
+  const covered = accountOf(paid, paid.charges[1]!);
+  assert.deepEqual([chargeStatus(covered, "2027-03-01"), takesMoney(covered)], ["paid", false]);
 });

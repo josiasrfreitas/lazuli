@@ -114,8 +114,11 @@ export function DateBox({
   const entering = useRef(false);
   if (seen !== written) {
     setSeen(written);
-    setText(written);
-    setWrong(false);
+    // What could not be read stays there to be corrected, but it is no date for the form.
+    if (!wrong || written) {
+      setText(written);
+      setWrong(false);
+    }
   }
   const settle = (): void => {
     if (text === written) return;
@@ -126,6 +129,7 @@ export function DateBox({
     const iso = readDate(text, near ?? (value || today));
     if (!iso) {
       setWrong(true);
+      onCommit("");
       return;
     }
     setText(formatDateOnlyBR(iso));

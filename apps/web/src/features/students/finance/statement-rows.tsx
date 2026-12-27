@@ -7,6 +7,7 @@ import {
   chargeStatus,
   classNow,
   expectedOn,
+  isCoveredByCredit,
   isPaid,
   owedToday,
   creditOf,
@@ -220,7 +221,9 @@ export function GroupRow({
   const all = ids.length > 0 && ids.every((id) => picked.includes(id));
   const name = enrollment ? enrollmentTitle(enrollment) : copyPt.ledgerNoEnrollment;
   const tuition = rows.filter(({ kind, canceled }) => kind === "TUITION" && !canceled);
-  const paid = tuition.filter((row) => isPaid(row)).length;
+  const paid = tuition.filter(
+    (row) => isPaid(row) || isCoveredByCredit({ charge: row, enrollment: enrollment ?? undefined }),
+  ).length;
   return (
     <TableRow className={styles.group} interactive={false} ref={row} selected={current}>
       <TableCell>
