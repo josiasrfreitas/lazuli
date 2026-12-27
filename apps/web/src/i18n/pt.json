@@ -6044,7 +6044,7 @@
   "terminationPauseHint": "O contrato termina e fica no histórico. Quando o aluno voltar, faça um contrato novo.",
   "terminationEffectiveDate": "Data de encerramento",
   "terminationFormatDateHint": "Do início do contrato, {0}, até hoje. Mensalidades que vencem depois dela são canceladas.",
-  "terminationDateToday": "Só pode ser hoje, porque o contrato começa hoje.",
+  "terminationDateToday": "Só pode ser hoje, porque o contrato não começou antes disso.",
   "terminationEffect": "O que acontece ao confirmar",
   "terminationEffectDetail": "O contrato termina e as parcelas em aberto deixam de ser cobradas uma a uma. Pagamentos já feitos continuam registrados e nada é devolvido automaticamente. Se foi engano, dá para desfazer no Financeiro do aluno.",
   "terminationRefreshing": "Atualizando os valores. O que você digitou foi mantido.",

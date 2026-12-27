@@ -21,91 +21,132 @@ export type UndoReview = RouterOutputs["finance"]["reviewTerminationUndo"];
 const FORM_ID = "undo-termination";
 const LOADING_LINES = 3;
 
-/** Takes back a termination made by mistake, after showing what returns with the contract. */
-export function UndoTerminationDialog({
-  contractId,
-  kind,
-  onClose,
-}: {
-  contractId: string;
-  kind: ContractTerminationKind;
-  onClose: () => void;
-}): ReactElement {
+type UndoState = {
+  review: UndoReview | undefined;
+  loading: boolean;
+  checking: boolean;
+  /** Read, with nothing in the way. */
+  ready: boolean;
+  pending: boolean;
+  failure: string | undefined;
+  undo: (reason: string) => void;
+  check: () => void;
+};
+
+function useUndoTermination({ contractId, kind, onClose }: UndoProps): UndoState {
   const utils = trpc.useUtils();
   const review = trpc.finance.reviewTerminationUndo.useQuery(
     { contractId },
     { staleTime: 0, gcTime: 0, retry: false, refetchOnWindowFocus: false },
   );
-  const [reason, setReason] = useState("");
-  const pause = kind === "PAUSE";
   const undo = trpc.finance.undoTermination.useMutation({
     onSuccess: async () => {
       await utils.invalidate();
       toastManager.add({
-        title: pause ? copyPt.undoPauseDone : copyPt.undoTerminationDone,
+        title: kind === "PAUSE" ? copyPt.undoPauseDone : copyPt.undoTerminationDone,
         type: "success",
       });
       onClose();
     },
   });
-  const { data } = review;
-  const ready = data?.blockers.length === 0 && !review.isFetching;
-  const submit = (event: FormEvent): void => {
-    event.preventDefault();
-    if (ready && !undo.isPending) undo.mutate({ contractId, reason });
+  const ready = review.data?.blockers.length === 0 && !review.isFetching;
+  const { message: failure } = undo.error ?? review.error ?? {};
+  return {
+    review: review.data,
+    loading: review.isPending,
+    checking: review.isFetching,
+    ready,
+    pending: undo.isPending,
+    // Undoing rereads the contract, which by then has nothing left to undo.
+    failure: undo.isPending ? undefined : failure,
+    undo: (reason) => {
+      if (ready && !undo.isPending) undo.mutate({ contractId, reason });
+    },
+    check: () => {
+      undo.reset();
+      void review.refetch();
+    },
   };
-  const check = (): void => {
-    undo.reset();
-    void review.refetch();
-  };
-  const failure = undo.error ?? review.error;
+}
+
+type UndoProps = { contractId: string; kind: ContractTerminationKind; onClose: () => void };
+
+/** Takes back a termination made by mistake, after showing what returns with the contract. */
+export function UndoTerminationDialog(props: UndoProps): ReactElement {
+  const state = useUndoTermination(props);
+  const [reason, setReason] = useState("");
+  const pause = props.kind === "PAUSE";
   return (
     <TaskDialog
       title={pause ? copyPt.undoPauseTitle : copyPt.undoTerminationTitle}
       description={copyPt.undoTerminationDescription}
-      onClose={onClose}
-      pending={undo.isPending}
+      onClose={props.onClose}
+      pending={state.pending}
       formId={FORM_ID}
       firstField=""
       submitLabel={pause ? copyPt.undoPause : copyPt.undoTermination}
       pendingLabel={copyPt.undoTerminationPending}
       submitIcon={<Undo2 aria-hidden="true" />}
-      submitDisabled={!ready}
+      submitDisabled={!state.ready}
     >
-      <form id={FORM_ID} noValidate className="grid gap-4" onSubmit={submit}>
-        {review.isPending && <UndoLoading />}
-        {data && <UndoConsequences review={data} />}
-        {data?.blockers.length === 0 && (
-          <fieldset disabled={undo.isPending}>
-            <NarrativeField
-              name="undo-termination-reason"
-              label={copyPt.undoTerminationReason}
-              placeholder={copyPt.undoTerminationReasonPlaceholder}
-              rows={2}
-              value={reason}
-              onChange={setReason}
-            />
-          </fieldset>
-        )}
-        {failure && (
-          <Alert variant="destructive">
-            <AlertDescription>{failure.message}</AlertDescription>
-          </Alert>
-        )}
-        {(failure || data?.blockers.length !== 0) && !review.isPending && (
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            className="justify-self-start"
-            loading={review.isFetching}
-            onClick={check}
-          >
-            <RefreshCw aria-hidden="true" /> {copyPt.undoTerminationCheckAgain}
-          </Button>
-        )}
+      <form
+        id={FORM_ID}
+        noValidate
+        className="grid gap-4 pt-2"
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          state.undo(reason);
+        }}
+      >
+        {state.loading ? <UndoLoading /> : <UndoBody {...{ state, reason, setReason }} />}
       </form>
     </TaskDialog>
+  );
+}
+
+function UndoBody({
+  state: { review, pending, failure, checking, check },
+  reason,
+  setReason,
+}: {
+  state: UndoState;
+  reason: string;
+  setReason: (reason: string) => void;
+}): ReactElement {
+  const possible = review?.blockers.length === 0;
+  return (
+    <>
+      {review && <UndoConsequences review={review} />}
+      {possible && (
+        <fieldset disabled={pending}>
+          <NarrativeField
+            name="undo-termination-reason"
+            label={copyPt.undoTerminationReason}
+            placeholder={copyPt.undoTerminationReasonPlaceholder}
+            rows={2}
+            value={reason}
+            onChange={setReason}
+          />
+        </fieldset>
+      )}
+      {failure && (
+        <Alert variant="destructive">
+          <AlertDescription>{failure}</AlertDescription>
+        </Alert>
+      )}
+      {(failure || !possible) && (
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className="justify-self-start"
+          loading={checking}
+          onClick={check}
+        >
+          <RefreshCw aria-hidden="true" /> {copyPt.undoTerminationCheckAgain}
+        </Button>
+      )}
+    </>
   );
 }
 

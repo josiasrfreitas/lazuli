@@ -6044,7 +6044,7 @@
   "terminationPauseHint": "The contract ends and stays on record. When the student returns, create a new contract.",
   "terminationEffectiveDate": "End date",
   "terminationFormatDateHint": "From the start of the contract, {0}, until today. Tuition due after it is cancelled.",
-  "terminationDateToday": "It can only be today, because the contract starts today.",
+  "terminationDateToday": "It can only be today, because the contract did not start before that.",
   "terminationEffect": "What happens when you confirm",
   "terminationEffectDetail": "The contract ends and its open installments are no longer charged one by one. Payments already made stay on record and nothing is refunded automatically. If it was a mistake, it can be undone in the student's Finance section.",
   "terminationRefreshing": "Refreshing the figures. What you typed was kept.",

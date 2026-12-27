@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { after, before, test } from "node:test";
 import { db } from "@lazuli/db";
 import { finance } from "../../src/finance/index.js";
@@ -76,17 +77,15 @@ void test("deleting a student and ending their contract at once wait for each ot
 
 void test("a contract created while the student is being deleted is refused", async () => {
   const version = await deletionVersion();
-  let release = (): void => {};
-  const locked = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const held = new EventTarget();
+  const locked = once(held, "locked");
   const deletion = db.$transaction(async (tx) => {
     await deleteStudent({
       database: tx,
       values: { id: studentId, version, reason: "Cadastro repetido" },
       now: NOW,
     });
-    release();
+    held.dispatchEvent(new Event("locked"));
     await tx.$executeRaw`SELECT pg_sleep(0.3)`;
   });
   await locked;

@@ -25,15 +25,7 @@ export function StudentStatusEditor({
   onSaved: () => void;
 }): ReactElement {
   const [status, setStatus] = useState(profile.contact.status);
-  const utils = trpc.useUtils();
-  const change = trpc.students.setStatus.useMutation({
-    onMutate: () => onBusyChange(true),
-    onSettled: () => onBusyChange(false),
-    onSuccess: async () => {
-      await Promise.all([utils.students.invalidate(), utils.dashboard.invalidate()]);
-      onSaved();
-    },
-  });
+  const change = useStatusChange({ onBusyChange, onSaved });
   const dirty = status !== profile.contact.status;
   const ending = useEndingContracts({ profile, status, onFinished: onSaved });
   const { answer, ...decision } = useTuitionDecision(
@@ -77,12 +69,7 @@ export function StudentStatusEditor({
           />
         )}
         <OpenTuitionQuestion {...decision} />
-        {ending.message && (
-          <Alert variant="warning">
-            <AlertDescription>{ending.message}</AlertDescription>
-          </Alert>
-        )}
-        {change.error && <ToastAlert variant="destructive">{change.error.message}</ToastAlert>}
+        <SaveFeedback pendingStep={ending.message} failure={change.error?.message} />
         <EditorActions
           pending={change.isPending}
           blocked={!dirty || decision.tuition.kind === "loading"}
@@ -109,6 +96,44 @@ function StatusConsequence({
   return status === "COMPLETED" || status === "DROPPED" ? (
     <p>{copyPt.statusEnrollmentsAndEntriesEnd}</p>
   ) : null;
+}
+
+function useStatusChange({
+  onBusyChange,
+  onSaved,
+}: {
+  onBusyChange: (busy: boolean) => void;
+  onSaved: () => void;
+}): ReturnType<typeof trpc.students.setStatus.useMutation> {
+  const utils = trpc.useUtils();
+  return trpc.students.setStatus.useMutation({
+    onMutate: () => onBusyChange(true),
+    onSettled: () => onBusyChange(false),
+    onSuccess: async () => {
+      await Promise.all([utils.students.invalidate(), utils.dashboard.invalidate()]);
+      onSaved();
+    },
+  });
+}
+
+/** What is left to do after a contract ended, or why saving failed. */
+function SaveFeedback({
+  pendingStep,
+  failure,
+}: {
+  pendingStep: string | null;
+  failure: string | undefined;
+}): ReactElement {
+  return (
+    <>
+      {pendingStep && (
+        <Alert variant="warning">
+          <AlertDescription>{pendingStep}</AlertDescription>
+        </Alert>
+      )}
+      {failure && <ToastAlert variant="destructive">{failure}</ToastAlert>}
+    </>
+  );
 }
 
 function EditorActions({
