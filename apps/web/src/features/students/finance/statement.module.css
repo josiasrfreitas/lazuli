@@ -259,11 +259,11 @@
   }
 }
 
-/* The panel covers the end of the list there. */
+/* The panel covers the end of the list there, and nothing covers its top. */
 @media (max-width: 64rem) {
   .row,
   .group {
-    scroll-margin-block: 0.5rem min(29rem, 62svh);
+    scroll-margin-block: 0;
   }
 }
 
