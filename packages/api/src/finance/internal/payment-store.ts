@@ -1,10 +1,10 @@
-import {
-  linkAdjustments,
-  type AdjustmentOwners,
-  type InstallmentAdjustment,
-  type PaymentAllocation,
-  type PaymentEntry,
+import type {
+  AdjustmentOwners,
+  InstallmentAdjustment,
+  PaymentAllocation,
+  PaymentEntry,
 } from "@lazuli/db";
+import { linkAdjustments } from "@lazuli/db/adjustment-links";
 
 import type { ManualCharges, PaymentCardFee } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
