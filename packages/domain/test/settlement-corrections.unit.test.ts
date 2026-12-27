@@ -134,6 +134,37 @@ void describe("corrections for a payment dated before facts already on the books
   });
 });
 
+void describe("corrections after a receipt was cancelled", () => {
+  // 200 of 25/01 were cancelled; 100 of 10/02 had found 533 of interest on 80,000, not 667.
+  const cancelled = {
+    ...base,
+    payments: [{ date: AGREED, amountCents: 10_000 }],
+    postedInterest: [{ date: AGREED, amountCents: 533 }],
+  };
+
+  void it("posts the interest that the standing receipt would have found", () => {
+    assert.deepEqual(settlementCorrections(cancelled, AGREED), {
+      interest: [{ date: AGREED, amountCents: 134 }],
+      waivers: [],
+      balanceCents: 90_667,
+    });
+  });
+
+  void it("waives it too when that receipt had waived everything or replaced the interest", () => {
+    for (const waives of ["everything", "newInterest"] as const) {
+      const waiver = { date: AGREED, amountCents: -533, sourceId: "receipt", waives };
+      const result = settlementCorrections({ ...cancelled, chargeAdjustments: [waiver] }, AGREED);
+      assert.deepEqual(result.waivers, [{ date: AGREED, amountCents: -134, sourceId: "receipt" }]);
+      assert.equal(result.balanceCents, 90_000);
+    }
+  });
+
+  void it("leaves history without posted interest alone", () => {
+    const result = settlementCorrections({ ...cancelled, postedInterest: [] }, AGREED);
+    assert.deepEqual(result, { interest: [], waivers: [], balanceCents: 90_000 });
+  });
+});
+
 void describe("punctuality discount completed by receipts entered out of order", () => {
   const first = { date: "2026-01-20", amountCents: 60_000 };
   const second = { date: "2026-01-25", amountCents: 20_000 };

@@ -159,7 +159,7 @@ async function persistAllocations(
           paymentEntryId,
           installmentId: allocation.installmentId,
           amountCents: allocation.amountCents,
-          grantsPunctuality: allocation.charges?.grantPunctualityDiscount === true,
+          ...chosenTerms(allocation.charges),
           createdById: input.staffUserId,
           updatedById: input.staffUserId,
         },
@@ -168,6 +168,17 @@ async function persistAllocations(
     );
   }
   return allocations;
+}
+
+/** What staff chose, kept even when it had no effect yet: another receipt may change that. */
+function chosenTerms(
+  charges: ManualCharges | undefined,
+): Pick<PaymentAllocation, "grantsPunctuality" | "replacesInterest" | "forgivesCharges"> {
+  return {
+    grantsPunctuality: charges?.grantPunctualityDiscount === true,
+    replacesInterest: (charges?.interestCents ?? charges?.interestPct) !== undefined,
+    forgivesCharges: charges?.forgiveCharges === true,
+  };
 }
 
 /** Its entries are recorded first, in the same transaction and under the installment's lock. */

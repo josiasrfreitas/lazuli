@@ -1,28 +1,24 @@
-import {
-  completedDiscount,
-  quoteSettlement,
-  settlementCorrections,
-  settlementKnownOn,
-  type SettlementHistory,
-} from "@lazuli/domain";
+import { completedDiscount } from "@lazuli/domain";
+import { cappedCorrections, type CorrectionRole } from "./settlement-corrections.js";
 import { PUNCTUALITY_REASONS, type SettlementItem } from "./settlement-data.js";
 import {
   adjustmentDate,
   CORRECTION_REASONS,
   isBackdatedCorrection,
-  lastFactDate,
+  listedBalanceCents,
   netCents,
   settlementHistory,
 } from "./settlement-history.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 type Adjustment = SettlementItem["adjustments"][number];
-type Dated = { date: string; amountCents: number };
-type Entry = Dated & {
-  role: "BACKDATED_INTEREST" | "BACKDATED_FORGIVENESS" | "RECEIPT_PUNCTUALITY";
+type Entry = {
+  date: string;
+  amountCents: number;
+  role: CorrectionRole | "RECEIPT_PUNCTUALITY";
   reason: string;
-  /** The receipt that completed a discount; corrections belong to no receipt. */
   paymentAllocationId: string | null;
+  agreementId: string | null;
 };
 
 /** What the books need once an installment's terms change, and the interest posted either way. */
@@ -35,74 +31,24 @@ export type InterestCorrection = {
 
 const sum = (rows: { amountCents: number }[]): number =>
   rows.reduce((total, row) => total + row.amountCents, 0);
-const keys = (rows: (Dated & { role: string | null })[]): string =>
-  JSON.stringify(rows.map((row) => [row.date, row.amountCents, row.role]).toSorted());
-const correction = (row: Dated, role: keyof typeof CORRECTION_REASONS): Entry => ({
-  ...row,
-  role,
-  reason: CORRECTION_REASONS[role],
-  paymentAllocationId: null,
-});
-
-/** What the books say is owed, before any interest not posted yet. */
-const recordedCents = (item: SettlementItem): number =>
-  item.amountCents +
-  sum(item.adjustments) -
-  item.allocations.reduce((total, row) => total + netCents(row), 0);
-
-/** An earlier due date makes a waiver cover interest nobody posted; it goes on the books first. */
-function interestToPost(history: SettlementHistory, waivers: Dated[]): Dated[] {
-  const posted: Dated[] = [];
-  for (const { date, amountCents } of waivers) {
-    if (amountCents >= 0) continue;
-    const known = settlementKnownOn(history, date);
-    const missingCents = quoteSettlement(known).newInterestCents - sum(posted);
-    const cents = Math.min(-amountCents, missingCents);
-    if (cents > 0) posted.push({ date, amountCents: cents });
-  }
-  return posted;
-}
-
-/** Interest already paid is not given back as credit: the latest corrections give way first. */
-function withoutCredit(takenBack: Dated[], creditCents: number): Dated[] {
-  let excess = creditCents;
-  return takenBack
-    .toReversed()
-    .flatMap((row) => {
-      const kept = Math.min(excess, -row.amountCents);
-      excess -= kept;
-      return row.amountCents + kept === 0 ? [] : [{ ...row, amountCents: row.amountCents + kept }];
-    })
-    .toReversed();
-}
-
-/** Replays every dated fact against the terms, whatever was corrected before. */
-function wantedCorrections(item: SettlementItem): Entry[] {
-  const history = settlementHistory(
-    item,
-    item.adjustments.filter((row) => !isBackdatedCorrection(row)),
+type Compared = Omit<Entry, "role" | "reason"> & { role: string | null };
+const keys = (rows: Compared[]): string =>
+  JSON.stringify(
+    rows
+      .map((row) => [
+        row.date,
+        row.amountCents,
+        row.role,
+        row.paymentAllocationId ?? row.agreementId,
+      ])
+      .toSorted(),
   );
-  const through = lastFactDate(history);
-  const posted = interestToPost(history, settlementCorrections(history, through).waivers);
-  // Interest posted on later dates did not know about it, so everything is weighed together.
-  const { interest, waivers, balanceCents } = settlementCorrections(
-    { ...history, postedInterest: [...history.postedInterest, ...posted] },
-    through,
-  );
-  const credit = Math.max(0, -balanceCents);
-  return [
-    ...waivers.map((row) => correction(row, "BACKDATED_FORGIVENESS")),
-    ...[...posted, ...withoutCredit(interest, credit)].map((row) =>
-      correction(row, "BACKDATED_INTEREST"),
-    ),
-  ];
-}
 
 /** The new terms may make receipts already on the books enough, on time, for the discount. */
 function wantedDiscount(item: SettlementItem): Entry[] {
   if (item.adjustments.some((row) => row.role === "RECEIPT_PUNCTUALITY")) return [];
   const discount = completedDiscount(settlementHistory(item));
-  const openCents = recordedCents(item);
+  const openCents = listedBalanceCents(item);
   if (!discount || openCents <= 0) return [];
   const { date, amountCents, granted } = discount;
   const receipt = item.allocations.findLast(
@@ -116,6 +62,7 @@ function wantedDiscount(item: SettlementItem): Entry[] {
       role: "RECEIPT_PUNCTUALITY",
       reason: granted ? PUNCTUALITY_REASONS.granted : PUNCTUALITY_REASONS.onTime,
       paymentAllocationId: receipt.id,
+      agreementId: null,
     },
   ];
 }
@@ -128,14 +75,15 @@ const isPostedInterest = (row: Adjustment): boolean => row.type === "INTEREST" &
  * derived from the whole history, not from the last correction; a settled installment stays so.
  */
 export function interestCorrection(item: SettlementItem): InterestCorrection | null {
-  if (item.waivedAt || recordedCents(item) <= 0) return null;
+  if (item.waivedAt || listedBalanceCents(item) <= 0) return null;
   const replaced = item.adjustments.filter((row) => isBackdatedCorrection(row));
   const current = replaced.map((row) => ({ ...row, date: adjustmentDate(row) }));
-  const corrections = wantedCorrections(item);
-  const entries = [
-    ...corrections,
-    ...wantedDiscount(withEntries(item, { entries: corrections, now: new Date() })),
-  ];
+  const corrections = cappedCorrections(item).entries.map((row) => ({
+    ...row,
+    reason: CORRECTION_REASONS[row.role],
+  }));
+  const corrected = withEntries(item, { entries: corrections, now: new Date() });
+  const entries = [...corrections, ...wantedDiscount(corrected)];
   if (keys(current) === keys(entries)) return null;
   const postedCents = sum(item.adjustments.filter((row) => isPostedInterest(row)));
   return {
@@ -146,14 +94,11 @@ export function interestCorrection(item: SettlementItem): InterestCorrection | n
   };
 }
 
-const columns = ({ role, amountCents, reason, date, paymentAllocationId }: Entry) =>
+const columns = ({ date, ...entry }: Entry) =>
   ({
-    type: role === "RECEIPT_PUNCTUALITY" ? "DISCOUNT" : "CORRECTION",
-    role,
-    chargeOnly: role !== "RECEIPT_PUNCTUALITY",
-    amountCents,
-    reason,
-    paymentAllocationId,
+    ...entry,
+    type: entry.role === "RECEIPT_PUNCTUALITY" ? "DISCOUNT" : "CORRECTION",
+    chargeOnly: entry.role !== "RECEIPT_PUNCTUALITY",
     effectiveDate: toDateOnly(date),
   }) as const;
 
@@ -165,7 +110,6 @@ function withEntries(
     ...columns(entry),
     id: "",
     installmentId: item.id,
-    agreementId: null,
     renegotiationId: null,
     ratePct: null,
     rateMonthlyPct: null,
