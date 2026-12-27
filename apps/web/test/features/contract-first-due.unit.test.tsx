@@ -121,6 +121,9 @@ void it("keeps the first due date of a new student when the term changes", async
   assert.equal(warned(), false);
 });
 
+const step = (name: string): Promise<void> => settle(() => press(name));
+const submit = (): Promise<void> => settle(() => document.querySelector("form")?.requestSubmit());
+
 void it("keeps the first due date of a renewal, and accepts one outside the term", async () => {
   let closed = false;
   const close = (): void => {
@@ -130,7 +133,6 @@ void it("keeps the first due date of a renewal, and accepts one outside the term
     <ContinuityDialog title="Renovar contrato" studentId={terms.student.id} onClose={close} />,
     answer,
   );
-  const step = (name: string): Promise<void> => settle(() => press(name));
   await waitFor("the conversation", () => document.querySelector("form") !== null);
   await step(copyPt.guardianAndTerm);
   // The day the student already pays on, in the first month after the old contract.
@@ -142,7 +144,6 @@ void it("keeps the first due date of a renewal, and accepts one outside the term
   await step(copyPt.review);
   assert.equal(value("renewal-first-due"), undefined);
   assert.equal(warned(), true);
-  const submit = (): Promise<void> => settle(() => document.querySelector("form")?.requestSubmit());
   await submit();
   // Values unlike the usual ones are confirmed once before they are sent.
   if (!saved) await submit();

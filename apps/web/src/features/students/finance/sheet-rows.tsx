@@ -70,7 +70,7 @@ export function SheetRows({ state, setState, fixing }: Props): ReactElement {
     setOver(null);
   };
   return (
-    <section aria-label={copyPt.ledgerInstallments} className={styles.rows}>
+    <section aria-label={copyPt.installments} className={styles.rows}>
       <div className={styles.past} data-on={past.length > 0 || undefined}>
         {past.length > 0 ? (
           <>
@@ -87,7 +87,7 @@ export function SheetRows({ state, setState, fixing }: Props): ReactElement {
                   label={copyPt.ledgerPaidUntil}
                   onChange={(next) => setState((now) => paidUntil(now, next, fixing))}
                   options={[
-                    { id: "", label: copyPt.ledgerNone },
+                    { id: "", label: copyPt.none2 },
                     ...past.map(({ due }, index) => ({
                       id: due,
                       label: formatMessage(
@@ -111,11 +111,7 @@ export function SheetRows({ state, setState, fixing }: Props): ReactElement {
             {state.agreed ? (
               <>
                 <strong>
-                  {plural(tuition.length, [
-                    copyPt.ledgerInstallmentOne,
-                    copyPt.ledgerInstallmentMany,
-                  ])}
-                  .
+                  {plural(tuition.length, [copyPt.blocksInstallment, copyPt.formatInstallments])}.
                 </strong>{" "}
                 {copyPt.ledgerStartedBefore}
               </>
@@ -129,14 +125,14 @@ export function SheetRows({ state, setState, fixing }: Props): ReactElement {
         <table>
           <thead>
             <tr>
-              <th aria-label={copyPt.ledgerOrder} />
-              <th>{copyPt.ledgerInstallment}</th>
-              <th>{copyPt.ledgerDue}</th>
-              <th>{copyPt.ledgerAmount}</th>
-              <th>{copyPt.ledgerPaid}</th>
+              <th aria-label={copyPt.order} />
+              <th>{copyPt.installment}</th>
+              <th>{copyPt.dueDate}</th>
+              <th>{copyPt.amount}</th>
+              <th>{copyPt.paidFeminine}</th>
               <th className={styles.happened}>{copyPt.ledgerCameOn}</th>
-              <th className={styles.happened}>{copyPt.ledgerReceived}</th>
-              <th aria-label={copyPt.ledgerRemove} />
+              <th className={styles.happened}>{copyPt.received}</th>
+              <th aria-label={copyPt.delete} />
             </tr>
           </thead>
           <tbody>
@@ -257,7 +253,7 @@ export function SheetRows({ state, setState, fixing }: Props): ReactElement {
                     <Paid late={late} left={left} name={name} row={row} setState={setState} />
                     <td>
                       <button
-                        aria-label={formatMessage(copyPt.ledgerRemoveNamed, name)}
+                        aria-label={formatMessage(copyPt.formatDelete, name)}
                         className={styles.remove}
                         onClick={() => setState((now) => removed(now, row.id, fixing))}
                         type="button"
@@ -307,7 +303,7 @@ export function SheetRows({ state, setState, fixing }: Props): ReactElement {
           type="button"
           variant="ghost"
         >
-          <Plus aria-hidden="true" /> {copyPt.ledgerTuition}
+          <Plus aria-hidden="true" /> {copyPt.tuitionPayment}
         </Button>
         <Button
           onClick={() => setState((now) => addedExtra(now, "MATERIAL"))}
@@ -315,7 +311,7 @@ export function SheetRows({ state, setState, fixing }: Props): ReactElement {
           type="button"
           variant="ghost"
         >
-          <Plus aria-hidden="true" /> {copyPt.ledgerBook}
+          <Plus aria-hidden="true" /> {copyPt.book}
         </Button>
         <Button
           onClick={() => setState((now) => addedExtra(now, "OTHER"))}
@@ -323,7 +319,7 @@ export function SheetRows({ state, setState, fixing }: Props): ReactElement {
           type="button"
           variant="ghost"
         >
-          <Plus aria-hidden="true" /> {copyPt.ledgerLoose}
+          <Plus aria-hidden="true" /> {copyPt.chargeAdHoc}
         </Button>
       </div>
     </section>
@@ -395,7 +391,9 @@ function Paid({
           value={received || null}
         />
         {left > 0 ? (
-          <small className={styles.left}>{formatMessage(copyPt.ledgerMissing, money(left))}</small>
+          <small className={styles.left}>
+            {formatMessage(copyPt.formatPayTotalMissing, money(left))}
+          </small>
         ) : null}
       </td>
     </>

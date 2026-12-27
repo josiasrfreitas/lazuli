@@ -33,6 +33,39 @@ export type StudentFinanceState = {
   registered: (payment: RegisteredPayment) => void;
 };
 
+function useScopedInstallments({
+  id,
+  contractId,
+  page,
+  origins,
+  situations,
+}: Pick<StudentFinanceState, "contractId" | "page" | "origins" | "situations"> & {
+  id: string;
+}): StudentFinanceState["query"] {
+  return trpc.finance.installments.useQuery(
+    {
+      studentId: id,
+      ...(contractId ? { contractId } : {}),
+      view: "all",
+      page,
+      pageSize: FINANCE_INSTALLMENTS_PAGE_SIZE,
+      ...(origins.length > 0 ? { origins } : {}),
+      ...(situations.length > 0 ? { statuses: situations } : {}),
+    },
+    {
+      staleTime: 0,
+      // The current rows stay while another page or filter of the same scope arrives.
+      placeholderData: (previous, previousQuery) => {
+        const key = previousQuery?.queryKey as
+          | readonly [readonly string[], { input?: { studentId?: string; contractId?: string } }]
+          | undefined;
+        const before = key?.[1].input;
+        return before?.studentId === id && before.contractId === contractId ? previous : undefined;
+      },
+    },
+  );
+}
+
 export function useStudentFinance(
   id: string,
   {
@@ -64,28 +97,7 @@ export function useStudentFinance(
   );
   const summary = providedSummary ?? ownSummary;
   const books = trpc.finance.studentBooks.useQuery({ studentId: id }, { staleTime: 0 });
-  const query = trpc.finance.installments.useQuery(
-    {
-      studentId: id,
-      ...(contractId ? { contractId } : {}),
-      view: "all",
-      page,
-      pageSize: FINANCE_INSTALLMENTS_PAGE_SIZE,
-      ...(origins.length > 0 ? { origins } : {}),
-      ...(situations.length > 0 ? { statuses: situations } : {}),
-    },
-    {
-      staleTime: 0,
-      // The current rows stay while another page or filter of the same scope arrives.
-      placeholderData: (previous, previousQuery) => {
-        const key = previousQuery?.queryKey as
-          | readonly [readonly string[], { input?: { studentId?: string; contractId?: string } }]
-          | undefined;
-        const before = key?.[1].input;
-        return before?.studentId === id && before.contractId === contractId ? previous : undefined;
-      },
-    },
-  );
+  const query = useScopedInstallments({ id, contractId, page, origins, situations });
   return {
     query,
     summary,

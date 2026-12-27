@@ -121,6 +121,19 @@ function occupiesOn(row: Membership, day: string): boolean {
   );
 }
 
+/** Who will be there the day it opens, enrolled or only proposed, besides this student. */
+function expectedMembers(
+  row: { enrollments: Membership[] },
+  { plan, opensOn, studentId }: { plan: PlanRow | null; opensOn: string; studentId: string },
+): number {
+  const members = new Set([
+    ...row.enrollments.filter((item) => occupiesOn(item, opensOn)).map((item) => item.studentId),
+    ...(plan?.placements ?? []).map((item) => item.studentId),
+  ]);
+  members.delete(studentId);
+  return members.size;
+}
+
 function openClass(
   row: ClassRow & { enrollments: Membership[] },
   { today, studentId, plan }: { today: string; studentId: string; plan: PlanRow | null },
@@ -130,11 +143,7 @@ function openClass(
     dateOnly(row.semester.startDate),
     row.startDate && dateOnly(row.startDate),
   );
-  const members = new Set([
-    ...row.enrollments.filter((item) => occupiesOn(item, opensOn)).map((item) => item.studentId),
-    ...(plan?.placements ?? []).map((item) => item.studentId),
-  ]);
-  members.delete(studentId);
+  const taken = expectedMembers(row, { plan, opensOn, studentId });
   const teacher = classTeacher(row);
   const capacity = row.scheduleType === "VIP" ? 1 : row.capacity;
   return {
@@ -153,8 +162,8 @@ function openClass(
     ...semesterFields(row.semester),
     opensOn,
     capacity,
-    taken: members.size,
-    full: members.size >= capacity,
+    taken,
+    full: taken >= capacity,
   };
 }
 

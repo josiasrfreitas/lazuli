@@ -26,7 +26,7 @@ export function FinanceHeader(): ReactElement {
           label={
             facts && facts.lateCount > 0
               ? formatMessage(copyPt.ledgerOverdueIn, facts.lateCount)
-              : copyPt.ledgerOverdue
+              : copyPt.overdue3
           }
           late={facts !== null && facts.late > 0}
         >
@@ -34,12 +34,10 @@ export function FinanceHeader(): ReactElement {
         </Figure>
         <Figure
           label={
-            facts?.next
-              ? formatMessage(copyPt.ledgerNextOn, date(facts.next.due))
-              : copyPt.ledgerNext
+            facts?.next ? formatMessage(copyPt.ledgerNextOn, date(facts.next.due)) : copyPt.next
           }
         >
-          {facts && (facts.next ? money(facts.nextCents) : copyPt.ledgerNone)}
+          {facts && (facts.next ? money(facts.nextCents) : copyPt.none2)}
         </Figure>
         <Figure label={formatMessage(copyPt.ledgerReceivedIn, yearOf(today))}>
           {facts && money(facts.received)}

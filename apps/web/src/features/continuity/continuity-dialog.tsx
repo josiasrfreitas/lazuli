@@ -114,6 +114,34 @@ function Waiting({
   );
 }
 
+type AgreedTerms = {
+  terms: RenewalTerms | null;
+  termsError: string | undefined;
+  offer: ContractOffer | null | undefined;
+};
+
+/** The terms of the contract being renewed, or the school's when there is none. */
+function useAgreedTerms(
+  data: Continuity,
+  renewedId: string | null,
+): AgreedTerms & { waiting: boolean } {
+  const terms = trpc.finance.renewalTerms.useQuery(
+    { contractId: renewedId ?? "" },
+    { enabled: renewedId !== null, retry: false, refetchOnWindowFocus: false },
+  );
+  const first = data.finance !== null && renewedId === null;
+  const school = trpc.finance.readContractOffer.useQuery(undefined, {
+    enabled: first,
+    refetchOnWindowFocus: false,
+  });
+  return {
+    waiting: renewedId === null ? first && school.isPending : terms.isPending,
+    terms: terms.data ?? null,
+    termsError: terms.error?.message,
+    offer: terms.data?.offer ?? school.data,
+  };
+}
+
 function ContinuityBody({
   data,
   start,
@@ -124,15 +152,7 @@ function ContinuityBody({
 }): ReactElement {
   const choice = useClassChoice(data, start);
   const renewedId = choice.situation?.renewedId ?? null;
-  const terms = trpc.finance.renewalTerms.useQuery(
-    { contractId: renewedId ?? "" },
-    { enabled: renewedId !== null, retry: false, refetchOnWindowFocus: false },
-  );
-  const offer = trpc.finance.readContractOffer.useQuery(undefined, {
-    enabled: data.finance !== null && renewedId === null,
-    refetchOnWindowFocus: false,
-  });
-  const waiting = renewedId === null ? data.finance !== null && offer.isPending : terms.isPending;
+  const { waiting, ...agreed } = useAgreedTerms(data, renewedId);
   if (waiting) return <ContinuityLoading />;
   return (
     <ContinuityFlow
@@ -140,9 +160,7 @@ function ContinuityBody({
       {...session}
       data={data}
       choice={choice}
-      terms={terms.data ?? null}
-      termsError={terms.error?.message}
-      offer={terms.data?.offer ?? offer.data}
+      {...agreed}
     />
   );
 }
@@ -171,13 +189,11 @@ function ContinuityFlow({
   onClose,
   onSaved,
   onPendingChange,
-}: Session & {
-  data: Continuity;
-  choice: ClassChoice;
-  terms: RenewalTerms | null;
-  termsError: string | undefined;
-  offer: ContractOffer | null | undefined;
-}): ReactElement {
+}: Session &
+  AgreedTerms & {
+    data: Continuity;
+    choice: ClassChoice;
+  }): ReactElement {
   // Terms that could not be read are not agreed on: the class still can be.
   const choice = termsError ? { ...chosen, renewing: false } : chosen;
   const model = useContinuityTerms({

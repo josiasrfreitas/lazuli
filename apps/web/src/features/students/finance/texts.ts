@@ -20,13 +20,13 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 
 export const KIND_LABEL: Record<LedgerKind, string> = {
-  TUITION: copyPt.ledgerTuition,
-  ENROLLMENT_FEE: copyPt.ledgerEnrollmentFee,
-  MATERIAL: copyPt.ledgerBook,
-  OTHER: copyPt.ledgerLoose,
+  TUITION: copyPt.tuitionPayment,
+  ENROLLMENT_FEE: copyPt.enrollmentFee,
+  MATERIAL: copyPt.book,
+  OTHER: copyPt.chargeAdHoc,
 };
 export const TERM_LABEL: Record<TermName, string> = {
-  lateFee: copyPt.ledgerLateFeeTerm,
+  lateFee: copyPt.contractTermsLateFee,
   interest: copyPt.ledgerInterestTerm,
   punctuality: copyPt.ledgerPunctualityTerm,
   discount: copyPt.ledgerDiscountTerm,
@@ -45,19 +45,19 @@ export function nameOf({ kind, description }: Pick<Charge, "kind" | "description
   return description ? `${KIND_LABEL[kind]} ${description}` : KIND_LABEL[kind];
 }
 export function chargeLabel(charge: Charge): string {
-  return formatMessage(copyPt.ledgerChargeOf, nameOf(charge), date(charge.due));
+  return formatMessage(copyPt.formatOf3, nameOf(charge), date(charge.due));
 }
 export function enrollmentName({ start }: Pick<LedgerEnrollment, "start">): string {
   return semesterOf(start);
 }
 export function enrollmentTitle(enrollment: Pick<LedgerEnrollment, "start">): string {
-  return formatMessage(copyPt.ledgerEnrollmentNamed, enrollmentName(enrollment));
+  return formatMessage(copyPt.formatEnrollment, enrollmentName(enrollment));
 }
 export function pendingParts(enrollment: LedgerEnrollment): string[] {
   if (enrollment.endedOn) return [];
   return [
-    ...(enrollment.classes.length === 0 ? [copyPt.ledgerWithoutClass] : []),
-    ...(enrollment.agreed ? [] : [copyPt.ledgerWithoutContract]),
+    ...(enrollment.classes.length === 0 ? [copyPt.noClass] : []),
+    ...(enrollment.agreed ? [] : [copyPt.noContract]),
   ];
 }
 
@@ -76,7 +76,7 @@ function distanceWords({ from, to, count }: Postponed<unknown>): string {
   if (months === 0)
     return formatMessage(one ? copyPt.ledgerMovesToDay : copyPt.ledgerMoveToDay, dayOf(to));
   if (months === 1) return (one ? copyPt.ledgerMovesNextMonth : copyPt.ledgerMoveNextMonth) + day;
-  const size = plural(Math.abs(months), [copyPt.ledgerMonthOne, copyPt.ledgerMonthMany]);
+  const size = plural(Math.abs(months), [copyPt.ledgerMonthOne, copyPt.blocksMonths]);
   if (months > 0)
     return formatMessage(one ? copyPt.ledgerIsPostponed : copyPt.ledgerArePostponed, size) + day;
   return formatMessage(one ? copyPt.ledgerGoesBack : copyPt.ledgerGoBack, size) + day;
@@ -85,7 +85,7 @@ function distanceWords({ from, to, count }: Postponed<unknown>): string {
 export function movedWords(moved: Postponed<unknown>): string {
   return formatMessage(
     moved.endMoved ? copyPt.ledgerMovedUntil : copyPt.ledgerMovedSameEnd,
-    plural(moved.count, [copyPt.ledgerInstallmentOne, copyPt.ledgerInstallmentMany]),
+    plural(moved.count, [copyPt.blocksInstallment, copyPt.formatInstallments]),
     distanceWords(moved),
     date(moved.end),
   );
@@ -106,15 +106,15 @@ function receivedWords(charge: Charge): string {
 type Fields = Record<string, string>;
 function chargeFields(charge: Charge): Fields {
   return {
-    [copyPt.ledgerCharge]: nameOf(charge),
-    [copyPt.ledgerAmount]: money(charge.cents),
-    [copyPt.ledgerDue]: date(charge.due),
-    [copyPt.ledgerReceived]: receivedWords(charge),
+    [copyPt.charge]: nameOf(charge),
+    [copyPt.amount]: money(charge.cents),
+    [copyPt.dueDate]: date(charge.due),
+    [copyPt.received]: receivedWords(charge),
     ...Object.fromEntries(
       TERM_NAMES.map((name) => [TERM_LABEL[name], termWords(charge.own[name])]),
     ),
     [copyPt.ledgerCredit]: money(creditOf(charge)),
-    [copyPt.ledgerSituation]: charge.canceled ? copyPt.ledgerCanceled : copyPt.ledgerActive,
+    [copyPt.status]: charge.canceled ? copyPt.cancelledFeminine : copyPt.activeFeminine,
   };
 }
 function termsWords(terms: LedgerTerms | undefined, name: TermName): string {
@@ -123,15 +123,15 @@ function termsWords(terms: LedgerTerms | undefined, name: TermName): string {
 function enrollmentFields(enrollment: LedgerEnrollment): Fields {
   const terms = enrollment.rules.at(-1)?.terms;
   return {
-    [copyPt.ledgerPeriod]: formatMessage(
-      copyPt.ledgerFromTo,
+    [copyPt.period]: formatMessage(
+      copyPt.inicioAnswerMonths,
       date(enrollment.start),
       date(enrollment.end),
     ),
-    [copyPt.ledgerClass]: enrollment.classes.map(({ name }) => name).join(", ") || NOTHING,
-    [copyPt.ledgerTuition]: enrollment.monthly === null ? NOTHING : money(enrollment.monthly),
+    [copyPt.class]: enrollment.classes.map(({ name }) => name).join(", ") || NOTHING,
+    [copyPt.tuitionPayment]: enrollment.monthly === null ? NOTHING : money(enrollment.monthly),
     ...Object.fromEntries(TERM_NAMES.map((name) => [TERM_LABEL[name], termsWords(terms, name)])),
-    [copyPt.ledgerSituation]: enrollment.endedOn
+    [copyPt.status]: enrollment.endedOn
       ? formatMessage(copyPt.ledgerEndedOn, date(enrollment.endedOn))
       : copyPt.ledgerInForce,
     [copyPt.ledgerCredit]: money(creditOf(enrollment)),

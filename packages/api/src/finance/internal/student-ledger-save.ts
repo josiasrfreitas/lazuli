@@ -374,22 +374,6 @@ async function keepReached(
   }
 }
 
-/** The books that the change sold go back, or are sold again. */
-async function flipBooks(context: LedgerContext, change: LedgerChange): Promise<void> {
-  const { database } = context;
-  const { books: stored } = await database.studentLedgerChange.findUniqueOrThrow({
-    where: { id: change.id },
-    select: { books: true },
-  });
-  const books = readSoldBooks(stored);
-  if (books.length === 0) return;
-  if (!change.undone) return takeBackBooks(context, books);
-  await database.studentLedgerChange.update({
-    where: { id: change.id },
-    data: { books: json(await sellAgain(context, books)) },
-  });
-}
-
 /** The other students' charges in this change and in the ones after it. */
 async function othersSince({
   database,
@@ -408,6 +392,22 @@ async function othersSince({
   return [
     ...new Set(rows.flatMap(({ others }) => otherChangesSchema.parse(others).map(({ id }) => id))),
   ];
+}
+
+/** The books that the change sold go back, or are sold again. */
+async function flipBooks(context: LedgerContext, change: LedgerChange): Promise<void> {
+  const { database } = context;
+  const { books: stored } = await database.studentLedgerChange.findUniqueOrThrow({
+    where: { id: change.id },
+    select: { books: true },
+  });
+  const books = readSoldBooks(stored);
+  if (books.length === 0) return;
+  if (!change.undone) return takeBackBooks(context, books);
+  await database.studentLedgerChange.update({
+    where: { id: change.id },
+    data: { books: json(await sellAgain(context, books)) },
+  });
 }
 
 /** Undoes a change or everything since it, or redoes one, with its part in other students. */

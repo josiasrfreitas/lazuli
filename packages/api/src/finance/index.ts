@@ -93,6 +93,7 @@ import {
   type WaiveInstallmentResult,
 } from "./treatments/index.js";
 import { listInstallments } from "./internal/installments.js";
+import { withOwedToday } from "./internal/installments-owed.js";
 import {
   overdueList,
   receivablesSnapshot,
@@ -151,14 +152,7 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     ...expenseReasonOperations(db),
     ...expenseOperations(db, staffUserId),
     ...expenseAnalytics(db),
-    treatmentInstallments: (values, now) => treatmentInstallments(db, { values, now }),
-    previewTreatment: (values, now) => previewTreatment(db, { values, now }),
-    confirmTreatment: (values, { actorName, now }) =>
-      confirmTreatment({ database: db, values, actor: { id: staffUserId, name: actorName }, now }),
-    treatmentUndoOptions: (installmentId) => treatmentUndoOptions(db, installmentId),
-    undoTreatment: (values, { actorName, now }) =>
-      undoTreatment({ database: db, values, actor: { id: staffUserId, name: actorName }, now }),
-    treatmentHistory: (studentId) => treatmentHistory(db, studentId),
+    ...treatmentFinance(db, staffUserId),
     previewTermination: (id, now) => previewContractTermination(db, { contractId: id, now }),
     confirmTermination: (values, now) =>
       confirmContractTermination({ database: db, values, now, staffUserId }),
@@ -233,9 +227,35 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     receivablesSnapshot: (now) => receivablesSnapshot(db, now),
     overdueList: (now) => overdueList(db, now),
     installments: (values, now) => listInstallments({ database: db, values, now }),
+    installmentsToday: async (values, now) =>
+      withOwedToday(db, { list: await listInstallments({ database: db, values, now }), now }),
     studentOverdueTotals: (values) => studentOverdueTotals({ database: db, values }),
   };
   return service;
+}
+
+function treatmentFinance(
+  db: FinanceDatabase,
+  staffUserId: string,
+): Pick<
+  FinanceModule,
+  | "treatmentInstallments"
+  | "previewTreatment"
+  | "confirmTreatment"
+  | "treatmentUndoOptions"
+  | "undoTreatment"
+  | "treatmentHistory"
+> {
+  return {
+    treatmentInstallments: (values, now) => treatmentInstallments(db, { values, now }),
+    previewTreatment: (values, now) => previewTreatment(db, { values, now }),
+    confirmTreatment: (values, { actorName, now }) =>
+      confirmTreatment({ database: db, values, actor: { id: staffUserId, name: actorName }, now }),
+    treatmentUndoOptions: (installmentId) => treatmentUndoOptions(db, installmentId),
+    undoTreatment: (values, { actorName, now }) =>
+      undoTreatment({ database: db, values, actor: { id: staffUserId, name: actorName }, now }),
+    treatmentHistory: (studentId) => treatmentHistory(db, studentId),
+  };
 }
 
 function restructureFinance(
@@ -458,6 +478,8 @@ export interface FinanceModule
     values: z.infer<typeof financeInstallmentsInputSchema>,
     now: Date,
   ) => Promise<FinanceInstallmentsOutput>;
+  /** The same list with what its overdue charges are worth today, for who reads one payer. */
+  installmentsToday: FinanceModule["installments"];
   /** One derived finance fact per student, for listings (see student-balances.ts). */
   studentOverdueTotals: (values: {
     studentIds: readonly string[];
@@ -509,6 +531,8 @@ export {
 
 // The analytical adapter uses the same ledger definitions as finance analytics.
 export { ledgerQuery, forecastQuery, forecastBalance } from "./internal/installments-query.js";
+export { moneySeries } from "./internal/money-series.js";
+export { upcoming } from "./internal/upcoming.js";
 export { buildStudentPeriods, settlementOrderIds } from "./internal/student-periods.js";
 export { enrollmentMaterialOutlook } from "./internal/upcoming-material.js";
 export { installmentDetails } from "./internal/installment-details.js";

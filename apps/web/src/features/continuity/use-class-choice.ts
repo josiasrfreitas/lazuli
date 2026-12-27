@@ -7,7 +7,9 @@ import {
   initialAnswer,
   NO_CLASS,
   offeredClasses,
+  returningStatus,
   sameClass,
+  scheduledMove,
   type ClassAnswer,
   type Continuity,
   type ContractSituation,
@@ -30,6 +32,8 @@ export type ClassChoice = {
   situation: ContractSituation | null;
   /** Whether the contract is agreed on again now, or the first one is made. */
   renewing: boolean;
+  /** The situation the student leaves behind by entering the class. */
+  returnsFrom: string | null;
   chooseStudy: (progressId: string) => void;
   chooseKind: (kind: ContinuityKind) => void;
   chooseRoom: (key: string) => void;
@@ -52,6 +56,53 @@ function dateError(choice: Pick<ClassChoice, "room" | "date">, today: string): s
   return date > room.semesterEnd ? copyPt.continuityDateLate : undefined;
 }
 
+const firstCoveredDay = (
+  { entry, today }: Continuity,
+  { room, date }: Pick<ClassChoice, "room" | "date">,
+): string => (room && date ? date : (entry?.startsOn ?? today));
+
+/** What the contracts cover from the day the class, chosen here or already recorded, starts. */
+function coverage(
+  data: Continuity,
+  {
+    study,
+    room,
+    date,
+    contractId,
+  }: Pick<ClassChoice, "study" | "room" | "date"> & { contractId: string | undefined },
+): Pick<ClassChoice, "from" | "situation"> {
+  const { entry, today, finance } = data;
+  const recorded = scheduledMove(study);
+  const from = recorded?.effectiveDate ?? firstCoveredDay(data, { room, date });
+  if (!finance) return { from, situation: null };
+  const nextRoom = recorded
+    ? data.classes.find((item) => item.classId === recorded.classKey)
+    : room;
+  const situation = contractSituation(finance.contracts, {
+    today,
+    from,
+    through: nextRoom?.semesterEnd ?? entry?.semesterEnd ?? null,
+    preferredId: contractId,
+  });
+  return { from, situation };
+}
+
+function answerErrors(
+  {
+    study,
+    room,
+    date,
+    situation,
+    renewing,
+  }: Pick<ClassChoice, "study" | "room" | "date" | "situation" | "renewing">,
+  today: string,
+): ClassChoice["errors"] {
+  if (!room)
+    return renewing || situation?.materialId ? {} : { room: copyPt.continuityNothingChosen };
+  const wrongDate = study && !sameClass(study, room) ? dateError({ room, date }, today) : undefined;
+  return wrongDate ? { date: wrongDate } : {};
+}
+
 export function useClassChoice(data: Continuity, start: Start): ClassChoice {
   const [progressId, setProgressId] = useState(start.progressId);
   const study = data.studies.find((row) => row.progressId === progressId) ?? data.studies[0];
@@ -61,23 +112,11 @@ export function useClassChoice(data: Continuity, start: Start): ClassChoice {
   const [contractId, setContractId] = useState(start.contractId);
   const [renewal, setRenewing] = useState<boolean | null>(null);
 
-  const recorded = study?.move?.scheduled ? study.move : null;
   const offered = offeredClasses(study, { kind: answer.kind, classes: data.classes });
-  const room = recorded ? null : (offered.classes.find((item) => item.key === answer.key) ?? null);
-  const nextRoom = recorded
-    ? data.classes.find((item) => item.classId === recorded.classKey)
-    : room;
-  const { entry } = data;
-  const from =
-    recorded?.effectiveDate ?? (room && date ? date : null) ?? entry?.startsOn ?? data.today;
-  const situation = data.finance
-    ? contractSituation(data.finance.contracts, {
-        today: data.today,
-        from,
-        through: nextRoom?.semesterEnd ?? entry?.semesterEnd ?? null,
-        preferredId: contractId,
-      })
-    : null;
+  const room = scheduledMove(study)
+    ? null
+    : (offered.classes.find((item) => item.key === answer.key) ?? null);
+  const { from, situation } = coverage(data, { study, room, date, contractId });
   const renewing = Boolean(situation?.renewable && (renewal ?? situation.status !== "COVERED"));
   const apply = (next: ClassAnswer): void => {
     setAnswer(next);
@@ -86,7 +125,7 @@ export function useClassChoice(data: Continuity, start: Start): ClassChoice {
   };
   return {
     study,
-    entry,
+    entry: data.entry,
     kind: answer.kind,
     offered,
     room,
@@ -95,6 +134,7 @@ export function useClassChoice(data: Continuity, start: Start): ClassChoice {
     errors,
     situation,
     renewing,
+    returnsFrom: returningStatus(data.student, { study, room }),
     chooseStudy: (id) => {
       setProgressId(id);
       apply(
@@ -116,15 +156,7 @@ export function useClassChoice(data: Continuity, start: Start): ClassChoice {
     setRenewing,
     chooseContract: setContractId,
     refuse: () => {
-      const wrongDate =
-        room && study && !sameClass(study, room)
-          ? dateError({ room, date }, data.today)
-          : undefined;
-      const nothing = !room && !renewing && !situation?.materialId;
-      const next = {
-        ...(wrongDate ? { date: wrongDate } : {}),
-        ...(nothing ? { room: copyPt.continuityNothingChosen } : {}),
-      };
+      const next = answerErrors({ study, room, date, situation, renewing }, data.today);
       setErrors(next);
       return Object.keys(next).length > 0;
     },

@@ -345,8 +345,8 @@ void test("origin labels preserve every historical order kind", () => {
   const labels = {
     TUITION: "Mensalidade",
     ENROLLMENT_FEE: "Taxa de matrícula",
-    MATERIAL: "Material",
-    OTHER: "Outro",
+    MATERIAL: "Livro",
+    OTHER: "Avulsa",
   } as const;
   for (const [origin, label] of Object.entries(labels)) {
     assert.equal(
@@ -366,7 +366,7 @@ void test("a described charge is known by its description everywhere it is named
   const single = { ...other, sequenceNumber: 1, scheduleTotal: 1 };
   assert.equal(positionedChargeLabel(single), "Prova internacional");
   assert.equal(positionedChargeLabel({ ...single, scheduleTotal: 3 }), "Prova internacional · 1/3");
-  assert.equal(positionedChargeLabel({ ...single, description: null }), "Outro");
+  assert.equal(positionedChargeLabel({ ...single, description: null }), "Avulsa");
   const paid = (
     kind: FinanceInstallmentRow["origin"],
     values: { sequenceNumber: number; description: string | null },

@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { after, it } from "node:test";
-import { db } from "@lazuli/db";
+import { db, type TransactionClient } from "@lazuli/db";
 import { quoteSettlement } from "@lazuli/domain";
-import { forecastQuery, forecastBalance } from "../../src/finance/internal/installments-query.js";
-import { receivablesSnapshot } from "../../src/finance/internal/ledger-read.js";
-import { moneySeries } from "../../src/finance/internal/money-series.js";
-import { upcoming } from "../../src/finance/internal/upcoming.js";
-import { readAnalytics } from "../../src/finance/internal/analytics.js";
+import {
+  finance,
+  forecastBalance,
+  forecastQuery,
+  moneySeries,
+  upcoming,
+} from "../../src/finance/index.js";
 import { ADMIN, ensureAdminUser } from "../support/finance-test-support.js";
 
 type Scenario = {
@@ -33,132 +35,181 @@ const scenarios: Scenario[] = [
   { paid: 10001 },
   { charges: true },
   { rate: null },
-  ...Array.from({ length: 64 }, (_, i) => ({ rate: i * 0.7319 })),
+  ...Array.from({ length: 64 }, (_unused, index) => ({ rate: index * 0.7319 })),
 ];
 
 void after(() => db.$disconnect());
+const NOMINAL_CENTS = 10001;
+const NOW = new Date("2092-06-08T12:00:00Z");
+const TODAY = "2092-06-08";
+const DUE_DATE = "2092-06-10";
+type People = { payerId: string; studentId: string };
+
+async function createContract(
+  tx: TransactionClient,
+  { scenario, people }: { scenario: Scenario; people: People },
+): Promise<string | null> {
+  const { rate = 20, contractual = true, scholarship } = scenario;
+  if (!contractual) return null;
+  const contract = await tx.contract.create({
+    data: {
+      ...people,
+      punctualityDiscountPct: rate,
+      ...(scholarship
+        ? {
+            scholarshipPct: 50,
+            baseMonthlyAmountCents: 20002,
+            monthlyAmountCents: NOMINAL_CENTS,
+            scholarshipAgreement: "Bolsa sintética",
+          }
+        : {}),
+    },
+  });
+  return contract.id;
+}
+
+async function createInstallment(
+  tx: TransactionClient,
+  { scenario, people }: { scenario: Scenario; people: People },
+): Promise<string> {
+  const contractId = await createContract(tx, { scenario, people });
+  const order = await tx.order.create({
+    data: {
+      kind: scenario.kind ?? "TUITION",
+      contractId,
+      payerId: contractId ? null : people.payerId,
+      principalAmountCents: NOMINAL_CENTS,
+      startDate: NOW,
+      dueDay: 10,
+    },
+  });
+  const item = await tx.installment.create({
+    data: {
+      orderId: order.id,
+      dueDate: new Date(DUE_DATE),
+      amountCents: NOMINAL_CENTS,
+      sequenceNumber: 1,
+    },
+  });
+  return item.id;
+}
+
+async function recordEvents(
+  tx: TransactionClient,
+  {
+    scenario,
+    payerId,
+    installmentId,
+  }: { scenario: Scenario; payerId: string; installmentId: string },
+): Promise<void> {
+  if (scenario.paid)
+    await tx.paymentEntry.create({
+      data: {
+        payerId,
+        date: NOW,
+        amountCents: scenario.paid,
+        method: "PIX",
+        allocations: { create: { installmentId, amountCents: scenario.paid } },
+      },
+    });
+  if (scenario.fixed)
+    await tx.installmentAdjustment.create({
+      data: { installmentId, type: "DISCOUNT", amountCents: -1000, reason: "Desconto fixo" },
+    });
+  if (scenario.rescheduled)
+    await tx.installmentAgreement.create({
+      data: {
+        installmentId,
+        commandId: crypto.randomUUID(),
+        commandFingerprint: "synthetic",
+        effectiveDate: NOW,
+        previousDueDate: NOW,
+        newDueDate: new Date(DUE_DATE),
+        previousChargesCents: 0,
+        reductionCents: 0,
+        previousBalanceCents: NOMINAL_CENTS,
+        reason: "Novo vencimento",
+        actorId: ADMIN.id,
+        actorName: "Teste",
+      },
+    });
+  if (scenario.charges)
+    await tx.installmentAdjustment.createMany({
+      data: [
+        { type: "INTEREST", chargeOnly: true, installmentId, amountCents: 100 },
+        { type: "LATE_FEE", installmentId, amountCents: 500 },
+      ],
+    });
+}
+
+function agreedDiscount({ kind = "TUITION", contractual = true, rate = 20 }: Scenario): number {
+  return kind === "TUITION" && contractual ? (rate ?? 0) : 0;
+}
+
+/** What the settlement rules still ask for, charges aside. */
+function remainingCents(scenario: Scenario): number {
+  const { paid, fixed, rescheduled, charges } = scenario;
+  const quote = quoteSettlement({
+    nominalCents: NOMINAL_CENTS,
+    terms: {
+      dueDate: rescheduled ? TODAY : DUE_DATE,
+      monthlyPct: 0,
+      discountPct: agreedDiscount(scenario),
+    },
+    effectiveDate: TODAY,
+    payments: paid ? [{ date: TODAY, amountCents: paid }] : [],
+    principalAdjustments: fixed ? [{ date: TODAY, amountCents: -1000 }] : [],
+    suspensions: rescheduled ? [{ date: TODAY, newDueDate: DUE_DATE }] : [],
+    postedInterestCents: 0,
+    chargeAdjustments: charges
+      ? [
+          { date: TODAY, amountCents: 500 },
+          { date: TODAY, amountCents: 100 },
+        ]
+      : [],
+  });
+  return quote.settlementCents - quote.outstandingChargesCents;
+}
+
+async function assertForecastTotals(
+  tx: TransactionClient,
+  { total, balance }: { total: number; balance: number },
+): Promise<void> {
+  const service = finance(tx, ADMIN.id);
+  const analytics = await service.analytics({ year: 2092, now: NOW });
+  assert.equal(analytics.months[5]?.expectedCents, total);
+  const series = await moneySeries(tx, { now: NOW, months: 2 });
+  assert.equal(series.current.expectedCents, total);
+  const snapshot = await service.receivablesSnapshot(NOW);
+  assert.equal(snapshot.expectedThisMonthCents, total);
+  const ahead = await upcoming(tx, NOW);
+  assert.equal(ahead.days7.receivableCents, balance);
+}
+
 void it("matches settlement to the cent across rates, agreements, partial receipts and non-tuition orders", async () => {
   await ensureAdminUser();
   const rollback = new Error("rollback synthetic forecast");
-  const now = new Date("2092-06-08T12:00:00Z");
-  const today = "2092-06-08";
-  const dueDate = "2092-06-10";
   await assert.rejects(
     db.$transaction(
       async (tx) => {
         const payer = await tx.payer.create({ data: { name: "Previsão sintética" } });
         const student = await tx.student.create({ data: { fullName: "Aluno sintético" } });
+        const people = { payerId: payer.id, studentId: student.id };
         const expected = new Map<string, number>();
         let total = 0;
         let balance = 0;
         for (const scenario of scenarios) {
-          const nominalCents = 10001;
-          const { kind = "TUITION", rate = 20, paid = 0, contractual = true } = scenario;
-          const contract = contractual
-            ? await tx.contract.create({
-                data: {
-                  payerId: payer.id,
-                  studentId: student.id,
-                  punctualityDiscountPct: rate,
-                  ...(scenario.scholarship
-                    ? {
-                        scholarshipPct: 50,
-                        baseMonthlyAmountCents: 20002,
-                        monthlyAmountCents: nominalCents,
-                        scholarshipAgreement: "Bolsa sintética",
-                      }
-                    : {}),
-                },
-              })
-            : null;
-          const order = await tx.order.create({
-            data: {
-              kind,
-              contractId: contract?.id ?? null,
-              payerId: contract ? null : payer.id,
-              principalAmountCents: nominalCents,
-              startDate: now,
-              dueDay: 10,
-            },
-          });
-          const item = await tx.installment.create({
-            data: {
-              orderId: order.id,
-              dueDate: new Date(dueDate),
-              amountCents: nominalCents,
-              sequenceNumber: 1,
-            },
-          });
-          if (paid)
-            await tx.paymentEntry.create({
-              data: {
-                payerId: payer.id,
-                date: now,
-                amountCents: paid,
-                method: "PIX",
-                allocations: { create: { installmentId: item.id, amountCents: paid } },
-              },
-            });
-          if (scenario.fixed)
-            await tx.installmentAdjustment.create({
-              data: {
-                installmentId: item.id,
-                type: "DISCOUNT",
-                amountCents: -1000,
-                reason: "Desconto fixo",
-              },
-            });
-          if (scenario.rescheduled)
-            await tx.installmentAgreement.create({
-              data: {
-                installmentId: item.id,
-                commandId: crypto.randomUUID(),
-                commandFingerprint: "synthetic",
-                effectiveDate: now,
-                previousDueDate: now,
-                newDueDate: new Date(dueDate),
-                previousChargesCents: 0,
-                reductionCents: 0,
-                previousBalanceCents: nominalCents,
-                reason: "Novo vencimento",
-                actorId: ADMIN.id,
-                actorName: "Teste",
-              },
-            });
-          if (scenario.charges)
-            await tx.installmentAdjustment.createMany({
-              data: [
-                { type: "INTEREST", chargeOnly: true, installmentId: item.id, amountCents: 100 },
-                { type: "LATE_FEE", installmentId: item.id, amountCents: 500 },
-              ],
-            });
-          const quote = quoteSettlement({
-            nominalCents,
-            terms: {
-              dueDate: scenario.rescheduled ? today : dueDate,
-              monthlyPct: 0,
-              discountPct: kind === "TUITION" && contract ? (rate ?? 0) : 0,
-            },
-            effectiveDate: today,
-            payments: paid ? [{ date: today, amountCents: paid }] : [],
-            principalAdjustments: scenario.fixed ? [{ date: today, amountCents: -1000 }] : [],
-            suspensions: scenario.rescheduled ? [{ date: today, newDueDate: dueDate }] : [],
-            postedInterestCents: 0,
-            chargeAdjustments: scenario.charges
-              ? [
-                  { date: today, amountCents: 500 },
-                  { date: today, amountCents: 100 },
-                ]
-              : [],
-          });
-          const remaining = quote.settlementCents - quote.outstandingChargesCents;
-          expected.set(item.id, paid + remaining);
-          total += paid + remaining;
+          const installmentId = await createInstallment(tx, { scenario, people });
+          await recordEvents(tx, { scenario, payerId: payer.id, installmentId });
+          const remaining = remainingCents(scenario);
+          const forecast = (scenario.paid ?? 0) + remaining;
+          expected.set(installmentId, forecast);
+          total += forecast;
           balance += remaining;
         }
         const rows = await forecastQuery({
           kysely: tx.$kysely,
-          businessDate: today,
+          businessDate: TODAY,
           search: undefined,
           payerId: payer.id,
         })
@@ -171,13 +222,7 @@ void it("matches settlement to the cent across rates, agreements, partial receip
           balance,
         );
         for (const row of rows) assert.equal(row.forecastCents, expected.get(row.installmentId));
-        assert.equal(
-          (await readAnalytics(tx, { year: 2092, now })).months[5]?.expectedCents,
-          total,
-        );
-        assert.equal((await moneySeries(tx, { now, months: 2 })).current.expectedCents, total);
-        assert.equal((await receivablesSnapshot(tx, now)).expectedThisMonthCents, total);
-        assert.equal((await upcoming(tx, now)).days7.receivableCents, balance);
+        await assertForecastTotals(tx, { total, balance });
         const overdue = await forecastQuery({
           kysely: tx.$kysely,
           businessDate: "2092-06-11",
@@ -189,13 +234,13 @@ void it("matches settlement to the cent across rates, agreements, partial receip
           .execute();
         assert.equal(
           overdue.reduce((sum, row) => sum + row.forecastCents, 0),
-          expected.size * 10001 - 1000,
+          expected.size * NOMINAL_CENTS - 1000,
         );
         throw rollback;
       },
       { timeout: 30000 },
     ),
-    (e) => e === rollback,
+    (error) => error === rollback,
   );
 });
 
@@ -204,7 +249,7 @@ void it("aggregates multiple entries by installment and returns zero for an empt
   const rollback = new Error("rollback snapshot");
   await assert.rejects(
     db.$transaction(async (tx) => {
-      const baseline = await receivablesSnapshot(tx, now);
+      const baseline = await finance(tx, ADMIN.id).receivablesSnapshot(now);
       assert.equal(baseline.expectedThisMonthCents, 0);
       const payer = await tx.payer.create({ data: { name: "Teste de posição" } });
       const order = await tx.order.create({
@@ -216,29 +261,26 @@ void it("aggregates multiple entries by installment and returns zero for an empt
           dueDay: 10,
         },
       });
-      for (const sequenceNumber of [1, 2, 3]) {
+      const schedule = [
+        { sequenceNumber: 1, dueDate: "2091-11-10", corrections: [-2000, 500], paid: [1000, 2000] },
+        { sequenceNumber: 2, dueDate: "2091-11-10", corrections: [1000], paid: [11000] },
+        { sequenceNumber: 3, dueDate: "2091-10-01", corrections: [], paid: [] },
+      ];
+      for (const { sequenceNumber, dueDate, corrections, paid } of schedule) {
         const item = await tx.installment.create({
           data: {
             orderId: order.id,
             sequenceNumber,
-            dueDate: new Date(sequenceNumber === 3 ? "2091-10-01" : "2091-11-10"),
+            dueDate: new Date(dueDate),
             amountCents: 10000,
           },
         });
-        for (const amountCents of sequenceNumber === 1
-          ? [-2000, 500]
-          : sequenceNumber === 2
-            ? [1000]
-            : []) {
+        for (const amountCents of corrections) {
           await tx.installmentAdjustment.create({
             data: { installmentId: item.id, type: "CORRECTION", amountCents },
           });
         }
-        for (const amountCents of sequenceNumber === 1
-          ? [1000, 2000]
-          : sequenceNumber === 2
-            ? [11000]
-            : []) {
+        for (const amountCents of paid) {
           await tx.paymentEntry.create({
             data: {
               payerId: payer.id,
@@ -250,7 +292,7 @@ void it("aggregates multiple entries by installment and returns zero for an empt
           });
         }
       }
-      const result = await receivablesSnapshot(tx, now);
+      const result = await finance(tx, ADMIN.id).receivablesSnapshot(now);
       assert.equal(result.expectedThisMonthCents, 19500);
       assert.equal(result.receivedThisMonthCents - baseline.receivedThisMonthCents, 14000);
       assert.equal(result.overdueCents - baseline.overdueCents, 15500);

@@ -80,6 +80,15 @@ async function writePlacement(
   await recordMove(context, { row, moveId, previous });
 }
 
+function storedPlacement(row: Placement): Prisma.InputJsonObject {
+  return Object.fromEntries(
+    Object.entries(row).map(([key, value]) => [
+      key,
+      value instanceof Date ? value.toISOString() : value,
+    ]),
+  );
+}
+
 async function recordMove(
   context: ContinuityContext,
   { row, moveId, previous }: { row: Placement; moveId: string; previous: Placement | null },
@@ -92,7 +101,7 @@ async function recordMove(
         ...(revision.snapshot as Prisma.InputJsonObject),
         moveId,
         // Dates become text in the stored revision and dates again when it is read back.
-        previous: previous && (JSON.parse(JSON.stringify(previous)) as Prisma.InputJsonObject),
+        previous: previous && storedPlacement(previous),
       },
     },
   });
@@ -172,35 +181,38 @@ export async function settleProposals(
   context: ContinuityContext,
   move: Move & { entry: Entry | null },
 ): Promise<void> {
-  const { study, target, entry, moveId } = move;
+  const { target, entry } = move;
   const previous = await semesterProposal(context, move);
   // The worker applies a scheduled move through its proposal, so that one always has it.
-  if (
-    previous ||
-    !entry ||
-    entry.scheduled ||
-    (await formationBegun(context, target.semester.id))
-  ) {
-    const data = {
-      ...settled,
-      ...(await proposalData(context, move)),
-      confirmedAt: previous?.confirmedAt ?? context.now,
-      confirmedById: previous?.confirmedById ?? context.staffUser.id,
-    };
-    if (previous) await writePlacement(context, { previous, data, moveId });
-    else {
-      const row = await context.database.semesterPlacement.create({
-        data: {
-          ...data,
-          semesterId: target.semester.id,
-          studentId: study.enrollment.studentId,
-          recordedById: context.staffUser.id,
-        },
-      });
-      await recordMove(context, { row, moveId, previous: null });
-    }
-  }
+  if (previous || !entry || entry.scheduled || (await formationBegun(context, target.semester.id)))
+    await writeProposal(context, { ...move, previous });
   if (entry) await followNewEnrollment(context, { ...move, entry });
+}
+
+async function writeProposal(
+  context: ContinuityContext,
+  { previous, ...move }: Move & { entry: Entry | null; previous: Placement | null },
+): Promise<void> {
+  const { study, target, moveId } = move;
+  const data = {
+    ...settled,
+    ...(await proposalData(context, move)),
+    confirmedAt: previous?.confirmedAt ?? context.now,
+    confirmedById: previous?.confirmedById ?? context.staffUser.id,
+  };
+  if (previous) {
+    await writePlacement(context, { previous, data, moveId });
+    return;
+  }
+  const row = await context.database.semesterPlacement.create({
+    data: {
+      ...data,
+      semesterId: target.semester.id,
+      studentId: study.enrollment.studentId,
+      recordedById: context.staffUser.id,
+    },
+  });
+  await recordMove(context, { row, moveId, previous: null });
 }
 
 async function proposalData(

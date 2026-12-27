@@ -10,6 +10,7 @@ import { ledgerDetails } from "./student-ledger-details.js";
 import { chargeTimeline } from "./student-ledger-timeline.js";
 import {
   loadLedgerRows,
+  loadLedgerRowsOf,
   type ContractRow,
   type LedgerRows,
   type RegistrationRow,
@@ -208,18 +209,41 @@ export function buildLedger(
   };
 }
 
+type LedgerDatabase = Pick<FinanceDatabase, "$queryRaw" | "installment">;
+
+/** The dated facts of every charge read, which is what the server charges from. */
+async function timelinesOf(
+  database: LedgerDatabase,
+  ledgers: readonly LedgerRows[],
+): Promise<StudentLedger["timelines"]> {
+  const items = await loadSettlementItems(
+    database,
+    ledgers.flatMap(({ charges }) => charges.map(({ id }) => id)),
+  );
+  return Object.fromEntries(items.map((item) => [item.id, chargeTimeline(item)]));
+}
+
 export async function readStudentLedger(
-  database: Pick<FinanceDatabase, "$queryRaw" | "installment">,
+  database: LedgerDatabase,
   input: { studentId: string; now: Date },
 ): Promise<StudentLedger> {
   const { studentId } = input;
   const today = saoPauloDateOnly(input.now);
   const rows = await loadLedgerRows(database, { studentId, today });
   if (!rows) throw notFound(STUDENT_NOT_FOUND_MESSAGE);
-  const items = await loadSettlementItems(
+  return buildLedger(rows, { studentId, today, timelines: await timelinesOf(database, [rows]) });
+}
+
+/** Each student exactly as their own page reads them. */
+export async function readStudentLedgers(
+  database: LedgerDatabase,
+  input: { studentIds: readonly string[]; now: Date },
+): Promise<StudentLedger[]> {
+  const today = saoPauloDateOnly(input.now);
+  const rows = await loadLedgerRowsOf(database, { studentIds: input.studentIds, today });
+  const timelines = await timelinesOf(
     database,
-    rows.charges.map(({ id }) => id),
+    rows.map(({ ledger }) => ledger),
   );
-  const timelines = Object.fromEntries(items.map((item) => [item.id, chargeTimeline(item)]));
-  return buildLedger(rows, { studentId, today, timelines });
+  return rows.map(({ studentId, ledger }) => buildLedger(ledger, { studentId, today, timelines }));
 }

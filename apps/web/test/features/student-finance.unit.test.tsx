@@ -42,8 +42,8 @@ void test("the surplus goes to another charge only after the person chooses it",
   await openPage(() => studentLedger());
   await openCharge("11/01/2027");
   await fill("Valor recebido", "45000");
-  assert.equal(submit().disabled, true);
   await settle(() => press("Outra cobrança"));
+  assert.equal(submit().disabled, true);
   assert.doesNotMatch(said(rowOf("10/02/2027")), /Paga/u);
   await check("10/02/2027");
   assert.match(said(rowOf("11/01/2027")), /225,00 em 26\/12\/2026.*Paga/u);
@@ -61,14 +61,14 @@ void test("credit takes its part off the amount, and can be all there is", async
   assert.match(said(panel()), /parcialmente paga, faltando R\$ 125,00/u);
 });
 
-void test("nothing is written while the page only reads", async () => {
+void test("a task that is not saved yet says so and writes nothing", async () => {
   await openPage(() => studentLedger());
-  await openCharge("11/01/2027");
+  await openCharge("11/01/2027", "Mudar a cobrança");
+  await fill("Vencimento", "12/01/2027");
   assert.equal(submit().disabled, true);
   assert.match(said(panel()), /salvar ainda não funciona aqui/u);
   await settle(() => (panel() as HTMLFormElement).requestSubmit());
   assert.deepEqual([...new Set(calls)], ["finance.studentLedger"]);
-  assert.doesNotMatch(said(rowOf("11/01/2027")), /Paga/u);
 });
 
 void test("a late answer updates the list and keeps what was typed", async () => {

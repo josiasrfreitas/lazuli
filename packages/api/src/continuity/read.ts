@@ -11,6 +11,7 @@ import {
   saoPauloDateOnly,
   type ContinuityOrigin,
 } from "@lazuli/domain";
+import type { STUDENT_STATUS_LABELS } from "@lazuli/validators";
 import { finance } from "../finance/index.js";
 import { dateOnly } from "../semester-organization/data.js";
 import { holdsCapability } from "../trpc/rbac.js";
@@ -52,7 +53,7 @@ type OpenStudy = {
   move: RecordedMove | null;
 };
 export type Continuity = {
-  student: { id: string; fullName: string };
+  student: { id: string; fullName: string; status: keyof typeof STUDENT_STATUS_LABELS };
   today: string;
   studies: OpenStudy[];
   /** The first class of someone who has none under way, already recorded or only proposed. */
@@ -79,7 +80,7 @@ export async function readContinuity(
   const { database, now } = context;
   const student = await database.student.findFirst({
     where: { id: studentId, deletedAt: null },
-    select: { id: true, fullName: true },
+    select: { id: true, fullName: true, status: true },
   });
   if (!student) throw notFound("Aluno não encontrado.");
   const [studies, classes, coverage, contracts] = await Promise.all([
@@ -198,6 +199,18 @@ async function openStudies(context: ContinuityContext, studentId: string): Promi
   return result;
 }
 
+/** What a student without a proposal has: nothing decided and nothing holding them back. */
+const NO_SIGNALS: OpenProposal["signals"] = {
+  continuity: "UNDECIDED",
+  staffImpediment: false,
+  exitRiskActive: false,
+  classClosurePending: false,
+};
+
+function recordedDecision({ assessment }: Study): OpenStudy["decision"] {
+  return assessment?.confirmedAt && !assessment.deletedAt ? assessment.decision : null;
+}
+
 function openStudy(
   study: Study,
   {
@@ -216,7 +229,7 @@ function openStudy(
 ): OpenStudy {
   const { class: room } = study.enrollment;
   const teacher = classTeacher(room);
-  const confirmed = study.assessment?.confirmedAt && !study.assessment.deletedAt;
+  const signals = proposal?.signals ?? NO_SIGNALS;
   return {
     progressId: study.id,
     enrollmentId: study.enrollment.id,
@@ -237,19 +250,19 @@ function openStudy(
     teacher: teacher.name,
     stage: { id: study.stage.id, name: study.stage.name },
     nextStage,
-    decision: confirmed ? (study.assessment?.decision ?? null) : null,
+    decision: recordedDecision(study),
     academics,
     signals: [
       ...formationPlacementBlockers({
         continuing: true,
-        continuity: proposal?.signals.continuity ?? "UNDECIDED",
+        continuity: signals.continuity,
         // The books have their own step in the same conversation.
         materialMissing: false,
         grades: academics.grades,
         attendanceFlagged: academics.attendanceFlagged,
-        staffImpediment: proposal?.signals.staffImpediment ?? false,
-        exitRiskActive: proposal?.signals.exitRiskActive ?? false,
-        classClosurePending: proposal?.signals.classClosurePending ?? false,
+        staffImpediment: signals.staffImpediment,
+        exitRiskActive: signals.exitRiskActive,
+        classClosurePending: signals.classClosurePending,
       }),
       ...(lowHealth ? ["Saúde do aluno baixa"] : []),
     ],

@@ -269,13 +269,10 @@ void describe("undoing a negotiation", () => {
     assert.equal(await recordedBalance(item), 100_000);
   });
 
-  void it("asks to cancel a later payment first, then follows the safe order to the end", async () => {
+  void it("accepts the longer order too: cancel the later payment, undo and register again", async () => {
     const item = await paymentFixture(PREFIX);
     const agreementId = await negotiate(item);
     const later = await pay(item, { date: "2026-02-15", amountCents: 20_167 });
-    const options = await finance(db, ADMIN.id).treatmentUndoOptions(item.installmentId);
-    assert.match(options?.blocker ?? "", /R\$\s201,67 em 15\/02\/2026.*Estorne/u);
-    await assert.rejects(undo(agreementId), /R\$\s201,67 em 15\/02\/2026.*Estorne/u);
     assert.equal(await recordedBalance(item), 80_000);
 
     await cancel(later);

@@ -44,7 +44,7 @@ export function BookPick({
         <small className={inputs.hint}>
           {copyPt.failedToLoadBooks}{" "}
           <button className={styles.link} onClick={books.retry} type="button">
-            {copyPt.ledgerTryAgain}
+            {copyPt.tryAgain}
           </button>
         </small>
       ) : null}

@@ -108,6 +108,20 @@ function parsedSetup(
   );
 }
 
+function materialErrors(
+  fields: SubmitContext["fields"],
+  material: SetupMaterial,
+): ReturnType<typeof setupValidation> {
+  const errors: ReturnType<typeof setupValidation> = {};
+  if (!fields.materialBooks && fields.materialPayment !== "NONE") {
+    if (material.installmentError) errors.materialInstallments = material.installmentError;
+    if (material.priceError) errors.materialCustomPrice = material.priceError;
+  }
+  const scheduleError = booksScheduleIssue(fields.materialBooks, material.prices.data);
+  if (scheduleError) errors.materialBooks = scheduleError;
+  return errors;
+}
+
 function collectSetupErrors({
   props,
   fields,
@@ -123,12 +137,7 @@ function collectSetupErrors({
     offer: offer.data,
     parsed: props.parseInput?.() ?? parsedSetup(props, fields),
   });
-  if (!fields.materialBooks && fields.materialPayment !== "NONE") {
-    if (material.installmentError) all.materialInstallments = material.installmentError;
-    if (material.priceError) all.materialCustomPrice = material.priceError;
-  }
-  const scheduleError = booksScheduleIssue(fields.materialBooks, material.prices.data);
-  if (scheduleError) all.materialBooks = scheduleError;
+  Object.assign(all, materialErrors(fields, material));
   if (props.deferStudentValidation) removeStudentErrors(all);
   if (props.classStep) removeErrorsOutside(all, props.steps ?? setupSteps);
   return step === "review"
@@ -155,15 +164,17 @@ function createSubmitHandler(context: SubmitContext): (event: FormEvent<HTMLForm
     event.preventDefault();
     const { props, steps, fields, material, step, index, go, panel, setDueError } = context;
     if (props.pending || !props.offer.data) return;
-    if ((step === "class" || step === "review") && props.classStep?.refuse()) {
-      go("class");
+    const showProblem = (at: SetupStep): void => {
+      go(at);
       focusPanel(panel.current, true);
+    };
+    if ((step === "class" || step === "review") && props.classStep?.refuse()) {
+      showProblem("class");
       return;
     }
     if (billingDueIsInvalid({ props, step })) {
       setDueError(copyPt.enterAValidFirstDueDate);
-      go("parties");
-      focusPanel(panel.current, true);
+      showProblem("parties");
       return;
     }
     setDueError("");
@@ -503,6 +514,10 @@ function SetupHeader({
   );
 }
 
+/** A registration that knows no stage leaves the book to be chosen by hand. */
+const isStageMissing = ({ steps, suggestedStageId, classStep }: Props): boolean =>
+  Boolean(steps && !suggestedStageId && !classStep);
+
 function SetupStepFields({
   step,
   props,
@@ -536,7 +551,7 @@ function SetupStepFields({
         formProps={formProps}
         material={material}
         billingDueDate={props.billingFirstDueDate?.value}
-        missingStage={Boolean(props.steps && !props.suggestedStageId && !props.classStep)}
+        missingStage={isStageMissing(props)}
         renewedFromId={props.renewedFromId}
       />
     );
