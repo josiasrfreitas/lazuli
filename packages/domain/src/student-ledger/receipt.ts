@@ -191,7 +191,7 @@ function recorded(
     postedInterest: [...history.postedInterest, ...fact(real.newInterest)],
     chargeAdjustments: [
       ...history.chargeAdjustments,
-      ...fact(fee),
+      ...fact(fee).map((row) => ({ ...row, mark: "lateFee" as const })),
       ...(replaced > 0 ? [...fact(typed), ...fact(-replaced, "newInterest")] : []),
       ...fact(Math.min(0, charged), "everything"),
     ],

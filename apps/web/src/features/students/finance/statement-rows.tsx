@@ -35,13 +35,36 @@ function Ink({ pencil, children }: { pencil: boolean; children: ReactNode }): Re
   );
 }
 
+/** The element that scrolls the list where the panel lies over its end. */
+function scrollerOf(element: Element): Element {
+  let up = element.parentElement;
+  while (up && !(up.scrollHeight > up.clientHeight + 1 && /auto|scroll/u.test(overflowOf(up))))
+    up = up.parentElement;
+  return up ?? document.documentElement;
+}
+const overflowOf = (element: Element): string => globalThis.getComputedStyle(element).overflowY;
+
+/** Under the panel, the line and a whole one above it stay in sight, and none is cut at the top. */
+function showOverPanel(row: HTMLElement, behavior: ScrollBehavior): void {
+  const above = row.previousElementSibling ?? row;
+  const panel = row.closest("section")?.nextElementSibling;
+  const room = scrollerOf(row).getBoundingClientRect();
+  const covered = panel?.getBoundingClientRect().height ?? 0;
+  const seen =
+    above.getBoundingClientRect().top >= room.top &&
+    row.getBoundingClientRect().bottom <= room.bottom - covered;
+  if (!seen) above.scrollIntoView({ block: "start", behavior });
+}
+
 /** What is open beside the list, or over its end on a phone, is never out of sight. */
 function useInSight(current: boolean): RefObject<HTMLTableRowElement | null> {
   const row = useRef<HTMLTableRowElement>(null);
   useEffect(() => {
-    if (!current) return;
-    const still = globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    row.current?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+    if (!current || !row.current) return;
+    const matches = (query: string): boolean => globalThis.matchMedia(query).matches;
+    const behavior = matches("(prefers-reduced-motion: reduce)") ? "auto" : "smooth";
+    if (matches("(max-width: 64rem)")) showOverPanel(row.current, behavior);
+    else row.current.scrollIntoView({ block: "nearest", behavior });
   }, [current]);
   return row;
 }
@@ -113,7 +136,7 @@ export const ChargeRow = memo(function ChargeRow({
     if (!idle) open({ kind: "charge", id: charge.id });
   };
   const discount = (charge.own.discount ?? 0) + creditOf(charge);
-  const last = charge.receipts.at(-1);
+  const last = charge.receipts.findLast(({ cents }) => cents > 0);
   return (
     <TableRow
       className={styles.row}

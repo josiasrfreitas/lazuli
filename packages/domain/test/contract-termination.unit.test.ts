@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { terminationFeeCents, terminationFeePct, terminationSettlement } from "../src/index.js";
+import {
+  reversalChargesAgain,
+  terminationFeeCents,
+  terminationFeePct,
+  terminationSettlement,
+} from "../src/index.js";
 
 const lines = [
   { id: "jan", dueDate: "2026-01-10", principalCents: 30_000, chargesCents: 900 },
@@ -42,4 +47,13 @@ void test("a fee typed in money shows the percentage it stands for", () => {
   assert.equal(terminationFeePct(90_000, 18_000), 20);
   assert.equal(terminationFeePct(120_000, 10_000), 8.33);
   assert.equal(terminationFeePct(0, 10_000), 0);
+});
+
+void test("only a receipt that never happened, for tuition already due, is owed again", () => {
+  const ended = { dueDate: "2026-02-15", effectiveDate: "2026-02-15" };
+  assert.equal(reversalChargesAgain({ kind: "CANCELLATION", ...ended }), true);
+  assert.equal(reversalChargesAgain({ kind: "REFUND", ...ended }), false);
+  assert.equal(reversalChargesAgain({ kind: "CANCELLATION", ...ended, forgiven: true }), false);
+  const later = { ...ended, dueDate: "2026-02-16" };
+  assert.equal(reversalChargesAgain({ kind: "CANCELLATION", ...later }), false);
 });

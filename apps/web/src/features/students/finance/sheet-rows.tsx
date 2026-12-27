@@ -5,7 +5,7 @@ import { GripVertical, Plus, Trash2 } from "lucide-react";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
   byDate,
-  isPaid,
+  hasReceipt,
   lastOnTime,
   monthOf,
   receivedOf,
@@ -52,7 +52,7 @@ export function SheetRows({ state, setState, fixing }: Props): ReactElement {
   const tuition = tuitionIn(state.rows);
   const order = new Map(tuition.map(({ id }, index) => [id, index]));
   const past = tuition.filter(({ due }) => due < state.today);
-  const paid = past.filter((row) => isPaid(row)).length;
+  const paid = past.filter((row) => hasReceipt(row)).length;
   const until = runPaid(past);
   const redate = (id: string, due: string): void => {
     if (!due) return;
@@ -143,7 +143,7 @@ export function SheetRows({ state, setState, fixing }: Props): ReactElement {
             {rows.map((row) => {
               const index = order.get(row.id);
               const name = chargeLabel(row);
-              const late = !isPaid(row) && !row.canceled && lastOnTime(row.due) < state.today;
+              const late = !hasReceipt(row) && !row.canceled && lastOnTime(row.due) < state.today;
               const left = remainingOf(accountOf({ charges: state.rows, enrollments: [] }, row));
               return (
                 <Row
@@ -243,7 +243,7 @@ export function SheetRows({ state, setState, fixing }: Props): ReactElement {
                     <td>
                       <Checkbox
                         aria-label={formatMessage(copyPt.ledgerPaidMark, name)}
-                        checked={isPaid(row)}
+                        checked={hasReceipt(row)}
                         onCheckedChange={(on) =>
                           setState((now) =>
                             patched(now, row.id, {

@@ -48,6 +48,9 @@ SELECT made.id, made.renewed_from_id AS "renewedFromId",
   made.updated_at <> made.created_at OR made.deleted_at IS NOT NULL OR made.risk
   OR made.created_by_id IS NOT NULL OR made.updated_by_id IS NOT NULL
   OR EXISTS (SELECT 1 FROM "Order" WHERE registration_id = made.id)
+  OR EXISTS (SELECT 1 FROM student_ledger_changes change WHERE change.student_id = made.student_id
+    AND (strpos(change.enrollments::text, made.id::text) > 0
+      OR strpos(change.charges::text, made.id::text) > 0))
   OR EXISTS (SELECT 1 FROM "Contract" WHERE registration_id = made.id AND id <> made.id)
   OR (made.backfill_reason = 'CONTRACT' AND NOT EXISTS (
     SELECT 1 FROM "Contract" WHERE id = made.id AND registration_id = made.id))

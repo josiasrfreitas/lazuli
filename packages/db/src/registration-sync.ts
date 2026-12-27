@@ -2,8 +2,9 @@
 import { planRegistrations } from "@lazuli/domain/registration-links";
 import type { RegistrationFacts, RegistrationPlan } from "@lazuli/domain/registration-links";
 
+type Value = string | string[] | boolean | null;
 /** Runs one statement with $1, $2… in the caller's transaction. */
-export type Query = <Row>(sql: string, values: unknown[]) => Promise<Row[]>;
+export type Query = <Row>(sql: string, values: Value[]) => Promise<Row[]>;
 export type StudentPlan = RegistrationPlan & {
   studentId: string;
   /** Open risks still kept on a proposal, which go to the registration once there is one. */
@@ -72,6 +73,10 @@ SELECT student.id AS "studentId", json_build_object(
     'edited', reg.created_by_id IS NOT NULL OR reg.updated_by_id IS NOT NULL,
     'inUse', reg.created_by_id IS NOT NULL OR reg.updated_by_id IS NOT NULL
       OR EXISTS (SELECT 1 FROM "Order" WHERE registration_id = reg.id)
+      -- Undoing a change of the student's page needs the same id that its history has.
+      OR EXISTS (SELECT 1 FROM student_ledger_changes change WHERE change.student_id = reg.student_id
+        AND (strpos(change.enrollments::text, reg.id::text) > 0
+          OR strpos(change.charges::text, reg.id::text) > 0))
       OR EXISTS (SELECT 1 FROM registrations renewal WHERE renewal.renewed_from_id = reg.id)
       -- A risk that a proposal shows goes back to it, so the registration can still leave.
       OR (reg.risk AND NOT EXISTS (SELECT 1 FROM "SemesterPlacement" placement

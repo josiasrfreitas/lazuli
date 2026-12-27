@@ -173,7 +173,7 @@ type Path = {
   name: string;
   /** What was there before the registrations existed. */
   given: (studentId: string) => Promise<string[]>;
-  act: (studentId: string, ids: string[]) => Promise<unknown>;
+  act: (studentId: string, ids: string[]) => Promise<object | string | void>;
   registrations: number;
 };
 const classOnly = async (studentId: string): Promise<string[]> => [
@@ -321,7 +321,7 @@ const paths: Path[] = [
         const { version } = await previewStudentDeletion({ database: tx, id, now: NOW });
         await deleteStudent({
           database: tx,
-          values: { id, version, reason: "Cadastro repetido" } as never,
+          values: { id, version, reason: "Cadastro repetido" },
           now: NOW,
         });
       });
@@ -346,7 +346,7 @@ const paths: Path[] = [
         from: "2026-07-01",
         expectedUpdatedAt: room.semester.updatedAt.toISOString(),
       };
-      const apply = (through: string): Promise<unknown> =>
+      const apply = (through: string): Promise<object> =>
         school.database.$transaction((tx) =>
           applyCalendarChange(tx, {
             change: { ...change, through },
@@ -467,10 +467,31 @@ void describe("what staff did by hand", () => {
     const page = await school.page(student);
     assert.equal(page.enrollments.length, 1);
   });
+
+  void it("keeps the registration that the history of the page cites", async () => {
+    const student = await school.student();
+    const stay = await enterWithoutContract(student);
+    await school.database.studentLedgerChange.create({
+      data: {
+        id: randomUUID(),
+        createdAt: NOW,
+        studentId: student,
+        text: "Cobrança lançada",
+        enrollments: [],
+        charges: [{ before: null, after: { enrollmentId: stay } }],
+        others: [],
+        actorId: staff.id,
+      },
+    });
+    await as().finance.createMonthlyContract(
+      await contractInput(student, { startsOn: "2026-07-01" }),
+    );
+    assert.equal(await contractOf(student), stay);
+  });
 });
 
 function signal(): { given: Promise<void>; give: () => void } {
-  let give = (): void => undefined;
+  let give!: () => void;
   const given = new Promise<void>((done) => {
     give = done;
   });

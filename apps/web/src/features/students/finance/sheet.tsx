@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type ReactElement, type RefObject } from "react";
+import { useCallback, useEffect, useState, type ReactElement, type RefObject } from "react";
 import { Button, DialogTitle } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
@@ -8,10 +8,13 @@ import { Conditions, Continuity } from "./sheet-parts";
 import { SheetRows } from "./sheet-rows";
 import {
   enrollmentFrom,
+  extrasOf,
   initialSheet,
   ledgerFrom,
+  outsideRoom,
   sheetTotals,
   tuitionIn,
+  unfinished,
   withAgreement,
   type SheetState,
   type SheetTotals,
@@ -53,10 +56,13 @@ export default function EnrollmentSheet({
       return draft.state;
     return target.combine ? withAgreement(initial, true, true) : initial;
   });
-  const setState = (change: (now: SheetState) => SheetState): void =>
-    write((now) => withFirstDay(now, change(now)));
+  const setState = useCallback(
+    (change: (now: SheetState) => SheetState): void =>
+      write((now) => withFirstDay(now, change(now))),
+    [],
+  );
   const fixing = mode === "fix";
-  const dirty = JSON.stringify(state) !== JSON.stringify(initial);
+  const dirty = JSON.stringify(typed(state)) !== JSON.stringify(typed(initial));
   const totals = sheetTotals(state);
   const source = ledger.enrollments.find(({ id }) => id === enrollmentId);
   const close = (): void => {
@@ -66,6 +72,13 @@ export default function EnrollmentSheet({
   useEffect(() => {
     closer.current = close;
   });
+  const payerMissing =
+    state.agreed && !ledger.details.payer && !source?.contractId && state.payer === null;
+  const half = unfinished(state, initial);
+  let missing: string | null = null;
+  if (half) missing = formatMessage(copyPt.ledgerStillToFill, KIND_LABEL[half.kind]);
+  else if (payerMissing) missing = copyPt.chargePayerMissing;
+  const blocked = missing !== null || outsideRoom(state) !== null;
   const submit = (): void => {
     const name = enrollmentName(enrollmentFrom(state, source));
     const was = source ? enrollmentName(source) : name;
@@ -75,11 +88,18 @@ export default function EnrollmentSheet({
       fix: formatMessage(copyPt.ledgerDidFix, was, total),
       renew: formatMessage(copyPt.ledgerDidRenew, was, name, total),
     }[mode];
-    save(ledgerFrom(ledger, state, target), text, () => {
-      setDraft(null);
-      openSheet(null);
-      open({ kind: "enrollment", id: state.id });
-    });
+    // The move enters the class of a renewal, so it is not written twice.
+    const written = state.going?.room ? { ...state, classes: [] } : state;
+    save(
+      ledgerFrom(ledger, written, target),
+      text,
+      () => {
+        setDraft(null);
+        openSheet(null);
+        open({ kind: "enrollment", id: state.id });
+      },
+      extrasOf(state),
+    );
   };
   return (
     <form
@@ -87,7 +107,7 @@ export default function EnrollmentSheet({
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (!locked) submit();
+        if (!locked && !blocked) submit();
       }}
     >
       <div className={styles.rail}>
@@ -98,7 +118,12 @@ export default function EnrollmentSheet({
           <p>{studentName}</p>
         </header>
         <div className={styles.conditions}>
-          <Conditions fixing={fixing} setState={setState} state={state} />
+          <Conditions
+            contractId={source?.contractId ?? null}
+            mode={mode}
+            setState={setState}
+            state={state}
+          />
           {mode === "renew" ? <Continuity setState={setState} state={state} /> : null}
         </div>
         <Total before={fixing ? sheetTotals(initial) : null} totals={totals} />
@@ -106,12 +131,16 @@ export default function EnrollmentSheet({
       <div className={styles.stage}>
         <SheetRows fixing={fixing} setState={setState} state={state} />
         <footer>
-          {readOnly ? <p>{copyPt.ledgerReadOnly}</p> : <FootNote fixing={fixing} state={state} />}
+          {readOnly && !missing ? (
+            <p>{copyPt.ledgerReadOnly}</p>
+          ) : (
+            <FootNote fixing={fixing} missing={missing} state={state} />
+          )}
           <Button disabled={saving} onClick={close} size="sm" type="button" variant="ghost">
             {dirty ? copyPt.ledgerKeepDraft : copyPt.ledgerCloseSheet}
           </Button>
           <Button
-            disabled={readOnly || (fixing && !dirty)}
+            disabled={readOnly || blocked || (fixing && !dirty)}
             loading={saving}
             size="sm"
             type="submit"
@@ -167,7 +196,15 @@ function Total({
   );
 }
 
-function FootNote({ state, fixing }: { state: SheetState; fixing: boolean }): ReactElement {
+function FootNote({
+  state,
+  fixing,
+  missing,
+}: {
+  state: SheetState;
+  fixing: boolean;
+  missing: string | null;
+}): ReactElement {
   const { failure, refresh } = useStore();
   if (failure)
     return (
@@ -184,7 +221,14 @@ function FootNote({ state, fixing }: { state: SheetState; fixing: boolean }): Re
   let text: string = fixing ? copyPt.ledgerReceiptsFollow : "";
   if (tuitionIn(state.rows).length > 0 && !state.monthly) text = copyPt.ledgerNoAmountYet;
   if (loose > 0) text = plural(loose, [copyPt.ledgerLooseGoesOne, copyPt.ledgerLooseGoesMany]);
-  return <p>{text}</p>;
+  return <p>{missing ?? text}</p>;
+}
+
+/** A class only suggested is not something the person would lose by closing. */
+function typed(state: SheetState): SheetState {
+  return state.goingByHand
+    ? state
+    : { ...state, going: null, classes: state.going ? [] : state.classes };
 }
 
 /** A class that began with the enrollment keeps beginning with it when the start is corrected. */
@@ -193,7 +237,7 @@ function withFirstDay(before: SheetState, after: SheetState): SheetState {
     enrollmentFrom(before, undefined).start,
     enrollmentFrom(after, undefined).start,
   ];
-  if (was === is || before.classes !== after.classes) return after;
+  if (was === is || before.classes !== after.classes || after.going) return after;
   return {
     ...after,
     classes: after.classes.map((stay) => (stay.from === was ? { ...stay, from: is } : stay)),

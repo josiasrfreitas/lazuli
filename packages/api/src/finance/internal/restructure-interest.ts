@@ -1,5 +1,5 @@
 import { completedDiscount } from "@lazuli/domain";
-import { cappedCorrections, type CorrectionRole } from "./settlement-corrections.js";
+import { wantedCorrections, type CorrectionRole } from "./settlement-corrections.js";
 import type { SettlementItem } from "./settlement-data.js";
 import {
   adjustmentDate,
@@ -80,7 +80,7 @@ export function interestCorrection(item: SettlementItem): InterestCorrection | n
   if (item.waivedAt || listedBalanceCents(item) <= 0) return null;
   const replaced = item.adjustments.filter((row) => isBackdatedCorrection(row));
   const current = replaced.map((row) => ({ ...row, date: adjustmentDate(row) }));
-  const corrections = cappedCorrections(item).entries.map((row) => ({
+  const corrections = wantedCorrections(item, { keepsPaidInterest: true }).entries.map((row) => ({
     ...row,
     reason: CORRECTION_REASONS[row.role],
   }));

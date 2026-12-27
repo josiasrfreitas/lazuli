@@ -29,6 +29,11 @@ const NOTHING: Settled = {
   pending: 0,
 };
 
+/**
+ * A quick check of the page against the shared calculator, without a database. It cannot prove that
+ * both ends agree: that is what student-ledger-quote.integration.test.ts does, on previewPayments.
+ */
+
 /** Always the same numbers, so a case that fails can be run again. */
 function numbers(seed: number): (from: number, to: number) => number {
   let state = seed;
@@ -70,7 +75,7 @@ class Books {
     return quoteSettlement(settlementKnownOn(this.history, on));
   }
   fee(on: string): number {
-    const charged = (this.settled?.lateFee ?? 0) > 0;
+    const charged = this.history.chargeAdjustments.some(({ mark }) => mark === "lateFee");
     return on > this.due && !charged && this.quote(on).settlementCents > 0
       ? this.terms.feeCents
       : 0;
@@ -82,7 +87,7 @@ class Books {
     const owed = quote.outstandingChargesCents + fee;
     const at = { date: on, sourceId: id };
     this.history.postedInterest.push({ ...at, amountCents: quote.newInterestCents });
-    if (fee > 0) this.history.chargeAdjustments.push({ ...at, amountCents: fee });
+    if (fee > 0) this.history.chargeAdjustments.push({ ...at, amountCents: fee, mark: "lateFee" });
     this.history.payments.push({ ...at, amountCents: cents });
     const before = this.settled ?? NOTHING;
     const pendingFee =
@@ -109,6 +114,10 @@ class Books {
   refund(on: string, cents: number): void {
     const receipt = this.receipts.at(-1)!;
     this.history.refunds.push({ date: on, amountCents: cents, sourceId: receipt.id });
+    // All of it back: the receipt leaves the list, and what happened stays in the timeline.
+    if (cents < receipt.cents) return;
+    this.receipts = this.receipts.slice(0, -1);
+    this.settled = null;
   }
   adjust(on: string, cents: number): void {
     this.history.principalAdjustments.push({ date: on, amountCents: cents });
@@ -233,7 +242,9 @@ void test("the page and the server owe the same cent, whatever happened to the c
         books.extend(on, dayAfter(day + next(1, 45)));
         seen.extension += 1;
       } else if (kind === 3 && books.receipts.length > 0 && books.history.refunds.length === 0) {
-        books.refund(on, next(1, books.receipts.at(-1)!.cents));
+        const whole = books.receipts.at(-1)!.cents;
+        const all = books.receipts.length === 1 && next(0, 1) === 0;
+        books.refund(on, all ? whole : next(1, whole - 1 || 1));
         seen.refund += 1;
       } else if (kind === 4 && balanceCents > 4000) {
         books.adjust(on, next(-1500, 1500));

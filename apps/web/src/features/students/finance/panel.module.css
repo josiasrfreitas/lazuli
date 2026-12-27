@@ -259,6 +259,11 @@
   font-weight: 600;
 }
 
+.ask {
+  font-size: var(--lz-text-caption);
+  font-weight: 500;
+}
+
 .quiet {
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);

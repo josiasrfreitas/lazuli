@@ -67,7 +67,10 @@ function toldBy({ charge, enrollment }: Source): SettlementHistory {
     })),
     refunds: [],
     principalAdjustments: fact(-(settled?.punctual ?? 0) - (settled?.forgiven ?? 0)),
-    chargeAdjustments: fact(settled?.lateFee ?? 0),
+    chargeAdjustments: fact(settled?.lateFee ?? 0).map((row) => ({
+      ...row,
+      mark: "lateFee" as const,
+    })),
     postedInterest: [
       ...fact(interest - given),
       ...(extended && given > 0
@@ -91,9 +94,15 @@ function withoutGone(
   const paid = new Map<string, number>();
   for (const { sourceId, amountCents } of history.payments)
     if (sourceId) paid.set(sourceId, (paid.get(sourceId) ?? 0) + amountCents);
+  const held = new Map(paid);
+  for (const { sourceId, amountCents } of history.refunds)
+    if (sourceId) held.set(sourceId, (held.get(sourceId) ?? 0) - amountCents);
   const gone = new Set(
     [...paid.keys()].filter((id) =>
-      id.startsWith(CREDIT) ? credits.get(id) !== paid.get(id) : !receiptIds.has(id),
+      id.startsWith(CREDIT)
+        ? credits.get(id) !== held.get(id)
+        : // What was all given back leaves the list of receipts, but it did happen.
+          !receiptIds.has(id) && held.get(id) !== 0,
     ),
   );
   const missing = charge.credits.filter(({ from }) => {
@@ -205,9 +214,16 @@ function withExtension(
 /** The exact rate while the money still says the same; what was typed in money rules otherwise. */
 function rateFor(
   cents: number | null,
-  { known, base, inMoney }: { known: number; base: number; inMoney: (pct: number) => number },
+  input: {
+    known: number;
+    /** The amount now first; the terms may have been written over what it was at the start. */
+    bases: readonly [number, ...number[]];
+    inMoney: (base: number, pct: number) => number;
+  },
 ): number {
-  return inMoney(known) === (cents ?? 0) ? known : (percentOf(cents, base) ?? 0);
+  const { known, bases, inMoney } = input;
+  if (bases.some((base) => inMoney(base, known) === (cents ?? 0))) return known;
+  return percentOf(cents, bases[0]) ?? 0;
 }
 
 /** The amount and the terms as they are on the charge now, over the facts already recorded. */
@@ -223,6 +239,8 @@ function withTermsNow(
   const change = base - recorded - (settled?.punctual ?? 0) - (settled?.forgiven ?? 0);
   const term = (name: TermName): number | null => termOf(charge, enrollment, name);
   const { monthlyPct, discountPct } = history.terms;
+  const bases =
+    change === 0 ? ([base, history.nominalCents, charge.cents] as const) : ([base] as const);
   return {
     ...history,
     nominalCents: history.nominalCents + change,
@@ -230,13 +248,13 @@ function withTermsNow(
       ...history.terms,
       monthlyPct: rateFor(term("interest"), {
         known: monthlyPct,
-        base,
-        inMoney: (pct) => Math.round((base * pct) / PERCENT),
+        bases,
+        inMoney: (cents, pct) => Math.round((cents * pct) / PERCENT),
       }),
       discountPct: rateFor(term("punctuality"), {
         known: discountPct,
-        base,
-        inMoney: (pct) => base - priceAfterDiscountCents(base, pct),
+        bases,
+        inMoney: (cents, pct) => cents - priceAfterDiscountCents(cents, pct),
       }),
     },
   };

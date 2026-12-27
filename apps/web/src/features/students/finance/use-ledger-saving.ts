@@ -7,21 +7,31 @@ import {
   type LedgerChange,
   type LedgerFacts,
 } from "@lazuli/domain/student-ledger";
-import type { StudentLedger } from "@lazuli/validators";
+import type { ContinuityMoveInput, StudentLedger } from "@lazuli/validators";
 
 export type Ledger = StudentLedger;
+/** What a save does besides the money itself. */
+export type LedgerExtras = {
+  /** Sales of catalog books. No charge at all is a full scholarship, and says why. */
+  books?: { stageId: string; chargeIds: string[]; scholarshipAgreement?: string }[];
+  /** How the student goes on from the class they are in. */
+  move?: ContinuityMoveInput;
+  /** Asked only when the student's record has nobody. */
+  payerId?: string;
+};
 export type LedgerWrite =
-  | { kind: "save"; next: LedgerFacts; text: string }
+  | { kind: "save"; next: LedgerFacts; text: string; extras?: LedgerExtras | undefined }
   | { kind: "revert"; change: LedgerChange; reach: "ONLY" | "SINCE" };
 type Address = { studentId: string; commandId: string; version: string };
 /** What goes over the network; tests answer it late, out of order or not at all. */
 export type LedgerTransport = {
   save: (
-    input: Address & {
-      text: string;
-      enrollments: { put: LedgerFacts["enrollments"]; remove: string[] };
-      charges: { put: LedgerFacts["charges"]; remove: string[] };
-    },
+    input: Address &
+      LedgerExtras & {
+        text: string;
+        enrollments: { put: LedgerFacts["enrollments"]; remove: string[] };
+        charges: { put: LedgerFacts["charges"]; remove: string[] };
+      },
   ) => Promise<Ledger>;
   revert: (input: Address & { changeId: string; reach: "ONLY" | "SINCE" }) => Promise<Ledger>;
   /** Puts the answer where the page reads from, and stops older reads from replacing it. */
@@ -144,7 +154,13 @@ export function useLedgerSaving(input: {
 }
 
 function resultOf(before: Ledger, write: LedgerWrite): Ledger {
-  if (write.kind === "save") return { ...before, ...write.next };
+  if (write.kind === "save")
+    return {
+      ...before,
+      ...write.next,
+      timelines: write.next.timelines ?? {},
+      charges: write.next.charges.map((row) => ({ ...row, extended: row.extended ?? null })),
+    };
   return write.reach === "SINCE"
     ? rewindTo(before, write.change.id)
     : flipChange(before, write.change.id);
@@ -159,6 +175,7 @@ function request(
   const { charges, enrollments } = changesBetween(before, write.next);
   return transport.save({
     ...address,
+    ...write.extras,
     text: write.text,
     charges: sides(charges),
     enrollments: sides(enrollments),

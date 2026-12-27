@@ -254,7 +254,7 @@ async function createLinked<Select extends Prisma.ContractSelect>(
 ): Promise<Prisma.ContractGetPayload<{ select: Select }>> {
   const contract = await database.contract.create(input);
   await settleRegistrations(database, [input.data.studentId]);
-  return contract as Prisma.ContractGetPayload<{ select: Select }>;
+  return contract;
 }
 
 async function persistContract(input: PersistContractInput): Promise<ContractListRow> {

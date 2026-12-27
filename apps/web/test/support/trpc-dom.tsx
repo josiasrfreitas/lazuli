@@ -63,15 +63,16 @@ function answerCalls(answer: Answer): void {
     const url = new URL(target instanceof Request ? target.url : target, window.location.href);
     const paths = url.pathname.split("/").at(-1)?.split(",") ?? [];
     const raw = typeof init?.body === "string" ? init.body : url.searchParams.get("input");
-    const inputs = JSON.parse(raw ?? "{}") as Record<
-      string,
-      Parameters<typeof superjson.deserialize>[0]
-    >;
+    // Slow operations travel alone: one input, and one answer outside a list.
+    const alone = !url.searchParams.has("batch");
+    type Sent = Parameters<typeof superjson.deserialize>[0];
+    const sent: unknown = JSON.parse(raw ?? "{}");
+    const inputs = (alone ? { 0: sent } : sent) as Record<string, Sent>;
     const replies = paths.map((path, index) =>
       reply(answer(path, superjson.deserialize<Wire>(inputs[index]!)), path),
     );
     await Promise.resolve();
-    return Response.json(replies);
+    return Response.json(alone ? replies[0] : replies);
   };
 }
 

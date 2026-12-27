@@ -1,7 +1,7 @@
 // Student, contract and class writes also link the registration, which holds them by foreign keys.
 // The application never erases those rows, but the clean-up of the tests does: here, and only in
 // the test database, erasing one takes its registrations along.
-if (process.env.DATABASE_URL && !process.env.DATABASE_URL.endsWith("/lazuli_unit")) {
+if (process.argv.some((argument) => /\.(?:integration|transport)\.test\./u.test(argument))) {
   const { db } = await import("@lazuli/db");
   const [installed] = await db.$queryRaw`
     SELECT 1 FROM pg_trigger WHERE tgname = 'test_forget_registrations'`;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createCaller, type StaffUser } from "@lazuli/api";
-import { db } from "@lazuli/db";
+import { db, type Prisma } from "@lazuli/db";
 import { SESSIONS_GENERATE_WORKFLOW } from "@lazuli/job-contracts";
 import { emptySchool, NOW, type School } from "../support/registration-backfill.js";
 import { asFromScratch, savedOf } from "../support/registration-checks.js";
@@ -78,8 +78,8 @@ async function proposal(
   });
   return { id, planId: plan.id };
 }
-type Placement = Awaited<ReturnType<typeof placementOf>>;
-const placementOf = (id: string) =>
+type Placement = Prisma.SemesterPlacementGetPayload<{ include: { revisions: true } }>;
+const placementOf = (id: string): Promise<Placement> =>
   school.database.semesterPlacement.findUniqueOrThrow({
     where: { id },
     include: { revisions: { orderBy: { version: "desc" }, take: 1 } },
@@ -88,10 +88,10 @@ const seen = async (id: string): Promise<boolean> => {
   const board = await as().semesterOrganization.detail({ semesterId });
   return board.placements.find((row) => row.id === id)!.exitRiskActive;
 };
-const lastRisk = ({ revisions }: Placement): unknown =>
-  (revisions[0]!.snapshot as { exitRiskActive?: unknown }).exitRiskActive;
-const raise = (id: string): Promise<unknown> =>
-  as().semesterOrganization.recordCase({
+const lastRisk = ({ revisions }: Placement): boolean | undefined =>
+  (revisions[0]!.snapshot as { exitRiskActive?: boolean }).exitRiskActive;
+const raise = async (id: string): Promise<void> => {
+  await as().semesterOrganization.recordCase({
     id,
     semesterId,
     eventId: randomUUID(),
@@ -99,6 +99,7 @@ const raise = (id: string): Promise<unknown> =>
     riskReason: "FINANCIAL",
     narrative: "Falou em parar.",
   });
+};
 const resolve = async (id: string): Promise<void> => {
   const { version } = await placementOf(id);
   await as().semesterOrganization.recordCase({
@@ -191,10 +192,9 @@ void describe("the risk of leaving", () => {
     assert.equal(await seen(id), false);
     assert.equal(lastRisk(await placementOf(id)), false);
     const history = await as().semesterOrganization.caseHistory({ id });
-    assert.deepEqual(
-      history.slice(0, 2).map((row) => row.kind),
-      ["REVIEW", "RISK"],
-    );
+    // Both at the same instant here, so in either order.
+    const kinds = history.map((row) => row.kind).filter((kind) => kind !== "PROPOSED");
+    assert.deepEqual(kinds.toSorted(), ["REVIEW", "RISK"]);
   });
 
   void it("raised before the registrations existed goes to it, and closes everywhere", async () => {

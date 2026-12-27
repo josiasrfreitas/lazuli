@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  NOTHING_SETTLED,
   NO_TERMS,
   accountOf,
+  asMoreTime,
+  askedCharges,
   chargeStatus as statusOf,
   changesBetween,
   closeEnrollment,
@@ -14,16 +17,19 @@ import {
   isWeekendDelay,
   ledgerSummary,
   matchDues,
-  postpone,
   readReceipt,
   remainingOf as remainingOfAccount,
   removeEnrollment,
   reorder,
   rewindTo,
   sameFacts,
+  paidAfterTime,
+  postpone,
   surplusTargets,
+  takeTimeBack,
   termsAt,
   withMonthly,
+  withAllFreeCredit,
   withFreeCredit,
   withReceipt,
   withSpreadReceipt,
@@ -625,4 +631,163 @@ void test("what is left without an enrollment is credit that another charge can 
   assert.deepEqual(row(used, "c").credits, [{ from: "a", cents: 6 }]);
   assert.equal(quoteIn(used, "c", "2026-01-02").total, 0);
   assert.equal(freeCredits(used)[0]?.cents, 4);
+});
+
+void test("the surplus can pay a charge of another student, which stays out of this ledger", () => {
+  const start = ledger();
+  const other: LedgerFacts = {
+    enrollments: [],
+    charges: [charge("irma", "2026-12-20", { kind: "OTHER", cents: 9000 })],
+  };
+  const paying = {
+    id: "r",
+    on: "2026-12-10",
+    cents: 32_500,
+    method: "PIX",
+    expected: quoteIn(start, "dez", "2026-12-10"),
+    apart: { id: "apart", description: "" },
+    withoutFees: false,
+    outside: [other],
+  };
+  const [first] = surplusTargets(start, {
+    except: "dez",
+    on: "2026-12-10",
+    surplus: 9000,
+    outside: [other],
+  });
+  assert.equal(first?.charge.id, "irma");
+  const result = withSpreadReceipt(start, row(start, "dez"), {
+    ...paying,
+    targets: [
+      { chargeId: "irma", receiptId: "r2" },
+      { chargeId: "irma", receiptId: "r3" },
+    ],
+  });
+  assert.deepEqual(
+    result.others.map(({ id, receipts }) => [id, receipts]),
+    [["irma", [{ id: "r2", on: "2026-12-10", cents: 9000, method: "PIX" }]]],
+  );
+  assert.equal(result.left, 1000);
+  assert.equal(
+    result.ledger.charges.some(({ id }) => id === "irma"),
+    false,
+  );
+});
+
+void test("all the free credit a charge can use goes to it, and no more", () => {
+  const start = ledger();
+  const paid = {
+    ...start,
+    charges: start.charges.map((item) =>
+      item.id === "dez"
+        ? {
+            ...item,
+            receipts: [{ id: "r", on: "2026-12-10", cents: 32_500, method: null }],
+            settled: { ...NOTHING_SETTLED, punctual: 2500, excess: 10_000 },
+          }
+        : item,
+    ),
+  };
+  const { ledger: next, used } = withAllFreeCredit(paid, { to: "jan", today: TODAY });
+  assert.equal(used, 10_000);
+  assert.deepEqual(row(next, "jan").credits, [{ from: "dez", cents: 10_000 }]);
+  assert.equal(withAllFreeCredit(next, { to: "jan", today: TODAY }).used, 0);
+});
+
+void test("a receipt all given back still happened, and its late fee is not asked for twice", () => {
+  const timeline = {
+    nominalCents: 10_000,
+    terms: { dueDate: "2025-12-01", monthlyPct: 2, discountPct: 0 },
+    payments: [{ date: "2025-12-20", amountCents: 3000, sourceId: "r" }],
+    refunds: [{ date: "2025-12-26", amountCents: 3000, sourceId: "r" }],
+    principalAdjustments: [],
+    chargeAdjustments: [],
+    postedInterest: [{ date: "2025-12-20", amountCents: 127, sourceId: "r" }],
+    suspensions: [],
+    grantDates: [],
+  };
+  const facts = { ...reported({ interest: 200 }, "2025-12-01"), timelines: { a: timeline } };
+  assert.equal(quoteIn(facts, "a", "2025-12-21").total, 7131);
+  assert.equal(quoteIn(facts, "a", "2025-12-30").total, 10_182);
+  // A late fee of R$ 1 was charged with that receipt.
+  const fee = { date: "2025-12-20", amountCents: 100, sourceId: "r", mark: "lateFee" as const };
+  const charged = {
+    ...reported({ interest: 200, lateFee: 100 }, "2025-12-01"),
+    timelines: { a: { ...timeline, chargeAdjustments: [fee] } },
+  };
+  const owed = quoteIn(charged, "a", "2025-12-30");
+  assert.equal(owed.suggestedFee, 0);
+  assert.equal(owed.lateFee, 100);
+});
+
+void test("a discount only counts from its own day, and keeps the exact rate before it", () => {
+  const facts: LedgerFacts = {
+    // The terms were written over the whole amount, before the discount existed.
+    ...reported({ interest: 200 }, "2026-01-01"),
+    timelines: {
+      a: {
+        nominalCents: 10_000,
+        terms: { dueDate: "2026-01-01", monthlyPct: 2, discountPct: 0 },
+        payments: [],
+        refunds: [],
+        principalAdjustments: [{ date: "2026-02-01", amountCents: -500 }],
+        chargeAdjustments: [],
+        postedInterest: [],
+        suspensions: [],
+        grantDates: [],
+      },
+    },
+  };
+  const later = {
+    ...facts,
+    charges: facts.charges.map((item) => ({ ...item, own: { discount: 500, interest: 200 } })),
+  };
+  assert.equal(quoteIn(later, "a", "2026-01-30").total, 10_193);
+  const fromStart = structuredClone(later);
+  fromStart.timelines!["a"]!.principalAdjustments[0]!.date = "2026-01-01";
+  assert.equal(quoteIn(fromStart, "a", "2026-01-30").total, 9684);
+});
+
+void test("only an overdue charge going to a day ahead asks why its date changed", () => {
+  const start = ledger();
+  const to = (id: string, due: string): string[] =>
+    askedCharges(start, postpone(start, { id, due, onlyThis: true })!.ledger, TODAY).map(
+      (item) => item.id,
+    );
+  assert.deepEqual(to("nov", "2027-01-05"), ["nov"]);
+  assert.deepEqual(to("nov", "2026-12-20"), []);
+  assert.deepEqual(to("jan", "2027-01-20"), []);
+});
+
+void test("more time keeps the interest and a wrong date takes it away", () => {
+  const start = ledger({ charges: [charge("a", "2026-11-26")] });
+  const wrong = postpone(start, { id: "a", due: "2027-01-05" })!.ledger;
+  assert.equal(quoteIn(wrong, "a", TODAY).total, 22_500);
+  const given = asMoreTime(start, wrong, TODAY);
+  assert.equal(quoteIn(given, "a", TODAY).total, 25_250);
+  assert.equal(row(given, "a").due, "2027-01-05");
+});
+
+void test("taking the time back brings the date and the delay of before", () => {
+  const start = ledger({ charges: [charge("a", "2026-11-26")] });
+  const given = giveMoreTime(start, row(start, "a"), { due: "2027-01-05", today: TODAY });
+  assert.equal(paidAfterTime(given, row(given, "a")), false);
+  const back = takeTimeBack(given, row(given, "a"), "2026-11-26");
+  assert.equal(row(back, "a").extended, null);
+  assert.deepEqual(quoteIn(back, "a", TODAY), quoteIn(start, "a", TODAY));
+  const again = giveMoreTime(given, row(given, "a"), { due: "2027-02-10", today: "2027-01-20" });
+  const once = takeTimeBack(again, row(again, "a"), "2027-01-05");
+  assert.deepEqual(row(once, "a").extended, row(given, "a").extended);
+  assert.deepEqual(quoteIn(once, "a", "2027-01-20"), quoteIn(given, "a", "2027-01-20"));
+  const paid = receive(given, "a", { on: "2027-01-05", cents: 25_250 });
+  assert.equal(paidAfterTime(paid, row(paid, "a")), true);
+});
+
+void test("an installment with an agreed date stays where it is when the others move", () => {
+  const start = ledger();
+  const given = giveMoreTime(start, row(start, "dez"), { due: "2027-01-05", today: TODAY });
+  const moved = postpone(given, { id: "nov", due: "2026-12-10" })!;
+  assert.equal(row(moved.ledger, "dez").due, "2027-01-05");
+  assert.equal(row(moved.ledger, "jan").due, "2027-02-11");
+  assert.equal(moved.count, 3);
 });

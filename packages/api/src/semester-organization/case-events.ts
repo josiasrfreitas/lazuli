@@ -233,15 +233,22 @@ export async function appendCaseEvent(
     },
   });
   if (change) {
-    const { exitRiskActive: active, ...data } = change;
-    await context.database.semesterPlacement.update({
-      where: { id: row.id },
-      data: { ...data, version: { increment: 1 } },
-    });
-    if (active !== undefined)
-      await savePlacementRisk(context.database, { id: row.id, studentId: row.studentId, active });
+    await saveChange(context, { row, change });
     await recordPlacementRevision(context, { id: row.id, action: input.kind });
   }
+}
+
+async function saveChange(
+  { database }: OrganizationContext,
+  { row, change }: { row: Placement; change: CaseChange },
+): Promise<void> {
+  const { exitRiskActive: active, ...data } = change;
+  const { id, studentId } = row;
+  await database.semesterPlacement.update({
+    where: { id },
+    data: { ...data, version: { increment: 1 } },
+  });
+  if (active !== undefined) await savePlacementRisk(database, { id, studentId, active });
 }
 
 export async function caseFinanceOptions(

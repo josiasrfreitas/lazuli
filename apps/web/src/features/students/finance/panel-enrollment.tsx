@@ -23,6 +23,7 @@ import { Choice, DateBox, Field, Money, MonthStep, Pick } from "./inputs";
 import { Line, Panel } from "./panel";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
 import { TERM_LABEL, enrollmentTitle, movedWords, plural } from "./texts";
+import { useWarmRenewal } from "./warm-renewal";
 import styles from "./panel.module.css";
 
 type Swap = { classId: string; from: string };
@@ -204,6 +205,7 @@ export function EnrollmentPanel({
 
 function Ways({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
   const { open, openSheet } = useStore();
+  const warmRenewal = useWarmRenewal();
   const { id } = enrollment;
   return (
     <>
@@ -218,6 +220,8 @@ function Ways({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
       <div className={styles.pair}>
         <Button
           onClick={() => openSheet({ mode: "renew", enrollmentId: id })}
+          onFocus={warmRenewal}
+          onPointerEnter={warmRenewal}
           size="sm"
           type="button"
           variant="link"

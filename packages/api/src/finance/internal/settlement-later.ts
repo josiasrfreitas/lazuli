@@ -1,173 +1,18 @@
-import {
-  completedDiscount,
-  settlementCorrections,
-  type SettlementHistory,
-  type SettlementPayment,
-  type SettlementQuote,
-} from "@lazuli/domain";
+import type { ReceiptRefusal } from "@lazuli/domain";
 import { PaymentGuidanceError, type GuidanceReceipt } from "./payment-guidance.js";
 import type { SettlementItem } from "./settlement-data.js";
-import {
-  isBackdatedCorrection,
-  isPunctualityDiscount,
-  lastFactDate,
-  netCents,
-  settlementHistory,
-} from "./settlement-history.js";
+import { netCents } from "./settlement-history.js";
 import { dateBR, moneyBRL, toDateOnlyString } from "./shared.js";
 
-/** What is already on the books after the payment date: a negotiation, a receipt, a refund. */
-export type LaterFacts = {
-  /** Date of the last of them. */
-  through: string;
-  /** What stays owed on the books after this payment and them; differs from the quote's own. */
-  balanceCents: number;
-  /** Punctuality discount that this payment completes together with other receipts. */
-  discount: ReturnType<typeof completedDiscount>;
-};
-export type ChargeFact = SettlementPayment & { recordedAt: string };
-export type PricedPayment = {
-  quote: SettlementQuote;
-  facts: ChargeFact[];
-  forgivenChargesCents: number;
-  later: LaterFacts | undefined;
-};
-type Requested = { item: SettlementItem; date: string; amountCents?: number | undefined };
+type Requested = { item: SettlementItem; date: string };
+type LeftOver = Extract<ReceiptRefusal, { kind: "LEFT_OVER" }>;
 
-/** One cent more may move interest by another cent; beyond that, the discount was completed. */
-const ROUNDING_CENTS = 2;
-
-type Price = (receivedCents: number | undefined) => PricedPayment;
-const leftCents = (priced: PricedPayment): number => priced.later?.balanceCents ?? 0;
-
-/**
- * Money may never be left over once later facts are weighed. Without a typed amount the most that
- * fits is suggested; a typed one beyond it is refused with a way to record what really happened.
- */
-export function fittingPayment(price: Price, input: Requested): PricedPayment {
-  const asked = price(input.amountCents);
-  const returnedCents = laterRefundCents(input);
-  if (input.amountCents === undefined)
-    return suggestedPayment(price, { input, asked, returnedCents });
-  if (leftCents(asked) < 0)
-    throw excess(input, { asked, most: mostThatFits(price, asked.quote.receivedCents) });
-  const settled = asked.quote.settlementCents === 0 && returnedCents === 0;
-  if (settled && asked.quote.receivedCents > 0) throw alreadySettled(input, asked);
-  return withLaterRefund(asked, returnedCents);
-}
-
-function suggestedPayment(
-  price: Price,
-  context: { input: Requested; asked: PricedPayment; returnedCents: number },
-): PricedPayment {
-  const { input, asked, returnedCents } = context;
-  const { settlementCents } = asked.quote;
-  // Nothing owed on the date yet, but a later refund reopened it: suggest what that one left.
-  const reopened = settlementCents === 0 && returnedCents > 0;
-  if (leftCents(asked) >= 0 && !reopened) return asked;
-  const most = mostThatFits(price, settlementCents + returnedCents);
-  if (most === 0) throw nothingOwed(input);
-  const suggested = price(most);
-  const completing = price(most + 1);
-  // The payment that completes the discount leaves a later receipt over: say so, not a cent less.
-  if (leftCents(completing) < 0 && leftCents(suggested) - leftCents(completing) > ROUNDING_CENTS)
-    throw excess(input, { asked: completing, most });
-  return withLaterRefund(suggested, returnedCents);
-}
-
-/** What is left only falls as more is received, so the limit is found by halving. */
-function mostThatFits(price: Price, limitCents: number): number {
-  let most = 0;
-  let beyond = limitCents + 1;
-  while (beyond - most > 1) {
-    const middle = Math.floor((most + beyond) / 2);
-    if (leftCents(price(middle)) >= 0) most = middle;
-    else beyond = middle;
-  }
-  return most;
-}
-
-/** Money beyond what was owed on its date is held only when a later refund gave it back. */
-function withLaterRefund(priced: PricedPayment, returnedCents: number): PricedPayment {
-  const { quote } = priced;
-  if (returnedCents === 0 || quote.receivedCents <= quote.settlementCents) return priced;
-  return {
-    ...priced,
-    quote: { ...quote, settlementCents: quote.receivedCents, remainingCents: 0 },
-  };
-}
-
-function laterRefundCents({ item, date }: Requested): number {
-  return settlementHistory(item)
-    .refunds.filter((row) => row.date > date)
-    .reduce((sum, row) => sum + row.amountCents, 0);
-}
-
-/** What a payment dated before facts already on the books leaves owed after them. */
-export function laterFacts(input: {
-  item: SettlementItem;
-  date: string;
-  now: Date;
-  granted: boolean;
-  quote: SettlementQuote;
-  facts: ChargeFact[];
-}): LaterFacts | undefined {
-  const { item, date } = input;
-  const recorded = settlementHistory(
-    item,
-    item.adjustments.filter((row) => !isBackdatedCorrection(row)),
-  );
-  const through = lastFactDate(recorded);
-  if (through <= date) return undefined;
-  const books = withPayment(recorded, { ...input, capped: laterRefundCents(input) === 0 });
-  const discounted =
-    input.quote.discountCents > 0 || item.adjustments.some((row) => isPunctualityDiscount(row));
-  const discount = discounted ? null : completedDiscount(books);
-  const { balanceCents } = settlementCorrections(
-    discount
-      ? {
-          ...books,
-          principalAdjustments: [
-            ...books.principalAdjustments,
-            { date: discount.date, amountCents: -discount.amountCents },
-          ],
-        }
-      : books,
-    through,
-  );
-  return { through, balanceCents, discount };
-}
-
-/** The books as they will be once this receipt and its own entries are recorded. */
-function withPayment(
-  history: SettlementHistory,
-  input: {
-    date: string;
-    now: Date;
-    granted: boolean;
-    capped: boolean;
-    quote: SettlementQuote;
-    facts: ChargeFact[];
-  },
-): SettlementHistory {
-  const { date, quote, facts } = input;
-  const fact = (amountCents: number): ChargeFact => ({
-    date,
-    amountCents,
-    recordedAt: input.now.toISOString(),
-  });
-  // Typing more than what is owed is refused on its own; it is not money left over by a date.
-  const receivedCents = input.capped
-    ? Math.min(quote.receivedCents, quote.settlementCents)
-    : quote.receivedCents;
-  return {
-    ...history,
-    payments: [...history.payments, fact(receivedCents)],
-    principalAdjustments: [...history.principalAdjustments, fact(-quote.discountCents)],
-    chargeAdjustments: [...history.chargeAdjustments, ...facts],
-    postedInterest: [...history.postedInterest, fact(quote.newInterestCents)],
-    grantDates: input.granted ? [...history.grantDates, date] : history.grantDates,
-  };
+/** Says in the school's words why the payment does not fit, with a way to record what happened. */
+export function refusedPayment(input: Requested, refusal: ReceiptRefusal): PaymentGuidanceError {
+  if (refusal.kind === "LEFT_OVER") return excess(input, refusal);
+  return refusal.kind === "SETTLED"
+    ? alreadySettled(input, refusal.receivedCents)
+    : nothingOwed(input);
 }
 
 /** Receipts still standing on the dates that matter, the newest first: the order they are cancelled in. */
@@ -200,19 +45,18 @@ const labelOf = ({ item }: Requested): string => `Parcela ${item.sequenceNumber}
  */
 function excess(
   input: Requested,
-  { asked, most }: { asked: PricedPayment; most: number },
+  { receivedCents: amountCents, leftOverCents, fitsCents: most, through }: LeftOver,
 ): PaymentGuidanceError {
   const { item, date } = input;
-  const amountCents = asked.quote.receivedCents;
   const refused = cancelReceipts(input, {
     amountCents,
-    leftOverCents: -leftCents(asked),
+    leftOverCents,
     fitsCents: most,
     receipts: standingReceipts(item, (day) => day > date),
   });
   if (refused) return refused;
   const label = labelOf(input);
-  const reason = `porque o valor da parcela diminuiu até ${dateBR(asked.later?.through ?? date)}`;
+  const reason = `porque o valor da parcela diminuiu até ${dateBR(through)}`;
   return new PaymentGuidanceError(
     most > 0
       ? `${label}: cabem no máximo ${moneyBRL(most)} com a data ${dateBR(date)}, ${reason}. Registre esse valor aqui e os outros ${moneyBRL(amountCents - most)} em outra parcela, com a mesma data.`
@@ -231,9 +75,8 @@ function excess(
  * possible, so it is the same case as an earlier payment. After that day, cancelling part of the
  * receipt would charge interest, or lose the discount, to a family that had already settled it.
  */
-function alreadySettled(input: Requested, asked: PricedPayment): PaymentGuidanceError {
+function alreadySettled(input: Requested, amountCents: number): PaymentGuidanceError {
   const { item, date } = input;
-  const amountCents = asked.quote.receivedCents;
   const refused = cancelReceipts(input, {
     amountCents,
     leftOverCents: amountCents,

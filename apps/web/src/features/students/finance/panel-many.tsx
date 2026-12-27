@@ -4,6 +4,8 @@ import { Button } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
 import {
   addMonths,
+  asMoreTime,
+  askedCharges,
   isPaid,
   resettleCredits,
   sameFacts,
@@ -14,8 +16,10 @@ import {
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { WHY_LABEL, WhyChanged, whyFacts, type Why } from "./edit-parts";
 import { Choice, Field, Money, MonthStep } from "./inputs";
 import { Notice, Panel } from "./panel";
+import { ReasonField, reasonGiven, reasonLength, withReason } from "./reason";
 import { useActions, useLedger, useNewIds, useProposal, useStore } from "./store";
 import { plural } from "./texts";
 import styles from "./panel.module.css";
@@ -25,7 +29,7 @@ const DEEDS: { id: Deed; label: string }[] = [
   { id: "paid", label: copyPt.ledgerManyPaid },
   { id: "cents", label: copyPt.ledgerManyAmount },
   { id: "dates", label: copyPt.ledgerManyDates },
-  { id: "cancel", label: copyPt.ledgerCancel },
+  { id: "cancel", label: copyPt.ledgerCancelCharge },
   { id: "remove", label: copyPt.ledgerRemove },
 ];
 const DONE: Record<Deed, readonly [string, string]> = {
@@ -53,6 +57,7 @@ function applied(
     if (deed === "remove") return [];
     if (deed === "cancel") return [{ ...row, canceled: true }];
     if (deed === "cents") return [{ ...row, cents: cents ?? row.cents }];
+    if (deed === "dates" && row.extended) return [row];
     if (deed === "dates") return [{ ...row, due: addMonths(row.due, months) }];
     if (isPaid(row)) return [row];
     return [
@@ -60,7 +65,7 @@ function applied(
     ];
   };
   let next: LedgerFacts = {
-    enrollments: ledger.enrollments,
+    ...ledger,
     charges: ledger.charges.flatMap((row) => change(row)),
   };
   if (deed === "remove") for (const id of ids) next = withoutCreditsFrom(next, id);
@@ -76,16 +81,26 @@ function applied(
 
 /** The same deed for every picked line. */
 export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
-  const { save } = useStore();
+  const { save, today } = useStore();
   const { toggle } = useActions();
   const ledger = useLedger();
   const newId = useNewIds();
-  const rows = ledger.charges.filter(({ id }) => ids.includes(id));
+  const rows: Charge[] = ledger.charges.filter(({ id }) => ids.includes(id));
   const paid = rows.filter((row) => isPaid(row));
   const [deed, setDeed] = useState<Deed>(paid.length === rows.length ? "cents" : "paid");
   const [cents, setCents] = useState<number | null>(null);
   const [months, setMonths] = useState(0);
-  const next = applied(ledger, { ids, deed, cents, months, newId });
+  const [why, setWhy] = useState<Why>("more");
+  const [reason, setReason] = useState("");
+  const plain = applied(ledger, { ids, deed, cents, months, newId });
+  const asked = deed === "dates" ? askedCharges(ledger, plain, today) : [];
+  const timed = asked.length > 0 ? asMoreTime<LedgerFacts>(ledger, plain, today) : plain;
+  const next = why === "more" ? timed : plain;
+  const agreed = deed === "dates" ? rows.filter(({ extended }) => extended).length : 0;
+  const length =
+    deed === "cents" || deed === "cancel" || deed === "remove"
+      ? reasonLength(deed, { ledger, rows })
+      : 0;
   const changed =
     !sameFacts(next.charges, ledger.charges) || !sameFacts(next.enrollments, ledger.enrollments);
   useProposal(changed ? next : null);
@@ -103,8 +118,12 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
         copyPt.ledgerInTotal,
         money(rows.reduce((sum, row) => sum + row.cents, 0)),
       )}
-      onSubmit={() => save(next, plural(rows.length, DONE[deed], money(cents ?? 0)), clear)}
-      ready={changed}
+      onSubmit={() => {
+        const said = [asked.length > 0 ? WHY_LABEL[why] : "", reason.trim()];
+        const text = plural(rows.length, DONE[deed], money(cents ?? 0));
+        save(next, withReason(text, said.filter(Boolean).join("; ")), clear);
+      }}
+      ready={changed && reasonGiven(reason, length)}
       sentence={changed ? copyPt.ledgerInPencil : ""}
       title={plural(rows.length, [copyPt.ledgerChargeOne, copyPt.ledgerChargeMany])}
       tone={deed === "remove" ? "destructive" : "primary"}
@@ -125,6 +144,19 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
       {deed === "dates" ? (
         <MonthStep label={copyPt.ledgerShiftPicked} onChange={setMonths} value={months} />
       ) : null}
+      {asked.length > 0 ? (
+        <WhyChanged
+          {...whyFacts({ before: ledger, more: timed, wrong: plain }, asked, today)}
+          onChange={setWhy}
+          value={why}
+        />
+      ) : null}
+      {agreed > 0 ? (
+        <Notice>
+          {plural(agreed, [copyPt.ledgerAgreementStaysOne, copyPt.ledgerAgreementStaysMany])}
+        </Notice>
+      ) : null}
+      {length > 0 ? <ReasonField onChange={setReason} value={reason} /> : null}
       {deed === "paid" ? <p className={styles.quiet}>{copyPt.ledgerPaidOnDueNote}</p> : null}
       {deed === "remove" && paid.length > 0 ? (
         <Notice>

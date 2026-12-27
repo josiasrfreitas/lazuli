@@ -4,6 +4,7 @@ import { after, test } from "node:test";
 import { db, type TransactionClient } from "@lazuli/db";
 import type { ContractTerminationConfirm } from "@lazuli/validators";
 import { finance } from "../../src/finance/index.js";
+import { transferEnrollment } from "../../src/enrollment/transfer.js";
 import { contractMaterialFixture } from "../support/contract-material-fixture.js";
 import {
   payInstallment,
@@ -78,14 +79,19 @@ async function reverse(
     payment: { paymentId: string; allocationId: string };
     kind: "CANCELLATION" | "REFUND";
     amountCents: number;
+    chargeAgain?: boolean;
   },
-): Promise<number> {
+): Promise<{ chargedAgainCents: number; releasedCents: number } | null> {
+  const options = await finance(tx, school.actorId).paymentReversalOptions(
+    values.payment.paymentId,
+  );
   const result = await finance(tx, school.actorId).reversePayment(
     {
       commandId: randomUUID(),
       paymentEntryId: values.payment.paymentId,
       kind: values.kind,
-      seenAvailableCents: 30_000,
+      seenAvailableCents: options.availableAmountCents,
+      ...(values.chargeAgain !== undefined && { chargeAgain: values.chargeAgain }),
       ...(values.kind === "REFUND" && { refundMethod: "PIX", occurredOn: new Date("2026-02-18") }),
       allocations: [
         { paymentAllocationId: values.payment.allocationId, amountCents: values.amountCents },
@@ -93,7 +99,7 @@ async function reverse(
     },
     LATER,
   );
-  return result.releasedInstallments;
+  return result.endedContract;
 }
 
 void test("undoing a termination takes back only what it did", async () => {
@@ -231,7 +237,10 @@ void test("money returned after the termination does not recreate the debt", asy
       const scene = { tx, school };
       const payment = await payTuition(scene, 3);
       await terminate(scene, { waivedInstallmentIds: school.installmentIds.slice(0, 2) });
-      assert.equal(await reverse(scene, { payment, kind, amountCents }), 1);
+      assert.deepEqual(await reverse(scene, { payment, kind, amountCents }), {
+        chargedAgainCents: 0,
+        releasedCents: amountCents,
+      });
       assert.equal(await outstanding(scene), 0);
       // The contract is in force again, and so is the tuition whose money went back.
       await undo(scene);
@@ -251,5 +260,174 @@ void test("a month already due whose payment never happened is still owed; a ref
       await terminate(scene, { waivedInstallmentIds: [school.installmentIds[1]!] });
       await reverse(scene, { payment, kind, amountCents: 30_000 });
       assert.equal(await outstanding(scene), owed);
+    });
+});
+
+type Step = { kind: "CANCELLATION" | "REFUND"; amountCents: number; chargeAgain?: boolean };
+/** One tuition of R$ 300 due before the end, paid in full or in part, then taken back in steps. */
+const COMBINATIONS: { paidCents: number; steps: Step[]; owedCents: number }[] = [
+  { paidCents: 30_000, steps: [refund(10_000), cancel(20_000)], owedCents: 20_000 },
+  { paidCents: 30_000, steps: [cancel(20_000), refund(10_000)], owedCents: 20_000 },
+  { paidCents: 30_000, steps: [cancel(10_000), cancel(20_000)], owedCents: 30_000 },
+  { paidCents: 30_000, steps: [refund(10_000), refund(20_000)], owedCents: 0 },
+  { paidCents: 30_000, steps: [cancel(20_000, false), cancel(10_000)], owedCents: 10_000 },
+  { paidCents: 30_000, steps: [cancel(10_000), cancel(20_000, false)], owedCents: 10_000 },
+  // The R$ 200 left open were settled by the termination and stay out of it.
+  { paidCents: 10_000, steps: [cancel(10_000)], owedCents: 10_000 },
+  { paidCents: 10_000, steps: [refund(4000), cancel(6000)], owedCents: 6000 },
+];
+function refund(amountCents: number): Step {
+  return { kind: "REFUND", amountCents };
+}
+function cancel(amountCents: number, chargeAgain?: boolean): Step {
+  return {
+    kind: "CANCELLATION",
+    amountCents,
+    ...(chargeAgain !== undefined && { chargeAgain }),
+  };
+}
+
+void test("returned money forgives its part and a receipt that never happened is owed, in any order", async () => {
+  for (const { paidCents, steps, owedCents } of COMBINATIONS)
+    await rolledBack(async (tx) => {
+      const school = await siblingsFixture(tx);
+      const scene = { tx, school };
+      const before = await outstanding(scene);
+      const payment = await payInstallment(tx, {
+        payerId: school.payerId,
+        actorId: school.actorId,
+        installmentId: school.installmentIds[0]!,
+        amountCents: paidCents,
+        date: "2026-02-01",
+      });
+      await terminate(scene, {
+        waivedInstallmentIds: school.installmentIds.slice(paidCents === 30_000 ? 1 : 0, 2),
+      });
+      assert.equal(await outstanding(scene), 0);
+      for (const step of steps) await reverse(scene, { payment, ...step });
+      assert.equal(await outstanding(scene), owedCents, JSON.stringify(steps));
+
+      const { reopened } = await undo(scene);
+      assert.equal(await outstanding(scene), before, JSON.stringify(steps));
+      assert.equal(reopened.cents, before - owedCents);
+    });
+});
+
+void test("the preview tells what is charged again before confirming", async () => {
+  await rolledBack(async (tx) => {
+    const school = await siblingsFixture(tx);
+    const scene = { tx, school };
+    const service = finance(tx, school.actorId);
+    const due = await payTuition(scene, 0);
+    const ahead = await payTuition(scene, 3);
+    const line = async ({
+      paymentId,
+    }: {
+      paymentId: string;
+    }): Promise<{ chargedAgainCents: Record<string, number>; mayForgive: boolean }> => {
+      const { allocations } = await service.paymentReversalOptions(paymentId);
+      const { chargedAgainCents, mayForgive } = allocations[0]!;
+      return { chargedAgainCents, mayForgive };
+    };
+    assert.deepEqual(await line(due), {
+      chargedAgainCents: { CANCELLATION: 30_000, REFUND: 30_000 },
+      mayForgive: false,
+    });
+    await assert.rejects(
+      reverse(scene, { payment: due, ...cancel(30_000, false) }),
+      /contrato encerrado/,
+    );
+    await terminate(scene, { waivedInstallmentIds: [school.installmentIds[1]!] });
+    assert.deepEqual(await line(due), {
+      chargedAgainCents: { CANCELLATION: 30_000, REFUND: 0 },
+      mayForgive: true,
+    });
+    assert.deepEqual(await line(ahead), {
+      chargedAgainCents: { CANCELLATION: 0, REFUND: 0 },
+      mayForgive: false,
+    });
+  });
+});
+
+void test("undoing gives back the exit of a transfer already recorded for later", async () => {
+  await rolledBack(async (tx) => {
+    const school = await siblingsFixture(tx);
+    const scene = { tx, school };
+    const { stageId } = await tx.pedagogicalProgress.findFirstOrThrow({
+      where: { enrollmentId: school.enrollmentId },
+    });
+    const target = await tx.class.create({
+      data: {
+        capacity: 8,
+        format: "IN_PERSON",
+        internalCode: `Fixture ${randomUUID()}`,
+        portalClassName: "Fixture Destino",
+        scheduleType: "PERSONALIZED",
+        semesterId: school.periodId,
+        teacherId: school.actorId,
+        year: 2026,
+      },
+    });
+    await transferEnrollment({
+      database: tx,
+      values: {
+        enrollmentId: school.enrollmentId,
+        targetClassId: target.id,
+        entryDate: new Date("2026-03-01"),
+      },
+    });
+    const records = (): Promise<object[]> =>
+      tx.enrollment.findMany({
+        where: { studentId: school.studentId },
+        orderBy: { entryDate: "asc" },
+        select: {
+          id: true,
+          entryDate: true,
+          exitDate: true,
+          exitReason: true,
+          progressRecords: { select: { id: true, stageId: true, endDate: true, endReason: true } },
+        },
+      });
+    const before = await records();
+    assert.match(JSON.stringify(before), new RegExp(`2026-03-01.*TRANSFERRED.*${stageId}`));
+    await terminate(scene);
+    assert.notDeepEqual(await records(), before);
+    await undo(scene);
+    assert.deepEqual(await records(), before);
+  });
+});
+
+void test("undoing only the first of two terminations puts the student in class as active", async () => {
+  for (const kind of ["WITHDRAWAL", "PAUSE"] as const)
+    await rolledBack(async (tx) => {
+      const school = await siblingsFixture(tx);
+      const scene = { tx, school };
+      const { id: secondId } = await tx.contract.create({
+        data: {
+          studentId: school.studentId,
+          payerId: school.payerId,
+          startsOn: new Date("2026-01-01"),
+          endsOn: new Date("2026-12-31"),
+        },
+      });
+      const second = { tx, school: { ...school, contractId: secondId } };
+      await terminate(scene, { kind });
+      assert.equal(await statusOf(scene), "ACTIVE");
+      await terminate(second, { kind, enrollmentIds: [] });
+      assert.equal(await statusOf(scene), kind === "PAUSE" ? "SUSPENDED" : "DROPPED");
+
+      const service = finance(tx, school.actorId);
+      const announced = await service.reviewTerminationUndo(school.contractId, LATER);
+      assert.equal(announced.studentStatus, "ACTIVE");
+      await undo(scene);
+      assert.equal(await statusOf(scene), "ACTIVE");
+      const enrollment = await tx.enrollment.findUniqueOrThrow({
+        where: { id: school.enrollmentId },
+      });
+      assert.equal(enrollment.exitDate, null);
+
+      const afterwards = await undo(second);
+      assert.equal(afterwards.studentStatus, null);
+      assert.equal(await statusOf(scene), "ACTIVE");
     });
 });

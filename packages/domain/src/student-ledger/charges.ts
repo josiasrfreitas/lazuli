@@ -1,6 +1,6 @@
 import { quoteSettlement } from "../payment-settlement.js";
 import { settlementKnownOn } from "../settlement-corrections.js";
-import { accountOf, balanceOf, nextRecordedAt, type Account } from "./account.js";
+import { accountOf, balanceOf, nextRecordedAt, sumOf, type Account } from "./account.js";
 import { daysBetween, lastOnTime } from "./dates.js";
 import { termOf } from "./terms.js";
 import type { Charge, ClassStay, LedgerEnrollment, LedgerFacts } from "./types.js";
@@ -10,7 +10,12 @@ const DAYS_PER_MONTH = 30;
 export function byDate(rows: readonly Charge[]): Charge[] {
   return rows.toSorted((a, b) => a.due.localeCompare(b.due));
 }
+/** Something came in and was not all given back. */
 export function isPaid(charge: Charge): boolean {
+  return charge.receipts.some(({ cents }) => cents > 0);
+}
+/** Written as received, even while its amount is still being typed. */
+export function hasReceipt(charge: Charge): boolean {
   return charge.receipts.length > 0;
 }
 export function receivedOf(charge: Charge): number {
@@ -103,9 +108,12 @@ export function expectedOn({ charge, enrollment, history }: Account, on: string)
   const late = Boolean(on) && on > lastOnTime(charge.due);
   const agreedFee = termOf(charge, enrollment, "lateFee") ?? 0;
   const paidFee = charge.settled?.lateFee ?? 0;
-  // The late fee is charged once: with the first money that comes in late.
-  const suggestedFee = late && paidFee === 0 && settlementCents > 0 ? agreedFee : 0;
-  const pendingFee = paidFee > 0 ? Math.min(owed, Math.max(0, agreedFee - paidFee)) : 0;
+  // The late fee is charged once: with the first money that comes in late, even if it went back.
+  const fees = history.chargeAdjustments.filter(({ mark }) => mark === "lateFee");
+  const charged = paidFee > 0 || fees.length > 0;
+  const suggestedFee = late && !charged && settlementCents > 0 ? agreedFee : 0;
+  const chargedFee = fees.length > 0 ? sumOf(fees) : agreedFee;
+  const pendingFee = charged ? Math.min(owed, Math.max(0, chargedFee - paidFee)) : 0;
   const punctual = late
     ? quoteSettlement({ ...input, grantDiscountAnyDate: true }).discountCents
     : quote.discountCents;

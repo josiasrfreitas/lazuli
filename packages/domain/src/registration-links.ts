@@ -238,10 +238,8 @@ function doubtAlone({ facts, stay }: { facts: RegistrationFacts; stay: ClassStay
   return awaited ? { reason: "REGISTRATION_WITHOUT_CLASS", contracts: [] } : null;
 }
 
-function planPeriods(work: Work, { alone }: Wanted): void {
-  const { facts, plan, waiting, registrationOf } = work;
-  const renewed = ({ renewedFromId }: Contract): string | null =>
-    (renewedFromId && registrationOf.get(renewedFromId)) || null;
+/** The registration of a class without a contract has the dates of the class. */
+function planAlone({ facts, plan }: Work, alone: Wanted["alone"]): void {
   for (const stay of facts.stays) {
     const saved = alone.get(stay.id);
     if (saved === undefined) continue;
@@ -256,6 +254,13 @@ function planPeriods(work: Work, { alone }: Wanted): void {
     else if (!samePeriod(saved, period))
       plan.update.push({ ...period, renewedFromId: saved.renewedFromId });
   }
+}
+
+function planPeriods(work: Work, { alone }: Wanted): void {
+  const { facts, plan, waiting, registrationOf } = work;
+  const renewed = ({ renewedFromId }: Contract): string | null =>
+    (renewedFromId && registrationOf.get(renewedFromId)) || null;
+  planAlone(work, alone);
   for (const contract of facts.contracts) {
     const id = registrationOf.get(contract.id);
     const saved = facts.registrations.find((row) => row.id === id);
@@ -285,9 +290,9 @@ const samePeriod = (left: Registration, right: Omit<Period, "renewedFromId">): b
   left.endsOn === right.endsOn &&
   left.endedOn === right.endedOn;
 
+const key = ({ registrationId, enrollmentId }: Link): string => `${registrationId} ${enrollmentId}`;
+
 function planLinks({ facts, plan }: Work, { links }: Wanted): void {
-  const key = ({ registrationId, enrollmentId }: Link): string =>
-    `${registrationId} ${enrollmentId}`;
   const saved = new Set(facts.links.map((link) => key(link)));
   const wanted = new Set(links.map((link) => key(link)));
   plan.link = links.filter((link) => !saved.has(key(link)));

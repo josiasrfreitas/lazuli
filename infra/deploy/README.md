@@ -86,3 +86,10 @@ parcela. Repetir o script não resolve essas pendências: elas ficam como foram 
 conferência. Nessas parcelas o estorno continua funcionando. Se dois recebimentos podem ter criado
 uma multa, juros informados ou um perdão, o valor permanece até que os dois sejam estornados; sem
 nenhum candidato, permanece sempre. Desfazer uma negociação ambígua é recusado, sem alterar nada.
+
+## Primeira versão com venda de livro sem contrato
+
+Na versão com a migração `20261226190000_book_without_contract`, pausar as gravações do financeiro e
+não vender livro sem contrato antes de a web e o worker antigos saírem do ar. A versão antiga não
+enxerga essas vendas e pode trocar o valor delas pelo editor de cobranças. Depois da primeira venda
+desse tipo, não voltar para a versão antiga sem manter as gravações pausadas.
