@@ -76,7 +76,7 @@ void it("keeps the overdue amount and a short fact on one case line", () => {
   });
   assert.equal(row.fact, "95 dias");
   assert.equal(row.tone, "critical");
-  assert.equal(row.href, "/alunos/s-1?secao=financeiro&voltar=%2F");
+  assert.equal(row.href, "/alunos/s-1?secao=financeiro&matricula=c-1&voltar=%2F");
   assert.match(row.amount ?? "", /760,00/u);
 });
 

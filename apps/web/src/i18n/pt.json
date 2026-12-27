@@ -7572,6 +7572,8 @@
   "blocksSuppliers": "Maiores despesas, por fornecedor e categoria",
   "blocksLate": "Atrasadas",
   "blocksOverdue": "Vencido hoje",
+  "financeLinkNoCharge": "Essa cobrança não existe mais",
+  "financeLinkNoEnrollment": "Essa matrícula não existe mais",
   "blocksOverdueBooked": "Vencido sem encargos",
   "overdueTotalBooked": "Total vencido, sem encargos",
   "formatOverdueToday": "Vencido hoje {0}",

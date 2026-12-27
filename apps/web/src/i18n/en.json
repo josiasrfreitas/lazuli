@@ -7572,6 +7572,8 @@
   "blocksSuppliers": "Largest expenses, by supplier and category",
   "blocksLate": "Overdue bills",
   "blocksOverdue": "Overdue today",
+  "financeLinkNoCharge": "That charge no longer exists",
+  "financeLinkNoEnrollment": "That enrollment no longer exists",
   "blocksOverdueBooked": "Overdue without charges",
   "overdueTotalBooked": "Total overdue, without charges",
   "formatOverdueToday": "Overdue today {0}",

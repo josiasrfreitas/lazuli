@@ -120,7 +120,10 @@ void describe("Início Pendências panel", () => {
       group("lessons").rows[0]!.href,
       "/turmas/class-1?secao=aulas&aula=lesson-1&voltar=%2F",
     );
-    assert.equal(group("overdue").rows[0]!.href, "/alunos/student-1?secao=financeiro&voltar=%2F");
+    assert.equal(
+      group("overdue").rows[0]!.href,
+      "/alunos/student-1?secao=financeiro&matricula=contract-1&voltar=%2F",
+    );
     assert.equal(group("formation").rows[0]!.href, "/turmas/formacao/turma/plan-1?semestre=sem-1");
   });
 

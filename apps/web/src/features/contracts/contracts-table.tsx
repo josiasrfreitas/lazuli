@@ -6,6 +6,7 @@ import { StudentAvatar } from "~/components/student-avatar";
 import type { CSSProperties, ReactElement } from "react";
 import { BookOpen, FileText, RotateCw } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import type { RouterOutputs } from "@lazuli/api";
 import {
   Badge,
@@ -21,6 +22,7 @@ import {
 } from "@lazuli/ui";
 import { formatBRLFromCents } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
+import { financeLink } from "~/features/students/finance-link";
 import { paymentPlanLabel } from "./contract-form-model";
 import { contractListInput, type ContractFilters } from "./contract-filters";
 import { ContractMaterial } from "./contract-material-status";
@@ -239,10 +241,11 @@ function ContractGroup({
   rows: ContractRow[];
   followUp: boolean;
 }): ReactElement {
+  const search = useSearchParams().toString();
+  const back = search ? `/contratos?${search}` : "/contratos";
   const first = rows[0]!;
   const materialOwner = followUp ? (rows.find((row) => row.renewalPending) ?? first) : first;
   const { student } = first;
-  const href = `/alunos/${student.id}?secao=financeiro`;
   const history = followUp ? rows.flatMap((row) => row.materials) : [];
   return (
     <section aria-labelledby={`contract-group-${student.id}`} className={styles.group}>
@@ -272,7 +275,7 @@ function ContractGroup({
             followUp={followUp}
             owner={row === materialOwner}
             purchases={followUp && row === materialOwner ? history : row.materials}
-            href={href}
+            back={back}
           />
         ))}
       </div>
@@ -282,11 +285,11 @@ function ContractGroup({
 
 function RecordActions({
   row,
-  href,
+  back,
   terms,
 }: {
   row: ContractRow;
-  href: string;
+  back: string;
   terms: boolean;
 }): ReactElement {
   return (
@@ -297,7 +300,10 @@ function RecordActions({
             variant: row.renewalPending ? "link" : "text",
             size: "inline",
           })}
-          href={row.renewalPending ? href + "&renovarContrato=" + row.id : href}
+          href={financeLink(row.student.id, {
+            [row.renewalPending ? "renovarContrato" : "matricula"]: row.id,
+            voltar: back,
+          })}
         >
           {row.renewalPending ? <RotateCw aria-hidden /> : <FileText aria-hidden />}
           {row.renewalPending ? copyPt.renewTheContract : copyPt.finance}
@@ -305,7 +311,7 @@ function RecordActions({
       )}
       <Link
         className={buttonVariants({ variant: "text", size: "inline" })}
-        href={href + "&material=1"}
+        href={financeLink(row.student.id, { material: "1", voltar: back })}
       >
         <BookOpen aria-hidden />
         {copyPt.materials}
@@ -318,13 +324,13 @@ function ContractRecord({
   followUp,
   owner,
   purchases,
-  href,
+  back,
 }: {
   row: ContractRow;
   followUp: boolean;
   owner: boolean;
   purchases: ContractRow["materials"];
-  href: string;
+  back: string;
 }): ReactElement | null {
   const terms = !followUp || row.renewalPending;
   const outlook = owner ? (row.materialOutlook ?? []) : [];
@@ -339,7 +345,7 @@ function ContractRecord({
         purchases={purchases}
         outlook={followUp && !terms ? actionable : outlook}
       />
-      <RecordActions row={row} href={href} terms={Boolean(terms)} />
+      <RecordActions row={row} back={back} terms={Boolean(terms)} />
     </div>
   );
 }
