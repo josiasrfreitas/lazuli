@@ -20,7 +20,7 @@ import {
   type ConfirmedTerms,
   type ContractConfirmation,
 } from "./contract-confirmation";
-import type { FormProps } from "./contract-form-fields";
+import type { FormProps, SchoolOffer } from "./contract-form-fields";
 import {
   contractInputFromFields,
   durationFromDates,
@@ -133,11 +133,24 @@ function assignIssue(errors: Errors, issue: ContractIssue): void {
 }
 
 function assignStandardIssue(errors: Errors, issue: ContractIssue): void {
-  const name = issue.path[0] as keyof ContractFields | "monthlyAmountCents" | "enrollmentFeeCents";
+  const name = issue.path[0] as
+    | keyof ContractFields
+    | "monthlyAmountCents"
+    | "enrollmentFeeCents"
+    | "fixedLateFeeCents"
+    | "interestRatePctMonthly";
   switch (name) {
     case "punctualityDiscountPct": {
       errors.punctualityDiscountPct =
         "Informe um percentual de 0 a 100, com até quatro casas decimais.";
+      break;
+    }
+    case "fixedLateFeeCents": {
+      errors.fixedLateFee = issue.message;
+      break;
+    }
+    case "interestRatePctMonthly": {
+      errors.interestRatePct = "Informe juros de 0 a 100% ao mês, com até quatro casas decimais.";
       break;
     }
     case "monthlyAmountCents": {
@@ -374,9 +387,12 @@ function focusFirstInvalid(popup: RefObject<HTMLDivElement | null>): void {
   });
 }
 
+/** What the form shows; a renewal offers the terms of the contract it follows, maybe without some. */
+export type OfferQuery = Omit<ContractOperation["offer"], "data"> & { data: FormProps["offer"] };
+
 export type ContractOperation = {
   offer: {
-    data: FormProps["offer"];
+    data: SchoolOffer | null | undefined;
     isPending: boolean;
     isError: boolean;
     refetch: () => void;

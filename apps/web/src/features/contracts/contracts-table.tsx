@@ -289,7 +289,7 @@ function RecordActions({
           href={row.renewalPending ? href + "&renovarContrato=" + row.id : href}
         >
           {row.renewalPending ? <RotateCw aria-hidden /> : <FileText aria-hidden />}
-          {row.renewalPending ? copyPt.reEnroll : copyPt.finance}
+          {row.renewalPending ? copyPt.renewTheContract : copyPt.finance}
         </Link>
       )}
       <Link

@@ -5,6 +5,7 @@ import {
 } from "@lazuli/db";
 import { readAcquiredStages } from "@lazuli/db/material-purchases";
 import {
+  decidedIndividually,
   followsOwnClass,
   formationPlacementBlockers,
   semesterPlacementBlockers,
@@ -45,6 +46,12 @@ async function placementBlockers(
   { row, now }: { row: Placement; now: Date },
 ): Promise<string[]> {
   const input = await eligibility(database, row);
+  if (decidedIndividually(row.publishedEvidence))
+    return [
+      ...(input.studentActive ? [] : ["Cadastro do aluno não está ativo"]),
+      ...(input.plan?.active ? [] : ["Turma de destino indisponível"]),
+      ...changeBlockers(row, input.entryOn),
+    ];
   const continuing = continuesOwnClass(row);
   input.cohortAdvance = continuing;
   const formation = await scheduledFormationBlockers(database, {

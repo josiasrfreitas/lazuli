@@ -356,6 +356,9 @@ enrollment.previewCorrection                 query     -     yes           yes  
 enrollment.applyCorrection                   mutation  -     yes           yes    yes          yes        -        -                    -
 enrollment.pausedSearch                      query     -     yes           yes    yes          yes        -        -                    -
 enrollment.transfer                          mutation  -     yes           yes    yes          yes        -        -                    -
+continuity.read                              query     -     yes           yes    yes          yes        -        -                    -
+continuity.save                              mutation  -     yes           yes    yes          yes        -        -                    -
+continuity.undo                              mutation  -     yes           yes    yes          yes        -        -                    -
 
 attendance.sessionRoster                     query     -     yes           yes    yes          yes        yes      own-class            -
 attendance.sessionRates                      query     -     yes           yes    yes          yes        yes      own-session          -

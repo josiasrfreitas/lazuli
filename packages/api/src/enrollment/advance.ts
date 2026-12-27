@@ -1,5 +1,5 @@
 import type { Prisma } from "@lazuli/db";
-import { findNextStageInTrack, saoPauloDateOnly } from "@lazuli/domain";
+import { findNextStageInTrack, saoPauloDateOnly, type ContinuityProgressEnd } from "@lazuli/domain";
 
 import { dateOnlyUtc } from "./effective-date.js";
 import {
@@ -137,12 +137,13 @@ function requireNextStageId(activeProgress: ActiveProgress): string {
   return nextStage.id;
 }
 
-async function closeAndOpenProgress(input: {
+export async function closeAndOpenProgress(input: {
   database: EnrollmentDatabase;
   enrollmentId: string;
   activeProgressId: string;
   nextStageId: string;
   now: Date;
+  reason?: ContinuityProgressEnd;
 }): Promise<AdvanceStageResult> {
   // The no-overlap exclusion uses inclusive date ranges, so the closed record and the new one cannot
   // share a day: close today, start the next stage tomorrow. Close before create to respect the
@@ -152,7 +153,7 @@ async function closeAndOpenProgress(input: {
 
   const previousProgress = await input.database.pedagogicalProgress.update({
     where: { id: input.activeProgressId },
-    data: { endDate: closeDate, endReason: "ADVANCED" },
+    data: { endDate: closeDate, endReason: input.reason ?? "ADVANCED" },
     select: { id: true, stageId: true, endDate: true },
   });
   const progress = await input.database.pedagogicalProgress.create({

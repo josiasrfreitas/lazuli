@@ -164,22 +164,29 @@ export type EnrollmentContract = {
 
 /**
  * The first charge falls a month after enrollment, never before the contract starts. It follows the
- * start, which may arrive late, until staff type another date.
+ * suggested start, which may arrive late. A term staff type leaves it where it is.
  */
 export function useDefaultFirstDueDate(
   open: boolean,
-  { fields, change }: Pick<ReturnType<typeof useContractFormState>, "fields" | "change">,
+  {
+    fields,
+    change,
+    suggestedStart,
+  }: Pick<ReturnType<typeof useContractFormState>, "fields" | "change"> & {
+    suggestedStart: string | undefined;
+  },
 ): void {
   const start = parseDateBR(fields.firstDueDate);
   const current = fields.billingFirstDueDate;
   const suggested = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (!open || !start || current !== suggested.current) return;
-    const nextMonth = addCalendarMonths(toDateOnlySaoPaulo(new Date()), 1);
+    const today = toDateOnlySaoPaulo(new Date());
+    if (!open || start !== (suggestedStart ?? today) || current !== suggested.current) return;
+    const nextMonth = addCalendarMonths(today, 1);
     const next = formatDateOnlyBR(nextMonth > start ? nextMonth : start);
     suggested.current = next;
     if (current !== next) change("billingFirstDueDate", next);
-  }, [open, current, start, change]);
+  }, [open, current, start, suggestedStart, change]);
 }
 
 export function useEnrollmentContract(
@@ -198,7 +205,7 @@ export function useEnrollmentContract(
       contractState.change(...args);
     },
   };
-  useDefaultFirstDueDate(contractOpen, contractState);
+  useDefaultFirstDueDate(contractOpen, { ...contractState, suggestedStart: contractStart });
   const offer = useContractOffer(contractOpen, contract.setSuggestedMonthlyAmount);
   return { contract, offer, terms: useConfirmedTerms() };
 }

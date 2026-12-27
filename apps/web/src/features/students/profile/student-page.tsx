@@ -130,7 +130,6 @@ function StudentSections({ id, profile, pedagogyWorkspacePreview }: SectionsProp
     entranceComplete,
     financePending: finance.isPending,
     pendingRenewals: finance.data?.pendingRenewals,
-    overdueCents: finance.data?.overdueCents ?? 0,
   });
   const content = {
     section: activeSection,
@@ -270,7 +269,6 @@ function studentHeaderProps({
   entranceComplete,
   financePending,
   pendingRenewals,
-  overdueCents,
 }: {
   id: string;
   profile: StudentProfile | undefined;
@@ -279,7 +277,6 @@ function studentHeaderProps({
   entranceComplete: boolean;
   financePending: boolean;
   pendingRenewals: RouterOutputs["finance"]["studentSummary"]["pendingRenewals"] | undefined;
-  overdueCents: number;
 }): Parameters<typeof SectionsHeader>[0] {
   return {
     id,
@@ -290,7 +287,6 @@ function studentHeaderProps({
     financeActive: activeSection === "financeiro",
     renewalReady: entranceComplete && Boolean(profile) && !financePending,
     pendingRenewals: pendingRenewals ?? [],
-    overdueCents,
   };
 }
 
@@ -346,7 +342,6 @@ function SectionsHeader({
   financeActive,
   renewalReady,
   pendingRenewals,
-  overdueCents,
 }: {
   id: string;
   profile: StudentProfile | undefined;
@@ -354,7 +349,6 @@ function SectionsHeader({
   financeActive: boolean;
   renewalReady: boolean;
   pendingRenewals: RouterOutputs["finance"]["studentSummary"]["pendingRenewals"];
-  overdueCents: number;
 }): ReactElement {
   return (
     <div className={styles.stickyHeader}>
@@ -368,7 +362,6 @@ function SectionsHeader({
               studentId={id}
               contracts={pendingRenewals}
               ready={renewalReady}
-              overdueCents={overdueCents}
             />
           ) : undefined
         }

@@ -513,3 +513,32 @@ void it("applies an entry the team published knowing the contract was missing", 
   assert.equal(row.entryAction?.status, "APPLIED");
   assert.equal(row.sourceEnrollment?.exitReason, "TRANSFERRED");
 });
+
+for (const [mode, reason] of [
+  ["CONTINUE", "TRANSFERRED"],
+  ["REPEAT", "COMPLETED"],
+  ["ADVANCE", "ADVANCED"],
+] as const)
+  void it(`applies a ${mode} decided with the student on its day, whatever the signals`, async () => {
+    const data = await fixture();
+    await db.class.updateMany({
+      where: { id: { in: [data.source.classId, data.target.classId] } },
+      data: { scheduleType: "REGULAR", sharedStageId: data.sourceProgress.stageId },
+    });
+    await db.semesterPlacement.update({
+      where: { id: data.placement.id },
+      data: { mode, publishedEvidence: { individualMove: true }, exitRiskActive: true },
+    });
+    assert.equal(
+      await db.$transaction((database) => processDueEnrollmentActions({ database, now: due })),
+      2,
+    );
+    const progress = await db.pedagogicalProgress.findUniqueOrThrow({
+      where: { id: data.sourceProgress.id },
+    });
+    assert.equal(progress.endReason, reason);
+    const placement = await db.semesterPlacement.findUniqueOrThrow({
+      where: { id: data.placement.id },
+    });
+    assert.ok(placement.publishedAt);
+  });

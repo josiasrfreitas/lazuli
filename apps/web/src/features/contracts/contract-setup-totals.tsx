@@ -6,7 +6,7 @@ import copyPt from "../../i18n/pt";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { bookQuote } from "./book-agreement";
 import type { FormProps } from "./contract-form-fields";
-import { punctualityInput } from "./contract-form-model";
+import { agreedPunctualityPct } from "./contract-form-model";
 import type { SetupMaterial } from "./contract-setup-material";
 import { contractBooks } from "./semester-books";
 import styles from "./contract-setup.module.css";
@@ -56,7 +56,29 @@ function LiveValue({
   );
 }
 
-type TotalsProps = Pick<FormProps, "fields" | "preview" | "offer"> & { material: SetupMaterial };
+type TotalsProps = Pick<FormProps, "fields" | "preview" | "offer"> & {
+  material: SetupMaterial;
+  /** Only the grand total, where the rows above already say what is in it. */
+  compact?: boolean;
+  /** False when only books are charged, on a contract that stays as it is. */
+  contract?: boolean;
+};
+
+const CENTS_PER_REAL = 100;
+
+/** Everything this agreement will charge. */
+export function agreementTotal({
+  fields,
+  preview,
+  material,
+  contract = true,
+}: Omit<TotalsProps, "offer">): { fee: number; total: number } {
+  const books = plannedBooks(fields, material)?.cents ?? 0;
+  if (!contract) return { fee: 0, total: books };
+  const fee = Math.round(Number(fields.enrollmentFee.replace(",", ".")) * CENTS_PER_REAL) || 0;
+  const course = (preview?.installments ?? []).reduce((sum, item) => sum + item.amountCents, 0);
+  return { fee, total: course + fee + books };
+}
 
 function tuitionTotals({
   fields,
@@ -69,10 +91,7 @@ function tuitionTotals({
 } {
   const installments = preview?.installments ?? [];
   const course = installments.reduce((sum, item) => sum + item.amountCents, 0);
-  const rate =
-    offer && fields.scholarshipMode === "NONE"
-      ? (punctualityInput(fields).punctualityDiscountPct ?? offer.punctualityDiscountPct)
-      : 0;
+  const rate = offer && fields.scholarshipMode === "NONE" ? agreedPunctualityPct(fields, offer) : 0;
   const punctual = rate > 0 && Number.isFinite(rate) && installments.length > 0;
   const onTimeCourse = punctual
     ? installments.reduce((sum, item) => sum + priceAfterDiscountCents(item.amountCents, rate), 0)
@@ -108,40 +127,61 @@ function describeBooks(books: Books | undefined): string {
  * charged: tuition already carries the scholarship, and the on-time discount stays out of the
  * total because it only applies to payments made by the due date.
  */
-export function SetupTotals({ fields, preview, offer, material }: TotalsProps): ReactElement {
+export function SetupTotals({
+  fields,
+  preview,
+  offer,
+  material,
+  contract = true,
+  compact = false,
+}: TotalsProps): ReactElement | null {
   const { course, onTimeCourse, punctual } = tuitionTotals({ fields, preview, offer });
   const books = plannedBooks(fields, material);
-  const total = course + (books?.cents ?? 0);
+  const { fee, total } = agreementTotal({ fields, preview, material, contract });
+  // Books are optional on a contract that stays: with none there is nothing to add up.
+  if (!contract && total === 0) return null;
   const courseDetail = describeCourse({ fields, preview }, punctual);
   const booksDetail = describeBooks(books);
   return (
     <section className={styles.totals} aria-label={copyPt.contractTotals} aria-live="polite">
-      <dl className={styles.totalsList}>
-        <div>
-          <dt>{copyPt.course}</dt>
-          <dd>
-            <LiveValue value={preview ? money(course) : "—"} />
-          </dd>
-          <dd className={styles.totalsDetail}>{courseDetail}</dd>
-        </div>
-        <div>
-          <dt>{copyPt.materials}</dt>
-          <dd>
-            <LiveValue value={books ? money(books.cents) : "—"} />
-          </dd>
-          <dd className={styles.totalsDetail}>{booksDetail}</dd>
-        </div>
-      </dl>
-      <div className={styles.totalsGrand}>
-        <span>{copyPt.contractGrandTotal}</span>
+      {!compact && (
+        <dl className={styles.totalsList}>
+          {contract && (
+            <div>
+              <dt>{copyPt.course}</dt>
+              <dd>
+                <LiveValue value={preview ? money(course) : "—"} />
+              </dd>
+              <dd className={styles.totalsDetail}>{courseDetail}</dd>
+            </div>
+          )}
+          {fee > 0 && (
+            <div>
+              <dt>{copyPt.enrollmentFee}</dt>
+              <dd>
+                <LiveValue value={money(fee)} />
+              </dd>
+            </div>
+          )}
+          <div>
+            <dt>{copyPt.materials}</dt>
+            <dd>
+              <LiveValue value={books ? money(books.cents) : "—"} />
+            </dd>
+            <dd className={styles.totalsDetail}>{booksDetail}</dd>
+          </div>
+        </dl>
+      )}
+      <div className={styles.totalsGrand} data-compact={compact || undefined}>
+        <span>{contract ? copyPt.contractGrandTotal : copyPt.continuityTotal}</span>
         <LiveValue value={money(total)} className={styles.totalsGrandValue} />
       </div>
-      {punctual && (
+      {contract && punctual && (
         <p className={styles.totalsNote}>
           {formatMessage(
             copyPt.formatPayingOnTimeTotal,
             money(onTimeCourse),
-            money(onTimeCourse + (books?.cents ?? 0)),
+            money(total - course + onTimeCourse),
           )}
         </p>
       )}

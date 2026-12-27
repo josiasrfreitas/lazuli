@@ -1,6 +1,8 @@
 export { chatQuestionSchema, MAX_QUESTION_LENGTH, normalizeChatQuestion } from "./chat-question.js";
 export { catalogFilterSchema, filterCatalogRows, type CatalogWhere } from "./catalog-filter.js";
 export { civilDateSchema } from "./civil-date.js";
+export { continuitySaveInputSchema, continuityUndoInputSchema } from "./continuity.js";
+export type { ContinuitySaveInput, ContinuityMoveInput } from "./continuity.js";
 export { studentCompletionInputSchema, studentPedagogyIntakeSchema } from "./student-completion.js";
 export type { StudentCompletionInput, StudentPedagogyIntake } from "./student-completion.js";
 export {

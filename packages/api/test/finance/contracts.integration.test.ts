@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 
-import { db } from "@lazuli/db";
+import { db, type Prisma } from "@lazuli/db";
 import type { CreateMonthlyContractInput } from "@lazuli/validators";
 
 import { finance } from "../../src/finance/index.js";
+import { renewalTerms } from "../../src/finance/internal/renewal.js";
 import { ADMIN, ensureAdminUser } from "../support/finance-test-support.js";
 import {
   cleanContractMaterialFixture,
@@ -461,6 +462,88 @@ void describe("monthly contract creation", { concurrency: 1 }, () => {
     const fee = persisted.orders.find((order) => order.kind === "ENROLLMENT_FEE");
     assert.equal(fee?.installments[0]?.amountCents, 12_500);
     assert.equal(fee?.installments[0]?.dueDate.toISOString().slice(0, 10), "2027-02-17");
+  });
+  /** Renews a contract registered with these terms, and reads what both sides hold. */
+  const renewTerms = async (
+    registered: Prisma.ContractUncheckedUpdateInput,
+    typed: Partial<CreateMonthlyContractInput> = {},
+  ) => {
+    const { values } = await fixture();
+    const original = await db.$transaction((tx) =>
+      finance(tx, ADMIN.id).createMonthlyContract(values),
+    );
+    await db.contract.update({ where: { id: original.id }, data: registered });
+    const offered = await renewalTerms(db, { contractId: original.id });
+    const created = await db.$transaction((tx) =>
+      finance(tx, ADMIN.id).createMonthlyContract({
+        ...values,
+        material: undefined,
+        commandId: randomUUID(),
+        renewedFromId: original.id,
+        agreedOn: "2027-03-16",
+        startsOn: "2027-03-16",
+        firstDueDate: "2027-03-31",
+        punctualityDiscountPct: undefined,
+        ...typed,
+      }),
+    );
+    const row = await db.contract.findUniqueOrThrow({ where: { id: created.id } });
+    const number = (value: Prisma.Decimal | null): number | null => value && Number(value);
+    return {
+      offered: [offered.offer.punctualityDiscountPct, offered.offer.interestRatePctMonthly],
+      renewed: [number(row.punctualityDiscountPct), number(row.interestRatePctMonthly)],
+      standard: number(row.standardPunctualityDiscountPct),
+      cancellation: number(row.cancellationFeePct),
+    };
+  };
+  const withoutPunctuality = {
+    punctualityDiscountPct: null,
+    standardPunctualityDiscountPct: null,
+  };
+
+  void it("renews a contract registered without terms, and keeps it without them", async () => {
+    // As an imported contract is: it was not created on this screen.
+    const none = await renewTerms({
+      commandId: null,
+      commandFingerprint: null,
+      ...withoutPunctuality,
+      interestRatePctMonthly: null,
+      cancellationFeePct: null,
+      tuitionCeilingCents: null,
+      maximumDiscountPct: null,
+    });
+    assert.deepEqual(none.offered, [null, null]);
+    assert.deepEqual(none.renewed, [null, null]);
+    assert.equal(none.standard, null);
+    assert.equal(none.cancellation, null);
+  });
+  void it("carries a single missing term beside the ones registered", async () => {
+    const interest = await renewTerms({ interestRatePctMonthly: null });
+    assert.equal(interest.renewed[1], null);
+    assert.notEqual(interest.renewed[0], null);
+    const punctuality = await renewTerms(withoutPunctuality);
+    assert.deepEqual(punctuality.renewed, [null, 2]);
+  });
+  void it("keeps terms agreed as zero as zero", async () => {
+    const zero = await renewTerms({
+      punctualityDiscountPct: 0,
+      standardPunctualityDiscountPct: 0,
+      interestRatePctMonthly: 0,
+    });
+    assert.deepEqual(zero.offered, [0, 0]);
+    assert.deepEqual(zero.renewed, [0, 0]);
+  });
+  void it("takes the terms filled in, or left out, during the renewal", async () => {
+    const filled = await renewTerms(
+      { ...withoutPunctuality, interestRatePctMonthly: null },
+      { punctualityDiscountPct: 4, interestRatePctMonthly: 1.5 },
+    );
+    assert.deepEqual(filled.renewed, [4, 1.5]);
+    const cleared = await renewTerms(
+      {},
+      { punctualityDiscountPct: null, interestRatePctMonthly: null },
+    );
+    assert.deepEqual(cleared.renewed, [null, null]);
   });
   void it("accepts more installments than months and a price below the discount floor", async () => {
     const { values } = await fixture();
