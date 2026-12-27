@@ -104,6 +104,13 @@ export function studentOrders(studentId: Prisma.Sql): Prisma.Sql {
   `;
 }
 
+/** Who has a book to buy now: the rule of the list's own line. Reads the query's `params`. */
+export function needsBook(studentId: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`EXISTS (
+    SELECT 1 FROM params CROSS JOIN LATERAL (${enrollmentMaterialOutlook(studentId)}) book
+    WHERE book.status='ACQUIRE')`;
+}
+
 export function upcomingMaterial(studentId: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`
     SELECT book.name FROM (${enrollmentMaterialOutlook(studentId)}) book

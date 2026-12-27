@@ -155,10 +155,18 @@ function enrollmentFields(enrollment: LedgerEnrollment): Fields {
   };
 }
 function differences(id: string, what: string, [was, is]: [Fields | null, Fields | null]): Line[] {
-  if (!was || !is) {
-    const [before, after] = was ? [copyPt.ledgerExisted, copyPt.ledgerRemoved] : [NOTHING, what];
-    return [{ id, label: what, before, after }];
-  }
+  if (!was && is)
+    return [
+      {
+        id,
+        label: what,
+        before: NOTHING,
+        after: what,
+        text: formatMessage(copyPt.ledgerCreated, what),
+      },
+    ];
+  if (!was || !is)
+    return [{ id, label: what, before: copyPt.ledgerExisted, after: copyPt.ledgerRemoved }];
   return Object.keys(is)
     .filter((key) => was[key] !== is[key])
     .map((key) => ({

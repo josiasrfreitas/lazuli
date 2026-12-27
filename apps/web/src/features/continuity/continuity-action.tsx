@@ -6,7 +6,16 @@ import { Button, InlineSkeleton } from "@lazuli/ui";
 import copyPt from "../../i18n/pt";
 import { financeLink } from "~/features/students/finance-link";
 import { trpc } from "~/lib/trpc";
-import { continuityStep, type Continuity, type ContinuityStep } from "./continuity-model";
+import { formatMessage } from "../../i18n/format-message";
+import { formatDateOnlyBR, pptTeacherLabel } from "~/lib/format";
+import {
+  continuityStep,
+  nextClass,
+  sameClass,
+  type Continuity,
+  type ContinuityStep,
+  type Study,
+} from "./continuity-model";
 
 const ContinuityDialog = dynamic(() =>
   import("./continuity-dialog").then((module) => module.ContinuityDialog),
@@ -19,9 +28,23 @@ const LABELS: Record<ContinuityStep, string> = {
   REVIEW: copyPt.continuityReview,
 };
 
-function stepOf(data: Continuity, progressId: string | undefined): ContinuityStep {
-  const study = data.studies.find((row) => row.progressId === progressId) ?? data.studies[0];
-  return continuityStep(data, study);
+const studyOf = ({ studies }: Continuity, progressId: string | undefined): Study | undefined =>
+  studies.find((row) => row.progressId === progressId) ?? studies[0];
+
+/** Where the student goes and from which day, for a button away from the card that tells it. */
+export function classLabel(data: Continuity, study: Study | undefined): string {
+  const room = nextClass(data, study);
+  const review = continuityStep(data, study) === "REVIEW";
+  if (!room) return review ? copyPt.continuityReview : copyPt.chooseClass;
+  const name =
+    room.stage ??
+    (room.scheduleType === "PERSONALIZED" ? pptTeacherLabel(room.teacher) : room.name);
+  if (review) return formatMessage(copyPt.formatReviewClass, name);
+  // A new stage in the same class starts today, whatever day the class opened.
+  const now = room.opensOn <= data.today || (study && sameClass(study, room));
+  return now
+    ? formatMessage(copyPt.formatMoveToClass, name)
+    : formatMessage(copyPt.formatMoveToClassOn, name, formatDateOnlyBR(room.opensOn));
 }
 
 function ActionLabel({ label }: { label: string | null }): ReactElement {
@@ -57,21 +80,23 @@ export function ContinuityAction({
   studentId,
   progressId,
   back,
-  contractOnly = false,
+  part,
 }: {
   studentId: string;
   /** The stage under way it is about, when the student has more than one. */
   progressId?: string | undefined;
   /** Where the renewal goes back to, when it is not the student's own page. */
   back?: string | undefined;
-  /** Shown only while the contract is what is missing, where the class is decided elsewhere. */
-  contractOnly?: boolean;
+  /** Only one of the two halves, where the contract and the class have their own places. */
+  part?: "contract" | "class";
 }): ReactElement | null {
   const { data, isError } = trpc.continuity.read.useQuery({ studentId });
   const [opened, setOpened] = useState(false);
-  const step = data ? stepOf(data, progressId) : null;
-  const label = step && LABELS[step];
-  if (contractOnly && !opened && step !== "RENEW" && step !== "REGISTER") return null;
+  const study = data && studyOf(data, progressId);
+  const step = data ? continuityStep(data, study) : null;
+  const ofContract = step === "RENEW" || step === "REGISTER";
+  if (part && !opened && (!step || ofContract !== (part === "contract"))) return null;
+  const label = data && part === "class" ? classLabel(data, study) : step && LABELS[step];
   const contracts = (step === "RENEW" && data?.finance?.contracts) || [];
   const renewed = (contracts.find(({ renewable }) => renewable) ?? contracts.at(0))?.id;
   if (renewed && !opened)
@@ -81,6 +106,7 @@ export function ContinuityAction({
       <Button
         size="sm"
         variant="secondary"
+        {...(part === "class" && { className: "h-auto min-h-8 py-1.5 whitespace-normal" })}
         disabled={!data && !isError}
         onClick={() => setOpened(true)}
       >
