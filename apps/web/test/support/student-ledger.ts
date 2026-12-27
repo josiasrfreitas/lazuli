@@ -80,6 +80,7 @@ export function studentLedger(
       contracts: {},
       payments: {},
       planned: {},
+      sales: {},
       chargePayers: {},
       soldBooks: [],
       agreements: [],

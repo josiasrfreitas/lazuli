@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import type { SaveStudentLedgerInput, StudentLedger } from "@lazuli/validators";
+import type {
+  LedgerCharge as Charge,
+  SaveStudentLedgerInput,
+  StudentLedger,
+} from "@lazuli/validators";
 import { press, settle, waitFor, type Answer } from "../support/trpc-dom.js";
 import {
   check,
@@ -181,7 +185,7 @@ void test("a corrected receipt is still the same one", async () => {
   const { books, answer } = server(first);
   await openPage(() => books.now, { onWrite: answer });
   await openCharge("26/10/2026");
-  await settle(() => press("Corrigir valor ou data"));
+  await settle(() => press("Corrigir"));
   await fill("Dia em que entrou", "20/10/2026");
   await settle(() => submit().click());
   await landed("26/10/2026", /em 20\/10\/2026/u);
@@ -339,9 +343,55 @@ void test("money given back and a receipt written by mistake are two different t
   await openPage(() => books.now, { onWrite: answer });
   await openCharge("11/01/2027");
   await settle(() => press("O dinheiro foi devolvido"));
+  assert.equal(books.sent.length, 0);
+  assert.match(said(panel()), /o histórico dirá “Sem motivo informado”/u);
+  await settle(() => press("Devolver R$ 225,00 e deixar em aberto"));
   await waitFor("the save", () => books.sent.length === 1);
-  const [charge] = books.sent[0]!.charges.put;
-  assert.deepEqual([charge?.receipts[0]?.cents, books.sent[0]!.refunds?.[0]?.cents], [0, 22_500]);
+  const [{ charges, refunds, text } = { charges: null }] = books.sent;
+  assert.deepEqual([charges?.put[0]?.receipts[0]?.cents, refunds?.[0]?.cents], [0, 22_500]);
+  assert.equal(refunds?.[0]?.reason, "Sem motivo informado");
+  assert.match(text ?? "", /Motivo: Sem motivo informado/u);
+});
+
+for (const { choose, button, check: assertSaved } of [
+  {
+    choose: ["Cancelar"],
+    button: "Devolver R$ 225,00 e cancelar a parcela",
+    check: ({ canceled }: Charge) => assert.equal(canceled, true),
+  },
+  {
+    choose: ["Mudar o vencimento", "Um mês depois"],
+    button: "Devolver R$ 225,00 e mudar para 11/02/2027",
+    check: ({ canceled, due }: Charge) => assert.deepEqual([canceled, due], [false, "2027-02-11"]),
+  },
+])
+  void test(`the refund and its destination go in one save: ${choose[0]}`, async () => {
+    const { books, answer } = server(studentLedger([OPEN[0]!, paid(2, "2027-01-11"), OPEN[2]!]));
+    await openPage(() => books.now, { onWrite: answer });
+    await openCharge("11/01/2027");
+    await fill("Motivo (opcional)", "Mudou de cidade");
+    await settle(() => press("O dinheiro foi devolvido"));
+    assert.equal(fieldOf("Motivo").value, "Mudou de cidade");
+    for (const name of choose) await settle(() => press(name));
+    await settle(() => press(button));
+    await waitFor("the save", () => books.sent.length === 1);
+    const [sent] = books.sent;
+    const row = sent!.charges.put.find(({ id }) => id === chargeId(2))!;
+    assertSaved(row);
+    assert.equal(row.receipts[0]?.cents, 0);
+    assert.equal(sent!.refunds?.[0]?.reason, "Mudou de cidade");
+    assert.match(sent!.text, /Motivo: Mudou de cidade/u);
+  });
+
+void test("a mistake goes at once, with the reason somebody gave", async () => {
+  const { books, answer } = server(studentLedger([OPEN[0]!, paid(2, "2027-01-11"), OPEN[2]!]));
+  await openPage(() => books.now, { onWrite: answer });
+  await openCharge("11/01/2027");
+  await fill("Motivo (opcional)", "Era de outro aluno");
+  await settle(() => press("Foi lançado errado"));
+  await waitFor("the save", () => books.sent.length === 1);
+  assert.deepEqual(books.sent[0]!.charges.put[0]?.receipts, []);
+  assert.match(books.sent[0]!.text, /Motivo: Era de outro aluno/u);
 });
 
 void test("a day the calendar does not have is named, and an old one can still be registered", async () => {

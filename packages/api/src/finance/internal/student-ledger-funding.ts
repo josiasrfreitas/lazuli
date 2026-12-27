@@ -1,3 +1,4 @@
+import { sameFacts } from "@lazuli/domain/student-ledger";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { chargeTitle, type Facts, type Settled } from "./student-ledger-facts.js";
@@ -109,6 +110,10 @@ export function keptReceipts(...[before, after, order]: [Receipts, Receipts, "BY
 
 /** Giving more time to a charge, or taking it back, already changes what it still owes. */
 export function withExtension(now: LedgerCharge, wanted: LedgerCharge | null): LedgerCharge {
+  const extended = wanted?.extended;
+  // What was pending is forgiven with the rest, so the receipts have nothing left to answer for.
+  if (now.settled && extended?.forgiven && !sameFacts(now.extended, extended))
+    return { ...now, settled: { ...now.settled, pending: extended.owed } };
   const change = (wanted?.extended?.owed ?? 0) - (now.extended?.owed ?? 0);
   if (!now.settled || change === 0) return now;
   return {

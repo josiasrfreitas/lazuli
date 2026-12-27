@@ -1,17 +1,14 @@
 "use client";
-import { Fragment, useState, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { Button } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
   accountOf,
   chargeStatus,
-  creditOf,
   expectedOn,
   isCoveredByCredit,
   isPaid,
   ledgerSummary,
-  receivedOf,
-  givenBack,
   takesMoney,
   hasLaterFacts,
   withoutLastReceipt,
@@ -21,13 +18,15 @@ import { forgetTyped, typedDraft } from "~/lib/typed-drafts";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Choice } from "./inputs";
-import { Line, Notice, Panel } from "./panel";
+import { ChargeStatement } from "./charge-statement";
+import { Notice, Panel } from "./panel";
 import { EditPanel } from "./panel-edit";
 import { HeldReceiptPanel } from "./panel-held";
 import { receiptKey } from "./kept";
-import { owedAfter, refundOf, refundText } from "./refund";
+import { RefundPanel } from "./panel-refund";
+import { ReasonField, withReason } from "./reason";
+import { owedAfter } from "./refund";
 import { ReceivePanel } from "./panel-receive";
-import { ReceiptProofs } from "./receipt-proofs";
 import { useLedger, useStore } from "./store";
 import { chargeLabel, feesWords, nameOf } from "./texts";
 import styles from "./panel.module.css";
@@ -39,6 +38,7 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
     charge.canceled || (target.kind === "charge" && target.tab) ? "edit" : "receive",
   );
   const [step, setStep] = useState<"view" | "more" | "fix" | "withdraw" | "refund">("view");
+  const [reason, setReason] = useState("");
   const account = accountOf(ledger, charge);
   const paid = isPaid(charge) || isCoveredByCredit(account);
   // What was typed for it goes on being typed, also when somebody else received a part meanwhile.
@@ -67,25 +67,37 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
         charge={charge}
         onFix={() => setStep("fix")}
         onMore={() => setStep("more")}
-        onWithdraw={(refund) => setStep(refund ? "refund" : "withdraw")}
+        onReason={setReason}
+        onRefund={() => setStep("refund")}
+        onWithdraw={() => setStep("withdraw")}
+        reason={reason}
         tabs={tabs}
       />
     );
   const done = (): void => {
     setStep("view");
+    setReason("");
     open({ kind: "charge", id: charge.id });
   };
-  if (
-    paid &&
-    (step === "withdraw" || step === "refund" || (step === "fix" && hasLaterFacts(account)))
-  )
+  if (paid && step === "refund")
+    return (
+      <RefundPanel
+        charge={charge}
+        onBack={() => setStep("view")}
+        onDone={done}
+        reason={reason}
+        tabs={tabs}
+      />
+    );
+  if (paid && (step === "withdraw" || (step === "fix" && hasLaterFacts(account))))
     return (
       <HeldReceiptPanel
         charge={charge}
+        deed={step === "withdraw" ? "withdraw" : "fix"}
         key={step}
         onDone={done}
+        reason={reason}
         tabs={tabs}
-        deed={step === "refund" ? "refund" : step === "withdraw" ? "withdraw" : "fix"}
       />
     );
   return (
@@ -98,21 +110,18 @@ function PaidView({
   tabs,
   onFix,
   onMore,
-  onWithdraw,
+  ...takeBack
 }: {
   charge: Charge;
   tabs: ReactElement;
   onFix: () => void;
   onMore: () => void;
-  /** Taking it back changes what came after it, so the result is shown first. */
-  onWithdraw: (refund: boolean) => void;
-}): ReactElement {
+} & Omit<Parameters<typeof TakeBack>[0], "charge">): ReactElement {
   const { open, today } = useStore();
   const ledger = useLedger();
   const account = accountOf(ledger, charge);
   const partial = chargeStatus(account, today) === "partial";
   const owed = expectedOn(account, today);
-  const several = charge.receipts.length > 1;
   const last = charge.receipts.at(-1);
   const next = ledgerSummary(
     { ...ledger, charges: ledger.charges.filter(({ id }) => id !== charge.id) },
@@ -132,9 +141,9 @@ function PaidView({
               onClick={() => open({ kind: "charge", id: next.id })}
               size="sm"
               type="button"
-              variant="secondary"
+              variant="link"
             >
-              {formatMessage(copyPt.ledgerGoTo, date(next.due))}
+              {formatMessage(copyPt.ledgerGoTo, nameOf(next).toLowerCase(), date(next.due))}
             </Button>
           ) : null}
         </>
@@ -146,83 +155,72 @@ function PaidView({
     >
       {tabs}
       <TypedForNothing charge={charge} />
-      <PaidAccount charge={charge} />
-      {partial && owed.lateFee + owed.interest > 0 ? (
-        <p className={styles.quiet}>
-          {formatMessage(
-            copyPt.ledgerRestWithInterest,
-            money(owed.base),
-            money(owed.lateFee + owed.interest),
-            feesWords(owed),
-          )}
-        </p>
-      ) : null}
-      {charge.receipts.length === 0 ? null : (
-        <div className={styles.pair}>
-          <Button onClick={onFix} size="sm" type="button" variant="link">
-            {several ? copyPt.ledgerFixLastReceipt : copyPt.ledgerFixReceipt}
-          </Button>
-        </div>
-      )}
-      {last && last.cents > 0 ? <TakeBack charge={charge} onHeld={onWithdraw} /> : null}
+      <ChargeStatement
+        account={account}
+        onFix={onFix}
+        today={today}
+        total={partial ? copyPt.ledgerOpenToday : copyPt.ledgerMissingNow}
+      />
+      {last && last.cents > 0 ? <TakeBack charge={charge} {...takeBack} /> : null}
     </Panel>
   );
 }
 
-/** The two ways money leaves the charge, each with what it would owe then. */
+/** The two ways money leaves the charge. A mistake never happened, so it goes at once. */
 function TakeBack({
   charge,
-  onHeld,
+  reason,
+  onReason,
+  onRefund,
+  onWithdraw,
 }: {
   charge: Charge;
-  onHeld: (refund: boolean) => void;
+  reason: string;
+  onReason: (reason: string) => void;
+  onRefund: () => void;
+  /** Taking it back changes what came after it, so the result is shown first. */
+  onWithdraw: () => void;
 }): ReactElement {
   const { save, saving, today } = useStore();
   const ledger = useLedger();
-  const several = charge.receipts.length > 1;
   // What came later was worked out over this receipt, so it goes back first.
   const held = hasLaterFacts(accountOf(ledger, charge));
   const without = withoutLastReceipt(ledger, charge.id);
-  const returned = givenBack(ledger, charge.id, { on: today });
-  const deeds = [
-    {
-      deed: "withdraw",
-      label: copyPt.ledgerWrongReceipt,
-      after: without,
-      onSave: () =>
-        save(without, formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge).toLowerCase())),
-    },
-    {
-      deed: "refund",
-      label: copyPt.reversal,
-      after: returned,
-      onSave: () =>
-        save(returned, refundText(charge), undefined, { refunds: refundOf(charge, today) }),
-    },
-  ] as const;
+  const did = formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge).toLowerCase());
+  const never = owedAfter(charge, { before: ledger, after: without, deed: "withdraw", today });
   return (
     <div>
-      <p className={styles.quiet}>{several ? copyPt.ledgerWithdrawLast : copyPt.ledgerWithdraw}</p>
-      {deeds.map(({ deed, label, after, onSave }) => (
-        <div className="mt-2" key={deed}>
-          <div className={styles.pair}>
-            <Button
-              disabled={saving}
-              onClick={() => (held ? onHeld(deed === "refund") : onSave())}
-              size="sm"
-              type="button"
-              variant="destructive-ghost"
-            >
-              {label}
-            </Button>
-          </div>
-          {held ? null : (
-            <p className={styles.quiet}>
-              {owedAfter(charge, { before: ledger, after, deed, today })}
-            </p>
-          )}
+      <p className={styles.quiet}>
+        {charge.receipts.length > 1 ? copyPt.ledgerWithdrawLast : copyPt.ledgerWithdraw}
+      </p>
+      <div className="mt-2">
+        <ReasonField label={copyPt.ledgerReasonOptional} onChange={onReason} value={reason} />
+      </div>
+      <div className="mt-2">
+        <div className={styles.pair}>
+          <Button
+            disabled={saving}
+            onClick={onRefund}
+            size="sm"
+            type="button"
+            variant="destructive-ghost"
+          >
+            {copyPt.reversal}
+          </Button>
+          <Button
+            disabled={saving}
+            onClick={() => (held ? onWithdraw() : save(without, withReason(did, reason)))}
+            size="sm"
+            type="button"
+            variant="destructive-ghost"
+          >
+            {copyPt.ledgerWrongReceipt}
+          </Button>
         </div>
-      ))}
+        {held || !never ? null : (
+          <p className={styles.quiet}>{formatMessage(copyPt.ledgerIfWrong, never)}</p>
+        )}
+      </div>
     </div>
   );
 }
@@ -248,47 +246,5 @@ function TypedForNothing({ charge }: { charge: Charge }): ReactElement | null {
         {copyPt.discard}
       </button>
     </Notice>
-  );
-}
-
-function PaidAccount({ charge }: { charge: Charge }): ReactElement {
-  const { methods, details } = useLedger();
-  const { settled } = charge;
-  const facts: [string, number][] = [
-    [copyPt.ledgerCredit, creditOf(charge)],
-    [copyPt.ledgerPunctualityTerm, settled?.punctual ?? 0],
-    [copyPt.payLateFee, settled?.lateFee ?? 0],
-    [copyPt.interestCharges, settled?.interest ?? 0],
-    [copyPt.ledgerForgiven, settled?.forgiven ?? 0],
-    [copyPt.ledgerExcess, settled?.excess ?? 0],
-  ];
-  return (
-    <div className={styles.account}>
-      <Line label={copyPt.agreed}>{money(charge.cents)}</Line>
-      {facts
-        .filter(([, cents]) => cents > 0)
-        .map(([label, cents]) => (
-          <Line key={label} label={label}>
-            {money(cents)}
-          </Line>
-        ))}
-      {charge.receipts.map(({ id, on, method, cents }) => (
-        <Fragment key={id}>
-          <Line
-            label={`${date(on)}, ${
-              methods.find(({ code }) => code === method)?.name ??
-              method ??
-              copyPt.ledgerMethodMissing
-            }`}
-          >
-            {cents === 0 ? copyPt.ledgerAllGivenBack : money(cents)}
-          </Line>
-          {details.payments[id] ? <ReceiptProofs payment={details.payments[id]} /> : null}
-        </Fragment>
-      ))}
-      <Line label={copyPt.received} strong>
-        {money(receivedOf(charge))}
-      </Line>
-    </div>
   );
 }

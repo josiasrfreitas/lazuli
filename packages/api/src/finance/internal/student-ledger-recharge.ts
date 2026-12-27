@@ -15,6 +15,8 @@ const keepsReceipts = ({ now, wanted, sent, targets }: ChargePlan): boolean =>
 /** The same receipts, divided in another way because the charge itself is another. */
 export function isRecharged(plan: ChargePlan): boolean {
   const { now, wanted } = plan;
+  // A canceled one holds no money, so there is nothing to divide.
+  if (wanted?.canceled) return false;
   return !wanted?.extended && keepsReceipts(plan) && !sameFacts(now?.settled, wanted?.settled);
 }
 

@@ -1,0 +1,263 @@
+"use client";
+import { useState, type ReactElement } from "react";
+import { Button, Checkbox } from "@lazuli/ui";
+import {
+  accountOf,
+  addMonths,
+  balanceOf,
+  dayOf,
+  givenBack,
+  hasLaterFacts,
+  isPaid,
+  monthsBetween,
+  receivedOf,
+  withFate,
+  type Charge,
+  type Fate,
+  type LedgerFacts,
+} from "@lazuli/domain/student-ledger";
+import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
+import { Choice, DateBox, Field, MonthStep } from "./inputs";
+import { Notice, Panel } from "./panel";
+import { useHeldPreview } from "./panel-held";
+import { ReasonField, withReason } from "./reason";
+import { fateWords, owedAfter, owedOn, owedOnWords, refundOf } from "./refund";
+import { useLedger, useProposal, useStore } from "./store";
+import { chargeLabel, feesWords, nameOf } from "./texts";
+import styles from "./panel.module.css";
+
+const FATES: readonly { id: Fate["do"]; label: string }[] = [
+  { id: "open", label: copyPt.ledgerFateOpen },
+  { id: "cancel", label: copyPt.ledgerFateCancel },
+  { id: "due", label: copyPt.ledgerFateDue },
+];
+
+/** The ledger with the money given back; the server works it out when something came later. */
+function useReturned(charge: Charge, refunds: ReturnType<typeof refundOf>) {
+  const { today } = useStore();
+  const ledger = useLedger();
+  const held = hasLaterFacts(accountOf(ledger, charge));
+  const last = charge.receipts.at(-1);
+  const preview = useHeldPreview({
+    charge,
+    receipts:
+      held && last ? [...charge.receipts.slice(0, -1), { ...last, cents: 0 }] : charge.receipts,
+    text: copyPt.reversal,
+    refunds,
+  });
+  if (held) return preview;
+  const after: LedgerFacts = givenBack<LedgerFacts>(ledger, charge.id, { on: today });
+  return { after, refused: null, waiting: false };
+}
+
+function useFate(charge: Charge) {
+  const { today } = useStore();
+  const [chosen, setChosen] = useState<Fate["do"]>("open");
+  const [bookKept, setBookKept] = useState(false);
+  const [due, setDue] = useState(charge.due);
+  // The day somebody wrote stays the day of every month the steps go through.
+  const [day, setDay] = useState(dayOf(charge.due));
+  const [forgives, setForgives] = useState(false);
+  let fate: Fate = { do: "open" };
+  if (chosen === "cancel") fate = { do: "cancel", bookKept };
+  // Interest can only start again from a day ahead.
+  if (chosen === "due") fate = { do: "due", due, forgives: forgives && due > today };
+  return {
+    fate,
+    setChosen,
+    bookKept,
+    setBookKept,
+    setDue: (iso: string): void => {
+      setDue(iso);
+      if (iso) setDay(dayOf(iso));
+    },
+    months: due ? monthsBetween(charge.due, due) : 0,
+    step: (months: number): void => setDue(addMonths(charge.due, months, day)),
+    forgives,
+    setForgives,
+    ready: fate.do !== "due" || (due !== "" && due !== charge.due),
+  };
+}
+
+/** Why the money went back and what becomes of the charge, saved as one change. */
+export function RefundPanel({
+  charge,
+  tabs,
+  reason: known,
+  onBack,
+  onDone,
+}: {
+  charge: Charge;
+  tabs: ReactElement;
+  /** Already typed beside the button. */
+  reason: string;
+  onBack: () => void;
+  onDone: () => void;
+}): ReactElement {
+  const { save, today } = useStore();
+  const [reason, setReason] = useState(known);
+  const form = useFate(charge);
+  const { fate, ready } = form;
+  const said = reason.trim() || copyPt.ledgerNoReason;
+  // The preview does not depend on the reason, so typing never asks for it again.
+  const { after, refused, waiting } = useReturned(charge, refundOf(charge, { today }));
+  const back = after?.charges.find(({ id }) => id === charge.id);
+  const next = after && ready ? withFate<LedgerFacts>(after, { id: charge.id, fate, today }) : null;
+  useProposal(next);
+  const stands = Boolean(back && isPaid(back));
+  const { action, did } = fateWords(charge, { fate, stands });
+  return (
+    <Panel
+      action={ready ? action : copyPt.ledgerFateDue}
+      aside={
+        <Button onClick={onBack} size="sm" type="button" variant="ghost">
+          {copyPt.back2}
+        </Button>
+      }
+      note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
+      onSubmit={() => {
+        if (next)
+          save(next, withReason(did, said), onDone, {
+            refunds: refundOf(charge, { today, reason: said }),
+          });
+      }}
+      ready={next !== null}
+      saves
+      sentence={
+        refused ? (
+          <span className={styles.failed}>{refused}</span>
+        ) : (
+          <Result
+            after={after}
+            before={charge}
+            fate={ready ? fate : null}
+            next={next}
+            waiting={waiting}
+          />
+        )
+      }
+      title={copyPt.reversal}
+      tone="destructive"
+    >
+      {tabs}
+      <Shared charge={charge} />
+      <ReasonField
+        autoFocus
+        hint={reason.trim() ? undefined : copyPt.ledgerNoReasonHint}
+        onChange={setReason}
+        value={reason}
+      />
+      <Choice
+        label={charge.kind === "TUITION" ? copyPt.ledgerAskFate : copyPt.ledgerAskFateCharge}
+        onChange={form.setChosen}
+        options={FATES}
+        value={fate.do}
+      />
+      {fate.do === "cancel" && charge.kind === "MATERIAL" && !stands ? (
+        <div className={styles.enter}>
+          <Choice
+            label={copyPt.ledgerAskBookKept}
+            onChange={(answer) => form.setBookKept(answer === "yes")}
+            options={[
+              { id: "no", label: copyPt.no },
+              { id: "yes", label: copyPt.yes },
+            ]}
+            value={form.bookKept ? "yes" : "no"}
+          />
+        </div>
+      ) : null}
+      {fate.do === "due" ? (
+        <NewDue after={after} due={fate.due} form={form} id={charge.id} />
+      ) : null}
+    </Panel>
+  );
+}
+
+/** One payment of several charges, or of siblings: only the part of this one goes back. */
+function Shared({ charge }: { charge: Charge }): ReactElement | null {
+  const { details } = useLedger();
+  const last = charge.receipts.at(-1);
+  if (!last || !details.payments[last.id]?.shared) return null;
+  return (
+    <Notice>
+      {formatMessage(copyPt.ledgerSharedRefund, chargeLabel(charge), money(last.cents))}
+    </Notice>
+  );
+}
+
+function NewDue({
+  id: chargeId,
+  after,
+  due,
+  form,
+}: {
+  id: string;
+  after: LedgerFacts | null;
+  due: string;
+  form: ReturnType<typeof useFate>;
+}): ReactElement {
+  const { today } = useStore();
+  const owed = after && owedOn(after, { id: chargeId, on: today });
+  const fees = owed ? owed.lateFee + owed.interest : 0;
+  return (
+    <div className={styles.enter}>
+      <div className={styles.grid}>
+        <Field label={copyPt.ledgerNewDue}>
+          {(id) => <DateBox id={id} onCommit={form.setDue} value={due} />}
+        </Field>
+        <div className={styles.beside}>
+          <MonthStep
+            idle={copyPt.ledgerShiftIdle}
+            label={copyPt.ledgerShiftDue}
+            onChange={form.step}
+            value={form.months}
+          />
+        </div>
+      </div>
+      {owed && fees > 0 && due > today ? (
+        <label className={styles.check}>
+          <Checkbox checked={form.forgives} onCheckedChange={form.setForgives} />
+          <span>{formatMessage(copyPt.ledgerZeroFees, feesWords(owed), money(fees))}</span>
+        </label>
+      ) : null}
+    </div>
+  );
+}
+
+/** What the charge owes with the choice made, read from the facts that the button saves. */
+function Result({
+  before,
+  after,
+  next,
+  fate,
+  waiting,
+}: {
+  before: Charge;
+  after: LedgerFacts | null;
+  next: LedgerFacts | null;
+  /** Null while the new date is missing. */
+  fate: Fate | null;
+  waiting: boolean;
+}): ReactElement | null {
+  const { today } = useStore();
+  const ledger = useLedger();
+  const { id } = before;
+  if (waiting) return <>{copyPt.checking}</>;
+  if (!fate) return <>{copyPt.ledgerNewDueMissing}</>;
+  if (!after || !next) return null;
+  if (fate.do === "open")
+    return <>{owedAfter(before, { before: ledger, after, deed: "refund", today })}</>;
+  if (fate.do === "due") {
+    const owed = owedOn(next, { id, on: fate.due });
+    return owed ? <>{owedOnWords(owed, fate.due)}</> : null;
+  }
+  const back = after.charges.find((row) => row.id === id);
+  if (!back || !isPaid(back)) return <>{copyPt.ledgerFateNothingOwed}</>;
+  const rest = Math.max(
+    owedOn(after, { id, on: today })?.total ?? 0,
+    balanceOf(accountOf(after, back)),
+  );
+  return <>{formatMessage(copyPt.ledgerFateRest, money(receivedOf(back)), money(rest))}</>;
+}
