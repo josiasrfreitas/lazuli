@@ -106,3 +106,9 @@ export function sortStrings(values: string[]): string[] {
 
   return sortedValues;
 }
+
+const CENTS_PER_REAL = 100;
+const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+/** Dates and amounts inside messages shown to staff. */
+export const dateBR = (date: string): string => date.split("-").toReversed().join("/");
+export const moneyBRL = (cents: number): string => brl.format(cents / CENTS_PER_REAL);

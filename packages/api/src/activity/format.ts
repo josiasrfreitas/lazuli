@@ -12,6 +12,7 @@ export function manualChargesDescription(input: PaymentOperationInput): string {
   );
   const lateFee = charges.reduce((sum, row) => sum + (row.lateFeeCents ?? 0), 0);
   const interest = charges.reduce((sum, row) => sum + (row.interestCents ?? 0), 0);
+  const waivedInterest = charges.some((row) => (row.interestCents ?? row.interestPct) === 0);
   const ratesOnly = charges.flatMap((row) =>
     row.interestCents === undefined && row.interestPct ? [`${row.interestPct}%`] : [],
   );
@@ -19,16 +20,16 @@ export function manualChargesDescription(input: PaymentOperationInput): string {
     lateFee > 0 ? ` Multa: ${activityMoney(lateFee)}.` : "",
     interest > 0 ? ` Juros: ${activityMoney(interest)}.` : "",
     ratesOnly.length > 0 ? ` Juros: ${ratesOnly.join(", ")}.` : "",
+    waivedInterest ? " Sem juros por escolha da equipe." : "",
     punctualityDescription(charges),
   ].join("");
 }
 
 function punctualityDescription(charges: ManualCharges[]): string {
   const granted = charges.filter((row) => row.grantPunctualityDiscount);
-  if (granted.length === 0) return "";
-  const forgiven = granted.filter((row) => row.forgiveCharges).length;
-  const prefix = " Desconto de pontualidade concedido fora do prazo.";
-  if (forgiven === 0) return `${prefix} Encargos mantidos.`;
-  if (forgiven === granted.length) return `${prefix} Encargos perdoados.`;
-  return `${prefix} Encargos perdoados em ${forgiven} de ${granted.length} parcelas.`;
+  const forgiven = charges.filter((row) => row.forgiveCharges).length;
+  const discount = granted.length > 0 ? " Desconto de pontualidade concedido fora do prazo." : "";
+  if (forgiven === 0) return granted.length > 0 ? `${discount} Encargos mantidos.` : "";
+  if (forgiven === charges.length) return `${discount} Encargos perdoados.`;
+  return `${discount} Encargos perdoados em ${forgiven} de ${charges.length} parcelas.`;
 }

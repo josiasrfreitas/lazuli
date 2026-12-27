@@ -71,7 +71,7 @@ void it("reopens installment balance with partial cancellation and refund while 
     { date: "2026-02-14", items: [{ installmentId: fixture.installmentId }] },
     NOW,
   );
-  assert.match(beforeRefundDate?.error ?? "", /data anterior a fato/u);
+  assert.equal(beforeRefundDate?.error, null);
   const storedPayment = await db.paymentEntry.findUniqueOrThrow({ where: { id: payment.id } });
   const storedAllocation = await db.paymentAllocation.findUniqueOrThrow({
     where: { id: allocation.id },

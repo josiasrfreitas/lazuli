@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import type { ManualCharges } from "@lazuli/validators";
 import {
   draftReceipts,
+  itemCharges,
   paymentDraftError,
   paymentDraftReducer,
   receiptInstallmentCount,
   withPlannedMethod,
+  type DraftCharges,
   type PaymentDraft,
 } from "../../src/features/installments/payment/draft.js";
+import { chargedInterestCents } from "../../src/features/installments/payment/payment-lines.js";
 import {
   toggleSelected,
   toggleVisibleSelection,
@@ -139,5 +143,50 @@ void it("suggests the planned method and card installments until someone picks a
   assert.equal(
     withPlannedMethod(PAYMENT_DRAFT, { preview: PAYMENT_PREVIEW, methods }),
     PAYMENT_DRAFT,
+  );
+});
+
+const typedCharges = (value: DraftCharges): ManualCharges | undefined =>
+  itemCharges({ ...PAYMENT_DRAFT.items[0]!, charges: value });
+
+void it("sends a typed zero and leaves an empty field to the contract", () => {
+  for (const [typed, sent] of [
+    [{ interestCents: 0 }, { interestCents: 0 }],
+    [{ interestCents: null, interestPct: "0" }, { interestPct: 0 }],
+    [
+      { interestPct: "0,00", lateFeeCents: 0 },
+      { interestPct: 0, lateFeeCents: 0 },
+    ],
+    [{ interestCents: null, interestPct: "", lateFeeCents: null }, undefined],
+  ] as const)
+    assert.deepEqual(typedCharges(typed), sent);
+});
+
+void it("forgives charges with or without the punctuality discount", () => {
+  assert.deepEqual(typedCharges({ forgiveCharges: true }), { forgiveCharges: true });
+  assert.deepEqual(typedCharges({ grantPunctualityDiscount: true }), {
+    grantPunctualityDiscount: true,
+  });
+  assert.equal(typedCharges({ forgiveCharges: false }), undefined);
+});
+
+void it("counts typed interest, zero included, in place of the contract's", () => {
+  const quote = { newInterestCents: 1000 };
+  const manual = { lateFeeCents: 0, interestPct: null, interestMonthlyPct: null };
+  assert.equal(chargedInterestCents({ quote, manual: undefined }), 1000);
+  assert.equal(
+    chargedInterestCents({
+      quote,
+      manual: { ...manual, interestCents: 0, replacedInterestCents: 1000 },
+    }),
+    0,
+  );
+  // Only a fine was typed: the contractual interest stands.
+  assert.equal(
+    chargedInterestCents({
+      quote,
+      manual: { ...manual, lateFeeCents: 500, interestCents: 0, replacedInterestCents: 0 },
+    }),
+    1000,
   );
 });

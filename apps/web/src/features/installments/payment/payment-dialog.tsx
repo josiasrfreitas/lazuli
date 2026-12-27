@@ -30,7 +30,13 @@ import { FeeSplit } from "./card-fee-fields";
 import { CardTerms } from "./card-terms";
 import { ChargeList, SingleCharge } from "./payment-charges";
 import { useLeavingCharges } from "./leaving-charges";
-import { isLocked, paymentReceipts, whoPaid, type PaymentReceipt } from "./payment-lines";
+import {
+  chargedInterestCents,
+  isLocked,
+  paymentReceipts,
+  whoPaid,
+  type PaymentReceipt,
+} from "./payment-lines";
 import { PaymentMethodField } from "./payment-method-field";
 import { Reveal, Value } from "./payment-parts";
 import { PaymentPicker } from "./payment-picker";
@@ -253,7 +259,12 @@ function TotalsLine({ receipts }: { receipts: PaymentReceipt[] }): ReactElement 
       </div>
     );
   if (lines.length < 2) return <div className={styles.totals} />;
-  const interest = lines.reduce((sum, line) => sum + (line.quote?.newInterestCents ?? 0), 0);
+  const interest = lines.reduce(
+    (sum, { quote, ...line }) =>
+      // Forgiven interest is not received.
+      sum + (quote && line.forgivenCents === 0 ? chargedInterestCents({ ...line, quote }) : 0),
+    0,
+  );
   const remaining = lines.reduce((sum, line) => sum + (line.quote?.remainingCents ?? 0), 0);
   return (
     <p className={cn(styles.totals, styles.meta, styles.quote)} aria-live="polite">

@@ -214,11 +214,14 @@ export {
   financialTreatmentInstallmentsSchema,
   financialTreatmentPreviewSchema,
   financialTreatmentConfirmSchema,
+  financialTreatmentUndoOptionsSchema,
+  financialTreatmentUndoSchema,
 } from "./financial-treatments.js";
 export type {
   FinancialTreatmentInstallments,
   FinancialTreatmentPreview,
   FinancialTreatmentConfirm,
+  FinancialTreatmentUndo,
 } from "./financial-treatments.js";
 
 export * from "./stage-planning.js";

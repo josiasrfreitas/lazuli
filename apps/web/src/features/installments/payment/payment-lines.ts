@@ -22,8 +22,13 @@ export type PaymentLine = {
   basis: PreviewLine["chargeBasis"] | undefined;
   /** Fine and interest typed for this charge, as the server will record them. */
   manual: PreviewLine["manualCharges"] | undefined;
-  /** Punctuality discount granted outside its rule, and the charges forgiven with it. */
-  punctuality: PreviewLine["punctuality"] | undefined;
+  /** Punctuality discount granted outside its rule. */
+  punctualityGranted: boolean;
+  /** Every fine and interest forgiven on this payment. */
+  forgivenCents: number;
+  /** Date of a negotiation in force that came after the payment. */
+  agreementDate: string | undefined;
+  later: PreviewLine["later"];
   amount: number | null;
   invalid: boolean;
   error: string | null;
@@ -51,6 +56,19 @@ export function studentNames(row: FinanceInstallmentRow): string {
   return row.beneficiaries.map((person) => person.fullName).join(", ") || row.payer.name;
 }
 
+/** Interest this payment really charges: typed interest, zero included, replaces the contract's. */
+export function chargedInterestCents(
+  line: Pick<PaymentLine, "manual"> & {
+    quote: Pick<NonNullable<PaymentLine["quote"]>, "newInterestCents">;
+  },
+): number {
+  const { manual, quote } = line;
+  if (!manual) return quote.newInterestCents;
+  return manual.interestCents > 0 || manual.replacedInterestCents > 0
+    ? manual.interestCents
+    : quote.newInterestCents;
+}
+
 /** Whole days past the due date on a given date; none without a valid date. */
 export function overdueOn(dueDate: string, date: string | null): number {
   if (!date) return 0;
@@ -67,14 +85,28 @@ function paymentLine(item: DraftItem, state: PaymentFormState): PaymentLine {
     label: chargeLabel(item.row),
     student: studentNames(item.row),
     quote,
-    interest: line?.interestDetails,
-    basis: line?.chargeBasis,
-    manual: line?.manualCharges,
-    punctuality: line?.punctuality,
+    ...quotedCharges(line),
+    agreementDate: preview?.agreementDate,
     ...typedAmount(item, quote),
     error: lineError(item, { preview, error: state.error }),
     // On the date of receipt, like the interest, not on the day of registration.
     overdueDays: overdueOn(item.row.dueDate, parseDateBR(state.draft.date)),
+  };
+}
+
+function quotedCharges(
+  line: PreviewRow["line"] | undefined,
+): Pick<
+  PaymentLine,
+  "interest" | "basis" | "manual" | "punctualityGranted" | "forgivenCents" | "later"
+> {
+  return {
+    interest: line?.interestDetails,
+    basis: line?.chargeBasis,
+    manual: line?.manualCharges,
+    punctualityGranted: line?.punctualityGranted ?? false,
+    forgivenCents: line?.forgivenChargesCents ?? 0,
+    later: line?.later,
   };
 }
 

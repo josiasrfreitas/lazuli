@@ -1,13 +1,15 @@
-import type { PaymentAllocation, PaymentEntry } from "@lazuli/db";
+import type { InstallmentAdjustment, PaymentAllocation, PaymentEntry } from "@lazuli/db";
 
-import type { PaymentCardFee } from "@lazuli/validators";
+import type { ManualCharges, PaymentCardFee } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { assertFeeFitsMethod } from "./card-fee.js";
-import type { FinanceDatabase } from "./shared.js";
+import { reconcileAfterPayment } from "./settlement-corrections.js";
+import { type FinanceDatabase, toDateOnlyString } from "./shared.js";
 
 export type PaymentAllocationInput = {
   installmentId: string;
   amountCents: number;
+  charges?: ManualCharges | undefined;
 };
 
 export type LoadedInstallment = {
@@ -40,6 +42,15 @@ export type PaymentAllocationSummary = Pick<
   PaymentAllocation,
   "id" | "paymentEntryId" | "installmentId" | "amountCents"
 >;
+
+const RECEIPT_ROLES: NonNullable<InstallmentAdjustment["role"]>[] = [
+  "RECEIPT_INTEREST",
+  "RECEIPT_PUNCTUALITY",
+  "RECEIPT_LATE_FEE",
+  "RECEIPT_TYPED_INTEREST",
+  "RECEIPT_REPLACED_INTEREST",
+  "RECEIPT_FORGIVENESS",
+];
 
 const paymentEntrySelect = {
   id: true,
@@ -111,6 +122,12 @@ export async function persistPayment(input: {
   });
 
   const allocations = await persistAllocations(input, paymentEntry.id);
+  await claimEntries(input.database, allocations);
+  await reconcileAfterPayment(input.database, {
+    installmentIds: allocations.map((row) => row.installmentId),
+    date: toDateOnlyString(input.values.date),
+    staffUserId: input.staffUserId,
+  });
   return { paymentEntry, allocations };
 }
 
@@ -142,6 +159,7 @@ async function persistAllocations(
           paymentEntryId,
           installmentId: allocation.installmentId,
           amountCents: allocation.amountCents,
+          grantsPunctuality: allocation.charges?.grantPunctualityDiscount === true,
           createdById: input.staffUserId,
           updatedById: input.staffUserId,
         },
@@ -150,6 +168,18 @@ async function persistAllocations(
     );
   }
   return allocations;
+}
+
+/** Its entries are recorded first, in the same transaction and under the installment's lock. */
+async function claimEntries(
+  database: FinanceDatabase,
+  allocations: PaymentAllocationSummary[],
+): Promise<void> {
+  for (const { id, installmentId } of allocations)
+    await database.installmentAdjustment.updateMany({
+      where: { installmentId, paymentAllocationId: null, role: { in: RECEIPT_ROLES } },
+      data: { paymentAllocationId: id },
+    });
 }
 
 export async function lockInstallments(

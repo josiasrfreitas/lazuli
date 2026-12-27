@@ -38,4 +38,15 @@ void describe("payment activity description", () => {
     );
     assert.equal(manualChargesDescription(operation([{}])), "");
   });
+
+  void it("says when charges were forgiven without the discount and when interest was typed as zero", () => {
+    assert.equal(
+      manualChargesDescription(operation([{ forgiveCharges: true }])),
+      " Encargos perdoados.",
+    );
+    assert.equal(
+      manualChargesDescription(operation([{ interestCents: 0 }])),
+      " Sem juros por escolha da equipe.",
+    );
+  });
 });

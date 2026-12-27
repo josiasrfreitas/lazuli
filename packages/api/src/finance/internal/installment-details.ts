@@ -34,7 +34,7 @@ export async function installmentDetails(
   });
   const active = { id: selected, ...activeAgreementInstallment() };
   const individual = await database.installmentAgreement.findMany({
-    where: { installment: active },
+    where: { deletedAt: null, installment: active },
     select: { installmentId: true },
   });
   const collective = await database.contractRenegotiation.findMany({
