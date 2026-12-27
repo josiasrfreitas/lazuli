@@ -46,6 +46,7 @@ function CachedEditor(): ReactElement {
         startsOn: "2026-01-01",
         endsOn: "2026-12-31",
         status: "CURRENT",
+        orderIds: [],
         classes: [],
       }}
       today="2026-02-01"

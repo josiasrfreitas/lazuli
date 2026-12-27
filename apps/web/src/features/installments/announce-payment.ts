@@ -1,4 +1,5 @@
 "use client";
+import { isCancelledError } from "@tanstack/react-query";
 import { toastManager } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import copyPt from "../../i18n/pt";
@@ -8,7 +9,7 @@ const LIST_WAIT_MS = 1500;
 
 type Refresh = "updated" | "updating" | "failed";
 
-function announce(refresh: Refresh): void {
+function announcePayment(refresh: Refresh): void {
   toastManager.add({
     title: copyPt.paymentRegistered2,
     ...(refresh === "updating" && { description: copyPt.chargesAreStillUpdating }),
@@ -18,24 +19,38 @@ function announce(refresh: Refresh): void {
   });
 }
 
+/** The page, and the record's section: where "reload the page" still means this screen. */
+function screen(): string {
+  const { pathname, search } = globalThis.location;
+  return `${pathname} ${new URLSearchParams(search).get("secao") ?? ""}`;
+}
+
 /**
  * Says the payment is in once the charges on screen show it. The payment is already saved, so a
  * slow or failed refresh never holds the confirmation back: it is named instead.
  */
 export function useAnnouncePayment(): () => Promise<void> {
   const utils = trpc.useUtils();
-  return async () => {
-    // Joins the refetch the payment dialog has just started.
+  async function refresh(): Promise<Refresh> {
+    // Joins the refetch already under way, the payment dialog's.
     const join = { cancelRefetch: false, throwOnError: true };
-    const refreshed: Promise<Refresh> = Promise.all([
-      utils.finance.installments.invalidate(undefined, undefined, join),
-      utils.finance.studentBooks.invalidate(undefined, undefined, join),
-      utils.finance.studentSummary.invalidate(undefined, undefined, join),
-    ]).then(
-      // React Query hands the new rows to the screen on the next tick.
-      () => new Promise((resolve) => setTimeout(() => resolve("updated"), 0)),
-      () => "failed",
-    );
+    try {
+      await Promise.all([
+        utils.finance.installments.invalidate(undefined, undefined, join),
+        utils.finance.studentBooks.invalidate(undefined, undefined, join),
+        utils.finance.studentSummary.invalidate(undefined, undefined, join),
+      ]);
+    } catch (error) {
+      // A later payment restarted the read: wait for that one.
+      return isCancelledError(error) ? refresh() : "failed";
+    }
+    // React Query hands the new rows to the screen on the next tick.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return "updated";
+  }
+  return async () => {
+    const startedOn = screen();
+    const refreshed = refresh();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const first = await Promise.race([
       refreshed,
@@ -44,7 +59,10 @@ export function useAnnouncePayment(): () => Promise<void> {
       }),
     ]);
     clearTimeout(timer);
-    announce(first);
-    if (first === "updating" && (await refreshed) === "failed") announce("failed");
+    // On another screen only the payment is news: its charges are no longer in view.
+    announcePayment(screen() === startedOn ? first : "updated");
+    if (first !== "updating" || (await refreshed) !== "failed" || screen() !== startedOn) return;
+    // The payment was already confirmed: this one speaks only of the screen.
+    toastManager.add({ title: copyPt.chargesCouldNotBeUpdated, type: "warning", timeout: 5000 });
   };
 }

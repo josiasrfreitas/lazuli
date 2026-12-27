@@ -34,8 +34,9 @@ import { chargeColumns, type ChargeHandlers, type FinanceRow } from "./charge-co
 import { contractsByOrder } from "./charge-rules";
 import { ContractPicker, type StudentContracts } from "./contract-line";
 import { ContractTerminationDialog } from "./contract-termination-dialog";
-import { contractTerm, termsByOrder, visibleFinanceContracts } from "./finance-contracts";
+import { contractTerm, termsById, visibleFinanceContracts } from "./finance-contracts";
 import { scopedBooks, type ChargeOrigin, type StudentFinanceState } from "./finance-logic";
+import type { StudentContract } from "./student-contracts-model";
 import { UnchargedBooks, type PlannedBook, type StudentBooks } from "./uncharged-books";
 import styles from "./student-charges.module.css";
 
@@ -76,6 +77,9 @@ export function StudentCharges({
   const books = scopedBooks(state);
   const filtered = state.situations.length + state.origins.length > 0;
   const empty = data?.total === 0 && !filtered;
+  // Without one contract chosen, two of them can each have their "parcela 4 de 12".
+  const terms =
+    !state.contractId && contracts.contracts.length > 1 ? termsById(contracts.contracts) : null;
   return (
     <section className={styles.charges} aria-labelledby="student-charges-heading">
       <ChargesHeader
@@ -101,13 +105,13 @@ export function StudentCharges({
           </ToastAlert>
         )}
         {ready && books && !filtered && (
-          <UnchargedBooks {...{ books, onCharge, onRemovePlanned }} />
+          <UnchargedBooks {...{ books, terms, onCharge, onRemovePlanned }} />
         )}
         {!empty && (
           <ChargesTable
             state={state}
             handlers={{
-              ...rowHandlers(state, books),
+              ...rowHandlers({ state, books, terms, contracts: contracts.contracts }),
               ...rowActions,
               onReceive: state.setPayment,
               onNegotiate: (row) => actions.onNegotiate([row.installmentId]),
@@ -156,19 +160,22 @@ export function ChargesTable({
   );
 }
 
-function rowHandlers(
-  state: StudentFinanceState,
-  books: StudentBooks | undefined,
-): Pick<ChargeHandlers, "priorityId" | "contractOf" | "termOf" | "bookInUse"> {
-  const summary = state.summary.data;
-  const contracts = contractsByOrder(summary);
-  // Without one contract chosen, two of them can each have their "parcela 4 de 12".
-  const terms =
-    summary && !state.contractId && summary.contracts.length > 1 ? termsByOrder(summary) : null;
+function rowHandlers({
+  state,
+  books,
+  terms,
+  contracts,
+}: {
+  state: StudentFinanceState;
+  books: StudentBooks | undefined;
+  terms: ReadonlyMap<string, string> | null;
+  contracts: readonly StudentContract[];
+}): Pick<ChargeHandlers, "priorityId" | "contractOf" | "termOf" | "bookInUse"> {
+  const orders = contractsByOrder(contracts);
   const inUse = new Set(books?.groups.filter((group) => group.inUse).map((group) => group.orderId));
   return {
     priorityId: priorityCharge(state),
-    contractOf: (row) => contracts.get(row.orderId) ?? state.contractId,
+    contractOf: (row) => orders.get(row.orderId) ?? state.contractId,
     termOf: (row) => terms?.get(row.orderId),
     bookInUse: (row) => inUse.has(row.orderId),
   };

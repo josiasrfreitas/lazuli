@@ -16,6 +16,7 @@ import {
   studentContracts,
 } from "../../src/features/students/profile/student-contracts-model.js";
 
+type Row = Parameters<typeof chargeEdit>[0];
 type Payer = Parameters<typeof payerFromRecord>[1]["payers"][number];
 type Periods = Parameters<typeof studentContracts>[0];
 
@@ -24,12 +25,14 @@ const ended = {
   startsOn: "2025-08-01",
   endsOn: "2026-07-31",
   status: "ENDED" as const,
+  orderIds: [],
 };
 const current = {
   id: "current",
   startsOn: "2026-08-01",
   endsOn: "2027-07-31",
   status: "CURRENT" as const,
+  orderIds: [],
 };
 function period(key: string, contracts: Periods[number]["contracts"]): Periods[number] {
   return {
@@ -103,6 +106,10 @@ void it("sends each kind of charge to the command that can change it", () => {
   const book = { ...charge, origin: "MATERIAL" as const };
   assert.equal(chargeEdit(book, "c"), null);
   assert.deepEqual(chargeRemoval(book, "c"), { kind: "book" });
+  // Sold without a contract: cancelled as a whole, never edited.
+  const sold = { ...book, chargeSource: "STANDALONE" as const, material: { name: "Livro Um" } };
+  assert.equal(chargeEdit(sold as Row, undefined), null);
+  assert.deepEqual(chargeRemoval(sold as Row, undefined), own);
 });
 
 void it("offers no change to paid charges, and no removal once money came in", () => {

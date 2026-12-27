@@ -119,6 +119,11 @@ function EditForm({
         beneficiaryStudentIds: [studentId],
         ...values,
         description: draft.description.trim() || null,
+        seen: {
+          ...chargeValues(initial),
+          kind: row.origin,
+          description: row.description ?? null,
+        },
       });
   }
   return (

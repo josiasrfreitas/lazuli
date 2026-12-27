@@ -1,7 +1,6 @@
-import type { RouterOutputs } from "@lazuli/api";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
 
-type Summary = RouterOutputs["finance"]["studentSummary"];
+import type { StudentContract } from "./student-contracts-model";
 
 /** Where a change to a charge goes: each kind has its own command on the server. */
 export type ChargeEdit =
@@ -11,11 +10,11 @@ export type ChargeEdit =
 export type ChargeRemoval = ChargeEdit | { kind: "book" };
 
 /** The contract behind each order; a charge posted on its own has none. */
-export function contractsByOrder(summary: Summary | undefined): ReadonlyMap<string, string> {
+export function contractsByOrder(
+  contracts: readonly StudentContract[],
+): ReadonlyMap<string, string> {
   return new Map(
-    summary?.contracts.flatMap((contract) =>
-      contract.schedules.map((order) => [order.id, contract.id] as const),
-    ),
+    contracts.flatMap((contract) => contract.orderIds.map((id) => [id, contract.id] as const)),
   );
 }
 
@@ -29,7 +28,9 @@ export function chargeEdit(
   contractId: string | undefined,
 ): ChargeEdit | null {
   if (!open(row) || !row.chargeSource) return null;
-  if (row.chargeSource !== "CONTRACT") return row.paidAmountCents > 0 ? null : { kind: "order" };
+  // A book sale also has its own price and scholarship: it is cancelled and sold again.
+  if (row.chargeSource !== "CONTRACT")
+    return row.paidAmountCents > 0 || row.material ? null : { kind: "order" };
   if (!contractId) return null;
   if (row.origin === "TUITION") return { kind: "installment", contractId };
   return row.origin === "ENROLLMENT_FEE" ? { kind: "fee", contractId } : null;
@@ -43,5 +44,6 @@ export function chargeRemoval(
   if (row.paidAmountCents > 0) return null;
   if (open(row) && row.origin === "MATERIAL" && row.chargeSource === "CONTRACT")
     return { kind: "book" };
+  if (open(row) && row.material && row.chargeSource) return { kind: "order" };
   return chargeEdit(row, contractId);
 }

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { after, afterEach, it } from "node:test";
+import type { ReactElement } from "react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { mount, press, settle, waitFor, type Wire } from "../support/trpc-dom.js";
+import { mount, press, settle, type, waitFor, type Wire } from "../support/trpc-dom.js";
 import { PAYMENT_PREVIEW, PAYMENT_ROW } from "../support/payment-draft.js";
 
 // The table and the page need two browser features the shared DOM does not offer.
@@ -16,6 +17,8 @@ const { toastManager } = await import("@lazuli/ui");
 const { AppRouterContext } =
   await import("next/dist/shared/lib/app-router-context.shared-runtime.js");
 const { InstallmentsPage } = await import("../../src/features/installments/installments-page.js");
+const { useAnnouncePayment } = await import("../../src/features/installments/announce-payment.js");
+const { trpc } = await import("../../src/lib/trpc.js");
 
 const router = {
   back: () => {},
@@ -47,17 +50,31 @@ afterEach(async () => {
   toasts.length = 0;
 });
 
+const listing = (rows: object[]): Wire => ({
+  view: "all",
+  rows,
+  page: 1,
+  pageCount: 1,
+  total: rows.length,
+});
+
+async function mountPage(answers: Record<string, () => Wire>): Promise<void> {
+  unmount = await mount(
+    <AppRouterContext.Provider value={router}>
+      <NuqsTestingAdapter hasMemory>
+        <InstallmentsPage />
+      </NuqsTestingAdapter>
+    </AppRouterContext.Provider>,
+    (path) => ({ data: answers[path]?.() ?? null }),
+  );
+  await waitFor("the charge", rowListed);
+}
+
 /** The page with one open charge; `beforeConfirm` runs as the payment is sent. */
 async function payOnPage(beforeConfirm: () => void = () => {}): Promise<void> {
   let paid = false;
-  const answers: Record<string, () => Wire> = {
-    "finance.installments": () => ({
-      view: "all",
-      rows: paid ? [] : [PAYMENT_ROW],
-      page: 1,
-      pageCount: 1,
-      total: paid ? 0 : 1,
-    }),
+  await mountPage({
+    "finance.installments": () => listing(paid ? [] : [PAYMENT_ROW]),
     "finance.paymentMethods": () => [
       { id: "pix", code: "PIX", name: "Pix", allowsExternalInstallments: false },
     ],
@@ -67,16 +84,7 @@ async function payOnPage(beforeConfirm: () => void = () => {}): Promise<void> {
       beforeConfirm();
       return [];
     },
-  };
-  unmount = await mount(
-    <AppRouterContext.Provider value={router}>
-      <NuqsTestingAdapter>
-        <InstallmentsPage />
-      </NuqsTestingAdapter>
-    </AppRouterContext.Provider>,
-    (path) => ({ data: answers[path]?.() ?? null }),
-  );
-  await waitFor("the charge", rowListed);
+  });
   await settle(() => press(ROW_ACTION));
   await waitFor("the preview", () =>
     Boolean(document.querySelector('button[type="submit"]:not(:disabled)')),
@@ -84,6 +92,46 @@ async function payOnPage(beforeConfirm: () => void = () => {}): Promise<void> {
   await settle(() =>
     document.querySelector<HTMLFormElement>("#register-payments")?.requestSubmit(),
   );
+}
+
+type Held = { fail: () => void; answer: () => void };
+
+/** From here on, each read of the list waits until the test answers or fails it. */
+function holdList(): Held[] {
+  const held: Held[] = [];
+  const fetchNow = globalThis.fetch;
+  globalThis.fetch = (target, init) => {
+    const url = String(target instanceof Request ? target.url : target);
+    if (!url.includes("finance.installments")) return fetchNow(target, init);
+    return new Promise((resolve, reject) => {
+      held.push({
+        fail: () => reject(new TypeError("offline")),
+        answer: () => void fetchNow(target, init).then(resolve, reject),
+      });
+    });
+  };
+  return held;
+}
+
+const pastTheWait = async (): Promise<void> => {
+  await new Promise((resolve) => setTimeout(resolve, 1600));
+  await settle();
+};
+
+/** Pays on the page with the list held, and puts the shared `fetch` back afterwards. */
+async function payWithListHeld(check: (held: Held[]) => Promise<void>): Promise<void> {
+  const answered = globalThis.fetch;
+  try {
+    let held: Held[] = [];
+    await payOnPage(() => {
+      held = holdList();
+    });
+    await settle();
+    await check(held);
+  } finally {
+    globalThis.fetch = answered;
+    globalThis.window.history.replaceState(null, "", "/");
+  }
 }
 
 void it("confirms a payment only once the page's list shows it", async () => {
@@ -94,23 +142,89 @@ void it("confirms a payment only once the page's list shows it", async () => {
   ]);
 });
 
+const STILL_UPDATING = "As cobranças ainda estão sendo atualizadas.";
+const NOT_UPDATED = "Não foi possível atualizar as cobranças. Recarregue a página.";
+const shown = (): Shown["title"][][] =>
+  toasts.map(({ title, description }) => [title, description]);
+
 void it("confirms a saved payment even when the list never comes back", async () => {
+  await payWithListHeld(async () => {
+    assert.equal(toasts.length, 0);
+    await pastTheWait();
+    assert.deepEqual(shown(), [["Pagamento registrado.", STILL_UPDATING]]);
+  });
+});
+
+void it("names a refresh that failed in the confirmation itself", async () => {
+  await payWithListHeld(async (held) => {
+    await settle(() => held.at(-1)?.fail());
+    await settle();
+    assert.deepEqual(shown(), [["Pagamento registrado.", NOT_UPDATED]]);
+  });
+});
+
+void it("speaks only of the refresh when it fails after the confirmation", async () => {
+  await payWithListHeld(async (held) => {
+    await pastTheWait();
+    await settle(() => held.at(-1)?.fail());
+    await settle();
+    assert.deepEqual(shown(), [
+      ["Pagamento registrado.", STILL_UPDATING],
+      [NOT_UPDATED, undefined],
+    ]);
+  });
+});
+
+void it("says nothing about a failed refresh after the user left the page", async () => {
+  await payWithListHeld(async (held) => {
+    await pastTheWait();
+    globalThis.window.history.pushState(null, "", "/alunos");
+    await settle(() => held.at(-1)?.fail());
+    await settle();
+    assert.deepEqual(shown(), [["Pagamento registrado.", STILL_UPDATING]]);
+  });
+});
+
+// What the payment dialog does: restart every finance read, then announce.
+let pay = (): void => {};
+function Payments(): ReactElement {
+  const utils = trpc.useUtils();
+  const announce = useAnnouncePayment();
+  trpc.finance.installments.useQuery({ view: "all", page: 1, pageSize: 25 });
+  pay = () => {
+    void utils.finance.invalidate();
+    void announce();
+  };
+  return <span />;
+}
+
+void it("does not take a second payment's restart of the list for a failure", async () => {
+  unmount = await mount(<Payments />, () => ({ data: listing([]) }));
   const answered = globalThis.fetch;
   try {
-    await payOnPage(() => {
-      const fetchNow = globalThis.fetch;
-      globalThis.fetch = (target, init) =>
-        String(target instanceof Request ? target.url : target).includes("finance.installments")
-          ? new Promise(() => {})
-          : fetchNow(target, init);
-    });
-    await settle();
+    const held = holdList();
+    await settle(() => pay());
+    await settle(() => pay());
     assert.equal(toasts.length, 0);
-    await new Promise((resolve) => setTimeout(resolve, 1600));
+    await settle(() => held.at(-1)?.answer());
     await settle();
-    assert.equal(toasts[0]?.title, "Pagamento registrado.");
-    assert.equal(toasts[0]?.description, "As cobranças ainda estão sendo atualizadas.");
+    assert.deepEqual(shown(), [
+      ["Pagamento registrado.", undefined],
+      ["Pagamento registrado.", undefined],
+    ]);
   } finally {
     globalThis.fetch = answered;
   }
+});
+
+const viewport = (): HTMLElement =>
+  document.querySelector<HTMLElement>('[data-slot="table-viewport"]')!;
+
+void it("starts unscrolled again after another search", async () => {
+  await mountPage({ "finance.installments": () => listing([PAYMENT_ROW]) });
+  viewport().scrollLeft = 400;
+  await settle(() => type('input[type="search"]', "Ana"));
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  await settle();
+  assert.equal(viewport().scrollLeft, 0);
 });

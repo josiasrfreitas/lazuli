@@ -16,10 +16,13 @@ export type PlannedBook = StudentBooks["planned"][number];
 /** What the table of charges cannot show: books agreed and not charged, or given in full. */
 export function UnchargedBooks({
   books,
+  terms,
   onCharge,
   onRemovePlanned,
 }: {
   books: StudentBooks;
+  /** Which contract each book belongs to, while the list spans contracts. */
+  terms: ReadonlyMap<string, string> | null;
   onCharge: (book: PlannedBook) => void;
   onRemovePlanned: (book: PlannedBook) => void;
 }): ReactElement | null {
@@ -31,18 +34,19 @@ export function UnchargedBooks({
         <Planned
           key={`${book.contractId}-${book.semester}`}
           book={book}
+          term={terms?.get(book.contractId)}
           onCharge={onCharge}
           onRemove={onRemovePlanned}
         />
       ))}
       {free.map((group) => (
-        <FreeBook key={group.orderId} group={group} />
+        <FreeBook key={group.orderId} group={group} term={terms?.get(group.orderId)} />
       ))}
     </ul>
   );
 }
 
-function FreeBook({ group }: { group: BookGroup }): ReactElement {
+function FreeBook({ group, term }: { group: BookGroup; term: string | undefined }): ReactElement {
   return (
     <li className={styles.book}>
       <div className={styles.bookRow}>
@@ -55,6 +59,7 @@ function FreeBook({ group }: { group: BookGroup }): ReactElement {
                 copyPt.noCharge,
                 group.soldOn && formatDateOnlyBR(group.soldOn),
                 group.inUse && copyPt.bookInUse,
+                term,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -73,10 +78,12 @@ function FreeBook({ group }: { group: BookGroup }): ReactElement {
 /** Promised by an older contract and never charged; the sale starts from here. */
 function Planned({
   book,
+  term,
   onCharge,
   onRemove,
 }: {
   book: PlannedBook;
+  term: string | undefined;
   onCharge: (book: PlannedBook) => void;
   onRemove: (book: PlannedBook) => void;
 }): ReactElement {
@@ -92,6 +99,7 @@ function Planned({
               {book.acquisitionSemester
                 ? formatMessage(copyPt.formatAgreedForSemester, book.acquisitionSemester)
                 : copyPt.agreedInTheContract}
+              {term && ` · ${term}`}
             </small>
           </span>
           <span className={styles.bookPaid}>

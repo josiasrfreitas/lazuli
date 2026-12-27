@@ -61,7 +61,7 @@ export function UndoTerminationDialog({
   const failure = undo.error ?? review.error;
   return (
     <TaskDialog
-      title={pause ? copyPt.undoPauseTitle : copyPt.undoTerminationTitle}
+      title={pause ? copyPt.undoPause : copyPt.undoTermination}
       description={copyPt.undoTerminationDescription}
       onClose={onClose}
       pending={undo.isPending}

@@ -185,7 +185,7 @@ function DeletionError({
     <Alert variant="destructive">
       <AlertDescription>{message}</AlertDescription>
       <Button type="button" size="sm" variant="secondary" onClick={onRetry}>
-        <RefreshCw aria-hidden="true" /> {copyPt.deleteStudentReview}
+        <RefreshCw aria-hidden="true" /> {copyPt.undoTerminationCheckAgain}
       </Button>
     </Alert>
   );
