@@ -23,8 +23,10 @@ const job = {
   template: { template: { containers: [{ image }] } },
   latestCreatedExecution: { name: "jobs/lazuli-prod-migrate/executions/lazuli-prod-migrate-abcde" },
 };
+/** The letter of the id also says the day. */
 const ran = (command, { id = "abcde", failed = false, ref = image, ...rest } = {}) => ({
   name: `jobs/lazuli-prod-migrate/executions/lazuli-prod-migrate-${id}`,
+  createTime: `2026-12-${10 + id.codePointAt(0) - "a".codePointAt(0)}T00:00:00Z`,
   completionTime: "2026-12-27T00:00:00Z",
   ...(failed ? { failedCount: 1 } : { succeededCount: 1 }),
   template: {
@@ -127,7 +129,9 @@ test("verify the exact Linux amd64 manifest selected by the migration Job", asyn
 });
 
 const verifyExecutions = async (...pages) => {
-  const [newest] = pages[0];
+  const newest = pages
+    .flat()
+    .toSorted((left, right) => right.createTime.localeCompare(left.createTime))[0];
   const reads = [
     { ...job, latestCreatedExecution: { name: newest.name } },
     ...pages.map((executions, index) => ({
@@ -168,11 +172,52 @@ test("a data script that worked is never the proof of a migration", async () => 
   await assert.rejects(verifyExecutions([good]), notMigrated);
 });
 
-test("anything unfinished, unknown or not listed yet stops the deployment", async () => {
+const unfinished = /has not finished: lazuli-prod-migrate-/;
+const running = (command, id) =>
+  ran(command, { id, completionTime: undefined, succeededCount: undefined });
+
+test("anything still running stops it, wherever it is and however old", async () => {
+  const migrated = ran("migrate", { id: "c" });
+  for (const command of [script, "migrate", "something-else"]) {
+    const older = running(command, "a");
+    await assert.rejects(verifyExecutions([running(command, "d"), migrated]), unfinished);
+    await assert.rejects(verifyExecutions([migrated, older]), unfinished);
+    await assert.rejects(verifyExecutions([migrated], [older]), unfinished);
+    await assert.rejects(
+      verifyExecutions([migrated], [ran(script, { id: "b" })], [older]),
+      unfinished,
+    );
+  }
+});
+
+test("the last migration is the one of the latest date, in any order", async () => {
+  const good = ran("migrate", { id: "a" });
+  const bad = ran("migrate", { id: "b", failed: true });
+  const fixed = ran("migrate", { id: "c" });
+  await assert.rejects(verifyExecutions([good, bad]), notMigrated);
+  await assert.rejects(verifyExecutions([good], [bad]), notMigrated);
+  await verifyExecutions([bad, good], [fixed]);
+  await assert.rejects(verifyExecutions([good, { ...bad, createTime: "" }]), notMigrated);
+  await assert.rejects(
+    verifyExecutions([good, { ...bad, createTime: good.createTime }]),
+    notMigrated,
+  );
+});
+
+test("a list without an end is refused instead of cut short", async () => {
+  let asked = 0;
+  const endless = (resource) => {
+    if (!resource.includes("?")) return job;
+    asked += 1;
+    return { executions: [ran("migrate")], nextPageToken: "more" };
+  };
+  await assert.rejects(verifyRelease(endless, candidate), /Too many executions/);
+  assert.equal(asked, 100);
+});
+
+test("anything unknown or not listed yet stops the deployment", async () => {
   const migrated = ran("migrate", { id: "a" });
   for (const newest of [
-    ran(script, { id: "b", completionTime: undefined }),
-    ran("migrate", { id: "b", completionTime: undefined, succeededCount: undefined }),
     ran("something-else", { id: "b" }),
     ran("migrate --other", { id: "b" }),
     { ...ran("migrate", { id: "b" }), template: { containers: [{ image }] } },

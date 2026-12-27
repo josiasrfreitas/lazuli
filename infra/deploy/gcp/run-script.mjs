@@ -56,6 +56,7 @@ if (!migrationJob || !webImage || webImage !== currentMigrationImage)
   throw new Error("Finish the deploy first: the job and the web must use the same image");
 if (environment === "prod") await verifyWithCloud({ image: webImage, enableWorker: false });
 
+console.error(`Image ${currentMigrationImage}`);
 const scope = ["--project", project, "--region", region];
 const execution = run("gcloud", [
   "run",

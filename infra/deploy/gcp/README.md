@@ -59,7 +59,9 @@ receber tráfego do balanceador. Limitar o ensaio a operações sem efeitos exte
    [última migração](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.jobs.executions)
    e, quando necessário, o manifesto Linux amd64 do índice OCI. O comando não muda rotas.
    Execuções de um [script de dados](#scripts-de-dados-de-uma-publicação) já encerradas não contam
-   como migração, tenham dado certo ou não. O operador precisa também de `run.executions.list`.
+   como migração, tenham dado certo ou não. Qualquer execução do Job sem término, mesmo mais antiga
+   que a migração, faz o comando recusar. Ele lê a lista inteira. Se passar de 100 páginas, recusa,
+   porque não teria como garantir que nada está em andamento. O operador precisa também de `run.executions.list`.
 
 ```sh
 image=$(pulumi -C infra/gcp stack output currentMigrationImage --stack prod)

@@ -32,28 +32,59 @@ migração já existente, com a mesma imagem, identidade e usuário owner, troca
 daquela execução. Não pedem mudança de infraestrutura. Detalhes em
 [scripts de dados](gcp/README.md#scripts-de-dados-de-uma-publicação).
 
+> **Um só operador, um comando por vez.** Esperar cada comando terminar antes do próximo, inclusive
+> Pulumi. Os scripts recusam começar com outra execução do Job em andamento, mas não impedem duas
+> chamadas ao mesmo tempo.
+
 Ordem em produção, na [VM](gcp/README.md#vm-de-produção-atrás-do-balanceador):
 
 1. Pausar as gravações e drenar o worker, como no passo 4 do guia da VM.
 2. Fazer um backup sob demanda do banco e conferir que ele terminou com sucesso.
-3. Migrar, sem trocar o que está no ar:
+3. Anotar o digest que está no ar, para poder voltar:
+
+   ```sh
+   zone=$(pulumi -C infra/gcp stack output productionVmZone --stack prod)
+   gcloud compute ssh lazuli-prod-vm --zone "$zone" --project united-bebop-515312-q5 \
+     --tunnel-through-iap --command 'sudo -n jq -er .image /opt/lazuli/config.json'
+   ```
+
+4. Migrar, sem trocar o que está no ar:
    `node infra/deploy/gcp/deploy.mjs prod "$image" --migration-only`
-4. Trocar a web: `node infra/deploy/gcp/deploy-vm.mjs "$image"`
-5. Ligar o worker: `node infra/deploy/gcp/deploy-vm.mjs "$image" --worker-after-drain`
-6. Ligar os lançamentos: `node infra/deploy/gcp/run-script.mjs prod link-adjustments`
-7. Simular as matrículas: `node infra/deploy/gcp/run-script.mjs prod create-registrations`
-8. Conferir a simulação e a lista de revisão. A gravação é o mesmo comando com `--write` e **só pode
+5. Trocar a web: `node infra/deploy/gcp/deploy-vm.mjs "$image"`
+6. Ligar o worker: `node infra/deploy/gcp/deploy-vm.mjs "$image" --worker-after-drain`
+7. Ligar os lançamentos: `node infra/deploy/gcp/run-script.mjs prod link-adjustments`
+8. Simular as matrículas: `node infra/deploy/gcp/run-script.mjs prod create-registrations`
+9. Conferir a simulação e a lista de revisão. A gravação é o mesmo comando com `--write` e **só pode
    rodar em produção com autorização do dono para aquela publicação**. Guardar o número da rodada
    (`run`), impresso na primeira linha.
-9. Repetir a simulação, que deve mostrar zero mudanças, e conferir alguns alunos na página do
-   financeiro e na Central. Só então liberar as gravações.
+10. Repetir a simulação, que deve mostrar zero mudanças, e conferir alguns alunos na página do
+    financeiro e na Central. Só então liberar as gravações.
 
-`deploy-vm.mjs --rollback` troca só a web da VM pela imagem anterior. **Ele não desfaz a migração nem
-o que os scripts gravaram.** Para desfazer as matrículas, usar `--undo` enquanto a versão nova está
-no ar, antes do rollback. Para voltar o schema, só restaurando o backup do passo 2.
+O `run-script.mjs` imprime a imagem e a execução iniciada. Conferir as duas com a publicação.
+
+**Para voltar**, com o digest anotado no passo 3 em `image_anterior`:
+
+```sh
+node infra/deploy/gcp/deploy-vm.mjs "$image_anterior" --rollback
+```
+
+- **A volta não desfaz a migração nem o que os scripts gravaram.** Para desfazer as matrículas, usar
+  `--undo` enquanto a versão nova está no ar, antes da volta. Para voltar o schema, só restaurando o
+  backup do passo 2.
+- A volta não confere o Job. Antes dela, confirmar que nenhuma execução está em andamento.
+- **A volta deixa o worker desligado.** Para religar na versão anterior, confirmar que ela funciona com
+  o schema atual e que nenhum outro worker está conectado no Hatchet, e então rodar:
+
+  ```sh
+  node infra/deploy/gcp/deploy.mjs prod "$image_anterior" --migration-only
+  node infra/deploy/gcp/deploy-vm.mjs "$image_anterior" --worker-after-drain
+  ```
+
+  O primeiro comando volta a imagem do Job e registra uma migração dela, que o segundo exige. Ele não
+  volta o schema.
 
 Em staging, o `deploy.mjs` sem opção migra e troca a web e o worker do Cloud Run. Depois valem os
-passos 6 a 9 com `staging`.
+passos 7 a 10 com `staging`.
 
 Os dois scripts dão a mesma resposta: `PASS` (código 0), `REVIEW` (código 3, há casos para uma
 pessoa) ou erro (código 1). A saída traz só contagens, motivos e identificadores.
