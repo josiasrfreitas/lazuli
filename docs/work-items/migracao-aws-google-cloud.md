@@ -166,12 +166,14 @@ referências e permissões antes de liberar tráfego.
   do GCP por ambiente no Hatchet. Cada worker concluiu uma única tarefa `table-export`
   com UUID sintético inexistente. O resultado `SKIPPED` confirmou a consulta sem gerar
   arquivo ou enviar e-mail. O download autenticado exige validação separada.
-- **Staging.** O DNS público já apontava para o GCP. A página de login respondeu com
-  HTTP 200 e certificado válido. As rotas privadas de arquivos recusaram acesso anônimo.
-- **Produção.** O endereço público ainda apontava para a origem em manutenção (HTTP 503).
-  Pelo balanceador do GCP com `curl --resolve` e o domínio real, o login respondeu com
-  HTTP 200 e TLS válido. As rotas privadas de arquivos recusaram acesso anônimo.
-- **Pendente antes do merge da retirada dos workflows AWS.** Registrar a troca do A de
-  produção e confirmar a propagação e o acesso pelo DNS público sem resolução forçada.
-  Concluir a conferência final dos backups, inclusive a custódia das chaves de recuperação.
-  A validação direta do balanceador não conclui a virada pública.
+- **DNS e HTTPS.** Antes da troca, a origem de produção estava em manutenção. Após
+  a troca, os servidores autoritativos e três resolvedores públicos apontaram os dois
+  domínios para o balanceador do GCP. Nos dois ambientes, sem resolução forçada, o login
+  respondeu com HTTP 200 e TLS válido. O acesso anônimo à exportação retornou HTTP 403.
+- **Conferência final.** Confirmamos o sucesso dos backups do Cloud SQL. A restauração
+  isolada de produção preservou as 126 migrações e as permissões. Após a troca pública,
+  cada ambiente manteve um consumidor ativo e nenhuma tarefa em fila ou em execução
+  na janela consultada. Em staging, o Cloud Run ainda indicava reconciliação do pool.
+- **Custódia da infraestrutura antiga.** A restauração dos dados da aplicação não comprova
+  a recuperação dos segredos do estado Pulumi da AWS. Preservar os segredos de recuperação
+  até validar a passphrase em cópia isolada e confirmar sua custódia pelo proprietário.
