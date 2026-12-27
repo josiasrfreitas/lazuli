@@ -69,6 +69,7 @@ export function StudentBookGroups({
         <Planned
           key={`${book.contractId}-${book.semester}`}
           book={book}
+          term={handlers.contractTerms?.get(book.contractId)}
           onCharge={onCharge}
           onRemove={onRemovePlanned}
         />
@@ -95,10 +96,12 @@ export function StudentBookGroups({
 /** Promised by an older contract and never charged; the sale starts from here. */
 function Planned({
   book,
+  term,
   onCharge,
   onRemove,
 }: {
   book: PlannedBook;
+  term: string | undefined;
   onCharge: (book: PlannedBook) => void;
   onRemove: (book: PlannedBook) => void;
 }): ReactElement {
@@ -114,6 +117,7 @@ function Planned({
               {book.acquisitionSemester
                 ? formatMessage(copyPt.formatAgreedForSemester, book.acquisitionSemester)
                 : copyPt.agreedInTheContract}
+              {term && ` · ${term}`}
             </small>
           </span>
           <span className={styles.bookPaid}>
@@ -225,7 +229,7 @@ function Book({
           disabled={!charged}
           onClick={onToggle}
         >
-          <BookFacts {...{ group, name }} />
+          <BookFacts {...{ group, name }} term={handlers.contractTerms?.get(group.orderId)} />
           <ChevronDown aria-hidden="true" className={`${styles.bookChevron} ${motion.chevron}`} />
         </button>
         <div className={styles.bookAction}>
@@ -295,7 +299,15 @@ function CancelMaterial({
   );
 }
 
-function BookFacts({ group, name }: { group: BookGroup; name: string }): ReactElement {
+function BookFacts({
+  group,
+  name,
+  term,
+}: {
+  group: BookGroup;
+  name: string;
+  term: string | undefined;
+}): ReactElement {
   const charged = group.rows.filter((row) => row.status !== "WAIVED");
   const total = charged.reduce((sum, row) => sum + row.expectedAmountCents, 0);
   const paid = charged.reduce((sum, row) => sum + row.paidAmountCents, 0);
@@ -308,6 +320,7 @@ function BookFacts({ group, name }: { group: BookGroup; name: string }): ReactEl
         <small>
           {terms(group)}
           {group.inUse && ` · ${copyPt.bookInUse}`}
+          {term && ` · ${term}`}
         </small>
       </span>
       <span className={styles.bookPaid}>

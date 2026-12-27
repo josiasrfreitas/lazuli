@@ -25,12 +25,14 @@ const ended = {
   startsOn: "2025-08-01",
   endsOn: "2026-07-31",
   status: "ENDED" as const,
+  orderIds: [],
 };
 const current = {
   id: "current",
   startsOn: "2026-05-01",
   endsOn: "2027-04-30",
   status: "CURRENT" as const,
+  orderIds: [],
 };
 const periods = [
   period("2025.2", { contracts: [ended] }),

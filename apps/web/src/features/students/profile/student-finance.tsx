@@ -78,6 +78,7 @@ export function StudentFinanceSection({
       <StudentPeriodPicker periods={periods} />
       <StudentCharges
         {...{ state, opened, highlighted }}
+        periods={periods.query.data}
         actions={{
           onSell: data && saleContract(state) ? () => sale.start(null) : undefined,
           onNegotiate: (ids) => setOverlay({ kind: "negotiate", ids }),

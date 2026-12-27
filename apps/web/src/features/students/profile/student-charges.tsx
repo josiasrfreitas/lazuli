@@ -31,7 +31,7 @@ import copyPt from "../../../i18n/pt";
 import type { CancelMaterialTarget } from "./cancel-material-dialog";
 import { chargeColumns, type ChargeHandlers } from "./charge-columns";
 import type { FinanceRow } from "./finance-columns";
-import { contractTerm, termsByOrder, visibleFinanceContracts } from "./finance-contracts";
+import { contractTerm, termsById, visibleFinanceContracts } from "./finance-contracts";
 import { scopedBooks, type StudentFinanceState } from "./finance-logic";
 import {
   BookGroupsLoading,
@@ -40,6 +40,7 @@ import {
   type PlannedBook,
   type StudentBooks,
 } from "./student-book-groups";
+import type { StudentPeriod } from "./student-periods-model";
 import styles from "./student-charges.module.css";
 
 export const CHARGE_ACTIONS_ID = "student-finance-actions";
@@ -68,8 +69,11 @@ export function StudentCharges({
   state,
   actions,
   onReceipt,
+  periods,
   ...list
 }: BookListProps & {
+  /** Where every contract's term comes from, terminated ones included. */
+  periods?: readonly StudentPeriod[] | undefined;
   state: StudentFinanceState;
   actions: ChargeActions;
   onReceipt: ChargeHandlers["onReceipt"];
@@ -83,8 +87,7 @@ export function StudentCharges({
     onNegotiate: (row) => actions.onNegotiate([row.installmentId]),
     onReceipt,
     // Without one contract chosen, two of them can each have their "parcela 4 de 12".
-    contractTerms:
-      state.contractId || !state.summary.data ? undefined : termsByOrder(state.summary.data),
+    contractTerms: state.contractId || !periods ? undefined : termsById(periods),
   };
   const empty = ready && nothingCharged(state);
   return (

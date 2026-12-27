@@ -101,12 +101,15 @@ void it("never shows one contract's rows as another's, nor all of them as one's"
   for (const { scope, rows } of seen) assert.ok(rows === "" || rows === scope, `${scope}: ${rows}`);
 });
 
-const contractOf = (id: string, year: number): object => ({
-  id,
+const terminatedContract = (year: number): object => ({
+  id: `contract-${year}`,
   startsOn: `${year}-01-10`,
   endsOn: `${year}-12-09`,
-  schedules: [{ id: `order-${year}`, kind: "TUITION" }],
+  status: "TERMINATED",
+  orderIds: [`order-${year}`, `settlement-${year}`],
 });
+
+const chargeOf = (orderId: string): object => ({ ...PAYMENT_ROW, installmentId: orderId, orderId });
 
 void it("keeps the student's charges on screen for a period without a contract", async () => {
   const period = {
@@ -118,19 +121,23 @@ void it("keeps the student's charges on screen for a period without a contract",
     classes: [],
     contracts: [],
   };
+  const past = { ...period, key: "old", current: false, startDate: "2024-01-01" };
+  const book = {
+    orderId: "order-2024",
+    contractId: "contract-2024",
+    name: "Livro Exemplo",
+    inUse: true,
+    rows: [],
+  };
   const answers: Record<string, Wire> = {
-    "finance.studentSummary": {
-      ...SUMMARY,
-      contracts: [contractOf("new", 2026), contractOf("old", 2025)],
-    },
-    "finance.studentPeriods": [period],
-    "finance.studentBooks": { groups: [], planned: [], suggestedStageId: null },
+    "finance.studentSummary": SUMMARY,
+    "finance.studentPeriods": [
+      { ...past, contracts: [terminatedContract(2024), terminatedContract(2025)] },
+      period,
+    ],
+    "finance.studentBooks": { groups: [book], planned: [], suggestedStageId: null },
     "finance.installments": list(
-      [2025, 2026].map((year) => ({
-        ...PAYMENT_ROW,
-        installmentId: `charge-${year}`,
-        orderId: `order-${year}`,
-      })),
+      ["order-2024", "order-2025", "settlement-2025"].map((id) => chargeOf(id)),
     ),
   };
   unmount = await mount(
@@ -142,8 +149,14 @@ void it("keeps the student's charges on screen for a period without a contract",
   assert.ok(document.querySelector("#student-charges-heading"));
   assert.match(document.body.textContent ?? "", /as cobranças do aluno em todos os contratos/);
   const rows = [...document.querySelectorAll("tbody tr")].map((row) => row.textContent ?? "");
-  assert.match(rows[0]!, /10\/01\/2025 – 09\/12\/2025/);
-  assert.match(rows[1]!, /10\/01\/2026 – 09\/12\/2026/);
+  const listed = rows.slice(-3);
+  assert.match(listed[0]!, /10\/01\/2024 – 09\/12\/2024 · Rescindido/);
+  assert.match(listed[1]!, /10\/01\/2025 – 09\/12\/2025 · Rescindido/);
+  assert.match(listed[2]!, /10\/01\/2025 – 09\/12\/2025 · Rescindido/);
+  assert.match(
+    document.querySelector("li")?.textContent ?? "",
+    /Livro Exemplo.*10\/01\/2024 – 09\/12\/2024 · Rescindido/,
+  );
 });
 
 void it("confirms a payment registered from the student record", async () => {
