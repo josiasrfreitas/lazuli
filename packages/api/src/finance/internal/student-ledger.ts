@@ -139,14 +139,17 @@ function creditsOf({ holdings }: LedgerRows, frame: Frame): LedgerEnrollment["cr
 
 /** A class with no contract at all is an enrollment of its own, waiting for the agreement. */
 function classOnly(stay: StayRow): LedgerEnrollment {
-  // Same key order as any other enrollment: the version is taken from the text of the facts.
   return {
     id: stay.id,
+    contractId: null,
     classes: [ledgerClass(stay)],
+    agreed: false,
     start: stay.from,
     end: stay.to ?? stay.periodEnd,
     endedOn: stay.to,
-    ...agreementOf(undefined),
+    monthly: null,
+    former: [],
+    rules: [],
     risk: false,
     credits: [],
   };
