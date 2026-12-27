@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Prisma } from "@lazuli/db";
+import { Prisma } from "@lazuli/db/prisma";
 import { quoteSettlement, settlementKnownOn } from "@lazuli/domain";
 import type { ManualCharges } from "@lazuli/validators";
 import { PaymentGuidanceError, type GuidanceReceipt } from "./payment-guidance.js";

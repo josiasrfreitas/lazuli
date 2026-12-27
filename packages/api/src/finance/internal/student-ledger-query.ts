@@ -54,7 +54,7 @@ type ReceiptRow = LedgerCharge["receipts"][number] & {
   ownId: string | null;
   /** The part that settled the charge; the rest was above what was due. */
   own: number;
-  payment: Details["payments"][string];
+  payment: Omit<Details["payments"][string], "registeredIn">;
 };
 /** Money above what was due and with no charge to take it. */
 type HoldingRow = {
@@ -88,6 +88,8 @@ export type LedgerRows = {
   charges: ChargeRow[];
   holdings: HoldingRow[];
   changes: StudentLedger["changes"];
+  /** Receipts of these charges that were entered on the page of another student. */
+  registeredElsewhere: { receiptId: string; studentId: string; studentName: string }[];
   renegotiations: (Omit<Details["renegotiations"][number], "enrollmentId"> & {
     contractId: string;
   })[];
@@ -102,6 +104,31 @@ export type LedgerRows = {
 export const NO_METHOD = "NOT_INFORMED";
 
 type Reader = { studentId: string; today: string };
+
+/** Only students who share a payer can be received together, so only their changes are read. */
+const elsewhereJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.sql`
+      'registeredElsewhere', (select coalesce(json_agg(json_build_object(
+        'receiptId', receipt.value->>'id', 'studentId', other.id, 'studentName', other.full_name
+      ) order by change.position), '[]')
+        from student_ledger_changes change
+        join "Student" other on other.id = change.student_id
+        cross join lateral jsonb_array_elements(change.others) shared
+        cross join lateral jsonb_array_elements(shared.value->'after'->'receipts') receipt
+        where not change.undone
+          and change.student_id <> ${input.studentId}::uuid
+          and change.student_id in (
+            select student_id from "Contract" where payer_id in (select payer_id from own_payer)
+            union
+            select beneficiary.student_id from "OrderBeneficiary" beneficiary
+            join "Order" "order" on "order".id = beneficiary.order_id
+            where "order".payer_id in (select payer_id from own_payer)
+          )
+          and shared.value->>'studentId' = ${input.studentId}
+          and not exists (
+            select 1 from jsonb_array_elements(shared.value->'before'->'receipts') known
+            where known.value->>'id' = receipt.value->>'id'
+          ))
+`;
 
 /** The rows of the student that the rest is found by. */
 const ownRows = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.sql`
@@ -118,6 +145,10 @@ const ownRows = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.sql`
       left join "Contract" agreed on agreed.id = "order".contract_id
       where beneficiary.student_id = ${input.studentId}::uuid and beneficiary.deleted_at is null
         and agreed.deleted_at is null
+    ), own_payer as (
+      select payer_id from contract
+      union
+      select payer_id from "Order" where id in (select id from own_order) and payer_id is not null
     ), standing as materialized (
       select allocation.id, allocation.payment_entry_id, allocation.installment_id,
         allocation.receipt_id, allocation.credit_from_id,
@@ -354,6 +385,7 @@ export async function loadLedgerRows(
       ${staysJson(input)},
       ${chargesJson()},
       ${moneyKeptJson(input)},
+      ${elsewhereJson(input)},
       ${optionsJson(input)}
     ) as ledger
     from "Student" where id = ${input.studentId}::uuid and deleted_at is null
