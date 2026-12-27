@@ -53,7 +53,13 @@ export function Conditions({
   setState,
   mode,
   contractId,
-}: Part & { mode: SheetMode; contractId: string | null }): ReactElement {
+  awaitingTerms,
+}: Part & {
+  mode: SheetMode;
+  contractId: string | null;
+  /** The school's terms are on their way, so an empty field does not say "none" yet. */
+  awaitingTerms: boolean;
+}): ReactElement {
   const fixing = mode === "fix";
   const { payer } = useLedger().details;
   const count = tuitionIn(state.rows).length;
@@ -71,9 +77,9 @@ export function Conditions({
   };
   return (
     <>
-      <Group title={copyPt.ledgerPeriod}>
+      <Group title={copyPt.period}>
         <div className={styles.four}>
-          <Field label={copyPt.ledgerStartsOn}>
+          <Field label={copyPt.home}>
             {(id) => (
               <DateBox
                 id={id}
@@ -83,7 +89,7 @@ export function Conditions({
               />
             )}
           </Field>
-          <Field label={copyPt.ledgerEndsOn}>
+          <Field label={copyPt.end}>
             {(id) => (
               <DateBox
                 id={id}
@@ -96,7 +102,7 @@ export function Conditions({
         </div>
       </Group>
       {mode === "renew" ? (
-        <NextClass setState={setState} start={enrollment.start} state={state} />
+        <NextClass period={enrollment} setState={setState} state={state} />
       ) : (
         <Classes setState={setState} start={enrollment.start} state={state} />
       )}
@@ -106,7 +112,7 @@ export function Conditions({
             checked={state.agreed}
             onCheckedChange={(next) => setState((now) => withAgreement(now, next, fixing))}
           />
-          <span>{copyPt.ledgerContract}</span>
+          <span>{copyPt.contract}</span>
           {state.agreed ? null : (
             <small className={styles.quiet}>{copyPt.ledgerStaysPending}</small>
           )}
@@ -114,17 +120,17 @@ export function Conditions({
         {state.agreed ? (
           <div className={styles.agreement} data-enter>
             <div className={styles.three}>
-              <Field label={copyPt.ledgerTuition}>
+              <Field label={copyPt.tuitionPayment}>
                 {() => (
                   <Money
                     id="mensalidade"
                     onChange={(cents) => setState((now) => withAmount(now, cents, fixing))}
-                    placeholder={count === 0 ? copyPt.ledgerFullScholarship : money(0)}
+                    placeholder={count === 0 ? copyPt.fullScholarship : money(0)}
                     value={state.monthly || null}
                   />
                 )}
               </Field>
-              <Field label={copyPt.ledgerInstallments}>
+              <Field label={copyPt.installments}>
                 {(id) => (
                   <Input
                     id={id}
@@ -137,7 +143,7 @@ export function Conditions({
                   />
                 )}
               </Field>
-              <Field label={copyPt.ledgerFirstDue}>
+              <Field label={copyPt.value1StDueDate}>
                 {(id) => (
                   <DateBox
                     id={id}
@@ -162,7 +168,7 @@ export function Conditions({
                         onChange={(cents) =>
                           setState((now) => ({ ...now, terms: { ...now.terms, [name]: cents } }))
                         }
-                        placeholder={copyPt.ledgerNotAgreed}
+                        placeholder={awaitingTerms ? "" : copyPt.ledgerNotAgreed}
                         value={state.terms[name]}
                       />
                     )}
@@ -170,7 +176,7 @@ export function Conditions({
                 ))}
               </div>
             )}
-            {none && count > 0 ? (
+            {none && count > 0 && !awaitingTerms ? (
               <p className={styles.quiet}>{copyPt.ledgerNothingCounted}</p>
             ) : null}
             {payer || contractId ? null : (
@@ -187,7 +193,7 @@ export function Conditions({
           kind="ENROLLMENT_FEE"
           setState={setState}
           state={state}
-          title={copyPt.ledgerEnrollmentFee}
+          title={copyPt.enrollmentFee}
         />
         <BookExtra
           contractId={contractId}
@@ -250,11 +256,11 @@ function Extra({
             />
             {children ? null : (
               <Input
-                aria-label={copyPt.ledgerDescription}
+                aria-label={copyPt.description}
                 onChange={(event) =>
                   setState((now) => patched(now, row.id, { description: event.target.value }))
                 }
-                placeholder={copyPt.ledgerDescription}
+                placeholder={copyPt.description}
                 size="sm"
                 value={row.description}
               />
@@ -296,7 +302,7 @@ function BookExtra({
       }
       setState={setState}
       state={state}
-      title={copyPt.ledgerBook}
+      title={copyPt.book}
     >
       {(row) => (
         <BookPick
@@ -315,10 +321,10 @@ export function Continuity({ state, setState }: Part): ReactElement {
   const { today } = useStore();
   const { late, lateCount } = ledgerSummary(useLedger(), today);
   return (
-    <Group title={copyPt.ledgerCurrentEnrollment}>
+    <Group title={copyPt.currentEnrollment}>
       <Choice
         hidden
-        label={copyPt.ledgerCurrentEnrollment}
+        label={copyPt.currentEnrollment}
         onChange={(previous) => setState((now) => ({ ...now, previous }))}
         options={[
           { id: "keep", label: copyPt.ledgerGoesToEnd },

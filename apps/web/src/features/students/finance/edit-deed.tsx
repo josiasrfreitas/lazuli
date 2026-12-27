@@ -22,7 +22,7 @@ import type { Ledger } from "./use-ledger-saving";
 export type EditDeed = "cancel" | "remove" | "undo";
 const TITLE: Record<EditDeed, string> = {
   cancel: copyPt.ledgerCancelCharge,
-  remove: copyPt.ledgerRemove,
+  remove: copyPt.delete,
   undo: copyPt.ledgerUndoAgreement,
 };
 const DID: Record<EditDeed, string> = {
@@ -88,7 +88,7 @@ export function DeedPanel({
       action={TITLE[deed]}
       aside={
         <Button onClick={onBack} size="sm" type="button" variant="ghost">
-          {copyPt.ledgerGoBackToEdit}
+          {copyPt.back2}
         </Button>
       }
       note={label}

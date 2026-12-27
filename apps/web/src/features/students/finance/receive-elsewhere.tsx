@@ -16,6 +16,8 @@ export function Elsewhere({
   shares,
   surplus,
   left,
+  nextReached,
+  studentOf,
 }: {
   targets: readonly OpenCharge[];
   chosen: readonly string[];
@@ -23,6 +25,10 @@ export function Elsewhere({
   shares: readonly { charge: Charge; cents: number }[];
   surplus: number;
   left: number;
+  /** How many of the next tuitions take what is left. */
+  nextReached: number;
+  /** Named only when it is somebody else's. */
+  studentOf: (chargeId: string) => string | null;
 }): ReactElement {
   const [all, setAll] = useState(false);
   const shown = targets.filter(
@@ -32,6 +38,7 @@ export function Elsewhere({
   return (
     <div aria-label={copyPt.ledgerWhichCharge} className={styles.targets} role="group">
       {shown.map(({ charge, owed }, index) => {
+        const student = studentOf(charge.id);
         const share = shares.find((item) => item.charge.id === charge.id);
         return (
           <label className={styles.target} key={charge.id}>
@@ -42,9 +49,14 @@ export function Elsewhere({
               }
             />
             <span>
-              {chargeLabel(charge)}
+              {student
+                ? formatMessage(copyPt.ledgerOfStudent, chargeLabel(charge), student)
+                : chargeLabel(charge)}
               {index === 0 && owed === surplus ? (
                 <small>{copyPt.ledgerMatchesSurplus}</small>
+              ) : null}
+              {!share && left === 0 && chosen.includes(charge.id) ? (
+                <small>{copyPt.ledgerTakesNothing}</small>
               ) : null}
               {share && share.cents < owed ? (
                 <small>{formatMessage(copyPt.ledgerTakesPart, money(share.cents))}</small>
@@ -60,7 +72,12 @@ export function Elsewhere({
         </button>
       ) : null}
       {chosen.length > 0 && left > 0 ? (
-        <p className={styles.quiet}>{formatMessage(copyPt.ledgerSurplusLeft, money(left))}</p>
+        <p className={styles.quiet}>
+          {formatMessage(
+            nextReached > 0 ? copyPt.ledgerSurplusNext : copyPt.ledgerSurplusLeft,
+            money(left),
+          )}
+        </p>
       ) : null}
     </div>
   );

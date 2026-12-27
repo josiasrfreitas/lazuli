@@ -12,11 +12,11 @@ import {
   SelectValue,
 } from "@lazuli/ui";
 import { yearOf } from "@lazuli/domain/student-ledger";
-import { formatDateOnlyBR } from "~/lib/format";
+import { formatBRLFromCents, formatDateOnlyBR } from "~/lib/format";
 import { maskDateBR } from "~/lib/masks";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { plausible, readDate } from "./read-date";
+import { missingDay, plausible, readDate } from "./read-date";
 import { useLedger, useStore } from "./store";
 import { plural, shareText } from "./texts";
 import styles from "./inputs.module.css";
@@ -58,6 +58,7 @@ type MoneyProps = {
 /** Entering selects the amount, so typing replaces it. */
 export function Money({ value, onChange, of, label, ...props }: MoneyProps): ReactElement {
   const entering = useRef(false);
+  const [doubt, setDoubt] = useState<number | null>(null);
   const share = of === undefined ? null : shareText(value, of);
   return (
     <span className={styles.money}>
@@ -76,11 +77,17 @@ export function Money({ value, onChange, of, label, ...props }: MoneyProps): Rea
           event.preventDefault();
           event.currentTarget.select();
         }}
+        onDoubt={setDoubt}
         onValueChange={onChange}
         size="sm"
         value={value}
       />
       {share ? <span className={styles.share}>{share}</span> : null}
+      {doubt !== null && doubt === value ? (
+        <small className={styles.hint} data-tone="warning" role="status">
+          {formatMessage(copyPt.ledgerReadAs, formatBRLFromCents(doubt))}
+        </small>
+      ) : null}
     </span>
   );
 }
@@ -93,9 +100,11 @@ export function DateBox({
   onCommit,
   near,
   label,
-  placeholder = copyPt.ledgerDatePattern,
+  placeholder = copyPt.ddMmYyyyLabel,
   bare = false,
   disabled = false,
+  past = false,
+  onPending,
 }: {
   id?: string;
   value: string;
@@ -105,6 +114,10 @@ export function DateBox({
   placeholder?: string;
   bare?: boolean;
   disabled?: boolean;
+  /** The day of something that already happened. */
+  past?: boolean;
+  /** For a form with its own warnings: while this is not a date yet, it speaks of none. */
+  onPending?: (pending: boolean) => void;
 }): ReactElement {
   const { today } = useStore();
   const written = value ? formatDateOnlyBR(value) : "";
@@ -114,26 +127,32 @@ export function DateBox({
   const entering = useRef(false);
   if (seen !== written) {
     setSeen(written);
-    setText(written);
-    setWrong(false);
+    // What could not be read stays there to be corrected, but it is no date for the form.
+    if (!wrong || written) {
+      setText(written);
+      setWrong(false);
+    }
   }
   const settle = (): void => {
+    onPending?.(false);
     if (text === written) return;
     if (!text) {
       onCommit("");
       return;
     }
-    const iso = readDate(text, near ?? (value || today));
+    const iso = past ? readDate(text, today, true) : readDate(text, near ?? (value || today));
     if (!iso) {
       setWrong(true);
+      onCommit("");
       return;
     }
     setText(formatDateOnlyBR(iso));
     if (iso !== value) onCommit(iso);
   };
-  const odd = value !== "" && !plausible(value, today);
+  // A form that follows what is being typed has its own words for the odd year.
+  const odd = !onPending && text === written && value !== "" && !plausible(value, today);
   let hint: string | null = null;
-  if (wrong) hint = copyPt.ledgerDateHelp;
+  if (wrong) hint = missingDay(text, near ?? today) ?? copyPt.ledgerDateHelp;
   else if (odd) hint = formatMessage(copyPt.ledgerOddYear, yearOf(value));
   return (
     <span className={styles.date}>
@@ -150,6 +169,7 @@ export function DateBox({
           setText(next);
           setWrong(false);
           const iso = next.length === FULL ? readDate(next, value) : null;
+          onPending?.(!iso && next !== written);
           if (iso && iso !== value) onCommit(iso);
         }}
         onClick={(event) => {
@@ -293,7 +313,7 @@ export function MonthStep({
   onChange: (value: number) => void;
   label: string;
 }): ReactElement {
-  const size = plural(Math.abs(value), [copyPt.ledgerMonthOne, copyPt.ledgerMonthMany]);
+  const size = plural(Math.abs(value), [copyPt.ledgerMonthOne, copyPt.blocksMonths]);
   let words = copyPt.ledgerNoShift;
   if (value !== 0)
     words = formatMessage(value > 0 ? copyPt.ledgerForward : copyPt.ledgerBackward, size);

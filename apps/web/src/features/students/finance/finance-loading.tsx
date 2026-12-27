@@ -21,7 +21,7 @@ export function FinanceLoading(): ReactElement {
     <div aria-busy className={styles.page}>
       <header className={styles.header}>
         <dl>
-          {[copyPt.ledgerOverdue, copyPt.ledgerNext, copyPt.ledgerReceived].map((label) => (
+          {[copyPt.overdue3, copyPt.next, copyPt.received].map((label) => (
             <div key={label}>
               <dt>{label}</dt>
               <dd>
@@ -45,15 +45,15 @@ export function FinanceLoading(): ReactElement {
             </Button>
           </div>
           <div className={statement.scroll}>
-            <Table aria-label={copyPt.ledgerCharges} className={statement.table} density="dense">
+            <Table aria-label={copyPt.charges} className={statement.table} density="dense">
               <TableHeader sticky>
                 <TableRow interactive={false}>
                   <TableHead className="w-10" />
-                  <TableHead>{copyPt.ledgerCharge}</TableHead>
-                  <TableHead className="w-28">{copyPt.ledgerDue}</TableHead>
-                  <TableHead className="w-28 text-right">{copyPt.ledgerAmount}</TableHead>
-                  <TableHead className="w-48 pl-6">{copyPt.ledgerReceived}</TableHead>
-                  <TableHead className="w-60">{copyPt.ledgerSituation}</TableHead>
+                  <TableHead>{copyPt.charge}</TableHead>
+                  <TableHead className="w-28">{copyPt.dueDate}</TableHead>
+                  <TableHead className="w-28 text-right">{copyPt.amount}</TableHead>
+                  <TableHead className="w-48 pl-6">{copyPt.received}</TableHead>
+                  <TableHead className="w-60">{copyPt.status}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

@@ -12,10 +12,11 @@ import copyPt from "../../../i18n/pt";
 import { choose, roomDetail, standingText, suggested, useGoing, type GoingOn } from "./going";
 import { Choice, DateBox, Pick } from "./inputs";
 import type { Part } from "./sheet-parts";
-import { goingTo, outsideRoom } from "./sheet-state";
+import { firstDayIn, goingTo, outsideRoom } from "./sheet-state";
 import { useLedger } from "./store";
 import styles from "./sheet.module.css";
 
+type Period = { start: string; end: string };
 const SEMESTER = 6;
 const KIND_LABEL: Record<ContinuityKind, string> = {
   ADVANCE: copyPt.continuityAdvance,
@@ -24,7 +25,7 @@ const KIND_LABEL: Record<ContinuityKind, string> = {
 };
 
 /** The next class of a renewal, from where the student stands to the seats there are. */
-export function NextClass({ state, setState, start }: Part & { start: string }): ReactElement {
+export function NextClass({ state, setState, period }: Part & { period: Period }): ReactElement {
   const going = useGoing(state, true);
   const { data, study } = going;
   const { today } = useLedger();
@@ -40,11 +41,11 @@ export function NextClass({ state, setState, start }: Part & { start: string }):
           <p className={styles.quiet}>
             {copyPt.ledgerGoingFailed}{" "}
             <button className={styles.again} onClick={going.retry} type="button">
-              {copyPt.ledgerTryAgain}
+              {copyPt.tryAgain}
             </button>
           </p>
         ) : null}
-        <Classes setState={setState} start={start} state={state} />
+        <Classes setState={setState} start={period.start} state={state} />
       </>
     );
   const settled = study.move?.scheduled ? study.move : null;
@@ -63,7 +64,7 @@ export function NextClass({ state, setState, start }: Part & { start: string }):
             )
           }
         />
-        <span>{copyPt.ledgerClass}</span>
+        <span>{copyPt.class}</span>
         {on ? null : <small className={styles.quiet}>{copyPt.ledgerStaysPending}</small>}
       </label>
       <Standing study={study} />
@@ -72,7 +73,7 @@ export function NextClass({ state, setState, start }: Part & { start: string }):
           {formatMessage(copyPt.ledgerGoesAlready, settled.className, date(settled.effectiveDate))}
         </p>
       ) : (
-        <ChooseRoom {...{ going, setState, state, study }} />
+        <ChooseRoom {...{ going, period, setState, state, study }} />
       )}
     </section>
   );
@@ -96,12 +97,14 @@ function ChooseRoom({
   study,
   state,
   setState,
-}: Part & { going: GoingOn; study: Study }): ReactElement {
+  period,
+}: Part & { going: GoingOn; study: Study; period: Period }): ReactElement {
   const { today } = useLedger();
   const studies = data?.studies ?? [];
   const stage = kind === "ADVANCE" ? study.nextStage?.name : study.stage.name;
   const wrong = outsideRoom(state);
   const [stay] = state.classes;
+  const same = room !== null && sameClass(study, room);
   const goOn = (next: ContinuityKind, from: Study): void => {
     const { suggested: best } = offeredClasses(from, { kind: next, classes: data?.classes ?? [] });
     setState((now) => choose(now, from, { kind: next, room: best, today, byHand: true }));
@@ -130,7 +133,7 @@ function ChooseRoom({
       {offered.classes.length > 0 ? (
         <div className={styles.stay}>
           <Pick
-            label={copyPt.ledgerClass}
+            label={copyPt.class}
             onChange={(key) => {
               const next = offered.classes.find((item) => item.key === key) ?? null;
               setState((now) => choose(now, study, { kind, room: next, today, byHand: true }));
@@ -146,7 +149,7 @@ function ChooseRoom({
             value={room?.key ?? ""}
           />
           <DateBox
-            disabled={!stay || (room !== null && sameClass(study, room))}
+            disabled={!stay || same}
             label={copyPt.ledgerInClassSince}
             onCommit={(from) =>
               setState((now) =>
@@ -154,7 +157,7 @@ function ChooseRoom({
                   ? goingTo(now, {
                       going: now.going,
                       name: room.name,
-                      from: from || room.opensOn,
+                      from: from || firstDayIn(room, period.start),
                       byHand: true,
                     })
                   : now,
@@ -170,9 +173,12 @@ function ChooseRoom({
           {formatMessage(copyPt.ledgerRoomOutside, date(wrong.opensOn), date(wrong.closesOn))}
         </p>
       ) : null}
-      {room && sameClass(study, room) ? (
-        <p className={styles.quiet}>{copyPt.continuityStageChangesToday}</p>
+      {!wrong && stay && !same && (stay.from < period.start || stay.from > period.end) ? (
+        <p className={styles.quiet} data-warn role="status">
+          {formatMessage(copyPt.ledgerClassOutsidePeriod, date(period.start), date(period.end))}
+        </p>
       ) : null}
+      {same ? <p className={styles.quiet}>{copyPt.continuityStageChangesToday}</p> : null}
       {offered.suggested ? null : (
         <p className={styles.quiet}>
           {stage
@@ -195,7 +201,7 @@ function LoadingClass(): ReactElement {
     <section aria-busy className={styles.extra}>
       <label>
         <Switch checked={false} disabled />
-        <span>{copyPt.ledgerClass}</span>
+        <span>{copyPt.class}</span>
       </label>
       <InlineSkeleton className="h-5 w-64" shape="block" />
       <InlineSkeleton className="h-(--lz-control-sm) w-full" shape="block" />
@@ -225,7 +231,7 @@ export function Classes({ state, setState, start }: Part & { start: string }): R
           disabled={options.length === 0}
           onCheckedChange={(next) => set(next ? [stayFrom(start)] : [])}
         />
-        <span>{copyPt.ledgerClass}</span>
+        <span>{copyPt.class}</span>
         {state.classes.some(({ classId }) => classId) ? null : (
           <small className={styles.quiet}>{copyPt.ledgerStaysPending}</small>
         )}
@@ -249,7 +255,7 @@ export function Classes({ state, setState, start }: Part & { start: string }): R
       {state.classes.map((stay) => (
         <div className={styles.stay} data-enter key={stay.id}>
           <Pick
-            label={copyPt.ledgerClass}
+            label={copyPt.class}
             onChange={(classId) => {
               const name = options.find(({ id }) => id === classId)?.name ?? stay.name;
               set(
@@ -259,7 +265,7 @@ export function Classes({ state, setState, start }: Part & { start: string }): R
               );
             }}
             options={[
-              { id: "", label: copyPt.ledgerNoRoomYet },
+              { id: "", label: copyPt.chooseStudentClass },
               ...options.map((item) => ({ id: item.id, label: item.name })),
             ]}
             value={stay.classId}

@@ -146,6 +146,17 @@ const ledgerChangeSchema = z
         })
         .strict(),
     ),
+    /** Charges of other students the same payment reached; undoing it takes from them too. */
+    others: z.array(
+      z
+        .object({
+          studentId: id,
+          studentName: z.string(),
+          before: ledgerChargeSchema,
+          after: ledgerChargeSchema,
+        })
+        .strict(),
+    ),
   })
   .strict();
 

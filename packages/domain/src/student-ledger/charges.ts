@@ -77,8 +77,16 @@ export function remainingOf(account: Account): number {
   if (!isPartial(account)) return 0;
   return Math.max(0, balanceOf(account) - (account.charge.settled?.pending ?? 0));
 }
+/** The credit of other charges was worth all of it, so there is no receipt of its own. */
+export function isCoveredByCredit({
+  charge,
+  enrollment,
+}: Pick<Account, "charge" | "enrollment">): boolean {
+  return !isPaid(charge) && creditOf(charge) > 0 && baseOf(charge, enrollment) === 0;
+}
 /** Whether money can still come in for it. */
 export function takesMoney(account: Account): boolean {
+  if (isCoveredByCredit(account)) return false;
   return !account.charge.canceled && (!isPaid(account.charge) || isPartial(account));
 }
 
@@ -114,10 +122,14 @@ export function expectedOn({ charge, enrollment, history }: Account, on: string)
   const suggestedFee = late && !charged && settlementCents > 0 ? agreedFee : 0;
   const chargedFee = fees.length > 0 ? sumOf(fees) : agreedFee;
   const pendingFee = charged ? Math.min(owed, Math.max(0, chargedFee - paidFee)) : 0;
-  const punctual = late
-    ? quoteSettlement({ ...input, grantDiscountAnyDate: true }).discountCents
-    : quote.discountCents;
-  const paidOn = charge.receipts.at(-1)?.on ?? "";
+  // Money given back leaves the discount it had on the charge, and nobody takes the same one twice.
+  const granted =
+    sumOf(history.principalAdjustments.filter(({ mark }) => mark === "punctuality")) < 0;
+  const latePunctual = granted
+    ? 0
+    : quoteSettlement({ ...input, grantDiscountAnyDate: true }).discountCents;
+  const punctual = late ? latePunctual : quote.discountCents;
+  const paidOn = charge.receipts.findLast((row) => row.on <= on)?.on ?? "";
   return {
     base: settlementCents + quote.discountCents - owed,
     punctual,
@@ -167,6 +179,7 @@ export function chargeStatus(account: Account, today: string): ChargeStatus {
   const { charge } = account;
   if (charge.canceled) return "canceled";
   if (isPaid(charge)) return isPartial(account) ? "partial" : "paid";
+  if (isCoveredByCredit(account)) return "paid";
   return lastOnTime(charge.due) < today ? "late" : "open";
 }
 export function owedToday(account: Account, today: string): number {
@@ -178,6 +191,8 @@ export type LedgerSummary = {
   lateCount: number;
   next: Charge | null;
   nextCents: number;
+  /** Something still falls due, and all of it was paid ahead. */
+  allAhead: boolean;
   /** Everything that came in during the year of `today`. */
   received: number;
   /** The charge that has been waiting the longest. */
@@ -189,6 +204,7 @@ export function ledgerSummary(ledger: LedgerFacts, today: string): LedgerSummary
     lateCount: 0,
     next: null,
     nextCents: 0,
+    allAhead: false,
     received: 0,
     oldest: null,
   };
@@ -196,11 +212,16 @@ export function ledgerSummary(ledger: LedgerFacts, today: string): LedgerSummary
   for (const charge of byDate(ledger.charges)) {
     for (const { on, cents } of charge.receipts) if (on.startsWith(year)) summary.received += cents;
     const account = accountOf(ledger, charge);
-    if (!takesMoney(account)) continue;
+    // One paid in part is only late once its date passes, like any other.
+    const coming = lastOnTime(charge.due) >= today;
+    if (!takesMoney(account)) {
+      if (coming && chargeStatus(account, today) === "paid") summary.allAhead = true;
+      continue;
+    }
     summary.oldest ??= charge;
     const owed = expectedOn(account, today).total;
-    // One paid in part is only late once its date passes, like any other.
-    if (lastOnTime(charge.due) >= today) {
+    if (coming) {
+      if (owed <= 0) continue;
       if (!summary.next) {
         summary.next = charge;
         summary.nextCents = owed;
@@ -210,6 +231,7 @@ export function ledgerSummary(ledger: LedgerFacts, today: string): LedgerSummary
       summary.lateCount += 1;
     }
   }
+  if (summary.next) summary.allAhead = false;
   return summary;
 }
 

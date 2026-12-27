@@ -7,7 +7,7 @@ import { plural } from "./texts";
 /** The amount, explained in one sentence. */
 export function readingWords(reading: ReceiptReading, expected: Expected): string {
   const { base, days, punctual, lateFee, interest, total } = expected;
-  const daysText = plural(days, [copyPt.ledgerDayOne, copyPt.ledgerDayMany]);
+  const daysText = plural(days, [copyPt.formatPayDay, copyPt.formatDays]);
   switch (reading.case) {
     case "exact":
       return copyPt.ledgerReadExact;
@@ -16,9 +16,7 @@ export function readingWords(reading: ReceiptReading, expected: Expected): strin
     case "full":
       return formatMessage(copyPt.ledgerReadFull, money(punctual));
     case "late-agreed":
-      return days > 0
-        ? formatMessage(copyPt.ledgerReadAgreed, daysText)
-        : formatMessage(copyPt.ledgerReadKept, money(lateFee + interest));
+      return sumWords(reading, expected, total);
     case "late-above":
       return formatMessage(copyPt.ledgerReadAbove, money(reading.extra), money(base));
     case "late-bare":
@@ -37,6 +35,32 @@ export function readingWords(reading: ReceiptReading, expected: Expected): strin
           )
         : formatMessage(copyPt.ledgerReadShort, money(reading.missing), money(total));
   }
+}
+
+export const interestLabel = (days: number): string =>
+  days > 0
+    ? plural(days, [copyPt.ledgerInterestDaysOne, copyPt.ledgerInterestDaysMany])
+    : copyPt.interestCharges;
+/** "R$ 250,00 + juros de 47 dias = R$ 257,83": the parts, by name, and what they add up to. */
+export function sumWords(reading: ReceiptReading, expected: Expected, cents: number): string {
+  // Interest of before a new date has no days to count now.
+  if (reading.case === "late-agreed" && expected.days === 0)
+    return formatMessage(copyPt.ledgerReadKept, money(expected.lateFee + expected.interest));
+  const parts = [
+    money(expected.base),
+    ...(reading.lateFee > 0 ? [copyPt.payLateFee.toLowerCase()] : []),
+    ...(reading.interest > 0 ? [interestLabel(expected.days).toLowerCase()] : []),
+  ];
+  return `${parts.join(" + ")} = ${money(cents)}`;
+}
+/** What becomes of the part that did not come in, for an amount that needs no question. */
+export function settledWords(reading: ReceiptReading, answer: PanelAnswer): string | null {
+  if (reading.case === "late-bare")
+    return answer === "later" ? copyPt.ledgerFeesApart : copyPt.ledgerFeesForgiven;
+  if (reading.case !== "late-discount") return null;
+  return answer === "open"
+    ? formatMessage(copyPt.ledgerDiscountOpen, money(reading.punctual))
+    : copyPt.ledgerDiscountKept;
 }
 
 export function readingQuestion(reading: ReceiptReading): string | null {
@@ -58,9 +82,9 @@ export function readingQuestion(reading: ReceiptReading): string | null {
 /** "elsewhere" is only of the screen: the surplus pays other charges that are open. */
 export type PanelAnswer = ReceiptAnswer | "elsewhere";
 const ANSWERS: Record<PanelAnswer, string> = {
-  elsewhere: copyPt.ledgerOtherCharge,
+  elsewhere: copyPt.otherBilling,
   open: copyPt.ledgerLeaveOpen,
-  forgive: copyPt.ledgerForgive,
+  forgive: copyPt.treatmentForgive,
   later: copyPt.ledgerChargeApart,
   fee: copyPt.ledgerFeesAnswer,
   next: copyPt.ledgerTakeFromNext,
@@ -69,12 +93,25 @@ const ANSWERS: Record<PanelAnswer, string> = {
 export function answerOptions(
   reading: ReceiptReading,
   answers: readonly PanelAnswer[],
+  nextReached: number,
 ): { id: PanelAnswer; label: string }[] {
-  return answers.map((id) => ({
-    id,
-    label:
-      reading.case === "late-discount" && id === "forgive"
-        ? copyPt.ledgerKeepDiscount
-        : ANSWERS[id],
-  }));
+  const labels = { ...ANSWERS };
+  if (reading.case === "late-discount") labels.forgive = copyPt.ledgerKeepDiscount;
+  if (nextReached > 1) labels.next = copyPt.ledgerTakeFromNexts;
+  return answers.map((id) => ({ id, label: labels[id] }));
+}
+
+const SLIPS = [10, 100];
+/** The digits of the amount expected, with the comma in another place. */
+export function slippedComma(cents: number | null, expected: number): boolean {
+  return Boolean(cents) && SLIPS.some((times) => cents! * times === expected);
+}
+/** Says what is odd about the amount; it can be registered all the same. */
+export function unusualWords(cents: number, expected: number): string {
+  if (cents < expected)
+    return formatMessage(copyPt.ledgerSmallAmount, money(cents), money(expected));
+  const times = SLIPS.find((slip) => expected * slip === cents);
+  return times
+    ? formatMessage(copyPt.ledgerTimesAmount, money(cents), times, money(expected))
+    : formatMessage(copyPt.ledgerUnusualAmount, money(cents - expected), money(expected));
 }

@@ -22,6 +22,7 @@ export function tuition(index: number, due: string, patch: Partial<Charge> = {})
     settled: null,
     canceled: false,
     past: false,
+    extended: null,
     ...patch,
   };
 }
@@ -70,11 +71,20 @@ export function studentLedger(
     ],
     charges: charges as StudentLedger["charges"],
     balances: {},
+    timelines: {},
+    cardFees: {},
     unlinkedClasses: [],
-    details: { payer: null, contracts: {}, payments: {}, agreements: [], renegotiations: [] },
+    details: {
+      payer: null,
+      contracts: {},
+      payments: {},
+      planned: {},
+      agreements: [],
+      renegotiations: [],
+    },
     changes: [],
     classes: [],
-    methods: [{ code: "PIX", name: "Pix" }],
+    methods: [{ code: "PIX", name: "Pix", credit: false }],
     ...patch,
   };
 }

@@ -17,8 +17,10 @@
   padding: 0.625rem 0.75rem;
 }
 
+/* The table header stays above the lines, and only above them. */
 .scroll {
   position: relative;
+  isolation: isolate;
   min-height: 0;
   flex: 1;
   overflow: auto;
@@ -124,6 +126,9 @@
 }
 
 .ink[data-pencil] {
+  /* An inline box is clipped by its first line alone, which hid what was still missing. */
+  display: inline-block;
+  margin-bottom: -1px;
   border-bottom: 1px dashed var(--interactive);
   animation: write var(--lz-duration-slow) var(--lz-ease-standard) both;
 }
@@ -247,6 +252,11 @@
   white-space: nowrap;
 }
 
+/* Undoing takes from another student too, so their part is never cut off. */
+.foot p[data-shared] {
+  white-space: normal;
+}
+
 .foot > :last-child {
   margin-left: auto;
 }
@@ -268,7 +278,7 @@
 }
 
 /* Little room beside the menus and the panel: how it stands takes two lines, so the name fits. */
-@media (min-width: 40.0625rem) and (max-width: 86rem) {
+@media (min-width: 52.0625rem) and (max-width: 86rem) {
   .table {
     min-width: 43.75rem;
   }
@@ -288,8 +298,8 @@
   }
 }
 
-/* On a phone each charge is a block: what it is and how much, then when and how it stands. */
-@media (max-width: 40rem) {
+/* On a phone, or with the page enlarged, each charge is a block: what it is and how much, then when and how it stands. */
+@media (max-width: 52rem) {
   .table {
     min-width: 0;
   }
