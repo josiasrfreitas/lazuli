@@ -186,6 +186,8 @@ function monitorVm(project: string, host: string, channel: string) {
     ],
   });
 
+  // The public endpoint still points to Cloud Run during an isolated rehearsal.
+  if (!new pulumi.Config().getBoolean("monitorProductionVmLogin")) return;
   const displayName = "Lazuli prod · Login HTTPS indisponível";
   const check = new gcp.monitoring.UptimeCheckConfig("prod-login", {
     displayName,

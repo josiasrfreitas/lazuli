@@ -64,3 +64,47 @@ interromperia tarefas agendadas. Manter sua escala até uma decisão separada.
   sessão retornaram 401. Pico de memória da web de 964 MiB, sem worker. O cliente
   Google Auth obteve um token sintético do broker em loopback. Isso não testa IAM
   nem as regras de rede da VM.
+
+## Ensaio na candidata em 27/12/2026 (Brasília)
+
+Provisionamos 16 recursos da candidata a partir de `9efa918c` com `productionVm=true`.
+A verificação periódica do domínio público e seu alerta ficaram para a virada.
+O preview seguinte manteve 71 recursos. Nenhuma troca de rota, DNS, banco, bucket
+ou escala dos pools. Imagem de produção por digest `sha256:2607b6ce…`.
+
+- O host iniciou com Docker e Compose e aceitou administração por IAP e OS Login.
+  A API de permissões confirmou o isolamento entre as contas web e worker para
+  segredos específicos e a negação do segredo de migração e da conexão de staging.
+  A verificação não leu o conteúdo dos segredos.
+- Em rede Docker interna sem rota externa, aplicamos as 126 migrações num PostgreSQL
+  16 descartável. Usamos dados sintéticos, Hatchet Lite local, credenciais de teste e
+  fake-gcs-server com TLS. A aplicação e o worker rodaram com limites de 2 GiB e 1 GiB.
+- O login por senha retornou cookie Secure, HttpOnly e SameSite=Lax. Um anexo de
+  50 MiB ficou inacessível antes do vínculo. Depois de criar a nota, o download
+  privado sem cache conferiu por SHA-256. Sem sessão e após logout, recebemos 401.
+  Dois uploads autenticados simultâneos de 50 MiB também passaram, com hashes
+  conferidos no download. A aplicação rejeitou 50 MiB mais um byte com 400.
+  Os picos dos contêineres nessa rodada foram 1.012 MiB na web e 481 MiB no worker.
+- O PostgreSQL auxiliar do Hatchet Lite esgotou o limite inicial de 160 MiB.
+  Aumentamos para 420 MiB. O primeiro tenant selecionado era interno e não tinha
+  agendador. Descartamos suas duas tarefas sintéticas sem execução. No tenant
+  `default`, confirmamos seis expressões cron e um consumidor com heartbeat recente.
+  Duas solicitações da web produziram duas conclusões distintas e duas planilhas
+  privadas. A segunda ficou em fila com o worker parado e terminou após sua volta.
+  Acesso anônimo ou com cookie revogado retornou 403. Isso testa retomada da fila,
+  sem comprovar recuperação de uma tarefa interrompida no meio da execução.
+- Em ensaio separado, usamos o bootstrap do host, systemd, Compose e Caddy com
+  configurações sintéticas, novas conexões externas da web bloqueadas e sem worker.
+  A metadata direta ficou bloqueada e o SDK obteve uma credencial web temporária
+  pelo broker. O backend isolado atingiu HEALTHY sem receber tráfego público.
+- Após reiniciar a VM, o systemd subiu a web e o broker automaticamente. Confirmamos
+  HTTP 200 em `/login`, o bloqueio da metadata, a emissão de credencial pelo SDK e a
+  recusa de token ao worker desativado. Retiramos os serviços de teste, os dados,
+  os contêineres e os volumes temporários. A VM ficou ligada, com Docker e a imagem
+  por digest em cache. Sem aplicação ativa, o backend fica sem saúde até o deploy.
+  As rotas públicas continuaram nos dois serviços Cloud Run com os pools em escala 1.
+
+Antes da virada, validar a implantação pelo comando de promoção com Secret Manager,
+Cloud SQL e GCS reais, sob autorização. Testar SSE, OCR, mapas, alertas e o tenant
+Hatchet de destino separadamente. As provas com dados sintéticos não cobrem esses
+serviços reais. Não usar a VM como destino da rota enquanto estiver sem aplicação.

@@ -260,7 +260,8 @@ verificadores do Google. Manter DNS, TLS e o IPv4 global do balanceador.
 Validar a candidata por túnel com o Host de produção e conferir HTTP 200 em
 `/login`. Acompanhar a saúde do backend com
 `gcloud compute backend-services get-health lazuli-prod-vm --global --project=united-bebop-515312-q5`.
-Com o canal configurado, uma verificação HTTPS a cada cinco minutos alerta se
+Com o canal configurado, habilitar `monitorProductionVmLogin=true` em `prod` na janela
+de virada. Uma verificação HTTPS a cada cinco minutos alerta se
 pelo menos duas de três localidades falharem. Ela acompanha a rota pública ativa,
 que ainda aponta para Cloud Run até a virada. Outra política alerta para erros em
 `lazuli-vm-worker` (tarefa com falha ou worker indisponível). O host envia apenas o
