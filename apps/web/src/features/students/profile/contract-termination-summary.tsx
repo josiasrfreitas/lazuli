@@ -2,7 +2,7 @@ import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
-import { terminationStatusText } from "./contract-termination-state";
+import { endingEnrollments, exitDateOf, terminationStatusText } from "./contract-termination-state";
 import type { TerminationViewProps } from "./contract-termination-view";
 
 /** The consequence, recalculated at every change: what is cancelled, charged and who leaves. */
@@ -12,7 +12,8 @@ export function TerminationSummary({
   amounts,
 }: TerminationViewProps): ReactElement {
   const { settlement } = amounts;
-  const leaving = preview.enrollments.filter((row) => state.draft.enrollmentIds.includes(row.id));
+  const leaving = endingEnrollments(preview, state.draft);
+  const staying = preview.enrollments.filter((row) => !leaving.includes(row));
   return (
     <section
       className="grid min-w-0 content-start gap-3 border-t pt-4 text-sm md:border-t-0 md:border-l md:pt-0 md:pl-6"
@@ -48,13 +49,16 @@ export function TerminationSummary({
       </p>
       <ul className="grid gap-1.5 border-t pt-3">
         <li>{terminationStatusText(preview, state.draft)}</li>
-        {leaving.length === 0 && <li>{copyPt.terminationNoClass}</li>}
+        {preview.enrollments.length === 0 && <li>{copyPt.terminationNoClass}</li>}
+        {staying.map((row) => (
+          <li key={row.id}>{formatMessage(copyPt.terminationFormatStaysInClass, row.className)}</li>
+        ))}
         {leaving.map((row) => (
           <li key={row.id}>
             {formatMessage(
               copyPt.terminationFormatLeavesClass,
               row.className,
-              formatDateOnlyBR(amounts.effectiveDate),
+              formatDateOnlyBR(exitDateOf(row, amounts.effectiveDate)),
             )}
           </li>
         ))}

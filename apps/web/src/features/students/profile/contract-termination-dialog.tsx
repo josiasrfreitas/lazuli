@@ -13,13 +13,16 @@ import {
   validateTermination,
   type TerminationPreview,
 } from "./contract-termination-state";
-import { TerminationView } from "./contract-termination-view";
+import { TerminationView, type TerminationStep } from "./contract-termination-view";
 
 type DialogProps = {
   contractId: string;
   /** What staff already said happened, when they come from the student's status. */
   kind?: ContractTerminationKind | undefined;
+  /** Which one this is, when several contracts end in a row. */
+  step?: TerminationStep | undefined;
   onClose: () => void;
+  /** Takes over after the contract ends; without it the dialog just closes. */
   onDone?: (() => void) | undefined;
 };
 
@@ -27,16 +30,17 @@ type DialogProps = {
 export function ContractTerminationDialog({ contractId, ...props }: DialogProps): ReactElement {
   const preview = trpc.finance.previewTermination.useQuery(
     { contractId },
-    { retry: false, refetchOnWindowFocus: false },
+    { staleTime: 0, retry: false, refetchOnWindowFocus: false },
   );
   const refresh = (): void => void preview.refetch();
   if (preview.data)
     return (
       <TerminationForm
-        key={preview.data.version}
         {...props}
         preview={preview.data}
         onRefresh={refresh}
+        refreshing={preview.isFetching}
+        refreshError={preview.error?.message}
       />
     );
   return (
@@ -69,12 +73,17 @@ export function ContractTerminationDialog({ contractId, ...props }: DialogProps)
 function TerminationForm({
   preview,
   kind,
+  step,
   onClose,
   onDone,
   onRefresh,
+  refreshing,
+  refreshError,
 }: Omit<DialogProps, "contractId"> & {
   preview: TerminationPreview;
   onRefresh: () => void;
+  refreshing: boolean;
+  refreshError: string | undefined;
 }): ReactElement {
   const utils = trpc.useUtils();
   const state = useTerminationState(preview, kind);
@@ -86,17 +95,16 @@ function TerminationForm({
           confirmed === "PAUSE" ? copyPt.terminationDonePause : copyPt.terminationDoneWithdrawal,
         type: "success",
       });
-      onClose();
-      onDone?.();
+      (onDone ?? onClose)();
     },
   });
   const amounts = terminationAmounts(preview, state.draft);
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    if (mutation.isPending) return;
+    if (mutation.isPending || refreshing) return;
     const { input, errors } = validateTermination(preview, { draft: state.draft, amounts });
     if (!input) {
-      state.setErrors(errors);
+      state.refuse(errors);
       return;
     }
     if (state.review) mutation.mutate(input);
@@ -104,11 +112,17 @@ function TerminationForm({
   };
   return (
     <TerminationView
-      {...{ preview, state, amounts, onClose, onRefresh }}
+      {...{ preview, step, state, amounts, onClose, refreshing }}
+      onRefresh={() => {
+        // The figures may change, so they are reviewed again; what was typed stays.
+        mutation.reset();
+        state.setReview(false);
+        onRefresh();
+      }}
       onSubmit={submit}
       onReset={mutation.reset}
       pending={mutation.isPending}
-      mutationError={mutation.error?.message}
+      failure={mutation.error?.message ?? refreshError}
     />
   );
 }

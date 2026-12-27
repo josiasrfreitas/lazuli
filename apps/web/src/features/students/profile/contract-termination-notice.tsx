@@ -1,10 +1,11 @@
 import copyPt from "../../../i18n/pt";
-import type { JSX as ReactJSX } from "react";
+import { useState, type JSX as ReactJSX } from "react";
 import Link from "next/link";
-import { FileX2 } from "lucide-react";
+import { FileX2, Undo2 } from "lucide-react";
 import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle, Button } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
 import { formatDateOnlyBR } from "~/lib/format";
+import { UndoTerminationDialog } from "./undo-termination-dialog";
 
 type Termination = RouterOutputs["finance"]["studentSummary"]["latestTermination"];
 
@@ -33,6 +34,7 @@ export function ContractTerminationNotice({
             </AlertTitle>
             <AlertDescription>{noticeText(termination, studentId !== undefined)}</AlertDescription>
           </div>
+          {!studentId && <UndoTermination termination={termination} />}
           {studentId && (
             <Button
               variant="link"
@@ -46,6 +48,25 @@ export function ContractTerminationNotice({
         </div>
       </AlertContent>
     </Alert>
+  );
+}
+
+/** The way back from an ending recorded by mistake, beside what it says. */
+function UndoTermination({
+  termination,
+}: {
+  termination: NonNullable<Termination>;
+}): ReactJSX.Element {
+  const [open, setOpen] = useState(false);
+  const { contractId, kind } = termination;
+  return (
+    <>
+      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+        <Undo2 aria-hidden="true" />
+        {kind === "PAUSE" ? copyPt.undoPause : copyPt.undoTermination}
+      </Button>
+      {open && <UndoTerminationDialog {...{ contractId, kind }} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 

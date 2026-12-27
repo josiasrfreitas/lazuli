@@ -11,7 +11,7 @@ import copyPt from "../../../i18n/pt";
 export type TuitionChoice = "END" | "KEEP";
 export type Tuition =
   | { kind: "none" | "loading" | "failed" | "hidden" }
-  | { kind: "open"; count: number; cents: number; contractId: string };
+  | { kind: "open"; count: number; cents: number; contractIds: string[] };
 
 /** Leaving or pausing does not touch the contract, so what is still charged is asked about. */
 export function OpenTuitionQuestion({
@@ -36,11 +36,7 @@ export function OpenTuitionQuestion({
     );
   return (
     <div className="grid justify-items-start gap-2">
-      <strong id="open-tuition-question">
-        {tuition.count === 1
-          ? formatMessage(copyPt.statusFormatOneOpenTuition, money(tuition.cents))
-          : formatMessage(copyPt.statusFormatOpenTuition, tuition.count, money(tuition.cents))}
-      </strong>
+      <strong id="open-tuition-question">{tuitionText(tuition)}</strong>
       <SegmentedControl
         size="sm"
         aria-labelledby="open-tuition-question"
@@ -52,9 +48,7 @@ export function OpenTuitionQuestion({
         <SegmentedControlItem value="END">{copyPt.statusEndContract}</SegmentedControlItem>
         <SegmentedControlItem value="KEEP">{copyPt.statusKeepCharging}</SegmentedControlItem>
       </SegmentedControl>
-      {choice && (
-        <p>{choice === "END" ? copyPt.statusEndContractHint : copyPt.statusKeepChargingHint}</p>
-      )}
+      {choice && <p>{choice === "KEEP" ? copyPt.statusKeepChargingHint : endingHint(tuition)}</p>}
       {missing && (
         <p role="alert" className="text-caption text-destructive">
           {copyPt.statusChooseOpenTuition}
@@ -64,19 +58,32 @@ export function OpenTuitionQuestion({
   );
 }
 
+type OpenTuition = Extract<Tuition, { kind: "open" }>;
+
+function tuitionText({ count, cents, contractIds }: OpenTuition): string {
+  if (count === 1) return formatMessage(copyPt.statusFormatOneOpenTuition, money(cents));
+  return contractIds.length === 1
+    ? formatMessage(copyPt.statusFormatOpenTuition, count, money(cents))
+    : formatMessage(
+        copyPt.statusFormatOpenTuitionContracts,
+        count,
+        money(cents),
+        contractIds.length,
+      );
+}
+
+const endingHint = ({ contractIds }: OpenTuition): string =>
+  contractIds.length === 1 ? copyPt.statusEndContractHint : copyPt.statusEndContractsHint;
+
 type TuitionDecision = Parameters<typeof OpenTuitionQuestion>[0] & {
   endsContract: boolean;
-  /** The contract being ended instead of changing the status directly. */
-  ending: string | null;
-  setEnding: (contractId: string | null) => void;
-  /** Runs `keep` when nothing is open or charging goes on; asks or opens the contract otherwise. */
-  answer: (keep: () => void) => void;
+  /** Runs `keep` when nothing is open or charging goes on; asks or opens the contracts otherwise. */
+  answer: (actions: { keep: () => void; end: (contractIds: string[]) => void }) => void;
 };
 
 export function useTuitionDecision(studentId: string, leaving: boolean): TuitionDecision {
   const [choice, setChoice] = useState<TuitionChoice | null>(null);
   const [asked, setAsked] = useState(false);
-  const [ending, setEnding] = useState<string | null>(null);
   const tuition = useOpenTuition(studentId, leaving);
   return {
     tuition,
@@ -84,12 +91,10 @@ export function useTuitionDecision(studentId: string, leaving: boolean): Tuition
     missing: asked && choice === null,
     onChoose: setChoice,
     endsContract: tuition.kind === "open" && choice === "END",
-    ending,
-    setEnding,
-    answer: (keep) => {
+    answer: ({ keep, end }) => {
       if (tuition.kind === "loading") return;
       if (tuition.kind !== "open" || choice === "KEEP") keep();
-      else if (choice === "END") setEnding(tuition.contractId);
+      else if (choice === "END") end(tuition.contractIds);
       else setAsked(true);
     },
   };
@@ -120,11 +125,10 @@ export function openTuition(
         cents: collection.balanceCents,
       })),
   );
-  const [first] = open;
-  if (!first) return { kind: "none" };
+  if (open.length === 0) return { kind: "none" };
   return {
     kind: "open",
-    contractId: first.contractId,
+    contractIds: [...new Set(open.map((row) => row.contractId))],
     count: open.reduce((sum, row) => sum + row.count, 0),
     cents: open.reduce((sum, row) => sum + row.cents, 0),
   };

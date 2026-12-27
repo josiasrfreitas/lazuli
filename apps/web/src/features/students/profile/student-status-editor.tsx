@@ -1,11 +1,11 @@
 "use client";
 import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
-import { Button, ToastAlert } from "@lazuli/ui";
+import { Alert, AlertDescription, Button, ToastAlert } from "@lazuli/ui";
 import { studentStatusSchema, STUDENT_STATUS_LABELS } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
 import { SelectControl } from "../../classes/form-controls";
-import { ContractTerminationDialog } from "./contract-termination-dialog";
+import { useEndingContracts } from "./ending-contracts";
 import type { StudentProfile } from "./logic";
 import { NoClassNotice } from "./no-class-notice";
 import { OpenTuitionQuestion, useTuitionDecision } from "./open-tuition-question";
@@ -35,7 +35,8 @@ export function StudentStatusEditor({
     },
   });
   const dirty = status !== profile.contact.status;
-  const { ending, setEnding, ...decision } = useTuitionDecision(
+  const ending = useEndingContracts({ profile, status, onFinished: onSaved });
+  const { answer, ...decision } = useTuitionDecision(
     profile.id,
     dirty && (status === "DROPPED" || status === "SUSPENDED"),
   );
@@ -46,7 +47,10 @@ export function StudentStatusEditor({
         onSubmit={(event) => {
           event.preventDefault();
           if (dirty && !change.isPending)
-            decision.answer(() => change.mutate({ id: profile.id, status }));
+            answer({
+              keep: () => change.mutate({ id: profile.id, status }),
+              end: ending.start,
+            });
         }}
       >
         <SelectControl
@@ -73,27 +77,20 @@ export function StudentStatusEditor({
           />
         )}
         <OpenTuitionQuestion {...decision} />
+        {ending.message && (
+          <Alert variant="warning">
+            <AlertDescription>{ending.message}</AlertDescription>
+          </Alert>
+        )}
         {change.error && <ToastAlert variant="destructive">{change.error.message}</ToastAlert>}
-        <div className={styles.editActions}>
-          <Button type="button" variant="ghost" disabled={change.isPending} onClick={onCancel}>
-            {copyPt.cancel}
-          </Button>
-          <Button
-            type="submit"
-            disabled={!dirty || decision.tuition.kind === "loading"}
-            loading={change.isPending}
-          >
-            {decision.endsContract ? copyPt.statusContinueToContract : copyPt.saveChanges}
-          </Button>
-        </div>
-      </form>
-      {ending && (
-        <EndingContract
-          {...{ status, onSaved }}
-          contractId={ending}
-          onClose={() => setEnding(null)}
+        <EditorActions
+          pending={change.isPending}
+          blocked={!dirty || decision.tuition.kind === "loading"}
+          endsContract={decision.endsContract}
+          onCancel={onCancel}
         />
-      )}
+      </form>
+      {ending.dialog}
     </>
   );
 }
@@ -114,24 +111,26 @@ function StatusConsequence({
   ) : null;
 }
 
-function EndingContract({
-  status,
-  contractId,
-  onClose,
-  onSaved,
+function EditorActions({
+  pending,
+  blocked,
+  endsContract,
+  onCancel,
 }: {
-  status: StudentProfile["contact"]["status"];
-  contractId: string;
-  onClose: () => void;
-  onSaved: () => void;
+  pending: boolean;
+  blocked: boolean;
+  endsContract: boolean;
+  onCancel: () => void;
 }): ReactElement {
   return (
-    <ContractTerminationDialog
-      contractId={contractId}
-      kind={status === "SUSPENDED" ? "PAUSE" : "WITHDRAWAL"}
-      onClose={onClose}
-      onDone={onSaved}
-    />
+    <div className={styles.editActions}>
+      <Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>
+        {copyPt.cancel}
+      </Button>
+      <Button type="submit" disabled={blocked} loading={pending}>
+        {endsContract ? copyPt.statusContinueToContract : copyPt.saveChanges}
+      </Button>
+    </div>
   );
 }
 
