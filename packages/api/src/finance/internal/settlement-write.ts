@@ -18,52 +18,62 @@ export async function persistSettlementAdjustments(input: {
   date: string;
   lines: SettlementLine[];
 }): Promise<void> {
-  for (const line of input.lines) {
-    const completed = line.later?.discount;
-    if (completed)
+  for (const line of input.lines)
+    for (const entry of settlementEntries(line, input.date))
       await input.database.installmentAdjustment.create({
         data: {
+          ...entry,
           installmentId: line.installmentId,
-          type: "DISCOUNT",
-          role: "RECEIPT_PUNCTUALITY",
-          amountCents: -completed.amountCents,
-          reason: completed.granted ? PUNCTUALITY_REASONS.granted : PUNCTUALITY_REASONS.onTime,
-          effectiveDate: toDateOnly(completed.date),
           createdById: input.staffUserId,
           updatedById: input.staffUserId,
         },
       });
-    const adjustments = [
-      {
-        type: "INTEREST" as const,
-        role: "RECEIPT_INTEREST" as const,
-        amountCents: line.quote.newInterestCents,
-        reason: "Juros contratuais",
-      },
-      {
-        type: "DISCOUNT" as const,
-        role: "RECEIPT_PUNCTUALITY" as const,
-        amountCents: -line.quote.discountCents,
-        reason: line.punctualityGranted ? PUNCTUALITY_REASONS.granted : PUNCTUALITY_REASONS.onTime,
-      },
-    ];
-    for (const adjustment of [
-      ...adjustments,
-      ...manualAdjustments(line),
-      ...forgivenAdjustments(line),
-    ]) {
-      if (adjustment.amountCents === 0) continue;
-      await input.database.installmentAdjustment.create({
-        data: {
-          ...adjustment,
-          installmentId: line.installmentId,
-          effectiveDate: toDateOnly(input.date),
-          createdById: input.staffUserId,
-          updatedById: input.staffUserId,
-        },
-      });
-    }
-  }
+}
+
+export type SettlementEntry = Pick<InstallmentAdjustment, "type" | "amountCents"> & {
+  role: NonNullable<InstallmentAdjustment["role"]>;
+  reason: string;
+  effectiveDate: Date;
+  chargeOnly?: boolean;
+  ratePct?: number | null;
+  rateMonthlyPct?: number | null;
+  rateBasisCents?: number | null;
+  overdueDays?: number | null;
+};
+
+/** Everything a receipt puts on the books besides the money itself. */
+export function settlementEntries(line: SettlementLine, date: string): SettlementEntry[] {
+  const effectiveDate = toDateOnly(date);
+  const completed = line.later?.discount;
+  const entries: SettlementEntry[] = [
+    {
+      type: "INTEREST",
+      role: "RECEIPT_INTEREST",
+      amountCents: line.quote.newInterestCents,
+      reason: "Juros contratuais",
+      effectiveDate,
+    },
+    {
+      type: "DISCOUNT",
+      role: "RECEIPT_PUNCTUALITY",
+      amountCents: -line.quote.discountCents,
+      reason: line.punctualityGranted ? PUNCTUALITY_REASONS.granted : PUNCTUALITY_REASONS.onTime,
+      effectiveDate,
+    },
+    ...[...manualAdjustments(line), ...forgivenAdjustments(line)].map((entry) => ({
+      ...entry,
+      effectiveDate,
+    })),
+  ];
+  if (completed)
+    entries.unshift({
+      type: "DISCOUNT",
+      role: "RECEIPT_PUNCTUALITY",
+      amountCents: -completed.amountCents,
+      reason: completed.granted ? PUNCTUALITY_REASONS.granted : PUNCTUALITY_REASONS.onTime,
+      effectiveDate: toDateOnly(completed.date),
+    });
+  return entries.filter((entry) => entry.amountCents !== 0);
 }
 
 /** Every fine and interest open on the payment date, cancelled when staff forgive them. */
@@ -82,17 +92,7 @@ function forgivenAdjustments(line: SettlementLine): ReturnType<typeof manualAdju
 }
 
 /** Fine and interest typed at the payment, recorded as charges with the rate they stood for. */
-function manualAdjustments(line: SettlementLine): {
-  type: "INTEREST" | "LATE_FEE" | "CORRECTION";
-  role: NonNullable<InstallmentAdjustment["role"]>;
-  amountCents: number;
-  reason: string;
-  chargeOnly: boolean;
-  ratePct?: number | null;
-  rateMonthlyPct?: number | null;
-  rateBasisCents?: number | null;
-  overdueDays?: number | null;
-}[] {
+function manualAdjustments(line: SettlementLine): Omit<SettlementEntry, "effectiveDate">[] {
   const charges = line.manualCharges;
   if (!charges) return [];
   const basis = {
