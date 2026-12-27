@@ -1,19 +1,9 @@
 "use client";
 import copyPt from "../../../i18n/pt";
-import { useEffect, useState, type FormEvent, type ReactElement } from "react";
+import { useState, type FormEvent, type ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { ArrowRight, Check, RefreshCw } from "lucide-react";
-import {
-  ToastAlert,
-  Alert,
-  Button,
-  Checkbox,
-  Dialog,
-  DialogBackdrop,
-  DialogCloseButton,
-  DialogContent,
-  DialogPortal,
-} from "@lazuli/ui";
+import { ToastAlert, Alert, Button, Checkbox } from "@lazuli/ui";
 import {
   contractRenegotiationConfirmSchema,
   contractRenegotiationPreviewSchema,
@@ -24,9 +14,6 @@ import { trpc } from "~/lib/trpc";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { TaskDialog, useValidation } from "~/features/shared/task-form";
 import { FinancialDialogLoading } from "~/features/financial-treatments/financial-dialog-loading";
-import { ContractTerminationDialog } from "./contract-termination-dialog";
-import { ContractRenegotiationMode } from "./contract-renegotiation-mode";
-import "./contract-renegotiation-dialog.css";
 import {
   RenegotiationFields,
   RenegotiationHistory,
@@ -39,6 +26,7 @@ const editSchema = contractRenegotiationPreviewSchema.extend({
   reason: contractRenegotiationConfirmSchema.shape.reason,
 });
 
+/** Lowers the tuition of a contract that goes on. Ending it is a separate action. */
 export function ContractRenegotiationDialog({
   contractId,
   onClose,
@@ -46,79 +34,24 @@ export function ContractRenegotiationDialog({
   contractId: string;
   onClose: () => void;
 }): ReactElement {
-  const [mode, setMode] = useState<"reduce" | "terminate">("reduce");
-  const [busy, setBusy] = useState(false);
-  return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogPortal>
-        <DialogBackdrop />
-        <DialogContent
-          data-size="wide"
-          data-layout="termination"
-          showCloseButton={false}
-          className="contract-renegotiation-content md:w-[calc(100vw-3rem)] md:max-w-[1120px] [&>[data-slot=dialog-footer]]:mt-4"
-        >
-          <DialogCloseButton aria-label={copyPt.close} disabled={busy} onClick={onClose} />
-          {mode === "terminate" ? (
-            <ContractTerminationDialog
-              contractId={contractId}
-              onClose={onClose}
-              onReduce={() => setMode("reduce")}
-              onBusyChange={setBusy}
-            />
-          ) : (
-            <ReductionDialog
-              contractId={contractId}
-              onClose={onClose}
-              onTerminate={() => setMode("terminate")}
-              onBusyChange={setBusy}
-            />
-          )}
-        </DialogContent>
-      </DialogPortal>
-    </Dialog>
-  );
-}
-
-function ReductionDialog({
-  contractId,
-  onClose,
-  onTerminate,
-  onBusyChange,
-}: {
-  contractId: string;
-  onClose: () => void;
-  onTerminate: () => void;
-  onBusyChange: (busy: boolean) => void;
-}): ReactElement {
   const options = trpc.finance.renegotiationOptions.useQuery(
     { contractId },
     { retry: false, refetchOnWindowFocus: false },
   );
-  if (options.data)
-    return (
-      <ReductionForm
-        options={options.data}
-        onClose={onClose}
-        onTerminate={onTerminate}
-        onBusyChange={onBusyChange}
-      />
-    );
+  if (options.data) return <ReductionForm options={options.data} onClose={onClose} />;
   return (
     <TaskDialog
-      embedded
-      title={copyPt.renegotiateContract}
+      title={copyPt.reduceMonthly}
       description={copyPt.checkTheConditionsBeforeYouConfirm}
       layout="termination"
       bodyLayout="termination"
       size="wide"
       compactHeader
-      headerAction={<ContractRenegotiationMode value="reduce" onChange={onTerminate} />}
       actionSize="sm"
       onClose={onClose}
       pending={false}
       formId="renegotiation-loading"
-      firstField="renegotiation-amount"
+      firstField=""
       submitLabel="Revisar renegociação"
       submitDisabled
       error={options.error?.message}
@@ -137,13 +70,9 @@ function ReductionDialog({
 function ReductionForm({
   options,
   onClose,
-  onTerminate,
-  onBusyChange,
 }: {
   options: RenegotiationOptions;
   onClose: () => void;
-  onTerminate: () => void;
-  onBusyChange: (busy: boolean) => void;
 }): ReactElement {
   const utils = trpc.useUtils();
   const draft = useReductionDraft();
@@ -154,7 +83,6 @@ function ReductionForm({
     },
   });
   const pending = draft.loading || save.isPending;
-  useEffect(() => onBusyChange(pending), [onBusyChange, pending]);
   const submit = createReductionSubmit({
     ...draft,
     options,
@@ -177,7 +105,6 @@ function ReductionForm({
       {...draft}
       options={options}
       onClose={onClose}
-      onTerminate={onTerminate}
       pending={pending}
       back={back}
       submit={submit}
@@ -190,7 +117,6 @@ function ReductionForm({
 type ReductionFormViewProps = {
   options: RenegotiationOptions;
   onClose: () => void;
-  onTerminate: () => void;
   pending: boolean;
   validation: ReturnType<typeof useValidation>;
   review: RenegotiationPreview | null;
@@ -263,23 +189,15 @@ function useReductionDraft(): ReductionDraft {
 }
 
 function ReductionFormView(props: ReductionFormViewProps): ReactElement {
-  const { options, onClose, onTerminate, pending, validation, review, back, acknowledged } = props;
+  const { options, onClose, pending, validation, review, back, acknowledged } = props;
   return (
     <TaskDialog
-      embedded
-      title={copyPt.renegotiateContract}
+      title={copyPt.reduceMonthly}
       description={options.studentName}
       layout="termination"
       bodyLayout="termination"
       size="wide"
       compactHeader
-      headerAction={
-        <ContractRenegotiationMode
-          value="reduce"
-          disabled={pending || Boolean(review)}
-          onChange={onTerminate}
-        />
-      }
       actionSize="sm"
       onClose={onClose}
       pending={pending}

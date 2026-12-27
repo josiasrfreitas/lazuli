@@ -1,5 +1,6 @@
 import {
   addContractMaterialInputSchema,
+  type AddContractMaterialInput,
   financeCancelMaterialOrderInputSchema,
   financeRemovePlannedBookInputSchema,
   z,
@@ -14,6 +15,16 @@ const CREATE_ORDER_ACTION = "finance.createOrder";
 const contractsProcedure = capabilityProcedure("contracts-receivables");
 
 /** Books inside a contract: plan several, add one, cancel one, drop one never charged. */
+function saleDescription(
+  { material }: AddContractMaterialInput,
+  contractId: string | null,
+): string {
+  if (material.receivedMethod) return "Pagamento de material registrado.";
+  return contractId
+    ? "Aquisição de material vinculada ao contrato."
+    : "Venda de livro sem contrato.";
+}
+
 export const contractMaterialProcedures = {
   planContractMaterials: contractsProcedure
     .input(
@@ -25,6 +36,7 @@ export const contractMaterialProcedures = {
           (rows) =>
             rows.every(
               (row) =>
+                row.contractId !== undefined &&
                 row.contractId === rows[0]?.contractId &&
                 row.material.schedule &&
                 !row.material.receivedMethod,
@@ -38,7 +50,8 @@ export const contractMaterialProcedures = {
         work: async (tx) => {
           const service = finance(tx, ctx.staffUser.id);
           const orders = [];
-          for (const line of input) orders.push(await service.addContractMaterial(line));
+          for (const line of input)
+            orders.push(await service.addContractMaterial(line, ctx.now ?? new Date()));
           return orders;
         },
         describe: async (orders, database) => ({
@@ -53,12 +66,11 @@ export const contractMaterialProcedures = {
     .mutation(({ ctx, input }) =>
       activityTransaction(ctx, {
         action: input.material.receivedMethod ? "finance.registerPayment" : CREATE_ORDER_ACTION,
-        work: (tx) => finance(tx, ctx.staffUser.id).addContractMaterial(input),
+        work: (tx) =>
+          finance(tx, ctx.staffUser.id).addContractMaterial(input, ctx.now ?? new Date()),
         describe: async (result, database) => ({
           subject: await orderSubject(database, result.orderId),
-          description: input.material.receivedMethod
-            ? "Pagamento de material registrado."
-            : "Aquisição de material vinculada ao contrato.",
+          description: saleDescription(input, result.contractId),
           deduplicationKey: `finance.createOrder:${result.orderId}`,
         }),
       }),

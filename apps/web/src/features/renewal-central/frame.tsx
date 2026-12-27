@@ -1,83 +1,10 @@
-import { useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useRef, type ReactElement, type ReactNode } from "react";
 
-import { useRouter } from "next/navigation";
+import { PagePath, type PagePathProps } from "@lazuli/ui";
 
-import { PagePath, SearchSelect, type PagePathProps, type SearchSelectOption } from "@lazuli/ui";
-
-import copyPt from "../../i18n/pt";
 import type { Central } from "./data";
-import { personHref } from "./location";
-import { useFocusOnArrival, useMemory } from "./memory";
-import { roomSchedule, roomTitle, type Board } from "./model";
-
-const MAX_RESULTS = 6;
-const MIN_LETTERS = 2;
-
-const plain = (text: string): string =>
-  text
-    .normalize("NFD")
-    .replaceAll(/\p{Diacritic}/gu, "")
-    .toLowerCase();
-
-type Found = SearchSelectOption & { href: string };
-
-/** Everyone of the semester, and who studies here and was not placed in it yet. */
-function findPeople(
-  board: Board | undefined,
-  { query, place }: { query: string; place: Central["place"] },
-): Found[] {
-  const wanted = plain(query.trim());
-  if (!board || wanted.length < MIN_LETTERS) return [];
-  const rooms = new Map(board.rooms.map((room) => [room.id, room]));
-  const placed = board.people.map((person) => {
-    const room = rooms.get(person.roomId ?? "");
-    return {
-      id: person.id,
-      label: person.name,
-      description: room ? `${roomTitle(room)}, ${roomSchedule(room)}` : copyPt.noClass,
-      href: personHref(person.id, place),
-    };
-  });
-  const others = board.unprepared.map(({ studentId, name }) => ({
-    id: studentId,
-    label: name,
-    description: copyPt.renewalNotPlaced,
-    href: `/alunos/${studentId}`,
-  }));
-  return [...placed, ...others]
-    .filter(({ label }) => plain(label).includes(wanted))
-    .slice(0, MAX_RESULTS);
-}
-
-function PersonSearch({ central: { board, place } }: { central: Central }): ReactElement {
-  const router = useRouter();
-  const { opened } = useMemory();
-  const [query, setQuery] = useState("");
-  const options = useMemo(() => findPeople(board, { query, place }), [board, place, query]);
-  return (
-    <div className="w-40 min-w-0 sm:w-72">
-      <SearchSelect
-        emptyMessage={copyPt.renewalNobodyFound}
-        loading={board === undefined}
-        minQueryLength={MIN_LETTERS}
-        name="person"
-        onClear={() => setQuery("")}
-        onQueryChange={setQuery}
-        onSelect={({ id }) => {
-          const found = options.find((option) => option.id === id);
-          setQuery("");
-          opened.current = id;
-          if (found) router.push(found.href);
-        }}
-        options={options}
-        placeholder={copyPt.searchStudents}
-        query={query}
-        showSearchIcon
-        value={null}
-      />
-    </div>
-  );
-}
+import { useFocusOnArrival } from "./memory";
+import { PersonSearch } from "./person-search";
 
 /**
  * One frame for the three levels: the path and the search on the first line, what qualifies the

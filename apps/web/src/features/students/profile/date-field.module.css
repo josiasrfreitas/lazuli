@@ -1,0 +1,19 @@
+.field {
+  display: grid;
+  min-width: 0;
+  gap: 0.25rem;
+}
+.control {
+  position: relative;
+}
+.calendar {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+}
+.problem {
+  color: var(--destructive);
+  font-size: var(--lz-text-caption);
+}

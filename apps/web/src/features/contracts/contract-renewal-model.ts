@@ -1,142 +1,37 @@
-"use client";
-import copyPt from "../../i18n/pt";
-import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import type { RouterOutputs } from "@lazuli/api";
-import { addCalendarMonths, previewMonthlyContract } from "@lazuli/domain";
-import { trpc } from "~/lib/trpc";
+import { addCalendarMonths, shortenedDueDay } from "@lazuli/domain";
+import type { CreateMonthlyContractInput } from "@lazuli/validators";
 import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
-import { maskDateBR, parseDateBR } from "~/lib/masks";
+import { parseDateBR } from "~/lib/masks";
 import {
   emptyContractFields,
   contractInputFromFields,
   payerDocumentFields,
+  previewContractInput,
   type ContractFields,
 } from "~/features/contracts/contract-form-model";
-import {
-  useContractFormState,
-  fieldErrors,
-  type ContractFormState,
-} from "~/features/contracts/new-contract-state";
+import { contractConfirmation, type ContractConfirmation } from "./contract-confirmation";
+import { fieldErrors } from "~/features/contracts/new-contract-state";
 
 const CENTS_PER_REAL = 100;
 const FULL_SCHOLARSHIP_PERCENT = 100;
 const CALENDAR_UTC_HOUR = 12;
 const ISO_DATE_LENGTH = 10;
-type RenewalTerms = RouterOutputs["finance"]["renewalTerms"];
-export type RenewalModel = {
-  state: ContractFormState;
-  restoreTerms: () => void;
+const FIRST_CONTRACT_MONTHS = 12;
+export type RenewalTerms = RouterOutputs["finance"]["renewalTerms"];
+export type ContractOffer = RenewalTerms["offer"];
+type RenewalSubmission =
+  | { status: "INVALID_DUE_DATE" }
+  | { status: "INVALID"; errors: ReturnType<typeof fieldErrors> }
+  | { status: "CONFIRM"; confirmation: ContractConfirmation }
+  | { status: "READY"; values: CreateMonthlyContractInput };
+/** Without `id` it is a first contract, on the school's own terms. */
+type RenewalDraft = {
+  data: { id?: string | undefined; dueDay?: number | undefined; offer: ContractOffer };
+  fields: ContractFields;
+  commandId: string;
   firstDueDate: string;
-  dueError: string;
-  preview: ReturnType<typeof previewMonthlyContract> | null;
-  pending: boolean;
-  error: string | undefined;
-  submit: (event: FormEvent<HTMLFormElement>) => void;
-  changeDueDate: (value: string) => void;
 };
-type RenewalDue = Pick<RenewalModel, "firstDueDate" | "dueError" | "changeDueDate"> & {
-  setDueError: Dispatch<SetStateAction<string>>;
-};
-
-export function useRenewalModel({
-  data,
-  onClose,
-  onSaved,
-}: {
-  data: RenewalTerms;
-  onClose: () => void;
-  onSaved: () => void;
-}): RenewalModel {
-  const [initial] = useState(() => emptyRenewalFields(data));
-  const state = useContractFormState(true, { initialFields: initial, suggestAgreementDate: false });
-  const due = useRenewalDueDate();
-  const restoreTerms = (): void => restoreRenewalTerms(data, { state, due });
-  const preview = renewalPreview({ data, state, firstDueDate: due.firstDueDate });
-  const utils = trpc.useUtils();
-  const mutation = trpc.finance.createMonthlyContract.useMutation({
-    onSuccess: async () => {
-      await invalidateRenewal(utils);
-      onSaved();
-      onClose();
-    },
-  });
-  const submit = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault();
-    if (mutation.isPending) return;
-    const values = contractInputFromFields(state.fields, state.commandId.current, data.id);
-    const parsedDate = parseDateBR(due.firstDueDate);
-    if (!parsedDate) {
-      due.setDueError(copyPt.enterAValidFirstDueDate);
-      return;
-    }
-    if (!values.success || !preview) {
-      state.setErrors(fieldErrors(values, Boolean(preview)));
-      return;
-    }
-    mutation.mutate({ ...values.data, firstDueDate: parsedDate, renewedFromId: data.id });
-  };
-  return {
-    state,
-    restoreTerms,
-    ...due,
-    preview,
-    pending: mutation.isPending,
-    error: mutation.error?.message,
-    submit,
-  };
-}
-
-export function emptyRenewalFields(data: RenewalTerms): ContractFields {
-  return {
-    ...emptyContractFields,
-    ...renewalPayerFields(data),
-    ...carriedBookFields(data),
-    materialPayment: "NONE",
-    studentId: data.student.id,
-    studentName: data.student.fullName,
-  };
-}
-
-async function invalidateRenewal(utils: ReturnType<typeof trpc.useUtils>): Promise<void> {
-  await Promise.all([
-    utils.finance.invalidate(),
-    utils.semesterOrganization.invalidate(),
-    utils.students.invalidate(),
-    utils.dashboard.invalidate(),
-  ]);
-}
-
-function restoreRenewalTerms(
-  data: RenewalTerms,
-  { state, due }: { state: ContractFormState; due: RenewalDue },
-): void {
-  const previous = initialRenewalFields(data);
-  for (const key of Object.keys(previous) as Array<keyof ContractFields>) {
-    const value = previous[key];
-    if (!key.startsWith("payer") && !key.startsWith("student") && value !== undefined) {
-      state.change(key, value);
-    }
-  }
-  due.changeDueDate(initialDueDate(data, previous.firstDueDate));
-  state.setErrors({});
-  if (data.material?.missingCount) {
-    state.setFieldError("materialStageIds", copyPt.sequenceDoesNotHaveEnoughBooksRemoveEmptySpaces);
-  }
-}
-
-function useRenewalDueDate(): RenewalDue {
-  const [firstDueDate, setFirstDueDate] = useState("");
-  const [dueError, setDueError] = useState("");
-  return {
-    firstDueDate,
-    dueError,
-    setDueError,
-    changeDueDate: (value) => {
-      setFirstDueDate(maskDateBR(value));
-      setDueError("");
-    },
-  };
-}
 
 export function initialRenewalFields(data: RenewalTerms): ContractFields {
   const next = new Date(`${data.endsOn}T12:00:00Z`);
@@ -144,7 +39,7 @@ export function initialRenewalFields(data: RenewalTerms): ContractFields {
   const start = next.toISOString().slice(0, ISO_DATE_LENGTH);
   return {
     ...emptyContractFields,
-    ...renewalMaterialFields(data),
+    materialPayment: "NONE",
     studentId: data.student.id,
     studentName: data.student.fullName,
     payerId: data.payer.id,
@@ -162,20 +57,62 @@ export function initialRenewalFields(data: RenewalTerms): ContractFields {
     endsOn: formatDateOnlyBR(addCalendarMonths(start, data.durationMonths)),
     paymentPlan: data.installmentCount === data.durationMonths ? "common" : "special",
     installmentCount: String(data.installmentCount),
+    ...lateFields(data.offer),
   };
 }
 
-function renewalPayerFields(data: RenewalTerms): Partial<ContractFields> {
+/** The discount and the late terms arrive written out, so changing one starts from what is there. */
+function lateFields(
+  offer: ContractOffer,
+): Pick<ContractFields, "punctualityDiscountPct" | "fixedLateFee" | "interestRatePct"> {
   return {
-    payerMode: "existing",
-    payerId: data.payer.id,
-    payerLabel: data.payer.name,
-    payerName: data.payer.name,
-    ...payerDocumentFields(data.payer),
-    payerPhone: data.payer.phone ?? "",
-    payerEmail: data.payer.email ?? "",
+    punctualityDiscountPct: percentText(offer.punctualityDiscountPct),
+    interestRatePct: percentText(offer.interestRatePctMonthly),
+    ...(offer.fixedLateFeeCents == null
+      ? {}
+      : { fixedLateFee: (offer.fixedLateFeeCents / CENTS_PER_REAL).toFixed(2) }),
   };
 }
+
+/** A first contract starts from what the school offers. */
+export function firstContractFields({
+  student,
+  offer,
+  startsOn,
+}: {
+  student: { id: string; fullName: string };
+  offer: ContractOffer | null | undefined;
+  startsOn: string;
+}): ContractFields {
+  return {
+    ...emptyContractFields,
+    materialPayment: "NONE",
+    studentId: student.id,
+    studentName: student.fullName,
+    agreedOn: formatDateOnlyBR(toDateOnlySaoPaulo(new Date())),
+    ...firstContractPeriod(startsOn),
+    ...(offer
+      ? {
+          monthlyAmount: (offer.tuitionCeilingCents / CENTS_PER_REAL).toFixed(2),
+          ...lateFields(offer),
+        }
+      : {}),
+  };
+}
+
+/** One year from the first class. */
+export function firstContractPeriod(
+  startsOn: string,
+): Pick<ContractFields, "firstDueDate" | "endsOn"> {
+  return {
+    firstDueDate: formatDateOnlyBR(startsOn),
+    endsOn: formatDateOnlyBR(addCalendarMonths(startsOn, FIRST_CONTRACT_MONTHS)),
+  };
+}
+
+/** Blank says the contract goes without the term; zero is written out. */
+const percentText = (value: number | null): string =>
+  value === null ? "" : String(value).replace(".", ",");
 
 type CarriedBook = NonNullable<RenewalTerms["material"]>["carriedBooks"][number];
 
@@ -199,35 +136,13 @@ function renewalBook(data: RenewalTerms, stageId: string): RenewalBook {
   };
 }
 
-/** Books only planned before stay visible even when the person does not reuse the old terms. */
-function carriedBookFields(data: RenewalTerms): Partial<ContractFields> {
-  const carried = carriedBooks(data);
-  if (carried.length === 0) return {};
-  return {
-    materialBooks: JSON.stringify(carried.map((book) => renewalBook(data, book.stageId))),
-  };
-}
-
-function renewalMaterialFields(data: RenewalTerms): Partial<ContractFields> {
-  const material = data.material;
-  if (!material) return { materialPayment: "NONE" };
-  return {
-    materialBooks: JSON.stringify(material.stageIds.map((stageId) => renewalBook(data, stageId))),
-    materialStageIds: material.stageIds.join(","),
-    materialCategory: material.category,
-    materialPayment: material.payment,
-    materialInstallments: String(material.installmentCount),
-    materialCardFeeMode: material.cardFeePct === null ? "REFERENCE" : "CUSTOM",
-    materialCardFeePct: material.cardFeePct === null ? "" : String(material.cardFeePct),
-    materialScholarshipMode: renewalScholarshipMode(material.scholarshipPct),
-    materialScholarshipPct: material.scholarshipPct ? String(material.scholarshipPct) : "",
-    materialScholarshipAgreement: material.scholarshipAgreement ?? "",
-    materialPriceMode: material.priceOverrideCents === null ? "REFERENCE" : "CUSTOM",
-    materialCustomPrice:
-      material.priceOverrideCents === null
-        ? ""
-        : (material.priceOverrideCents / CENTS_PER_REAL).toFixed(2),
-  };
+/** The books to review, in the shape the Material step edits. */
+export function renewalBooks(data: RenewalTerms | null, stageIds: readonly string[]): string {
+  return JSON.stringify(
+    stageIds.map((stageId) =>
+      data ? renewalBook(data, stageId) : { stageId, acquisitionSemester: null },
+    ),
+  );
 }
 
 function renewalScholarshipMode(percent: number): ContractFields["scholarshipMode"] {
@@ -235,54 +150,45 @@ function renewalScholarshipMode(percent: number): ContractFields["scholarshipMod
   return percent > 0 ? "PARTIAL" : "NONE";
 }
 
-function initialDueDate(data: RenewalTerms, firstDueDate: string): string {
-  const start = new Date(`${parseDateBR(firstDueDate)}T12:00:00Z`);
-  const date = new Date(
-    Date.UTC(
-      start.getUTCFullYear(),
-      start.getUTCMonth(),
-      Math.min(
-        data.dueDay,
-        new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate(),
-      ),
-      CALENDAR_UTC_HOUR,
-    ),
-  );
-  if (date < start) {
-    date.setUTCDate(1);
-    date.setUTCMonth(date.getUTCMonth() + 1);
-    date.setUTCDate(
-      Math.min(
-        data.dueDay,
-        new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate(),
-      ),
+/** The usual due day, on or after a date. */
+export function dueOnOrAfter(from: string, dueDay: number): string {
+  const start = new Date(`${from}T12:00:00Z`);
+  const inMonth = (offset: number): Date => {
+    const month = start.getUTCMonth() + offset;
+    const lastDay = new Date(Date.UTC(start.getUTCFullYear(), month + 1, 0)).getUTCDate();
+    return new Date(
+      Date.UTC(start.getUTCFullYear(), month, Math.min(dueDay, lastDay), CALENDAR_UTC_HOUR),
     );
-  }
-  return formatDateOnlyBR(date.toISOString().slice(0, ISO_DATE_LENGTH));
+  };
+  const date = inMonth(0) < start ? inMonth(1) : inMonth(0);
+  return date.toISOString().slice(0, ISO_DATE_LENGTH);
 }
 
-function renewalPreview({
-  data,
-  state,
-  firstDueDate,
-}: {
-  data: RenewalTerms;
-  state: ContractFormState;
-  firstDueDate: string;
-}): ReturnType<typeof previewMonthlyContract> | null {
-  const parsed = contractInputFromFields(state.fields, state.commandId.current, data.id);
-  const dueDate = parseDateBR(firstDueDate);
-  if (!parsed.success || !dueDate) return null;
-  try {
-    return previewMonthlyContract({
-      ...data.offer,
-      ...parsed.data,
-      firstDueDate: dueDate,
-      punctualityDiscountPct:
-        parsed.data.punctualityDiscountPct ?? data.offer.punctualityDiscountPct,
-    });
-  } catch {
-    /* Invalid drafts remain editable until submission. */
-    return null;
-  }
+/** The terms as they would be sent: the first due date has its own field in this form. */
+export function renewalInput(
+  draft: RenewalDraft,
+): ReturnType<typeof contractInputFromFields> | null {
+  const firstDueDate = parseDateBR(draft.firstDueDate);
+  if (!firstDueDate) return null;
+  // The books are checked against the first due date, so it has to be there from the start.
+  const fields = { ...draft.fields, billingFirstDueDate: draft.firstDueDate };
+  const parsed = contractInputFromFields(fields, draft.commandId, draft.data.id);
+  if (!parsed.success) return parsed;
+  // Payments on day 31 go on after a February that ends earlier.
+  const agreedDay = draft.data.dueDay;
+  const dueDay = agreedDay ? shortenedDueDay(firstDueDate, agreedDay) : undefined;
+  return { ...parsed, data: { ...parsed.data, ...(dueDay && { dueDay }) } };
+}
+
+/** What happens when the person finishes: only values already confirmed as shown are sent. */
+export function renewalSubmission(draft: RenewalDraft, confirmedKey: string): RenewalSubmission {
+  const { offer } = draft.data;
+  const values = renewalInput(draft);
+  if (!values) return { status: "INVALID_DUE_DATE" };
+  const preview = previewContractInput(values, offer);
+  if (!values.success || !preview)
+    return { status: "INVALID", errors: fieldErrors(values, Boolean(preview)) };
+  const confirmation = contractConfirmation(values, offer);
+  if (confirmation && confirmation.key !== confirmedKey) return { status: "CONFIRM", confirmation };
+  return { status: "READY", values: values.data };
 }

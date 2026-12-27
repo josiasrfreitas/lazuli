@@ -1,5 +1,5 @@
 import type { DatabaseClient, Prisma, TransactionClient } from "@lazuli/db";
-import { saoPauloDateOnly } from "@lazuli/domain";
+import { placementProgressEnd, saoPauloDateOnly } from "@lazuli/domain";
 
 import { canApplyEntry } from "./contract-coverage.js";
 import { reconcileDueSemesterPlacements } from "./semester-placements.js";
@@ -14,6 +14,7 @@ const actionSelection = {
   kind: true,
   effectiveDate: true,
   exitReason: true,
+  justification: true,
 } satisfies Prisma.EnrollmentActionSelect;
 
 /** A bounded batch must carry both halves of a published semester movement. */
@@ -55,10 +56,7 @@ export async function processDueEnrollmentActions(input: {
   let applied = 0;
   for (const action of due) {
     const startsMembership = action.kind === "ENTRY" || action.kind === "RETURN";
-    if (startsMembership && !(await canApplyEntry(input.database, action))) {
-      await cancelIneligibleEntry(input, action);
-      continue;
-    }
+    if (startsMembership && (await withdrawnEntry(input, action))) continue;
     const claimed = await input.database.enrollmentAction.updateMany({
       where: { id: action.id, status: "SCHEDULED" },
       data: { status: "APPLIED" },
@@ -66,18 +64,65 @@ export async function processDueEnrollmentActions(input: {
     if (claimed.count === 0) continue;
     if ((action.kind === "PAUSE" || action.kind === "EXIT") && !(await applyExit(input, action)))
       continue;
-    if (startsMembership) {
-      await input.database.student.updateMany({
-        where: {
-          status: "INTAKE",
-          enrollments: { some: { id: action.enrollmentId, deletedAt: null, exitDate: null } },
-        },
-        data: { status: "ACTIVE" },
-      });
-    }
+    if (startsMembership) await activateStudent(input.database, action);
     applied += 1;
   }
   return applied;
+}
+
+async function activateStudent(database: Database, action: DueAction): Promise<void> {
+  await database.student.updateMany({
+    where: {
+      status: { not: "ACTIVE" },
+      enrollments: { some: { id: action.enrollmentId, deletedAt: null, exitDate: null } },
+    },
+    data: { status: "ACTIVE" },
+  });
+}
+
+/** An entry that can no longer happen leaves the schedule instead of being applied. */
+async function withdrawnEntry(
+  input: { database: Database; now: Date },
+  action: DueAction,
+): Promise<boolean> {
+  if (await canApplyEntry(input.database, action)) return returnedForReview(input, action);
+  await cancelIneligibleEntry(input, action);
+  return true;
+}
+
+/**
+ * A student who has left for good comes back only through an entry that staff scheduled knowing it,
+ * which carries a note. An older one is withdrawn, and the log tells staff to decide.
+ */
+async function returnedForReview(
+  input: { database: Database; now: Date },
+  action: DueAction,
+): Promise<boolean> {
+  if (action.justification) return false;
+  const { student, class: schoolClass } = await input.database.enrollment.findUniqueOrThrow({
+    where: { id: action.enrollmentId },
+    select: {
+      student: { select: { id: true, fullName: true, status: true } },
+      class: { select: { portalClassName: true } },
+    },
+  });
+  if (student.status !== "DROPPED" && student.status !== "COMPLETED") return false;
+  await cancelIneligibleEntry(input, action);
+  await input.database.activityEvent.create({
+    data: {
+      actorName: "Sistema",
+      area: "PEDAGOGICAL",
+      action: "enrollment.entryRequiresReview",
+      title: "Entrada em turma não aplicada: confira",
+      subjectType: "student",
+      subjectId: student.id,
+      subjectName: student.fullName,
+      description: `A entrada na turma ${schoolClass.portalClassName} tinha sido agendada antes de o aluno sair da escola. Se ele vai voltar, coloque-o na turma de novo.`,
+      occurredAt: input.now,
+      deduplicationKey: `enrollment-review:${action.id}`,
+    },
+  });
+  return true;
 }
 
 async function cancelIneligibleEntry(
@@ -115,9 +160,17 @@ async function applyExit(
     });
     return false;
   }
+  const placement = await input.database.semesterPlacement.findFirst({
+    where: { sourceExitActionId: action.id, publishedAt: { not: null }, deletedAt: null },
+    select: { mode: true },
+  });
   await input.database.pedagogicalProgress.updateMany({
     where: { enrollmentId: action.enrollmentId, endDate: null, deletedAt: null },
-    data: { endDate: action.effectiveDate, endReason: reason },
+    data: {
+      endDate: action.effectiveDate,
+      // Leaving for the next class also says whether the stage was finished or will be repeated.
+      endReason: placement ? placementProgressEnd(placement.mode) : reason,
+    },
   });
   await input.database.enrollment.update({
     where: { id: action.enrollmentId },

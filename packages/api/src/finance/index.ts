@@ -30,6 +30,7 @@ import type {
 } from "@lazuli/validators";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { readContract } from "./internal/contract-detail.js";
+import { setContractEnrollmentFee } from "./internal/contract-enrollment-fee.js";
 import { cancelMaterialOrder } from "./internal/material-cancellation.js";
 import { removePlannedBook } from "./internal/planned-book-removal.js";
 import { addContractMaterial, contractMaterialOptions } from "./internal/contract-materials.js";
@@ -38,6 +39,8 @@ import { readStudentPeriods } from "./internal/student-periods.js";
 import { readStudentMaterials } from "./internal/student-materials.js";
 import type {
   AddContractMaterialInput,
+  ContractEnrollmentFeeInput,
+  FinanceCancelChargeInput,
   FinanceCancelMaterialOrderInput,
   FinanceRemovePlannedBookInput,
 } from "@lazuli/validators";
@@ -45,7 +48,11 @@ import {
   previewContractTermination,
   confirmContractTermination,
 } from "./internal/contract-termination.js";
-import type { ContractTerminationConfirm } from "@lazuli/validators";
+import {
+  reviewTerminationUndo,
+  undoContractTermination,
+} from "./internal/contract-termination-undo.js";
+import type { ContractTerminationConfirm, ContractTerminationUndo } from "@lazuli/validators";
 import { readAnalytics } from "./internal/analytics.js";
 import { readStudentSummary } from "./internal/student-summary.js";
 import { readContractInstallments } from "./internal/contract-installments.js";
@@ -82,7 +89,8 @@ import {
   receivablesSnapshot,
   type OverdueListResult,
 } from "./internal/ledger-read.js";
-import { createOrder, updateOrder, type OrderScheduleResult } from "./internal/orders.js";
+import { cancelCharge, updateOrder } from "./internal/charge-changes.js";
+import { createOrder, type OrderScheduleResult } from "./internal/orders.js";
 import { createPayer } from "./internal/payers.js";
 import {
   findPaymentCommand,
@@ -145,6 +153,9 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     previewTermination: (id, now) => previewContractTermination(db, { contractId: id, now }),
     confirmTermination: (values, now) =>
       confirmContractTermination({ database: db, values, now, staffUserId }),
+    reviewTerminationUndo: (contractId, now) => reviewTerminationUndo(db, { contractId, now }),
+    undoTermination: (values, now) =>
+      undoContractTermination({ database: db, values, now, staffUserId }),
     // The dataset entry point binds the approved request to its transaction.
     receivablesDataset: async () => {
       const dataset = await import("./internal/receivables-dataset.js");
@@ -164,10 +175,13 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     previewPayments: (values, now) => previewPayments({ database: db, values, now }),
     confirmPayments: (values, now) => confirmPayments({ database: db, values, staffUserId, now }),
     readContract: (id, now) => readContract(db, { id, now }),
-    addContractMaterial: (values) => addContractMaterial({ database: db, staffUserId, values }),
+    addContractMaterial: (values, now = new Date()) =>
+      addContractMaterial({ database: db, staffUserId, values, now }),
     cancelMaterialOrder: (values, now) =>
       cancelMaterialOrder({ database: db, staffUserId, values, now }),
     removePlannedBook: (values) => removePlannedBook(db, values),
+    setContractEnrollmentFee: (values, now) =>
+      setContractEnrollmentFee({ database: db, staffUserId, values, now }),
     contractMaterialOptions: () => contractMaterialOptions(db),
     readSettings: () => readSettings(db),
     readMaterialPrice: () => readMaterialPrice(db),
@@ -180,6 +194,7 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     readContractOffer: () => readContractOffer(db),
     createOrder: (values) => createOrder({ database: db, values, staffUserId }),
     updateOrder: (values) => updateOrder({ database: db, values, staffUserId }),
+    cancelCharge: (values, now) => cancelCharge({ database: db, staffUserId, values, now }),
     registerPayment: (values) => registerPayment({ database: db, values, staffUserId }),
     paymentReversalOptions: (paymentEntryId) => paymentReversalOptions(db, paymentEntryId),
     reversePayment: (values, now) => reversePayment({ database: db, values, staffUserId, now }),
@@ -276,7 +291,10 @@ export interface FinanceModule
   ) => ReturnType<typeof undoTreatment>;
   treatmentHistory: (studentId: string) => ReturnType<typeof treatmentHistory>;
   readContract: (id: string, now: Date) => ReturnType<typeof readContract>;
-  addContractMaterial: (values: AddContractMaterialInput) => ReturnType<typeof addContractMaterial>;
+  addContractMaterial: (
+    values: AddContractMaterialInput,
+    now?: Date,
+  ) => ReturnType<typeof addContractMaterial>;
   cancelMaterialOrder: (
     values: FinanceCancelMaterialOrderInput,
     now: Date,
@@ -284,6 +302,10 @@ export interface FinanceModule
   removePlannedBook: (
     values: FinanceRemovePlannedBookInput,
   ) => ReturnType<typeof removePlannedBook>;
+  setContractEnrollmentFee: (
+    values: ContractEnrollmentFeeInput,
+    now: Date,
+  ) => ReturnType<typeof setContractEnrollmentFee>;
   contractMaterialOptions: () => ReturnType<typeof contractMaterialOptions>;
   studentMaterials: (values: {
     studentId: string;
@@ -299,6 +321,14 @@ export interface FinanceModule
     values: ContractTerminationConfirm,
     now: Date,
   ) => ReturnType<typeof confirmContractTermination>;
+  reviewTerminationUndo: (
+    contractId: string,
+    now: Date,
+  ) => ReturnType<typeof reviewTerminationUndo>;
+  undoTermination: (
+    values: ContractTerminationUndo,
+    now: Date,
+  ) => ReturnType<typeof undoContractTermination>;
   studentSummary: (values: {
     studentId: string;
     now: Date;
@@ -356,7 +386,8 @@ export interface FinanceModule
   ) => Promise<OrderScheduleResult>;
   updateOrder: (
     values: z.infer<typeof financeUpdateOrderInputSchema>,
-  ) => Promise<OrderScheduleResult>;
+  ) => ReturnType<typeof updateOrder>;
+  cancelCharge: (values: FinanceCancelChargeInput, now: Date) => ReturnType<typeof cancelCharge>;
   registerPayment: (
     values: z.infer<typeof financeRegisterPaymentInputSchema>,
   ) => Promise<RegisterPaymentResult>;
@@ -392,6 +423,11 @@ export interface FinanceModule
 
 export type { BatchReconcileResult } from "./internal/batch-reconcile.js";
 export type { AddInstallmentAdjustmentResult, WaiveInstallmentResult } from "./treatments/index.js";
+export {
+  lockOrderInstallments,
+  readStudentRemovalFinance,
+  type StudentRemovalFinance,
+} from "./internal/student-removal.js";
 export type { OverdueListResult } from "./internal/ledger-read.js";
 export type { OrderScheduleResult } from "./internal/orders.js";
 export type { RegisterPaymentResult } from "./internal/register-payment.js";
@@ -428,8 +464,8 @@ export {
 } from "./internal/pending-students.js";
 
 // The analytical adapter uses the same ledger definitions as finance analytics.
-export { ledgerQuery } from "./internal/installments-query.js";
-export { buildStudentPeriods } from "./internal/student-periods.js";
+export { ledgerQuery, forecastQuery, forecastBalance } from "./internal/installments-query.js";
+export { buildStudentPeriods, settlementOrderIds } from "./internal/student-periods.js";
 export { enrollmentMaterialOutlook } from "./internal/upcoming-material.js";
 export { installmentDetails } from "./internal/installment-details.js";
 export { installmentSnapshot } from "./internal/installments.js";

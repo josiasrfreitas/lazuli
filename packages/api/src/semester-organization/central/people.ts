@@ -37,6 +37,7 @@ export type Person = Pick<
   Status &
   Academic & {
     name: string;
+    birthDate: string | null;
     stage: string | null;
     origin: string | null;
     roomId: string | null;
@@ -250,6 +251,7 @@ function identity(
   | "version"
   | "studentId"
   | "name"
+  | "birthDate"
   | "stageId"
   | "stage"
   | "trackId"
@@ -261,6 +263,7 @@ function identity(
     version: row.version,
     studentId: row.studentId,
     name: row.student.fullName,
+    birthDate: row.student.birthDate && dateOnly(row.student.birthDate),
     stageId: row.stageId,
     stage: row.stage?.name ?? null,
     trackId: row.trackId,

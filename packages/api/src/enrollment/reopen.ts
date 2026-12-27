@@ -1,0 +1,152 @@
+import type { TransactionClient } from "@lazuli/db";
+import { membershipSelect } from "./returning-seats.js";
+
+type Database = Pick<
+  TransactionClient,
+  | "admissionCandidate"
+  | "enrollment"
+  | "enrollmentAction"
+  | "pedagogicalProgress"
+  | "semesterPlacementRevision"
+>;
+type Stamped = {
+  studentId: string;
+  /** The instant of the operation being undone, which it stamped on every row it touched. */
+  at: Date;
+};
+
+export type ReopenedMembership = {
+  id: string;
+  entryDate: Date;
+  exitDate: Date | null;
+  class: {
+    id: string;
+    portalClassName: string;
+    scheduleType: string;
+    capacity: number;
+    status: string;
+  };
+};
+
+/** The database refuses reopening in an archived class, so those stay in the history. */
+export async function closedMemberships(
+  database: Database,
+  { studentId, ids }: { studentId: string; ids: string[] },
+): Promise<{ open: ReopenedMembership[]; archived: ReopenedMembership[] }> {
+  const rows = await database.enrollment.findMany({
+    where: { id: { in: ids }, studentId, deletedAt: null, exitDate: { not: null } },
+    select: membershipSelect,
+    orderBy: { id: "asc" },
+  });
+  const archived = rows.filter((row) => row.class.status === "ARCHIVED");
+  return { open: rows.filter((row) => row.class.status !== "ARCHIVED"), archived };
+}
+
+/** Takes back the closure: the student is in the class as if never having left. */
+export async function reopenEnrollment(
+  database: Database,
+  {
+    membership,
+    staffUserId,
+    now,
+  }: { membership: ReopenedMembership; staffUserId: string; now: Date },
+): Promise<void> {
+  const { id, exitDate } = membership;
+  const progress = await database.pedagogicalProgress.findFirst({
+    where: { enrollmentId: id, deletedAt: null, endDate: exitDate },
+    orderBy: [{ startDate: "desc" }, { createdAt: "desc" }],
+    select: { id: true },
+  });
+  const closure = await database.enrollmentAction.findFirst({
+    where: { enrollmentId: id, kind: { in: ["EXIT", "PAUSE"] }, status: "APPLIED" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { id: true },
+  });
+  await database.enrollment.update({
+    where: { id },
+    data: { exitDate: null, exitReason: null },
+  });
+  if (progress)
+    await database.pedagogicalProgress.update({
+      where: { id: progress.id },
+      data: { endDate: null, endReason: null },
+    });
+  if (closure)
+    await database.enrollmentAction.update({
+      where: { id: closure.id },
+      data: { status: "CANCELLED", cancelledAt: now, cancelledById: staffUserId },
+    });
+}
+
+/**
+ * Entries, returns and departures that the operation cancelled. Those of a published next period
+ * went back to its review and are published again from there.
+ */
+export async function cancelledMovements(
+  database: Database,
+  { studentId, at }: Stamped,
+): Promise<{ actionIds: string[]; memberships: ReopenedMembership[]; toRepublish: number }> {
+  const reviews = await database.semesterPlacementRevision.findMany({
+    where: { createdAt: at, action: "REQUIRES_REVIEW", placement: { studentId } },
+    select: { snapshot: true },
+  });
+  const published = reviews.flatMap(({ snapshot }) =>
+    typeof snapshot === "object" && snapshot !== null && !Array.isArray(snapshot)
+      ? [snapshot.entryActionId, snapshot.sourceExitActionId]
+      : [],
+  );
+  const actions = await database.enrollmentAction.findMany({
+    where: {
+      id: { notIn: published.filter((id) => typeof id === "string") },
+      status: "CANCELLED",
+      cancelledAt: at,
+      deletedAt: null,
+      enrollment: { studentId },
+    },
+    select: { id: true, enrollmentId: true },
+  });
+  const memberships = await database.enrollment.findMany({
+    where: { id: { in: actions.map((row) => row.enrollmentId) }, deletedAt: at },
+    select: membershipSelect,
+  });
+  return {
+    actionIds: actions.map(({ id }) => id),
+    memberships,
+    toRepublish: reviews.length,
+  };
+}
+
+export async function restoreMovements(
+  database: Database,
+  {
+    studentId,
+    at,
+    actionIds,
+    memberships,
+  }: Stamped & { actionIds: string[]; memberships: ReopenedMembership[] },
+): Promise<void> {
+  const ids = memberships.map(({ id }) => id);
+  await database.enrollment.updateMany({
+    where: { id: { in: ids }, deletedAt: at },
+    data: { deletedAt: null },
+  });
+  await database.pedagogicalProgress.updateMany({
+    where: { enrollmentId: { in: ids }, deletedAt: at },
+    data: { deletedAt: null },
+  });
+  await database.enrollmentAction.updateMany({
+    where: { id: { in: actionIds } },
+    data: { status: "SCHEDULED", cancelledAt: null, cancelledById: null },
+  });
+  const [first] = ids;
+  if (first)
+    await database.admissionCandidate.updateMany({
+      where: { studentId, status: "WAITING", enrollmentId: null, allocationPendingAt: at },
+      data: {
+        status: "ENROLLED",
+        enrollmentId: first,
+        allocationPendingAt: null,
+        allocationPendingReason: null,
+      },
+    });
+}

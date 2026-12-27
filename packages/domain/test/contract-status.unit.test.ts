@@ -4,6 +4,7 @@ import { it } from "node:test";
 import {
   deriveContractFinancialSummary,
   deriveContractServiceStatus,
+  suggestContractForDate,
 } from "../src/contract-status.js";
 
 for (const [instant, expected] of [
@@ -181,4 +182,22 @@ void it("does not infer payment for a plan with no installments", () => {
   });
   assert.equal(result.status, "SEM_SALDO");
   assert.deepEqual(result.paymentProgress, { paid: 0, total: 0, waived: 0, cancelled: 0 });
+});
+
+void it("suggests the contract whose inclusive term covers the date", () => {
+  const first = { id: "first", startsOn: "2025-01-10", endsOn: "2026-01-10" };
+  const second = { id: "second", startsOn: "2026-01-11", endsOn: "2027-01-11" };
+  const contracts = [second, { id: "imported", startsOn: null, endsOn: null }, first];
+  assert.equal(suggestContractForDate(contracts, "2025-01-10"), first);
+  assert.equal(suggestContractForDate(contracts, "2026-01-10"), first);
+  assert.equal(suggestContractForDate(contracts, "2026-01-11"), second);
+  assert.equal(suggestContractForDate(contracts, "2027-01-12"), null);
+  assert.equal(suggestContractForDate(contracts, "2025-01-09"), null);
+});
+
+void it("prefers the most recently started contract when terms overlap", () => {
+  const older = { id: "older", startsOn: "2026-01-01", endsOn: "2026-12-31" };
+  const newer = { id: "newer", startsOn: "2026-06-01", endsOn: "2027-05-31" };
+  assert.equal(suggestContractForDate([older, newer], "2026-07-01"), newer);
+  assert.equal(suggestContractForDate([newer, older], "2026-07-01"), newer);
 });

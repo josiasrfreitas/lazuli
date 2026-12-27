@@ -6,7 +6,7 @@ import type { RouterOutputs } from "@lazuli/api";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import type { FinancialTreatmentPreview } from "@lazuli/validators";
 import { firstTwoNames, formatBRLFromCents as money } from "~/lib/format";
-import { chargeLabel } from "~/features/installments/payment/payment-lines";
+import { positionedChargeLabel } from "~/features/installments/payment/payment-lines";
 import { parseDateBR } from "~/lib/masks";
 import { trpc } from "~/lib/trpc";
 import { useScrollToError } from "~/lib/scroll-to-error";
@@ -246,7 +246,7 @@ function balanceChanges(shown: TreatmentRow[], current: TreatmentRow[]): string 
     return [
       formatMessage(
         copyPt.formatTreatmentBalanceChanged,
-        `${chargeLabel(row)} (${firstTwoNames(row.party.name)})`,
+        `${positionedChargeLabel(row)} (${firstTwoNames(row.party.name)})`,
         money(row.balanceCents),
         money(fresh.balanceCents),
       ),

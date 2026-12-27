@@ -41,6 +41,14 @@ const origin = {
   MATERIAL: "Material",
   OTHER: "Outro",
 };
+/** The same name the screens show: what staff wrote replaces "Outro" and completes the others. */
+function chargeName(row: {
+  origin: keyof typeof origin;
+  description?: string | null | undefined;
+}): string {
+  if (!row.description) return origin[row.origin];
+  return row.origin === "OTHER" ? row.description : `${origin[row.origin]} · ${row.description}`;
+}
 type Source = TableExportRequest["source"];
 type Filters<Listing extends Source["listing"]> = Extract<Source, { listing: Listing }>["filters"];
 /** `finance`: whether the requester holds contracts-receivables, for the student finance column. */
@@ -324,7 +332,7 @@ function installmentExport(
         rows: rows.map((row) => [
           row.payer.name,
           row.beneficiaries.map((beneficiary) => beneficiary.fullName).join(", "),
-          origin[row.origin],
+          chargeName(row),
           row.sequenceNumber,
           date(row.dueDate),
           money(row.expectedAmountCents),
@@ -343,7 +351,7 @@ async function cashExport(
 ): Promise<ExportTable> {
   const data = await finance(db, actor).analytics({ year: filters.year, now });
   return {
-    headings: ["Mês", "Cobranças", "Recebido", "Saldo atual das cobranças"],
+    headings: ["Mês", "Previsto com descontos", "Recebido", "Saldo previsto a receber"],
     rows: data.months.map((row) => [
       row.month,
       money(row.expectedCents),

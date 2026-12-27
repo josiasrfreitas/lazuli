@@ -1,8 +1,9 @@
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
+import { identifiedName } from "~/features/shared/namesake";
 import { parseDateBR } from "~/lib/masks";
-import { originLabel } from "../view-model";
+import { chargeLabel } from "../view-model";
 import { receiptFee, type ReceiptFee } from "./card-fee";
 import { draftReceipts, type DraftItem, type PaymentDraft, type PreviewRow } from "./draft";
 import type { PaymentFormState } from "./logic";
@@ -44,16 +45,18 @@ export type PaymentReceipt = ReturnType<typeof draftReceipts>[number] & {
 
 type LabelledCharge = Pick<
   FinanceInstallmentRow,
-  "material" | "origin" | "scheduleTotal" | "sequenceNumber"
+  "description" | "material" | "origin" | "scheduleTotal" | "sequenceNumber" | "terminationRole"
 >;
-export function chargeLabel(row: LabelledCharge): string {
+export function positionedChargeLabel(row: LabelledCharge): string {
   const position = row.scheduleTotal > 1 ? `${row.sequenceNumber}/${row.scheduleTotal}` : "";
-  if (row.material) return [row.material.name, position].filter(Boolean).join(" · ");
-  return [originLabel(row.origin), position].filter(Boolean).join(" ");
+  const name = row.material?.name ?? chargeLabel(row);
+  const separator = row.material || row.description ? " · " : " ";
+  return [name, position].filter(Boolean).join(separator);
 }
 
+/** Full names, with class and responsible where another student has the same one. */
 export function studentNames(row: FinanceInstallmentRow): string {
-  return row.beneficiaries.map((person) => person.fullName).join(", ") || row.payer.name;
+  return row.beneficiaries.map(identifiedName).join(", ") || row.payer.name;
 }
 
 /** Interest this payment really charges: typed interest, zero included, replaces the contract's. */
@@ -82,7 +85,7 @@ function paymentLine(item: DraftItem, state: PaymentFormState): PaymentLine {
   return {
     item,
     row: item.row,
-    label: chargeLabel(item.row),
+    label: positionedChargeLabel(item.row),
     student: studentNames(item.row),
     quote,
     ...quotedCharges(line),
@@ -127,9 +130,12 @@ function lineError(
   input: { preview: PreviewRow | undefined; error: string | null },
 ): string | null {
   if (input.preview?.error) return input.preview.error;
-  return input.error?.includes(item.row.installmentId)
-    ? copyPt.reviewThisBillAndUpdateThePreview
-    : null;
+  // The server names the charge as the form does: "Mensalidade 4/12 de Ana Lima".
+  const { row } = item;
+  const named =
+    input.error?.startsWith(`${chargeLabel(row)} de `) &&
+    row.beneficiaries.every((person) => input.error?.includes(person.fullName));
+  return named ? copyPt.reviewThisBillAndUpdateThePreview : null;
 }
 
 export function paymentReceipts(state: PaymentFormState): PaymentReceipt[] {

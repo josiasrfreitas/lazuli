@@ -5,9 +5,11 @@ import { reversedCardFeeCents, saoPauloDateOnly, type CardFeeBearer } from "@laz
 import type { financeReversePaymentInputSchema, z } from "@lazuli/validators";
 
 import { badRequest, notFound } from "../../trpc/errors.js";
+import { loadNamesakes, namedStudent, type NamedStudent } from "../../students/namesakes.js";
 import { lockInstallments } from "./payment-store.js";
 import { settleCancellation, settleRefund } from "./payment-cancellation.js";
 import { sortStrings, toDateOnlyString, type FinanceDatabase } from "./shared.js";
+import { lockReversedContracts, releaseReversedTuition } from "./termination-reversal.js";
 
 export type ReversePaymentInput = z.infer<typeof financeReversePaymentInputSchema>;
 const DATE_ONLY_LENGTH = 10;
@@ -17,6 +19,8 @@ type ReversalResult = {
   paymentEntryId: string;
   kind: ReversePaymentInput["kind"];
   amountCents: number;
+  /** Installments of an ended contract that would otherwise be charged again. */
+  releasedInstallments: number;
 };
 
 type CardFee = {
@@ -43,6 +47,8 @@ type PaymentReversalOptions = {
     installmentId: string;
     sequenceNumber: number;
     dueDate: string;
+    /** Whose installment it is: one payment may cover several students of the same payer. */
+    students: NamedStudent[];
     kind: ReversalPayment["allocations"][number]["installment"]["order"]["kind"];
     originalAmountCents: number;
     availableAmountCents: number;
@@ -103,7 +109,17 @@ const paymentSelect = {
           id: true,
           sequenceNumber: true,
           dueDate: true,
-          order: { select: { kind: true } },
+          order: {
+            select: {
+              kind: true,
+              contract: { select: { student: { select: { id: true, fullName: true } } } },
+              beneficiaries: {
+                where: { deletedAt: null, student: { deletedAt: null } },
+                orderBy: { student: { fullName: "asc" } },
+                select: { student: { select: { id: true, fullName: true } } },
+              },
+            },
+          },
         },
       },
       reversals: {
@@ -155,11 +171,18 @@ export async function paymentReversalOptions(
 ): Promise<PaymentReversalOptions> {
   const payment = await loadPayment(database, paymentEntryId);
   if (!payment) throw notFound("Recebimento não encontrado.");
+  const namesakes = await loadNamesakes(database, {
+    studentIds: payment.allocations.flatMap((row) => orderStudents(row).map(({ id }) => id)),
+    now: new Date(),
+  });
   const allocations = payment.allocations.map((allocation) => ({
     id: allocation.id,
     installmentId: allocation.installment.id,
     sequenceNumber: allocation.installment.sequenceNumber,
     dueDate: toDateOnlyString(allocation.installment.dueDate),
+    students: orderStudents(allocation).map(({ id, fullName }) =>
+      namedStudent({ studentId: id, fullName }, namesakes),
+    ),
     kind: allocation.installment.order.kind,
     originalAmountCents: allocation.amountCents,
     availableAmountCents:
@@ -195,6 +218,15 @@ export async function paymentReversalOptions(
       cardFeeCents: fees.get(reversal.id) ?? 0,
     })),
   };
+}
+
+function orderStudents(
+  allocation: ReversalPayment["allocations"][number],
+): { id: string; fullName: string }[] {
+  const { contract, beneficiaries } = allocation.installment.order;
+  const students = beneficiaries.map(({ student }) => student);
+  if (contract) students.push(contract.student);
+  return [...new Map(students.map((student) => [student.id, student])).values()];
 }
 
 function standingCardFee(payment: ReversalPayment): CardFee | null {
@@ -249,6 +281,7 @@ export async function reversePayment(input: {
   await database.$queryRaw`
     SELECT id FROM "PaymentEntry" WHERE id = ${values.paymentEntryId}::uuid FOR UPDATE
   `;
+  await lockReversedContracts(input);
   const payment = await paymentReversalOptions(database, values.paymentEntryId);
   assertStillSeen(values, payment);
   const amountCents = values.allocations.reduce((total, row) => total + row.amountCents, 0);
@@ -283,7 +316,7 @@ export async function reversePayment(input: {
   await lockInstallments(database, sortStrings(installmentIds));
   const settle = values.kind === "CANCELLATION" ? settleCancellation : settleRefund;
   await settle(database, { installmentIds, staffUserId: input.staffUserId });
-  return reversal;
+  return { ...reversal, releasedInstallments: await releaseReversedTuition(input) };
 }
 
 /** Another return changes the balance and the share of the fee that was shown. */
@@ -367,5 +400,6 @@ function existingResult(
     paymentEntryId: existing.paymentEntryId,
     kind: existing.kind,
     amountCents: existing.amountCents,
+    releasedInstallments: 0,
   };
 }

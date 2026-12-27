@@ -1,23 +1,21 @@
 import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
-import { CircleCheck, Ellipsis } from "lucide-react";
-import { Button, DataTable, TableFilters, type DataTableColumn } from "@lazuli/ui";
+import { CircleCheck, Ellipsis, Plus, Tags } from "lucide-react";
+import { Button, DataTable, InlineSkeleton, TableFilters, type DataTableColumn } from "@lazuli/ui";
 import { FINANCE_INSTALLMENTS_PAGE_SIZE } from "@lazuli/validators";
 import { FinanceOverviewLoading } from "./finance-overview-loading";
-import { BookGroupsLoading } from "./student-book-groups";
 import styles from "./student-charges.module.css";
 
-/** The headings `chargeColumns` shows before any situation is chosen. */
+/** The headings of `chargeColumns`. */
 const COLUMNS: DataTableColumn<{ id: string }>[] = [
-  { id: "kind", header: copyPt.type, width: "standard", cell: () => null },
-  { id: "due", header: copyPt.dueDate, width: "medium", cell: () => null },
-  { id: "amount", header: copyPt.nominalValue, width: "standard", numeric: true, cell: () => null },
-  { id: "paid", header: copyPt.valuePaid, width: "standard", numeric: true, cell: () => null },
+  { id: "kind", header: copyPt.type, width: "medium", cell: () => null },
+  { id: "due", header: copyPt.dueDate, width: "narrow", cell: () => null },
+  { id: "amount", header: copyPt.amount, width: "narrow", numeric: true, cell: () => null },
   { id: "status", header: copyPt.status, width: "standard", cell: () => null },
   {
     id: "action",
     header: <span className="sr-only">{copyPt.actions}</span>,
-    width: "wide",
+    width: "medium",
     cell: () => null,
   },
 ];
@@ -31,18 +29,27 @@ export function StudentFinanceLoading(): ReactElement {
   return (
     <div className="grid min-w-0 gap-6" inert>
       <FinanceOverviewLoading />
+      <InlineSkeleton shape="block" className="h-14 w-full" />
       <section className={styles.charges}>
         <div className={styles.header}>
           <div>
             <h2>{copyPt.charges}</h2>
-            <p>{copyPt.booksGroupedAndBelowTheTuition}</p>
+            <p>{copyPt.chargesInOneTable}</p>
           </div>
           <div className={styles.tools}>
-            <Button variant="secondary" size="sm">
-              <Ellipsis aria-hidden="true" /> {copyPt.otherActions}
-            </Button>
             <TableFilters
               fields={[
+                {
+                  id: "origins",
+                  label: copyPt.type,
+                  kind: "options",
+                  icon: Tags,
+                  promoted: true,
+                  options: [],
+                  selected: [],
+                  onChange: ignore,
+                  onClear: ignore,
+                },
                 {
                   id: "situations",
                   label: copyPt.status,
@@ -57,9 +64,14 @@ export function StudentFinanceLoading(): ReactElement {
               ]}
               onClearAll={ignore}
             />
+            <Button variant="ghost" size="sm">
+              <Ellipsis aria-hidden="true" /> {copyPt.otherActions}
+            </Button>
+            <Button variant="secondary" size="sm">
+              <Plus aria-hidden="true" /> {copyPt.newCharge}
+            </Button>
           </div>
         </div>
-        <BookGroupsLoading />
         <DataTable
           label={copyPt.studentsCollections}
           columns={COLUMNS}

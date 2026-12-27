@@ -33,16 +33,10 @@ for (const [description, expected] of [
   });
 }
 
-for (const [fullName, abbreviated] of [
-  ["Patrícia Ferreira", "Patrícia F."],
-  ["Bruno", "Bruno"],
-] as const) {
-  void it(`shows the payer ${abbreviated} with the full name available`, () => {
-    const markup = renderColumn("payer", { payer: { id: "payer", name: fullName } });
-    assert.ok(markup.includes(`title="${fullName}"`));
-    assert.equal(markup.replaceAll(/<[^>]*>/g, ""), abbreviated);
-  });
-}
+void it("shows the payer's full name, which is what tells two families apart", () => {
+  const markup = renderColumn("payer", { payer: { id: "payer", name: "Patrícia Ferreira Lima" } });
+  assert.equal(markup.replaceAll(/<[^>]*>/g, ""), "Patrícia Ferreira Lima");
+});
 
 void it("shows financial status without a balance column", () => {
   const row: Partial<ContractRow> = {

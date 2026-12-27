@@ -1,4 +1,5 @@
 .charges {
+  container-type: inline-size;
   display: grid;
   min-width: 0;
   gap: 1rem;
@@ -36,6 +37,16 @@
 /* The tab already brings the section in; the frame does not enter again after its skeleton. */
 .charges [data-slot="table-container"] {
   animation: none;
+}
+/* Beside the rail on a small window, narrower gutters keep the row actions in view. */
+@container (max-width: 52rem) {
+  .charges :is(th, td) {
+    padding-inline: 0.625rem;
+  }
+  .rowActions {
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
 }
 
 .noContract {

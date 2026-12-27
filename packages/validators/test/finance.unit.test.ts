@@ -3,10 +3,12 @@ import { describe, it } from "node:test";
 
 import {
   FINANCE_INSTALLMENTS_PAGE_SIZE,
+  contractEnrollmentFeeInputSchema,
   dueDaySchema,
   financeAddInstallmentAdjustmentInputSchema,
   financeBatchReconcileInputSchema,
   financeCreateOrderInputSchema,
+  financeCancelMaterialOrderInputSchema,
   financeInstallmentsInputSchema,
   financeInstallmentsOutputSchema,
   financeRegisterPaymentInputSchema,
@@ -34,6 +36,13 @@ const DISCOUNT_ADJUSTMENT_CENTS = -500;
 const OVERLONG_INSTALLMENT_SEARCH_LENGTH = 81;
 const LEAP_DAY = "2024-02-29";
 
+const SEEN = {
+  kind: "TUITION",
+  principalAmountCents: 1000,
+  installmentCount: 1,
+  firstDueDate: START_DATE,
+  description: null,
+};
 const ORDER_FIELDS = {
   kind: "TUITION",
   beneficiaryStudentIds: [STUDENT_ID],
@@ -54,6 +63,7 @@ for (const beneficiaryStudentIds of [[], [STUDENT_ID, ORDER_ID]]) {
     const update = financeUpdateOrderInputSchema.safeParse({
       ...ORDER_FIELDS,
       orderId: ORDER_ID,
+      seen: SEEN,
       beneficiaryStudentIds,
     });
     assert.equal(create.success, false);
@@ -68,6 +78,78 @@ for (const beneficiaryStudentIds of [[], [STUDENT_ID, ORDER_ID]]) {
     );
   });
 }
+
+function paths(value: Record<string, string | number | object | undefined>): string[] {
+  const result = financeCreateOrderInputSchema.safeParse(value);
+  return result.error?.issues.map((issue) => issue.path.join(".")) ?? [];
+}
+
+void describe("flexible charge input", () => {
+  const charge = {
+    kind: "OTHER",
+    beneficiaryStudentIds: [STUDENT_ID],
+    principalAmountCents: 9900,
+    firstDueDate: "2025-11-17",
+  };
+  const payer = { mode: "existing", payerId: PAYER_ID };
+
+  void it("accepts any past day in one installment, with a payer or with a contract", () => {
+    const loose = financeCreateOrderInputSchema.parse({ ...charge, payer });
+    assert.equal(loose.firstDueDate, "2025-11-17");
+    assert.equal(loose.installmentCount, 1);
+    const linked = { ...charge, contractId: ORDER_ID, commandId: ARTIFACT_ID };
+    assert.deepEqual(paths(linked), []);
+  });
+
+  void it("takes the payer from the contract and needs exactly one of them", () => {
+    assert.deepEqual(paths(charge), ["payer"]);
+    assert.deepEqual(paths({ ...charge, payer, contractId: ORDER_ID, commandId: ARTIFACT_ID }), [
+      "payer",
+    ]);
+  });
+
+  void it("needs a command to link a charge and sends contract books to the sale", () => {
+    assert.deepEqual(paths({ ...charge, contractId: ORDER_ID }), ["commandId"]);
+    assert.deepEqual(
+      paths({ ...charge, kind: "MATERIAL", contractId: ORDER_ID, commandId: ARTIFACT_ID }),
+      ["kind"],
+    );
+    assert.deepEqual(paths({ ...charge, kind: "MATERIAL", payer }), []);
+  });
+
+  void it("needs one schedule form and at least one cent in each installment", () => {
+    assert.deepEqual(paths({ ...charge, payer, startDate: START_DATE, dueDay: 10 }), [
+      "firstDueDate",
+    ]);
+    assert.deepEqual(paths({ ...charge, payer, firstDueDate: undefined }), ["firstDueDate"]);
+    assert.deepEqual(paths({ ...charge, payer, principalAmountCents: 2, installmentCount: 3 }), [
+      "installmentCount",
+    ]);
+    assert.deepEqual(paths({ ...charge, payer, principalAmountCents: 2_147_483_648 }), [
+      "principalAmountCents",
+    ]);
+  });
+});
+
+void describe("contract enrollment fee input", () => {
+  const contractId = ORDER_ID;
+  void it("sets an amount and any date, and asks why a fee is removed", () => {
+    const fee = { amountCents: 12_500, dueDate: "2025-01-31" };
+    assert.deepEqual(contractEnrollmentFeeInputSchema.parse({ contractId, fee }).fee, fee);
+    const removal = { contractId, fee: null };
+    assert.equal(contractEnrollmentFeeInputSchema.safeParse(removal).success, false);
+    assert.equal(
+      contractEnrollmentFeeInputSchema.safeParse({ ...removal, reason: "Isenção acordada" })
+        .success,
+      true,
+    );
+    assert.equal(
+      contractEnrollmentFeeInputSchema.safeParse({ contractId, fee: { ...fee, amountCents: 0 } })
+        .success,
+      false,
+    );
+  });
+});
 
 void describe("finance enum input", () => {
   void it("accepts only the school due-day options", () => {
@@ -141,10 +223,15 @@ void describe("finance order input", () => {
       signedOrderArtifactId: undefined,
     });
 
-    assert.equal(existing.payer.mode, "existing");
-    assert.equal(existing.startDate.toISOString(), "2026-02-01T00:00:00.000Z");
-    assert.equal(inline.payer.mode, "create");
-    assert.equal(inline.payer.name, "Responsavel");
+    assert.equal(existing.payer?.mode, "existing");
+    assert.equal(existing.startDate?.toISOString(), "2026-02-01T00:00:00.000Z");
+    assert.deepEqual(inline.payer, {
+      mode: "create",
+      name: "Responsavel",
+      documentType: "RG",
+      documentNumber: "1234567",
+      phone: "82999990000",
+    });
   });
 
   void it("rejects commercial order fields that cannot generate installments", () => {
@@ -217,6 +304,7 @@ void describe("finance payer input", () => {
     const parsed = financeUpdateOrderInputSchema.parse({
       ...ORDER_FIELDS,
       orderId: ORDER_ID,
+      seen: SEEN,
     });
 
     assert.equal(parsed.orderId, ORDER_ID);
@@ -228,6 +316,31 @@ void describe("finance payer input", () => {
       false,
     );
   });
+});
+
+const reason = (text: string): string | undefined => {
+  const command = { orderId: ORDER_ID, commandId: ARTIFACT_ID, reason: text };
+  return financeCancelMaterialOrderInputSchema.safeParse(command).data?.reason;
+};
+
+void it("keeps the name of a charge visible, in one line and storable", () => {
+  const name = (description: string): string | undefined => {
+    const parsed = financeCreateOrderInputSchema.safeParse({
+      ...ORDER_FIELDS,
+      kind: "OTHER",
+      payer: { mode: "existing", payerId: PAYER_ID },
+      description,
+    });
+    return parsed.success ? parsed.data.description : undefined;
+  };
+  assert.equal(name(" Segunda via\r\n do livro\n"), "Segunda via do livro");
+  assert.equal(name("Prova\u0000 extra"), undefined);
+  for (const invisible of ["\u200B", " \u2060\uFEFF ", "\u3164", "\u2800", "\n"])
+    assert.equal(name(invisible), undefined);
+
+  assert.equal(reason("Lançada\r\nem dobro"), "Lançada\nem dobro");
+  assert.equal(reason("Lançada\u0000"), undefined);
+  assert.equal(reason("\u200B\u200B\u200B"), undefined);
 });
 
 void describe("finance payment registration input", () => {

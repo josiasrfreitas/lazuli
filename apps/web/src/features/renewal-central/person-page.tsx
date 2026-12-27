@@ -13,7 +13,9 @@ import { IntentLink } from "~/components/intent-link";
 import { trpc } from "~/lib/trpc";
 import { useCentral, type Central } from "./data";
 import { LoadFailure } from "./empty";
-import { useFormation } from "./formation";
+import { ConflictNotice } from "./conflict-notice";
+import { ContractStep } from "./contract-step";
+import { plainReason, useFormation } from "./formation";
 import { Frame, GRID } from "./frame";
 import { centralHref, personHref, roomHref, useLocation, type PersonList } from "./location";
 import { useKeptScroll } from "./memory";
@@ -154,6 +156,22 @@ const TOLD = new Set([
   "Sem turma",
 ]);
 
+/** What the contract still lacks, before and after the publication. */
+function ContractSigns({ id }: { id: string }): ReactElement | null {
+  const { semesterId } = useCentral(id);
+  const row = useFormation(semesterId)?.placements.find((item) => item.id === id);
+  if (!row) return null;
+  return (
+    <>
+      {row.warnings.map((reason) => (
+        <Badge key={reason} className="lz-arrive" variant="warning">
+          {plainReason(reason)}
+        </Badge>
+      ))}
+    </>
+  );
+}
+
 function Signs({ seat, detail }: { seat: Seat; detail: PersonDetail | undefined }): ReactElement {
   const { person } = seat;
   const settled = person.exit !== null || person.finishing === "done";
@@ -165,6 +183,7 @@ function Signs({ seat, detail }: { seat: Seat; detail: PersonDetail | undefined 
     <div className="flex flex-wrap items-center gap-2">
       <StateBadge {...seat} />
       {!person.roomId && !settled && <Badge variant="warning">{copyPt.noClass}</Badge>}
+      {!settled && <ContractSigns id={person.id} />}
       {signals.map((label) => (
         <Badge key={label}>{label}</Badge>
       ))}
@@ -245,6 +264,11 @@ function Summary({ person, detail }: Pick<PersonModel, "person" | "detail">): Re
         <h2 className="-mb-2 text-h3 font-semibold">{entryTitle(person.entry)}</h2>
       )}
       <Facts person={person} />
+      {person && (
+        <div className="empty:hidden">
+          <ContractStep key={person.id} person={person} />
+        </div>
+      )}
       {person && <ExitFacts person={person} />}
     </section>
   );
@@ -290,6 +314,8 @@ function leadText({ person, state }: PersonModel): ReactNode {
 
 function Content({ id, model }: { id: string; model: PersonModel }): ReactElement {
   const { central, person, detail, state } = model;
+  const formation = useFormation(central.semesterId);
+  const row = formation?.placements.find((item) => item.id === id);
   const box = useRef<HTMLDivElement>(null);
   const keep = useKeptScroll(box, { id: `person:${id}`, ready: person !== undefined });
   return (
@@ -304,6 +330,7 @@ function Content({ id, model }: { id: string; model: PersonModel }): ReactElemen
           {person && <OwnerNotes owner={{ studentId: person.studentId }} title={copyPt.notes} />}
         </div>
         <aside className="grid gap-4 sm:col-span-2 lg:col-span-1">
+          {row && formation && <ConflictNotice formation={formation} row={row} />}
           {state && <InRoom central={central} id={id} state={state} />}
           {person && central.board && (
             <OtherRooms

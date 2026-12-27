@@ -77,6 +77,8 @@ export function AmountEffect({
         {loading ? copyPt.calculating : copyPt.unavailablePreview}
       </span>
     );
+  if (quote.settlementCents === 0)
+    return <Value className="text-destructive">{copyPt.payAlreadySettled}</Value>;
   if (invalid)
     return (
       <Value className="text-destructive">
@@ -101,7 +103,7 @@ export function RowExtra({
   loading: boolean;
 }): ReactElement | null {
   const { quote, invalid } = line;
-  if (!quote || invalid || quote.remainingCents > 0)
+  if (!quote || invalid || quote.settlementCents === 0 || quote.remainingCents > 0)
     return <AmountEffect line={line} loading={loading} />;
   if (line.forgivenCents > 0)
     return <Value>{formatMessage(copyPt.formatPayForgivenPart, money(line.forgivenCents))}</Value>;

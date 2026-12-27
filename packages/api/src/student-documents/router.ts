@@ -144,7 +144,7 @@ export const studentDocumentsRouter = router({
           kind: "photo",
           status: "READY",
           deletedAt: null,
-          session: { studentId: input.studentId },
+          session: { studentId: input.studentId, student: { deletedAt: null } },
         },
         select: { id: true, updatedAt: true },
         orderBy: { updatedAt: "desc" },

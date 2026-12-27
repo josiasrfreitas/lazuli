@@ -1,96 +1,120 @@
 import copyPt from "../../../i18n/pt";
-import type { FormEvent, JSX as ReactJSX } from "react";
-import { ArrowLeft, ArrowRight, RefreshCw, TriangleAlert, X } from "lucide-react";
-import { ToastAlert, Button } from "@lazuli/ui";
+import type { FormEvent, ReactElement } from "react";
+import { ArrowRight, Info, RefreshCw, TriangleAlert } from "lucide-react";
+import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle, Button } from "@lazuli/ui";
 import { TaskDialog } from "~/features/shared/task-form";
-import { formatDateOnlyBR } from "~/lib/format";
-import {
-  type TerminationAmounts,
-  type TerminationPreview,
-  type TerminationState,
+import { formatMessage } from "../../../i18n/format-message";
+import { TerminationEdit } from "./contract-termination-fields";
+import { TerminationReview } from "./contract-termination-review";
+import type {
+  TerminationAmounts,
+  TerminationPreview,
+  TerminationState,
 } from "./contract-termination-state";
-import { TerminationDetails } from "./contract-termination-fields";
-import { ContractRenegotiationMode } from "./contract-renegotiation-mode";
+import { TerminationSummary } from "./contract-termination-summary";
 
 export type TerminationViewProps = {
   preview: TerminationPreview;
   state: TerminationState;
   amounts: TerminationAmounts;
+};
+export type TerminationStep = { current: number; total: number };
+type ViewProps = TerminationViewProps & {
+  step?: TerminationStep | undefined;
   onClose: () => void;
-  onRefresh: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onReset: () => void;
+  onRefresh: () => void;
   pending: boolean;
-  mutationError: string | undefined;
-  onReduce?: (() => void) | undefined;
+  /** Reading the contract again after it changed. */
+  refreshing: boolean;
+  failure: string | undefined;
 };
 
-export function TerminationView(props: TerminationViewProps): ReactJSX.Element {
-  const { preview, state, amounts, onClose, onReset, pending } = props;
-  const handleBack = (): void => {
-    state.setReview(false);
-    state.setAcknowledged(false);
-    state.setConfirmationName("");
-    onReset();
-  };
+export function TerminationView(props: ViewProps): ReactElement {
+  const { preview, state, pending } = props;
+  const { review, draft } = state;
+  const confirmed =
+    state.acknowledged && state.confirmationName.trim() === preview.studentName.trim();
   return (
     <TaskDialog
-      embedded
-      title={copyPt.renegotiateContract}
-      description={preview.studentName}
-      onClose={onClose}
+      title={copyPt.terminationTitle}
+      description={describe(preview.studentName, props.step)}
+      onClose={props.onClose}
       pending={pending}
       formId="contract-termination"
-      firstField="termination-fee"
+      firstField="termination-effective-date"
       size="wide"
-      compactHeader
-      headerAction={
-        props.onReduce ? (
-          <ContractRenegotiationMode
-            value="terminate"
-            onChange={props.onReduce}
-            disabled={pending || state.review}
-          />
-        ) : undefined
-      }
-      actionSize="sm"
       layout="termination"
       bodyLayout="termination"
-      submitLabel={state.review ? copyPt.rescindAndClose : copyPt.reviewTermination}
-      submitIcon={
-        state.review ? <TriangleAlert aria-hidden="true" /> : <ArrowRight aria-hidden="true" />
+      submitLabel={review ? confirmLabel(draft.kind) : copyPt.terminationReview}
+      submitIcon={review ? <TriangleAlert aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
+      submitVariant={review ? "destructive" : "primary"}
+      submitDisabled={props.refreshing || (review && !confirmed)}
+      bodyRef={state.bodyRef}
+      onBack={
+        review
+          ? () => {
+              state.setReview(false);
+              props.onReset();
+            }
+          : undefined
       }
-      cancelIcon={<X aria-hidden="true" />}
-      backIcon={<ArrowLeft aria-hidden="true" />}
-      submitVariant={state.review ? "destructive" : "primary"}
-      submitDisabled={state.review && (!state.acknowledged || !amounts.nameConfirmed)}
-      onBack={state.review ? handleBack : undefined}
     >
       <TerminationFormBody {...props} />
     </TaskDialog>
   );
 }
 
-function TerminationFormBody(props: TerminationViewProps): ReactJSX.Element {
-  const { preview, state, onSubmit, onRefresh, mutationError } = props;
+function describe(studentName: string, step: TerminationStep | undefined): string {
+  const description = formatMessage(copyPt.terminationFormatDescription, studentName);
+  return step
+    ? formatMessage(copyPt.statusFormatContractStep, step.current, step.total, description)
+    : description;
+}
+
+function confirmLabel(kind: TerminationState["draft"]["kind"]): string {
+  return kind === "PAUSE" ? copyPt.terminationConfirmPause : copyPt.terminationConfirmWithdrawal;
+}
+
+export function TerminationFormBody({
+  onSubmit,
+  onRefresh,
+  failure,
+  pending,
+  refreshing,
+  ...props
+}: Omit<ViewProps, "onClose" | "onReset" | "step">): ReactElement {
   return (
-    <form id="contract-termination" className="grid gap-3" onSubmit={onSubmit}>
-      <ToastAlert variant="destructive">
-        {copyPt.unreversedTerminationContractSelectedEnrollmentsWillBeTerminated}{" "}
-        {formatDateOnlyBR(preview.today)}
-        {copyPt.paymentsRemainInTheHistoryRefundsAreNotAutomatic}
-      </ToastAlert>
-      <TerminationDetails {...props} />
-      {(state.error ?? mutationError) && (
-        <p role="alert" className="flex items-start gap-1.5 text-caption text-destructive">
-          <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          {state.error ?? mutationError}
+    <form id="contract-termination" noValidate className="grid gap-4" onSubmit={onSubmit}>
+      <Alert variant="info" role="note">
+        <AlertIcon>
+          <Info />
+        </AlertIcon>
+        <AlertContent>
+          <AlertTitle>{copyPt.terminationEffect}</AlertTitle>
+          <AlertDescription>{copyPt.terminationEffectDetail}</AlertDescription>
+        </AlertContent>
+      </Alert>
+      <fieldset
+        disabled={pending}
+        className="grid items-start gap-6 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
+      >
+        {props.state.review ? <TerminationReview {...props} /> : <TerminationEdit {...props} />}
+        <TerminationSummary {...props} />
+      </fieldset>
+      {refreshing && (
+        <p role="status" className="text-caption text-muted-foreground">
+          {copyPt.terminationRefreshing}
         </p>
       )}
-      {mutationError && (
-        <Button type="button" variant="secondary" onClick={onRefresh}>
-          <RefreshCw aria-hidden="true" /> {copyPt.updatePriorToHit}
-        </Button>
+      {failure && !refreshing && (
+        <Alert variant="destructive">
+          <AlertDescription>{failure}</AlertDescription>
+          <Button type="button" variant="secondary" size="sm" onClick={onRefresh}>
+            <RefreshCw aria-hidden="true" /> {copyPt.updatePriorToHit}
+          </Button>
+        </Alert>
       )}
     </form>
   );

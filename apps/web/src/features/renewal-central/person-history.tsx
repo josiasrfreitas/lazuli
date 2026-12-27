@@ -44,6 +44,7 @@ const LABELS = new Map<string, string>([
   ["INTAKE_PERIOD_CHANGED", copyPt.renewalActIntake],
   ["FORMATION_RESET", copyPt.classSetupRestarted],
   ["CONTINUITY", copyPt.renewalActContinuity],
+  ["INDIVIDUAL_MOVE", copyPt.renewalActIndividual],
   // What the team wrote about the case.
   ["RISK", copyPt.signalledExitRisk],
   ["AGREEMENT", copyPt.linkedNegotiation],

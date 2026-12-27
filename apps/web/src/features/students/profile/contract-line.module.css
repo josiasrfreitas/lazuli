@@ -1,0 +1,26 @@
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+.line h3 {
+  color: var(--heading);
+  font-size: var(--lz-text-control);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.line p {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+.line > button {
+  margin-inline-start: auto;
+}
+.picker {
+  width: auto;
+  max-width: 100%;
+}

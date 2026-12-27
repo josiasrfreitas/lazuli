@@ -1,16 +1,24 @@
 import { createHash } from "node:crypto";
-import { saoPauloDateOnly, terminationFeeCents } from "@lazuli/domain";
+import {
+  saoPauloDateOnly,
+  studentStatusAfterTermination,
+  terminationFeeCents,
+} from "@lazuli/domain";
+import type { StudentSituation } from "@lazuli/domain";
 import type { Prisma } from "@lazuli/db";
 import { DEFAULT_TERMINATION_FEE_PCT, type ContractTerminationConfirm } from "@lazuli/validators";
-import { closeEnrollment } from "../../enrollment/close.js";
-import { lockStudentEnrollment } from "../../enrollment/data.js";
+import { endEnrollment } from "../../enrollment/end.js";
+import { lockStudentContracts } from "../../students/lock.js";
+import { hasEffectiveEnrollment } from "../../students/status-options.js";
+import { setStudentStatus } from "../../students/status.js";
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { loadSettlementItems, settlementLine } from "./settlement-data.js";
 import { lockInstallments } from "./payment-store.js";
+import { validateTermination, type TerminationTerms } from "./termination-rules.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
-const MAX_DATABASE_INTEGER_CENTS = 2_147_483_647;
 const ISO_DAY_SUFFIX_START = -2;
+const DAY_MS = 86_400_000;
 
 const hash = (value: object): string =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -18,6 +26,16 @@ const enrollmentSelect = {
   id: true,
   entryDate: true,
   exitDate: true,
+  progressRecords: {
+    where: { deletedAt: null, endDate: null },
+    select: { startDate: true },
+  },
+  attendanceRows: {
+    where: { deletedAt: null, status: "PRESENT", classSession: { deletedAt: null } },
+    select: { classSession: { select: { date: true } } },
+    orderBy: { classSession: { date: "desc" } },
+    take: 1,
+  },
   class: { select: { portalClassName: true } },
   actions: {
     where: { status: "SCHEDULED" },
@@ -31,6 +49,7 @@ const enrollmentSelect = {
   },
 } satisfies Prisma.EnrollmentSelect;
 type Enrollment = Prisma.EnrollmentGetPayload<{ select: typeof enrollmentSelect }>;
+type SituatedContract = { id: string; studentId: string; student: { status: string } };
 type TerminationLine = {
   id: string;
   sequence: number;
@@ -40,11 +59,17 @@ type TerminationLine = {
   version: string;
   paidCents: number;
 };
-type TerminationPreview = {
+export type TerminationPreview = {
   contractId: string;
   studentId: string;
   studentName: string;
   today: string;
+  /** The day the contract began. */
+  earliestEffectiveDate: string;
+  /** A payment after the chosen end stays on record; staff are told about it. */
+  lastPaymentOn: string | null;
+  /** Books of this contract stay due: ending the course does not cancel them. */
+  openMaterialCents: number;
   openPrincipalCents: number;
   overduePrincipalCents: number;
   waivedFuturePrincipalCents: number;
@@ -52,9 +77,13 @@ type TerminationPreview = {
   defaultFeePct: number;
   defaultFeeCents: number;
   lines: TerminationLine[];
+  /** Decides whether the student leaves or pauses together with the contract. */
+  student: StudentSituation;
   enrollments: {
     id: string;
     className: string;
+    /** An earlier end of the contract still keeps the attended classes inside the enrollment. */
+    earliestExitDate: string;
     scheduledChanges: boolean;
     scheduledExitDate: string | null;
     semesterPublished: boolean;
@@ -74,14 +103,20 @@ export async function previewContractTermination(
   const today = saoPauloDateOnly(now);
   const contract = await database.contract.findUnique({
     where: { id: contractId },
-    include: { student: { select: { id: true, fullName: true } } },
+    include: { student: { select: { id: true, fullName: true, status: true } } },
   });
   if (!contract || contract.deletedAt) throw notFound("Contrato não encontrado.");
-  if (contract.terminatedAt) throw badRequest("Este contrato já foi rescindido.");
-  const [installmentIds, enrollments] = await Promise.all([
-    terminationInstallmentIds(database, contractId),
+  if (contract.terminatedAt) throw badRequest("Este contrato já está encerrado.");
+  const [installmentIds, materialIds, enrollments, lastPayment] = await Promise.all([
+    openInstallmentIds(database, { contractId, kind: "TUITION" }),
+    openInstallmentIds(database, { contractId, kind: "MATERIAL" }),
     activeEnrollments(database, { studentId: contract.studentId, today }),
+    lastPaymentDate(database, contractId),
   ]);
+  const material = terminationLines(await loadSettlementItems(database, materialIds), {
+    today,
+    now,
+  });
   const settlementItems = await loadSettlementItems(database, installmentIds);
   const items = settlementItems.toSorted((left, right) => left.id.localeCompare(right.id));
   const lines = terminationLines(items, { today, now });
@@ -89,12 +124,23 @@ export async function previewContractTermination(
     lines,
     today,
   );
+  const student = await studentSituation(database, {
+    contract,
+    today,
+    enrollmentIds: enrollments.map((row) => row.id),
+  });
   const defaultFeePct = Number(contract.cancellationFeePct ?? DEFAULT_TERMINATION_FEE_PCT);
   return {
     contractId,
     studentId: contract.studentId,
     studentName: contract.student.fullName,
     today,
+    earliestEffectiveDate: earliestEffectiveDate({
+      today,
+      contractStart: contract.startsOn ?? contract.agreedOn ?? contract.createdAt,
+    }),
+    lastPaymentOn: lastPayment && toDateOnlyString(lastPayment),
+    openMaterialCents: material.reduce((sum, line) => sum + line.principalCents, 0),
     openPrincipalCents,
     overduePrincipalCents,
     waivedFuturePrincipalCents: openPrincipalCents - overduePrincipalCents,
@@ -102,24 +148,87 @@ export async function previewContractTermination(
     defaultFeePct,
     defaultFeeCents: terminationFeeCents(openPrincipalCents, defaultFeePct),
     lines,
-    enrollments: enrollments.map((row) => projectEnrollment(row)),
-    version: hash({ contract, today, lines, enrollments, items }),
+    student,
+    enrollments: enrollments.map((row) => projectEnrollment(row, today)),
+    version: hash({ contract, today, lines, student, enrollments, items }),
   };
 }
 
-async function terminationInstallmentIds(
+async function studentSituation(
   database: FinanceDatabase,
-  contractId: string,
+  {
+    contract,
+    today,
+    enrollmentIds,
+  }: { contract: SituatedContract; today: string; enrollmentIds: string[] },
+): Promise<StudentSituation> {
+  const { studentId } = contract;
+  const day = toDateOnly(today);
+  // Before the first class, a scheduled entry is cancelled with the withdrawal.
+  const started = await hasEffectiveEnrollment(database, { studentId, today: day });
+  return {
+    status: contract.student.status,
+    otherContract:
+      (await database.contract.count({
+        where: {
+          studentId,
+          id: { not: contract.id },
+          deletedAt: null,
+          terminatedAt: null,
+          OR: [{ endsOn: null }, { endsOn: { gte: day } }],
+        },
+      })) > 0,
+    upcomingEnrollments: started
+      ? await database.enrollment.count({
+          where: {
+            studentId,
+            deletedAt: null,
+            exitDate: null,
+            entryDate: { gt: day },
+            // A scheduled move out of a class that ends now is cancelled with it.
+            actions: {
+              none: { status: "SCHEDULED", sourceEnrollmentId: { in: enrollmentIds } },
+            },
+          },
+        })
+      : 0,
+  };
+}
+
+async function openInstallmentIds(
+  database: FinanceDatabase,
+  { contractId, kind }: { contractId: string; kind: "TUITION" | "MATERIAL" },
 ): Promise<string[]> {
   const rows = await database.installment.findMany({
     where: {
       deletedAt: null,
-      order: { contractId, kind: "TUITION", deletedAt: null, cancelledAt: null },
+      order: { contractId, kind, deletedAt: null, cancelledAt: null },
     },
     select: { id: true },
     orderBy: [{ dueDate: "asc" }, { id: "asc" }],
   });
   return rows.map((row) => row.id);
+}
+
+async function lastPaymentDate(
+  database: FinanceDatabase,
+  contractId: string,
+): Promise<Date | null> {
+  const allocation = await database.paymentAllocation.findFirst({
+    where: {
+      deletedAt: null,
+      paymentEntry: { deletedAt: null },
+      installment: { deletedAt: null, order: { contractId, deletedAt: null } },
+    },
+    select: { paymentEntry: { select: { date: true } } },
+    orderBy: { paymentEntry: { date: "desc" } },
+  });
+  return allocation?.paymentEntry.date ?? null;
+}
+
+function earliestEffectiveDate(input: { today: string; contractStart: Date }): string {
+  const start = toDateOnlyString(input.contractStart);
+  return start < input.today ? start : input.today;
 }
 
 function terminationTotals(
@@ -185,7 +294,24 @@ function terminationLines(
     .filter((line) => line.principalCents > 0 || line.chargesCents > 0);
 }
 
-function projectEnrollment(row: Enrollment): TerminationPreview["enrollments"][number] {
+/** The enrollment ends on its exit date itself, so an attended class pushes it one day on. */
+function earliestExitDate(row: Enrollment, today: string): string {
+  const attended = row.attendanceRows[0]?.classSession.date;
+  const latest = [
+    row.entryDate,
+    ...row.progressRecords.map((progress) => progress.startDate),
+    ...(attended ? [new Date(attended.getTime() + DAY_MS)] : []),
+  ]
+    .map((date) => toDateOnlyString(date))
+    .toSorted()
+    .at(-1)!;
+  return latest < today ? latest : today;
+}
+
+function projectEnrollment(
+  row: Enrollment,
+  today: string,
+): TerminationPreview["enrollments"][number] {
   const exit = row.actions.find((action) => action.kind === "EXIT" || action.kind === "PAUSE");
   let scheduledExitDate: string | null = null;
   if (exit?.effectiveDate) scheduledExitDate = toDateOnlyString(exit.effectiveDate);
@@ -193,6 +319,7 @@ function projectEnrollment(row: Enrollment): TerminationPreview["enrollments"][n
   return {
     id: row.id,
     className: row.class.portalClassName,
+    earliestExitDate: earliestExitDate(row, today),
     scheduledChanges: row.actions.length > 0 || row.exitDate !== null,
     scheduledExitDate,
     semesterPublished: row.actions.some((action) => action.semesterExits.length > 0),
@@ -204,11 +331,22 @@ export async function confirmContractTermination(input: {
   values: ContractTerminationConfirm;
   staffUserId: string;
   now: Date;
-}): Promise<{ contractId: string; studentId: string }> {
+}): Promise<{
+  contractId: string;
+  studentId: string;
+  /** Null when the same confirmation is replayed: its audit record already exists. */
+  outcome: {
+    effectiveDate: string;
+    waivedOverdueCents: number;
+    totalCents: number;
+    feeCents: number;
+    /** Null when the student keeps the status they had. */
+    studentStatus: ReturnType<typeof studentStatusAfterTermination>;
+  } | null;
+}> {
   const { database, values, staffUserId, now } = input;
   await database.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${values.commandId}, 0))`;
-  await database.$queryRaw`SELECT id FROM "Contract" WHERE id = ${values.contractId}::uuid FOR UPDATE`;
-  const contract = await database.contract.findUnique({ where: { id: values.contractId } });
+  const contract = await lockContract(database, values.contractId);
   if (!contract || contract.deletedAt) throw notFound("Contrato não encontrado.");
   const fingerprint = hash(values);
   if (contract.terminatedAt) {
@@ -216,15 +354,16 @@ export async function confirmContractTermination(input: {
       contract.terminationCommandId === values.commandId &&
       contract.terminationFingerprint === fingerprint
     )
-      return { contractId: contract.id, studentId: contract.studentId };
-    throw badRequest("Este contrato já foi rescindido.");
+      return { contractId: contract.id, studentId: contract.studentId, outcome: null };
+    throw badRequest("Este contrato já está encerrado.");
   }
   await lockTerminationBalances(database, contract);
   const preview = await previewContractTermination(database, {
     contractId: values.contractId,
     now,
   });
-  const { feeCents, totalCents } = validateTermination(values, preview);
+  const terms = validateTermination(values, preview);
+  const { totalCents } = terms.settlement;
   const settlementOrderId = await createSettlementOrder({
     database,
     contract,
@@ -233,70 +372,53 @@ export async function confirmContractTermination(input: {
     totalCents,
     staffUserId,
   });
-  await persistTermination({
+  const studentStatus = await persistTermination({
     database,
     contract,
     values,
     preview,
-    feeCents,
-    totalCents,
+    terms,
     settlementOrderId,
     staffUserId,
     now,
     fingerprint,
   });
-  return { contractId: contract.id, studentId: contract.studentId };
+  return {
+    contractId: contract.id,
+    studentId: contract.studentId,
+    outcome: {
+      effectiveDate: terms.effectiveDate,
+      waivedOverdueCents: terms.settlement.waivedOverduePrincipalCents,
+      totalCents,
+      feeCents: terms.settlement.feeCents,
+      studentStatus,
+    },
+  };
+}
+
+/** The student first, as every operation on the whole record does. */
+export async function lockContract(
+  database: FinanceDatabase,
+  contractId: string,
+): Promise<Prisma.ContractGetPayload<Record<string, never>> | null> {
+  const owner = await database.contract.findUnique({
+    where: { id: contractId },
+    select: { studentId: true },
+  });
+  if (!owner) return null;
+  await lockStudentContracts(database, owner.studentId);
+  return database.contract.findUnique({ where: { id: contractId } });
 }
 
 async function lockTerminationBalances(
   database: FinanceDatabase,
   contract: Prisma.ContractGetPayload<Record<string, never>>,
 ): Promise<void> {
-  await lockStudentEnrollment(database, contract.studentId);
   const ids = await database.installment.findMany({
     where: { order: { contractId: contract.id, kind: "TUITION" }, deletedAt: null },
     select: { id: true },
   });
   await lockInstallments(database, ids.map((row) => row.id).toSorted());
-}
-
-function validateTermination(
-  values: ContractTerminationConfirm,
-  preview: TerminationPreview,
-): { feeCents: number; totalCents: number } {
-  if (preview.version !== values.version)
-    throw badRequest(
-      "O contrato, as parcelas ou a matrícula mudaram. Atualize a prévia antes de confirmar.",
-    );
-  if (values.dueDate < preview.today)
-    throw badRequest("O vencimento do acerto deve ser hoje ou uma data futura.");
-  if (values.retainedChargesCents > preview.chargesCents)
-    throw badRequest("Os encargos negociados não podem ultrapassar os encargos apurados.");
-  assertEnrollmentSelection(values, preview);
-  const feeCents = terminationFeeCents(preview.openPrincipalCents, values.feePct);
-  const totalCents = preview.overduePrincipalCents + values.retainedChargesCents + feeCents;
-  if (!Number.isSafeInteger(totalCents) || totalCents > MAX_DATABASE_INTEGER_CENTS)
-    throw badRequest("O valor do acerto ultrapassa o limite permitido.");
-  return { feeCents, totalCents };
-}
-
-function assertEnrollmentSelection(
-  values: ContractTerminationConfirm,
-  preview: TerminationPreview,
-): void {
-  if (
-    new Set(values.enrollmentIds).size !== values.enrollmentIds.length ||
-    values.enrollmentIds.some((id) => !preview.enrollments.some((row) => row.id === id))
-  )
-    throw badRequest("Selecione apenas matrículas ativas deste aluno.");
-  if (preview.enrollments.length > 0 && values.enrollmentIds.length === 0)
-    throw badRequest("Selecione a matrícula que será encerrada com o contrato.");
-  if (
-    preview.enrollments.some((row) => values.enrollmentIds.includes(row.id) && row.scheduledChanges)
-  )
-    throw badRequest(
-      "A matrícula tem alterações programadas. Resolva essas programações antes da rescisão.",
-    );
 }
 
 async function createSettlementOrder(input: {
@@ -346,60 +468,104 @@ async function persistTermination(input: {
   contract: Prisma.ContractGetPayload<Record<string, never>>;
   values: ContractTerminationConfirm;
   preview: TerminationPreview;
-  feeCents: number;
-  totalCents: number;
+  terms: TerminationTerms;
   settlementOrderId: string | null;
   staffUserId: string;
   now: Date;
   fingerprint: string;
-}): Promise<void> {
+}): Promise<ReturnType<typeof studentStatusAfterTermination>> {
   const {
     database,
     contract,
     values,
     preview,
-    feeCents,
-    totalCents,
+    terms,
     settlementOrderId,
     staffUserId,
     now,
     fingerprint,
   } = input;
-  await waiveOpenInstallments({ database, preview, values, now, staffUserId });
-  for (const enrollmentId of values.enrollmentIds)
-    await closeEnrollment({ database, enrollmentId, reason: "DROPPED", staffUserId, now });
+  const { kind, effectiveDate, settlement } = terms;
+  await waiveOpenInstallments({ database, preview, values, terms, now, staffUserId });
+  const known = await studentRecordIds(database, contract.studentId);
+  for (const { id, earliestExitDate: earliest } of preview.enrollments)
+    if (values.enrollmentIds.includes(id))
+      await endEnrollment({
+        database,
+        enrollmentId: id,
+        reason: kind === "PAUSE" ? "SUSPENDED" : "DROPPED",
+        effectiveDate: toDateOnly(effectiveDate > earliest ? effectiveDate : earliest),
+        staffUserId,
+        now,
+      });
+  const studentStatus = studentStatusAfterTermination(preview.student, {
+    kind,
+    enrollmentsKept: preview.enrollments.length - values.enrollmentIds.length,
+  });
+  if (studentStatus)
+    await setStudentStatus({
+      database,
+      now,
+      staffUserId,
+      values: { id: contract.studentId, status: studentStatus },
+    });
   await database.contract.update({
     where: { id: contract.id },
     data: {
-      terminatedAt: now,
+      terminatedAt: effectiveDate === preview.today ? now : middayInSaoPaulo(effectiveDate),
       terminationCommandId: values.commandId,
       terminationFingerprint: fingerprint,
       terminationSnapshot: {
         ...preview,
         ...values,
-        feeCents,
-        totalCents,
+        ...settlement,
+        feePct: terms.feePct,
+        kind,
+        effectiveDate,
+        waivedInstallmentIds: terms.waivedInstallmentIds,
         settlementOrderId,
+        studentStatus,
+        known,
         actorId: staffUserId,
+        recordedAt: now.toISOString(),
       },
     },
   });
+  return studentStatus;
+}
+
+/** What already existed, so undoing can tell what came later. */
+async function studentRecordIds(
+  database: FinanceDatabase,
+  studentId: string,
+): Promise<{ contracts: string[]; enrollments: string[] }> {
+  const where = { studentId, deletedAt: null };
+  const contracts = await database.contract.findMany({ where, select: { id: true } });
+  const enrollments = await database.enrollment.findMany({ where, select: { id: true } });
+  return { contracts: contracts.map(({ id }) => id), enrollments: enrollments.map(({ id }) => id) };
+}
+
+/** Keeps the civil date the same whichever zone reads the instant back. */
+function middayInSaoPaulo(date: string): Date {
+  return new Date(`${date}T12:00:00-03:00`);
 }
 
 async function waiveOpenInstallments(input: {
   database: FinanceDatabase;
   preview: TerminationPreview;
   values: ContractTerminationConfirm;
+  terms: TerminationTerms;
   now: Date;
   staffUserId: string;
 }): Promise<void> {
-  const { database, preview, values, now, staffUserId } = input;
+  const { database, preview, values, terms, now, staffUserId } = input;
+  const cause = terms.kind === "PAUSE" ? "Pausa nos estudos" : "Rescisão contratual";
   // Preserve prior receipts and original amounts. Open balances are replaced by the reviewed settlement.
   await database.installment.updateMany({
     where: { id: { in: preview.lines.map((line) => line.id) } },
     data: {
       waivedAt: now,
-      waivedReason: `Rescisão contratual: ${values.reason}`,
+      waivedReason: `${cause}: ${values.reason}`,
       updatedById: staffUserId,
     },
   });

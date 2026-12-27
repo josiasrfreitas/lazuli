@@ -1,3 +1,4 @@
+import { keptReason } from "./restructure-shift.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import type { ContractRestructurePreview } from "@lazuli/validators";
 import { badRequest, notFound } from "../../trpc/errors.js";
@@ -40,13 +41,17 @@ export type RestructureRow = {
   orderId: string;
   sequenceNumber: number;
   dueDate: string;
-  /** Agreed principal, without interest or fines. */
+  /** Agreed principal, without interest or fines, less the discount a payment on time earned. */
   amountCents: number;
+  /** Before that discount: what a new installment of the same contract would be worth. */
+  nominalCents: number;
   /** The part of the principal still owed: the base every restructure works on. */
   openPrincipalCents: number;
   chargesCents: number;
   paidCents: number;
   waived: boolean;
+  /** Set when a shift leaves it where it is. */
+  kept: ReturnType<typeof keptReason>;
 };
 type Amounts = Pick<Move, "amountCents" | "chargesCents" | "paidCents">;
 
@@ -151,18 +156,39 @@ export async function saveMove(
     });
 }
 
+function nominalCents(item: SettlementItem): number {
+  return (
+    adjustedPrincipalCents(item) -
+    item.adjustments
+      .filter((row) => row.role === "RECEIPT_PUNCTUALITY" && !row.chargeOnly)
+      .reduce((sum, row) => sum + row.amountCents, 0)
+  );
+}
+
+type RestructureSchedule = {
+  rows: RestructureRow[];
+  orderId: string | null;
+  dueDay: number | null;
+  endsOn: string | null;
+};
+
 /** Tuition as the restructure sees it: open principal, with charges and payments apart. */
 export async function restructureSchedule(
   database: FinanceDatabase,
   { contractId, now }: { contractId: string; now: Date },
-): Promise<{ rows: RestructureRow[]; orderId: string | null }> {
+): Promise<RestructureSchedule> {
   const contract = await database.contract.findFirst({
     where: { id: contractId, deletedAt: null },
     select: {
+      endsOn: true,
       orders: {
         where: { kind: "TUITION", deletedAt: null, cancelledAt: null },
         orderBy: { createdAt: "desc" },
-        select: { id: true, installments: { where: { deletedAt: null }, select: { id: true } } },
+        select: {
+          id: true,
+          dueDay: true,
+          installments: { where: { deletedAt: null }, select: { id: true } },
+        },
       },
     },
   });
@@ -180,15 +206,19 @@ export async function restructureSchedule(
       sequenceNumber: item.sequenceNumber,
       dueDate: toDateOnlyString(item.dueDate),
       amountCents: adjustedPrincipalCents(item),
+      nominalCents: nominalCents(item),
       openPrincipalCents: item.waivedAt ? 0 : line.amountCents,
       chargesCents: line.chargesCents,
       paidCents: line.paidCents,
       waived: item.waivedAt !== null,
+      kept: keptReason(item),
     };
   });
   return {
     // Named apart from the rows, so a contract left without installments can still receive one.
     orderId: contract.orders[0]?.id ?? null,
+    dueDay: contract.orders[0]?.dueDay ?? null,
+    endsOn: contract.endsOn && toDateOnlyString(contract.endsOn),
     rows: rows.toSorted(
       (left, right) =>
         left.dueDate.localeCompare(right.dueDate) || left.sequenceNumber - right.sequenceNumber,

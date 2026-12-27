@@ -16,6 +16,7 @@ import {
   createPayer,
   createStudent,
   DEFAULT_ORDER_INPUT,
+  SEEN_DEFAULT_ORDER,
   ensureAdminUser,
   rejectionMessage,
 } from "../support/finance-test-support.js";
@@ -189,6 +190,7 @@ function registerUpdateOrderHappyPath(): void {
       installmentCount: TWO_INSTALLMENTS,
       startDate: UPDATED_ORDER_START_DATE,
       dueDay: FINANCE_DUE_DAY_TENTH,
+      seen: SEEN_DEFAULT_ORDER,
     });
 
     assert.deepEqual(
@@ -235,7 +237,7 @@ function registerUpdateOrderCutoffErrors(): void {
       },
     });
 
-    assert.equal(await rejectionMessage(updateOrderFixture(created)), ORDER_LOCKED_MESSAGE);
+    assert.match(await rejectionMessage(updateOrderFixture(created)), /Estorne o pagamento/);
   });
 
   void it("rejects updates after an installment waiver exists", async () => {
@@ -297,5 +299,6 @@ async function updateOrderFixture(created: {
     installmentCount: TWO_INSTALLMENTS,
     startDate: LOCKED_UPDATE_START_DATE,
     dueDay: FINANCE_DUE_DAY_FIFTEENTH,
+    seen: SEEN_DEFAULT_ORDER,
   });
 }

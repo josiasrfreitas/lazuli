@@ -22,6 +22,8 @@ export const CAPABILITIES = [
   /** Any metric that exposes or ranks an individual teacher. A teacher's own view is scope. */
   "teacher-performance",
   "personal-notes",
+  /** Deleting a student registered by mistake, with everything linked to them, and restoring it. */
+  "student-removal",
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 

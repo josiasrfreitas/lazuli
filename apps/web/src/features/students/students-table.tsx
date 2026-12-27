@@ -35,7 +35,8 @@ import {
   type PendingLayout,
 } from "./pending-columns";
 import { StudentScore, StudentScores } from "./student-score";
-import { EM_DASH, firstTwoNames } from "~/lib/format";
+import { namesakeHint } from "~/features/shared/namesake";
+import { EM_DASH } from "~/lib/format";
 import type { TablePaginationAdapterProps } from "~/lib/pagination";
 import {
   attendanceCellVm,
@@ -191,12 +192,16 @@ function StudentActions({
 }
 
 function StudentNameCell({ row }: { row: StudentListRow }): ReactElement {
+  const hint = namesakeHint(row.namesake);
   return (
     <TableCell>
       <div className="flex min-w-0 items-center gap-3">
         <StudentAvatar colorKey={row.id} name={row.fullName} size="sm" />
-        <span className="min-w-0 truncate font-medium text-foreground" title={row.fullName}>
-          {firstTwoNames(row.fullName)}
+        <span className="min-w-0 break-words font-medium text-foreground">
+          {row.fullName}
+          {hint && (
+            <span className="block text-caption font-normal text-muted-foreground">{hint}</span>
+          )}
         </span>
         {row.isScholarshipStudent && <Badge variant="info">{copyPt.scholarshipRecipient}</Badge>}
         {row.isMinor ? <Badge variant="neutral">{copyPt.minor2}</Badge> : null}

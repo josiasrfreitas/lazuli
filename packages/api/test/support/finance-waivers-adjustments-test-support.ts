@@ -1,7 +1,13 @@
 import { FINANCE_DUE_DAY_FIFTEENTH } from "@lazuli/domain";
 import { db } from "@lazuli/db";
 
-import { caller, createPayer, createStudent, DEFAULT_ORDER_INPUT } from "./finance-test-support.js";
+import {
+  caller,
+  createPayer,
+  createStudent,
+  DEFAULT_ORDER_INPUT,
+  SEEN_DEFAULT_ORDER,
+} from "./finance-test-support.js";
 
 export const WAIVER_TEST_PREFIX = "GRE-47 ";
 export const PAYMENT_DATE = new Date("2026-04-10T00:00:00.000Z");
@@ -79,5 +85,6 @@ export async function updateOrderFixture(fixture: OrderFixture): Promise<unknown
     installmentCount: TWO_INSTALLMENTS,
     startDate: LOCKED_UPDATE_START_DATE,
     dueDay: FINANCE_DUE_DAY_FIFTEENTH,
+    seen: SEEN_DEFAULT_ORDER,
   });
 }

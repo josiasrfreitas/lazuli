@@ -4,32 +4,47 @@ import copyPt from "../../../i18n/pt";
 import { useRef, useState, type RefObject } from "react";
 import type { PaymentOperationInput } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
+import { isSignedOut } from "~/features/shared/session-expired";
 import { uploadPaymentProof, type PaymentProofDrafts } from "./payment-proof";
+import type { RegisteredPayment } from "./registered-payment";
 
 type PendingProof = { id: string; file: File; paymentEntryId: string };
-type Attempt = { command: PaymentOperationInput; proofs: PaymentProofDrafts };
+type Attempt = {
+  command: PaymentOperationInput;
+  proofs: PaymentProofDrafts;
+  summary: RegisteredPayment;
+};
 type PaymentConfirmation = {
   locked: boolean;
   submitting: boolean;
   uploading: boolean;
   registered: boolean;
   uncertain: boolean;
+  /** Refused for lack of a session: nothing was recorded and the same command can be resent. */
+  signedOut: boolean;
   error: string | null;
   isSubmitting: () => boolean;
   clearError: () => void;
+  /** The draft changed: a command kept for resending no longer says the same. */
+  forget: () => void;
   finish: () => void;
-  send: (command: PaymentOperationInput, selectedProofs: PaymentProofDrafts) => void;
+  send: (next: Attempt) => void;
 };
 
-export function usePaymentConfirmation(onRegistered: () => void): PaymentConfirmation {
+export function usePaymentConfirmation(
+  onRegistered: (payment: RegisteredPayment) => void,
+): PaymentConfirmation {
   const pending = useRef(false);
   const attempt = useRef<Attempt | null>(null);
   const proofs = useRef<PendingProof[]>([]);
   const [uncertain, setUncertain] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
   const [registered, setRegistered] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const finish = createPaymentFinish(trpc.useUtils(), onRegistered);
+  const finish = createPaymentFinish(trpc.useUtils(), () => {
+    if (attempt.current) onRegistered(attempt.current.summary);
+  });
 
   const sendProofs = createProofSender({ proofs, pending, setUploadError, setUploading, finish });
 
@@ -42,6 +57,10 @@ export function usePaymentConfirmation(onRegistered: () => void): PaymentConfirm
     },
     onError: (error) => {
       pending.current = false;
+      if (isSignedOut(error)) {
+        setSignedOut(true);
+        return;
+      }
       const rejected = ["BAD_REQUEST", "CONFLICT", "FORBIDDEN"].includes(error.data?.code ?? "");
       if (rejected) attempt.current = null;
       setUncertain(!rejected);
@@ -54,22 +73,32 @@ export function usePaymentConfirmation(onRegistered: () => void): PaymentConfirm
     uploading,
     registered,
     uncertain,
+    signedOut,
     error: paymentConfirmationError({
       uploadError,
       uncertain,
-      mutationError: mutation.error?.message,
+      mutationError: isSignedOut(mutation.error) ? undefined : mutation.error?.message,
     }),
     isSubmitting: () => pending.current,
-    clearError: () => mutation.reset(),
+    clearError: () => {
+      setSignedOut(false);
+      mutation.reset();
+    },
+    forget: () => {
+      if (uncertain || registered) return;
+      attempt.current = null;
+      setSignedOut(false);
+    },
     finish,
-    send: (command: PaymentOperationInput, selectedProofs: PaymentProofDrafts) => {
+    send: (next) => {
       if (pending.current) return;
       pending.current = true;
       if (registered) {
         void sendProofs();
         return;
       }
-      attempt.current ??= { command, proofs: selectedProofs };
+      setSignedOut(false);
+      attempt.current ??= next;
       mutation.mutate(attempt.current.command);
     },
   };

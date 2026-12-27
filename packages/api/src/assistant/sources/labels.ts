@@ -13,6 +13,22 @@ export function semesterLabel(period: { name: string; startDate: Date; endDate: 
     .join(" a ");
 }
 
+/**
+ * Staff write this text freely. It leaves the read only without a known personal name, an alias
+ * or a run of digits long enough for a phone or a document.
+ */
+export function describedCharge(
+  references: References,
+  description: string | null | undefined,
+): string | null {
+  if (!description) return null;
+  const unsafe =
+    aliasPattern.test(description) ||
+    /@|(?:\d[\s()./-]*){7}/u.test(description) ||
+    (references.containsName?.(description) ?? true);
+  return unsafe ? null : description;
+}
+
 type Stage = { id: string; internalCode: string };
 type Track = { id: string; name: string; productLine: { key: string } };
 

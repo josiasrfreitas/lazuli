@@ -142,7 +142,33 @@ function validateRemoteUrls() {
   }
 }
 
+function validateRemoteGcs() {
+  requireValue("GCS_BUCKET");
+  const legacy = (getEnvironmentValue("GCS_LEGACY_BUCKETS") ?? "")
+    .split(",")
+    .map((name) => name.trim());
+  for (const name of [getEnvironmentValue("GCS_BUCKET"), ...legacy]) {
+    if (
+      name &&
+      (!name.startsWith(`lazuli-${deploymentEnvironment}-`) || !/^[a-z0-9.-]+[a-z0-9]$/u.test(name))
+    ) {
+      invalid.push(
+        `GCS_BUCKET and GCS_LEGACY_BUCKETS must use lazuli-${deploymentEnvironment}- bucket names.`,
+      );
+    }
+  }
+  if (hasValue("S3_BUCKET") || hasValue("S3_ENDPOINT"))
+    invalid.push("S3_BUCKET and S3_ENDPOINT must be unset for GCS.");
+}
+
 function validateRemoteStorage() {
+  const provider = getEnvironmentValue("STORAGE_PROVIDER") || "s3";
+  if (provider === "gcs") {
+    validateRemoteGcs();
+    return;
+  }
+  if (provider !== "s3" || hasValue("GCS_BUCKET") || hasValue("GCS_LEGACY_BUCKETS"))
+    invalid.push("Set STORAGE_PROVIDER=gcs for GCS or s3 without GCS bucket settings.");
   requireValue("S3_BUCKET");
   if (
     hasValue("S3_BUCKET") &&

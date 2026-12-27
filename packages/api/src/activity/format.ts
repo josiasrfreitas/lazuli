@@ -1,4 +1,9 @@
-import type { ManualCharges, PaymentOperationInput } from "@lazuli/validators";
+import type {
+  ContractTerminationConfirm,
+  ManualCharges,
+  PaymentOperationInput,
+} from "@lazuli/validators";
+import { STUDENT_STATUS_LABELS } from "@lazuli/validators";
 const CENTS_PER_UNIT = 100;
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 export function activityMoney(cents: number): string {
@@ -32,4 +37,52 @@ function punctualityDescription(charges: ManualCharges[]): string {
   if (forgiven === 0) return granted.length > 0 ? `${discount} Encargos mantidos.` : "";
   if (forgiven === charges.length) return `${discount} Encargos perdoados.`;
   return `${discount} Encargos perdoados em ${forgiven} de ${charges.length} parcelas.`;
+}
+
+export function terminationDescription(
+  input: ContractTerminationConfirm,
+  outcome: {
+    effectiveDate: string;
+    waivedOverdueCents: number;
+    totalCents: number;
+    feeCents: number;
+    studentStatus: "DROPPED" | "SUSPENDED" | null;
+  },
+): string {
+  return [
+    `Encerrado em ${outcome.effectiveDate.split("-").toReversed().join("/")}.`,
+    `Parcelas vencidas canceladas sem cobrança: ${activityMoney(outcome.waivedOverdueCents)}.`,
+    `Multa negociada: ${activityMoney(outcome.feeCents)}.`,
+    `Encargos mantidos: ${activityMoney(input.retainedChargesCents)}.`,
+    `Total do acerto: ${activityMoney(outcome.totalCents)}.`,
+    `${input.enrollmentIds.length} matrícula(s) encerrada(s).`,
+    ...(outcome.studentStatus
+      ? [`Situação do aluno: ${STUDENT_STATUS_LABELS[outcome.studentStatus]}.`]
+      : []),
+    input.reason,
+  ].join(" ");
+}
+
+export function terminationUndoDescription(
+  review: {
+    effectiveDate: string;
+    reopened: { count: number; cents: number };
+    settlementCents: number;
+    classes: string[];
+    studentStatus: keyof typeof STUDENT_STATUS_LABELS | null;
+  },
+  reason: string | undefined,
+): string {
+  return [
+    `O encerramento de ${review.effectiveDate.split("-").toReversed().join("/")} foi desfeito.`,
+    `${review.reopened.count} parcela(s) voltaram a ser cobradas: ${activityMoney(review.reopened.cents)}.`,
+    ...(review.settlementCents > 0
+      ? [`Acerto cancelado: ${activityMoney(review.settlementCents)}.`]
+      : []),
+    ...(review.classes.length > 0 ? [`Matrícula retomada: ${review.classes.join(", ")}.`] : []),
+    ...(review.studentStatus
+      ? [`Situação do aluno: ${STUDENT_STATUS_LABELS[review.studentStatus]}.`]
+      : []),
+    ...(reason ? [reason] : []),
+  ].join(" ");
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactElement } from "react";
+import { useRef, useState, type ReactElement } from "react";
 
 import { Button, Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@lazuli/ui";
 import { MAX_WITHDRAWN_PUBLICATION } from "@lazuli/validators";
@@ -26,8 +26,8 @@ import { counted, fullDate } from "./model";
 
 export type Batch = { plan: ClassPlan; rows: readonly Placement[] };
 type Publish = {
-  /** Which classes were published, by id. */
-  run: (batches: readonly Batch[]) => Promise<readonly string[]>;
+  /** Which classes were published, by id. Null when an earlier request is still going on. */
+  run: (batches: readonly Batch[]) => Promise<readonly string[] | null>;
   busy: boolean;
 };
 type Entry = { id: string; version: number };
@@ -36,6 +36,25 @@ type Entry = { id: string; version: number };
 function useReload(): () => Promise<void> {
   const refresh = useOrganizationRefresh();
   return () => refresh().catch(() => say(copyPt.renewalSavedNotReloaded));
+}
+
+type Refused = { plan: ClassPlan; error: Error | null };
+
+/** One class alone tells its own reason; among several, which ones stayed out. */
+function refusalOf(refused: readonly Refused[], asked: number): ReturnType<typeof failureOf> {
+  const reason = failureOf(refused[0]?.error ?? null);
+  if (asked === 1) return reason;
+  return {
+    title: counted(refused.length, [
+      copyPt.renewalRoomNotPublished,
+      copyPt.renewalRoomsNotPublished,
+    ]),
+    message: formatMessage(
+      copyPt.renewalNotPublished,
+      refused.map(({ plan }) => planText(plan)).join("; "),
+      reason.message,
+    ),
+  };
 }
 
 /**
@@ -48,6 +67,8 @@ function usePublish(formation: OrganizationBoard, today: string): Publish {
   const publish = trpc.semesterOrganization.publish.useMutation();
   const withdraw = trpc.semesterOrganization.withdrawPublication.useMutation();
   const [busy, setBusy] = useState(false);
+  // The second click of a double click comes before the button is drawn as disabled.
+  const running = useRef(false);
 
   async function undo(placements: Entry[]): Promise<void> {
     try {
@@ -73,12 +94,22 @@ function usePublish(formation: OrganizationBoard, today: string): Publish {
     else say(done);
   }
 
-  async function run(batches: readonly Batch[]): Promise<readonly string[]> {
-    if (busy) return [];
+  async function run(batches: readonly Batch[]): Promise<readonly string[] | null> {
+    if (running.current) return null;
+    running.current = true;
     setBusy(true);
+    try {
+      return await publishAll(batches);
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function publishAll(batches: readonly Batch[]): Promise<readonly string[]> {
     const published: Batch[] = [];
     const entries: Entry[] = [];
-    const refused: { plan: ClassPlan; error: Error | null }[] = [];
+    const refused: Refused[] = [];
     for (const { plan, rows } of batches) {
       try {
         const { scheduled } = await publish.mutateAsync({
@@ -92,20 +123,7 @@ function usePublish(formation: OrganizationBoard, today: string): Publish {
         refused.push({ plan, error: error instanceof Error ? error : null });
       }
     }
-    const [first] = refused;
-    if (first && batches.length === 1) failure(failureOf(first.error));
-    else if (first)
-      failure({
-        title: counted(refused.length, [
-          copyPt.renewalRoomNotPublished,
-          copyPt.renewalRoomsNotPublished,
-        ]),
-        message: formatMessage(
-          copyPt.renewalNotPublished,
-          refused.map(({ plan }) => planText(plan)).join("; "),
-          failureOf(first.error).message,
-        ),
-      });
+    if (refused.length > 0) failure(refusalOf(refused, batches.length));
     // Last, so the way back stays in front of what was refused.
     if (published.length > 0) {
       announce(
@@ -114,7 +132,6 @@ function usePublish(formation: OrganizationBoard, today: string): Publish {
       );
       await reload();
     }
-    setBusy(false);
     return published.map(({ plan }) => plan.id);
   }
   return { run, busy };
@@ -139,6 +156,26 @@ export const entersToday = (
 
 function NoUndo(): ReactElement {
   return <p className="text-control text-warning">{copyPt.renewalPublishNoUndo}</p>;
+}
+
+const NAMED = 3;
+
+/** Who enters with something still to settle, such as the contract. It does not hold them. */
+export function pendingText(rows: readonly Placement[]): string | null {
+  const names = rows.filter((row) => row.warnings.length > 0).map((row) => row.studentName);
+  if (names.length === 0) return null;
+  const amount = counted(names.length, [
+    copyPt.renewalPublishPendingOne,
+    copyPt.renewalPublishPendingMany,
+  ]);
+  const shown = names.slice(0, NAMED).join(", ");
+  const rest = names.length - NAMED;
+  return `${amount} ${rest > 0 ? formatMessage(copyPt.renewalAndMore, shown, rest) : shown}.`;
+}
+
+function PendingContracts({ rows }: { rows: readonly Placement[] }): ReactElement | null {
+  const text = pendingText(rows);
+  return text ? <p className="text-control text-warning">{text}</p> : null;
 }
 
 /** Publishing enrolls people, so who, when and who stays out come before the last click. */
@@ -167,6 +204,7 @@ export function PublishRoom({
           <PopoverTitle>{amount}</PopoverTitle>
           <p className="text-control text-muted-foreground">{entryText(ready, formation)}</p>
           {entersToday(ready, { formation, today }) && <NoUndo />}
+          <PendingContracts rows={ready} />
           {held > 0 && (
             <p className="text-control text-muted-foreground">
               {counted(held, [copyPt.renewalPublishLeftOne, copyPt.renewalPublishLeftMany])}
@@ -177,7 +215,7 @@ export function PublishRoom({
           className="justify-self-end"
           disabled={busy}
           onClick={() =>
-            void run([{ plan, rows: ready }]).then((done) => done.length > 0 && setOpen(false))
+            void run([{ plan, rows: ready }]).then((done) => done?.length && setOpen(false))
           }
           size="sm"
         >
@@ -252,6 +290,7 @@ export function PublishRooms({
           <PopoverTitle>{amount}</PopoverTitle>
           <p className="text-control text-muted-foreground">{entryText(rows, formation)}</p>
           {entersToday(rows, { formation, today }) && <NoUndo />}
+          <PendingContracts rows={rows} />
         </div>
         <ul className="scrollbar-subtle grid max-h-80 grid-cols-[minmax(0,1fr)] divide-y divide-border-subtle overflow-y-auto pr-2">
           {ordered.map((item) => (
@@ -263,6 +302,7 @@ export function PublishRooms({
           disabled={busy}
           onClick={() =>
             void run(batches).then((done) => {
+              if (!done) return;
               setOpen(false);
               onPublished(done);
             })

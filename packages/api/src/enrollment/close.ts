@@ -5,7 +5,7 @@ import { closeActiveEnrollment, loadActiveEnrollment, type EnrollmentDatabase } 
 import { ENROLLMENT_ALREADY_CLOSED_MESSAGE } from "./errors.js";
 import { badRequest } from "../trpc/errors.js";
 
-export type CloseEnrollmentReason = "DROPPED" | "SUSPENDED";
+export type CloseEnrollmentReason = "DROPPED" | "SUSPENDED" | "COMPLETED";
 
 export type CloseEnrollmentResult = {
   enrollmentId: string;
@@ -14,7 +14,7 @@ export type CloseEnrollmentResult = {
 };
 
 /**
- * Drops (`DROPPED`) or pauses (`SUSPENDED`) a single enrollment (S-ENR-3): closes it and its active
+ * Drops (`DROPPED`), pauses (`SUSPENDED`) or concludes (`COMPLETED`) a single enrollment (S-ENR-3): closes it and its active
  * `PedagogicalProgress` with the given reason, at today's date (`America/Sao_Paulo`). Makes no
  * billing change and does not touch `Student.status` — staff manage those via manual finance tools /
  * `students.setStatus`. Runs inside the caller's transaction so the deferred one-active-progress
@@ -25,6 +25,8 @@ export async function closeEnrollment(input: {
   enrollmentId: string;
   reason: CloseEnrollmentReason;
   effectiveDate?: Date;
+  /** The caller has checked the records after this past date. */
+  allowPast?: boolean;
   staffUserId: string;
   now: Date;
 }): Promise<CloseEnrollmentResult> {
@@ -37,9 +39,12 @@ export async function closeEnrollment(input: {
   const today = saoPauloDateOnly(input.now);
   const effectiveDate = input.effectiveDate ?? new Date(today);
   const day = dateOnlyUtc(effectiveDate);
-  if (day < today || day < dateOnlyUtc(active.entryDate)) {
+  if ((day < today && !input.allowPast) || day < dateOnlyUtc(active.entryDate)) {
     throw badRequest("A data efetiva deve ser hoje ou futura, após a entrada.");
   }
+  // A scheduled action cannot carry this outcome, and it would be applied as a dropout.
+  if (input.reason === "COMPLETED" && day !== today)
+    throw badRequest("A conclusão do curso é registrada com a data de hoje.");
   const scheduled = await input.database.enrollmentAction.count({
     where: {
       enrollmentId: input.enrollmentId,
@@ -48,7 +53,8 @@ export async function closeEnrollment(input: {
     },
   });
   if (scheduled > 0) throw badRequest("Já existe uma saída programada para este vínculo.");
-  if (day === today) {
+  const applies = day <= today;
+  if (applies) {
     await closeActiveEnrollment({
       database: input.database,
       enrollmentId: input.enrollmentId,
@@ -60,7 +66,7 @@ export async function closeEnrollment(input: {
     data: {
       enrollmentId: input.enrollmentId,
       kind: closureKind(input.reason),
-      status: day === today ? "APPLIED" : "SCHEDULED",
+      status: applies ? "APPLIED" : "SCHEDULED",
       effectiveDate,
       recordedById: input.staffUserId,
     },

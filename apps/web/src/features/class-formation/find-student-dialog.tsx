@@ -8,6 +8,7 @@ import { Button, Input } from "@lazuli/ui";
 import { trpc, type QueryResult } from "~/lib/trpc";
 import { TaskDialog } from "~/features/shared/task-form";
 import type { OrganizationBoard } from "./shared";
+import { studentDetails } from "./student-details";
 import styles from "./forms.module.css";
 const STUDENT_PAGE_SIZE = 25;
 type StudentsQuery = QueryResult<RouterOutputs["semesterOrganization"]["students"]>;
@@ -108,15 +109,7 @@ function StudentSearchResults({
               <strong className="truncate text-caption font-semibold" translate="no">
                 {student.name}
               </strong>
-              <span className={styles.small}>
-                {student.current
-                  .map((current) =>
-                    current.scheduleType === "PERSONALIZED"
-                      ? `${current.className} · ${current.stageCode}`
-                      : current.className,
-                  )
-                  .join(" / ") || copyPt.noCurrentClass}
-              </span>
+              <span className={styles.small}>{studentDetails(student)}</span>
             </span>
             <span className="text-caption text-interactive">{copyPt.include}</span>
           </button>

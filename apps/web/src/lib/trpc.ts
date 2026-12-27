@@ -7,6 +7,8 @@ import superjson from "superjson";
 
 import type { AppRouter } from "@lazuli/api";
 
+import { connectionFetch } from "./connection-fetch";
+
 /**
  * The single import point for the tRPC client. Feature code talks to the BFF
  * through `trpc.*` hooks in a `logic.ts` module; nothing else imports
@@ -35,7 +37,12 @@ export type TRPCClient = ReturnType<typeof trpc.createClient>;
 
 // The home shell, chat composer, queue panel and every fixed block can each finish
 // independently: in one batch the slowest read would hold all the drawings back.
-const independentReads = new Set([
+// Keep each large base64 transfer in a separate request or response.
+const independentOperations = new Set([
+  "admissions.placementUpload",
+  "admissions.placementDownload",
+  "teacherWorkspace.placementUpload",
+  "teacherWorkspace.placementDownload",
   "classes.openSeats",
   "dashboard.activeStudents",
   "dashboard.continuityForecast",
@@ -64,12 +71,12 @@ const independentReads = new Set([
 ]);
 
 export function createTRPCClient(): TRPCClient {
-  const options = { url: TRPC_ENDPOINT, transformer: superjson };
+  const options = { url: TRPC_ENDPOINT, transformer: superjson, fetch: connectionFetch };
   return trpc.createClient({
     links: [
       splitLink({
         // Long-running aggregates must not hold other queries in the same HTTP response.
-        condition: (op) => independentReads.has(op.path),
+        condition: (op) => independentOperations.has(op.path),
         true: httpLink(options),
         false: httpBatchLink(options),
       }),

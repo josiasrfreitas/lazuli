@@ -1,24 +1,36 @@
 import copyPt from "../../i18n/pt";
+import type { ReactNode } from "react";
 import { previewMonthlyContract, priceAfterDiscountCents } from "@lazuli/domain";
 import { parseDateBR } from "~/lib/masks";
 import type { FormProps } from "./contract-form-fields";
 import {
+  agreedPunctualityPct,
   contractInputFromFields,
   durationFromDates,
   installmentBreakdown,
-  punctualityInput,
+  MAX_CONTRACT_MONTHS,
   scholarshipInput,
   type ContractFields,
 } from "./contract-form-model";
 import { fieldErrors, monthlyAmountError } from "./new-contract-state";
 
 export const setupSteps = ["parties", "tuition", "material", "review"] as const;
-export type SetupStep = (typeof setupSteps)[number];
+export type SetupStep = "class" | (typeof setupSteps)[number];
+
+/** What the flow that also decides the class shows around the contract. */
+export type ClassStep = {
+  content: ReactNode;
+  value: string;
+  detail?: string | undefined;
+  review: ReactNode;
+  /** Marks what is wrong in the step and answers whether it refused to go on. */
+  refuse: () => boolean;
+};
 export type SetupErrors = FormProps["errors"];
-export const MAX_CONTRACT_MONTHS = 120;
 const PERCENT_DIVISOR = 100;
 
 export const setupTitles: Record<SetupStep, string> = {
+  class: copyPt.renewalNextRoom,
   parties: copyPt.guardianAndTerm,
   tuition: copyPt.tuitionPayments,
   material: copyPt.educationalMaterial,
@@ -31,6 +43,8 @@ export function stepForField(name: string): SetupStep {
     name.startsWith("scholarship") ||
     [
       "punctualityDiscountPct",
+      "fixedLateFee",
+      "interestRatePct",
       "monthlyAmount",
       "enrollmentFee",
       "paymentPlan",
@@ -55,11 +69,11 @@ export function setupTuitionPreview({
   const due = billingFirstDueDate ?? parseDateBR(fields.billingFirstDueDate ?? fields.firstDueDate);
   const duration = durationFromDates(fields);
   if (!offer || !start || !due || !validDuration(duration)) return null;
-  if (monthlyAmountError(fields.monthlyAmount, offer)) return null;
+  if (monthlyAmountError(fields.monthlyAmount)) return null;
   try {
     return previewMonthlyContract({
       ...offer,
-      ...punctualityInput(fields),
+      punctualityDiscountPct: agreedPunctualityPct(fields, offer),
       startsOn: start,
       endsOn: parseDateBR(fields.endsOn) ?? undefined,
       firstDueDate: due,
@@ -97,7 +111,7 @@ export function onTimePlanLabel({
   preview,
 }: Pick<FormProps, "fields" | "offer" | "preview">): string | null {
   if (!offer || !preview || fields.scholarshipMode !== "NONE") return null;
-  const rate = punctualityInput(fields).punctualityDiscountPct ?? offer.punctualityDiscountPct;
+  const rate = agreedPunctualityPct(fields, offer);
   return installmentBreakdown(
     preview.installments.map(({ amountCents }) => ({
       amountCents: priceAfterDiscountCents(amountCents, rate),
@@ -138,10 +152,10 @@ function validateTuitionFields(
   fields: ContractFields,
   { offer, errors }: { offer: FormProps["offer"]; errors: SetupErrors },
 ): void {
-  const priceError = monthlyAmountError(fields.monthlyAmount, offer);
-  if (priceError) errors.monthlyAmount = priceError;
+  const monthlyError = monthlyAmountError(fields.monthlyAmount);
+  if (monthlyError) errors.monthlyAmount = monthlyError;
   const duration = durationFromDates(fields);
-  validateInstallmentCount(fields, { duration, errors });
+  validateInstallmentCount(fields, errors);
   if (fields.scholarshipMode !== "NONE" && !fields.scholarshipAgreement.trim()) {
     errors.scholarshipAgreement = "Descreva o acordo da bolsa.";
   }
@@ -155,14 +169,11 @@ function validateTuitionFields(
     errors.monthlyAmount = "Confira a mensalidade, a bolsa e a quantidade de parcelas.";
 }
 
-function validateInstallmentCount(
-  fields: ContractFields,
-  { duration, errors }: { duration: number; errors: SetupErrors },
-): void {
+function validateInstallmentCount(fields: ContractFields, errors: SetupErrors): void {
   if (fields.paymentPlan !== "special" || fields.scholarshipMode === "FULL") return;
   const count = Number(fields.installmentCount);
-  if (!Number.isInteger(count) || count < 1 || count > duration)
-    errors.installmentCount = "Informe de 1 até o número de meses do contrato.";
+  if (!Number.isInteger(count) || count < 1 || count > MAX_CONTRACT_MONTHS)
+    errors.installmentCount = `Informe de 1 a ${MAX_CONTRACT_MONTHS} parcelas.`;
 }
 
 function validateMaterialFields(fields: ContractFields, errors: SetupErrors): void {

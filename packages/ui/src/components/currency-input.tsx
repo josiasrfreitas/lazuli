@@ -1,6 +1,15 @@
 "use client";
 import copyPt from "../i18n/pt.json";
-import type { ClipboardEvent, KeyboardEvent, ReactElement, SyntheticEvent } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  type ClipboardEvent,
+  type FocusEventHandler,
+  type KeyboardEvent,
+  type MouseEventHandler,
+  type PointerEventHandler,
+  type ReactElement,
+} from "react";
 
 import {
   appendCurrencyDigit,
@@ -24,12 +33,56 @@ function moveCaretToEnd(input: HTMLInputElement): void {
   input.setSelectionRange(end, end);
 }
 
-function handleCaretEvent<E extends SyntheticEvent<HTMLInputElement>>(
-  event: E,
-  callback?: (event: E) => void,
-): void {
-  callback?.(event);
-  if (!event.defaultPrevented) moveCaretToEnd(event.currentTarget);
+type SelectionHandlers = {
+  onFocus: FocusEventHandler<HTMLInputElement>;
+  onPointerDown: PointerEventHandler<HTMLInputElement>;
+  onClick: MouseEventHandler<HTMLInputElement>;
+};
+
+/**
+ * Arriving at the field selects the whole amount, so typing replaces it. Once inside, a click
+ * puts the caret at the end, where digits come in and go out.
+ */
+function useAmountSelection(
+  value: number | null,
+  { onClick, onFocus, onPointerDown }: Pick<InputProps, keyof SelectionHandlers>,
+): SelectionHandlers & { edited: () => void } {
+  /** The focused input while nobody has typed in it yet. */
+  const untouched = useRef<HTMLInputElement | null>(null);
+  /** The click still to come belongs to the gesture that brought the focus. */
+  const arriving = useRef(false);
+  // A quote that arrives after the focus moves the caret; it has to be replaceable too.
+  useLayoutEffect(() => {
+    const input = untouched.current;
+    if (input && input === document.activeElement) input.select();
+  }, [value]);
+  return {
+    onFocus: (event) => {
+      onFocus?.(event);
+      if (event.defaultPrevented) return;
+      untouched.current = event.currentTarget;
+      arriving.current = true;
+      event.currentTarget.select();
+    },
+    onPointerDown: (event) => {
+      onPointerDown?.(event);
+      if (event.currentTarget === document.activeElement) arriving.current = false;
+    },
+    onClick: (event) => {
+      onClick?.(event);
+      if (event.defaultPrevented) return;
+      if (arriving.current) event.currentTarget.select();
+      else {
+        untouched.current = null;
+        moveCaretToEnd(event.currentTarget);
+      }
+      arriving.current = false;
+    },
+    edited: () => {
+      untouched.current = null;
+      arriving.current = false;
+    },
+  };
 }
 
 function selectedAll(input: HTMLInputElement): boolean {
@@ -97,13 +150,19 @@ export function CurrencyInput({
   onFocus,
   onKeyDown,
   onPaste,
+  onPointerDown,
   onValueChange,
   placeholder = copyPt.r000,
   readOnly,
   value,
   ...props
 }: CurrencyInputProps): ReactElement {
-  const pasteState = { onPaste, readOnly, disabled, onValueChange };
+  const { edited, ...selection } = useAmountSelection(value, { onClick, onFocus, onPointerDown });
+  const change = (cents: number | null): void => {
+    edited();
+    onValueChange(cents);
+  };
+  const pasteState = { onPaste, readOnly, disabled, onValueChange: change };
   return (
     <Input
       {...props}
@@ -115,18 +174,17 @@ export function CurrencyInput({
         handleCurrencyChange(event.currentTarget, {
           inputType: (event.nativeEvent as InputEvent).inputType,
           value,
-          onValueChange,
+          onValueChange: change,
         });
       }}
-      onClick={(event) => handleCaretEvent(event, onClick)}
-      onFocus={(event) => handleCaretEvent(event, onFocus)}
+      {...selection}
       onKeyDown={(event) => {
         onKeyDown?.(event);
         if (event.defaultPrevented || readOnly || disabled || event.nativeEvent.isComposing) return;
         const next = nextKeyValue(event, value);
         if (next === undefined) return;
         event.preventDefault();
-        onValueChange(next);
+        change(next);
       }}
       onPaste={(event) => handleCurrencyPaste(event, pasteState)}
       placeholder={placeholder}

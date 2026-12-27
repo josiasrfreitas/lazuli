@@ -443,3 +443,31 @@ void test("an emptied contract still names the order that receives new installme
     assert.deepEqual(await scene.schedule(), [[1, "2026-04-10", 45_000]]);
   });
 });
+
+void test("the schedule keeps the agreed amount beside what the punctuality discount left", async () => {
+  const lines: [string, number][] = [
+    ["2026-02-10", 25_000],
+    ["2026-03-10", 25_000],
+  ];
+  await scenario({ lines, term: fullYear }, async (scene) => {
+    await scene.tx.contract.update({
+      where: { id: scene.contractId },
+      data: { punctualityDiscountPct: 10 },
+    });
+    await receive(scene, { id: scene.ids[0]!, date: "2026-01-30" });
+    const schedule = await scene.service.contractRestructureSchedule(scene.contractId, now);
+    assert.deepEqual(
+      schedule.rows.map((row) => [
+        row.nominalCents,
+        row.paidCents,
+        row.openPrincipalCents,
+        row.kept,
+      ]),
+      [
+        [25_000, 22_500, 0, "PAID"],
+        [25_000, 0, 25_000, null],
+      ],
+    );
+    assert.equal(schedule.endsOn, fullYear[1]);
+  });
+});

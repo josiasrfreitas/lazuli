@@ -20,7 +20,6 @@ import {
   type DataTableState,
 } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
-import { abbreviatedPersonName } from "~/lib/format";
 import { paymentPlanLabel } from "./contract-form-model";
 import { contractListInput, type ContractFilters } from "./contract-filters";
 import { ContractMaterial } from "./contract-material-status";
@@ -217,7 +216,7 @@ export const contractColumns: readonly DataTableColumn<ContractRow>[] = [
     id: "payer",
     header: copyPt.payer,
     width: COLUMN_WIDTHS.payer,
-    cell: (row) => <span title={row.payer.name}>{abbreviatedPersonName(row.payer.name)}</span>,
+    cell: (row) => <span className="break-words">{row.payer.name}</span>,
   },
 ];
 
@@ -289,7 +288,7 @@ function RecordActions({
           href={row.renewalPending ? href + "&renovarContrato=" + row.id : href}
         >
           {row.renewalPending ? <RotateCw aria-hidden /> : <FileText aria-hidden />}
-          {row.renewalPending ? copyPt.reEnroll : copyPt.finance}
+          {row.renewalPending ? copyPt.renewTheContract : copyPt.finance}
         </Link>
       )}
       <Link

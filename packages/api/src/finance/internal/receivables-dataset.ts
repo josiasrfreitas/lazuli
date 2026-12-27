@@ -1,6 +1,6 @@
 import { sql } from "kysely";
 import type { FinanceDatabase } from "./shared.js";
-import { ledgerQuery } from "./installments-query.js";
+import { forecastQuery, forecastBalance } from "./installments-query.js";
 import type { Row } from "../../catalog/definition.js";
 import { datasetRequestFor } from "../../run-dataset.js";
 import { MAX_GROUPS } from "../../catalog/datasets/receivables.js";
@@ -16,14 +16,14 @@ const dimensions = {
     from "Enrollment" e
     join "Class" c on c.id = e.class_id and c.deleted_at is null
     join "Student" s on s.id = e.student_id and s.deleted_at is null
-    where e.deleted_at is null and e.entry_date <= ledger."dueDate"::date
-      and (e.exit_date is null or e.exit_date > ledger."dueDate"::date)
+    where e.deleted_at is null and e.entry_date <= forecast."dueDate"::date
+      and (e.exit_date is null or e.exit_date > forecast."dueDate"::date)
       and e.student_id in (
         select b.student_id from "OrderBeneficiary" b
-          where b.order_id = ledger."orderId" and b.deleted_at is null
+          where b.order_id = forecast."orderId" and b.deleted_at is null
         union
         select k.student_id from "Order" o join "Contract" k on k.id = o.contract_id
-          where o.id = ledger."orderId" and k.deleted_at is null
+          where o.id = forecast."orderId" and k.deleted_at is null
       )
     )
   `,
@@ -34,16 +34,16 @@ const dimensions = {
   pagador: sql<string>`"payerName"`,
 };
 const measures = {
-  ticket: sql<number>`round(sum("expectedAmountCents") / (100.0 * nullif(count(distinct "payerId"),0)),2)::float8`,
+  ticket: sql<number>`round(sum("forecastCents") / (100.0 * nullif(count(distinct "payerId"),0)),2)::float8`,
   parcelas: sql<number>`count(*)::integer`,
   pagadores: sql<number>`count(distinct "payerId")::integer`,
-  saldo: sql<number>`(coalesce(sum("collectibleBalanceCents"),0)/100.0)::float8`,
-  previsto: sql<number>`(coalesce(sum("expectedAmountCents"),0)/100.0)::float8`,
+  saldo: sql<number>`(coalesce(sum(${forecastBalance}),0)/100.0)::float8`,
+  previsto: sql<number>`(coalesce(sum("forecastCents"),0)/100.0)::float8`,
 };
 
 export async function readReceivablesDataset(tx: FinanceDatabase): Promise<Row[]> {
   const { request, today } = datasetRequestFor(tx);
-  const ledger = ledgerQuery({
+  const ledger = forecastQuery({
     kysely: tx.$kysely,
     businessDate: today,
     search: undefined,
@@ -54,7 +54,7 @@ export async function readReceivablesDataset(tx: FinanceDatabase): Promise<Row[]
     ...request.groupBy.map((key) => dimensions[key].as(key)),
     ...request.measures.map((key) => measures[key].as(key)),
   ];
-  let query = ledger.selectFrom("ledger").select(projection).where("status", "!=", "WAIVED");
+  let query = ledger.selectFrom("forecast").select(projection);
   if (request.groupBy.includes("pagador")) query = query.select("payerId as pagador_id");
   for (const filter of request.filters) {
     query =

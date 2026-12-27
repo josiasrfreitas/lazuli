@@ -1,9 +1,9 @@
 # Use AWS for managed infrastructure
 
-Status: Accepted
+Status: Superseded
 Decision date: 2026-10-19
 Supersedes: The GCP provider choice in [0013](0013-use-gcp-and-pulumi-for-managed-infrastructure.md)
-Superseded by: None
+Superseded by: [0035](0035-migrar-infraestrutura-para-google-cloud.md)
 Source: Owner instruction on 2026-10-19; [work item #190](https://github.com/josiasrfreitas/lazuli/issues/190)
 Implementation evidence: [`packages/storage`](../../packages/storage/), [`docker-compose.yml`](../../docker-compose.yml)
 

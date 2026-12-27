@@ -1,10 +1,10 @@
 import type { studentSetStatusInputSchema, z } from "@lazuli/validators";
 import { saoPauloDateOnly } from "@lazuli/domain";
 
-import { lockStudentEnrollment } from "../enrollment/data.js";
-import type { TransactionClient } from "@lazuli/db";
+import { lockStudentEnrollment, type EnrollmentDatabase } from "../enrollment/data.js";
+import type { PlacementReviewDatabase } from "@lazuli/db/semester-placement-review";
 import { hasEffectiveEnrollment, studentStatusOptions } from "./status-options.js";
-import { cancelFirstEntries } from "./cancel-first-entries.js";
+import { cancelScheduledEntries } from "../enrollment/cancel-scheduled-entries.js";
 import { badRequest, notFound } from "../trpc/errors.js";
 import { STUDENT_NOT_FOUND_MESSAGE } from "./errors.js";
 import type { StudentDatabase } from "./related-records.js";
@@ -16,7 +16,7 @@ type LifecycleClosingStatus = Extract<
 >;
 
 export async function setStudentStatus(input: {
-  database: TransactionClient;
+  database: EnrollmentDatabase & PlacementReviewDatabase & StudentDatabase;
   now: Date;
   staffUserId: string;
   values: StudentSetStatusInput;
@@ -34,14 +34,13 @@ export async function setStudentStatus(input: {
   });
   if (!studentStatusOptions(student.status, started).includes(input.values.status)) {
     throw badRequest(
-      started
-        ? "O aluno já teve matrícula efetivada e não pode voltar ao processo de entrada."
-        : "A primeira matrícula precisa ser efetivada para o aluno ficar ativo.",
+      "O aluno já teve matrícula efetivada e não pode voltar ao processo de entrada.",
     );
   }
-  if (isLifecycleClosingStatus(input.values.status) && !started) {
-    await cancelFirstEntries(input.database, {
-      studentId: student.id,
+  if (leavesScheduledEntries(input.values.status, started)) {
+    await cancelScheduledEntries(input.database, {
+      entries: { enrollment: { studentId: student.id } },
+      reason: "Situação acadêmica encerrada antes da entrada em turma.",
       now: input.now,
       staffUserId: input.staffUserId,
     });
@@ -110,6 +109,14 @@ async function tableExists(database: StudentDatabase, tableName: string): Promis
   `;
 
   return rows[0]?.exists ?? false;
+}
+
+/** An entry that survives brings the student back, so leaving for good cancels every one of them. */
+function leavesScheduledEntries(
+  status: StudentSetStatusInput["status"],
+  started: boolean,
+): boolean {
+  return status === "DROPPED" || status === "COMPLETED" || (status === "SUSPENDED" && !started);
 }
 
 function isLifecycleClosingStatus(

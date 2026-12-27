@@ -24,6 +24,8 @@ import {
   installmentVm,
   overduePayerSummaryVm,
 } from "../../src/features/installments/view-model.js";
+import { positionedChargeLabel } from "../../src/features/installments/payment/payment-lines.js";
+import { paymentReference } from "../../src/features/students/profile/student-payments.js";
 import { abbreviatedPersonName } from "../../src/lib/format.js";
 
 const DUE_DATE = "2026-09-01";
@@ -352,6 +354,33 @@ void test("origin labels preserve every historical order kind", () => {
       label,
     );
   }
+});
+
+void test("a described charge is known by its description everywhere it is named", () => {
+  const other = { ...row, origin: "OTHER" as const, description: "Prova internacional" };
+  assert.equal(installmentVm(other, TODAY).origin, "Prova internacional");
+  assert.equal(
+    installmentVm({ ...row, origin: "TUITION", description: "Aula extra" }, TODAY).origin,
+    "Mensalidade · Aula extra",
+  );
+  const single = { ...other, sequenceNumber: 1, scheduleTotal: 1 };
+  assert.equal(positionedChargeLabel(single), "Prova internacional");
+  assert.equal(positionedChargeLabel({ ...single, scheduleTotal: 3 }), "Prova internacional · 1/3");
+  assert.equal(positionedChargeLabel({ ...single, description: null }), "Outro");
+  const paid = (
+    kind: FinanceInstallmentRow["origin"],
+    values: { sequenceNumber: number; description: string | null },
+  ): Parameters<typeof paymentReference>[0]["installments"][number] => ({ kind, ...values });
+  assert.equal(
+    paymentReference({
+      installments: [
+        paid("TUITION", { sequenceNumber: 2, description: null }),
+        paid("OTHER", { sequenceNumber: 1, description: "Prova internacional" }),
+        paid("OTHER", { sequenceNumber: 2, description: "Prova internacional" }),
+      ],
+    }),
+    "Parcela 2 · Prova internacional",
+  );
 });
 void test("overdue payer summary uses the API collectible total instead of summing original amounts", () => {
   const group: FinanceOverduePayerGroup = {

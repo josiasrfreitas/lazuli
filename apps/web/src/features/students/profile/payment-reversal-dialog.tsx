@@ -17,6 +17,11 @@ import {
   ToastAlert,
 } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
+import {
+  DiscardRegistrationDialog,
+  type DiscardCopy,
+} from "~/features/shared/discard-registration-dialog";
+import { useSessionHold } from "~/lib/session-hold";
 import { formatBRLFromCents, formatDateOnlyBR } from "~/lib/format";
 import { PaymentReversalForm, type Attempt } from "./payment-reversal-form";
 import { PaymentChoicesLoading, PaymentReversalLoading } from "./payment-reversal-loading";
@@ -61,6 +66,7 @@ export function PaymentReversalDialog({
   const [uncertain, setUncertain] = useState(Boolean(attempt));
   const [selectedId, setSelectedId] = useState<string | null>(attempt?.paymentEntryId ?? null);
   const [busy, setBusy] = useState(false);
+  const [touched, setTouched] = useState(false);
   const [version, setVersion] = useState(0);
   const payments = trpc.finance.studentPayments.useInfiniteQuery(
     { studentId },
@@ -95,6 +101,9 @@ export function PaymentReversalDialog({
 
   return (
     <PaymentReversalDialogView
+      studentId={studentId}
+      touched={touched}
+      onTouchedChange={setTouched}
       rows={rows}
       paymentId={paymentId}
       paymentPending={payments.isPending}
@@ -125,6 +134,9 @@ export function PaymentReversalDialog({
 }
 
 type DialogViewProps = {
+  studentId: string;
+  touched: boolean;
+  onTouchedChange: (touched: boolean) => void;
   rows: Payment[];
   paymentId: string | null;
   paymentPending: boolean;
@@ -153,6 +165,8 @@ type DialogViewProps = {
 function PaymentReversalDialogView(props: DialogViewProps): ReactElement {
   const popup = useRef<HTMLDivElement>(null);
   const focused = useRef(false);
+  const [asking, setAsking] = useState(false);
+  useSessionHold(props.touched || Boolean(props.attempt));
   const focusFirstControl = (): HTMLElement | null => {
     const control = popup.current?.querySelector<HTMLElement>(
       '[data-payment-choice][aria-pressed="true"]:not(:disabled), form button:not(:disabled)',
@@ -168,6 +182,7 @@ function PaymentReversalDialogView(props: DialogViewProps): ReactElement {
       open
       onOpenChange={(open, event) => {
         if (!open && (props.busy || props.attempt)) event.cancel();
+        else if (!open && props.touched) setAsking(true);
         else if (!open) props.onClose();
       }}
     >
@@ -192,11 +207,27 @@ function PaymentReversalDialogView(props: DialogViewProps): ReactElement {
               <ReversalPanel {...props} />
             </div>
           </DialogBody>
+          {asking && (
+            <DiscardRegistrationDialog
+              significant
+              copy={DISCARD_COPY}
+              onKeep={() => setAsking(false)}
+              onDiscard={props.onClose}
+            />
+          )}
         </DialogContent>
       </DialogPortal>
     </Dialog>
   );
 }
+
+const DISCARD_COPY: DiscardCopy = {
+  title: copyPt.reversalDiscardTitle,
+  description: copyPt.payDiscardDescription,
+  consequence: copyPt.payDiscardConsequence,
+  discard: copyPt.discardAndClose,
+  keep: copyPt.keepFilling,
+};
 
 function PaymentList(props: DialogViewProps): ReactElement {
   return (
@@ -251,6 +282,7 @@ function ReversalPanel(props: DialogViewProps): ReactElement {
       {props.options && props.options.paymentEntryId === props.paymentId && (
         <PaymentReversalForm
           key={`${props.paymentId}:${props.version}`}
+          studentId={props.studentId}
           options={props.options}
           methods={props.methods}
           methodsLoading={props.methodsLoading}
@@ -259,6 +291,7 @@ function ReversalPanel(props: DialogViewProps): ReactElement {
           onAttemptChange={props.onAttemptChange}
           onUncertainChange={props.onUncertainChange}
           onBusyChange={props.onBusyChange}
+          onTouchedChange={props.onTouchedChange}
           onSaved={props.onSaved}
           onStale={props.onStale}
         />

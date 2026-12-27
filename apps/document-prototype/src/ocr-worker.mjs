@@ -1,20 +1,10 @@
-import { extractFields, identityLines } from "./extract-fields.mjs";
+import { extractFields } from "./extract-fields.mjs";
+import { identityOcr } from "@lazuli/integrations/identity-ocr";
 import { parentPort, workerData } from "node:worker_threads";
-import { DetectDocumentTextCommand, TextractClient } from "@aws-sdk/client-textract";
 
 // Dedicated prototype worker: no database, Hatchet payloads, document logs or file persistence.
-const client = new TextractClient({
-  region: process.env.AWS_REGION || "us-east-2",
-  maxAttempts: 1,
-});
 try {
-  const result = await client.send(
-    new DetectDocumentTextCommand({ Document: { Bytes: workerData } }),
-    {
-      abortSignal: AbortSignal.timeout(30_000),
-    },
-  );
-  const lines = identityLines(result.Blocks ?? []);
+  const lines = await identityOcr().read(workerData);
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Sao_Paulo",
     year: "numeric",
@@ -38,6 +28,4 @@ try {
     status: "error",
     code: error.name === "AccessDeniedException" ? "ACCESS_DENIED" : "OCR_FAILED",
   });
-} finally {
-  client.destroy();
 }

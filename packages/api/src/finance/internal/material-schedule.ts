@@ -34,7 +34,7 @@ export function assertScheduleInPeriod(
   {
     firstDueDate,
     period,
-  }: { firstDueDate: string; period: { start: string; end: string } | undefined },
+  }: { firstDueDate: string; period: { start?: string; end?: string } | undefined },
 ): void {
   if (
     material.schedule &&

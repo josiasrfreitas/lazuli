@@ -1,12 +1,24 @@
 import type { TransactionClient } from "./client.js";
 import type { Prisma } from "./generated/prisma/client.js";
 
+/** Only what this module writes, so narrower module databases satisfy it. */
+export type PlacementReviewDatabase = Pick<
+  TransactionClient,
+  | "activityEvent"
+  | "admissionCandidate"
+  | "enrollment"
+  | "enrollmentAction"
+  | "pedagogicalProgress"
+  | "semesterPlacement"
+  | "semesterPlacementRevision"
+>;
+
 type Placement = Prisma.SemesterPlacementGetPayload<{
   include: { student: { select: { fullName: true } } };
 }>;
 
 export async function returnSemesterPlacementToReview(
-  database: TransactionClient,
+  database: PlacementReviewDatabase,
   input: { row: Placement; reason: string; now: Date },
 ): Promise<void> {
   const { row, reason, now } = input;
@@ -52,7 +64,7 @@ export async function returnSemesterPlacementToReview(
 }
 
 async function revokeEnrollment(
-  database: TransactionClient,
+  database: PlacementReviewDatabase,
   { row, reason, now }: { row: Placement; reason: string; now: Date },
 ): Promise<void> {
   if (row.enrollmentId) {
@@ -74,7 +86,7 @@ async function revokeEnrollment(
   }
 }
 async function recordRevision(
-  database: TransactionClient,
+  database: PlacementReviewDatabase,
   { row, reason, now }: { row: Placement; reason: string; now: Date },
 ): Promise<void> {
   await database.semesterPlacementRevision.create({

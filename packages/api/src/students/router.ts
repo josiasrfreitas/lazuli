@@ -6,6 +6,7 @@ import { studentIntakeOptions } from "./intake-options.js";
 import { readStudentPendingActions } from "./pending-actions.js";
 import { searchIds } from "../search.js";
 import { enrollmentSubject, studentSubject } from "../activity/subjects.js";
+import { activityMoney } from "../activity/format.js";
 import { activityTransaction, recordActivity } from "../activity/record.js";
 import {
   studentCreateInputSchema,
@@ -14,6 +15,7 @@ import {
   studentIntakeAllocateSchema,
   studentIntakeResumeSchema,
   studentCompletionInputSchema,
+  studentDeletionSchema,
   studentIdInputSchema,
   studentListInputSchema,
   studentListOutputSchema,
@@ -36,6 +38,7 @@ import { setStudentStatus } from "./status.js";
 import { readStudentPedagogy } from "./pedagogy.js";
 import { readStudentAttendanceHistory } from "./attendance-history.js";
 import { readStudentPedagogyCards } from "./pedagogy-cards.js";
+import { deleteStudent, previewStudentDeletion, restoreStudent } from "./deletion.js";
 import { completeStudent } from "./completion.js";
 import { readStudentHealth, readStudentHealthBatch } from "./health.js";
 import { TRPCError } from "@trpc/server";
@@ -66,6 +69,9 @@ function currentIntakeDescription(hasClass: boolean): string {
  */
 const CONTRACTS = "contracts-receivables";
 const intakeProcedure = capabilityProcedure(CONTRACTS);
+/** It reads and removes contracts and charges, so both classes are required. */
+const removalProcedure = capabilityProcedure("student-removal", CONTRACTS);
+const REMOVAL_TIMEOUT_MS = 30_000;
 
 export const studentsRouter = router({
   saveContractDetails,
@@ -376,6 +382,38 @@ export const studentsRouter = router({
       }),
     }),
   ),
+  previewDeletion: removalProcedure
+    .input(studentIdInputSchema)
+    .query(({ ctx, input }) =>
+      ctx.db.$transaction(
+        (database) =>
+          previewStudentDeletion({ database, id: input.id, now: ctx.now ?? new Date() }),
+        { isolationLevel: "RepeatableRead" },
+      ),
+    ),
+  delete: removalProcedure.input(studentDeletionSchema).mutation(async ({ ctx, input }) => {
+    const { id } = await activityTransaction(ctx, {
+      action: "students.delete",
+      options: { timeout: REMOVAL_TIMEOUT_MS },
+      work: (database) => deleteStudent({ database, values: input, now: ctx.now ?? new Date() }),
+      describe: ({ preview }) => ({
+        subject: { type: "student", id: input.id, name: preview.studentName },
+        description: `${preview.contracts} contrato(s), ${activityMoney(preview.openCharges.cents)} em cobranças abertas e ${preview.classes.length} matrícula(s) saíram das listas. ${input.reason}`,
+      }),
+    });
+    return { id };
+  }),
+  restore: removalProcedure.input(studentIdInputSchema).mutation(async ({ ctx, input }) => {
+    const { id, overCapacity } = await activityTransaction(ctx, {
+      action: "students.restore",
+      options: { timeout: REMOVAL_TIMEOUT_MS },
+      work: (database) => restoreStudent({ database, id: input.id }),
+      describe: ({ studentName }) => ({
+        subject: { type: "student", id: input.id, name: studentName },
+      }),
+    });
+    return { id, overCapacity };
+  }),
   setStatus: adminProcedure.input(studentSetStatusInputSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
       action: "students.setStatus",

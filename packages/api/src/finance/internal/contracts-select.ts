@@ -117,6 +117,7 @@ export const contractSelect = {
   },
   orders: {
     where: { deletedAt: null },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: {
       id: true,
       kind: true,
@@ -391,10 +392,30 @@ function contractServiceStatus(row: SelectedContract, now: Date): ContractListRo
 function requiredTuitionOrder(
   row: SelectedContract,
 ): SelectedContract["orders"][number] | undefined {
-  const order = row.orders.find((entry) => entry.kind === "TUITION");
+  const order = contractTuition(row.orders);
   if (!order && isFreeScholarship(row)) return undefined;
   if (!order || !completeTuition(row, order)) throw new Error("Contrato mensal incompleto.");
   return order;
+}
+
+/** Tuition posted later on the same contract counts with the agreed plan, which comes first. */
+function contractTuition(
+  orders: SelectedContract["orders"],
+): SelectedContract["orders"][number] | undefined {
+  const tuition = orders.filter((entry) => entry.kind === "TUITION");
+  const active = tuition.filter((entry) => !entry.cancelledAt);
+  const [main, ...others] = active.length > 0 ? active : tuition;
+  if (!main || others.length === 0) return main;
+  const all = [main, ...others];
+  return {
+    ...main,
+    principalAmountCents: all.reduce((sum, entry) => sum + entry.principalAmountCents, 0),
+    installmentCount: all.reduce(
+      (sum, entry) => sum + (entry.installmentCount ?? entry.installments.length),
+      0,
+    ),
+    installments: all.flatMap((entry) => entry.installments),
+  };
 }
 
 const FULL_SCHOLARSHIP_PCT = 100;

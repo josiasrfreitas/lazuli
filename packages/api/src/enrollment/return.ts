@@ -3,9 +3,9 @@ import { dateOnlyUtc } from "./effective-date.js";
 import type { enrollmentReturnInputSchema, z } from "@lazuli/validators";
 
 import {
-  activateEnteringStudent,
+  activateEnrolledStudent,
   assertNoDuplicateActiveEnrollment,
-  assertStudentIsEnrollable,
+  comebackNote,
   loadEnrollableClass,
   lockEnrollmentOwner,
   openEnrollmentAtStage,
@@ -73,7 +73,10 @@ export async function returnEnrollment(input: {
   const effectiveDate = input.values.effectiveDate ?? new Date(today);
   assertReturnDate(effectiveDate, today);
   await assertNoReturnFromSource(input.database, source.id);
-  await assertStudentIsEnrollable({ database: input.database, studentId: source.studentId });
+  const comeback = await comebackNote({
+    database: input.database,
+    studentId: source.studentId,
+  });
   const target = await loadEnrollableClass({
     database: input.database,
     classId: input.values.targetClassId,
@@ -103,10 +106,11 @@ export async function returnEnrollment(input: {
       status: dateOnlyUtc(effectiveDate) > today ? "SCHEDULED" : "APPLIED",
       effectiveDate,
       recordedById: input.staffUserId,
+      justification: comeback,
     },
   });
   if (dateOnlyUtc(effectiveDate) === today)
-    await activateEnteringStudent(input.database, source.studentId);
+    await activateEnrolledStudent(input.database, source.studentId);
   return opened;
 }
 async function resumeStage(input: {

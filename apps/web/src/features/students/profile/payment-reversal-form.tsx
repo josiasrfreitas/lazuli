@@ -1,7 +1,7 @@
 "use client";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { useState, type FormEvent, type ReactElement } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { CircleX, Paperclip, RotateCcw } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
 import { saoPauloDateOnly } from "@lazuli/domain";
@@ -13,7 +13,6 @@ import {
 } from "@lazuli/validators";
 import {
   Button,
-  CurrencyInput,
   Field,
   FieldError,
   FormRow,
@@ -31,6 +30,8 @@ import { formatBRLFromCents, formatDateOnlyBR } from "~/lib/format";
 import { uploadPaymentReversalProof } from "~/features/installments/payment/payment-reversal-proof";
 
 import { maskDateBR, parseDateBR } from "~/lib/masks";
+import { isSignedOut, SessionExpired } from "~/features/shared/session-expired";
+import { AlsoReopens, isOwnAllocation, ReversalAllocations } from "./payment-reversal-allocations";
 import { ReversedFee } from "./payment-reversal-fee";
 import { ReversalHistory } from "./payment-reversal-history";
 
@@ -40,6 +41,8 @@ type Kind = "CANCELLATION" | "REFUND";
 export type Attempt = z.infer<typeof financeReversePaymentInputSchema>;
 
 type FormProps = {
+  /** Whose record this is: a shared payment starts with this student's part only. */
+  studentId: string;
   options: Options;
   methods: Method[];
   methodsLoading: boolean;
@@ -48,6 +51,8 @@ type FormProps = {
   onAttemptChange: (attempt: Attempt | null) => void;
   onUncertainChange: (uncertain: boolean) => void;
   onBusyChange: (busy: boolean) => void;
+  /** Whether closing would lose something typed, chosen or attached. */
+  onTouchedChange: (touched: boolean) => void;
   onSaved: () => Promise<void>;
   /** Refused because the receipt is no longer as shown: read it again, keeping what was typed. */
   onStale: () => Promise<void>;
@@ -77,6 +82,8 @@ type ReversalFields = {
   setProof: (proof: File | undefined) => void;
   error: string;
   setError: (error: string) => void;
+  signedOut: boolean;
+  setSignedOut: (signedOut: boolean) => void;
   committedId: string | null;
   setCommittedId: (id: string | null) => void;
   uploadId: string;
@@ -91,12 +98,16 @@ type ReversalFields = {
   locked: boolean;
 };
 
-function initialAmounts(options: Options, attempt: Attempt | null): Record<string, number | null> {
+function initialAmounts({
+  options,
+  attempt,
+  studentId,
+}: Pick<FormProps, "options" | "attempt" | "studentId">): Record<string, number | null> {
   return Object.fromEntries(
     options.allocations.map((row) => [
       row.id,
       attempt?.allocations.find((line) => line.paymentAllocationId === row.id)?.amountCents ??
-        (attempt ? 0 : row.availableAmountCents),
+        (attempt || !isOwnAllocation(row, studentId) ? 0 : row.availableAmountCents),
     ]),
   );
 }
@@ -150,12 +161,25 @@ function reversalTotals(
   };
 }
 
-const useReversalFields = (options: Options, attempt: Attempt | null): ReversalFields => {
+/** Tells the dialog whether the form still says what it opened with. */
+function useTouched(fields: ReversalFields, onChange: (touched: boolean) => void): void {
+  const { kind, amounts, date, method, reference, reason, proof } = fields;
+  const typed = JSON.stringify([kind, amounts, date, method, reference, reason, proof?.name]);
+  const [untouched] = useState(typed);
+  const touched = typed !== untouched;
+  useEffect(() => {
+    onChange(touched);
+    return () => onChange(false);
+  }, [onChange, touched]);
+}
+
+const useReversalFields = (props: FormProps): ReversalFields => {
+  const { options, attempt } = props;
   const today = saoPauloDateOnly(new Date());
   const defaults = reversalDefaults(attempt, today);
   const [kind, setKind] = useState<Kind>(defaults.kind);
   const [amounts, setAmounts] = useState<Record<string, number | null>>(() =>
-    initialAmounts(options, attempt),
+    initialAmounts(props),
   );
   const [date, setDate] = useState(defaults.date);
   const [method, setMethod] = useState(defaults.method);
@@ -163,9 +187,9 @@ const useReversalFields = (options: Options, attempt: Attempt | null): ReversalF
   const [reason, setReason] = useState(defaults.reason);
   const [proof, setProof] = useState<File | undefined>();
   const [error, setError] = useState("");
+  const [signedOut, setSignedOut] = useState(false);
   const [committedId, setCommittedId] = useState<string | null>(null);
-  const [uploadId] = useState(() => crypto.randomUUID());
-  const [commandId] = useState(() => crypto.randomUUID());
+  const [ids] = useState(() => ({ uploadId: crypto.randomUUID(), commandId: crypto.randomUUID() }));
   const reverse = trpc.finance.reversePayment.useMutation();
   const [uploading, setUploading] = useState(false);
   const { allocations, total, tooMuch } = reversalTotals(options, amounts);
@@ -189,10 +213,11 @@ const useReversalFields = (options: Options, attempt: Attempt | null): ReversalF
     setProof,
     error,
     setError,
+    signedOut,
+    setSignedOut,
     committedId,
     setCommittedId,
-    uploadId,
-    commandId,
+    ...ids,
     reverse,
     uploading,
     setUploading,
@@ -246,6 +271,30 @@ function isReversalRejected(error_: Error | null): boolean {
   return ["BAD_REQUEST", "CONFLICT", "FORBIDDEN"].includes(code ?? "");
 }
 
+function explainFailure({
+  props,
+  state,
+  failure,
+}: {
+  props: FormProps;
+  state: ReversalFields;
+  failure: Error | null;
+}): void {
+  if (isSignedOut(failure)) {
+    // Nothing was recorded. The form keeps its command id, so sending again is the same command.
+    if (!props.uncertain) props.onAttemptChange(null);
+    state.setSignedOut(true);
+    return;
+  }
+  const rejected = isReversalRejected(failure);
+  if (rejected) {
+    props.onAttemptChange(null);
+    void props.onStale();
+  }
+  props.onUncertainChange(!rejected);
+  state.setError(reversalErrorMessage(failure, rejected));
+}
+
 function useConfirmAction(input: {
   props: FormProps;
   state: ReversalFields;
@@ -255,6 +304,7 @@ function useConfirmAction(input: {
   return async (command) => {
     if (state.busy || state.committedId) return;
     state.setError("");
+    state.setSignedOut(false);
     props.onAttemptChange(command);
     props.onBusyChange(true);
     try {
@@ -264,14 +314,7 @@ function useConfirmAction(input: {
       state.setCommittedId(result.id);
       await (command.kind === "REFUND" && state.proof ? upload(result.id) : props.onSaved());
     } catch (error_) {
-      const failure = error_ instanceof Error ? error_ : null;
-      const rejected = isReversalRejected(failure);
-      if (rejected) {
-        props.onAttemptChange(null);
-        void props.onStale();
-      }
-      props.onUncertainChange(!rejected);
-      state.setError(reversalErrorMessage(failure, rejected));
+      explainFailure({ props, state, failure: error_ instanceof Error ? error_ : null });
     } finally {
       props.onBusyChange(false);
     }
@@ -319,17 +362,25 @@ function useSubmitAction(input: {
 }
 
 export function PaymentReversalForm(props: FormProps): ReactElement {
-  const state = useReversalFields(props.options, props.attempt);
+  const state = useReversalFields(props);
+  useTouched(state, props.onTouchedChange);
   const upload = useUploadAction(props, state);
   const confirm = useConfirmAction({ props, state, upload });
   const submit = useSubmitAction({ props, state, confirm });
+  const form = useRef<HTMLFormElement>(null);
   return (
     <div className="grid content-start gap-4">
-      <form className="grid gap-4" noValidate onSubmit={submit}>
+      <form ref={form} className="grid gap-4" noValidate onSubmit={submit}>
         <ReversalKind state={state} />
         <div className="grid items-start gap-5 lg:grid-cols-2">
           <div className="grid gap-4">
-            <ReversalAllocations options={props.options} state={state} />
+            <ReversalAllocations
+              options={props.options}
+              studentId={props.studentId}
+              amounts={state.amounts}
+              locked={state.locked}
+              onAmount={(id, cents) => state.setAmounts((current) => ({ ...current, [id]: cents }))}
+            />
             <ReversalReason state={state} />
           </div>
           <div
@@ -340,6 +391,23 @@ export function PaymentReversalForm(props: FormProps): ReactElement {
             <RefundFields props={props} state={state} />
           </div>
         </div>
+        {state.signedOut && (
+          <div className="grid justify-items-start gap-1 rounded-md bg-muted px-3 py-2 text-caption text-destructive">
+            <SessionExpired
+              uncertain={props.uncertain}
+              onSignedIn={() => {
+                // The pressed button goes away with the notice.
+                form.current
+                  ?.querySelector<HTMLElement>(
+                    '[name="reversal-reason"]:not(:disabled), [data-recover]',
+                  )
+                  ?.focus();
+                state.setSignedOut(false);
+                void props.onStale();
+              }}
+            />
+          </div>
+        )}
         {state.error && <ToastAlert variant="destructive">{state.error}</ToastAlert>}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
           <div className="grid gap-0.5" aria-live="polite" aria-atomic="true">
@@ -347,6 +415,11 @@ export function PaymentReversalForm(props: FormProps): ReactElement {
             <span className="font-numeric text-lg font-semibold tabular-nums">
               {formatBRLFromCents(state.total)}
             </span>
+            <AlsoReopens
+              options={props.options}
+              studentId={props.studentId}
+              amounts={state.amounts}
+            />
             <ReversedFee
               options={props.options}
               kind={state.kind}
@@ -388,69 +461,6 @@ function ReversalKind({ state }: { state: ReversalFields }): ReactElement {
           : copyPt.registersReturnAlreadyMadeDateItOccurred}
       </p>
     </div>
-  );
-}
-
-function ReversalAllocations({
-  options,
-  state,
-}: {
-  options: Options;
-  state: ReversalFields;
-}): ReactElement {
-  return (
-    <FormSection title={copyPt.installmentsForThisPayment}>
-      {options.allocations.map((row) => (
-        <Field key={row.id}>
-          <div className="flex items-center gap-3">
-            <Label htmlFor={`reversal-${row.id}`} className="min-w-0 flex-1">
-              <span className="block truncate">
-                {row.kind === "MATERIAL"
-                  ? copyPt.materials
-                  : formatMessage(copyPt.formatInstallment, row.sequenceNumber)}
-              </span>
-              <span className="block text-caption font-normal text-muted-foreground">
-                {copyPt.due} {formatDateOnlyBR(row.dueDate)} {copyPt.bulletAvailable}{" "}
-                {formatBRLFromCents(row.availableAmountCents)}
-              </span>
-            </Label>
-            <div className="w-28 shrink-0">
-              <CurrencyInput
-                id={`reversal-${row.id}`}
-                name={`reversal-${row.id}`}
-                autoComplete="off"
-                placeholder={copyPt.r000}
-                aria-invalid={(state.amounts[row.id] ?? 0) > row.availableAmountCents || undefined}
-                aria-describedby={
-                  (state.amounts[row.id] ?? 0) > row.availableAmountCents
-                    ? `reversal-error-${row.id}`
-                    : undefined
-                }
-                size="sm"
-                value={state.amounts[row.id] ?? null}
-                disabled={state.locked || row.availableAmountCents === 0}
-                onValueChange={(value) =>
-                  state.setAmounts((current) => ({ ...current, [row.id]: value }))
-                }
-              />
-            </div>
-          </div>
-          {(state.amounts[row.id] ?? 0) > row.availableAmountCents && (
-            <div>
-              <FieldError id={`reversal-error-${row.id}`} match>
-                {copyPt.theValueExceedsThatAvailableInThisInstallment}
-              </FieldError>
-            </div>
-          )}
-        </Field>
-      ))}
-      {options.unallocatedAmountCents > 0 && (
-        <p className="text-caption text-muted-foreground">
-          {formatBRLFromCents(options.unallocatedAmountCents)}{" "}
-          {copyPt.withoutAssignedInstallmentCanNotBeReversedHere}
-        </p>
-      )}
-    </FormSection>
   );
 }
 
@@ -590,7 +600,12 @@ function ReversalSubmit({
   const pendingAttempt = props.attempt;
   if (props.uncertain && pendingAttempt)
     return (
-      <Button type="button" loading={state.busy} onClick={() => void confirm(pendingAttempt)}>
+      <Button
+        type="button"
+        data-recover
+        loading={state.busy}
+        onClick={() => void confirm(pendingAttempt)}
+      >
         {copyPt.recoverTheSameOperation}
       </Button>
     );

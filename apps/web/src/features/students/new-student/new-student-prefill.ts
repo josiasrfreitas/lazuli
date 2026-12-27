@@ -61,6 +61,44 @@ export function existingStudentSelections(pending: PendingActions): {
   };
 }
 
+type Selection = Pick<
+  ReturnType<typeof existingStudentSelections>,
+  "entryPeriod" | "selectedId" | "stageId"
+>;
+
+/**
+ * The contract starts on the day the student does. That is the saved day while the destination is the
+ * saved one, or the first day of the class chosen for the next period. Without a day ahead, today.
+ */
+export function suggestedContractStart(
+  chosen: Selection,
+  {
+    pending,
+    periodStart,
+    classStart,
+    today,
+  }: {
+    pending: PendingActions | undefined;
+    periodStart: string | undefined;
+    classStart: string | undefined;
+    today: string;
+  },
+): string | undefined {
+  const entryOn = pending?.firstEntryOn;
+  if (entryOn && entryOn > today && keepsSavedDestination(chosen, pending)) return entryOn;
+  if (chosen.entryPeriod !== "NEXT" || !periodStart) return undefined;
+  return classStart && classStart > periodStart ? classStart : periodStart;
+}
+
+function keepsSavedDestination(chosen: Selection, pending: PendingActions): boolean {
+  const saved = existingStudentSelections(pending);
+  return (
+    saved.entryPeriod === chosen.entryPeriod &&
+    saved.selectedId === chosen.selectedId &&
+    saved.stageId === chosen.stageId
+  );
+}
+
 function selectedStageId(
   pending: PendingActions,
   future: PendingActions["futurePlacement"] | null,

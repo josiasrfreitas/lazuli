@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import type { RouterOutputs } from "@lazuli/api";
 import { DetailHeader, InlineSkeleton, TabsPanel, cn, useArrival } from "@lazuli/ui";
-import { firstTwoNames } from "~/lib/format";
+import { namesakeHint } from "~/features/shared/namesake";
 import { trpc } from "~/lib/trpc";
 import { useAnimationPreviewDelay } from "~/lib/animation-preview";
 import { StudentPhoto } from "~/features/student-documents/student-photo";
@@ -130,7 +130,6 @@ function StudentSections({ id, profile, pedagogyWorkspacePreview }: SectionsProp
     entranceComplete,
     financePending: finance.isPending,
     pendingRenewals: finance.data?.pendingRenewals,
-    overdueCents: finance.data?.overdueCents ?? 0,
   });
   const content = {
     section: activeSection,
@@ -270,7 +269,6 @@ function studentHeaderProps({
   entranceComplete,
   financePending,
   pendingRenewals,
-  overdueCents,
 }: {
   id: string;
   profile: StudentProfile | undefined;
@@ -279,7 +277,6 @@ function studentHeaderProps({
   entranceComplete: boolean;
   financePending: boolean;
   pendingRenewals: RouterOutputs["finance"]["studentSummary"]["pendingRenewals"] | undefined;
-  overdueCents: number;
 }): Parameters<typeof SectionsHeader>[0] {
   return {
     id,
@@ -290,7 +287,6 @@ function studentHeaderProps({
     financeActive: activeSection === "financeiro",
     renewalReady: entranceComplete && Boolean(profile) && !financePending,
     pendingRenewals: pendingRenewals ?? [],
-    overdueCents,
   };
 }
 
@@ -346,7 +342,6 @@ function SectionsHeader({
   financeActive,
   renewalReady,
   pendingRenewals,
-  overdueCents,
 }: {
   id: string;
   profile: StudentProfile | undefined;
@@ -354,7 +349,6 @@ function SectionsHeader({
   financeActive: boolean;
   renewalReady: boolean;
   pendingRenewals: RouterOutputs["finance"]["studentSummary"]["pendingRenewals"];
-  overdueCents: number;
 }): ReactElement {
   return (
     <div className={styles.stickyHeader}>
@@ -368,7 +362,6 @@ function SectionsHeader({
               studentId={id}
               contracts={pendingRenewals}
               ready={renewalReady}
-              overdueCents={overdueCents}
             />
           ) : undefined
         }
@@ -456,10 +449,18 @@ function StudentIdentityHeader({
   const photoPending = trpc.studentDocuments.photo.useQuery({ studentId: id }).isPending;
   const photoArrival = useArrival(Boolean(profile) && !photoPending);
   if (!profile) return <StudentIdentityLoading />;
+  const hint = namesakeHint(profile.namesake);
   return (
     <DetailHeader
       size="sm"
-      title={<span className={arrival}>{firstTwoNames(profile.contact.fullName)}</span>}
+      title={
+        <span className={arrival}>
+          {profile.contact.fullName}
+          {hint && (
+            <span className="block text-caption font-normal text-muted-foreground">{hint}</span>
+          )}
+        </span>
+      }
       leading={
         photoPending ? (
           <InlineSkeleton className="size-10" />

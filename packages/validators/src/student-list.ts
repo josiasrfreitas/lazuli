@@ -1,6 +1,7 @@
 import { civilDateSchema } from "./civil-date.js";
 import { z } from "zod";
 
+import { namesakeSchema } from "./namesake.js";
 import { studentStatusSchema } from "./student.js";
 import { paginationResultFields, studentPaginationPolicy } from "./pagination.js";
 
@@ -220,6 +221,7 @@ export const studentListRowSchema = z
   .object({
     id: z.string().uuid(),
     fullName: z.string(),
+    namesake: namesakeSchema.optional(),
     registrationPending: z.boolean(),
     /** Derived from `birthDate` at read time; never persisted. */
     isMinor: z.boolean(),

@@ -14,7 +14,7 @@ import {
   type Placement,
   type Publication,
 } from "../../../src/features/renewal-central/formation";
-import { entersToday } from "../../../src/features/renewal-central/publish";
+import { entersToday, pendingText } from "../../../src/features/renewal-central/publish";
 import { recordsOf, tasksOf } from "../../../src/features/renewal-central/person-menu";
 import { choicesOf } from "../../../src/features/renewal-central/semester-switch";
 
@@ -41,6 +41,7 @@ const placement = (values: Partial<Placement> = {}): Placement =>
     mode: "CONTINUE",
     effectiveDate: day("2027-02-12"),
     blockers: [],
+    warnings: [],
     publishedAt: null,
     declinedAt: null,
     entryActionId: null,
@@ -133,10 +134,26 @@ const period = (
 });
 
 void describe("publishing a class", () => {
+  void it("lets who has no contract in, and names them before the last click", () => {
+    const warnings = ["Sem contrato vigente"];
+    const { ready, held } = publication([
+      placement({ id: "covered", studentName: "Com contrato" }),
+      placement({ id: "pending", studentName: "Sem contrato", warnings }),
+    ]);
+    assert.equal(ready.length, 2);
+    assert.equal(held, 0);
+    assert.equal(pendingText(ready), "1 aluno entra com o contrato pendente: Sem contrato.");
+    assert.equal(pendingText(ready.slice(0, 1)), null);
+    const many = ["A", "B", "C", "D", "E"].map((studentName) =>
+      placement({ studentName, warnings }),
+    );
+    assert.match(pendingText(many) ?? "", /^5 alunos .*A, B, C .*2/u);
+  });
+
   void it("separates who is ready from who is held, in plain words", () => {
     const result = publication([
       placement({ id: "ready" }),
-      placement({ id: "held", blockers: ["Sem contrato vigente"] }),
+      placement({ id: "held", blockers: ["Frequência baixa"] }),
       published({ id: "already" }),
     ]);
     assert.deepEqual(
@@ -146,7 +163,7 @@ void describe("publishing a class", () => {
     assert.equal(result.held, 1);
     assert.deepEqual(
       result.obstacles.map(({ reason }) => reason),
-      [copyPt.renewalBlockContract],
+      ["Frequência baixa"],
     );
   });
 

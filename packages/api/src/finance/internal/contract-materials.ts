@@ -8,12 +8,14 @@ import {
   materialFinalSaleQuote,
   materialPriceQuote,
   materialInstallmentPlan,
+  saoPauloDateOnly,
 } from "@lazuli/domain";
 import type { FinanceSettings, Prisma } from "@lazuli/db";
 import { type AddContractMaterialInput, type ContractMaterialInput } from "@lazuli/validators";
 import { TRPCError } from "@trpc/server";
 import { badRequest } from "../../trpc/errors.js";
 import { lockCreationCommand } from "../../creation-command.js";
+import { assertBeneficiaryStudentsExist, resolvePayerId } from "./orders.js";
 import { assertBooksNotSold } from "./material-resale.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 import { readMaterialCardFeeRates } from "./settings.js";
@@ -50,7 +52,8 @@ export async function materialOrderData(input: {
   settings: FinanceSettings | null;
   firstDueDate: string;
   scheduleAnchor?: { date: string; offset: number };
-  period?: { start: string; end: string };
+  /** Limits a planned schedule to a term; an empty period only checks the order of the dates. */
+  period?: { start?: string; end?: string };
   staffUserId: string;
 }): Promise<
   Prisma.OrderCreateWithoutContractInput & {
@@ -336,55 +339,53 @@ export async function receiveNewMaterial(input: {
   });
 }
 
-/** Explicit acquisition only; renewal never copies material orders. */
-export async function addContractMaterial(input: {
+type SaleInput = {
   database: FinanceDatabase;
   staffUserId: string;
   values: AddContractMaterialInput;
-}): Promise<{ orderId: string; contractId: string }> {
+  now: Date;
+};
+type SaleParties = {
+  studentId: string;
+  payerId: string;
+  link: Pick<Prisma.OrderCreateInput, "contract" | "payer" | "beneficiaries">;
+  scheduleAnchor?: { date: string; offset: number };
+};
+
+/** Explicit acquisition only; renewal never copies material orders. */
+export async function addContractMaterial(
+  input: SaleInput,
+): Promise<{ orderId: string; contractId: string | null }> {
   const { database, values, staffUserId } = input;
   await lockCreationCommand(database, values.commandId);
   const fingerprint = createHash("sha256").update(JSON.stringify(values)).digest("hex");
-  const existing = await database.materialOrder.findUnique({
-    where: { commandId: values.commandId },
-    include: { order: true },
-  });
-  if (existing) {
-    if (existing.commandFingerprint !== fingerprint)
-      throw new TRPCError({
-        code: "CONFLICT",
-        message: "Identidade de aquisição usada com dados diferentes.",
-      });
-    return { orderId: existing.orderId, contractId: existing.order.contractId! };
-  }
-  const { contractId, anchor, monthDistance, period } = await materialContract(database, values);
+  const existing = await findSaleCommand(database, { commandId: values.commandId, fingerprint });
+  if (existing) return existing;
+  const { studentId, payerId, link, scheduleAnchor } = values.contractId
+    ? await contractParties(input, values.contractId)
+    : await looseParties(input);
   const settings = await database.financeSettings.findUnique({ where: { id: "singleton" } });
   const data = await materialOrderData({
     database,
     settings,
     material: values.material,
-    ...(period && { period }),
+    // A sale posted later may fall due before or after the contract term.
+    period: {},
     firstDueDate: values.firstDueDate,
-    ...(values.material.receivedMethod || values.material.schedule
-      ? {}
-      : { scheduleAnchor: { date: anchor, offset: monthDistance } }),
+    ...(scheduleAnchor && { scheduleAnchor }),
     staffUserId,
-  });
-  const { studentId } = await database.contract.findUniqueOrThrow({
-    where: { id: contractId },
-    select: { studentId: true },
   });
   // After the contract and price checks, so their more specific messages still come first.
   await assertBooksNotSold(database, { studentId, stageIds: values.material.stageIds });
   const order = await database.order.create({
-    data: { ...data, contract: { connect: { id: contractId } } },
-    include: { contract: { select: { payerId: true } }, installments: true },
+    data: { ...data, ...link },
+    include: { installments: true },
   });
   await receiveNewMaterial({
     database,
     staffUserId,
     order,
-    payerId: order.contract!.payerId,
+    payerId,
     material: values.material,
     date: values.firstDueDate,
   });
@@ -392,53 +393,112 @@ export async function addContractMaterial(input: {
     where: { orderId: order.id },
     data: { commandId: values.commandId, commandFingerprint: fingerprint },
   });
-  return { orderId: order.id, contractId };
+  return { orderId: order.id, contractId: order.contractId };
+}
+
+async function findSaleCommand(
+  database: FinanceDatabase,
+  { commandId, fingerprint }: { commandId: string; fingerprint: string },
+): Promise<{ orderId: string; contractId: string | null } | null> {
+  const existing = await database.materialOrder.findUnique({
+    where: { commandId },
+    include: { order: { select: { contractId: true, cancelledAt: true } } },
+  });
+  if (!existing) return null;
+  if (existing.commandFingerprint !== fingerprint)
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "Identidade de aquisição usada com dados diferentes.",
+    });
+  if (existing.order.cancelledAt)
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "Esta venda já foi lançada e depois cancelada. Para vender de novo, lance outra.",
+    });
+  return { orderId: existing.orderId, contractId: existing.order.contractId };
+}
+
+/** The contract names the student and the payer, and keeps its list of books up to date. */
+async function contractParties(input: SaleInput, contractId: string): Promise<SaleParties> {
+  const { database, values } = input;
+  const { contract, anchor, monthDistance } = await materialContract(input, contractId);
+  await claimPlannedBooks(database, {
+    values: { ...values, contractId },
+    slots: await database.contractBook.findMany({
+      where: { contractId },
+      orderBy: { semester: "asc" },
+    }),
+    // The price agreed in a finished contract no longer binds a sale made today.
+    finished:
+      contract.endsOn !== null && toDateOnlyString(contract.endsOn) < saoPauloDateOnly(input.now),
+  });
+  assertFirstDueDate(values, { anchor, monthDistance });
+  return {
+    studentId: contract.studentId,
+    payerId: contract.payerId,
+    link: { contract: { connect: { id: contractId } } },
+    ...(!values.material.receivedMethod &&
+      !values.material.schedule && { scheduleAnchor: { date: anchor, offset: monthDistance } }),
+  };
+}
+
+/** Without a contract the order itself names the payer and the student. */
+async function looseParties(input: SaleInput): Promise<SaleParties> {
+  const { database, values, staffUserId } = input;
+  const { studentId } = values;
+  if (!studentId) throw badRequest("Informe o aluno ou escolha um contrato.");
+  await assertBeneficiaryStudentsExist(database, [studentId]);
+  const payerId = await resolvePayerId({ database, payer: values.payer, staffUserId });
+  const author = { connect: { id: staffUserId } };
+  return {
+    studentId,
+    payerId,
+    link: {
+      payer: { connect: { id: payerId } },
+      beneficiaries: {
+        create: {
+          student: { connect: { id: studentId } },
+          createdBy: author,
+          updatedBy: author,
+        },
+      },
+    },
+  };
 }
 
 async function materialContract(
-  database: FinanceDatabase,
-  values: AddContractMaterialInput,
+  { database, values }: SaleInput,
+  contractId: string,
 ): Promise<{
-  contractId: string;
+  contract: { studentId: string; payerId: string; endsOn: Date | null };
   anchor: string;
   monthDistance: number;
-  period: { start: string; end: string } | null;
 }> {
-  await database.$queryRaw`SELECT id FROM "Contract" WHERE id = ${values.contractId}::uuid FOR UPDATE`;
+  await database.$queryRaw`SELECT id FROM "Contract" WHERE id = ${contractId}::uuid FOR UPDATE`;
   const contract = await database.contract.findFirst({
-    where: { id: values.contractId, deletedAt: null, terminatedAt: null },
+    where: { id: contractId, deletedAt: null },
     include: {
-      orders: { where: { kind: "TUITION", deletedAt: null, cancelledAt: null }, take: 1 },
+      orders: {
+        where: { kind: "TUITION", deletedAt: null, cancelledAt: null },
+        orderBy: { createdAt: "asc" },
+        take: 1,
+      },
     },
   });
-  const first = contract && materialDueAnchor(contract);
+  // A planned schedule has its own dates, so it needs no tuition to follow.
+  const own = values.material.schedule ? toDateOnly(values.firstDueDate) : null;
+  const first = contract && (materialDueAnchor(contract) ?? own);
   if (!contract || !first) throw badRequest("Contrato indisponível para adquirir material.");
-  const slots = await database.contractBook.findMany({
-    where: { contractId: contract.id },
-    orderBy: { semester: "asc" },
-  });
-  await claimPlannedBooks(database, { values, slots });
   const anchor = toDateOnlyString(first);
-  const monthDistance = monthsBetween(anchor, values.firstDueDate);
-  const period = contractPeriod(contract);
-  assertFirstDueDate(values, { anchor, monthDistance, period });
-  return { contractId: contract.id, anchor, monthDistance, period };
+  return { contract, anchor, monthDistance: monthsBetween(anchor, values.firstDueDate) };
 }
 
 function assertFirstDueDate(
   values: AddContractMaterialInput,
-  {
-    anchor,
-    monthDistance,
-    period,
-  }: { anchor: string; monthDistance: number; period: { start: string; end: string } | null },
+  { anchor, monthDistance }: { anchor: string; monthDistance: number },
 ): void {
-  // A planned schedule may start any day inside the contract; other purchases follow tuition.
-  if (values.material.schedule) {
-    if (!period || values.firstDueDate < period.start || values.firstDueDate > period.end)
-      throw badRequest("O primeiro vencimento deve estar na vigência do contrato.");
-    return;
-  }
+  // A planned schedule may start on any day; other purchases follow tuition.
+  if (values.material.schedule) return;
   if (!values.material.receivedMethod && values.semester === undefined)
     assertMaterialDueDate({ anchor, monthDistance, firstDueDate: values.firstDueDate });
 }
@@ -454,14 +514,6 @@ function monthsBetween(from: string, to: string): number {
   return monthIndex(to) - monthIndex(from);
 }
 
-function contractPeriod(contract: {
-  startsOn: Date | null;
-  endsOn: Date | null;
-}): { start: string; end: string } | null {
-  if (!contract.startsOn || !contract.endsOn) return null;
-  return { start: toDateOnlyString(contract.startsOn), end: toDateOnlyString(contract.endsOn) };
-}
-
 function materialDueAnchor(contract: {
   orders: { firstDueDate: Date | null }[];
   startsOn: Date | null;
@@ -475,16 +527,18 @@ function materialDueAnchor(contract: {
 
 type PlannedBook = Prisma.ContractBookGetPayload<Prisma.ContractBookDefaultArgs>;
 
-type BookClaim = Pick<AddContractMaterialInput, "contractId" | "semester" | "material">;
+type BookClaim = Pick<AddContractMaterialInput, "semester" | "material"> & { contractId: string };
 
 export async function claimPlannedBooks(
   database: FinanceDatabase,
   {
     values,
     slots,
+    finished = false,
   }: {
     values: BookClaim;
     slots: PlannedBook[];
+    finished?: boolean;
   },
 ): Promise<void> {
   if (slots.length === 0 && !values.material.receivedMethod && !values.material.schedule) return;
@@ -501,14 +555,19 @@ export async function claimPlannedBooks(
         code: "CONFLICT",
         message: "Este livro já foi adquirido neste contrato.",
       });
-    await claimPlannedBook(database, { values, slots, stageId });
+    await claimPlannedBook(database, { values, slots, stageId, finished });
   }
 }
 
 /** Uses the book reserved for this stage, fills an open slot, or reserves a new one. */
 async function claimPlannedBook(
   database: FinanceDatabase,
-  { values, slots, stageId }: { values: BookClaim; slots: PlannedBook[]; stageId: string },
+  {
+    values,
+    slots,
+    stageId,
+    finished,
+  }: { values: BookClaim; slots: PlannedBook[]; stageId: string; finished: boolean },
 ): Promise<void> {
   const reserved = slots.some((slot) => slot.stageId === stageId || slot.stageId === null);
   if (values.material.schedule && !reserved) {
@@ -526,7 +585,7 @@ async function claimPlannedBook(
   }
   if (slots.length === 0 && values.semester === undefined) return;
   const slot = findPlannedBook(slots, { semester: values.semester, stageId });
-  assertAgreedPrice(slot, values.material);
+  if (!finished) assertAgreedPrice(slot, values.material);
   if (slot.stageId !== null) return;
   slot.stageId = stageId;
   await database.contractBook.update({

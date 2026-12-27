@@ -90,15 +90,19 @@ export { toWhatsAppUrl } from "./whatsapp-url.js";
 export {
   addCalendarMonths,
   nearestContractUnits,
+  monthlyDueDate,
   previewMonthlyContract,
+  shortenedDueDay,
   priceAfterDiscountCents,
   punctualityDiscountOnPayment,
 } from "./monthly-contract.js";
-export type { MonthlyContractTerms } from "./monthly-contract.js";
+export { splitPrincipal } from "./installment-amounts.js";
+export type { ContractWarning, MonthlyContractTerms } from "./monthly-contract.js";
 
 export {
   deriveContractFinancialSummary,
   deriveContractServiceStatus,
+  suggestContractForDate,
   type ContractFinancialStatus,
   type ContractFinancialSummary,
   type ContractServiceStatus,
@@ -176,6 +180,7 @@ export {
 } from "./student-attendance.js";
 export * from "./compensated-attendance.js";
 export * from "./semester-organization.js";
+export * from "./continuity.js";
 export { type StudentSettlement } from "./student-finance.js";
 
 export { normalizeSearch } from "./search.js";
@@ -249,6 +254,7 @@ export {
   formationContractStatus,
   formationTeachingDay,
   formationPlacementBlockers,
+  formationContractWarnings,
   formationBlocker,
   hasFormationSignal,
   MISSING_ENTRY_CONTRACT,

@@ -25,13 +25,9 @@ import type {
   FinanceOverduePayerGroup,
   FinancePayerGroup,
 } from "@lazuli/validators";
+import { namesakeHint } from "~/features/shared/namesake";
 import { InstallmentRowActions } from "./installment-actions";
-import {
-  abbreviatedPersonName,
-  firstTwoNames,
-  formatBRLFromCents,
-  formatDateOnlyBR,
-} from "~/lib/format";
+import { formatBRLFromCents, formatDateOnlyBR } from "~/lib/format";
 import {
   businessDate,
   installmentAmountVm,
@@ -82,6 +78,27 @@ function InstallmentAmount({
   );
 }
 
+function NamedPerson({
+  person,
+  payerName,
+}: {
+  person: FinanceInstallmentRow["beneficiaries"][number];
+  payerName: string;
+}): ReactElement {
+  const { namesake } = person;
+  // The payer's column, right beside it, usually says the responsible already.
+  const hint =
+    namesake?.className && namesake.responsible === payerName
+      ? namesake.className
+      : namesakeHint(namesake);
+  return (
+    <span className="block">
+      {person.fullName}
+      {hint && <span className="block text-caption text-muted-foreground">{hint}</span>}
+    </span>
+  );
+}
+
 function installmentIdentityColumns(grouped: boolean): DataTableColumn<FinanceInstallmentRow>[] {
   return [
     {
@@ -97,8 +114,8 @@ function installmentIdentityColumns(grouped: boolean): DataTableColumn<FinanceIn
     {
       id: "origin",
       header: copyPt.source2,
-      width: "narrow",
-      cell: (row) => installmentVm(row, "").origin,
+      width: "standard",
+      cell: (row) => <span className="break-words">{installmentVm(row, "").origin}</span>,
     },
     ...(grouped
       ? []
@@ -108,9 +125,7 @@ function installmentIdentityColumns(grouped: boolean): DataTableColumn<FinanceIn
             header: copyPt.payer,
             width: "standard" as const,
             cell: (row: FinanceInstallmentRow) => (
-              <span className="break-words" title={row.payer.name}>
-                {firstTwoNames(row.payer.name)}
-              </span>
+              <span className="break-words">{row.payer.name}</span>
             ),
           },
         ]),
@@ -120,8 +135,10 @@ function installmentIdentityColumns(grouped: boolean): DataTableColumn<FinanceIn
       width: "standard",
       cell: (row) => (
         <span className="break-words">
-          {row.beneficiaries.map((person) => abbreviatedPersonName(person.fullName)).join(", ") ||
-            "—"}
+          {row.beneficiaries.length === 0 && "—"}
+          {row.beneficiaries.map((person) => (
+            <NamedPerson key={person.studentId} person={person} payerName={row.payer.name} />
+          ))}
         </span>
       ),
     },
@@ -236,12 +253,8 @@ function PayerGroupHeader({ group, paid }: { group: PayerGroup; paid: boolean })
       <div className="flex min-w-0 items-center gap-2.5">
         <Avatar aria-hidden colorKey={group.payer.id} name={group.payer.name} size="sm" />
         <div className="min-w-0">
-          <h2
-            id={headingId}
-            className="break-words font-semibold text-foreground"
-            title={group.payer.name}
-          >
-            {firstTwoNames(group.payer.name)}
+          <h2 id={headingId} className="break-words font-semibold text-foreground">
+            {group.payer.name}
           </h2>
           <p id={`${headingId}-summary`} className="text-xs text-muted-foreground">
             {summary}

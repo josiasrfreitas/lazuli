@@ -7,7 +7,7 @@ import { saoPauloDateOnly } from "@lazuli/domain";
 import { Button, Checkbox, cn, CurrencyInput, FormSection } from "@lazuli/ui";
 import { firstTwoNames, formatBRLFromCents as money } from "~/lib/format";
 import { Due } from "~/features/installments/payment/payment-amount";
-import { chargeLabel, overdueOn } from "~/features/installments/payment/payment-lines";
+import { positionedChargeLabel, overdueOn } from "~/features/installments/payment/payment-lines";
 import { Reveal, Value } from "~/features/installments/payment/payment-parts";
 import shared from "~/features/installments/payment/payment.module.css";
 import { SectionTitle } from "./treatment-conditions";
@@ -136,7 +136,7 @@ function Parcel({
           />
           <label htmlFor={id}>
             <span>
-              {chargeLabel(row)}{" "}
+              {positionedChargeLabel(row)}{" "}
               <span className={several ? shared.meta : "sr-only"} title={row.party.name}>
                 {firstTwoNames(row.party.name)}
               </span>

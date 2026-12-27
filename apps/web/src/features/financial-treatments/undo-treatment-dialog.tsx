@@ -48,7 +48,7 @@ export function UndoTreatmentDialog({ installmentId, onClose, onUndone }: UndoPr
       formId={FORM_ID}
       firstField={REASON_ID}
       submitLabel={copyPt.undoTreatment}
-      pendingLabel={copyPt.undoTreatmentPending}
+      pendingLabel={copyPt.undoTerminationPending}
       submitIcon={<Undo2 aria-hidden="true" />}
       submitDisabled={!agreement || agreement.blocker !== null || options.isFetching}
       pending={undo.pending}

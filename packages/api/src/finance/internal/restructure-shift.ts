@@ -51,7 +51,8 @@ function shiftedDate(dueDate: string, { operation, order }: Target): string {
   return onDay(month, dueDay ?? agreedDay(dueDate, order.dueDay));
 }
 
-function keptReason(
+/** Why an installment keeps its date when the ones before it move; screens show it beforehand. */
+export function keptReason(
   item: Pick<SettlementItem, "waivedAt" | "allocations" | "agreements">,
 ): Kept["reason"] | null {
   if (item.waivedAt) return null;

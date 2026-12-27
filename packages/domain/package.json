@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./student-ledger": "./src/student-ledger/index.ts"
   },
   "scripts": {
     "lint": "lazuli-lint .",

@@ -13,6 +13,8 @@ import { StudentNotes } from "./student-notes";
 import { StudentHealth } from "./student-health";
 import { ProfileError } from "./profile-shared";
 import styles from "./student-overview.module.css";
+import { ContinuityCard } from "~/features/continuity/continuity-card";
+import { useStaffAccess } from "~/lib/staff-access-context";
 import { useTeacherRecordAccess } from "~/features/teachers/teacher-record-access";
 
 type Navigate = (section: "cadastro" | "pedagogico" | "financeiro") => void;
@@ -178,6 +180,7 @@ function CurrentSummary({
     (item) => item.startDate <= today && (!item.endDate || item.endDate >= today),
   );
   const back = encodeURIComponent(`/alunos/${studentId}`);
+  const { administrative } = useStaffAccess();
   return (
     <EnrollmentFrame
       arrival={arrival}
@@ -200,6 +203,7 @@ function CurrentSummary({
         row.class.teacher ? <TeacherName teacher={row.class.teacher} back={back} /> : copyPt.tbd
       }
       lessons={<EnrollmentLessons schedule={row.class.schedule} />}
+      next={administrative && <ContinuityCard studentId={studentId} enrollmentId={row.id} />}
     />
   );
 }
@@ -238,8 +242,11 @@ function EnrollmentFrame({
   teacher,
   lessons,
   arrival,
+  next,
 }: Record<"title" | "badge" | "period" | "teacher" | "lessons", ReactNode> & {
   arrival?: string | undefined;
+  /** What comes after this class. */
+  next?: ReactNode;
 }): ReactElement {
   return (
     <article className={styles.enrollmentSummary}>
@@ -262,6 +269,7 @@ function EnrollmentFrame({
           <dd className={arrival}>{lessons}</dd>
         </div>
       </dl>
+      {next}
     </article>
   );
 }

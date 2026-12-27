@@ -1,4 +1,5 @@
 import { pendingReenrollmentIds } from "../dashboard/reenrollment.js";
+import { loadNamesakes } from "./namesakes.js";
 import { studentPendingFilter } from "./list-pending.js";
 import { readStudentPendingFacts } from "./list-pending-facts.js";
 import { studentsWithPendingRegistration } from "./pending-actions.js";
@@ -9,7 +10,12 @@ import {
   SemesterBucketError,
   type SemesterWindow,
 } from "@lazuli/domain";
-import type { StudentListInput, StudentListOutput, StudentListRow } from "@lazuli/validators";
+import type {
+  Namesake,
+  StudentListInput,
+  StudentListOutput,
+  StudentListRow,
+} from "@lazuli/validators";
 import { responsibilitySelect, usualTeacherOn } from "../teachers/responsibility.js";
 import { computeEnrollmentsPercentInWindow } from "../attendance/percent.js";
 import { finance, type StudentOverdueTotal } from "../finance/index.js";
@@ -193,19 +199,26 @@ type BuildRowsInput = {
 
 /** Also drives `students.preview`, which renders a single row by student id. */
 export async function buildRows(input: BuildRowsInput): Promise<StudentListRow[]> {
-  const [attendanceByStudent, financeByStudent, pendingRegistration] = await Promise.all([
-    readAttendanceByStudent(input),
-    readFinanceByStudent(input),
-    studentsWithPendingRegistration(input.database, {
-      finance: input.values.finance,
-      ids: input.students.map((row) => row.id),
-      now: input.values.now,
-    }),
-  ]);
+  const [attendanceByStudent, financeByStudent, pendingRegistration, namesakes] = await Promise.all(
+    [
+      readAttendanceByStudent(input),
+      readFinanceByStudent(input),
+      studentsWithPendingRegistration(input.database, {
+        finance: input.values.finance,
+        ids: input.students.map((row) => row.id),
+        now: input.values.now,
+      }),
+      loadNamesakes(input.database, {
+        studentIds: input.students.map((row) => row.id),
+        now: input.values.now,
+      }),
+    ],
+  );
 
   return input.students.map((student) => ({
     id: student.id,
     fullName: student.fullName,
+    ...withNamesake(namesakes.get(student.id)),
     registrationPending: pendingRegistration.has(student.id),
     isMinor: isMinorInSaoPaulo({ birthDate: student.birthDate, now: input.values.now }),
     status: student.status,
@@ -217,6 +230,10 @@ export async function buildRows(input: BuildRowsInput): Promise<StudentListRow[]
       ? toFinanceFacts(financeByStudent.get(student.id))
       : { kind: "withheld" },
   }));
+}
+
+function withNamesake(namesake: Namesake | undefined): Pick<StudentListRow, "namesake"> {
+  return namesake ? { namesake } : {};
 }
 
 /** One batch for the page, preserving the window of each selected enrollment. */

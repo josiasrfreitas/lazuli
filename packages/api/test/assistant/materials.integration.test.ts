@@ -40,3 +40,25 @@ void it("matches student acquisitions and uses catalog codes instead of order te
   assert.equal(result.rows[0]?.titulos, "T1");
   assert.ok(!JSON.stringify(result).includes("private"));
 });
+
+void it("lists a sale made without a contract, with its student and payer", async (test) => {
+  const prefix = "Assistant loose materials ";
+  test.after(() => cleanPaymentOperations(prefix));
+  const { contractId, payerId } = await paymentFixture(prefix);
+  const { studentId } = await db.contract.findUniqueOrThrow({ where: { id: contractId } });
+  const { orderId } = await db.materialOrder.findFirstOrThrow({ where: { order: { contractId } } });
+  await db.order.update({ where: { id: orderId }, data: { contractId: null, payerId } });
+  await db.orderBeneficiary.create({ data: { orderId, studentId } });
+  try {
+    const list = subject({ nome: "lista_materiais", paths: ["finance.studentMaterials"] });
+    const [aluno, pagador] = [list.token(studentId, "ALUNO"), list.token(payerId, "PAGADOR")];
+    const { rows } = await list.read({ aluno, pagador });
+    const row = rows.find((item) => item.pedido === list.token(orderId));
+    assert.equal(row?.contrato, null);
+    assert.equal(row?.pagador, pagador);
+    assert.equal(row?.aluno, aluno);
+  } finally {
+    await db.orderBeneficiary.deleteMany({ where: { orderId } });
+    await db.order.update({ where: { id: orderId }, data: { contractId, payerId: null } });
+  }
+});

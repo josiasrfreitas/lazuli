@@ -1,3 +1,4 @@
+import { enrollmentFeeOrderData } from "./contract-enrollment-fee.js";
 import { materialOrderData, receiveNewMaterial } from "./contract-materials.js";
 import { readMaterialCoverage } from "@lazuli/db/material-purchases";
 import { assertBooksNotSold } from "./material-resale.js";
@@ -18,6 +19,7 @@ import { contractSelect, toRow, type ContractListRow } from "./contracts-select.
 import { groupedContractPage } from "./grouped-contract-page.js";
 import { contractStatusPage } from "./contract-status-page.js";
 import { createStudent } from "../../students/data.js";
+import { lockStudent } from "../../students/lock.js";
 import { createContractPayer } from "./payers.js";
 import { toDateOnly, type FinanceDatabase } from "./shared.js";
 import { assertCreationCommandOwner, lockCreationCommand } from "../../creation-command.js";
@@ -50,17 +52,20 @@ export async function findCommandResult(
   return toRow(existing);
 }
 
+type PriorContract = Prisma.ContractGetPayload<Record<string, never>>;
+type AgreedTerm = "punctualityDiscountPct" | "fixedLateFeeCents";
+/** The school always has these terms; a contract may have been registered without them. */
+type ContractSettings = Omit<FinanceSettings, AgreedTerm> & Pick<PriorContract, AgreedTerm>;
 type ReadyTerms = {
-  settings: FinanceSettings;
-  punctualityDiscountPct: number;
+  settings: ContractSettings;
+  /** Books are priced by the school's settings of today, also in a renewal. */
+  school: FinanceSettings | null;
+  punctualityDiscountPct: number | null;
   preview: ReturnType<typeof previewMonthlyContract>;
 };
-type PriorContract = Prisma.ContractGetPayload<Record<string, never>>;
-type ReadySettings = FinanceSettings & {
+type ReadySettings = ContractSettings & {
   tuitionCeilingCents: number;
   maximumDiscountPct: NonNullable<FinanceSettings["maximumDiscountPct"]>;
-  interestRatePctMonthly: NonNullable<FinanceSettings["interestRatePctMonthly"]>;
-  cancellationFeePct: NonNullable<FinanceSettings["cancellationFeePct"]>;
 };
 
 async function assertContractParties(
@@ -95,25 +100,21 @@ async function readyTerms(input: {
     assertContractParties(database, values),
   ]);
   const prior = await renewalPrior(database, values);
-  if (!prior && !values.material && !values.books) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "Inclua o material para criar um novo contrato.",
-    });
-  }
-  if (prior && (values.enrollmentFeeCents ?? 0) > 0) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "A rematrícula é gratuita." });
-  }
   const settings = priorSettings(schoolSettings, prior);
-  assertReadySettings(settings);
+  assertReadySettings(settings, prior !== null);
+  const standard = settings.punctualityDiscountPct;
+  // Null is an answer of its own: a contract without the term, not one with zero.
   const punctualityDiscountPct =
-    values.punctualityDiscountPct ?? Number(settings.punctualityDiscountPct);
+    values.punctualityDiscountPct === undefined
+      ? standard && Number(standard)
+      : values.punctualityDiscountPct;
   return {
     settings,
+    school: schoolSettings,
     punctualityDiscountPct,
     preview: monthlyPreview({
       ...values,
-      punctualityDiscountPct,
+      punctualityDiscountPct: punctualityDiscountPct ?? 0,
       tuitionCeilingCents: settings.tuitionCeilingCents,
       maximumDiscountPct: Number(settings.maximumDiscountPct),
     }),
@@ -171,14 +172,15 @@ function assertPriorCanRenew(
 function priorSettings(
   schoolSettings: FinanceSettings | null,
   prior: PriorContract | null,
-): FinanceSettings | null {
+): ContractSettings | null {
   return prior && schoolSettings
     ? {
         ...schoolSettings,
-        tuitionCeilingCents: prior.tuitionCeilingCents,
-        maximumDiscountPct: prior.maximumDiscountPct,
+        // Reference prices only warn; the terms below are the client's and go on as they are.
+        tuitionCeilingCents: prior.tuitionCeilingCents ?? schoolSettings.tuitionCeilingCents,
+        maximumDiscountPct: prior.maximumDiscountPct ?? schoolSettings.maximumDiscountPct,
         punctualityDiscountPct:
-          prior.standardPunctualityDiscountPct ?? prior.punctualityDiscountPct!,
+          prior.standardPunctualityDiscountPct ?? prior.punctualityDiscountPct,
         fixedLateFeeCents: prior.fixedLateFeeCents,
         interestRatePctMonthly: prior.interestRatePctMonthly,
         cancellationFeePct: prior.cancellationFeePct,
@@ -186,14 +188,16 @@ function priorSettings(
     : schoolSettings;
 }
 
-function assertReadySettings(settings: FinanceSettings | null): asserts settings is ReadySettings {
+function assertReadySettings(
+  settings: ContractSettings | null,
+  renewing: boolean,
+): asserts settings is ReadySettings {
   if (
     !settings ||
     settings.tuitionCeilingCents === null ||
     settings.maximumDiscountPct === null ||
-    settings.punctualityDiscountPct === null ||
-    settings.interestRatePctMonthly === null ||
-    settings.cancellationFeePct === null
+    (!renewing &&
+      (settings.interestRatePctMonthly === null || settings.cancellationFeePct === null))
   ) {
     throw new TRPCError({
       code: "PRECONDITION_FAILED",
@@ -208,7 +212,7 @@ function monthlyPreview(terms: MonthlyContractTerms): ReturnType<typeof previewM
   } catch {
     throw new TRPCError({
       code: "BAD_REQUEST",
-      message: "Confira a mensalidade e a quantidade de parcelas autorizadas.",
+      message: "Confira a mensalidade, a bolsa e a quantidade de parcelas.",
     });
   }
 }
@@ -267,10 +271,17 @@ async function persistContract(input: PersistContractInput): Promise<ContractLis
     scholarshipAgreement: normalizedAgreement(values.scholarshipAgreement),
     tuitionCeilingCents: settings.tuitionCeilingCents,
     maximumDiscountPct: settings.maximumDiscountPct,
-    punctualityDiscountPct: (values.scholarshipPct ?? 0) > 0 ? 0 : terms.punctualityDiscountPct,
+    punctualityDiscountPct:
+      (values.scholarshipPct ?? 0) > 0 && terms.punctualityDiscountPct !== null
+        ? 0
+        : terms.punctualityDiscountPct,
     standardPunctualityDiscountPct: terms.punctualityDiscountPct,
-    fixedLateFeeCents: settings.fixedLateFeeCents,
-    interestRatePctMonthly: settings.interestRatePctMonthly,
+    // Fine and interest are agreed per contract; the prior terms only suggest them.
+    fixedLateFeeCents: values.fixedLateFeeCents ?? settings.fixedLateFeeCents,
+    interestRatePctMonthly:
+      values.interestRatePctMonthly === undefined
+        ? settings.interestRatePctMonthly
+        : values.interestRatePctMonthly,
     cancellationFeePct: settings.cancellationFeePct,
     ...plannedBooksData(values.books),
     orders: { create: orders },
@@ -326,10 +337,16 @@ async function contractOrders(
     database,
     values,
     staffUserId,
-    terms: { settings, preview },
+    terms: { school, preview },
   } = input;
   const enrollmentFee = values.enrollmentFeeCents
-    ? enrollmentFeeOrderData({ values, staffUserId })
+    ? enrollmentFeeOrderData({
+        fee: {
+          amountCents: values.enrollmentFeeCents,
+          dueDate: values.enrollmentFeeDueDate ?? values.agreedOn,
+        },
+        staffUserId,
+      })
     : null;
   const acquisitions = contractAcquisitions(values);
   const materials = [];
@@ -338,9 +355,10 @@ async function contractOrders(
       await materialOrderData({
         database,
         material,
-        settings,
+        settings: school,
         firstDueDate: material.firstDueDate ?? values.firstDueDate,
-        period: { start: values.startsOn, end: preview.endsOn },
+        // A date outside the term is a warning in the preview, not a refusal.
+        period: {},
         staffUserId,
       }),
     );
@@ -353,33 +371,6 @@ async function contractOrders(
   ];
 }
 
-function enrollmentFeeOrderData(input: {
-  values: CreateMonthlyContractInput;
-  staffUserId: string;
-}): Prisma.OrderCreateWithoutContractInput {
-  const { values, staffUserId } = input;
-  const dueDate = toDateOnly(values.agreedOn);
-  return {
-    kind: "ENROLLMENT_FEE",
-    principalAmountCents: values.enrollmentFeeCents!,
-    startDate: dueDate,
-    dueDay: Number(values.agreedOn.slice(DUE_DAY_START, DUE_DAY_END)),
-    firstDueDate: dueDate,
-    installmentCount: 1,
-    createdBy: { connect: { id: staffUserId } },
-    updatedBy: { connect: { id: staffUserId } },
-    installments: {
-      create: {
-        sequenceNumber: 1,
-        amountCents: values.enrollmentFeeCents!,
-        dueDate,
-        createdById: staffUserId,
-        updatedById: staffUserId,
-      },
-    },
-  };
-}
-
 function tuitionOrderData(input: {
   values: CreateMonthlyContractInput;
   preview: ReturnType<typeof previewMonthlyContract>;
@@ -390,7 +381,7 @@ function tuitionOrderData(input: {
     kind: "TUITION",
     principalAmountCents: preview.principalAmountCents,
     startDate: toDateOnly(values.startsOn),
-    dueDay: Number(values.firstDueDate.slice(DUE_DAY_START, DUE_DAY_END)),
+    dueDay: values.dueDay ?? Number(values.firstDueDate.slice(DUE_DAY_START, DUE_DAY_END)),
     firstDueDate: toDateOnly(values.firstDueDate),
     installmentCount: preview.installments.length,
     createdBy: { connect: { id: staffUserId } },
@@ -415,6 +406,8 @@ export async function createMonthlyContract(input: {
   await lockCreationCommand(input.database, input.values.commandId);
   const prior = await findCommandResult(input.database, input.values);
   if (prior) return prior;
+  // A student being deleted finishes first, and then is no longer found here.
+  if (input.values.studentId) await lockStudent(input.database, input.values.studentId);
   const terms = await readyTerms(input);
   let studentId = input.values.studentId!;
   if (input.values.newStudent) {
