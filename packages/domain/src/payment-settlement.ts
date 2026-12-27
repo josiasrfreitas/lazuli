@@ -33,6 +33,8 @@ export type SettlementPayment = {
   amountCents: number;
   recordedAt?: string;
   sourceId?: string;
+  /** On a charge that takes others back: the interest new on its date, or everything open then. */
+  waives?: "newInterest" | "everything";
 };
 export type SettlementInput = {
   nominalCents: number;
@@ -65,6 +67,8 @@ export type AccrualState = {
   date: string;
   charges: number;
   dueDate: string;
+  /** Money held beyond what was owed, until a refund gives it back. */
+  credit: number;
 };
 
 /** Read-only calculation for one installment; never rewrites earlier financial facts. */
@@ -180,6 +184,7 @@ export function initialAccrual(
     date: input.terms.dueDate,
     dueDate: input.terms.dueDate,
     charges: 0,
+    credit: 0,
   };
 }
 
@@ -235,10 +240,12 @@ export function applyHistoricalFact(input: {
     const sourcePaidInterest = fact.sourceId
       ? (state.paidInterestBySource[fact.sourceId] ?? 0)
       : state.paidInterest;
-    const reopenedCharges = Math.min(fact.amountCents, sourcePaidInterest);
+    const fromCredit = Math.min(fact.amountCents, state.credit);
+    const reopenedCharges = Math.min(fact.amountCents - fromCredit, sourcePaidInterest);
     return {
       ...state,
-      principal: state.principal + fact.amountCents - reopenedCharges,
+      credit: state.credit - fromCredit,
+      principal: state.principal + fact.amountCents - fromCredit - reopenedCharges,
       interest,
       paidInterest: state.paidInterest - reopenedCharges,
       paidInterestBySource: fact.sourceId
@@ -255,9 +262,11 @@ export function applyHistoricalFact(input: {
     roundedInterest(interest) + state.charges - state.paidInterest,
   );
   const interestPaid = Math.min(fact.amountCents, unpaidInterest);
+  const principalPaid = fact.amountCents - interestPaid;
   return {
     ...state,
-    principal: Math.max(0, state.principal - (fact.amountCents - interestPaid)),
+    principal: Math.max(0, state.principal - principalPaid),
+    credit: state.credit + Math.max(0, principalPaid - state.principal),
     interest,
     paidInterest: state.paidInterest + interestPaid,
     paidInterestBySource: fact.sourceId
@@ -270,7 +279,7 @@ export function applyHistoricalFact(input: {
   };
 }
 
-type SettlementFact =
+export type SettlementFact =
   | (SettlementPayment & { kind: "payment" | "refund" | "adjustment" | "charge" })
   | { kind: "suspension"; date: string; newDueDate: string; recordedAt?: string };
 export function orderedFacts(input: SettlementInput): SettlementFact[] {
