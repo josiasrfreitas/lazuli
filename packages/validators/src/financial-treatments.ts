@@ -29,6 +29,8 @@ const treatmentFields = {
           installmentId: z.string().uuid(),
           reductionCents: z.number().int().nonnegative().default(0),
           forgiveCharges: z.boolean().default(false),
+          /** Also the late fee agreed and not charged yet, which is not among the charges. */
+          forgiveLateFee: z.boolean().optional(),
         })
         .strict(),
     )

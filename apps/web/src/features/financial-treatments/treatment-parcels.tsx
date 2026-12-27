@@ -11,7 +11,7 @@ import { positionedChargeLabel, overdueOn } from "~/features/installments/paymen
 import { Reveal, Value } from "~/features/installments/payment/payment-parts";
 import shared from "~/features/installments/payment/payment.module.css";
 import { SectionTitle } from "./treatment-conditions";
-import { treatmentReduction } from "./treatment-request";
+import { treatmentLimit, treatmentReduction } from "./treatment-request";
 import type { TreatmentRow, TreatmentState } from "./use-treatment";
 import styles from "./treatment.module.css";
 
@@ -160,7 +160,7 @@ function Parcel({
 
 function ParcelAmount({ row, state }: StateProps & { row: TreatmentRow }): ReactElement {
   const wanted = state.selected.includes(row.id) ? treatmentReduction(row, state) : 0;
-  const cut = wanted > row.chargesCents ? 0 : wanted;
+  const cut = wanted > treatmentLimit(row, state) ? 0 : wanted;
   const owed = row.balanceCents + (state.suspension ? 0 : row.agreedLateFeeCents);
   return (
     <div className={styles.parcelAmount}>

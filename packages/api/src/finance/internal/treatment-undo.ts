@@ -187,7 +187,12 @@ const misfitError = (receipts: GuidanceReceipt[]): PaymentGuidanceError =>
 /** A negotiation is not undone by halves when one of its entries is missing. */
 function hasAllEntries(item: SettlementItem, agreement: Agreement): boolean {
   const forgivenCents = item.adjustments
-    .filter((row) => row.agreementId === agreement.id && row.role === "AGREEMENT_FORGIVENESS")
+    .filter(
+      (row) =>
+        row.agreementId === agreement.id &&
+        row.role === "AGREEMENT_FORGIVENESS" &&
+        row.amountCents < 0,
+    )
     .reduce((sum, row) => sum - row.amountCents, 0);
   return forgivenCents === agreement.reductionCents;
 }

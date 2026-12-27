@@ -64,10 +64,6 @@ const StudentContractDialog = dynamic(() =>
   import("./student-contract-dialog").then((module) => module.StudentContractDialog),
 );
 
-const StudentContractRenewal = dynamic(() =>
-  import("./student-contract-renewal").then((module) => module.StudentContractRenewal),
-);
-
 const PREVIEW_DELAY_MS = 1800;
 /** Dialogs opened by the URL wait for the values to settle (`lz-arrive`). */
 const ENTRANCE_DURATION_MS = 280;
@@ -127,9 +123,6 @@ function StudentSections({ id, profile, pedagogyWorkspacePreview }: SectionsProp
     profile,
     pedagogy,
     activeSection,
-    entranceComplete,
-    financePending: finance.isPending,
-    pendingRenewals: finance.data?.pendingRenewals,
   });
   const content = {
     section: activeSection,
@@ -267,17 +260,11 @@ function studentHeaderProps({
   profile,
   pedagogy,
   activeSection,
-  entranceComplete,
-  financePending,
-  pendingRenewals,
 }: {
   id: string;
   profile: StudentProfile | undefined;
   pedagogy: ReturnType<typeof useStudentPedagogy>;
   activeSection: StudentSection;
-  entranceComplete: boolean;
-  financePending: boolean;
-  pendingRenewals: RouterOutputs["finance"]["studentSummary"]["pendingRenewals"] | undefined;
 }): Parameters<typeof SectionsHeader>[0] {
   return {
     id,
@@ -285,9 +272,8 @@ function studentHeaderProps({
     canSchedule: pedagogy.data
       ? pedagogy.data.enrollments.some((row) => row.current)
       : (profile?.hasCurrentEnrollment ?? false),
-    financeActive: activeSection === "financeiro",
-    renewalReady: entranceComplete && Boolean(profile) && !financePending,
-    pendingRenewals: pendingRenewals ?? [],
+    // The finance page has its own main action.
+    quietAgenda: activeSection === "financeiro",
   };
 }
 
@@ -340,16 +326,12 @@ function SectionsHeader({
   id,
   profile,
   canSchedule,
-  financeActive,
-  renewalReady,
-  pendingRenewals,
+  quietAgenda,
 }: {
   id: string;
   profile: StudentProfile | undefined;
   canSchedule: boolean;
-  financeActive: boolean;
-  renewalReady: boolean;
-  pendingRenewals: RouterOutputs["finance"]["studentSummary"]["pendingRenewals"];
+  quietAgenda: boolean;
 }): ReactElement {
   return (
     <div className={styles.stickyHeader}>
@@ -357,15 +339,7 @@ function SectionsHeader({
         id={id}
         profile={profile}
         canSchedule={canSchedule}
-        renewalAction={
-          financeActive && pendingRenewals.length > 0 ? (
-            <StudentContractRenewal
-              studentId={id}
-              contracts={pendingRenewals}
-              ready={renewalReady}
-            />
-          ) : undefined
-        }
+        quietAgenda={quietAgenda}
       />
     </div>
   );
@@ -438,12 +412,12 @@ function StudentIdentityHeader({
   id,
   profile,
   canSchedule,
-  renewalAction,
+  quietAgenda,
 }: {
   id: string;
   profile: StudentProfile | undefined;
   canSchedule: boolean;
-  renewalAction: ReactNode;
+  quietAgenda: boolean;
 }): ReactElement {
   const arrival = useArrival(Boolean(profile));
   // Same request as the profile, so the photo does not land as a later, separate change.
@@ -476,9 +450,8 @@ function StudentIdentityHeader({
             <StudentAgendaAction
               profile={profile}
               canSchedule={canSchedule}
-              secondary={Boolean(renewalAction)}
+              secondary={quietAgenda}
             />
-            {renewalAction}
           </div>
         </div>
       }

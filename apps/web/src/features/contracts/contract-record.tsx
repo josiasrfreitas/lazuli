@@ -76,15 +76,21 @@ function enrollmentOf(row: ContractRow): NonNullable<ContractRow["enrollment"]> 
   );
 }
 
-function Classes({ row }: { row: ContractRow }): ReactElement {
+function Classes({ row, choose }: { row: ContractRow; choose: string }): ReactElement {
   const today = saoPauloDateOnly(new Date());
-  const { classes } = enrollmentOf(row);
+  const { classes, endedOn } = enrollmentOf(row);
   const now = classNow({ classes }, today);
   const next = classes.find(({ id, from }) => from > today && id !== now?.id);
   return (
     <div className={styles.class}>
       <span className={styles.caption}>{copyPt.class}</span>
-      <div>{now?.name ?? "–"}</div>
+      {classes.length === 0 && !endedOn ? (
+        <Link className={buttonVariants({ variant: "link", size: "inline" })} href={choose}>
+          {copyPt.chooseClass}
+        </Link>
+      ) : (
+        <div>{now?.name ?? "–"}</div>
+      )}
       {next ? <small>{formatMessage(copyPt.ledgerThen, next.name)}</small> : null}
     </div>
   );
@@ -123,12 +129,15 @@ function Book({ line, sell }: { line: MaterialLine; sell: string }): ReactElemen
       ) : null}
     </>
   );
-  if (!line.toBuy) return <Badge variant={line.variant}>{label}</Badge>;
   return (
-    <Link className={buttonVariants({ variant: "link", size: "inline" })} href={sell}>
-      <BookOpen aria-hidden />
-      {label}
-    </Link>
+    <>
+      <Badge variant={line.variant}>{label}</Badge>
+      {line.toBuy ? (
+        <Link className={buttonVariants({ variant: "link", size: "inline" })} href={sell}>
+          {copyPt.sellBook}
+        </Link>
+      ) : null}
+    </>
   );
 }
 
@@ -143,17 +152,10 @@ function Missing({
   links: Links;
 }): ReactElement | null {
   const items: { id: string; node: ReactNode }[] = [
-    ...pendingParts(enrollmentOf(row)).map((text) => ({
-      id: text,
-      node: (
-        <Link
-          className={buttonVariants({ variant: "link", size: "inline" })}
-          href={links.enrollment}
-        >
-          {text}
-        </Link>
-      ),
-    })),
+    // Without a class, its own column asks for one.
+    ...pendingParts(enrollmentOf(row))
+      .filter((text) => text !== copyPt.noClass)
+      .map((text) => ({ id: text, node: <Badge variant="warning">{text}</Badge> })),
     ...(row.renewalPending
       ? [
           {
@@ -213,7 +215,7 @@ function EnrollmentRecord({
           {formatMessage(copyPt.inicioAnswerMonths, date(enrollment.start), date(enrollment.end))}
         </small>
       </div>
-      <Classes row={row} />
+      <Classes choose={links.enrollment} row={row} />
       <Plan row={row} />
       <Missing books={books} links={links} row={row} />
       <div className={styles.actions}>

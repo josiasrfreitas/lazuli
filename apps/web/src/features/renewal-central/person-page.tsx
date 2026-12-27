@@ -26,7 +26,6 @@ import {
   roomStates,
   roomTitle,
   seatKind,
-  SETTLED,
   unplacedSeats,
   unplacedUnder,
   type Person,
@@ -145,7 +144,7 @@ function StateBadge({ person, kind }: Seat): ReactElement {
   );
 }
 
-/** The reason the team gave says more than that there is one. */
+/** Each risk below says its own period and reason, so the sign alone adds nothing. */
 const TEAM_RISK = "Risco informado pela equipe";
 
 /** These have a fact of their own on the page, which says it is missing. */
@@ -156,6 +155,7 @@ const TOLD = new Set([
   "Material sem informação",
   "Assinatura sem informação",
   "Sem turma",
+  "Motivo do risco não informado",
 ]);
 
 /** Each open risk with its own reason and the period it is of. */
@@ -167,7 +167,9 @@ function RiskPeriods({
   return risks.map((risk) => (
     <span key={riskKey(risk)} className="flex flex-wrap items-center gap-2">
       {risk.reason && <Badge>{riskLabel(risk.reason)}</Badge>}
-      <span className="text-caption text-muted-foreground">{riskName(risk)}</span>
+      <span className="text-caption text-muted-foreground">
+        {risk.reason ? riskName(risk) : formatMessage(copyPt.formatRiskNoReason, riskName(risk))}
+      </span>
     </span>
   ));
 }
@@ -178,7 +180,7 @@ function Signs({ seat, detail }: { seat: Seat; detail: PersonDetail | undefined 
   const signals = settled
     ? []
     : [...person.hold, ...person.warn].filter(
-        (label) => label !== TEAM_RISK || !person.risks.some(({ reason }) => reason),
+        (label) => label !== TEAM_RISK || person.risks.length === 0,
       );
   const untold = person.gaps.filter((gap) => !TOLD.has(gap) && gap !== person.financeGap);
   return (
@@ -239,14 +241,6 @@ function Identity({
   );
 }
 
-/** "Falta" only when something is known to be owed, not when nothing is known. */
-function entryTitle({ enrollment, material, signature }: NonNullable<Person["entry"]>): string {
-  const owed = [enrollment, material, signature].some(
-    (item) => item && item.state !== "unknown" && !SETTLED.has(item.state),
-  );
-  return owed ? copyPt.renewalMissingToBecomeStudent : copyPt.renewalToBecomeStudent;
-}
-
 const lacksOf = (row: Placement | undefined): Lacks => ({
   warnings: row?.warnings ?? [],
   bookMissing: row?.attention.materialMissing ?? false,
@@ -270,15 +264,12 @@ function Summary({
           </div>
         </div>
       )}
-      {person?.entry && !person.exit && (
-        <h2 className="-mb-2 text-h3 font-semibold">{entryTitle(person.entry)}</h2>
-      )}
-      <Facts enrollment={detail?.enrollment} person={person} lacks={lacksOf(row)} />
-      {person && (
-        <div className="empty:hidden">
-          <ContractStep key={person.id} person={person} />
-        </div>
-      )}
+      <Facts
+        enrollment={detail?.enrollment}
+        lacks={{ ...lacksOf(row), stage: person?.stage ?? null }}
+        person={person}
+        step={person && <ContractStep key={person.id} person={person} />}
+      />
       {person && <ExitFacts person={person} />}
     </section>
   );
@@ -294,7 +285,7 @@ function InRoom({
   central: Central;
 }): ReactElement {
   return (
-    <section aria-label={copyPt.inClass2} className="grid gap-3 rounded-lg bg-card p-4">
+    <section aria-label={copyPt.inClass2} className="grid grid-cols-1 gap-3 rounded-lg bg-card p-4">
       <p className="flex h-6 items-center justify-between gap-2">
         <Button
           className="min-h-0 text-foreground"
@@ -339,7 +330,7 @@ function Content({ id, model }: { id: string; model: PersonModel }): ReactElemen
           <Summary detail={detail} person={person} row={row} />
           {person && <OwnerNotes owner={{ studentId: person.studentId }} title={copyPt.notes} />}
         </div>
-        <aside className="grid gap-4 sm:col-span-2 lg:col-span-1">
+        <aside className="grid grid-cols-1 gap-4 sm:col-span-2 lg:col-span-1">
           {row && formation && <ConflictNotice formation={formation} row={row} />}
           {state && <InRoom central={central} id={id} state={state} />}
           {person && central.board && (
@@ -399,7 +390,15 @@ function Actions({
       {exit}
     </>
   );
-  return <PersonActions extra={extra} next={next} person={person} semesterId={semesterId} />;
+  return (
+    <PersonActions
+      extra={extra}
+      next={next}
+      person={person}
+      room={model.state && roomTitle(model.state.room)}
+      semesterId={semesterId}
+    />
+  );
 }
 
 /** Level 3: what is known about this person? */
