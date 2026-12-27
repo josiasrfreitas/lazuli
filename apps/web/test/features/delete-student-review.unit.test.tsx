@@ -34,7 +34,7 @@ void test("a payment blocks the deletion and leads to where it is reversed", () 
     <DeletionReview preview={{ ...preview, payments: { count: 1, cents: 30_000 } }} />,
   );
   assert.match(html, /tem pagamento registrado/);
-  assert.match(html, /Cancelar \/ estornar recebimento/);
+  assert.match(html, /cancele o que foi lançado errado/);
   assert.match(html, /secao=financeiro/);
   assert.doesNotMatch(html, /O que sai das telas/);
 });

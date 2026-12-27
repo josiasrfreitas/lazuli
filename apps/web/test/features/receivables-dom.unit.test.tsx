@@ -219,6 +219,7 @@ const AGREEMENT = {
   previousDueDate: "2026-09-30",
   newDueDate: "2026-10-20",
   blocker: null as string | null,
+  receiptsToCancel: [],
 };
 type Undo = { agreementId: string; reason: string };
 async function openBeforeAgreement(server: {

@@ -70,13 +70,9 @@ export function UndoTreatmentDialog({
           missing={agreement === null}
           onRetry={() => void options.refetch()}
         />
-        {agreement?.blocker && <p role="alert">{agreement.blocker}</p>}
-        <CancelReceipts
-          studentId={studentId}
-          receipts={agreement?.receiptsToCancel ?? []}
-          disabled={options.isFetching}
-          onClosed={() => document.querySelector<HTMLElement>(`#${REASON_ID}`)?.focus()}
-        />
+        {agreement && (
+          <UndoBlocker agreement={agreement} studentId={studentId} busy={options.isFetching} />
+        )}
         {agreement && !agreement.blocker && (
           <>
             <UndoEffect agreement={agreement} />
@@ -96,6 +92,29 @@ export function UndoTreatmentDialog({
         <UndoFailure message={agreement?.blocker ? undefined : undo.error} />
       </form>
     </TaskDialog>
+  );
+}
+
+/** Why it cannot be undone yet, and the way to each receipt that has to go first. */
+function UndoBlocker({
+  agreement,
+  studentId,
+  busy,
+}: {
+  agreement: Agreement;
+  studentId: string | undefined;
+  busy: boolean;
+}): ReactElement {
+  return (
+    <>
+      {agreement.blocker && <p role="alert">{agreement.blocker}</p>}
+      <CancelReceipts
+        studentId={studentId}
+        receipts={agreement.receiptsToCancel}
+        disabled={busy}
+        onClosed={() => document.querySelector<HTMLElement>(`#${REASON_ID}`)?.focus()}
+      />
+    </>
   );
 }
 
