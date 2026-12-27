@@ -261,6 +261,12 @@ export function useReceipt(saved: Charge, editing: boolean) {
         (row) => row.id !== charge.id && row.due < today,
       )
     : undefined;
+  // A correction that changes no money is not a save, so it cannot change these either.
+  const factsOpen =
+    !editing || on !== last?.on || method !== last.method || (cents ?? 0) !== last.cents;
+  // The books keep late fee and interest as one sum, so another division alone would not be saved.
+  const onlySplit =
+    editing && !factsOpen && had !== null && reading.extra > 0 && reading.lateFee !== had.fee;
   // Money of a day that has not come yet is not accepted, so nothing is previewed for it.
   const filled = cents !== null && cents > 0 && on !== "" && on <= today;
   // The credit alone may be all there is to register.
@@ -268,6 +274,7 @@ export function useReceipt(saved: Charge, editing: boolean) {
   const undecided =
     (asks && answer === null) ||
     (over && answer === "fee") ||
+    onlySplit ||
     (answer === "elsewhere" && taking.length === 0);
   const money = {
     // A corrected receipt is still the same one, with its proofs and its history.
@@ -295,9 +302,6 @@ export function useReceipt(saved: Charge, editing: boolean) {
   const elsewhereCents = shares.reduce((sum, share) => sum + share.cents, 0);
   const paidParts = [{ charge, cents: Math.max(0, (cents ?? 0) - elsewhereCents) }, ...shares];
   const byCard = methods.some(({ code, credit }) => code === method && credit);
-  // A correction that changes no money is not a save, so it cannot change these either.
-  const factsOpen =
-    !editing || on !== last?.on || method !== last.method || (cents ?? 0) !== last.cents;
   const card =
     byCard && factsOpen
       ? cardTerms(value, { planned, cardFees: ledger.cardFees, parts: paidParts })
@@ -349,6 +353,7 @@ export function useReceipt(saved: Charge, editing: boolean) {
     matched,
     /** What the fees typed ask for, when it is more than what came in. */
     needs: over && split && answer === "fee" ? expected.base + split.cents : null,
+    onlySplit,
     fees: {
       fee: over && split.of === "fee" ? split.cents : reading.lateFee,
       interest: over && split.of === "interest" ? split.cents : reading.interest,
