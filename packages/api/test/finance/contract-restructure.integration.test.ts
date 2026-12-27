@@ -319,7 +319,7 @@ void test("audits historical term overrides without rewriting installments or th
     };
     const values: ContractRestructurePreview = {
       contractId,
-      operations: [{ type: "SET_TERMS", terms }],
+      operations: [{ type: "SET_TERMS", scope: "UPCOMING", terms }],
     };
     const preview = await service.previewContractRestructure({ ...actor, values });
     assert.deepEqual(preview.terms.before, initial);
@@ -345,7 +345,10 @@ void test("audits historical term overrides without rewriting installments or th
     assert.equal(original.deletedAt, null);
     const restore = await service.previewContractRestructure({
       ...actor,
-      values: { contractId, operations: [{ type: "SET_TERMS", terms: { scholarshipPct: 0 } }] },
+      values: {
+        contractId,
+        operations: [{ type: "SET_TERMS", scope: "UPCOMING", terms: { scholarshipPct: 0 } }],
+      },
     });
     assert.equal(restore.terms.after.monthlyAmountCents, 12000);
     assert.equal(restore.terms.after.punctualityDiscountPct, 5);
@@ -360,14 +363,21 @@ void test("requires a scholarship agreement and invalidates a stale terms previe
     await assert.rejects(
       service.previewContractRestructure({
         ...actor,
-        values: { contractId, operations: [{ type: "SET_TERMS", terms: { scholarshipPct: 50 } }] },
+        values: {
+          contractId,
+          operations: [{ type: "SET_TERMS", scope: "UPCOMING", terms: { scholarshipPct: 50 } }],
+        },
       }),
       /motivo da bolsa/,
     );
     const values: ContractRestructurePreview = {
       contractId,
       operations: [
-        { type: "SET_TERMS", terms: { monthlyAmountCents: 9500, punctualityDiscountPct: 2.5 } },
+        {
+          type: "SET_TERMS",
+          scope: "UPCOMING",
+          terms: { monthlyAmountCents: 9500, punctualityDiscountPct: 2.5 },
+        },
       ],
     };
     const { version } = await service.previewContractRestructure({ ...actor, values });
@@ -396,7 +406,7 @@ void test("warns about a tuition of R$ 100 below the school's minimum and still 
     });
     const values: ContractRestructurePreview = {
       contractId,
-      operations: [{ type: "SET_TERMS", terms: { monthlyAmountCents: 10_000 } }],
+      operations: [{ type: "SET_TERMS", scope: "UPCOMING", terms: { monthlyAmountCents: 10_000 } }],
     };
     const preview = await service.previewContractRestructure({ ...actor, values });
     assert.deepEqual(preview.warnings, [
@@ -412,7 +422,9 @@ void test("warns about a tuition of R$ 100 below the school's minimum and still 
       ...actor,
       values: {
         contractId,
-        operations: [{ type: "SET_TERMS", terms: { monthlyAmountCents: 16_000 } }],
+        operations: [
+          { type: "SET_TERMS", scope: "UPCOMING", terms: { monthlyAmountCents: 16_000 } },
+        ],
       },
     });
     assert.deepEqual(allowed.warnings, []);

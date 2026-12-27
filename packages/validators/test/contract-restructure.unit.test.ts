@@ -15,7 +15,7 @@ const defaults = {
   tuitionCeilingCents: 20000,
 };
 function termsRequest(terms: object): object {
-  return { contractId, operations: [{ type: "SET_TERMS", terms }] };
+  return { contractId, operations: [{ type: "SET_TERMS", scope: "UPCOMING", terms }] };
 }
 
 void test("permits zero and fractional percentages but requires whole cents and a reason", () => {

@@ -20,7 +20,7 @@ import {
 import { StudentStatus } from "./student-identity";
 import { ProfileError } from "./profile-shared";
 
-import { StudentFinanceLoading } from "./student-finance-loading";
+import { FinanceLoading } from "../finance/finance-loading";
 import type { StudentFinanceState } from "./finance-logic";
 import { StudentRegistrationLoading } from "./student-registration-loading";
 
@@ -50,9 +50,9 @@ const StudentPedagogySection = dynamic(
   () => import("./student-pedagogy").then((module) => module.StudentPedagogySection),
   { loading: PedagogyLoading },
 );
-const StudentFinanceSection = dynamic(
-  () => import("./student-finance").then((module) => module.StudentFinanceSection),
-  { loading: StudentFinanceLoading },
+const StudentFinance = dynamic(
+  () => import("../finance/student-finance").then((module) => module.StudentFinance),
+  { loading: FinanceLoading },
 );
 const StudentPlanning = dynamic(
   () =>
@@ -232,6 +232,7 @@ function StudentSectionsView({
     <div
       className={styles.sections}
       data-registration={activeSection === "cadastro" || undefined}
+      data-finance={activeSection === "financeiro" || undefined}
       data-overview={activeSection === OVERVIEW_SECTION || undefined}
       data-ready={Boolean(profile) || undefined}
       data-entering={profile && !entranceComplete ? true : undefined}
@@ -406,7 +407,7 @@ function SectionContent(props: SectionContentProps): ReactElement {
         <PedagogySection {...props} />
       )}
       {section === "financeiro" && (
-        <StudentFinanceSection id={id} profile={profile} summary={props.finance} />
+        <StudentFinance studentId={id} studentName={profile?.contact.fullName ?? ""} />
       )}
     </div>
   );

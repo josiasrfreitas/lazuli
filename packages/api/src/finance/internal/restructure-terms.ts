@@ -123,10 +123,11 @@ export function previewTerms(
   const before = project(row);
   const changes = operations.filter((operation) => operation.type === "SET_TERMS");
   if (changes.length > 1) throw badRequest("Informe as condições do contrato uma única vez.");
-  const patch = changes[0]?.terms;
+  const { terms: patch, scope } = changes[0] ?? {};
   if (!patch) return { before, after: before };
   const after = applyTerms(before, patch);
-  if (JSON.stringify(before) === JSON.stringify(after))
+  // Extending today's terms to every installment is a change too; the plan checks that one.
+  if (scope === "UPCOMING" && JSON.stringify(before) === JSON.stringify(after))
     throw badRequest("Altere ao menos uma condição do contrato.");
   return { before, after };
 }

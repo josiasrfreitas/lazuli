@@ -88,8 +88,11 @@ function assertAmountOpen(item: SettlementItem, paidCents: number): void {
  * Corrects the row itself and lets the settlement replay payments from the new terms, so the
  * result never depends on how many steps led to it.
  */
-export function moveLine(operation: MoveOperation, input: Clock & { item: SettlementItem }): Move {
-  const { item, today, now } = input;
+export function moveLine(
+  operation: MoveOperation,
+  input: Clock & { item: SettlementItem; revised: SettlementItem },
+): Move {
+  const { item, revised, today, now } = input;
   const clock = { today, now };
   const before = amounts(item, clock);
   const dueDate = toDateOnlyString(item.dueDate);
@@ -100,7 +103,7 @@ export function moveLine(operation: MoveOperation, input: Clock & { item: Settle
   if (resultingDueDate !== dueDate) assertDateOpen(item);
   if (nominalChangeCents !== 0) assertAmountOpen(item, before.paidCents);
   const corrected = {
-    ...item,
+    ...revised,
     dueDate: toDateOnly(resultingDueDate),
     amountCents: item.amountCents + nominalChangeCents,
   };

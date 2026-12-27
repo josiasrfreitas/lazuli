@@ -2,24 +2,21 @@ import type { Prisma } from "@lazuli/db";
 import { createHash } from "node:crypto";
 import type { ManualCharges } from "@lazuli/validators";
 import {
+  fitReceipt,
   manualInterestCents,
   manualInterestRate,
   quoteSettlement,
   settlementKnownOn,
   settlementInterestDetails,
   saoPauloDateOnly,
+  type LaterFacts,
+  type ReceiptChoice,
   type SettlementInput,
   type SettlementQuote,
 } from "@lazuli/domain";
 import { badRequest } from "../../trpc/errors.js";
 import { isPunctualityDiscount, settlementHistory, settlementTerms } from "./settlement-history.js";
-import {
-  fittingPayment,
-  laterFacts,
-  type ChargeFact,
-  type LaterFacts,
-  type PricedPayment,
-} from "./settlement-later.js";
+import { refusedPayment } from "./settlement-later.js";
 import { type FinanceDatabase, toDateOnlyString } from "./shared.js";
 
 const settlementInclude = {
@@ -105,8 +102,9 @@ export function settlementLine(input: {
   const { item, date } = input;
   validateSettlementItem(input);
   assertDiscountNotGranted(item, input.charges);
+  const history = settlementHistory(item);
   const calculation: SettlementInput = {
-    ...settlementKnownOn(settlementHistory(item), date),
+    ...settlementKnownOn(history, date),
     receivedCents: input.amountCents,
   };
   const baseline = quoteSettlement({ ...calculation, receivedCents: undefined });
@@ -121,17 +119,15 @@ export function settlementLine(input: {
     }).discountCents,
   };
   const manualCharges = manualChargeLine(input.charges, chargeBasis);
-  const price = (receivedCents: number | undefined): PricedPayment => {
-    const priced = chargedQuote({
-      calculation: { ...calculation, receivedCents },
-      facts: manualCharges ? manualChargeFacts(manualCharges, { date, now: input.now }) : [],
-      charges: input.charges,
-      at: { date, now: input.now },
-    });
-    const granted = input.charges?.grantPunctualityDiscount === true;
-    return { ...priced, later: laterFacts({ item, date, now: input.now, granted, ...priced }) };
-  };
-  const { quote, forgivenChargesCents, later } = fittingPayment(price, input);
+  const { priced, refusal } = fitReceipt({
+    history,
+    date,
+    amountCents: input.amountCents,
+    choice: receiptChoice(input.charges, chargeBasis),
+    recordedAt: input.now.toISOString(),
+  });
+  if (refusal) throw refusedPayment({ item, date }, refusal);
+  const { quote, forgivenChargesCents, later } = priced;
   return {
     installmentId: item.id,
     payerId: item.order.contract?.payerId ?? item.order.payerId ?? "",
@@ -149,35 +145,17 @@ export function settlementLine(input: {
   };
 }
 
-/**
- * Quotes the receipt with typed charges and, when staff opt in, the punctuality discount at any
- * date. Forgiving charges cancels every fine and interest still open on the payment date, typed or
- * contractual, with one more negative charge on top of the ones it cancels.
- */
-function chargedQuote(input: {
-  calculation: SettlementInput;
-  facts: ChargeFact[];
-  charges: ManualCharges | undefined;
-  at: { date: string; now: Date };
-}): { quote: SettlementQuote; facts: ChargeFact[]; forgivenChargesCents: number } {
-  const withFacts = (facts: ChargeFact[]): SettlementInput => ({
-    ...input.calculation,
-    grantDiscountAnyDate: input.charges?.grantPunctualityDiscount === true,
-    chargeAdjustments: [...(input.calculation.chargeAdjustments ?? []), ...facts],
-  });
-  const quote = quoteSettlement(withFacts(input.facts));
-  const forgivenChargesCents = input.charges?.forgiveCharges ? quote.outstandingChargesCents : 0;
-  if (forgivenChargesCents === 0) return { quote, facts: input.facts, forgivenChargesCents };
-  const facts: ChargeFact[] = [
-    ...input.facts,
-    {
-      date: input.at.date,
-      amountCents: -forgivenChargesCents,
-      recordedAt: input.at.now.toISOString(),
-      waives: "everything",
-    },
-  ];
-  return { quote: quoteSettlement(withFacts(facts)), facts, forgivenChargesCents };
+function receiptChoice(
+  charges: ManualCharges | undefined,
+  basis: ChargeBasis,
+): ReceiptChoice | undefined {
+  if (!charges) return undefined;
+  return {
+    lateFeeCents: charges.lateFeeCents,
+    interestCents: typedInterestCents(charges, basis) ?? undefined,
+    grantsPunctuality: charges.grantPunctualityDiscount,
+    forgivesCharges: charges.forgiveCharges,
+  };
 }
 
 /** A punctuality discount already on the books, on time or granted, is never granted again. */
@@ -244,25 +222,6 @@ function typedInterestCents(charges: ManualCharges, basis: ChargeBasis): number 
   if (charges.interestCents !== undefined) return charges.interestCents;
   if (charges.interestPct === undefined) return null;
   return manualInterestCents({ pct: charges.interestPct, basisCents: basis.basisCents });
-}
-
-function manualChargeFacts(
-  charges: ManualChargeLine,
-  at: { date: string; now: Date },
-): ChargeFact[] {
-  const recordedAt = at.now.toISOString();
-  const facts: ChargeFact[] = [charges.lateFeeCents, charges.interestCents].map((amountCents) => ({
-    date: at.date,
-    amountCents,
-    recordedAt,
-  }));
-  const replaced: ChargeFact = {
-    date: at.date,
-    amountCents: -charges.replacedInterestCents,
-    recordedAt,
-    waives: "newInterest",
-  };
-  return [...facts, replaced].filter((fact) => fact.amountCents !== 0);
 }
 
 /** The negotiation in force that happened after a date, if any: the one staff may undo. */

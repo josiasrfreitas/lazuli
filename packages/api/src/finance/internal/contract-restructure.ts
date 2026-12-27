@@ -19,6 +19,12 @@ import {
   type ContractPeriod,
   type TermWarning,
 } from "./restructure-term.js";
+import {
+  planTerms,
+  saveTerms,
+  type TermsPlan,
+  type TermsReach,
+} from "./restructure-terms-scope.js";
 import { lockSchedule, saveTuition } from "./restructure-save.js";
 import { expandShift, type Shift } from "./restructure-shift.js";
 import { changesText, restructureReason } from "./restructure-reason.js";
@@ -37,6 +43,8 @@ type Confirmation = Request & {
 type Result = { contractId: string; restructureId: string };
 type Preview = Term & {
   terms: ReturnType<typeof previewTerms>;
+  /** Which installments new terms reach; null when they do not change. */
+  termsReach: TermsReach | null;
   contractId: string;
   version: string;
   /** Renewals prefill their duration from here, so it follows a term staff changed. */
@@ -50,6 +58,7 @@ type Plan = {
   preview: Preview;
   today: string;
   studentId: string;
+  revisions: TermsPlan["revisions"];
   tuition: ReturnType<typeof tuitionChanges>;
   materials: Awaited<ReturnType<typeof materialChanges>>;
 };
@@ -148,7 +157,19 @@ async function planChanges(
   const lessons = items.some((row) => row.id === shifted && row.order.kind === "TUITION");
   const tuitionShift = lessons ? shift : null;
   const term = contractTerm(contract, extendEndsOn ?? stretchedEnd(contract, tuitionShift));
-  const tuition = tuitionChanges(expanded.operations, { orders, items, term, today, now });
+  const { revisions, reach, ...revision } = planTerms(items, {
+    operations: expanded.operations,
+    terms,
+    clock: { today, now },
+  });
+  const tuition = tuitionChanges(expanded.operations, {
+    orders,
+    items,
+    revised: revision.items,
+    term,
+    today,
+    now,
+  });
   const materials = await materialChanges(database, {
     orders,
     items,
@@ -157,7 +178,17 @@ async function planChanges(
     staffUserId,
   });
   const changes = [...tuition, ...materials.map((row) => row.change)];
-  const planned = hash({ contractId, term, today, operations, terms, changes, materials });
+  const planned = hash({
+    contractId,
+    term,
+    today,
+    operations,
+    terms,
+    revisions,
+    reach,
+    changes,
+    materials,
+  });
   const version = `${loaded.state}${VERSION_SEPARATOR}${planned}`;
   return {
     preview: {
@@ -169,6 +200,7 @@ async function planChanges(
         chosen: Boolean(extendEndsOn),
       }),
       terms,
+      termsReach: reach,
       shift,
       orders: changes,
       warnings: [
@@ -177,6 +209,7 @@ async function planChanges(
         ...tuitionWarnings(tuition, { term, today }),
       ],
     },
+    revisions,
     tuition,
     materials,
     today,
@@ -248,6 +281,7 @@ export async function confirmContractRestructure(
   const reason = restructureReason(values, { tuition: plan.tuition, shift: plan.preview.shift });
   const before = await readTuitionState(database, contractId);
   await saveContract(database, { values, preview: plan.preview });
+  await saveTerms(database, { revisions: plan.revisions, staffUserId, now });
   const context = { staffUserId, now };
   for (const change of plan.tuition)
     await saveTuition(database, { change, context, keepsDueDay: plan.preview.shift });

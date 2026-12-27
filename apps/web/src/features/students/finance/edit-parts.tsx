@@ -1,0 +1,289 @@
+"use client";
+import { useState, type ReactElement } from "react";
+import { Input } from "@lazuli/ui";
+import {
+  TERM_NAMES,
+  accountOf,
+  expectedOn,
+  paidAfterTime,
+  termOf,
+  type Charge,
+  type LedgerEnrollment,
+  type LedgerFacts,
+  type LedgerKind,
+  type TermName,
+} from "@lazuli/domain/student-ledger";
+import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
+import { dueBefore } from "./edit-deed";
+import { Choice, Field, Money, Pick } from "./inputs";
+import { useLedger } from "./store";
+import { KIND_LABEL, TERM_LABEL, enrollmentName, enrollmentTitle } from "./texts";
+import styles from "./panel.module.css";
+
+export type Fields = {
+  cents: number | null;
+  due: string;
+  kind: LedgerKind;
+  description: string;
+  enrollmentId: string;
+  own: Charge["own"];
+};
+type Set = (patch: Partial<Fields>) => void;
+
+export type Why = "more" | "wrong";
+export const WHY_LABEL: Record<Why, string> = {
+  more: copyPt.ledgerGaveTime,
+  wrong: copyPt.ledgerDateWasWrong,
+};
+/** The money of each reading, summed over the charges that could mean either. */
+export function whyFacts(
+  { before, more, wrong }: Record<"before" | Why, LedgerFacts>,
+  asked: readonly Charge[],
+  today: string,
+): { owed: Record<Why, number>; interest: number; count: number } {
+  const ids = new Set(asked.map(({ id }) => id));
+  const sum = (ledger: LedgerFacts, field: "total" | "interest"): number =>
+    ledger.charges
+      .filter(({ id }) => ids.has(id))
+      .reduce((cents, row) => cents + expectedOn(accountOf(ledger, row), today)[field], 0);
+  return {
+    count: asked.length,
+    owed: { more: sum(more, "total"), wrong: sum(wrong, "total") },
+    interest: sum(before, "interest"),
+  };
+}
+/** Two readings of the same date, each with what is owed today if it is the true one. */
+export function WhyChanged({
+  value,
+  owed,
+  interest,
+  count,
+  onChange,
+}: {
+  value: Why;
+  owed: Record<Why, number>;
+  /** What more time keeps. */
+  interest: number;
+  /** Overdue charges that the amounts add up. */
+  count: number;
+  onChange: (why: Why) => void;
+}): ReactElement {
+  const kept =
+    interest > 0
+      ? formatMessage(copyPt.ledgerInterestStays, money(interest))
+      : copyPt.ledgerNoInterestYet;
+  return (
+    <div aria-label={copyPt.ledgerWhyChanged} className={styles.enter} role="group">
+      <strong className={styles.ask}>{copyPt.ledgerWhyChanged}</strong>
+      <div className={styles.amounts}>
+        {(["more", "wrong"] as const).map((id) => (
+          <button aria-pressed={value === id} key={id} onClick={() => onChange(id)} type="button">
+            <span>{WHY_LABEL[id]}</span>
+            <strong>{formatMessage(copyPt.ledgerOwesToday, money(owed[id]))}</strong>
+          </button>
+        ))}
+      </div>
+      <p aria-live="polite" className={styles.quiet}>
+        {value === "more" ? kept : copyPt.ledgerFeesRedone}
+        {count > 1 ? ` ${formatMessage(copyPt.ledgerSumOfLate, count)}` : null}
+      </p>
+    </div>
+  );
+}
+
+/** The agreement in force, said before anyone tries to change the date again. */
+export function Agreement({
+  charge,
+  onUndo,
+}: {
+  charge: Charge;
+  onUndo: () => void;
+}): ReactElement | null {
+  const ledger = useLedger();
+  const { extended } = charge;
+  if (!extended) return null;
+  const words = extended.owed > 0 ? copyPt.ledgerAgreementOwing : copyPt.ledgerAgreementFree;
+  let rest: ReactElement = (
+    <button className={styles.link} onClick={onUndo} type="button">
+      {copyPt.ledgerUndoAgreement}
+    </button>
+  );
+  if (paidAfterTime(ledger, charge)) rest = <p>{copyPt.ledgerAgreementPaid}</p>;
+  else if (!dueBefore(ledger, charge)) rest = <p>{copyPt.ledgerAgreementKept}</p>;
+  return (
+    <div className={styles.account}>
+      <p>{formatMessage(words, date(extended.on), date(charge.due), money(extended.owed))}</p>
+      {rest}
+    </div>
+  );
+}
+
+/** Only a fee or a loose charge outside a contract can be told apart or moved. */
+function freedom(
+  charge: Charge,
+  { enrollments }: Pick<LedgerFacts, "enrollments">,
+): { kind: boolean; enrollment: boolean } {
+  const small = charge.kind === "ENROLLMENT_FEE" || charge.kind === "OTHER";
+  const contract = enrollments.find(({ id }) => id === charge.enrollmentId)?.contractId;
+  return { enrollment: small, kind: small && !contract && charge.receipts.length === 0 };
+}
+const KINDS = (["ENROLLMENT_FEE", "OTHER"] as const).map((id) => ({ id, label: KIND_LABEL[id] }));
+
+/** What the charge is, in one line; it rarely changes, so its fields wait for "Trocar". */
+export function Identity({
+  charge,
+  fields,
+  set,
+}: {
+  charge: Charge;
+  fields: Fields;
+  set: Set;
+}): ReactElement {
+  const ledger = useLedger();
+  const { enrollments } = ledger;
+  const [open, setOpen] = useState(false);
+  const free = freedom(charge, ledger);
+  const enrollment = enrollments.find(({ id }) => id === fields.enrollmentId);
+  if (!open)
+    return (
+      <Summary
+        action={copyPt.ledgerSwap}
+        onOpen={() => setOpen(true)}
+        text={[
+          KIND_LABEL[fields.kind],
+          fields.description,
+          enrollment ? enrollmentTitle(enrollment) : copyPt.ledgerNoEnrollment,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      />
+    );
+  return (
+    <div className={styles.enter}>
+      {free.kind ? (
+        <Choice
+          hidden
+          label={copyPt.ledgerKind}
+          onChange={(kind) => set({ kind })}
+          options={KINDS}
+          value={fields.kind === "OTHER" ? "OTHER" : "ENROLLMENT_FEE"}
+        />
+      ) : null}
+      <div className={styles.grid}>
+        <Field label={copyPt.ledgerDescription}>
+          {(id) => (
+            <Input
+              autoFocus
+              id={id}
+              onChange={(event) => set({ description: event.target.value })}
+              placeholder={copyPt.ledgerOptional}
+              size="sm"
+              value={fields.description}
+            />
+          )}
+        </Field>
+        {free.enrollment ? (
+          <Field label={copyPt.ledgerEnrollment}>
+            {(id) => (
+              <Pick
+                id={id}
+                onChange={(enrollmentId) => set({ enrollmentId })}
+                options={[
+                  { id: "", label: copyPt.ledgerNoEnrollment },
+                  ...enrollments.map((item) => ({ id: item.id, label: enrollmentName(item) })),
+                ]}
+                value={fields.enrollmentId}
+              />
+            )}
+          </Field>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function Summary({
+  text,
+  action,
+  onOpen,
+}: {
+  text: string;
+  action: string;
+  onOpen: () => void;
+}): ReactElement {
+  return (
+    <div className={styles.line}>
+      <span>{text}</span>
+      <button className={styles.link} onClick={onOpen} type="button">
+        {action}
+      </button>
+    </div>
+  );
+}
+
+/** Late fee, interest and discounts of this charge alone; empty follows the enrollment. */
+export function OwnTerms({
+  charge,
+  enrollment,
+  base,
+  onChange,
+}: {
+  charge: Charge;
+  enrollment: LedgerEnrollment | undefined;
+  base: number | null;
+  onChange: (own: Charge["own"]) => void;
+}): ReactElement {
+  const has = Object.values(charge.own).some((value) => value !== undefined);
+  const [open, setOpen] = useState(has);
+  const values = TERM_NAMES.map((name) => ({ name, value: termOf(charge, enrollment, name) }));
+  const active = values.some(({ value }) => (value ?? 0) > 0);
+  const set = (name: TermName, cents: number | null): void => {
+    const rest = Object.entries(charge.own).filter(([key]) => key !== name);
+    onChange(Object.fromEntries(cents === null ? rest : [...rest, [name, cents]]));
+  };
+  if (!open)
+    return (
+      <Summary
+        action={copyPt.ledgerChangeTerms}
+        onOpen={() => setOpen(true)}
+        text={
+          enrollment && charge.kind === "TUITION"
+            ? copyPt.ledgerTermsOfEnrollment
+            : copyPt.ledgerNoTerms
+        }
+      />
+    );
+  return (
+    <section className={styles.section}>
+      <h3>{copyPt.ledgerOwnTerms}</h3>
+      <div className={styles.grid}>
+        {values.map(({ name, value }) => (
+          <Field key={name} label={TERM_LABEL[name]}>
+            {(id) => (
+              <Money
+                id={id}
+                of={base}
+                onChange={(cents) => set(name, cents)}
+                placeholder={copyPt.ledgerNotAgreed}
+                value={value}
+              />
+            )}
+          </Field>
+        ))}
+      </div>
+      {active ? (
+        <button
+          className={styles.link}
+          onClick={() => onChange({ lateFee: 0, interest: 0, punctuality: 0, discount: 0 })}
+          type="button"
+        >
+          {copyPt.ledgerZeroAll}
+        </button>
+      ) : (
+        <p className={styles.quiet}>{copyPt.ledgerBareAmount}</p>
+      )}
+    </section>
+  );
+}

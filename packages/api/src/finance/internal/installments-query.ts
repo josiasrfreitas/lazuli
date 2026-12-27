@@ -5,6 +5,7 @@ import {
   type FinanceInstallmentRow,
   type FinanceInstallmentsInput,
 } from "@lazuli/validators";
+import { punctualityPctSql } from "./installment-terms.js";
 import { type QueryCreator, type RawBuilder, type SelectExpression, sql } from "kysely";
 
 type QueryInput = {
@@ -32,6 +33,7 @@ type AggregateDatabase = KyselyDatabase & {
     amount_cents: number;
     charges: number;
     has_charges: boolean;
+    fixed_discount: number;
   };
   allocation_totals: { installment_id: string; amount_cents: number };
   schedule_totals: { order_id: string; installment_count: number };
@@ -266,6 +268,11 @@ function aggregateQuery(
           ),
         )
         .select(sql<boolean>`bool_or(charge_only or type = 'LATE_FEE')`.as("has_charges"))
+        .select(
+          sql<number>`coalesce(sum(amount_cents) filter (where role = 'FIXED_DISCOUNT'), 0)::integer`.as(
+            "fixed_discount",
+          ),
+        )
         .where("deleted_at", "is", null)
         .groupBy("installment_id"),
     )
@@ -315,7 +322,7 @@ function installmentStatus(input: {
   >`case when "Installment".waived_at is not null then 'WAIVED' when ${input.paid} >= ${input.expected} then 'PAID' when ${input.overdue} > 0 then 'OVERDUE' when date_trunc('month', "Installment".due_date) = date_trunc('month', ${input.businessDate}::date) then 'DUE_THIS_MONTH' else 'UPCOMING' end`;
 }
 
-const onTimePrice = sql<number>`round("Installment".amount_cents * (1 - "Contract".punctuality_discount_pct / 100))::integer`;
+const onTimePrice = sql<number>`round(("Installment".amount_cents + coalesce(adjustment_totals.fixed_discount, 0)) * (1 - (${punctualityPctSql}) / 100))::integer`;
 
 // Keep booked balances intact for collection. Receipts cover charges first, but
 // uncollected charges are never projected. Eligibility follows quoteSettlement.
@@ -389,9 +396,9 @@ function ledgerSelection(input: {
     sql<number>`coalesce(adjustment_totals.charges,0)`.as("chargeCents"),
     sql<number | null>`
       case when "Order".kind = 'TUITION'
-        and "Contract".punctuality_discount_pct is not null
+        and (${punctualityPctSql}) is not null
         and "Installment".waived_at is null and "Installment".due_date >= ${input.businessDate}::date
-        and coalesce(adjustment_totals.amount_cents,0) = 0
+        and coalesce(adjustment_totals.amount_cents,0) = coalesce(adjustment_totals.fixed_discount,0)
         and not coalesce(adjustment_totals.has_charges,false)
         and ${input.paid} < ${onTimePrice}
         and not exists (select 1 from "InstallmentAgreement" agreement

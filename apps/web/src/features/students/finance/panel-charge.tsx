@@ -1,0 +1,190 @@
+"use client";
+import { useState, type ReactElement } from "react";
+import { Button } from "@lazuli/ui";
+import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
+import {
+  accountOf,
+  chargeStatus,
+  creditOf,
+  expectedOn,
+  isPaid,
+  ledgerSummary,
+  receivedOf,
+  withoutReceipts,
+  type Charge,
+} from "@lazuli/domain/student-ledger";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
+import { Choice } from "./inputs";
+import { Line, Panel } from "./panel";
+import { EditPanel } from "./panel-edit";
+import { ReceivePanel } from "./panel-receive";
+import { useLedger, useStore } from "./store";
+import { chargeLabel, nameOf } from "./texts";
+import styles from "./panel.module.css";
+
+export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
+  const { open, target } = useStore();
+  const [tab, setTab] = useState<"receive" | "edit">(
+    charge.canceled || (target.kind === "charge" && target.tab) ? "edit" : "receive",
+  );
+  const [step, setStep] = useState<"view" | "more" | "fix">("view");
+  const paid = isPaid(charge);
+  const tabs = (
+    <Choice
+      hidden
+      label={copyPt.ledgerWhatToDo}
+      onChange={(next) => {
+        setTab(next);
+        setStep("view");
+      }}
+      options={[
+        { id: "receive", label: paid ? copyPt.ledgerPayment : copyPt.ledgerReceive },
+        { id: "edit", label: copyPt.ledgerChangeCharge },
+      ]}
+      value={tab}
+    />
+  );
+  if (tab === "edit") return <EditPanel charge={charge} tabs={tabs} />;
+  if (paid && step === "view")
+    return (
+      <PaidView
+        charge={charge}
+        onFix={() => setStep("fix")}
+        onMore={() => setStep("more")}
+        tabs={tabs}
+      />
+    );
+  return (
+    <ReceivePanel
+      charge={charge}
+      editing={step === "fix"}
+      key={step}
+      onDone={() => {
+        setStep("view");
+        open({ kind: "charge", id: charge.id });
+      }}
+      tabs={tabs}
+    />
+  );
+}
+
+function PaidView({
+  charge,
+  tabs,
+  onFix,
+  onMore,
+}: {
+  charge: Charge;
+  tabs: ReactElement;
+  onFix: () => void;
+  onMore: () => void;
+}): ReactElement {
+  const { open, save, locked, today } = useStore();
+  const ledger = useLedger();
+  const account = accountOf(ledger, charge);
+  const partial = chargeStatus(account, today) === "partial";
+  const owed = expectedOn(account, today);
+  const next = ledgerSummary(
+    { ...ledger, charges: ledger.charges.filter(({ id }) => id !== charge.id) },
+    today,
+  ).oldest;
+  return (
+    <Panel
+      aside={
+        <>
+          {partial ? (
+            <Button onClick={onMore} size="sm" type="button">
+              {copyPt.ledgerReceiveRest}
+            </Button>
+          ) : null}
+          {next ? (
+            <Button
+              onClick={() => open({ kind: "charge", id: next.id })}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              {formatMessage(copyPt.ledgerGoTo, date(next.due))}
+            </Button>
+          ) : null}
+        </>
+      }
+      note={formatMessage(copyPt.ledgerChargeDue, nameOf(charge), date(charge.due))}
+      title={
+        partial ? formatMessage(copyPt.ledgerStillMissing, money(owed.total)) : copyPt.ledgerPaid
+      }
+    >
+      {tabs}
+      <PaidAccount charge={charge} />
+      {partial && owed.lateFee + owed.interest > 0 ? (
+        <p className={styles.quiet}>
+          {formatMessage(
+            copyPt.ledgerRestWithInterest,
+            money(owed.base),
+            money(owed.lateFee + owed.interest),
+          )}
+        </p>
+      ) : null}
+      <div className={styles.pair}>
+        <Button onClick={onFix} size="sm" type="button" variant="link">
+          {copyPt.ledgerFixReceipt}
+        </Button>
+        <Button
+          disabled={locked}
+          onClick={() =>
+            save(
+              withoutReceipts(ledger, charge.id),
+              formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge).toLowerCase()),
+            )
+          }
+          size="sm"
+          type="button"
+          variant="destructive-ghost"
+        >
+          {copyPt.ledgerWithdraw}
+        </Button>
+      </div>
+    </Panel>
+  );
+}
+
+function PaidAccount({ charge }: { charge: Charge }): ReactElement {
+  const { methods } = useLedger();
+  const { settled } = charge;
+  const facts: [string, number][] = [
+    [copyPt.ledgerCredit, creditOf(charge)],
+    [copyPt.ledgerPunctualityTerm, settled?.punctual ?? 0],
+    [copyPt.ledgerLateFee, settled?.lateFee ?? 0],
+    [copyPt.ledgerInterest, settled?.interest ?? 0],
+    [copyPt.ledgerForgiven, settled?.forgiven ?? 0],
+    [copyPt.ledgerExcess, settled?.excess ?? 0],
+  ];
+  return (
+    <div className={styles.account}>
+      <Line label={copyPt.ledgerAgreed}>{money(charge.cents)}</Line>
+      {facts
+        .filter(([, cents]) => cents > 0)
+        .map(([label, cents]) => (
+          <Line key={label} label={label}>
+            {money(cents)}
+          </Line>
+        ))}
+      {charge.receipts.map(({ id, on, method, cents }) => (
+        <Line
+          key={id}
+          label={`${date(on)}, ${
+            methods.find(({ code }) => code === method)?.name ??
+            method ??
+            copyPt.ledgerMethodMissing
+          }`}
+        >
+          {money(cents)}
+        </Line>
+      ))}
+      <Line label={copyPt.ledgerReceived} strong>
+        {money(receivedOf(charge))}
+      </Line>
+    </div>
+  );
+}

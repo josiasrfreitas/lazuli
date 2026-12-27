@@ -77,6 +77,26 @@ Só passar `workerCount` para 1 após drenar e parar o worker antigo daquele ten
 uma tarefa real e conferir o resultado persistido. Ao encerrar testes em staging, voltar a
 zero e aplicar a stack. A abertura pública exige a validação do domínio e do TLS.
 
+## Scripts de dados de uma publicação
+
+O Job de migração também roda `link-adjustments` e `create-registrations`, descritos na
+[publicação do financeiro](../README.md#publicação-do-financeiro-por-matrícula). O comando troca os
+argumentos só daquela execução, espera o fim, busca o log e devolve o código do script.
+
+```sh
+node infra/deploy/gcp/run-script.mjs staging create-registrations          # simulação
+node infra/deploy/gcp/run-script.mjs staging create-registrations --write  # gravação
+```
+
+- A web e o Job precisam estar no mesmo digest. O comando recusa rodar antes do fim do `deploy.mjs`.
+- Quem executa precisa ler as saídas do Pulumi e ter `run.jobs.runWithOverrides`,
+  `run.executions.get` e `logging.logEntries.list`. O papel usado para a migração simples pode não
+  incluir a primeira permissão.
+- A simulação abre a conexão com `default_transaction_read_only=on`: o próprio banco recusa gravar.
+- `REVIEW` termina a execução como concluída, para não disparar o alerta de falha na migração. O
+  código 3 vem do `run-script.mjs`. Pelo console, ler a última linha do log.
+- Sem `PASS` nem `REVIEW` no log, tratar como falha e conferir a execução antes de repetir.
+
 ## Anexos de até 50 MiB
 
 O Caddy recebe h2c em `PORT` e encaminha HTTP/1 para o Next em `127.0.0.1:3000`.
