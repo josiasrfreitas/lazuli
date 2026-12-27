@@ -192,7 +192,7 @@ async function resolveOrderParties(
 ): Promise<{ payerId: string; contractId: string | null }> {
   const { database, values } = input;
   if (!values.contractId) {
-    const payerId = await resolvePayerId(input);
+    const payerId = await resolvePayerId({ ...input, payer: values.payer });
     await assertBeneficiaryStudentsExist(database, values.beneficiaryStudentIds);
     return { payerId, contractId: null };
   }
@@ -243,8 +243,13 @@ export function orderScheduleData(
   };
 }
 
-async function resolvePayerId(input: CreateOrderRequest): Promise<string> {
-  const requested = input.values.payer;
+/** The payer of a charge without a contract: one already on record, or a new one. */
+export async function resolvePayerId(input: {
+  database: FinanceDatabase;
+  payer: CreateOrderInput["payer"];
+  staffUserId: string;
+}): Promise<string> {
+  const { payer: requested } = input;
   if (!requested) throw badRequest("Informe o pagador ou escolha um contrato.");
   if (requested.mode === "existing") {
     const payer = await input.database.payer.findUnique({
