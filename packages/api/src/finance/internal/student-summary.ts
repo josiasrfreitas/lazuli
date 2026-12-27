@@ -22,6 +22,7 @@ import { notFound } from "../../trpc/errors.js";
 import { ledgerQuery } from "./installments-query.js";
 import { STUDENT_NOT_FOUND_MESSAGE, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 import { readStudentPaymentHistory } from "./student-summary-history.js";
+import { hasSettlement, terminationKind } from "./termination-snapshot.js";
 
 type LedgerInput = Parameters<typeof ledgerQuery>[0];
 
@@ -179,19 +180,8 @@ async function readLatestTermination(
         contractId: contract.id,
         date: saoPauloDateOnly(contract.terminatedAt),
         kind: terminationKind(contract.terminationSnapshot),
-        hasSettlement: snapshotValue(contract.terminationSnapshot, "settlementOrderId") !== null,
+        hasSettlement: hasSettlement(contract.terminationSnapshot),
       }
-    : null;
-}
-
-/** Terminations recorded before pauses existed carry no kind. */
-function terminationKind(snapshot: Prisma.JsonValue): ContractTerminationKind {
-  return snapshotValue(snapshot, "kind") === "PAUSE" ? "PAUSE" : "WITHDRAWAL";
-}
-
-function snapshotValue(snapshot: Prisma.JsonValue, key: string): Prisma.JsonValue {
-  return typeof snapshot === "object" && snapshot !== null && !Array.isArray(snapshot)
-    ? (snapshot[key] ?? null)
     : null;
 }
 

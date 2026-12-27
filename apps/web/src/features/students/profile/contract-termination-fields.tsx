@@ -1,7 +1,7 @@
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
-import { RefreshCw } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import {
   Button,
   Checkbox,
@@ -16,7 +16,7 @@ import {
 import { NarrativeField } from "~/features/shared/task-form";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { maskDateBR } from "~/lib/masks";
-import { defaultFee, type TerminationPreview } from "./contract-termination-state";
+import { endingEnrollments, type TerminationPreview } from "./contract-termination-state";
 import type { TerminationViewProps } from "./contract-termination-view";
 
 export function TerminationEdit(props: TerminationViewProps): ReactElement {
@@ -41,7 +41,7 @@ export function TerminationEdit(props: TerminationViewProps): ReactElement {
   );
 }
 
-function KindField({ preview, state }: TerminationViewProps): ReactElement {
+function KindField({ state }: TerminationViewProps): ReactElement {
   const { kind } = state.draft;
   return (
     <Field className="content-start">
@@ -51,8 +51,7 @@ function KindField({ preview, state }: TerminationViewProps): ReactElement {
         aria-labelledby="termination-kind"
         value={kind}
         onValueChange={(next) => {
-          if (next === "WITHDRAWAL" || next === "PAUSE")
-            state.change({ kind: next, fee: defaultFee(preview, next) });
+          if (next === "WITHDRAWAL" || next === "PAUSE") state.change({ kind: next });
         }}
       >
         <SegmentedControlItem value="WITHDRAWAL">
@@ -65,29 +64,37 @@ function KindField({ preview, state }: TerminationViewProps): ReactElement {
   );
 }
 
-function EffectiveDateField({ preview, state }: TerminationViewProps): ReactElement {
+function EffectiveDateField({ preview, state, amounts }: TerminationViewProps): ReactElement {
+  const { lastPaymentOn } = preview;
   const fixed = preview.earliestEffectiveDate === preview.today;
   return (
-    <DateField
-      id="termination-effective-date"
-      label={copyPt.terminationEffectiveDate}
-      value={state.draft.effectiveDate}
-      onChange={(effectiveDate) => state.change({ effectiveDate, charges: undefined })}
-      error={state.errors.effectiveDate}
-      hint={
-        fixed
-          ? copyPt.terminationDateToday
-          : formatMessage(
-              copyPt.terminationFormatDateHint,
-              formatDateOnlyBR(preview.earliestEffectiveDate),
-            )
-      }
-    />
+    <div className="grid gap-1.5">
+      <DateField
+        id="termination-effective-date"
+        label={copyPt.terminationEffectiveDate}
+        value={state.draft.effectiveDate}
+        onChange={(effectiveDate) => state.change({ effectiveDate })}
+        error={state.errors.effectiveDate}
+        hint={
+          fixed
+            ? copyPt.terminationDateToday
+            : formatMessage(
+                copyPt.terminationFormatDateHint,
+                formatDateOnlyBR(preview.earliestEffectiveDate),
+              )
+        }
+      />
+      {lastPaymentOn && lastPaymentOn > amounts.effectiveDate && (
+        <Notice>
+          {formatMessage(copyPt.terminationFormatLaterPayment, formatDateOnlyBR(lastPaymentOn))}
+        </Notice>
+      )}
+    </div>
   );
 }
 
 /** Checked means charged, so the default repeats what the contract says. */
-function OverdueChoices({ state, amounts }: TerminationViewProps): ReactElement {
+function OverdueChoices({ preview, state, amounts }: TerminationViewProps): ReactElement {
   const { overdue } = amounts;
   const { waivedIds } = state.draft;
   return (
@@ -112,7 +119,6 @@ function OverdueChoices({ state, amounts }: TerminationViewProps): ReactElement 
                       waivedIds: charged
                         ? waivedIds.filter((id) => id !== line.id)
                         : [...waivedIds, line.id],
-                      charges: undefined,
                     })
                   }
                 />
@@ -135,12 +141,17 @@ function OverdueChoices({ state, amounts }: TerminationViewProps): ReactElement 
           size="sm"
           variant="secondary"
           onClick={() =>
-            state.change({ waivedIds: overdue.map((line) => line.id), fee: "0", charges: 0 })
+            // Every line, so that another date does not bring a charge back.
+            state.change({
+              waivedIds: preview.lines.map((line) => line.id),
+              feeCents: 0,
+              charges: 0,
+            })
           }
         >
           {copyPt.terminationWaiveEverything}
         </Button>
-        {waivedIds.length > 0 && (
+        {overdue.some((line) => !line.charged) && (
           <Button
             type="button"
             size="sm"
@@ -157,34 +168,21 @@ function OverdueChoices({ state, amounts }: TerminationViewProps): ReactElement 
 
 function AmountFields({ preview, state, amounts }: TerminationViewProps): ReactElement {
   const { draft, errors, change } = state;
+  const { keptChargesCents } = amounts.settlement;
   return (
     <div className="grid gap-2">
-      <div className="grid items-start gap-3 sm:grid-cols-3">
-        <Field className="content-start">
-          <Label htmlFor="termination-fee">{copyPt.finePercent}</Label>
-          <Input
-            size="sm"
-            id="termination-fee"
-            name="termination-fee"
-            autoComplete="off"
-            inputMode="decimal"
-            placeholder="0"
-            value={draft.fee}
-            invalid={Boolean(errors.fee)}
-            onChange={(event) => change({ fee: event.target.value })}
-          />
-          <FieldError match={Boolean(errors.fee)}>{errors.fee}</FieldError>
-        </Field>
+      <FeeField {...{ state, amounts }} />
+      <div className="grid items-start gap-3 sm:grid-cols-2">
         <Field className="content-start">
           <Label htmlFor="termination-charges">{copyPt.chargesR}</Label>
           <CurrencyInput
             size="sm"
             id="termination-charges"
             name="termination-charges"
+            className="max-w-40"
             value={draft.charges === undefined ? amounts.chargesCents : draft.charges}
             onValueChange={(charges) => change({ charges })}
           />
-          <FieldError match={Boolean(errors.charges)}>{errors.charges}</FieldError>
         </Field>
         {amounts.settlement.totalCents > 0 && (
           <DateField
@@ -196,15 +194,49 @@ function AmountFields({ preview, state, amounts }: TerminationViewProps): ReactE
           />
         )}
       </div>
+      {amounts.chargesCents > keptChargesCents && (
+        <Notice>
+          {formatMessage(copyPt.terminationFormatChargesAbove, money(keptChargesCents))}
+        </Notice>
+      )}
       <Hint>
         {formatMessage(
           copyPt.terminationFormatFeeHint,
           preview.defaultFeePct.toLocaleString("pt-BR"),
+          money(preview.defaultFeeCents),
           money(preview.openPrincipalCents),
-          money(amounts.settlement.keptChargesCents),
+          money(keptChargesCents),
         )}
       </Hint>
     </div>
+  );
+}
+
+/** Agreed in money; the percentage beside it only says what that amount stands for. */
+function FeeField({
+  state: { draft, errors, change },
+  amounts,
+}: Pick<TerminationViewProps, "state" | "amounts">): ReactElement {
+  return (
+    <Field className="content-start">
+      <Label htmlFor="termination-fee">{copyPt.terminationFee}</Label>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <CurrencyInput
+          size="sm"
+          id="termination-fee"
+          name="termination-fee"
+          className="max-w-40"
+          aria-describedby="termination-fee-share"
+          value={draft.feeCents === undefined ? amounts.feeCents : draft.feeCents}
+          invalid={Boolean(errors.fee)}
+          onValueChange={(feeCents) => change({ feeCents })}
+        />
+        <span id="termination-fee-share" className="text-caption text-muted-foreground">
+          {formatMessage(copyPt.terminationFormatFeeShare, amounts.feePct.toLocaleString("pt-BR"))}
+        </span>
+      </div>
+      <FieldError match={Boolean(errors.fee)}>{errors.fee}</FieldError>
+    </Field>
   );
 }
 
@@ -244,81 +276,84 @@ function DateField({
   );
 }
 
-function EnrollmentChoices({
-  preview,
-  state,
-  onRefresh,
-}: TerminationViewProps): ReactElement | null {
-  const { errors, draft } = state;
+function EnrollmentChoices(props: TerminationViewProps): ReactElement | null {
+  const { preview, state, amounts } = props;
   if (preview.enrollments.length === 0) return null;
+  const ending = endingEnrollments(preview, state.draft);
+  const ids = ending.map((row) => row.id);
   return (
-    <fieldset
-      className="grid content-start gap-1.5"
-      aria-describedby={errors.enrollment ? "termination-enrollment-error" : undefined}
-    >
+    <fieldset className="grid content-start gap-1.5">
       <legend className="mb-1.5 text-sm font-medium">{copyPt.entriesClosing}</legend>
+      <Hint>
+        {preview.student.otherContract
+          ? copyPt.terminationOtherContractHint
+          : copyPt.terminationEnrollmentsHint}
+      </Hint>
       {preview.enrollments.map((row) => (
         <label key={row.id} className="flex cursor-pointer items-start gap-2 text-sm">
           <Checkbox
             className="mt-0.5"
             aria-label={formatMessage(copyPt.formatEndEnrollment, row.className)}
-            invalid={Boolean(errors.enrollment)}
-            checked={draft.enrollmentIds.includes(row.id)}
+            checked={ids.includes(row.id)}
             onCheckedChange={(checked) =>
               state.change({
-                enrollmentIds: checked
-                  ? [...draft.enrollmentIds, row.id]
-                  : draft.enrollmentIds.filter((id) => id !== row.id),
+                enrollmentIds: checked ? [...ids, row.id] : ids.filter((id) => id !== row.id),
               })
             }
           />
-          <span>
+          <span className="grid gap-0.5">
             {row.className}
-            {row.scheduledChanges && <EnrollmentScheduleWarning row={row} />}
+            {ids.includes(row.id) && (
+              <EnrollmentNotices row={row} effectiveDate={amounts.effectiveDate} />
+            )}
           </span>
         </label>
       ))}
-      {errors.enrollment && (
-        <p id="termination-enrollment-error" role="alert" className="text-caption text-destructive">
-          {errors.enrollment}
-        </p>
-      )}
-      {preview.enrollments.some((row) => row.semesterPublished) && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <a
-            href="/turmas/formacao"
-            target="_blank"
-            rel="noreferrer"
-            className="text-caption font-medium text-primary underline underline-offset-2"
-          >
-            {copyPt.reviewNextSemester}
-          </a>
-          <Button type="button" variant="ghost" size="sm" onClick={onRefresh}>
-            <RefreshCw aria-hidden="true" /> {copyPt.updateEntries}
-          </Button>
-        </div>
-      )}
     </fieldset>
   );
 }
 
-function EnrollmentScheduleWarning({
+/** What ending this enrollment changes besides the end itself. */
+function EnrollmentNotices({
   row,
+  effectiveDate,
 }: {
   row: TerminationPreview["enrollments"][number];
+  effectiveDate: string;
 }): ReactElement {
   return (
-    <span className="block text-caption text-muted-foreground">
-      {row.scheduledExitDate
-        ? formatMessage(copyPt.formatDepartureScheduledFor, formatDateOnlyBR(row.scheduledExitDate))
-        : copyPt.theresAScheduledChange}
-      {row.semesterPublished
-        ? " " + copyPt.undoThePublicationInNextSemesterBeforeTermination
-        : " " + copyPt.solveTheScheduleBeforeRescinding}
-    </span>
+    <>
+      {row.earliestExitDate > effectiveDate && (
+        <Notice>
+          {formatMessage(copyPt.terminationFormatExitKept, formatDateOnlyBR(row.earliestExitDate))}
+        </Notice>
+      )}
+      {row.scheduledExitDate && (
+        <Notice>
+          {formatMessage(
+            copyPt.terminationFormatExitReplaced,
+            formatDateOnlyBR(row.scheduledExitDate),
+          )}
+        </Notice>
+      )}
+      {row.scheduledChanges && !row.scheduledExitDate && (
+        <Notice>{copyPt.terminationMoveCancelled}</Notice>
+      )}
+      {row.semesterPublished && <Notice>{copyPt.terminationPlaceToReview}</Notice>}
+    </>
   );
 }
 
 function Hint({ children }: { children: string }): ReactElement {
   return <span className="block text-caption text-muted-foreground">{children}</span>;
+}
+
+/** Said beside the choice that causes it; it never stops the reader. */
+function Notice({ children }: { children: string }): ReactElement {
+  return (
+    <span className="flex items-start gap-1.5 text-caption">
+      <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-warning" />
+      {children}
+    </span>
+  );
 }

@@ -1,8 +1,17 @@
 import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
-import { BookOpen, Building2, ChevronDown, CircleDollarSign, MessagesSquare } from "lucide-react";
-import { Avatar, Badge, Timeline } from "@lazuli/ui";
+import {
+  ArchiveRestore,
+  BookOpen,
+  Building2,
+  ChevronDown,
+  CircleDollarSign,
+  MessagesSquare,
+} from "lucide-react";
+import { Avatar, Badge, Button, Timeline } from "@lazuli/ui";
+import { formatMessage } from "../../i18n/format-message";
+import { useRestoreStudent } from "../students/restore-student";
 import { activityDays, activityTime, activityTimestamp, type Activity } from "./activity-format";
 
 const icons = {
@@ -48,7 +57,26 @@ function ActivitySubject({ row }: { row: Activity }): ReactElement {
         <p className="break-words text-body">{row.subjectName}</p>
       )}
       {row.description && <ActivityContext description={row.description} />}
+      {row.restorable && row.subjectId && (
+        <RestoreStudent studentId={row.subjectId} name={row.subjectName} />
+      )}
     </>
+  );
+}
+
+function RestoreStudent({ studentId, name }: { studentId: string; name: string }): ReactElement {
+  const { restore, pending } = useRestoreStudent(studentId);
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      className="mt-2"
+      loading={pending}
+      aria-label={formatMessage(copyPt.deleteStudentRestoreAria, name)}
+      onClick={() => void restore()}
+    >
+      <ArchiveRestore aria-hidden="true" /> {copyPt.deleteStudentRestore}
+    </Button>
   );
 }
 

@@ -1,4 +1,4 @@
-import { contractAt, effectiveEnrollmentHistory, type TransactionClient } from "@lazuli/db";
+import { contractAt, type TransactionClient } from "@lazuli/db";
 
 /** Recheck after the enrollment lock so a concurrent publication or termination cannot race the worker. */
 export async function canApplyEntry(
@@ -6,8 +6,6 @@ export async function canApplyEntry(
   input: {
     enrollmentId: string;
     effectiveDate: Date;
-    kind: string;
-    sourceEnrollmentId: string | null;
   },
 ): Promise<boolean> {
   const { studentId } = await database.enrollment.findUniqueOrThrow({
@@ -20,16 +18,6 @@ export async function canApplyEntry(
       where: {
         studentId,
         ...contractAt(input.effectiveDate),
-        ...(input.kind === "ENTRY" && !input.sourceEnrollmentId
-          ? {
-              student: {
-                OR: [
-                  { status: { notIn: ["DROPPED", "SUSPENDED", "COMPLETED"] } },
-                  { enrollments: { some: effectiveEnrollmentHistory(input.effectiveDate) } },
-                ],
-              },
-            }
-          : {}),
       },
       select: { id: true },
     }),

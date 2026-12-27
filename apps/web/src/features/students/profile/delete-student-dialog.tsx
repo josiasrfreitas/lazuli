@@ -18,6 +18,7 @@ import { formatBRLFromCents as money } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { useRestoreStudent } from "../restore-student";
 import { RecordDialog, RecordDialogBody, RecordDialogFooter } from "./record-dialog";
 
 type Preview = RouterOutputs["students"]["previewDeletion"];
@@ -149,19 +150,7 @@ function useDeletedStudent({
 }): () => void {
   const router = useRouter();
   const utils = trpc.useUtils();
-  const restore = async (): Promise<void> => {
-    try {
-      await utils.client.students.restore.mutate({ id: studentId });
-      await utils.invalidate();
-      toastManager.add({ title: copyPt.deleteStudentRestored, type: "success" });
-    } catch (error) {
-      toastManager.add({
-        title: copyPt.deleteStudentRestoreFailed,
-        description: error instanceof Error ? error.message : undefined,
-        type: "error",
-      });
-    }
-  };
+  const { restore } = useRestoreStudent(studentId);
   return () => {
     // Without refetching: the page still on screen belongs to the deleted student.
     void utils.invalidate(undefined, { refetchType: "none" });
@@ -264,15 +253,18 @@ function AffectedRecords({ preview }: { preview: Preview }): ReactElement {
         ))}
       </dl>
       {payers.length > 0 && (
-        <p className="text-caption text-muted-foreground">
-          {formatMessage(
-            payers.length === 1
-              ? copyPt.deleteStudentFormatPayers
-              : copyPt.deleteStudentFormatManyPayers,
-            payers.join(", "),
-          )}
-        </p>
+        <p className="text-caption text-muted-foreground">{payersKept(preview)}</p>
       )}
     </section>
+  );
+}
+
+function payersKept({ payers, studentName }: Preview): string {
+  // An adult who pays for themself is not "someone else who also pays for other students".
+  if (payers.length === 1 && payers[0] === studentName)
+    return formatMessage(copyPt.deleteStudentFormatSelfPayer, studentName);
+  return formatMessage(
+    payers.length === 1 ? copyPt.deleteStudentFormatPayers : copyPt.deleteStudentFormatManyPayers,
+    payers.join(", "),
   );
 }

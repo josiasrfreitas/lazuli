@@ -54,6 +54,7 @@ const STATUS: Record<StudentContract["status"], { label: string; variant: BadgeV
   UPCOMING: { label: copyPt.contractStatusUpcoming, variant: "info" },
   ENDED: { label: copyPt.contractStatusEnded, variant: "neutral" },
   TERMINATED: { label: copyPt.contractStatusTerminated, variant: "warning" },
+  PAUSED: { label: copyPt.contractStatusPaused, variant: "warning" },
 };
 
 function term({ startsOn, endsOn }: StudentContract): string {

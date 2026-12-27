@@ -1,0 +1,319 @@
+import { Prisma } from "@lazuli/db";
+import { saoPauloDateOnly } from "@lazuli/domain";
+import {
+  studentStatusSchema,
+  type ContractTerminationKind,
+  type ContractTerminationUndo,
+  type z,
+} from "@lazuli/validators";
+import {
+  cancelledMovements,
+  closedMemberships,
+  reopenEnrollment,
+  restoreMovements,
+  type ReopenedMembership,
+} from "../../enrollment/reopen.js";
+import { returningSeats, type FullClass } from "../../enrollment/returning-seats.js";
+import { badRequest, notFound } from "../../trpc/errors.js";
+import { lockContract } from "./contract-termination.js";
+import { remainingAllocationCents } from "./payment-net.js";
+import { lockInstallments } from "./payment-store.js";
+import { readTerminationSnapshot, type TerminationSnapshot } from "./termination-snapshot.js";
+import type { FinanceDatabase } from "./shared.js";
+
+type StudentStatus = z.infer<typeof studentStatusSchema>;
+
+export type TerminationUndoReview = {
+  contractId: string;
+  studentId: string;
+  studentName: string;
+  kind: ContractTerminationKind;
+  effectiveDate: string;
+  /** Installments that go back to being charged. */
+  reopened: { count: number; cents: number };
+  /** The unpaid settlement, which is cancelled. */
+  settlementCents: number;
+  classes: string[];
+  /** Classes archived since, where the student stays only in the history. */
+  archivedClasses: string[];
+  overCapacity: FullClass[];
+  /** Next-period places that returned to review and have to be published again. */
+  toRepublish: number;
+  /** Null when the student keeps the current status. */
+  studentStatus: StudentStatus | null;
+  /** Why it cannot be undone and what to do about it. Empty when it can. */
+  blockers: string[];
+};
+
+type Plan = {
+  review: TerminationUndoReview;
+  snapshot: TerminationSnapshot;
+  installmentIds: string[];
+  memberships: ReopenedMembership[];
+  movements: Awaited<ReturnType<typeof cancelledMovements>>;
+};
+type EndedContract = Prisma.ContractGetPayload<Record<string, never>> & { terminatedAt: Date };
+
+export async function reviewTerminationUndo(
+  database: FinanceDatabase,
+  { contractId, now }: { contractId: string; now: Date },
+): Promise<TerminationUndoReview> {
+  const contract = await database.contract.findUnique({ where: { id: contractId } });
+  const plan = await planUndo(database, { contract: endedContract(contract), now });
+  return plan.review;
+}
+
+/** Takes back exactly what one termination did. Payments and reversals are never touched. */
+export async function undoContractTermination(input: {
+  database: FinanceDatabase;
+  values: ContractTerminationUndo;
+  staffUserId: string;
+  now: Date;
+}): Promise<TerminationUndoReview> {
+  const { database, values, staffUserId, now } = input;
+  const contract = endedContract(await lockContract(database, values.contractId));
+  await lockCharges(database, contract);
+  const { review, snapshot, installmentIds, memberships, movements } = await planUndo(database, {
+    contract,
+    now,
+  });
+  if (review.blockers.length > 0) throw badRequest(review.blockers.join(" "));
+  await database.installment.updateMany({
+    where: { id: { in: installmentIds } },
+    data: { waivedAt: null, waivedReason: null, updatedById: staffUserId },
+  });
+  if (snapshot.settlementOrderId)
+    await database.order.updateMany({
+      where: { id: snapshot.settlementOrderId, cancelledAt: null },
+      data: {
+        cancelledAt: now,
+        cancelledReason: "Rescisão desfeita",
+        updatedById: staffUserId,
+      },
+    });
+  for (const membership of memberships)
+    await reopenEnrollment(database, { membership, staffUserId, now });
+  await restoreMovements(database, {
+    ...movements,
+    studentId: contract.studentId,
+    at: snapshot.recordedAt,
+  });
+  if (review.studentStatus)
+    await database.student.update({
+      where: { id: contract.studentId },
+      data: { status: review.studentStatus },
+    });
+  await database.contract.update({
+    where: { id: contract.id },
+    data: {
+      terminatedAt: null,
+      terminationCommandId: null,
+      terminationFingerprint: null,
+      terminationSnapshot: Prisma.DbNull,
+    },
+  });
+  return review;
+}
+
+function endedContract(
+  contract: Prisma.ContractGetPayload<Record<string, never>> | null,
+): EndedContract {
+  if (!contract || contract.deletedAt) throw notFound("Contrato não encontrado.");
+  if (!contract.terminatedAt) throw badRequest("Este contrato não está encerrado.");
+  return { ...contract, terminatedAt: contract.terminatedAt };
+}
+
+/** No payment may reach the settlement, nor the tuition being reopened, meanwhile. */
+async function lockCharges(database: FinanceDatabase, contract: EndedContract): Promise<void> {
+  const { settlementOrderId } = readTerminationSnapshot(contract);
+  const rows = await database.installment.findMany({
+    where: {
+      OR: [
+        { order: { contractId: contract.id } },
+        ...(settlementOrderId ? [{ orderId: settlementOrderId }] : []),
+      ],
+    },
+    select: { id: true },
+  });
+  await lockInstallments(database, rows.map(({ id }) => id).toSorted());
+}
+
+async function planUndo(
+  database: FinanceDatabase,
+  { contract, now }: { contract: EndedContract; now: Date },
+): Promise<Plan> {
+  const { studentId } = contract;
+  const snapshot = readTerminationSnapshot(contract);
+  const student = await database.student.findUniqueOrThrow({
+    where: { id: studentId },
+    select: { fullName: true, status: true },
+  });
+  const tuition = await waivedByTermination(database, snapshot);
+  const { open: memberships, archived } = await closedMemberships(database, {
+    studentId,
+    ids: snapshot.enrollmentIds,
+  });
+  const movements = await cancelledMovements(database, { studentId, at: snapshot.recordedAt });
+  const seats = await returningSeats(database, [
+    ...memberships.map((row) => ({ ...row, exitDate: null })),
+    ...movements.memberships,
+  ]);
+  const settlement = await settlementState(database, snapshot);
+  const later = await laterRecords(database, { contract, snapshot, now });
+  return {
+    snapshot,
+    installmentIds: tuition.ids,
+    memberships,
+    movements,
+    review: {
+      contractId: contract.id,
+      studentId,
+      studentName: student.fullName,
+      kind: snapshot.kind,
+      effectiveDate: snapshot.effectiveDate,
+      reopened: { count: tuition.ids.length, cents: tuition.cents },
+      settlementCents: settlement.cents,
+      classes: [...memberships, ...movements.memberships].map((row) => row.class.portalClassName),
+      archivedClasses: archived.map((row) => row.class.portalClassName),
+      overCapacity: seats.overCapacity,
+      toRepublish: movements.toRepublish,
+      studentStatus: previousStatus(snapshot, student.status),
+      blockers: undoBlockers({ paidSettlement: settlement.paid, later, vipTaken: seats.vipTaken }),
+    },
+  };
+}
+
+/** A status changed by hand since then is respected. */
+function previousStatus(snapshot: TerminationSnapshot, current: string): StudentStatus | null {
+  const before = studentStatusSchema.safeParse(snapshot.student?.status).data;
+  return before && snapshot.studentStatus === current && before !== current ? before : null;
+}
+
+async function waivedByTermination(
+  database: FinanceDatabase,
+  { lines, releasedAfterReversal, recordedAt }: TerminationSnapshot,
+): Promise<{ ids: string[]; cents: number }> {
+  const rows = await database.installment.findMany({
+    where: {
+      deletedAt: null,
+      order: { deletedAt: null, cancelledAt: null },
+      OR: [
+        { id: { in: lines.map(({ id }) => id) }, waivedAt: recordedAt },
+        { id: { in: releasedAfterReversal }, waivedAt: { not: null } },
+      ],
+    },
+    select: {
+      id: true,
+      amountCents: true,
+      adjustments: { where: { deletedAt: null }, select: { amountCents: true } },
+      allocations: {
+        where: { deletedAt: null, paymentEntry: { deletedAt: null } },
+        select: {
+          amountCents: true,
+          reversals: {
+            where: { deletedAt: null, reversal: { deletedAt: null } },
+            select: { amountCents: true },
+          },
+        },
+      },
+    },
+  });
+  const cents = rows.reduce(
+    (total, row) =>
+      total +
+      row.amountCents +
+      row.adjustments.reduce((sum, adjustment) => sum + adjustment.amountCents, 0) -
+      row.allocations.reduce((sum, allocation) => sum + remainingAllocationCents(allocation), 0),
+    0,
+  );
+  return { ids: rows.map(({ id }) => id), cents };
+}
+
+async function settlementState(
+  database: FinanceDatabase,
+  { settlementOrderId }: TerminationSnapshot,
+): Promise<{ cents: number; paid: boolean }> {
+  if (!settlementOrderId) return { cents: 0, paid: false };
+  const order = await database.order.findFirst({
+    where: { id: settlementOrderId, cancelledAt: null, deletedAt: null },
+    select: { principalAmountCents: true },
+  });
+  if (!order) return { cents: 0, paid: false };
+  const allocations = await database.paymentAllocation.findMany({
+    where: {
+      deletedAt: null,
+      paymentEntry: { deletedAt: null },
+      installment: { orderId: settlementOrderId },
+    },
+    select: {
+      amountCents: true,
+      reversals: {
+        where: { deletedAt: null, reversal: { deletedAt: null } },
+        select: { amountCents: true },
+      },
+    },
+  });
+  return {
+    cents: order.principalAmountCents,
+    paid: allocations.some((row) => remainingAllocationCents(row) > 0),
+  };
+}
+
+type LaterRecords = { contract: boolean; restructure: boolean; classes: string[] };
+
+async function laterRecords(
+  database: FinanceDatabase,
+  {
+    contract,
+    snapshot: { known, recordedAt },
+    now,
+  }: { contract: EndedContract; snapshot: TerminationSnapshot; now: Date },
+): Promise<LaterRecords> {
+  const { studentId } = contract;
+  const later = { createdAt: { gt: recordedAt } };
+  const contracts = await database.contract.count({
+    where: {
+      studentId,
+      deletedAt: null,
+      terminatedAt: null,
+      ...(known ? { id: { notIn: known.contracts } } : later),
+    },
+  });
+  const enrollments = await database.enrollment.findMany({
+    where: {
+      studentId,
+      deletedAt: null,
+      ...(known ? { id: { notIn: known.enrollments } } : later),
+      OR: [{ exitDate: null }, { exitDate: { gt: new Date(saoPauloDateOnly(now)) } }],
+    },
+    select: { class: { select: { portalClassName: true } } },
+  });
+  const restructures = await database.contractRestructure.count({
+    where: { contractId: contract.id, deletedAt: null, ...later },
+  });
+  return {
+    contract: contracts > 0,
+    restructure: restructures > 0,
+    classes: enrollments.map((row) => row.class.portalClassName),
+  };
+}
+
+function undoBlockers(input: {
+  paidSettlement: boolean;
+  later: LaterRecords;
+  vipTaken: string[];
+}): string[] {
+  const { paidSettlement, later, vipTaken } = input;
+  return [
+    paidSettlement &&
+      "O acerto desta rescisão já recebeu pagamento. Cancele ou estorne esse recebimento no Financeiro do aluno e tente de novo.",
+    later.contract &&
+      "O aluno já tem outro contrato, feito depois desta rescisão. Rescinda o contrato novo antes de desfazer esta.",
+    later.restructure &&
+      "As parcelas deste contrato foram reorganizadas depois da rescisão. Para o aluno voltar, crie um contrato novo.",
+    later.classes.length > 0 &&
+      `O aluno já entrou em outra turma depois da rescisão (${later.classes.join(", ")}). Encerre essa matrícula em Turmas e tente de novo.`,
+    vipTaken.length > 0 &&
+      `A turma VIP ${vipTaken.join(", ")} já está com outro aluno. Encerre a matrícula dele em Turmas e tente de novo.`,
+  ].filter((message) => typeof message === "string");
+}

@@ -1,0 +1,56 @@
+import type { Prisma } from "@lazuli/db";
+import { saoPauloDateOnly } from "@lazuli/domain";
+import { CONTRACT_TERMINATION_KINDS, z, type ContractTerminationKind } from "@lazuli/validators";
+
+const idList = z.array(z.string()).default([]);
+/** Older terminations recorded fewer facts, so whatever came later is optional. */
+const snapshotSchema = z.object({
+  lines: z.array(z.object({ id: z.string(), principalCents: z.number() })).default([]),
+  enrollmentIds: idList,
+  settlementOrderId: z.string().nullable().default(null),
+  totalCents: z.number().default(0),
+  kind: z.enum(CONTRACT_TERMINATION_KINDS).default("WITHDRAWAL"),
+  effectiveDate: z.string().optional(),
+  recordedAt: z.string().optional(),
+  student: z.object({ status: z.string() }).optional(),
+  studentStatus: z.string().nullable().default(null),
+  known: z.object({ contracts: z.array(z.string()), enrollments: z.array(z.string()) }).optional(),
+  /** Tuition released later, when its payment was reversed. */
+  releasedAfterReversal: idList,
+});
+
+export type TerminationSnapshot = Omit<
+  z.infer<typeof snapshotSchema>,
+  "effectiveDate" | "recordedAt"
+> & {
+  effectiveDate: string;
+  /** The instant stamped on everything the termination waived, cancelled or removed. */
+  recordedAt: Date;
+};
+
+export function readTerminationSnapshot(contract: {
+  terminatedAt: Date;
+  terminationSnapshot: Prisma.JsonValue;
+}): TerminationSnapshot {
+  const snapshot = snapshotSchema.parse(contract.terminationSnapshot);
+  return {
+    ...snapshot,
+    effectiveDate: snapshot.effectiveDate ?? saoPauloDateOnly(contract.terminatedAt),
+    recordedAt: snapshot.recordedAt ? new Date(snapshot.recordedAt) : contract.terminatedAt,
+  };
+}
+
+/** Terminations recorded before pauses existed carry no kind. */
+export function terminationKind(snapshot: Prisma.JsonValue): ContractTerminationKind {
+  return snapshotValue(snapshot, "kind") === "PAUSE" ? "PAUSE" : "WITHDRAWAL";
+}
+
+export function hasSettlement(snapshot: Prisma.JsonValue): boolean {
+  return snapshotValue(snapshot, "settlementOrderId") !== null;
+}
+
+function snapshotValue(snapshot: Prisma.JsonValue, key: string): Prisma.JsonValue {
+  return typeof snapshot === "object" && snapshot !== null && !Array.isArray(snapshot)
+    ? (snapshot[key] ?? null)
+    : null;
+}

@@ -8,6 +8,7 @@ import { badRequest, notFound } from "../../trpc/errors.js";
 import { lockInstallments } from "./payment-store.js";
 import { releaseCancelledEntries } from "./payment-cancellation.js";
 import { sortStrings, toDateOnlyString, type FinanceDatabase } from "./shared.js";
+import { lockReversedContracts, releaseReversedTuition } from "./termination-reversal.js";
 
 export type ReversePaymentInput = z.infer<typeof financeReversePaymentInputSchema>;
 const DATE_ONLY_LENGTH = 10;
@@ -17,6 +18,8 @@ type ReversalResult = {
   paymentEntryId: string;
   kind: ReversePaymentInput["kind"];
   amountCents: number;
+  /** Installments of an ended contract that would otherwise be charged again. */
+  releasedInstallments: number;
 };
 
 type CardFee = {
@@ -249,6 +252,7 @@ export async function reversePayment(input: {
   await database.$queryRaw`
     SELECT id FROM "PaymentEntry" WHERE id = ${values.paymentEntryId}::uuid FOR UPDATE
   `;
+  await lockReversedContracts(input);
   const payment = await paymentReversalOptions(database, values.paymentEntryId);
   assertStillSeen(values, payment);
   const amountCents = values.allocations.reduce((total, row) => total + row.amountCents, 0);
@@ -284,7 +288,7 @@ export async function reversePayment(input: {
     await lockInstallments(database, sortStrings(installmentIds));
     await releaseCancelledEntries(database, { installmentIds, staffUserId: input.staffUserId });
   }
-  return reversal;
+  return { ...reversal, releasedInstallments: await releaseReversedTuition(input) };
 }
 
 /** Another return changes the balance and the share of the fee that was shown. */
@@ -368,5 +372,6 @@ function existingResult(
     paymentEntryId: existing.paymentEntryId,
     kind: existing.kind,
     amountCents: existing.amountCents,
+    releasedInstallments: 0,
   };
 }

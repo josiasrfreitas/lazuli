@@ -19,6 +19,7 @@ import { contractSelect, toRow, type ContractListRow } from "./contracts-select.
 import { groupedContractPage } from "./grouped-contract-page.js";
 import { contractStatusPage } from "./contract-status-page.js";
 import { createStudent } from "../../students/data.js";
+import { lockStudent } from "../../students/lock.js";
 import { createContractPayer } from "./payers.js";
 import { toDateOnly, type FinanceDatabase } from "./shared.js";
 import { assertCreationCommandOwner, lockCreationCommand } from "../../creation-command.js";
@@ -387,6 +388,8 @@ export async function createMonthlyContract(input: {
   await lockCreationCommand(input.database, input.values.commandId);
   const prior = await findCommandResult(input.database, input.values);
   if (prior) return prior;
+  // A student being deleted finishes first, and then is no longer found here.
+  if (input.values.studentId) await lockStudent(input.database, input.values.studentId);
   const terms = await readyTerms(input);
   let studentId = input.values.studentId!;
   if (input.values.newStudent) {

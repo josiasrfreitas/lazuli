@@ -101,11 +101,12 @@ including overdue and future installments; amounts already paid and late charges
 _Avoid_: Late fee
 
 **Contract Termination**:
-An irreversible closure of a contract and its selected active enrollments, preserving receipts and
+A closure of a contract and its selected active enrollments, preserving receipts and
 replacing open installments with an agreed settlement of the overdue principal still charged, negotiated
 late charges and cancellation fee. Staff may waive overdue installments; principal due after the
 effective date is released, and a zero total creates no charge. The student leaves, or pauses when the
-reason is a study pause, unless another contract or enrollment keeps them. Books stay due.
+reason is a study pause, unless another contract or enrollment keeps them. Books stay due. Staff may undo it until the settlement
+is paid or a later contract, restructure or enrollment replaces it.
 
 **Late Payment Interest**:
 Simple interest on overdue tuition at one agreed monthly rate (initially 2%), prorated by

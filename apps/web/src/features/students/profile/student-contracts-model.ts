@@ -20,6 +20,7 @@ const STATUS_ORDER: readonly PeriodContract["status"][] = [
   "UPCOMING",
   "ENDED",
   "TERMINATED",
+  "PAUSED",
 ];
 
 /** A contract belongs to every period it overlaps; the list names each one once, newest first. */

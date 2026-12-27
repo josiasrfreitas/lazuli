@@ -1,11 +1,18 @@
 const PERCENT_PRECISION = 10_000;
 const ROUNDING_DIVISOR = 2n;
+const PERCENT = 100;
 
 /** Rescission uses unpaid principal, never already received amounts or punctuality discounts. */
 export function terminationFeeCents(openPrincipalCents: number, percentage: number): number {
   const rate = BigInt(Math.round(percentage * PERCENT_PRECISION));
   const divisor = 1_000_000n;
   return Number((BigInt(openPrincipalCents) * rate + divisor / ROUNDING_DIVISOR) / divisor);
+}
+
+/** The share of the unpaid principal that a fee typed in money stands for, to two decimals. */
+export function terminationFeePct(openPrincipalCents: number, feeCents: number): number {
+  if (openPrincipalCents === 0) return 0;
+  return Math.round((feeCents * PERCENT * PERCENT) / openPrincipalCents) / PERCENT;
 }
 
 export type TerminationDebt = {
@@ -20,7 +27,7 @@ export type TerminationTerms = {
   effectiveDate: string;
   /** Overdue installments forgiven instead of carried into the settlement. */
   waivedIds: readonly string[];
-  feePct: number;
+  feeCents: number;
   retainedChargesCents: number;
 };
 
@@ -31,7 +38,7 @@ export type TerminationSettlement = {
   keptPrincipalCents: number;
   waivedOverduePrincipalCents: number;
   releasedPrincipalCents: number;
-  /** Ceiling of the negotiated charges: those of the installments still charged. */
+  /** Late charges of the installments still charged, which the negotiation starts from. */
   keptChargesCents: number;
   feeCents: number;
   totalCents: number;
@@ -47,7 +54,6 @@ export function terminationSettlement(
   const openPrincipalCents = principal(lines);
   const overduePrincipalCents = principal(overdue);
   const keptPrincipalCents = principal(kept);
-  const feeCents = terminationFeeCents(openPrincipalCents, terms.feePct);
   return {
     overdueIds: overdue.map((line) => line.id),
     openPrincipalCents,
@@ -55,8 +61,8 @@ export function terminationSettlement(
     waivedOverduePrincipalCents: overduePrincipalCents - keptPrincipalCents,
     releasedPrincipalCents: openPrincipalCents - overduePrincipalCents,
     keptChargesCents: kept.reduce((sum, line) => sum + line.chargesCents, 0),
-    feeCents,
-    totalCents: keptPrincipalCents + terms.retainedChargesCents + feeCents,
+    feeCents: terms.feeCents,
+    totalCents: keptPrincipalCents + terms.retainedChargesCents + terms.feeCents,
   };
 }
 

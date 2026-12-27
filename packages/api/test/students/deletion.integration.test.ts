@@ -215,6 +215,42 @@ void test("restoring brings back exactly what the deletion removed, even in an a
   });
 });
 
+void test("the activity log offers the way back while the student is still removed", async () => {
+  await rolledBack(async (tx) => {
+    const school = await siblingsFixture(tx);
+    const api = callerFor({ tx, school });
+    const logged = async (): Promise<[string, boolean, boolean][]> => {
+      const { rows } = await api.activity.list({ search: school.names.student, period: "ALL" });
+      return rows
+        .filter((row) => row.action.startsWith("students."))
+        .map((row): [string, boolean, boolean] => [row.action, row.restorable, row.href !== null])
+        .toSorted(([left], [right]) => left.localeCompare(right));
+    };
+    await deleteReviewed({ tx, school });
+    assert.deepEqual(await logged(), [["students.delete", true, false]]);
+    await api.students.restore({ id: school.studentId });
+    assert.deepEqual(await logged(), [
+      ["students.delete", false, true],
+      ["students.restore", false, true],
+    ]);
+  });
+});
+
+void test("restoring into a class that filled up meanwhile works and says so", async () => {
+  await rolledBack(async (tx) => {
+    const school = await siblingsFixture(tx);
+    await deleteReviewed({ tx, school });
+    await tx.class.update({ where: { id: school.classId }, data: { capacity: 1 } });
+    const { overCapacity } = await callerFor({ tx, school }).students.restore({
+      id: school.studentId,
+    });
+    assert.deepEqual(
+      overCapacity.map(({ enrolled, capacity }) => ({ enrolled, capacity })),
+      [{ enrolled: 2, capacity: 1 }],
+    );
+  });
+});
+
 void test("only administrators may delete or restore", async () => {
   await rolledBack(async (tx) => {
     const school = await siblingsFixture(tx);

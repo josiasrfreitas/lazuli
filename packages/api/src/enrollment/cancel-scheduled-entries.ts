@@ -1,22 +1,26 @@
+import type { Prisma } from "@lazuli/db";
 import {
   returnSemesterPlacementToReview,
   type PlacementReviewDatabase,
 } from "@lazuli/db/semester-placement-review";
 
-const REASON = "Situação acadêmica encerrada antes da primeira entrada em turma.";
-
-/** Called inside the status transaction while holding the enrollment lock for this student. */
-export async function cancelFirstEntries(
+/** Withdraws class entries that have not started. The caller holds the student's enrollment lock. */
+export async function cancelScheduledEntries(
   database: PlacementReviewDatabase,
-  { studentId, now, staffUserId }: { studentId: string; now: Date; staffUserId: string },
+  {
+    entries: scope,
+    reason,
+    now,
+    staffUserId,
+  }: { entries: Prisma.EnrollmentActionWhereInput; reason: string; now: Date; staffUserId: string },
 ): Promise<void> {
   const entries = await database.enrollmentAction.findMany({
     where: {
+      AND: scope,
       status: "SCHEDULED",
-      kind: "ENTRY",
+      kind: { in: ["ENTRY", "RETURN"] },
       deletedAt: null,
-      sourceEnrollmentId: null,
-      enrollment: { studentId, deletedAt: null, exitDate: null },
+      enrollment: { deletedAt: null, exitDate: null },
     },
     select: {
       id: true,
@@ -30,7 +34,7 @@ export async function cancelFirstEntries(
   for (const entry of entries) {
     const [published] = entry.semesterEntries;
     if (published) {
-      await returnSemesterPlacementToReview(database, { row: published, reason: REASON, now });
+      await returnSemesterPlacementToReview(database, { row: published, reason, now });
     } else {
       await database.pedagogicalProgress.updateMany({
         where: { enrollmentId: entry.enrollmentId, deletedAt: null },
@@ -46,7 +50,7 @@ export async function cancelFirstEntries(
           enrollmentId: null,
           status: "WAITING",
           allocationPendingAt: now,
-          allocationPendingReason: REASON,
+          allocationPendingReason: reason,
         },
       });
     }

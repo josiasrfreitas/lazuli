@@ -38,3 +38,11 @@ void test("a payment blocks the deletion and leads to where it is reversed", () 
   assert.match(html, /secao=financeiro/);
   assert.doesNotMatch(html, /O que sai das telas/);
 });
+
+void test("a student who pays for themself is not described as someone else", () => {
+  const html = renderToStaticMarkup(
+    <DeletionReview preview={{ ...preview, payers: ["Aluno Exemplo"] }} />,
+  );
+  assert.match(html, /Aluno Exemplo continua cadastrado como pagador/);
+  assert.doesNotMatch(html, /outros alunos/);
+});

@@ -73,15 +73,19 @@ void describe("students status lifecycle API", () => {
 });
 
 function registerEntryStatusTests(): void {
-  void it("offers and enforces activation only after an effective enrollment, including a historical one", async () => {
+  void it("always offers activation, even before the first class, and stops offering the entry after it", async () => {
     const { id } = await createAdultFixture();
     await caller().students.setStatus({ id, status: "INTAKE" });
     const entering = await caller().students.byId({ id });
-    assert.ok(!entering.availableStatuses.includes("ACTIVE"));
-    await assert.rejects(
-      caller().students.setStatus({ id, status: "ACTIVE" }),
-      /primeira matrícula/,
-    );
+    assert.ok(entering.availableStatuses.includes("ACTIVE"));
+    await caller().students.setStatus({ id, status: "INACTIVE" });
+    const inactive = await caller().students.byId({ id });
+    assert.ok(inactive.availableStatuses.includes("ACTIVE"));
+    await caller().students.setStatus({ id, status: "ACTIVE" });
+    const active = await caller().students.byId({ id });
+    assert.equal(active.contact.status, "ACTIVE");
+    const pending = await caller().students.pendingActions({ id });
+    assert.ok(pending.items.some((item) => item.type === "CLASS_ALLOCATION"));
     await createClosedLifecycleRows(id, "suspended-closed");
     await caller().students.setStatus({ id, status: "INACTIVE" });
     const former = await caller().students.byId({ id });
@@ -118,11 +122,7 @@ function registerEntryStatusTests(): void {
         payer: { create: { name: TEST_PREFIX + "Payer" } },
       },
     });
-    await caller().students.setStatus({ id, status: "INTAKE" });
-    await assert.rejects(
-      caller().students.setStatus({ id, status: "ACTIVE" }),
-      /primeira matrícula/,
-    );
+    await caller().students.setStatus({ id, status: "ACTIVE" });
     await caller().students.setStatus({ id, status: "COMPLETED" });
     const action = await db.enrollmentAction.findUniqueOrThrow({ where: { id: actionId } });
     assert.equal(action.status, "CANCELLED");
@@ -137,6 +137,31 @@ function registerEntryStatusTests(): void {
     assert.ok(enrollment.deletedAt);
     assert.ok(progress.deletedAt);
     assert.equal(retainedContract.terminatedAt, null);
+  });
+
+  void it("keeps a scheduled entry while suspended and cancels it when a former student drops out", async () => {
+    const { id } = await createAdultFixture();
+    await createClosedLifecycleRows(id, "suspended-closed");
+    const start = new Date("2090-03-01");
+    const { enrollmentId } = await createActiveLifecycleRows(id, {
+      suffix: "future-scheduled",
+      entryDate: start,
+    });
+    const { id: actionId } = await db.enrollmentAction.create({
+      data: {
+        enrollmentId,
+        kind: "ENTRY",
+        status: "SCHEDULED",
+        effectiveDate: start,
+        recordedById: ADMIN.id,
+      },
+    });
+    await caller().students.setStatus({ id, status: "SUSPENDED" });
+    const kept = await db.enrollmentAction.findUniqueOrThrow({ where: { id: actionId } });
+    assert.equal(kept.status, "SCHEDULED");
+    await caller().students.setStatus({ id, status: "DROPPED" });
+    const cancelled = await db.enrollmentAction.findUniqueOrThrow({ where: { id: actionId } });
+    assert.equal(cancelled.status, "CANCELLED");
   });
 }
 

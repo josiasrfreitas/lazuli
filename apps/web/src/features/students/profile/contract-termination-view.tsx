@@ -1,6 +1,6 @@
 import copyPt from "../../../i18n/pt";
 import type { FormEvent, ReactElement } from "react";
-import { ArrowRight, RefreshCw, TriangleAlert } from "lucide-react";
+import { ArrowRight, Info, RefreshCw, TriangleAlert } from "lucide-react";
 import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle, Button } from "@lazuli/ui";
 import { TaskDialog } from "~/features/shared/task-form";
 import { formatMessage } from "../../../i18n/format-message";
@@ -17,14 +17,18 @@ export type TerminationViewProps = {
   preview: TerminationPreview;
   state: TerminationState;
   amounts: TerminationAmounts;
-  onRefresh: () => void;
 };
+export type TerminationStep = { current: number; total: number };
 type ViewProps = TerminationViewProps & {
+  step?: TerminationStep | undefined;
   onClose: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onReset: () => void;
+  onRefresh: () => void;
   pending: boolean;
-  mutationError: string | undefined;
+  /** Reading the contract again after it changed. */
+  refreshing: boolean;
+  failure: string | undefined;
 };
 
 export function TerminationView(props: ViewProps): ReactElement {
@@ -35,7 +39,7 @@ export function TerminationView(props: ViewProps): ReactElement {
   return (
     <TaskDialog
       title={copyPt.terminationTitle}
-      description={formatMessage(copyPt.terminationFormatDescription, preview.studentName)}
+      description={describe(preview.studentName, props.step)}
       onClose={props.onClose}
       pending={pending}
       formId="contract-termination"
@@ -46,7 +50,8 @@ export function TerminationView(props: ViewProps): ReactElement {
       submitLabel={review ? confirmLabel(draft.kind) : copyPt.terminationReview}
       submitIcon={review ? <TriangleAlert aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
       submitVariant={review ? "destructive" : "primary"}
-      submitDisabled={review && !confirmed}
+      submitDisabled={props.refreshing || (review && !confirmed)}
+      bodyRef={state.bodyRef}
       onBack={
         review
           ? () => {
@@ -61,25 +66,34 @@ export function TerminationView(props: ViewProps): ReactElement {
   );
 }
 
+function describe(studentName: string, step: TerminationStep | undefined): string {
+  const description = formatMessage(copyPt.terminationFormatDescription, studentName);
+  return step
+    ? formatMessage(copyPt.statusFormatContractStep, step.current, step.total, description)
+    : description;
+}
+
 function confirmLabel(kind: TerminationState["draft"]["kind"]): string {
   return kind === "PAUSE" ? copyPt.terminationConfirmPause : copyPt.terminationConfirmWithdrawal;
 }
 
 export function TerminationFormBody({
   onSubmit,
-  mutationError,
+  onRefresh,
+  failure,
   pending,
+  refreshing,
   ...props
-}: Omit<ViewProps, "onClose" | "onReset">): ReactElement {
+}: Omit<ViewProps, "onClose" | "onReset" | "step">): ReactElement {
   return (
     <form id="contract-termination" noValidate className="grid gap-4" onSubmit={onSubmit}>
-      <Alert variant="warning" role="note">
+      <Alert variant="info" role="note">
         <AlertIcon>
-          <TriangleAlert />
+          <Info />
         </AlertIcon>
         <AlertContent>
-          <AlertTitle>{copyPt.terminationIrreversible}</AlertTitle>
-          <AlertDescription>{copyPt.terminationIrreversibleDetail}</AlertDescription>
+          <AlertTitle>{copyPt.terminationEffect}</AlertTitle>
+          <AlertDescription>{copyPt.terminationEffectDetail}</AlertDescription>
         </AlertContent>
       </Alert>
       <fieldset
@@ -89,10 +103,15 @@ export function TerminationFormBody({
         {props.state.review ? <TerminationReview {...props} /> : <TerminationEdit {...props} />}
         <TerminationSummary {...props} />
       </fieldset>
-      {mutationError && (
+      {refreshing && (
+        <p role="status" className="text-caption text-muted-foreground">
+          {copyPt.terminationRefreshing}
+        </p>
+      )}
+      {failure && !refreshing && (
         <Alert variant="destructive">
-          <AlertDescription>{mutationError}</AlertDescription>
-          <Button type="button" variant="secondary" size="sm" onClick={props.onRefresh}>
+          <AlertDescription>{failure}</AlertDescription>
+          <Button type="button" variant="secondary" size="sm" onClick={onRefresh}>
             <RefreshCw aria-hidden="true" /> {copyPt.updatePriorToHit}
           </Button>
         </Alert>

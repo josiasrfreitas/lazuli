@@ -23,7 +23,6 @@ export async function searchEnrollmentCandidates(input: {
     entryDate: input.values.entryDate ?? new Date(saoPauloDateOnly(input.now)),
   });
   return studentSearchQuery(input.database, input.values.query)
-    .where("student.status", "in", ["ACTIVE", "INTAKE"])
     .where("student.id", "not in", conflicts)
     .execute();
 }
