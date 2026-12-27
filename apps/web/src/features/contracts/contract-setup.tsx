@@ -107,7 +107,13 @@ function collectSetupErrors({
     offer: offer.data,
     parsed:
       props.parseInput?.() ??
-      contractInputFromFields(fields, state.commandId.current, props.renewedFromId),
+      contractInputFromFields(
+        props.billingFirstDueDate
+          ? { ...fields, billingFirstDueDate: props.billingFirstDueDate.value }
+          : fields,
+        state.commandId.current,
+        props.renewedFromId,
+      ),
   });
   if (!fields.materialBooks && fields.materialPayment !== "NONE") {
     if (material.installmentError) all.materialInstallments = material.installmentError;

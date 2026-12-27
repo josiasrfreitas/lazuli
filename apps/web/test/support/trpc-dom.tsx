@@ -22,6 +22,7 @@ Object.assign(globalThis, {
   Element: window.Element,
   HTMLElement: window.HTMLElement,
   HTMLInputElement: window.HTMLInputElement,
+  HTMLDetailsElement: window.HTMLDetailsElement,
   HTMLTextAreaElement: window.HTMLTextAreaElement,
   MutationObserver: window.MutationObserver,
   ResizeObserver: NoResizeObserver,
