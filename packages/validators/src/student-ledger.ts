@@ -394,6 +394,15 @@ const bookSaleSchema = z
       .min(1, "Escolha o livro.")
       .max(MAX_BOOKS, `Venda até ${MAX_BOOKS} livros por vez.`),
     chargeIds: z.array(id).max(MAX_ROWS),
+    /**
+     * What the screen said these books cost: agreed in the contract, or else the school's price.
+     * Null when one of them had none. A price that changed since is refused, with the new one.
+     */
+    seenPriceCents: z
+      .number({ required_error: "Atualize a página para ver o preço do livro antes de vender." })
+      .int(WHOLE_CENTS)
+      .positive("Informe um preço maior que zero.")
+      .nullable(),
     /** The sales in `soldBooks` that were seen and confirmed, for books the student already has. */
     soldBeforeIds: z.array(id).max(MAX_BOOKS).optional(),
     /** Of a free sale; any other belongs where its charges do. */

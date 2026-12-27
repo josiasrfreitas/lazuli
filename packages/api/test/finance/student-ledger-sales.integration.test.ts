@@ -313,7 +313,7 @@ void test("several books in one sale keep the list price, the scholarship and th
     const chargeIds = rows.map(({ id }) => id);
     const scholarship = { scholarshipPct: 50, scholarshipAgreement: "Irmãos na escola" };
     const planned = [{ chargeId: chargeIds[1]!, method: "CREDIT", installments: 3 }];
-    const book = { stageIds, chargeIds, ...scholarship, planned };
+    const book = { stageIds, chargeIds, seenPriceCents: 60_000, ...scholarship, planned };
     const wanted = plus(page.ledger, ...rows);
     await assert.rejects(
       page.save(wanted, { books: [{ ...book, scholarshipPct: 40 }] }),
@@ -390,4 +390,25 @@ void test("the page reads the refusal of a field, and not the code of it", async
     "Use até 120 caracteres na descrição.",
   );
   assert.match(await send({ kind: "?" }), /^Um dos dados não foi aceito/);
+});
+
+void test("a price that changed since the page was opened is refused with the new one", async () => {
+  await scenario(contract, async (scene) => {
+    await withPrices(scene);
+    const page = await ledgerPage(scene);
+    const stageId = await catalogBook(scene, "Essentials 1");
+    const row = bookRow({ cents: 30_000, enrollmentId: first(page), due: "2026-02-10" });
+    const wanted = plus(page.ledger, row);
+    const sell = (seenPriceCents: number | null): Promise<StudentLedger> =>
+      page.save(wanted, { books: [{ stageIds: [stageId], chargeIds: [row.id], seenPriceCents }] });
+    const { ledger } = page;
+    await refused(scene, {
+      work: () => sell(28_000),
+      says: /era R\$\s280,00 e agora é R\$\s300,00\. Nada foi salvo/,
+    });
+    await refused(scene, { work: () => sell(null), says: /não tinha preço e agora é R\$\s300,00/ });
+    assert.deepEqual(await page.reload(), ledger);
+    await sell(30_000);
+    assert.equal(page.charge(row.id).cents, 30_000);
+  });
 });
