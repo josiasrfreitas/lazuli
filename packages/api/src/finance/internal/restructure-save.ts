@@ -1,5 +1,6 @@
 import { lockInstallments } from "./payment-store.js";
 import { saveMove, type SaveContext } from "./restructure-move.js";
+import { saveSaleTotals } from "./restructure-sale.js";
 import type { TuitionChange } from "./restructure-schedule.js";
 import { toDateOnly, type FinanceDatabase } from "./shared.js";
 
@@ -49,6 +50,8 @@ export async function saveTuition(database: FinanceDatabase, input: SaveInput): 
     staffUserId,
     ...(agreed && { dueDay: input.keepsDueDay?.dueDay ?? agreed }),
   });
+  if (input.change.kind === "MATERIAL" && moved.some((row) => row.nominalChangeCents !== 0))
+    await saveSaleTotals(database, orderId);
 }
 
 async function agreedDueDay(database: FinanceDatabase, orderId: string): Promise<number> {

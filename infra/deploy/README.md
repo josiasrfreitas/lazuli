@@ -24,3 +24,17 @@ desligar a AWS, concluir os [critérios de validação e recuperação](../../do
 Preservar os ambientes GitHub usados pelo GCP. A retirada de acessos antigos é uma
 operação administrativa separada. Depois do corte definitivo, recuperar a aplicação
 com digests aprovados e backups testados no Google Cloud.
+
+## Ligar lançamentos antigos aos recebimentos
+
+Na primeira versão com `InstallmentAdjustment.role`, executar uma vez, com o `DATABASE_URL` do
+ambiente, depois que a web e o worker novos estiverem no ar:
+
+```sh
+node infra/deploy/link-adjustments.mjs
+```
+
+O script liga os lançamentos antigos, e os que a versão anterior gravou depois da migração, ao
+recebimento ou à negociação que os criou. Só preenche vínculos vazios, em lotes curtos, e pode ser
+repetido a qualquer momento. Até ele imprimir `PASS`, não estornar recebimentos nem desfazer
+negociações anteriores à troca. Se houver rollback, repetir depois da nova troca.

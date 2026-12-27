@@ -111,7 +111,8 @@ function discountAvailable(input: SettlementInput, paid: number): number {
 }
 
 export function onTimeWithoutCharges(input: SettlementInput): boolean {
-  if (input.suspensions?.length || input.chargeAdjustments?.length) return false;
+  if (input.suspensions?.length) return false;
+  if (input.chargeAdjustments?.some((fact) => fact.amountCents !== 0)) return false;
   return input.effectiveDate <= input.terms.dueDate && recordedAdjustments(input) === 0;
 }
 

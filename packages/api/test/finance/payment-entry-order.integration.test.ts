@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { after, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { db } from "@lazuli/db";
 import type { ManualCharges } from "@lazuli/validators";
 import {
@@ -195,6 +198,98 @@ void describe("entries found by reference, not by their text", () => {
   });
 });
 
+void describe("cancelling a receipt works out the ones that stand again", () => {
+  /** 200,00 on 25/01 and 100,00 on 10/02, the 200,00 then cancelled: only 10/02 stands. */
+  const cases: { charges?: ManualCharges; owed: number }[] = [
+    { charges: { forgiveCharges: true }, owed: 90_000 },
+    { charges: { interestCents: 0 }, owed: 90_000 },
+    { charges: { interestCents: 321, lateFeeCents: 543 }, owed: 90_864 },
+    { owed: 90_667 },
+  ];
+  void it("asks for the same in the list and at settlement, in either order", async () => {
+    for (const { charges, owed } of cases)
+      for (const earlierFirst of [true, false]) {
+        const item = await fixture();
+        const standing = {
+          date: "2026-02-10",
+          amountCents: 10_000,
+          ...(charges ? { charges } : {}),
+        };
+        if (!earlierFirst) await pay(item, standing);
+        const earlier = await pay(item, { date: "2026-01-25", amountCents: 20_000 });
+        if (earlierFirst) await pay(item, standing);
+        await cancel(earlier);
+        const context = JSON.stringify({ charges, earlierFirst });
+        assert.equal(await recordedBalance(item), owed, context);
+        assert.equal(await settlementOn(item, "2026-02-10"), owed, context);
+      }
+  });
+
+  void it("applies a waiver that had nothing to waive while the other receipt stood", async () => {
+    for (const charges of [{ forgiveCharges: true }, { interestCents: 0 }]) {
+      const item = await fixture();
+      const first = await pay(item, { date: "2026-02-10", amountCents: 20_000 });
+      await pay(item, { date: "2026-02-10", amountCents: 10_000, charges });
+      assert.equal(await recordedBalance(item), 70_667);
+      await cancel(first);
+      assert.equal(await recordedBalance(item), 90_000);
+      assert.equal(await settlementOn(item, "2026-02-10"), 90_000);
+    }
+  });
+
+  void it("works out later receipts again when a refund is dated before them", async () => {
+    const item = await fixture();
+    const first = await pay(item, { date: "2026-02-10", amountCents: 50_000 });
+    await pay(item, { date: "2026-02-20", amountCents: 10_000 });
+    await refund(first, { date: "2026-02-15", amountCents: 30_000 });
+    assert.equal(await recordedBalance(item), await settlementOn(item, "2026-02-20"));
+  });
+});
+
+async function link(): Promise<string> {
+  const { stdout } = await promisify(execFile)("node", [
+    fileURLToPath(new URL("../../../../infra/deploy/link-adjustments.mjs", import.meta.url)),
+  ]);
+  return stdout;
+}
+
+/** The previous version records the same entries, only without the new columns. */
+async function forgetLinks(item: Item): Promise<void> {
+  const where = { installmentId: item.installmentId };
+  await db.installmentAdjustment.updateMany({
+    where,
+    data: { role: null, paymentAllocationId: null, agreementId: null },
+  });
+  await db.paymentAllocation.updateMany({ where, data: { grantsPunctuality: false } });
+  // It also recorded a negotiation after its entries.
+  await db.installmentAgreement.updateMany({ where, data: { createdAt: new Date() } });
+}
+
+void describe("receipts written by the previous version during a deploy", () => {
+  void it("are linked by the script, which can run again", async () => {
+    const item = await fixture();
+    const charges = { interestCents: 321, lateFeeCents: 543 };
+    const receipt = await pay(item, { date: "2026-02-10", amountCents: 10_000, charges });
+    const granted = await fixture();
+    await pay(granted, { date: "2026-02-15", charges: { grantPunctualityDiscount: true } });
+    const agreed = await fixture();
+    const agreementId = await negotiate(agreed);
+    for (const each of [item, granted, agreed]) await forgetLinks(each);
+    await assert.rejects(undo(agreementId), /não foram encontrados por inteiro/u);
+
+    assert.match(await link(), /^PASS: \d+ entries linked/u);
+    assert.match(await link(), /^PASS: 0 entries linked/u);
+    await cancel(receipt);
+    assert.equal(await recordedBalance(item), 100_667);
+    await undo(agreementId);
+    assert.equal(await recordedBalance(agreed), 100_000);
+    const allocation = await db.paymentAllocation.findFirstOrThrow({
+      where: { installmentId: granted.installmentId },
+    });
+    assert.equal(allocation.grantsPunctuality, true);
+  });
+});
+
 type Step = { date: string; amountCents: number; charges?: ManualCharges };
 const SEQUENCES = 20;
 const DUE_DATE = "2026-01-31";
@@ -281,17 +376,58 @@ async function payInOrder(item: Item, pick: (below: number) => number): Promise<
   return steps;
 }
 
+/** One of the payments, cancelled in full or in part; null for sequences without it. */
+type Mistake = { step: Step; amountCents: number } | null;
+
+function randomMistake(steps: Step[], pick: (below: number) => number): Mistake {
+  const step = steps[pick(steps.length)];
+  if (!step || pick(3) === 0) return null;
+  const whole = pick(2) === 0;
+  return { step, amountCents: whole ? step.amountCents : 1 + pick(step.amountCents) };
+}
+
+/** Enters the payments and cancels the mistaken one any time after it was entered. */
+async function enter(
+  item: Item,
+  input: { steps: Step[]; mistake: Mistake; pick: (below: number) => number },
+): Promise<void> {
+  const { steps, mistake, pick } = input;
+  const from = mistake ? steps.indexOf(mistake.step) : -1;
+  const at = from + pick(steps.length - from);
+  let mistaken: { id: string; amountCents: number } | null = null;
+  for (const [index, step] of steps.entries()) {
+    const entry = await pay(item, step);
+    if (index === from) mistaken = entry;
+    if (mistake && mistaken && index === at) await cancel(mistaken, mistake.amountCents);
+  }
+}
+
+/** The list and the settlement of the last payment's date must be the same money. */
+async function assertAgrees(
+  item: Item,
+  { last, context }: { last: string; context: string },
+): Promise<void> {
+  const { line } = await preview(item, { date: last });
+  const listed = await recordedBalance(item);
+  assert.equal(line?.quote.balanceCents, listed, context);
+  assert.equal(line?.quote.newInterestCents, 0, context);
+}
+
 void describe("any entry order ends on the same cents as the order of the payments", () => {
   for (let seed = 1; seed <= SEQUENCES; seed += 1)
     void it(`seed ${seed}`, async () => {
       const pick = random(seed);
+      const steps = await payInOrder(await fixture(), pick);
+      const mistake = randomMistake(steps, pick);
       const ordered = await fixture();
-      const steps = await payInOrder(ordered, pick);
-      const mixed = await fixture();
+      await enter(ordered, { steps, mistake, pick: (below) => below - 1 });
       const entered = shuffled(steps, pick);
-      for (const step of entered) await pay(mixed, step);
-      const context = JSON.stringify(entered);
+      const mixed = await fixture();
+      await enter(mixed, { steps: entered, mistake, pick });
+      const context = JSON.stringify({ entered, mistake });
       assert.equal(await recordedBalance(mixed), await recordedBalance(ordered), context);
+      const last = steps.at(-1)?.date ?? DUE_DATE;
+      for (const item of [mixed, ordered]) await assertAgrees(item, { last, context });
       const later = await preview(mixed, { date: "2026-04-30" });
       const expected = await preview(ordered, { date: "2026-04-30" });
       assert.equal(

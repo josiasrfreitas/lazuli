@@ -11,11 +11,19 @@ const installmentState = z.object({
   suspendedUntil: z.string().nullable(),
   overdueEmailSentAt: z.string().nullable(),
   sequenceNumber: z.number(),
+  /** Card fee agreed for a book's installment; absent from records older than it. */
+  cardFeeCents: z.number().nullable().optional(),
   deleted: z.boolean(),
   waived: z.boolean(),
   paidCents: z.number(),
   adjustmentIds: z.array(z.string()),
   agreementIds: z.array(z.string()),
+});
+/** Totals of a book, which follow the amounts of its installments. */
+const saleState = z.object({
+  chargedAmountCents: z.number().nullable(),
+  cardFeeCents: z.number().nullable(),
+  quotedInstallmentCents: z.number(),
 });
 const contractState = z.record(z.union([z.string(), z.number(), z.null()]));
 
@@ -23,7 +31,9 @@ const contractState = z.record(z.union([z.string(), z.number(), z.null()]));
 export const undoDataSchema = z.object({
   /** Only the contract fields that changed. */
   contract: z.object({ before: contractState, after: contractState }),
-  orders: z.array(z.object({ id: z.string(), dueDay: z.number() })),
+  orders: z.array(
+    z.object({ id: z.string(), dueDay: z.number(), sale: saleState.nullable().optional() }),
+  ),
   installments: z.array(
     z.object({
       id: z.string(),
@@ -91,6 +101,7 @@ function installmentRow(row: StoredRow): Row {
       suspendedUntil: row.suspendedUntil && toDateOnlyString(row.suspendedUntil),
       overdueEmailSentAt: row.overdueD30EmailSentAt?.toISOString() ?? null,
       sequenceNumber: row.sequenceNumber,
+      cardFeeCents: row.plannedCardFeeCents,
       deleted: row.deletedAt !== null,
       waived: row.waivedAt !== null,
       paidCents: row.allocations.reduce((sum, line) => sum + remainingAllocationCents(line), 0),
@@ -103,7 +114,7 @@ function installmentRow(row: StoredRow): Row {
   };
 }
 
-/** Terms and tuition of one contract, removed installments included. */
+/** Terms, tuition and books of one contract, removed installments included. */
 export async function readTuitionState(
   database: FinanceDatabase,
   contractId: string,
@@ -116,8 +127,14 @@ export async function readTuitionState(
   for (const [field, value] of Object.entries(terms))
     contract[field] = value !== null && typeof value === "object" ? value.toNumber() : value;
   const orders = await database.order.findMany({
-    where: { contractId, kind: "TUITION", cancelledAt: null },
-    select: { id: true, dueDay: true },
+    where: { contractId, kind: { in: ["TUITION", "MATERIAL"] }, cancelledAt: null },
+    select: {
+      id: true,
+      dueDay: true,
+      material: {
+        select: { chargedAmountCents: true, cardFeeCents: true, quotedInstallmentCents: true },
+      },
+    },
     orderBy: { id: "asc" },
   });
   const rows = await database.installment.findMany({
@@ -130,7 +147,7 @@ export async function readTuitionState(
   });
   return {
     contract,
-    orders,
+    orders: orders.map(({ material, ...order }) => ({ ...order, sale: material })),
     installments: new Map(rows.map((row) => [row.id, installmentRow(row)])),
   };
 }
@@ -151,7 +168,10 @@ export function undoData(before: TuitionState, after: TuitionState): UndoData {
   );
   const pick = (state: ContractState): ContractState =>
     Object.fromEntries(fields.map((field) => [field, state[field] ?? null]));
+  // A book bought here has its own way back, so only orders that already existed count.
+  const known = new Set(before.orders.map((row) => row.id));
   const installments = [...after.installments].flatMap(([id, row]) => {
+    if (!known.has(row.orderId)) return [];
     const previous = before.installments.get(id)?.state ?? null;
     if (previous && sameState(previous, row.state)) return [];
     return [{ id, orderId: row.orderId, before: previous, after: row.state }];

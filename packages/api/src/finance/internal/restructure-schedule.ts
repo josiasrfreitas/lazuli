@@ -12,11 +12,18 @@ type Line = { sequenceNumber: number; dueDate: string; amountCents: number };
 type Removal = Line & { installmentId: string; chargesCents: number };
 type Renumbered = { installmentId: string; from: number; to: number };
 /** Limits staff may cross on purpose; the preview names each one before confirmation. */
-export type RestructureWarning = { sequenceNumber: number; dueDate: string } & (
+export type RestructureWarning = {
+  sequenceNumber: number;
+  dueDate: string;
+  /** Only for a book's installment; tuition has none. */
+  materialName?: string;
+} & (
   | { code: "OUTSIDE_TERM" | "PAST_DUE_DATE" | "HAS_PAYMENTS" | "WAIVED" }
   | { code: "CHARGES_CHANGED" | "POSTED_INTEREST"; beforeCents: number; afterCents: number }
 );
-type WithoutLine<T> = T extends object ? Omit<T, "sequenceNumber" | "dueDate"> : never;
+type WithoutLine<T> = T extends object
+  ? Omit<T, "sequenceNumber" | "dueDate" | "materialName">
+  : never;
 type Warning = WithoutLine<RestructureWarning>;
 export type OrderChange = {
   orderId: string | null;
@@ -35,7 +42,7 @@ export type Term = {
   endsOn: string | null;
   resultingEndsOn: string | null;
 };
-type Order = { id: string; kind: string };
+type Order = { id: string; kind: string; material: { name: string } | null };
 type Context = {
   term: Term;
   orders: Order[];
@@ -82,14 +89,14 @@ function append(plan: TuitionChange, line: Omit<Line, "sequenceNumber">): void {
   plan.afterCents += amountCents;
 }
 
-function initialPlan(orderId: string, items: SettlementItem[]): TuitionChange {
+function initialPlan({ id: orderId, material }: Order, items: SettlementItem[]): TuitionChange {
   const beforeCents = items
     .filter((item) => item.orderId === orderId)
     .reduce((sum, item) => sum + adjustedPrincipalCents(item), 0);
   return {
     orderId,
-    kind: "TUITION",
-    materialName: null,
+    kind: material ? "MATERIAL" : "TUITION",
+    materialName: material?.name ?? null,
     beforeCents,
     afterCents: beforeCents,
     removed: [],
@@ -239,19 +246,26 @@ function addWarnings(
   return warnings;
 }
 
+const named = ({ materialName }: OrderChange): { materialName?: string } =>
+  materialName === null ? {} : { materialName };
+
 export function tuitionWarnings(
   changes: OrderChange[],
   context: Pick<Context, "term" | "today">,
 ): RestructureWarning[] {
   const added = changes.flatMap((plan) =>
     plan.added.map((line) => ({
-      line: { sequenceNumber: line.sequenceNumber, dueDate: line.dueDate },
+      line: { ...named(plan), sequenceNumber: line.sequenceNumber, dueDate: line.dueDate },
       warnings: addWarnings(line, context),
     })),
   );
   const moved = changes.flatMap((plan) =>
     plan.moved.map((row) => ({
-      line: { sequenceNumber: row.resultingSequenceNumber, dueDate: row.resultingDueDate },
+      line: {
+        ...named(plan),
+        sequenceNumber: row.resultingSequenceNumber,
+        dueDate: row.resultingDueDate,
+      },
       warnings: moveWarnings(row, context),
     })),
   );
@@ -260,6 +274,18 @@ export function tuitionWarnings(
     .flatMap(({ line, warnings }) => warnings.map((warning) => ({ ...warning, ...line })));
 }
 
+/** A book's installment changes date and amount; its other changes go through the sale. */
+function assertChangeable(
+  order: Order | undefined,
+  ...[operations, operation]: [Operation[], TuitionOperation]
+): asserts order is Order {
+  if (!order || (order.kind !== "TUITION" && operation.type !== "MOVE"))
+    throw badRequest("Selecione mensalidades deste contrato.");
+  if (operations.some((row) => row.type === "CANCEL_MATERIAL" && row.orderId === order.id))
+    throw badRequest("Cancele o material ou mude a parcela dele, não os dois de uma vez.");
+}
+
+/** Changes to installments that already exist: tuition, and the date and amount of books. */
 export function tuitionChanges(operations: Operation[], context: Context): TuitionChange[] {
   const plans = new Map<string, TuitionChange>();
   const tuition = operations.filter(
@@ -272,9 +298,9 @@ export function tuitionChanges(operations: Operation[], context: Context): Tuiti
   for (const operation of tuition) {
     const selected = sources(operation, context);
     const id = operation.type === "ADD" ? operation.orderId : selected[0]!.orderId;
-    const order = context.orders.find((row) => row.id === id && row.kind === "TUITION");
-    if (!order) throw badRequest("Selecione mensalidades deste contrato.");
-    const plan = plans.get(id) ?? initialPlan(id, context.items);
+    const order = context.orders.find((row) => row.id === id);
+    assertChangeable(order, operations, operation);
+    const plan = plans.get(id) ?? initialPlan(order, context.items);
     plans.set(id, plan);
     applyOperation(plan, { operation, selected, context });
   }

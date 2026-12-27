@@ -9,10 +9,10 @@ import { toDateOnlyString } from "./shared.js";
 
 type Adjustment = SettlementItem["adjustments"][number];
 
-/** Entries that fit later facts to a payment dated before them (see `settlement-corrections`). */
+/** Entries that fit the others to a receipt entered out of order or cancelled. */
 export const CORRECTION_REASONS = {
-  BACKDATED_INTEREST: "Juros estornados por pagamento com data anterior",
-  BACKDATED_FORGIVENESS: "Perdão de encargos ajustado por pagamento com data anterior",
+  BACKDATED_INTEREST: "Juros recalculados pela ordem real dos recebimentos",
+  BACKDATED_FORGIVENESS: "Perdão de encargos recalculado pela ordem real dos recebimentos",
 } as const;
 
 export const isBackdatedCorrection = (row: Pick<Adjustment, "role">): boolean =>
@@ -22,28 +22,52 @@ export function adjustmentDate(row: Pick<Adjustment, "effectiveDate" | "createdA
   return row.effectiveDate ? toDateOnlyString(row.effectiveDate) : saoPauloDateOnly(row.createdAt);
 }
 
-function adjustmentFacts(rows: Adjustment[]): SettlementPayment[] {
-  return rows.map((row) => ({
-    date: adjustmentDate(row),
-    amountCents: row.amountCents,
-    recordedAt: recordedWith(row, rows).toISOString(),
-    ...waiverOf(row),
-  }));
+function adjustmentFacts(item: SettlementItem, rows: Adjustment[]): SettlementPayment[] {
+  return rows.map((row) => {
+    const sourceId = row.paymentAllocationId ?? row.agreementId;
+    return {
+      date: adjustmentDate(row),
+      amountCents: row.amountCents,
+      recordedAt: recordedAt(item, row).toISOString(),
+      ...(sourceId ? { sourceId } : {}),
+      ...waiverOf(row),
+    };
+  });
 }
 
-/** A correction counts from when the waiver it fits was recorded: before that day's payment. */
-function recordedWith(row: Adjustment, rows: Adjustment[]): Date {
+/** A correction counts from when its receipt or negotiation was recorded, not from today. */
+function recordedAt(item: SettlementItem, row: Adjustment): Date {
   if (row.role !== "BACKDATED_FORGIVENESS") return row.createdAt;
-  const waivers = rows.filter(
-    (other) =>
-      !isBackdatedCorrection(other) &&
-      other.amountCents < 0 &&
-      adjustmentDate(other) === adjustmentDate(row),
-  );
-  return (
-    waivers.toSorted((left, right) => +left.createdAt - +right.createdAt).at(-1)?.createdAt ??
-    row.createdAt
-  );
+  const receipt = item.allocations.find((entry) => entry.id === row.paymentAllocationId);
+  const agreement = item.agreements.find((entry) => entry.id === row.agreementId);
+  return receipt?.paymentEntry.createdAt ?? agreement?.createdAt ?? row.createdAt;
+}
+
+/** Waivers chosen when nothing was open left no entry, but still hold if that changes. */
+function pendingWaivers(item: SettlementItem): SettlementPayment[] {
+  return item.allocations
+    .filter((row) => standingCents(row) > 0)
+    .flatMap((row) => {
+      const recorded = new Set(
+        item.adjustments
+          .filter((entry) => entry.paymentAllocationId === row.id)
+          .map((entry) => entry.role),
+      );
+      const fact = {
+        date: toDateOnlyString(row.paymentEntry.date),
+        amountCents: 0,
+        sourceId: row.id,
+        recordedAt: row.paymentEntry.createdAt.toISOString(),
+      };
+      return [
+        ...(row.replacesInterest && !recorded.has("RECEIPT_REPLACED_INTEREST")
+          ? [{ ...fact, waives: "newInterest" as const }]
+          : []),
+        ...(row.forgivesCharges && !recorded.has("RECEIPT_FORGIVENESS")
+          ? [{ ...fact, waives: "everything" as const }]
+          : []),
+      ];
+    });
 }
 
 /** What a waiver was meant to take back, so it can be fitted when an earlier payment appears. */
@@ -85,9 +109,18 @@ export function settlementHistory(
           recordedAt: line.reversal.createdAt.toISOString(),
         })),
     ),
-    principalAdjustments: adjustmentFacts(others.filter((row) => !isCharge(row))),
-    chargeAdjustments: adjustmentFacts(others.filter((row) => isCharge(row))),
-    postedInterest: adjustmentFacts(posted),
+    principalAdjustments: adjustmentFacts(
+      item,
+      others.filter((row) => !isCharge(row)),
+    ),
+    chargeAdjustments: [
+      ...adjustmentFacts(
+        item,
+        others.filter((row) => isCharge(row)),
+      ),
+      ...pendingWaivers(item),
+    ],
+    postedInterest: adjustmentFacts(item, posted),
     suspensions: item.agreements.flatMap((row) =>
       row.newDueDate === null
         ? []
@@ -115,6 +148,15 @@ export function standingCents(row: SettlementItem["allocations"][number]): numbe
 /** What is still held from a receipt, after cancellations and refunds. */
 export function netCents(row: SettlementItem["allocations"][number]): number {
   return row.reversals.reduce((sum, line) => sum - line.amountCents, row.amountCents);
+}
+
+/** What the lists show as owed: everything on the books, less what is still held. */
+export function listedBalanceCents(item: SettlementItem): number {
+  return (
+    item.amountCents +
+    item.adjustments.reduce((sum, row) => sum + row.amountCents, 0) -
+    item.allocations.reduce((sum, row) => sum + netCents(row), 0)
+  );
 }
 
 /** The date of the last thing that counts; a cancelled receipt no longer does. */
