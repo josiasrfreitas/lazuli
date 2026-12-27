@@ -137,6 +137,8 @@ void it("keeps the first due date of a renewal, and accepts one outside the term
   assert.equal(value("renewal-first-due"), "10/01/2027");
   assert.equal(warned(), true);
   await step(copyPt.review);
+  assert.equal(value("renewal-first-due"), undefined);
+  assert.equal(warned(), true);
   const submit = (): Promise<void> => settle(() => document.querySelector("form")?.requestSubmit());
   await submit();
   // Values unlike the usual ones are confirmed once before they are sent.
