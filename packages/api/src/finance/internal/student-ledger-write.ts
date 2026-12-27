@@ -118,10 +118,10 @@ function leaving(
 /** Works out again what the receipts that stay were charged; says why when they do not fit. */
 export async function settleRest(
   { database, actor }: LedgerContext,
-  installmentIds: string[],
+  left: { installmentIds: string[]; paymentAllocationIds: string[] },
 ): Promise<TRPCError | null> {
   try {
-    await settleCancellation(database, { installmentIds, staffUserId: actor.id });
+    await settleCancellation(database, { ...left, staffUserId: actor.id });
     return null;
   } catch (error) {
     // Another receipt may still come in and make them fit, so it only matters in the end.
@@ -142,16 +142,16 @@ async function takeBackMoney(
       .map((plan) => ({ id: plan.id, receiptIds: leaving(plan, { reach, context }) }))
       .filter(({ receiptIds }) => receiptIds.length > 0);
     if (rows.length === 0) continue;
-    await takeBackReceipts(
+    const paymentAllocationIds = await takeBackReceipts(
       context,
       rows.flatMap(({ id, receiptIds }) =>
         receiptIds.map((receiptId) => ({ chargeId: id, receiptId })),
       ),
     );
-    misfit = await settleRest(
-      context,
-      rows.map(({ id }) => id),
-    );
+    misfit = await settleRest(context, {
+      installmentIds: rows.map(({ id }) => id),
+      paymentAllocationIds,
+    });
     for (const student of students) student.now = await readFacts(context, student.studentId);
   }
   return misfit;

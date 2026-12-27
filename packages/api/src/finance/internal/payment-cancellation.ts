@@ -85,10 +85,12 @@ async function enterAgain(
   input: Reversal & { item: SettlementItem },
 ): Promise<boolean> {
   const { item, paymentAllocationIds, staffUserId } = input;
-  const cancelled = item.allocations.find((row) => paymentAllocationIds.includes(row.id));
-  if (!cancelled || !postsInterest(item)) return false;
+  const cancelled = item.allocations
+    .filter((row) => paymentAllocationIds.includes(row.id))
+    .map((row) => +row.paymentEntry.createdAt);
+  if (cancelled.length === 0 || !postsInterest(item)) return false;
   const { item: after, misfits } = replaySettlement(item, {
-    since: cancelled.paymentEntry.createdAt,
+    since: new Date(Math.min(...cancelled)),
   });
   if (misfits.length > 0) return false;
   await persistReplay(database, { before: item, after, staffUserId, now: new Date() });
@@ -96,7 +98,7 @@ async function enterAgain(
 }
 
 /** A refund may be dated before other receipts, which then found more owed than they were told. */
-export async function settleRefund(database: FinanceDatabase, input: Reversal): Promise<void> {
+export async function settleRefund(database: FinanceDatabase, input: Holdings): Promise<void> {
   await dropEmptyHoldings(database, input);
   await linkEntries(database, input.installmentIds);
   const items = await loadSettlementItems(database, input.installmentIds);

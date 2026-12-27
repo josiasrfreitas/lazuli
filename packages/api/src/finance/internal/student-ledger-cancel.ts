@@ -5,7 +5,7 @@ import { dropEmptyHoldings } from "./payment-cancellation.js";
 import { remainingAllocationCents } from "./payment-net.js";
 import type { LedgerContext } from "./student-ledger-context.js";
 import { NO_METHOD } from "./student-ledger-query.js";
-import { toDateOnly, type FinanceDatabase } from "./shared.js";
+import { sortStrings, toDateOnly, type FinanceDatabase } from "./shared.js";
 
 const allocationSelect = {
   id: true,
@@ -49,35 +49,52 @@ async function findAllocations(
     select: allocationSelect,
   });
 }
-const receiptOf = ({ id, receiptId }: Found): string => receiptId ?? id;
+type Owned = Pick<Found, "id" | "receiptId" | "installmentId" | "creditFromId">;
+/** The charge a part of a receipt belongs to, wherever its money went. */
+const ownerOf = (row: Owned): ChargeReceipt => ({
+  chargeId: row.creditFromId ?? row.installmentId,
+  receiptId: row.receiptId ?? row.id,
+});
+export const receiptKey = ({ chargeId, receiptId }: ChargeReceipt): string =>
+  `${chargeId}:${receiptId}`;
 
-/** Refuses to enter a receipt with the identity of money that is on another charge. */
+/** One request at a time enters a receipt, so that nobody checks an identity about to be used. */
+async function lockReceipts(database: FinanceDatabase, receiptIds: string[]): Promise<void> {
+  for (const id of sortStrings([...new Set(receiptIds)]))
+    await database.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`receipt:${id}`}, 0))`;
+}
+
+/**
+ * Refuses to enter a receipt with the identity of money that is on another charge. One that was
+ * already on this charge may always come back, even when old records repeat its identity.
+ */
 export async function assertNewReceipts(
   database: FinanceDatabase,
   receipts: ChargeReceipt[],
 ): Promise<void> {
   const ids = receipts.map(({ receiptId }) => receiptId);
-  const known = await database.paymentAllocation.findMany({
-    where: { OR: [{ receiptId: { in: ids } }, { id: { in: ids } }] },
+  await lockReceipts(database, ids);
+  const rows = await database.paymentAllocation.findMany({
+    where: { OR: [{ receiptId: { in: ids } }, { id: { in: ids }, receiptId: null }] },
     select: { id: true, receiptId: true, installmentId: true, creditFromId: true },
   });
-  const owners = new Map(receipts.map(({ chargeId, receiptId }) => [receiptId, chargeId]));
-  const foreign = known.some(
-    (row) => owners.get(row.receiptId ?? row.id) !== (row.creditFromId ?? row.installmentId),
-  );
-  if (owners.size < receipts.length || foreign)
+  const known = new Set(rows.map((row) => receiptKey(ownerOf(row))));
+  const used = [...rows.map((row) => ownerOf(row).receiptId), ...ids];
+  const isTaken = (receipt: ChargeReceipt): boolean =>
+    !known.has(receiptKey(receipt)) && used.filter((id) => id === receipt.receiptId).length > 1;
+  if (receipts.some((receipt) => isTaken(receipt)))
     throw conflict(
       "Este recebimento já foi usado em outra cobrança. Nada foi salvo; atualize a página e receba de novo.",
     );
 }
 
-/** The payment each receipt was last part of, standing or not. */
+/** The payment each receipt was last part of, standing or not, by its key. */
 export async function receiptOrigins(
   database: FinanceDatabase,
   receipts: ChargeReceipt[],
 ): Promise<Map<string, ReceiptOrigin>> {
   const rows = await findAllocations(database, receipts);
-  return new Map(rows.map((row) => [receiptOf(row), row.paymentEntry]));
+  return new Map(rows.map((row) => [receiptKey(ownerOf(row)), row.paymentEntry]));
 }
 
 type Line = { allocation: Found; cents: number };
@@ -181,13 +198,14 @@ export async function refundReceipt(
 /**
  * Takes receipts off their charges, with what was written because of them. A correction leaves a
  * reversal and a new receipt with the same identity, so nothing that was recorded is erased.
+ * Answers with the allocations that left, for what came after them to be worked out again.
  */
 export async function takeBackReceipts(
   context: LedgerContext,
   receipts: ChargeReceipt[],
-): Promise<void> {
+): Promise<string[]> {
   const { database, actor, now } = context;
-  if (receipts.length === 0) return;
+  if (receipts.length === 0) return [];
   const found = await findAllocations(database, receipts);
   const standing = standingOf(found);
   for (const entryId of new Set(standing.map(({ allocation }) => allocation.paymentEntryId)))
@@ -203,4 +221,5 @@ export async function takeBackReceipts(
     installmentIds: found.map(({ installmentId }) => installmentId),
     staffUserId: actor.id,
   });
+  return standing.map(({ allocation }) => allocation.id);
 }
