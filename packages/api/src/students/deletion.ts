@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { TransactionClient } from "@lazuli/db";
 import type { StudentDeletion } from "@lazuli/validators";
-import { lockStudentEnrollment } from "../enrollment/data.js";
+import { membershipSelect, returningSeats, type FullClass } from "../enrollment/returning-seats.js";
 import {
   lockOrderInstallments,
   readStudentRemovalFinance,
@@ -10,6 +10,7 @@ import {
 import { badRequest, notFound } from "../trpc/errors.js";
 import { stampStudent, studentOrderIds } from "./deletion-cascade.js";
 import { STUDENT_NOT_FOUND_MESSAGE } from "./errors.js";
+import { lockStudentContracts } from "./lock.js";
 
 export type StudentDeletionPreview = StudentRemovalFinance & {
   studentId: string;
@@ -97,7 +98,7 @@ export async function deleteStudent({
   now,
 }: Input & { values: StudentDeletion }): Promise<{ id: string; preview: StudentDeletionPreview }> {
   const studentId = values.id;
-  await lockStudent(database, studentId);
+  await lockStudentContracts(database, studentId);
   const orderIds = await studentOrderIds(database, { studentId, deletedAt: null });
   await lockOrderInstallments(database, orderIds);
   const preview = await previewStudentDeletion({ database, id: studentId, now });
@@ -115,52 +116,27 @@ export async function deleteStudent({
 export async function restoreStudent({
   database,
   id,
-}: Pick<Input, "database"> & { id: string }): Promise<{ id: string; studentName: string }> {
-  await lockStudent(database, id);
+}: Pick<Input, "database"> & { id: string }): Promise<{
+  id: string;
+  studentName: string;
+  /** Classes left above their size: allowed, but staff must know. */
+  overCapacity: FullClass[];
+}> {
+  await lockStudentContracts(database, id);
   const student = await database.student.findFirst({
     where: { id, deletedAt: { not: null } },
     select: { fullName: true, deletedAt: true },
   });
   if (!student?.deletedAt) throw notFound("Não há cadastro excluído para restaurar.");
-  await assertVipSeatsFree(database, { studentId: id, deletedAt: student.deletedAt });
-  await stampStudent(database, { studentId: id, from: student.deletedAt, to: null });
-  return { id, studentName: student.fullName };
-}
-
-/** Another pupil may have taken the only seat of a VIP class while the student was deleted. */
-async function assertVipSeatsFree(
-  database: TransactionClient,
-  { studentId, deletedAt }: { studentId: string; deletedAt: Date },
-): Promise<void> {
-  const enrollments = await database.enrollment.findMany({
-    where: { studentId, deletedAt, class: { scheduleType: "VIP" } },
-    select: {
-      classId: true,
-      entryDate: true,
-      exitDate: true,
-      class: { select: { portalClassName: true } },
-    },
+  const memberships = await database.enrollment.findMany({
+    where: { studentId: id, deletedAt: student.deletedAt },
+    select: membershipSelect,
   });
-  for (const { classId, entryDate, exitDate, class: schoolClass } of enrollments) {
-    const occupied = await database.enrollment.count({
-      where: {
-        classId,
-        deletedAt: null,
-        ...(exitDate && { entryDate: { lt: exitDate } }),
-        OR: [{ exitDate: null }, { exitDate: { gt: entryDate } }],
-      },
-    });
-    if (occupied > 0)
-      throw badRequest(
-        `A turma VIP ${schoolClass.portalClassName} já foi ocupada por outro aluno neste período.`,
-      );
-  }
-}
-
-async function lockStudent(database: TransactionClient, id: string): Promise<void> {
-  await lockStudentEnrollment(database, id);
-  await database.$queryRaw`SELECT id FROM "Student" WHERE id = ${id}::uuid FOR UPDATE`;
-  await database.$queryRaw`
-    SELECT id FROM "Contract" WHERE student_id = ${id}::uuid ORDER BY id FOR UPDATE
-  `;
+  const { vipTaken, overCapacity } = await returningSeats(database, memberships);
+  if (vipTaken.length > 0)
+    throw badRequest(
+      `A turma VIP ${vipTaken.join(", ")} já foi ocupada por outro aluno neste período. Encerre a matrícula dele em Turmas antes de restaurar.`,
+    );
+  await stampStudent(database, { studentId: id, from: student.deletedAt, to: null });
+  return { id, studentName: student.fullName, overCapacity };
 }

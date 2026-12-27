@@ -404,7 +404,7 @@ export const studentsRouter = router({
     return { id };
   }),
   restore: removalProcedure.input(studentIdInputSchema).mutation(async ({ ctx, input }) => {
-    const { id } = await activityTransaction(ctx, {
+    const { id, overCapacity } = await activityTransaction(ctx, {
       action: "students.restore",
       options: { timeout: REMOVAL_TIMEOUT_MS },
       work: (database) => restoreStudent({ database, id: input.id }),
@@ -412,7 +412,7 @@ export const studentsRouter = router({
         subject: { type: "student", id: input.id, name: studentName },
       }),
     });
-    return { id };
+    return { id, overCapacity };
   }),
   setStatus: adminProcedure.input(studentSetStatusInputSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
