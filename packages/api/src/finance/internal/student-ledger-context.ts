@@ -1,4 +1,4 @@
-import { saoPauloDateOnly, type SettlementHistory } from "@lazuli/domain";
+import { saoPauloDateOnly, type ReceiptChoice, type SettlementHistory } from "@lazuli/domain";
 import type { LedgerCharge, LedgerEnrollment, SaveStudentLedgerInput } from "@lazuli/validators";
 import type { Target } from "./student-ledger-funding.js";
 import type { FinanceDatabase } from "./shared.js";
@@ -29,6 +29,15 @@ export type ChargePlan = {
   enrollment: LedgerEnrollment | undefined;
   sent: Target[];
   targets: Target[];
+  /** Receipts to enter with a decision already made, instead of one found from what was sent. */
+  posted?: {
+    receipt: LedgerCharge["receipts"][number];
+    own: number;
+    choice: ReceiptChoice;
+    /** Gives up whatever the receipt leaves owed. */
+    writtenOff: boolean;
+    targets: Target[];
+  }[];
 };
 
 const MIN_REASON = 3;

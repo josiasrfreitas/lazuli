@@ -1,5 +1,7 @@
+import { TRPCError } from "@trpc/server";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
 import { badRequest, conflict } from "../../trpc/errors.js";
+import { settleCancellation } from "./payment-cancellation.js";
 import { loadSettlementItems } from "./settlement-data.js";
 import { listedBalanceCents } from "./settlement-history.js";
 import { takeBackReceipts } from "./student-ledger-cancel.js";
@@ -8,6 +10,7 @@ import { chosenReceipt } from "./student-ledger-choice.js";
 import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
 import { factsChange, factsDifference, plainFacts, type Facts } from "./student-ledger-facts.js";
 import {
+  changedReceipts,
   fundingOf,
   keptReceipts,
   nothingToPost,
@@ -17,15 +20,16 @@ import {
   type Target,
 } from "./student-ledger-funding.js";
 import { enterReceipts } from "./student-ledger-receipts.js";
+import { writeRefunds } from "./student-ledger-refunds.js";
 import { recordEnrollment } from "./student-ledger-registration.js";
 import { readStudentLedger } from "./student-ledger.js";
 
 /** What one student's ledger has to say in the end. */
 export type LedgerGoal = { studentId: string; wanted: Facts };
 type Known = Facts & Pick<StudentLedger, "timelines">;
-type Student = LedgerGoal & { now: Known };
+export type Student = LedgerGoal & { now: Known };
 
-async function readFacts(context: LedgerContext, studentId: string): Promise<Known> {
+export async function readFacts(context: LedgerContext, studentId: string): Promise<Known> {
   const { enrollments, charges, timelines } = await readStudentLedger(context.database, {
     studentId,
     now: context.now,
@@ -44,7 +48,7 @@ const written = (plain: LedgerCharge[], rows: LedgerCharge[]): Map<string, Ledge
 };
 
 /** Charges that change by themselves or whose money goes somewhere else than it did. */
-function plansOf({ studentId, now, wanted }: Student): ChargePlan[] {
+export function plansOf({ studentId, now, wanted }: Student): ChargePlan[] {
   const plain = { now: plainFacts(now), wanted: plainFacts(wanted) };
   const changed = new Set(factsChange(plain.now, plain.wanted).charges.map(({ id }) => id));
   const sent = fundingOf(plain.now);
@@ -94,43 +98,61 @@ function fits(plan: ChargePlan, context: LedgerContext): boolean {
   return wanted.receipts.length > now.receipts.length || nothingToPost(posting);
 }
 
-/** The newest receipts that have to leave: the ones that changed, or else the last one. */
+type Reach = "CHANGED" | "SINCE_CHANGED" | "ALL";
+const REACHES: Reach[] = ["CHANGED", "SINCE_CHANGED", "ALL"];
+
+/** The receipts that have to leave for the charge to be able to end as it was previewed. */
 function leaving(
   plan: ChargePlan,
-  { all, context }: { all: boolean; context: LedgerContext },
+  { reach, context }: { reach: Reach; context: LedgerContext },
 ): string[] {
   const { now, wanted } = plan;
   if (!now || fits(plan, context)) return [];
-  const kept = all || !wanted ? 0 : keptReceipts(now.receipts, wanted.receipts, "BY_DATE");
+  if (reach === "CHANGED") return changedReceipts(now.receipts, wanted?.receipts ?? []);
+  const kept =
+    reach === "ALL" || !wanted ? 0 : keptReceipts(now.receipts, wanted.receipts, "BY_DATE");
   const from = Math.min(kept, now.receipts.length - 1);
   return now.receipts.slice(from).map(({ id }) => id);
 }
 
-/** Tries to keep the oldest receipts as they are; when the rest does not fit them, all leave. */
-async function takeBackMoney(context: LedgerContext, students: Student[]): Promise<void> {
-  const refunded = new Set<string>();
-  for (const all of [false, true]) {
-    const receiptIds = students.flatMap((student) =>
-      plansOf(student).flatMap((plan) => leaving(plan, { all, context })),
-    );
-    if (receiptIds.length === 0) break;
-    await takeBackReceipts(context, { receiptIds, refunded });
-    for (const student of students) student.now = await readFacts(context, student.studentId);
+/** Works out again what the receipts that stay were charged; says why when they do not fit. */
+export async function settleRest(
+  { database, actor }: LedgerContext,
+  installmentIds: string[],
+): Promise<TRPCError | null> {
+  try {
+    await settleCancellation(database, { installmentIds, staffUserId: actor.id });
+    return null;
+  } catch (error) {
+    // Another receipt may still come in and make them fit, so it only matters in the end.
+    if (error instanceof TRPCError && error.code === "BAD_REQUEST") return error;
+    throw error;
   }
-  const missing = context.refunds.find(({ receiptId }) => !refunded.has(receiptId));
-  if (missing)
-    throw badRequest("A devolução é de um recebimento que não mudou. Atualize a página.");
 }
 
-function assertRefundsMatch({ refunds }: LedgerContext, students: Student[]): void {
-  const receipts = (side: "now" | "wanted"): Map<string, LedgerCharge["receipts"][number]> =>
-    byId(students.flatMap((student) => student[side].charges.flatMap((row) => row.receipts)));
-  const [before, after] = [receipts("now"), receipts("wanted")];
-  for (const { receiptId, cents } of refunds) {
-    const left = (before.get(receiptId)?.cents ?? 0) - (after.get(receiptId)?.cents ?? 0);
-    if (left <= 0 || left !== (cents ?? before.get(receiptId)?.cents))
-      throw badRequest("O valor devolvido não bate com o que saiu do recebimento.");
+/** Only what changed leaves; when the rest does not fit it, what came later leaves too, or all. */
+async function takeBackMoney(
+  context: LedgerContext,
+  students: Student[],
+): Promise<TRPCError | null> {
+  let misfit: TRPCError | null = null;
+  for (const reach of REACHES) {
+    const plans = students.flatMap((student) => plansOf(student));
+    const rows = plans
+      .map((plan) => ({ id: plan.id, receiptIds: leaving(plan, { reach, context }) }))
+      .filter(({ receiptIds }) => receiptIds.length > 0);
+    if (rows.length === 0) continue;
+    await takeBackReceipts(
+      context,
+      rows.flatMap(({ receiptIds }) => receiptIds),
+    );
+    misfit = await settleRest(
+      context,
+      rows.map(({ id }) => id),
+    );
+    for (const student of students) student.now = await readFacts(context, student.studentId);
   }
+  return misfit;
 }
 
 async function restoreRemoved(context: LedgerContext, student: Student): Promise<void> {
@@ -179,9 +201,10 @@ export async function reachLedger(
   const students: Student[] = [];
   for (const goal of goals)
     students.push({ ...goal, now: await readFacts(context, goal.studentId) });
-  assertRefundsMatch(context, students);
   for (const student of students) await restoreRemoved(context, student);
-  await takeBackMoney(context, students);
+  if (await writeRefunds(context, students))
+    for (const student of students) student.now = await readFacts(context, student.studentId);
+  const misfit = await takeBackMoney(context, students);
   const payerId = context.payerId ?? (await payerOf(context));
   const touched: string[] = [];
   for (const student of students) {
@@ -203,14 +226,18 @@ export async function reachLedger(
     students.flatMap((student) => plansOf(student)),
   );
   await assertBooks(context, [...new Set(touched)]);
-  return confirm(context, students);
+  return confirm(context, { students, misfit });
 }
 
-async function confirm(context: LedgerContext, students: Student[]): Promise<Map<string, Facts>> {
+async function confirm(
+  context: LedgerContext,
+  { students, misfit }: { students: Student[]; misfit: TRPCError | null },
+): Promise<Map<string, Facts>> {
   const reached = new Map<string, Facts>();
   for (const { studentId, wanted } of students) {
     const found = await readFacts(context, studentId);
     const difference = factsDifference(wanted, found);
+    if (difference && misfit) throw misfit;
     if (difference)
       throw conflict(`Nada foi salvo: a conta do sistema ficou diferente da prévia. ${difference}`);
     reached.set(studentId, found);

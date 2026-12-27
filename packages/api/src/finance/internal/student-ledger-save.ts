@@ -21,7 +21,7 @@ import { chargeVersion } from "./student-ledger-others.js";
 import { readStudentLedger } from "./student-ledger.js";
 import { sortStrings, type FinanceDatabase } from "./shared.js";
 
-type Request<Values> = {
+export type Request<Values> = {
   database: FinanceDatabase;
   values: Values;
   actor: LedgerActor;
@@ -54,7 +54,7 @@ async function begin(
   request: Request<{ commandId: string; studentId: string; version: string }>,
 ): Promise<{ ledger: StudentLedger; repeated: boolean }> {
   const { database, values, actor, now } = request;
-  const { commandId, studentId, version } = values;
+  const { commandId, studentId } = values;
   await database.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${commandId}, 0))`;
   const fingerprint = createHash("sha256").update(JSON.stringify(values)).digest("hex");
   const done = await database.studentLedgerCommand.findUnique({ where: { id: commandId } });
@@ -65,6 +65,19 @@ async function begin(
       );
     return { ledger: await read(request, studentId), repeated: true };
   }
+  const ledger = await holdLedger(request);
+  await database.studentLedgerCommand.create({
+    data: { id: commandId, createdAt: now, studentId, fingerprint, actorId: actor.id },
+  });
+  return { ledger, repeated: false };
+}
+
+/** The ledger as it was seen, with everything its money depends on held until the end. */
+export async function holdLedger(
+  request: Request<{ studentId: string; version: string }>,
+): Promise<StudentLedger> {
+  const { database, values } = request;
+  const { studentId, version } = values;
   await lockStudentContracts(database, studentId);
   const { charges } = await read(request, studentId);
   const chargeIds = sortStrings(charges.map(({ id }) => id));
@@ -72,13 +85,10 @@ async function begin(
   const seen = await read(request, studentId);
   if (seen.version !== version) throw conflict(STALE);
   await linkEntries(database, chargeIds);
-  await database.studentLedgerCommand.create({
-    data: { id: commandId, createdAt: now, studentId, fingerprint, actorId: actor.id },
-  });
-  return { ledger: await read(request, studentId), repeated: false };
+  return read(request, studentId);
 }
 
-function replaced<T extends { id: string }>(
+export function replaced<T extends { id: string }>(
   rows: T[],
   change: { put: T[]; remove: string[] },
 ): T[] {

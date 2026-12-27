@@ -1,4 +1,4 @@
-import { cardFeeQuote, type ReceiptChoice } from "@lazuli/domain";
+import { cardFeeQuote, fitReceipt, type ReceiptChoice } from "@lazuli/domain";
 import type { ManualCharges, PaymentCardFee } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { persistPayment, type PaymentAllocationInput } from "./payment-store.js";
@@ -50,9 +50,31 @@ function chosenEntry(plan: ChargePlan, now: Date): Posted | null {
   return { receipt, own, forgiven, ...none, targets, chosen };
 }
 
+/** A receipt whose decision is known; only what it leaves owed is still to be found. */
+function decidedEntry(
+  { timeline }: ChargePlan,
+  { row, clock }: { row: NonNullable<ChargePlan["posted"]>[number]; clock: Date },
+): Posted {
+  const { receipt, own, choice, targets, writtenOff } = row;
+  const { priced } =
+    writtenOff && timeline
+      ? fitReceipt({
+          history: timeline,
+          date: receipt.on,
+          amountCents: own,
+          choice,
+          recordedAt: clock.toISOString(),
+        })
+      : { priced: null };
+  const forgiven = Math.max(0, priced?.quote.remainingCents ?? 0);
+  const none = { punctual: 0, lateFee: 0, interest: 0, waived: 0 };
+  return { receipt, own, forgiven, ...none, targets, chosen: { receipt, own, choice, forgiven } };
+}
+
 function entriesOf(plan: ChargePlan, clock: Date): Posted[] {
   const { now, wanted } = plan;
   if (!now || !wanted) return [];
+  if (plan.posted) return plan.posted.map((row) => decidedEntry(plan, { row, clock }));
   const single = chosenEntry(plan, clock);
   if (single) return [single];
   const known = new Set(now.receipts.map(({ id }) => id));

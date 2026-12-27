@@ -5,7 +5,7 @@ import { dropEmptyHoldings } from "./payment-cancellation.js";
 import { remainingAllocationCents } from "./payment-net.js";
 import type { LedgerContext } from "./student-ledger-context.js";
 import { NO_METHOD } from "./student-ledger-query.js";
-import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
+import { toDateOnly, type FinanceDatabase } from "./shared.js";
 
 const allocationSelect = {
   id: true,
@@ -83,11 +83,10 @@ async function reverse(
   });
 }
 
-/** Splits what stands of a receipt into the part given back and the part that is only corrected. */
-function splitRefund(lines: Line[], cents: number): { given: Line[]; corrected: Line[] } {
+/** The part of what stands of a receipt that goes back. */
+function givenBack(lines: Line[], cents: number): Line[] {
   let left = cents;
   const given: Line[] = [];
-  const corrected: Line[] = [];
   // What was above the charge is the first to go back.
   const order = lines.toSorted(
     (left, right) =>
@@ -98,10 +97,9 @@ function splitRefund(lines: Line[], cents: number): { given: Line[]; corrected: 
     const back = Math.min(left, standing);
     left -= back;
     if (back > 0) given.push({ allocation, cents: back });
-    if (standing > back) corrected.push({ allocation, cents: standing - back });
   }
   if (left > 0) throw badRequest("A devolução é maior que o valor recebido.");
-  return { given, corrected };
+  return given;
 }
 
 async function assertRefund(
@@ -118,43 +116,49 @@ async function assertRefund(
     throw badRequest("Selecione uma forma de devolução disponível.");
 }
 
+const standingOf = (found: Found[]): Line[] =>
+  found
+    .map((allocation) => ({ allocation, cents: remainingAllocationCents(allocation) }))
+    .filter(({ cents }) => cents > 0);
+
+/** Records the money given back and says which charges it came from. */
+export async function refundReceipt(
+  context: LedgerContext,
+  input: { refund: LedgerContext["refunds"][number]; paidOn: string },
+): Promise<string[]> {
+  const { refund } = input;
+  await assertRefund(context, input);
+  const lines = standingOf(await findAllocations(context.database, [refund.receiptId]));
+  const total = lines.reduce((sum, { cents }) => sum + cents, 0);
+  const given = givenBack(lines, refund.cents ?? total);
+  // A receipt may stand on more than one payment after a correction, and a refund is of one.
+  for (const entryId of new Set(given.map(({ allocation }) => allocation.paymentEntryId)))
+    await reverse(context, {
+      lines: given.filter(({ allocation }) => allocation.paymentEntryId === entryId),
+      refund,
+    });
+  return given.map(({ allocation }) => allocation.installmentId);
+}
+
 /**
  * Takes receipts off their charges, with what was written because of them. A correction leaves a
  * reversal and a new receipt with the same identity, so nothing that was recorded is erased.
- * `refunded` receipts were already told apart and only correct what stays.
  */
 export async function takeBackReceipts(
   context: LedgerContext,
-  input: { receiptIds: string[]; refunded: Set<string> },
+  receiptIds: string[],
 ): Promise<void> {
   const { database, actor, now } = context;
-  if (input.receiptIds.length === 0) return;
-  const found = await findAllocations(database, input.receiptIds);
-  const standing = found
-    .map((allocation) => ({ allocation, cents: remainingAllocationCents(allocation) }))
-    .filter(({ cents }) => cents > 0);
-  for (const receiptId of input.receiptIds) {
-    const lines = standing.filter(({ allocation }) => receiptOf(allocation) === receiptId);
-    const refund = input.refunded.has(receiptId)
-      ? undefined
-      : context.refunds.find((row) => row.receiptId === receiptId);
-    if (!refund || !lines[0]) {
-      await reverse(context, { lines, refund: null });
-      continue;
-    }
-    input.refunded.add(receiptId);
-    await assertRefund(context, {
-      refund,
-      paidOn: toDateOnlyString(lines[0].allocation.paymentEntry.date),
+  if (receiptIds.length === 0) return;
+  const found = await findAllocations(database, receiptIds);
+  const standing = standingOf(found);
+  for (const entryId of new Set(standing.map(({ allocation }) => allocation.paymentEntryId)))
+    await reverse(context, {
+      lines: standing.filter(({ allocation }) => allocation.paymentEntryId === entryId),
+      refund: null,
     });
-    const total = lines.reduce((sum, { cents }) => sum + cents, 0);
-    const { given, corrected } = splitRefund(lines, refund.cents ?? total);
-    await reverse(context, { lines: given, refund });
-    await reverse(context, { lines: corrected, refund: null });
-  }
-  const allocationIds = found.map(({ id }) => id);
   await database.installmentAdjustment.updateMany({
-    where: { paymentAllocationId: { in: allocationIds } },
+    where: { paymentAllocationId: { in: found.map(({ id }) => id) } },
     data: { deletedAt: now, updatedById: actor.id },
   });
   await dropEmptyHoldings(database, {
