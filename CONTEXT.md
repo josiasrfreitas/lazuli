@@ -31,7 +31,7 @@ not Enrollment (decision 0009).
 
 **Registration** (Matrícula):
 One agreed period of the student in the school, with at most one Contract and a sequence of
-Enrollments. Any part may be missing and come later; renewing makes another one (decision 0036,
+Enrollments. Any part may be missing and come later; renewing makes another one (decision 0037,
 proposed).
 _Avoid_: Enrollment (the link to one class), Rematrícula
 

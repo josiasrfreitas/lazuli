@@ -14,11 +14,13 @@ function deploy(context, options = {}) {
   context.after(() => rmSync(bin, { recursive: true, force: true }));
   const log = path.join(bin, "actions");
   writeFileSync(log, "");
+  const environment = options.vm ? "prod" : "staging";
   const outputs = {
     project: "test-project",
     region: "us-central1",
-    environment: "staging",
-    registry,
+    environment,
+    registry: registry.replace("staging", environment),
+    productionVmName: options.vm ? "lazuli-prod-vm" : "",
     migrationJob: "staging-migrate",
   };
   writeFileSync(
@@ -41,14 +43,18 @@ esac
     { mode: 0o700 },
   );
   const script = fileURLToPath(new URL("../../infra/deploy/gcp/deploy.mjs", import.meta.url));
-  const result = spawnSync(process.execPath, [script, "staging", options.image ?? image], {
-    env: {
-      PATH: bin,
-      LOG: log,
-      DEPLOYED: options.deployed ?? image,
-      RESULT: options.result ?? "0",
+  const result = spawnSync(
+    process.execPath,
+    [script, environment, options.image ?? image, ...(options.flags ?? [])],
+    {
+      env: {
+        PATH: bin,
+        LOG: log,
+        DEPLOYED: options.deployed ?? image,
+        RESULT: options.result ?? "0",
+      },
     },
-  });
+  );
   return {
     status: result.status,
     actions: readFileSync(log, "utf8").trim().split("\n").filter(Boolean),
@@ -78,4 +84,15 @@ test("roll out the verified digest only after migration", (context) => {
   assert.equal(actions.length, 4);
   assert.match(actions[2], /jobs execute .*--wait/);
   assert.ok(actions[3].endsWith("--config image=" + image));
+});
+
+test("production VM blocks a full Cloud Run release but allows only the migration", (context) => {
+  const prod = image.replace("staging", "prod");
+  const options = { image: prod, deployed: prod, vm: true };
+  assert.deepEqual(deploy(context, options), { status: 1, actions: [] });
+  const result = deploy(context, { ...options, flags: ["--migration-only"] });
+  assert.equal(result.status, 0);
+  assert.equal(result.actions.length, 3);
+  assert.match(result.actions[0], /--target .*job:Job::migrate/);
+  assert.match(result.actions[2], /jobs execute .*--wait/);
 });

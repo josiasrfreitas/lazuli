@@ -2,9 +2,16 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const cwd = fileURLToPath(new URL("../../gcp/", import.meta.url));
-const [environment, image] = process.argv.slice(2);
-if (!["staging", "prod"].includes(environment) || !image) {
-  throw new Error("Usage: deploy.mjs <staging|prod> <Artifact Registry image@sha256:digest>");
+const [environment, image, ...flags] = process.argv.slice(2);
+const migrationOnly = flags.length === 1 && flags[0] === "--migration-only";
+if (
+  !["staging", "prod"].includes(environment) ||
+  !image ||
+  (flags.length && (!migrationOnly || environment !== "prod"))
+) {
+  throw new Error(
+    "Usage: deploy.mjs <staging|prod> <Artifact Registry image@sha256:digest> [--migration-only]",
+  );
 }
 
 const stack = ["--stack", environment, "--non-interactive"];
@@ -24,7 +31,17 @@ function apply(...options) {
   });
 }
 
-const { project, region, registry, environment: target, currentImage } = outputs();
+const {
+  project,
+  region,
+  registry,
+  environment: target,
+  currentImage,
+  productionVmName,
+} = outputs();
+if (productionVmName && !migrationOnly) {
+  throw new Error("Production VM enabled. Use --migration-only followed by deploy-vm.mjs");
+}
 const prefix = `${registry}/lazuli@sha256:`;
 if (
   target !== environment ||
@@ -66,4 +83,4 @@ if (deployed !== image) throw new Error("Migration job image differs from the re
 execFileSync("gcloud", ["run", "jobs", "execute", migrationJob, ...scope, "--wait"], {
   stdio: "inherit",
 });
-apply(...migration, "--config", `image=${image}`);
+if (!migrationOnly) apply(...migration, "--config", `image=${image}`);

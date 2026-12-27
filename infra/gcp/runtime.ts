@@ -150,9 +150,10 @@ export function runtime({
       ...common,
       name: name + "-web",
       invokerIamDisabled: config.getBoolean("publicWeb") ?? false,
-      ingress: config.getBoolean("publicWeb")
-        ? "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
-        : "INGRESS_TRAFFIC_ALL",
+      ingress:
+        config.getBoolean("publicWeb") || config.getBoolean("productionVm")
+          ? "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+          : "INGRESS_TRAFFIC_ALL",
       template: {
         ...connection,
         serviceAccount: app.email,
