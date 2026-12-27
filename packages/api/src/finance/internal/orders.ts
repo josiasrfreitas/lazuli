@@ -15,6 +15,7 @@ import type {
 import { createPayer } from "./payers.js";
 import { TRPCError } from "@trpc/server";
 import { lockCreationCommand } from "../../creation-command.js";
+import { lockStudents } from "../../students/lock.js";
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { chargeDescription } from "./charge-source.js";
 import { assertNoEnrollmentFee, lockContract } from "./contract-enrollment-fee.js";
@@ -202,6 +203,7 @@ async function resolveOrderParties(
 ): Promise<{ payer: PayerName; contractId: string | null }> {
   const { database, values } = input;
   if (!values.contractId) {
+    await lockStudents(database, values.beneficiaryStudentIds);
     const payer = await resolvePayer({ ...input, payer: values.payer });
     await assertBeneficiaryStudentsExist(database, values.beneficiaryStudentIds);
     return { payer, contractId: null };
