@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  NOTHING_SETTLED,
   NO_TERMS,
   accountOf,
   chargeStatus as statusOf,
@@ -24,6 +25,7 @@ import {
   surplusTargets,
   termsAt,
   withMonthly,
+  withAllFreeCredit,
   withFreeCredit,
   withReceipt,
   withSpreadReceipt,
@@ -627,6 +629,67 @@ void test("what is left without an enrollment is credit that another charge can 
   assert.equal(freeCredits(used)[0]?.cents, 4);
 });
 
+void test("the surplus can pay a charge of another student, which stays out of this ledger", () => {
+  const start = ledger();
+  const other: LedgerFacts = {
+    enrollments: [],
+    charges: [charge("irma", "2026-12-20", { kind: "OTHER", cents: 9000 })],
+  };
+  const paying = {
+    id: "r",
+    on: "2026-12-10",
+    cents: 32_500,
+    method: "PIX",
+    expected: quoteIn(start, "dez", "2026-12-10"),
+    apart: { id: "apart", description: "" },
+    withoutFees: false,
+    outside: [other],
+  };
+  const [first] = surplusTargets(start, {
+    except: "dez",
+    on: "2026-12-10",
+    surplus: 9000,
+    outside: [other],
+  });
+  assert.equal(first?.charge.id, "irma");
+  const result = withSpreadReceipt(start, row(start, "dez"), {
+    ...paying,
+    targets: [
+      { chargeId: "irma", receiptId: "r2" },
+      { chargeId: "irma", receiptId: "r3" },
+    ],
+  });
+  assert.deepEqual(
+    result.others.map(({ id, receipts }) => [id, receipts]),
+    [["irma", [{ id: "r2", on: "2026-12-10", cents: 9000, method: "PIX" }]]],
+  );
+  assert.equal(result.left, 1000);
+  assert.equal(
+    result.ledger.charges.some(({ id }) => id === "irma"),
+    false,
+  );
+});
+
+void test("all the free credit a charge can use goes to it, and no more", () => {
+  const start = ledger();
+  const paid = {
+    ...start,
+    charges: start.charges.map((item) =>
+      item.id === "dez"
+        ? {
+            ...item,
+            receipts: [{ id: "r", on: "2026-12-10", cents: 32_500, method: null }],
+            settled: { ...NOTHING_SETTLED, punctual: 2500, excess: 10_000 },
+          }
+        : item,
+    ),
+  };
+  const { ledger: next, used } = withAllFreeCredit(paid, { to: "jan", today: TODAY });
+  assert.equal(used, 10_000);
+  assert.deepEqual(row(next, "jan").credits, [{ from: "dez", cents: 10_000 }]);
+  assert.equal(withAllFreeCredit(next, { to: "jan", today: TODAY }).used, 0);
+});
+
 void test("a receipt all given back still happened, and its late fee is not asked for twice", () => {
   const timeline = {
     nominalCents: 10_000,
@@ -643,7 +706,7 @@ void test("a receipt all given back still happened, and its late fee is not aske
   assert.equal(quoteIn(facts, "a", "2025-12-21").total, 7131);
   assert.equal(quoteIn(facts, "a", "2025-12-30").total, 10_182);
   // A late fee of R$ 1 was charged with that receipt.
-  const fee = { date: "2025-12-20", amountCents: 100, sourceId: "r", lateFee: true as const };
+  const fee = { date: "2025-12-20", amountCents: 100, sourceId: "r", mark: "lateFee" as const };
   const charged = {
     ...reported({ interest: 200, lateFee: 100 }, "2025-12-01"),
     timelines: { a: { ...timeline, chargeAdjustments: [fee] } },

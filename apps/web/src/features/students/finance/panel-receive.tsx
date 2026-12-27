@@ -17,6 +17,7 @@ import {
   surplusOf,
   surplusTargets,
   termsAt,
+  withAllFreeCredit,
   withReceipt,
   withSpreadReceipt,
   withoutReceipts,
@@ -98,7 +99,12 @@ function useReceipt(saved: Charge, editing: boolean) {
   const { today } = useStore();
   const newId = useNewIds();
   // Correcting a payment is registering it again, starting from what is written.
-  const base = editing ? withoutReceipts(ledger, saved.id) : ledger;
+  const read = editing ? withoutReceipts(ledger, saved.id) : ledger;
+  const [withCredit, setWithCredit] = useState(false);
+  const credited = withAllFreeCredit(read, { to: saved.id, today });
+  const credit = editing ? 0 : credited.used;
+  const usesCredit = withCredit && credit > 0;
+  const base = usesCredit ? credited.ledger : read;
   const charge: Charge = base.charges.find(({ id }) => id === saved.id) ?? saved;
   const enrollment = enrollmentOf(charge, base.enrollments);
   const last = editing ? saved.receipts.at(-1) : undefined;
@@ -142,6 +148,8 @@ function useReceipt(saved: Charge, editing: boolean) {
       )
     : undefined;
   const filled = cents !== null && cents > 0 && on !== "";
+  // The credit alone may be all there is to register.
+  const onlyCredit = usesCredit && !cents;
   const undecided =
     (reading.ask && answer === null) || (answer === "elsewhere" && taking.length === 0);
   const money = {
@@ -172,10 +180,16 @@ function useReceipt(saved: Charge, editing: boolean) {
           agreeFrom: agree && newTerms ? ((withLate ? oldestLate?.due : null) ?? today) : null,
         })
       : null;
-  const next = spread?.ledger ?? direct;
+  const next = spread?.ledger ?? direct ?? (onlyCredit ? base : null);
   // Only looking at a charge must not make it look paid.
   const looking =
-    !touched && on === today && method === usual && fee === null && picked === null && !agree;
+    !touched &&
+    on === today &&
+    method === usual &&
+    fee === null &&
+    picked === null &&
+    !agree &&
+    !usesCredit;
   useProposal(looking || undecided ? null : next);
   return {
     charge,
@@ -205,6 +219,17 @@ function useReceipt(saved: Charge, editing: boolean) {
     withoutFees,
     creditStays:
       answer === "next" && enrollment !== undefined && nextCharge(base, charge) === undefined,
+    credit,
+    usesCredit,
+    onlyCredit,
+    setWithCredit: (use: boolean) => {
+      setWithCredit(use);
+      // What is left to pay changed, so the amount is suggested again.
+      setTouched(false);
+      setFee(null);
+      setPicked(null);
+      setWithoutFees(false);
+    },
     setMethod,
     setFee,
     setPicked,
@@ -251,18 +276,21 @@ export function ReceivePanel({
   return (
     <Panel
       action={
-        editing ? copyPt.ledgerSaveCorrection : formatMessage(copyPt.ledgerRegisterAmount, amount)
+        form.onlyCredit
+          ? formatMessage(copyPt.ledgerUseCredit, money(form.credit))
+          : editing
+            ? copyPt.ledgerSaveCorrection
+            : formatMessage(copyPt.ledgerRegisterAmount, amount)
       }
       extra={form.newTerms ? <Agree form={form} /> : null}
       note={formatMessage(copyPt.ledgerChargeDue, nameOf(charge), date(charge.due))}
       onSubmit={() => {
         const text = editing ? copyPt.ledgerDidCorrectReceipt : copyPt.ledgerDidReceive;
-        if (next)
-          save(
-            next,
-            formatMessage(text, amount, date(on), chargeLabel(charge).toLowerCase()),
-            onDone,
-          );
+        const label = chargeLabel(charge).toLowerCase();
+        const did = form.onlyCredit
+          ? formatMessage(copyPt.ledgerDidUseCredit, money(form.credit), label)
+          : formatMessage(text, amount, date(on), label);
+        if (next) save(next, did, onDone);
       }}
       ready={next !== null && !form.undecided}
       sentence={<Outcome form={form} />}
@@ -281,19 +309,26 @@ export function ReceivePanel({
         </Field>
         <DayShortcuts due={charge.due} on={on} onDay={form.setDay} />
       </div>
+      {form.credit > 0 ? (
+        <Check checked={form.usesCredit} onChange={form.setWithCredit}>
+          {formatMessage(copyPt.ledgerUseCredit, money(form.credit))}
+        </Check>
+      ) : null}
       {form.weekend ? <Weekend form={form} /> : null}
       <Amounts form={form} />
       <div className={styles.account}>
         <p aria-live="polite">
-          {form.answer === "elsewhere"
-            ? formatMessage(
-                copyPt.ledgerReadElsewhere,
-                money((cents ?? 0) - form.surplus),
-                money(form.surplus),
-              )
-            : readingWords(reading, expected)}
+          {form.onlyCredit
+            ? formatMessage(copyPt.ledgerOnlyCredit, money(form.credit))
+            : form.answer === "elsewhere"
+              ? formatMessage(
+                  copyPt.ledgerReadElsewhere,
+                  money((cents ?? 0) - form.surplus),
+                  money(form.surplus),
+                )
+              : readingWords(reading, expected)}
         </p>
-        <Question form={form} />
+        {form.onlyCredit ? null : <Question form={form} />}
         {form.creditStays ? (
           <p className={styles.quiet}>
             {formatMessage(copyPt.ledgerCreditStays, money(reading.extra))}
@@ -373,7 +408,12 @@ function Outcome({ form }: { form: Form }): ReactElement {
   }
   const after = next?.charges.find(({ id }) => id === charge.id);
   const account = next && after ? accountOf(next, after) : null;
-  if (!account || chargeStatus(account, on) !== "partial") return <>{copyPt.ledgerWillBePaid}</>;
+  // Credit alone can leave part of it open without any receipt to call it partial.
+  const short =
+    account &&
+    (chargeStatus(account, on) === "partial" ||
+      (form.onlyCredit && expectedOn(account, on).total > 0));
+  if (!account || !short) return <>{copyPt.ledgerWillBePaid}</>;
   return (
     <>
       {copyPt.ledgerWillBePartialBefore} <strong>{copyPt.ledgerWillBePartialStrong}</strong>

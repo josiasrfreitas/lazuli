@@ -35,8 +35,8 @@ export type SettlementPayment = {
   sourceId?: string;
   /** On a charge that takes others back: the interest new on its date, or everything open then. */
   waives?: "newInterest" | "everything";
-  /** A late fee that was charged: it is asked for once, even if its receipt was given back. */
-  lateFee?: true;
+  /** What the entry is, where only its amount and day do not tell. No price depends on it. */
+  mark?: "correction" | "punctuality" | "forgiven" | "lateFee";
 };
 export type SettlementInput = {
   nominalCents: number;

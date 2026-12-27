@@ -69,7 +69,7 @@ function toldBy({ charge, enrollment }: Source): SettlementHistory {
     principalAdjustments: fact(-(settled?.punctual ?? 0) - (settled?.forgiven ?? 0)),
     chargeAdjustments: fact(settled?.lateFee ?? 0).map((row) => ({
       ...row,
-      lateFee: true as const,
+      mark: "lateFee" as const,
     })),
     postedInterest: [
       ...fact(interest - given),

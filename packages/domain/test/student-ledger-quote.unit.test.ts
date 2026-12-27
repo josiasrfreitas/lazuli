@@ -75,7 +75,7 @@ class Books {
     return quoteSettlement(settlementKnownOn(this.history, on));
   }
   fee(on: string): number {
-    const charged = this.history.chargeAdjustments.some(({ lateFee }) => lateFee);
+    const charged = this.history.chargeAdjustments.some(({ mark }) => mark === "lateFee");
     return on > this.due && !charged && this.quote(on).settlementCents > 0
       ? this.terms.feeCents
       : 0;
@@ -87,7 +87,7 @@ class Books {
     const owed = quote.outstandingChargesCents + fee;
     const at = { date: on, sourceId: id };
     this.history.postedInterest.push({ ...at, amountCents: quote.newInterestCents });
-    if (fee > 0) this.history.chargeAdjustments.push({ ...at, amountCents: fee, lateFee: true });
+    if (fee > 0) this.history.chargeAdjustments.push({ ...at, amountCents: fee, mark: "lateFee" });
     this.history.payments.push({ ...at, amountCents: cents });
     const before = this.settled ?? NOTHING;
     const pendingFee =

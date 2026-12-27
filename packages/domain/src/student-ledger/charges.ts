@@ -109,7 +109,7 @@ export function expectedOn({ charge, enrollment, history }: Account, on: string)
   const agreedFee = termOf(charge, enrollment, "lateFee") ?? 0;
   const paidFee = charge.settled?.lateFee ?? 0;
   // The late fee is charged once: with the first money that comes in late, even if it went back.
-  const fees = history.chargeAdjustments.filter(({ lateFee }) => lateFee);
+  const fees = history.chargeAdjustments.filter(({ mark }) => mark === "lateFee");
   const charged = paidFee > 0 || fees.length > 0;
   const suggestedFee = late && !charged && settlementCents > 0 ? agreedFee : 0;
   const chargedFee = fees.length > 0 ? sumOf(fees) : agreedFee;

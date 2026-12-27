@@ -73,6 +73,10 @@
   text-align: left;
 }
 
+.name small {
+  white-space: nowrap;
+}
+
 .name:focus-visible,
 .fold:focus-visible,
 .contract:focus-visible {
@@ -263,6 +267,27 @@
   }
 }
 
+/* Little room beside the menus: how it stands takes two lines, so the name fits. */
+@media (min-width: 40.0625rem) and (max-width: 64rem) {
+  .table {
+    min-width: 43.75rem;
+  }
+
+  .table thead th:last-child {
+    width: 9rem;
+  }
+
+  .table td:last-child {
+    white-space: normal;
+  }
+
+  .name {
+    flex-wrap: wrap;
+    column-gap: 0.5rem;
+    row-gap: 0;
+  }
+}
+
 /* On a phone each charge is a block: what it is and how much, then when and how it stands. */
 @media (max-width: 40rem) {
   .table {
@@ -320,10 +345,6 @@
 
   .table .group td:nth-child(2) {
     grid-column: 2 / -1;
-  }
-
-  .name small {
-    white-space: nowrap;
   }
 
   /* These say more than one word, so they take a line of their own. */
