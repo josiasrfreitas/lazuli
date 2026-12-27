@@ -7,6 +7,7 @@ import {
   initialAnswer,
   NO_CLASS,
   offeredClasses,
+  returningStatus,
   sameClass,
   type ClassAnswer,
   type Continuity,
@@ -30,6 +31,8 @@ export type ClassChoice = {
   situation: ContractSituation | null;
   /** Whether the contract is agreed on again now, or the first one is made. */
   renewing: boolean;
+  /** The situation the student leaves behind by entering the class. */
+  returnsFrom: string | null;
   chooseStudy: (progressId: string) => void;
   chooseKind: (kind: ContinuityKind) => void;
   chooseRoom: (key: string) => void;
@@ -95,6 +98,7 @@ export function useClassChoice(data: Continuity, start: Start): ClassChoice {
     errors,
     situation,
     renewing,
+    returnsFrom: returningStatus(data.student, { study, room }),
     chooseStudy: (id) => {
       setProgressId(id);
       apply(
