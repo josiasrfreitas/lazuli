@@ -3,6 +3,19 @@ import { saoPauloDateOnly } from "@lazuli/domain";
 import { CONTRACT_TERMINATION_KINDS, z, type ContractTerminationKind } from "@lazuli/validators";
 
 const idList = z.array(z.string()).default([]);
+const EXIT_REASONS = ["COMPLETED", "TRANSFERRED", "DROPPED", "SUSPENDED", "CORRECTION"] as const;
+const previousExitSchema = z.object({
+  enrollmentId: z.string(),
+  exitDate: z.string().nullable(),
+  exitReason: z.enum(EXIT_REASONS).nullable(),
+  progress: z.array(
+    z.object({
+      id: z.string(),
+      endDate: z.string().nullable(),
+      endReason: z.enum(["ADVANCED", ...EXIT_REASONS]).nullable(),
+    }),
+  ),
+});
 /** Older terminations recorded fewer facts, so whatever came later is optional. */
 const snapshotSchema = z.object({
   lines: z.array(z.object({ id: z.string(), principalCents: z.number() })).default([]),
@@ -15,8 +28,20 @@ const snapshotSchema = z.object({
   student: z.object({ status: z.string() }).optional(),
   studentStatus: z.string().nullable().default(null),
   known: z.object({ contracts: z.array(z.string()), enrollments: z.array(z.string()) }).optional(),
-  /** Tuition released later, when its payment was reversed. */
-  releasedAfterReversal: idList,
+  /** How each enrollment was before it ended, a later exit already recorded included. */
+  previousExits: z.array(previousExitSchema).default([]),
+  /** Tuition whose payment was reversed later, by installment. */
+  reversedTuition: z
+    .record(
+      z.string(),
+      z.object({
+        /** All that is still due for it, paid or not. */
+        dueCents: z.number(),
+        /** The discount that brings the original amount down to it. */
+        adjustmentId: z.string().nullable(),
+      }),
+    )
+    .default({}),
 });
 
 export type TerminationSnapshot = Omit<

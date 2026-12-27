@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState, type FormEvent, type ReactElement } from "react";
+import { useState, type FormEvent, type ReactElement } from "react";
 import {
   Field,
   FieldDescription,
@@ -36,6 +36,7 @@ import type { StudentProfile } from "./logic";
 import { RecordDialog, RecordDialogBody } from "./record-dialog";
 import type { SaleBuyer } from "./sell-book-dialog";
 import { contractOn, type StudentContract } from "./student-contracts-model";
+import { useCommandId } from "./use-command-id";
 import styles from "./charge-form.module.css";
 
 const FORM_ID = "new-charge";
@@ -317,7 +318,7 @@ function useCreateCharge(onClose: () => void): {
   error: string | undefined;
 } {
   const utils = trpc.useUtils();
-  const command = useRef({ id: crypto.randomUUID(), of: "" });
+  const commandId = useCommandId();
   const [invalid, setInvalid] = useState<string>();
   const mutation = trpc.finance.createOrder.useMutation({
     onSuccess: async () => {
@@ -334,11 +335,9 @@ function useCreateCharge(onClose: () => void): {
     pending: mutation.isPending,
     error: invalid ?? mutation.error?.message,
     run: (values) => {
-      const of = JSON.stringify(values);
-      if (command.current.of !== of) command.current = { id: crypto.randomUUID(), of };
       const input = financeCreateOrderInputSchema.safeParse({
         ...values,
-        commandId: command.current.id,
+        commandId: commandId(values),
       });
       setInvalid(input.success ? undefined : input.error.issues[0]?.message);
       if (input.success) mutation.mutate(input.data);

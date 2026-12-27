@@ -38,6 +38,7 @@ const LEAP_DAY = "2024-02-29";
 
 const SEEN = {
   kind: "TUITION",
+  beneficiaryStudentId: STUDENT_ID,
   principalAmountCents: 1000,
   installmentCount: 1,
   firstDueDate: START_DATE,
@@ -56,6 +57,7 @@ const ORDER_FIELDS = {
 for (const beneficiaryStudentIds of [[], [STUDENT_ID, ORDER_ID]]) {
   void it(`requires exactly one beneficiary when creating or editing an order (${beneficiaryStudentIds.length})`, () => {
     const create = financeCreateOrderInputSchema.safeParse({
+      commandId: ARTIFACT_ID,
       ...ORDER_FIELDS,
       payer: { mode: "existing", payerId: PAYER_ID },
       beneficiaryStudentIds,
@@ -86,6 +88,7 @@ function paths(value: Record<string, string | number | object | undefined>): str
 
 void describe("flexible charge input", () => {
   const charge = {
+    commandId: ARTIFACT_ID,
     kind: "OTHER",
     beneficiaryStudentIds: [STUDENT_ID],
     principalAmountCents: 9900,
@@ -108,8 +111,9 @@ void describe("flexible charge input", () => {
     ]);
   });
 
-  void it("needs a command to link a charge and sends contract books to the sale", () => {
-    assert.deepEqual(paths({ ...charge, contractId: ORDER_ID }), ["commandId"]);
+  void it("always needs a command and sends contract books to the sale", () => {
+    for (const parties of [{ contractId: ORDER_ID }, { payer }])
+      assert.deepEqual(paths({ ...charge, ...parties, commandId: undefined }), ["commandId"]);
     assert.deepEqual(
       paths({ ...charge, kind: "MATERIAL", contractId: ORDER_ID, commandId: ARTIFACT_ID }),
       ["kind"],
@@ -132,11 +136,14 @@ void describe("flexible charge input", () => {
 });
 
 void describe("contract enrollment fee input", () => {
-  const contractId = ORDER_ID;
+  const command = { commandId: ARTIFACT_ID, contractId: ORDER_ID };
   void it("sets an amount and any date, and asks why a fee is removed", () => {
     const fee = { amountCents: 12_500, dueDate: "2025-01-31" };
-    assert.deepEqual(contractEnrollmentFeeInputSchema.parse({ contractId, fee }).fee, fee);
-    const removal = { contractId, fee: null };
+    assert.deepEqual(
+      contractEnrollmentFeeInputSchema.parse({ ...command, fee, seen: null }).fee,
+      fee,
+    );
+    const removal = { ...command, fee: null, seen: null };
     assert.equal(contractEnrollmentFeeInputSchema.safeParse(removal).success, false);
     assert.equal(
       contractEnrollmentFeeInputSchema.safeParse({ ...removal, reason: "Isenção acordada" })
@@ -144,8 +151,11 @@ void describe("contract enrollment fee input", () => {
       true,
     );
     assert.equal(
-      contractEnrollmentFeeInputSchema.safeParse({ contractId, fee: { ...fee, amountCents: 0 } })
-        .success,
+      contractEnrollmentFeeInputSchema.safeParse({
+        ...command,
+        seen: null,
+        fee: { ...fee, amountCents: 0 },
+      }).success,
       false,
     );
   });
@@ -189,6 +199,7 @@ void describe("finance enum input", () => {
 void it("rejects the obsolete contract kind in the existing create and update routes", () => {
   assert.equal(
     financeCreateOrderInputSchema.safeParse({
+      commandId: ARTIFACT_ID,
       ...ORDER_FIELDS,
       kind: "CONTRACT",
       payer: { mode: "existing", payerId: PAYER_ID },
@@ -208,10 +219,12 @@ void it("rejects the obsolete contract kind in the existing create and update ro
 void describe("finance order input", () => {
   void it("accepts existing and inline payer modes for order creation", () => {
     const existing = financeCreateOrderInputSchema.parse({
+      commandId: ARTIFACT_ID,
       ...ORDER_FIELDS,
       payer: { mode: "existing", payerId: PAYER_ID },
     });
     const inline = financeCreateOrderInputSchema.parse({
+      commandId: ARTIFACT_ID,
       ...ORDER_FIELDS,
       payer: {
         mode: "create",
@@ -237,6 +250,7 @@ void describe("finance order input", () => {
   void it("rejects commercial order fields that cannot generate installments", () => {
     assert.equal(
       financeCreateOrderInputSchema.safeParse({
+        commandId: ARTIFACT_ID,
         ...ORDER_FIELDS,
         payer: { mode: "existing", payerId: PAYER_ID },
         beneficiaryStudentIds: [],
@@ -245,6 +259,7 @@ void describe("finance order input", () => {
     );
     assert.equal(
       financeCreateOrderInputSchema.safeParse({
+        commandId: ARTIFACT_ID,
         ...ORDER_FIELDS,
         payer: { mode: "existing", payerId: PAYER_ID },
         principalAmountCents: 0,
@@ -253,6 +268,7 @@ void describe("finance order input", () => {
     );
     assert.equal(
       financeCreateOrderInputSchema.safeParse({
+        commandId: ARTIFACT_ID,
         ...ORDER_FIELDS,
         payer: { mode: "existing", payerId: PAYER_ID },
         installmentCount: 0,
@@ -292,6 +308,7 @@ void describe("finance payer input", () => {
       assert.equal(payerCreateProcedureInputSchema.safeParse(input).success, false);
       assert.equal(
         financeCreateOrderInputSchema.safeParse({
+          commandId: ARTIFACT_ID,
           ...ORDER_FIELDS,
           payer: { mode: "create", ...input },
         }).success,
@@ -326,6 +343,7 @@ const reason = (text: string): string | undefined => {
 void it("keeps the name of a charge visible, in one line and storable", () => {
   const name = (description: string): string | undefined => {
     const parsed = financeCreateOrderInputSchema.safeParse({
+      commandId: ARTIFACT_ID,
       ...ORDER_FIELDS,
       kind: "OTHER",
       payer: { mode: "existing", payerId: PAYER_ID },
@@ -346,6 +364,7 @@ void it("keeps the name of a charge visible, in one line and storable", () => {
 void describe("finance payment registration input", () => {
   void it("requires payment allocations and accepts zero-value corrections", () => {
     const parsed = financeRegisterPaymentInputSchema.parse({
+      commandId: ARTIFACT_ID,
       payerId: PAYER_ID,
       date: START_DATE,
       amountCents: 0,
@@ -359,6 +378,7 @@ void describe("finance payment registration input", () => {
     assert.equal(parsed.allocations[0]?.amountCents, 0);
     assert.equal(
       financeRegisterPaymentInputSchema.safeParse({
+        commandId: ARTIFACT_ID,
         payerId: PAYER_ID,
         date: START_DATE,
         amountCents: -1,
@@ -369,6 +389,7 @@ void describe("finance payment registration input", () => {
     );
     assert.equal(
       financeRegisterPaymentInputSchema.safeParse({
+        commandId: ARTIFACT_ID,
         payerId: PAYER_ID,
         date: START_DATE,
         amountCents: 0,
@@ -380,9 +401,29 @@ void describe("finance payment registration input", () => {
   });
 });
 
+void it("refuses a receipt without the command that identifies it", () => {
+  const receipt = {
+    payerId: PAYER_ID,
+    date: START_DATE,
+    amountCents: 100,
+    method: "PIX",
+    allocations: [{ installmentId: INSTALLMENT_ID, amountCents: 100 }],
+  };
+  const batch = { date: START_DATE, method: "PIX", installmentIds: [INSTALLMENT_ID] };
+  for (const result of [
+    financeRegisterPaymentInputSchema.safeParse(receipt),
+    financeBatchReconcileInputSchema.safeParse(batch),
+  ])
+    assert.deepEqual(
+      result.error?.issues.map((issue) => issue.path),
+      [["commandId"]],
+    );
+});
+
 void describe("finance batch reconciliation input", () => {
   void it("accepts one batch reconcile installment and rejects an empty selection", () => {
     const parsed = financeBatchReconcileInputSchema.parse({
+      commandId: ARTIFACT_ID,
       date: START_DATE,
       method: "CASH",
       externalReference: undefined,
@@ -392,6 +433,7 @@ void describe("finance batch reconciliation input", () => {
     assert.equal(parsed.method, "CASH");
     assert.equal(
       financeBatchReconcileInputSchema.safeParse({
+        commandId: ARTIFACT_ID,
         date: START_DATE,
         method: "CASH",
         installmentIds: [],

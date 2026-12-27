@@ -27,6 +27,8 @@ const options: Props["options"] = {
       originalAmountCents: 19800,
       availableAmountCents: 19800,
       students: [{ studentId: "student", fullName: "Ana Lima Prado" }],
+      chargedAgainCents: { CANCELLATION: 19800, REFUND: 19800 },
+      mayForgive: false,
     },
   ],
   reversals: [],

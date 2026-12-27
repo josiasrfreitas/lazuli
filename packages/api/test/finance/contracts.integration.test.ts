@@ -621,6 +621,7 @@ void describe("monthly contract creation", { concurrency: 1 }, () => {
     const installmentId = order.installments[0].id;
     const batch = await db.$transaction((tx) =>
       finance(tx, ADMIN.id).batchReconcile({
+        commandId: randomUUID(),
         date: new Date("2026-03-31T00:00:00Z"),
         method: "PIX",
         installmentIds: [installmentId],
@@ -645,12 +646,6 @@ void describe("monthly contract creation", { concurrency: 1 }, () => {
       amountCents: 13_000,
       allocations: [{ installmentId, amountCents: 13_000 }],
     };
-    await assert.rejects(
-      db.$transaction((tx) =>
-        finance(tx, ADMIN.id).registerPayment({ ...first, commandId: undefined }),
-      ),
-      /identificador da operacao/,
-    );
     await assert.rejects(
       db.$transaction(async (tx) => {
         await finance(tx, ADMIN.id).registerPayment({

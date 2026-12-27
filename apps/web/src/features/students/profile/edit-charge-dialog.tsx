@@ -11,6 +11,7 @@ import { ChargeFormFooter } from "./charge-form-parts";
 import type { ChargeEdit } from "./charge-rules";
 import { focusUnsettledDate } from "./date-field";
 import { RecordDialog, RecordDialogBody, useArrivalFocus } from "./record-dialog";
+import { useCommandId } from "./use-command-id";
 import styles from "./charge-form.module.css";
 
 const FORM_ID = "edit-charge";
@@ -97,6 +98,7 @@ function EditForm({
   };
   const order = trpc.finance.updateOrder.useMutation(options);
   const fee = trpc.finance.setContractEnrollmentFee.useMutation(options);
+  const commandId = useCommandId();
   const pending = order.isPending || fee.isPending;
   const errors = chargeErrors(draft, row.origin);
   useArrivalFocus();
@@ -107,12 +109,15 @@ function EditForm({
     if (pending || Object.keys(errors).length > 0 || focusUnsettledDate(event.currentTarget))
       return;
     const values = chargeValues(draft);
-    if (edit.kind === "fee")
-      fee.mutate({
+    if (edit.kind === "fee") {
+      const seen = chargeValues(initial);
+      const change = {
         contractId: edit.contractId,
         fee: { amountCents: values.principalAmountCents, dueDate: values.firstDueDate },
-      });
-    else
+        seen: { amountCents: seen.principalAmountCents, dueDate: seen.firstDueDate },
+      };
+      fee.mutate({ ...change, commandId: commandId(change) });
+    } else
       order.mutate({
         orderId: row.orderId,
         kind: row.origin,
@@ -122,6 +127,7 @@ function EditForm({
         seen: {
           ...chargeValues(initial),
           kind: row.origin,
+          beneficiaryStudentId: row.beneficiaries[0]?.studentId ?? null,
           description: row.description ?? null,
         },
       });

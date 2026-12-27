@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import { db } from "@lazuli/db";
@@ -210,6 +211,7 @@ async function assertUnsupportedOperations(fixture: Fixture): Promise<void> {
   const allocation = [{ installmentId: fixture.installmentId, amountCents: AMOUNT }];
   await assert.rejects(
     api.registerPayment({
+      commandId: randomUUID(),
       payerId: fixture.otherPayer.id,
       date: DUE,
       amountCents: AMOUNT,
@@ -226,6 +228,7 @@ async function assertUnsupportedOperations(fixture: Fixture): Promise<void> {
   assert.equal(payable?.error, null);
   assert.equal(payable?.line?.quote.settlementCents, AMOUNT);
   const batch = await api.batchReconcile({
+    commandId: randomUUID(),
     date: DUE,
     method: "PIX",
     installmentIds: [fixture.installmentId],
