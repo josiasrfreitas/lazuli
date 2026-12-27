@@ -1,6 +1,7 @@
 import { reconcileLaterFacts, refreshCorrections } from "./settlement-corrections.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
 import { adjustmentDate, standingCents } from "./settlement-history.js";
+import { correctInterest } from "./restructure-interest.js";
 import type { FinanceDatabase } from "./shared.js";
 
 type Adjustment = SettlementItem["adjustments"][number];
@@ -17,6 +18,19 @@ const CHOSEN_ON_RECEIPT = new Set<NonNullable<Adjustment["role"]>>([
  * accrued by the calendar, with or without the receipt.
  */
 export async function releaseCancelledEntries(
+  database: FinanceDatabase,
+  input: { installmentIds: string[]; staffUserId: string },
+): Promise<void> {
+  await releaseEntries(database, input);
+  // The receipt may have kept interest from an earlier due date that no longer accrued.
+  await correctInterest(database, {
+    items: await loadSettlementItems(database, input.installmentIds),
+    staffUserId: input.staffUserId,
+    now: new Date(),
+  });
+}
+
+async function releaseEntries(
   database: FinanceDatabase,
   input: { installmentIds: string[]; staffUserId: string },
 ): Promise<void> {

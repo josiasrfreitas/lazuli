@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { z, type ContractRestructureUndo } from "@lazuli/validators";
 import { badRequest, notFound } from "../../trpc/errors.js";
-import { interestCorrection, saveInterest } from "./restructure-interest.js";
+import { correctInterest } from "./restructure-interest.js";
 import { lockSchedule, numberByDueDate, saveOrder } from "./restructure-save.js";
 import {
   readTuitionState,
@@ -233,12 +233,8 @@ async function correctRestored(
   const ids = undo.installments
     .filter((row) => row.before && !row.before.deleted)
     .map((row) => row.id);
-  const clock = { today: saoPauloDateOnly(now), now };
-  for (const item of await loadSettlementItems(database, ids)) {
-    const correction = interestCorrection(item, clock);
-    if (correction)
-      await saveInterest(database, { installmentId: item.id, correction, staffUserId, now });
-  }
+  const items = await loadSettlementItems(database, ids);
+  await correctInterest(database, { items, staffUserId, now });
 }
 
 async function restore(

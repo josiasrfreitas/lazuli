@@ -102,7 +102,7 @@ export function moveLine(operation: MoveOperation, input: Clock & { item: Settle
     throw badRequest(
       `Parcela ${item.sequenceNumber}: o valor não cobre as reduções já registradas.`,
     );
-  const postedInterest = interestCorrection(corrected, clock);
+  const postedInterest = interestCorrection(corrected);
   const after = amounts(withInterest(corrected, { correction: postedInterest, now }), clock);
   return {
     installmentId: item.id,

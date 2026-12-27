@@ -29,7 +29,12 @@ export type Scene = {
 
 /** Runs against a rolled-back contract whose tuition has exactly the given installments. */
 export async function scenario(
-  input: { lines: [string, number][]; interestPct?: number; term?: [string, string] },
+  input: {
+    lines: [string, number][];
+    interestPct?: number;
+    discountPct?: number;
+    term?: [string, string];
+  },
   work: (scene: Scene) => Promise<void>,
 ): Promise<void> {
   const sentinel = new Error("rollback");
