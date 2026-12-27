@@ -278,6 +278,25 @@ void test("someone already on record is offered, and never joined by itself", as
   });
 });
 
+void test("an additional RG finds the person in both directions", async () => {
+  await scenario(contract, async (scene) => {
+    const page = await ledgerPage(scene, await student(scene));
+    const add = (newPayer: NonNullable<Extra>["newPayer"]): Promise<StudentLedger> =>
+      page.save(plus(page.ledger, newCharge({})), { newPayer });
+    const byRg = { ...PERSON, documentType: "RG" as const, documentNumber: "12.345.678-X" };
+    await add(byRg);
+    const byCpf = { ...PERSON, name: "Tia repetida", additionalRg: "12345678x" };
+    await refused(scene, { work: () => add(byCpf), says: /já é de Tia de teste/ });
+    const known = await scene.service.payersWithDocument({ additionalRg: byCpf.additionalRg });
+    assert.equal(known.length, 1);
+    await add({ ...byCpf, name: "Tio de teste", additionalRg: "98.765.432-1" });
+    await refused(scene, {
+      work: () => add({ ...byRg, documentNumber: "987654321" }),
+      says: /já é de Tio de teste/,
+    });
+  });
+});
+
 /** The school's prices exist only inside the transaction. */
 async function withPrices(scene: Scene): Promise<void> {
   const prices = {
@@ -389,7 +408,7 @@ void test("the page reads the refusal of a field, and not the code of it", async
     await send({ description: "a".repeat(121) }),
     "Use até 120 caracteres na descrição.",
   );
-  assert.match(await send({ kind: "?" }), /^Um dos dados não foi aceito/);
+  assert.equal(await send({ kind: "?" }), "Tipo inválido.");
 });
 
 void test("a price that changed since the page was opened is refused with the new one", async () => {

@@ -51,20 +51,32 @@ export async function createPayer(input: {
   });
 }
 
-/** Who is on record with this CPF or RG, however either of them was typed. Oldest first. */
+export type PersonDocuments = {
+  documentNumber?: string | null | undefined;
+  additionalRg?: string | null | undefined;
+};
+const documentsOf = ({ documentNumber, additionalRg }: PersonDocuments): string[] =>
+  [...new Set([documentNumber, additionalRg].map((value) => plainDocument(value ?? "")))]
+    .filter((document) => document !== "")
+    .toSorted((left, right) => left.localeCompare(right));
+
+/**
+ * Who is on record with any of these documents, as the main one or as the additional RG, however
+ * they were typed. Oldest first.
+ */
 export async function payersWithDocument(
   database: Pick<FinanceDatabase, "$queryRaw">,
-  documentNumber: string,
+  person: PersonDocuments,
 ): Promise<KnownPayer[]> {
-  const document = plainDocument(documentNumber);
-  if (document === "") return [];
+  const documents = documentsOf(person);
+  if (documents.length === 0) return [];
   return database.$queryRaw<KnownPayer[]>`
     SELECT id, name FROM "Payer"
-    WHERE deleted_at IS NULL AND ${document} IN (
+    WHERE deleted_at IS NULL AND ${documents}::text[] && ARRAY[
       upper(regexp_replace(coalesce(document_number, ''), '[^0-9A-Za-z]', '', 'g')),
       upper(regexp_replace(coalesce(additional_rg, ''), '[^0-9A-Za-z]', '', 'g')),
       upper(regexp_replace(coalesce(tax_id, ''), '[^0-9A-Za-z]', '', 'g'))
-    )
+    ]
     ORDER BY created_at, id
   `;
 }
@@ -72,11 +84,14 @@ export async function payersWithDocument(
 /** One person is one record. Held until the end, so two requests cannot both find nobody. */
 export async function assertNewPerson(
   database: FinanceDatabase,
-  documentNumber: string,
+  person: PersonDocuments,
 ): Promise<void> {
-  const key = `payer-document:${plainDocument(documentNumber)}`;
-  await database.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
-  const [known] = await payersWithDocument(database, documentNumber);
+  // Always in the same order, so two requests with the documents swapped wait for each other.
+  for (const document of documentsOf(person)) {
+    const key = `payer-document:${document}`;
+    await database.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+  }
+  const [known] = await payersWithDocument(database, person);
   if (known)
     throw badRequest(
       `Este documento já é de ${known.name}, que está no cadastro. Escolha esse pagador ou confirme que é outra pessoa.`,
