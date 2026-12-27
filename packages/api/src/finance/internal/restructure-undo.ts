@@ -2,8 +2,8 @@ import type { Prisma } from "@lazuli/db";
 import { createHash } from "node:crypto";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { z, type ContractRestructureUndo } from "@lazuli/validators";
-import { badRequest, notFound } from "../../trpc/errors.js";
-import { interestCorrection, saveInterest } from "./restructure-interest.js";
+import { badRequest, conflict, notFound } from "../../trpc/errors.js";
+import { correctInterest } from "./restructure-interest.js";
 import { lockSchedule, numberByDueDate, saveOrder } from "./restructure-save.js";
 import {
   readTuitionState,
@@ -25,7 +25,7 @@ const snapshotSchema = z.object({
 type Entry = Prisma.ContractRestructureGetPayload<object> & {
   data: z.infer<typeof snapshotSchema>;
 };
-type Contract = { terminatedAt: Date | null; renewals: { id: string }[] };
+type Contract = { terminatedAt: Date | null; renewals: { createdAt: Date }[] };
 type Situation = { contract: Contract; entries: Entry[]; undone: Set<string>; state: TuitionState };
 
 type InstallmentRow = NonNullable<ReturnType<TuitionState["installments"]["get"]>>;
@@ -55,7 +55,7 @@ async function situation(database: FinanceDatabase, contractId: string): Promise
     where: { id: contractId, deletedAt: null },
     select: {
       terminatedAt: true,
-      renewals: { where: { deletedAt: null, terminatedAt: null }, select: { id: true } },
+      renewals: { where: { deletedAt: null, terminatedAt: null }, select: { createdAt: true } },
     },
   });
   if (!contract) throw notFound("Contrato não encontrado.");
@@ -97,10 +97,15 @@ function laterChange(
   return later ? `Desfaça primeiro a alteração de ${label(later)}.` : null;
 }
 
-function contractBlock(undo: UndoData, { contract, state }: Situation): string | null {
+function contractBlock(
+  { undo, since }: { undo: UndoData; since: Date },
+  { contract, state }: Situation,
+): string | null {
   if (contract.terminatedAt) return "O contrato já foi rescindido.";
   const fields = Object.keys(undo.contract.after);
-  if (contract.renewals.length > 0 && fields.some((field) => TERM_FIELDS.has(field)))
+  // A renewal that already existed did not start from this change.
+  const renewed = contract.renewals.some((row) => row.createdAt > since);
+  if (renewed && fields.some((field) => TERM_FIELDS.has(field)))
     return "O contrato já foi renovado a partir da nova data de término. Cancele a renovação primeiro.";
   if (fields.some((field) => state.contract[field] !== undo.contract.after[field]))
     return "As condições do contrato mudaram depois desta alteração. Edite as condições diretamente.";
@@ -153,7 +158,7 @@ function blockedBy(entry: Entry, now: Situation): string | null {
   );
   return (
     laterChange(entry, { undo, now }) ??
-    contractBlock(undo, now) ??
+    contractBlock({ undo, since: entry.createdAt }, now) ??
     installments.find((block) => block !== null) ??
     null
   );
@@ -233,12 +238,8 @@ async function correctRestored(
   const ids = undo.installments
     .filter((row) => row.before && !row.before.deleted)
     .map((row) => row.id);
-  const clock = { today: saoPauloDateOnly(now), now };
-  for (const item of await loadSettlementItems(database, ids)) {
-    const correction = interestCorrection(item, clock);
-    if (correction)
-      await saveInterest(database, { installmentId: item.id, correction, staffUserId, now });
-  }
+  const items = await loadSettlementItems(database, ids);
+  await correctInterest(database, { items, staffUserId, now });
 }
 
 async function restore(
@@ -309,7 +310,8 @@ export async function undoContractRestructure(
   const entry = current.entries.find((row) => row.id === restructureId);
   if (!entry) throw notFound("Alteração não encontrada neste contrato.");
   const blocked = blockedBy(entry, current);
-  if (blocked) throw badRequest(blocked);
+  // The history already hid the button, so the screen that asked is out of date.
+  if (blocked) throw conflict(blocked);
   const undo = entry.data.undo!;
   const reason = values.reason ?? `Desfeita a alteração de ${label(entry)}`;
   const undoer = { staffUserId, actorName, reason, now };

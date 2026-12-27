@@ -68,14 +68,24 @@ export async function scheduleFixture(
     installmentId: string;
     lines: [string, number][];
     interestPct?: number;
+    discountPct?: number;
     term?: [string, string];
   },
 ): Promise<string[]> {
-  const { contractId, orderId, installmentId, lines, interestPct = 0, term } = input;
+  const {
+    contractId,
+    orderId,
+    installmentId,
+    lines,
+    interestPct = 0,
+    discountPct = 0,
+    term,
+  } = input;
   await database.contract.update({
     where: { id: contractId },
     data: {
       interestRatePctMonthly: interestPct,
+      punctualityDiscountPct: discountPct,
       ...(term && {
         startsOn: new Date(term[0]),
         endsOn: new Date(term[1]),

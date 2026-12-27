@@ -15,7 +15,7 @@ export const CORRECTION_REASONS = {
   BACKDATED_FORGIVENESS: "Perdão de encargos ajustado por pagamento com data anterior",
 } as const;
 
-export const isBackdatedCorrection = (row: Adjustment): boolean =>
+export const isBackdatedCorrection = (row: Pick<Adjustment, "role">): boolean =>
   row.role === "BACKDATED_INTEREST" || row.role === "BACKDATED_FORGIVENESS";
 
 export function adjustmentDate(row: Pick<Adjustment, "effectiveDate" | "createdAt">): string {

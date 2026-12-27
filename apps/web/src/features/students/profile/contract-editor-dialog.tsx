@@ -87,7 +87,7 @@ function Editor({ contract, today, onClose, base: opened }: EditorProps): ReactE
   // Held still while editing: a newer schedule only comes in when staff ask for it.
   const [base, setBase] = useState(opened);
   const { source, terms } = base;
-  const [lost, setLost] = useState<string[] | null>(null);
+  const [lost, setLost] = useState<number[] | null>(null);
   const [tab, setTab] = useState<Tab>("installments");
   const [lines, setLines] = useState<ScheduleLine[]>(() => startSchedule(source.rows));
   const [typedEnd, setTypedEnd] = useState<string | null>(null);
@@ -111,10 +111,8 @@ function Editor({ contract, today, onClose, base: opened }: EditorProps): ReactE
 
   function refresh({ source: to, terms: newTerms }: ContractBase): void {
     const next = rebaseSchedule(lines, { from: source, to });
-    const endLost = Boolean(typedEnd && to.endsOn && typedEnd < to.endsOn);
-    setLost([...next.lost.map(String), ...(endLost ? [copyPt.scheduleEndLost] : [])]);
+    setLost(next.lost);
     setLines(next.lines);
-    if (endLost) setTypedEnd(null);
     const current = newTerms ?? terms;
     setForm(rebaseTerms(form, { from: terms, to: current }));
     setBase({ source: to, terms: current });

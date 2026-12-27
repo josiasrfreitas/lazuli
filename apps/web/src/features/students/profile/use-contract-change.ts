@@ -33,7 +33,7 @@ export type ContractChange = {
 /** Every change to a contract's installments or terms: preview, then confirm that same preview. */
 export function useContractChange(
   contractId: string,
-  { base, saved, onSaved }: { base: ContractBase; saved: string; onSaved: () => void },
+  { base, saved, onSaved }: { base: ContractBase | null; saved: string; onSaved: () => void },
 ): ContractChange {
   const utils = trpc.useUtils();
   const [review, setReview] = useState<ContractReview | null>(null);
@@ -51,10 +51,10 @@ export function useContractChange(
       onSaved();
     },
     onError: async (refusal) => {
-      if (refusal.data?.code !== "CONFLICT") return;
+      if (refusal.data?.code !== "CONFLICT" || !base) return;
       setLoading(true);
       try {
-        setConflict(await current());
+        setConflict(await current(base));
       } catch (error_) {
         setError(messageOf(error_));
       } finally {
@@ -62,12 +62,12 @@ export function useContractChange(
       }
     },
   });
-  async function current(): Promise<ContractBase> {
+  async function current({ terms: edited }: ContractBase): Promise<ContractBase> {
     const input = { contractId };
     const options = { staleTime: 0 };
     const [source, terms] = await Promise.all([
       utils.finance.contractRestructureSchedule.fetch(input, options),
-      base.terms && utils.finance.contractTerms.fetch(input, options),
+      edited && utils.finance.contractTerms.fetch(input, options),
     ]);
     return { source, terms };
   }
@@ -77,10 +77,11 @@ export function useContractChange(
     setLoading(true);
     try {
       // Edits made over an old schedule would be refused, or worse, mean something else.
-      const now = await current();
+      const now = base && (await current(base));
       if (
-        !sameSchedule(base.source, now.source) ||
-        JSON.stringify(base.terms) !== JSON.stringify(now.terms)
+        now &&
+        (!sameSchedule(base.source, now.source) ||
+          JSON.stringify(base.terms) !== JSON.stringify(now.terms))
       ) {
         setConflict(now);
         return null;

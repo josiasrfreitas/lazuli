@@ -177,7 +177,7 @@ void test("a changed due date invalidates confirmation and a partial receipt pre
         ...actor,
         values: { ...values, commandId: randomUUID(), version, reason },
       }),
-      /mudaram/,
+      { code: "CONFLICT", message: /mudou enquanto você editava/ },
     );
     await tx.paymentEntry.create({
       data: {
@@ -377,7 +377,7 @@ void test("requires a scholarship agreement and invalidates a stale terms previe
         ...actor,
         values: { ...values, version, reason, commandId: randomUUID() },
       }),
-      /mudaram/,
+      { code: "CONFLICT", message: /mudou enquanto você editava/ },
     );
     const actual = await service.contractTerms(contractId);
     assert.equal(actual.fixedLateFeeCents, 750);

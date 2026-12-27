@@ -313,7 +313,7 @@ void test("an agreement made by a restructure is undone with it and stays in the
           { agreementId: agreement.id, reason },
           { actorName: record.actorName, now },
         ),
-        /Desfaça o remanejamento pelo histórico do contrato/,
+        /faz parte de um remanejamento/,
       );
       await scene.undo(moved);
       const kept = await tx.installmentAgreement.findUniqueOrThrow({ where: { id: agreement.id } });

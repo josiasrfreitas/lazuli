@@ -186,7 +186,7 @@ void it("names every installment whose number follows a move", async () => {
           months: 1,
           dueDay: null,
           lastDueDate: "2026-07-10",
-          kept: [{ sequenceNumber: 6, dueDate: "2026-06-10", reason: "PAID" }],
+          kept: [{ sequenceNumber: 6, dueDate: "2026-06-10", reason: "PAID" as const }],
         },
         orders: [
           {

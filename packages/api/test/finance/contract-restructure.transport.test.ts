@@ -104,7 +104,7 @@ void test("HTTP preview and confirmation enforce staff access, serialize totals 
     const { orders, version } = response.result.data.json;
     assert.equal(orders[0]!.beforeCents, 10_001);
     assert.equal(orders[0]!.afterCents, 0);
-    assert.match(version, /^[a-f0-9]{64}$/u);
+    assert.match(version, /^[a-f0-9]{64}\.[a-f0-9]{64}$/u);
     const body = { ...query.body, version, reason, commandId };
     const denied = await callHttpMutation({ path, body, staffUser: { ...ADMIN, role: "TEACHER" } });
     assert.equal(denied.status, 403);

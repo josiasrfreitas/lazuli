@@ -18,7 +18,7 @@ export function ConflictNotice({ onRefresh }: { onRefresh: () => void }): ReactE
 }
 
 /** After the update: what was typed is still there, except for what no longer fits. */
-export function RefreshedNotice({ lost }: { lost: readonly string[] }): ReactElement {
+export function RefreshedNotice({ lost }: { lost: readonly number[] }): ReactElement {
   return (
     <Alert role="status" variant={lost.length > 0 ? "warning" : "info"}>
       {copyPt.contractRefreshed}

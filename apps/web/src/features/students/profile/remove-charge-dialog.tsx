@@ -97,6 +97,7 @@ function useRemoval({ row, removal, onClose }: Props): {
   const cancel = trpc.finance.cancelCharge.useMutation({ onSuccess });
   const fee = trpc.finance.setContractEnrollmentFee.useMutation({ onSuccess });
   const change = useContractChange(removal.kind === "order" ? "" : removal.contractId, {
+    base: null,
     saved: copyPt.chargeRemoved,
     onSaved: onClose,
   });

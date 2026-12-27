@@ -90,7 +90,7 @@ function reviseScholarship(after: Terms, patch: ContractTermsPatch): void {
     if (!after.scholarshipAgreement?.trim()) throw badRequest("Informe o motivo da bolsa.");
     if (patch.punctualityDiscountPct)
       throw badRequest("A bolsa não acumula desconto de pontualidade.");
-    after.punctualityDiscountPct = 0;
+    after.punctualityDiscountPct = patch.punctualityDiscountPct === null ? null : 0;
   } else {
     if (patch.scholarshipAgreement) throw badRequest("Informe o percentual da bolsa.");
     after.scholarshipAgreement = null;
@@ -131,6 +131,12 @@ export function previewTerms(
   return { before, after };
 }
 
+/** Left behind, the discount given back after a scholarship would return as a term by itself. */
+function clearStandardDiscount(after: Terms, patch: ContractTermsPatch): void {
+  if (patch.punctualityDiscountPct === null && patch.standardPunctualityDiscountPct === undefined)
+    after.standardPunctualityDiscountPct = null;
+}
+
 function applyTerms(before: Terms, patch: ContractTermsPatch): Terms {
   const after = { ...before };
   for (const [key, value] of Object.entries(patch)) {
@@ -148,5 +154,6 @@ function applyTerms(before: Terms, patch: ContractTermsPatch): Terms {
     patch.punctualityDiscountPct !== undefined
   )
     reviseScholarship(after, patch);
+  clearStandardDiscount(after, patch);
   return after;
 }

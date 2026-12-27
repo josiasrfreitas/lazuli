@@ -59,13 +59,7 @@ export function ChargeDialogs({
           {...{ row, edit, today, onClose }}
         />
       );
-    const contract = contracts.contracts.find((item) => item.id === edit.contractId);
-    return (
-      <InstallmentDialog
-        contract={{ id: edit.contractId, endsOn: contract?.endsOn ?? null }}
-        {...{ row, today, onClose }}
-      />
-    );
+    return <InstallmentDialog contract={{ id: edit.contractId }} {...{ row, today, onClose }} />;
   }
   return (
     <NewChargeDialog

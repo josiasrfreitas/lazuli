@@ -91,14 +91,17 @@ function parseNumber(name: NumericTerm, text: string): Parsed {
   return { value: isMoneyTerm(name) ? Math.round(value * CENTS_PER_REAL) : value };
 }
 
-/** A term the contract never had may stay empty; one it has cannot be cleared. */
+/** Emptied, these leave the contract without the term, which is not the same as zero. */
+const CLEARABLE = new Set<TermName>(["interestRatePctMonthly", "punctualityDiscountPct"]);
+
 function parseTerm(
   name: TermName,
   { text, before }: { text: string; before: ContractTerms[TermName] },
 ): Parsed {
   const trimmed = text.trim();
   if (name === "scholarshipAgreement") return { value: trimmed === "" ? null : trimmed };
-  if (trimmed === "") return before === null ? { value: null } : { error: copyPt.enterAValue };
+  if (trimmed === "")
+    return before === null || CLEARABLE.has(name) ? { value: null } : { error: copyPt.enterAValue };
   return parseNumber(name, trimmed.replace(".", ","));
 }
 
@@ -138,6 +141,7 @@ export function termsPatch(
 
 /** How a term reads in the preview, with its unit. */
 export function formatTerm(name: TermName, value: number | string | null): string {
+  if (value === null && CLEARABLE.has(name)) return copyPt.contractTermsNone;
   if (value === null || value === "") return "—";
   if (typeof value === "string") return value;
   if (isMoneyTerm(name)) return money(value);

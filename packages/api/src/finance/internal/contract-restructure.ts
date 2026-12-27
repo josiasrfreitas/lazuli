@@ -2,8 +2,8 @@ import type { Prisma } from "@lazuli/db";
 import { createHash } from "node:crypto";
 import { nearestContractUnits, saoPauloDateOnly } from "@lazuli/domain";
 import type { ContractRestructurePreview, ContractRestructureConfirm } from "@lazuli/validators";
-import { badRequest, notFound } from "../../trpc/errors.js";
-import { loadSettlementItems } from "./settlement-data.js";
+import { badRequest, conflict, notFound } from "../../trpc/errors.js";
+import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
 import { floorWarning, termsSelect, previewTerms, type FloorWarning } from "./restructure-terms.js";
 import {
   tuitionChanges,
@@ -12,6 +12,13 @@ import {
   type RestructureWarning,
   type Term,
 } from "./restructure-schedule.js";
+import {
+  contractTerm,
+  renewalWithin,
+  termWarnings,
+  type ContractPeriod,
+  type TermWarning,
+} from "./restructure-term.js";
 import { lockSchedule, saveTuition } from "./restructure-save.js";
 import { expandShift, type Shift } from "./restructure-shift.js";
 import { changesText, restructureReason } from "./restructure-reason.js";
@@ -32,12 +39,12 @@ type Preview = Term & {
   terms: ReturnType<typeof previewTerms>;
   contractId: string;
   version: string;
-  /** Renewals prefill their duration from here, so it follows an extended term. */
+  /** Renewals prefill their duration from here, so it follows a term staff changed. */
   resultingDurationMonths: number | null;
   /** How many installments a shift moves and which stay; null for other changes. */
   shift: Shift | null;
   orders: OrderChange[];
-  warnings: (RestructureWarning | FloorWarning)[];
+  warnings: (RestructureWarning | FloorWarning | TermWarning)[];
 };
 type Plan = {
   preview: Preview;
@@ -47,50 +54,31 @@ type Plan = {
   materials: Awaited<ReturnType<typeof materialChanges>>;
 };
 
-type ContractRow = {
-  startsOn: Date | null;
-  endsOn: Date | null;
-  terminatedAt: Date | null;
-  renewals: { startsOn: Date | null }[];
+type Loaded = {
+  contract: Prisma.ContractGetPayload<{ select: typeof restructureSelect }>;
+  items: SettlementItem[];
+  /** Everything a preview rests on, before any requested change. */
+  state: string;
 };
-
-function contractTerm(contract: ContractRow, extendEndsOn: string | undefined): Term {
-  const startsOn = contract.startsOn && toDateOnlyString(contract.startsOn);
-  const endsOn = contract.endsOn && toDateOnlyString(contract.endsOn);
-  if (extendEndsOn) {
-    if (contract.terminatedAt || !endsOn || extendEndsOn <= endsOn)
-      throw badRequest("Confira a nova data de término do contrato.");
-    if (
-      contract.renewals.some(
-        (row) => row.startsOn && toDateOnlyString(row.startsOn) <= extendEndsOn,
-      )
-    )
-      throw badRequest("A prorrogação não pode sobrepor a renovação.");
-  }
-  return { startsOn, endsOn, resultingEndsOn: extendEndsOn ?? endsOn };
-}
+const VERSION_SEPARATOR = ".";
 
 /**
  * A shift takes the term with it, up to the last due date. The agreed months do not change: the
  * same installments are only paid later. A term that cannot grow leaves a warning per installment.
  */
-function stretchedEnd(
-  contract: Pick<ContractRow, "endsOn" | "terminatedAt" | "renewals">,
-  shift: Shift | null,
-): string | undefined {
+function stretchedEnd(contract: ContractPeriod, shift: Shift | null): string | undefined {
   if (!shift || !contract.endsOn || contract.terminatedAt) return undefined;
   const { lastDueDate } = shift;
-  const renewed = contract.renewals.some(
-    (row) => row.startsOn && toDateOnlyString(row.startsOn) <= lastDueDate,
-  );
-  return !renewed && lastDueDate > toDateOnlyString(contract.endsOn) ? lastDueDate : undefined;
+  // Entering a renewal is for staff to choose, with the last day they mean.
+  if (renewalWithin(contract, lastDueDate)) return undefined;
+  return lastDueDate > toDateOnlyString(contract.endsOn) ? lastDueDate : undefined;
 }
 
 function resultingDuration(
   current: number | null,
-  { term, extended }: { term: Term; extended: boolean },
+  { term, chosen }: { term: Term; chosen: boolean },
 ): number | null {
-  if (!extended || !term.startsOn || !term.resultingEndsOn) return current;
+  if (!chosen || !term.startsOn || !term.resultingEndsOn) return current;
   return nearestContractUnits({ start: term.startsOn, end: term.resultingEndsOn });
 }
 
@@ -126,25 +114,33 @@ const restructureSelect = {
   },
 } satisfies Prisma.ContractSelect;
 
-async function planChanges(database: FinanceDatabase, request: Request): Promise<Plan> {
-  const {
-    values: { contractId, operations, extendEndsOn },
-    now,
-    staffUserId,
-  } = request;
-  const today = saoPauloDateOnly(now);
+async function loadContract(database: FinanceDatabase, contractId: string): Promise<Loaded> {
   const contract = await database.contract.findFirst({
     where: { id: contractId, deletedAt: null },
     select: restructureSelect,
   });
   if (!contract) throw notFound("Contrato não encontrado.");
-  const terms = previewTerms(contract, operations);
-  const { orders, studentId } = contract;
-  const ids = orders.flatMap((order) =>
+  const ids = contract.orders.flatMap((order) =>
     order.installments.filter((row) => !row.deletedAt).map((row) => row.id),
   );
   const loaded = await loadSettlementItems(database, ids);
   const items = loaded.toSorted((left, right) => left.id.localeCompare(right.id));
+  return { contract, items, state: hash({ contract, items }) };
+}
+
+async function planChanges(
+  database: FinanceDatabase,
+  { request, loaded }: { request: Request; loaded: Loaded },
+): Promise<Plan> {
+  const {
+    values: { contractId, operations, extendEndsOn },
+    now,
+    staffUserId,
+  } = request;
+  const { contract, items } = loaded;
+  const { orders, studentId } = contract;
+  const today = saoPauloDateOnly(now);
+  const terms = previewTerms(contract, operations);
   const expanded = expandShift(operations, { items, orders });
   const { shift } = expanded;
   const term = contractTerm(contract, extendEndsOn ?? stretchedEnd(contract, shift));
@@ -157,17 +153,8 @@ async function planChanges(database: FinanceDatabase, request: Request): Promise
     staffUserId,
   });
   const changes = [...tuition, ...materials.map((row) => row.change)];
-  const version = hash({
-    contractId,
-    contract,
-    term,
-    today,
-    operations,
-    items,
-    terms,
-    changes,
-    materials,
-  });
+  const planned = hash({ contractId, term, today, operations, terms, changes, materials });
+  const version = `${loaded.state}${VERSION_SEPARATOR}${planned}`;
   return {
     preview: {
       contractId,
@@ -175,12 +162,16 @@ async function planChanges(database: FinanceDatabase, request: Request): Promise
       ...term,
       resultingDurationMonths: resultingDuration(contract.durationMonths, {
         term,
-        extended: Boolean(extendEndsOn),
+        chosen: Boolean(extendEndsOn),
       }),
       terms,
       shift,
       orders: changes,
-      warnings: [...floorWarning(terms), ...tuitionWarnings(tuition, { term, today })],
+      warnings: [
+        ...floorWarning(terms),
+        ...termWarnings(term, { contract, items, tuition }),
+        ...tuitionWarnings(tuition, { term, today }),
+      ],
     },
     tuition,
     materials,
@@ -193,7 +184,8 @@ export async function previewContractRestructure(
   database: FinanceDatabase,
   request: Request,
 ): Promise<Preview> {
-  const { preview } = await planChanges(database, request);
+  const loaded = await loadContract(database, request.values.contractId);
+  const { preview } = await planChanges(database, { request, loaded });
   return preview;
 }
 
@@ -203,13 +195,13 @@ async function saveContract(
 ): Promise<void> {
   const { contractId, operations } = values;
   const { resultingEndsOn } = preview;
-  const extended = resultingEndsOn !== null && resultingEndsOn !== preview.endsOn;
+  const termChanged = resultingEndsOn !== null && resultingEndsOn !== preview.endsOn;
   const termsChanged = operations.some((row) => row.type === "SET_TERMS");
-  if (!extended && !termsChanged) return;
+  if (!termChanged && !termsChanged) return;
   await database.contract.update({
     where: { id: contractId },
     data: {
-      ...(extended && {
+      ...(termChanged && {
         endsOn: toDateOnly(resultingEndsOn),
         durationMonths: preview.resultingDurationMonths,
       }),
@@ -233,9 +225,15 @@ export async function confirmContractRestructure(
     return { contractId, restructureId: previous.id };
   }
   await lockSchedule(database, contractId);
-  const plan = await planChanges(database, request);
+  const loaded = await loadContract(database, contractId);
+  // Before any other check: what was reviewed is gone, so its values would only look mistyped.
+  if (values.version.split(VERSION_SEPARATOR)[0] !== loaded.state)
+    throw conflict(
+      "Este contrato mudou enquanto você editava. Confira os dados atuais e revise de novo.",
+    );
+  const plan = await planChanges(database, { request, loaded });
   if (plan.preview.version !== values.version)
-    throw badRequest("O contrato ou as parcelas mudaram. Atualize a prévia antes de confirmar.");
+    throw badRequest("O resultado mudou desde a prévia. Revise de novo antes de confirmar.");
   const reason = restructureReason(values, { tuition: plan.tuition, shift: plan.preview.shift });
   const before = await readTuitionState(database, contractId);
   await saveContract(database, { values, preview: plan.preview });

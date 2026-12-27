@@ -1,8 +1,7 @@
 import type { Prisma } from "@lazuli/db";
 import { z } from "@lazuli/validators";
 import { remainingAllocationCents } from "./payment-net.js";
-import { CORRECTION_REASONS } from "./settlement-history.js";
-import { PAYMENT_REASONS } from "./settlement-write.js";
+import { isBackdatedCorrection } from "./settlement-history.js";
 import { termsSelect } from "./restructure-terms.js";
 import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
@@ -53,15 +52,15 @@ export type TuitionState = {
 const stateInclude = {
   adjustments: {
     where: { deletedAt: null },
-    select: { id: true, reason: true, effectiveDate: true, createdAt: true },
+    select: { id: true, role: true, paymentAllocationId: true },
     orderBy: { id: "asc" },
   },
   agreements: { where: { deletedAt: null }, select: { id: true }, orderBy: { id: "asc" } },
   allocations: {
     where: { deletedAt: null, paymentEntry: { deletedAt: null } },
     select: {
+      id: true,
       amountCents: true,
-      paymentEntry: { select: { date: true, createdAt: true } },
       reversals: {
         where: { deletedAt: null, reversal: { deletedAt: null } },
         select: { amountCents: true },
@@ -70,26 +69,16 @@ const stateInclude = {
   },
 } satisfies Prisma.InstallmentInclude;
 
-/** Worked out again from the other facts whenever they change, so never a change themselves. */
-const DERIVED: ReadonlySet<string> = new Set(Object.values(CORRECTION_REASONS));
 type StoredRow = Prisma.InstallmentGetPayload<{ include: typeof stateInclude }>;
 
-/** A payment writes its adjustments just before itself, so each belongs to the next one that day. */
+/** Entries of a receipt returned in full; one without a known origin always counts as a change. */
 function returnedAdjustments({ adjustments, allocations }: StoredRow): string[] {
-  const payments = allocations.toSorted(
-    (left, right) => left.paymentEntry.createdAt.getTime() - right.paymentEntry.createdAt.getTime(),
+  const returned = new Set(
+    allocations.filter((row) => remainingAllocationCents(row) === 0).map((row) => row.id),
   );
   return adjustments
-    .filter(({ reason, effectiveDate, createdAt }) => {
-      if (!reason || !PAYMENT_REASONS.has(reason)) return false;
-      const payment = payments.find(
-        ({ paymentEntry }) =>
-          paymentEntry.createdAt >= createdAt &&
-          paymentEntry.date.getTime() === effectiveDate?.getTime(),
-      );
-      return payment !== undefined && remainingAllocationCents(payment) === 0;
-    })
-    .map((line) => line.id);
+    .filter((row) => row.paymentAllocationId !== null && returned.has(row.paymentAllocationId))
+    .map((row) => row.id);
 }
 
 function installmentRow(row: StoredRow): Row {
@@ -105,8 +94,9 @@ function installmentRow(row: StoredRow): Row {
       deleted: row.deletedAt !== null,
       waived: row.waivedAt !== null,
       paidCents: row.allocations.reduce((sum, line) => sum + remainingAllocationCents(line), 0),
+      // Corrections are worked out again whenever the other facts change, so never a change.
       adjustmentIds: row.adjustments
-        .filter((line) => !DERIVED.has(line.reason ?? ""))
+        .filter((line) => !isBackdatedCorrection(line))
         .map((line) => line.id),
       agreementIds: row.agreements.map((line) => line.id),
     },

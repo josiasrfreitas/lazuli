@@ -8250,6 +8250,7 @@
   "contractTermsAmounts": "Valores cobrados",
   "contractTermsCharges": "Encargos por atraso",
   "contractTermsLimits": "Limites do contrato",
+  "contractTermsNone": "Sem termos",
   "contractTermsLateFee": "Multa por atraso",
   "contractTermsStandardPunctuality": "Pontualidade padrão da escola",
   "contractTermsCeiling": "Teto da mensalidade",
@@ -8303,6 +8304,9 @@
   "formatRestructureBecomes": "passa a ser a {0}",
   "restructureRenumbered": "Outras parcelas mudam de número pela ordem dos vencimentos:",
   "formatRestructureWarnFloor": "A mensalidade de {0} fica abaixo do mínimo da escola, {1}.",
+  "formatRestructureWarnShortened": "O contrato passa a terminar em {0}, antes de {1}. Nenhuma mensalidade vence depois disso.",
+  "formatRestructureWarnShortenedLater": "O contrato passa a terminar em {0}, antes de {1}. Mensalidades que vencem depois e continuam sendo cobradas: {2}.",
+  "formatRestructureWarnRenewal": "A renovação começa em {0}. Até {1}, os dois contratos valem ao mesmo tempo e as parcelas dos dois são cobradas.",
   "formatRestructureWarnTerm": "Parcela {0}: {1} fica fora da vigência do contrato.",
   "formatRestructureWarnPast": "Parcela {0}: {1} já passou. Ela fica vencida e os juros contam desde essa data.",
   "formatRestructureWarnCharges": "Parcela {0}: os encargos passam de {1} para {2}, recalculados pelo novo vencimento ou valor.",
@@ -8408,6 +8412,5 @@
   "contractChangedElsewhereHint": "Nada foi salvo. Atualize para ver os dados atuais; o que você digitou continua aqui.",
   "updateContract": "Atualizar contrato",
   "contractRefreshed": "Contrato atualizado. Confira o que você digitou antes de salvar.",
-  "formatContractRefreshLost": "Não deu para manter a mudança em: {0}.",
-  "scheduleEndLost": "término"
+  "formatContractRefreshLost": "Não deu para manter a mudança em: {0}."
 }
