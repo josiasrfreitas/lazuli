@@ -235,28 +235,28 @@ void test("flat rows separate nominal and paid amounts with an accessible discou
   assert.match(markup, />Dispensada<\/span>/u);
   assert.doesNotMatch(markup, /Nominal:|Desconto: R\$|Recebido:|Saldo:|Acréscimo:/u);
 });
+const showTable = (table: object): string =>
+  renderToStaticMarkup(
+    createElement(InstallmentsTable, {
+      error: false,
+      filtered: false,
+      updating: false,
+      onRetry: () => {},
+      footer: null,
+      ...table,
+    }),
+  );
 void test("an overdue charge says what it is worth today, and the group adds it up", () => {
   const group = overdueGroup(PAYER_ONE_ID, INSTALLMENT_ONE_ID);
   const [row] = group.rows;
-  const show = (table: object): string =>
-    renderToStaticMarkup(
-      createElement(InstallmentsTable, {
-        error: false,
-        filtered: false,
-        updating: false,
-        onRetry: () => {},
-        footer: null,
-        ...table,
-      }),
-    );
-  const today = show({
+  const today = showTable({
     groups: [{ ...group, owedTodayCents: 27_450, rows: [{ ...row, owedTodayCents: 27_450 }] }],
     situations: ["OVERDUE"],
   });
   assert.equal(countMatches(today, /Vencido hoje/gu), 2);
   assert.equal(countMatches(today, /R\$\u00A0274,50/gu), 2);
   assert.doesNotMatch(today, /Saldo em aberto/u);
-  assert.doesNotMatch(show({ rows: [row], situations: ["UPCOMING"] }), /Vencido hoje/u);
+  assert.doesNotMatch(showTable({ rows: [row], situations: ["UPCOMING"] }), /Vencido hoje/u);
 });
 void test("overdue groups contain wide tables while each payer card keeps its own scroll", () => {
   const groups = [
