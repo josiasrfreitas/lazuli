@@ -50,6 +50,7 @@ not rewrite history.
 | [0033 Camada de dados para agentes](0033-camada-de-dados-para-agentes.md)                                                 | Proposed   |
 | [0034 Notas com dono tipado e arquivos privados](0034-notas-e-arquivos-privados.md)                                       | Accepted   |
 | [0035 Migrar infraestrutura para Google Cloud](0035-migrar-infraestrutura-para-google-cloud.md)                           | Accepted   |
+| [0036 Executar a aplicação de produção em uma VM](0036-vm-unica-em-producao.md)                                           | Accepted   |
 
 Use this compact template:
 

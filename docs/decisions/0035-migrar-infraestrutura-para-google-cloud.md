@@ -3,7 +3,7 @@
 Status: Accepted
 Decision date: 2026-12-26
 Supersedes: [0025](0025-use-aws-for-managed-infrastructure.md)
-Superseded by: None
+Superseded by: [0036](0036-vm-unica-em-producao.md) apenas para web e worker de produção
 Source: Decisão do proprietário em 2026-12-26, [item de migração](../work-items/migracao-aws-google-cloud.md)
 Implementation evidence: Acompanhar pelo item de migração. A decisão por si só não comprova a transferência.
 

@@ -51,7 +51,8 @@ For parallel lint agents in one worktree or a context-compaction handoff, load
 - For every new area, add an assistant source file or justify its exclusion in `packages/api/src/assistant/coverage.ts`.
 - Heavy or scheduled work crosses the worker boundary instead of running inline.
 - Student records and file metadata stay in PostgreSQL; files remain private. For storage and
-  managed infrastructure, follow [ADR 0035](docs/decisions/0035-migrar-infraestrutura-para-google-cloud.md).
+  managed infrastructure, follow [ADR 0035](docs/decisions/0035-migrar-infraestrutura-para-google-cloud.md)
+  and [ADR 0036](docs/decisions/0036-vm-unica-em-producao.md) for production compute.
   Hatchet payloads contain minimal identifiers/status, and worker logs contain no student PII.
 - UI labels are Portuguese-BR; business time is `America/Sao_Paulo`.
 - Do not edit applied migrations, generated files, fixture/test identifiers, or historical
