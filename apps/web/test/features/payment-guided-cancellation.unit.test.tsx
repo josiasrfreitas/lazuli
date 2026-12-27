@@ -156,12 +156,12 @@ void it("offers settled charges only to who looks for one, and never waived ones
 void it("cancels what the guidance asks for and goes back to the payment", async () => {
   const server = await open([SETTLED]);
   await waitFor("the guidance", () =>
-    /Estornar R\$ 100,00 do recebimento de 05\/10\/2026/u.test(page()),
+    /Cancelar R\$ 100,00 do recebimento de 05\/10\/2026/u.test(page()),
   );
-  await settle(() => press("Estornar R$"));
+  await settle(() => press("Cancelar R$"));
   await waitFor("the receipt", () => /Confirmar cancelamento/u.test(page()));
   await settle(() => press("Confirmar cancelamento"));
-  await waitFor("the payment again", () => !/Estornar R\$|Confirmar cancelamento/u.test(page()));
+  await waitFor("the payment again", () => !/Cancelar R\$|Confirmar cancelamento/u.test(page()));
   assert.equal(server.reversals.length, 1);
   assert.equal(server.reversals[0]?.kind, "CANCELLATION");
   assert.deepEqual(server.reversals[0]?.allocations, [

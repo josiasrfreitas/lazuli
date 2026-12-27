@@ -41,7 +41,15 @@ export function GuidedCancellation({
         <PaymentReversalDialog
           studentId={studentId}
           asked={receipt}
-          onClose={() => setReceipt(null)}
+          onClose={() => {
+            setReceipt(null);
+            // The pressed button may be gone; the amount is what to check next.
+            globalThis.setTimeout(() =>
+              document
+                .querySelector<HTMLInputElement>(`input[name="received-${line.row.installmentId}"]`)
+                ?.focus({ preventScroll: true }),
+            );
+          }}
         />
       )}
     </div>
