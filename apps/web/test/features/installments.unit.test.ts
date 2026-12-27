@@ -24,7 +24,7 @@ import {
   installmentVm,
   overduePayerSummaryVm,
 } from "../../src/features/installments/view-model.js";
-import { chargeLabel } from "../../src/features/installments/payment/payment-lines.js";
+import { positionedChargeLabel } from "../../src/features/installments/payment/payment-lines.js";
 import { paymentReference } from "../../src/features/students/profile/student-payments.js";
 import { abbreviatedPersonName } from "../../src/lib/format.js";
 
@@ -364,9 +364,9 @@ void test("a described charge is known by its description everywhere it is named
     "Mensalidade · Aula extra",
   );
   const single = { ...other, sequenceNumber: 1, scheduleTotal: 1 };
-  assert.equal(chargeLabel(single), "Prova internacional");
-  assert.equal(chargeLabel({ ...single, scheduleTotal: 3 }), "Prova internacional · 1/3");
-  assert.equal(chargeLabel({ ...single, description: null }), "Outro");
+  assert.equal(positionedChargeLabel(single), "Prova internacional");
+  assert.equal(positionedChargeLabel({ ...single, scheduleTotal: 3 }), "Prova internacional · 1/3");
+  assert.equal(positionedChargeLabel({ ...single, description: null }), "Outro");
   const paid = (
     kind: FinanceInstallmentRow["origin"],
     values: { sequenceNumber: number; description: string | null },

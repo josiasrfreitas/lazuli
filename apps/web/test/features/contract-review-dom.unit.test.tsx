@@ -7,8 +7,8 @@ import { mount, press, settle, type, waitFor, type Answer } from "../support/trp
 // jsdom has no CSS.escape, which the dialog uses to focus its first field; these names need none.
 Object.assign(globalThis, { CSS: { escape: (name: string) => name } });
 
-const { ContractTermsDialog } =
-  await import("../../src/features/students/profile/contract-terms-dialog.js");
+const { ContractEditorDialog } =
+  await import("../../src/features/students/profile/contract-editor-dialog.js");
 const { RestructureReview } =
   await import("../../src/features/students/profile/contract-restructure-review.js");
 
@@ -36,15 +36,29 @@ const terms = {
 const page = (): string => document.body.textContent.replaceAll("\u00A0", " ");
 
 /** The app keeps answers for 30 seconds; the test client does not unless told to. */
-function CachedTerms(): ReactElement {
+function CachedEditor(): ReactElement {
   useQueryClient().setDefaultOptions({ queries: { retry: false, staleTime: 30_000 } });
-  return <ContractTermsDialog contractId={CONTRACT} onClose={() => {}} />;
+  return (
+    <ContractEditorDialog
+      contract={{
+        id: CONTRACT,
+        startsOn: "2026-01-01",
+        endsOn: "2026-12-31",
+        status: "CURRENT",
+        classes: [],
+      }}
+      today="2026-02-01"
+      onClose={() => {}}
+    />
+  );
 }
 
 void it("shows a tuition below the minimum before confirming, from a fresh preview each time", async () => {
   let previews = 0;
   const answer: Answer = (path) => {
     if (path === "finance.contractTerms") return { data: terms };
+    if (path === "finance.contractRestructureSchedule")
+      return { data: { orderId: null, rows: [] } };
     if (path !== "finance.previewContractRestructure") return { refused: `Unexpected ${path}` };
     previews += 1;
     return {
@@ -64,15 +78,17 @@ void it("shows a tuition below the minimum before confirming, from a fresh previ
       },
     };
   };
-  unmount = await mount(<CachedTerms />, answer);
-  await waitFor("the terms load", () => document.querySelector("#baseMonthlyAmountCents") !== null);
+  unmount = await mount(<CachedEditor />, answer);
+  await waitFor("the contract loads", () => page().includes("Condições"));
+  await settle(() => press("Condições"));
+  await waitFor("the terms", () => document.querySelector("#baseMonthlyAmountCents") !== null);
   await settle(() => type("#baseMonthlyAmountCents", "100,00"));
-  await settle(() => press("Revisar alterações"));
+  await settle(() => press("Revisar mudanças"));
   await waitFor("the review", () => page().includes("Confira antes de confirmar"));
   assert.match(page(), /mensalidade de R\$ 100,00 fica abaixo do mínimo da escola, R\$ 160,00/);
   await settle(() => press("Voltar"));
   await waitFor("the form again", () => document.querySelector("#baseMonthlyAmountCents") !== null);
-  await settle(() => press("Revisar alterações"));
+  await settle(() => press("Revisar mudanças"));
   await waitFor("the second review", () => page().includes("Confira antes de confirmar"));
   assert.equal(previews, 2);
 });
@@ -80,8 +96,6 @@ void it("shows a tuition below the minimum before confirming, from a fresh previ
 void it("names every installment whose number follows a move", async () => {
   unmount = await mount(
     <RestructureReview
-      reason=""
-      onReason={() => {}}
       preview={{
         contractId: CONTRACT,
         version: "v1",

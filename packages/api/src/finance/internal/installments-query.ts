@@ -271,7 +271,10 @@ function aggregateQuery(
       database
         .selectFrom("Installment")
         .select("order_id")
-        .select(sql<number>`count(*)::integer`.as("installment_count"))
+        // Older changes removed rows without renumbering the rest: never "7 de 6".
+        .select(
+          sql<number>`greatest(count(*), max(sequence_number))::integer`.as("installment_count"),
+        )
         .where("deleted_at", "is", null)
         .groupBy("order_id"),
     );

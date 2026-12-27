@@ -4,7 +4,6 @@ import { Alert } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
 import { formatMessage } from "../../../i18n/format-message";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
-import { NarrativeField } from "~/features/shared/task-form";
 import styles from "./contract-restructure.module.css";
 
 type Preview = RouterOutputs["finance"]["previewContractRestructure"];
@@ -89,15 +88,7 @@ export function RestructureWarnings({
   );
 }
 
-export function RestructureReview({
-  preview,
-  reason,
-  onReason,
-}: {
-  preview: Preview;
-  reason: string;
-  onReason: (value: string) => void;
-}): ReactElement {
+export function RestructureReview({ preview }: { preview: Preview }): ReactElement {
   return (
     <>
       <RestructureWarnings warnings={preview.warnings} />
@@ -110,14 +101,7 @@ export function RestructureReview({
       {preview.orders.map((order) => (
         <OrderReview key={order.orderId ?? order.materialName ?? order.kind} order={order} />
       ))}
-      <p className={styles.hint}>{copyPt.restructurePaidKept}</p>
-      <NarrativeField
-        name="restructure-reason"
-        label={copyPt.restructureReason}
-        value={reason}
-        onChange={onReason}
-        placeholder={copyPt.contractTermsReasonHint}
-      />
+      {preview.orders.length > 0 && <p className={styles.hint}>{copyPt.restructurePaidKept}</p>}
     </>
   );
 }

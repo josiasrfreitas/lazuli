@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import dynamic from "next/dynamic";
 import { useQueryState } from "nuqs";
 import { FileText } from "lucide-react";
+import { saoPauloDateOnly } from "@lazuli/domain";
 import { Button, toastManager } from "@lazuli/ui";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
 import { TreatmentDialog } from "~/features/financial-treatments/treatment-dialog";
@@ -13,8 +14,8 @@ import copyPt from "../../../i18n/pt";
 import { CancelMaterialDialog, type CancelMaterialTarget } from "./cancel-material-dialog";
 import { RemovePlannedBookDialog } from "./remove-planned-book-dialog";
 import { ContractRenegotiationDialog } from "./contract-renegotiation-dialog";
-import { ContractRestructureDialog } from "./contract-restructure-dialog";
-import { ContractTermsDialog } from "./contract-terms-dialog";
+import { ContractEditorDialog } from "./contract-editor-dialog";
+import { ContractLine, useStudentContracts } from "./contract-line";
 import { ContractTerminationNotice } from "./contract-termination-notice";
 import { useStudentFinance, type StudentFinanceState } from "./finance-logic";
 import { FinanceOverview } from "./finance-overview";
@@ -23,9 +24,11 @@ import { PaymentReversalDialog } from "./payment-reversal-dialog";
 import { ReceiptDialog } from "./receipt-dialog";
 import { contractById, sellingContract, type SaleContract } from "./sell-book-model";
 import { SellBookDialog, type SaleTarget } from "./sell-book-dialog";
-import { openRows, type PlannedBook } from "./student-book-groups";
-import { CHARGE_ACTIONS_ID, StudentCharges } from "./student-charges";
-import { StudentPeriodPicker, useStudentPeriods } from "./student-periods";
+import { ChargeDialogs, type ChargeOverlay } from "./charge-dialogs";
+import { chargeName } from "./charge-columns";
+import { NEW_CHARGE_ID, StudentCharges } from "./student-charges";
+import type { StudentContract } from "./student-contracts-model";
+import type { PlannedBook } from "./uncharged-books";
 import styles from "./student-charges.module.css";
 
 const NewContractDialog = dynamic(() =>
@@ -36,11 +39,7 @@ type Summary = NonNullable<StudentFinanceState["summary"]["data"]>;
 type Overlay =
   | { kind: "negotiate"; ids: string[] }
   | { kind: "manage"; contractId: string }
-  | { kind: "terms"; contractId: string }
-  | {
-      kind: "restructure";
-      contract: { id: string; startsOn: string | null; endsOn: string | null };
-    }
+  | { kind: "edit"; contract: StudentContract }
   | { kind: "reverse" }
   | { kind: "create" }
   | null;
@@ -54,46 +53,53 @@ export function StudentFinanceSection({
   profile?: StudentProfile | undefined;
   summary?: StudentFinanceState["summary"] | undefined;
 }): ReactElement {
-  const periods = useStudentPeriods(id);
-  const { contract } = periods.selection;
+  const contracts = useStudentContracts(id);
   const state = useStudentFinance(id, {
     summary,
-    contractId: contract?.id,
-    scopeReady: Boolean(periods.query.data) || periods.query.isError,
+    contractId: contracts.selection.chosen?.id,
+    scopeReady: contracts.ready,
   });
   const [overlay, setOverlay] = useState<Overlay>(null);
-  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const [charge, setCharge] = useState<ChargeOverlay>(null);
   const sale = useBookSale(state);
   const receipt = useReceipt();
   const [cancelTarget, setCancelTarget] = useState<CancelMaterialTarget | null>(null);
   const [removeTarget, setRemoveTarget] = useState<PlannedBook | null>(null);
-  const highlighted = useMaterialLink(state, {
-    openBook: (orderId) => setOpened((now) => new Set([...now, orderId])),
+  useMaterialLink(state, {
+    showBooks: () => state.setOrigins(["MATERIAL"]),
     sell: sale.start,
   });
-  const data = state.summary.data;
   return (
     <div className="grid min-w-0 gap-6">
       <FinanceStanding {...{ state, profile }} onCreate={() => setOverlay({ kind: "create" })} />
-      <StudentPeriodPicker periods={periods} />
+      <ContractLine
+        contracts={contracts}
+        onEdit={(contract) => setOverlay({ kind: "edit", contract })}
+      />
       <StudentCharges
-        {...{ state, opened, highlighted }}
+        {...{ state, contracts }}
         actions={{
-          onSell: data && saleContract(state) ? () => sale.start(null) : undefined,
+          onNewCharge: () => setCharge({ kind: "new" }),
           onNegotiate: (ids) => setOverlay({ kind: "negotiate", ids }),
           onReversePayment: () => setOverlay({ kind: "reverse" }),
           onManageContract: (contractId) => setOverlay({ kind: "manage", contractId }),
-          onEditTerms: (contractId) => setOverlay({ kind: "terms", contractId }),
-          onRestructure: (contractId) => {
-            const found = data?.contracts.find((item) => item.id === contractId);
-            if (found) setOverlay({ kind: "restructure", contract: found });
-          },
         }}
-        onToggle={(orderId) => setOpened((now) => toggled(now, orderId))}
+        onEdit={(row, edit) => setCharge({ kind: "edit", row, edit })}
+        onRemove={(row, removal) => {
+          if (removal.kind === "book") setCancelTarget(cancelledBook(state, row));
+          else setCharge({ kind: "remove", row, removal });
+        }}
         onCharge={sale.charge}
         onReceipt={receipt.show}
-        onCancelMaterial={setCancelTarget}
         onRemovePlanned={setRemoveTarget}
+      />
+      <ChargeDialogs
+        {...{ id, profile, state, contracts, charge }}
+        onSellBook={(contractId) => {
+          setCharge(null);
+          sale.sellIn(contractId);
+        }}
+        onClose={() => setCharge(null)}
       />
       <NewStudentContract {...{ id, profile, overlay, setOverlay }} />
       <StudentFinanceDialogs {...{ id, state, overlay, setOverlay }} />
@@ -107,12 +113,22 @@ export function StudentFinanceSection({
           setRemoveTarget(null);
         }}
       />
-      <StudentBookSale
-        {...{ sale, state }}
-        onSold={(orderId) => setOpened((now) => new Set([...now, orderId]))}
-      />
+      <StudentBookSale {...{ sale, state }} />
     </div>
   );
+}
+
+/** Cancelling a book ends its whole sale, so the amount shown covers every open installment. */
+function cancelledBook(
+  { books }: StudentFinanceState,
+  row: FinanceInstallmentRow,
+): CancelMaterialTarget {
+  const rows = books.data?.groups.find((group) => group.orderId === row.orderId)?.rows ?? [row];
+  return {
+    orderId: row.orderId,
+    name: chargeName(row),
+    openCents: rows.reduce((sum, item) => sum + item.collectibleBalanceCents, 0),
+  };
 }
 
 /** Confirmation dialogs for undoing a book: cancelling its sale or dropping the plan. */
@@ -171,11 +187,9 @@ function FinanceStanding({
 function StudentBookSale({
   sale,
   state,
-  onSold,
 }: {
   sale: BookSale;
   state: StudentFinanceState;
-  onSold: (orderId: string) => void;
 }): ReactElement | null {
   const books = state.books.data;
   const summary = state.summary.data;
@@ -188,9 +202,8 @@ function StudentBookSale({
       today={summary.asOf}
       onClose={sale.close}
       finalFocus={sale.returnFocus}
-      onSold={({ orderId, name }) => {
+      onSold={({ name }) => {
         sale.close();
-        onSold(orderId);
         toastManager.add({
           title: formatMessage(copyPt.formatChargeForCreated, name),
           type: "success",
@@ -200,17 +213,13 @@ function StudentBookSale({
   );
 }
 
-function toggled(now: ReadonlySet<string>, orderId: string): ReadonlySet<string> {
-  const next = new Set(now);
-  if (!next.delete(orderId)) next.add(orderId);
-  return next;
-}
-
 type BookSale = {
   open: boolean;
   /** Kept while the dialog leaves the screen. */
   target: SaleTarget | null;
   start: (stageId: string | null) => void;
+  /** From "Nova cobrança", which already chose the contract. */
+  sellIn: (contractId: string) => void;
   charge: (book: PlannedBook) => void;
   close: () => void;
   returnFocus: () => HTMLElement | null;
@@ -240,17 +249,21 @@ function useBookSale(state: StudentFinanceState): BookSale {
       const contract = saleContract(state);
       show(contract ? { contract, stageId } : null);
     },
+    sellIn: (contractId) => {
+      const contract = summary.data && contractById(summary.data, contractId);
+      show(contract ? { contract, stageId: null } : null);
+    },
     charge: (planned) => {
       const contract = summary.data && contractById(summary.data, planned.contractId);
       show(contract ? { contract, stageId: planned.stageId, planned } : null);
     },
     close: () => setOpen(false),
-    // The menu item, or the button of a book that is now charged, is gone by then.
+    // The dialog before it, or the button of a book that is now charged, is gone by then.
     returnFocus: () => {
       const previous = opener.current;
       return previous instanceof HTMLButtonElement && previous.isConnected
         ? previous
-        : document.querySelector<HTMLElement>(`#${CHARGE_ACTIONS_ID}`);
+        : document.querySelector<HTMLElement>(`#${NEW_CHARGE_ID}`);
     },
   };
 }
@@ -280,23 +293,20 @@ function useReceipt(): {
  */
 function useMaterialLink(
   { summary, books }: StudentFinanceState,
-  actions: { openBook: (orderId: string) => void; sell: (stageId: string | null) => void },
-): boolean {
+  actions: { showBooks: () => void; sell: (stageId: string | null) => void },
+): void {
   const [requested, setRequested] = useQueryState("material");
-  const [highlighted, setHighlighted] = useState(false);
   const run = useRef(actions);
   run.current = actions;
   const answer = requested === "1" && summary.data && books.data;
   useEffect(() => {
     if (!answer || !summary.data || !books.data) return;
     const { groups, planned, suggestedStageId } = books.data;
-    const owed = groups.find((group) => openRows(group).length > 0);
-    if (owed) run.current.openBook(owed.orderId);
+    const owed = groups.some((group) => group.rows.some((row) => row.collectibleBalanceCents > 0));
+    if (owed) run.current.showBooks();
     else if (planned.length === 0 && needsBook(summary.data)) run.current.sell(suggestedStageId);
-    setHighlighted(true);
     void setRequested(null);
   }, [answer, books.data, summary.data, setRequested]);
-  return highlighted;
 }
 
 function needsBook(summary: Summary): boolean {
@@ -355,23 +365,20 @@ function NewStudentContract({
 function OverlayDialog({
   id,
   overlay,
+  today,
   onClose,
 }: {
   id: string;
   overlay: NonNullable<Overlay>;
+  today: string;
   onClose: () => void;
 }): ReactElement | null {
   switch (overlay.kind) {
     case "manage": {
       return <ContractRenegotiationDialog contractId={overlay.contractId} onClose={onClose} />;
     }
-    case "terms": {
-      return <ContractTermsDialog contractId={overlay.contractId} onClose={onClose} />;
-    }
-    case "restructure": {
-      return (
-        <ContractRestructureDialog studentId={id} contract={overlay.contract} onClose={onClose} />
-      );
+    case "edit": {
+      return <ContractEditorDialog contract={overlay.contract} today={today} onClose={onClose} />;
     }
     case "negotiate": {
       return <TreatmentDialog studentId={id} initialIds={overlay.ids} onClose={onClose} />;
@@ -397,9 +404,10 @@ function StudentFinanceDialogs({
   setOverlay: (next: Overlay) => void;
 }): ReactElement {
   const close = (): void => setOverlay(null);
+  const today = state.summary.data?.asOf ?? saoPauloDateOnly(new Date());
   return (
     <>
-      {overlay && <OverlayDialog id={id} overlay={overlay} onClose={close} />}
+      {overlay && <OverlayDialog {...{ id, overlay }} today={today} onClose={close} />}
       {state.payment && (
         <PaymentDialog
           open

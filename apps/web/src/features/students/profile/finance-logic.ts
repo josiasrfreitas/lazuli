@@ -11,13 +11,12 @@ import { INSTALLMENT_STATUSES } from "~/features/installments/filters";
 import type { InstallmentSituation } from "~/features/installments/column-policy";
 
 export type FinanceData = Extract<RouterOutputs["finance"]["installments"], { view: "all" }>;
-/** Everything that is not a book. */
-const LISTED_ORIGINS = orderKindSchema.options.filter((origin) => origin !== "MATERIAL");
+export type ChargeOrigin = (typeof orderKindSchema.options)[number];
 type Result = RouterOutputs["finance"]["installments"];
 export type StudentFinanceState = {
   query: QueryResult<Result>;
   summary: QueryResult<RouterOutputs["finance"]["studentSummary"]>;
-  /** Books and all their installments; they never enter the paginated list. */
+  /** Books and all their installments; the ones without a charge appear only here. */
   books: QueryResult<RouterOutputs["finance"]["studentBooks"]>;
   /** The contract the hub shows; undefined shows every contract. */
   contractId: string | undefined;
@@ -26,6 +25,8 @@ export type StudentFinanceState = {
   setPage: (page: number) => void;
   situations: InstallmentSituation[];
   setSituations: (values: string[]) => void;
+  origins: ChargeOrigin[];
+  setOrigins: (values: string[]) => void;
   payment: FinanceInstallmentRow | null;
   setPayment: (row: FinanceInstallmentRow | null) => void;
   registered: () => void;
@@ -49,6 +50,7 @@ export function useStudentFinance(
   const page = paging.contractId === contractId ? paging.page : 1;
   const setPage = (next: number): void => setPaging({ contractId, page: next });
   const [situations, setSelectedSituations] = useState<InstallmentSituation[]>([]);
+  const [origins, setSelectedOrigins] = useState<ChargeOrigin[]>([]);
   const [payment, setPayment] = useState<FinanceInstallmentRow | null>(null);
   const utils = trpc.useUtils();
   const announcePayment = useAnnouncePayment();
@@ -68,7 +70,7 @@ export function useStudentFinance(
       view: "all",
       page,
       pageSize: FINANCE_INSTALLMENTS_PAGE_SIZE,
-      origins: LISTED_ORIGINS,
+      ...(origins.length > 0 ? { origins } : {}),
       ...(situations.length > 0 ? { statuses: situations } : {}),
     },
     {
@@ -93,6 +95,11 @@ export function useStudentFinance(
     page,
     setPage,
     situations,
+    origins,
+    setOrigins: (values): void => {
+      setSelectedOrigins(orderKindSchema.options.filter((origin) => values.includes(origin)));
+      setPage(1);
+    },
     payment,
     setPayment,
     setSituations: (values): void => {

@@ -108,7 +108,7 @@ const contractOf = (id: string, year: number): object => ({
   schedules: [{ id: `order-${year}`, kind: "TUITION" }],
 });
 
-void it("keeps the student's charges on screen for a period without a contract", async () => {
+void it("keeps the charges of every contract on screen when no contract covers today", async () => {
   const period = {
     key: "2026.2",
     name: "2026.2",
@@ -140,7 +140,6 @@ void it("keeps the student's charges on screen for a period without a contract",
     (path) => ({ data: answers[path] ?? null }),
   );
   assert.ok(document.querySelector("#student-charges-heading"));
-  assert.match(document.body.textContent ?? "", /as cobranças do aluno em todos os contratos/);
   const rows = [...document.querySelectorAll("tbody tr")].map((row) => row.textContent ?? "");
   assert.match(rows[0]!, /10\/01\/2025 – 09\/12\/2025/);
   assert.match(rows[1]!, /10\/01\/2026 – 09\/12\/2026/);

@@ -1,14 +1,13 @@
 "use client";
 import { useState, type ReactElement, type ReactNode } from "react";
 import {
-  BookPlus,
-  CalendarCog,
   CircleCheck,
   Ellipsis,
   FileX2,
   Handshake,
+  Plus,
   RotateCcw,
-  SlidersHorizontal,
+  Tags,
   TrendingDown,
   type LucideIcon,
 } from "lucide-react";
@@ -25,143 +24,132 @@ import {
   type DataTableState,
   type TablePaginationConfig,
 } from "@lazuli/ui";
-import { FINANCE_INSTALLMENTS_PAGE_SIZE } from "@lazuli/validators";
+import { FINANCE_INSTALLMENTS_PAGE_SIZE, orderKindSchema } from "@lazuli/validators";
 import type { InstallmentSituation } from "~/features/installments/column-policy";
 import { INSTALLMENT_STATUSES, INSTALLMENT_STATUS_LABELS } from "~/features/installments/filters";
 import copyPt from "../../../i18n/pt";
-import type { CancelMaterialTarget } from "./cancel-material-dialog";
+import { chargeColumns, type ChargeHandlers, type FinanceRow } from "./charge-columns";
+import { contractsByOrder } from "./charge-rules";
+import { ContractPicker, type StudentContracts } from "./contract-line";
 import { ContractTerminationDialog } from "./contract-termination-dialog";
-import { chargeColumns, type ChargeHandlers } from "./charge-columns";
-import type { FinanceRow } from "./finance-columns";
 import { contractTerm, termsByOrder, visibleFinanceContracts } from "./finance-contracts";
-import { scopedBooks, type StudentFinanceState } from "./finance-logic";
-import {
-  BookGroupsLoading,
-  openRows,
-  StudentBookGroups,
-  type PlannedBook,
-  type StudentBooks,
-} from "./student-book-groups";
+import { scopedBooks, type ChargeOrigin, type StudentFinanceState } from "./finance-logic";
+import { UnchargedBooks, type PlannedBook, type StudentBooks } from "./uncharged-books";
 import styles from "./student-charges.module.css";
 
-export const CHARGE_ACTIONS_ID = "student-finance-actions";
+export const NEW_CHARGE_ID = "student-new-charge";
 
 export type ChargeActions = {
-  /** Absent without a contract in force: a book is sold inside one. */
-  onSell: (() => void) | undefined;
+  onNewCharge: () => void;
   onNegotiate: (ids: string[]) => void;
   onReversePayment: () => void;
   onManageContract: (contractId: string) => void;
-  onEditTerms: (contractId: string) => void;
-  onRestructure: (contractId: string) => void;
 };
 
-type BookListProps = {
-  opened: ReadonlySet<string>;
-  highlighted: boolean;
-  onToggle: (orderId: string) => void;
-  onCharge: (book: PlannedBook) => void;
-  onRemovePlanned: (book: PlannedBook) => void;
-  onCancelMaterial: (target: CancelMaterialTarget) => void;
+const ORIGIN_LABELS: Record<ChargeOrigin, string> = {
+  TUITION: copyPt.tuitionPayment,
+  ENROLLMENT_FEE: copyPt.enrollmentFee,
+  MATERIAL: copyPt.book,
+  OTHER: copyPt.chargeAdHoc,
 };
 
-/** The student's charges: books grouped on top, everything else in the paginated table. */
+/** Every charge of the student in one table: tuition, fees, books and ad hoc ones. */
 export function StudentCharges({
   state,
+  contracts,
   actions,
-  onReceipt,
-  ...list
-}: BookListProps & {
+  onCharge,
+  onRemovePlanned,
+  ...rowActions
+}: {
   state: StudentFinanceState;
+  contracts: StudentContracts;
   actions: ChargeActions;
-  onReceipt: ChargeHandlers["onReceipt"];
-}): ReactElement {
-  const books = scopedBooks(state);
-  const ready = Boolean(books && state.data);
+  onCharge: (book: PlannedBook) => void;
+  onRemovePlanned: (book: PlannedBook) => void;
+} & Pick<ChargeHandlers, "onEdit" | "onRemove" | "onReceipt">): ReactElement {
+  const { data, query } = state;
+  const ready = Boolean(data);
   const arrival = useArrival(ready);
-  const handlers: ChargeHandlers = {
-    priorityId: priorityCharge(state),
-    onReceive: state.setPayment,
-    onNegotiate: (row) => actions.onNegotiate([row.installmentId]),
-    onReceipt,
-    // Without one contract chosen, two of them can each have their "parcela 4 de 12".
-    contractTerms:
-      state.contractId || !state.summary.data ? undefined : termsByOrder(state.summary.data),
-  };
-  const empty = ready && nothingCharged(state);
+  const books = scopedBooks(state);
+  const filtered = state.situations.length + state.origins.length > 0;
+  const empty = data?.total === 0 && !filtered;
   return (
     <section className={styles.charges} aria-labelledby="student-charges-heading">
       <ChargesHeader
         empty={empty}
         tools={
-          !empty && (
-            <>
-              <FinanceActions state={state} actions={actions} />
-              <SituationFilter selected={state.situations} onChange={state.setSituations} />
-            </>
-          )
+          <>
+            <ContractPicker {...contracts} />
+            {!empty && <ChargeFilters state={state} />}
+            <OtherActions state={state} actions={actions} />
+            <Button id={NEW_CHARGE_ID} size="sm" variant="secondary" onClick={actions.onNewCharge}>
+              <Plus aria-hidden="true" /> {copyPt.newCharge}
+            </Button>
+          </>
         }
       />
       <div className={`${styles.charges} ${arrival ?? ""}`}>
-        <ChargedBooks {...list} {...{ state, handlers, ready }} />
-        {!empty && <ChargesTable {...{ state, handlers, books, ready }} />}
+        {state.books.isError && (
+          <ToastAlert variant="destructive">
+            {copyPt.failedToLoadBooks}{" "}
+            <Button variant="link" onClick={() => void state.books.refetch()}>
+              {copyPt.tryAgain2}
+            </Button>
+          </ToastAlert>
+        )}
+        {ready && books && !filtered && (
+          <UnchargedBooks {...{ books, onCharge, onRemovePlanned }} />
+        )}
+        {!empty && (
+          <DataTable<FinanceRow>
+            label={copyPt.studentsCollections}
+            columns={chargeColumns({
+              ...rowHandlers(state, books),
+              ...rowActions,
+              onReceive: state.setPayment,
+              onNegotiate: (row) => actions.onNegotiate([row.installmentId]),
+            })}
+            state={tableState(state)}
+            onRetry={() => void query.refetch()}
+            errorTitle={copyPt.couldNotLoadCharges}
+            empty={{
+              title: copyPt.noChargesLinked,
+              description: copyPt.tuitionMaterialsOtherChargesStudentWillAppearHere,
+            }}
+            loadingLines={2}
+            updating={query.isFetching && !query.isPending}
+            pagination={pagination(state)}
+          />
+        )}
       </div>
     </section>
   );
 }
 
-function ChargedBooks({
-  state,
-  handlers,
-  ready,
-  onCancelMaterial,
-  ...list
-}: BookListProps & {
-  state: StudentFinanceState;
-  handlers: ChargeHandlers;
-  ready: boolean;
-}): ReactElement | null {
-  const { books, query, situations } = state;
-  const shown = scopedBooks(state);
-  if (shown && (ready || query.isError))
-    return (
-      <StudentBookGroups
-        {...list}
-        {...{ situations, handlers }}
-        onCancel={onCancelMaterial}
-        books={shown}
-      />
-    );
-  if (books.isError)
-    return (
-      <ToastAlert variant="destructive">
-        {copyPt.failedToLoadBooks}{" "}
-        <Button variant="link" onClick={() => void books.refetch()}>
-          {copyPt.tryAgain2}
-        </Button>
-      </ToastAlert>
-    );
-  return query.isError ? null : <BookGroupsLoading />;
-}
-
-function nothingCharged(state: StudentFinanceState): boolean {
-  const { situations, data } = state;
-  return situations.length === 0 && data?.total === 0 && !hasBooks(scopedBooks(state));
-}
-
-function hasBooks(books: StudentBooks | undefined): boolean {
-  return Boolean(books && books.groups.length + books.planned.length > 0);
+function rowHandlers(
+  state: StudentFinanceState,
+  books: StudentBooks | undefined,
+): Pick<ChargeHandlers, "priorityId" | "contractOf" | "termOf" | "bookInUse"> {
+  const summary = state.summary.data;
+  const contracts = contractsByOrder(summary);
+  // Without one contract chosen, two of them can each have their "parcela 4 de 12".
+  const terms =
+    summary && !state.contractId && summary.contracts.length > 1 ? termsByOrder(summary) : null;
+  const inUse = new Set(books?.groups.filter((group) => group.inUse).map((group) => group.orderId));
+  return {
+    priorityId: priorityCharge(state),
+    contractOf: (row) => contracts.get(row.orderId) ?? state.contractId,
+    termOf: (row) => terms?.get(row.orderId),
+    bookInUse: (row) => inUse.has(row.orderId),
+  };
 }
 
 /** The oldest open charge, known only while the table is on the page that starts with it. */
-function priorityCharge(state: StudentFinanceState): string | undefined {
-  const { data, page } = state;
-  const books = scopedBooks(state);
-  if (!data || !books || page !== 1) return undefined;
-  return [
-    ...data.rows.filter((row) => row.collectibleBalanceCents > 0),
-    ...books.groups.flatMap((group) => openRows(group)),
-  ]
+function priorityCharge({ data, page }: StudentFinanceState): string | undefined {
+  if (!data || page !== 1) return undefined;
+  return data.rows
+    .filter((row) => row.collectibleBalanceCents > 0)
     .toSorted((left, right) => left.dueDate.localeCompare(right.dueDate))
     .at(0)?.installmentId;
 }
@@ -177,23 +165,35 @@ export function ChargesHeader({
     <div className={styles.header}>
       <div>
         <h2 id="student-charges-heading">{copyPt.charges}</h2>
-        <p>{empty ? copyPt.noChargesYet : copyPt.booksGroupedAndBelowTheTuition}</p>
+        <p>{empty ? copyPt.noChargesYet : copyPt.chargesInOneTable}</p>
       </div>
       {tools && <div className={styles.tools}>{tools}</div>}
     </div>
   );
 }
 
-export function SituationFilter({
-  selected,
-  onChange,
-}: {
-  selected: InstallmentSituation[];
-  onChange: (next: string[]) => void;
-}): ReactElement {
+type Filters = {
+  origins: ChargeOrigin[];
+  setOrigins: (next: string[]) => void;
+  situations: InstallmentSituation[];
+  setSituations: (next: string[]) => void;
+};
+
+export function ChargeFilters({ state }: { state: Filters }): ReactElement {
   return (
     <TableFilters
       fields={[
+        {
+          id: "origins",
+          label: copyPt.type,
+          kind: "options",
+          icon: Tags,
+          promoted: true,
+          options: orderKindSchema.options.map((id) => ({ id, label: ORIGIN_LABELS[id] })),
+          selected: state.origins,
+          onChange: state.setOrigins,
+          onClear: () => state.setOrigins([]),
+        },
         {
           id: "situations",
           label: copyPt.status,
@@ -201,26 +201,30 @@ export function SituationFilter({
           icon: CircleCheck,
           promoted: true,
           options: INSTALLMENT_STATUSES.map((id) => ({ id, label: INSTALLMENT_STATUS_LABELS[id] })),
-          selected,
-          onChange,
-          onClear: () => onChange([]),
+          selected: state.situations,
+          onChange: state.setSituations,
+          onClear: () => state.setSituations([]),
         },
       ]}
-      onClearAll={() => onChange([])}
+      onClearAll={() => {
+        state.setOrigins([]);
+        state.setSituations([]);
+      }}
     />
   );
 }
 
-function FinanceActions({
+function OtherActions({
   state,
   actions,
 }: {
   state: StudentFinanceState;
   actions: ChargeActions;
-}): ReactElement {
+}): ReactElement | null {
   const [ending, setEnding] = useState<string | null>(null);
-  const items = state.summary.data
-    ? actionItems(state.summary.data, {
+  const { data } = state.summary;
+  const items = data
+    ? actionItems(data, {
         actions: { ...actions, onEndContract: setEnding },
         contractId: state.contractId,
       })
@@ -228,10 +232,7 @@ function FinanceActions({
   return (
     <>
       <Popover>
-        <PopoverTrigger
-          id={CHARGE_ACTIONS_ID}
-          render={<Button variant="secondary" size="sm" disabled={items.length === 0} />}
-        >
+        <PopoverTrigger render={<Button variant="ghost" size="sm" disabled={items.length === 0} />}>
           <Ellipsis aria-hidden="true" /> {copyPt.otherActions}
         </PopoverTrigger>
         <PopoverContent align="end" size="menu">
@@ -265,17 +266,10 @@ function actionItems(
     contractId: string | undefined;
   },
 ): ActionItem[] {
-  // The hub's contract when one is chosen; otherwise the ones in force, as before periods.
   const contracts = contractId
     ? summary.contracts.filter((contract) => contract.id === contractId)
     : visibleFinanceContracts(summary);
-  const items: (ActionItem | false | undefined)[] = [
-    actions.onSell && {
-      key: "sell",
-      label: contractId ? copyPt.sellBookInContract : copyPt.sellBook,
-      icon: BookPlus,
-      run: actions.onSell,
-    },
+  const items: (ActionItem | false)[] = [
     // Only overdue charges can be negotiated; without one the form would open empty.
     summary.overdueCount > 0 && {
       key: "negotiate",
@@ -283,24 +277,11 @@ function actionItems(
       icon: Handshake,
       run: () => actions.onNegotiate([]),
     },
-    {
+    summary.installmentCount > 0 && {
       key: "reverse",
       label: copyPt.cancelReversePayment,
       icon: RotateCcw,
       run: actions.onReversePayment,
-    },
-    // Installments and terms change on the hub's contract, past ones included.
-    contractId !== undefined && {
-      key: "restructure",
-      label: copyPt.restructureContract,
-      icon: CalendarCog,
-      run: () => actions.onRestructure(contractId),
-    },
-    contractId !== undefined && {
-      key: "terms",
-      label: copyPt.editContractTerms,
-      icon: SlidersHorizontal,
-      run: () => actions.onEditTerms(contractId),
     },
     ...contracts.flatMap((contract) => {
       // Named whenever the list spans contracts, so this never acts on an unnamed one.
@@ -315,7 +296,7 @@ function actionItems(
         },
         {
           key: `end-${contract.id}`,
-          label: `${copyPt.terminationMenu}${suffix}`,
+          label: `${copyPt.terminationTitle}${suffix}`,
           icon: FileX2,
           run: () => actions.onEndContract(contract.id),
         },
@@ -325,56 +306,21 @@ function actionItems(
   return items.filter((item): item is ActionItem => Boolean(item));
 }
 
-function ChargesTable({
-  state,
-  handlers,
-  books,
-  ready,
-}: {
-  state: StudentFinanceState;
-  handlers: ChargeHandlers;
-  books: StudentBooks | undefined;
-  ready: boolean;
-}): ReactElement | null {
-  const { situations } = state;
-  // A filter that only books answer needs no empty table under them.
-  const booksMatch = books?.groups.some((group) =>
-    group.rows.some((row) => situations.length === 0 || situations.includes(row.status)),
-  );
-  if (ready && state.data?.total === 0 && (booksMatch || situations.length === 0)) return null;
-  return (
-    <DataTable<FinanceRow>
-      label={copyPt.studentsCollections}
-      columns={chargeColumns(handlers, { situations })}
-      state={tableState(state, ready)}
-      onRetry={() => void state.query.refetch()}
-      errorTitle={copyPt.couldNotLoadCharges}
-      empty={{
-        title: copyPt.noChargesLinked,
-        description: copyPt.tuitionMaterialsOtherChargesStudentWillAppearHere,
-      }}
-      loadingLines={2}
-      updating={state.query.isFetching && !state.query.isPending}
-      pagination={pagination(state, ready)}
-    />
-  );
-}
-
-function tableState(state: StudentFinanceState, ready: boolean): DataTableState<FinanceRow> {
-  if (state.query.isError) return { kind: "error" };
-  if (!state.data || (!ready && !state.books.isError)) return { kind: "loading" };
-  const rows = state.data.rows.map((row) => ({ ...row, id: row.installmentId }));
+function tableState({ query, data }: StudentFinanceState): DataTableState<FinanceRow> {
+  if (query.isError) return { kind: "error" };
+  if (!data) return { kind: "loading" };
+  const rows = data.rows.map((row) => ({ ...row, id: row.installmentId }));
   return rows.length > 0 ? { kind: "data", rows } : { kind: "noResults" };
 }
 
-function pagination(state: StudentFinanceState, ready: boolean): TablePaginationConfig {
+function pagination({ data, page, setPage }: StudentFinanceState): TablePaginationConfig {
   const common = {
-    page: state.page,
+    page,
     pageSize: FINANCE_INSTALLMENTS_PAGE_SIZE,
-    onPageChange: state.setPage,
+    onPageChange: setPage,
     itemLabel: { singular: copyPt.charge2, plural: copyPt.charges2 },
   };
-  return state.data && ready
-    ? { ...common, pageCount: Math.max(1, state.data.pageCount), totalItems: state.data.total }
+  return data
+    ? { ...common, pageCount: Math.max(1, data.pageCount), totalItems: data.total }
     : { ...common, loading: true };
 }

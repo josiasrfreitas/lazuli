@@ -7,7 +7,7 @@ import { Button, cn, Input } from "@lazuli/ui";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
 import { firstTwoNames, formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { usePaymentSearch, type PaymentFormState } from "./logic";
-import { chargeLabel, studentNames } from "./payment-lines";
+import { positionedChargeLabel, studentNames } from "./payment-lines";
 import { PlainButton, Reveal } from "./payment-parts";
 import styles from "./payment.module.css";
 
@@ -140,7 +140,7 @@ function SearchResults({
           >
             <Plus aria-hidden />
             <span className={styles.resultName}>
-              {chargeLabel(row)}{" "}
+              {positionedChargeLabel(row)}{" "}
               <span className={styles.meta}>
                 {firstTwoNames(studentNames(row))}
                 {!payers.has(row.payer.id) && ` · ${row.payer.name}`}

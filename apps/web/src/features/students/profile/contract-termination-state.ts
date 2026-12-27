@@ -199,7 +199,7 @@ export function validateTermination(
   const errors: TerminationErrors = {
     ...schemaErrors(parsed.error?.issues ?? []),
     ...amountErrors(preview, amounts),
-    ...(dueDate === null && { dueDate: copyPt.terminationSettlementDueInvalid }),
+    ...(dueDate === null && { dueDate: copyPt.enterTodaysDateOrAFutureDate }),
     ...enrollmentError(preview, draft),
   };
   return parsed.success && Object.keys(errors).length === 0 ? { input: parsed.data } : { errors };

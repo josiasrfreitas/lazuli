@@ -239,14 +239,14 @@ function AffectedRecords({ preview }: { preview: Preview }): ReactElement {
     money(openCharges.cents),
   );
   const facts = [
-    { label: copyPt.deleteStudentContracts, value: preview.contracts },
+    { label: copyPt.contracts, value: preview.contracts },
     { label: copyPt.deleteStudentCharges, value: openCharges.count > 0 ? charges : 0 },
-    { label: copyPt.deleteStudentClasses, value: [...new Set(preview.classes)].join(", ") },
+    { label: copyPt.classes, value: [...new Set(preview.classes)].join(", ") },
     { label: copyPt.deleteStudentAttendance, value: preview.attendance },
     { label: copyPt.deleteStudentPlacements, value: preview.placements },
     { label: copyPt.deleteStudentAppointments, value: preview.appointments },
     { label: copyPt.deleteStudentLeads, value: preview.leads },
-    { label: copyPt.deleteStudentNotes, value: preview.notes },
+    { label: copyPt.notes, value: preview.notes },
     { label: copyPt.deleteStudentFiles, value: preview.files },
   ].filter(({ value }) => Boolean(value));
   if (facts.length === 0) return <p className="text-sm">{copyPt.deleteStudentNothingLinked}</p>;

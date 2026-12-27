@@ -10,7 +10,7 @@ import {
   manualChargesDescription,
   terminationDescription,
 } from "../activity/format.js";
-import { payerSubject, orderSubject, installmentSubject } from "../activity/subjects.js";
+import { payerSubject, installmentSubject } from "../activity/subjects.js";
 import { activityTransaction } from "../activity/record.js";
 import { createServiceLogger, logDevelopmentProcess } from "@lazuli/logging";
 import {

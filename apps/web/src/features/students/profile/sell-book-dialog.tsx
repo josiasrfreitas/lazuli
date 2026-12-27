@@ -49,7 +49,7 @@ import {
   type SaleDraft,
   type SaleLine,
 } from "./sell-book-model";
-import type { StudentBooks } from "./student-book-groups";
+import type { StudentBooks } from "./uncharged-books";
 import styles from "./sell-book-dialog.module.css";
 
 const FORM_ID = "sell-book";
