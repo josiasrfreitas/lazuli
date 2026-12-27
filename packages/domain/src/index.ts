@@ -58,6 +58,7 @@ export {
   FINANCE_DUE_DAY_TWENTY_FIFTH,
   FINANCE_DUE_DAYS,
   generateInstallments,
+  manyInstallmentsNotice,
   InstallmentGenerationError,
   type DueDay,
   type GeneratedInstallment,

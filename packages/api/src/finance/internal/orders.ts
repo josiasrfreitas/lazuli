@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   addCalendarMonths,
   generateInstallments,
+  manyInstallmentsNotice,
   splitPrincipal,
   type GeneratedInstallment,
 } from "@lazuli/domain";
@@ -15,6 +16,7 @@ import type {
 import { createPayer } from "./payers.js";
 import { TRPCError } from "@trpc/server";
 import { lockCreationCommand } from "../../creation-command.js";
+import { lockStudents } from "../../students/lock.js";
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { chargeDescription } from "./charge-source.js";
 import { assertNoEnrollmentFee, lockContract } from "./contract-enrollment-fee.js";
@@ -42,6 +44,8 @@ export type OrderSummary = {
   signedOrderArtifactId: string | null;
   /** Always filled when the kind is OTHER. */
   description: string | null;
+  /** Something unusual to show staff; the charge was accepted all the same. */
+  notice: string | null;
 };
 
 export type InstallmentSummary = {
@@ -72,6 +76,7 @@ export const orderSummarySelect = {
   principalAmountCents: true,
   startDate: true,
   dueDay: true,
+  installmentCount: true,
   signedOrderArtifactId: true,
   description: true,
 } as const;
@@ -92,6 +97,7 @@ export function summarizeOrder(order: LoadedOrder, payer: PayerName): OrderSumma
     dueDay: order.dueDay,
     signedOrderArtifactId: order.signedOrderArtifactId,
     description: chargeDescription(order),
+    notice: manyInstallmentsNotice(order.installmentCount ?? 1),
   };
 }
 
@@ -202,6 +208,7 @@ async function resolveOrderParties(
 ): Promise<{ payer: PayerName; contractId: string | null }> {
   const { database, values } = input;
   if (!values.contractId) {
+    await lockStudents(database, values.beneficiaryStudentIds);
     const payer = await resolvePayer({ ...input, payer: values.payer });
     await assertBeneficiaryStudentsExist(database, values.beneficiaryStudentIds);
     return { payer, contractId: null };

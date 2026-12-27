@@ -13,6 +13,7 @@ import {
 import type { FinanceSettings, Prisma } from "@lazuli/db";
 import { type AddContractMaterialInput, type ContractMaterialInput } from "@lazuli/validators";
 import { TRPCError } from "@trpc/server";
+import { lockStudent } from "../../students/lock.js";
 import { badRequest } from "../../trpc/errors.js";
 import { lockCreationCommand } from "../../creation-command.js";
 import { assertBeneficiaryStudentsExist, resolvePayer, type PayerName } from "./orders.js";
@@ -461,6 +462,7 @@ async function looseParties(input: SaleInput): Promise<SaleParties> {
   const { database, values, staffUserId } = input;
   const { studentId } = values;
   if (!studentId) throw badRequest("Informe o aluno ou escolha um contrato.");
+  await lockStudent(database, studentId);
   await assertBeneficiaryStudentsExist(database, [studentId]);
   const payer = await resolvePayer({ database, payer: values.payer, staffUserId });
   const author = { connect: { id: staffUserId } };
