@@ -121,7 +121,7 @@ export function cappedCorrections(item: SettlementItem): Wanted {
 }
 
 /** Replays every dated fact against the terms, whatever was corrected before. */
-function wantedCorrections(item: SettlementItem): Wanted {
+export function wantedCorrections(item: SettlementItem): Wanted {
   const history = settlementHistory(
     item,
     item.adjustments.filter((row) => !isBackdatedCorrection(row)),
