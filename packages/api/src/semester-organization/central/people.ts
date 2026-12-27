@@ -149,7 +149,8 @@ function financialGaps({ authorized, current, finance, financeGap }: Situation):
   if (!authorized) return [];
   const gaps = financeGap ? [financeGap] : [];
   if (!current) {
-    if (!finance || finance.enrollment.state === "unknown") gaps.push("Matrícula sem informação");
+    if (!finance || finance.enrollment.state === "unknown")
+      gaps.push("Taxa de matrícula sem informação");
     if (!finance || finance.material.state === "unknown") gaps.push("Material sem informação");
     if (finance?.signature.state !== "signed") gaps.push("Assinatura sem informação");
   }

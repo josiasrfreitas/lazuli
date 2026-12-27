@@ -38,10 +38,10 @@ const weekdays: Record<string, string> = {
 const origin = {
   TUITION: "Mensalidade",
   ENROLLMENT_FEE: "Taxa de matrícula",
-  MATERIAL: "Material",
-  OTHER: "Outro",
+  MATERIAL: "Livro",
+  OTHER: "Avulsa",
 };
-/** The same name the screens show: what staff wrote replaces "Outro" and completes the others. */
+/** The same name the screens show: what staff wrote replaces "Avulsa" and completes the others. */
 function chargeName(row: {
   origin: keyof typeof origin;
   description?: string | null | undefined;

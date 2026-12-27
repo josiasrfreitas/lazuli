@@ -200,7 +200,7 @@ export const riskLabel = (reason: string): string => RISK_LABELS.get(reason) ?? 
 
 /** In the order someone new goes through them. */
 const ENTRY: readonly { label: string; missing: string }[] = [
-  { label: copyPt.enrollment, missing: copyPt.renewalMissingEnrollment },
+  { label: copyPt.enrollmentFee, missing: copyPt.renewalMissingEnrollment },
   { label: copyPt.materials, missing: copyPt.renewalMissingMaterial },
   { label: copyPt.contract, missing: copyPt.renewalMissingSignature },
 ];

@@ -67,18 +67,19 @@ export function installmentVm(row: FinanceInstallmentRow, today: string): Instal
   };
 }
 
+/** The same words the student page uses for each kind. */
 export function originLabel(origin: FinanceInstallmentRow["origin"]): string {
   return {
-    TUITION: copyPt.tuitionPayment,
-    ENROLLMENT_FEE: copyPt.enrollmentFee,
-    MATERIAL: "Material",
-    OTHER: copyPt.other,
+    TUITION: copyPt.ledgerTuition,
+    ENROLLMENT_FEE: copyPt.ledgerEnrollmentFee,
+    MATERIAL: copyPt.ledgerBook,
+    OTHER: copyPt.ledgerLoose,
   }[origin];
 }
 
 /**
  * The name of a charge: the settlement of an ended contract is named as such; otherwise what staff
- * wrote says more than its kind, and replaces "Outro".
+ * wrote says more than its kind, and replaces "Avulsa".
  */
 export function chargeLabel(
   row: Pick<FinanceInstallmentRow, "origin" | "description"> &
