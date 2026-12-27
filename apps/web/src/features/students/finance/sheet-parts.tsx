@@ -53,7 +53,13 @@ export function Conditions({
   setState,
   mode,
   contractId,
-}: Part & { mode: SheetMode; contractId: string | null }): ReactElement {
+  awaitingTerms,
+}: Part & {
+  mode: SheetMode;
+  contractId: string | null;
+  /** The school's terms are on their way, so an empty field does not say "none" yet. */
+  awaitingTerms: boolean;
+}): ReactElement {
   const fixing = mode === "fix";
   const { payer } = useLedger().details;
   const count = tuitionIn(state.rows).length;
@@ -96,7 +102,7 @@ export function Conditions({
         </div>
       </Group>
       {mode === "renew" ? (
-        <NextClass setState={setState} start={enrollment.start} state={state} />
+        <NextClass period={enrollment} setState={setState} state={state} />
       ) : (
         <Classes setState={setState} start={enrollment.start} state={state} />
       )}
@@ -162,7 +168,7 @@ export function Conditions({
                         onChange={(cents) =>
                           setState((now) => ({ ...now, terms: { ...now.terms, [name]: cents } }))
                         }
-                        placeholder={copyPt.ledgerNotAgreed}
+                        placeholder={awaitingTerms ? "" : copyPt.ledgerNotAgreed}
                         value={state.terms[name]}
                       />
                     )}
@@ -170,7 +176,7 @@ export function Conditions({
                 ))}
               </div>
             )}
-            {none && count > 0 ? (
+            {none && count > 0 && !awaitingTerms ? (
               <p className={styles.quiet}>{copyPt.ledgerNothingCounted}</p>
             ) : null}
             {payer || contractId ? null : (

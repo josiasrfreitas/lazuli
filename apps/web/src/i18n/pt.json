@@ -8907,6 +8907,7 @@
   "ledgerAverageIs": "média {0}",
   "ledgerAttendanceIs": "frequência {0}",
   "ledgerStillToFill": "Falta preencher: {0}.",
+  "ledgerClassOutsidePeriod": "Entra na turma fora da matrícula, que vai de {0} a {1}.",
   "ledgerReadOnly": "Por enquanto só dá para consultar: salvar ainda não funciona aqui.",
   "ledgerReceived": "Recebido",
   "ledgerReceivedIn": "Recebido em {0}",

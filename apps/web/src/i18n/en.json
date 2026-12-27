@@ -8907,6 +8907,7 @@
   "ledgerAverageIs": "average {0}",
   "ledgerAttendanceIs": "attendance {0}",
   "ledgerStillToFill": "Still to fill in: {0}.",
+  "ledgerClassOutsidePeriod": "Joins the class outside the enrollment, which goes from {0} to {1}.",
   "ledgerReadOnly": "View only for now: saving does not work here yet.",
   "ledgerReceived": "Received",
   "ledgerReceivedIn": "Received in {0}",

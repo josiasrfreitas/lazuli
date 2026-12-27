@@ -9,6 +9,7 @@ import { SheetRows } from "./sheet-rows";
 import {
   enrollmentFrom,
   extrasOf,
+  firstDayIn,
   initialSheet,
   ledgerFrom,
   outsideRoom,
@@ -16,9 +17,11 @@ import {
   tuitionIn,
   unfinished,
   withAgreement,
+  withOffer,
   type SheetState,
   type SheetTotals,
 } from "./sheet-state";
+import { useSchoolTerms } from "./school-terms";
 import { useLedger, useStore, type SheetTarget } from "./store";
 import { KIND_LABEL, enrollmentName, plural } from "./texts";
 import styles from "./sheet.module.css";
@@ -62,7 +65,13 @@ export default function EnrollmentSheet({
     [],
   );
   const fixing = mode === "fix";
-  const dirty = JSON.stringify(typed(state)) !== JSON.stringify(typed(initial));
+  const dirty =
+    JSON.stringify(typed(state)) !== JSON.stringify(typed(withOffer(initial, state.offer)));
+  const offer = useSchoolTerms(mode === "new" || target.combine === true);
+  const fresh = state.agreed && state.offer === null;
+  useEffect(() => {
+    if (fresh && offer.terms) setState((now) => withOffer(now, offer.terms));
+  }, [fresh, offer.terms, setState]);
   const totals = sheetTotals(state);
   const source = ledger.enrollments.find(({ id }) => id === enrollmentId);
   const close = (): void => {
@@ -119,6 +128,7 @@ export default function EnrollmentSheet({
         </header>
         <div className={styles.conditions}>
           <Conditions
+            awaitingTerms={offer.loading}
             contractId={source?.contractId ?? null}
             mode={mode}
             setState={setState}
@@ -237,7 +247,15 @@ function withFirstDay(before: SheetState, after: SheetState): SheetState {
     enrollmentFrom(before, undefined).start,
     enrollmentFrom(after, undefined).start,
   ];
-  if (was === is || before.classes !== after.classes || after.going) return after;
+  if (was === is || before.classes !== after.classes) return after;
+  const room = after.going?.room;
+  if (room) {
+    const [first, now] = [firstDayIn(room, was), firstDayIn(room, is)];
+    return {
+      ...after,
+      classes: after.classes.map((stay) => (stay.from === first ? { ...stay, from: now } : stay)),
+    };
+  }
   return {
     ...after,
     classes: after.classes.map((stay) => (stay.from === was ? { ...stay, from: is } : stay)),
