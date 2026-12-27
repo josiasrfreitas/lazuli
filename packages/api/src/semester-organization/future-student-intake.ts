@@ -128,14 +128,27 @@ function samePlacement(
   );
 }
 
+/** The day already set stands while the class and the stage do not change. */
+function keptEntryDate(
+  existing: (Pick<PlacementData, "planId" | "stageId"> & { effectiveDate: Date | null }) | null,
+  { planId, stageId }: PlacementData,
+): Date | null {
+  const kept = existing?.planId === planId && existing.stageId === stageId;
+  return kept ? (existing.effectiveDate ?? null) : null;
+}
+
 async function upsertFuturePlacement(
   database: Prisma.TransactionClient,
   input: FutureIntakeInput & { data: PlacementData },
 ): Promise<void> {
-  const { semester, studentId, recordedById, data } = input;
+  const { semester, studentId, recordedById } = input;
   const existing = await database.semesterPlacement.findFirst({
     where: { semesterId: semester.id, studentId, mode: "ENTRY", deletedAt: null, declinedAt: null },
   });
+  const data = {
+    ...input.data,
+    effectiveDate: keptEntryDate(existing, input.data) ?? input.data.effectiveDate,
+  };
   if (samePlacement(existing, data)) return;
   if (existing?.publishedAt)
     throw badRequest(

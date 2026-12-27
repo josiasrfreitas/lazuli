@@ -21,13 +21,25 @@ import {
 } from "@lazuli/ui";
 import styles from "./close-dialog.module.css";
 import { trpc } from "~/lib/trpc";
+import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
 import { maskDateBR, parseDateBR } from "~/lib/masks";
 
-type CloseReason = "SUSPENDED" | "DROPPED";
+type CloseReason = "SUSPENDED" | "DROPPED" | "COMPLETED";
+const REASONS: readonly [CloseReason, string][] = [
+  ["SUSPENDED", copyPt.pause2],
+  ["DROPPED", copyPt.endAction],
+  ["COMPLETED", copyPt.closeCompleted],
+];
+const HELP: Record<CloseReason, string> = {
+  SUSPENDED: copyPt.theStudentLeavesActiveListDateResumeLinkLater,
+  DROPPED: copyPt.theBondWithThisClassEndsOnThatDate,
+  COMPLETED: copyPt.closeCompletedHelp,
+};
 type CloseInput = {
   enrollmentId: string;
   classId: string;
   studentName: string;
+  initialReason: CloseReason;
   onDone: () => void;
 };
 type CloseState = {
@@ -46,8 +58,10 @@ type CloseState = {
 const normalize = (value: string): string =>
   value.normalize("NFC").trim().replaceAll(/\s+/gu, " ").toLocaleLowerCase("pt-BR");
 function useCloseState(input: CloseInput): CloseState {
-  const [reason, setReason] = useState<CloseReason>("SUSPENDED");
-  const [date, saveDate] = useState("");
+  const [reason, setReason] = useState<CloseReason>(input.initialReason);
+  const [typed, saveDate] = useState("");
+  // Only today: a conclusion cannot be scheduled.
+  const date = reason === "COMPLETED" ? formatDateOnlyBR(toDateOnlySaoPaulo(new Date())) : typed;
   const [confirmation, setConfirmation] = useState("");
   const confirmed = normalize(confirmation) === normalize(input.studentName);
   const [error, setError] = useState<string | null>(null);
@@ -78,7 +92,10 @@ function useCloseState(input: CloseInput): CloseState {
   }
   return {
     reason,
-    setReason,
+    setReason: (value) => {
+      setReason(value);
+      setError(null);
+    },
     confirmation,
     setConfirmation,
     confirmed,
@@ -104,11 +121,15 @@ function CloseFields({ state }: { state: CloseState }): ReactElement {
           disabled={state.pending}
           value={state.reason}
           onValueChange={(value) => {
-            if (value === "SUSPENDED" || value === "DROPPED") state.setReason(value);
+            const chosen = REASONS.find(([reason]) => reason === value);
+            if (chosen) state.setReason(chosen[0]);
           }}
         >
-          <SegmentedControlItem value="SUSPENDED">{copyPt.pause2}</SegmentedControlItem>
-          <SegmentedControlItem value="DROPPED">{copyPt.endAction}</SegmentedControlItem>
+          {REASONS.map(([reason, label]) => (
+            <SegmentedControlItem key={reason} value={reason}>
+              {label}
+            </SegmentedControlItem>
+          ))}
         </SegmentedControl>
       </Field>
       <Field render={<div className={styles.date} />}>
@@ -121,7 +142,7 @@ function CloseFields({ state }: { state: CloseState }): ReactElement {
           placeholder={copyPt.ddMmYyyyLabel}
           size="sm"
           value={state.date}
-          disabled={state.pending}
+          disabled={state.pending || state.reason === "COMPLETED"}
           aria-describedby="membership-effective-help"
           invalid={Boolean(state.error)}
           onChange={(event) => state.setDate(event.target.value)}
@@ -152,9 +173,7 @@ function CloseForm(input: CloseInput): ReactElement {
         <form id="close-enrollment-form" noValidate onSubmit={state.submit}>
           <CloseFields state={state} />
           <p id="membership-effective-help" className={styles.help}>
-            {state.reason === "SUSPENDED"
-              ? copyPt.theStudentLeavesActiveListDateResumeLinkLater
-              : copyPt.theBondWithThisClassEndsOnThatDate}
+            {HELP[state.reason]}
           </p>
           <p className={styles.note}>{copyPt.gradesPlansAndChargesRemainAsTheyAre}</p>
           <Field render={<div className={styles.confirmation} />}>
@@ -198,10 +217,13 @@ function CloseForm(input: CloseInput): ReactElement {
 export function CloseMembershipDialog({
   enrollment,
   classId,
+  initialReason = "SUSPENDED",
   onOpenChange,
 }: {
   enrollment: { id: string; studentName: string } | null;
   classId: string;
+  /** What the button that opened it promised. */
+  initialReason?: CloseReason;
   onOpenChange: (value: boolean) => void;
 }): ReactElement {
   return (
@@ -212,6 +234,7 @@ export function CloseMembershipDialog({
           <CloseForm
             enrollmentId={enrollment.id}
             classId={classId}
+            initialReason={initialReason}
             studentName={enrollment.studentName}
             onDone={() => onOpenChange(false)}
           />

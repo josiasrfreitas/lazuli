@@ -85,7 +85,7 @@ export const progressSummarySelect = {
   startDate: true,
 } as const;
 
-export type EnrollmentCloseReason = "TRANSFERRED" | "DROPPED" | "SUSPENDED";
+export type EnrollmentCloseReason = "TRANSFERRED" | "DROPPED" | "SUSPENDED" | "COMPLETED";
 
 const activeEnrollmentSelect = {
   id: true,
@@ -327,7 +327,7 @@ export async function openEnrollmentAtStage(input: {
   entryDate: Date;
   stageId: string;
   capacityOverrideReason: string | undefined;
-  /** Class formation enrolls without a contract and shows it as pending. */
+  /** Class formation and transfers go on without a contract, and tell it is pending. */
   contractPending?: boolean;
   stagePlanId?: string | null;
   assessmentId?: string | null;
@@ -335,7 +335,8 @@ export async function openEnrollmentAtStage(input: {
   await lockStudentEnrollment(input.database, input.studentId);
   await assertVipSeatAvailable(input);
   await assertTrackAvailable(input);
-  if (!input.contractPending) await assertEntryContract(input);
+  if (!input.contractPending && !(await hasEntryContract(input)))
+    throw badRequest(MISSING_ENTRY_CONTRACT);
   const enrollment = await input.database.enrollment.create({
     data: {
       studentId: input.studentId,
@@ -361,16 +362,16 @@ export async function openEnrollmentAtStage(input: {
   return { enrollment, progress };
 }
 
-async function assertEntryContract(input: {
+export async function hasEntryContract(input: {
   database: EnrollmentDatabase;
   studentId: string;
   entryDate: Date;
-}): Promise<void> {
+}): Promise<boolean> {
   const contract = await input.database.contract.findFirst({
     where: { studentId: input.studentId, ...contractAt(input.entryDate) },
     select: { id: true },
   });
-  if (!contract) throw badRequest(MISSING_ENTRY_CONTRACT);
+  return contract !== null;
 }
 
 async function assertVipSeatAvailable(input: {

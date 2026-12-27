@@ -15,7 +15,7 @@ import {
 
 import copyPt from "../../i18n/pt";
 import { FindStudent } from "~/features/class-formation/find-student-dialog";
-import { PlacementForm } from "~/features/class-formation/placement-form";
+import { PlacementForm, PlacementLoading } from "~/features/class-formation/placement-form";
 import { trpc } from "~/lib/trpc";
 import { say, useFailure } from "./commands";
 import type { OrganizationBoard } from "./formation";
@@ -53,10 +53,12 @@ export function IncludeStudent({ formation }: { formation: OrganizationBoard }):
 export function IncludeInSemester({
   studentId,
   semesterId,
+  originEnrollmentId,
   onClose,
 }: {
   studentId: string;
   semesterId: string;
+  originEnrollmentId?: string;
   onClose: () => void;
 }): ReactElement | null {
   const { data, error } = trpc.semesterOrganization.detail.useQuery({ semesterId });
@@ -67,8 +69,16 @@ export function IncludeInSemester({
     failure({ message: error?.message ?? "", title: copyPt.renewalNotLoaded });
     onClose();
   }, [error, failed, failure, onClose]);
-  if (!data) return null;
-  return <PlacementForm board={data} onClose={onClose} onFeedback={say} studentId={studentId} />;
+  if (!data) return failed ? null : <PlacementLoading onClose={onClose} pending />;
+  return (
+    <PlacementForm
+      board={data}
+      onClose={onClose}
+      onFeedback={say}
+      studentId={studentId}
+      {...(originEnrollmentId === undefined ? {} : { originEnrollmentId })}
+    />
+  );
 }
 
 /** They enrolled before the school had a semester to put them in. The record is where it is set. */

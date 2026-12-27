@@ -520,6 +520,85 @@ for (const { moment, today } of MOMENTS)
     });
   });
 
+void it("keeps the entry date when only the registration goes on, and tells it to the contract", async () => {
+  const scope = await scene(MOMENTS[0].today);
+  const studentId = await scope.student("Data mantida");
+  const planId = scope.plans.get("first")!;
+  const placement = {
+    semesterId: scope.semesterId,
+    studentId,
+    planId,
+    stageId: scope.firstId,
+    sourceProgressId: null,
+    mode: "ENTRY" as const,
+  };
+  const { id } = await scope.service.savePlacement({
+    ...placement,
+    effectiveDate: "2091-09-10",
+  });
+  const pending = await scope.api.students.pendingActions({ id: studentId });
+  assert.equal(pending.firstEntryOn, "2091-09-10");
+  const resume = async (values: { planId: string | null }): Promise<string | undefined> => {
+    await scope.api.students.resumeIntake({
+      studentId,
+      contact: {
+        fullName: `${config.prefix}Data mantida`,
+        phone: "11999990487",
+        birthDate: new Date("2000-01-01"),
+        documentType: "RG",
+        documentNumber: "RG teste 489",
+      },
+      entryPeriod: "NEXT",
+      stageId: scope.firstId,
+      classId: null,
+      contract: null,
+      allowPending: true,
+      ...values,
+    });
+    const row = await db.semesterPlacement.findUniqueOrThrow({ where: { id } });
+    return row.effectiveDate?.toISOString().slice(0, 10);
+  };
+  assert.equal(await resume({ planId }), "2091-09-10");
+  // Another class is another entry, so its own first day applies.
+  assert.equal(await resume({ planId: scope.plans.get("second")! }), "2091-08-01");
+  // Who already studies here is not starting, whatever the next proposal says.
+  await scope.enroll(studentId);
+  const studying = await scope.api.students.pendingActions({ id: studentId });
+  assert.equal(studying.firstEntryOn, null);
+});
+
+void it("lists the second course that preparing a semester under way leaves behind", async () => {
+  const scope = await scene(UNDER_WAY);
+  const studentId = await scope.student("Dois cursos");
+  const id = await propose(scope, { studentId });
+  await publish(scope, { id });
+  const none = await scope.service.leftOut({ semesterId: scope.semesterId });
+  assert.deepEqual(none, []);
+  const { trackId } = await db.stage.findUniqueOrThrow({ where: { id: scope.firstId } });
+  const { productLineId } = await db.track.findUniqueOrThrow({ where: { id: trackId } });
+  const track = await db.track.create({
+    data: {
+      name: `${config.prefix}Outra trilha`,
+      productLineId,
+      stages: { create: { name: "Outro curso", internalCode: "OUT489", sequence: 1 } },
+    },
+    include: { stages: true },
+  });
+  const other = await createPersonalizedClassFor(config, {
+    code: "outro-curso",
+    semesterId: scope.previousId,
+  });
+  const enrollmentId = await scope.enroll(studentId, {
+    classId: other.id,
+    stageId: track.stages[0]!.id,
+  });
+  await scope.service.prepare({ semesterId: scope.semesterId });
+  const [left, ...rest] = await scope.service.leftOut({ semesterId: scope.semesterId });
+  assert.equal(rest.length, 0);
+  assert.equal(left?.enrollmentId, enrollmentId);
+  assert.match(left.reason, /outro curso não foi trazido/);
+});
+
 /** Published and attending, then the enrollment is closed by hand. */
 async function closedAfterPublication(
   scope: Scene,

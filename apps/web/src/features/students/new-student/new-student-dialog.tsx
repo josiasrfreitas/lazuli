@@ -23,6 +23,7 @@ import {
   type LeadSources,
   type ClassSources,
 } from "./new-student-sources";
+import { suggestedContractStart } from "./new-student-prefill";
 import { createEnrollmentNavigation, type EnrollmentNavigation } from "./new-student-navigation";
 import { useEnrollmentPersistence, type EnrollmentPersistence } from "./new-student-persistence";
 import { createRequestSave } from "./new-student-request-save";
@@ -88,9 +89,14 @@ function useEnrollmentController(props: NewStudentDialogProps): EnrollmentModel 
     flow,
     today,
   });
-  const nextPeriodStart = classSources.options.data?.semester?.startDate;
-  const contractStart =
-    identity.entryPeriod === "NEXT" && nextPeriodStart ? dateOnly(nextPeriodStart) : undefined;
+  const periodStart = classSources.options.data?.semester?.startDate;
+  const classStart = classSources.selected?.startDate;
+  const contractStart = suggestedContractStart(identity, {
+    pending: existingSources.existingPending.data,
+    periodStart: periodStart && dateOnly(periodStart),
+    classStart: classStart ? dateOnly(classStart) : undefined,
+    today,
+  });
   const contractData = useEnrollmentContract(flow, contractStart);
   useEffect(() => {
     if (existingSources.existingContract && (flow.step === "contract" || flow.step === "review"))

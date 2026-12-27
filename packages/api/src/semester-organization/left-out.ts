@@ -16,10 +16,19 @@ const include = {
       scheduleSlots: { where: { deletedAt: null }, select: { id: true }, take: 1 },
     },
   },
-  progressRecords: { where: { deletedAt: null, endDate: null }, select: { id: true }, take: 1 },
+  progressRecords: {
+    where: { deletedAt: null, endDate: null },
+    select: { id: true, stage: { select: { trackId: true } } },
+  },
 } satisfies Prisma.EnrollmentInclude;
 type Enrollment = Prisma.EnrollmentGetPayload<{ include: typeof include }>;
-export type LeftOut = { studentId: string; name: string; className: string; reason: string };
+export type LeftOut = {
+  studentId: string;
+  enrollmentId: string;
+  name: string;
+  className: string;
+  reason: string;
+};
 
 const EXIT: Record<NonNullable<Enrollment["exitReason"]>, string> = {
   COMPLETED: "Curso concluído em",
@@ -28,6 +37,8 @@ const EXIT: Record<NonNullable<Enrollment["exitReason"]>, string> = {
   SUSPENDED: "Matrícula pausada em",
   CORRECTION: "Matrícula corrigida em",
 };
+/** In a semester under way, preparing leaves alone who already has a place here. */
+const OTHER_COURSE = "Já está em outra turma neste semestre; este outro curso não foi trazido";
 const brazilian = (date: Date): string => dateOnly(date).split("-").toReversed().join("/");
 
 /** Mirrors what `prepareSemester` passes over. Null when it would bring them. */
@@ -48,7 +59,42 @@ function reasonFor(
   return null;
 }
 
-/** Who studied in the semester before, or already in this one, and has no proposal here, and why. */
+type Proposal = Pick<
+  Prisma.SemesterPlacementGetPayload<Prisma.SemesterPlacementDefaultArgs>,
+  "studentId" | "trackId" | "sourceProgressId" | "sourceEnrollmentId" | "enrollmentId"
+>;
+
+/** Whether one of the proposals of this student is about this course. */
+function proposed(enrollment: Enrollment, rows: readonly Proposal[]): boolean {
+  return rows.some(
+    (row) =>
+      row.enrollmentId === enrollment.id ||
+      row.sourceEnrollmentId === enrollment.id ||
+      enrollment.progressRecords.some(
+        ({ id, stage }) => id === row.sourceProgressId || stage.trackId === row.trackId,
+      ),
+  );
+}
+
+/** A student with a proposal can still have another course going on, which nobody proposed. */
+function forgottenCourse(
+  enrollments: readonly Enrollment[],
+  { rows, today }: { rows: readonly Proposal[]; today: string },
+): Enrollment | undefined {
+  return enrollments.findLast(
+    (enrollment) =>
+      (!enrollment.exitDate || dateOnly(enrollment.exitDate) > today) &&
+      !proposed(enrollment, rows),
+  );
+}
+
+function byStudent<Row extends { studentId: string }>(rows: readonly Row[]): Map<string, Row[]> {
+  const groups = new Map<string, Row[]>();
+  for (const row of rows) groups.set(row.studentId, [...(groups.get(row.studentId) ?? []), row]);
+  return groups;
+}
+
+/** Who studied in the semester before, or already in this one, and has no proposal here, and why. Each course counts. */
 export async function studentsLeftOut(
   context: OrganizationContext,
   semesterId: string,
@@ -73,24 +119,34 @@ export async function studentsLeftOut(
     }),
     context.database.semesterPlacement.findMany({
       where: { semesterId, deletedAt: null },
-      select: { id: true, studentId: true },
+      select: {
+        id: true,
+        studentId: true,
+        trackId: true,
+        sourceProgressId: true,
+        sourceEnrollmentId: true,
+        enrollmentId: true,
+      },
     }),
     endedPlacements(context, { semesterId }),
   ]);
-  const placed = new Set(
-    placements.filter((row) => !ended.has(row.id)).map((row) => row.studentId),
-  );
-  // The last enrollment tells where each student stands.
-  const latest = new Map(enrollments.map((enrollment) => [enrollment.studentId, enrollment]));
-  return [...latest.values()]
-    .flatMap((enrollment) => {
-      if (placed.has(enrollment.studentId)) return [];
-      const reason = reasonFor(enrollment, { today, semesterId });
+  const underWay = dateOnly(semester.startDate) <= today;
+  const live = byStudent(placements.filter((row) => !ended.has(row.id)));
+  return [...byStudent(enrollments)]
+    .flatMap(([studentId, courses]) => {
+      const rows = live.get(studentId);
+      // Without a proposal, the last enrollment tells where the student stands.
+      const enrollment = rows ? forgottenCourse(courses, { rows, today }) : courses.at(-1);
+      if (!enrollment) return [];
+      const other =
+        rows && underWay && enrollment.class.semesterId !== semester.id ? OTHER_COURSE : null;
+      const reason = reasonFor(enrollment, { today, semesterId }) ?? other;
       return reason === null
         ? []
         : [
             {
-              studentId: enrollment.studentId,
+              studentId,
+              enrollmentId: enrollment.id,
               name: enrollment.student.fullName,
               className: enrollment.class.portalClassName,
               reason,

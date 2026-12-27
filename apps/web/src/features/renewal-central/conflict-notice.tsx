@@ -65,6 +65,7 @@ export function ConflictNotice({
       )}
       <CloseMembershipDialog
         classId={conflict.classId}
+        initialReason="DROPPED"
         enrollment={
           task === "close" ? { id: conflict.enrollmentId, studentName: row.studentName } : null
         }

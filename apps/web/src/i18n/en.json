@@ -1195,6 +1195,8 @@
   "closeDayDetails": "Close day details",
   "closeDetail": "Close Detail",
   "closeDialog": "Close dialog",
+  "closeCompleted": "Finished the course",
+  "closeCompletedHelp": "The completion is recorded with today's date in the student's history.",
   "closeEnrollment": "Close enrollment",
   "closeEventEditor": "Close Event Editor",
   "closeIncident": "Close incident",
