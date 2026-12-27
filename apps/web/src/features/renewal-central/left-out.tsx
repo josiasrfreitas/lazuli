@@ -34,32 +34,32 @@ export function LeftOutList({
   onInclude,
 }: {
   people: readonly LeftOut[];
-  onInclude: (studentId: string) => void;
+  onInclude: (person: LeftOut) => void;
 }): ReactElement {
   return (
     <ul className="grid divide-y divide-border-subtle">
-      {people.map(({ studentId, name, className, reason }) => (
-        <li key={studentId} className="flex items-center justify-between gap-3 py-2">
+      {people.map((person) => (
+        <li key={person.studentId} className="flex items-center justify-between gap-3 py-2">
           <span className="grid min-w-0">
             <Button
               className="min-h-0 min-w-0 justify-start text-foreground"
               nativeButton={false}
-              render={<Link href={`/alunos/${studentId}`} />}
+              render={<Link href={`/alunos/${person.studentId}`} />}
               size="inline"
               variant="link"
             >
               <span className="truncate font-normal" translate="no">
-                {name}
+                {person.name}
               </span>
             </Button>
             <span className="text-caption text-muted-foreground">
-              {reason} · {className}
+              {person.reason} · {person.className}
             </span>
           </span>
           <Button
-            aria-label={formatMessage(copyPt.renewalIncludeName, name)}
+            aria-label={formatMessage(copyPt.renewalIncludeName, person.name)}
             className="shrink-0"
-            onClick={() => onInclude(studentId)}
+            onClick={() => onInclude(person)}
             size="sm"
             variant="secondary"
           >
@@ -84,7 +84,7 @@ export function LeftOutHost({
   children: ReactNode;
 }): ReactElement {
   const [open, setOpen] = useState(false);
-  const [including, setIncluding] = useState<string | null>(null);
+  const [including, setIncluding] = useState<LeftOut | null>(null);
   const { data } = trpc.semesterOrganization.leftOut.useQuery(
     { semesterId },
     { enabled: semesterId !== "" },
@@ -104,9 +104,9 @@ export function LeftOutHost({
             </DialogHeader>
             <DialogBody className="mt-4">
               <LeftOutList
-                onInclude={(studentId) => {
+                onInclude={(person) => {
                   setOpen(false);
-                  setIncluding(studentId);
+                  setIncluding(person);
                 }}
                 people={people}
               />
@@ -118,7 +118,8 @@ export function LeftOutHost({
         <IncludeInSemester
           onClose={() => setIncluding(null)}
           semesterId={semesterId}
-          studentId={including}
+          originEnrollmentId={including.enrollmentId}
+          studentId={including.studentId}
         />
       )}
     </Context>

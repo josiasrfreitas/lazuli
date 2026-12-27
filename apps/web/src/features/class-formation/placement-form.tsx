@@ -57,31 +57,37 @@ export function PlacementForm({
   );
 }
 
-function PlacementLoading({
+/** The form while its data arrives, already with its way out. */
+export function PlacementLoading({
   row,
   board,
   onClose,
   pending,
-  error,
-  retry,
+  error = null,
+  retry = () => {},
 }: {
-  row: Placement | undefined;
-  board: OrganizationBoard;
+  row?: Placement | undefined;
+  /** Absent while the classes themselves are loading. */
+  board?: OrganizationBoard;
   onClose: () => void;
   pending: boolean;
-  error: ComponentProps<typeof RecordState>["error"];
-  retry: () => void;
+  error?: ComponentProps<typeof RecordState>["error"];
+  retry?: () => void;
 }): ReactJSX.Element {
   return (
     <TaskDialog
       compactHeader
       actionSize="sm"
       title={copyPt.chooseDestinationClass}
-      description={formatMessage(
-        copyPt.formatSemester2,
-        row?.studentName ?? copyPt.student,
-        board.semester.name,
-      )}
+      description={
+        board
+          ? formatMessage(
+              copyPt.formatSemester2,
+              row?.studentName ?? copyPt.student,
+              board.semester.name,
+            )
+          : copyPt.student
+      }
       bodyLayout="placement"
       submitDisabled
       formId="placement-loading"
