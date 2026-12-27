@@ -46,7 +46,7 @@ export const installments: Source = {
   example: "tipo=TUITION",
   date: { column: "data", basis: "snapshot", meaning: "Vencimento da parcela. Saldo de hoje." },
   meaning:
-    "Parcela por vencimento. Valor líquido após ajustes, desconto lançado e saldo cobrável. saldo_reais = saldo_vencido_reais + saldo_a_vencer_reais. Aluno nulo se múltiplo.",
+    "Parcela por vencimento. Previsão com descontos aplicáveis e saldo previsto sem encargos futuros. Desconto lançado é o já registrado. saldo_reais = saldo_vencido_reais + saldo_a_vencer_reais. Aluno nulo se múltiplo.",
   paths: ["finance.installments"],
   capabilities: ["contracts-receivables", "revenue-totals"],
   columns: {
@@ -74,7 +74,7 @@ export const installments: Source = {
     aluno: field("Aluno", person),
     beneficiarios: field("Beneficiários", quantity("people")),
     original_reais: field("Valor original", money),
-    liquido_reais: field("Valor líquido", money),
+    liquido_reais: field("Previsto com descontos", money),
     desconto_reais: field("Desconto", money),
     pago_reais: field("Valor pago", money),
     saldo_reais: field("Falta pagar", money),
@@ -122,7 +122,7 @@ export async function installmentRows(
     const extra = details.get(item.installmentId);
     if (!extra) throw new Error("Missing installment");
     const [only] = item.beneficiaries;
-    const balance = item.collectibleBalanceCents / cents;
+    const balance = item.forecastBalanceCents / cents;
     const open = balance > 0;
     const overdue = open && item.overdueDays > 0;
     return {
@@ -138,7 +138,7 @@ export async function installmentRows(
       aluno: item.beneficiaries.length === 1 && only ? references.token(only.studentId) : null,
       beneficiarios: item.beneficiaries.length,
       original_reais: item.originalAmountCents / cents,
-      liquido_reais: item.expectedAmountCents / cents,
+      liquido_reais: item.forecastCents / cents,
       desconto_reais: extra.discountCents / cents,
       pago_reais: item.paidAmountCents / cents,
       saldo_reais: balance,

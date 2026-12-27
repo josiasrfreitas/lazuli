@@ -35,7 +35,7 @@ export const terms = {
   },
   Receita: {
     description:
-      "Previsto em reais por vencimento, inclusive nas férias, com ajustes e sem dispensas. Excluir pedido cancelado, pedido ou pagador excluído. parcelas_vencidas e posicao_recebiveis podem incluir pedidos ou pagadores excluídos. Caixa segue a data do movimento.",
+      "Previsto em reais por vencimento, inclusive nas férias, com ajustes e sem dispensas. Inclui recebimentos e saldo com descontos aplicáveis, sem encargos em aberto. Exclui pedidos cancelados ou excluídos e pagadores excluídos. Caixa segue a data do movimento.",
     status: proposed,
   },
   Inadimplência: {
