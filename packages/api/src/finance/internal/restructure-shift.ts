@@ -119,7 +119,7 @@ export function expandShift(
     );
   const { months = 0, dueDay = null } = operation;
   return {
-    operations: operations.flatMap((row) => (row === operation ? moves : [row])),
+    operations: operations.flatMap<Operation>((row) => (row === operation ? moves : [row])),
     shift: {
       fromSequenceNumber: from.sequenceNumber,
       movedCount: moves.length,
