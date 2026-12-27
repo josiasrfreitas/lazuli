@@ -5,6 +5,8 @@ export type TypedDraft = { seen: unknown; value: Record<string, unknown> };
 type Drafts = Map<string, TypedDraft>;
 
 const PREFIX = "lazuli:typed:";
+/** Whose they are. A draft with nobody written down belongs to nobody. */
+const TYPIST = "lazuli:typist";
 const storedSchema = z.record(
   z.string(),
   z.object({ seen: z.unknown(), value: z.record(z.string(), z.unknown()) }),
@@ -57,11 +59,19 @@ export function forgetTyped(owner: string, key: string): void {
   const drafts = draftsOf(owner);
   if (drafts.delete(key)) written(owner, drafts);
 }
-/** Of everyone, when the person signs out. */
+/** Of every record, when the person signs out. */
 export function clearTypedDrafts(): void {
   owners.clear();
   globalThis.removeEventListener("beforeunload", warn);
   storage((session) => {
     for (const key of Object.keys(session)) if (key.startsWith(PREFIX)) session.removeItem(key);
   });
+}
+/** Called before anything reads a draft: what somebody else typed in this tab is erased. */
+export function claimTypedDrafts(personId: string): void {
+  // The server renders the same page and keeps nobody's draft.
+  if (typeof window === "undefined") return;
+  if (storage((session) => session.getItem(TYPIST)) === personId) return;
+  clearTypedDrafts();
+  storage((session) => session.setItem(TYPIST, personId));
 }

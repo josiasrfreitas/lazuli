@@ -440,7 +440,6 @@ function Question({ form }: { form: ReceiptForm }): ReactElement | null {
           onChange={form.setPicked}
           options={answerOptions(reading, form.answers, form.nextReached)}
           value={answer}
-          wrap
         />
       ) : null}
       {matched && answer !== "fee" ? <Settled form={form} /> : null}

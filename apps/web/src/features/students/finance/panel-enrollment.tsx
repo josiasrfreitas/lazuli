@@ -177,7 +177,6 @@ export function EnrollmentPanel({
               { id: "all", label: copyPt.ledgerAllOverdueToo },
             ]}
             value={draft.reach}
-            wrap
           />
         </div>
       ) : null}

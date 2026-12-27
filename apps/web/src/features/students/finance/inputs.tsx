@@ -3,8 +3,6 @@ import { useId, useRef, useState, type ReactElement, type ReactNode } from "reac
 import {
   CurrencyInput,
   Input,
-  SegmentedControl,
-  SegmentedControlItem,
   Select,
   SelectContent,
   SelectItem,
@@ -20,6 +18,8 @@ import { missingDay, plausible, readDate } from "./read-date";
 import { useLedger, useStore } from "./store";
 import { plural, shareText } from "./texts";
 import styles from "./inputs.module.css";
+
+export { Choice } from "./choice";
 
 export function Field({
   label,
@@ -92,6 +92,16 @@ export function Money({ value, onChange, of, label, ...props }: MoneyProps): Rea
   );
 }
 
+/**
+ * True while a date on screen is not the one the form has, whatever put it there. The person is
+ * taken to it, and nothing is written with the date from before.
+ */
+export function dateWaits(form: HTMLFormElement | null): boolean {
+  const field = form?.querySelector<HTMLInputElement>("[data-unsettled]");
+  field?.focus();
+  return Boolean(field);
+}
+
 const FULL = 10;
 /** Typed date: "30/08" is enough. An odd year is accepted and pointed out, never refused. */
 export function DateBox({
@@ -124,25 +134,29 @@ export function DateBox({
   const [text, setText] = useState(written);
   const [seen, setSeen] = useState(written);
   const [wrong, setWrong] = useState(false);
+  /** The change on its way is the form's answer to a text that is no date. */
+  const [refused, setRefused] = useState(false);
   const entering = useRef(false);
   if (seen !== written) {
     setSeen(written);
     // What could not be read stays there to be corrected, but it is no date for the form.
-    if (!wrong || written) {
+    if (refused) setRefused(false);
+    else {
       setText(written);
       setWrong(false);
     }
   }
-  const settle = (): void => {
+  const settle = (typed: string): void => {
     onPending?.(false);
-    if (text === written) return;
-    if (!text) {
+    if (typed === written) return;
+    if (!typed) {
       onCommit("");
       return;
     }
-    const iso = past ? readDate(text, today, true) : readDate(text, near ?? (value || today));
+    const iso = past ? readDate(typed, today, true) : readDate(typed, near ?? (value || today));
     if (!iso) {
       setWrong(true);
+      setRefused(value !== "");
       onCommit("");
       return;
     }
@@ -163,11 +177,19 @@ export function DateBox({
         id={id}
         inputMode="numeric"
         invalid={wrong}
-        onBlur={settle}
+        onBlur={() => settle(text)}
+        // The button of the form reads it: see `dateWaits`.
+        data-unsettled={text !== written || undefined}
         onChange={(event) => {
           const next = maskDateBR(event.currentTarget.value);
           setText(next);
           setWrong(false);
+          setRefused(false);
+          // Filled by the browser or a password manager, nobody leaves the field afterwards.
+          if (event.currentTarget !== document.activeElement) {
+            settle(next);
+            return;
+          }
           const iso = next.length === FULL ? readDate(next, value) : null;
           onPending?.(!iso && next !== written);
           if (iso && iso !== value) onCommit(iso);
@@ -183,7 +205,7 @@ export function DateBox({
         onKeyDown={(event) => {
           if (event.key === "Enter" && text !== written) {
             event.preventDefault();
-            settle();
+            settle(text);
           }
         }}
         placeholder={placeholder}
@@ -197,48 +219,6 @@ export function DateBox({
         </small>
       ) : null}
     </span>
-  );
-}
-
-export function Choice<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-  wrap = false,
-  hidden = false,
-}: {
-  label: string;
-  value: T | null;
-  options: readonly { id: T; label: string }[];
-  onChange: (value: T) => void;
-  wrap?: boolean;
-  /** The label stays only for screen readers. */
-  hidden?: boolean;
-}): ReactElement {
-  const id = useId();
-  return (
-    <div className={styles.field} data-wide data-wrap={wrap || undefined}>
-      <span className={hidden ? "sr-only" : styles.label} id={id}>
-        {label}
-      </span>
-      <SegmentedControl
-        aria-labelledby={id}
-        onValueChange={(next) => {
-          const found = options.find((option) => option.id === next);
-          if (found) onChange(found.id);
-        }}
-        size="sm"
-        value={value}
-        wrap={wrap}
-      >
-        {options.map((option) => (
-          <SegmentedControlItem key={option.id} value={option.id}>
-            {option.label}
-          </SegmentedControlItem>
-        ))}
-      </SegmentedControl>
-    </div>
   );
 }
 

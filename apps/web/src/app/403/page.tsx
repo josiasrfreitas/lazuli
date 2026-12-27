@@ -34,7 +34,11 @@ export default async function ForbiddenPage(): Promise<ReactNode> {
           {session === null ? null : <SignOutButton />}
         </>
       }
-      before={session === null ? null : <SessionSync renderedEmail={session.user.email} />}
+      before={
+        session === null ? null : (
+          <SessionSync personId={session.user.id} renderedEmail={session.user.email} />
+        )
+      }
       code="Erro 403"
       title={copyPt.thisAreaIsRestricted}
     >
