@@ -1,11 +1,13 @@
 import type { InstallmentAgreement, Order } from "@lazuli/db";
 import type { FinancialTreatmentUndo } from "@lazuli/validators";
 import { badRequest, notFound } from "../../trpc/errors.js";
+import { PaymentGuidanceError, type GuidanceReceipt } from "./payment-guidance.js";
 import { linkEntries, lockInstallments } from "./payment-store.js";
 import { reconcileLaterFacts } from "./settlement-corrections.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
-import { netCents } from "./settlement-history.js";
+import { listedBalanceCents } from "./settlement-history.js";
 import { dateBR, type FinanceDatabase, moneyBRL, toDateOnlyString } from "./shared.js";
+import { replayedEntries, replayWithoutAgreement } from "./treatment-replay.js";
 
 type Agreement = SettlementItem["agreements"][number];
 type UndoInput = {
@@ -25,6 +27,10 @@ export type TreatmentUndoOptions = Pick<
   newDueDate: string | null;
   /** Why it cannot be undone yet and what to do first; null when it can. */
   blocker: string | null;
+  /** The receipts to cancel first, the newest first, when they are what stands in the way. */
+  receiptsToCancel: GuidanceReceipt[];
+  /** What is owed on the books once undone; null when blocked or only known when undoing. */
+  balanceAfterCents: number | null;
 };
 
 const MISSING_ENTRIES =
@@ -39,6 +45,7 @@ export async function treatmentUndoOptions(
   const agreement = item && currentAgreement(item);
   if (!agreement) return null;
   const { id, reason, actorName, reductionCents, newDueDate } = agreement;
+  const blocker = await undoBlocker(database, { item, agreement });
   return {
     id,
     reason,
@@ -49,18 +56,21 @@ export async function treatmentUndoOptions(
     effectiveDate: toDateOnlyString(agreement.effectiveDate),
     previousDueDate: toDateOnlyString(agreement.previousDueDate),
     newDueDate: newDueDate && toDateOnlyString(newDueDate),
-    blocker: await undoBlocker(database, { item, agreement }),
+    ...(blocker
+      ? { blocker, receiptsToCancel: [], balanceAfterCents: null }
+      : outcome(item, agreement)),
   };
 }
 
 /**
  * Takes back what the negotiation did to the installment: the due date and the entries it made.
+ * Receipts recorded after it stay, worked out again without it, unless one of them no longer fits.
  * Nothing is erased; the agreement stays in the history with who undid it, when and why.
  */
 export async function undoTreatment(
   input: UndoInput,
 ): Promise<{ installmentId: string; undone: boolean }> {
-  const { database, values, actor, now } = input;
+  const { database, values, actor } = input;
   const found = await database.installmentAgreement.findUnique({
     where: { id: values.agreementId },
     select: { installmentId: true },
@@ -77,9 +87,26 @@ export async function undoTreatment(
   if (blocker) throw badRequest(blocker);
   if (unlinked.some((row) => row.owners.includes(agreement.id))) throw badRequest(MISSING_ENTRIES);
 
+  if (!hasAllEntries(item, agreement)) throw badRequest(MISSING_ENTRIES);
+  const replay = replayWithoutAgreement(item, agreement);
+  if (replay.misfits.length > 0) throw misfitError(replay.misfits);
+
+  await persistUndo(input, { item, agreement, after: replay.item });
+  await reconcileLaterFacts(database, { installmentIds: [installmentId], staffUserId: actor.id });
+  return { installmentId, undone: true };
+}
+
+async function persistUndo(
+  { database, values, actor, now }: UndoInput,
+  { item, agreement, after }: { item: SettlementItem; agreement: Agreement; after: SettlementItem },
+): Promise<void> {
+  const { created, removedIds } = replayedEntries(item, after);
   await database.installmentAdjustment.updateMany({
-    where: { id: { in: agreementEntries(item, agreement) } },
+    where: { id: { in: removedIds } },
     data: { deletedAt: now, updatedById: actor.id },
+  });
+  await database.installmentAdjustment.createMany({
+    data: created.map((row) => ({ ...row, createdById: actor.id, updatedById: actor.id })),
   });
   await database.installmentAgreement.update({
     where: { id: agreement.id },
@@ -92,7 +119,7 @@ export async function undoTreatment(
   });
   if (agreement.newDueDate)
     await database.installment.update({
-      where: { id: installmentId },
+      where: { id: item.id },
       data: {
         dueDate: agreement.previousDueDate,
         suspendedUntil:
@@ -101,8 +128,6 @@ export async function undoTreatment(
         updatedById: actor.id,
       },
     });
-  await reconcileLaterFacts(database, { installmentIds: [installmentId], staffUserId: actor.id });
-  return { installmentId, undone: true };
 }
 
 function currentAgreement(item: SettlementItem): Agreement | undefined {
@@ -131,38 +156,45 @@ function negotiationBlocker(item: SettlementItem, agreement: Agreement): string 
     return `Desfaça primeiro a negociação mais recente, de ${dateBR(toDateOnlyString(current.effectiveDate))}.`;
   if (agreement.newDueDate && +agreement.newDueDate !== +item.dueDate)
     return "O vencimento desta parcela mudou depois da negociação. Ajuste o vencimento pelo contrato.";
-  return paymentBlocker(item, agreement);
+  return null;
 }
 
-/** Only receipts worked out with the negotiation in force; one dated before it never used it. */
-function paymentBlocker(item: SettlementItem, agreement: Agreement): string | null {
-  const receipts = item.allocations
-    .map((row) => ({
-      date: toDateOnlyString(row.paymentEntry.date),
-      recordedAt: +row.paymentEntry.createdAt,
-      amountCents: netCents(row),
-    }))
-    .filter(
-      (row) =>
-        row.amountCents > 0 &&
-        row.recordedAt > +agreement.createdAt &&
-        row.date >= toDateOnlyString(agreement.effectiveDate),
-    )
-    .toSorted((left, right) => left.recordedAt - right.recordedAt);
-  const last = receipts.at(-1);
-  if (!last) return null;
-  const receipt = `${moneyBRL(last.amountCents)} em ${dateBR(last.date)}`;
+type Outcome = Pick<TreatmentUndoOptions, "blocker" | "receiptsToCancel" | "balanceAfterCents">;
+
+function outcome(item: SettlementItem, agreement: Agreement): Outcome {
+  const unknown = { blocker: null, receiptsToCancel: [], balanceAfterCents: null };
+  // Entries from before they were linked get their links, and the final answer, when undoing.
+  if (item.adjustments.some((row) => mayBeUnlinked(row)) || !hasAllEntries(item, agreement))
+    return unknown;
+  const replay = replayWithoutAgreement(item, agreement);
+  return replay.misfits.length > 0
+    ? { ...unknown, blocker: misfitText(replay.misfits), receiptsToCancel: replay.misfits }
+    : { ...unknown, balanceAfterCents: listedBalanceCents(replay.item) };
+}
+
+/** Receipts and negotiations never make a correction of the principal: that one has no owner. */
+const mayBeUnlinked = (row: SettlementItem["adjustments"][number]): boolean =>
+  row.role === null && (row.type !== "CORRECTION" || row.chargeOnly);
+
+function misfitText(receipts: GuidanceReceipt[]): string {
+  const named = receipts.map((row) => `${moneyBRL(row.amountCents)} em ${dateBR(row.date)}`);
   return receipts.length === 1
-    ? `Depois desta negociação foi registrado um recebimento de ${receipt}. Estorne esse recebimento, desfaça a negociação e registre o pagamento de novo.`
-    : `Depois desta negociação foram registrados ${receipts.length} recebimentos, o último de ${receipt}. Estorne-os do mais novo para o mais antigo, desfaça a negociação e registre os pagamentos de novo.`;
+    ? `Sem esta negociação, o recebimento de ${named.join("")} passa do que a parcela deve. Estorne esse recebimento, desfaça a negociação e registre de novo o que couber.`
+    : `Sem esta negociação, os recebimentos de ${named.join(" e de ")} passam do que a parcela deve. Estorne-os nessa ordem, desfaça a negociação e registre de novo o que couber.`;
 }
 
-/** The entries made by one negotiation; it is not undone by halves when one of them is missing. */
-function agreementEntries(item: SettlementItem, agreement: Agreement): string[] {
-  const entries = item.adjustments.filter((row) => row.agreementId === agreement.id);
-  const forgivenCents = entries
-    .filter((row) => row.role === "AGREEMENT_FORGIVENESS")
+const misfitError = (receipts: GuidanceReceipt[]): PaymentGuidanceError =>
+  new PaymentGuidanceError(misfitText(receipts), {
+    code: "CANCEL_RECEIPTS",
+    amountCents: null,
+    fitsCents: 0,
+    receipts,
+  });
+
+/** A negotiation is not undone by halves when one of its entries is missing. */
+function hasAllEntries(item: SettlementItem, agreement: Agreement): boolean {
+  const forgivenCents = item.adjustments
+    .filter((row) => row.agreementId === agreement.id && row.role === "AGREEMENT_FORGIVENESS")
     .reduce((sum, row) => sum - row.amountCents, 0);
-  if (forgivenCents !== agreement.reductionCents) throw badRequest(MISSING_ENTRIES);
-  return entries.map((row) => row.id);
+  return forgivenCents === agreement.reductionCents;
 }
