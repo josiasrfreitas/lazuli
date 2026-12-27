@@ -177,3 +177,6 @@ serviços reais. Não usar a VM como destino da rota enquanto estiver sem aplica
 - Não induzimos erros 5xx nem parada do worker em produção. Não testamos a reversão
   ao vivo, uma sessão autenticada no domínio após a troca ou a execução de cada
   agendamento real. Os testes de sessão e streaming ocorreram em ambiente isolado.
+- Após os ensaios, removemos da VM as imagens de PostgreSQL, Hatchet Lite e
+  fake-gcs-server. Não restaram volumes ou redes dos testes. Os contêineres da web
+  e do worker continuaram saudáveis.

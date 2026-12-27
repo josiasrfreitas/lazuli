@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
+import { URL } from "node:url";
 
 import { edge } from "../../infra/gcp/edge.ts";
 
@@ -45,7 +46,7 @@ for (const enabled of [true, false]) {
     });
     await runtime.runInPulumiStack(async () => edge("us-central1"));
     await runtime.waitForRPCs();
-    assert.deepEqual(backends.sort(), ["prod", "staging"]);
+    assert.deepEqual(backends.toSorted(), ["prod", "staging"]);
     assert.deepEqual(routes, { staging: "staging", prod: enabled ? vm : "prod" });
   });
 }
