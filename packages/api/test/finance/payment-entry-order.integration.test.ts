@@ -64,7 +64,7 @@ void describe("a punctuality discount completed by payments entered out of order
       });
       assert.match(
         refused.error ?? "",
-        /com R\$\s600,00 em 20\/01\/2026, sobram R\$\s50,00.*Estorne R\$\s50,00.*com a data 10\/02\/2026/u,
+        /com R\$\s600,00 em 20\/01\/2026, sobram R\$\s50,00.*Cancele R\$\s50,00.*com a data 10\/02\/2026/u,
       );
     }
     await cancel(extra);
@@ -116,7 +116,7 @@ async function settledWithoutOne(): Promise<{
   assert.equal(last.amountCents, 81_204);
   const refused = await preview(item, { date: "2026-02-05", amountCents: 5000 });
   const step =
-    /Estorne R\$\s(\d+),(\d+) desse recebimento.*lance os R\$\s\1,\2 em outra parcela, com a data 20\/02\/2026/u;
+    /Cancele R\$\s(\d+),(\d+) desse recebimento.*lance os R\$\s\1,\2 em outra parcela, com a data 20\/02\/2026/u;
   const found = step.exec(refused.error ?? "");
   assert.ok(found, refused.error ?? "");
   return { item, last, cents: Number(`${found[1]}${found[2]}`) };
@@ -152,7 +152,7 @@ void describe("a forgotten payment on an installment already settled", () => {
     const second = await pay(item, { date: "2026-02-20" });
     const refused = await preview(item, { date: "2026-02-05", amountCents: 50_000 });
     const [, newest, oldest] =
-      /Estorne R\$\s([\d,]+) do recebimento de 20\/02\/2026 e R\$\s([\d,]+) do recebimento de 10\/02\/2026/u.exec(
+      /Cancele R\$\s([\d,]+) do recebimento de 20\/02\/2026 e R\$\s([\d,]+) do recebimento de 10\/02\/2026/u.exec(
         refused.error ?? "",
       ) ?? [];
     assert.ok(newest && oldest, refused.error ?? "");

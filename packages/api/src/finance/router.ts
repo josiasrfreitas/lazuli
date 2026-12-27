@@ -562,7 +562,7 @@ export const financeRouter = router({
           });
           return {
             subject: await payerSubject(database, payment.payerId),
-            description: `${input.kind === "CANCELLATION" ? "Recebimento cancelado" : "Valor estornado"}: ${activityMoney(result.amountCents)}${input.reason ? `. ${input.reason}` : "."}${endedContractReversalText(result.endedContract)}`,
+            description: `${input.kind === "CANCELLATION" ? "Recebimento cancelado" : "Dinheiro devolvido"}: ${activityMoney(result.amountCents)}${input.reason ? `. ${input.reason}` : "."}${endedContractReversalText(result.endedContract)}`,
             deduplicationKey: `finance.reversePayment:${result.id}`,
           };
         },

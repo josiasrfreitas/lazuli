@@ -65,6 +65,7 @@ function useFinanceRefresh(): () => Promise<void> {
       utils.finance.studentSummary.invalidate(),
       utils.finance.studentPayments.invalidate(),
       utils.finance.previewPayments.invalidate(),
+      utils.finance.treatmentUndoOptions.invalidate(),
       utils.dashboard.invalidate(),
       utils.activity.invalidate(),
     ]);

@@ -186,7 +186,7 @@ void it("refuses to cancel a material with a payment until the payment is revers
     const { orderId, installmentId } = await contractWithMaterial(service, { values, stageId });
     const payment = await pay(service, { values, installmentId });
     const command = { orderId, reason: "Aluno desistiu do livro", commandId: randomUUID() };
-    await assert.rejects(service.cancelMaterialOrder(command, NOW), /Estorne o pagamento/u);
+    await assert.rejects(service.cancelMaterialOrder(command, NOW), /Cancele o recebimento/u);
     const refused = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
     assert.equal(refused.cancelledAt, null);
     const allocation = await tx.paymentAllocation.findFirstOrThrow({

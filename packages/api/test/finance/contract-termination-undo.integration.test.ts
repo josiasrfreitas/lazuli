@@ -201,7 +201,7 @@ void test("a paid settlement or a later contract is refused, saying what to do",
       amountCents: 5000,
       date: "2026-02-16",
     });
-    await assert.rejects(undo(scene), /Cancele ou estorne esse recebimento/);
+    await assert.rejects(undo(scene), /Cancele esse recebimento/);
     await tx.paymentAllocation.update({
       where: { id: payment.allocationId },
       data: { deletedAt: LATER },

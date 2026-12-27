@@ -39,7 +39,7 @@ export type ChargeUpdate = OrderScheduleResult & { previous: ChargeTerms | null 
 export type CancelledCharge = { orderId: string; contractId: string | null; cancelledAt: Date };
 
 const PAID_CHARGE_MESSAGE =
-  "Esta cobrança já tem pagamento registrado. Estorne o pagamento antes de alterar ou remover a cobrança.";
+  "Esta cobrança já tem pagamento registrado. Cancele o recebimento antes de alterar ou remover a cobrança.";
 
 const chargeSelect = {
   ...orderSummarySelect,
@@ -286,7 +286,7 @@ function assertCountOpen(charge: Charge, count: number): void {
   if (charge.installments.length === count) return;
   if (charge.installments.some((row) => row._count.allocations > 0))
     throw badRequest(
-      "Esta cobrança já teve pagamento estornado. Para mudar a quantidade de parcelas, remova-a e lance outra.",
+      "Esta cobrança já teve recebimento cancelado ou devolvido. Para mudar a quantidade de parcelas, remova-a e lance outra.",
     );
 }
 

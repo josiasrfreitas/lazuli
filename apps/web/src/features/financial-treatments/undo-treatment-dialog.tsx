@@ -6,6 +6,7 @@ import { Undo2 } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
 import { financialTreatmentUndoSchema } from "@lazuli/validators";
 import { Button, InlineSkeleton, toastManager } from "@lazuli/ui";
+import { CancelReceipts } from "~/features/installments/payment/guided-cancellation";
 import { originLabel } from "~/features/installments/view-model";
 import { NarrativeField, TaskDialog, useValidation } from "~/features/shared/task-form";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
@@ -14,6 +15,8 @@ import { trpc } from "~/lib/trpc";
 type Agreement = NonNullable<RouterOutputs["finance"]["treatmentUndoOptions"]>;
 type UndoProps = {
   installmentId: string;
+  /** Whose receipts can be cancelled from here; without a student there is no way to them. */
+  studentId: string | undefined;
   onClose: () => void;
   /** With the due date that is valid again, when the negotiation had moved it. */
   onUndone?: ((dueDate: string | null) => void) | undefined;
@@ -23,7 +26,12 @@ const REASON_ID = "undo-treatment-reason";
 const REFUSALS = new Set(["BAD_REQUEST", "CONFLICT", "FORBIDDEN", "NOT_FOUND"]);
 
 /** Undoes the negotiation in force on one installment, wherever it is shown. */
-export function UndoTreatmentDialog({ installmentId, onClose, onUndone }: UndoProps): ReactElement {
+export function UndoTreatmentDialog({
+  installmentId,
+  studentId,
+  onClose,
+  onUndone,
+}: UndoProps): ReactElement {
   const options = trpc.finance.treatmentUndoOptions.useQuery({ installmentId }, { staleTime: 0 });
   // The dialog keeps what it opened with: undoing it empties the answer before closing.
   const agreement = options.data;
@@ -63,6 +71,12 @@ export function UndoTreatmentDialog({ installmentId, onClose, onUndone }: UndoPr
           onRetry={() => void options.refetch()}
         />
         {agreement?.blocker && <p role="alert">{agreement.blocker}</p>}
+        <CancelReceipts
+          studentId={studentId}
+          receipts={agreement?.receiptsToCancel ?? []}
+          disabled={options.isFetching}
+          onClosed={() => document.querySelector<HTMLElement>(`#${REASON_ID}`)?.focus()}
+        />
         {agreement && !agreement.blocker && (
           <>
             <UndoEffect agreement={agreement} />
@@ -89,7 +103,7 @@ function useUndo({
   agreement,
   onClose,
   onUndone,
-}: Omit<UndoProps, "installmentId"> & { agreement: Agreement | null | undefined }): {
+}: Pick<UndoProps, "onClose" | "onUndone"> & { agreement: Agreement | null | undefined }): {
   pending: boolean;
   error: string | undefined;
   send: (values: { agreementId: string; reason: string }) => void;

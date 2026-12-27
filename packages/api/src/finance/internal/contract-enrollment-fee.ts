@@ -185,7 +185,7 @@ async function applyFee(input: {
     await assertNoActivePayment(database, {
       installmentIds: order.installments.map((row) => row.id),
       message:
-        "Esta taxa de matrícula já tem pagamento registrado. Estorne o pagamento antes de remover a taxa.",
+        "Esta taxa de matrícula já tem pagamento registrado. Cancele o recebimento antes de remover a taxa.",
     });
     await database.order.update({
       where: { id: order.id },
@@ -211,7 +211,7 @@ async function changeFee(
   const paidCents = line.allocations.reduce((sum, row) => sum + remainingAllocationCents(row), 0);
   if (fee.amountCents < paidCents)
     throw badRequest(
-      "O novo valor é menor do que o já recebido. Estorne o pagamento antes de reduzir a taxa.",
+      "O novo valor é menor do que o já recebido. Cancele o recebimento antes de reduzir a taxa.",
     );
   const dueDate = toDateOnly(fee.dueDate);
   await database.installment.update({
