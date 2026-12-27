@@ -34,7 +34,7 @@ function mounted(): {
   const seen: State[] = [];
   function Step({ start }: { start: string | undefined }): ReactElement {
     const state = useContractFormState(true, { suggestedStart: start });
-    useDefaultFirstDueDate(true, state);
+    useDefaultFirstDueDate(true, { ...state, suggestedStart: start });
     seen.push(state);
     return <div />;
   }
@@ -61,11 +61,11 @@ void it("moves the start and the first charge when the entry date loads late", a
   assert.deepEqual(step.dates(), br(inMonths(3), inMonths(3)));
 });
 
-void it("follows the start staff type, and keeps the charge once they type it", async () => {
+void it("keeps the first charge when staff type another start or their own date", async () => {
   const step = mounted();
   await step.show(inMonths(3));
   await step.type("firstDueDate", inMonths(4));
-  assert.deepEqual(step.dates(), br(inMonths(4), inMonths(4)));
+  assert.deepEqual(step.dates(), br(inMonths(4), inMonths(3)));
   await step.type("billingFirstDueDate", inMonths(2));
   await step.type("firstDueDate", inMonths(5));
   await step.show(inMonths(6));

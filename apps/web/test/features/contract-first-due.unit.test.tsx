@@ -14,6 +14,7 @@ import {
 } from "../support/trpc-dom.js";
 
 const { NewContractDialog } = await import("../../src/features/contracts/contracts-page.js");
+const { default: copyPt } = await import("../../src/i18n/pt.js");
 const { ContinuityDialog } = await import("../../src/features/continuity/continuity-dialog.js");
 const { contractInputFromFields, emptyContractFields } =
   await import("../../src/features/contracts/contract-form-model.js");
@@ -130,10 +131,10 @@ void it("keeps the first due date of a renewal, and accepts one outside the term
   await waitFor("the conversation", () => document.querySelector("form") !== null);
   await step(copyPt.guardianAndTerm);
   // The day the student already pays on, in the first month after the old contract.
-  await waitFor("the suggestion", () => value("billingFirstDueDate") === "10/01/2027");
-  await edit("firstDueDate", "01/02/2027");
-  await edit("endsOn", "01/12/2027");
-  assert.equal(value("billingFirstDueDate"), "10/01/2027");
+  await waitFor("the suggestion", () => value("renewal-first-due") === "10/01/2027");
+  await edit("firstDueDate", "2027-02-01");
+  await edit("endsOn", "2027-12-01");
+  assert.equal(value("renewal-first-due"), "10/01/2027");
   assert.equal(warned(), true);
   await step(copyPt.review);
   const submit = (): Promise<void> => settle(() => document.querySelector("form")?.requestSubmit());

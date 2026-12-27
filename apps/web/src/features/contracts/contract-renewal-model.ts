@@ -27,7 +27,7 @@ type RenewalSubmission =
   | { status: "READY"; values: CreateMonthlyContractInput };
 /** Without `id` it is a first contract, on the school's own terms. */
 type RenewalDraft = {
-  data: { id?: string | undefined; offer: ContractOffer };
+  data: { id?: string | undefined; dueDay?: number | undefined; offer: ContractOffer };
   fields: ContractFields;
   commandId: string;
   firstDueDate: string;
@@ -173,7 +173,8 @@ export function renewalInput(
   const parsed = contractInputFromFields(fields, draft.commandId, draft.data.id);
   if (!parsed.success) return parsed;
   // Payments on day 31 go on after a February that ends earlier.
-  const dueDay = shortenedDueDay(firstDueDate, draft.data.dueDay);
+  const agreedDay = draft.data.dueDay;
+  const dueDay = agreedDay ? shortenedDueDay(firstDueDate, agreedDay) : undefined;
   return { ...parsed, data: { ...parsed.data, ...(dueDay && { dueDay }) } };
 }
 

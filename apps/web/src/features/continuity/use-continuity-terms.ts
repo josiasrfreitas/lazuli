@@ -169,7 +169,7 @@ export function useContinuityTerms({
     },
   });
   const draft = offer && {
-    data: { id: terms?.id, offer },
+    data: { id: terms?.id, dueDay: terms?.dueDay, offer },
     fields: state.fields,
     commandId: state.commandId.current,
     firstDueDate: due,

@@ -128,7 +128,7 @@ void it("checks the dates of a book against the first due date, not the start of
 });
 
 void it("keeps the agreed day 31 after a contract that ends in January", () => {
-  const ending: Draft["data"] = { ...data, endsOn: "2027-01-31", dueDay: 31 };
+  const ending: typeof data = { ...data, endsOn: "2027-01-31", dueDay: 31 };
   const renewal = {
     ...draft({}),
     data: ending,
