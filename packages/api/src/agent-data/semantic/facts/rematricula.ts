@@ -1,16 +1,14 @@
 import { lastDay } from "../period.js";
+import { awaitsContract } from "../../../semester-organization/awaiting-contract.js";
 import { sql, type AliasedExpression } from "kysely";
 import type { Event, FactScope } from "./types.js";
 import { campaignWindow, measure, terms } from "../definitions.js";
 import { renewalDimensions } from "../dimensions.js";
 
-/** Published knowing there was no contract (`f`), and none reaching the entry was registered since. */
-const awaitsContract = sql`
-  (coalesce(f.published_evidence->>'contractStatus','')='MISSING' and not exists (
-    select from "Contract" k where k.student_id=f.student_id and k.deleted_at is null
-      and k.terminated_at is null and k.ends_on>=coalesce(f.effective_date,p.start_date)
-  ))
-`;
+const awaiting = awaitsContract({
+  studentId: sql.ref("cohort.student_id"),
+  semesterId: sql.ref("cohort.id"),
+});
 
 // Build the campaign from active memberships, independently of proposals.
 function semesterRenewals({ today, request }: FactScope): AliasedExpression<Event, "event"> {
@@ -57,7 +55,7 @@ function semesterRenewals({ today, request }: FactScope): AliasedExpression<Even
           else coalesce(min(st.internal_code),'Sem estágio') end estagio_destino,
         min((f.published_at at time zone 'America/Sao_Paulo')::date)
           filter(where (f.published_at at time zone 'America/Sao_Paulo')::date<=${cut}
-            and not ${awaitsContract}) confirmed_on,
+            and not ${awaiting}) confirmed_on,
         min((f.declined_at at time zone 'America/Sao_Paulo')::date)
           filter(where (f.declined_at at time zone 'America/Sao_Paulo')::date<=${cut}) declined_on
       from "SemesterPlacement" f left join "Stage" st on st.id=f.stage_id and st.deleted_at is null
@@ -67,8 +65,7 @@ function semesterRenewals({ today, request }: FactScope): AliasedExpression<Even
       join "Class" c on c.id=e.class_id and c.deleted_at is null
       where e.student_id=cohort.student_id and c.semester_id=cohort.id
         and e.deleted_at is null and e.entry_date<=${cut} and e.exit_reason is distinct from 'CORRECTION'
-        and not exists (select from "SemesterPlacement" f where f.enrollment_id=e.id
-          and f.deleted_at is null and ${awaitsContract})
+        and not ${awaiting}
     ) outcome
     )
   `.as("event");
