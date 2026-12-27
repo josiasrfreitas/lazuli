@@ -148,3 +148,46 @@ void test("a tuition paid in part is not counted as paid", async () => {
   assert.match(said(rowOf("30/12/2026")), /Parcial/u);
   assert.match(said(document.querySelector("tbody")), /0 de 2 pagas/u);
 });
+
+void test("one press moves this and the next ones a month, or only this one", async () => {
+  await openPage(() => studentLedger());
+  await openCharge("11/01/2027", "Mudar a cobrança");
+  const press1 = (label: string): Promise<void> =>
+    settle(() => panel().querySelector<HTMLElement>(`[aria-label="${label}"]`)!.click());
+  await press1("Um mês depois");
+  assert.equal(fieldOf("Vencimento").value, "11/02/2027");
+  assert.ok(rowOf("11/02/2027"));
+  assert.ok(rowOf("10/03/2027"));
+  await settle(() => press("Só esta"));
+  assert.ok(rowOf("10/02/2027"));
+  assert.equal(rowOf("10/03/2027"), undefined);
+  await press1("Um mês antes");
+  assert.ok(rowOf("11/01/2027"));
+  // The day somebody wrote is the day of the months that follow.
+  await fill("Vencimento", "31/01/2027");
+  await press1("Um mês depois");
+  assert.equal(fieldOf("Vencimento").value, "28/02/2027");
+  await press1("Um mês depois");
+  assert.equal(fieldOf("Vencimento").value, "31/03/2027");
+});
+
+void test("tuition has a note, a loose charge has a name, and only what can change offers it", async () => {
+  await openPage(() =>
+    studentLedger([
+      tuition(2, "2027-01-11"),
+      tuition(3, "2027-02-10", { kind: "OTHER", description: "Camiseta", enrollmentId: null }),
+    ]),
+  );
+  await openCharge("11/01/2027", "Mudar a cobrança");
+  assert.match(said(panel()), /Mensalidade · Matrícula 2026\.2/u);
+  assert.throws(() => press("Trocar"));
+  await settle(() => press("Adicionar observação"));
+  assert.match(said(panel()), /Não vai para Recebíveis/u);
+  await fill("Observação", "Pago pela avó");
+  assert.match(said(rowOf("11/01/2027")), /Pago pela avó/u);
+  await openCharge("10/02/2027", "Mudar a cobrança");
+  assert.equal(fieldOf("Nome").value, "Camiseta");
+  await settle(() => press("Trocar"));
+  assert.match(said(panel()), /Taxa de matrícula/u);
+  assert.throws(() => fieldOf("Observação"));
+});

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState, type ReactElement } from "react";
 import type { StudentLedger } from "@lazuli/validators";
 import { formatBRLFromCents as money } from "~/lib/format";
@@ -17,10 +18,18 @@ export function ReceiptProofs({ payment }: { payment: Payment }): ReactElement {
   const upload = useProofUpload(payment.id);
   const send = useSendProof(studentId);
   const [refused, setRefused] = useState<string | null>(null);
-  const { proofs, thirdPartyName, cardFeeCents } = payment;
+  const { proofs, thirdPartyName, cardFeeCents, registeredIn } = payment;
   const error = upload?.error ?? refused;
   return (
     <div className={styles.proofs}>
+      {registeredIn ? (
+        <span>
+          {copyPt.ledgerRegisteredIn}{" "}
+          <Link className={styles.link} href={`/alunos/${registeredIn.studentId}?secao=financeiro`}>
+            {registeredIn.studentName}
+          </Link>
+        </span>
+      ) : null}
       {thirdPartyName ? <span>{formatMessage(copyPt.ledgerPixBy, thirdPartyName)}</span> : null}
       {cardFeeCents > 0 ? (
         <span>{formatMessage(copyPt.ledgerCardFeeOf, money(cardFeeCents))}</span>

@@ -54,7 +54,12 @@ export async function openPage(
     </NuqsTestingAdapter>,
     (path, input) => {
       calls.push(path);
-      if (onWrite && /StudentLedger$/u.test(path)) return onWrite(path, input);
+      if (
+        onWrite &&
+        (/StudentLedger$/u.test(path) ||
+          (path === "finance.studentLedgerCommand" && !(path in answers)))
+      )
+        return onWrite(path, input);
       return {
         data: path === "finance.studentLedger" ? (read() as Wire) : (answers[path] ?? null),
       };
