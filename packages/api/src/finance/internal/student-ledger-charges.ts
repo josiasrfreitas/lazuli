@@ -53,19 +53,6 @@ async function restoreCharge(context: LedgerContext, id: string): Promise<string
   return row.orderId;
 }
 
-/** Brings back the charges on record among these, numbered by date again. */
-export async function restoreCharges(context: LedgerContext, ids: string[]): Promise<boolean> {
-  const { database, actor } = context;
-  const orderIds = new Set<string>();
-  for (const id of ids) {
-    const orderId = await restoreCharge(context, id);
-    if (orderId) orderIds.add(orderId);
-  }
-  for (const orderId of orderIds)
-    await numberByDueDate(database, { orderId, staffUserId: actor.id, previous: new Map() });
-  return orderIds.size > 0;
-}
-
 function assertNewCharge({ cents, extended, canceled }: LedgerCharge, title: string): void {
   if (cents <= 0) throw badRequest(`${title}: informe um valor maior que zero.`);
   if (extended || canceled) throw badRequest(`${title}: uma cobrança nova começa em aberto.`);
@@ -445,6 +432,17 @@ async function refreshOrders(context: LedgerContext, orderIds: Set<string>): Pro
     await saveOrder(database, { ...written, dueDay: order.dueDay });
     if (order.kind === "MATERIAL") await saveSaleTotals(database, orderId);
   }
+}
+
+/** Brings back the charges on record among these, and their orders are worth what they were. */
+export async function restoreCharges(context: LedgerContext, ids: string[]): Promise<boolean> {
+  const orderIds = new Set<string>();
+  for (const id of ids) {
+    const orderId = await restoreCharge(context, id);
+    if (orderId) orderIds.add(orderId);
+  }
+  await refreshOrders(context, orderIds);
+  return orderIds.size > 0;
 }
 
 /** One charge; returns the order whose dates or total it changed. */

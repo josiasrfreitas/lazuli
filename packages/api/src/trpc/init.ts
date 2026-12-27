@@ -76,8 +76,8 @@ const timingMiddleware = trpc.middleware(async ({ next, path, type, ctx }) => {
         label,
       );
     } else if (result.error.code === "INTERNAL_SERVER_ERROR") {
-      if (isTransactionExpiry(result.error.cause))
-        return { ...result, error: transactionTimeout(result.error, fields) };
+      const refused = databaseRefusal(result.error, fields);
+      if (refused) return { ...result, error: refused };
       reportError(result.error.cause ?? result.error, { procedure: path, service: "web" });
     } else
       logger.warn(
@@ -224,6 +224,39 @@ function transactionTimeout(
     message: "O banco excedeu o tempo para concluir a operação. Tente novamente.",
     cause: error.cause,
   });
+}
+
+/** What the database cut short on its own account is said as such, not as a failure of ours. */
+function databaseRefusal(
+  error: TRPCError,
+  fields: Record<string, string | number | undefined>,
+): TRPCError | null {
+  if (isTransactionExpiry(error.cause)) return transactionTimeout(error, fields);
+  return isDeadlock(error.cause) ? savedMeanwhile(error, fields) : null;
+}
+
+/** Two people saved the same thing at once and the database let only one of them go on. */
+function savedMeanwhile(
+  error: TRPCError,
+  fields: Record<string, string | number | undefined>,
+): TRPCError {
+  logger.warn(
+    { ...fields, status: "error", error_code: "CONFLICT", error_cause_code: "40P01" },
+    "Database transaction gave way to another one",
+  );
+  return new TRPCError({
+    code: "CONFLICT",
+    message:
+      "Outra pessoa salvou ao mesmo tempo. Nada foi salvo; confira como ficou e tente de novo.",
+    cause: error.cause,
+  });
+}
+
+function isDeadlock(cause: TRPCError["cause"]): boolean {
+  return (
+    cause instanceof Error &&
+    (("code" in cause && cause.code === "P2034") || /deadlock detected/iu.test(cause.message))
+  );
 }
 
 function isTransactionExpiry(cause: TRPCError["cause"]): boolean {

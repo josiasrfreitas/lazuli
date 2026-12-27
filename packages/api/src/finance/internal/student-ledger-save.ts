@@ -14,6 +14,7 @@ import {
 import { lockStudentContracts } from "../../students/lock.js";
 import { badRequest, conflict } from "../../trpc/errors.js";
 import { linkEntries, lockInstallments } from "./payment-store.js";
+import { readClosed, type ClosedEnrollment } from "./student-ledger-closing.js";
 import { readSoldBooks, sellAgain, takeBackBooks } from "./student-ledger-books.js";
 import { ledgerContext, type LedgerActor, type LedgerContext } from "./student-ledger-context.js";
 import { chargeTitle, factsChange, type Facts } from "./student-ledger-facts.js";
@@ -45,6 +46,18 @@ type OtherChange = z.infer<typeof otherChangesSchema>[number];
 
 const STALE = "O financeiro deste aluno mudou em outra tela. Confira como ficou e salve de novo.";
 const json = (value: object): Prisma.InputJsonValue => structuredClone(value);
+type StoredClosing = Pick<
+  Prisma.StudentLedgerChangeUncheckedCreateInput,
+  "closing" | "statusBefore" | "statusAfter"
+>;
+const closingData = ({ closed }: LedgerContext): StoredClosing =>
+  closed
+    ? {
+        closing: json(closed.record),
+        statusBefore: closed.status?.before ?? null,
+        statusAfter: closed.status?.after ?? null,
+      }
+    : {};
 const read = (
   { database, now }: Pick<Request<never>, "database" | "now">,
   studentId: string,
@@ -278,6 +291,7 @@ export async function saveStudentLedger(
       enrollments: json(change.enrollments),
       charges: json(change.charges),
       others: json(settledOthers(others.changes, reached)),
+      ...closingData(context),
       books: json(context.sold),
     },
   });
@@ -391,6 +405,19 @@ async function keepReached(
   }
 }
 
+/** The endings among these changes, the newest first. */
+async function closedBy(
+  database: FinanceDatabase,
+  changes: LedgerChange[],
+): Promise<ClosedEnrollment[]> {
+  const rows = await database.studentLedgerChange.findMany({
+    where: { id: { in: changes.map(({ id }) => id) } },
+    orderBy: { position: "desc" },
+    select: { closing: true, statusBefore: true, statusAfter: true },
+  });
+  return rows.flatMap((row) => (row.closing ? [readClosed({ ...row, closing: row.closing })] : []));
+}
+
 /** The other students' charges in this change and in the ones after it. */
 async function othersSince({
   database,
@@ -427,6 +454,15 @@ async function flipBooks(context: LedgerContext, change: LedgerChange): Promise<
   });
 }
 
+/** Ending again may do it in another way, and undoing it later follows the last one. */
+async function keepClosing(context: LedgerContext, changeId: string): Promise<void> {
+  if (context.closed)
+    await context.database.studentLedgerChange.update({
+      where: { id: changeId },
+      data: closingData(context),
+    });
+}
+
 /** Undoes a change or everything since it, or redoes one, with its part in other students. */
 export async function revertStudentLedger(
   request: Request<RevertStudentLedgerInput>,
@@ -440,14 +476,24 @@ export async function revertStudentLedger(
   if (!first) throw badRequest("Esta alteração já foi desfeita.");
   const goals = await otherReversals(request, changes);
   const text = `${first.undone ? "Refeito" : "Desfeito"}: ${first.text}`;
-  const context = ledgerContext(database, { studentId, actor, now, text, risks: null });
+  const endings = await closedBy(database, changes);
   const redone = first.undone;
+  const context = ledgerContext(database, {
+    studentId,
+    commandId,
+    actor,
+    now,
+    text,
+    risks: null,
+    ...(redone ? { closing: endings[0]?.record.closing } : { reopening: endings }),
+  });
   // Before the charges come back, or the book would find itself already sold.
   if (redone) await flipBooks(context, first);
   const reached = await reachLedger(context, [
     { studentId, wanted: { enrollments: wanted.enrollments, charges: wanted.charges } },
     ...goals,
   ]);
+  await keepClosing(context, first.id);
   for (const change of redone ? [] : changes) await flipBooks(context, change);
   for (const { id, undone } of changes)
     await database.studentLedgerChange.update({ where: { id }, data: { undone: !undone } });

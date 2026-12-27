@@ -1,5 +1,11 @@
 import { saoPauloDateOnly, type ReceiptChoice, type SettlementHistory } from "@lazuli/domain";
-import type { LedgerCharge, LedgerEnrollment, SaveStudentLedgerInput } from "@lazuli/validators";
+import type {
+  LedgerCharge,
+  LedgerClosing,
+  LedgerEnrollment,
+  SaveStudentLedgerInput,
+} from "@lazuli/validators";
+import type { ClosedEnrollment } from "./student-ledger-closing.js";
 import type { Target } from "./student-ledger-funding.js";
 import type { SoldBook } from "./student-ledger-books.js";
 import type { FinanceDatabase } from "./shared.js";
@@ -19,6 +25,13 @@ export type LedgerContext = {
   onePayer: boolean;
   refunds: NonNullable<SaveStudentLedgerInput["refunds"]>;
   payments: NonNullable<SaveStudentLedgerInput["payments"]>;
+  commandId: string;
+  /** The enrollment that this save ends. */
+  closing: LedgerClosing | undefined;
+  /** Endings that this undoes, newest first. */
+  reopening: ClosedEnrollment[];
+  /** Filled along the way: what `closing` did. */
+  closed: ClosedEnrollment | null;
   books: NonNullable<SaveStudentLedgerInput["books"]>;
   /** Filled along the way: what `books` sold. */
   sold: SoldBook[];
@@ -53,10 +66,10 @@ export type ChargePlan = {
 const MIN_REASON = 3;
 export function ledgerContext(
   database: FinanceDatabase,
-  input: Pick<LedgerContext, "studentId" | "actor" | "now" | "text"> &
+  input: Pick<LedgerContext, "studentId" | "actor" | "now" | "text" | "commandId"> &
     Partial<
       Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments" | "books"> &
-        Pick<LedgerContext, "onePayer">
+        Pick<LedgerContext, "closing" | "reopening" | "onePayer">
     > & { risks?: LedgerContext["risks"] | undefined },
 ): LedgerContext {
   return {
@@ -70,6 +83,10 @@ export function ledgerContext(
     onePayer: input.onePayer ?? false,
     refunds: input.refunds ?? [],
     payments: input.payments ?? [],
+    commandId: input.commandId,
+    closing: input.closing,
+    reopening: input.reopening ?? [],
+    closed: null,
     books: input.books ?? [],
     sold: [],
     orders: new Map(),

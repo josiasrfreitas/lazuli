@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import type { LedgerCharge, LedgerEnrollment, StudentLedger } from "@lazuli/validators";
 import { notFound } from "../../trpc/errors.js";
+import type { JsonValue } from "../../catalog/definition.js";
 import { readMaterialCardFeeRates } from "./settings.js";
 import { loadSettlementItems } from "./settlement-data.js";
 import { STUDENT_NOT_FOUND_MESSAGE, type FinanceDatabase } from "./shared.js";
@@ -132,11 +133,35 @@ function classOnly(stay: StayRow, risk: boolean): LedgerEnrollment {
   };
 }
 
+/**
+ * The history says each class by the name it has now. A new timetable renames the class, and that is
+ * no change of the student that would keep an enrollment from being undone.
+ */
+function changesWithClassNames({ changes, stays }: LedgerRows): StudentLedger["changes"] {
+  const names = new Map(stays.map(({ classId, name }) => [classId, name]));
+  const named = (side: LedgerEnrollment | null): LedgerEnrollment | null =>
+    side && {
+      ...side,
+      classes: side.classes.map((stay) => ({
+        ...stay,
+        name: names.get(stay.classId) ?? stay.name,
+      })),
+    };
+  return changes.map((change) => ({
+    ...change,
+    enrollments: change.enrollments.map((pair) => ({
+      ...pair,
+      before: named(pair.before),
+      after: named(pair.after),
+    })),
+  }));
+}
+
 /** The same facts have the same version, whatever the order of keys each one was saved with. */
 export const versionOf = (facts: object): string =>
   createHash("sha256")
     .update(
-      JSON.stringify(facts, (_key, value: unknown) =>
+      JSON.stringify(facts, (_key, value: JsonValue) =>
         value !== null && typeof value === "object" && !Array.isArray(value)
           ? Object.fromEntries(
               Object.entries(value).toSorted(([left], [right]) => left.localeCompare(right)),
@@ -183,7 +208,7 @@ export function buildLedger(
       .filter(({ registrationIds }) => registrationIds.length === 0)
       .map((stay) => ledgerClass(stay)),
     pending: rows.pending,
-    changes: rows.changes,
+    changes: changesWithClassNames(rows),
   };
   return {
     studentId,

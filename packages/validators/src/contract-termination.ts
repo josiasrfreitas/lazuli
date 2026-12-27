@@ -12,6 +12,8 @@ export const DEFAULT_TERMINATION_FEE_PCT = 20;
 /** Why the contract ends: the student leaves for good, or stops for a while and may return. */
 export const CONTRACT_TERMINATION_KINDS = ["WITHDRAWAL", "PAUSE"] as const;
 export type ContractTerminationKind = (typeof CONTRACT_TERMINATION_KINDS)[number];
+/** How a contract ended. Finishing the course is only recorded on the student's finance page. */
+export type ContractEndingKind = ContractTerminationKind | "COMPLETION";
 export const contractTerminationPreviewSchema = z
   .object({ contractId: z.string().uuid() })
   .strict();

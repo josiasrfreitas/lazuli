@@ -93,6 +93,16 @@ function settledWith(added: Added, input: { choice: ReceiptChoice; now: Date }):
 const NAMES = ["punctual", "lateFee", "interest", "forgiven", "pending"] as const;
 /** An agreement charges interest too, so typed interest is corrected by what it leaves over. */
 const CORRECTIONS = 2;
+const sameSettled = (left: Settled, right: Settled): boolean =>
+  NAMES.every((name) => left[name] === right[name]);
+
+/** The same choice with the typed interest moved by what it left over; null when nothing changes. */
+function withInterest(choice: ReceiptChoice, leftOver: number): ReceiptChoice | null {
+  if (choice.interestCents === undefined || leftOver === 0) return null;
+  const interestCents = choice.interestCents + leftOver;
+  return interestCents > 0 ? { ...choice, interestCents } : null;
+}
+
 /**
  * How the receipt has to be recorded to end as it was previewed, found by recording it with the
  * same function the page used. Null when no single choice explains it.
@@ -106,12 +116,10 @@ export function chosenReceipt(plan: ChargePlan, now: Date): ChosenReceipt | null
   for (const { choice, corrected } of tried) {
     const found = settledWith(added, { choice, now });
     if (!found) continue;
-    if (NAMES.every((name) => found[name] === wanted[name]))
-      return { receipt, own, choice, forgiven };
-    const interestCents = (choice.interestCents ?? 0) + chargedIn(wanted) - chargedIn(found);
-    const isTyped = choice.interestCents !== undefined && interestCents !== choice.interestCents;
-    if (isTyped && interestCents > 0 && corrected < CORRECTIONS)
-      tried.push({ choice: { ...choice, interestCents }, corrected: corrected + 1 });
+    if (sameSettled(found, wanted)) return { receipt, own, choice, forgiven };
+    if (corrected === CORRECTIONS) continue;
+    const moved = withInterest(choice, chargedIn(wanted) - chargedIn(found));
+    if (moved) tried.push({ choice: moved, corrected: corrected + 1 });
   }
   return null;
 }

@@ -9,6 +9,12 @@ import { UndoTerminationDialog } from "./undo-termination-dialog";
 
 type Termination = RouterOutputs["finance"]["studentSummary"]["latestTermination"];
 
+const NOTICE_TITLES = {
+  PAUSE: copyPt.terminationNoticePause,
+  COMPLETION: copyPt.terminationNoticeCompletion,
+  WITHDRAWAL: copyPt.contractTerminated,
+};
+
 export function ContractTerminationNotice({
   termination,
   studentId,
@@ -27,10 +33,7 @@ export function ContractTerminationNotice({
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div>
             <AlertTitle>
-              {termination.kind === "PAUSE"
-                ? copyPt.terminationNoticePause
-                : copyPt.contractTerminated}{" "}
-              {formatDateOnlyBR(termination.date)}
+              {NOTICE_TITLES[termination.kind]} {formatDateOnlyBR(termination.date)}
             </AlertTitle>
             <AlertDescription>{noticeText(termination, studentId !== undefined)}</AlertDescription>
           </div>
@@ -51,6 +54,12 @@ export function ContractTerminationNotice({
   );
 }
 
+const UNDO_LABELS = {
+  PAUSE: copyPt.undoPause,
+  COMPLETION: copyPt.undoCompletion,
+  WITHDRAWAL: copyPt.undoTermination,
+};
+
 /** The way back from an ending recorded by mistake, beside what it says. */
 function UndoTermination({
   termination,
@@ -63,7 +72,7 @@ function UndoTermination({
     <>
       <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
         <Undo2 aria-hidden="true" />
-        {kind === "PAUSE" ? copyPt.undoPause : copyPt.undoTermination}
+        {UNDO_LABELS[kind]}
       </Button>
       {open && <UndoTerminationDialog {...{ contractId, kind }} onClose={() => setOpen(false)} />}
     </>

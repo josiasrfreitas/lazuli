@@ -93,14 +93,16 @@ export function withoutCorrections(history: SettlementHistory): SettlementHistor
  */
 function recordedLast(request: ReceiptRequest): ReceiptRequest {
   const { history, recordedAt } = request;
-  const last = [
+  const rows = [
     ...history.payments,
     ...history.refunds,
     ...history.principalAdjustments,
     ...history.chargeAdjustments,
     ...history.postedInterest,
     ...history.suspensions,
-  ].reduce((latest, row) => Math.max(latest, Date.parse(row.recordedAt ?? recordedAt)), 0);
+  ];
+  let last = 0;
+  for (const row of rows) last = Math.max(last, Date.parse(row.recordedAt ?? recordedAt));
   return last < Date.parse(recordedAt)
     ? request
     : { ...request, recordedAt: new Date(last + 1).toISOString() };

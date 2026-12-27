@@ -12,8 +12,80 @@ export type RegistrationCase = {
 const FIRST: [string, string] = ["2026-01-01", "2026-06-30"];
 const SECOND: [string, string] = ["2026-07-01", "2026-12-31"];
 const YEAR: [string, string] = ["2026-01-01", "2026-12-31"];
+/** Six months, as the system counts them. */
+const TO_NEW_YEAR: [string, string] = ["2026-07-01", "2027-01-01"];
 /** Semesters go from 1 January to 30 June and from 1 July to 31 December, both days included. */
 export const REGISTRATION_CASES: RegistrationCase[] = [
+  {
+    name: "begins a class on the last day of a contract that nobody renewed",
+    contracts: { old: { term: TO_NEW_YEAR } },
+    classes: {
+      before: { entry: "2026-07-05", exit: "2027-01-01", half: 2 },
+      after: { entry: "2027-01-01", half: 1 },
+    },
+    expected: { before: ["old"], after: "own" },
+  },
+  ...[
+    { when: "that same day", from: "2027-01-01" },
+    { when: "the day after", from: "2027-01-02" },
+    { when: "a month later", from: "2027-02-01" },
+  ].map(({ when, from }): RegistrationCase => ({
+    name: `begins a class on the last day of a contract, renewed from ${when}`,
+    contracts: {
+      old: { term: TO_NEW_YEAR },
+      renewal: { term: [from, "2027-07-01"], renews: "old" },
+    },
+    classes: {
+      before: { entry: "2026-07-05", exit: "2027-01-01", half: 2 },
+      after: { entry: "2027-01-01", half: 1 },
+    },
+    expected: { before: ["old"], after: ["renewal"] },
+  })),
+  {
+    name: "goes on in the same class when the renewal begins on the last day of the contract",
+    contracts: {
+      old: { term: ["2026-03-01", "2026-09-01"] },
+      renewal: { term: ["2026-09-01", "2027-03-01"], renews: "old" },
+    },
+    classes: { same: { entry: "2026-07-05", half: 2 } },
+    expected: { same: ["old", "renewal"] },
+  },
+  {
+    name: "stays in the same class through a renewal that begins on the day the contract ends",
+    contracts: {
+      old: { term: ["2026-07-01", "2026-09-30"] },
+      renewal: { term: ["2026-09-30", "2027-03-30"], renews: "old" },
+    },
+    classes: { same: { entry: "2026-07-05", half: 2 } },
+    expected: { same: ["old", "renewal"] },
+  },
+  {
+    name: "has contracts that share two days, one more than the turn",
+    contracts: {
+      old: { term: ["2026-07-01", "2026-09-30"] },
+      renewal: { term: ["2026-09-29", "2027-03-29"], renews: "old" },
+    },
+    classes: { same: { entry: "2026-07-05", half: 2 } },
+    expected: { same: "review" },
+  },
+  {
+    name: "renews by the due dates, as the student's page suggests",
+    contracts: {
+      old: { term: ["2026-07-10", "2026-12-10"] },
+      renewal: { term: ["2027-01-10", "2027-06-10"], renews: "old" },
+    },
+    classes: {
+      before: { entry: "2026-07-05", half: 2 },
+      after: { entry: "2027-01-01", half: 1 },
+    },
+    expected: { before: ["old"], after: ["renewal"] },
+  },
+  {
+    name: "is in class until the end of a semester that is also the last day of the contract",
+    contracts: { old: { term: ["2026-01-01", "2026-06-30"] } },
+    classes: { only: { entry: "2026-02-01", half: 1 } },
+    expected: { only: ["old"] },
+  },
   {
     name: "renews and changes class on the same day",
     contracts: { old: { term: FIRST }, renewal: { term: SECOND, renews: "old" } },
