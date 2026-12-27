@@ -21,7 +21,7 @@ const ENDED: Record<Ended["kind"], string> = {
 const UNDO: Record<Ended["kind"], string> = {
   WITHDRAWAL: copyPt.undoTermination,
   PAUSE: copyPt.undoPause,
-  COMPLETION: copyPt.undoCompletion,
+  COMPLETION: copyPt.renewalUndoFinish,
 };
 
 /** Every saved change, with the value there was and the value there is, and its way back. */
