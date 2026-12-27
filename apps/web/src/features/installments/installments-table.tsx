@@ -114,7 +114,7 @@ function installmentIdentityColumns(grouped: boolean): DataTableColumn<FinanceIn
     {
       id: "origin",
       header: copyPt.source2,
-      width: "standard",
+      width: "compact",
       cell: (row) => <span className="break-words">{installmentVm(row, "").origin}</span>,
     },
     ...(grouped
@@ -168,7 +168,7 @@ export function installmentColumns(input: {
     {
       id: "nominal",
       header: copyPt.nominalValue,
-      width: "standard",
+      width: "narrow",
       numeric: true,
       cell: (row) => <InstallmentAmount row={row} column="nominal" />,
     },
@@ -177,7 +177,7 @@ export function installmentColumns(input: {
     {
       id: "actions",
       header: copyPt.actions,
-      width: "standard",
+      width: "narrow",
       numeric: true,
       cell: (row) => <InstallmentRowActions row={row} />,
     },
@@ -198,7 +198,7 @@ function todayColumn(): DataTableColumn<FinanceInstallmentRow> {
   return {
     id: "today",
     header: copyPt.blocksOverdue,
-    width: "standard",
+    width: "narrow",
     numeric: true,
     cell: (row) => (
       <span className="font-numeric whitespace-nowrap tabular-nums">
@@ -217,7 +217,7 @@ function conditionalColumns(
     result.push({
       id: "paid",
       header: copyPt.valuePaid,
-      width: "standard",
+      width: "narrow",
       numeric: true,
       cell: (row) => <InstallmentAmount row={row} column="paid" />,
     });
