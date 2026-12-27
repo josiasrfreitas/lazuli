@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { accountOf, chargeStatus, owedToday } from "@lazuli/domain/student-ledger";
 import type {
   LedgerCharge,
@@ -6,13 +5,12 @@ import type {
   PayerOpenCharge,
   PayerOpenChargesInput,
 } from "@lazuli/validators";
-import { readStudentLedger } from "./student-ledger.js";
+import { readStudentLedger, versionOf } from "./student-ledger.js";
 import type { FinanceDatabase } from "./shared.js";
 
 /** Changes with the charge and with the terms it follows, and with nothing else of the student. */
 export function chargeVersion(charge: LedgerCharge, enrollment: LedgerEnrollment | null): string {
-  const seen = { charge, rules: enrollment?.rules ?? null };
-  return createHash("sha256").update(JSON.stringify(seen)).digest("hex");
+  return versionOf({ charge, rules: enrollment?.rules ?? null });
 }
 
 /** What the same person still owes for other students, read only when a payment is registered. */

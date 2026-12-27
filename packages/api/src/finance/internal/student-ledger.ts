@@ -156,6 +156,20 @@ function classOnly(stay: StayRow): LedgerEnrollment {
   };
 }
 
+/** The same facts have the same version, whatever the order of keys each one was saved with. */
+export const versionOf = (facts: object): string =>
+  createHash("sha256")
+    .update(
+      JSON.stringify(facts, (_key, value: unknown) =>
+        value !== null && typeof value === "object" && !Array.isArray(value)
+          ? Object.fromEntries(
+              Object.entries(value).toSorted(([left], [right]) => left.localeCompare(right)),
+            )
+          : value,
+      ),
+    )
+    .digest("hex");
+
 export function buildLedger(
   rows: LedgerRows,
   input: { studentId: string; today: string; timelines: StudentLedger["timelines"] },
@@ -194,7 +208,7 @@ export function buildLedger(
     studentId,
     today,
     // Only what a save can overwrite: a new class or payment method is no conflict.
-    version: createHash("sha256").update(JSON.stringify(facts)).digest("hex"),
+    version: versionOf(facts),
     ...facts,
     timelines,
     details: ledgerDetails(
