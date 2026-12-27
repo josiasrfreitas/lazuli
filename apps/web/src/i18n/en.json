@@ -8884,6 +8884,7 @@
   "ledgerDiscountOpen": "The {0} of the discount stays open.",
   "ledgerOnlySplit": "To change only how it splits into late fee and interest, withdraw the receipt and register it again.",
   "ledgerAgreeInterest": "Agree on this for the next installments: interest of {0} a month",
+  "ledgerRegisteredIn": "Registered on the page of",
   "ledgerReadOnly": "View only for now: saving does not work here yet.",
   "ledgerReceivedIn": "Received in {0}",
   "ledgerReceivedOf": "Received: {0}",

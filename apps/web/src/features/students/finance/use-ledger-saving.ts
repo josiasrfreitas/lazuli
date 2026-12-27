@@ -32,7 +32,8 @@ export type LedgerTransport = {
   /** Not waited for: the money is recorded with or without it. */
   attach: (proof: NonNullable<LedgerExtras["proof"]>) => void;
   revert: (input: RevertStudentLedgerInput) => Promise<Ledger>;
-  /** Asks how it is now, to find out whether a write without an answer arrived. */
+  /** Whether a write without an answer was recorded; it waits for one still running. */
+  wasSaved: (commandId: string) => Promise<boolean>;
   look: () => Promise<Ledger>;
   /** Puts the answer where the page reads from, and stops older reads from replacing it. */
   keep: (ledger: Ledger) => Promise<void>;
@@ -64,8 +65,8 @@ type Flight = { next: Ledger | null; shown: boolean };
 type Unanswered = { signature: string; commandId: string };
 /** Long enough for the button to finish saying that it is saving, short enough not to be felt. */
 const SHOWN_MS = 240;
-/** The write may still be running when its answer is lost, so once is not enough to say no. */
-const LOOKS = 3;
+/** The request may still be on its way when its answer is lost, so once is not enough to say no. */
+const LOOKS = 2;
 const LOOK_MS = 700;
 const LONGEST_MS = 10_000;
 
@@ -79,26 +80,15 @@ function sides<T extends { id: string }>(
 }
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
-const arrived = (
-  ledger: Ledger,
-  { write, commandId }: { write: LedgerWrite; commandId: string },
-): boolean =>
-  write.kind === "save"
-    ? ledger.changes.some(({ id }) => id === commandId)
-    : ledger.changes.some(
-        ({ id, undone }) => id === write.change.id && undone !== write.change.undone,
-      );
-
 /** Asks until somebody answers. Null when the write did not arrive. */
 async function findOut(
-  look: LedgerTransport["look"],
-  sent: { write: LedgerWrite; commandId: string },
+  { wasSaved, look }: LedgerTransport,
+  commandId: string,
 ): Promise<Ledger | null> {
   let pause = LOOK_MS;
   for (let looks = 0; looks < LOOKS;) {
     try {
-      const ledger = await look();
-      if (arrived(ledger, sent)) return ledger;
+      if (await wasSaved(commandId)) return await look();
       looks += 1;
     } catch {
       // Still without a connection: that is no answer.
@@ -171,7 +161,7 @@ export function useLedgerSaving(input: {
         } catch (error) {
           if (transport.refusal(error) || transport.signedOut(error)) throw error;
           if (mounted.current) setUnsure(true);
-          const found = await findOut(transport.look, { write, commandId });
+          const found = await findOut(transport, commandId);
           if (!found) throw error;
           return found;
         }

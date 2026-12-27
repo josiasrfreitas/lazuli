@@ -3,8 +3,6 @@ import { useId, useRef, useState, type ReactElement, type ReactNode } from "reac
 import {
   CurrencyInput,
   Input,
-  SegmentedControl,
-  SegmentedControlItem,
   Select,
   SelectContent,
   SelectItem,
@@ -20,6 +18,8 @@ import { missingDay, plausible, readDate } from "./read-date";
 import { useLedger, useStore } from "./store";
 import { plural, shareText } from "./texts";
 import styles from "./inputs.module.css";
+
+export { Choice } from "./choice";
 
 export function Field({
   label,
@@ -197,48 +197,6 @@ export function DateBox({
         </small>
       ) : null}
     </span>
-  );
-}
-
-export function Choice<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-  wrap = false,
-  hidden = false,
-}: {
-  label: string;
-  value: T | null;
-  options: readonly { id: T; label: string }[];
-  onChange: (value: T) => void;
-  wrap?: boolean;
-  /** The label stays only for screen readers. */
-  hidden?: boolean;
-}): ReactElement {
-  const id = useId();
-  return (
-    <div className={styles.field} data-wide data-wrap={wrap || undefined}>
-      <span className={hidden ? "sr-only" : styles.label} id={id}>
-        {label}
-      </span>
-      <SegmentedControl
-        aria-labelledby={id}
-        onValueChange={(next) => {
-          const found = options.find((option) => option.id === next);
-          if (found) onChange(found.id);
-        }}
-        size="sm"
-        value={value}
-        wrap={wrap}
-      >
-        {options.map((option) => (
-          <SegmentedControlItem key={option.id} value={option.id}>
-            {option.label}
-          </SegmentedControlItem>
-        ))}
-      </SegmentedControl>
-    </div>
   );
 }
 

@@ -85,15 +85,12 @@ void test("a conflict shows the values of now and keeps what was typed", async (
 
 void test("an answer that was lost is looked for, and the receipt appears once", async () => {
   const { books, answer } = server();
+  const asked: string[] = [];
   const onWrite: Answer = (path, input) => {
-    answer(path, input);
-    const { commandId, text } = input as SaveStudentLedgerInput;
-    const change = { id: commandId, at: "2026-12-26T12:00:00.000Z", text, undone: false };
-    books.now = {
-      ...books.now,
-      changes: [{ ...change, enrollments: [], charges: [], others: [] }],
-    };
-    return { data: { broken: true } };
+    if (path !== "finance.studentLedgerCommand") return answer(path, input);
+    const { commandId } = input as { commandId: string };
+    asked.push(commandId);
+    return { data: { saved: books.sent.some((sent) => sent.commandId === commandId) } };
   };
   await openPage(() => books.now, { onWrite });
   await openCharge("11/01/2027");
@@ -109,12 +106,16 @@ void test("an answer that was lost is looked for, and the receipt appears once",
   await landed("11/01/2027", /Paga/u);
   globalThis.fetch = online;
   assert.deepEqual([lost, books.sent.length], [1, 1]);
+  assert.deepEqual(asked, [books.sent[0]!.commandId]);
   assert.doesNotMatch(said(panel()), /Não entrou nada/u);
 });
 
 void test("nothing is said to have failed before looking, and trying again is the same write", async () => {
   const { books, answer } = server();
-  await openPage(() => books.now, { onWrite: answer });
+  await openPage(() => books.now, {
+    onWrite: answer,
+    answers: { "finance.studentLedgerCommand": { saved: false } },
+  });
   await openCharge("11/01/2027");
   const online = globalThis.fetch;
   const lost: string[] = [];

@@ -95,13 +95,7 @@ export function ClosePanel({ enrollment }: { enrollment: LedgerEnrollment }): Re
       title={copyPt.endAction}
       tone="destructive"
     >
-      <Choice
-        label={copyPt.whatHappened}
-        onChange={setReason}
-        options={REASONS}
-        value={reason}
-        wrap
-      />
+      <Choice label={copyPt.whatHappened} onChange={setReason} options={REASONS} value={reason} />
       {wrong ? (
         <Instead enrollmentId={enrollment.id} />
       ) : (

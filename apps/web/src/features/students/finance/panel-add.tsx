@@ -135,7 +135,6 @@ export function AddPanel({ stageId = null }: { stageId?: string | null }): React
         onChange={(value) => set({ kind: value, cents: form.cents ?? undefined })}
         options={KINDS}
         value={kind}
-        wrap
       />
       {kind === "MATERIAL" ? (
         <BookPick

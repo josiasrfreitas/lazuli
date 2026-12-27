@@ -37,6 +37,8 @@ export function useStudentLedger(studentId: string): {
     () => ({
       save: (input) => utils.client.finance.saveStudentLedger.mutate(input),
       revert: (input) => utils.client.finance.revertStudentLedger.mutate(input),
+      wasSaved: async (commandId) =>
+        (await utils.client.finance.studentLedgerCommand.query({ studentId, commandId })).saved,
       look: () => utils.client.finance.studentLedger.query(key),
       attach: ({ paymentId, file }) => sendProof.current(paymentId, file),
       begin: (write) => notePendingWrite({ studentId, ...write }),
@@ -72,7 +74,11 @@ export function useStudentLedger(studentId: string): {
         type: "error",
       }),
   });
-  useInterruptedWrite(studentId, query.data);
+  useInterruptedWrite({
+    studentId,
+    wasSaved: transport.wasSaved,
+    refetch: () => void query.refetch(),
+  });
   return {
     saving,
     today: query.data?.today ?? saoPauloDateOnly(new Date()),
@@ -81,21 +87,33 @@ export function useStudentLedger(studentId: string): {
 }
 
 /** The tab closed or the network dropped in the middle of a save: say whether it was saved. */
-function useInterruptedWrite(
-  studentId: string,
-  ledger: { changes: { id: string }[] } | undefined,
-): void {
-  const told = useRef<string | null>(null);
+function useInterruptedWrite(input: {
+  studentId: string;
+  wasSaved: LedgerTransport["wasSaved"];
+  refetch: () => void;
+}): void {
+  const { studentId } = input;
+  const latest = useRef(input);
+  latest.current = input;
   useEffect(() => {
-    if (!ledger || told.current === studentId) return;
-    told.current = studentId;
     const pending = readPendingWrite(studentId);
     if (!pending) return;
-    clearPendingWrite(studentId);
-    const saved = ledger.changes.some(({ id }) => id === pending.commandId);
-    toastManager.add({
-      title: formatMessage(saved ? copyPt.ledgerWasSaved : copyPt.ledgerWasNotSaved, pending.text),
-      type: saved ? "success" : "warning",
-    });
-  }, [studentId, ledger]);
+    const tell = async (): Promise<void> => {
+      const { wasSaved, refetch } = latest.current;
+      const saved = await wasSaved(pending.commandId);
+      // Another write of this page, or the same effect run twice, already answered for it.
+      if (readPendingWrite(studentId)?.commandId !== pending.commandId) return;
+      clearPendingWrite(studentId);
+      if (saved) refetch();
+      toastManager.add({
+        title: formatMessage(
+          saved ? copyPt.ledgerWasSaved : copyPt.ledgerWasNotSaved,
+          pending.text,
+        ),
+        type: saved ? "success" : "warning",
+      });
+    };
+    // Without an answer the note stays, and the next visit asks again.
+    tell().catch(() => undefined);
+  }, [studentId]);
 }

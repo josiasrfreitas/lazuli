@@ -14,7 +14,7 @@ import {
   submit,
 } from "../support/student-finance-page.js";
 import { missingDay, readDate } from "../../src/features/students/finance/read-date.js";
-import { chargeId, studentLedger, tuition } from "../support/student-ledger.js";
+import { chargeId, paid, studentLedger, tuition } from "../support/student-ledger.js";
 
 const { cardTerms, paymentFacts, samePerson } =
   await import("../../src/features/students/finance/payment-facts.js");
@@ -164,4 +164,21 @@ void test("a short date is of the year around today, and a missing day is said b
   assert.equal(readDate("28/12", "2026-12-27", true), "2026-12-28");
   assert.equal(readDate("05/01", "2026-12-27"), "2026-01-05");
   assert.equal(missingDay("31/02/2027", "2026-12-27"), "Fevereiro não tem dia 31");
+});
+
+void test("a receipt registered with another student says where, one press away", async () => {
+  const charge = paid(1, "2026-11-26");
+  const ledger = studentLedger([charge]);
+  ledger.details.payments[charge.receipts[0]!.id] = {
+    id: chargeId(90),
+    thirdPartyName: null,
+    cardFeeCents: 0,
+    proofs: [],
+    registeredIn: { studentId: chargeId(81), studentName: "Irmão Inventado" },
+  };
+  await openPage(() => ledger);
+  await openCharge("26/11/2026");
+  assert.match(said(panel()), /Registrado na página de Irmão Inventado/u);
+  const link = [...panel().querySelectorAll("a")].find((item) => said(item) === "Irmão Inventado");
+  assert.equal(link?.getAttribute("href"), `/alunos/${chargeId(81)}?secao=financeiro`);
 });
