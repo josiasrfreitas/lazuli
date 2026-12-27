@@ -8,7 +8,10 @@ import { studentOrders } from "./upcoming-material.js";
 
 const PAGE_SIZE = 25;
 
-/** The same registered balances and paid-installment rule used by the domain summary. */
+/**
+ * The same registered balances and paid-installment rule used by the domain summary. What is overdue
+ * counts the fee and the books of the contract too; being paid in full is about the tuition.
+ */
 export const STATUS_FACTS = Prisma.sql`
   LEFT JOIN LATERAL (
     SELECT bool_and(o.cancelled_at IS NOT NULL) AS cancelled, COALESCE(SUM(o.installment_count), 0) AS installment_count
@@ -22,11 +25,11 @@ export const STATUS_FACTS = Prisma.sql`
         THEN GREATEST(i.amount_cents + adjustment.amount - allocation.amount, 0)
         ELSE 0 END), 0) AS overdue_cents,
       COALESCE(SUM(CASE
-        WHEN i.due_date >= params.today AND i.waived_at IS NULL AND o.cancelled_at IS NULL
+        WHEN o.kind = 'TUITION' AND i.due_date >= params.today AND i.waived_at IS NULL AND o.cancelled_at IS NULL
         THEN GREATEST(i.amount_cents + adjustment.amount - allocation.amount, 0)
         ELSE 0 END), 0) AS current_future_cents,
       COALESCE(SUM(CASE
-        WHEN i.waived_at IS NULL AND allocation.amount > 0
+        WHEN o.kind = 'TUITION' AND i.waived_at IS NULL AND allocation.amount > 0
           AND allocation.amount >= i.amount_cents + adjustment.amount
         THEN 1 ELSE 0 END), 0) AS paid_count
     FROM "Installment" i
@@ -48,7 +51,7 @@ export const STATUS_FACTS = Prisma.sql`
       JOIN "PaymentEntry" p ON p.id = a.payment_entry_id AND p.deleted_at IS NULL
       WHERE a.installment_id = i.id AND a.deleted_at IS NULL
     ) allocation ON true
-    WHERE o.contract_id = filtered.id AND o.kind = 'TUITION' AND o.deleted_at IS NULL AND i.deleted_at IS NULL
+    WHERE o.contract_id = filtered.id AND o.deleted_at IS NULL AND i.deleted_at IS NULL
   ) facts ON true
 `;
 

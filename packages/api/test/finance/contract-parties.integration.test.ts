@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import { db } from "@lazuli/db";
+import { ledgerSummary } from "@lazuli/domain/student-ledger";
 
 import { finance } from "../../src/finance/index.js";
 import { ADMIN, ensureAdminUser } from "../support/finance-test-support.js";
@@ -184,8 +185,12 @@ async function assertStudentAndDashboardRead(fixture: Fixture): Promise<void> {
     studentIds: [fixture.student.id, fixture.sibling.id],
     now: NOW,
   });
+  // The contract runs interest; the standalone order does not.
+  const page = await api.studentLedger({ studentId: fixture.student.id, now: NOW });
+  const { late } = ledgerSummary(page, page.today);
+  assert.ok(late > AMOUNT * 2);
   assert.deepEqual(totals, [
-    { studentId: fixture.student.id, hasActiveOrder: true, overdueCents: AMOUNT * 2 },
+    { studentId: fixture.student.id, hasActiveOrder: true, overdueCents: late },
     { studentId: fixture.sibling.id, hasActiveOrder: true, overdueCents: AMOUNT },
   ]);
   const list = await api.overdueList(NOW);

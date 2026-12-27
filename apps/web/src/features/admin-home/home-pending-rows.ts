@@ -378,7 +378,7 @@ export function homeItemRow(kind: HomeGroup["kind"], input: RowInput): PendingRo
 
 export function overdueRow(contract: OverdueContract): PendingRow {
   return {
-    id: contract.contractId,
+    id: contract.contractId ?? contract.studentId,
     title: contract.studentName,
     href: `/alunos/${contract.studentId}?secao=financeiro&voltar=%2F`,
     fact: days(contract.overdueDays),
@@ -387,7 +387,7 @@ export function overdueRow(contract: OverdueContract): PendingRow {
       copyPt.installmentOverdue,
       copyPt.overdueInstallments,
     ]),
-    amount: money(contract.balanceCents),
+    amount: money(contract.owedTodayCents),
   };
 }
 

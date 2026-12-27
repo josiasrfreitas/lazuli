@@ -88,6 +88,7 @@ const GROUPS: PendingWorkGroup[] = [
         studentName: "Pagador Fictício",
         installmentCount: 2,
         balanceCents: 50_000,
+        owedTodayCents: 53_000,
         overdueDays: 95,
       },
     ],

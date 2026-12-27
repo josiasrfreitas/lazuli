@@ -79,7 +79,7 @@ export const CATEGORIES: ShapedMeta = {
 
 export const OVERDUE: ShapedMeta = {
   id: "vencido",
-  title: copyPt.blocksOverdue,
+  title: copyPt.blocksOverdueBooked,
   caption: copyPt.blocksOverdueCaption,
   shape: {
     figures: [

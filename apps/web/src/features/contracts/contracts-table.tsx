@@ -19,6 +19,7 @@ import {
   type DataTableColumn,
   type DataTableState,
 } from "@lazuli/ui";
+import { formatBRLFromCents } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
 import { paymentPlanLabel } from "./contract-form-model";
 import { contractListInput, type ContractFilters } from "./contract-filters";
@@ -45,8 +46,19 @@ const STATUS_VARIANTS: Record<ContractRow["status"], BadgeVariant> = {
   CANCELADO: "neutral",
 };
 
+/** What is overdue says its amount in the badge; a cancelled contract keeps its word beside it. */
 function ContractFinancialStatus({ row }: { row: ContractRow }): ReactElement {
-  return <Badge variant={STATUS_VARIANTS[row.status]}>{STATUS_LABELS[row.status]}</Badge>;
+  const { overdueTodayCents = 0, status } = row;
+  const overdue = formatMessage(copyPt.formatOverdueToday, formatBRLFromCents(overdueTodayCents));
+  const owes = overdueTodayCents > 0;
+  return (
+    <>
+      {(!owes || status !== "INADIMPLENTE") && (
+        <Badge variant={STATUS_VARIANTS[status]}>{STATUS_LABELS[status]}</Badge>
+      )}
+      {owes && <Badge variant="destructive">{overdue}</Badge>}
+    </>
+  );
 }
 
 const PERCENT = 100;
@@ -331,10 +343,10 @@ function ContractRecord({
     </div>
   );
 }
-/** A contract without tuition installments has nothing to show beyond a cancellation. */
+/** A contract without tuition installments only shows a cancellation or a late fee or book. */
 function ContractPlan({ row }: { row: ContractRow }): ReactElement {
   if (row.installmentCount === 0)
-    return row.status === "CANCELADO" ? (
+    return row.status === "CANCELADO" || row.status === "INADIMPLENTE" ? (
       <ContractFinancialStatus row={row} />
     ) : (
       <span className="text-muted-foreground">

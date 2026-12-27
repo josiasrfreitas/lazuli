@@ -70,7 +70,8 @@ void it("keeps the overdue amount and a short fact on one case line", () => {
     studentId: "s-1",
     studentName: "Bruno Gomes",
     installmentCount: 2,
-    balanceCents: 76_000,
+    balanceCents: 70_000,
+    owedTodayCents: 76_000,
     overdueDays: 95,
   });
   assert.equal(row.fact, "95 dias");

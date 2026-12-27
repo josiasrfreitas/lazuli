@@ -512,6 +512,12 @@ export {
   type FinancialPendingFacts,
 } from "./internal/pending-students.js";
 
+export {
+  readOverdueContracts,
+  withDebtToday,
+  type OverdueContractToday,
+} from "./internal/overdue-contracts.js";
+
 // The analytical adapter uses the same ledger definitions as finance analytics.
 export { ledgerQuery, forecastQuery, forecastBalance } from "./internal/installments-query.js";
 export { buildStudentPeriods, settlementOrderIds } from "./internal/student-periods.js";

@@ -28,7 +28,8 @@ export const posicaoRecebiveis = defineCatalogItem({
     },
     vencido: {
       label: "Vencido",
-      humanDescription: "É o que continua em atraso hoje. Entram vencimentos de qualquer ano.",
+      humanDescription:
+        "É o que continua em atraso hoje, sem multa nem juros. Entram vencimentos de qualquer ano.",
       type: "money",
     },
     dias_1_7: {
