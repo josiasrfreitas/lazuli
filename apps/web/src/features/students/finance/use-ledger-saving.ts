@@ -154,7 +154,13 @@ export function useLedgerSaving(input: {
 }
 
 function resultOf(before: Ledger, write: LedgerWrite): Ledger {
-  if (write.kind === "save") return { ...before, ...write.next };
+  if (write.kind === "save")
+    return {
+      ...before,
+      ...write.next,
+      timelines: write.next.timelines ?? {},
+      charges: write.next.charges.map((row) => ({ ...row, extended: row.extended ?? null })),
+    };
   return write.reach === "SINCE"
     ? rewindTo(before, write.change.id)
     : flipChange(before, write.change.id);

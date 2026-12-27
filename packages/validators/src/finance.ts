@@ -347,6 +347,11 @@ const chargeDescriptionSchema = visibleText("Informe a descrição da cobrança.
     ),
 );
 
+/** Chosen by the client once per intention, so sending it again never creates a second record. */
+const commandIdSchema = z
+  .string({ required_error: "Informe o identificador da operação." })
+  .uuid("Identificador da operação inválido.");
+
 const orderCommercialFieldsSchema = z.object({
   kind: orderKindSchema,
   beneficiaryStudentIds: z
@@ -401,8 +406,8 @@ function checkOrderSchedule(
  */
 export const financeCreateOrderInputSchema = orderCommercialFieldsSchema
   .extend({
-    /** Makes retries return the first charge; required when a contract is linked. */
-    commandId: z.string().uuid().optional(),
+    /** Makes a retry return the first charge. */
+    commandId: commandIdSchema,
     contractId: z.string().uuid("Identificador de contrato invalido.").optional(),
     description: chargeDescriptionSchema.optional(),
     payer: financePayerInputSchema.optional(),
@@ -417,12 +422,6 @@ export const financeCreateOrderInputSchema = orderCommercialFieldsSchema
         message: input.contractId
           ? "O pagador desta cobrança é o do contrato."
           : "Informe o pagador ou escolha um contrato.",
-      });
-    if (input.contractId && !input.commandId)
-      context.addIssue({
-        code: "custom",
-        path: ["commandId"],
-        message: "Informe o identificador da operação.",
       });
     if (input.contractId && input.kind === "MATERIAL")
       context.addIssue({
@@ -445,6 +444,8 @@ export const financeUpdateOrderInputSchema = orderCommercialFieldsSchema
     seen: z
       .object({
         kind: orderKindSchema,
+        /** Null only for an old charge that names no student. */
+        beneficiaryStudentId: z.string().uuid("Identificador de aluno invalido.").nullable(),
         principalAmountCents: z.number().int().nonnegative(),
         installmentCount: z.number().int().nonnegative(),
         firstDueDate: civilDateSchema,
@@ -457,7 +458,8 @@ export const financeUpdateOrderInputSchema = orderCommercialFieldsSchema
 
 export const financeRegisterPaymentInputSchema = z
   .object({
-    commandId: z.string().uuid().optional(),
+    /** Makes a retry return the first receipt. */
+    commandId: commandIdSchema,
     payerId: z.string().uuid(INVALID_PAYER_ID_MESSAGE),
     date: dateOnlyInputSchema,
     amountCents: z
@@ -501,6 +503,8 @@ export const financeReversePaymentInputSchema = z
      * only so that a page from before this field can recover what it sent: a new return needs it.
      */
     seenAvailableCents: z.number().int().nonnegative().optional(),
+    /** False forgives what a cancelled receipt would leave owed in an ended contract. */
+    chargeAgain: z.boolean().optional(),
     allocations: z.array(
       z
         .object({
@@ -538,6 +542,8 @@ export const financeReversePaymentInputSchema = z
 
 export const financeBatchReconcileInputSchema = z
   .object({
+    /** Makes a retry return the first receipts. */
+    commandId: commandIdSchema,
     date: dateOnlyInputSchema,
     method: paymentMethodSchema,
     externalReference: optionalText,
@@ -599,23 +605,29 @@ export const financeRemovePlannedBookInputSchema = z
 
 export type FinanceRemovePlannedBookInput = z.infer<typeof financeRemovePlannedBookInputSchema>;
 
+const contractFeeSchema = z
+  .object({
+    amountCents: z
+      .number()
+      .int()
+      .positive("Informe um valor maior que zero.")
+      .max(MAX_PERSISTED_AMOUNT_CENTS, "O valor ultrapassa o limite permitido."),
+    dueDate: civilDateSchema,
+  })
+  .strict()
+  .nullable();
+
 /**
  * Input for `finance.setContractEnrollmentFee`: the fee the contract should have. Null removes it.
  */
 export const contractEnrollmentFeeInputSchema = z
   .object({
+    /** One per intention: adding the fee again after a removal takes a new one. */
+    commandId: commandIdSchema,
     contractId: z.string().uuid(),
-    fee: z
-      .object({
-        amountCents: z
-          .number()
-          .int()
-          .positive("Informe um valor maior que zero.")
-          .max(MAX_PERSISTED_AMOUNT_CENTS, "O valor ultrapassa o limite permitido."),
-        dueDate: civilDateSchema,
-      })
-      .strict()
-      .nullable(),
+    fee: contractFeeSchema,
+    /** The fee the form was opened with, null when there was none; a newer one is refused. */
+    seen: contractFeeSchema,
     reason: cancellationReason(REMOVAL_REASON_MESSAGE).optional(),
   })
   .strict()

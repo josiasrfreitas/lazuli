@@ -28,6 +28,9 @@ export function ledgerDetails(
     payments: Object.fromEntries(
       rows.charges.flatMap(({ receipts }) => receipts.map(({ id, payment }) => [id, payment])),
     ),
+    planned: Object.fromEntries(
+      rows.charges.flatMap(({ id, planned }) => (planned ? [[id, planned]] : [])),
+    ),
     agreements: rows.charges
       .flatMap(({ id, agreements }) => agreements.map((row) => ({ ...row, chargeId: id })))
       .toSorted((left, right) => right.on.localeCompare(left.on)),

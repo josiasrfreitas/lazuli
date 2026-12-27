@@ -46,6 +46,8 @@ const labels: Record<string, string> = {
   "finance.readContractOffer": "Contract terms retrieved",
   "finance.createMonthlyContract": "Monthly contract created",
   "finance.createOrder": "Payment order created",
+  "finance.saveStudentLedger": "Student finances saved",
+  "finance.revertStudentLedger": "Student finances reverted",
   "finance.createPaymentMethod": "Payment method created",
   "finance.registerPayment": "Payment recorded",
   "finance.confirmPayments": "Payment receipt confirmed",

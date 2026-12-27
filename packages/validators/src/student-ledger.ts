@@ -1,3 +1,4 @@
+import type { SettlementHistory } from "@lazuli/domain";
 import { z } from "zod";
 import { civilDateSchema } from "./civil-date.js";
 import { orderKindSchema, paymentMethodSchema } from "./finance.js";
@@ -8,6 +9,8 @@ const MAX_SENTENCE = 500;
 const MAX_ROWS = 500;
 const MAX_ENROLLMENTS = 50;
 const MAX_CLASSES = 20;
+const MAX_CARD_TIMES = 99;
+const FULL_PCT = 100;
 const id = z.string().uuid();
 const cents = z.number().int().nonnegative().max(MAX_CENTS);
 
@@ -81,6 +84,20 @@ const settledSchema = z
   })
   .strict();
 
+/**
+ * More time given to an overdue charge, or its charges negotiated. While it lasts there is no
+ * discount for paying on time.
+ */
+const extendedSchema = z
+  .object({
+    on: civilDateSchema,
+    /** Interest until that day, still owed. Once something is received, `pending` has it. */
+    owed: cents,
+    /** Interest counts again after this day. */
+    from: civilDateSchema,
+  })
+  .strict();
+
 /** One due date: an installment of tuition or of a book, a fee, or anything else. */
 export const ledgerChargeSchema = z
   .object({
@@ -97,6 +114,7 @@ export const ledgerChargeSchema = z
     credits: creditsSchema,
     receipts: z.array(receiptSchema),
     settled: settledSchema.nullable(),
+    extended: extendedSchema.nullable(),
     canceled: z.boolean(),
     /** Written after the fact: no late fee or interest by itself. */
     past: z.boolean(),
@@ -163,6 +181,18 @@ const ledgerDetailsSchema = z
         })
         .strict(),
     ),
+    /** By charge: what was agreed about the payment of a book. */
+    planned: z.record(
+      id,
+      z
+        .object({
+          method: paymentMethodSchema.nullable(),
+          installments: z.number().int(),
+          feePct: z.number(),
+          feeCents: cents,
+        })
+        .strict(),
+    ),
     /** Terms given to one charge, newest first. An undone one stays in the history. */
     agreements: z.array(
       z
@@ -196,6 +226,48 @@ const ledgerDetailsSchema = z
   })
   .strict();
 
+/** A dated fact of a charge. `recordedAt` orders the ones of the same day. */
+const datedFactSchema = z
+  .object({
+    date: civilDateSchema,
+    amountCents: z.number().int(),
+    recordedAt: z.string().optional(),
+    sourceId: z.string().optional(),
+    waives: z.enum(["newInterest", "everything"]).optional(),
+    mark: z.enum(["correction", "punctuality", "forgiven", "lateFee"]).optional(),
+  })
+  .strict();
+const datedFactsSchema = z.array(datedFactSchema);
+/**
+ * Everything the settlement of a charge is worked out from, with the rate as it was agreed. The
+ * page and the server ask the same function of `@lazuli/domain` about it.
+ */
+const timelineSchema = z
+  .object({
+    /** Less the discount agreed for any day. */
+    nominalCents: z.number().int(),
+    /** `dueDate` is the first one: more time given later is in `suspensions`. */
+    terms: z
+      .object({ dueDate: civilDateSchema, monthlyPct: z.number(), discountPct: z.number() })
+      .strict(),
+    payments: datedFactsSchema,
+    refunds: datedFactsSchema,
+    principalAdjustments: datedFactsSchema,
+    chargeAdjustments: datedFactsSchema,
+    postedInterest: datedFactsSchema,
+    suspensions: z.array(
+      z
+        .object({
+          date: civilDateSchema,
+          newDueDate: civilDateSchema,
+          recordedAt: z.string().optional(),
+        })
+        .strict(),
+    ),
+    grantDates: z.array(civilDateSchema),
+  })
+  .strict();
+
 export const studentLedgerSchema = z
   .object({
     studentId: id,
@@ -209,6 +281,8 @@ export const studentLedgerSchema = z
      * number, kept apart so that it never counts as a change to the charge.
      */
     balances: z.record(id, cents),
+    /** By charge: the dated facts its price on any day comes from. Never part of a save. */
+    timelines: z.record(id, timelineSchema as z.ZodType<SettlementHistory>),
     /** Classes that two contracts cover at the same time, so no enrollment can claim them. */
     unlinkedClasses: z.array(classStaySchema),
     details: ledgerDetailsSchema,
@@ -216,11 +290,68 @@ export const studentLedgerSchema = z
     changes: z.array(ledgerChangeSchema),
     /** What the panels offer, so opening one asks nothing from the server. */
     classes: z.array(z.object({ id, name: z.string() }).strict()),
-    methods: z.array(z.object({ code: paymentMethodSchema, name: z.string() }).strict()),
+    methods: z.array(
+      z
+        .object({
+          code: paymentMethodSchema,
+          name: z.string(),
+          /** Takes card installments and the fee of a book. */
+          credit: z.boolean(),
+        })
+        .strict(),
+    ),
+    /** The school's rates, by number of card installments. */
+    cardFees: z.record(z.string(), z.number()),
   })
   .strict();
 
 export const studentLedgerInputSchema = z.object({ studentId: id }).strict();
+
+export const payerOpenChargesInputSchema = z.object({ studentId: id, payerId: id }).strict();
+
+/** Open charges of the other students the same person pays for, oldest first. */
+export const payerOpenChargesSchema = z.array(
+  z
+    .object({
+      studentId: id,
+      studentName: z.string(),
+      /** Of this charge alone; a payment that read an older one is refused. */
+      version: z.string().min(1),
+      charge: ledgerChargeSchema,
+      enrollment: ledgerEnrollmentSchema.nullable(),
+      timeline: timelineSchema as z.ZodType<SettlementHistory>,
+    })
+    .strict(),
+);
+
+/** `id` becomes the payment's, for the proofs sent right after the save. */
+const paymentGroupSchema = z
+  .object({
+    id,
+    receiptIds: z.array(id).min(1).max(MAX_ROWS),
+    thirdPartyName: z.string().trim().min(1).max(MAX_TEXT).optional(),
+    /** Only books have a fee; the server finds its amount. */
+    card: z
+      .object({
+        installments: z.number().int().min(1).max(MAX_CARD_TIMES),
+        feePct: z.number().min(0).lt(FULL_PCT),
+        bearer: z.enum(["SCHOOL", "STUDENT"]),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+/** Without `cents` all of the receipt went back; with it, the receipt stays with what was kept. */
+const refundSchema = z
+  .object({
+    receiptId: id,
+    on: civilDateSchema,
+    method: paymentMethodSchema,
+    cents: cents.positive().optional(),
+    reference: z.string().trim().max(MAX_TEXT).optional(),
+  })
+  .strict();
 
 /** The whole result of one task, exactly as the list previewed it. All of it is saved, or none. */
 export const saveStudentLedgerInputSchema = z
@@ -242,6 +373,26 @@ export const saveStudentLedgerInputSchema = z
         remove: z.array(id).max(MAX_ROWS),
       })
       .strict(),
+    /** Received in the same payment for other students of the same payer. */
+    others: z
+      .array(
+        z
+          .object({
+            chargeId: id,
+            version: z.string().min(1),
+            receipt: receiptSchema,
+            settled: settledSchema,
+          })
+          .strict(),
+      )
+      .max(MAX_ROWS)
+      .optional(),
+    /** Receipts paid together; the others are grouped by payer, day and method. */
+    payments: z.array(paymentGroupSchema).max(MAX_ROWS).optional(),
+    /** Money given back, so the receipt was no mistake. */
+    refunds: z.array(refundSchema).max(MAX_ROWS).optional(),
+    /** Who pays the new charges when the ledger has no payer. */
+    payerId: id.optional(),
   })
   .strict();
 
@@ -259,5 +410,8 @@ export const revertStudentLedgerInputSchema = z
 export type LedgerEnrollment = z.infer<typeof ledgerEnrollmentSchema>;
 export type LedgerCharge = z.infer<typeof ledgerChargeSchema>;
 export type StudentLedger = z.infer<typeof studentLedgerSchema>;
+export type LedgerChange = StudentLedger["changes"][number];
+export type PayerOpenCharge = z.infer<typeof payerOpenChargesSchema>[number];
+export type PayerOpenChargesInput = z.infer<typeof payerOpenChargesInputSchema>;
 export type SaveStudentLedgerInput = z.infer<typeof saveStudentLedgerInputSchema>;
 export type RevertStudentLedgerInput = z.infer<typeof revertStudentLedgerInputSchema>;

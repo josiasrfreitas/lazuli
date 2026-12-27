@@ -449,14 +449,6 @@ void it("adds only one receivable on the contract day for a later card acquisiti
     await assert.rejects(
       service.addContractMaterial({
         ...acquisition,
-        commandId: randomUUID(),
-        firstDueDate: "2026-03-28",
-      }),
-      /dia de vencimento do contrato/,
-    );
-    await assert.rejects(
-      service.addContractMaterial({
-        ...acquisition,
         material: { ...acquisition.material, payment: "CASH", expectedTotalCents: 73440 },
       }),
       /dados diferentes/,

@@ -8,6 +8,7 @@ import copyPt from "../../../i18n/pt";
 import { ChargeFormFooter } from "./charge-form-parts";
 import type { ChargeEdit } from "./charge-rules";
 import { RecordDialog, RecordDialogBody } from "./record-dialog";
+import { useCommandId } from "./use-command-id";
 import { useContractChange } from "./use-contract-change";
 import styles from "./charge-form.module.css";
 
@@ -95,6 +96,7 @@ function useRemoval({ row, removal, onClose }: Props): {
     onClose();
   };
   const cancel = trpc.finance.cancelCharge.useMutation({ onSuccess });
+  const feeCommandId = useCommandId();
   const fee = trpc.finance.setContractEnrollmentFee.useMutation({ onSuccess });
   const change = useContractChange(removal.kind === "order" ? "" : removal.contractId, {
     base: null,
@@ -112,9 +114,15 @@ function useRemoval({ row, removal, onClose }: Props): {
     error: cancel.error?.message ?? fee.error?.message ?? change.error,
     run: (reason) => {
       if (removal.kind === "installment") void removeInstallment();
-      else if (removal.kind === "fee")
-        fee.mutate({ contractId: removal.contractId, fee: null, reason });
-      else cancel.mutate({ orderId: row.orderId, reason, commandId });
+      else if (removal.kind === "fee") {
+        const change = {
+          contractId: removal.contractId,
+          fee: null,
+          seen: { amountCents: row.originalAmountCents, dueDate: row.dueDate },
+          reason,
+        };
+        fee.mutate({ ...change, commandId: feeCommandId(change) });
+      } else cancel.mutate({ orderId: row.orderId, reason, commandId });
     },
   };
 }

@@ -9,6 +9,7 @@ import {
   activityMoney,
   manualChargesDescription,
   terminationDescription,
+  endedContractReversalText,
   terminationUndoDescription,
 } from "../activity/format.js";
 import { payerSubject, installmentSubject } from "../activity/subjects.js";
@@ -561,7 +562,7 @@ export const financeRouter = router({
           });
           return {
             subject: await payerSubject(database, payment.payerId),
-            description: `${input.kind === "CANCELLATION" ? "Recebimento cancelado" : "Valor estornado"}: ${activityMoney(result.amountCents)}${input.reason ? `. ${input.reason}` : "."}${result.releasedInstallments > 0 ? ` O contrato já terminou: ${result.releasedInstallments} parcela(s) não voltam a ser cobradas.` : ""}`,
+            description: `${input.kind === "CANCELLATION" ? "Recebimento cancelado" : "Valor estornado"}: ${activityMoney(result.amountCents)}${input.reason ? `. ${input.reason}` : "."}${endedContractReversalText(result.endedContract)}`,
             deduplicationKey: `finance.reversePayment:${result.id}`,
           };
         },
