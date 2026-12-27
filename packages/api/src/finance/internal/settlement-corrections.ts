@@ -7,11 +7,11 @@ import {
   isBackdatedCorrection,
   lastFactDate,
   settlementHistory,
-  settlementOn,
 } from "./settlement-history.js";
 import { type FinanceDatabase, toDateOnly } from "./shared.js";
 
-type Entry = { date: string; amountCents: number; reason: string };
+type Role = "BACKDATED_INTEREST" | "BACKDATED_FORGIVENESS";
+type Entry = { date: string; amountCents: number; role: Role };
 
 /**
  * Fits the entries recorded after a payment's real date to what that payment left open. Always
@@ -66,7 +66,8 @@ async function reconcileItems(
           type: "CORRECTION",
           chargeOnly: true,
           amountCents: entry.amountCents,
-          reason: entry.reason,
+          role: entry.role,
+          reason: CORRECTION_REASONS[entry.role],
           effectiveDate: toDateOnly(entry.date),
           createdById: input.staffUserId,
           updatedById: input.staffUserId,
@@ -84,9 +85,7 @@ export async function refreshCorrections(
     where: {
       installmentId: { in: input.installmentIds },
       deletedAt: null,
-      type: "CORRECTION",
-      chargeOnly: true,
-      reason: { in: Object.values(CORRECTION_REASONS) },
+      role: { in: ["BACKDATED_INTEREST", "BACKDATED_FORGIVENESS"] },
     },
     select: { installmentId: true },
   });
@@ -99,29 +98,24 @@ function wantedCorrections(item: SettlementItem): Entry[] {
     item,
     item.adjustments.filter((row) => !isBackdatedCorrection(row)),
   );
-  const through = lastFactDate(history);
-  const { interestCents, reductions, balanceCents } = settlementCorrections(
-    settlementOn(history, through),
-  );
+  const { interest, waivers, balanceCents } = settlementCorrections(history, lastFactDate(history));
   if (balanceCents < 0)
     throw badRequest(
       `Parcela ${item.sequenceNumber}: os recebimentos que restam passariam do valor da parcela. Estorne primeiro o recebimento mais recente dela.`,
     );
   return [
-    ...reductions.map((row) => ({ ...row, reason: CORRECTION_REASONS.forgiveness })),
-    ...(interestCents === 0
-      ? []
-      : [{ date: through, amountCents: interestCents, reason: CORRECTION_REASONS.interest }]),
+    ...waivers.map((row) => ({ ...row, role: "BACKDATED_FORGIVENESS" as const })),
+    ...interest.map((row) => ({ ...row, role: "BACKDATED_INTEREST" as const })),
   ];
 }
 
 function sameEntries(
-  current: { date: string; amountCents: number; reason: string | null }[],
+  current: { date: string; amountCents: number; role: string | null }[],
   wanted: Entry[],
 ): boolean {
   const keys = (rows: typeof current): string =>
     rows
-      .map((row) => `${row.date}|${row.amountCents}|${row.reason}`)
+      .map((row) => `${row.date}|${row.amountCents}|${row.role}`)
       .toSorted()
       .join("\n");
   return keys(current) === keys(wanted);
