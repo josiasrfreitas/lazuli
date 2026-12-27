@@ -24,6 +24,7 @@ import {
   type SemesterContract,
 } from "./contract-coverage.js";
 import { conflictBlockers, placementConflicts, type EnrollmentConflict } from "./membership.js";
+import { studentsAwaitingContract } from "./awaiting-contract.js";
 import { leadObstacles } from "./lead-obstacles.js";
 import {
   dateOnly,
@@ -383,13 +384,14 @@ export async function readSemester(
     readClassPlans(context, semesterId),
     readPlacementRows(context, semesterId),
   ]);
-  const [{ contracts, sourceClasses, nextSemester, waitingLeads }, signals, conflicts, obstacles] =
-    await Promise.all([
-      semesterRelations(context, { semester, rows }),
-      readFormationSignals(context, rows),
-      placementConflicts(context, semesterId),
-      leadObstacles(context, rows),
-    ]);
+  const [relations, signals, conflicts, obstacles, awaiting] = await Promise.all([
+    semesterRelations(context, { semester, rows }),
+    readFormationSignals(context, rows),
+    placementConflicts(context, semesterId),
+    leadObstacles(context, rows),
+    studentsAwaitingContract(context.database, semesterId),
+  ]);
+  const { contracts, sourceClasses, nextSemester, waitingLeads } = relations;
   const byStudent = new Map<string, typeof contracts>();
   for (const contract of contracts) {
     const group = byStudent.get(contract.studentId);
@@ -404,6 +406,7 @@ export async function readSemester(
       contracts: byStudent.get(row.studentId) ?? [],
       signals,
       conflict: conflicts.get(row.id) ?? null,
+      awaitingContract: awaiting.has(row.studentId),
       leadObstacle: obstacles.get(row.id) ?? null,
       nextSemester,
       sourceClass: sourceClasses.find((group) => group.id === row.sourceClassId) ?? null,
@@ -433,6 +436,8 @@ type PlacementViewOptions = {
   signals: Awaited<ReturnType<typeof readFormationSignals>>;
   row: PlacementRow;
   conflict: EnrollmentConflict | null;
+  /** In, and the re-enrollment still waits for the contract. */
+  awaitingContract: boolean;
   /** What a waiting lead lacks to enroll. */
   leadObstacle: string | null;
   semester: Period;
@@ -480,7 +485,12 @@ function placementView(context: OrganizationContext, options: PlacementViewOptio
     ...placement,
     continuityAssumed: continuityAssumed(row, { semester, plan }),
     attention,
-    confirmation: viewConfirmation(row, { continuing, blockers, pending: warnings.length > 0 }),
+    confirmation: viewConfirmation(row, {
+      continuing,
+      blockers,
+      pending: warnings.length > 0,
+      awaitingContract: options.awaitingContract,
+    }),
     ...contractCoverage(contracts, { row, semester, nextSemester, coverageDate }),
     sourceSchedule: sourceSchedule(sourceClass),
     sourceTeacher: sourceClass ? (usualTeacherOn(sourceClass, context.now)?.name ?? null) : null,
@@ -511,7 +521,10 @@ function continuityAssumed(
 
 function viewConfirmation(
   row: PlacementRow,
-  { continuing, blockers, pending }: { continuing: boolean; blockers: string[]; pending: boolean },
+  {
+    blockers,
+    ...state
+  }: { continuing: boolean; blockers: string[]; pending: boolean; awaitingContract: boolean },
 ): PlacementView["confirmation"] {
   if (row.classClosurePending && !row.declinedAt) return "BLOCKED";
   return periodConfirmation({
@@ -520,9 +533,8 @@ function viewConfirmation(
     enrolled: Boolean(
       row.publishedAt && (row.entryStatus === "SCHEDULED" || placementAlreadySettled(row)),
     ),
-    continuing,
+    ...state,
     ready: Boolean(row.planId) && blockers.length === 0,
-    pending,
   });
 }
 

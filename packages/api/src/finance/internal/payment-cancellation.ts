@@ -1,10 +1,13 @@
+import type { AdjustmentOwners } from "@lazuli/db";
 import { settlementCorrections } from "@lazuli/domain";
+import { linkEntries } from "./payment-store.js";
 import { correctInterest } from "./restructure-interest.js";
 import { reconcileCancellation, reconcileLaterFacts } from "./settlement-corrections.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
 import {
   adjustmentDate,
   isBackdatedCorrection,
+  isPunctualityDiscount,
   listedBalanceCents,
   settlementHistory,
   standingCents,
@@ -30,11 +33,16 @@ export async function settleCancellation(
   database: FinanceDatabase,
   input: Reversal,
 ): Promise<void> {
+  const unlinked = await linkEntries(database, input.installmentIds);
   // Money already beyond the debt, from before these rules, must not stop a cancellation.
   const loaded = await loadSettlementItems(database, input.installmentIds);
   const items = loaded.filter((item) => listedBalanceCents(item) >= 0);
   const installmentIds = items.map((item) => item.id);
-  await release(database, { ...input, select: isCancelledCharge, items });
+  await release(database, {
+    ...input,
+    select: isCancelledCharge(unlinked),
+    items,
+  });
   await release(database, {
     ...input,
     select: isUnearnedDiscount,
@@ -51,6 +59,7 @@ export async function settleCancellation(
 
 /** A refund may be dated before other receipts, which then found more owed than they were told. */
 export async function settleRefund(database: FinanceDatabase, input: Reversal): Promise<void> {
+  await linkEntries(database, input.installmentIds);
   const items = await loadSettlementItems(database, input.installmentIds);
   await reconcileLaterFacts(database, {
     ...input,
@@ -81,7 +90,7 @@ async function release(
  * one of them it is no longer earned. A refund does not take it back: the payment was made.
  */
 function isUnearnedDiscount(item: SettlementItem, row: Adjustment): boolean {
-  if (row.role !== "RECEIPT_PUNCTUALITY") return false;
+  if (!isPunctualityDiscount(row)) return false;
   const date = adjustmentDate(row);
   const cancelled = item.allocations.some(
     (entry) =>
@@ -95,9 +104,18 @@ function isUnearnedDiscount(item: SettlementItem, row: Adjustment): boolean {
   return settlementCorrections({ ...history, refunds: [] }, date).balanceCents > 0;
 }
 
-/** Fees, typed interest and waivers chosen on a receipt that no longer stands. */
-function isCancelledCharge(item: SettlementItem, row: Adjustment): boolean {
-  if (row.role === null || !CHOSEN_ON_RECEIPT.has(row.role)) return false;
-  const receipt = item.allocations.find((entry) => entry.id === row.paymentAllocationId);
-  return receipt !== undefined && standingCents(receipt) === 0;
-}
+/**
+ * Fees, typed interest and waivers chosen on a receipt that no longer stands. When two receipts may
+ * have made the entry, it stays as recorded until both are cancelled: only then is it certain. One
+ * without any receipt is never taken out by a guess.
+ */
+const isCancelledCharge =
+  (unlinked: AdjustmentOwners[]) =>
+  (item: SettlementItem, row: Adjustment): boolean => {
+    const { role, owners } = row.role
+      ? { role: row.role, owners: [row.paymentAllocationId] }
+      : (unlinked.find((entry) => entry.entryId === row.id) ?? { role: null, owners: [] });
+    if (role === null || !CHOSEN_ON_RECEIPT.has(role)) return false;
+    const receipts = item.allocations.filter((entry) => owners.includes(entry.id));
+    return receipts.length > 0 && receipts.every((entry) => standingCents(entry) === 0);
+  };

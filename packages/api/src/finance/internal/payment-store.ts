@@ -1,4 +1,10 @@
-import type { InstallmentAdjustment, PaymentAllocation, PaymentEntry } from "@lazuli/db";
+import type {
+  AdjustmentOwners,
+  InstallmentAdjustment,
+  PaymentAllocation,
+  PaymentEntry,
+} from "@lazuli/db";
+import { linkAdjustments } from "@lazuli/db/adjustment-links";
 
 import type { ManualCharges, PaymentCardFee } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
@@ -204,6 +210,21 @@ export async function lockInstallments(
     ORDER BY id
     FOR UPDATE
   `;
+}
+
+/**
+ * Entries written by a version without links get theirs before something depends on them; run under
+ * the installments' lock. Returns those whose receipt or negotiation cannot be told for certain.
+ */
+export async function linkEntries(
+  database: Pick<FinanceDatabase, "$queryRawUnsafe">,
+  installmentIds: string[],
+): Promise<AdjustmentOwners[]> {
+  const { pending } = await linkAdjustments(
+    (sql, values) => database.$queryRawUnsafe(sql, ...values),
+    installmentIds,
+  );
+  return pending;
 }
 
 export async function loadInstallments(

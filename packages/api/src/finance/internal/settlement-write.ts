@@ -1,5 +1,6 @@
 import type { InstallmentAdjustment } from "@lazuli/db";
-import { PUNCTUALITY_REASONS, type SettlementLine } from "./settlement-data.js";
+import type { SettlementLine } from "./settlement-data.js";
+import { PUNCTUALITY_REASONS } from "./settlement-history.js";
 import { badRequest } from "../../trpc/errors.js";
 import { type FinanceDatabase, toDateOnly } from "./shared.js";
 

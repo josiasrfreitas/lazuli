@@ -17,6 +17,7 @@ import {
 } from "../support/payment-ledger.js";
 import { paymentFixture } from "../support/payment-operation.js";
 
+type Preview = Awaited<ReturnType<typeof preview>>;
 const PREFIX = "Payment before agreement ";
 
 void after(async () => {
@@ -148,6 +149,52 @@ void describe("payments entered out of order", () => {
     const refused = await preview(item, { date: "2026-02-10" });
     assert.equal(refused.line, null);
     assert.match(refused.error ?? "", /R\$\s1\.013,33 em 20\/02\/2026.*informe o valor recebido/u);
+  });
+
+  void it("says as data what to do when the installment is already settled", async () => {
+    const item = await paymentFixture(PREFIX);
+    const entry = await pay(item, { date: "2026-02-10" });
+    const { id: paymentAllocationId } = await db.paymentAllocation.findFirstOrThrow({
+      where: { paymentEntryId: entry.id },
+    });
+    const receipt = { paymentEntryId: entry.id, paymentAllocationId, date: "2026-02-10" };
+    const settling = { ...receipt, amountCents: 100_667 };
+    const guidance = async (date: string, amountCents?: number): Promise<Preview["guidance"]> => {
+      const row = await preview(item, {
+        date,
+        ...(amountCents === undefined ? {} : { amountCents }),
+      });
+      assert.equal(row.line, null);
+      assert.ok(row.error);
+      return row.guidance;
+    };
+    assert.deepEqual(await guidance("2026-01-25"), {
+      code: "INFORM_AMOUNT",
+      amountCents: null,
+      fitsCents: 0,
+      receipts: [settling],
+    });
+    // 200.00 before the due date also take 1.34 of interest out of what the receipt settled.
+    for (const [date, cents] of [
+      ["2026-01-25", 20_134],
+      ["2026-02-10", 20_000],
+    ] as const)
+      assert.deepEqual(await guidance(date, 20_000), {
+        code: "CANCEL_RECEIPTS",
+        amountCents: cents,
+        fitsCents: 0,
+        receipts: [{ ...receipt, amountCents: cents }],
+      });
+    assert.deepEqual(await guidance("2026-02-11", 20_000), {
+      code: "RECORD_ELSEWHERE",
+      amountCents: 20_000,
+      fitsCents: 0,
+      receipts: [settling],
+    });
+    await assert.rejects(
+      pay(item, { date: "2026-02-10", amountCents: 20_000 }),
+      /Estorne R\$\s200,00 desse recebimento/u,
+    );
   });
 
   void it("grants the punctuality discount that both on-time payments complete", async () => {

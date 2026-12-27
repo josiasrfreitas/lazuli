@@ -10,6 +10,7 @@ import {
   type InterestCorrection,
 } from "./restructure-interest.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
+import { isPunctualityDiscount } from "./settlement-history.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 type Clock = { today: string; now: Date };
@@ -157,7 +158,7 @@ function nominalCents(item: SettlementItem): number {
   return (
     adjustedPrincipalCents(item) -
     item.adjustments
-      .filter((row) => row.role === "RECEIPT_PUNCTUALITY" && !row.chargeOnly)
+      .filter((row) => isPunctualityDiscount(row) && !row.chargeOnly)
       .reduce((sum, row) => sum + row.amountCents, 0)
   );
 }

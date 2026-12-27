@@ -1,12 +1,14 @@
 import { completedDiscount } from "@lazuli/domain";
 import { cappedCorrections, type CorrectionRole } from "./settlement-corrections.js";
-import { PUNCTUALITY_REASONS, type SettlementItem } from "./settlement-data.js";
+import type { SettlementItem } from "./settlement-data.js";
 import {
   adjustmentDate,
   CORRECTION_REASONS,
   isBackdatedCorrection,
   listedBalanceCents,
+  isPunctualityDiscount,
   netCents,
+  PUNCTUALITY_REASONS,
   settlementHistory,
 } from "./settlement-history.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
@@ -46,7 +48,7 @@ const keys = (rows: Compared[]): string =>
 
 /** The new terms may make receipts already on the books enough, on time, for the discount. */
 function wantedDiscount(item: SettlementItem): Entry[] {
-  if (item.adjustments.some((row) => row.role === "RECEIPT_PUNCTUALITY")) return [];
+  if (item.adjustments.some((row) => isPunctualityDiscount(row))) return [];
   const discount = completedDiscount(settlementHistory(item));
   const openCents = listedBalanceCents(item);
   if (!discount || openCents <= 0) return [];

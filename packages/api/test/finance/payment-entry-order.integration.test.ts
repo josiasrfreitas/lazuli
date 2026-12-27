@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { db } from "@lazuli/db";
 import type { ManualCharges } from "@lazuli/validators";
 import {
@@ -19,6 +18,7 @@ import {
 } from "../support/payment-ledger.js";
 import { paymentFixture } from "../support/payment-operation.js";
 
+type Receipt = Awaited<ReturnType<typeof pay>>;
 const PREFIX = "Payment entry order ";
 void after(async () => {
   await cleanPaymentLedger(PREFIX);
@@ -246,10 +246,14 @@ void describe("cancelling a receipt works out the ones that stand again", () => 
   });
 });
 
-async function link(): Promise<string> {
-  const { stdout } = await promisify(execFile)("node", [
-    fileURLToPath(new URL("../../../../infra/deploy/link-adjustments.mjs", import.meta.url)),
-  ]);
+/** Other tests may leave entries of their own to review, so only this one's are looked at. */
+function link(): string {
+  const { stdout, stderr } = spawnSync(
+    "node",
+    [fileURLToPath(new URL("../../../../infra/deploy/link-adjustments.mjs", import.meta.url))],
+    { encoding: "utf8" },
+  );
+  assert.match(stdout, /^(PASS|REVIEW): \d+ entries linked/u, stderr);
   return stdout;
 }
 
@@ -260,7 +264,10 @@ async function forgetLinks(item: Item): Promise<void> {
     where,
     data: { role: null, paymentAllocationId: null, agreementId: null },
   });
-  await db.paymentAllocation.updateMany({ where, data: { grantsPunctuality: false } });
+  await db.paymentAllocation.updateMany({
+    where,
+    data: { grantsPunctuality: false, replacesInterest: false, forgivesCharges: false },
+  });
   // It also recorded a negotiation after its entries.
   await db.installmentAgreement.updateMany({ where, data: { createdAt: new Date() } });
 }
@@ -275,10 +282,8 @@ void describe("receipts written by the previous version during a deploy", () => 
     const agreed = await fixture();
     const agreementId = await negotiate(agreed);
     for (const each of [item, granted, agreed]) await forgetLinks(each);
-    await assert.rejects(undo(agreementId), /não foram encontrados por inteiro/u);
-
-    assert.match(await link(), /^PASS: \d+ entries linked/u);
-    assert.match(await link(), /^PASS: 0 entries linked/u);
+    link();
+    assert.match(link(), /^(PASS|REVIEW): 0 entries linked/u);
     await cancel(receipt);
     assert.equal(await recordedBalance(item), 100_667);
     await undo(agreementId);
@@ -287,6 +292,76 @@ void describe("receipts written by the previous version during a deploy", () => 
       where: { installmentId: granted.installmentId },
     });
     assert.equal(allocation.grantsPunctuality, true);
+  });
+
+  void it("are linked before a cancellation, a refund or an undo when the script has not run", async () => {
+    const charges = { interestCents: 321, lateFeeCents: 543 };
+    const old = async (): Promise<{ item: Item; receipt: Receipt }> => {
+      const item = await fixture();
+      const receipt = await pay(item, { date: "2026-02-10", amountCents: 10_000, charges });
+      await forgetLinks(item);
+      return { item, receipt };
+    };
+    const cancelled = await old();
+    await cancel(cancelled.receipt);
+    assert.equal(await recordedBalance(cancelled.item), 100_667);
+    assert.equal(await settlementOn(cancelled.item, "2026-02-10"), 100_667);
+
+    const returned = await old();
+    const before = await recordedBalance(returned.item);
+    await refund(returned.receipt, { date: "2026-02-10", amountCents: 10_000 });
+    assert.equal(await recordedBalance(returned.item), before + 10_000);
+    const entries = await db.installmentAdjustment.findMany({
+      where: { installmentId: returned.item.installmentId, deletedAt: null },
+    });
+    assert.ok(entries.length > 0 && entries.every((row) => row.role !== null));
+
+    const agreed = await fixture();
+    const agreementId = await negotiate(agreed);
+    await forgetLinks(agreed);
+    await undo(agreementId);
+    assert.equal(await recordedBalance(agreed), 100_000);
+  });
+
+  void it("keep what two receipts may have charged until both are cancelled", async () => {
+    for (const newestFirst of [true, false]) {
+      const item = await fixture();
+      const receipts = [
+        await pay(item, { date: "2026-02-10", amountCents: 10_000 }),
+        await pay(item, {
+          date: "2026-02-10",
+          amountCents: 10_000,
+          charges: { interestCents: 222, lateFeeCents: 444 },
+        }),
+      ];
+      await forgetLinks(item);
+      await db.paymentEntry.updateMany({
+        where: { id: { in: receipts.map((row) => row.id) } },
+        data: { createdAt: new Date() },
+      });
+      assert.match(link(), new RegExp(`installment ${item.installmentId}: \\d+ tied, 0`, "u"));
+      const before = await recordedBalance(item);
+      const [first, second] = newestFirst ? receipts.toReversed() : receipts;
+      assert.ok(first && second);
+      await cancel(first);
+      assert.equal(await recordedBalance(item), before + 10_000);
+      await cancel(second);
+      assert.equal(await recordedBalance(item), 100_667);
+    }
+  });
+
+  void it("lose a discount no longer earned even when its receipt cannot be told", async () => {
+    const item = await fixture();
+    const first = await pay(item, { date: "2026-01-20", amountCents: 20_000 });
+    const second = await pay(item, { date: "2026-01-20" });
+    assert.equal(await recordedBalance(item), 0);
+    await forgetLinks(item);
+    await db.paymentEntry.updateMany({
+      where: { id: { in: [first.id, second.id] } },
+      data: { createdAt: new Date() },
+    });
+    await cancel(first);
+    assert.equal(await recordedBalance(item), 40_000);
   });
 });
 

@@ -15,6 +15,18 @@ export const CORRECTION_REASONS = {
   BACKDATED_FORGIVENESS: "Perdão de encargos recalculado pela ordem real dos recebimentos",
 } as const;
 
+export const PUNCTUALITY_REASONS = {
+  onTime: "Pontualidade contratual",
+  granted: "Desconto de pontualidade concedido fora do prazo",
+} as const;
+
+/** Known by its words while its receipt is not: a discount counts even before it is linked. */
+export const isPunctualityDiscount = (row: Adjustment): boolean =>
+  row.role === "RECEIPT_PUNCTUALITY" ||
+  (row.role === null &&
+    row.type === "DISCOUNT" &&
+    (row.reason === PUNCTUALITY_REASONS.onTime || row.reason === PUNCTUALITY_REASONS.granted));
+
 export const isBackdatedCorrection = (row: Pick<Adjustment, "role">): boolean =>
   row.role === "BACKDATED_INTEREST" || row.role === "BACKDATED_FORGIVENESS";
 

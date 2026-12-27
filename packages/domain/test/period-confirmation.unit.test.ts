@@ -64,6 +64,7 @@ void it("marks only eligible placements as automatic and preserves the operator'
   assert.equal(periodConfirmation({ ...base, continuity: "STAY" }), "PENDING");
   assert.equal(periodConfirmation({ ...base, continuing: true }), "BLOCKED");
   assert.equal(periodConfirmation({ ...base, enrolled: true }), "CONFIRMED");
+  assert.equal(periodConfirmation({ ...base, enrolled: true, awaitingContract: true }), "PENDING");
   const following = { ...base, ready: true, continuing: true };
   assert.equal(periodConfirmation(following), "PRECONFIRMED");
   assert.equal(periodConfirmation({ ...following, pending: true }), "PENDING");
