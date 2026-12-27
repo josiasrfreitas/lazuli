@@ -28,34 +28,67 @@ type PreparationProgress = PreparationEnrollment["progressRecords"][number];
 type ClassPlan = Prisma.SemesterClassPlanGetPayload<Prisma.SemesterClassPlanDefaultArgs>;
 type Placement = Prisma.SemesterPlacementGetPayload<Prisma.SemesterPlacementDefaultArgs>;
 type Slots = ReturnType<typeof readSlots>;
-type PreparationScope = { semester: Period; source: Period; current: boolean };
+type PreparationScope = {
+  semester: Period;
+  source: Period;
+  /** The semester's own enrollments: they already study there, so they come in published. */
+  current: boolean;
+  /** First day of a proposal, which may not be in the past. */
+  entryOn: Date;
+  /** Whether a class without a counterpart here is copied as a proposal. */
+  copyClasses: boolean;
+  /** Who was placed before a semester under way looked at the previous one. */
+  placed: ReadonlySet<string>;
+};
+/** The class of the proposal. Without an id the student waits for one. */
+type Destination = Pick<ClassPlan, "scheduleType" | "sharedStageId" | "closedAt"> & {
+  id: string | null;
+};
+type Added = { plans: number; students: number };
 
-/** Copy only missing records. Repeating this command never overwrites the coordinator's edits. */
+/**
+ * Brings the students of the previous semester, and in a semester under way its own too. Copies only
+ * missing records: repeating this command never overwrites the coordinator's edits.
+ */
 export async function prepareSemester(
   context: OrganizationContext,
   semesterId: string,
 ): Promise<{ plans: number; students: number }> {
   const semester = await lockSemester(context, semesterId);
   const today = saoPauloDateOnly(context.now);
-  const current = dateOnly(semester.startDate) <= today;
-  const source = current
-    ? semester
-    : await context.database.period.findFirst({
-        where: { deletedAt: null, startDate: { lt: semester.startDate } },
-        orderBy: { startDate: "desc" },
-      });
-  if (!source) return { plans: 0, students: 0 };
-  const scope = { semester, source, current };
-  const classes = await preparationClasses(context, { sourceId: source.id, today });
+  const start = dateOnly(semester.startDate);
+  const current = start <= today;
+  const base = {
+    semester,
+    entryOn: new Date(current ? today : start),
+    copyClasses: true,
+    placed: new Set<string>(),
+  };
   let plans = 0;
   let students = 0;
-  for (const group of classes) {
-    const added = await prepareGroup(context, { scope, group });
-    plans += added.plans;
-    students += added.students;
+  if (current) {
+    const own = await prepareFrom(context, { ...base, source: semester, current: true });
+    plans += own.plans;
+    students += own.students;
   }
-  if (!current) {
-    students += await carryWaitingPlacements(context, scope);
+  const source =
+    dateOnly(semester.endDate) < today ? null : await previousSemester(context, semester);
+  if (source) {
+    const scope = {
+      ...base,
+      source,
+      current: false,
+      ...(current
+        ? {
+            placed: await placedStudents(context, semesterId),
+            // The classes of a semester under way are the ones the team opened.
+            copyClasses: (await classPlanCount(context, semesterId)) === 0,
+          }
+        : {}),
+    };
+    const arrived = await prepareFrom(context, scope);
+    plans += arrived.plans;
+    students += arrived.students + (await carryWaitingPlacements(context, scope));
   }
   if (plans || students)
     await recordActivity(context.database, {
@@ -67,6 +100,46 @@ export async function prepareSemester(
       },
     });
   return { plans, students };
+}
+
+/** The semester the students come from. */
+export async function previousSemester(
+  context: OrganizationContext,
+  semester: Pick<Period, "startDate">,
+): Promise<Period | null> {
+  return context.database.period.findFirst({
+    where: { deletedAt: null, startDate: { lt: semester.startDate } },
+    orderBy: { startDate: "desc" },
+  });
+}
+
+async function placedStudents(
+  context: OrganizationContext,
+  semesterId: string,
+): Promise<Set<string>> {
+  const rows = await context.database.semesterPlacement.findMany({
+    where: { semesterId, deletedAt: null },
+    select: { studentId: true },
+  });
+  return new Set(rows.map((row) => row.studentId));
+}
+
+async function classPlanCount(context: OrganizationContext, semesterId: string): Promise<number> {
+  return context.database.semesterClassPlan.count({ where: { semesterId, deletedAt: null } });
+}
+
+async function prepareFrom(context: OrganizationContext, scope: PreparationScope): Promise<Added> {
+  const classes = await preparationClasses(context, {
+    sourceId: scope.source.id,
+    today: saoPauloDateOnly(context.now),
+  });
+  const total = { plans: 0, students: 0 };
+  for (const group of classes) {
+    const added = await prepareGroup(context, { scope, group });
+    total.plans += added.plans;
+    total.students += added.students;
+  }
+  return total;
 }
 
 async function preparationClasses(
@@ -108,35 +181,41 @@ async function preparationClasses(
 async function prepareGroup(
   context: OrganizationContext,
   { scope, group }: { scope: PreparationScope; group: PreparationClass },
-): Promise<{ plans: number; students: number }> {
+): Promise<Added> {
   const slots: Slots = group.scheduleSlots.map((slot) => ({
     weekday: slot.weekday,
     startTime: slot.startTime.toISOString().slice(ISO_TIME_START_INDEX, ISO_MINUTE_END_INDEX),
     endTime: slot.endTime.toISOString().slice(ISO_TIME_START_INDEX, ISO_MINUTE_END_INDEX),
   }));
-  if (slots.length === 0) return { plans: 0, students: 0 };
+  // A class of the semester itself cannot be shown without a timetable; the previous one's can wait.
+  if (scope.current && slots.length === 0) return { plans: 0, students: 0 };
   const { plan, created } = await preparationPlan(context, { scope, group, slots });
   let students = 0;
   for (const enrollment of group.enrollments)
     for (const progress of enrollment.progressRecords)
-      if (await prepareProgress(context, { scope, group, slots, plan, enrollment, progress }))
-        students++;
+      if (await prepareProgress(context, { scope, plan, enrollment, progress })) students++;
   return { plans: created ? 1 : 0, students };
 }
 
 async function preparationPlan(
   context: OrganizationContext,
   { scope, group, slots }: { scope: PreparationScope; group: PreparationClass; slots: Slots },
-): Promise<{ plan: ClassPlan; created: boolean }> {
+): Promise<{ plan: Destination; created: boolean }> {
   const plan = await context.database.semesterClassPlan.findFirst({
     where: {
       semesterId: scope.semester.id,
       deletedAt: null,
-      OR: [{ sourceClassId: group.id }, { classId: group.id }],
+      OR: [
+        { sourceClassId: group.id },
+        { classId: group.id },
+        { class: { previousClassId: group.id } },
+      ],
     },
   });
   if (plan) return { plan, created: false };
   const fields = await preparationPlanFields(context, { scope, group, slots });
+  if (slots.length === 0 || !scope.copyClasses)
+    return { plan: { ...fields, id: null, closedAt: null }, created: false };
   const created = await context.database.semesterClassPlan.create({
     data: {
       ...fields,
@@ -179,19 +258,19 @@ async function prepareProgress(
     progress,
   }: {
     scope: PreparationScope;
-    group: PreparationClass;
-    slots: Slots;
-    plan: ClassPlan;
+    plan: Destination;
     enrollment: PreparationEnrollment;
     progress: PreparationProgress;
   },
 ): Promise<boolean> {
+  if (scope.placed.has(enrollment.studentId)) return false;
   const exists = await context.database.semesterPlacement.findFirst({
     where: {
       semesterId: scope.semester.id,
       studentId: enrollment.studentId,
-      trackId: progress.stage.trackId,
       deletedAt: null,
+      // The team may have moved this same course to another track.
+      OR: [{ trackId: progress.stage.trackId }, { sourceProgressId: progress.id }],
     },
   });
   if (exists) return false;
@@ -215,7 +294,7 @@ async function endsTrack(
     scope,
     plan,
     progress,
-  }: { scope: PreparationScope; plan: ClassPlan; progress: PreparationProgress },
+  }: { scope: PreparationScope; plan: Destination; progress: PreparationProgress },
 ): Promise<boolean> {
   if (placementMode(scope, { plan, progress }) !== "REPEAT") return false;
   const { assessment, stageId } = progress;
@@ -236,7 +315,7 @@ async function persistPreparedProgress(
     trackEnded,
   }: {
     scope: PreparationScope;
-    plan: ClassPlan;
+    plan: Destination;
     enrollment: PreparationEnrollment;
     progress: PreparationProgress;
     previous: Placement | null;
@@ -267,7 +346,7 @@ function preparedPlacementData(
     trackEnded,
   }: {
     scope: PreparationScope;
-    plan: ClassPlan;
+    plan: Destination;
     enrollment: PreparationEnrollment;
     progress: PreparationProgress;
     previous: Placement | null;
@@ -286,7 +365,7 @@ function preparedPlacementData(
     sourceProgressId: progress.id,
     sourceEnrollmentId: enrollment.id,
     mode: placementMode(scope, { plan, progress }),
-    effectiveDate: scope.current ? enrollment.entryDate : scope.semester.startDate,
+    effectiveDate: scope.current ? enrollment.entryDate : scope.entryOn,
     recordedById: context.staffUser.id,
     ...(trackEnded ? { planId: null, stageId: null, mode: "ADVANCE" as const } : {}),
     ...(scope.current
@@ -301,7 +380,7 @@ function preparedPlacementData(
 
 function inheritedPlacementState(
   previous: Placement | null,
-  plan: ClassPlan,
+  plan: Destination,
 ): Pick<
   Prisma.SemesterPlacementUncheckedCreateInput,
   | "planId"
@@ -323,7 +402,7 @@ function inheritedPlacementState(
   };
 }
 
-function closurePending(previous: Placement | null, plan: ClassPlan): boolean {
+function closurePending(previous: Placement | null, plan: Destination): boolean {
   return Boolean(
     plan.closedAt || (previous?.classClosurePending && previous.continuity === "CHANGE"),
   );
@@ -331,7 +410,7 @@ function closurePending(previous: Placement | null, plan: ClassPlan): boolean {
 
 function placementMode(
   scope: PreparationScope,
-  { plan, progress }: { plan: ClassPlan; progress: PreparationProgress },
+  { plan, progress }: { plan: Destination; progress: PreparationProgress },
 ): "CONTINUE" | "ADVANCE" | "REPEAT" {
   if (scope.current || plan.scheduleType === "PERSONALIZED") return "CONTINUE";
   return plan.sharedStageId === progress.stageId ? "REPEAT" : "ADVANCE";
@@ -339,7 +418,7 @@ function placementMode(
 
 function inheritedContinuity(
   previous: Placement | null,
-  plan: ClassPlan,
+  plan: Destination,
 ): Pick<
   Prisma.SemesterPlacementUncheckedCreateInput,
   "planId" | "continuity" | "continuityReason"
@@ -405,6 +484,7 @@ async function carryWaitingPlacement(
   context: OrganizationContext,
   { scope, previous }: { scope: PreparationScope; previous: Placement },
 ): Promise<boolean> {
+  if (scope.placed.has(previous.studentId)) return false;
   const existing = await context.database.semesterPlacement.findFirst({
     where: {
       semesterId: scope.semester.id,
@@ -427,7 +507,7 @@ async function carryWaitingPlacement(
       attentionNote: previous.attentionNote,
       exitRiskActive: previous.exitRiskActive,
       classClosurePending: previous.classClosurePending,
-      effectiveDate: scope.semester.startDate,
+      effectiveDate: scope.entryOn,
       continuity: previous.continuity === "STAY" ? "UNDECIDED" : previous.continuity,
       continuityReason: previous.continuity === "STAY" ? null : previous.continuityReason,
       recordedById: context.staffUser.id,

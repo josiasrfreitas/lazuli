@@ -6,6 +6,7 @@ import {
   saoPauloDateOnly,
   followsOwnClass,
   formationPlacementBlockers,
+  formationContractWarnings,
   periodConfirmation,
   type PeriodConfirmation,
   semesterPlacementBlockers,
@@ -14,6 +15,15 @@ import {
 import { z } from "@lazuli/validators";
 import type { Prisma, Period } from "@lazuli/db";
 import { readAssessmentsWithGrades, readNextActiveStageIds } from "@lazuli/db/formation";
+import {
+  contractCoverage,
+  semesterContractSelect,
+  type ContractCoverage,
+  type NextSemester,
+  type SemesterContract,
+} from "./contract-coverage.js";
+import { conflictBlockers, placementConflicts, type EnrollmentConflict } from "./membership.js";
+import { leadObstacles } from "./lead-obstacles.js";
 import {
   dateOnly,
   readSlots,
@@ -313,13 +323,6 @@ function publishedEvidenceChanged(row: PlacementRow): boolean {
       evidence.data.stagePlanId !== row.stagePlanId),
   );
 }
-const semesterContractSelect = {
-  id: true,
-  studentId: true,
-  startsOn: true,
-  endsOn: true,
-} satisfies Prisma.ContractSelect;
-type SemesterContract = Prisma.ContractGetPayload<{ select: typeof semesterContractSelect }>;
 const sourceClassSelect = {
   id: true,
   ...responsibilitySelect,
@@ -343,22 +346,21 @@ const waitingLeadSelect = {
   allocationPlan: { select: { id: true, name: true, classId: true, semesterId: true } },
 } satisfies Prisma.AdmissionCandidateSelect;
 type WaitingLead = Prisma.AdmissionCandidateGetPayload<{ select: typeof waitingLeadSelect }>;
-type NextSemester = Pick<Period, "id" | "name" | "startDate" | "endDate">;
 type Slots = ReturnType<typeof readSlots>;
-type PlacementView = Omit<PlacementRow, "sourceNextStageId" | "sourceGradesRecorded"> & {
-  /** Advance or repeat accepted because the source stage has no grade and no decision. */
-  continuityAssumed: boolean;
-  attention: FormationAttention;
-  confirmation: PeriodConfirmation;
-  upcomingContract: SemesterContract | null;
-  contract: SemesterContract | null;
-  periodCovered: boolean;
-  nextPeriodCovered: boolean;
-  lastContract: SemesterContract | null;
-  sourceSchedule: Slots;
-  sourceTeacher: string | null;
-  blockers: string[];
-};
+type PlacementView = Omit<PlacementRow, "sourceNextStageId" | "sourceGradesRecorded"> &
+  ContractCoverage & {
+    /** Advance or repeat accepted because the source stage has no grade and no decision. */
+    continuityAssumed: boolean;
+    attention: FormationAttention;
+    confirmation: PeriodConfirmation;
+    sourceSchedule: Slots;
+    sourceTeacher: string | null;
+    /** An enrollment to end or to use as the origin before this one can be published. */
+    conflict: EnrollmentConflict | null;
+    blockers: string[];
+    /** What stays pending without holding the publication, also once it is made. */
+    warnings: string[];
+  };
 type SemesterView = {
   semester: Period;
   nextSemester: NextSemester | null;
@@ -378,10 +380,13 @@ export async function readSemester(
     readClassPlans(context, semesterId),
     readPlacementRows(context, semesterId),
   ]);
-  const [{ contracts, sourceClasses, nextSemester, waitingLeads }, signals] = await Promise.all([
-    semesterRelations(context, { semester, rows }),
-    readFormationSignals(context, rows),
-  ]);
+  const [{ contracts, sourceClasses, nextSemester, waitingLeads }, signals, conflicts, obstacles] =
+    await Promise.all([
+      semesterRelations(context, { semester, rows }),
+      readFormationSignals(context, rows),
+      placementConflicts(context, semesterId),
+      leadObstacles(context, rows),
+    ]);
   const byStudent = new Map<string, typeof contracts>();
   for (const contract of contracts) {
     const group = byStudent.get(contract.studentId);
@@ -395,6 +400,8 @@ export async function readSemester(
       semester,
       contracts: byStudent.get(row.studentId) ?? [],
       signals,
+      conflict: conflicts.get(row.id) ?? null,
+      leadObstacle: obstacles.get(row.id) ?? null,
       nextSemester,
       sourceClass: sourceClasses.find((group) => group.id === row.sourceClassId) ?? null,
       plan: byPlan.get(row.planId ?? "") ?? null,
@@ -422,6 +429,9 @@ export async function readSemester(
 type PlacementViewOptions = {
   signals: Awaited<ReturnType<typeof readFormationSignals>>;
   row: PlacementRow;
+  conflict: EnrollmentConflict | null;
+  /** What a waiting lead lacks to enroll. */
+  leadObstacle: string | null;
   semester: Period;
   contracts: SemesterContract[];
   nextSemester: NextSemester | null;
@@ -430,7 +440,7 @@ type PlacementViewOptions = {
 };
 
 function placementView(context: OrganizationContext, options: PlacementViewOptions): PlacementView {
-  const { row, semester, contracts, nextSemester, sourceClass, plan } = options;
+  const { row, conflict, semester, contracts, nextSemester, sourceClass, plan } = options;
   const coverageDate = placementCoverageDate(row, { semester, now: context.now });
   const attention = formationAttention({
     row,
@@ -440,18 +450,24 @@ function placementView(context: OrganizationContext, options: PlacementViewOptio
     signals: options.signals,
   });
   const continuing = row.mode !== "ENTRY" && followsOwnClass(row.sourceClassId, plan);
+  const followsClass = continuing || row.classClosurePending;
+  const warnings = contractWarnings(row, { attention, continuing: followsClass });
   const reviewReasons = formationPlacementBlockers({
     ...attention,
     classClosurePending: row.classClosurePending,
-    continuing: continuing || row.classClosurePending,
+    continuing: followsClass,
     continuity: row.continuity,
     exitRiskActive: row.exitRiskActive,
     staffImpediment: Boolean(row.attentionNote?.trim()),
   });
-  const blockers =
-    row.declinedAt || (!row.classClosurePending && placementAlreadySettled(row))
-      ? []
-      : [...reviewReasons, ...placementViewBlockers(context, { row, semester, plan, continuing })];
+  const settled = row.declinedAt || (!row.classClosurePending && placementAlreadySettled(row));
+  const blockers = settled
+    ? []
+    : [
+        ...enrollmentBlockers(options),
+        ...reviewReasons,
+        ...placementViewBlockers(context, { row, semester, plan, continuing }),
+      ];
   const {
     sourceNextStageId: _nextStageId,
     sourceGradesRecorded: _gradesRecorded,
@@ -461,12 +477,25 @@ function placementView(context: OrganizationContext, options: PlacementViewOptio
     ...placement,
     continuityAssumed: continuityAssumed(row, { semester, plan }),
     attention,
-    confirmation: viewConfirmation(row, { continuing, blockers }),
+    confirmation: viewConfirmation(row, { continuing, blockers, pending: warnings.length > 0 }),
     ...contractCoverage(contracts, { row, semester, nextSemester, coverageDate }),
     sourceSchedule: sourceSchedule(sourceClass),
     sourceTeacher: sourceClass ? (usualTeacherOn(sourceClass, context.now)?.name ?? null) : null,
+    conflict,
     blockers,
+    warnings,
   };
+}
+
+function enrollmentBlockers({ conflict, leadObstacle }: PlacementViewOptions): string[] {
+  return [...conflictBlockers(conflict), ...(leadObstacle ? [leadObstacle] : [])];
+}
+
+function contractWarnings(
+  row: PlacementRow,
+  { attention, continuing }: { attention: FormationAttention; continuing: boolean },
+): string[] {
+  return row.declinedAt ? [] : formationContractWarnings({ ...attention, continuing });
 }
 
 function continuityAssumed(
@@ -479,7 +508,7 @@ function continuityAssumed(
 
 function viewConfirmation(
   row: PlacementRow,
-  { continuing, blockers }: { continuing: boolean; blockers: string[] },
+  { continuing, blockers, pending }: { continuing: boolean; blockers: string[]; pending: boolean },
 ): PlacementView["confirmation"] {
   if (row.classClosurePending && !row.declinedAt) return "BLOCKED";
   return periodConfirmation({
@@ -490,6 +519,7 @@ function viewConfirmation(
     ),
     continuing,
     ready: Boolean(row.planId) && blockers.length === 0,
+    pending,
   });
 }
 
@@ -501,80 +531,6 @@ function placementCoverageDate(
   return row.publishedAt && row.entryStatus !== "SCHEDULED"
     ? [saoPauloDateOnly(now), entryDate].toSorted().at(-1)!
     : entryDate;
-}
-
-type ContractCoverage = Pick<
-  PlacementView,
-  "upcomingContract" | "contract" | "periodCovered" | "nextPeriodCovered" | "lastContract"
->;
-function contractCoverage(
-  contracts: SemesterContract[],
-  {
-    row,
-    semester,
-    nextSemester,
-    coverageDate,
-  }: {
-    row: PlacementRow;
-    semester: Period;
-    nextSemester: NextSemester | null;
-    coverageDate: string;
-  },
-): ContractCoverage {
-  const matching = contracts.filter((contract) => contract.studentId === row.studentId);
-  const coveringContract =
-    matching.find((contract) => contractCoversDate(contract, coverageDate)) ?? null;
-  const upcomingContract = coveringContract
-    ? null
-    : (matching
-        .filter((contract) => contract.startsOn && dateOnly(contract.startsOn) > coverageDate)
-        .toSorted((left, right) => left.startsOn!.getTime() - right.startsOn!.getTime())[0] ??
-      null);
-  return {
-    contract: coveringContract,
-    upcomingContract,
-    periodCovered: matching.some((contract) =>
-      contractCoversPeriod(contract, {
-        from: [dateOnly(semester.startDate), coverageDate].toSorted().at(-1)!,
-        through: dateOnly(semester.endDate),
-      }),
-    ),
-    nextPeriodCovered: Boolean(
-      nextSemester &&
-      matching.some((contract) =>
-        contractCoversPeriod(contract, {
-          from: dateOnly(nextSemester.startDate),
-          through: dateOnly(nextSemester.endDate),
-        }),
-      ),
-    ),
-    lastContract: upcomingContract
-      ? null
-      : (matching.find(
-          (contract) => contract.startsOn && dateOnly(contract.startsOn) <= coverageDate,
-        ) ?? null),
-  };
-}
-
-function contractCoversDate(contract: SemesterContract, date: string): boolean {
-  return Boolean(
-    contract.startsOn &&
-    dateOnly(contract.startsOn) <= date &&
-    contract.endsOn &&
-    dateOnly(contract.endsOn) >= date,
-  );
-}
-
-function contractCoversPeriod(
-  contract: SemesterContract,
-  { from, through }: { from: string; through: string },
-): boolean {
-  return Boolean(
-    contract.startsOn &&
-    contract.endsOn &&
-    dateOnly(contract.startsOn) <= from &&
-    dateOnly(contract.endsOn) >= through,
-  );
 }
 
 function sourceSchedule(sourceClass: SourceClass | null): Slots {

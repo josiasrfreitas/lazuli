@@ -15,6 +15,7 @@ import {
   recordPlacementRevision,
   type OrganizationContext,
 } from "./data.js";
+import { endedPlacements } from "./membership.js";
 
 const ISO_DATE_LENGTH = 10;
 
@@ -133,7 +134,10 @@ export async function savePlacement(
   const semester = await lockSemester(context, input.semesterId);
   const effectiveDate = placementEffectiveDate(context, { input, semester });
   await lockStudentEnrollment(context.database, input.studentId);
-  const { student, previous, source, trackId, plan } = await placementRelations(context, input);
+  const { student, previous, reentry, source, trackId, plan } = await placementRelations(
+    context,
+    input,
+  );
   const data = placementWriteData(context, {
     input,
     effectiveDate,
@@ -145,10 +149,14 @@ export async function savePlacement(
   const row = previous
     ? await context.database.semesterPlacement.update({
         where: { id: previous.id },
-        data: { ...data, version: { increment: 1 } },
+        data: { ...data, ...(reentry ? freshStart : {}), version: { increment: 1 } },
       })
     : await context.database.semesterPlacement.create({ data });
-  await recordPlacementRevision(context, { id: row.id, action: previous ? "REVISED" : "PROPOSED" });
+  await recordPlacementRevision(context, {
+    id: row.id,
+    action: previous ? "REVISED" : "PROPOSED",
+    ...(reentry ? { reason: "Nova entrada depois do fim da matrícula anterior." } : {}),
+  });
   await recordActivity(context.database, {
     context,
     action: "semesterOrganization.savePlacement",
@@ -159,6 +167,21 @@ export async function savePlacement(
   });
   return { id: row.id };
 }
+
+/** What belonged to the enrollment that ended. The revisions and the case events keep it. */
+const freshStart = {
+  publishedAt: null,
+  publishedById: null,
+  enrollmentId: null,
+  entryActionId: null,
+  sourceExitActionId: null,
+  confirmedAt: null,
+  confirmedById: null,
+  finishingDecision: null,
+  continuity: "UNDECIDED",
+  continuityReason: null,
+  exitRiskActive: false,
+} as const;
 
 function placementWriteData(
   context: OrganizationContext,
@@ -250,23 +273,48 @@ async function placementRelations(
   student: Student;
   plan: Destination | null;
   previous: Placement | null;
+  /** The proposal was published and that enrollment is over: this starts it again. */
+  reentry: boolean;
   source: SourceProgress | null;
   trackId: string;
 }> {
   const student = await context.database.student.findUnique({ where: { id: input.studentId } });
   if (!student) throw notFound("Aluno não encontrado.");
-  const previous = input.id
+  const requested = await requestedPlacement(context, input);
+  const ended = await endedPlacements(context, input);
+  if (requested?.publishedAt && !ended.has(requested.id))
+    throw badRequest("Desfaça a publicação antes de revisar a proposta.");
+  const plan = await placementPlan(context, input);
+  const { source, trackId } = await placementSource(context, input);
+  const previous = requested ?? (await endedOnTrack(context, { ended, trackId }));
+  await assertNoDuplicatePlacement(context, { input, previous, trackId });
+  const reentry = previous !== null && ended.has(previous.id);
+  return { student, previous, reentry, source, trackId, plan };
+}
+
+async function requestedPlacement(
+  context: OrganizationContext,
+  input: SemesterPlacementInput,
+): Promise<Placement | null> {
+  const requested = input.id
     ? await context.database.semesterPlacement.findFirst({
         where: { id: input.id, semesterId: input.semesterId, studentId: input.studentId },
       })
     : null;
-  if (input.id && !previous) throw notFound("Proposta não encontrada.");
-  assertVersion(previous?.version ?? 0, input.version);
-  if (previous?.publishedAt) throw badRequest("Desfaça a publicação antes de revisar a proposta.");
-  const plan = await placementPlan(context, input);
-  const { source, trackId } = await placementSource(context, input);
-  await assertNoDuplicatePlacement(context, { input, previous, trackId });
-  return { student, previous, source, trackId, plan };
+  if (input.id && !requested) throw notFound("Proposta não encontrada.");
+  assertVersion(requested?.version ?? 0, input.version);
+  return requested;
+}
+
+/** The same record goes on, so the semester keeps one history for this student and track. */
+async function endedOnTrack(
+  context: OrganizationContext,
+  { ended, trackId }: { ended: Set<string>; trackId: string },
+): Promise<Placement | null> {
+  if (ended.size === 0) return null;
+  return context.database.semesterPlacement.findFirst({
+    where: { id: { in: [...ended] }, trackId, deletedAt: null },
+  });
 }
 
 async function placementPlan(

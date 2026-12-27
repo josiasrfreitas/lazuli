@@ -6,7 +6,7 @@ const decided = "decidido pelo dono em 14/12/2026";
 export const terms = {
   Rematrícula: {
     description:
-      "Cada aluno ativo no fim do semestre de origem, com ou sem proposta ou contrato. Campanha pelo início do semestre seguinte. Confirmou por publicação ou entrada válida até o corte, mesmo sem proposta. Sem confirmação, recusa ou saída por desistência registrada ou agendada indica Não continua. Demais casos ficam Pendentes. Turma e estágio no fim da origem. Taxa por share de Confirmou.",
+      "Cada aluno ativo no fim do semestre de origem, com ou sem proposta ou contrato. Campanha pelo início do semestre seguinte. Confirmou por publicação ou entrada válida até o corte, mesmo sem proposta. Publicação sem contrato só confirma depois do contrato registrado. Sem confirmação, recusa ou saída por desistência registrada ou agendada indica Não continua. Demais casos ficam Pendentes. Turma e estágio no fim da origem. Taxa por share de Confirmou.",
     status: decided,
   },
   "Contrato vence na virada": {
