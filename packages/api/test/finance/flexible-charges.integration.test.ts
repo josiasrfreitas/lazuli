@@ -215,7 +215,11 @@ type Order = Awaited<ReturnType<FinanceModule["createOrder"]>>["order"];
 
 const correction = (
   studentId: string,
-  { order, ...values }: { order: Order } & Record<string, string | number | object | null>,
+  {
+    order,
+    seen,
+    ...values
+  }: { order: Order; seen?: object } & Record<string, string | number | object | null>,
 ): Parameters<FinanceModule["updateOrder"]>[0] =>
   financeUpdateOrderInputSchema.parse({
     orderId: order.id,
@@ -223,6 +227,14 @@ const correction = (
     beneficiaryStudentIds: [studentId],
     principalAmountCents: 9900,
     firstDueDate: "2025-11-17",
+    seen: {
+      kind: order.kind,
+      principalAmountCents: order.principalAmountCents,
+      installmentCount: 1,
+      firstDueDate: "2025-11-17",
+      description: order.description,
+      ...seen,
+    },
     ...values,
   });
 
@@ -450,6 +462,9 @@ async function committed(
     const orders = await db.order.findMany({ where: { contractId }, select: { id: true } });
     const subjects = [contractId, ...orders.map((row) => row.id)];
     await db.activityEvent.deleteMany({ where: { subjectId: { in: subjects } } });
+    await db.installmentAdjustment.deleteMany({
+      where: { installment: { order: { contractId } } },
+    });
     await db.installment.deleteMany({ where: { order: { contractId } } });
     await db.order.deleteMany({ where: { contractId } });
     await db.contract.delete({ where: { id: contractId } });
@@ -510,5 +525,102 @@ void it("records a fee change in the activity log and nothing when it stays the 
     const events = await db.activityEvent.findMany({ where: { subjectId: contractId } });
     assert.equal(events.length, 1);
     assert.match(events[0]?.description ?? "", /125,00, vencimento em 07\/02\/2026/);
+  });
+});
+
+void it("never drops a waiver or a discount saved while the charge was being corrected", async () => {
+  await committed(async ({ caller, studentId, contractId }) => {
+    const decisions = [
+      (tx: TransactionClient, id: string) =>
+        tx.installment.update({
+          where: { id },
+          data: { waivedAt: NOW, waivedReason: "Dispensada" },
+        }),
+      (tx: TransactionClient, installmentId: string) =>
+        tx.installmentAdjustment.create({
+          data: { installmentId, type: "DISCOUNT", amountCents: -100, reason: "Acordo" },
+        }),
+    ];
+    for (const decide of decisions) {
+      const { order, installments } = await caller.finance.createOrder(
+        charge(studentId, { contractId, commandId: randomUUID() }),
+      );
+      const lineId = installments[0]!.id;
+      let split: Promise<object> | undefined;
+      await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Installment" WHERE id = ${lineId}::uuid FOR UPDATE`;
+        await decide(tx, lineId);
+        split = caller.finance.updateOrder(correction(studentId, { order, installmentCount: 2 }));
+        split.catch(() => {});
+        await new Promise((resolve) => globalThis.setTimeout(resolve, 400));
+      });
+      await assert.rejects(split!, /bloqueado/);
+      const lines = await db.installment.findMany({ where: { orderId: order.id } });
+      assert.deepEqual(
+        lines.map((row) => row.id),
+        [lineId],
+      );
+    }
+  });
+});
+
+void it("gives installments back to a charge that was left with none", async () => {
+  await scenario(async ({ tx, service, studentId, contractId }) => {
+    const { order } = await service.createOrder(
+      charge(studentId, { contractId, commandId: randomUUID(), kind: "TUITION" }),
+    );
+    await tx.installment.updateMany({ where: { orderId: order.id }, data: { deletedAt: NOW } });
+    const fixed = await service.updateOrder(
+      correction(studentId, { order, seen: { installmentCount: 0 }, firstDueDate: "2026-12-31" }),
+    );
+    assert.equal(fixed.previous?.installmentCount, 0);
+    assert.deepEqual(
+      fixed.installments.map((row) => [row.amountCents, day(row.dueDate)]),
+      [[9900, "2026-12-31"]],
+    );
+  });
+});
+
+void it("renames a paid charge without a reversal", async () => {
+  await scenario(async ({ tx, service, studentId, payerId, contractId }) => {
+    const { order, installments } = await service.createOrder(
+      charge(studentId, { contractId, commandId: randomUUID() }),
+    );
+    await pay(tx, { payerId, orderId: order.id, amountCents: 5000 });
+    const renamed = await service.updateOrder(
+      correction(studentId, { order, description: "Prova extra" }),
+    );
+    assert.equal(renamed.order.description, "Prova extra");
+    assert.equal(renamed.previous?.description, "Outra cobrança");
+    assert.deepEqual(renamed.installments, installments);
+  });
+});
+
+void it("says someone else changed the charge instead of overwriting it", async () => {
+  await scenario(async ({ service, studentId, contractId }) => {
+    const { order } = await service.createOrder(
+      charge(studentId, { contractId, commandId: randomUUID() }),
+    );
+    const mine = correction(studentId, { order, principalAmountCents: 5000 });
+    await service.updateOrder(mine);
+    // The same request again is a retry, not a conflict.
+    const retried = await service.updateOrder(mine);
+    assert.equal(retried.previous, null);
+    await assert.rejects(
+      service.updateOrder(correction(studentId, { order, description: "Outro nome" })),
+      /Alguém alterou esta cobrança/,
+    );
+  });
+});
+
+void it("does not report a removed charge as created", async () => {
+  await scenario(async ({ service, studentId, contractId }) => {
+    const values = charge(studentId, { contractId, commandId: randomUUID() });
+    const { order } = await service.createOrder(values);
+    await service.cancelCharge(
+      { orderId: order.id, reason: "Lançada em dobro", commandId: randomUUID() },
+      NOW,
+    );
+    await assert.rejects(service.createOrder(values), /depois removida/);
   });
 });
