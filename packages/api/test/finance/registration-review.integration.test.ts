@@ -177,6 +177,36 @@ void describe("the risk on the student's page", () => {
     });
 });
 
+void it("undoing a risk that the formation already closed says that nothing is left to undo", async () => {
+  const student = await school.student();
+  const contract = await school.contract(student, { term: SECOND });
+  const risks = [{ enrollmentId: contract, reason: "DISINTEREST" as const }];
+  const marked = await mark(await school.page(student), { risk: true, risks });
+  const { id: changeId } = marked.changes.at(-1)!;
+  // What closing it in the class formation leaves here.
+  await school.database.registration.updateMany({
+    where: { studentId: student },
+    data: { risk: false },
+  });
+  const revert = async (): Promise<StudentLedger> =>
+    as().finance.revertStudentLedger({
+      studentId: student,
+      commandId: randomUUID(),
+      version: (await school.page(student)).version,
+      changeId,
+      reach: "ONLY",
+    });
+  await assert.rejects(revert(), {
+    message: "O sinal de risco já foi tirado na Formação de turmas. Não há o que desfazer.",
+  });
+  // Something else of the enrollment changed too: the risk is still open, so it is not said closed.
+  await school.database.registration.updateMany({
+    where: { studentId: student },
+    data: { risk: true, endedOn: new Date("2026-09-01") },
+  });
+  await assert.rejects(revert(), /^TRPCError: Esta matrícula mudou depois/u);
+});
+
 const pause = (): { given: Promise<void>; give: () => void } => {
   let give!: () => void;
   const given = new Promise<void>((done) => {
