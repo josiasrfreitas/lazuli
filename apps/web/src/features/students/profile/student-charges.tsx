@@ -46,8 +46,7 @@ import styles from "./student-charges.module.css";
 export const CHARGE_ACTIONS_ID = "student-finance-actions";
 
 export type ChargeActions = {
-  /** Absent without a contract in force: a book is sold inside one. */
-  onSell: (() => void) | undefined;
+  onSell: () => void;
   onNegotiate: (ids: string[]) => void;
   onReversePayment: () => void;
   onManageContract: (contractId: string) => void;
@@ -90,7 +89,9 @@ export function StudentCharges({
       <ChargesHeader
         empty={empty}
         tools={
-          !empty && (
+          empty ? (
+            <SellBookButton state={state} onSell={actions.onSell} />
+          ) : (
             <>
               <FinanceActions state={state} actions={actions} />
               <SituationFilter selected={state.situations} onChange={state.setSituations} />
@@ -103,6 +104,32 @@ export function StudentCharges({
         {!empty && <ChargesTable {...{ state, handlers, books, ready }} />}
       </div>
     </section>
+  );
+}
+
+/** A period without a contract: nothing of its own to list, but a book can be sold. */
+export function NoCharges(props: Parameters<typeof SellBookButton>[0]): ReactElement {
+  return <ChargesHeader empty tools={<SellBookButton {...props} />} />;
+}
+
+/** The only action while there is nothing to list; the menu takes its place afterwards. */
+export function SellBookButton({
+  state,
+  onSell,
+}: {
+  state: StudentFinanceState;
+  onSell: () => void;
+}): ReactElement {
+  return (
+    <Button
+      id={CHARGE_ACTIONS_ID}
+      variant="secondary"
+      size="sm"
+      disabled={!state.summary.data || !state.books.data}
+      onClick={onSell}
+    >
+      <BookPlus aria-hidden="true" /> {copyPt.sellBook}
+    </Button>
   );
 }
 
@@ -253,9 +280,11 @@ function actionItems(
     ? summary.contracts.filter((contract) => contract.id === contractId)
     : visibleFinanceContracts(summary);
   const items: (ActionItem | false | undefined)[] = [
-    actions.onSell && {
+    {
       key: "sell",
-      label: contractId ? copyPt.sellBookInContract : copyPt.sellBook,
+      label: contracts.some((contract) => contract.id === contractId)
+        ? copyPt.sellBookInContract
+        : copyPt.sellBook,
       icon: BookPlus,
       run: actions.onSell,
     },

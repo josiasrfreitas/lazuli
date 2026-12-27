@@ -18,7 +18,6 @@
   "sellBook": "Sell book",
   "createsTheChargeOnTheRecordThePaymentIs": "Creates the charge on the record. The payment is registered later, in Receive.",
   "cancel": "Cancel",
-  "formatTheInstallmentsMustBeDueWithinTheContractFrom": "The installments must be due within the contract, from {0} to {1}.",
   "chooseTheBook": "Choose the book.",
   "amountAgreedInTheContract": "Amount agreed in the contract.",
   "listPriceCanBeAdjusted": "List price, can be adjusted.",
@@ -8232,5 +8231,8 @@
   "removePlannedBookDescription": "The book is no longer listed as agreed in this contract. Nothing was charged for it.",
   "removePlannedBookReason": "Reason for removal",
   "removePlannedBookKeep": "Keep book",
-  "removePlannedBookDone": "Book removed from the contract"
+  "removePlannedBookDone": "Book removed from the contract",
+  "bookSaleWithoutContract": "Sale without a contract",
+  "tuitionScholarshipDoesNotCoverTheBook": "The tuition scholarship does not cover the book. If the book also has one, enter it here.",
+  "chooseThePayer": "Choose the payer."
 }

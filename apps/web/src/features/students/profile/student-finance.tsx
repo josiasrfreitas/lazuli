@@ -24,8 +24,9 @@ import { ReceiptDialog } from "./receipt-dialog";
 import { contractById, sellingContract, type SaleContract } from "./sell-book-model";
 import { SellBookDialog, type SaleTarget } from "./sell-book-dialog";
 import { openRows, type PlannedBook } from "./student-book-groups";
-import { CHARGE_ACTIONS_ID, StudentCharges } from "./student-charges";
+import { CHARGE_ACTIONS_ID, NoCharges, StudentCharges } from "./student-charges";
 import { StudentPeriodPicker, useStudentPeriods } from "./student-periods";
+import { ALL_PERIODS } from "./student-periods-model";
 import styles from "./student-charges.module.css";
 
 const NewContractDialog = dynamic(() =>
@@ -59,7 +60,7 @@ export function StudentFinanceSection({
   const state = useStudentFinance(id, { summary, contractId: contract?.id });
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
-  const sale = useBookSale(state);
+  const sale = useBookSale(state, id);
   const receipt = useReceipt();
   const [cancelTarget, setCancelTarget] = useState<CancelMaterialTarget | null>(null);
   const [removeTarget, setRemoveTarget] = useState<PlannedBook | null>(null);
@@ -72,12 +73,14 @@ export function StudentFinanceSection({
     <div className="grid min-w-0 gap-6">
       <FinanceStanding {...{ state, profile }} onCreate={() => setOverlay({ kind: "create" })} />
       <StudentPeriodPicker periods={periods} />
-      {/* A period with no contract on record has nothing of its own to charge. */}
-      {(!period || contract) && (
+      {/* A period with no contract on record has nothing of its own to list, but may sell a book. */}
+      {period && !contract ? (
+        <NoCharges state={state} onSell={() => sale.start(null)} />
+      ) : (
         <StudentCharges
           {...{ state, opened, highlighted }}
           actions={{
-            onSell: data && saleContract(state) ? () => sale.start(null) : undefined,
+            onSell: () => sale.start(null),
             onNegotiate: (ids) => setOverlay({ kind: "negotiate", ids }),
             onReversePayment: () => setOverlay({ kind: "reverse" }),
             onManageContract: (contractId) => setOverlay({ kind: "manage", contractId }),
@@ -108,7 +111,11 @@ export function StudentFinanceSection({
       />
       <StudentBookSale
         {...{ sale, state }}
-        onSold={(orderId) => setOpened((now) => new Set([...now, orderId]))}
+        onSold={(orderId) => {
+          setOpened((now) => new Set([...now, orderId]));
+          // The sale is not in a period without contract; every contract shows it.
+          if (period && !contract) periods.choosePeriod(ALL_PERIODS);
+        }}
       />
     </div>
   );
@@ -215,33 +222,40 @@ type BookSale = {
   returnFocus: () => HTMLElement | null;
 };
 
-/** The hub's contract when one is chosen; otherwise the one in force today. */
+/** The hub's contract when one is chosen; otherwise the closest to today, or none. */
 function saleContract({ summary, contractId }: StudentFinanceState): SaleContract | null {
   if (!summary.data) return null;
-  return contractId ? contractById(summary.data, contractId) : sellingContract(summary.data);
+  const chosen = contractId ? contractById(summary.data, contractId) : null;
+  return chosen ?? sellingContract(summary.data);
 }
 
-function useBookSale(state: StudentFinanceState): BookSale {
+/** Who paid for this student last, among the charges on screen. */
+function knownPayer({ books, data }: StudentFinanceState): SaleTarget["payer"] {
+  const rows = [
+    ...(data?.rows ?? []),
+    ...(books.data?.groups.flatMap((group) => group.rows) ?? []),
+  ];
+  const latest = rows.toSorted((left, right) => right.dueDate.localeCompare(left.dueDate))[0];
+  return latest ? { id: latest.payer.id, name: latest.payer.name } : null;
+}
+
+function useBookSale(state: StudentFinanceState, studentId: string): BookSale {
   const { summary } = state;
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<SaleTarget | null>(null);
   const opener = useRef<Element | null>(null);
-  const show = (next: SaleTarget | null): void => {
-    if (!next) return;
+  const show = (next: Pick<SaleTarget, "contract" | "stageId" | "planned">): void => {
     opener.current = document.activeElement;
-    setTarget(next);
+    setTarget({ ...next, studentId, payer: knownPayer(state) });
     setOpen(true);
   };
   return {
     open,
     target,
-    start: (stageId) => {
-      const contract = saleContract(state);
-      show(contract ? { contract, stageId } : null);
-    },
+    start: (stageId) => show({ contract: saleContract(state), stageId }),
     charge: (planned) => {
       const contract = summary.data && contractById(summary.data, planned.contractId);
-      show(contract ? { contract, stageId: planned.stageId, planned } : null);
+      if (contract) show({ contract, stageId: planned.stageId, planned });
     },
     close: () => setOpen(false),
     // The menu item, or the button of a book that is now charged, is gone by then.

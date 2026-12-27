@@ -18,7 +18,6 @@
   "sellBook": "Vender livro",
   "createsTheChargeOnTheRecordThePaymentIs": "Cria a cobrança na ficha. O pagamento é registrado depois, em Receber.",
   "cancel": "Cancelar",
-  "formatTheInstallmentsMustBeDueWithinTheContractFrom": "As parcelas precisam vencer dentro do contrato, de {0} a {1}.",
   "chooseTheBook": "Escolha o livro.",
   "amountAgreedInTheContract": "Valor combinado no contrato.",
   "listPriceCanBeAdjusted": "Preço de tabela, pode ser ajustado.",
@@ -8232,5 +8231,8 @@
   "removePlannedBookDescription": "O livro deixa de constar como combinado neste contrato. Nada foi cobrado por ele.",
   "removePlannedBookReason": "Motivo da remoção",
   "removePlannedBookKeep": "Manter livro",
-  "removePlannedBookDone": "Livro removido do contrato"
+  "removePlannedBookDone": "Livro removido do contrato",
+  "bookSaleWithoutContract": "Venda sem contrato",
+  "tuitionScholarshipDoesNotCoverTheBook": "A bolsa da mensalidade não vale para o livro. Se o livro também tiver bolsa, informe aqui.",
+  "chooseThePayer": "Escolha o pagador."
 }

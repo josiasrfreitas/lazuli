@@ -33,6 +33,7 @@ Object.assign(globalThis, {
 });
 window.Element.prototype.scrollIntoView = () => {};
 window.Element.prototype.scrollTo = () => {};
+window.Element.prototype.checkVisibility = () => true;
 
 /** What a fake answer carries; the app reads it through its own types. */
 export type Wire = object | null;

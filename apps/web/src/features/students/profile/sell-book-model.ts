@@ -16,26 +16,40 @@ export type SaleContract = {
   endsOn: string;
   /** Anchor of the monthly due day, when there is tuition to follow. */
   firstDueDate: string | null;
+  /** Discount on the tuition only; the book has its own price and scholarship. */
+  scholarshipPct: number;
 };
 
-type ContractDates = Pick<Summary["contracts"][number], "id" | "startsOn" | "endsOn" | "schedules">;
+type ContractDates = Pick<
+  Summary["contracts"][number],
+  "id" | "startsOn" | "endsOn" | "schedules" | "scholarshipPct"
+>;
 
 function saleContract(contract: ContractDates): SaleContract[] {
-  const { id, startsOn, endsOn, schedules } = contract;
+  const { id, startsOn, endsOn, schedules, scholarshipPct } = contract;
   if (!startsOn || !endsOn) return [];
   const tuition = schedules.find((schedule) => schedule.kind === "TUITION");
-  return [{ id, startsOn, endsOn, firstDueDate: tuition?.firstDueDate ?? null }];
+  return [{ id, startsOn, endsOn, firstDueDate: tuition?.firstDueDate ?? null, scholarshipPct }];
 }
 
-/** A book is sold inside a contract in force today, the newest one when there are several. */
+/**
+ * The contract a sale belongs to: in force today (the newest of several), else the next to start,
+ * else the last that ended. Without any, the book is sold on its own.
+ */
 export function sellingContract(summary: {
   asOf: string;
   contracts: readonly ContractDates[];
 }): SaleContract | null {
-  const current = summary.contracts
+  const { asOf } = summary;
+  const newestFirst = summary.contracts
     .flatMap((contract) => saleContract(contract))
-    .find(({ startsOn, endsOn }) => startsOn <= summary.asOf && endsOn >= summary.asOf);
-  return current ?? null;
+    .toSorted((left, right) => right.startsOn.localeCompare(left.startsOn));
+  return (
+    newestFirst.find(({ startsOn, endsOn }) => startsOn <= asOf && endsOn >= asOf) ??
+    newestFirst.findLast(({ startsOn }) => startsOn > asOf) ??
+    newestFirst.toSorted((left, right) => right.endsOn.localeCompare(left.endsOn))[0] ??
+    null
+  );
 }
 
 export function contractById(summary: Summary, id: string): SaleContract | null {
@@ -46,7 +60,8 @@ export function contractById(summary: Summary, id: string): SaleContract | null 
 }
 
 /** The next monthly due date still inside the contract; today when there is none left. */
-export function firstDueSuggestion(contract: SaleContract, today: string): string {
+export function firstDueSuggestion(contract: SaleContract | null, today: string): string {
+  if (!contract) return today;
   const { firstDueDate, startsOn, endsOn } = contract;
   const earliest = today > startsOn ? today : startsOn;
   if (firstDueDate)
@@ -61,7 +76,7 @@ export function firstDueSuggestion(contract: SaleContract, today: string): strin
 /** The contract row this sale fills, as the server picks it: the same book, else an open one. */
 export function plannedFor(
   planned: readonly Planned[],
-  { contractId, stageId }: { contractId: string; stageId: string },
+  { contractId, stageId }: { contractId: string | undefined; stageId: string },
 ): Planned | undefined {
   const rows = planned.filter((book) => book.contractId === contractId);
   return (
@@ -124,6 +139,7 @@ export function saleLines(
   }));
 }
 
+/** Only a notice: the family may agree on a date after the contract. */
 export function saleFitsContract(
   terms: ContractMaterialInput,
   { contract, firstDueDate }: { contract: SaleContract; firstDueDate: string },

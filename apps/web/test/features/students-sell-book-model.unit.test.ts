@@ -31,6 +31,7 @@ const contract: SaleContract = {
   startsOn: "2026-06-10",
   endsOn: "2027-06-09",
   firstDueDate: "2026-06-30",
+  scholarshipPct: 0,
 };
 const draft = (values: Partial<Draft> = {}): Draft => ({
   cents: LIST_CENTS,
@@ -40,9 +41,10 @@ const draft = (values: Partial<Draft> = {}): Draft => ({
   ...values,
 });
 
-const summary = (startsOn: string, endsOn: string): Parameters<typeof sellingContract>[0] => ({
+type SaleSummary = Parameters<typeof sellingContract>[0];
+const summary = (startsOn: string, endsOn: string): SaleSummary => ({
   asOf: "2026-12-15",
-  contracts: [{ id: contract.id, startsOn, endsOn, schedules: [] }],
+  contracts: [{ id: contract.id, startsOn, endsOn, schedules: [], scholarshipPct: 0 }],
 });
 const fits = (count: number): boolean =>
   saleFitsContract(saleTerms(draft({ count }), { stage, prices }), {
@@ -60,6 +62,9 @@ void test("the first due date follows the monthly day and stays inside the contr
     firstDueSuggestion({ ...contract, firstDueDate: null }, "2026-05-01"),
     contract.startsOn,
   );
+  // An ended contract, or none, leaves today.
+  assert.equal(firstDueSuggestion(contract, "2027-08-01"), "2027-08-01");
+  assert.equal(firstDueSuggestion(null, "2027-08-01"), "2027-08-01");
 });
 
 void test("a sale is accepted by the server schema and never carries how it was paid", () => {
@@ -105,7 +110,7 @@ void test("a full scholarship leaves nothing to charge", () => {
   assert.deepEqual(saleLines(terms, { prices, firstDueDate: "2026-12-30" }), []);
 });
 
-void test("every installment must be due within the contract", () => {
+void test("tells when an installment is due outside the contract", () => {
   assert.equal(fits(6), true);
   assert.equal(fits(7), false);
 });
@@ -129,8 +134,21 @@ void test("a sale fills the promised book, else the open slot of the same contra
   assert.equal(plannedFor([book({ contractId: "other" })], choice), undefined);
 });
 
-void test("only a contract in force today can sell a book", () => {
-  assert.equal(sellingContract(summary("2026-01-01", "2026-12-15"))?.id, contract.id);
-  assert.equal(sellingContract(summary("2026-12-16", "2027-12-15")), null);
-  assert.equal(sellingContract(summary("2025-12-01", "2026-12-14")), null);
+const row = (id: string, dates: [string, string]): SaleSummary["contracts"][number] => ({
+  ...summary(...dates).contracts[0]!,
+  id,
+});
+const chosen = (contracts: SaleSummary["contracts"]): string | undefined =>
+  sellingContract({ asOf: "2026-12-15", contracts })?.id;
+
+void test("a sale joins the contract closest to today, and none is needed", () => {
+  const old = row("old", ["2024-01-01", "2024-12-31"]);
+  const ended = row("ended", ["2025-12-01", "2026-12-14"]);
+  const current = row("current", ["2026-01-01", "2026-12-15"]);
+  const next = row("next", ["2026-12-16", "2027-12-15"]);
+  const later = row("later", ["2028-01-01", "2028-12-31"]);
+  assert.equal(chosen([later, next, current, ended, old]), "current");
+  assert.equal(chosen([later, next, ended, old]), "next");
+  assert.equal(chosen([old, ended]), "ended");
+  assert.equal(chosen([]), undefined);
 });

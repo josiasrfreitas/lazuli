@@ -23,6 +23,7 @@ import {
 import { CalendarDatePicker } from "~/features/class-records/calendar-date-picker";
 import { SelectControl } from "~/features/classes/form-controls";
 import { BookScholarship } from "~/features/contracts/book-scholarship";
+import { ContractPayerFields } from "~/features/contracts/contract-payer-fields";
 import {
   availableMaterialBooks,
   materialBookOptions,
@@ -49,6 +50,7 @@ import {
   type SaleDraft,
   type SaleLine,
 } from "./sell-book-model";
+import { useSalePayer, type KnownPayer, type SalePayer } from "./sell-book-payer";
 import type { StudentBooks } from "./student-book-groups";
 import styles from "./sell-book-dialog.module.css";
 
@@ -61,7 +63,11 @@ type Prices = NonNullable<RouterOutputs["finance"]["readMaterialPrice"]>;
 type Planned = StudentBooks["planned"][number];
 
 export type SaleTarget = {
-  contract: SaleContract;
+  /** Null sells the book on its own, to the payer chosen in the form. */
+  contract: SaleContract | null;
+  studentId: string;
+  /** Who already pays for this student, offered when there is no contract to say it. */
+  payer: KnownPayer | null;
   stageId: string | null;
   /** The contract row being charged, when the sale started from one. */
   planned?: Planned | undefined;
@@ -91,11 +97,7 @@ export function SellBookDialog({
     <RecordDialog
       open={open}
       title={target.planned ? copyPt.createCharge : copyPt.sellBook}
-      description={`${formatMessage(
-        copyPt.formatContractTerm,
-        formatDateOnlyBR(target.contract.startsOn),
-        formatDateOnlyBR(target.contract.endsOn),
-      )}. ${copyPt.createsTheChargeOnTheRecordThePaymentIs}`}
+      description={`${saleOrigin(target.contract)}. ${copyPt.createsTheChargeOnTheRecordThePaymentIs}`}
       onClose={() => {
         if (!pending) onClose();
       }}
@@ -103,6 +105,15 @@ export function SellBookDialog({
     >
       <SaleLoader {...sale} {...{ target, pending, setPending }} />
     </RecordDialog>
+  );
+}
+
+function saleOrigin(contract: SaleContract | null): string {
+  if (!contract) return copyPt.bookSaleWithoutContract;
+  return formatMessage(
+    copyPt.formatContractTerm,
+    formatDateOnlyBR(contract.startsOn),
+    formatDateOnlyBR(contract.endsOn),
   );
 }
 
@@ -174,6 +185,8 @@ type SaleState = {
   terms: ContractMaterialInput | null;
   lines: SaleLine[];
   error: string;
+  outsideTheTerm: boolean;
+  payer: SalePayer;
 };
 
 function useSale({
@@ -196,9 +209,11 @@ function useSale({
     scholarshipPct: undefined,
     scholarshipAgreement: undefined,
   });
-  const planned = target.planned ?? plannedFor(books.planned, { contractId: contract.id, stageId });
+  const planned =
+    target.planned ?? plannedFor(books.planned, { contractId: contract?.id, stageId });
   const { shown, terms } = currentTerms(draft, { planned, catalog, stageId, prices });
   const firstDue = parseDateBR(dueText);
+  const payer = useSalePayer(target);
   const outcome = saleOutcome(terms, { contract, prices, firstDue });
   return {
     stageId,
@@ -213,6 +228,7 @@ function useSale({
     firstDue,
     planned,
     terms,
+    payer,
     ...outcome,
   };
 }
@@ -240,37 +256,31 @@ function saleOutcome(
     contract,
     prices,
     firstDue,
-  }: { contract: SaleContract; prices: Prices; firstDue: string | null },
-): { lines: SaleLine[]; error: string } {
-  if (!terms || !firstDue) return { lines: [], error: "" };
+  }: { contract: SaleContract | null; prices: Prices; firstDue: string | null },
+): Pick<SaleState, "lines" | "error" | "outsideTheTerm"> {
+  if (!terms || !firstDue) return { lines: [], error: "", outsideTheTerm: false };
   try {
     const lines = saleLines(terms, { prices, firstDueDate: firstDue });
-    const fits = saleFitsContract(terms, { contract, firstDueDate: firstDue });
-    return {
-      lines,
-      error: fits
-        ? ""
-        : formatMessage(
-            copyPt.formatTheInstallmentsMustBeDueWithinTheContractFrom,
-            formatDateOnlyBR(contract.startsOn),
-            formatDateOnlyBR(contract.endsOn),
-          ),
-    };
+    const outsideTheTerm =
+      contract !== null &&
+      lines.length > 0 &&
+      !saleFitsContract(terms, { contract, firstDueDate: firstDue });
+    return { lines, error: "", outsideTheTerm };
   } catch {
-    return { lines: [], error: copyPt.checkTheBookPrice };
+    return { lines: [], error: copyPt.checkTheBookPrice, outsideTheTerm: false };
   }
 }
 
 /** Creates the charge once: a retry of the same sale keeps its identity. */
 function useSaleSubmit({
   sale,
-  contractId,
+  target,
   name,
   setPending,
   onSold,
 }: {
   sale: SaleState;
-  contractId: string;
+  target: SaleTarget;
   name: string;
   setPending: (value: boolean) => void;
   onSold: SaleProps["onSold"];
@@ -299,7 +309,9 @@ function useSaleSubmit({
     submit: () => {
       if (!sale.terms || !sale.firstDue || sale.error) return;
       const values = {
-        contractId,
+        ...(target.contract
+          ? { contractId: target.contract.id }
+          : { studentId: target.studentId, payer: sale.payer.input }),
         ...(sale.planned && { semester: sale.planned.semester }),
         firstDueDate: sale.firstDue,
         material: sale.terms,
@@ -311,6 +323,7 @@ function useSaleSubmit({
         commandId: command.current.id,
       });
       if (input.success) void send(input.data);
+      else sale.payer.refuse(input.error.issues);
     },
   };
 }
@@ -330,7 +343,7 @@ function SaleForm({
   const [tried, setTried] = useState(false);
   const { submit, error } = useSaleSubmit({
     sale,
-    contractId: props.target.contract.id,
+    target: props.target,
     name: props.catalog.find((stage) => stage.id === sale.stageId)?.name ?? "",
     setPending,
     onSold,
@@ -391,6 +404,11 @@ function SaleFields({
         sold={books.soldStageIds}
         fixed={Boolean(target.planned?.stageId)}
       />
+      {!target.contract && (
+        <div className={styles.wide}>
+          <ContractPayerFields {...sale.payer.form} />
+        </div>
+      )}
       <SalePrice sale={sale} tried={tried} />
       <SelectControl
         name="sale-installments"
@@ -403,7 +421,7 @@ function SaleFields({
         }))}
       />
       <DueDateField {...{ sale, today, tried }} />
-      <SaleScholarship sale={sale} tried={tried} />
+      <SaleScholarship sale={sale} tried={tried} contract={target.contract} />
       <SalePreview lines={sale.lines} />
     </>
   );
@@ -518,6 +536,11 @@ function DueDateField({
       </div>
       <FieldError match={invalid}>{copyPt.enterAValidDate}</FieldError>
       <FieldError match={Boolean(sale.error)}>{sale.error}</FieldError>
+      {sale.outsideTheTerm && (
+        <p role="status" className="text-caption text-muted-foreground">
+          {copyPt.bookDueOutsideTheTerm}
+        </p>
+      )}
     </Field>
   );
 }
@@ -526,15 +549,22 @@ function DueDateField({
 function SaleScholarship({
   sale,
   tried,
+  contract,
 }: {
   sale: SaleState;
   tried: boolean;
+  contract: SaleContract | null;
 }): ReactElement | null {
   if (!sale.terms || sale.planned?.agreedPriceCents) return null;
   const unexplained =
     tried && Boolean(sale.terms.scholarshipPct) && !sale.terms.scholarshipAgreement?.trim();
   return (
     <div className={styles.wide}>
+      {contract && contract.scholarshipPct > 0 && (
+        <p className="mb-2 text-caption text-muted-foreground">
+          {copyPt.tuitionScholarshipDoesNotCoverTheBook}
+        </p>
+      )}
       <BookScholarship
         terms={{ ...sale.terms, scholarshipAgreement: sale.draft.scholarshipAgreement }}
         change={({ scholarshipPct, scholarshipAgreement }) =>
