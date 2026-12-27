@@ -1,12 +1,12 @@
 import { initTRPC, TRPCError } from "@trpc/server";
 import type { Capability } from "@lazuli/auth/capabilities";
-import { z } from "@lazuli/validators";
 import { createServiceLogger, safeError, reportError } from "@lazuli/logging";
 import superjson from "superjson";
 
 import type { Context } from "./context.js";
 import { parseTrpcDevelopmentDelay, withDevelopmentTiming } from "./development-timing.js";
 import { procedureOutcomeLabel } from "./procedure-labels.js";
+import { refusalMessage, refusedFields } from "./refusal.js";
 import { assertCapability, isAdministrator, resourceScope } from "./rbac.js";
 import { isCatalogReadContext } from "../catalog/read-context.js";
 
@@ -16,24 +16,6 @@ const developmentDelay = isDevelopment
   ? parseTrpcDevelopmentDelay(globalThis.process.env.TRPC_DEV_DELAY_MS)
   : 0;
 
-/** Rules written for people reach the screen as a sentence, not as Zod's serialized issue list. */
-function refusalMessage(error: TRPCError, fallback: string): string {
-  if (error.code === "INTERNAL_SERVER_ERROR")
-    return "Não foi possível concluir a operação. Tente novamente.";
-  const issues = error.cause instanceof z.ZodError ? error.cause.issues : [];
-  // A field that does not exist is a mistake of the code, and the developer needs its name.
-  if (issues.every(({ code }) => code === "unrecognized_keys")) return fallback;
-  // Whatever was not written for people is in English, and names fields they never saw.
-  const written = issues.filter(
-    (issue) =>
-      issue.message !==
-      z.defaultErrorMap(issue, { data: undefined, defaultError: issue.message }).message,
-  );
-  return written.length > 0
-    ? [...new Set(written.map(({ message }) => message))].join(" ")
-    : "Um dos dados não foi aceito. Confira o que foi preenchido e tente de novo.";
-}
-
 const trpc = initTRPC.context<Context>().create({
   transformer: superjson,
   errorFormatter: ({ shape, error }) => ({
@@ -42,10 +24,7 @@ const trpc = initTRPC.context<Context>().create({
     data: {
       ...shape.data,
       stack: undefined,
-      zodError:
-        error.code === "BAD_REQUEST" && error.cause instanceof z.ZodError
-          ? error.cause.flatten()
-          : null,
+      zodError: refusedFields(error),
     },
   }),
 });

@@ -216,8 +216,7 @@ async function payerFor({
   actor,
 }: Request<SaveStudentLedgerInput>): Promise<string | undefined> {
   if (newPayer) {
-    const { documentNumber } = newPayer;
-    if (documentNumber && !payerIsAnother) await assertNewPerson(database, documentNumber);
+    if (!payerIsAnother) await assertNewPerson(database, newPayer);
     const payer = await createPayer({ database, values: newPayer, staffUserId: actor.id });
     return payer.id;
   }

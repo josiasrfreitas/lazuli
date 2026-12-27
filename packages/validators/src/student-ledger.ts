@@ -491,7 +491,11 @@ export const saveStudentLedgerInputSchema = z
 
 /** People on record with a CPF or RG, to be offered before the same person is written again. */
 export const payersWithDocumentInputSchema = z
-  .object({ documentNumber: z.string().trim().min(1).max(MAX_TEXT) })
+  .object({
+    documentNumber: z.string().trim().max(MAX_TEXT).optional(),
+    /** Compared with the main documents too, as those are with the additional RG on record. */
+    additionalRg: z.string().trim().max(MAX_TEXT).optional(),
+  })
   .strict();
 
 /** Undoes a change, or redoes one that was undone; `SINCE` goes back to before it. */
