@@ -58,6 +58,11 @@ export const placementRiskList = (shown: string): string => `(
   LEFT JOIN "Contract" agreed ON agreed.registration_id = reg.id AND agreed.deleted_at IS NULL
   WHERE reg.id = ANY(${placementRisks(shown)}))`;
 
+export const PERIODS_OF = `SELECT reg.id, ${FIRST_DAY}::text AS start, (${LAST_DAY})::text AS end
+  FROM registrations reg
+  LEFT JOIN "Contract" agreed ON agreed.registration_id = reg.id AND agreed.deleted_at IS NULL
+  WHERE reg.id = ANY($1::uuid[]) AND reg.deleted_at IS NULL`;
+
 /** The risk lives on the registration; the proposal keeps it only while there is none for certain. */
 export const placementRisk = (shown: string): string =>
   `(${shown}.exit_risk_active OR cardinality(${placementRisks(shown)}) > 0)`;

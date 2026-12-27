@@ -1,4 +1,4 @@
-import { withRisk } from "@lazuli/db/placement-risk";
+import { withRisk, type ShownRisk } from "@lazuli/db/placement-risk";
 import type { Period, Prisma, TransactionClient } from "@lazuli/db";
 import type { StaffUser } from "../trpc/context.js";
 import { intervalsOverlap, saoPauloDateOnly } from "@lazuli/domain";
@@ -49,20 +49,24 @@ export function assertVersion(current: number, expected: number): void {
       message: "Esta proposta mudou. Atualize a página antes de continuar.",
     });
 }
+/** What the team recorded about a risk, and the risks it speaks of. */
+export type RiskRecord = { eventId: string; about: ShownRisk["id"][] };
+
 export async function recordPlacementRevision(
   context: OrganizationContext,
   options: {
     id: string;
     action: string;
     reason?: string | undefined;
+    risk?: RiskRecord | undefined;
   },
 ): Promise<void> {
-  const { id, action, reason } = options;
+  const { id, action, reason, risk } = options;
 
   const saved = await context.database.semesterPlacement.findUniqueOrThrow({ where: { id } });
   const [row] = await withRisk(context.database, [saved]);
   await context.database.semesterPlacementRevision.create({
-    data: placementRevisionData(context, { row: row!, action, reason }),
+    data: placementRevisionData(context, { row: row!, action, reason, risk }),
   });
 }
 
@@ -73,10 +77,12 @@ export function placementRevisionData(
     row,
     action,
     reason,
+    risk,
   }: {
     row: Prisma.SemesterPlacementGetPayload<Prisma.SemesterPlacementDefaultArgs>;
     action: string;
     reason?: string | undefined;
+    risk?: RiskRecord | undefined;
   },
 ): Prisma.SemesterPlacementRevisionCreateManyInput {
   return {
@@ -106,6 +112,7 @@ export function placementRevisionData(
       notes: row.notes,
       continuity: row.continuity,
       continuityReason: row.continuityReason,
+      ...(risk && { risk }),
     },
   };
 }
