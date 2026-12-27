@@ -6,7 +6,7 @@ import type { financeReversePaymentInputSchema, z } from "@lazuli/validators";
 
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { lockInstallments } from "./payment-store.js";
-import { releaseCancelledEntries } from "./payment-cancellation.js";
+import { settleCancellation, settleRefund } from "./payment-cancellation.js";
 import { sortStrings, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 export type ReversePaymentInput = z.infer<typeof financeReversePaymentInputSchema>;
@@ -276,14 +276,13 @@ export async function reversePayment(input: {
     },
     select: { id: true, paymentEntryId: true, kind: true, amountCents: true },
   });
-  if (values.kind === "CANCELLATION") {
-    const cancelled = new Set(values.allocations.map((row) => row.paymentAllocationId));
-    const installmentIds = payment.allocations
-      .filter((row) => cancelled.has(row.id))
-      .map((row) => row.installmentId);
-    await lockInstallments(database, sortStrings(installmentIds));
-    await releaseCancelledEntries(database, { installmentIds, staffUserId: input.staffUserId });
-  }
+  const reversed = new Set(values.allocations.map((row) => row.paymentAllocationId));
+  const installmentIds = payment.allocations
+    .filter((row) => reversed.has(row.id))
+    .map((row) => row.installmentId);
+  await lockInstallments(database, sortStrings(installmentIds));
+  const settle = values.kind === "CANCELLATION" ? settleCancellation : settleRefund;
+  await settle(database, { installmentIds, staffUserId: input.staffUserId });
   return reversal;
 }
 

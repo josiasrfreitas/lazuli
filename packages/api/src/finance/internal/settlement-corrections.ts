@@ -11,7 +11,13 @@ import {
 import { type FinanceDatabase, toDateOnly } from "./shared.js";
 
 type Role = "BACKDATED_INTEREST" | "BACKDATED_FORGIVENESS";
-type Entry = { date: string; amountCents: number; role: Role };
+type Entry = {
+  date: string;
+  amountCents: number;
+  role: Role;
+  paymentAllocationId: string | null;
+  agreementId: string | null;
+};
 
 /**
  * Fits the entries recorded after a payment's real date to what that payment left open. Always
@@ -67,6 +73,8 @@ async function reconcileItems(
           chargeOnly: true,
           amountCents: entry.amountCents,
           role: entry.role,
+          paymentAllocationId: entry.paymentAllocationId,
+          agreementId: entry.agreementId,
           reason: CORRECTION_REASONS[entry.role],
           effectiveDate: toDateOnly(entry.date),
           createdById: input.staffUserId,
@@ -74,23 +82,6 @@ async function reconcileItems(
         },
       });
   }
-}
-
-/** After a cancellation, only installments that already carry corrections need them again. */
-export async function refreshCorrections(
-  database: FinanceDatabase,
-  input: { installmentIds: string[]; staffUserId: string },
-): Promise<void> {
-  const rows = await database.installmentAdjustment.findMany({
-    where: {
-      installmentId: { in: input.installmentIds },
-      deletedAt: null,
-      role: { in: ["BACKDATED_INTEREST", "BACKDATED_FORGIVENESS"] },
-    },
-    select: { installmentId: true },
-  });
-  const installmentIds = [...new Set(rows.map((row) => row.installmentId))];
-  if (installmentIds.length > 0) await reconcileLaterFacts(database, { ...input, installmentIds });
 }
 
 function wantedCorrections(item: SettlementItem): Entry[] {
@@ -104,18 +95,31 @@ function wantedCorrections(item: SettlementItem): Entry[] {
       `Parcela ${item.sequenceNumber}: os recebimentos que restam passariam do valor da parcela. Estorne primeiro o recebimento mais recente dela.`,
     );
   return [
-    ...waivers.map((row) => ({ ...row, role: "BACKDATED_FORGIVENESS" as const })),
-    ...interest.map((row) => ({ ...row, role: "BACKDATED_INTEREST" as const })),
+    ...waivers.map(({ sourceId, ...row }) => ({
+      ...row,
+      role: "BACKDATED_FORGIVENESS" as const,
+      paymentAllocationId: item.allocations.find((entry) => entry.id === sourceId)?.id ?? null,
+      agreementId: item.agreements.find((entry) => entry.id === sourceId)?.id ?? null,
+    })),
+    ...interest.map((row) => ({
+      ...row,
+      role: "BACKDATED_INTEREST" as const,
+      paymentAllocationId: null,
+      agreementId: null,
+    })),
   ];
 }
 
 function sameEntries(
-  current: { date: string; amountCents: number; role: string | null }[],
+  current: (Omit<Entry, "role"> & { role: string | null })[],
   wanted: Entry[],
 ): boolean {
   const keys = (rows: typeof current): string =>
     rows
-      .map((row) => `${row.date}|${row.amountCents}|${row.role}`)
+      .map(
+        (row) =>
+          `${row.date}|${row.amountCents}|${row.role}|${row.paymentAllocationId ?? row.agreementId}`,
+      )
       .toSorted()
       .join("\n");
   return keys(current) === keys(wanted);

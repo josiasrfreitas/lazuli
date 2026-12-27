@@ -1,7 +1,14 @@
-import { reconcileLaterFacts, refreshCorrections } from "./settlement-corrections.js";
+import { settlementCorrections } from "@lazuli/domain";
+import { reconcileLaterFacts } from "./settlement-corrections.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
-import { adjustmentDate, standingCents } from "./settlement-history.js";
-import type { FinanceDatabase } from "./shared.js";
+import {
+  adjustmentDate,
+  isBackdatedCorrection,
+  listedBalanceCents,
+  settlementHistory,
+  standingCents,
+} from "./settlement-history.js";
+import { type FinanceDatabase, toDateOnlyString } from "./shared.js";
 
 type Adjustment = SettlementItem["adjustments"][number];
 const CHOSEN_ON_RECEIPT = new Set<NonNullable<Adjustment["role"]>>([
@@ -11,39 +18,74 @@ const CHOSEN_ON_RECEIPT = new Set<NonNullable<Adjustment["role"]>>([
   "RECEIPT_FORGIVENESS",
 ]);
 
+type Reversal = { installmentIds: string[]; staffUserId: string };
+
 /**
- * A cancelled receipt never happened, so what was granted or charged because of it goes too. Run
- * after recording the cancellation, under the installments' lock. Contractual interest stays: it
- * accrued by the calendar, with or without the receipt.
+ * A cancelled receipt never happened: what was granted or charged because of it goes too, and the
+ * other receipts are worked out again without it. Run after recording the cancellation, under the
+ * installments' lock. Contractual interest stays: it accrued by the calendar anyway.
  */
-export async function releaseCancelledEntries(
+export async function settleCancellation(
   database: FinanceDatabase,
-  input: { installmentIds: string[]; staffUserId: string },
+  input: Reversal,
 ): Promise<void> {
-  const items = await loadSettlementItems(database, input.installmentIds);
-  const released = items.flatMap((item) =>
-    item.adjustments.filter((row) => isUnearnedDiscount(item, row) || isCancelledCharge(item, row)),
-  );
-  if (released.length === 0) return refreshCorrections(database, input);
-  await database.installmentAdjustment.updateMany({
-    where: { id: { in: released.map((row) => row.id) } },
-    data: { deletedAt: new Date(), updatedById: input.staffUserId },
+  // Money already beyond the debt, from before these rules, must not stop a cancellation.
+  const loaded = await loadSettlementItems(database, input.installmentIds);
+  const items = loaded.filter((item) => listedBalanceCents(item) >= 0);
+  const installmentIds = items.map((item) => item.id);
+  await release(database, { ...input, select: isCancelledCharge, items });
+  await release(database, {
+    ...input,
+    select: isUnearnedDiscount,
+    items: await loadSettlementItems(database, installmentIds),
   });
-  await refreshCorrections(database, input);
+  await reconcileLaterFacts(database, { ...input, installmentIds });
+}
+
+/** A refund may be dated before other receipts, which then found more owed than they were told. */
+export async function settleRefund(database: FinanceDatabase, input: Reversal): Promise<void> {
+  const items = await loadSettlementItems(database, input.installmentIds);
   await reconcileLaterFacts(database, {
     ...input,
-    installmentIds: [...new Set(released.map((row) => row.installmentId))],
+    installmentIds: items.filter((item) => listedBalanceCents(item) >= 0).map((item) => item.id),
   });
 }
 
-/** The discount is only recorded when the receipts up to its date settle the installment. */
+async function release(
+  database: FinanceDatabase,
+  input: {
+    items: SettlementItem[];
+    staffUserId: string;
+    select: (item: SettlementItem, row: Adjustment) => boolean;
+  },
+): Promise<void> {
+  const ids = input.items.flatMap((item) =>
+    item.adjustments.filter((row) => input.select(item, row)).map((row) => row.id),
+  );
+  if (ids.length === 0) return;
+  await database.installmentAdjustment.updateMany({
+    where: { id: { in: ids } },
+    data: { deletedAt: new Date(), updatedById: input.staffUserId },
+  });
+}
+
+/**
+ * The discount is only recorded when the receipts up to its date settle the installment; without
+ * one of them it is no longer earned. A refund does not take it back: the payment was made.
+ */
 function isUnearnedDiscount(item: SettlementItem, row: Adjustment): boolean {
   if (row.role !== "RECEIPT_PUNCTUALITY") return false;
   const date = adjustmentDate(row);
-  const receivedCents = item.allocations
-    .filter((entry) => entry.paymentEntry.date.toISOString().slice(0, date.length) <= date)
-    .reduce((sum, entry) => sum + standingCents(entry), 0);
-  return receivedCents < item.amountCents + row.amountCents;
+  const cancelled = item.allocations.some(
+    (entry) =>
+      toDateOnlyString(entry.paymentEntry.date) <= date && standingCents(entry) < entry.amountCents,
+  );
+  if (!cancelled) return false;
+  const history = settlementHistory(
+    item,
+    item.adjustments.filter((entry) => !isBackdatedCorrection(entry)),
+  );
+  return settlementCorrections({ ...history, refunds: [] }, date).balanceCents > 0;
 }
 
 /** Fees, typed interest and waivers chosen on a receipt that no longer stands. */
