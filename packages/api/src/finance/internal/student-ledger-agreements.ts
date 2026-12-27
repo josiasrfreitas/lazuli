@@ -189,8 +189,6 @@ async function agree(
         lateFeeCents: 0,
         balanceCents: quote.balanceCents + quote.newInterestCents,
         newInterestCents: quote.newInterestCents,
-        // What the ledger charges of it is already in the charges.
-        lateFeeCents: 0,
       },
     },
   );
