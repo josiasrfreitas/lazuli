@@ -307,7 +307,7 @@ export function SetupReview({
     <div className={styles.fields}>
       {classStep && (
         <FormSection
-          title={copyPt.continuityNextClass}
+          title={copyPt.renewalNextRoom}
           action={
             <Button type="button" variant="text" size="inline" onClick={() => onEdit("class")}>
               {copyPt.edit}

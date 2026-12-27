@@ -479,9 +479,7 @@ function SetupHeader({
   return (
     <header className={styles.panelHeading}>
       <div>
-        <h2 tabIndex={-1}>
-          {wider && step === "review" ? copyPt.continuityCheck : setupTitles[step]}
-        </h2>
+        <h2 tabIndex={-1}>{wider && step === "review" ? copyPt.check : setupTitles[step]}</h2>
         <p>{introductions[step]}</p>
       </div>
       <div className="flex shrink-0 items-center gap-3 whitespace-nowrap">

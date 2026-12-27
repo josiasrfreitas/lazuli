@@ -159,7 +159,7 @@ function NoSuggestion({ kind, study }: { kind: ContinuityKind; study: Study }): 
 
 function coverageText(choice: ClassChoice): string {
   const { situation } = choice;
-  if (!situation?.lastEnd) return copyPt.continuityNoContract;
+  if (!situation?.lastEnd) return copyPt.noContract;
   const end = formatDateOnlyBR(situation.coveredUntil ?? situation.lastEnd);
   if (situation.status === "COVERED") return formatMessage(copyPt.formatContinuityCovered, end);
   if (!situation.coveredUntil) return formatMessage(copyPt.formatContinuityEnded, end);
@@ -256,7 +256,7 @@ export function classSummary(choice: ClassChoice): { value: string; detail: stri
       ),
     };
   if (!study || !room)
-    return { value: copyPt.continuityNoClassYet, detail: copyPt.continuityNoClassYetDetail };
+    return { value: copyPt.stillNoClass, detail: copyPt.continuityNoClassYetDetail };
   return {
     value: roomStage(study, { kind, room }),
     detail: formatMessage(

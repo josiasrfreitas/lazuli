@@ -86,7 +86,7 @@ function orderedRows({
   steps: readonly SetupStep[];
 }): SummaryRow[] {
   const rows: SummaryRow[] = [
-    { step: "class", title: copyPt.continuityNextClass, ...classStep },
+    { step: "class", title: copyPt.renewalNextRoom, ...classStep },
     ...contract,
   ];
   return steps.flatMap((step) => rows.filter((row) => row.step === step));

@@ -149,8 +149,8 @@ function flowSteps(choice: ClassChoice, agreeing: boolean): SetupStep[] {
 }
 
 function completeLabel(choice: ClassChoice, agreeing: boolean): string {
-  if (agreeing) return copyPt.continuityConfirm;
-  return choice.room ? copyPt.continuityConfirmClass : copyPt.continuitySave;
+  if (agreeing) return copyPt.confirmReEnrollment;
+  return choice.room ? copyPt.continuityConfirmClass : copyPt.save;
 }
 
 function ContinuityFlow({
@@ -252,7 +252,7 @@ function ContinuityLoading(): ReactElement {
             <h2>{copyPt.continuitySummary}</h2>
           </div>
           <div className={layout.summaryList}>
-            {row(copyPt.continuityNextClass)}
+            {row(copyPt.renewalNextRoom)}
             {row(copyPt.materials)}
             {row(copyPt.guardianAndTerm)}
           </div>
@@ -260,7 +260,7 @@ function ContinuityLoading(): ReactElement {
         <div className={layout.panel}>
           <header className={layout.panelHeading}>
             <div>
-              <h2>{copyPt.continuityNextClass}</h2>
+              <h2>{copyPt.renewalNextRoom}</h2>
               <p>{copyPt.continuityClassIntroduction}</p>
             </div>
           </header>

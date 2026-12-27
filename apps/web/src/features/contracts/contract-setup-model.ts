@@ -30,7 +30,7 @@ export type SetupErrors = FormProps["errors"];
 const PERCENT_DIVISOR = 100;
 
 export const setupTitles: Record<SetupStep, string> = {
-  class: copyPt.continuityNextClass,
+  class: copyPt.renewalNextRoom,
   parties: copyPt.guardianAndTerm,
   tuition: copyPt.tuitionPayments,
   material: copyPt.educationalMaterial,

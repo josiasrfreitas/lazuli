@@ -20,7 +20,7 @@ function nextButtonLabel(
   { completeLabel, wider }: { completeLabel: string; wider: boolean },
 ): string {
   if (!next) return completeLabel;
-  if (next === "review") return wider ? copyPt.continuityCheck : copyPt.checkContract;
+  if (next === "review") return wider ? copyPt.check : copyPt.checkContract;
   if (next === "material") return copyPt.goToMaterials;
   return copyPt.continue;
 }

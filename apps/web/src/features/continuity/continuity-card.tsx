@@ -42,9 +42,9 @@ export function ContinuityCard({
     );
   const plan = query.data && study ? nextPlan(query.data, study) : null;
   return (
-    <section className={styles.card} aria-label={copyPt.continuityNextClass} aria-busy={!plan}>
+    <section className={styles.card} aria-label={copyPt.renewalNextRoom} aria-busy={!plan}>
       <div className={styles.cardText}>
-        <h4>{copyPt.continuityNextClass}</h4>
+        <h4>{copyPt.renewalNextRoom}</h4>
         <p className={cn(styles.cardValue, arrival)}>
           {plan ? plan.title : <InlineSkeleton className="w-40" />}
         </p>
@@ -64,7 +64,7 @@ export function ContinuityCard({
           <UndoMove studentId={studentId} move={study.move} />
         )}
         <Button size="sm" variant="secondary" disabled={!plan} onClick={() => setOpen(true)}>
-          {plan?.action ?? copyPt.continuityDecide} <ArrowRight aria-hidden="true" />
+          {plan?.action ?? copyPt.reEnroll} <ArrowRight aria-hidden="true" />
         </Button>
       </div>
       {open && study && (
@@ -118,12 +118,12 @@ function nextPlan(data: Continuity, study: Study): Plan {
       action: copyPt.continuityFinish,
     };
   return {
-    title: copyPt.continuityToDecide,
+    title: copyPt.tbd,
     detail: nextStage
       ? formatMessage(copyPt.formatContinuityNextStage, nextStage.name)
       : formatMessage(copyPt.formatContinuityLastStage, study.stage.name),
     pending,
-    action: copyPt.continuityDecide,
+    action: copyPt.reEnroll,
   };
 }
 
@@ -147,7 +147,7 @@ function pendingItems(
     if (situation.status === "COVERED") return null;
     return situation.lastEnd
       ? formatMessage(copyPt.formatContinuityContractUntil, formatDateOnlyBR(situation.lastEnd))
-      : copyPt.continuityNoContract;
+      : copyPt.noContract;
   })();
   const stageId = room
     ? targetStageId(study, { kind: study.proposal?.kind ?? "ADVANCE", room })

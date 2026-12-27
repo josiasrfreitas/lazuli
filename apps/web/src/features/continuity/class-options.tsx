@@ -29,7 +29,7 @@ export function seatsLabel({ taken, capacity, full }: NextClass): string {
 
 export function roomSchedule(room: NextClass): string {
   return [
-    room.slots.length > 0 ? compactSchedule(room.slots) : copyPt.continuityNoSchedule,
+    room.slots.length > 0 ? compactSchedule(room.slots) : copyPt.timetableToSet,
     room.teacher ?? copyPt.continuityNoTeacher,
   ].join(" · ");
 }
@@ -87,7 +87,7 @@ function RoomOption({
         <>
           {roomStage(study, { kind: choice.kind, room })}
           {suggested && <Badge variant="info">{copyPt.continuitySuggested}</Badge>}
-          {!room.classId && <Badge variant="neutral">{copyPt.continuityPlanned}</Badge>}
+          {!room.classId && <Badge variant="neutral">{copyPt.planned}</Badge>}
         </>
       }
       detail={
@@ -125,7 +125,7 @@ export function ClassOptions({
   const rooms = visibleRooms(choice, all);
   return (
     <fieldset className={styles.classes} aria-invalid={Boolean(choice.errors.room)}>
-      <legend className="sr-only">{copyPt.continuityNextClass}</legend>
+      <legend className="sr-only">{copyPt.renewalNextRoom}</legend>
       <div className={styles.options}>
         {rooms.map((room) => (
           <RoomOption key={room.key} room={room} study={study} choice={choice} />
@@ -134,7 +134,7 @@ export function ClassOptions({
           value={NO_CLASS}
           checked={choice.room === null}
           choose={choice.chooseRoom}
-          title={copyPt.continuityNoClassYet}
+          title={copyPt.stillNoClass}
           detail={copyPt.continuityNoClassYetDetail}
         />
       </div>
@@ -151,7 +151,7 @@ export function ClassOptions({
           className="justify-self-start"
           onClick={() => setAll(true)}
         >
-          {formatMessage(copyPt.formatContinuityAllClasses, classes.length)}
+          {formatMessage(copyPt.formatViewAllClasses, classes.length)}
         </Button>
       )}
     </fieldset>
