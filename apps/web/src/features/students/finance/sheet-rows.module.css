@@ -196,6 +196,10 @@
   color: var(--warning);
 }
 
+.rows .named input {
+  padding-left: 0.625rem;
+}
+
 .named input[data-optional]::placeholder {
   color: var(--foreground);
 }
