@@ -12,6 +12,7 @@ import {
   InlineSkeleton,
   toastManager,
 } from "@lazuli/ui";
+import type { ContinuityKind } from "@lazuli/domain";
 import copyPt from "../../i18n/pt";
 import { trpc } from "~/lib/trpc";
 import { ContractConfirmationNotice } from "~/features/contracts/contract-confirmation-notice";
@@ -31,6 +32,8 @@ export type ContinuityDialogProps = {
   progressId?: string | undefined;
   /** The contract to renew, when the way here already chose one. */
   contractId?: string | undefined;
+  /** How the student goes on, when the way here already says it. */
+  kind?: ContinuityKind | undefined;
   /** The name of the button that opened it. */
   title: string;
   onClose: () => void;
@@ -148,7 +151,7 @@ function ContinuityBody({
   ...session
 }: Session & {
   data: Continuity;
-  start: Pick<ContinuityDialogProps, "progressId" | "contractId">;
+  start: Pick<ContinuityDialogProps, "progressId" | "contractId" | "kind">;
 }): ReactElement {
   const choice = useClassChoice(data, start);
   const renewedId = choice.situation?.renewedId ?? null;

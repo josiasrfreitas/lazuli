@@ -3,6 +3,7 @@ import type { FinanceSettings, Prisma } from "@lazuli/db";
 import { settleRegistrations } from "@lazuli/db/registrations";
 import { nearestContractUnits, priceAfterDiscountCents } from "@lazuli/domain";
 import { follows, lastDay, overlap } from "@lazuli/domain/registration-dates";
+import { stayOutside } from "@lazuli/domain/student-ledger";
 import type { LedgerEnrollment, LedgerSheet, StudentLedger } from "@lazuli/validators";
 import { badRequest, conflict } from "../../trpc/errors.js";
 import { termsOn } from "./student-ledger-charge.js";
@@ -12,7 +13,7 @@ import { recordEnrollment } from "./student-ledger-registration.js";
 import { writeRisk } from "./student-ledger-risk.js";
 import type { WrittenSheet } from "./student-ledger-sheet-record.js";
 import { percentOf } from "./student-ledger-terms.js";
-import { dateBR, toDateOnly } from "./shared.js";
+import { toDateOnly } from "./shared.js";
 
 type Known = Facts & Pick<StudentLedger, "details">;
 type Prior = Prisma.ContractGetPayload<Record<string, never>>;
@@ -58,10 +59,8 @@ function assertSheet(
       "Para encerrar a matrícula atual hoje, coloque a turma nova como entrada, e não como mudança de turma.",
     );
   for (const { name, from, to } of classes) {
-    if (from < start)
-      throw badRequest(
-        `A turma ${name} começa em ${dateBR(from)}, antes da matrícula. Ajuste uma das duas datas.`,
-      );
+    const outside = stayOutside({ name, from }, { start, end });
+    if (outside) throw badRequest(outside.message);
     if (to !== null && (to < from || to > today))
       throw badRequest(`Confira a saída da turma ${name}: ela é depois da entrada e até hoje.`);
   }
@@ -134,7 +133,8 @@ function rateOf(
   return known.find((pct) => pct !== null && inMoney(pct) === cents) ?? percentOf(cents, base);
 }
 
-type School = FinanceSettings & { tuitionCeilingCents: number };
+/** Null while the school has not filled its settings in; what was typed is agreed all the same. */
+type School = FinanceSettings | null;
 function termsData(
   { terms, monthly }: { terms: Terms; monthly: number | null },
   { school, prior }: { school: School; prior: Prior | null },
@@ -158,7 +158,11 @@ function termsData(
     {
       cents: punctuality,
       base,
-      known: [known("punctualityDiscountPct"), standard, school.punctualityDiscountPct.toNumber()],
+      known: [
+        known("punctualityDiscountPct"),
+        standard,
+        school?.punctualityDiscountPct.toNumber() ?? null,
+      ],
     },
     (pct) => inMoney(null, pct).punctuality,
   );
@@ -169,7 +173,10 @@ function termsData(
       {
         cents: interest,
         base,
-        known: [known("interestRatePctMonthly"), school.interestRatePctMonthly?.toNumber() ?? null],
+        known: [
+          known("interestRatePctMonthly"),
+          school?.interestRatePctMonthly?.toNumber() ?? null,
+        ],
       },
       (pct) => inMoney(pct, null).interest,
     ),
@@ -201,11 +208,24 @@ function priceData(
   };
 }
 
-async function schoolSettings({ database }: LedgerContext): Promise<School> {
-  const school = await database.financeSettings.findUnique({ where: { id: "singleton" } });
-  if (!school?.tuitionCeilingCents || school.maximumDiscountPct === null)
-    throw badRequest("Configure os ajustes financeiros antes de criar um contrato.");
-  return { ...school, tuitionCeilingCents: school.tuitionCeilingCents };
+type References = Pick<
+  Prisma.ContractUncheckedCreateInput,
+  "tuitionCeilingCents" | "maximumDiscountPct" | "cancellationFeePct"
+>;
+const ANY_DISCOUNT_PCT = 100;
+/**
+ * Reference prices only warn, so a renewal keeps the ones it was agreed by. The database wants the
+ * first two; with nobody to say them, they are the ones that never warn about this contract.
+ */
+function referencesOf(
+  { school, prior }: { school: School; prior: Prior | null },
+  fullMonthly: number,
+): References {
+  return {
+    tuitionCeilingCents: prior?.tuitionCeilingCents ?? school?.tuitionCeilingCents ?? fullMonthly,
+    maximumDiscountPct: prior?.maximumDiscountPct ?? school?.maximumDiscountPct ?? ANY_DISCOUNT_PCT,
+    cancellationFeePct: (prior ? prior.cancellationFeePct : school?.cancellationFeePct) ?? null,
+  };
 }
 
 async function createContract(
@@ -221,7 +241,7 @@ async function createContract(
   const { enrollment, sheet, prior, payerId } = input;
   const { id, contractId, start, end, monthly, rules } = enrollment;
   if (!payerId) throw badRequest("Escolha quem paga esta matrícula e salve de novo.");
-  const school = await schoolSettings(context);
+  const school = await database.financeSettings.findUnique({ where: { id: "singleton" } });
   const planned = sheet.plannedBooks ?? [];
   if (new Set(planned.map(({ stageId }) => stageId)).size < planned.length)
     throw badRequest("O mesmo livro aparece duas vezes no contrato.");
@@ -238,11 +258,8 @@ async function createContract(
       startsOn: toDateOnly(start),
       endsOn: toDateOnly(end),
       durationMonths: end > start ? nearestContractUnits({ start, end }) : 1,
-      // Reference prices only warn, so a renewal keeps the ones it was agreed by.
-      tuitionCeilingCents: prior?.tuitionCeilingCents ?? school.tuitionCeilingCents,
-      maximumDiscountPct: prior?.maximumDiscountPct ?? school.maximumDiscountPct,
-      cancellationFeePct: prior ? prior.cancellationFeePct : school.cancellationFeePct,
       ...priceData(monthly, sheet.scholarship),
+      ...referencesOf({ school, prior }, sheet.scholarship?.monthly ?? monthly ?? 0),
       ...termsData({ terms: rules[0]!.terms, monthly }, { school, prior }),
       plannedBooks: {
         create: planned.map(({ stageId, semester, cents }, index) => ({

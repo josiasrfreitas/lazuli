@@ -1,4 +1,4 @@
-import { contractSignature, signatureSelect } from "./signature.js";
+import { contractSignature, signatureSelect, signedPlans } from "./signature.js";
 import type { TransactionClient } from "@lazuli/db";
 import { ledgerQuery } from "./installments-query.js";
 type Item = { status: string; dueDate: string };
@@ -72,6 +72,10 @@ export async function renewalFinance(
     orderBy: [{ endsOn: { sort: "desc", nulls: "last" } }, { id: "asc" }],
   });
   const chosen = chooseContracts(contracts, { today, start });
+  const changed = await signedPlans(
+    db,
+    [...chosen.values()].map(({ id }) => id),
+  );
   const orderIds = [...chosen.values()].flatMap((item) => item.orders.map((order) => order.id));
   const installments =
     orderIds.length > 0
@@ -110,7 +114,7 @@ export async function renewalFinance(
           enrollment: payment(all.filter((installment) => installment.origin === "ENROLLMENT_FEE")),
           material,
           contractId: row.id,
-          signature: contractSignature(row),
+          signature: contractSignature(row, changed.get(row.id)),
         },
       ] as const;
     }),

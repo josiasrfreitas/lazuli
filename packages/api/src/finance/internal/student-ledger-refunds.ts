@@ -1,11 +1,7 @@
-import type { Prisma } from "@lazuli/db";
 import type { LedgerCharge } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { settleRefund } from "./payment-cancellation.js";
-import { remainingAllocationCents } from "./payment-net.js";
-import { toDateOnlyString } from "./shared.js";
-import { NO_METHOD } from "./student-ledger-query.js";
-import { ofReceipts, refundReceipt } from "./student-ledger-cancel.js";
+import { followReceipt, ofReceipts, refundReceipt } from "./student-ledger-cancel.js";
 import type { LedgerContext } from "./student-ledger-context.js";
 
 type Receipt = LedgerCharge["receipts"][number];
@@ -48,30 +44,16 @@ async function giveBack(
   return touched;
 }
 
-const refundSelect = {
-  id: true,
-  deletedAt: true,
-  occurredOn: true,
-  refundMethod: true,
-  refundReference: true,
-  reason: true,
+type Found = {
+  id: string;
+  deletedAt: Date | null;
   allocations: {
-    select: {
-      amountCents: true,
-      allocation: {
-        select: {
-          installmentId: true,
-          amountCents: true,
-          reversals: {
-            where: { deletedAt: null, reversal: { deletedAt: null } },
-            select: { amountCents: true },
-          },
-        },
-      },
-    },
-  },
-} as const;
-type Found = Prisma.PaymentReversalGetPayload<{ select: typeof refundSelect }>;
+    id: string;
+    amountCents: number;
+    paymentAllocationId: string;
+    allocation: { installmentId: string };
+  }[];
+};
 
 /** The refunds that explain the difference, the newest first; none when they do not add up. */
 function explaining(rows: Found[], cents: number): Found[] {
@@ -85,41 +67,12 @@ function explaining(rows: Found[], cents: number): Found[] {
   return left === 0 ? chosen : [];
 }
 
-/** Whether the entries it came from still hold the money; one entered again has others. */
-const stillFits = ({ allocations }: Found): boolean =>
-  allocations.every(
-    ({ amountCents, allocation }) => remainingAllocationCents(allocation) >= amountCents,
-  );
-
-/** The same money given back on the same day, from the entries that the receipt has now. */
-async function giveBackAgain(
-  context: LedgerContext,
-  { pair, rows }: { pair: Pair; rows: Found[] },
-): Promise<string[]> {
-  const { chargeId, before } = pair;
-  const touched: string[] = [];
-  for (const { occurredOn, refundMethod, refundReference, reason, allocations } of rows)
-    touched.push(
-      ...(await refundReceipt(context, {
-        chargeId,
-        paidOn: before.on,
-        refund: {
-          receiptId: before.id,
-          on: toDateOnlyString(occurredOn),
-          method: refundMethod ?? NO_METHOD,
-          ...(refundReference !== null && { reference: refundReference }),
-          ...(reason !== null && { reason }),
-          cents: allocations.reduce((sum, { amountCents }) => sum + amountCents, 0),
-        },
-      })),
-    );
-  return touched;
-}
-
 /** Undoing a refund takes it off the books as if it never was; redoing it brings the same back. */
-async function flipRefunds(context: LedgerContext, pair: Pair): Promise<string[]> {
+async function flipRefunds(
+  context: LedgerContext,
+  { chargeId, before, after }: Pair,
+): Promise<string[]> {
   const { database, now: clock } = context;
-  const { chargeId, before, after } = pair;
   const returned = after.cents - before.cents;
   const rows = await database.paymentReversal.findMany({
     where: {
@@ -132,12 +85,32 @@ async function flipRefunds(context: LedgerContext, pair: Pair): Promise<string[]
       },
     },
     orderBy: returned > 0 ? { createdAt: "desc" } : { deletedAt: "desc" },
-    select: refundSelect,
+    select: {
+      id: true,
+      deletedAt: true,
+      allocations: {
+        select: {
+          id: true,
+          amountCents: true,
+          paymentAllocationId: true,
+          allocation: { select: { installmentId: true } },
+        },
+      },
+    },
   });
   const chosen = explaining(rows, Math.abs(returned));
   if (chosen.length === 0) return [];
-  if (returned < 0 && !chosen.every((row) => stillFits(row)))
-    return giveBackAgain(context, { pair, rows: chosen });
+  if (returned < 0)
+    await followReceipt(context, {
+      receipt: { chargeId, receiptId: after.id },
+      lines: chosen.flatMap(({ id: paymentReversalId, allocations }) =>
+        allocations.map(({ paymentAllocationId: allocationId, ...line }) => ({
+          ...line,
+          paymentReversalId,
+          allocationId,
+        })),
+      ),
+    });
   await database.paymentReversal.updateMany({
     where: { id: { in: chosen.map(({ id }) => id) }, deletedAt: {} },
     data: { deletedAt: returned > 0 ? clock : null },

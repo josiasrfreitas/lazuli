@@ -93,7 +93,7 @@ function WordingReview({ file }: { file: ContractFile }): ReactElement {
           .filter(Boolean)
           .join(". ")}
       </p>
-      {draft.materialConditions.map((line) => (
+      {[...draft.priceConditions, ...draft.materialConditions].map((line) => (
         <p key={line}>{line}</p>
       ))}
       {draft.clauseReview.length > 0 && (

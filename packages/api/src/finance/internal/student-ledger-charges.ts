@@ -158,6 +158,7 @@ export async function createCharge(context: LedgerContext, owed: NewOwed): Promi
       sequenceNumber: (_max.sequenceNumber ?? 0) + 1,
       amountCents: charge.cents,
       dueDate: toDateOnly(charge.due),
+      ofDay: charge.ofDay ?? null,
       description: charge.description || null,
       recordedLate: charge.past,
       ...context.planned.get(charge.id),
@@ -200,16 +201,35 @@ async function writeFields(
 ): Promise<void> {
   const cents = wanted.cents - now.cents;
   const renamed = wanted.description !== now.description;
-  if (cents === 0 && !renamed && wanted.past === now.past) return;
+  const held = wanted.ofDay !== now.ofDay;
+  if (cents === 0 && !renamed && !held && wanted.past === now.past) return;
   if (wanted.cents <= 0) throw badRequest(`${chargeTitle(now)}: informe um valor maior que zero.`);
   await database.installment.update({
     where: { id: now.id },
     data: {
       ...(cents !== 0 && { amountCents: { increment: cents } }),
-      ...(renamed && { description: wanted.description || null }),
+      // Empty is said apart from never written, which reads the name of the order.
+      ...(renamed && { description: wanted.description }),
+      ofDay: wanted.ofDay ?? null,
       recordedLate: wanted.past,
       updatedById: actor.id,
     },
+  });
+}
+
+/** The name of a single charge is the name of its order, which every other list reads. */
+async function writeName(
+  { database, actor }: LedgerContext,
+  { change: { now, wanted }, orderId }: { change: Change; orderId: string },
+): Promise<void> {
+  if (wanted.description === now.description || wanted.kind !== "OTHER") return;
+  const others = await database.installment.count({
+    where: { orderId, id: { not: now.id }, deletedAt: null },
+  });
+  if (others > 0) return;
+  await database.order.update({
+    where: { id: orderId },
+    data: { description: wanted.description || null, updatedById: actor.id },
   });
 }
 
@@ -261,6 +281,7 @@ async function changeCharge(
   const from = await takeAgreementsBack(context, change);
   if (!wanted.extended) await writeDue(context, { id: now.id, from, to: wanted.due });
   await writeFields(context, change);
+  await writeName(context, { change, orderId: orderId ?? row.orderId });
   return orderId;
 }
 

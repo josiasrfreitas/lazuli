@@ -41,14 +41,8 @@ function CachedEditor(): ReactElement {
   useQueryClient().setDefaultOptions({ queries: { retry: false, staleTime: 30_000 } });
   return (
     <ContractEditorDialog
-      contract={{
-        id: CONTRACT,
-        startsOn: "2026-01-01",
-        endsOn: "2026-12-31",
-        status: "CURRENT",
-        orderIds: [],
-        classes: [],
-      }}
+      contractId={CONTRACT}
+      name="01/01/2026 a 31/12/2026"
       today="2026-02-01"
       onClose={() => {}}
     />

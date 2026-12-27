@@ -33,10 +33,20 @@ const LONGEST_MONTH = 31;
 export function fallsOn(iso: string, day: number): boolean {
   return addMonths(iso, 0, day) === iso;
 }
-/** The end of a period some months away; one that ends with the month still does. */
-export function endAfter(end: string, months: number): string {
-  return addMonths(end, months, fallsOn(end, LONGEST_MONTH) ? LONGEST_MONTH : dayOf(end));
+/** The day an end follows: the one a short month held back, or the last of the month. */
+export function dayOfEnd({
+  end,
+  endOfDay,
+}: {
+  end: string;
+  endOfDay?: number | undefined;
+}): number {
+  if (endOfDay !== undefined && fallsOn(end, endOfDay)) return endOfDay;
+  return fallsOn(end, LONGEST_MONTH) ? LONGEST_MONTH : dayOf(end);
 }
+/** Whether the date has to remember the day it should be on; the last of a month tells it alone. */
+export const holdsBack = (iso: string, day: number): boolean =>
+  dayOf(iso) < day && !(day === LONGEST_MONTH && fallsOn(iso, LONGEST_MONTH));
 export function monthsBetween(from: string, to: string): number {
   return (yearOf(to) - yearOf(from)) * MONTHS + monthOf(to) - monthOf(from);
 }

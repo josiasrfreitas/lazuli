@@ -6,10 +6,16 @@ import type { SchoolTerms } from "./sheet-state";
 const FRESH_MS = 300_000;
 
 /** What Settings offers a new contract; null when the school has not written it yet. */
-export function useSchoolTerms(enabled: boolean): { terms: SchoolTerms | null; loading: boolean } {
+export function useSchoolTerms(enabled: boolean): {
+  terms: SchoolTerms | null;
+  loading: boolean;
+  /** Known to be missing, and not only on its way. */
+  unset: boolean;
+} {
   const { data, isPending } = trpc.finance.readContractOffer.useQuery(undefined, {
     enabled,
-    staleTime: FRESH_MS,
+    // Whoever goes to Settings to write them finds them here when coming back.
+    staleTime: ({ state }) => (state.data ? FRESH_MS : 0),
   });
   const terms = useMemo(
     () =>
@@ -23,7 +29,7 @@ export function useSchoolTerms(enabled: boolean): { terms: SchoolTerms | null; l
         : null,
     [enabled, data],
   );
-  return { terms, loading: enabled && isPending };
+  return { terms, loading: enabled && isPending, unset: enabled && data === null };
 }
 /** Asked for when the pointer or the focus reaches "Nova matrícula". */
 export function useWarmTerms(): () => void {

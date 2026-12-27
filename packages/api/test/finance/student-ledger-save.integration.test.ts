@@ -21,6 +21,7 @@ import {
   type LedgerCharge,
   type StudentLedger,
 } from "@lazuli/validators";
+import { readStudentLedgers } from "../../src/finance/internal/student-ledger.js";
 import { ledgerPage, newCharge, sibling, type LedgerPage } from "../support/ledger-scenario.js";
 import { now, scenario, type Scene } from "../support/restructure-scenario.js";
 
@@ -566,6 +567,13 @@ void test("one payment covers another student's charge, and goes back whole or n
       studentName: fullName,
     });
     assert.equal(page.ledger.details.payments[receiptId]?.registeredIn, null);
+    // The lists read several students at once, and where the money was registered with them.
+    const studentIds = [page.studentId, studentId];
+    const together = await readStudentLedgers(scene.tx, { studentIds, now });
+    assert.deepEqual(
+      new Map(together.map((ledger) => [ledger.studentId, ledger])),
+      new Map([page.ledger, other.ledger].map((ledger) => [ledger.studentId, ledger])),
+    );
     const payment = await scene.tx.paymentEntry.findUniqueOrThrow({
       where: { id: paymentId },
       include: { allocations: true },

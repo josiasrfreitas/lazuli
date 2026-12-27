@@ -25,6 +25,9 @@ const cents = z
   .nonnegative("O valor não pode ser negativo.")
   .max(MAX_CENTS, "O valor passa do limite de R$ 21.474.836,47.");
 
+const LONGEST_MONTH = 31;
+const dayOfMonthSchema = z.number().int().min(1).max(LONGEST_MONTH);
+
 /** Null was never agreed; zero was agreed as "none". Every term is money, never a percentage. */
 const termsSchema = z
   .object({
@@ -64,6 +67,8 @@ export const ledgerEnrollmentSchema = z
     agreed: z.boolean(),
     start: civilDateSchema,
     end: civilDateSchema,
+    /** The day of the month the end really falls on, while a short month holds it back. */
+    endOfDay: dayOfMonthSchema.optional(),
     endedOn: civilDateSchema.nullable(),
     /** Null while unknown, and for a full scholarship. */
     monthly: cents.nullable(),
@@ -78,7 +83,14 @@ export const ledgerEnrollmentSchema = z
   .strict();
 
 const receiptSchema = z
-  .object({ id, on: civilDateSchema, cents, method: paymentMethodSchema.nullable() })
+  .object({
+    id,
+    on: civilDateSchema,
+    cents,
+    method: paymentMethodSchema.nullable(),
+    /** Given back before the due date was corrected: the charge is as if it had never come in. */
+    uncounted: cents.optional(),
+  })
   .strict();
 
 /** What the received money was for, written when it is registered and never worked out again. */
@@ -119,6 +131,8 @@ export const ledgerChargeSchema = z
     description: z.string().trim().max(MAX_TEXT, `Use até ${MAX_TEXT} caracteres na descrição.`),
     enrollmentId: id.nullable(),
     due: civilDateSchema,
+    /** The day of the month it really falls on, while a short month holds it back. */
+    ofDay: dayOfMonthSchema.optional(),
     /** The agreed amount, before any discount, late fee or interest. */
     cents,
     /** Terms of this charge alone; an absent one follows the enrollment, null is without it. */
@@ -143,6 +157,8 @@ const ledgerChangeSchema = z
     at: z.string().datetime(),
     text: z.string(),
     undone: z.boolean(),
+    /** The payer it put on record, who stays there when it is undone. */
+    newPayer: z.string().nullable().optional(),
     enrollments: z.array(
       z
         .object({
@@ -174,6 +190,22 @@ const ledgerChangeSchema = z
     ),
   })
   .strict();
+
+/** The tuition plan of a contract on the day it was signed. */
+const signedPlanSchema = z
+  .object({
+    count: z.number().int(),
+    totalCents: z.number().int(),
+    endsOn: civilDateSchema.nullable(),
+  })
+  .strict();
+export type SignedPlan = z.infer<typeof signedPlanSchema>;
+/**
+ * What was signed, when the plan is another by now; null while they are the same. "unknown" is a
+ * contract that changed after it was signed, before anyone kept what was signed.
+ */
+const signedPlanNowSchema = z.union([signedPlanSchema, z.literal("unknown")]).nullable();
+export type SignedPlanNow = z.infer<typeof signedPlanNowSchema>;
 
 const payerSchema = z.object({ id, name: z.string() }).strict();
 
@@ -229,6 +261,7 @@ const ledgerDetailsSchema = z
           payer: payerSchema,
           signedOn: civilDateSchema.nullable(),
           signatureVersion: z.number().int(),
+          signedPlan: signedPlanNowSchema,
           scholarshipPct: z.number(),
           scholarshipAgreement: z.string().nullable(),
         })
@@ -676,12 +709,17 @@ export const saveStudentLedgerInputSchema = z
     message: "Escolha um pagador já cadastrado ou cadastre outro, não os dois.",
   });
 
-/** People on record with a CPF or RG, to be offered before the same person is written again. */
+/**
+ * People on record with a CPF or RG or, when one side has neither, with the same name and e-mail:
+ * to be offered before the same person is written again.
+ */
 export const payersWithDocumentInputSchema = z
   .object({
     documentNumber: z.string().trim().max(MAX_TEXT).optional(),
     /** Compared with the main documents too, as those are with the additional RG on record. */
     additionalRg: z.string().trim().max(MAX_TEXT).optional(),
+    name: z.string().trim().max(MAX_TEXT).optional(),
+    email: z.string().trim().max(MAX_TEXT).optional(),
   })
   .strict();
 

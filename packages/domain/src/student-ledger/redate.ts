@@ -148,9 +148,10 @@ function neverAgreed(ledger: LedgerFacts, charge: Charge, due: string): Charge {
  * The date was typed wrong. More time already given now lasts until the new one; no agreement can
  * end before the day it was made, so with an older date there was none.
  */
-export function withDue(ledger: LedgerFacts, charge: Charge, due: string): Charge {
+export function withDue(ledger: LedgerFacts, row: Charge, due: string): Charge {
+  const { ofDay: _held, ...charge } = row;
   const { extended } = charge;
-  if (due === charge.due) return charge;
+  if (due === charge.due) return row;
   if (!extended) return { ...charge, due };
   if (due <= extended.on) return neverAgreed(ledger, charge, due);
   return { ...charge, due, extended: { ...extended, from: due } };

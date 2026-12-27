@@ -186,6 +186,7 @@ async function agree(
         newDueDate: agreed.due === due ? null : agreed.due,
         chargesCents,
         reductionCents,
+        lateFeeCents: 0,
         balanceCents: quote.balanceCents + quote.newInterestCents,
         newInterestCents: quote.newInterestCents,
         // What the ledger charges of it is already in the charges.
@@ -211,7 +212,7 @@ async function agreeAgain(
       where: { id },
       data: { dueDate: first.previousDueDate, updatedById: actor.id },
     });
-    if (item.allocations.length > 0) await replayReceipts(context, [id]);
+    if (item.allocations.length > 0) await replayReceipts(context, { ids: [id], isRedated: false });
   }
   for (const row of chain.slice(kept))
     await agree(context, {

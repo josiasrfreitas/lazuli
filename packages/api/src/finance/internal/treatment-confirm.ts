@@ -54,6 +54,7 @@ type PersistedLine = Pick<
   | "previousDueDate"
   | "newDueDate"
   | "chargesCents"
+  | "lateFeeCents"
   | "reductionCents"
   | "balanceCents"
   | "newInterestCents"

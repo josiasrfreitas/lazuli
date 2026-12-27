@@ -77,6 +77,7 @@
   grid-column: 2;
 }
 
+.group[data-layout="beside"] > p,
 .group[data-layout="beside"] > .risk {
   grid-column: 1 / -1;
 }

@@ -70,8 +70,8 @@ export type SheetState = {
   goingByHand: boolean;
   /** Catalog books, by the line that charges them. */
   books: Record<string, string>;
-  /** What the screen said each of them costs; the server refuses it when it changed. */
-  seenPrices: Record<string, number | null>;
+  /** What each of them costs, as the screen said when it was chosen. */
+  prices: Record<string, number | null>;
   /** Why a catalog book goes out for nothing, by its line. Being here is what makes it free. */
   gifts: Record<string, string>;
   /** Asked only when the record has nobody. */
@@ -96,7 +96,7 @@ const NOT_ASKED = {
   going: null,
   goingByHand: false,
   books: {},
-  seenPrices: {},
+  prices: {},
   gifts: {},
   payer: null,
   scholarship: null,
@@ -439,7 +439,7 @@ export function withBook(
   const next = {
     ...named,
     books: choice.stageId ? { ...books, [id]: choice.stageId } : books,
-    seenPrices: { ...state.seenPrices, [id]: price },
+    prices: { ...state.prices, [id]: price },
   };
   return choice.stageId ? next : withPrice(next, id, choice.name ? priceOf(next, id) : null);
 }

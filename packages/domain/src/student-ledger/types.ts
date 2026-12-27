@@ -5,7 +5,14 @@ export type LedgerKind = "TUITION" | "ENROLLMENT_FEE" | "MATERIAL" | "OTHER";
 export type TermName = "lateFee" | "interest" | "punctuality" | "discount";
 /** In cents. `null` was never agreed; `0` was agreed as "none". */
 export type LedgerTerms = Record<TermName, number | null>;
-export type Receipt = { id: string; on: string; cents: number; method: string | null };
+export type Receipt = {
+  id: string;
+  on: string;
+  cents: number;
+  method: string | null;
+  /** Given back before the due date was corrected: the charge is as if it had never come in. */
+  uncounted?: number | undefined;
+};
 export type Credit = { from: string; cents: number };
 
 /** What the received money was for. It is written once, when the money is registered. */
@@ -40,6 +47,8 @@ export type Charge = {
   description: string;
   enrollmentId: string | null;
   due: string;
+  /** The day of the month it really falls on, while a short month holds it back. */
+  ofDay?: number | undefined;
   cents: number;
   /** What this charge has of its own. Absent follows the enrollment; `null` is without it. */
   own: { [name in TermName]?: number | null | undefined };
@@ -74,6 +83,8 @@ export type LedgerEnrollment = {
   agreed: boolean;
   start: string;
   end: string;
+  /** The day of the month the end really falls on, while a short month holds it back. */
+  endOfDay?: number | undefined;
   endedOn: string | null;
   monthly: number | null;
   /** Tuitions it had before, so an installment left behind can still follow. */

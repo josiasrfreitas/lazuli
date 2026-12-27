@@ -105,11 +105,86 @@ void test("the chosen ones, or all that are open, go forward and back to where t
     today: TODAY,
   });
   assert.deepEqual(
-    some.kept.map(({ id }) => id),
-    ["c0"],
+    some.kept.map(({ charge: { id }, why }) => [id, why]),
+    [["c0", "paid"]],
   );
   assert.deepEqual(dues(some.ledger), MONTH_ENDS.with(2, "2027-03-31"));
   assert.equal(endOf(some.ledger), "2027-04-30");
+});
+
+void test("one alone never changes the end, and it comes back to its day after a short month", () => {
+  const start = monthEnds();
+  const alone = editCharge(start, { id: "c4", fields: { due: "2027-06-15" }, today: TODAY });
+  assert.deepEqual([endOf(alone.ledger), dues(alone.ledger).at(-1)], ["2027-04-30", "2027-06-15"]);
+  const priced = editCharge(alone.ledger, { id: "c4", fields: { cents: 100 }, today: TODAY });
+  assert.equal(endOf(priced.ledger), "2027-04-30");
+  for (const [year, february] of [
+    [2026, "2027-02-28"],
+    [2027, "2028-02-29"],
+  ] as const) {
+    const series = ledger(
+      [1, 2, 3].map((month) => charge(`p${month}`, `${year}-0${month}-15`)),
+      `${year}-12-30`,
+    );
+    const ends = [1, 1, 10, -12, 2, -2].reduce<{ now: LedgerFacts; ends: string[] }>(
+      ({ now, ends: seen }, months) => {
+        const next = shiftTuition(now, { enrollmentId: "m1", months, today: `${year}-01-01` })!;
+        return { now: next.ledger, ends: [...seen, endOf(next.ledger)] };
+      },
+      { now: series, ends: [] },
+    );
+    assert.deepEqual(ends.ends, [
+      `${year + 1}-01-30`,
+      february,
+      `${year + 1}-12-30`,
+      `${year}-12-30`,
+      february,
+      `${year}-12-30`,
+    ]);
+    assert.deepEqual(ends.now.enrollments, series.enrollments);
+    assert.deepEqual(ends.now.charges, series.charges);
+  }
+  const loose = {
+    ...ledger([{ ...charge("x", "2027-01-30"), kind: "OTHER", enrollmentId: null }]),
+  };
+  const shift = (from: LedgerFacts, months: number): LedgerFacts =>
+    editMany(from, { ids: ["x"], deed: { do: "months", months }, today: TODAY }).ledger;
+  assert.deepEqual(dues(shift(loose, 1)), ["2027-02-28"]);
+  assert.deepEqual(shift(shift(loose, 1), -1).charges, loose.charges);
+  assert.deepEqual(dues(shift(shift(loose, 1), 1)), ["2027-03-30"]);
+});
+
+void test("what stays when the enrollment moves is told with the reason of each one", () => {
+  const partial = { id: "r", on: "2026-12-20", cents: 5_000, method: null };
+  const settled = { punctual: 0, lateFee: 0, interest: 0, forgiven: 0, excess: 0, pending: 0 };
+  const start = ledger([
+    { ...charge("a", "2026-12-31"), ...paid },
+    { ...charge("b", "2027-01-31"), receipts: [partial], settled },
+    { ...charge("c", "2027-02-28"), extended: { on: TODAY, owed: 0, from: "2027-02-28" } },
+    charge("d", "2027-03-31"),
+  ]);
+  const whole = shiftTuition(start, { enrollmentId: "m1", months: 1, today: TODAY })!;
+  assert.deepEqual(
+    whole.kept.map(({ charge: { id }, why }) => [id, why]),
+    [
+      ["b", "partial"],
+      ["c", "agreed"],
+    ],
+  );
+  assert.deepEqual(dues(whole.ledger), ["2026-12-31", "2027-01-31", "2027-02-28", "2027-04-30"]);
+  const chosen = editMany(start, {
+    ids: ["a", "b", "c", "d"],
+    deed: { do: "months", months: 1 },
+    today: TODAY,
+  });
+  assert.deepEqual(
+    chosen.kept.map(({ charge: { id }, why }) => [id, why]),
+    [
+      ["a", "paid"],
+      ["c", "agreed"],
+    ],
+  );
+  assert.deepEqual(dues(chosen.ledger), ["2026-12-31", "2027-02-28", "2027-02-28", "2027-04-30"]);
 });
 
 void test("an open enrollment says how many move, and one with nothing open says so", () => {

@@ -5,7 +5,9 @@ import { useEffect, useId, useRef, useState, type ReactElement, type RefObject }
 import { Button, InlineSkeleton, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 import motion from "~/features/catalog-blocks/motion.module.css";
 import { DiscardRegistrationDialog } from "~/features/shared/discard-registration-dialog";
+import { formatDateOnlyBR as date } from "~/lib/format";
 import { useScrollToError } from "~/lib/scroll-to-error";
+import { signedPlanWords } from "../../shared/signed-plan";
 import { ContractConditions, type FinanceContract } from "./contract-conditions";
 import { ContractFileActions } from "./contract-file-actions";
 import { useContractFile, type Terms } from "./contract-file-model";
@@ -184,6 +186,14 @@ function ContractPanel({
         </div>
       </RecordDialogBody>
       <RecordDialogFooter>
+        {contract.signature?.date && contract.signature.signedPlan ? (
+          <p className="text-caption text-muted-foreground" role="status">
+            {contract.signature.signedPlan === "unknown"
+              ? copyPt.ledgerFileIsToday
+              : formatMessage(copyPt.ledgerDraftIsToday, date(contract.signature.date))}{" "}
+            {signedPlanWords(contract.signature.signedPlan)}
+          </p>
+        ) : null}
         <ContractFileActions file={file} />
       </RecordDialogFooter>
     </>
