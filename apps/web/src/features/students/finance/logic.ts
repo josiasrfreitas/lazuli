@@ -52,6 +52,8 @@ export function useStudentLedger(studentId: string): {
         utils.finance.studentLedger.setData(key, ledger);
         // Other screens read the same money in their own shape.
         void utils.finance.studentSummary.invalidate(key);
+        // Ending an enrollment, and undoing it, change the situation beside the name.
+        void utils.students.byId.invalidate({ id: studentId });
       },
       signedOut: (error) => error instanceof Error && isSignedOut(error),
       refusal: (error) => {
