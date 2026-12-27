@@ -6,7 +6,13 @@ import { notFound } from "../../trpc/errors.js";
 import { STUDENT_NOT_FOUND_MESSAGE, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 import { terminationKind } from "./termination-snapshot.js";
 
-export type PeriodContractStatus = "CURRENT" | "UPCOMING" | "ENDED" | "TERMINATED" | "PAUSED";
+export type PeriodContractStatus =
+  | "CURRENT"
+  | "UPCOMING"
+  | "ENDED"
+  | "COMPLETED"
+  | "TERMINATED"
+  | "PAUSED";
 
 export type PeriodContract = {
   id: string;
@@ -199,11 +205,17 @@ export function buildStudentPeriods(input: {
     .toSorted((left, right) => left.startDate.localeCompare(right.startDate));
 }
 
+const CLOSED = {
+  COMPLETION: "COMPLETED",
+  PAUSE: "PAUSED",
+  WITHDRAWAL: "TERMINATED",
+} as const satisfies Record<ContractEndingKind, PeriodContractStatus>;
+
 function status(
   row: Pick<ContractRow, "closed"> & { startsOn: string; endsOn: string },
   today: string,
 ): PeriodContractStatus {
-  if (row.closed) return row.closed === "PAUSE" ? "PAUSED" : "TERMINATED";
+  if (row.closed) return CLOSED[row.closed];
   if (row.startsOn > today) return "UPCOMING";
   if (row.endsOn < today) return "ENDED";
   return "CURRENT";

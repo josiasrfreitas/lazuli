@@ -790,10 +790,10 @@ void test("cancelling all of them forgives the rest of what was paid in part", a
 });
 
 void test("finishing is not leaving, also for the older screens", async () => {
-  for (const [reason, kind] of [
-    ["COMPLETED", "COMPLETION"],
-    ["SUSPENDED", "PAUSE"],
-    ["DROPPED", "WITHDRAWAL"],
+  for (const [reason, kind, status] of [
+    ["COMPLETED", "COMPLETION", "COMPLETED"],
+    ["SUSPENDED", "PAUSE", "PAUSED"],
+    ["DROPPED", "WITHDRAWAL", "TERMINATED"],
   ] as const)
     await world(async (input) => {
       const { page, school } = input;
@@ -807,6 +807,11 @@ void test("finishing is not leaving, also for the older screens", async () => {
       const review = await service.reviewTerminationUndo(school.contractId, now);
       assert.deepEqual([latestTermination?.kind, review.kind], [kind, kind]);
       assert.deepEqual(page.ledger.details.endedElsewhere, []);
+      const periods = await service.studentPeriods({ studentId: page.studentId, now });
+      assert.deepEqual(
+        periods.flatMap(({ contracts }) => contracts.map((row) => row.status)),
+        [status],
+      );
     });
 });
 
