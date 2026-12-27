@@ -8887,7 +8887,6 @@
   "ledgerTimesAmount": "{0} é {1} vezes {2}. Confira a vírgula; se estiver certo, pode registrar.",
   "ledgerUnsure": "Ainda não confirmamos se entrou. Conferindo, sem registrar de novo.",
   "ledgerWrongReceipt": "Foi lançado errado",
-  "ledgerMoneyReturned": "O dinheiro foi devolvido",
   "ledgerDidGiveBack": "Dinheiro devolvido: {0}, {1}",
   "ledgerTypedAlreadyPaid": "Você tinha digitado {0}, e esta cobrança já foi recebida por outra pessoa.",
   "ledgerLosesMoney": "{0}: menos {1}",

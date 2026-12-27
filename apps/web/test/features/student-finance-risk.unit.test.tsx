@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { SaveStudentLedgerInput, StudentLedger } from "@lazuli/validators";
-import { press, settle, type as write, waitFor, type Wire } from "../support/trpc-dom.js";
+import { press, settle, type as write, waitFor } from "../support/trpc-dom.js";
 import { closePage, openPage, panel, said } from "../support/student-finance-page.js";
 import { OPEN, studentLedger } from "../support/student-ledger.js";
 
@@ -15,7 +15,7 @@ async function openEnrollment(risk: boolean): Promise<Page> {
   const sent: SaveStudentLedgerInput[] = [];
   await openPage(() => ledger, {
     onWrite: (path, input) => {
-      if (path !== "finance.saveStudentLedger") return { data: ledger as Wire };
+      if (path !== "finance.saveStudentLedger") return { data: ledger };
       const values = input as SaveStudentLedgerInput;
       sent.push(values);
       const put = new Map(values.enrollments.put.map((row) => [row.id, row]));
@@ -24,7 +24,7 @@ async function openEnrollment(risk: boolean): Promise<Page> {
         version: `${ledger.version}+`,
         enrollments: ledger.enrollments.map((row) => put.get(row.id) ?? row),
       };
-      return { data: ledger as Wire };
+      return { data: ledger };
     },
   });
   await waitFor("the enrollment", () => /Renovar/u.test(said(panel())));
@@ -56,7 +56,13 @@ void test("another reason is sent once, in the words that were typed", async () 
   const { sent, ledger } = await openEnrollment(false);
   await settle(() => press("Sinalizar risco"));
   await settle(() => write("input[name=otherReason]", "Vai viajar"));
-  await settle(() => press("Registrar"));
+  await settle(() =>
+    document
+      .querySelector("input[name=otherReason]")!
+      .closest("form")!
+      .querySelector<HTMLElement>("[type=submit]")!
+      .click(),
+  );
   await waitFor("the signal", () => /Em risco/u.test(said(panel())));
   assert.equal(sent.length, 1);
   assert.deepEqual(sent[0]!.risks, [

@@ -8,22 +8,17 @@ import { enrollmentTitle } from "./texts";
 import type { LedgerExtras } from "./use-ledger-saving";
 import styles from "./panel.module.css";
 
+type Mark = { risk: boolean; why?: NonNullable<LedgerExtras["risks"]>; after?: () => void };
+
 /** Saved on its own, like in the class formation, which reads the same risk. */
-function useRiskSave({
-  id,
-  start,
-}: LedgerEnrollment): (risk: boolean, after?: () => void, why?: LedgerExtras["risks"]) => void {
+function useRiskSave({ id, start }: LedgerEnrollment): (mark: Mark) => void {
   const { save } = useStore();
   const { charges, enrollments } = useLedger();
-  const title = enrollmentTitle({ start });
-  return (risk, after, risks) => {
+  return ({ risk, why, after }) => {
     const what = risk ? copyPt.atRisk : copyPt.renewalSignalRemoved;
-    save(
-      { charges, enrollments: enrollments.map((row) => (row.id === id ? { ...row, risk } : row)) },
-      `${title}: ${what.toLowerCase()}`,
-      after,
-      risks && { risks },
-    );
+    const text = `${enrollmentTitle({ start })}: ${what.toLowerCase()}`;
+    const next = enrollments.map((row) => (row.id === id ? { ...row, risk } : row));
+    save({ charges, enrollments: next }, text, after, why && { risks: why });
   };
 }
 
@@ -44,7 +39,7 @@ export function RiskSignal({
       {quiet ? null : (
         <Button
           disabled={saving}
-          onClick={() => save(false)}
+          onClick={() => save({ risk: false })}
           size="sm"
           type="button"
           variant="ghost"
@@ -63,9 +58,11 @@ export function SignalRisk({ enrollment }: { enrollment: LedgerEnrollment }): Re
   const save = useRiskSave(enrollment);
   if (enrollment.risk || enrollment.endedOn) return null;
   const pick = (reason: ReasonCode, narrative: string): void =>
-    save(true, () => setOpen(false), [
-      { enrollmentId: enrollment.id, reason, ...(reason === "OTHER" && { narrative }) },
-    ]);
+    save({
+      risk: true,
+      why: [{ enrollmentId: enrollment.id, reason, ...(reason === "OTHER" && { narrative }) }],
+      after: () => setOpen(false),
+    });
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger render={<Button size="sm" type="button" variant="link" />}>

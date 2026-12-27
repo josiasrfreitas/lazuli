@@ -8887,7 +8887,6 @@
   "ledgerTimesAmount": "{0} is {1} times {2}. Check the comma; if it is right, go ahead.",
   "ledgerUnsure": "We have not confirmed yet whether it was recorded. Checking, without recording it again.",
   "ledgerWrongReceipt": "It was a mistake",
-  "ledgerMoneyReturned": "The money was given back",
   "ledgerDidGiveBack": "Money given back: {0}, {1}",
   "ledgerTypedAlreadyPaid": "You had typed {0}, and someone else has already received this charge.",
   "ledgerLosesMoney": "{0}: {1} less",
