@@ -190,11 +190,9 @@
   line-height: 1.4;
 }
 
-/* Few charges are in sight at a time, so the button never goes far. */
 .targets {
   display: grid;
-  max-height: 11rem;
-  overflow-y: auto;
+  gap: 0.375rem;
 }
 
 .target {
@@ -203,7 +201,7 @@
   gap: 0.5rem;
   align-items: start;
   border-bottom: 1px solid var(--border-subtle);
-  padding-block: 0.4375rem;
+  padding-block: 0.0625rem 0.4375rem;
   cursor: pointer;
   line-height: 1.4;
 }

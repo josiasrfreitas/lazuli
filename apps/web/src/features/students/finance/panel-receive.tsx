@@ -281,7 +281,15 @@ export function ReceivePanel({
       {form.weekend ? <Weekend form={form} /> : null}
       <Amounts form={form} />
       <div className={styles.account}>
-        <p aria-live="polite">{readingWords(reading, expected)}</p>
+        <p aria-live="polite">
+          {form.answer === "elsewhere"
+            ? formatMessage(
+                copyPt.ledgerReadElsewhere,
+                money((cents ?? 0) - form.surplus),
+                money(form.surplus),
+              )
+            : readingWords(reading, expected)}
+        </p>
         <Question form={form} />
         {form.creditStays ? (
           <p className={styles.quiet}>
@@ -292,7 +300,7 @@ export function ReceivePanel({
           <Line label={copyPt.ledgerAlreadyIn}>{money(receivedOf(charge))}</Line>
         ) : null}
       </div>
-      {reading.extra > expected.base * UNUSUAL_SHARE ? (
+      {form.answer !== "elsewhere" && reading.extra > expected.base * UNUSUAL_SHARE ? (
         <Notice>{copyPt.ledgerUnusualAmount}</Notice>
       ) : null}
       {on > today ? <Notice>{copyPt.ledgerFutureDay}</Notice> : null}
@@ -353,6 +361,13 @@ function Outcome({ form }: { form: Form }): ReactElement {
   const { charge, enrollment, next, on, undecided } = form;
   if (undecided)
     return <>{form.answer === "elsewhere" ? copyPt.ledgerPickCharge : copyPt.ledgerSayWhatItIs}</>;
+  if (form.spread) {
+    const { shares } = form.spread;
+    const moved = money(shares.reduce((sum, { cents }) => sum + cents, 0));
+    return (
+      <>{plural(shares.length, [copyPt.ledgerPaysOtherOne, copyPt.ledgerPaysOtherMany], moved)}</>
+    );
+  }
   const after = next?.charges.find(({ id }) => id === charge.id);
   if (!after || chargeStatus(after, enrollment, on) !== "partial")
     return <>{copyPt.ledgerWillBePaid}</>;

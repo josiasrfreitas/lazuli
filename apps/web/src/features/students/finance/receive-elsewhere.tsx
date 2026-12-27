@@ -1,12 +1,13 @@
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { Checkbox } from "@lazuli/ui";
 import type { Charge, OpenCharge } from "@lazuli/domain/student-ledger";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { chargeLabel } from "./texts";
+import { chargeLabel, plural } from "./texts";
 import styles from "./panel.module.css";
 
+const SHORT = 3;
 /** The other charges this same money paid. None comes chosen, not even the one that matches. */
 export function Elsewhere({
   targets,
@@ -23,9 +24,14 @@ export function Elsewhere({
   surplus: number;
   left: number;
 }): ReactElement {
+  const [all, setAll] = useState(false);
+  const shown = targets.filter(
+    ({ charge }, index) => all || index < SHORT || chosen.includes(charge.id),
+  );
+  const hidden = targets.length - shown.length;
   return (
     <div aria-label={copyPt.ledgerWhichCharge} className={styles.targets} role="group">
-      {targets.map(({ charge, owed }) => {
+      {shown.map(({ charge, owed }, index) => {
         const share = shares.find((item) => item.charge.id === charge.id);
         return (
           <label className={styles.target} key={charge.id}>
@@ -37,7 +43,9 @@ export function Elsewhere({
             />
             <span>
               {chargeLabel(charge)}
-              {owed === surplus ? <small>{copyPt.ledgerMatchesSurplus}</small> : null}
+              {index === 0 && owed === surplus ? (
+                <small>{copyPt.ledgerMatchesSurplus}</small>
+              ) : null}
               {share && share.cents < owed ? (
                 <small>{formatMessage(copyPt.ledgerTakesPart, money(share.cents))}</small>
               ) : null}
@@ -46,6 +54,11 @@ export function Elsewhere({
           </label>
         );
       })}
+      {hidden > 0 ? (
+        <button className={styles.link} onClick={() => setAll(true)} type="button">
+          {plural(hidden, [copyPt.ledgerMoreChargeOne, copyPt.ledgerMoreChargeMany])}
+        </button>
+      ) : null}
       {chosen.length > 0 && left > 0 ? (
         <p className={styles.quiet}>{formatMessage(copyPt.ledgerSurplusLeft, money(left))}</p>
       ) : null}
