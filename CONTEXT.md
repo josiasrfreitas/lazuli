@@ -29,6 +29,12 @@ installment schedules are separate concepts (decision 0005).
 A student's operational membership in a class. Stage placement over time is Pedagogical Progress,
 not Enrollment (decision 0009).
 
+**Registration** (Matrícula):
+One agreed period of the student in the school, with at most one Contract and a sequence of
+Enrollments. Any part may be missing and come later; renewing makes another one (decision 0036,
+proposed).
+_Avoid_: Enrollment (the link to one class), Rematrícula
+
 **Attendance**:
 Who was present at each class session, and the makeups that respond to absences.
 

@@ -36,6 +36,7 @@ import { removePlannedBook } from "./internal/planned-book-removal.js";
 import { addContractMaterial, contractMaterialOptions } from "./internal/contract-materials.js";
 import { readStudentBooks } from "./internal/student-books.js";
 import { readStudentPeriods } from "./internal/student-periods.js";
+import { readStudentLedger } from "./internal/student-ledger.js";
 import { readStudentMaterials } from "./internal/student-materials.js";
 import type {
   AddContractMaterialInput,
@@ -167,6 +168,7 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     studentMaterials: (values) => readStudentMaterials(db, values),
     studentBooks: (values) => readStudentBooks(db, values),
     studentPeriods: (values) => readStudentPeriods(db, values),
+    studentLedger: (values) => readStudentLedger(db, values),
     ...renegotiationFinance(db, staffUserId),
     contractClosings: async (year, now) => {
       const asOf = saoPauloDateOnly(now);
@@ -316,6 +318,7 @@ export interface FinanceModule
     studentId: string;
     now: Date;
   }) => ReturnType<typeof readStudentPeriods>;
+  studentLedger: (values: { studentId: string; now: Date }) => ReturnType<typeof readStudentLedger>;
   previewTermination: (id: string, now: Date) => ReturnType<typeof previewContractTermination>;
   confirmTermination: (
     values: ContractTerminationConfirm,

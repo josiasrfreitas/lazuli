@@ -22,8 +22,18 @@ const termsSchema = z
   })
   .strict();
 
+/** Overpaid on the charge `from`; it leaves together with the receipt that made it. */
+const creditsSchema = z.array(z.object({ from: id, cents: cents.positive() }).strict());
+
+/** `id` is the link of the student to the class; `to` is the day they left it, if they did. */
 const classStaySchema = z
-  .object({ id, classId: id, name: z.string(), from: civilDateSchema })
+  .object({
+    id,
+    classId: id,
+    name: z.string(),
+    from: civilDateSchema,
+    to: civilDateSchema.nullable(),
+  })
   .strict();
 
 /**
@@ -32,7 +42,10 @@ const classStaySchema = z
  */
 export const ledgerEnrollmentSchema = z
   .object({
+    /** An enrollment nobody saved yet has the id of its contract, and keeps it once saved. */
     id,
+    /** For signature, printing and the other screens that speak of the contract. */
+    contractId: id.nullable(),
     classes: z.array(classStaySchema).max(MAX_CLASSES),
     agreed: z.boolean(),
     start: civilDateSchema,
@@ -46,7 +59,7 @@ export const ledgerEnrollmentSchema = z
     rules: z.array(z.object({ from: civilDateSchema.nullable(), terms: termsSchema }).strict()),
     risk: z.boolean(),
     /** Overpaid and with no open charge left to take it: it is to be given back. */
-    credit: cents,
+    credits: creditsSchema,
   })
   .strict();
 
@@ -63,6 +76,8 @@ const settledSchema = z
     forgiven: cents,
     /** Above everything that was due, with no other destination. */
     excess: cents,
+    /** Late fee and interest a short payment did not reach; they are still owed. */
+    pending: cents,
   })
   .strict();
 
@@ -76,10 +91,10 @@ export const ledgerChargeSchema = z
     due: civilDateSchema,
     /** The agreed amount, before any discount, late fee or interest. */
     cents,
-    /** Terms of this charge alone; an absent one follows the enrollment. */
+    /** Terms of this charge alone; an absent one follows the enrollment, null is without it. */
     own: termsSchema.partial(),
     /** Overpaid on another charge and taken off this one. Kept apart from an agreed discount. */
-    credit: cents,
+    credits: creditsSchema,
     receipts: z.array(receiptSchema),
     settled: settledSchema.nullable(),
     canceled: z.boolean(),
@@ -116,6 +131,71 @@ const ledgerChangeSchema = z
   })
   .strict();
 
+const payerSchema = z.object({ id, name: z.string() }).strict();
+
+/** Facts around the money that the page shows and other operations change: never part of a save. */
+const ledgerDetailsSchema = z
+  .object({
+    /** Who pays when nothing says otherwise; null asks for someone. */
+    payer: payerSchema.nullable(),
+    /** By enrollment, for the ones with a contract. */
+    contracts: z.record(
+      id,
+      z
+        .object({
+          payer: payerSchema,
+          signedOn: civilDateSchema.nullable(),
+          signatureVersion: z.number().int(),
+          scholarshipPct: z.number(),
+          scholarshipAgreement: z.string().nullable(),
+        })
+        .strict(),
+    ),
+    /** By receipt: the payment it is part of, which can hold receipts of other charges. */
+    payments: z.record(
+      id,
+      z
+        .object({
+          id,
+          thirdPartyName: z.string().nullable(),
+          cardFeeCents: cents,
+          proofs: z.array(z.object({ id, fileName: z.string(), contentType: z.string() }).strict()),
+        })
+        .strict(),
+    ),
+    /** Terms given to one charge, newest first. An undone one stays in the history. */
+    agreements: z.array(
+      z
+        .object({
+          id,
+          chargeId: id,
+          on: civilDateSchema,
+          previousDue: civilDateSchema,
+          newDue: civilDateSchema.nullable(),
+          reductionCents: z.number().int(),
+          reason: z.string(),
+          actorName: z.string(),
+          undone: z.boolean(),
+        })
+        .strict(),
+    ),
+    /** Reductions of the tuition of a whole contract, newest first. */
+    renegotiations: z.array(
+      z
+        .object({
+          id,
+          enrollmentId: id,
+          on: civilDateSchema,
+          newAmountCents: z.number().int(),
+          installmentCount: z.number().int(),
+          reason: z.string(),
+          actorName: z.string(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
 export const studentLedgerSchema = z
   .object({
     studentId: id,
@@ -124,6 +204,14 @@ export const studentLedgerSchema = z
     version: z.string().min(1),
     enrollments: z.array(ledgerEnrollmentSchema),
     charges: z.array(ledgerChargeSchema),
+    /**
+     * Still owed on the books by charge, without interest not posted yet. It is the server's own
+     * number, kept apart so that it never counts as a change to the charge.
+     */
+    balances: z.record(id, cents),
+    /** Classes that two contracts cover at the same time, so no enrollment can claim them. */
+    unlinkedClasses: z.array(classStaySchema),
+    details: ledgerDetailsSchema,
     /** Oldest first. */
     changes: z.array(ledgerChangeSchema),
     /** What the panels offer, so opening one asks nothing from the server. */
