@@ -155,6 +155,30 @@ function classOnly(stay: StayRow): LedgerEnrollment {
   };
 }
 
+/**
+ * The history says each class by the name it has now. A new timetable renames the class, and that is
+ * no change of the student that would keep an enrollment from being undone.
+ */
+function changesWithClassNames({ changes, stays }: LedgerRows): StudentLedger["changes"] {
+  const names = new Map(stays.map(({ classId, name }) => [classId, name]));
+  const named = (side: LedgerEnrollment | null): LedgerEnrollment | null =>
+    side && {
+      ...side,
+      classes: side.classes.map((stay) => ({
+        ...stay,
+        name: names.get(stay.classId) ?? stay.name,
+      })),
+    };
+  return changes.map((change) => ({
+    ...change,
+    enrollments: change.enrollments.map((pair) => ({
+      ...pair,
+      before: named(pair.before),
+      after: named(pair.after),
+    })),
+  }));
+}
+
 export function buildLedger(
   rows: LedgerRows,
   input: { studentId: string; today: string; timelines: StudentLedger["timelines"] },
@@ -187,7 +211,7 @@ export function buildLedger(
     charges,
     balances: Object.fromEntries(read.map(({ charge, balance }) => [charge.id, balance])),
     unlinkedClasses: unlinked.map((stay) => ledgerClass(stay)),
-    changes: rows.changes,
+    changes: changesWithClassNames(rows),
   };
   return {
     studentId,

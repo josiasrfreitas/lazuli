@@ -396,6 +396,24 @@ void test("a place already published for the next period is published again by u
   }, published);
 });
 
+void test("a class renamed since does not keep the ending from being undone", async () => {
+  await world(async (input) => {
+    const { tx, page, school } = input;
+    await end(input, { reason: "DROPPED" });
+    await tx.class.update({
+      where: { id: school.classId },
+      data: { portalClassName: "Turma com outro horário" },
+    });
+    await page.reload();
+    await page.revert(page.ledger.changes.at(-1)!.id);
+    const [enrollment] = page.ledger.enrollments;
+    assert.deepEqual(
+      [enrollment!.endedOn, enrollment!.classes[0]!.name],
+      [null, "Turma com outro horário"],
+    );
+  });
+});
+
 void test("a class archived since, or a VIP one with someone else, says why it cannot come back", async () => {
   await world(async (input) => {
     const { tx, page, school } = input;
@@ -404,15 +422,20 @@ void test("a class archived since, or a VIP one with someone else, says why it c
     const where = { id: school.classId };
     await tx.class.update({ where, data: { status: "ARCHIVED" } });
     await assert.rejects(page.revert(changeId), /foi arquivada depois/);
+  });
+  // Each refusal in its own transaction, as the page has: what the refused undo wrote goes with it.
+  await world(async (input) => {
+    const { tx, page, school } = input;
+    await end(input, { reason: "DROPPED" });
     // The sibling is in the same class.
     const { stageId } = await tx.pedagogicalProgress.findFirstOrThrow({
       where: { enrollmentId: school.enrollmentId },
     });
     await tx.class.update({
-      where,
-      data: { status: "ACTIVE", scheduleType: "VIP", capacity: 1, sharedStageId: stageId },
+      where: { id: school.classId },
+      data: { scheduleType: "VIP", capacity: 1, sharedStageId: stageId },
     });
-    await assert.rejects(page.revert(changeId), /já está com outro aluno/);
+    await assert.rejects(page.revert(page.ledger.changes.at(-1)!.id), /já está com outro aluno/);
   });
 });
 
