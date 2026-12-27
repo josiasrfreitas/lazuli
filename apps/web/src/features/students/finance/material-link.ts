@@ -41,6 +41,8 @@ export function useMaterialLink(): void {
 }
 
 type Asked = { charge: string | null; enrollment: string | null };
+const enrollmentAt = (ledger: LedgerFacts, asked: string | null): string | undefined =>
+  ledger.enrollments.find(({ id, contractId }) => id === asked || contractId === asked)?.id;
 
 /** Null when it is gone. The lists only know the contract of an enrollment, so its id serves too. */
 function placeOf(ledger: LedgerFacts, { charge, enrollment }: Asked): Target | null {
@@ -48,32 +50,37 @@ function placeOf(ledger: LedgerFacts, { charge, enrollment }: Asked): Target | n
     const found = ledger.charges.find(({ id }) => id === charge);
     return found ? { kind: "charge", id: found.id } : null;
   }
-  const found = ledger.enrollments.find(
-    ({ id, contractId }) => id === enrollment || contractId === enrollment,
-  );
-  return found ? { kind: "enrollment", id: found.id } : null;
+  const id = enrollmentAt(ledger, enrollment);
+  return id ? { kind: "enrollment", id } : null;
 }
 
-/** `?cobranca=` and `?matricula=`, from the lists: answered once, as if it had been clicked here. */
+/**
+ * `?cobranca=`, `?matricula=` and `?renovarContrato=`, from the lists, the home and the formation:
+ * answered once, as if it had been clicked here.
+ */
 export function usePlaceLink(): void {
-  const { ledger, open, target, picked } = useStore();
-  const [{ cobranca: charge, matricula: enrollment }, setAsked] = useQueryStates({
-    cobranca: parseAsString,
-    matricula: parseAsString,
-  });
+  const { ledger, open, openSheet, target, picked } = useStore();
+  const [{ cobranca: charge, matricula: enrollment, renovarContrato: renewed }, setAsked] =
+    useQueryStates({
+      cobranca: parseAsString,
+      matricula: parseAsString,
+      renovarContrato: parseAsString,
+    });
   const answer = useRef(() => {});
   answer.current = () => {
     void setAsked(null);
     if (!ledger || target.kind !== "home" || picked.length > 0) return;
+    const enrollmentId = enrollmentAt(ledger, renewed);
     const place = placeOf(ledger, { charge, enrollment });
-    if (place) open(place);
+    if (enrollmentId) openSheet({ mode: "renew", enrollmentId });
+    else if (place) open(place);
     else
       toastManager.add({
         title: charge ? copyPt.financeLinkNoCharge : copyPt.financeLinkNoEnrollment,
         type: "info",
       });
   };
-  const settled = Boolean(charge ?? enrollment) && ledger !== undefined;
+  const settled = Boolean(charge ?? enrollment ?? renewed) && ledger !== undefined;
   useEffect(() => {
     if (settled) answer.current();
   }, [settled]);
