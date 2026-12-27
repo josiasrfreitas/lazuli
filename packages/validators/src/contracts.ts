@@ -2,7 +2,7 @@ import { addCalendarMonths, nearestContractUnits, shortenedDueDay } from "@lazul
 import { z } from "zod";
 
 import { civilDateSchema } from "./civil-date.js";
-import { payerCreateInputSchema, paymentMethodSchema } from "./finance.js";
+import { financePayerInputSchema, payerCreateInputSchema, paymentMethodSchema } from "./finance.js";
 import { studentCreateInputSchema } from "./student.js";
 
 const MAX_PERCENT = 100;
@@ -178,15 +178,41 @@ export function materialDueDatesInPeriod(
   });
 }
 
+/**
+ * Sells books. With `contractId` (current, future or finished) the contract supplies the student
+ * and the payer; without one, `studentId` and `payer` are required. The price and the scholarship
+ * of the book are its own: a tuition scholarship changes neither.
+ */
 export const addContractMaterialInputSchema = z
   .object({
+    /** Makes a retry return the first sale. */
     commandId: z.string().uuid(),
-    contractId: z.string().uuid(),
+    contractId: z.string().uuid().optional(),
+    studentId: z.string().uuid().optional(),
+    payer: financePayerInputSchema.optional(),
+    /** The contract row this sale fills. */
     semester: z.number().int().positive().optional(),
     firstDueDate: civilDateSchema,
     material: contractMaterialInputSchema,
   })
-  .strict();
+  .strict()
+  .superRefine((input, context) => {
+    const loose = [input.studentId, input.payer].filter((value) => value !== undefined).length;
+    if (input.contractId ? loose > 0 : loose < 2)
+      context.addIssue({
+        code: "custom",
+        path: [input.contractId || input.payer ? "studentId" : "payer"],
+        message: input.contractId
+          ? "O aluno e o pagador desta venda são os do contrato."
+          : "Informe o aluno e o pagador, ou escolha um contrato.",
+      });
+    if (!input.contractId && input.semester !== undefined)
+      context.addIssue({
+        code: "custom",
+        path: ["semester"],
+        message: "Só um contrato tem livros combinados por semestre.",
+      });
+  });
 
 type ContractBooks = {
   books?: { acquisition?: ContractMaterialInput | undefined }[] | undefined;

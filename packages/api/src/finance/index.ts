@@ -175,7 +175,8 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     previewPayments: (values, now) => previewPayments({ database: db, values, now }),
     confirmPayments: (values, now) => confirmPayments({ database: db, values, staffUserId, now }),
     readContract: (id, now) => readContract(db, { id, now }),
-    addContractMaterial: (values) => addContractMaterial({ database: db, staffUserId, values }),
+    addContractMaterial: (values, now = new Date()) =>
+      addContractMaterial({ database: db, staffUserId, values, now }),
     cancelMaterialOrder: (values, now) =>
       cancelMaterialOrder({ database: db, staffUserId, values, now }),
     removePlannedBook: (values) => removePlannedBook(db, values),
@@ -290,7 +291,10 @@ export interface FinanceModule
   ) => ReturnType<typeof undoTreatment>;
   treatmentHistory: (studentId: string) => ReturnType<typeof treatmentHistory>;
   readContract: (id: string, now: Date) => ReturnType<typeof readContract>;
-  addContractMaterial: (values: AddContractMaterialInput) => ReturnType<typeof addContractMaterial>;
+  addContractMaterial: (
+    values: AddContractMaterialInput,
+    now?: Date,
+  ) => ReturnType<typeof addContractMaterial>;
   cancelMaterialOrder: (
     values: FinanceCancelMaterialOrderInput,
     now: Date,

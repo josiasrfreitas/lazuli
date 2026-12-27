@@ -39,4 +39,23 @@ void it("matches student acquisitions and uses catalog codes instead of order te
   assert.equal(result.rows[0]?.livros, page.acquiredCount);
   assert.equal(result.rows[0]?.titulos, "T1");
   assert.ok(!JSON.stringify(result).includes("private"));
+
+  // The same sale, had it been made without a contract.
+  const { orderId } = await db.materialOrder.findFirstOrThrow({ where: { order } });
+  await db.order.update({
+    where: { id: orderId },
+    data: { contractId: null, payerId },
+  });
+  await db.orderBeneficiary.create({ data: { orderId, studentId } });
+  try {
+    const loose = await list.read({ aluno: list.token(studentId, "ALUNO"), pagador });
+    const row = loose.rows.find((item) => item.pedido === list.token(orderId));
+    assert.equal(row?.contrato, null);
+    assert.equal(row?.pagador, pagador);
+    assert.equal(row?.aluno, list.token(studentId));
+    assert.equal(loose.total, result.total);
+  } finally {
+    await db.orderBeneficiary.deleteMany({ where: { orderId } });
+    await db.order.update({ where: { id: orderId }, data: { contractId, payerId: null } });
+  }
 });
