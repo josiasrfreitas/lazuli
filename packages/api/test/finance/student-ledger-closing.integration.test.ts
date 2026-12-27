@@ -410,7 +410,7 @@ void test("a class archived since, or a VIP one with someone else, says why it c
     });
     await tx.class.update({
       where,
-      data: { status: "ACTIVE", scheduleType: "VIP", sharedStageId: stageId },
+      data: { status: "ACTIVE", scheduleType: "VIP", capacity: 1, sharedStageId: stageId },
     });
     await assert.rejects(page.revert(changeId), /já está com outro aluno/);
   });
