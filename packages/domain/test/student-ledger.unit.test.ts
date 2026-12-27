@@ -626,3 +626,57 @@ void test("what is left without an enrollment is credit that another charge can 
   assert.equal(quoteIn(used, "c", "2026-01-02").total, 0);
   assert.equal(freeCredits(used)[0]?.cents, 4);
 });
+
+void test("a receipt all given back still happened, and its late fee is not asked for twice", () => {
+  const timeline = {
+    nominalCents: 10_000,
+    terms: { dueDate: "2025-12-01", monthlyPct: 2, discountPct: 0 },
+    payments: [{ date: "2025-12-20", amountCents: 3000, sourceId: "r" }],
+    refunds: [{ date: "2025-12-26", amountCents: 3000, sourceId: "r" }],
+    principalAdjustments: [],
+    chargeAdjustments: [],
+    postedInterest: [{ date: "2025-12-20", amountCents: 127, sourceId: "r" }],
+    suspensions: [],
+    grantDates: [],
+  };
+  const facts = { ...reported({ interest: 200 }, "2025-12-01"), timelines: { a: timeline } };
+  assert.equal(quoteIn(facts, "a", "2025-12-21").total, 7131);
+  assert.equal(quoteIn(facts, "a", "2025-12-30").total, 10_182);
+  // A late fee of R$ 1 was charged with that receipt.
+  const fee = { date: "2025-12-20", amountCents: 100, sourceId: "r", lateFee: true as const };
+  const charged = {
+    ...reported({ interest: 200, lateFee: 100 }, "2025-12-01"),
+    timelines: { a: { ...timeline, chargeAdjustments: [fee] } },
+  };
+  const owed = quoteIn(charged, "a", "2025-12-30");
+  assert.equal(owed.suggestedFee, 0);
+  assert.equal(owed.lateFee, 100);
+});
+
+void test("a discount only counts from its own day, and keeps the exact rate before it", () => {
+  const facts: LedgerFacts = {
+    // The terms were written over the whole amount, before the discount existed.
+    ...reported({ interest: 200 }, "2026-01-01"),
+    timelines: {
+      a: {
+        nominalCents: 10_000,
+        terms: { dueDate: "2026-01-01", monthlyPct: 2, discountPct: 0 },
+        payments: [],
+        refunds: [],
+        principalAdjustments: [{ date: "2026-02-01", amountCents: -500 }],
+        chargeAdjustments: [],
+        postedInterest: [],
+        suspensions: [],
+        grantDates: [],
+      },
+    },
+  };
+  const later = {
+    ...facts,
+    charges: facts.charges.map((item) => ({ ...item, own: { discount: 500, interest: 200 } })),
+  };
+  assert.equal(quoteIn(later, "a", "2026-01-30").total, 10_193);
+  const fromStart = structuredClone(later);
+  fromStart.timelines!["a"]!.principalAdjustments[0]!.date = "2026-01-01";
+  assert.equal(quoteIn(fromStart, "a", "2026-01-30").total, 9684);
+});

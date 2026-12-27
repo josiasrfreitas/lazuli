@@ -8,6 +8,7 @@ import {
   chargeStatus,
   enrollmentOf,
   expectedOn,
+  isPaid,
   isWeekendDelay,
   nextCharge,
   openTuition,
@@ -298,7 +299,7 @@ export function ReceivePanel({
             {formatMessage(copyPt.ledgerCreditStays, money(reading.extra))}
           </p>
         ) : null}
-        {charge.receipts.length > 0 ? (
+        {isPaid(charge) ? (
           <Line label={copyPt.ledgerAlreadyIn}>{money(receivedOf(charge))}</Line>
         ) : null}
       </div>

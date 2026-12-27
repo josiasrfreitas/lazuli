@@ -113,7 +113,7 @@ export const ChargeRow = memo(function ChargeRow({
     if (!idle) open({ kind: "charge", id: charge.id });
   };
   const discount = (charge.own.discount ?? 0) + creditOf(charge);
-  const last = charge.receipts.at(-1);
+  const last = charge.receipts.findLast(({ cents }) => cents > 0);
   return (
     <TableRow
       className={styles.row}

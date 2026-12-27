@@ -6,7 +6,7 @@ import {
   currentTerms,
   dayOf,
   duesFrom,
-  isPaid,
+  hasReceipt,
   matchDues,
   monthKey,
   receivedOf,
@@ -191,7 +191,7 @@ export function replan(
     ...state,
     first: plan.first,
     rows: [...others, ...rows],
-    loose: pool.filter((row) => isPaid(row) && !kept.has(row.id)),
+    loose: pool.filter((row) => hasReceipt(row) && !kept.has(row.id)),
   };
 }
 
@@ -201,7 +201,7 @@ export function withAmount(state: SheetState, monthly: number | null, fixing: bo
     ...state,
     monthly,
     rows: state.rows.map((row) =>
-      row.kind === "TUITION" && row.cents === old && !(fixing && isPaid(row))
+      row.kind === "TUITION" && row.cents === old && !(fixing && hasReceipt(row))
         ? reshape(row, { cents: monthly ?? 0 }, state.today)
         : row,
     ),
@@ -214,7 +214,8 @@ export function paidUntil(state: SheetState, until: string, fixing: boolean): Sh
     ...state,
     rows: state.rows.map((row) => {
       if (row.kind !== "TUITION" || row.canceled) return row;
-      if (row.due <= until) return isPaid(row) ? row : { ...row, receipts: [onDueReceipt(row)] };
+      if (row.due <= until)
+        return hasReceipt(row) ? row : { ...row, receipts: [onDueReceipt(row)] };
       return !fixing && isAutomatic(row) ? { ...row, receipts: [] } : row;
     }),
   };
@@ -223,7 +224,7 @@ export function paidUntil(state: SheetState, until: string, fixing: boolean): Sh
 export function runPaid(rows: readonly Charge[]): string {
   let last = "";
   for (const row of tuitionIn(rows)) {
-    if (!isPaid(row)) break;
+    if (!hasReceipt(row)) break;
     last = row.due;
   }
   return last;
@@ -252,7 +253,7 @@ export function moved(state: SheetState, id: string, due: string, fixing: boolea
   const sameMonth = row !== undefined && monthKey(row.due) === monthKey(due);
   if (!row || row.kind !== "TUITION" || sameMonth) return { state: alone, alone, count: 0 };
   const after = tuitionIn(state.rows).filter(
-    (item) => item.id !== id && item.due >= row.due && !(fixing && isPaid(item)),
+    (item) => item.id !== id && item.due >= row.due && !(fixing && hasReceipt(item)),
   );
   const dues = duesFrom([row, ...after], due);
   return {
@@ -276,7 +277,7 @@ export function removed(state: SheetState, id: string, fixing: boolean): SheetSt
   return {
     ...state,
     rows: state.rows.filter((item) => item.id !== id),
-    loose: fixing && row && isPaid(row) ? [...state.loose, row] : state.loose,
+    loose: fixing && row && hasReceipt(row) ? [...state.loose, row] : state.loose,
   };
 }
 /** The day most installments fall on. */
