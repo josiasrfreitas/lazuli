@@ -26,6 +26,8 @@ const options: Props["options"] = {
       kind: "TUITION",
       originalAmountCents: 19800,
       availableAmountCents: 19800,
+      chargedAgainCents: { CANCELLATION: 19800, REFUND: 19800 },
+      mayForgive: false,
     },
   ],
   reversals: [],

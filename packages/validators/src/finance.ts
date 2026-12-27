@@ -380,6 +380,8 @@ export const financeReversePaymentInputSchema = z
      * only so that a page from before this field can recover what it sent: a new return needs it.
      */
     seenAvailableCents: z.number().int().nonnegative().optional(),
+    /** False forgives what a cancelled receipt would leave owed in an ended contract. */
+    chargeAgain: z.boolean().optional(),
     allocations: z.array(
       z
         .object({

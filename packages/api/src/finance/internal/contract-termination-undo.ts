@@ -78,6 +78,10 @@ export async function undoContractTermination(input: {
     now,
   });
   if (review.blockers.length > 0) throw badRequest(review.blockers.join(" "));
+  await database.installmentAdjustment.updateMany({
+    where: { id: { in: reversalAdjustmentIds(snapshot) } },
+    data: { deletedAt: now, updatedById: staffUserId },
+  });
   await database.installment.updateMany({
     where: { id: { in: installmentIds } },
     data: { waivedAt: null, waivedReason: null, updatedById: staffUserId },
@@ -92,7 +96,12 @@ export async function undoContractTermination(input: {
       },
     });
   for (const membership of memberships)
-    await reopenEnrollment(database, { membership, staffUserId, now });
+    await reopenEnrollment(database, {
+      membership,
+      previous: snapshot.previousExits.find((row) => row.enrollmentId === membership.id),
+      staffUserId,
+      now,
+    });
   await restoreMovements(database, {
     ...movements,
     studentId: contract.studentId,
@@ -153,11 +162,12 @@ async function planUndo(
     studentId,
     ids: snapshot.enrollmentIds,
   });
+  const returning = memberships.map((row) => ({
+    ...row,
+    exitDate: previousExitDate(snapshot, row.id),
+  }));
   const movements = await cancelledMovements(database, { studentId, at: snapshot.recordedAt });
-  const seats = await returningSeats(database, [
-    ...memberships.map((row) => ({ ...row, exitDate: null })),
-    ...movements.memberships,
-  ]);
+  const seats = await returningSeats(database, [...returning, ...movements.memberships]);
   const settlement = await settlementState(database, snapshot);
   const later = await laterRecords(database, { contract, snapshot, now });
   return {
@@ -171,41 +181,63 @@ async function planUndo(
       studentName: student.fullName,
       kind: snapshot.kind,
       effectiveDate: snapshot.effectiveDate,
-      reopened: { count: tuition.ids.length, cents: tuition.cents },
+      reopened: { count: tuition.count, cents: tuition.cents },
       settlementCents: settlement.cents,
       classes: [...memberships, ...movements.memberships].map((row) => row.class.portalClassName),
       archivedClasses: archived.map((row) => row.class.portalClassName),
       overCapacity: seats.overCapacity,
       toRepublish: movements.toRepublish,
-      studentStatus: previousStatus(snapshot, student.status),
+      studentStatus: statusAfterUndo(snapshot, {
+        current: student.status,
+        inClass: returning.some((row) => !row.exitDate || row.exitDate > now),
+      }),
       blockers: undoBlockers({ paidSettlement: settlement.paid, later, vipTaken: seats.vipTaken }),
     },
   };
 }
 
-/** A status changed by hand since then is respected. */
-function previousStatus(snapshot: TerminationSnapshot, current: string): StudentStatus | null {
+function previousExitDate(snapshot: TerminationSnapshot, id: string): Date | null {
+  const date = snapshot.previousExits.find((row) => row.enrollmentId === id)?.exitDate;
+  return date ? new Date(date) : null;
+}
+
+/**
+ * Whoever is back in a class is active, even when another termination had changed the status.
+ * Otherwise the previous status returns, unless someone changed it by hand since then.
+ */
+function statusAfterUndo(
+  snapshot: TerminationSnapshot,
+  { current, inClass }: { current: string; inClass: boolean },
+): StudentStatus | null {
+  if (inClass) return current === "ACTIVE" ? null : "ACTIVE";
   const before = studentStatusSchema.safeParse(snapshot.student?.status).data;
   return before && snapshot.studentStatus === current && before !== current ? before : null;
 }
 
+function reversalAdjustmentIds({ reversedTuition }: TerminationSnapshot): string[] {
+  return Object.values(reversedTuition).flatMap(({ adjustmentId }) => adjustmentId ?? []);
+}
+
+/** Tuition that goes back to its original terms, and how much more is charged because of it. */
 async function waivedByTermination(
   database: FinanceDatabase,
-  { lines, releasedAfterReversal, recordedAt }: TerminationSnapshot,
-): Promise<{ ids: string[]; cents: number }> {
+  snapshot: TerminationSnapshot,
+): Promise<{ ids: string[]; count: number; cents: number }> {
+  const { lines, reversedTuition, recordedAt } = snapshot;
   const rows = await database.installment.findMany({
     where: {
       deletedAt: null,
       order: { deletedAt: null, cancelledAt: null },
       OR: [
         { id: { in: lines.map(({ id }) => id) }, waivedAt: recordedAt },
-        { id: { in: releasedAfterReversal }, waivedAt: { not: null } },
+        { id: { in: Object.keys(reversedTuition) } },
       ],
     },
     select: {
       id: true,
+      waivedAt: true,
       amountCents: true,
-      adjustments: { where: { deletedAt: null }, select: { amountCents: true } },
+      adjustments: { where: { deletedAt: null }, select: { id: true, amountCents: true } },
       allocations: {
         where: { deletedAt: null, paymentEntry: { deletedAt: null } },
         select: {
@@ -218,15 +250,22 @@ async function waivedByTermination(
       },
     },
   });
-  const cents = rows.reduce(
-    (total, row) =>
-      total +
-      row.amountCents +
-      row.adjustments.reduce((sum, adjustment) => sum + adjustment.amountCents, 0) -
-      row.allocations.reduce((sum, allocation) => sum + remainingAllocationCents(allocation), 0),
-    0,
-  );
-  return { ids: rows.map(({ id }) => id), cents };
+  const ours = new Set(reversalAdjustmentIds(snapshot));
+  const charged = rows.map((row) => {
+    const paid = row.allocations.reduce((sum, line) => sum + remainingAllocationCents(line), 0);
+    const total = (adjustments: { amountCents: number }[]): number =>
+      Math.max(
+        0,
+        adjustments.reduce((sum, line) => sum + line.amountCents, row.amountCents) - paid,
+      );
+    const now = row.waivedAt ? 0 : total(row.adjustments);
+    return total(row.adjustments.filter(({ id }) => !ours.has(id))) - now;
+  });
+  return {
+    ids: rows.map(({ id }) => id),
+    count: charged.filter((cents) => cents > 0).length,
+    cents: charged.reduce((sum, cents) => sum + cents, 0),
+  };
 }
 
 async function settlementState(

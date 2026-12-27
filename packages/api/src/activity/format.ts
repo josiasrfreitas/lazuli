@@ -10,6 +10,21 @@ export function activityMoney(cents: number): string {
   return money.format(cents / CENTS_PER_UNIT);
 }
 
+/** What a payment taken back after the end of the contract left owed, or did not. */
+export function endedContractReversalText(
+  outcome: { chargedAgainCents: number; releasedCents: number } | null,
+): string {
+  const { chargedAgainCents = 0, releasedCents = 0 } = outcome ?? {};
+  return [
+    chargedAgainCents > 0 &&
+      ` O contrato já terminou: ${activityMoney(chargedAgainCents)} voltam a ser cobrados.`,
+    releasedCents > 0 &&
+      ` O contrato já terminou: ${activityMoney(releasedCents)} não voltam a ser cobrados.`,
+  ]
+    .filter((text) => typeof text === "string")
+    .join("");
+}
+
 /** Fine and interest typed at the counter, so the activity says what was charged beyond the bill. */
 export function manualChargesDescription(input: PaymentOperationInput): string {
   const charges = input.receipts.flatMap((receipt) =>
