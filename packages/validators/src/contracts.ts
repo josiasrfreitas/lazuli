@@ -1,4 +1,4 @@
-import { addCalendarMonths, nearestContractUnits } from "@lazuli/domain";
+import { addCalendarMonths, nearestContractUnits, shortenedDueDay } from "@lazuli/domain";
 import { z } from "zod";
 
 import { civilDateSchema } from "./civil-date.js";
@@ -11,6 +11,7 @@ const MAX_DURATION_MONTHS = 120;
 const MAX_PLANNED_BOOKS = 120;
 const MAX_MONTHLY_AMOUNT_CENTS = 1_000_000_000;
 const MAX_PERSISTED_AMOUNT_CENTS = 2_147_483_647;
+const LAST_MONTH_DAY = 31;
 const MAX_SEARCH_LENGTH = 80;
 const MAX_AGREEMENT_LENGTH = 5000;
 
@@ -288,6 +289,8 @@ export const createMonthlyContractInputSchema = z
       .max(MAX_DURATION_MONTHS, `Use até ${MAX_DURATION_MONTHS} parcelas.`)
       .optional(),
     firstDueDate: civilDateSchema,
+    /** The agreed day, only when the month of the first due date is too short for it. */
+    dueDay: z.number().int().min(1).max(LAST_MONTH_DAY).optional(),
     monthlyAmountCents: z.number().int().positive().max(MAX_MONTHLY_AMOUNT_CENTS),
     enrollmentFeeCents: z.number().int().nonnegative().max(MAX_PERSISTED_AMOUNT_CENTS).optional(),
     /** Left out, the fee is due on the agreement date. */
@@ -340,6 +343,14 @@ export const createMonthlyContractInputSchema = z
         message: "Confira a vigência do contrato.",
       });
     }
+  })
+  .superRefine(({ dueDay, firstDueDate }, context) => {
+    if (dueDay !== undefined && shortenedDueDay(firstDueDate, dueDay) === undefined)
+      context.addIssue({
+        code: "custom",
+        path: ["firstDueDate"],
+        message: "O dia combinado não corresponde ao primeiro vencimento.",
+      });
   })
   .superRefine((input, context) => {
     if (!acquisitionDatesInOrder(input))

@@ -6,6 +6,7 @@ import {
   previewMonthlyContract,
   priceAfterDiscountCents,
   punctualityDiscountOnPayment,
+  shortenedDueDay,
 } from "../src/monthly-contract.js";
 
 const TERM_MONTHS = 12;
@@ -226,6 +227,26 @@ void describe("special contract installments", () => {
       preview.installments.reduce((sum, row) => sum + row.amountCents, 0),
       300_000,
     );
+  });
+  void it("goes back to the agreed day after a month too short for it", () => {
+    const { installments } = previewMonthlyContract({
+      ...terms,
+      startsOn: "2027-02-01",
+      firstDueDate: "2027-02-28",
+      dueDay: 31,
+    });
+    assert.deepEqual(
+      installments.slice(0, 4).map((row) => row.dueDate),
+      ["2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"],
+    );
+    assert.equal(installments.at(-1)?.dueDate, "2028-01-31");
+  });
+  void it("keeps the agreed day only when the first due date is the end of a shorter month", () => {
+    assert.equal(shortenedDueDay("2027-02-28", 31), 31);
+    assert.equal(shortenedDueDay("2027-04-30", 31), 31);
+    assert.equal(shortenedDueDay("2027-02-27", 31), undefined);
+    assert.equal(shortenedDueDay("2027-03-31", 31), undefined);
+    assert.equal(shortenedDueDay("2027-02-28", 10), undefined);
   });
   void it("refuses installments that would be worth less than one cent", () => {
     assert.throws(

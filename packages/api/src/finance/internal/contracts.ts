@@ -363,7 +363,7 @@ function tuitionOrderData(input: {
     kind: "TUITION",
     principalAmountCents: preview.principalAmountCents,
     startDate: toDateOnly(values.startsOn),
-    dueDay: Number(values.firstDueDate.slice(DUE_DAY_START, DUE_DAY_END)),
+    dueDay: values.dueDay ?? Number(values.firstDueDate.slice(DUE_DAY_START, DUE_DAY_END)),
     firstDueDate: toDateOnly(values.firstDueDate),
     installmentCount: preview.installments.length,
     createdBy: { connect: { id: staffUserId } },
