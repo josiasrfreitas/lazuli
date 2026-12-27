@@ -63,7 +63,7 @@ export function NewEnrollment({ onClose }: { onClose: () => void }): ReactElemen
             <DialogTitle>{copyPt.ledgerNewEnrollment}</DialogTitle>
             <DialogDescription>{copyPt.whichStudent}</DialogDescription>
           </DialogHeader>
-          <DialogBody aria-busy={chosen !== null}>
+          <DialogBody aria-busy={chosen !== null} className="py-2">
             <PartyPicker
               kind="student"
               onChange={(option) => {
