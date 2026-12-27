@@ -33,6 +33,7 @@ const terms = {
   standardPunctualityDiscountPct: 0,
   scholarshipAgreement: null,
 };
+const EMPTY_SCHEDULE = { orderId: null, dueDay: null, endsOn: "2026-12-31", rows: [] };
 const page = (): string => document.body.textContent.replaceAll("\u00A0", " ");
 
 /** The app keeps answers for 30 seconds; the test client does not unless told to. */
@@ -57,8 +58,7 @@ void it("shows a tuition below the minimum before confirming, from a fresh previ
   let previews = 0;
   const answer: Answer = (path) => {
     if (path === "finance.contractTerms") return { data: terms };
-    if (path === "finance.contractRestructureSchedule")
-      return { data: { orderId: null, rows: [] } };
+    if (path === "finance.contractRestructureSchedule") return { data: EMPTY_SCHEDULE };
     if (path !== "finance.previewContractRestructure") return { refused: `Unexpected ${path}` };
     previews += 1;
     return {
@@ -69,6 +69,7 @@ void it("shows a tuition below the minimum before confirming, from a fresh previ
         endsOn: null,
         resultingEndsOn: null,
         resultingDurationMonths: 12,
+        shift: null,
         orders: [],
         terms: {
           before: terms,
@@ -93,6 +94,72 @@ void it("shows a tuition below the minimum before confirming, from a fresh previ
   assert.equal(previews, 2);
 });
 
+const installment = (value: number, patch: object = {}): object => ({
+  installmentId: id(value),
+  orderId: id(9),
+  sequenceNumber: value,
+  dueDate: `2026-0${value}-10`,
+  amountCents: 20_000,
+  nominalCents: 20_000,
+  openPrincipalCents: 20_000,
+  chargesCents: 0,
+  paidCents: 0,
+  waived: false,
+  kept: null,
+  ...patch,
+});
+const amountOf = (value: number): string =>
+  document.querySelector<HTMLInputElement>(`[name="amount-${id(value)}"]`)?.value ?? "";
+const refused = "Confira a nova data de término do contrato.";
+
+for (const moment of ["review", "save"] as const)
+  void it(`offers the current contract when another tab saved first, found at the ${moment}`, async () => {
+    const paid = { openPrincipalCents: 0, amountCents: 18_000, paidCents: 18_000, kept: "PAID" };
+    const schedule = { ...EMPTY_SCHEDULE, orderId: id(9), dueDay: 10 };
+    const opened = { ...schedule, rows: [installment(3, paid), installment(4), installment(5)] };
+    const saved = { ...opened, rows: [...opened.rows.slice(0, 2), installment(6)] };
+    let now = opened;
+    unmount = await mount(<CachedEditor />, (path) => {
+      if (path === "finance.contractTerms") return { data: terms };
+      if (path === "finance.contractRestructureSchedule") return { data: now };
+      if (path === "finance.confirmContractRestructure") {
+        now = saved;
+        return { refused, code: "CONFLICT" };
+      }
+      if (path !== "finance.previewContractRestructure") return { refused: `Unexpected ${path}` };
+      return {
+        data: {
+          contractId: CONTRACT,
+          version: "v1",
+          startsOn: null,
+          endsOn: "2026-12-31",
+          resultingEndsOn: "2026-12-31",
+          resultingDurationMonths: 12,
+          shift: null,
+          orders: [],
+          terms: { before: terms, after: terms },
+          warnings: [],
+        },
+      };
+    });
+    await waitFor("the installments", () => amountOf(4) !== "");
+    assert.match(page(), /Já pagoR\$ 180,00Em aberto, sem encargosR\$ 400,00/);
+    await settle(() => type(`[name="amount-${id(4)}"]`, "15000"));
+    if (moment === "review") now = saved;
+    await settle(() => press("Revisar mudanças"));
+    if (moment === "save") {
+      await waitFor("the review", () => page().includes("Salvar"));
+      await settle(() => press("Salvar mudanças"));
+    }
+    await waitFor("the notice", () => page().includes("Este contrato mudou depois"));
+    assert.doesNotMatch(page(), /Confira a nova data/);
+    await settle(() => press("Atualizar contrato"));
+    await waitFor("the current installments", () => amountOf(6) !== "");
+    assert.equal(amountOf(5), "");
+    assert.match(amountOf(4).replaceAll("\u00A0", " "), /150,00/);
+    assert.match(page(), /Confira o que você digitou antes de salvar/);
+  });
+
 void it("names every installment whose number follows a move", async () => {
   unmount = await mount(
     <RestructureReview
@@ -113,6 +180,14 @@ void it("names every installment whose number follows a move", async () => {
             dueDate: "2026-02-20",
           },
         ],
+        shift: {
+          fromSequenceNumber: 5,
+          movedCount: 2,
+          months: 1,
+          dueDay: null,
+          lastDueDate: "2026-07-10",
+          kept: [{ sequenceNumber: 6, dueDate: "2026-06-10", reason: "PAID" }],
+        },
         orders: [
           {
             orderId: id(9),
@@ -150,6 +225,7 @@ void it("names every installment whose number follows a move", async () => {
     />,
     () => ({ data: null }),
   );
+  assert.match(page(), /Ficam onde estão: 6 \(com pagamento\)/);
   assert.match(page(), /ordem dos vencimentos: 3 → 4, 4 → 5/);
   assert.match(page(), /encargos passam de R\$ 6,69 para R\$ 3,00/);
 });

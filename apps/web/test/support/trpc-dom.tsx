@@ -35,12 +35,13 @@ window.Element.prototype.scrollIntoView = () => {};
 
 /** What a fake answer carries; the app reads it through its own types. */
 export type Wire = object | null;
-type Reply = { data: Wire } | { refused: string };
+type Reply = { data: Wire } | { refused: string; code?: "CONFLICT" };
 export type Answer = (path: string, input: Wire) => Reply;
 
 function reply(answer: Reply, path: string): object {
   if ("data" in answer) return { result: { data: superjson.serialize(answer.data) } };
-  const data = { code: "BAD_REQUEST", httpStatus: 400, path };
+  const { code = "BAD_REQUEST" } = answer;
+  const data = { code, httpStatus: code === "CONFLICT" ? 409 : 400, path };
   return { error: superjson.serialize({ message: answer.refused, code: -32_600, data }) };
 }
 

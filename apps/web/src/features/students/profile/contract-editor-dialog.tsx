@@ -6,10 +6,12 @@ import { FinancialDialogLoading } from "~/features/financial-treatments/financia
 import { NarrativeField, TaskDialog } from "~/features/shared/task-form";
 import { trpc } from "~/lib/trpc";
 import copyPt from "../../../i18n/pt";
+import { ConflictNotice, RefreshedNotice } from "./contract-conflict";
 import { contractName } from "./contract-line";
 import { RestructureReview, RestructureTotal } from "./contract-restructure-review";
 import { ScheduleFields } from "./contract-schedule-fields";
 import {
+  rebaseSchedule,
   resultingEnd,
   scheduleInput,
   scheduleSummary,
@@ -20,6 +22,7 @@ import {
 } from "./contract-schedule-model";
 import { TermsChanges, TermsFields } from "./contract-terms-fields";
 import {
+  rebaseTerms,
   termForm,
   termsPatch,
   type ContractTerms,
@@ -28,7 +31,7 @@ import {
 } from "./contract-terms-model";
 import { focusUnsettledDate } from "./date-field";
 import type { StudentContract } from "./student-contracts-model";
-import { useContractChange } from "./use-contract-change";
+import { useContractChange, type ContractBase } from "./use-contract-change";
 
 const FORM_ID = "contract-editor";
 const REASON = "contract-editor-reason";
@@ -46,13 +49,7 @@ export function ContractEditorDialog(props: Props): ReactElement {
   );
   const terms = trpc.finance.contractTerms.useQuery({ contractId: contract.id }, options);
   if (schedule.data && terms.data)
-    return (
-      <Editor
-        {...props}
-        source={{ ...schedule.data, endsOn: contract.endsOn }}
-        terms={terms.data}
-      />
-    );
+    return <Editor {...props} base={{ source: schedule.data, terms: terms.data }} />;
   const loading = schedule.isFetching || terms.isFetching;
   return (
     <TaskDialog
@@ -83,9 +80,14 @@ export function ContractEditorDialog(props: Props): ReactElement {
 }
 
 type Tab = "installments" | "terms";
-type EditorProps = Props & { source: ScheduleSource; terms: ContractTerms };
+type Base = { source: ScheduleSource; terms: ContractTerms };
+type EditorProps = Props & { base: Base };
 
-function Editor({ contract, today, onClose, source, terms }: EditorProps): ReactElement {
+function Editor({ contract, today, onClose, base: opened }: EditorProps): ReactElement {
+  // Held still while editing: a newer schedule only comes in when staff ask for it.
+  const [base, setBase] = useState(opened);
+  const { source, terms } = base;
+  const [lost, setLost] = useState<string[] | null>(null);
   const [tab, setTab] = useState<Tab>("installments");
   const [lines, setLines] = useState<ScheduleLine[]>(() => startSchedule(source.rows));
   const [typedEnd, setTypedEnd] = useState<string | null>(null);
@@ -94,13 +96,34 @@ function Editor({ contract, today, onClose, source, terms }: EditorProps): React
   const [tried, setTried] = useState(false);
   const [nothing, setNothing] = useState(false);
   const [reason, setReason] = useState("");
-  const change = useContractChange(contract.id, { saved: copyPt.scheduleSaved, onSaved: onClose });
+  const change = useContractChange(contract.id, {
+    base,
+    saved: copyPt.scheduleSaved,
+    onSaved: onClose,
+  });
   const endsOn = typedEnd ?? resultingEnd(lines, source);
-  const summary = scheduleSummary(lines, source, endsOn);
+  // Once reviewed, the server has the last word on how far the term goes.
+  const summary = scheduleSummary(
+    lines,
+    source,
+    change.review ? change.review.preview.resultingEndsOn : endsOn,
+  );
+
+  function refresh({ source: to, terms: newTerms }: ContractBase): void {
+    const next = rebaseSchedule(lines, { from: source, to });
+    const endLost = Boolean(typedEnd && to.endsOn && typedEnd < to.endsOn);
+    setLost([...next.lost.map(String), ...(endLost ? [copyPt.scheduleEndLost] : [])]);
+    setLines(next.lines);
+    if (endLost) setTypedEnd(null);
+    const current = newTerms ?? terms;
+    setForm(rebaseTerms(form, { from: terms, to: current }));
+    setBase({ source: to, terms: current });
+    change.back();
+  }
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (change.pending) return;
+    if (change.pending || change.conflict) return;
     if (change.review) {
       // The server asks for a reason on larger changes; the summary is one when none is written.
       change.save(change.review, reason.trim() || summary || copyPt.editContractTerms);
@@ -148,6 +171,8 @@ function Editor({ contract, today, onClose, source, terms }: EditorProps): React
       }
     >
       <form id={FORM_ID} noValidate onSubmit={submit} className="grid grid-cols-1 gap-5 pt-4">
+        {change.conflict && <ConflictNotice onRefresh={() => refresh(change.conflict!)} />}
+        {lost && !change.conflict && !change.review && <RefreshedNotice lost={lost} />}
         {change.review ? (
           <>
             <RestructureReview preview={change.review.preview} />

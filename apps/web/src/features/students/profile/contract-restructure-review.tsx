@@ -4,6 +4,7 @@ import { Alert } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
 import { formatMessage } from "../../../i18n/format-message";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
+import type { ScheduleTotal } from "./contract-schedule-model";
 import styles from "./contract-restructure.module.css";
 
 type Preview = RouterOutputs["finance"]["previewContractRestructure"];
@@ -11,34 +12,26 @@ type OrderChange = Preview["orders"][number];
 type Move = OrderChange["moved"][number];
 type Warning = Preview["warnings"][number];
 
-/** The tuition total this draft leaves, always beside the button that moves it forward. */
-export function RestructureTotal({
-  total,
-}: {
-  total: { beforeCents: number; afterCents: number } | null;
-}): ReactElement {
+/** What was paid and what stays owed in tuition, beside the button that moves the draft forward. */
+export function RestructureTotal({ total }: { total: ScheduleTotal }): ReactElement {
+  const { paidCents, openBeforeCents, openAfterCents } = total;
   return (
     <p className={styles.total} role="status">
-      {total ? (
-        <>
-          <span>{copyPt.restructureTotal}</span>
-          <strong>
-            {total.afterCents === total.beforeCents
-              ? money(total.beforeCents)
-              : `${money(total.beforeCents)} → ${money(total.afterCents)}`}
-          </strong>
-          <span>{totalDifference(total)}</span>
-        </>
-      ) : (
-        <span>{copyPt.restructureTotalPending}</span>
-      )}
+      <span>{copyPt.scheduleAlreadyPaid}</span>
+      <strong>{money(paidCents)}</strong>
+      <span>{copyPt.scheduleOpenWithoutCharges}</span>
+      <strong>
+        {openAfterCents === openBeforeCents
+          ? money(openBeforeCents)
+          : `${money(openBeforeCents)} → ${money(openAfterCents)}`}
+      </strong>
+      <span>{openDifference(openAfterCents - openBeforeCents)}</span>
     </p>
   );
 }
 
-function totalDifference(total: { beforeCents: number; afterCents: number }): string {
-  const cents = total.afterCents - total.beforeCents;
-  if (cents === 0) return copyPt.restructureTotalSame;
+function openDifference(cents: number): string {
+  if (cents === 0) return "";
   const pattern = cents > 0 ? copyPt.formatRestructureTotalUp : copyPt.formatRestructureTotalDown;
   return formatMessage(pattern, money(Math.abs(cents)));
 }
@@ -92,6 +85,7 @@ export function RestructureReview({ preview }: { preview: Preview }): ReactEleme
   return (
     <>
       <RestructureWarnings warnings={preview.warnings} />
+      {preview.shift && <KeptInPlace rows={preview.shift.kept} />}
       {preview.resultingEndsOn !== preview.endsOn && preview.resultingEndsOn && (
         <p className={styles.hint}>
           {copyPt.restructureEndsOn}: {preview.endsOn ? formatDateOnlyBR(preview.endsOn) : "—"} →{" "}
@@ -103,6 +97,24 @@ export function RestructureReview({ preview }: { preview: Preview }): ReactEleme
       ))}
       {preview.orders.length > 0 && <p className={styles.hint}>{copyPt.restructurePaidKept}</p>}
     </>
+  );
+}
+
+/** Installments a sequence leaves behind, and why. */
+export function KeptInPlace({
+  rows,
+}: {
+  rows: readonly { sequenceNumber: number; reason: "PAID" | "NEGOTIATED" }[];
+}): ReactElement | null {
+  if (rows.length === 0) return null;
+  const kept = rows.map(
+    ({ sequenceNumber, reason }) =>
+      `${sequenceNumber} (${reason === "PAID" ? copyPt.restructureShiftPaid : copyPt.restructureShiftNegotiated})`,
+  );
+  return (
+    <p className={styles.hint}>
+      {copyPt.restructureShiftKept} {kept.join(", ")}.
+    </p>
   );
 }
 

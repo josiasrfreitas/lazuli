@@ -6,9 +6,6 @@ import { previewTreatment, treatmentHash, type TreatmentLine } from "./treatment
 import { treatmentScope } from "./treatment-data.js";
 import { type FinanceDatabase, toDateOnly } from "./shared.js";
 
-/** Marks the interest a negotiation posts, so undoing it finds the entry again. */
-export const TREATMENT_INTEREST_REASON = "Juros apurados na tratativa";
-
 type ConfirmInput = {
   database: FinanceDatabase;
   values: FinancialTreatmentConfirm;
@@ -52,8 +49,7 @@ async function persistTreatmentLine(
 ): Promise<void> {
   const { database, values, actor } = input;
   const { line, today, fingerprint } = context;
-  await treatmentAdjustments(input, { line, today });
-  await database.installmentAgreement.create({
+  const agreement = await database.installmentAgreement.create({
     data: {
       commandId: values.commandId,
       commandFingerprint: fingerprint,
@@ -68,7 +64,9 @@ async function persistTreatmentLine(
       actorId: actor.id,
       actorName: actor.name,
     },
+    select: { id: true },
   });
+  await treatmentAdjustments(input, { line, today, agreementId: agreement.id });
   if (line.newDueDate)
     await database.installment.update({
       where: { id: line.installmentId },
@@ -83,19 +81,21 @@ async function persistTreatmentLine(
 
 async function treatmentAdjustments(
   input: ConfirmInput,
-  context: { line: TreatmentLine; today: string },
+  context: { line: TreatmentLine; today: string; agreementId: string },
 ): Promise<void> {
   const { database, values, actor } = input;
-  const { line, today } = context;
+  const { line, today, agreementId } = context;
   for (const adjustment of [
     {
       type: "INTEREST" as const,
+      role: "AGREEMENT_INTEREST" as const,
       amountCents: line.newInterestCents,
       chargeOnly: false,
-      reason: TREATMENT_INTEREST_REASON,
+      reason: "Juros apurados na tratativa",
     },
     {
       type: "CORRECTION" as const,
+      role: "AGREEMENT_FORGIVENESS" as const,
       amountCents: -line.reductionCents,
       chargeOnly: true,
       reason: values.reason,
@@ -105,6 +105,7 @@ async function treatmentAdjustments(
     await database.installmentAdjustment.create({
       data: {
         ...adjustment,
+        agreementId,
         installmentId: line.installmentId,
         effectiveDate: toDateOnly(today),
         createdById: actor.id,

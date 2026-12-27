@@ -121,6 +121,20 @@ enum InstallmentAdjustmentType {
   CORRECTION
 }
 
+/// What an entry was made for. Null on entries typed by staff outside a receipt or negotiation.
+enum InstallmentAdjustmentRole {
+  RECEIPT_INTEREST
+  RECEIPT_PUNCTUALITY
+  RECEIPT_LATE_FEE
+  RECEIPT_TYPED_INTEREST
+  RECEIPT_REPLACED_INTEREST
+  RECEIPT_FORGIVENESS
+  AGREEMENT_INTEREST
+  AGREEMENT_FORGIVENESS
+  BACKDATED_INTEREST
+  BACKDATED_FORGIVENESS
+}
+
 enum PaymentReversalKind {
   CANCELLATION
   REFUND
@@ -1136,6 +1150,14 @@ model InstallmentAdjustment {
   renegotiation ContractRenegotiation? @relation(fields: [renegotiationId], references: [id], onDelete: Restrict)
   @@index([renegotiationId])
   chargeOnly Boolean @default(false) @map("charge_only")
+  role InstallmentAdjustmentRole?
+  /// The receipt or the negotiation that made this entry; it goes with it when that is undone.
+  paymentAllocationId String? @map("payment_allocation_id") @db.Uuid
+  agreementId String? @map("agreement_id") @db.Uuid
+  paymentAllocation PaymentAllocation? @relation(fields: [paymentAllocationId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  agreement InstallmentAgreement? @relation(fields: [agreementId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  @@index([paymentAllocationId])
+  @@index([agreementId])
   /// Interest typed when registering a payment: the percentage over the open balance it stood for.
   ratePct        Decimal? @map("rate_pct") @db.Decimal(9, 4)
   rateMonthlyPct Decimal? @map("rate_monthly_pct") @db.Decimal(9, 4)
@@ -1255,6 +1277,9 @@ model PaymentAllocation {
   paymentEntryId String    @map("payment_entry_id") @db.Uuid
   installmentId  String    @map("installment_id") @db.Uuid
   amountCents    Int       @map("amount_cents")
+  /// Staff granted the punctuality discount, even if this receipt alone did not settle.
+  grantsPunctuality Boolean @default(false) @map("grants_punctuality")
+  adjustments    InstallmentAdjustment[]
   createdById    String?   @map("created_by_id") @db.Uuid
   updatedById    String?   @map("updated_by_id") @db.Uuid
 
@@ -1373,6 +1398,7 @@ model GeneratedArtifact {
 }
 
 model InstallmentAgreement {
+  adjustments          InstallmentAdjustment[]
   commandFingerprint   String      @map("command_fingerprint")
   id                   String      @id @default(uuid()) @db.Uuid
   commandId            String      @map("command_id") @db.Uuid

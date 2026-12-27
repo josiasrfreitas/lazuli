@@ -70,6 +70,18 @@ export function termForm(terms: ContractTerms): TermForm {
   return Object.fromEntries(NAMES.map((name) => [name, fieldText(name, terms[name])])) as TermForm;
 }
 
+/** What staff typed over the old terms, on top of the ones the contract has now. */
+export function rebaseTerms(
+  form: TermForm,
+  { from, to }: { from: ContractTerms; to: ContractTerms },
+): TermForm {
+  const before = termForm(from);
+  const now = termForm(to);
+  return Object.fromEntries(
+    NAMES.map((name) => [name, form[name] === before[name] ? now[name] : form[name]]),
+  ) as TermForm;
+}
+
 type Parsed = { value: number | string | null } | { error: string };
 
 function parseNumber(name: NumericTerm, text: string): Parsed {

@@ -19,6 +19,7 @@ const { FinanceOverview } = await import("../../src/features/students/profile/fi
 const { useStudentFinance } = await import("../../src/features/students/profile/finance-logic.js");
 const { StudentFinanceSection } =
   await import("../../src/features/students/profile/student-finance.js");
+const { ChargesTable } = await import("../../src/features/students/profile/student-charges.js");
 const { TweenedValue } = await import("../../src/features/analytics/card-frame.js");
 
 let unmount: (() => Promise<void>) | undefined;
@@ -176,4 +177,17 @@ void it("never counts money up, from the shared tween either", async () => {
     () => ({ data: null }),
   );
   assert.equal(document.querySelector('[aria-hidden="true"]')?.textContent, "R$ 54000");
+});
+
+void it("shows an empty filter as a message, without a grid that slides sideways", async () => {
+  const state = {
+    query: { isError: false, isFetching: false, isPending: false },
+    data: list(),
+    page: 1,
+    setPage: () => {},
+  } as object as Parameters<typeof ChargesTable>[0]["state"];
+  const handlers = {} as Parameters<typeof ChargesTable>[0]["handlers"];
+  unmount = await mount(<ChargesTable state={state} handlers={handlers} />, () => ({ data: null }));
+  assert.match(document.body.textContent, /Nenhum resultado encontrado/);
+  assert.equal(document.querySelector("table"), null);
 });

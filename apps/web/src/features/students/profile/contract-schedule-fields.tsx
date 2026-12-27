@@ -12,10 +12,12 @@ import {
   moveDue,
   postponeOpen,
   resultingEnd,
+  scheduleShift,
   type ScheduleLine,
   type ScheduleRow,
   type ScheduleSource,
 } from "./contract-schedule-model";
+import { KeptInPlace } from "./contract-restructure-review";
 import { DateField } from "./date-field";
 import { MoneyField } from "./money-field";
 import styles from "./contract-schedule.module.css";
@@ -50,7 +52,7 @@ export function ScheduleFields(props: Props): ReactElement {
     onLines(next);
   }
   function move(key: string, dueDate: string): void {
-    const next = moveDue(lines, { key, dueDate });
+    const next = moveDue(lines, { key, dueDate }, source);
     const others = next.some(
       (line) =>
         line.key !== key && line.dueDate !== lines.find((row) => row.key === line.key)?.dueDate,
@@ -65,7 +67,7 @@ export function ScheduleFields(props: Props): ReactElement {
           type="button"
           size="sm"
           variant="secondary"
-          onClick={() => apply(postponeOpen(lines))}
+          onClick={() => apply(postponeOpen(lines, source))}
         >
           <CalendarPlus aria-hidden="true" /> {copyPt.schedulePostponeMonth}
         </Button>
@@ -100,11 +102,11 @@ export function ScheduleFields(props: Props): ReactElement {
             variant="secondary"
             onClick={() =>
               apply(
-                moveDue(cascade.before, {
-                  key: cascade.key,
-                  dueDate: changed.dueDate,
-                  onlyThis: true,
-                }),
+                moveDue(
+                  cascade.before,
+                  { key: cascade.key, dueDate: changed.dueDate, onlyThis: true },
+                  source,
+                ),
               )
             }
           >
@@ -112,6 +114,12 @@ export function ScheduleFields(props: Props): ReactElement {
           </Button>
         </p>
       )}
+      <KeptInPlace
+        rows={(scheduleShift(lines, source)?.kept ?? []).map((row) => ({
+          sequenceNumber: row.sequenceNumber,
+          reason: row.kept!,
+        }))}
+      />
       {ordered.length === 0 ? (
         <p className={styles.empty}>{copyPt.scheduleNoInstallments}</p>
       ) : (
@@ -213,7 +221,7 @@ function rowNote(row: ScheduleRow): string {
   if (row.paidCents > 0)
     return row.openPrincipalCents > 0
       ? formatMessage(copyPt.formatOutstanding, money(row.openPrincipalCents))
-      : copyPt.restructureLockedPaid;
+      : formatMessage(copyPt.formatRowPaid, money(row.paidCents));
   return row.chargesCents > 0
     ? formatMessage(copyPt.formatRestructureCharges, money(row.chargesCents))
     : "";

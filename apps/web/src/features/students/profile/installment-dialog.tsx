@@ -17,6 +17,7 @@ import {
   type ScheduleSource,
 } from "./contract-schedule-model";
 import { RestructureWarnings } from "./contract-restructure-review";
+import { ConflictNotice, RefreshedNotice } from "./contract-conflict";
 import { DateField, focusUnsettledDate } from "./date-field";
 import { MoneyField } from "./money-field";
 import { RecordDialog, RecordDialogBody, useArrivalFocus } from "./record-dialog";
@@ -27,7 +28,7 @@ const FORM_ID = "installment-edit";
 
 type Props = {
   row: FinanceInstallmentRow;
-  contract: { id: string; endsOn: string | null };
+  contract: { id: string };
   today: string;
   onClose: () => void;
 };
@@ -52,11 +53,7 @@ export function InstallmentDialog(props: Props): ReactElement {
       }}
     >
       {schedule.data && line ? (
-        <InstallmentForm
-          {...props}
-          source={{ ...schedule.data, endsOn: contract.endsOn }}
-          onBusy={setBusy}
-        />
+        <InstallmentForm {...props} opened={schedule.data} onBusy={setBusy} />
       ) : (
         <RecordDialogBody>
           {schedule.isFetching ? (
@@ -79,10 +76,13 @@ function InstallmentForm({
   row,
   contract,
   today,
-  source,
+  opened,
   onClose,
   onBusy,
-}: Props & { source: ScheduleSource; onBusy: (busy: boolean) => void }): ReactElement {
+}: Props & { opened: ScheduleSource; onBusy: (busy: boolean) => void }): ReactElement {
+  // Held still while editing: a newer schedule only comes in when staff ask for it.
+  const [source, setSource] = useState(opened);
+  const [refreshed, setRefreshed] = useState(false);
   const [dueDate, setDueDate] = useState(row.dueDate);
   const [onlyThis, setOnlyThis] = useState(false);
   const start = startSchedule(source.rows);
@@ -91,19 +91,35 @@ function InstallmentForm({
   const locked = isDateOnly(current.before!);
   const [tried, setTried] = useState(false);
   const change = useContractChange(contract.id, {
+    base: { source, terms: null },
     saved: copyPt.installmentSaved,
     onSaved: onClose,
   });
   useArrivalFocus();
 
-  const lines = draftOf(start, { key: current.key, dueDate, cents, onlyThis });
-  const together = draftOf(start, { key: current.key, dueDate, cents, onlyThis: false });
+  const edited = { key: current.key, dueDate, cents };
+  const lines = draftOf(start, { ...edited, onlyThis }, source);
+  const together = draftOf(start, { ...edited, onlyThis: false }, source);
   const followed = together.some(
     (line) => line.key !== current.key && line.dueDate !== line.before?.dueDate,
   );
-  const summary = scheduleSummary(lines, source);
+  const summary = scheduleSummary(
+    lines,
+    source,
+    change.review ? change.review.preview.resultingEndsOn : undefined,
+  );
   const warned = Boolean(change.review?.preview.warnings.length);
 
+  function refresh(to: ScheduleSource): void {
+    const now = startSchedule(to.rows).find((line) => line.key === current.key);
+    if (now) {
+      if (dueDate === current.dueDate) setDueDate(now.dueDate);
+      if (cents === current.cents || isDateOnly(now.before!)) setCents(now.cents);
+    }
+    setSource(to);
+    setRefreshed(true);
+    change.back();
+  }
   function edit(apply: () => void): void {
     apply();
     change.back();
@@ -111,7 +127,7 @@ function InstallmentForm({
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     setTried(true);
-    if (change.pending || focusUnsettledDate(event.currentTarget)) return;
+    if (change.pending || change.conflict || focusUnsettledDate(event.currentTarget)) return;
     if (!summary) {
       onClose();
       return;
@@ -164,6 +180,8 @@ function InstallmentForm({
               </Field>
             )}
           </fieldset>
+          {change.conflict && <ConflictNotice onRefresh={() => refresh(change.conflict!.source)} />}
+          {refreshed && !change.conflict && <RefreshedNotice lost={[]} />}
           {change.review && <RestructureWarnings warnings={change.review.preview.warnings} />}
         </form>
       </RecordDialogBody>
@@ -181,8 +199,9 @@ function InstallmentForm({
 function draftOf(
   start: readonly ScheduleLine[],
   change: { key: string; dueDate: string; cents: number | null; onlyThis: boolean },
+  source: ScheduleSource,
 ): ScheduleLine[] {
-  return moveDue(start, change).map((line) =>
+  return moveDue(start, change, source).map((line) =>
     line.key === change.key ? { ...line, cents: change.cents } : line,
   );
 }

@@ -1,17 +1,15 @@
 import { reconcileLaterFacts, refreshCorrections } from "./settlement-corrections.js";
-import {
-  loadSettlementItems,
-  PUNCTUALITY_REASONS,
-  type SettlementItem,
-} from "./settlement-data.js";
+import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
 import { adjustmentDate, standingCents } from "./settlement-history.js";
-import { RECEIPT_CHARGE_REASONS } from "./settlement-write.js";
 import type { FinanceDatabase } from "./shared.js";
 
 type Adjustment = SettlementItem["adjustments"][number];
-type Allocation = SettlementItem["allocations"][number];
-const PUNCTUALITY: string[] = Object.values(PUNCTUALITY_REASONS);
-const RECEIPT_CHARGES: string[] = Object.values(RECEIPT_CHARGE_REASONS);
+const CHOSEN_ON_RECEIPT = new Set<NonNullable<Adjustment["role"]>>([
+  "RECEIPT_LATE_FEE",
+  "RECEIPT_TYPED_INTEREST",
+  "RECEIPT_REPLACED_INTEREST",
+  "RECEIPT_FORGIVENESS",
+]);
 
 /**
  * A cancelled receipt never happened, so what was granted or charged because of it goes too. Run
@@ -40,7 +38,7 @@ export async function releaseCancelledEntries(
 
 /** The discount is only recorded when the receipts up to its date settle the installment. */
 function isUnearnedDiscount(item: SettlementItem, row: Adjustment): boolean {
-  if (row.type !== "DISCOUNT" || !PUNCTUALITY.includes(row.reason ?? "")) return false;
+  if (row.role !== "RECEIPT_PUNCTUALITY") return false;
   const date = adjustmentDate(row);
   const receivedCents = item.allocations
     .filter((entry) => entry.paymentEntry.date.toISOString().slice(0, date.length) <= date)
@@ -48,23 +46,9 @@ function isUnearnedDiscount(item: SettlementItem, row: Adjustment): boolean {
   return receivedCents < item.amountCents + row.amountCents;
 }
 
-/**
- * Fees, typed interest and waivers carry no reference to their receipt, but they are recorded right
- * before it under the installment's lock: they belong to the first receipt recorded after them.
- */
+/** Fees, typed interest and waivers chosen on a receipt that no longer stands. */
 function isCancelledCharge(item: SettlementItem, row: Adjustment): boolean {
-  if (!RECEIPT_CHARGES.includes(row.reason ?? "")) return false;
-  const receipt = item.allocations
-    .filter((entry) => entry.paymentEntry.createdAt >= row.createdAt)
-    .toSorted((left, right) => recordedAt(left) - recordedAt(right))
-    .at(0);
-  return (
-    receipt !== undefined &&
-    +receipt.paymentEntry.date === +(row.effectiveDate ?? 0) &&
-    standingCents(receipt) === 0
-  );
-}
-
-function recordedAt(allocation: Allocation): number {
-  return +allocation.paymentEntry.createdAt;
+  if (row.role === null || !CHOSEN_ON_RECEIPT.has(row.role)) return false;
+  const receipt = item.allocations.find((entry) => entry.id === row.paymentAllocationId);
+  return receipt !== undefined && standingCents(receipt) === 0;
 }

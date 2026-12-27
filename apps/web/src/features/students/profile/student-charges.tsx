@@ -7,6 +7,7 @@ import {
   Handshake,
   Plus,
   RotateCcw,
+  SearchX,
   Tags,
   TrendingDown,
   type LucideIcon,
@@ -14,6 +15,7 @@ import {
 import {
   Button,
   DataTable,
+  EmptyState,
   Popover,
   PopoverClose,
   PopoverContent,
@@ -68,7 +70,7 @@ export function StudentCharges({
   onCharge: (book: PlannedBook) => void;
   onRemovePlanned: (book: PlannedBook) => void;
 } & Pick<ChargeHandlers, "onEdit" | "onRemove" | "onReceipt">): ReactElement {
-  const { data, query } = state;
+  const { data } = state;
   const ready = Boolean(data);
   const arrival = useArrival(ready);
   const books = scopedBooks(state);
@@ -102,28 +104,55 @@ export function StudentCharges({
           <UnchargedBooks {...{ books, onCharge, onRemovePlanned }} />
         )}
         {!empty && (
-          <DataTable<FinanceRow>
-            label={copyPt.studentsCollections}
-            columns={chargeColumns({
+          <ChargesTable
+            state={state}
+            handlers={{
               ...rowHandlers(state, books),
               ...rowActions,
               onReceive: state.setPayment,
               onNegotiate: (row) => actions.onNegotiate([row.installmentId]),
-            })}
-            state={tableState(state)}
-            onRetry={() => void query.refetch()}
-            errorTitle={copyPt.couldNotLoadCharges}
-            empty={{
-              title: copyPt.noChargesLinked,
-              description: copyPt.tuitionMaterialsOtherChargesStudentWillAppearHere,
             }}
-            loadingLines={2}
-            updating={query.isFetching && !query.isPending}
-            pagination={pagination(state)}
           />
         )}
       </div>
     </section>
+  );
+}
+
+export function ChargesTable({
+  state,
+  handlers,
+}: {
+  state: StudentFinanceState;
+  handlers: ChargeHandlers;
+}): ReactElement {
+  const { query } = state;
+  const table = tableState(state);
+  // Nothing to compare in columns, and an empty grid would still slide sideways on a phone.
+  if (table.kind === "noResults")
+    return (
+      <EmptyState
+        className="rounded-lg border border-border bg-card"
+        icon={<SearchX />}
+        title={copyPt.noResultsFound}
+        description={copyPt.adjustTheSearchOrFilters}
+      />
+    );
+  return (
+    <DataTable<FinanceRow>
+      label={copyPt.studentsCollections}
+      columns={chargeColumns(handlers)}
+      state={table}
+      onRetry={() => void query.refetch()}
+      errorTitle={copyPt.couldNotLoadCharges}
+      empty={{
+        title: copyPt.noChargesLinked,
+        description: copyPt.tuitionMaterialsOtherChargesStudentWillAppearHere,
+      }}
+      loadingLines={2}
+      updating={query.isFetching && !query.isPending}
+      pagination={pagination(state)}
+    />
   );
 }
 

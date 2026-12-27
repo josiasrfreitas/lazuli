@@ -11,6 +11,8 @@ const id = z.string().uuid();
 const cents = z.number().int().positive().max(MAX_CENTS);
 const scheduleLine = z.object({ dueDate: civilDateSchema, amountCents: cents.optional() }).strict();
 const MAX_AGREEMENT = 5000;
+const MAX_SHIFT_MONTHS = 60;
+const LAST_DAY = 31;
 const termsPatch = z
   .object({
     interestRatePctMonthly: percentage,
@@ -45,6 +47,15 @@ const operation = z.discriminatedUnion("type", [
       installmentId: id,
       dueDate: civilDateSchema.optional(),
       amountCents: cents.optional(),
+    })
+    .strict(),
+  // Moves the installment and every later unpaid one: by months, to another due day, or both.
+  z
+    .object({
+      type: z.literal("SHIFT"),
+      installmentId: id,
+      months: z.number().int().min(-MAX_SHIFT_MONTHS).max(MAX_SHIFT_MONTHS).optional(),
+      dueDay: z.number().int().min(1).max(LAST_DAY).optional(),
     })
     .strict(),
   z
@@ -97,7 +108,7 @@ const reason = z
   .min(MIN_REASON, "Informe o motivo do remanejamento.")
   .max(MAX_REASON);
 
-/** Omit the reason only when one installment is moved or removed: the server describes it. */
+/** Omit the reason only for one installment moved or removed, or one shift: the server says it. */
 export const contractRestructureConfirmSchema = previewFields
   .extend({
     commandId: id,
