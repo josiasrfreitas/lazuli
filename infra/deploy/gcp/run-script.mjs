@@ -5,7 +5,8 @@ import { execFileSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-const SCRIPTS = ["link-adjustments", "create-registrations"];
+import { onVm, SCRIPTS, verifyWithCloud } from "./deploy-vm.mjs";
+
 const POLL_MS = Number(process.env.LAZULI_JOB_POLL_MS ?? 5000);
 const LOG_ATTEMPTS = 12;
 const NEEDS_REVIEW = 3;
@@ -19,14 +20,41 @@ if (
 
 const run = (command, args, settings = {}) =>
   execFileSync(command, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, ...settings });
-const { project, region, migrationJob, currentImage, currentMigrationImage } = JSON.parse(
+const stack = JSON.parse(
   run("pulumi", ["stack", "output", "--json", "--stack", environment, "--non-interactive"], {
     cwd: fileURLToPath(new URL("../../gcp/", import.meta.url)),
   }),
 );
-// The web must already be on the release whose scripts are about to run.
-if (!migrationJob || !currentImage || currentImage !== currentMigrationImage)
-  throw new Error("Finish deploy.mjs first: the job and the web must use the same image");
+const { project, region, migrationJob, currentImage, currentMigrationImage } = stack;
+
+/** The image that activate-vm.sh finished putting on the air. */
+function imageOnVm() {
+  if (!stack.productionVmName || !stack.productionVmZone)
+    throw new Error("Refused: this stack has no production VM to compare with. Nothing was run.");
+  let image;
+  try {
+    const config = onVm(
+      stack,
+      "sudo -n sh -c 'test -f /opt/lazuli/activated && cat /opt/lazuli/config.json'",
+      { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+    );
+    ({ image } = JSON.parse(config));
+  } catch {
+    // The message of the failure could carry what the command printed.
+  }
+  if (!image)
+    throw new Error(
+      "Refused: could not read which release is active on the VM, or its last activation did not finish. Check the IAP access and /opt/lazuli. Nothing was run.",
+    );
+  return image;
+}
+
+// The web must already be on the release whose scripts are about to run. Production is on the VM,
+// which the Pulumi outputs say nothing about.
+const webImage = environment === "prod" ? imageOnVm() : currentImage;
+if (!migrationJob || !webImage || webImage !== currentMigrationImage)
+  throw new Error("Finish the deploy first: the job and the web must use the same image");
+if (environment === "prod") await verifyWithCloud({ image: webImage, enableWorker: false });
 
 const scope = ["--project", project, "--region", region];
 const execution = run("gcloud", [
