@@ -173,15 +173,16 @@ function ContractSigns({ id }: { id: string }): ReactElement | null {
   );
 }
 
-/** Which period each open risk is of. */
+/** Each open risk with its own reason and the period it is of. */
 function RiskPeriods({
   risks,
   settled,
 }: Pick<Person, "risks"> & { settled: boolean }): ReactElement[] {
   if (settled) return [];
   return risks.map((risk) => (
-    <span key={riskKey(risk)} className="text-caption text-muted-foreground">
-      {riskName(risk)}
+    <span key={riskKey(risk)} className="flex flex-wrap items-center gap-2">
+      {risk.reason && <Badge>{riskLabel(risk.reason)}</Badge>}
+      <span className="text-caption text-muted-foreground">{riskName(risk)}</span>
     </span>
   ));
 }
@@ -191,7 +192,9 @@ function Signs({ seat, detail }: { seat: Seat; detail: PersonDetail | undefined 
   const settled = person.exit !== null || person.finishing === "done";
   const signals = settled
     ? []
-    : [...person.hold, ...person.warn].filter((label) => !person.teamRisk || label !== TEAM_RISK);
+    : [...person.hold, ...person.warn].filter(
+        (label) => label !== TEAM_RISK || !person.risks.some(({ reason }) => reason),
+      );
   const untold = person.gaps.filter((gap) => !TOLD.has(gap) && gap !== person.financeGap);
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -201,7 +204,6 @@ function Signs({ seat, detail }: { seat: Seat; detail: PersonDetail | undefined 
       {signals.map((label) => (
         <Badge key={label}>{label}</Badge>
       ))}
-      {person.teamRisk && !settled && <Badge>{riskLabel(person.teamRisk)}</Badge>}
       <RiskPeriods risks={person.risks} settled={settled} />
       {untold.map((label) => (
         <Badge key={label}>{label}</Badge>

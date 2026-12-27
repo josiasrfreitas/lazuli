@@ -32,10 +32,11 @@ A [ADR 0005](0005-separate-academic-and-commercial-calendars.md) separa os calen
 - Vínculo sem `backfill_reason` foi feito à mão e nunca é refeito. Com motivo, é automático e acompanha as datas. O caso ambíguo fica sem vínculo e não bloqueia ninguém.
 - Matrícula combinada à mão, sem contrato e com período, recebe as turmas daquele período. O contrato que chega entra nela quando só ela e ele coincidem e as datas são as mesmas. Com datas diferentes, os dois ficam para uma pessoa decidir, e a matrícula mantém as datas dela.
 - No dia da saída da turma ou do encerramento do contrato, o aluno já está fora. O último dia do semestre e o do contrato ainda contam. Assim, quem renova e troca de turma no mesmo dia fica com cada turma no seu contrato.
+- A turma que começa no último dia de um contrato é da matrícula seguinte, não da antiga. Sem contrato seguinte, ela fica numa matrícula própria, sem contrato. Isso é comum porque um contrato de seis meses termina no mesmo dia do mês em que começou. Pelo mesmo motivo, dois contratos que dividem só o dia da virada não são simultâneos: a turma que já vinha fica nos dois.
 - Contrato sem datas, ou que termina antes de começar, não liga nada. A página mostra a pendência com o mesmo motivo que o script informa, porque os dois usam a mesma função.
 - O risco de saída fica em `registrations.risk`. A Formação lê e grava ali, e guarda o motivo e o histórico nos eventos da proposta. `exit_risk_active` só é usado enquanto não há matrícula certa para a proposta.
-- A Formação mostra o risco aberto até alguém resolver, mesmo que esteja numa matrícula anterior, e diz de qual período ele é. Resolver fecha só o que estava na tela.
-- Toda gravação que muda contrato ou turma de um aluno segura uma trava compartilhada, e a mudança de datas do semestre segura a mesma trava sozinha. A ordem é sempre semestre, agenda, períodos e aluno.
+- A Formação mostra o risco aberto até alguém resolver, mesmo que esteja numa matrícula anterior, e diz de qual período ele é. Resolver fecha só o que estava na tela. A revisão da proposta guarda a quais matrículas cada registro se refere, e cada risco mostra só o próprio motivo. Quando não dá para saber qual era, a Central diz que o motivo não foi informado.
+- Toda gravação que muda contrato ou turma de um aluno segura uma trava compartilhada, e a mudança de datas do semestre segura a mesma trava sozinha. A ordem é sempre semestre, agenda, períodos, aluno e, só então, as linhas dele, tanto na Formação quanto na página do aluno. Se ainda assim o banco interromper uma de duas gravações simultâneas, quem perdeu recebe o aviso para conferir e salvar de novo.
 - Entrar em turma sem contrato passa a gerar aviso, e não bloqueio, inclusive no worker.
 
 ## Ordem dos descontos

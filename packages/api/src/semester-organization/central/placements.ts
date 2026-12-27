@@ -1,6 +1,7 @@
-import { withRisk, type ShownRisk } from "@lazuli/db/placement-risk";
+import { withRisk } from "@lazuli/db/placement-risk";
 import type { Prisma } from "@lazuli/db";
 import { readNextActiveStageIds } from "@lazuli/db/formation";
+import { withStories, type ToldRisk } from "../risk-stories.js";
 import type { OrganizationContext as Context } from "../data.js";
 const stageSelect = {
   id: true,
@@ -24,15 +25,9 @@ const relations = {
       assessment: { select: { decision: true, confirmedAt: true, deletedAt: true } },
     },
   },
-  caseEvents: {
-    where: { kind: "RISK" },
-    select: { riskReason: true, narrative: true },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: 1,
-  },
 } satisfies Prisma.SemesterPlacementInclude;
 export type Row = Prisma.SemesterPlacementGetPayload<{ include: typeof relations }> & {
-  risks: ShownRisk[];
+  risks: ToldRisk[];
 };
 export async function placementsFor(
   { database }: Context,
@@ -48,7 +43,7 @@ export async function placementsFor(
     include: relations,
     orderBy: [{ student: { fullName: "asc" } }, { id: "asc" }],
   });
-  return withRisk(database, rows);
+  return withStories(database, await withRisk(database, rows));
 }
 export async function lastStages(
   { database }: Context,

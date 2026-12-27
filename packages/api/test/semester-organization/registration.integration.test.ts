@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createCaller, type StaffUser } from "@lazuli/api";
 import { db, type Prisma } from "@lazuli/db";
+import { lockRegistrations } from "@lazuli/db/registrations";
+import type { StudentLedger } from "@lazuli/validators";
 import { SESSIONS_GENERATE_WORKFLOW } from "@lazuli/job-contracts";
 import { emptySchool, NOW, type School } from "../support/registration-backfill.js";
 import { asFromScratch, savedOf } from "../support/registration-checks.js";
@@ -256,7 +258,10 @@ void describe("the risk of leaving", () => {
     const board = await as().semesterOrganization.central.board({ semesterId });
     const person = board.people.find((row) => row.studentId === student)!;
     assert.equal(person.riskActive, true);
-    assert.equal(person.teamRisk, "FINANCIAL");
+    assert.deepEqual(
+      person.risks.map((risk) => risk.reason),
+      ["FINANCIAL"],
+    );
     await resolve(id);
     assert.deepEqual(await risks(student), [false]);
     assert.equal(await seen(id), false);
@@ -394,7 +399,15 @@ void describe("the risk of leaving", () => {
     assert.equal(await seen(id), true);
     const board = await as().semesterOrganization.central.board({ semesterId });
     const person = board.people.find((row) => row.studentId === student)!;
-    assert.deepEqual(person.risks, [{ id: contract, start: "2026-07-01", end: "2026-09-30" }]);
+    assert.deepEqual(person.risks, [
+      {
+        id: contract,
+        start: "2026-07-01",
+        end: "2026-09-30",
+        reason: "FINANCIAL",
+        narrative: "Falou em parar.",
+      },
+    ]);
     await resolve(id);
     assert.equal(await seen(id), false);
     assert.deepEqual(await risks(student), [false, false]);
@@ -451,10 +464,189 @@ void describe("the risk of leaving", () => {
     await save(true);
     const board = await as().semesterOrganization.central.board({ semesterId });
     const person = board.people.find((row) => row.studentId === student)!;
-    assert.equal(person.teamRisk, "FINANCIAL");
+    assert.deepEqual(
+      person.risks.map((risk) => risk.reason),
+      ["FINANCIAL"],
+    );
     assert.equal(lastRisk(await placementOf(id)), true);
     await save(false);
     assert.equal(await seen(id), false);
     assert.equal(lastRisk(await placementOf(id)), false);
+  });
+});
+
+type Reason = "FINANCIAL" | "DISINTEREST";
+type Marks = Record<string, Reason | null>;
+/** Marks with a reason, or closes, on the student's page. */
+const onPage = async (student: string, marks: Marks): Promise<StudentLedger> => {
+  const ledger = await school.page(student);
+  const put = ledger.enrollments.flatMap((row) =>
+    row.id in marks ? [{ ...row, risk: marks[row.id] !== null }] : [],
+  );
+  return as().finance.saveStudentLedger({
+    studentId: student,
+    commandId: randomUUID(),
+    version: ledger.version,
+    text: "Risco de saída",
+    enrollments: { put, remove: [] },
+    charges: { put: [], remove: [] },
+    risks: Object.entries(marks).flatMap(([enrollmentId, reason]) =>
+      reason ? [{ enrollmentId, reason }] : [],
+    ),
+  });
+};
+const revert = (ledger: StudentLedger): Promise<StudentLedger> =>
+  as().finance.revertStudentLedger({
+    studentId: ledger.studentId,
+    commandId: randomUUID(),
+    version: ledger.version,
+    changeId: ledger.changes.at(-1)!.id,
+    reach: "ONLY",
+  });
+const reasons = async (student: string): Promise<Record<string, string | null>> => {
+  const board = await as().semesterOrganization.central.board({ semesterId });
+  const person = board.people.find((row) => row.studentId === student)!;
+  return Object.fromEntries(person.risks.map(({ id, reason }) => [String(id), reason]));
+};
+const resolveOnly = async (id: string, risk: string): Promise<void> => {
+  const { version } = await placementOf(id);
+  await as().semesterOrganization.recordCase({
+    id,
+    semesterId,
+    eventId: randomUUID(),
+    version,
+    kind: "REVIEW",
+    reassessment: "RESOLVED",
+    risks: [risk],
+  });
+};
+
+void describe("the reason of each risk", () => {
+  void it("stays with its own contract when the other is resolved, undone and redone", async () => {
+    const { student, stay } = await withStay(LONG);
+    const second = await school.contract(student, { term: LONG });
+    school.script("--write");
+    const { id } = await proposal(student, stay);
+    const { registrations } = await savedOf(school, student);
+    const first = registrations.find((row) => row.id !== second)!.id;
+    await onPage(student, { [first]: "FINANCIAL" });
+    await onPage(student, { [second]: "DISINTEREST" });
+    assert.deepEqual(await reasons(student), { [first]: "FINANCIAL", [second]: "DISINTEREST" });
+    const closed = await onPage(student, { [second]: null });
+    assert.deepEqual(await reasons(student), { [first]: "FINANCIAL" });
+    const undone = await revert(closed);
+    assert.deepEqual(await reasons(student), { [first]: "FINANCIAL", [second]: "DISINTEREST" });
+    await revert(undone);
+    assert.deepEqual(await reasons(student), { [first]: "FINANCIAL" });
+    const history = await as().semesterOrganization.caseHistory({ id });
+    const about = history
+      .filter((act) => act.kind === "RISK")
+      .map((act) => `${act.risks.map((risk) => risk.id).join(",")} ${act.riskReason}`);
+    assert.deepEqual(
+      about.toSorted(),
+      [`${first} FINANCIAL`, `${second} DISINTEREST`, `${second} DISINTEREST`].toSorted(),
+    );
+  });
+
+  void it("stays with its own period when the renewal's is resolved in the formation", async () => {
+    const student = await school.student();
+    const before = await school.contract(student, { term: ["2026-07-01", "2026-09-30"] });
+    const renewal = await school.contract(student, {
+      term: ["2026-10-01", "2027-05-31"],
+      renewedFromId: before,
+    });
+    const stay = await school.stay(student, { entry: "2026-07-05", half: 2 });
+    school.script("--write");
+    const { id } = await proposal(student, stay);
+    await onPage(student, { [before]: "FINANCIAL" });
+    await onPage(student, { [renewal]: "DISINTEREST" });
+    await resolveOnly(id, renewal);
+    assert.deepEqual(await reasons(student), { [before]: "FINANCIAL" });
+  });
+
+  void it("is the one recorded before the registrations existed, and is not lent to another", async () => {
+    const { student, stay } = await withStay(LONG);
+    const { id } = await proposal(student, stay);
+    await raise(id);
+    // As the version in use records it: without saying which risk it is about.
+    await school.database.$executeRaw`
+      UPDATE "SemesterPlacementRevision" SET snapshot = snapshot - 'risk'
+      WHERE placement_id = ${id}::uuid`;
+    school.script("--write");
+    const { registrations } = await savedOf(school, student);
+    const old = registrations[0]!.id;
+    assert.deepEqual(await reasons(student), { [old]: "FINANCIAL" });
+    const other = await school.contract(student, { term: LONG });
+    school.script("--write");
+    await school.database.registration.update({ where: { id: other }, data: { risk: true } });
+    assert.deepEqual(await reasons(student), { [old]: null, [other]: null });
+  });
+});
+
+const later = (ms: number): Promise<void> =>
+  new Promise((done) => {
+    setTimeout(done, ms);
+  });
+/** Holds every change of risk for a while, without any lock of its own. */
+async function slowly(act: () => Promise<void>): Promise<void> {
+  const { database } = school;
+  await database.$executeRaw`
+    CREATE FUNCTION wait_a_little() RETURNS trigger LANGUAGE plpgsql AS
+    $$ BEGIN PERFORM pg_sleep(1.2); RETURN NEW; END $$`;
+  await database.$executeRaw`
+    CREATE TRIGGER wait_a_little BEFORE UPDATE OF risk ON registrations
+    FOR EACH ROW EXECUTE FUNCTION wait_a_little()`;
+  try {
+    await act();
+  } finally {
+    await database.$executeRaw`DROP FUNCTION wait_a_little() CASCADE`;
+  }
+}
+
+void describe("two people on the same risk at once", () => {
+  for (const pageFirst of [true, false])
+    void it(`${pageFirst ? "the page" : "the formation"} first: both save, or the second is told to look again`, async () => {
+      const { student, stay } = await withStay(LONG);
+      school.script("--write");
+      const { id } = await proposal(student, stay);
+      const { registrations } = await savedOf(school, student);
+      const page = async (): Promise<void> => {
+        await onPage(student, { [registrations[0]!.id]: "DISINTEREST" });
+      };
+      const formation = (): Promise<void> => raise(id);
+      const [first, second] = pageFirst ? [page, formation] : [formation, page];
+      await slowly(async () => {
+        const started = first();
+        await later(350);
+        const [one, two] = await Promise.allSettled([started, second()]);
+        assert.equal(one.status, "fulfilled");
+        if (two.status === "rejected")
+          assert.equal((two.reason as { code?: string }).code, "CONFLICT");
+      });
+      assert.deepEqual(await risks(student), [true]);
+    });
+
+  void it("answers whoever the database interrupts with what to do, and saves nothing", async () => {
+    const { student, stay } = await withStay(LONG);
+    school.script("--write");
+    const { id } = await proposal(student, stay);
+    const { registrations } = await savedOf(school, student);
+    const registration = registrations[0]!.id;
+    await school.database.$transaction(
+      async (tx) => {
+        // The other side never gives way first.
+        await tx.$executeRaw`SET LOCAL deadlock_timeout = '20s'`;
+        await tx.$queryRaw`SELECT id FROM "SemesterPlacement" WHERE id = ${id}::uuid FOR UPDATE`;
+        const saving = assert.rejects(onPage(student, { [registration]: "FINANCIAL" }), {
+          code: "CONFLICT",
+          message: /Nada foi salvo; confira/u,
+        });
+        await later(400);
+        await lockRegistrations(tx, [student]);
+        await saving;
+      },
+      { timeout: 20_000 },
+    );
+    assert.deepEqual(await risks(student), [false]);
   });
 });
