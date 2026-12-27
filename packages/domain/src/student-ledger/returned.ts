@@ -62,7 +62,8 @@ export function withFate<T extends LedgerFacts>(
   const moved =
     fate.due === charge.due || fate.due === ""
       ? ledger
-      : editCharge(ledger, { id, fields: { due: fate.due }, reach: "one", today }).ledger;
+      : editCharge(ledger, { id, fields: { due: fate.due }, reach: "one", reading: "more", today })
+          .ledger;
   const row = moved.charges.find((item) => item.id === id);
   return row && fate.forgives ? forgiveCharges(moved, row, { today }) : moved;
 }

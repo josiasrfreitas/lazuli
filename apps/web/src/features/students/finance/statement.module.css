@@ -44,6 +44,11 @@
   padding-left: 1.5rem;
 }
 
+/* Clear of the edge also where the scrollbar takes no room. */
+.table .group td:last-child {
+  padding-right: 0.875rem;
+}
+
 .table small {
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
@@ -84,6 +89,15 @@
 .contract:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+.whole {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.kind {
+  display: none;
 }
 
 .under {
@@ -359,6 +373,15 @@
     text-align: right;
   }
 
+  .kinds {
+    display: none;
+  }
+
+  .kind {
+    display: block;
+    min-width: 9rem;
+  }
+
   .table .group td:nth-child(2) {
     grid-column: 2 / -1;
   }
@@ -377,25 +400,30 @@
     background: none;
   }
 
-  .group td > div,
-  .contract {
+  /* Its name, class and period take a line each; the count goes with the badges under them. */
+  .group td > div {
+    position: relative;
     flex-wrap: wrap;
-    row-gap: 0;
+    row-gap: 0.125rem;
+    padding-left: 2rem;
   }
 
-  /* Its name always fits: beside a badge, the count goes to the next line. */
+  .group td .fold {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
   .contract {
-    flex: 1 0 7.5rem;
+    display: grid;
+    flex: 1 0 100%;
+    gap: 0;
     text-align: left;
+    white-space: normal;
   }
 
-  .contract strong {
-    flex-basis: 100%;
-  }
-
-  /* The class says enough here; the period is in the panel. */
-  .contract > .ink:last-child:not(:nth-child(2), [data-pencil]) {
-    display: none;
+  .tally {
+    margin-left: 0;
   }
 
   .foot p {

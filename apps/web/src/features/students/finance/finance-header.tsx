@@ -8,17 +8,14 @@ import copyPt from "../../../i18n/pt";
 import { useWarmTerms } from "./school-terms";
 import { preloadSheet } from "./sheet-frame";
 import { useStore } from "./store";
-import { useWarmRenewal } from "./warm-renewal";
 import styles from "./student-finance.module.css";
 
 /** What is owed, what comes next and what came in; it follows the change being typed. */
 export function FinanceHeader(): ReactElement {
   const { ledger, proposal, open, openSheet, draft, today } = useStore();
   const warmTerms = useWarmTerms();
-  const warmRenewal = useWarmRenewal();
   const facts = ledger ? ledgerSummary(proposal ?? ledger, today) : null;
   const oldest = ledger ? ledgerSummary(ledger, today).oldest : null;
-  const last = ledger?.enrollments.at(-1);
   return (
     <header className={styles.header}>
       <dl>
@@ -62,20 +59,9 @@ export function FinanceHeader(): ReactElement {
         >
           {copyPt.ledgerNewEnrollment}
         </Button>
-        {last ? (
-          <Button
-            onClick={() => openSheet({ mode: "renew", enrollmentId: last.id })}
-            onFocus={warmRenewal}
-            onPointerEnter={warmRenewal}
-            size="sm"
-            variant="secondary"
-          >
-            {copyPt.ledgerRenewEnrollment}
-          </Button>
-        ) : null}
         {oldest ? (
           <Button onClick={() => open({ kind: "charge", id: oldest.id })} size="sm">
-            {copyPt.ledgerRegisterReceipt}
+            {copyPt.receive}
           </Button>
         ) : null}
       </div>

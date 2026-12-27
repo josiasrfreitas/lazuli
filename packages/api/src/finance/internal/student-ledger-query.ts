@@ -21,6 +21,8 @@ export type ContractRow = {
   startsOn: string | null;
   endsOn: string | null;
   endedOn: string | null;
+  endedAt: string | null;
+  termination: Prisma.JsonValue;
   createdOn: string;
   monthlyCents: number | null;
   interestPct: number | null;
@@ -42,6 +44,8 @@ export type StayRow = {
   /** Last day of the class's Period, for a stay without an exit. */
   periodEnd: string;
   registrationIds: string[];
+  /** Only while the student is in it or set to start it. */
+  open: StudentLedger["details"]["openStays"][string] | null;
 };
 export type AdjustmentRow = Pick<SettlementItem["adjustments"][number], "type" | "role"> & {
   /** The receipt it came with; null when staff made it on the charge itself. */
@@ -88,6 +92,7 @@ export type ChargeRow = {
   agreements: Omit<Details["agreements"][number], "chargeId">[];
 };
 export type LedgerRows = {
+  status: Details["status"];
   /** What the linking is worked out from, by the same function that writes it. */
   linking: RegistrationFacts;
   registrations: RegistrationRow[];
@@ -96,6 +101,14 @@ export type LedgerRows = {
   charges: ChargeRow[];
   holdings: HoldingRow[];
   changes: StudentLedger["changes"];
+  statusChanges: {
+    id: string;
+    undone: boolean;
+    before: Details["status"];
+    after: Details["status"];
+  }[];
+  /** The order each written enrollment was left in, oldest first. */
+  orders: { enrollmentId: string; ids: string[] }[];
   /** Receipts of these charges that were entered on the page of another student. */
   registeredElsewhere: { receiptId: string; studentId: string; studentName: string }[];
   renegotiations: (Omit<Details["renegotiations"][number], "enrollmentId"> & {
@@ -198,6 +211,8 @@ const agreementsJson = (): Prisma.Sql => Prisma.sql`
         'startsOn', starts_on,
         'endsOn', ends_on,
         'endedOn', (terminated_at at time zone 'America/Sao_Paulo')::date,
+        'endedAt', to_char(terminated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'termination', termination_snapshot,
         'createdOn', (created_at at time zone 'America/Sao_Paulo')::date,
         'monthlyCents', monthly_amount_cents,
         'interestPct', interest_rate_pct_monthly,
@@ -213,7 +228,32 @@ const agreementsJson = (): Prisma.Sql => Prisma.sql`
       ) order by id), '[]') from contract)
 `;
 
-const staysJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.sql`
+/** The day after the last class attended is the first one the student can be out of it. */
+const openStayJson = (input: Pick<Reader, "today">): Prisma.Sql => Prisma.sql`
+        case when stay.exit_date is null or stay.exit_date > ${input.today}::date then
+          json_build_object(
+            'leavesFrom', least(
+              greatest(
+                stay.entry_date,
+                attended.last_date + 1,
+                (select max(start_date) from "PedagogicalProgress" progress
+                  where progress.enrollment_id = stay.id and progress.deleted_at is null
+                    and (progress.end_date is null or progress.end_date = stay.exit_date))
+              ),
+              greatest(stay.entry_date, ${input.today}::date)
+            ),
+            'scheduled', stay.entry_date > ${input.today}::date,
+            'attended', attended.last_date is not null,
+            'entries', (select coalesce(json_agg(entry.enrollment_id order by entry.enrollment_id), '[]')
+              from "EnrollmentAction" entry
+              join "Enrollment" target on target.id = entry.enrollment_id
+                and target.deleted_at is null and target.exit_date is null
+              where entry.source_enrollment_id = stay.id and entry.status = 'SCHEDULED'
+                and entry.kind in ('ENTRY', 'RETURN') and entry.deleted_at is null)
+          ) end
+`;
+
+const staysJson = (input: Reader): Prisma.Sql => Prisma.sql`
       'stays', (select coalesce(json_agg(json_build_object(
         'id', stay.id,
         'classId', class.id,
@@ -223,11 +263,19 @@ const staysJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.sql`
         'periodEnd', greatest(period.end_date, stay.entry_date),
         'registrationIds', (select coalesce(json_agg(link.registration_id order by link.registration_id), '[]')
           from registration_enrollments link where link.enrollment_id = stay.id
-            and link.registration_id in (select id from registration))
+            and link.registration_id in (select id from registration)),
+        'open', ${openStayJson(input)}
       ) order by stay.entry_date, stay.id), '[]')
         from "Enrollment" stay
         join "Class" class on class.id = stay.class_id and class.deleted_at is null
         join "Semester" period on period.id = class.semester_id
+        cross join lateral (
+          select max(session.date) as last_date from "Attendance" attendance
+          join "ClassSession" session on session.id = attendance.class_session_id
+            and session.deleted_at is null
+          where attendance.enrollment_id = stay.id and attendance.deleted_at is null
+            and attendance.status = 'PRESENT'
+        ) attended
         where stay.student_id = ${input.studentId}::uuid and stay.deleted_at is null)
 `;
 
@@ -366,6 +414,15 @@ const moneyKeptJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.s
         join "Installment" installment on installment.id = standing.installment_id
           and installment.excess_of_id is not null and standing.net > 0
         join "Order" "order" on "order".id = installment.order_id),
+      'statusChanges', (select coalesce(json_agg(json_build_object(
+        'id', id, 'undone', undone, 'before', status_before, 'after', status_after
+      ) order by position), '[]') from student_ledger_changes
+        where student_id = ${input.studentId}::uuid and status_after is not null),
+      'orders', (select coalesce(json_agg(json_build_object(
+        'enrollmentId', sheet -> 'input' -> 'enrollmentId', 'ids', sheet -> 'input' -> 'order'
+      ) order by position), '[]') from student_ledger_changes
+        where student_id = ${input.studentId}::uuid and not undone
+          and sheet -> 'input' -> 'order' is not null),
       'changes', (select coalesce(json_agg(json_build_object(
         'id', id,
         'at', to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
@@ -437,6 +494,7 @@ const optionsJson = (input: Pick<Reader, "today">): Prisma.Sql => Prisma.sql`
 const ledgerSql = (input: Reader): Prisma.Sql => Prisma.sql`
     ${ownRows(input)}
     select json_build_object(
+      'status', student.status,
       'linking', ${Prisma.raw(REGISTRATION_FACTS)},
       ${agreementsJson()},
       ${staysJson(input)},

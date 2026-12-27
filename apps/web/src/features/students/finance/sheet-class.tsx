@@ -175,7 +175,13 @@ function ChooseRoom({
           />
         </div>
       ) : null}
-      {room ? <p className={styles.quiet}>{roomDetail(room, offered.suggested)}</p> : null}
+      {room ? (
+        <p className={`${styles.quiet} ${styles.whole}`}>
+          {roomDetail(room, offered.suggested).map((part) => (
+            <span key={part}>{part}</span>
+          ))}
+        </p>
+      ) : null}
       {wrong ? (
         <p className={styles.quiet} data-wrong role="alert">
           {formatMessage(copyPt.ledgerRoomOutside, date(wrong.opensOn), date(wrong.closesOn))}

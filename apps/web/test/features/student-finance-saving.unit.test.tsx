@@ -345,7 +345,7 @@ void test("money given back and a receipt written by mistake are two different t
   await settle(() => press("O dinheiro foi devolvido"));
   assert.equal(books.sent.length, 0);
   assert.match(said(panel()), /o histórico dirá “Sem motivo informado”/u);
-  await settle(() => press("Devolver R$ 225,00 e deixar em aberto"));
+  await settle(() => press("Devolver R$\u00A0225,00 e deixar em aberto"));
   await waitFor("the save", () => books.sent.length === 1);
   const [{ charges, refunds, text } = { charges: null }] = books.sent;
   assert.deepEqual([charges?.put[0]?.receipts[0]?.cents, refunds?.[0]?.cents], [0, 22_500]);
@@ -356,12 +356,12 @@ void test("money given back and a receipt written by mistake are two different t
 for (const { choose, button, check: assertSaved } of [
   {
     choose: ["Cancelar"],
-    button: "Devolver R$ 225,00 e cancelar a parcela",
+    button: "Devolver R$\u00A0225,00 e cancelar a parcela",
     check: ({ canceled }: Charge) => assert.equal(canceled, true),
   },
   {
     choose: ["Mudar o vencimento", "Um mês depois"],
-    button: "Devolver R$ 225,00 e mudar para 11/02/2027",
+    button: "Devolver R$\u00A0225,00 e mudar para 11/02/2027",
     check: ({ canceled, due }: Charge) => assert.deepEqual([canceled, due], [false, "2027-02-11"]),
   },
 ])
@@ -369,6 +369,7 @@ for (const { choose, button, check: assertSaved } of [
     const { books, answer } = server(studentLedger([OPEN[0]!, paid(2, "2027-01-11"), OPEN[2]!]));
     await openPage(() => books.now, { onWrite: answer });
     await openCharge("11/01/2027");
+    await settle(() => press("Dizer o motivo"));
     await fill("Motivo (opcional)", "Mudou de cidade");
     await settle(() => press("O dinheiro foi devolvido"));
     assert.equal(fieldOf("Motivo").value, "Mudou de cidade");
@@ -387,6 +388,7 @@ void test("a mistake goes at once, with the reason somebody gave", async () => {
   const { books, answer } = server(studentLedger([OPEN[0]!, paid(2, "2027-01-11"), OPEN[2]!]));
   await openPage(() => books.now, { onWrite: answer });
   await openCharge("11/01/2027");
+  await settle(() => press("Dizer o motivo"));
   await fill("Motivo (opcional)", "Era de outro aluno");
   await settle(() => press("Foi lançado errado"));
   await waitFor("the save", () => books.sent.length === 1);

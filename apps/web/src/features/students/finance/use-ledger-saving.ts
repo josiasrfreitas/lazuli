@@ -12,15 +12,8 @@ export type Ledger = StudentLedger;
 /** What a save does besides the money itself. */
 export type LedgerExtras = Pick<
   SaveStudentLedgerInput,
-  "others" | "payments" | "refunds" | "risks"
+  "others" | "payments" | "refunds" | "risks" | "books"
 > & {
-  /** Sales of catalog books. No charge at all is a full scholarship, and says why. */
-  books?: {
-    stageIds: string[];
-    chargeIds: string[];
-    enrollmentId?: string | null;
-    scholarshipAgreement?: string;
-  }[];
   /** How the student goes on from the class they are in. */
   move?: ContinuityMoveInput;
   /** Asked only when the student's record has nobody. */

@@ -28,7 +28,7 @@ import { ReasonField, withReason } from "./reason";
 import { owedAfter } from "./refund";
 import { ReceivePanel } from "./panel-receive";
 import { useLedger, useStore } from "./store";
-import { chargeLabel, feesWords, nameOf } from "./texts";
+import { chargeLabel, nameOf } from "./texts";
 import styles from "./panel.module.css";
 
 export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
@@ -183,6 +183,7 @@ function TakeBack({
 }): ReactElement {
   const { save, saving, today } = useStore();
   const ledger = useLedger();
+  const [asked, setAsked] = useState(false);
   // What came later was worked out over this receipt, so it goes back first.
   const held = hasLaterFacts(accountOf(ledger, charge));
   const without = withoutLastReceipt(ledger, charge.id);
@@ -190,13 +191,25 @@ function TakeBack({
   const never = owedAfter(charge, { before: ledger, after: without, deed: "withdraw", today });
   return (
     <div>
-      <p className={styles.quiet}>
-        {charge.receipts.length > 1 ? copyPt.ledgerWithdrawLast : copyPt.ledgerWithdraw}
-      </p>
-      <div className="mt-2">
-        <ReasonField label={copyPt.ledgerReasonOptional} onChange={onReason} value={reason} />
+      <div className={styles.line}>
+        <span>
+          {charge.receipts.length > 1 ? copyPt.ledgerWithdrawLast : copyPt.ledgerWithdraw}
+        </span>
+        {asked || reason ? null : (
+          <button className={styles.link} onClick={() => setAsked(true)} type="button">
+            {copyPt.ledgerGiveReason}
+          </button>
+        )}
       </div>
-      <div className="mt-2">
+      {asked || reason ? (
+        <ReasonField
+          autoFocus={asked}
+          label={copyPt.ledgerReasonOptional}
+          onChange={onReason}
+          value={reason}
+        />
+      ) : null}
+      <div className="mt-1">
         <div className={styles.pair}>
           <Button
             disabled={saving}

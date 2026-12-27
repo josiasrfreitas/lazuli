@@ -27,7 +27,7 @@ export function contractTerm(contract: ContractPeriod, wanted: string | undefine
   const endsOn = dateOnly(contract.endsOn);
   if (wanted) {
     if (contract.terminatedAt)
-      throw badRequest("O contrato já foi rescindido. A data de término não muda mais.");
+      throw badRequest("O contrato já foi encerrado. A data de término não muda mais.");
     if (startsOn && wanted <= startsOn)
       throw badRequest(`O término precisa ser depois do início do contrato, ${dateBR(startsOn)}.`);
   }

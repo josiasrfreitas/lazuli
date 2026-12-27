@@ -83,6 +83,16 @@ async function takeBack(
     );
 }
 
+/** Takes back one recorded change of class, for whoever undoes it as part of something larger. */
+export async function takeBackMove(
+  context: ContinuityContext,
+  input: { studentId: string; entryActionId: string; reason: string },
+): Promise<Entry> {
+  const entry = await recordedEntry(context, input);
+  await takeBack(context, { entry, studentId: input.studentId, reason: input.reason });
+  return entry;
+}
+
 /** Takes the student back to the class they came from, while nothing happened in the new one. */
 export async function undoContinuity(
   context: ContinuityContext,
@@ -90,12 +100,7 @@ export async function undoContinuity(
 ): Promise<{ className: string }> {
   const { database } = context;
   await lockContinuity(context, { studentId: input.studentId });
-  const entry = await recordedEntry(context, input);
-  await takeBack(context, {
-    entry,
-    studentId: input.studentId,
-    reason: input.reason || UNDO_REASON,
-  });
+  const entry = await takeBackMove(context, { ...input, reason: input.reason || UNDO_REASON });
   const source = await database.enrollment.findUniqueOrThrow({
     where: { id: entry.sourceEnrollmentId },
     select: { class: { select: { portalClassName: true } } },
@@ -143,7 +148,18 @@ async function cancelScheduled(
 }
 
 /** Records made in the new class belong to it: they are never dropped to go back. */
-async function assertNothingRecorded({ database }: ContinuityContext, entry: Entry): Promise<void> {
+export async function assertNothingRecorded(
+  { database }: Pick<ContinuityContext, "database">,
+  entry: {
+    enrollmentId: string;
+    /** Movements that came with the entry itself. */
+    actionIds: string[];
+    left: boolean;
+    className: string;
+    /** What to do instead. */
+    instead?: string;
+  },
+): Promise<void> {
   const { enrollmentId } = entry;
   const [attendance, makeups, appointments, declarations, movements, progress] = await Promise.all([
     database.attendance.count({ where: { enrollmentId, deletedAt: null } }),
@@ -152,7 +168,7 @@ async function assertNothingRecorded({ database }: ContinuityContext, entry: Ent
     database.attendanceDeclaration.count({ where: { enrollmentId } }),
     database.enrollmentAction.count({
       where: {
-        id: { not: entry.id },
+        id: { notIn: entry.actionIds },
         status: { in: ["SCHEDULED", "APPLIED"] },
         deletedAt: null,
         OR: [{ enrollmentId }, { sourceEnrollmentId: enrollmentId }],
@@ -183,13 +199,13 @@ async function assertNothingRecorded({ database }: ContinuityContext, entry: Ent
       (assessment.confirmedAt || assessment.grades.length > 0),
   );
   if (
-    entry.enrollment.exitDate ||
+    entry.left ||
     progress.length > 1 ||
     graded ||
     attendance + makeups + appointments + declarations + movements > 0
   )
     throw badRequest(
-      `Já há registros em ${entry.enrollment.class.portalClassName}. Para voltar, registre uma nova mudança de turma.`,
+      `Já há registros em ${entry.className}. ${entry.instead ?? "Para voltar, registre uma nova mudança de turma."}`,
     );
 }
 
@@ -198,7 +214,12 @@ async function reverseApplied(
   { entry, sourceEnrollmentId }: { entry: Entry; sourceEnrollmentId: string },
 ): Promise<void> {
   const { database, now, staffUser } = context;
-  await assertNothingRecorded(context, entry);
+  await assertNothingRecorded(context, {
+    enrollmentId: entry.enrollmentId,
+    actionIds: [entry.id],
+    left: entry.enrollment.exitDate !== null,
+    className: entry.enrollment.class.portalClassName,
+  });
   const source = await database.enrollment.findUniqueOrThrow({
     where: { id: sourceEnrollmentId },
     select: {

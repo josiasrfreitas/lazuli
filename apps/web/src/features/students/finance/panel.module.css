@@ -41,9 +41,7 @@
   flex-direction: column;
   gap: 0.875rem;
   overflow-y: auto;
-  /* The fields keep their place when the text grows past the panel. */
-  scrollbar-gutter: stable;
-  padding: 0.25rem 0.5rem 0.5rem 1.125rem;
+  padding: 0.25rem 1.125rem 0.5rem;
 }
 
 .panel > footer {
@@ -157,6 +155,12 @@
   font-size: var(--lz-text-caption);
 }
 
+/* In the footer, where every line takes one from the fields. */
+.after {
+  display: grid;
+  gap: 0.125rem;
+}
+
 .account > p {
   line-height: 1.45;
 }
@@ -172,6 +176,10 @@
 
 .line > span:last-child {
   flex: none;
+}
+
+.receipt .line {
+  align-items: baseline;
 }
 
 .line > .entryLabel {
@@ -190,10 +198,9 @@
   gap: 0.125rem;
 }
 
+/* On the line of the receipt while there is room for it. */
 .receipt .proofs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.125rem 0.75rem;
+  display: contents;
 }
 
 .receipt .line + .line {
@@ -257,6 +264,7 @@
   border-bottom: 1px solid var(--border-subtle);
   padding-block: 0.0625rem 0.4375rem;
   cursor: pointer;
+  font-size: var(--lz-text-control);
   line-height: 1.4;
 }
 

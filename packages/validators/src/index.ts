@@ -334,7 +334,9 @@ export { noteBodySchema } from "./notes.js";
 
 export * from "./contract-restructure.js";
 export {
+  LEDGER_CLOSING_REASONS,
   ledgerChargeSchema,
+  ledgerClosingSchema,
   ledgerEnrollmentSchema,
   payerOpenChargesInputSchema,
   payersWithDocumentInputSchema,
@@ -344,15 +346,18 @@ export {
   studentLedgerCommandInputSchema,
   studentLedgerInputSchema,
   studentLedgerSchema,
+  ledgerSheetSchema,
 } from "./student-ledger.js";
 export type {
   StudentLedgerCommandInput,
   LedgerChange,
   LedgerCharge,
+  LedgerClosing,
   LedgerEnrollment,
   PayerOpenCharge,
   PayerOpenChargesInput,
   RevertStudentLedgerInput,
   SaveStudentLedgerInput,
   StudentLedger,
+  LedgerSheet,
 } from "./student-ledger.js";

@@ -396,7 +396,11 @@ for (const { name, money, stays, held } of RETURNED)
               }).ledger,
             ),
           );
-        assert.equal(hasLaterFacts(accountOf(page.ledger, page.charge(id))), Boolean(held));
+        // A date that had not come yet just changes; nothing was agreed over the receipt.
+        assert.equal(
+          hasLaterFacts(accountOf(page.ledger, page.charge(id))),
+          Boolean(held) && index === 0,
+        );
         for (const fate of FATES) {
           if (held && fate.do === "due" && fate.due < TODAY) continue;
           const { basis, refunds } = await returnedBy(page, id, reason);

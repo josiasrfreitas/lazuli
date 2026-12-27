@@ -1,3 +1,4 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
 import { nearestContractUnits } from "@lazuli/domain";
 import type { LedgerEnrollment } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
@@ -5,7 +6,7 @@ import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
 import type { Facts } from "./student-ledger-facts.js";
 import { moneyBRL, toDateOnly } from "./shared.js";
 
-const CLASS_WITHOUT_CONTRACT = "CLASS_WITHOUT_CONTRACT";
+export const CLASS_WITHOUT_CONTRACT = "CLASS_WITHOUT_CONTRACT";
 
 /** How a charge belongs to an enrollment: by its contract, or by the enrollment itself. */
 export type ChargeLink = { contractId: string | null; registrationId: string | null };
@@ -67,8 +68,8 @@ export async function writePeriods(
   { before, wanted }: { before: Facts; wanted: Facts },
 ): Promise<void> {
   const known = new Map(before.enrollments.map((row) => [row.id, row.end]));
-  for (const { id, start, end } of wanted.enrollments) {
-    if (!known.has(id) || known.get(id) === end) continue;
+  const moved = wanted.enrollments.filter(({ id, end }) => known.has(id) && known.get(id) !== end);
+  for (const { id, start, end } of moved) {
     const endsOn = toDateOnly(end);
     await database.registration.updateMany({
       where: { id, studentId },
@@ -82,6 +83,7 @@ export async function writePeriods(
       },
     });
   }
+  if (moved.length > 0) await settleRegistrations(database, [studentId]);
 }
 
 const asksFee = (side: ChargePlan["now"]): boolean =>

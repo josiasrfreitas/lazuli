@@ -60,7 +60,7 @@ export function ChargeStatement({
   /** The receipt that the panel is about to record. */
   entering?: string | undefined;
   total: string;
-  /** Corrects the last receipt, from its own line. */
+  /** Corrects the last receipt, from its own line. Without it, only the sum is told. */
   onFix?: () => void;
 }): ReactElement {
   const { methods, details } = useLedger();
@@ -88,6 +88,16 @@ export function ChargeStatement({
         const way =
           methods.find(({ code }) => code === method)?.name ?? method ?? copyPt.ledgerMethodMissing;
         const payment = details.payments[id];
+        // While receiving, what came in and all went back is one line that adds nothing.
+        if (!onFix && cents === sum(returned) && returned.length > 0)
+          return (
+            <Entry
+              key={id}
+              label={formatMessage(copyPt.ledgerCameAndWent, date(on), way, money(cents))}
+            >
+              {money(0)}
+            </Entry>
+          );
         return (
           <div className={styles.receipt} key={id}>
             <Entry
@@ -100,6 +110,7 @@ export function ChargeStatement({
                       {copyPt.ledgerFix}
                     </button>
                   ) : null}
+                  {payment && onFix ? <ReceiptProofs payment={payment} /> : null}
                 </>
               }
             >
@@ -111,14 +122,13 @@ export function ChargeStatement({
                 label={
                   <>
                     {formatMessage(copyPt.ledgerReturnedOn, date(row.on))}
-                    {row.reason ? <small>{row.reason}</small> : null}
+                    {row.reason && onFix ? <small>{row.reason}</small> : null}
                   </>
                 }
               >
                 {signed(row.cents)}
               </Entry>
             ))}
-            {payment && id !== entering ? <ReceiptProofs payment={payment} /> : null}
           </div>
         );
       })}

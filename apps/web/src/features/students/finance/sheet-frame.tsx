@@ -34,6 +34,7 @@ export function SheetFrame({ target }: { target: SheetTarget }): ReactElement {
             surface.current?.querySelector<HTMLInputElement>("#mensalidade") ?? null
           }
           ref={surface}
+          size="sheet"
         >
           <EnrollmentSheet closer={closer} target={target} />
         </EnrollmentSurface>

@@ -32,12 +32,14 @@ export async function writeRisks(
     const known = before.find((row) => row.id === id);
     if (!known || known.risk === risk) continue;
     const why = context.risks?.find(({ enrollmentId }) => enrollmentId === id);
-    if (risk && context.risks && !why) throw badRequest("Informe o motivo do risco de saída.");
+    // Marked while the enrollment is written, it needs no reason yet.
+    if (risk && context.risks && !why && context.sheet?.enrollmentId !== id)
+      throw badRequest("Informe o motivo do risco de saída.");
     await writeRisk(context, { id, active: risk, why });
   }
 }
 
-async function writeRisk(context: LedgerContext, mark: Mark): Promise<void> {
+export async function writeRisk(context: LedgerContext, mark: Mark): Promise<void> {
   const { database, studentId } = context;
   const { id, active } = mark;
   // Whoever shows it is known while the risk is open: before it closes, or after it is marked.

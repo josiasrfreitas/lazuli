@@ -1,5 +1,13 @@
 import { saoPauloDateOnly, type ReceiptChoice, type SettlementHistory } from "@lazuli/domain";
-import type { LedgerCharge, LedgerEnrollment, SaveStudentLedgerInput } from "@lazuli/validators";
+import type {
+  LedgerCharge,
+  LedgerClosing,
+  LedgerEnrollment,
+  LedgerSheet,
+  SaveStudentLedgerInput,
+} from "@lazuli/validators";
+import type { ClosedEnrollment } from "./student-ledger-closing.js";
+import type { WrittenSheet } from "./student-ledger-sheet-record.js";
 import type { Target } from "./student-ledger-funding.js";
 import type { SoldBook } from "./student-ledger-books.js";
 import type { PlannedTerms } from "./material-schedule.js";
@@ -22,6 +30,17 @@ export type LedgerContext = {
   reverting: boolean;
   refunds: NonNullable<SaveStudentLedgerInput["refunds"]>;
   payments: NonNullable<SaveStudentLedgerInput["payments"]>;
+  commandId: string;
+  /** The enrollment that this save ends. */
+  closing: LedgerClosing | undefined;
+  /** The new enrollment that this save writes whole. */
+  sheet: LedgerSheet | undefined;
+  /** Filled along the way: what `sheet` did around the charges. */
+  written: WrittenSheet | null;
+  /** What each change being undone did around the charges, newest first. */
+  undoing: { closed: ClosedEnrollment | null; sheet: WrittenSheet | null }[];
+  /** Filled along the way: what `closing` did. */
+  closed: ClosedEnrollment | null;
   books: NonNullable<SaveStudentLedgerInput["books"]>;
   sales: NonNullable<SaveStudentLedgerInput["sales"]>;
   /** Filled along the way: how each installment of a catalog book is expected to come in. */
@@ -59,10 +78,10 @@ export type ChargePlan = {
 const MIN_REASON = 3;
 export function ledgerContext(
   database: FinanceDatabase,
-  input: Pick<LedgerContext, "studentId" | "actor" | "now" | "text"> &
+  input: Pick<LedgerContext, "studentId" | "actor" | "now" | "text" | "commandId"> &
     Partial<
       Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments" | "books" | "sales"> &
-        Pick<LedgerContext, "onePayer" | "reverting">
+        Pick<LedgerContext, "closing" | "sheet" | "undoing" | "onePayer" | "reverting">
     > & { risks?: LedgerContext["risks"] | undefined },
 ): LedgerContext {
   return {
@@ -77,6 +96,12 @@ export function ledgerContext(
     reverting: input.reverting ?? false,
     refunds: input.refunds ?? [],
     payments: input.payments ?? [],
+    commandId: input.commandId,
+    closing: input.closing,
+    sheet: input.sheet,
+    written: null,
+    undoing: input.undoing ?? [],
+    closed: null,
     books: input.books ?? [],
     sales: input.sales ?? [],
     planned: new Map(),

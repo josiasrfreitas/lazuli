@@ -140,7 +140,11 @@ export const ChargeRow = memo(function ChargeRow({
   const show = (): void => {
     if (!idle) open({ kind: "charge", id: charge.id });
   };
-  const discount = (charge.own.discount ?? 0) + creditOf(charge);
+  const cuts = [
+    [copyPt.ledgerLessDiscount, charge.own.discount ?? 0] as const,
+    [copyPt.ledgerLessCredit, creditOf(charge)] as const,
+  ].filter(([, cents]) => cents > 0);
+  const left = cuts.reduce((cents, [, cut]) => cents - cut, charge.cents);
   const last = charge.receipts.findLast(({ cents }) => cents > 0);
   return (
     <TableRow
@@ -175,9 +179,14 @@ export const ChargeRow = memo(function ChargeRow({
       </TableCell>
       <TableCell className="text-right">
         <Ink pencil={moved("cents")}>{money(charge.cents)}</Ink>
-        {discount > 0 ? (
+        {cuts.map(([words, cents]) => (
+          <small className={styles.under} key={words}>
+            {formatMessage(words, money(cents))}
+          </small>
+        ))}
+        {cuts.length > 0 ? (
           <small className={styles.under}>
-            {formatMessage(copyPt.ledgerLess, money(discount))}
+            {formatMessage(copyPt.ledgerLeftToPay, money(Math.max(0, left)))}
           </small>
         ) : null}
       </TableCell>
@@ -185,7 +194,7 @@ export const ChargeRow = memo(function ChargeRow({
         {last ? (
           <Ink pencil={moved("receipts")}>
             {money(receivedOf(charge))}{" "}
-            <small>{formatMessage(copyPt.formatIn2, date(last.on))}</small>
+            <small className={styles.whole}>{formatMessage(copyPt.formatIn2, date(last.on))}</small>
           </Ink>
         ) : null}
       </TableCell>

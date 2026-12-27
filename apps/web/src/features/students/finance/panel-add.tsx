@@ -65,7 +65,10 @@ export function AddPanel({ stageId = null }: { stageId?: string | null }): React
     kind === "MATERIAL" && chosen ? books.priceOf(chosen, enrollment?.contractId ?? null) : null;
   const cents = form.cents === undefined ? price : form.cents;
   const needsPayer = !ledger.details.payer && !enrollment?.contractId;
-  const added = additionOf({ ...form, book }, { newId, enrollment, today, cents, needsPayer });
+  const added = additionOf(
+    { ...form, book },
+    { newId, enrollment, today, cents, seenPrice: price, needsPayer },
+  );
   const { rows, total, free } = added;
   const fee = feeOf(ledger, { kind, enrollment });
   const ready = added.ready && !fee;

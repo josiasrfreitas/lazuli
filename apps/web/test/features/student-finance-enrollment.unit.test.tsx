@@ -219,7 +219,7 @@ void test("without a payer anywhere, a loose charge asks who pays", async () => 
 
 void test("a renewal suggests the class and offers the next book, off until asked", async () => {
   await openPage(() => withPayer(), { answers: { ...BOOKS, "continuity.read": GOING } });
-  await settle(() => press("Renovar matrícula"));
+  await settle(() => press("Renovar"));
   await waitFor("the class", () => said(sheet()).includes("Aprovado"));
   assert.match(said(sheet()), /Livro 1 · Aprovado · média 8,1 · frequência 92%/u);
   assert.match(said(sheet()), /Saúde baixa/u);
@@ -234,7 +234,7 @@ void test("a renewal suggests the class and offers the next book, off until aske
   await turn("Turma");
   assert.match(said(sheet()), /Turma.*fica pendente/u);
   // Closing after an answer keeps it; only a suggestion would be nothing to keep.
-  assert.match(said(sheet()), /rascunho/iu);
+  assert.match(said(sheet()), /Fechar e guardar/u);
 });
 
 void test("the parts of a new enrollment can all be missing", async () => {
@@ -275,17 +275,17 @@ void test("a new contract starts from the school's terms, and they follow the tu
   assert.equal(valueOf("Juros por mês"), "R$ 6,00");
   assert.equal(valueOf("Desconto em dia"), "R$ 30,00");
   // Nobody typed anything, so there is no draft to keep.
-  assert.doesNotMatch(said(sheet()), /Guardar rascunho/u);
+  assert.doesNotMatch(said(sheet()), /Fechar e guardar/u);
   await fill("Juros por mês", "700", sheet());
   await settle(() => write("#mensalidade", "20000"));
   assert.equal(valueOf("Desconto em dia"), "R$ 20,00");
   assert.equal(valueOf("Juros por mês"), "R$ 7,00");
-  assert.match(said(sheet()), /Guardar rascunho/u);
+  assert.match(said(sheet()), /Fechar e guardar/u);
 });
 
 void test("the class of a renewal starts with the enrollment, and says when it cannot", async () => {
   await openPage(() => withPayer(), { answers: { ...BOOKS, "continuity.read": GOING } });
-  await settle(() => press("Renovar matrícula"));
+  await settle(() => press("Renovar"));
   await waitFor("the class", () => said(sheet()).includes("Aprovado"));
   const since = (): HTMLInputElement =>
     sheet().querySelector<HTMLInputElement>("[aria-label='Na turma desde']")!;
@@ -335,7 +335,7 @@ void test("several books and the fee are lines beside the installments", async (
     price.id = "second-price";
     write("#second-price", "0");
   });
-  assert.match(said(sheet()), /Falta dizer por que o livro/u);
+  assert.match(said(sheet()), /Falta dizer por que Livro 1/u);
   await settle(() => {
     inSheet(/sem cobrança/u).id = "why";
     write("#why", "Bolsa integral");

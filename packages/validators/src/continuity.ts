@@ -6,7 +6,7 @@ import { addContractMaterialInputSchema, createMonthlyContractInputSchema } from
 const MAX_BOOKS = 20;
 const MAX_REASON_LENGTH = 500;
 
-const continuityMoveSchema = z
+export const continuityMoveSchema = z
   .object({
     /** The stage being left, as the screen showed it: it refuses a move decided on old data. */
     sourceProgressId: z.string().uuid(),

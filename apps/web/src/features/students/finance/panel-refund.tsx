@@ -207,7 +207,7 @@ function NewDue({
         <Field label={copyPt.ledgerNewDue}>
           {(id) => <DateBox id={id} onCommit={form.setDue} value={due} />}
         </Field>
-        <div className={styles.beside}>
+        <div className={styles.whole}>
           <MonthStep
             idle={copyPt.ledgerShiftIdle}
             label={copyPt.ledgerShiftDue}
