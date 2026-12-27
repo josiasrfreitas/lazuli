@@ -9,7 +9,10 @@ const requireInfra = createRequire(new URL("../../infra/gcp/package.json", impor
 const { runtime } = requireInfra("@pulumi/pulumi");
 const vm = "projects/test/global/backendServices/lazuli-prod-vm";
 
-for (const enabled of [true, false]) {
+for (const [enabled, target] of [
+  [true, vm],
+  [false, "prod"],
+]) {
   test(`keep both Cloud Run backends and staging traffic with routeProductionVm=${enabled}`, async () => {
     const backends = [];
     const routes = {};
@@ -47,6 +50,6 @@ for (const enabled of [true, false]) {
     await runtime.runInPulumiStack(async () => edge("us-central1"));
     await runtime.waitForRPCs();
     assert.deepEqual(backends.toSorted(), ["prod", "staging"]);
-    assert.deepEqual(routes, { staging: "staging", prod: enabled ? vm : "prod" });
+    assert.deepEqual(routes, { staging: "staging", prod: target });
   });
 }

@@ -86,9 +86,10 @@ reativar um pool anterior, se a recuperação seguir pelo Cloud Run. A primeira
 implantação não tem revisão local anterior. Para voltar à web da VM, depois de
 confirmar compatibilidade com o schema e as versões atuais dos segredos, executar
 `node infra/deploy/gcp/deploy-vm.mjs "$image_anterior" --rollback`. A opção aceita
-apenas o digest da revisão local anterior, dispensa a comparação com o último Job
-e força o worker desligado. Não desfaz migrações ou rotas. Para reativar o worker
-na VM, concluir uma promoção normal com migração validada e nova confirmação de
+apenas o digest distinto anterior, dispensa a comparação com o último Job e força
+o worker desligado. Ativar o worker com o mesmo digest preserva a versão anterior.
+A reversão não desfaz migrações ou rotas. Para reativar o worker na VM, concluir
+uma promoção normal com migração validada e nova confirmação de
 drenagem. Conferir o espaço em disco e preservar as imagens e diretórios necessários
 à recuperação em `/opt/lazuli-releases`.
 

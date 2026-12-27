@@ -35,17 +35,22 @@ const pool = {
   template: { containers: [{ env: [{ name: "LAZULI_ENV", value: "prod" }] }] },
 };
 
-test("reject disabled VM, wrong stack, mutable image and unexpected migration", () => {
-  for (const change of [
-    { productionVmName: "" },
-    { environment: "staging" },
-    { currentMigrationImage: "other" },
-  ]) {
-    assert.throws(() => deployment({ ...stack, ...change }, image, undefined, ip));
-  }
-  for (const bad of [registry + "/lazuli:latest", image.replace("prod", "staging")]) {
-    assert.throws(() => deployment(stack, bad, "--rollback", ip));
-  }
+const invalidTarget = /Expected enabled production VM and pinned production image/;
+const prepare = (change) => deployment({ ...stack, ...change }, image, undefined, ip);
+const rollback = (ref) => deployment(stack, ref, "--rollback", ip);
+
+test("reject disabled VM, wrong stack and unexpected migration", () => {
+  assert.throws(() => prepare({ productionVmName: "" }), invalidTarget);
+  assert.throws(() => prepare({ environment: "staging" }), invalidTarget);
+  assert.throws(
+    () => prepare({ currentMigrationImage: "other" }),
+    /Unexpected production migration digest/,
+  );
+});
+
+test("rollback still requires a pinned production image", () => {
+  assert.throws(() => rollback(registry + "/lazuli:latest"), invalidTarget);
+  assert.throws(() => rollback(image.replace("prod", "staging")), invalidTarget);
 });
 
 test("candidate and rollback leave the consumer disabled", async () => {
@@ -75,19 +80,16 @@ test("require the successful execution's actual image, not just the Job configur
 test("worker activation requires a reconciled pool at zero without credentials", async () => {
   const active = deployment(stack, image, "--worker-after-drain", ip);
   assert.equal(active.enableWorker, true);
-  for (const change of [
-    { reconciling: true },
-    { observedGeneration: "41" },
-    { scaling: { manualInstanceCount: 1 } },
-    { scaling: {} },
-    { template: { containers: [{ env: [{ name: "HATCHET_CLIENT_TOKEN" }] }] } },
-  ]) {
-    const reads = [job, execution, { ...pool, ...change }];
-    await assert.rejects(
-      verifyRelease(() => reads.shift(), active),
-      /pool/,
-    );
-  }
+  const verifyPool = (change) => {
+    const responses = [job, execution, { ...pool, ...change }];
+    return verifyRelease(() => responses.shift(), active);
+  };
+  await assert.rejects(verifyPool({ reconciling: true }), /pool/);
+  await assert.rejects(verifyPool({ observedGeneration: "41" }), /pool/);
+  await assert.rejects(verifyPool({ scaling: { manualInstanceCount: 1 } }), /pool/);
+  await assert.rejects(verifyPool({ scaling: {} }), /pool/);
+  const template = { containers: [{ env: [{ name: "HATCHET_CLIENT_TOKEN" }] }] };
+  await assert.rejects(verifyPool({ template }), /pool/);
   const reads = [job, execution, pool];
   await verifyRelease(() => reads.shift(), active);
   assert.deepEqual(reads, []);

@@ -21,6 +21,7 @@ else
 fi
 test -f "$next/bootstrap.sh"
 (cd "$next" && python3 -B prepare.py image >/dev/null)
+next_image=$(jq -er .image "$next/config.json")
 domain=$(jq -er .domain "$next/config.json")
 
 link_release() {
@@ -30,10 +31,11 @@ link_release() {
 
 if [[ -L $current ]]; then
   old=$(readlink -e "$current")
+  old_image=$(jq -er .image "$old/config.json")
   if [[ -f /etc/systemd/system/lazuli.service ]]; then
     systemctl disable --now lazuli.service
   fi
-  if [[ -f $old/activated ]]; then
+  if [[ -f $old/activated && $old_image != "$next_image" ]]; then
     link_release "$old" "$previous"
   fi
 else
