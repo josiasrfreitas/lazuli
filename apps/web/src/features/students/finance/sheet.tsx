@@ -101,6 +101,12 @@ export default function EnrollmentSheet({
   useEffect(() => {
     closer.current = close;
   });
+  // The first time, this arrives after the frame, which then had no field to begin at.
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!form.current?.contains(document.activeElement))
+      form.current?.querySelector<HTMLInputElement>("#mensalidade")?.focus();
+  }, []);
   const payerMissing =
     chargesSomeone(state) && !ledger.details.payer && !source?.contractId && state.payer === null;
   const half = unfinished(state, initial);
@@ -133,6 +139,7 @@ export default function EnrollmentSheet({
       className={styles.sheet}
       data-paid={state.rows.some((row) => hasReceipt(row)) || undefined}
       noValidate
+      ref={form}
       onSubmit={(event) => {
         event.preventDefault();
         if (!blocked && !dateWaits(event.currentTarget)) submit(state);

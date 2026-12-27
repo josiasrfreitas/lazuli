@@ -20,8 +20,9 @@ import {
   withTerms,
   type SheetState,
 } from "../../src/features/students/finance/sheet-state.js";
+import { changeLines, lineWords } from "../../src/features/students/finance/texts.js";
 import type { SheetTarget } from "../../src/features/students/finance/store.js";
-import { ENROLLMENT, TODAY, chargeId, studentLedger } from "../support/student-ledger.js";
+import { ENROLLMENT, TODAY, chargeId, studentLedger, tuition } from "../support/student-ledger.js";
 
 const NEW: SheetTarget = { mode: "new", enrollmentId: null };
 const RENEW: SheetTarget = { mode: "renew", enrollmentId: ENROLLMENT };
@@ -215,4 +216,24 @@ void test("two classes of the past follow each other; a second one still to come
   const later = [classes[0]!, { ...classes[1]!, from: "2027-02-10" }];
   assert.equal(blockedBy({ ...state, classes: later }), "class-later");
   assert.equal(blockedBy({ ...state, start: "2026-09-01" }), "class-early");
+});
+
+void test("installments canceled together are told in one line, and one alone keeps its own", () => {
+  const rows = [
+    tuition(1, "2026-08-20"),
+    tuition(2, "2026-09-20"),
+    tuition(3, "2026-10-20", { kind: "OTHER", description: "Camiseta" }),
+  ];
+  const change = {
+    id: chargeId(90),
+    at: "",
+    text: "",
+    undone: false,
+    enrollments: [],
+    charges: rows.map((row) => ({ id: row.id, before: row, after: { ...row, canceled: true } })),
+  };
+  const lines = changeLines(change as never).map((line) => lineWords(line));
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0], "2 mensalidades canceladas, de 20/08/2026 a 20/09/2026");
+  assert.match(lines[1]!, /Camiseta.*Cancelada$/);
 });
