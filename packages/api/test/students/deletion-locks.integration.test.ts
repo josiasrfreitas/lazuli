@@ -76,17 +76,20 @@ void test("deleting a student and ending their contract at once wait for each ot
 
 void test("a contract created while the student is being deleted is refused", async () => {
   const version = await deletionVersion();
-  const locked = Promise.withResolvers<void>();
+  let release = (): void => {};
+  const locked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   const deletion = db.$transaction(async (tx) => {
     await deleteStudent({
       database: tx,
       values: { id: studentId, version, reason: "Cadastro repetido" },
       now: NOW,
     });
-    locked.resolve();
+    release();
     await tx.$executeRaw`SELECT pg_sleep(0.3)`;
   });
-  await locked.promise;
+  await locked;
   await assert.rejects(
     db.$transaction((tx) =>
       finance(tx, actorId).createMonthlyContract({

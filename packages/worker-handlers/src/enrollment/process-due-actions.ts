@@ -56,11 +56,7 @@ export async function processDueEnrollmentActions(input: {
   let applied = 0;
   for (const action of due) {
     const startsMembership = action.kind === "ENTRY" || action.kind === "RETURN";
-    if (startsMembership && !(await canApplyEntry(input.database, action))) {
-      await cancelIneligibleEntry(input, action);
-      continue;
-    }
-    if (startsMembership && (await returnedForReview(input, action))) continue;
+    if (startsMembership && (await withdrawnEntry(input, action))) continue;
     const claimed = await input.database.enrollmentAction.updateMany({
       where: { id: action.id, status: "SCHEDULED" },
       data: { status: "APPLIED" },
@@ -68,18 +64,30 @@ export async function processDueEnrollmentActions(input: {
     if (claimed.count === 0) continue;
     if ((action.kind === "PAUSE" || action.kind === "EXIT") && !(await applyExit(input, action)))
       continue;
-    if (startsMembership) {
-      await input.database.student.updateMany({
-        where: {
-          status: { not: "ACTIVE" },
-          enrollments: { some: { id: action.enrollmentId, deletedAt: null, exitDate: null } },
-        },
-        data: { status: "ACTIVE" },
-      });
-    }
+    if (startsMembership) await activateStudent(input.database, action);
     applied += 1;
   }
   return applied;
+}
+
+async function activateStudent(database: Database, action: DueAction): Promise<void> {
+  await database.student.updateMany({
+    where: {
+      status: { not: "ACTIVE" },
+      enrollments: { some: { id: action.enrollmentId, deletedAt: null, exitDate: null } },
+    },
+    data: { status: "ACTIVE" },
+  });
+}
+
+/** An entry that can no longer happen leaves the schedule instead of being applied. */
+async function withdrawnEntry(
+  input: { database: Database; now: Date },
+  action: DueAction,
+): Promise<boolean> {
+  if (await canApplyEntry(input.database, action)) return returnedForReview(input, action);
+  await cancelIneligibleEntry(input, action);
+  return true;
 }
 
 /**

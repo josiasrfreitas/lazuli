@@ -1,5 +1,6 @@
 const PERCENT_PRECISION = 10_000;
 const ROUNDING_DIVISOR = 2n;
+const PERCENT = 100;
 
 /** Rescission uses unpaid principal, never already received amounts or punctuality discounts. */
 export function terminationFeeCents(openPrincipalCents: number, percentage: number): number {
@@ -10,7 +11,8 @@ export function terminationFeeCents(openPrincipalCents: number, percentage: numb
 
 /** The share of the unpaid principal that a fee typed in money stands for, to two decimals. */
 export function terminationFeePct(openPrincipalCents: number, feeCents: number): number {
-  return openPrincipalCents === 0 ? 0 : Math.round((feeCents * 10_000) / openPrincipalCents) / 100;
+  if (openPrincipalCents === 0) return 0;
+  return Math.round((feeCents * PERCENT * PERCENT) / openPrincipalCents) / PERCENT;
 }
 
 export type TerminationDebt = {
