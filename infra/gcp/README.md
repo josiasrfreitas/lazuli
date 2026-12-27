@@ -225,3 +225,50 @@ o tamanho e hash do download e remover o arquivo. Conferir a rejeição de um
 arquivo de 50 MiB mais um byte. Repetir duas transferências simultâneas e
 acompanhar memória da revisão. Um teste de acesso sem sessão só valida a
 barreira de autorização.
+
+## VM candidata de produção
+
+Por padrão a stack não cria a VM. Somente em `prod`, `productionVm=true` prepara
+`lazuli-prod-vm` em `us-central1-a` (e2-medium, Ubuntu 24.04, pd-balanced de 30 GiB),
+um grupo de instâncias sem reposição automática e um backend global HTTP com timeout
+de 600 s. Essa etapa mantém a rota, o pool e os dados existentes. A VM tem proteção
+contra exclusão. Remover a configuração da VM após criá-la pede destruição de
+recursos e não é o procedimento de rollback.
+
+Antes de provisionar, conferir as APIs de IAP, OS Login e IAM Credentials e o canal
+`notificationChannel`. Restringir [IAP para SSH](https://cloud.google.com/iap/docs/using-tcp-forwarding),
+OS Admin Login e uso da conta da VM aos administradores responsáveis. Tratar qualquer
+acesso ao host como acesso aos dois processos de produção. A conta do host pode
+baixar imagens do repositório de produção, gravar entradas no Cloud Logging do projeto
+e gerar tokens temporários das contas web e worker. A conta de migração permanece
+exclusiva do Job. O script de inicialização instala Docker e Compose, sem iniciar
+a aplicação ou ler segredos.
+
+```sh
+# O preview com --config também grava o YAML local.
+pulumi -C infra/gcp preview --stack prod --config productionVm=true --diff
+```
+
+Revisar o plano antes da aplicação autorizada. Conferir as saídas
+`productionVmName`, `productionVmZone` e `productionVmBackend`. Aguardar
+`/var/lib/lazuli/host-ready` via SSH por IAP. Instalar o isolamento de metadados
+antes de iniciar contêineres. O IPv4 externo efêmero serve para saída. Conferir as
+[regras efetivas](https://cloud.google.com/load-balancing/docs/firewall-rules)
+inclusive as de maior prioridade. Só aceitar TCP 22 do IAP e 8181 dos proxies e
+verificadores do Google. Manter DNS, TLS e o IPv4 global do balanceador.
+
+Validar a candidata por túnel com o Host de produção e conferir HTTP 200 em
+`/login`. Acompanhar a saúde do backend com
+`gcloud compute backend-services get-health lazuli-prod-vm --global --project=united-bebop-515312-q5`.
+Com o canal configurado, uma verificação HTTPS a cada cinco minutos alerta se
+pelo menos duas de três localidades falharem. Ela acompanha a rota pública ativa,
+que ainda aponta para Cloud Run até a virada. Outra política alerta para erros em
+`lazuli-vm-worker` (tarefa com falha ou worker indisponível). O host envia apenas o
+tipo do erro, sem conteúdo da tarefa. Testar a entrega dos dois alertas e conferir
+a conexão no Hatchet separadamente. Se o host parar, ele não enviará logs.
+
+Somente na virada autorizada, revisar `routeProductionVm=true` na stack `edge`.
+O destino de staging deve permanecer no Cloud Run. Para voltar a web ao backend
+anterior, reaplicar `edge` com `routeProductionVm=false` após verificar a revisão
+compatível. A rota não controla o worker. Drenar o consumidor ativo e confirmar
+sua desconexão antes de reativar o outro em qualquer sentido.

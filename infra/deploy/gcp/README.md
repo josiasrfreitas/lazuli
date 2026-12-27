@@ -1,4 +1,4 @@
-# Deploy do Lazuli no Cloud Run
+# Deploy do Lazuli no Google Cloud
 
 O [item de migração](../../../docs/work-items/migracao-aws-google-cloud.md) define os critérios
 de virada e recuperação. Estes scripts operam sobre a [infraestrutura Pulumi](../../gcp/).
@@ -16,7 +16,9 @@ São necessários Docker com Buildx, Bash, Git, jq, Node 22, Pulumi e gcloud.
 # Verificação local, sem publicar
 bash infra/deploy/gcp/build.sh staging
 bash infra/deploy/gcp/smoke.sh "lazuli-gcp:staging-$(git rev-parse HEAD)"
-node --test scripts/test/gcp-deploy.unit.test.mjs
+node --test scripts/test/gcp-*.unit.test.mjs
+python3 -B -m unittest discover -s infra/deploy/gcp/vm
+bash infra/deploy/gcp/smoke-vm.sh "lazuli-gcp:staging-$(git rev-parse HEAD)"
 ```
 
 O build usa o SHA do Git em `SENTRY_RELEASE` e lê o DSN público `SENTRY_WEB_DSN`.
@@ -30,7 +32,67 @@ mantém o índice OCI e os metadados de proveniência. Antes do push, o script c
 local e testa essa mesma imagem sem rede externa. Após publicar, confere o digest remoto.
 O workflow não implanta a aplicação.
 
-## Antes da primeira publicação
+## VM de produção atrás do balanceador
+
+A candidata requer a stack `prod` aplicada com `productionVm=true`, host preparado,
+OS Login administrativo via IAP e permissão de leitura do balanceador, Job, execuções,
+Worker Pool e Artifact Registry. Usar uma revisão aprovada e limpa. O operador envia
+`infra/deploy/gcp/vm/` do **HEAD** por SSH e as configurações públicas das stacks.
+A VM lê os segredos com as identidades delegadas e monta os valores em memória.
+O smoke local usa variáveis sintéticas e rede desativada. Na VM, o systemd recria
+o conjunto Compose se um dos processos terminar. O encerramento do worker pode
+levar até 340 segundos. Testar a indisponibilidade conjunta antes de promover.
+A aplicação aponta para os dados e integrações reais de produção mesmo antes de
+receber tráfego do balanceador. Limitar o ensaio a operações sem efeitos externos.
+
+1. Reservar a janela e serializar toda a operação, incluindo Pulumi. O lock na VM cobre
+   somente a ativação remota. Registrar o digest anterior e confirmar compatibilidade
+   do schema com as duas versões e a recuperação dos dados. Cada ativação reinicia os
+   processos e pode causar indisponibilidade. Suspender despachos e drenar tarefas
+   antes de substituir um worker ativo.
+2. Para o primeiro ensaio, reutilizar o digest da última migração bem-sucedida em produção.
+   Para uma nova versão, conferir o digest do build GitHub de produção e executar antes
+   `node infra/deploy/gcp/deploy.mjs prod "$image" --migration-only`. Esse modo altera
+   somente o Job e aguarda o Prisma. Com a VM habilitada, o script recusa o deploy
+   completo de produção no Cloud Run. O fluxo de staging permanece igual.
+3. Implantar a web **sem consumidor**. A promoção confere o digest do Job, a
+   [última execução](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.jobs)
+   e, quando necessário, o manifesto Linux amd64 do índice OCI. O comando não muda rotas.
+
+```sh
+image=$(pulumi -C infra/gcp stack output currentMigrationImage --stack prod)
+node infra/deploy/gcp/deploy-vm.mjs "$image"
+```
+
+4. Conferir o backend saudável e validar a candidata antes da mudança de rota conforme
+   o [guia de infraestrutura](../../gcp/README.md). Para o corte, suspender gravações,
+   drenar o consumidor anterior, aplicar `workerCount=0` na stack `prod` e confirmar
+   a desconexão no Hatchet. A opção abaixo declara essa confirmação. O script exige
+   [pool reconciliado](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.workerPools)
+   com escala explícita zero e sem token no modelo. Se a API omitir o zero, interromper
+   a virada. A verificação do pool não comprova a desconexão no Hatchet.
+
+```sh
+node infra/deploy/gcp/deploy-vm.mjs "$image" --worker-after-drain
+```
+
+5. Confirmar um único consumidor, agendamentos e tarefa sintética antes de reabrir
+   os produtores. Manter o pool zerado em todos os applies enquanto a VM consumir.
+
+**Recuperação.** Em falha, manter a janela, conferir o estado real por IAP e parar
+a VM como consumidora com `sudo systemctl disable --now lazuli.service`. Isso também
+para a web. Confirmar a saída dos contêineres e a desconexão no Hatchet. Só então
+reativar um pool anterior, se a recuperação seguir pelo Cloud Run. A primeira
+implantação não tem revisão local anterior. Para voltar à web da VM, depois de
+confirmar compatibilidade com o schema e as versões atuais dos segredos, executar
+`node infra/deploy/gcp/deploy-vm.mjs "$image_anterior" --rollback`. A opção aceita
+apenas o digest da revisão local anterior, dispensa a comparação com o último Job
+e força o worker desligado. Não desfaz migrações ou rotas. Para reativar o worker
+na VM, concluir uma promoção normal com migração validada e nova confirmação de
+drenagem. Conferir o espaço em disco e preservar as imagens e diretórios necessários
+à recuperação em `/opt/lazuli-releases`.
+
+## Antes da primeira publicação no Cloud Run
 
 Aplicar as stacks base, criar os usuários SQL e preparar os dados. Conferir os segredos e
 permissões, o preview e as configurações da stack. Não incluir alterações de infraestrutura
