@@ -141,6 +141,28 @@ for (const cents of [10_000, 4_000])
       const { timelines } = page.ledger;
       assert.equal(timelines[id]!.refunds.length, 1);
       assert.ok(timelines[id]!.chargeAdjustments.some(({ mark }) => mark === "lateFee"));
-      assert.equal(await scene.tx.paymentReversal.count({ where: { kind: "CANCELLATION" } }), 0);
+      assert.equal(
+        await scene.tx.paymentReversal.count({
+          where: { kind: "CANCELLATION", paymentEntry: { payerId: scene.payerId } },
+        }),
+        0,
+      );
+    });
+  });
+
+for (const lateFee of [undefined, 350, 900])
+  void test(`a receipt taken back and entered again costs the same, late fee ${lateFee}`, async () => {
+    await scenario(contract, async (scene) => {
+      const page = await ledgerPage(scene);
+      const [id] = scene.ids as [string];
+      const before = page.ledger;
+      const receipt = { id, on: "2026-01-12", cents: 10_000, ...(lateFee && { lateFee }) };
+      await page.receive(receipt);
+      const once = page.ledger;
+      await assertSaves(page, { id, change: { receipts: [], settled: null } });
+      assert.deepEqual(told(page.ledger), told(before));
+      await page.receive(receipt);
+      assert.deepEqual(told(page.ledger).balances, told(once).balances);
+      assert.deepEqual(page.charge(id).settled, once.charges.find((row) => row.id === id)!.settled);
     });
   });

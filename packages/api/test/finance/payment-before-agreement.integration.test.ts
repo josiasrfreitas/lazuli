@@ -373,7 +373,7 @@ void describe("cancelling a receipt takes back what it was granted or charged", 
     const wrong = await pay(item, { date: "2026-02-15", charges });
     assert.equal(wrong.amountCents, 81_000);
     await cancel(wrong);
-    assert.equal(await recordedBalance(item), 101_000);
+    assert.equal(await recordedBalance(item), 100_000);
     const right = await pay(item, { date: "2026-02-15", charges });
     assert.equal(right.amountCents, 81_000);
     assert.equal(await recordedBalance(item), 0);
@@ -388,8 +388,9 @@ void describe("cancelling a receipt takes back what it was granted or charged", 
     ]) {
       const item = await paymentFixture(PREFIX);
       await cancel(await pay(item, { date: "2026-02-15", charges }));
-      // Only the 1,000 of interest accrued by 15/02 remain.
-      assert.equal(await recordedBalance(item), 101_000);
+      // As before it; what accrued by the calendar is still asked for on any date.
+      assert.equal(await recordedBalance(item), 100_000);
+      assert.equal(await settlementOn(item, "2026-02-15"), 101_000);
     }
     const item = await paymentFixture(PREFIX);
     await pay(item, { date: "2026-02-15", amountCents: 10_000, charges: { lateFeeCents: 500 } });
@@ -412,7 +413,7 @@ void describe("cancelling a receipt takes back what it was granted or charged", 
     assert.equal(await recordedBalance(item), 0);
     await cancel(second);
     await cancel(first);
-    assert.equal(await recordedBalance(item), 101_000);
+    assert.equal(await recordedBalance(item), 100_000);
   });
 });
 

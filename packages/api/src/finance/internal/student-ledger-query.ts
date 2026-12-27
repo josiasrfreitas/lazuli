@@ -45,6 +45,8 @@ export type AdjustmentRow = Pick<SettlementItem["adjustments"][number], "type" |
   /** The receipt it came with; null when staff made it on the charge itself. */
   receiptId: string | null;
   chargeOnly: boolean;
+  /** The day it counts from. */
+  on: string;
   cents: number;
 };
 type ReceiptRow = LedgerCharge["receipts"][number] & {
@@ -244,6 +246,9 @@ const chargesJson = (): Prisma.Sql => Prisma.sql`
           'role', entry.role,
           'receiptId', entry.payment_allocation_id,
           'chargeOnly', entry.charge_only,
+          'on', coalesce(
+            entry.effective_date, (entry.created_at at time zone 'America/Sao_Paulo')::date
+          ),
           'cents', entry.amount_cents
         ) order by entry.id), '[]') from "InstallmentAdjustment" entry
           where entry.installment_id = installment.id and entry.deleted_at is null),

@@ -4,7 +4,12 @@ import { badRequest } from "../../trpc/errors.js";
 import { persistPayment, type PaymentAllocationInput } from "./payment-store.js";
 import { loadSettlementItems, settlementLine, type SettlementItem } from "./settlement-data.js";
 import { persistSettlementAdjustments } from "./settlement-write.js";
-import { assertNewReceipts, receiptOrigins, type ReceiptOrigin } from "./student-ledger-cancel.js";
+import {
+  assertNewReceipts,
+  receiptKey,
+  receiptOrigins,
+  type ReceiptOrigin,
+} from "./student-ledger-cancel.js";
 import { chosenReceipt, type ChosenReceipt } from "./student-ledger-choice.js";
 import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
 import { chargeTitle } from "./student-ledger-facts.js";
@@ -409,7 +414,7 @@ export async function enterReceipts(context: LedgerContext, plans: ChargePlan[])
       due: toDateOnlyString(item.dueDate),
       studentId: plan.studentId,
       payerId: payerOf(item),
-      origin: origins.get(row.receipt.id),
+      origin: origins.get(receiptKey({ chargeId: plan.id, receiptId: row.receipt.id })),
     }));
   });
   assertOnePayer(context, entries);

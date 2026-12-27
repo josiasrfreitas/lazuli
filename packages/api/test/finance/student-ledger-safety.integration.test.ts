@@ -5,7 +5,7 @@ import { createCaller } from "@lazuli/api";
 import { db } from "@lazuli/db";
 import { accountOf, expectedOn } from "@lazuli/domain/student-ledger";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
-import { ledgerPage, sibling } from "../support/ledger-scenario.js";
+import { cleanStudentLedgers, ledgerPage, sibling } from "../support/ledger-scenario.js";
 import { now, scenario, type Scene } from "../support/restructure-scenario.js";
 import { ADMIN, contextFor } from "../support/finance-test-support.js";
 import { cleanPaymentOperations, paymentFixture } from "../support/payment-operation.js";
@@ -21,7 +21,7 @@ const contract = {
 const TODAY = "2026-01-30";
 const PREFIX = "Student ledger safety ";
 void after(async () => {
-  await cleanLedgers();
+  await cleanStudentLedgers(PREFIX);
   await cleanPaymentOperations(PREFIX);
   await db.$disconnect();
 });
@@ -83,6 +83,22 @@ void test("undoing leaves alone money that got the same identity some other way"
     assert.equal(page.ledger.balances[id], 30_000);
     await other.reload();
     assert.equal(other.ledger.balances[chargeId], 0);
+    // Whoever has a repeated identity from before still undoes and redoes, on both sides.
+    await page.revert(page.ledger.changes.at(-1)!.id);
+    assert.equal(page.ledger.balances[id], 0);
+    const paid = other.ledger.charges;
+    await scene.tx.studentLedgerChange.updateMany({
+      where: { studentId },
+      data: {
+        charges: other.ledger.changes.at(-1)!.charges.map((row) => ({ ...row, after: paid[0]! })),
+      },
+    });
+    await other.reload();
+    const changeId = other.ledger.changes.at(-1)!.id;
+    await other.revert(changeId);
+    assert.equal(other.ledger.balances[chargeId], 8_000);
+    await other.revert(changeId);
+    assert.deepEqual(other.ledger.charges, paid);
   });
 });
 
@@ -140,16 +156,6 @@ async function family(payerId?: string): Promise<Family & { payerId: string }> {
   return { studentId, chargeId: installmentId, payerId: paidBy };
 }
 
-async function cleanLedgers(): Promise<void> {
-  const contracts = await db.contract.findMany({
-    where: { payer: { name: { startsWith: PREFIX } } },
-    select: { studentId: true },
-  });
-  const where = { studentId: { in: contracts.map(({ studentId }) => studentId) } };
-  await db.studentLedgerChange.deleteMany({ where });
-  await db.studentLedgerCommand.deleteMany({ where });
-}
-
 void test("two people receiving from the same family at once never meet an internal error", async () => {
   const caller = createCaller(contextFor(ADMIN, now)).finance;
   for (let round = 0; round < 6; round += 1) {
@@ -181,5 +187,36 @@ void test("two people receiving from the same family at once never meet an inter
     assert.equal(failures.length, 1);
     assert.match(String(failures[0]), /mudou|ao mesmo tempo/);
     assert.equal((failures[0] as { code?: string }).code, "CONFLICT");
+  }
+});
+
+void test("the same receipt sent at once for two students of different payers is entered once", async () => {
+  const caller = createCaller(contextFor(ADMIN, now)).finance;
+  for (let round = 0; round < 6; round += 1) {
+    const receiptId = randomUUID();
+    const rows = [await family(), await family()];
+    const ledgers = await Promise.all(
+      rows.map(({ studentId }) => caller.studentLedger({ studentId })),
+    );
+    const results = await Promise.allSettled(
+      ledgers.map(({ studentId, version, charges }) =>
+        caller.saveStudentLedger({
+          studentId,
+          commandId: randomUUID(),
+          version,
+          text: "Recebimento de teste",
+          enrollments: { put: [], remove: [] },
+          charges: {
+            put: [{ ...charges[0]!, receipts: [pix(1_221, receiptId)], settled: PAID }],
+            remove: [],
+          },
+        }),
+      ),
+    );
+    const failures = results.flatMap((row) => (row.status === "rejected" ? [row.reason] : []));
+    assert.equal(failures.length, 1);
+    assert.match(String(failures[0]), /já foi usado em outra cobrança/);
+    assert.equal((failures[0] as { code?: string }).code, "CONFLICT");
+    assert.equal(await db.paymentAllocation.count({ where: { receiptId } }), 1);
   }
 });
