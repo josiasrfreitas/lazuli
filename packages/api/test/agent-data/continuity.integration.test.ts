@@ -499,7 +499,8 @@ async function publishWithoutContract(id: string): Promise<void> {
       data: { exitDate: on, exitReason: reason },
     });
     // The progress never reaches past its enrollment, closing or opening again.
-    await db.$transaction(on ? [progress, enrollment] : [enrollment, progress]);
+    if (on) await db.$transaction([progress, enrollment]);
+    else await db.$transaction([enrollment, progress]);
   };
   await leave(target);
   const first = await enter(target, moved);
