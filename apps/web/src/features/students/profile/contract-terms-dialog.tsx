@@ -2,7 +2,16 @@
 import copyPt from "../../../i18n/pt";
 import { useState, type FormEvent, type ReactElement } from "react";
 import { ArrowRight, RefreshCw } from "lucide-react";
-import { Button, Field, FieldError, Input, Label, toastManager } from "@lazuli/ui";
+import {
+  Button,
+  Field,
+  FieldError,
+  Input,
+  Label,
+  SegmentedControl,
+  SegmentedControlItem,
+  toastManager,
+} from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
 import type { ContractTermsPatch } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
@@ -12,6 +21,8 @@ import { FinancialDialogLoading } from "~/features/financial-treatments/financia
 import {
   TERM_GROUPS,
   isMoneyTerm,
+  reachText,
+  scopedPatch,
   termChanges,
   termForm,
   termsPatch,
@@ -19,6 +30,7 @@ import {
   type TermErrors,
   type TermField,
   type TermForm,
+  type TermsScope,
 } from "./contract-terms-model";
 import { RestructureWarnings } from "./contract-restructure-review";
 import styles from "./contract-terms-dialog.module.css";
@@ -66,10 +78,11 @@ export function ContractTermsDialog({
   );
 }
 
-type Review = { preview: Preview; patch: ContractTermsPatch };
+type Change = { patch: ContractTermsPatch; scope: TermsScope };
+type Review = Change & { preview: Preview };
 type TermsFlow = {
   review: Review | null;
-  preview: (patch: ContractTermsPatch) => Promise<void>;
+  preview: (change: Change) => Promise<void>;
   apply: (reason: string) => void;
   back: () => void;
   pending: boolean;
@@ -90,16 +103,16 @@ function useTermsFlow(contractId: string, onClose: () => void): TermsFlow {
       onClose();
     },
   });
-  async function preview(patch: ContractTermsPatch): Promise<void> {
+  async function preview({ patch, scope }: Change): Promise<void> {
     setError(undefined);
     setLoading(true);
     try {
       // A cached preview carries an old version and could never be confirmed.
       const result = await utils.finance.previewContractRestructure.fetch(
-        { contractId, operations: [{ type: "SET_TERMS", terms: patch }] },
+        { contractId, operations: [{ type: "SET_TERMS", terms: patch, scope }] },
         { staleTime: 0 },
       );
-      setReview({ preview: result, patch });
+      setReview({ preview: result, patch, scope });
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : String(error_));
     } finally {
@@ -110,7 +123,7 @@ function useTermsFlow(contractId: string, onClose: () => void): TermsFlow {
     if (!review) return;
     confirm.mutate({
       contractId,
-      operations: [{ type: "SET_TERMS", terms: review.patch }],
+      operations: [{ type: "SET_TERMS", terms: review.patch, scope: review.scope }],
       version: review.preview.version,
       commandId,
       reason: reason.trim(),
@@ -143,6 +156,7 @@ function TermsEditor({
   const [form, setForm] = useState<TermForm>(() => termForm(terms));
   const [errors, setErrors] = useState<TermErrors>({});
   const [unchanged, setUnchanged] = useState(false);
+  const [scope, setScope] = useState<TermsScope>("UPCOMING");
   const [reason, setReason] = useState("");
   const flow = useTermsFlow(contractId, onClose);
 
@@ -153,10 +167,11 @@ function TermsEditor({
       return;
     }
     const next = termsPatch(terms, form);
+    const patch = scopedPatch({ before: terms, patch: next.patch }, scope);
+    const changed = Object.keys(patch).length > 0;
     setErrors(next.errors);
-    setUnchanged(Object.keys(next.patch).length === 0);
-    if (Object.keys(next.errors).length === 0 && Object.keys(next.patch).length > 0)
-      void flow.preview(next.patch);
+    setUnchanged(!changed);
+    if (Object.keys(next.errors).length === 0 && changed) void flow.preview({ patch, scope });
   }
 
   return (
@@ -178,15 +193,48 @@ function TermsEditor({
         {flow.review ? (
           <TermsReview preview={flow.review.preview} reason={reason} onReason={setReason} />
         ) : (
-          <TermsFields
-            form={form}
-            errors={errors}
-            disabled={flow.pending}
-            onChange={(name, value) => setForm((current) => ({ ...current, [name]: value }))}
-          />
+          <>
+            <TermsFields
+              form={form}
+              errors={errors}
+              disabled={flow.pending}
+              onChange={(name, value) => setForm((current) => ({ ...current, [name]: value }))}
+            />
+            <ScopeField scope={scope} disabled={flow.pending} onScope={setScope} />
+          </>
         )}
       </form>
     </TaskDialog>
+  );
+}
+
+function ScopeField({
+  scope,
+  disabled,
+  onScope,
+}: {
+  scope: TermsScope;
+  disabled: boolean;
+  onScope: (scope: TermsScope) => void;
+}): ReactElement {
+  return (
+    <div className="grid gap-2">
+      <span className={styles.legend}>{copyPt.contractTermsScope}</span>
+      <SegmentedControl
+        aria-label={copyPt.contractTermsScope}
+        value={scope}
+        disabled={disabled}
+        onValueChange={(value) => {
+          if (value === "ALL" || value === "UPCOMING") onScope(value);
+        }}
+      >
+        <SegmentedControlItem value="UPCOMING">{copyPt.contractTermsUpcoming}</SegmentedControlItem>
+        <SegmentedControlItem value="ALL">{copyPt.contractTermsAll}</SegmentedControlItem>
+      </SegmentedControl>
+      <p className="text-sm text-muted-foreground">
+        {scope === "ALL" ? copyPt.contractTermsAllHint : copyPt.contractTermsUpcomingHint}
+      </p>
+    </div>
   );
 }
 
@@ -275,6 +323,7 @@ function TermsReview({
   onReason: (value: string) => void;
 }): ReactElement {
   const changes = termChanges(preview.terms.before, preview.terms.after);
+  const reach = preview.termsReach && reachText(preview.termsReach);
   return (
     <>
       <RestructureWarnings warnings={preview.warnings} />
@@ -296,6 +345,7 @@ function TermsReview({
           ))}
         </tbody>
       </table>
+      {reach && <p>{reach}</p>}
       <NarrativeField
         name="contract-terms-reason"
         label={copyPt.contractTermsReason}

@@ -91,6 +91,7 @@ void it("names every installment whose number follows a move", async () => {
         resultingEndsOn: null,
         resultingDurationMonths: 12,
         terms: { before: terms, after: terms },
+        termsReach: null,
         warnings: [
           {
             code: "CHARGES_CHANGED",
