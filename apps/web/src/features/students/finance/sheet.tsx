@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type ReactElement, type RefObject } f
 import { Button, DialogTitle } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
+import { SessionExpired } from "../../shared/session-expired";
 import copyPt from "../../../i18n/pt";
 import { Conditions, Continuity } from "./sheet-parts";
 import { SheetRows } from "./sheet-rows";
@@ -215,7 +216,8 @@ function FootNote({
   fixing: boolean;
   missing: string | null;
 }): ReactElement {
-  const { failure } = useStore();
+  const { failure, dismiss } = useStore();
+  if (failure === "signed-out") return <SessionExpired onSignedIn={dismiss} />;
   if (failure)
     return (
       <p data-failed role="alert">

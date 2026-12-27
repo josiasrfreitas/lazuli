@@ -117,6 +117,13 @@
   }
 }
 
+/* A page enlarged to 200% has little height: the panel takes what is below the name. */
+@media (max-width: 64rem) and (max-height: 34rem) {
+  .side[data-chosen] {
+    max-height: calc(100svh - 9rem);
+  }
+}
+
 /* Side by side, only the list and the panel scroll, never the page. */
 @media (min-width: 64.0625rem) {
   .page {

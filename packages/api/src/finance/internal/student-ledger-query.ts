@@ -47,6 +47,8 @@ export type AdjustmentRow = Pick<SettlementItem["adjustments"][number], "type" |
   /** The receipt it came with; null when staff made it on the charge itself. */
   receiptId: string | null;
   chargeOnly: boolean;
+  /** The day it counts from. */
+  on: string;
   cents: number;
 };
 type ReceiptRow = LedgerCharge["receipts"][number] & {
@@ -203,7 +205,7 @@ const receiptsJson = Prisma.sql`
                 select id from "PaymentEntry" where id = receipt.group_id or group_id = receipt.group_id
               ))
           )
-        ) order by receipt.date, receipt.id), '[]') from (
+        ) order by receipt.date, receipt.created_at, receipt.id), '[]') from (
         select found.*, row_number() over (
           partition by found.id order by found.net desc, found.created_at desc
         ) as place from (
@@ -241,6 +243,9 @@ const chargesJson = (): Prisma.Sql => Prisma.sql`
           'role', entry.role,
           'receiptId', entry.payment_allocation_id,
           'chargeOnly', entry.charge_only,
+          'on', coalesce(
+            entry.effective_date, (entry.created_at at time zone 'America/Sao_Paulo')::date
+          ),
           'cents', entry.amount_cents
         ) order by entry.id), '[]') from "InstallmentAdjustment" entry
           where entry.installment_id = installment.id and entry.deleted_at is null),
@@ -296,7 +301,15 @@ const moneyKeptJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.s
         'text', text,
         'undone', undone,
         'enrollments', enrollments,
-        'charges', charges
+        'charges', charges,
+        'others', (select coalesce(json_agg(json_build_object(
+          'studentId', student.id,
+          'studentName', student.full_name,
+          'before', other.charge -> 'before',
+          'after', other.charge -> 'after'
+        ) order by other.position), '[]')
+          from jsonb_array_elements(others) with ordinality as other(charge, position)
+          join "Student" student on student.id = (other.charge ->> 'studentId')::uuid)
       ) order by position), '[]') from student_ledger_changes
         where student_id = ${input.studentId}::uuid)
 `;

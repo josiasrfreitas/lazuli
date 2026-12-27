@@ -140,6 +140,37 @@ void test("less than what was owed can be forgiven, with the late fee written do
   });
 });
 
+void test("late fee and interest typed by hand are saved as previewed, and can be corrected", async () => {
+  await scenario(contract, async (scene) => {
+    const page = await ledgerPage(scene);
+    const [late] = scene.ids as [string];
+    const settledOf = (): number[] => {
+      const { lateFee, interest } = page.charge(late).settled!;
+      return [lateFee, interest];
+    };
+    const before = page.ledger;
+    for (const [lateFee, interest] of [
+      [0, 1000],
+      [1200, 0],
+      [300, 1000],
+      [100, 200],
+    ] as const) {
+      const cents = 30_000 + lateFee + interest;
+      await page.receive({ id: late, on: TODAY, cents, answer: "fee", lateFee });
+      assert.deepEqual(settledOf(), [lateFee, interest]);
+      assert.equal(page.ledger.balances[late], 0);
+      await assertUndoes(page, before);
+      await page.revert(lastChange(page.ledger));
+    }
+    await page.receive({ id: late, on: TODAY, cents: 31_300, answer: "fee", lateFee: 300 });
+    // The same money, with another part of it as late fee.
+    await page.change(late, {
+      settled: { ...page.charge(late).settled!, lateFee: 800, interest: 500 },
+    });
+    assert.deepEqual(settledOf(), [800, 500]);
+  });
+});
+
 void test("money above the charge goes to the next one, stays with the enrollment or is kept", async () => {
   await scenario(contract, async (scene) => {
     const page = await ledgerPage(scene);
@@ -185,7 +216,9 @@ void test("money above the charge goes to the next one, stays with the enrollmen
       },
       { refunds: [{ receiptId: held!.id, on: TODAY, method: "PIX", cents: 10_000 }] },
     );
-    const refund = await scene.tx.paymentReversal.findFirstOrThrow({ where: { kind: "REFUND" } });
+    const refund = await scene.tx.paymentReversal.findFirstOrThrow({
+      where: { kind: "REFUND", paymentEntry: { payerId: scene.payerId } },
+    });
     assert.equal(refund.amountCents, 10_000);
     assert.equal(page.ledger.balances[late], 0);
   });
@@ -233,7 +266,10 @@ void test("a receipt dated before another goes in without disturbing it, and goe
     await page.change(late, { receipts, settled: settledFrom(after, receipts) });
     assert.equal(page.charge(late).receipts.length, 2);
     assert.ok(page.charge(late).receipts.some(({ id, cents }) => id === later && cents === 10_000));
-    assert.equal(await scene.tx.paymentReversal.count(), 0);
+    assert.equal(
+      await scene.tx.paymentReversal.count({ where: { paymentEntry: { payerId: scene.payerId } } }),
+      0,
+    );
     await assertUndoes(page, before);
   });
 });
@@ -280,7 +316,12 @@ void test("correcting the day or the amount keeps the receipt, its proofs and th
       { id: receiptId, on: "2026-01-28", cents: 27_000, method: "CASH" },
     ]);
     assert.equal(page.ledger.details.payments[receiptId]?.proofs.length, 1);
-    assert.equal(await scene.tx.paymentReversal.count({ where: { kind: "CANCELLATION" } }), 1);
+    assert.equal(
+      await scene.tx.paymentReversal.count({
+        where: { kind: "CANCELLATION", paymentEntry: { payerId: scene.payerId } },
+      }),
+      1,
+    );
     await page.revert(lastChange(page.ledger));
     assert.deepEqual(without({ ...page.ledger, details: before.details }), without(before));
     // Not paid after all.

@@ -183,7 +183,7 @@ void describe("entries found by reference, not by their text", () => {
     });
     // Ten days on 90,000: 600 of interest, 500 of them forgiven.
     assert.equal(await recordedBalance(item), 90_100);
-    // Nothing of the negotiation goes with the receipt: 1,333 accrued by 20/02 less its 500.
+    // Nothing of the negotiation goes with the receipt, nor stays of the receipt without it.
     await cancel(receipt);
     const forgiven = await db.installmentAdjustment.findMany({
       where: { agreementId, role: "AGREEMENT_FORGIVENESS", deletedAt: null },
@@ -194,7 +194,8 @@ void describe("entries found by reference, not by their text", () => {
       where: { installmentId: item.installmentId, deletedAt: null },
       select: { role: true },
     });
-    assert.deepEqual(standing, [{ role: "RECEIPT_INTEREST" }]);
+    assert.deepEqual(standing, []);
+    assert.equal(await recordedBalance(item), 100_000);
   });
 });
 
@@ -285,7 +286,7 @@ void describe("receipts written by the previous version during a deploy", () => 
     link();
     assert.match(link(), /^(PASS|REVIEW): 0 entries linked/u);
     await cancel(receipt);
-    assert.equal(await recordedBalance(item), 100_667);
+    assert.equal(await recordedBalance(item), 100_000);
     await undo(agreementId);
     assert.equal(await recordedBalance(agreed), 100_000);
     const allocation = await db.paymentAllocation.findFirstOrThrow({
@@ -304,7 +305,7 @@ void describe("receipts written by the previous version during a deploy", () => 
     };
     const cancelled = await old();
     await cancel(cancelled.receipt);
-    assert.equal(await recordedBalance(cancelled.item), 100_667);
+    assert.equal(await recordedBalance(cancelled.item), 100_000);
     assert.equal(await settlementOn(cancelled.item, "2026-02-10"), 100_667);
 
     const returned = await old();
@@ -346,7 +347,7 @@ void describe("receipts written by the previous version during a deploy", () => 
       await cancel(first);
       assert.equal(await recordedBalance(item), before + 10_000);
       await cancel(second);
-      assert.equal(await recordedBalance(item), 100_667);
+      assert.equal(await recordedBalance(item), 100_000);
     }
   });
 
@@ -501,7 +502,11 @@ void describe("any entry order ends on the same cents as the order of the paymen
       await enter(mixed, { steps: entered, mistake, pick });
       const context = JSON.stringify({ entered, mistake });
       assert.equal(await recordedBalance(mixed), await recordedBalance(ordered), context);
-      const last = steps.at(-1)?.date ?? DUE_DATE;
+      // A receipt cancelled in full leaves nothing, not even the interest until its date.
+      const standing = steps.filter(
+        (step) => step !== mistake?.step || mistake.amountCents < step.amountCents,
+      );
+      const last = standing.at(-1)?.date ?? DUE_DATE;
       for (const item of [mixed, ordered]) await assertAgrees(item, { last, context });
       const later = await preview(mixed, { date: "2026-04-30" });
       const expected = await preview(ordered, { date: "2026-04-30" });

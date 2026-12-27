@@ -325,7 +325,11 @@ export async function reversePayment(input: {
     .map((row) => row.installmentId);
   await lockInstallments(database, sortStrings(installmentIds));
   const settle = values.kind === "CANCELLATION" ? settleCancellation : settleRefund;
-  await settle(database, { installmentIds, staffUserId: input.staffUserId });
+  await settle(database, {
+    installmentIds,
+    paymentAllocationIds: [...reversed],
+    staffUserId: input.staffUserId,
+  });
   return { ...reversal, endedContract: await settleReversedTuition(input) };
 }
 

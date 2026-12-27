@@ -41,11 +41,13 @@ function addedBy({ now, wanted, sent, targets, timeline }: ChargePlan): Added | 
 
 const unique = <T>(rows: T[]): T[] => [...new Set(rows)];
 
+type Settled = ReturnType<typeof settledOrNothing>;
+const chargedIn = ({ lateFee, interest, pending }: Settled): number => lateFee + interest + pending;
+
 /** Everything a person can decide about a receipt that could explain what was previewed. */
 function choicesFor(plan: ChargePlan): ReceiptChoice[] {
   const [now, wanted] = [settledOrNothing(plan.now), settledOrNothing(plan.wanted)];
-  const charged = (side: typeof now): number => side.lateFee + side.interest + side.pending;
-  const added = Math.max(0, charged(wanted) - charged(now));
+  const added = Math.max(0, chargedIn(wanted) - chargedIn(now));
   const agreed = termOf(plan.wanted!, plan.enrollment, "lateFee") ?? 0;
   const fees = unique([0, Math.max(0, wanted.lateFee - now.lateFee), agreed]);
   const grants = wanted.punctual > now.punctual ? [false, true] : [false];
@@ -61,16 +63,23 @@ function choicesFor(plan: ChargePlan): ReceiptChoice[] {
   );
 }
 
-const NAMES = ["punctual", "lateFee", "interest", "forgiven", "pending"] as const;
-/**
- * How the receipt has to be recorded to end as it was previewed, found by recording it with the
- * same function the page used. Null when no single choice explains it.
- */
-export function chosenReceipt(plan: ChargePlan, now: Date): ChosenReceipt | null {
-  const added = addedBy(plan);
-  if (!added || added.own <= 0 || added.forgiven < 0) return null;
+/** How the charge ends when the receipt is recorded with this choice; null when it does not fit. */
+function settledWith(added: Added, input: { choice: ReceiptChoice; now: Date }): Settled | null {
   const { receipt, own, forgiven, receipts, history } = added;
-  const wanted = settledOrNothing(plan.wanted);
+  const request = {
+    history,
+    date: receipt.on,
+    amountCents: own,
+    choice: input.choice,
+    recordedAt: input.now.toISOString(),
+  };
+  const { priced } = fitReceipt(request);
+  if (!priced || priced.quote.remainingCents < 0) return null;
+  const after = recordReceipt(request, {
+    priced,
+    sourceId: receipt.id,
+    forgivenCents: forgiven,
+  });
   // Money kept or sent somewhere else is not part of what stays on this charge.
   const kept = receipts.map((row) => ({
     ...row,
@@ -78,24 +87,31 @@ export function chosenReceipt(plan: ChargePlan, now: Date): ChosenReceipt | null
       .filter(({ sourceId }) => sourceId === row.id)
       .reduce((sum, { amountCents }) => sum + amountCents, 0),
   }));
-  for (const choice of choicesFor(plan)) {
-    const request = {
-      history,
-      date: receipt.on,
-      amountCents: own,
-      choice,
-      recordedAt: now.toISOString(),
-    };
-    const { priced } = fitReceipt(request);
-    if (!priced || priced.quote.remainingCents < 0) continue;
-    const after = recordReceipt(request, {
-      priced,
-      sourceId: receipt.id,
-      forgivenCents: forgiven,
-    });
-    const found = settledFrom(after, kept);
+  return settledFrom(after, kept);
+}
+
+const NAMES = ["punctual", "lateFee", "interest", "forgiven", "pending"] as const;
+/** An agreement charges interest too, so typed interest is corrected by what it leaves over. */
+const CORRECTIONS = 2;
+/**
+ * How the receipt has to be recorded to end as it was previewed, found by recording it with the
+ * same function the page used. Null when no single choice explains it.
+ */
+export function chosenReceipt(plan: ChargePlan, now: Date): ChosenReceipt | null {
+  const added = addedBy(plan);
+  if (!added || added.own <= 0 || added.forgiven < 0) return null;
+  const { receipt, own, forgiven } = added;
+  const wanted = settledOrNothing(plan.wanted);
+  const tried = choicesFor(plan).map((choice) => ({ choice, corrected: 0 }));
+  for (const { choice, corrected } of tried) {
+    const found = settledWith(added, { choice, now });
+    if (!found) continue;
     if (NAMES.every((name) => found[name] === wanted[name]))
       return { receipt, own, choice, forgiven };
+    const interestCents = (choice.interestCents ?? 0) + chargedIn(wanted) - chargedIn(found);
+    const isTyped = choice.interestCents !== undefined && interestCents !== choice.interestCents;
+    if (isTyped && interestCents > 0 && corrected < CORRECTIONS)
+      tried.push({ choice: { ...choice, interestCents }, corrected: corrected + 1 });
   }
   return null;
 }

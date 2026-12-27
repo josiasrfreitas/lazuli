@@ -6,8 +6,8 @@ import { linkEntries, lockInstallments } from "./payment-store.js";
 import { reconcileLaterFacts } from "./settlement-corrections.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
 import { listedBalanceCents } from "./settlement-history.js";
+import { persistReplay, replaySettlement } from "./settlement-replay.js";
 import { dateBR, type FinanceDatabase, moneyBRL, toDateOnlyString } from "./shared.js";
-import { replayedEntries, replayWithoutAgreement } from "./treatment-replay.js";
 
 type Agreement = SettlementItem["agreements"][number];
 type UndoInput = {
@@ -88,7 +88,7 @@ export async function undoTreatment(
   if (unlinked.some((row) => row.owners.includes(agreement.id))) throw badRequest(MISSING_ENTRIES);
 
   if (!hasAllEntries(item, agreement)) throw badRequest(MISSING_ENTRIES);
-  const replay = replayWithoutAgreement(item, agreement);
+  const replay = replaySettlement(item, { since: agreement.createdAt, undone: agreement });
   if (replay.misfits.length > 0) throw misfitError(replay.misfits);
 
   await persistUndo(input, { item, agreement, after: replay.item });
@@ -100,14 +100,7 @@ async function persistUndo(
   { database, values, actor, now }: UndoInput,
   { item, agreement, after }: { item: SettlementItem; agreement: Agreement; after: SettlementItem },
 ): Promise<void> {
-  const { created, removedIds } = replayedEntries(item, after);
-  await database.installmentAdjustment.updateMany({
-    where: { id: { in: removedIds } },
-    data: { deletedAt: now, updatedById: actor.id },
-  });
-  await database.installmentAdjustment.createMany({
-    data: created.map((row) => ({ ...row, createdById: actor.id, updatedById: actor.id })),
-  });
+  await persistReplay(database, { before: item, after, staffUserId: actor.id, now });
   await database.installmentAgreement.update({
     where: { id: agreement.id },
     data: {
@@ -166,7 +159,7 @@ function outcome(item: SettlementItem, agreement: Agreement): Outcome {
   // Entries from before they were linked get their links, and the final answer, when undoing.
   if (item.adjustments.some((row) => mayBeUnlinked(row)) || !hasAllEntries(item, agreement))
     return unknown;
-  const replay = replayWithoutAgreement(item, agreement);
+  const replay = replaySettlement(item, { since: agreement.createdAt, undone: agreement });
   return replay.misfits.length > 0
     ? { ...unknown, blocker: misfitText(replay.misfits), receiptsToCancel: replay.misfits }
     : { ...unknown, balanceAfterCents: listedBalanceCents(replay.item) };
