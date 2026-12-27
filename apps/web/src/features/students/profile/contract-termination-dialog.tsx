@@ -112,7 +112,9 @@ function TerminationForm({
   };
   return (
     <TerminationView
-      {...{ preview, step, state, amounts, onClose, refreshing }}
+      {...{ preview, step, state, amounts, onClose }}
+      // The confirmation itself rereads the contract, which by then can no longer be ended.
+      refreshing={refreshing && !mutation.isPending}
       onRefresh={() => {
         // The figures may change, so they are reviewed again; what was typed stays.
         mutation.reset();
@@ -122,7 +124,7 @@ function TerminationForm({
       onSubmit={submit}
       onReset={mutation.reset}
       pending={mutation.isPending}
-      failure={mutation.error?.message ?? refreshError}
+      failure={mutation.isPending ? undefined : (mutation.error?.message ?? refreshError)}
     />
   );
 }

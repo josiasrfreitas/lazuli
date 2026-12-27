@@ -37,11 +37,11 @@ export function useEndingContracts({
   const confirm = async (): Promise<void> => {
     try {
       const { contact } = await utils.students.byId.fetch({ id: profile.id }, { staleTime: 0 });
-      if (contact.status !== before) onFinished();
-      else
+      if (contact.status === before)
         setMessage(
           formatMessage(copyPt.statusFormatNotApplied, STUDENT_STATUS_LABELS[contact.status]),
         );
+      else onFinished();
     } catch {
       setMessage(copyPt.statusNotChecked);
     }
