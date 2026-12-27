@@ -156,3 +156,22 @@ referências e permissões antes de liberar tráfego.
   armazenamento privado e versionado no GCP. Conferimos tamanhos e SHA-256 após leitura.
   A exportação em backend local isolado reproduziu os recursos. Falta comprovar a recuperação
   dos segredos com a passphrase correta e atualizar o backup após alterações finais.
+
+## Verificação da virada em 26/12/2026 (horário de Brasília)
+
+- **Recuperação nos dois ambientes.** Com as origens congeladas, conferimos a paridade
+  antes de novas escritas e restauramos os backups em clones privados no GCP. Removemos
+  os clones após a validação. Os detalhes de recuperação permanecem no registro restrito.
+- **Workers.** Após a parada dos consumidores anteriores, confirmamos um único worker
+  do GCP por ambiente no Hatchet. Cada worker concluiu uma única tarefa `table-export`
+  com UUID sintético inexistente. O resultado `SKIPPED` confirmou a consulta sem gerar
+  arquivo ou enviar e-mail. O download autenticado exige validação separada.
+- **Staging.** O DNS público já apontava para o GCP. A página de login respondeu com
+  HTTP 200 e certificado válido. As rotas privadas de arquivos recusaram acesso anônimo.
+- **Produção.** O endereço público ainda apontava para a origem em manutenção (HTTP 503).
+  Pelo balanceador do GCP com `curl --resolve` e o domínio real, o login respondeu com
+  HTTP 200 e TLS válido. As rotas privadas de arquivos recusaram acesso anônimo.
+- **Pendente antes do merge da retirada dos workflows AWS.** Registrar a troca do A de
+  produção e confirmar a propagação e o acesso pelo DNS público sem resolução forçada.
+  Concluir a conferência final dos backups, inclusive a custódia das chaves de recuperação.
+  A validação direta do balanceador não conclui a virada pública.

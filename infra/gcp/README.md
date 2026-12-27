@@ -87,8 +87,11 @@ antes de promover o mesmo digest em `image`. Usar `appUrl` (origem HTTPS),
 `emailFrom`, opcionalmente `legacyBuckets` (lista separada por vírgulas) e
 `optionalSecrets` (array de nomes de segredos já populados). A web começa
 exigindo autenticação IAM e escala de zero a duas instâncias por revisão.
-`publicWeb=true` libera invocação pública. `workerCount` inicia em zero.
-Só definir 1 após drenar o consumidor anterior e confirmar a autorização da virada.
+`publicWeb=true` desativa a verificação de IAM para invocação e restringe o ingresso
+externo ao balanceador no mesmo serviço. Confirmar que o acesso direto por
+`run.app` permanece bloqueado. `workerCount` inicia em zero, sem token do Hatchet.
+Só definir `workerCount=1` após drenar e parar o consumidor anterior e confirmar
+a autorização da virada.
 Validar a contagem real de instâncias e tarefas do Hatchet em cada etapa.
 
 ## Publicação e permissões

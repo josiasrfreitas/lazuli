@@ -149,6 +149,7 @@ export function runtime({
     {
       ...common,
       name: name + "-web",
+      invokerIamDisabled: config.getBoolean("publicWeb") ?? false,
       ingress: config.getBoolean("publicWeb")
         ? "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
         : "INGRESS_TRAFFIC_ALL",
@@ -173,13 +174,6 @@ export function runtime({
     },
     { dependsOn: permissions },
   );
-  if (config.getBoolean("publicWeb"))
-    new gcp.cloudrunv2.ServiceIamMember("public-web", {
-      location: region,
-      name: web.name,
-      role: "roles/run.invoker",
-      member: "allUsers",
-    });
   const worker = new gcp.cloudrunv2.WorkerPool(
     "worker",
     {
