@@ -16,7 +16,7 @@ import {
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { WHY_LABEL, WhyChanged, whyFacts } from "./edit-parts";
+import { WHY_LABEL, WhyChanged, owedOf, whyFacts } from "./edit-parts";
 import { AgreeTuition, ChangeClass, EditContract } from "./enrollment-ways";
 import { MonthStep } from "./inputs";
 import { Line, Notice, Panel } from "./panel";
@@ -68,6 +68,8 @@ export function EnrollmentPanel({
   };
   const ended = enrollment.endedOn;
   const credit = creditOf(enrollment);
+  const own = ledger.charges.filter(({ enrollmentId }) => enrollmentId === enrollment.id);
+  const stillOwed = owedOf(ledger, own, today);
   return (
     <Panel
       aside={moved ? undefined : <Ways enrollment={enrollment} />}
@@ -103,13 +105,8 @@ export function EnrollmentPanel({
         charged={Boolean(enrollment.monthly) || tuition.length > 0}
         enrollment={enrollment}
       />
-      {tuition.length > 0 && ended ? (
-        <p className={styles.quiet}>
-          {formatMessage(
-            copyPt.ledgerOpenHere,
-            money(tuition.reduce((sum, { cents }) => sum + cents, 0)),
-          )}
-        </p>
+      {ended && stillOwed > 0 ? (
+        <p className={styles.quiet}>{formatMessage(copyPt.ledgerOpenHere, money(stillOwed))}</p>
       ) : null}
     </Panel>
   );
@@ -158,11 +155,7 @@ function Shift({
         </p>
       ) : (
         <p className={styles.quiet}>
-          {stays ||
-            formatMessage(
-              copyPt.ledgerNominalSum,
-              money(rows.reduce((sum, { cents }) => sum + cents, 0)),
-            )}
+          {stays || formatMessage(copyPt.ledgerNominalSum, money(owedOf(ledger, rows, today)))}
         </p>
       )}
       {asked.length > 0 ? (

@@ -8973,7 +8973,7 @@
   "ledgerBookGoesBack": "Left unchecked, the book also leaves the student's record.",
   "ledgerFirstDue": "the first is due on {0}",
   "ledgerFirstGoes": "The first goes from {0} to {1}.",
-  "ledgerNominalSum": "They add up to {0}, without late fee, interest or discounts.",
+  "ledgerNominalSum": "Today they add up to {0} outstanding.",
   "ledgerEndFollows": "The enrollment now goes until {0}.",
   "ledgerEndStays": "The enrollment still goes until {0}.",
   "ledgerManyMoved": "{0} charges change dates.",

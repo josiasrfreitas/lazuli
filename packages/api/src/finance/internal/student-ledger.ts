@@ -278,5 +278,8 @@ export async function readStudentLedgers(
     database,
     rows.map(({ ledger }) => ledger),
   );
-  return rows.map(({ studentId, ledger }) => buildLedger(ledger, { studentId, today, timelines }));
+  return rows.map(({ studentId, ledger }) => {
+    const own = ledger.charges.map(({ id }) => [id, timelines[id]!] as const);
+    return buildLedger(ledger, { studentId, today, timelines: Object.fromEntries(own) });
+  });
 }

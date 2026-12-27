@@ -99,7 +99,7 @@ void test("the enrollment puts all its open installments off, with the end and t
   await openPage(read, { onWrite: answer });
   assert.match(said(panel()), /Adiar ou adiantar 2 parcelas em aberto/u);
   assert.match(said(panel()), /a primeira vence em 11\/01\/2027/u);
-  assert.match(said(panel()), /Somam R\$ 500,00, sem multa, juros nem descontos/u);
+  assert.match(said(panel()), /Hoje somam R\$ 450,00 em aberto/u);
   await step("Um mês depois");
   assert.match(said(panel()), /A primeira passa de 11\/01\/2027 para 11\/02\/2027/u);
   assert.match(said(panel()), /A matrícula passa a ir até 10\/09\/2027|continua até/u);
@@ -211,4 +211,49 @@ void test("the first class is chosen in the studies, and another one in the move
   await settle(() => press("Trocar de turma"));
   await waitFor("the move", () => calls.includes("continuity.read"));
   assert.match(said(document.querySelector("[role=dialog]")), /Trocar de turma/u);
+});
+
+/** Four of R$ 300 with R$ 350 received in the first: R$ 50 of the second are already paid. */
+function creditAhead(): Charge[] {
+  const receipt = { id: chargeId(80), on: TODAY, cents: 35_000, method: "PIX" };
+  const each = (index: number, due: string, patch: Partial<Charge> = {}): Charge =>
+    tuition(index, due, { cents: 30_000, own: { punctuality: 0 }, ...patch });
+  return [
+    each(1, "2027-01-11", {
+      receipts: [receipt],
+      settled: { ...NOTHING_SETTLED, excess: 5000 },
+    }),
+    each(2, "2027-02-10", { credits: [{ from: chargeId(1), cents: 5000 }] }),
+    each(3, "2027-03-10"),
+    each(4, "2027-04-12"),
+  ];
+}
+
+void test("what the enrollment says is open is what is still owed, with the credit taken off", async () => {
+  await openPage(() => studentLedger(creditAhead()));
+  assert.match(said(panel()), /Adiar ou adiantar 3 parcelas em aberto/u);
+  assert.match(said(panel()), /Hoje somam R\$ 850,00 em aberto/u);
+});
+
+void test("an ended enrollment counts what is missing of the one paid in part", async () => {
+  const partial = tuition(4, "2027-03-10", {
+    receipts: [{ id: chargeId(80), on: TODAY, cents: 10_000, method: "PIX" }],
+    settled: NOTHING_SETTLED,
+    own: { punctuality: 0 },
+  });
+  const ledger = studentLedger([...creditAhead(), { ...partial, id: chargeId(5) }]);
+  const [enrollment] = ledger.enrollments;
+  await openPage(() => ({ ...ledger, enrollments: [{ ...enrollment!, endedOn: TODAY }] }));
+  assert.match(said(panel()), /Em aberto nesta matrícula: R\$ 1\.000,00/u);
+});
+
+void test("charges picked one by one stay picked together, with what is owed of them", async () => {
+  await openPage(() => studentLedger(creditAhead()));
+  const boxes = (): HTMLElement[] => [
+    ...document.querySelectorAll<HTMLElement>("tbody [role=checkbox]"),
+  ];
+  await settle(() => boxes()[2]!.click());
+  await settle(() => boxes()[3]!.click());
+  assert.match(said(panel()), /2 cobranças/u);
+  assert.match(said(panel()), /R\$ 550,00 em aberto/u);
 });

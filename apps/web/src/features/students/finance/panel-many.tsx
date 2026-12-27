@@ -23,7 +23,7 @@ import {
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { effectOf } from "./edit-deed";
-import { WHY_LABEL, WhyChanged, whyFacts } from "./edit-parts";
+import { WHY_LABEL, WhyChanged, owedOf, whyFacts } from "./edit-parts";
 import { Choice, Field, Money, MonthStep } from "./inputs";
 import { Notice, Panel } from "./panel";
 import { ReasonField, reasonGiven, reasonLength, withReason } from "./reason";
@@ -146,10 +146,7 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
         </Button>
       }
       closable={false}
-      note={formatMessage(
-        copyPt.inicioPendingTotalShort,
-        money(rows.reduce((sum, row) => sum + row.cents, 0)),
-      )}
+      note={formatMessage(copyPt.formatOutstanding, money(owedOf(ledger, rows, today)))}
       onSubmit={() => {
         const said = [more.asked.length > 0 ? WHY_LABEL[why] : "", reason.trim()];
         const text = plural(reached.length, DONE[deed], money(cents ?? 0));

@@ -6,6 +6,7 @@ import {
   accountOf,
   enrollmentOf,
   expectedOn,
+  owedToday,
   paidAfterTime,
   termOf,
   type Charge,
@@ -38,6 +39,9 @@ export const WHY_LABEL: Record<DateReading, string> = {
   more: copyPt.ledgerGaveTime,
   wrong: copyPt.ledgerDateWasWrong,
 };
+/** What is still owed today of these charges, as their rows in the list say it. */
+export const owedOf = (ledger: LedgerFacts, rows: readonly Charge[], today: string): number =>
+  rows.reduce((cents, row) => cents + owedToday(accountOf(ledger, row), today), 0);
 /** The money of each reading, summed over the charges that could mean either. */
 export function whyFacts(
   { before, more, wrong }: Record<"before" | DateReading, LedgerFacts>,

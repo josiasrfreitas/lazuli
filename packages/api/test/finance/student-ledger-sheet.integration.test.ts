@@ -82,6 +82,8 @@ async function world(work: (input: World) => Promise<void>, fresh = false): Prom
   });
 }
 
+/** What the school of the fixture asks for a book. */
+const seenPriceCents = 100;
 const TERMS = { lateFee: 500, interest: 580, punctuality: 1_450, discount: 1_000 };
 function enrollment(change: Partial<LedgerEnrollment> = {}): LedgerEnrollment {
   return {
@@ -234,8 +236,8 @@ void test("a new enrollment is saved whole: period, class, contract, books, fee 
       extra: {
         payerId: school.payerId,
         books: [
-          { stageIds: [stages[0]], chargeIds: [books[0]!.id, books[1]!.id] },
-          { stageIds: [stages[1]], chargeIds: [books[2]!.id] },
+          { seenPriceCents, stageIds: [stages[0]], chargeIds: [books[0]!.id, books[1]!.id] },
+          { seenPriceCents, stageIds: [stages[1]], chargeIds: [books[2]!.id] },
         ],
       },
     });
@@ -280,6 +282,7 @@ void test("no part is required: a period alone, a free book, and a full scholars
         payerId: school.payerId,
         books: [
           {
+            seenPriceCents,
             stageIds: [stages[0]],
             chargeIds: [],
             enrollmentId: alone.id,
@@ -621,6 +624,7 @@ void test("what came after stands in the way of undoing, and says what to do", a
     await assert.rejects(page.revert(changeId), { message: /recebeu cobranças ou livros depois/ });
     await page.revert(page.ledger.changes.at(-1)!.id);
     const gift = {
+      seenPriceCents,
       stageIds: [stages[0]],
       chargeIds: [],
       enrollmentId: row.id,

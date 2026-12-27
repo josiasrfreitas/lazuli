@@ -5,6 +5,7 @@ import { loadSettlementItems } from "./settlement-data.js";
 import { persistReplay, replaySettlement } from "./settlement-replay.js";
 import { ofReceipts } from "./student-ledger-cancel.js";
 import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
+import { movesSplit } from "./student-ledger-facts.js";
 
 const FIRST = new Date(0);
 
@@ -20,10 +21,14 @@ const keepsReceipts = ({ now, wanted, sent, targets }: ChargePlan): boolean =>
   targets.length === 0 &&
   sameFacts(plainReceipts(now?.receipts), plainReceipts(wanted?.receipts));
 
+const withoutSplit = (charge: LedgerCharge | null): object => ({ ...charge, settled: null });
+
 /** The same receipts, divided in another way because the charge itself is another. */
 export function isRecharged(plan: ChargePlan): boolean {
   const { now, wanted } = plan;
   if (wanted?.extended || !keepsReceipts(plan)) return false;
+  // Only told apart in another way by hand: the receipt is entered again as it was typed.
+  if (movesSplit(now, wanted) && sameFacts(withoutSplit(now), withoutSplit(wanted))) return false;
   return (
     !sameFacts(now?.settled, wanted?.settled) ||
     !sameFacts(uncountedIn(now?.receipts), uncountedIn(wanted?.receipts))

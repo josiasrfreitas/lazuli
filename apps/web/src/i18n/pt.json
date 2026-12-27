@@ -8973,7 +8973,7 @@
   "ledgerBookGoesBack": "Sem marcar, o livro também sai do cadastro do aluno.",
   "ledgerFirstDue": "a primeira vence em {0}",
   "ledgerFirstGoes": "A primeira passa de {0} para {1}.",
-  "ledgerNominalSum": "Somam {0}, sem multa, juros nem descontos.",
+  "ledgerNominalSum": "Hoje somam {0} em aberto.",
   "ledgerEndFollows": "A matrícula passa a ir até {0}.",
   "ledgerEndStays": "A matrícula continua até {0}.",
   "ledgerManyMoved": "{0} cobranças mudam de data.",
