@@ -33,7 +33,7 @@ export type Charge = {
   receipts: Receipt[];
   settled: Settled | null;
   canceled: boolean;
-  /** Written down after the fact: never receives a late fee or interest by itself. */
+  /** Written down after the fact. The terms of the agreement apply all the same. */
   past: boolean;
 };
 

@@ -8,6 +8,7 @@ import {
   creditOf,
   expectedOn,
   flipChange,
+  isWeekendDelay,
   ledgerSummary,
   matchDues,
   postpone,
@@ -17,6 +18,7 @@ import {
   reorder,
   rewindTo,
   sameFacts,
+  termsAt,
   withMonthly,
   withReceipt,
   withTermFrom,
@@ -106,7 +108,7 @@ function receive(
     reading,
     answer: money.answer ?? reading.answers[0] ?? null,
     expected,
-    agree: false,
+    agreeFrom: null,
     apart: { id: "apart", description: "Multa e juros" },
     ...patch,
   });
@@ -117,9 +119,30 @@ void test("late fee and interest follow the agreement, by the day", () => {
   assert.deepEqual([expected.lateFee, expected.interest, expected.total], [500, 17, 25_517]);
 });
 
-void test("a charge written after the fact never adds fees by itself", () => {
-  const expected = expectedOn(charge("a", "2026-11-10", { past: true }), enrollment(), TODAY);
-  assert.equal(expected.total, 25_000);
+void test("fees need an agreement, even for a charge written after the fact", () => {
+  const written = charge("a", "2026-12-10", { past: true });
+  assert.equal(expectedOn(written, enrollment(), "2026-12-12").total, 25_517);
+  assert.equal(expectedOn({ ...written, enrollmentId: null }, undefined, TODAY).total, 25_000);
+});
+
+void test("fees agreed with a payment reach what is still to come, or the overdue ones too", () => {
+  const paid = { on: "2026-12-16", cents: 26_000 };
+  const ahead = receive(ledger(), "nov", paid, { agreeFrom: TODAY }).enrollments[0];
+  assert.ok(ahead);
+  assert.equal(termsAt(ahead, "2026-12-10").lateFee, 500);
+  assert.notEqual(termsAt(ahead, "2027-01-11").lateFee, 500);
+  const all = receive(ledger(), "nov", paid, { agreeFrom: "2026-12-10" }).enrollments[0];
+  assert.ok(all);
+  assert.notEqual(termsAt(all, "2026-12-10").lateFee, 500);
+});
+
+void test("only a weekend due date can wait for Monday", () => {
+  // 2026-12-12 is a Saturday.
+  assert.ok(isWeekendDelay("2026-12-12", "2026-12-14"));
+  assert.ok(isWeekendDelay("2026-12-13", "2026-12-14"));
+  assert.ok(!isWeekendDelay("2026-12-12", "2026-12-15"));
+  assert.ok(!isWeekendDelay("2026-12-11", "2026-12-14"));
+  assert.ok(!isWeekendDelay("2026-12-12", "2026-12-12"));
 });
 
 void test("a short payment leaves the rest open and nothing accrues on it", () => {
@@ -144,6 +167,16 @@ void test("a late short payment settles fees first, and interest goes on over th
   assert.equal(remainingOf(row(next, "dez"), next.enrollments[0]), 15_000);
   const owed = expectedOn(row(next, "dez"), next.enrollments[0], TODAY);
   assert.deepEqual([owed.days, owed.lateFee, owed.interest, owed.total], [10, 0, 50, 15_050]);
+});
+
+void test("a fixed discount does not shrink the interest of what a short payment left", () => {
+  const terms = { lateFee: null, interest: 600, punctuality: null, discount: 5000 };
+  const agreed = enrollment({ rules: [{ from: null, terms }] });
+  const whole = charge("a", "2026-11-10", { cents: 30_000 });
+  assert.equal(expectedOn(whole, agreed, "2026-12-10").interest, 600);
+  const receipts = [{ id: "r", on: "2026-11-10", cents: 100, method: "PIX" }];
+  const short = expectedOn({ ...whole, receipts }, agreed, "2026-12-10");
+  assert.deepEqual([short.base, short.interest], [24_900, 598]);
 });
 
 void test("fees that a payment did not reach are still owed", () => {

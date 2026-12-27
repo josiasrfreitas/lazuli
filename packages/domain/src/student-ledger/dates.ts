@@ -44,3 +44,14 @@ export function semesterOf(iso: string): string {
 export function lastOnTime(due: string): string {
   return due;
 }
+const SATURDAY = 6;
+/**
+ * Due on a weekend and paid up to the Monday after it. It changes no balance: whoever registers
+ * the money decides if it counts as on time.
+ */
+export function isWeekendDelay(due: string, on: string): boolean {
+  if (!due || on <= due) return false;
+  const weekday = new Date(`${due}T12:00:00Z`).getUTCDay();
+  if (weekday !== SATURDAY && weekday !== 0) return false;
+  return daysBetween(due, on) <= (weekday === SATURDAY ? 2 : 1);
+}

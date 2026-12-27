@@ -110,7 +110,8 @@ export function expectedOn(
   const agreedFee = late && !charged ? (termOf(charge, enrollment, "lateFee") ?? 0) : 0;
   const lateFee = agreedFee + (charge.settled?.pending ?? 0);
   const monthly = late ? (termOf(charge, enrollment, "interest") ?? 0) : 0;
-  const share = partial && charge.cents > 0 ? base / charge.cents : 1;
+  const whole = baseOf(charge, enrollment);
+  const share = partial && whole > 0 ? base / whole : 1;
   const interest = Math.round((monthly * share * days) / DAYS_PER_MONTH);
   return {
     base,

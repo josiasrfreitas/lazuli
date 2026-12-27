@@ -156,8 +156,8 @@ export type NewReceipt = Receipt & {
   reading: ReceiptReading;
   answer: ReceiptAnswer | null;
   expected: Expected;
-  /** Write the late fee and the interest of this payment as the agreement from here on. */
-  agree: boolean;
+  /** First due date that takes the late fee and the interest of this payment as the agreement. */
+  agreeFrom: string | null;
   /** For the charge that "charge it apart" creates. */
   apart: { id: string; description: string };
 };
@@ -168,7 +168,7 @@ export function withReceipt<T extends LedgerFacts>(
   charge: Charge,
   receipt: NewReceipt,
 ): T {
-  const { id, on, cents, method, reading, answer, expected, agree, apart } = receipt;
+  const { id, on, cents, method, reading, answer, expected, agreeFrom, apart } = receipt;
   const settled = settledBy(receipt);
   const paid: Charge = {
     ...charge,
@@ -207,9 +207,9 @@ export function withReceipt<T extends LedgerFacts>(
         past: true,
       },
     ];
-  if (agree && enrollment) {
+  if (agreeFrom !== null && enrollment) {
     let agreed = enrollment;
-    const from = charge.due;
+    const from = agreeFrom;
     if (settled.lateFee > 0)
       agreed = withTermFrom(agreed, { name: "lateFee", cents: settled.lateFee, from });
     const monthly = agreeableInterest(settled.interest, expected.days, charge.cents);

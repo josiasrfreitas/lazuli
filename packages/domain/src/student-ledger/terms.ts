@@ -19,7 +19,7 @@ export function currentTerms(enrollment: LedgerEnrollment): LedgerTerms {
   return enrollment.rules.at(-1)?.terms ?? NO_TERMS;
 }
 
-/** Terms are about tuition, and a past record never adds a late fee or interest by itself. */
+/** The agreement is about tuition: a book, a fee or a loose charge only has terms of its own. */
 export function termOf(
   charge: Charge,
   enrollment: LedgerEnrollment | undefined,
@@ -27,8 +27,7 @@ export function termOf(
 ): number | null {
   const own = charge.own[name];
   if (own !== undefined) return own;
-  const automatic = name === "lateFee" || name === "interest";
-  if (!enrollment || charge.kind !== "TUITION" || (charge.past && automatic)) return null;
+  if (!enrollment || charge.kind !== "TUITION") return null;
   return termsAt(enrollment, charge.due)[name];
 }
 
