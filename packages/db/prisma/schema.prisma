@@ -1483,6 +1483,8 @@ model PaymentReversalAllocation {
   paymentReversalId   String    @map("payment_reversal_id") @db.Uuid
   paymentAllocationId String    @map("payment_allocation_id") @db.Uuid
   amountCents         Int       @map("amount_cents")
+  /// Given back before the due date was corrected: the charge is worked out as if it never came in.
+  leftOut             Boolean   @default(false) @map("left_out")
 
   reversal   PaymentReversal  @relation(fields: [paymentReversalId], references: [id], onDelete: Restrict)
   allocation PaymentAllocation @relation(fields: [paymentAllocationId], references: [id], onDelete: Restrict)

@@ -5,7 +5,14 @@ export type LedgerKind = "TUITION" | "ENROLLMENT_FEE" | "MATERIAL" | "OTHER";
 export type TermName = "lateFee" | "interest" | "punctuality" | "discount";
 /** In cents. `null` was never agreed; `0` was agreed as "none". */
 export type LedgerTerms = Record<TermName, number | null>;
-export type Receipt = { id: string; on: string; cents: number; method: string | null };
+export type Receipt = {
+  id: string;
+  on: string;
+  cents: number;
+  method: string | null;
+  /** Given back before the due date was corrected: the charge is as if it had never come in. */
+  uncounted?: number | undefined;
+};
 export type Credit = { from: string; cents: number };
 
 /** What the received money was for. It is written once, when the money is registered. */

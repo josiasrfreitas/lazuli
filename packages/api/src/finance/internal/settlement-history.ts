@@ -136,7 +136,7 @@ export function settlementHistory(
     })),
     refunds: item.allocations.flatMap((row) =>
       row.reversals
-        .filter((line) => line.reversal.kind === "REFUND")
+        .filter((line) => line.reversal.kind === "REFUND" && !line.leftOut)
         .map((line) => ({
           sourceId: row.id,
           date: toDateOnlyString(line.reversal.occurredOn),
@@ -173,19 +173,24 @@ export function settlementHistory(
   };
 }
 
-/** What a receipt was worth once cancellations are taken out; a refund is a later fact. */
+/**
+ * What a receipt was worth once cancellations are taken out; a refund is a later fact, unless the
+ * due date was corrected after it.
+ */
 export function standingCents(row: SettlementItem["allocations"][number]): number {
   return row.reversals
-    .filter((line) => line.reversal.kind === "CANCELLATION")
+    .filter((line) => line.reversal.kind === "CANCELLATION" || line.leftOut)
     .reduce((sum, line) => sum - line.amountCents, row.amountCents);
 }
 
 /**
  * False for a cancelled receipt, also when part of it had been given back before: what was chosen
- * on it no longer counts. One given back in full was still paid, and stands.
+ * on it no longer counts. One given back in full was still paid, and stands, unless it was left out.
  */
 export const isStanding = (row: SettlementItem["allocations"][number]): boolean =>
-  netCents(row) > 0 || standingCents(row) === row.amountCents;
+  netCents(row) > 0 ||
+  (row.reversals.every((line) => line.reversal.kind !== "CANCELLATION") &&
+    (standingCents(row) > 0 || !row.reversals.some((line) => line.leftOut)));
 
 /** What is still held from a receipt, after cancellations and refunds. */
 export function netCents(row: SettlementItem["allocations"][number]): number {

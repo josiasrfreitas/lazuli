@@ -6,7 +6,12 @@ import { settleCancellation, settleRefund } from "./payment-cancellation.js";
 import { loadSettlementItems } from "./settlement-data.js";
 import { listedBalanceCents } from "./settlement-history.js";
 import { takeBackReceipts } from "./student-ledger-cancel.js";
-import { isAgreedAgain, isRecharged, replayReceipts } from "./student-ledger-recharge.js";
+import {
+  isAgreedAgain,
+  isRecharged,
+  replayReceipts,
+  writeUncounted,
+} from "./student-ledger-recharge.js";
 import { sellBooks } from "./student-ledger-books.js";
 import { restoreCharges, writeCharges } from "./student-ledger-charges.js";
 import { chosenReceipt } from "./student-ledger-choice.js";
@@ -210,9 +215,14 @@ export async function reachLedger(
   for (const goal of goals)
     students.push({ ...goal, now: await readFacts(context, goal.studentId) });
   for (const student of students) await restoreRemoved(context, student);
-  const unsettled = await writeRefunds(context, students);
-  if (unsettled)
+  const readAgain = async (isChanged: boolean): Promise<void> => {
+    if (!isChanged) return;
     for (const student of students) student.now = await readFacts(context, student.studentId);
+  };
+  await readAgain(await writeUncounted(context, { sides: students, way: "BACK" }));
+  const unsettled = await writeRefunds(context, students);
+  await readAgain(unsettled !== null);
+  await readAgain(await writeUncounted(context, { sides: students, way: "OUT" }));
   const misfit = await takeBackMoney(context, students);
   const payerId = context.payerId ?? (await payerOf(context));
   const touched: string[] = [];
@@ -258,11 +268,16 @@ async function chargeAgain(
   context: LedgerContext,
   { student, plans, unsettled }: { student: Student; plans: ChargePlan[]; unsettled: string[] },
 ): Promise<void> {
-  const recharged = plans.filter((plan) => isRecharged(plan)).map(({ id }) => id);
+  const again = plans.filter((plan) => isRecharged(plan));
+  const recharged = again.map(({ id }) => id);
   const agreed = plans.filter((plan) => isAgreedAgain(context, plan)).map(({ id }) => id);
   const ids = [...recharged, ...agreed, ...unsettled];
   if (ids.length === 0) return;
-  await replayReceipts(context, recharged);
+  for (const isRedated of [true, false]) {
+    const rows = again.filter(({ now, wanted }) => (now?.due !== wanted?.due) === isRedated);
+    if (rows.length > 0)
+      await replayReceipts(context, { ids: rows.map(({ id }) => id), isRedated });
+  }
   if (unsettled.length > 0)
     await settleRefund(context.database, {
       installmentIds: unsettled,

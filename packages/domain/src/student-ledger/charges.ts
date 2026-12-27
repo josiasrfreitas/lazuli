@@ -14,6 +14,9 @@ export function byDate(rows: readonly Charge[]): Charge[] {
 export function isPaid(charge: Charge): boolean {
   return charge.receipts.some(({ cents }) => cents > 0);
 }
+/** False for money that was given back before the due date was corrected. */
+const counts = ({ cents, uncounted }: Charge["receipts"][number]): boolean =>
+  cents > 0 || !uncounted;
 /** Written as received, even while its amount is still being typed. */
 export function hasReceipt(charge: Charge): boolean {
   return charge.receipts.length > 0;
@@ -129,7 +132,7 @@ export function expectedOn({ charge, enrollment, history }: Account, on: string)
     ? 0
     : quoteSettlement({ ...input, grantDiscountAnyDate: true }).discountCents;
   const punctual = late ? latePunctual : quote.discountCents;
-  const paidOn = charge.receipts.findLast((row) => row.on <= on)?.on ?? "";
+  const paidOn = charge.receipts.findLast((row) => row.on <= on && counts(row))?.on ?? "";
   return {
     base: settlementCents + quote.discountCents - owed,
     punctual,

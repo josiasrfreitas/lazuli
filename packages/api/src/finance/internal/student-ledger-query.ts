@@ -51,7 +51,8 @@ export type AdjustmentRow = Pick<SettlementItem["adjustments"][number], "type" |
   on: string;
   cents: number;
 };
-type ReceiptRow = LedgerCharge["receipts"][number] & {
+type ReceiptRow = Omit<LedgerCharge["receipts"][number], "uncounted"> & {
+  uncounted: number;
   /** The allocation to the charge itself; null when all of it went somewhere else. */
   ownId: string | null;
   /** The part that settled the charge; the rest was above what was due. */
@@ -163,7 +164,8 @@ const ownRows = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.sql`
       select allocation.id, allocation.payment_entry_id, allocation.installment_id,
         allocation.receipt_id, allocation.credit_from_id,
         coalesce(allocation.credit_from_id, allocation.installment_id) as source_id,
-        allocation.amount_cents - coalesce(sum(line.amount_cents), 0) as net
+        allocation.amount_cents - coalesce(sum(line.amount_cents), 0) as net,
+        coalesce(sum(line.amount_cents) filter (where line.left_out), 0) as left_out
       from "Installment" installment
       join "PaymentAllocation" allocation on allocation.installment_id = installment.id
         and allocation.deleted_at is null
@@ -230,6 +232,7 @@ const receiptsJson = Prisma.sql`
         'receipts', (select coalesce(json_agg(json_build_object(
           'id', receipt.id, 'on', receipt.date, 'cents', receipt.net,
           'method', nullif(receipt.method, ${NO_METHOD}), 'ownId', receipt.own_id, 'own', receipt.own,
+          'uncounted', receipt.left_out,
           'payment', json_build_object(
             'id', receipt.payment_id,
             'thirdPartyName', receipt.third_party_name,
@@ -253,7 +256,9 @@ const receiptsJson = Prisma.sql`
             payment.third_party_name, payment.card_fee_cents,
             min(allocation.id::text) filter (where allocation.credit_from_id is null) as own_id,
             coalesce(sum(allocation.net) filter (where allocation.credit_from_id is null), 0) as own,
-            sum(allocation.net) as net
+            sum(allocation.net) as net, 
+            coalesce(sum(allocation.left_out) filter (where allocation.credit_from_id is null), 0)
+              as left_out
           from standing allocation
           join "PaymentEntry" payment on payment.id = allocation.payment_entry_id
           where allocation.source_id = installment.id

@@ -13,6 +13,7 @@ import {
   netCents,
   PUNCTUALITY_REASONS,
   settlementHistory,
+  settlementTerms,
   standingCents,
 } from "./settlement-history.js";
 import {
@@ -52,6 +53,8 @@ type ReplayInput = {
   since: Date;
   /** The negotiation to leave out, when that is what is being undone. */
   undone?: Agreement;
+  /** The due date was wrong: a receipt that is on time by the right one had no late fee to pay. */
+  isRedated?: boolean;
 };
 
 /**
@@ -71,6 +74,7 @@ export function replaySettlement(item: SettlementItem, input: ReplayInput): Sett
         receipt: fact.receipt,
         asReceived: without(fact.receipt, (line) => isRefundSince(line, input.since)),
         recorded: item.adjustments.filter((row) => row.paymentAllocationId === fact.receipt.id),
+        isRedated: input.isRedated === true,
       });
       if (next) state = next;
       else misfits.unshift(namedReceipt(fact.receipt));
@@ -79,8 +83,8 @@ export function replaySettlement(item: SettlementItem, input: ReplayInput): Sett
   return { item: { ...state, dueDate: dueDateAfter(item, input) }, misfits };
 }
 
-const isRefundSince = ({ reversal }: ReversalLine, since: Date): boolean =>
-  reversal.kind === "REFUND" && reversal.createdAt >= since;
+const isRefundSince = ({ reversal, leftOut }: ReversalLine, since: Date): boolean =>
+  reversal.kind === "REFUND" && !leftOut && reversal.createdAt >= since;
 
 function dueDateAfter(item: SettlementItem, { undone }: ReplayInput): Date {
   return undone?.newDueDate ? undone.previousDueDate : item.dueDate;
@@ -225,25 +229,30 @@ function withRefund(state: SettlementItem, refund: ReversalLine): SettlementItem
   }).item;
 }
 
-type Received = { receipt: Allocation; asReceived: Allocation; recorded: Adjustment[] };
+type Received = {
+  receipt: Allocation;
+  asReceived: Allocation;
+  recorded: Adjustment[];
+  isRedated: boolean;
+};
 
 /** Null when it does not fit. One too large on its own still fits if the excess was given back. */
 function withReceipt(state: SettlementItem, input: Received): SettlementItem | null {
-  const { receipt, asReceived, recorded } = input;
-  const received = recordReceipt(state, { receipt: asReceived, recorded });
+  const { receipt, asReceived, ...rest } = input;
+  const received = recordReceipt(state, { receipt: asReceived, ...rest });
   if (received || asReceived.reversals.length === receipt.reversals.length) return received;
-  const refunds = without(receipt, (line) => line.reversal.kind !== "REFUND");
+  const refunds = without(receipt, (line) => line.reversal.kind !== "REFUND" || line.leftOut);
   return recordReceipt(
     { ...state, allocations: [...state.allocations, { ...refunds, amountCents: 0 }] },
-    { receipt, recorded },
+    { receipt, ...rest },
   );
 }
 
 function recordReceipt(
   state: SettlementItem,
-  { receipt, recorded }: Omit<Received, "asReceived">,
+  { receipt, recorded, isRedated }: Omit<Received, "asReceived">,
 ): SettlementItem | null {
-  const line = fittingLine(state, { receipt, recorded });
+  const line = fittingLine(state, { receipt, recorded, isRedated });
   if (!line) return null;
   const entries = settlementEntries(line, toDateOnlyString(receipt.paymentEntry.date)).map(
     (entry) =>
@@ -269,14 +278,15 @@ function recordReceipt(
 
 function fittingLine(
   item: SettlementItem,
-  { receipt, recorded }: Omit<Received, "asReceived">,
+  received: Omit<Received, "asReceived">,
 ): SettlementLine | null {
+  const { receipt } = received;
   try {
     const line = settlementLine({
       item,
       date: toDateOnlyString(receipt.paymentEntry.date),
       amountCents: standingCents(receipt),
-      charges: chosenCharges(item, { receipt, recorded }),
+      charges: chosenCharges(item, received),
       now: receipt.paymentEntry.createdAt,
     });
     return isReceivablePayment(line) ? line : null;
@@ -289,14 +299,17 @@ function fittingLine(
 /** What staff typed or granted on the receipt; the rest is worked out by the contract. */
 function chosenCharges(
   state: SettlementItem,
-  { receipt, recorded }: Omit<Received, "asReceived">,
+  { receipt, recorded, isRedated }: Omit<Received, "asReceived">,
 ): ManualCharges | undefined {
+  const isOnTime =
+    isRedated && toDateOnlyString(receipt.paymentEntry.date) <= settlementTerms(state).dueDate;
   const centsOf = (role: Adjustment["role"]): number =>
     recorded.filter((row) => row.role === role).reduce((sum, row) => sum + row.amountCents, 0);
   const has = (role: Adjustment["role"]): boolean => recorded.some((row) => row.role === role);
-  const lateFeeCents = centsOf("RECEIPT_LATE_FEE");
+  const lateFeeCents = isOnTime ? 0 : centsOf("RECEIPT_LATE_FEE");
   const typesInterest =
-    receipt.replacesInterest || has("RECEIPT_TYPED_INTEREST") || has("RECEIPT_REPLACED_INTEREST");
+    !isOnTime &&
+    (receipt.replacesInterest || has("RECEIPT_TYPED_INTEREST") || has("RECEIPT_REPLACED_INTEREST"));
   const charges: ManualCharges = {
     ...(lateFeeCents > 0 ? { lateFeeCents } : {}),
     ...(typesInterest ? { interestCents: centsOf("RECEIPT_TYPED_INTEREST") } : {}),
@@ -309,7 +322,7 @@ function chosenCharges(
 /** Another receipt may complete the discount now; it is never given twice. */
 function grantsDiscount(
   state: SettlementItem,
-  { receipt, recorded }: Omit<Received, "asReceived">,
+  { receipt, recorded }: Pick<Received, "receipt" | "recorded">,
 ): boolean {
   const granted =
     receipt.grantsPunctuality || recorded.some((row) => row.reason === PUNCTUALITY_REASONS.granted);

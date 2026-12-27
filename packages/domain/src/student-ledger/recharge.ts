@@ -7,7 +7,8 @@ import {
   type ReceiptChoice,
 } from "../settlement-receipt.js";
 import { accountOf, balanceOf, sumOf } from "./account.js";
-import { isPartial } from "./charges.js";
+import { takesMoney } from "./charges.js";
+import { lastOnTime } from "./dates.js";
 import type { Charge, LedgerFacts } from "./types.js";
 
 type Decided = { choice: ReceiptChoice; forgivenCents: number };
@@ -46,44 +47,101 @@ function withoutReceipts(history: SettlementHistory, ids: ReadonlySet<string>): 
   };
 }
 
-/** Enters the same receipts again, in the same order; null when one of them no longer fits. */
+type Again = { history: SettlementHistory; surplus: number };
+/**
+ * Enters the same receipts again, in the same order; null when one of them no longer fits. With
+ * another due date what was only charged for the delay goes, and money left over is a surplus.
+ */
 function receivedAgain(
   history: SettlementHistory,
-  receipts: Charge["receipts"],
-): SettlementHistory | null {
+  { receipts, isRedated }: { receipts: Charge["receipts"]; isRedated: boolean },
+): Again | null {
   const ids = new Set(receipts.map(({ id }) => id));
   const payments = history.payments
     .filter(({ sourceId, amountCents }) => ids.has(sourceId ?? "") && amountCents > 0)
     .toSorted((left, right) => (left.recordedAt ?? "").localeCompare(right.recordedAt ?? ""));
   let next = withoutReceipts(history, ids);
+  let surplus = 0;
   for (const payment of payments) {
     const { date, amountCents, sourceId = "", recordedAt = "" } = payment;
     const { choice, forgivenCents } = decidedOn(history, payment);
-    const request = { history: next, date, amountCents, choice, recordedAt };
-    const { priced } = fitReceipt(request);
-    if (!priced || priced.quote.remainingCents < 0) return null;
+    const isOnTime = isRedated && date <= lastOnTime(history.terms.dueDate);
+    const { lateFeeCents: _fee, interestCents: _interest, ...onTime } = choice;
+    const request = { history: next, date, choice: isOnTime ? onTime : choice, recordedAt };
+    let { priced } = fitReceipt({ ...request, amountCents });
+    if (!priced || priced.quote.remainingCents < 0) {
+      if (!isRedated) return null;
+      ({ priced } = fitReceipt(request));
+      surplus += amountCents - (priced?.quote.receivedCents ?? 0);
+      if (!priced || priced.quote.receivedCents === 0) continue;
+    }
     next = recordReceipt(request, { priced, sourceId, forgivenCents });
   }
-  return next;
+  return { history: next, surplus };
+}
+
+/** Without the money that was given back, nor anything charged or discounted because of it. */
+function withoutReturned(
+  history: SettlementHistory,
+  receipts: Charge["receipts"],
+): { history: SettlementHistory; receipts: Charge["receipts"] } {
+  const returned = new Map<string, number>();
+  for (const { sourceId = "", amountCents } of history.refunds)
+    returned.set(sourceId, (returned.get(sourceId) ?? 0) + amountCents);
+  const payments = history.payments.map((row) => ({
+    ...row,
+    amountCents: row.amountCents - (returned.get(row.sourceId ?? "") ?? 0),
+  }));
+  return {
+    history: { ...history, payments, refunds: [] },
+    receipts: receipts.map((row) => {
+      const cents = returned.get(row.id) ?? 0;
+      return cents === 0 ? row : { ...row, uncounted: (row.uncounted ?? 0) + cents };
+    }),
+  };
 }
 
 /**
- * A charge paid in part whose date, amount or terms changed: what each receipt was charged is
+ * A charge with money in whose date, amount or terms changed: what each receipt was charged is
  * worked out again, as if it had always been like this. One that is settled keeps how its money
- * was divided, and so does one whose receipts would no longer fit.
+ * was divided. When the due date was wrong, money given back counts for nothing.
  */
-export function recharged<T extends LedgerFacts>(ledger: T, id: string): T {
+export function recharged<T extends LedgerFacts>(
+  ledger: T,
+  { id, isRedated }: { id: string; isRedated: boolean },
+): Surplus<T> {
+  const same = { ledger, surplus: 0 };
   const charge = ledger.charges.find((row) => row.id === id);
-  if (!charge || charge.extended || charge.credits.length > 0) return ledger;
+  if (!charge || charge.extended) return same;
   const account = accountOf(ledger, charge);
-  if (!isPartial(account) || account.history.refunds.length > 0) return ledger;
-  const history = receivedAgain(account.history, charge.receipts);
-  if (!history || balanceOf({ ...account, history }) < 0) return ledger;
-  const settled = settledFrom(history, charge.receipts);
+  const hasReturned = account.history.refunds.length > 0;
+  if (!takesMoney(account) || (hasReturned && !isRedated)) return same;
+  if (charge.credits.length > 0 && !hasReturned) return same;
+  const counted = withoutReturned(account.history, charge.receipts);
+  const again = receivedAgain(counted.history, { receipts: counted.receipts, isRedated });
+  if (!again || balanceOf({ ...account, history: again.history }) < 0) return same;
+  const settled = settledFrom(again.history, counted.receipts);
+  const { receipts } = counted;
+  const next = {
+    ...ledger,
+    charges: ledger.charges.map((row) => (row.id === id ? { ...row, receipts, settled } : row)),
+    timelines: { ...ledger.timelines, [id]: again.history },
+  };
+  return { ledger: withCredit(next, { charge, cents: again.surplus }), surplus: again.surplus };
+}
+
+type Surplus<T> = { ledger: T; surplus: number };
+function withCredit<T extends LedgerFacts>(
+  ledger: T,
+  { charge, cents }: { charge: Charge; cents: number },
+): T {
+  if (cents === 0) return ledger;
+  const credit = { from: charge.id, cents };
   return {
     ...ledger,
-    charges: ledger.charges.map((row) => (row.id === id ? { ...row, settled } : row)),
-    timelines: { ...ledger.timelines, [id]: history },
+    enrollments: ledger.enrollments.map((row) =>
+      row.id === charge.enrollmentId ? { ...row, credits: [...row.credits, credit] } : row,
+    ),
   };
 }
 
@@ -91,23 +149,11 @@ export function recharged<T extends LedgerFacts>(ledger: T, id: string): T {
  * Worth less than what already came in for it: the money above is of the enrollment, to be used on
  * another charge or given back.
  */
-export function withSurplus<T extends LedgerFacts>(
-  ledger: T,
-  id: string,
-): { ledger: T; surplus: number } {
+export function withSurplus<T extends LedgerFacts>(ledger: T, id: string): Surplus<T> {
   const charge = ledger.charges.find((row) => row.id === id);
   const surplus = charge?.settled ? Math.max(0, -balanceOf(accountOf(ledger, charge))) : 0;
   if (!charge?.settled || surplus === 0) return { ledger, surplus: 0 };
   const settled = { ...charge.settled, excess: charge.settled.excess + surplus };
-  const credit = { from: id, cents: surplus };
-  return {
-    surplus,
-    ledger: {
-      ...ledger,
-      charges: ledger.charges.map((row) => (row.id === id ? { ...row, settled } : row)),
-      enrollments: ledger.enrollments.map((row) =>
-        row.id === charge.enrollmentId ? { ...row, credits: [...row.credits, credit] } : row,
-      ),
-    },
-  };
+  const charges = ledger.charges.map((row) => (row.id === id ? { ...row, settled } : row));
+  return { surplus, ledger: withCredit({ ...ledger, charges }, { charge, cents: surplus }) };
 }

@@ -2,8 +2,8 @@ import { accountOf, type Account } from "./account.js";
 import {
   chargesOwed,
   forgiveCharges,
+  hasReceipt,
   isPaid,
-  isPartial,
   openTuition,
   takesMoney,
 } from "./charges.js";
@@ -45,12 +45,12 @@ const costsOther = (was: Charge, is: Charge): boolean =>
 
 type Worked<T> = { ledger: T; asked: Charge[]; surplus: number };
 type Sides<T> = { before: T; after: T };
-/** Paid charges that cost another thing now, each as it was. */
+/** Charges with money in, also given back, that cost another thing now, each as it was. */
 function repriced({ before, after }: Sides<LedgerFacts>): { was: Charge; row: Charge }[] {
   const known = new Map(before.charges.map((row) => [row.id, row]));
   return after.charges.flatMap((row) => {
     const was = known.get(row.id);
-    return was && isPaid(row) && costsOther(was, row) ? [{ was, row }] : [];
+    return was && hasReceipt(row) && costsOther(was, row) ? [{ was, row }] : [];
   });
 }
 const isWorthLess = (was: Charge, row: Charge): boolean =>
@@ -66,7 +66,11 @@ function workedOut<T extends LedgerFacts>(sides: Sides<T>, clock: Clock): Worked
   if (given.size > 0) next = asMoreTime(before, next, today);
   let total = 0;
   for (const { was, row } of repriced(sides)) {
-    if (!given.has(row.id) && isPartial(accountOf(before, was))) next = recharged(next, row.id);
+    if (!given.has(row.id) && takesMoney(accountOf(before, was))) {
+      const again = recharged(next, { id: row.id, isRedated: was.due !== row.due });
+      next = again.ledger;
+      total += again.surplus;
+    }
     if (!isWorthLess(was, row)) continue;
     const { ledger, surplus } = withSurplus(next, row.id);
     next = ledger;

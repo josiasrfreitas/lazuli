@@ -209,7 +209,7 @@ async function agreeAgain(
       where: { id },
       data: { dueDate: first.previousDueDate, updatedById: actor.id },
     });
-    if (item.allocations.length > 0) await replayReceipts(context, [id]);
+    if (item.allocations.length > 0) await replayReceipts(context, { ids: [id], isRedated: false });
   }
   for (const row of chain.slice(kept))
     await agree(context, {

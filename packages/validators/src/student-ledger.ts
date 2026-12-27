@@ -76,7 +76,14 @@ export const ledgerEnrollmentSchema = z
   .strict();
 
 const receiptSchema = z
-  .object({ id, on: civilDateSchema, cents, method: paymentMethodSchema.nullable() })
+  .object({
+    id,
+    on: civilDateSchema,
+    cents,
+    method: paymentMethodSchema.nullable(),
+    /** Given back before the due date was corrected: the charge is as if it had never come in. */
+    uncounted: cents.optional(),
+  })
   .strict();
 
 /** What the received money was for, written when it is registered and never worked out again. */

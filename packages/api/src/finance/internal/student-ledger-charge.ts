@@ -125,6 +125,7 @@ export function ledgerCharge(
         on: receipt.on,
         cents: receipt.cents,
         method: receipt.method,
+        ...(receipt.uncounted > 0 && { uncounted: receipt.uncounted }),
       })),
       settled: received ? settledFrom(timeline, row.receipts) : null,
       extended: extendedOf(
