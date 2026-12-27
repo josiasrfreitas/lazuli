@@ -142,14 +142,7 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     ...expenseReasonOperations(db),
     ...expenseOperations(db, staffUserId),
     ...expenseAnalytics(db),
-    treatmentInstallments: (values, now) => treatmentInstallments(db, { values, now }),
-    previewTreatment: (values, now) => previewTreatment(db, { values, now }),
-    confirmTreatment: (values, { actorName, now }) =>
-      confirmTreatment({ database: db, values, actor: { id: staffUserId, name: actorName }, now }),
-    treatmentUndoOptions: (installmentId) => treatmentUndoOptions(db, installmentId),
-    undoTreatment: (values, { actorName, now }) =>
-      undoTreatment({ database: db, values, actor: { id: staffUserId, name: actorName }, now }),
-    treatmentHistory: (studentId) => treatmentHistory(db, studentId),
+    ...treatmentFinance(db, staffUserId),
     previewTermination: (id, now) => previewContractTermination(db, { contractId: id, now }),
     confirmTermination: (values, now) =>
       confirmContractTermination({ database: db, values, now, staffUserId }),
@@ -209,6 +202,30 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     studentOverdueTotals: (values) => studentOverdueTotals({ database: db, values }),
   };
   return service;
+}
+
+function treatmentFinance(
+  db: FinanceDatabase,
+  staffUserId: string,
+): Pick<
+  FinanceModule,
+  | "treatmentInstallments"
+  | "previewTreatment"
+  | "confirmTreatment"
+  | "treatmentUndoOptions"
+  | "undoTreatment"
+  | "treatmentHistory"
+> {
+  return {
+    treatmentInstallments: (values, now) => treatmentInstallments(db, { values, now }),
+    previewTreatment: (values, now) => previewTreatment(db, { values, now }),
+    confirmTreatment: (values, { actorName, now }) =>
+      confirmTreatment({ database: db, values, actor: { id: staffUserId, name: actorName }, now }),
+    treatmentUndoOptions: (installmentId) => treatmentUndoOptions(db, installmentId),
+    undoTreatment: (values, { actorName, now }) =>
+      undoTreatment({ database: db, values, actor: { id: staffUserId, name: actorName }, now }),
+    treatmentHistory: (studentId) => treatmentHistory(db, studentId),
+  };
 }
 
 function restructureFinance(
@@ -465,6 +482,8 @@ export {
 
 // The analytical adapter uses the same ledger definitions as finance analytics.
 export { ledgerQuery, forecastQuery, forecastBalance } from "./internal/installments-query.js";
+export { moneySeries } from "./internal/money-series.js";
+export { upcoming } from "./internal/upcoming.js";
 export { buildStudentPeriods, settlementOrderIds } from "./internal/student-periods.js";
 export { enrollmentMaterialOutlook } from "./internal/upcoming-material.js";
 export { installmentDetails } from "./internal/installment-details.js";

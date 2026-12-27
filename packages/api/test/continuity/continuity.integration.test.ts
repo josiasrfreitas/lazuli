@@ -136,8 +136,11 @@ async function scene(): Promise<Scene> {
       endDate: new Date("2093-12-15"),
     },
   });
-  const room = async (code: string, semesterId: string, sharedStageId: string): Promise<string> => {
-    const { id } = await createRegularClassFor(config, { code, semesterId, sharedStageId });
+  const room = async (
+    code: string,
+    place: { semesterId: string; sharedStageId: string },
+  ): Promise<string> => {
+    const { id } = await createRegularClassFor(config, { code, ...place });
     await db.classScheduleSlot.create({
       data: {
         classId: id,
@@ -148,10 +151,22 @@ async function scene(): Promise<Scene> {
     });
     return id;
   };
-  const current = await room("current", catalog.semesterId, catalog.firstStageId);
-  const beside = await room("beside", catalog.semesterId, catalog.firstStageId);
-  const up = await room("up", next.id, catalog.secondStageId);
-  const again = await room("again", next.id, catalog.firstStageId);
+  const current = await room("current", {
+    semesterId: catalog.semesterId,
+    sharedStageId: catalog.firstStageId,
+  });
+  const beside = await room("beside", {
+    semesterId: catalog.semesterId,
+    sharedStageId: catalog.firstStageId,
+  });
+  const up = await room("up", {
+    semesterId: next.id,
+    sharedStageId: catalog.secondStageId,
+  });
+  const again = await room("again", {
+    semesterId: next.id,
+    sharedStageId: catalog.firstStageId,
+  });
   const student = await createStudentFor(config, { suffix: "Aluna Teste" });
   const contract = await db.contract.findFirstOrThrow({ where: { studentId: student.id } });
   await db.contract.update({
@@ -204,10 +219,11 @@ const goingUp = (scope: Scene): Move => ({
   target: { classId: scope.up },
   effectiveDate: NEXT_START,
 });
-const book = (stageId: string, version = BOOK_VERSION) => ({
+type Acquisition = NonNullable<CreateMonthlyContractInput["material"]>;
+const book = (stageId: string, version = BOOK_VERSION): Acquisition => ({
   stageIds: [stageId],
-  category: "ADULT" as const,
-  payment: "CASH" as const,
+  category: "ADULT",
+  payment: "CASH",
   installmentCount: 1,
   quoteVersion: version,
   expectedTotalCents: BOOK_CENTS,
@@ -237,17 +253,28 @@ const save = (
   input: Omit<ContinuitySaveInput, "studentId">,
 ): ReturnType<Service["continuity"]["save"]> =>
   scope.api.continuity.save({ studentId: scope.studentId, ...input });
-const enrollments = (scope: Scene) =>
+type Enrollments = Prisma.EnrollmentGetPayload<{ include: { progressRecords: true } }>[];
+const enrollments = async (scope: Scene): Promise<Enrollments> =>
   db.enrollment.findMany({
     where: { studentId: scope.studentId, deletedAt: null },
     include: { progressRecords: { where: { deletedAt: null } } },
     orderBy: { entryDate: "asc" },
   });
-const person = async (scope: Scene) => {
+const enrollmentCount = async (scope: Scene): Promise<number> => {
+  const rows = await enrollments(scope);
+  return rows.length;
+};
+type Board = Awaited<ReturnType<Service["semesterOrganization"]["central"]["board"]>>;
+type Person = Board["people"][number];
+const person = async (scope: Scene): Promise<Person | undefined> => {
   const board = await scope.api.semesterOrganization.central.board({
     semesterId: scope.nextSemesterId,
   });
   return board.people.find((item) => item.studentId === scope.studentId);
+};
+const confirmation = async (scope: Scene): Promise<Person["confirmation"] | undefined> => {
+  const shown = await person(scope);
+  return shown?.confirmation;
 };
 
 void describe("one save for class, contract and book", () => {
@@ -281,7 +308,7 @@ void describe("one save for class, contract and book", () => {
       save(scope, { move: goingUp(scope), contract: renewal(scope, "0".repeat(64)) }),
       /preço|valor/iu,
     );
-    assert.equal((await enrollments(scope)).length, 1);
+    assert.equal(await enrollmentCount(scope), 1);
     assert.equal(await db.contract.count({ where: { studentId: scope.studentId } }), contracts);
     assert.equal(
       await db.enrollmentAction.count({ where: { enrollment: { studentId: scope.studentId } } }),
@@ -297,7 +324,7 @@ void describe("one save for class, contract and book", () => {
     const second = await save(scope, input);
     assert.deepEqual(second.move, first.move);
     assert.equal(second.contractId, first.contractId);
-    assert.equal((await enrollments(scope)).length, 2);
+    assert.equal(await enrollmentCount(scope), 2);
   });
 
   void it("refuses a book that names no contract", async () => {
@@ -316,7 +343,7 @@ void describe("one save for class, contract and book", () => {
     const result = await save(scope, { contract: renewal(scope) });
     assert.equal(result.move, null);
     assert.ok(result.contractId);
-    assert.equal((await enrollments(scope)).length, 1);
+    assert.equal(await enrollmentCount(scope), 1);
   });
 
   void it("adds the book to a contract that still covers the class and refuses an owned one", async () => {
@@ -338,7 +365,7 @@ void describe("one save for class, contract and book", () => {
         },
       },
     });
-    const line = () => ({
+    const line = (): NonNullable<ContinuitySaveInput["materials"]>[number] => ({
       commandId: randomUUID(),
       contractId: scope.contractId,
       firstDueDate: "2093-08-10",
@@ -391,10 +418,8 @@ void describe("the three ways to go on", () => {
 
   void it("moves a personalized student to the next stage in the same class", async () => {
     const scope = await scene();
-    const { id } = await createPersonalizedClassFor(config, {
-      code: "ppt",
-      semesterId: (await db.class.findUniqueOrThrow({ where: { id: scope.current } })).semesterId,
-    });
+    const { semesterId } = await db.class.findUniqueOrThrow({ where: { id: scope.current } });
+    const { id } = await createPersonalizedClassFor(config, { code: "ppt", semesterId });
     const student = await createStudentFor(config, { suffix: "Aluno PPT" });
     const enrollment = await db.enrollment.create({
       data: {
@@ -430,16 +455,17 @@ void describe("the three ways to go on", () => {
   });
 });
 
-void describe("the board and the record are one decision", () => {
-  async function prepared(): Promise<Scene> {
-    const scope = await scene();
-    await scope.api.semesterOrganization.prepare({ semesterId: scope.nextSemesterId });
-    return scope;
-  }
+async function prepared(): Promise<Scene> {
+  const scope = await scene();
+  await scope.api.semesterOrganization.prepare({ semesterId: scope.nextSemesterId });
+  return scope;
+}
 
+void describe("the board and the record are one decision", () => {
   void it("shows an individual move on the board, without a second proposal", async () => {
     const scope = await prepared();
-    assert.equal((await person(scope))?.publishedAt, null);
+    const proposed = await person(scope);
+    assert.equal(proposed?.publishedAt, null);
     await save(scope, { move: goingUp(scope), contract: renewal(scope) });
     const rows = await db.semesterPlacement.findMany({
       where: { studentId: scope.studentId, deletedAt: null },
@@ -456,7 +482,7 @@ void describe("the board and the record are one decision", () => {
   void it("confirms the proposal when only the contract is renewed", async () => {
     const scope = await prepared();
     await save(scope, { contract: renewal(scope) });
-    assert.ok((await person(scope))?.confirmation);
+    assert.ok(await confirmation(scope));
   });
 
   void it("arrives with the class chosen on the board", async () => {
@@ -486,8 +512,8 @@ void describe("the board and the record are one decision", () => {
       move: { ...goingUp(scope), target: { planId: plan.id } },
     });
     assert.equal(result.move?.status, "PLANNED");
-    assert.equal((await enrollments(scope)).length, 1);
-    assert.ok((await person(scope))?.confirmation);
+    assert.equal(await enrollmentCount(scope), 1);
+    assert.ok(await confirmation(scope));
   });
 });
 
@@ -501,7 +527,7 @@ void describe("two people and going back", () => {
       }),
     ]);
     assert.deepEqual(results.map((item) => item.status).toSorted(), ["fulfilled", "rejected"]);
-    assert.equal((await enrollments(scope)).length, 2);
+    assert.equal(await enrollmentCount(scope), 2);
     const refused = results.find((item) => item.status === "rejected");
     assert.match(String(refused?.reason), /já foi registrada/u);
   });
@@ -521,7 +547,7 @@ void describe("two people and going back", () => {
     assert.equal(placement.publishedAt, null);
     assert.equal(placement.planId, before.planId);
     assert.equal(placement.mode, before.mode);
-    assert.equal((await enrollments(scope)).length, 1);
+    assert.equal(await enrollmentCount(scope), 1);
     await save(scope, { move: goingUp(scope) });
   });
 
@@ -571,7 +597,8 @@ void it("tells where someone without a class yet starts, and makes the first con
   const student = await createStudentFor(config, { suffix: "Aluno Novo" });
   const previous = await db.contract.findFirstOrThrow({ where: { studentId: student.id } });
   await db.contract.delete({ where: { id: previous.id } });
-  assert.equal((await scope.api.continuity.read({ studentId: student.id })).entry, null);
+  const unplaced = await scope.api.continuity.read({ studentId: student.id });
+  assert.equal(unplaced.entry, null);
   const plan = await db.semesterClassPlan.create({
     data: {
       semesterId: scope.nextSemesterId,

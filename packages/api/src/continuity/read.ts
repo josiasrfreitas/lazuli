@@ -198,6 +198,18 @@ async function openStudies(context: ContinuityContext, studentId: string): Promi
   return result;
 }
 
+/** What a student without a proposal has: nothing decided and nothing holding them back. */
+const NO_SIGNALS: OpenProposal["signals"] = {
+  continuity: "UNDECIDED",
+  staffImpediment: false,
+  exitRiskActive: false,
+  classClosurePending: false,
+};
+
+function recordedDecision({ assessment }: Study): OpenStudy["decision"] {
+  return assessment?.confirmedAt && !assessment.deletedAt ? assessment.decision : null;
+}
+
 function openStudy(
   study: Study,
   {
@@ -216,7 +228,7 @@ function openStudy(
 ): OpenStudy {
   const { class: room } = study.enrollment;
   const teacher = classTeacher(room);
-  const confirmed = study.assessment?.confirmedAt && !study.assessment.deletedAt;
+  const signals = proposal?.signals ?? NO_SIGNALS;
   return {
     progressId: study.id,
     enrollmentId: study.enrollment.id,
@@ -237,19 +249,19 @@ function openStudy(
     teacher: teacher.name,
     stage: { id: study.stage.id, name: study.stage.name },
     nextStage,
-    decision: confirmed ? (study.assessment?.decision ?? null) : null,
+    decision: recordedDecision(study),
     academics,
     signals: [
       ...formationPlacementBlockers({
         continuing: true,
-        continuity: proposal?.signals.continuity ?? "UNDECIDED",
+        continuity: signals.continuity,
         // The books have their own step in the same conversation.
         materialMissing: false,
         grades: academics.grades,
         attendanceFlagged: academics.attendanceFlagged,
-        staffImpediment: proposal?.signals.staffImpediment ?? false,
-        exitRiskActive: proposal?.signals.exitRiskActive ?? false,
-        classClosurePending: proposal?.signals.classClosurePending ?? false,
+        staffImpediment: signals.staffImpediment,
+        exitRiskActive: signals.exitRiskActive,
+        classClosurePending: signals.classClosurePending,
       }),
       ...(lowHealth ? ["Saúde do aluno baixa"] : []),
     ],

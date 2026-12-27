@@ -79,37 +79,58 @@ function moveKind(action: EntryAction): ContinuityKind {
   return ended === "COMPLETED" ? "REPEAT" : "TRANSFER";
 }
 
+/** The entry that brought the student to this enrollment from another class. */
+async function entryInto(
+  { database }: ContinuityContext,
+  enrollmentId: string,
+): Promise<EntryAction | null> {
+  return database.enrollmentAction.findFirst({
+    where: {
+      kind: "ENTRY",
+      enrollmentId,
+      sourceEnrollmentId: { not: null },
+      status: "APPLIED",
+      deletedAt: null,
+    },
+    select: actionSelect,
+    orderBy: { createdAt: "desc" },
+  });
+}
+
 export async function recordedMove(
   context: ContinuityContext,
   study: Study,
 ): Promise<RecordedMove | null> {
+  const today = saoPauloDateOnly(context.now);
   const next = await entryFrom(context, study.enrollment.id);
-  const action =
-    next ??
-    (await context.database.enrollmentAction.findFirst({
-      where: {
-        kind: "ENTRY",
-        enrollmentId: study.enrollment.id,
-        sourceEnrollmentId: { not: null },
-        status: "APPLIED",
-        deletedAt: null,
-      },
-      select: actionSelect,
-      orderBy: { createdAt: "desc" },
-    }));
-  if (!action) return null;
+  if (next)
+    return {
+      ...moveFacts(next, today),
+      className: next.enrollment.class.portalClassName,
+      classKey: next.enrollment.classId,
+    };
+  const arrival = await entryInto(context, study.enrollment.id);
+  return (
+    arrival && {
+      ...moveFacts(arrival, today),
+      className: arrival.sourceEnrollment?.class.portalClassName ?? "",
+      classKey: null,
+    }
+  );
+}
+
+function moveFacts(
+  action: EntryAction,
+  today: string,
+): Omit<RecordedMove, "className" | "classKey"> {
+  const effectiveDate = dateOnly(action.effectiveDate);
+  const progress = action.enrollment.progressRecords[0];
   return {
     entryActionId: action.id,
-    scheduled:
-      action.status === "SCHEDULED" &&
-      dateOnly(action.effectiveDate) > saoPauloDateOnly(context.now),
+    scheduled: action.status === "SCHEDULED" && effectiveDate > today,
     kind: moveKind(action),
-    className: next
-      ? action.enrollment.class.portalClassName
-      : (action.sourceEnrollment?.class.portalClassName ?? ""),
-    classKey: next ? action.enrollment.classId : null,
-    stageId: action.enrollment.progressRecords[0]?.stageId ?? null,
-    stage: action.enrollment.progressRecords[0]?.stage.name ?? null,
-    effectiveDate: dateOnly(action.effectiveDate),
+    stageId: progress?.stageId ?? null,
+    stage: progress?.stage.name ?? null,
+    effectiveDate,
   };
 }

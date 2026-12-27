@@ -39,46 +39,62 @@ const entrySelect = {
     },
   },
 } satisfies Prisma.EnrollmentActionSelect;
-type Entry = Prisma.EnrollmentActionGetPayload<{ select: typeof entrySelect }>;
+type Entry = Prisma.EnrollmentActionGetPayload<{ select: typeof entrySelect }> & {
+  sourceEnrollmentId: string;
+};
+
+async function recordedEntry(
+  { database }: ContinuityContext,
+  { studentId, entryActionId }: z.infer<typeof continuityUndoInputSchema>,
+): Promise<Entry> {
+  const entry = await database.enrollmentAction.findFirst({
+    where: {
+      id: entryActionId,
+      kind: "ENTRY",
+      sourceEnrollmentId: { not: null },
+      enrollment: { studentId },
+    },
+    select: entrySelect,
+  });
+  if (!entry?.sourceEnrollmentId || entry.enrollment.deletedAt || entry.status === "CANCELLED")
+    throw notFound("Esta mudança já foi desfeita.");
+  return { ...entry, sourceEnrollmentId: entry.sourceEnrollmentId };
+}
+
+async function takeBack(
+  context: ContinuityContext,
+  { entry, studentId, reason }: { entry: Entry; studentId: string; reason: string },
+): Promise<void> {
+  const placement = entry.semesterEntries[0];
+  const scheduled =
+    entry.status === "SCHEDULED" && dateOnly(entry.effectiveDate) > saoPauloDateOnly(context.now);
+  if (scheduled && placement?.revisions.length === 0) {
+    // The board published this one, so its proposal goes back to the board.
+    await withdrawPlacement(context, { id: placement.id, version: placement.version, reason });
+    return;
+  }
+  await (scheduled
+    ? cancelScheduled(context, { entry, placementId: placement?.id })
+    : reverseApplied(context, { entry, sourceEnrollmentId: entry.sourceEnrollmentId }));
+  if (!(await restoreProposals(context, { studentId, moveId: entry.id, reason })))
+    throw badRequest(
+      "A proposta deste aluno mudou na Formação de turmas depois desta mudança. Ajuste-a por lá.",
+    );
+}
 
 /** Takes the student back to the class they came from, while nothing happened in the new one. */
 export async function undoContinuity(
   context: ContinuityContext,
   input: z.infer<typeof continuityUndoInputSchema>,
 ): Promise<{ className: string }> {
-  const { database, now } = context;
+  const { database } = context;
   await lockContinuity(context, { studentId: input.studentId });
-  const entry = await database.enrollmentAction.findFirst({
-    where: {
-      id: input.entryActionId,
-      kind: "ENTRY",
-      sourceEnrollmentId: { not: null },
-      enrollment: { studentId: input.studentId },
-    },
-    select: entrySelect,
+  const entry = await recordedEntry(context, input);
+  await takeBack(context, {
+    entry,
+    studentId: input.studentId,
+    reason: input.reason || UNDO_REASON,
   });
-  if (!entry?.sourceEnrollmentId || entry.enrollment.deletedAt || entry.status === "CANCELLED")
-    throw notFound("Esta mudança já foi desfeita.");
-  const reason = input.reason || UNDO_REASON;
-  const placement = entry.semesterEntries[0];
-  const scheduled =
-    entry.status === "SCHEDULED" && dateOnly(entry.effectiveDate) > saoPauloDateOnly(now);
-  if (scheduled && placement && placement.revisions.length === 0)
-    // The board published this one, so its proposal goes back to the board.
-    await withdrawPlacement(context, { id: placement.id, version: placement.version, reason });
-  else {
-    if (scheduled) await cancelScheduled(context, { entry, placementId: placement?.id });
-    else await reverseApplied(context, { entry, sourceEnrollmentId: entry.sourceEnrollmentId });
-    const restored = await restoreProposals(context, {
-      studentId: input.studentId,
-      moveId: entry.id,
-      reason,
-    });
-    if (!restored)
-      throw badRequest(
-        "A proposta deste aluno mudou na Formação de turmas depois desta mudança. Ajuste-a por lá.",
-      );
-  }
   const source = await database.enrollment.findUniqueOrThrow({
     where: { id: entry.sourceEnrollmentId },
     select: { class: { select: { portalClassName: true } } },
@@ -100,7 +116,7 @@ async function sourceExit(
 ): Promise<{ id: string } | null> {
   return database.enrollmentAction.findFirst({
     where: {
-      enrollmentId: entry.sourceEnrollmentId!,
+      enrollmentId: entry.sourceEnrollmentId,
       kind: "EXIT",
       status: entry.status,
       effectiveDate: entry.effectiveDate,
