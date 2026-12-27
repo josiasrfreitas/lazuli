@@ -1,4 +1,4 @@
-import { settleRegistrations } from "@lazuli/db/registrations";
+import { keepPeriods, settleRegistrations } from "@lazuli/db/registrations";
 import type { Prisma, TransactionClient } from "@lazuli/db";
 import { dateOnlyUtc } from "./effective-date.js";
 import { assertTrackAvailable } from "./eligibility.js";
@@ -421,6 +421,7 @@ export async function lockStudentEnrollment(
   database: Pick<Prisma.TransactionClient, "$queryRaw">,
   studentId: string,
 ): Promise<void> {
+  await keepPeriods(database);
   const key = `enrollment:${studentId.toLowerCase()}`;
   await database.$queryRaw`
     SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0)) IS NULL AS locked

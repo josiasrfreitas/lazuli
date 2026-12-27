@@ -1,49 +1,40 @@
-type Term = { id: string; start: string; end: string };
-type ClassStay = { id: string; from: string; to: string };
+import {
+  isDated,
+  isReversed,
+  lastDay,
+  mayOverlap,
+  overlap,
+  type Dates,
+  type Term,
+} from "@lazuli/domain/registration-dates";
+import {
+  planRisks,
+  restsOnRisk,
+  type OpenPlacement,
+  type RiskPlan,
+} from "@lazuli/domain/registration-risks";
 
-/**
- * Which contracts a class belongs to when nobody linked them. Nothing is guessed: contracts at the
- * same time leave the class without a link, and the reason says so.
- */
-export type ClassLink = {
-  stayId: string;
-  contractIds: string[];
-  reason: "IN_TERM" | "NO_CONTRACT" | "SIMULTANEOUS_CONTRACTS";
+type ClassStay = {
+  id: string;
+  from: string;
+  /** The day the student left, already out of the class. */
+  exit: string | null;
+  periodEnd: string;
 };
-
-const overlap = (left: Omit<Term, "id">, right: Omit<Term, "id">): boolean =>
-  left.start <= right.end && left.end >= right.start;
-
-/** A class that runs through a renewal belongs to both contracts, one after the other. */
-export function linkClasses(input: {
-  contracts: readonly Term[];
-  stays: readonly ClassStay[];
-}): ClassLink[] {
-  return input.stays.map((stay): ClassLink => {
-    const found = input.contracts
-      .filter((contract) => overlap(contract, { start: stay.from, end: stay.to }))
-      .toSorted((left, right) => left.start.localeCompare(right.start));
-    if (found.length === 0) return { stayId: stay.id, contractIds: [], reason: "NO_CONTRACT" };
-    const simultaneous = found.some((contract, index) => {
-      const next = found[index + 1];
-      return next !== undefined && overlap(contract, next);
-    });
-    if (simultaneous) return { stayId: stay.id, contractIds: [], reason: "SIMULTANEOUS_CONTRACTS" };
-    return { stayId: stay.id, contractIds: found.map(({ id }) => id), reason: "IN_TERM" };
-  });
-}
-
-type Dates = { start: string | null; end: string | null };
 export type RegistrationFacts = {
-  contracts: ({
+  today: string;
+  contracts: {
     id: string;
     registrationId: string | null;
     /** Its registration was deleted, which is for a person to look at. */
     lost: boolean;
     renewedFromId: string | null;
-  } & Dates)[];
-  /** "to" is the last day known: the exit, or the end of the class's period. */
-  stays: (ClassStay & { exit: string | null })[];
+    startsOn: string | null;
+    endsOn: string | null;
+    /** The day it was terminated, already out of force. */
+    endedOn: string | null;
+  }[];
+  stays: ClassStay[];
   /** Only the live ones; "taken" has the ids of the deleted. */
   registrations: {
     id: string;
@@ -53,29 +44,45 @@ export type RegistrationFacts = {
     renewedFromId: string | null;
     automatic: boolean;
     withContract: boolean;
-    /** Something rests on it: a risk, a charge, a renewal or an edit by staff. */
+    risk: boolean;
+    /** Something rests on it: a charge, a renewal or an edit by staff. */
     inUse: boolean;
     edited: boolean;
   }[];
   /** Without a reason, staff made the link. */
   links: { registrationId: string; enrollmentId: string; reason: string | null }[];
   taken: string[];
+  /** The proposals of semesters that did not end. */
+  placements: OpenPlacement[];
 };
 type Registration = RegistrationFacts["registrations"][number];
 type Contract = RegistrationFacts["contracts"][number];
 type Period = Pick<Registration, "id" | "startsOn" | "endsOn" | "endedOn" | "renewedFromId">;
 type Link = { registrationId: string; enrollmentId: string };
+export type RegistrationPending = {
+  kind: "class" | "contract";
+  id: string;
+  reason:
+    | "SIMULTANEOUS_CONTRACTS"
+    | "CONTRACT_WITHOUT_DATES"
+    | "CONTRACT_DATES_REVERSED"
+    | "REGISTRATION_DELETED"
+    | "REGISTRATION_WAITING"
+    | "REGISTRATION_WITHOUT_CLASS"
+    | "DATES_REVERSED";
+  contracts: string[];
+};
 export type RegistrationPlan = {
   create: (Period & { contractId: string | null; reason: string })[];
   /** Contracts that arrived for a registration that was waiting for one. */
-  attach: { contractId: string; registrationId: string }[];
+  attach: { contractId: string; registrationId: string; byHand: boolean }[];
   update: Period[];
   drop: string[];
   link: (Link & { reason: string })[];
   unlink: Link[];
   /** What is not certain stays as it is, for a person to decide. */
-  pending: { kind: "class" | "contract"; id: string; reason: string; contracts: string[] }[];
-};
+  pending: RegistrationPending[];
+} & RiskPlan;
 type Work = {
   facts: RegistrationFacts;
   plan: RegistrationPlan;
@@ -85,21 +92,21 @@ type Work = {
   terms: Term[];
 };
 
-const datesOf = ({ startsOn, endsOn, endedOn }: Registration): Dates => ({
-  start: startsOn,
-  end: endedOn ?? endsOn,
-});
-const isDated = (dates: Dates): dates is { start: string; end: string } =>
-  dates.start !== null && dates.end !== null;
-/** A missing date could be any date. */
-const mayOverlap = (left: Dates, right: Dates): boolean =>
-  (!left.start || !right.end || left.start <= right.end) &&
-  (!left.end || !right.start || left.end >= right.start);
+const UNKNOWN: Dates = { start: null, end: null };
+/** Reversed dates say as little as missing ones. */
+const datesOf = (row: Pick<Registration, "startsOn" | "endsOn" | "endedOn">): Dates =>
+  isReversed(row) ? UNKNOWN : { start: row.startsOn, end: lastDay(row) };
+/** Whoever leaves on the day of the entry was still there that day. */
+const stayTerm = ({ id, from, exit, periodEnd }: ClassStay): Term => {
+  const end = lastDay({ endsOn: periodEnd, endedOn: exit }) ?? from;
+  return { id, start: from, end: end < from ? from : end };
+};
 
 /**
  * What the registrations of one student should be, from the contracts and classes on record, as a
- * difference from what is saved. Applied after any change, it leaves the same as from scratch,
- * except for what staff did, which it never takes back.
+ * difference from what is saved. The page, every write and the deploy script all ask this one
+ * function. Applied after any change, it leaves the same as from scratch, except for what staff
+ * did, which it never takes back.
  */
 export function planRegistrations(facts: RegistrationFacts): RegistrationPlan {
   const plan: RegistrationPlan = {
@@ -110,12 +117,16 @@ export function planRegistrations(facts: RegistrationFacts): RegistrationPlan {
     link: [],
     unlink: [],
     pending: [],
+    raise: [],
+    flags: [],
   };
   const byHand = new Set(
     facts.links.filter(({ reason }) => reason === null).map((link) => link.registrationId),
   );
   const waiting = facts.registrations.filter(
-    (row) => !row.withContract && (!row.automatic || row.inUse || byHand.has(row.id)),
+    (row) =>
+      !row.withContract &&
+      (!row.automatic || row.inUse || byHand.has(row.id) || restsOnRisk(facts, row)),
   );
   const work: Work = { facts, plan, waiting, registrationOf: new Map(), terms: [] };
   for (const contract of facts.contracts) placeContract(work, contract);
@@ -123,38 +134,44 @@ export function planRegistrations(facts: RegistrationFacts): RegistrationPlan {
   const wanted = placeStays(work);
   planPeriods(work, wanted);
   planLinks(work, wanted);
-  return plan;
+  return { ...plan, ...planRisks(facts, plan) };
 }
 
 function placeContract({ facts, plan, waiting, registrationOf }: Work, contract: Contract): void {
   const { id, registrationId, lost } = contract;
+  const review = (reason: RegistrationPending["reason"]): void => {
+    plan.pending.push({ kind: "contract", id, reason, contracts: [] });
+  };
+  if (isReversed(contract)) review("CONTRACT_DATES_REVERSED");
   if (registrationId) {
     registrationOf.set(id, registrationId);
     return;
   }
-  const around = waiting.filter((row) => mayOverlap(datesOf(row), contract));
+  const dates = datesOf(contract);
+  const around = waiting.filter((row) => mayOverlap(datesOf(row), dates));
   const [only] = around;
-  if (lost || (!only && isTaken(facts, id)))
-    plan.pending.push({ kind: "contract", id, reason: "REGISTRATION_DELETED", contracts: [] });
+  if (lost || (!only && isTaken(facts, id))) review("REGISTRATION_DELETED");
   else if (!only) registrationOf.set(id, id);
-  else if (around.length === 1 && isTheOnlyContract(facts, { contract, row: only })) {
+  else if (around.length === 1 && fits(facts, { contract, row: only })) {
     registrationOf.set(id, only.id);
-    plan.attach.push({ contractId: id, registrationId: only.id });
-  } else plan.pending.push({ kind: "contract", id, reason: "REGISTRATION_WAITING", contracts: [] });
+    plan.attach.push({ contractId: id, registrationId: only.id, byHand: !only.automatic });
+  } else review("REGISTRATION_WAITING");
 }
 
 const isTaken = ({ taken, registrations }: RegistrationFacts, id: string): boolean =>
   taken.includes(id) || registrations.some((row) => row.id === id);
 
-function isTheOnlyContract(
+/** The only contract around, and never against the dates that staff agreed. */
+function fits(
   { contracts }: RegistrationFacts,
   { contract, row }: { contract: Contract; row: Registration },
 ): boolean {
-  const dates = datesOf(row);
+  const [own, agreed] = [datesOf(row), datesOf(contract)];
   return (
-    isDated(dates) &&
-    isDated(contract) &&
-    contracts.filter((other) => mayOverlap(dates, other)).length === 1
+    isDated(own) &&
+    isDated(agreed) &&
+    (row.automatic || (own.start === agreed.start && own.end === agreed.end)) &&
+    contracts.filter((other) => mayOverlap(own, datesOf(other))).length === 1
   );
 }
 
@@ -162,11 +179,13 @@ function isTheOnlyContract(
 function termsOf({ facts, plan, waiting }: Work): Term[] {
   const attached = new Set(plan.attach.map((row) => row.registrationId));
   return [
-    ...facts.contracts.map(({ id, start, end }) => ({ id, start, end })),
-    ...waiting
-      .filter((row) => !row.automatic && !attached.has(row.id))
-      .map((row) => ({ id: row.id, ...datesOf(row) })),
-  ].flatMap(({ id, start, end }) => (start && end ? [{ id, start, end }] : []));
+    ...facts.contracts,
+    ...waiting.filter((row) => !row.automatic && !attached.has(row.id)),
+  ].flatMap((row) => {
+    const dates = datesOf(row);
+    // Terminated by its first day, it was never in force.
+    return isDated(dates) && dates.start <= dates.end ? [{ id: row.id, ...dates }] : [];
+  });
 }
 
 type Wanted = { links: RegistrationPlan["link"]; alone: Map<string, Registration | null> };
@@ -177,21 +196,24 @@ function placeStays(work: Work): Wanted {
   const settled = new Set(
     facts.links.filter(({ reason }) => reason === null).map((link) => link.enrollmentId),
   );
-  const stays = facts.stays.filter(({ id }) => !settled.has(id));
-  for (const [index, link] of linkClasses({ contracts: terms, stays }).entries()) {
-    const stay = stays[index]!;
-    const doubt = doubtAbout(work, { stay, link });
+  for (const stay of facts.stays) {
+    if (settled.has(stay.id)) continue;
+    // A class that runs through a renewal belongs to both contracts, one after the other.
+    const around = terms
+      .filter((term) => overlap(term, stayTerm(stay)))
+      .toSorted((left, right) => left.start.localeCompare(right.start));
+    const doubt = doubtAbout(work, { stay, around });
     if (doubt) {
       plan.pending.push({ kind: "class", id: stay.id, ...doubt });
       continue;
     }
-    for (const id of link.contractIds)
+    for (const { id } of around)
       wanted.links.push({
         registrationId: registrationOf.get(id) ?? id,
         enrollmentId: stay.id,
         reason: "IN_TERM",
       });
-    if (link.contractIds.length > 0) continue;
+    if (around.length > 0) continue;
     wanted.alone.set(stay.id, facts.registrations.find((row) => row.id === stay.id) ?? null);
     wanted.links.push({
       registrationId: stay.id,
@@ -202,48 +224,57 @@ function placeStays(work: Work): Wanted {
   return wanted;
 }
 
-type Doubt = { reason: string; contracts: string[] };
+type Doubt = Pick<RegistrationPending, "reason" | "contracts">;
 
 /** Why a class cannot be placed for certain; null when it can. */
 function doubtAbout(
-  { facts, registrationOf, terms }: Work,
-  { stay, link }: { stay: ClassStay; link: ClassLink },
+  { facts, registrationOf }: Work,
+  { stay, around }: { stay: ClassStay; around: Term[] },
 ): Doubt | null {
-  const contracts = new Set(facts.contracts.map(({ id }) => id));
-  if (link.reason === "SIMULTANEOUS_CONTRACTS") {
-    const around = terms.filter((term) => overlap(term, { start: stay.from, end: stay.to }));
-    return {
-      reason: link.reason,
-      contracts: around.map(({ id }) => id).filter((id) => contracts.has(id)),
-    };
-  }
-  const undated = facts.contracts.filter((contract) => !isDated(contract)).map(({ id }) => id);
-  if (undated.length > 0) return { reason: "CONTRACT_WITHOUT_DATES", contracts: undated };
-  if (link.contractIds.length === 0) return doubtAlone({ facts, stay });
-  const lost = link.contractIds.filter((id) => contracts.has(id) && !registrationOf.has(id));
+  if (stay.exit !== null && stay.exit < stay.from)
+    return { reason: "DATES_REVERSED", contracts: [] };
+  const contracts = around
+    .map(({ id }) => id)
+    .filter((id) => facts.contracts.some((contract) => contract.id === id));
+  if (around.some((term, index) => overlapsNext(term, around[index + 1])))
+    return { reason: "SIMULTANEOUS_CONTRACTS", contracts };
+  const unclear = unclearContracts(facts);
+  if (unclear) return unclear;
+  if (around.length === 0) return doubtAlone(facts, stay);
+  const lost = contracts.filter((id) => !registrationOf.has(id));
   return lost.length > 0 ? { reason: "REGISTRATION_DELETED", contracts: lost } : null;
 }
 
-function doubtAlone({ facts, stay }: { facts: RegistrationFacts; stay: ClassStay }): Doubt | null {
+const overlapsNext = (term: Term, next: Term | undefined): boolean =>
+  next !== undefined && overlap(term, next);
+
+/** Any class could be of a contract that does not say when it was. */
+function unclearContracts({ contracts }: RegistrationFacts): Doubt | null {
+  const unclear = contracts.filter((row) => !isDated(datesOf(row)));
+  if (unclear.length === 0) return null;
+  const reversed = unclear.some((row) => isReversed(row));
+  return {
+    reason: reversed ? "CONTRACT_DATES_REVERSED" : "CONTRACT_WITHOUT_DATES",
+    contracts: unclear.map(({ id }) => id),
+  };
+}
+
+function doubtAlone(facts: RegistrationFacts, stay: ClassStay): Doubt | null {
   const own = facts.registrations.find((row) => row.id === stay.id);
   const usable = own ? own.automatic && !own.withContract : !facts.taken.includes(stay.id);
   if (!usable) return { reason: "REGISTRATION_DELETED", contracts: [] };
-  if (stay.to < stay.from) return { reason: "DATES_REVERSED", contracts: [] };
   const awaited = facts.registrations.some(
-    (row) =>
-      !row.withContract &&
-      !row.automatic &&
-      mayOverlap(datesOf(row), { start: stay.from, end: stay.to }),
+    (row) => !row.withContract && !row.automatic && mayOverlap(datesOf(row), stayTerm(stay)),
   );
   return awaited ? { reason: "REGISTRATION_WITHOUT_CLASS", contracts: [] } : null;
 }
 
 /** The registration of a class without a contract has the dates of the class. */
 function planAlone({ facts, plan }: Work, alone: Wanted["alone"]): void {
-  for (const stay of facts.stays) {
-    const saved = alone.get(stay.id);
+  for (const { id, from, exit, periodEnd } of facts.stays) {
+    const saved = alone.get(id);
     if (saved === undefined) continue;
-    const period = { id: stay.id, startsOn: stay.from, endsOn: stay.to, endedOn: stay.exit };
+    const period = { id, startsOn: from, endsOn: exit ?? periodEnd, endedOn: exit };
     if (!saved)
       plan.create.push({
         ...period,
@@ -276,13 +307,20 @@ function planPeriods(work: Work, { alone }: Wanted): void {
         reason: "CONTRACT",
       });
     else if (saved && awaitsRenewal(saved) && renewedFromId)
-      plan.update.push({ ...saved, renewedFromId });
+      plan.update.push({ ...periodOf(saved), renewedFromId });
   }
   plan.drop = facts.registrations
     .filter((row) => !row.withContract && !waiting.includes(row) && !alone.has(row.id))
     .map(({ id }) => id);
 }
 
+const periodOf = ({ id, startsOn, endsOn, endedOn, renewedFromId }: Registration): Period => ({
+  id,
+  startsOn,
+  endsOn,
+  endedOn,
+  renewedFromId,
+});
 const awaitsRenewal = (row: Registration): boolean =>
   row.automatic && !row.edited && row.renewedFromId === null;
 const samePeriod = (left: Registration, right: Omit<Period, "renewedFromId">): boolean =>

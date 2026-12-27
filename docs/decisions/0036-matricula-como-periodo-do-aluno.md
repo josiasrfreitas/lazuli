@@ -30,13 +30,17 @@ A [ADR 0005](0005-separate-academic-and-commercial-calendars.md) separa os calen
 - Turma sem vínculo segue os contratos que coincidem com ela. Se dois contratos ocorrem ao mesmo tempo, a turma fica sem vínculo e a leitura informa isso.
 - `settleRegistrations` é a única função que liga contrato, turma e matrícula. Quem grava contrato ou entrada em turma a chama no fim, na mesma transação. Ela refaz as contas do zero e grava só a diferença, então repetir não muda nada. O script de preenchimento usa a mesma função.
 - Vínculo sem `backfill_reason` foi feito à mão e nunca é refeito. Com motivo, é automático e acompanha as datas. O caso ambíguo fica sem vínculo e não bloqueia ninguém.
-- Matrícula combinada à mão, sem contrato e com período, recebe as turmas daquele período. O contrato que chega entra nela quando só ela e ele coincidem.
+- Matrícula combinada à mão, sem contrato e com período, recebe as turmas daquele período. O contrato que chega entra nela quando só ela e ele coincidem e as datas são as mesmas. Com datas diferentes, os dois ficam para uma pessoa decidir, e a matrícula mantém as datas dela.
+- No dia da saída da turma ou do encerramento do contrato, o aluno já está fora. O último dia do semestre e o do contrato ainda contam. Assim, quem renova e troca de turma no mesmo dia fica com cada turma no seu contrato.
+- Contrato sem datas, ou que termina antes de começar, não liga nada. A página mostra a pendência com o mesmo motivo que o script informa, porque os dois usam a mesma função.
 - O risco de saída fica em `registrations.risk`. A Formação lê e grava ali, e guarda o motivo e o histórico nos eventos da proposta. `exit_risk_active` só é usado enquanto não há matrícula certa para a proposta.
+- A Formação mostra o risco aberto até alguém resolver, mesmo que esteja numa matrícula anterior, e diz de qual período ele é. Resolver fecha só o que estava na tela.
+- Toda gravação que muda contrato ou turma de um aluno segura uma trava compartilhada, e a mudança de datas do semestre segura a mesma trava sozinha. A ordem é sempre semestre, agenda, períodos e aluno.
 - Entrar em turma sem contrato passa a gerar aviso, e não bloqueio, inclusive no worker.
 
 ## Consequências
 
-As tabelas e colunas são novas e opcionais. A versão anterior do sistema continua funcionando com elas vazias. O preenchimento dos dados antigos é um [script](../../infra/deploy/README.md#matrículas-dos-alunos-que-já-estão-no-sistema) com simulação por padrão, que registra o motivo de cada vínculo e pode ser desfeito.
+As tabelas e colunas são novas e opcionais. A versão anterior do sistema continua funcionando com elas vazias. O preenchimento dos dados antigos é um [script](../../infra/deploy/README.md#matrículas-dos-alunos-que-já-estão-no-sistema) com simulação por padrão, que registra o motivo de cada vínculo e pode ser desfeito. O desfazer devolve os valores de antes de cada aluno, guardados numa linha oculta de `ActivityEvent`, e avisa quando o aluno mudou depois.
 
 ## Em aberto
 

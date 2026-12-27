@@ -1,6 +1,12 @@
 import type { TransactionClient } from "./client.js";
 import { Prisma } from "./generated/prisma/client.js";
-import { lockStudents, syncRegistrations, type Query } from "./registration-sync.js";
+import {
+  HOLD_PERIODS,
+  KEEP_PERIODS,
+  lockStudents,
+  syncRegistrations,
+  type Query,
+} from "./registration-sync.js";
 
 export type RegistrationDatabase = Pick<TransactionClient, "$queryRaw">;
 
@@ -30,4 +36,14 @@ export async function lockRegistrations(
   studentIds: string[],
 ): Promise<void> {
   if (studentIds.length > 0) await lockStudents(queryOf(database), studentIds);
+}
+
+/** For whoever locks one student on its own, before that lock. */
+export async function keepPeriods(database: RegistrationDatabase): Promise<void> {
+  await database.$queryRaw(Prisma.raw(`SELECT ${KEEP_PERIODS} IS NULL AS locked`));
+}
+
+/** For whoever changes the dates of a semester, before the change and after every other lock. */
+export async function holdPeriods(database: RegistrationDatabase): Promise<void> {
+  await database.$queryRaw(Prisma.raw(`SELECT ${HOLD_PERIODS} IS NULL AS locked`));
 }

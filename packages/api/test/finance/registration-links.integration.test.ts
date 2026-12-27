@@ -406,7 +406,8 @@ const contractOf = async (studentId: string): Promise<string | null> => {
 void describe("what staff did by hand", () => {
   void it("waits for the class and then for the contract, without a second registration", async () => {
     const student = await school.student();
-    const waiting = await byHand(student, { term: SECOND });
+    // Six months as a contract counts them.
+    const waiting = await byHand(student, { term: ["2026-07-01", "2027-01-01"] });
     const stay = await enterWithoutContract(student);
     assert.deepEqual(await linksOf(student), [`${waiting} ${stay}`]);
     await as().finance.createMonthlyContract(

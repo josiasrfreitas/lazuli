@@ -13,6 +13,8 @@ const reference = z.discriminatedUnion("type", [
   z.object({ type: z.literal("renegotiation"), id }),
   z.object({ type: z.literal("renewal"), id }),
 ]);
+/** The open risks that were on the screen, by registration; null is the one of the proposal. */
+const seenRisks = z.array(id.nullable()).min(1).optional();
 const base = z.object({ id, semesterId: id, eventId: id, narrative }).strict();
 export const exitRiskReasonSchema = z.enum([
   "FINANCIAL",
@@ -49,6 +51,7 @@ const otherCases = [
     version: z.number().int().positive(),
     kind: z.literal("REVIEW"),
     reassessment: z.enum(["CONTINUES", "CHANGED", "RESOLVED"]),
+    risks: seenRisks,
   }),
   base.extend({ kind: z.literal("NOTE") }),
   base.extend({ version: z.number().int().positive(), kind: z.literal("SCHEDULE_RISK") }),
@@ -79,6 +82,7 @@ export const formationCaseSchema = detailedCase.or(
       kind: z.literal("REVIEW"),
       version: z.number().int().positive(),
       reassessment: z.literal("RESOLVED"),
+      risks: seenRisks,
     })
     .transform((input) => ({ ...input, narrative: "Sinalização de risco retirada pela equipe." })),
 );

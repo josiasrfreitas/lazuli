@@ -19,6 +19,7 @@ import {
 } from "./student-ledger-funding.js";
 import { enterReceipts } from "./student-ledger-receipts.js";
 import { recordEnrollment } from "./student-ledger-registration.js";
+import { writeRisks } from "./student-ledger-risk.js";
 import { readStudentLedger } from "./student-ledger.js";
 
 /** What one student's ledger has to say in the end. */
@@ -208,6 +209,9 @@ export async function reachLedger(
     context.database,
     students.map(({ studentId }) => studentId),
   );
+  for (const { studentId, now, wanted } of students)
+    if (studentId === context.studentId)
+      await writeRisks(context, { before: now.enrollments, wanted: wanted.enrollments });
   return confirm(context, students);
 }
 

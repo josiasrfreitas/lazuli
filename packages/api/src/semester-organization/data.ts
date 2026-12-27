@@ -68,7 +68,7 @@ export async function recordPlacementRevision(
 
 /** Pass rows read by withRisk: the history keeps the risk that the team saw. */
 export function placementRevisionData(
-  context: OrganizationContext,
+  context: { staffUser: Pick<OrganizationContext["staffUser"], "id">; now: Date },
   {
     row,
     action,

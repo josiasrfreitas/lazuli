@@ -1,4 +1,5 @@
 import type { FormationAcademics } from "@lazuli/db/formation";
+import type { ShownRisk } from "@lazuli/db/placement-risk";
 import type { RenewalFinance } from "../../finance/index.js";
 import { dateOnly } from "../data.js";
 import type { Room } from "./rooms.js";
@@ -52,6 +53,8 @@ export type Person = Pick<
     hold: string[];
     warn: string[];
     riskActive: boolean;
+    /** Each with its period: resolving one says which. */
+    risks: ShownRisk[];
     teamRisk: Row["caseEvents"][number]["riskReason"];
     noteCount: number;
   };
@@ -229,7 +232,7 @@ function proposalInfo(row: Row, resources: Resources): Omit<Situation, "roomId">
 function teamSignals(
   row: Row,
   info: Situation,
-): Pick<Person, "riskActive" | "teamRisk"> & {
+): Pick<Person, "riskActive" | "risks" | "teamRisk"> & {
   team: boolean;
   lateInstallment: boolean;
   materialOverdue: boolean;
@@ -237,6 +240,7 @@ function teamSignals(
   const { finance } = info;
   return {
     riskActive: row.exitRiskActive,
+    risks: row.risks,
     teamRisk: row.exitRiskActive ? (row.caseEvents[0]?.riskReason ?? null) : null,
     team: row.exitRiskActive || row.continuity === "LEAVING",
     lateInstallment: finance?.lateInstallment === true,
@@ -294,7 +298,7 @@ export function peopleFor(rows: Row[], resources: Resources): Person[] {
       finishing,
       confirmation,
     } = info;
-    const { riskActive, teamRisk, ...signals } = teamSignals(row, info);
+    const { riskActive, risks, teamRisk, ...signals } = teamSignals(row, info);
     return {
       ...identity(row),
       origin,
@@ -313,6 +317,7 @@ export function peopleFor(rows: Row[], resources: Resources): Person[] {
       entry: current ? null : entryFor(finance),
       gaps: missingInfo(row, info),
       riskActive,
+      risks,
       teamRisk,
       ...riskSignals({ ...signals, current, grade, attendance }, limits),
       noteCount: counts.get(row.studentId) ?? 0,

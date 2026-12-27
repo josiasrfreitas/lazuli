@@ -1,4 +1,4 @@
-import { placementsAtRisk, savePlacementRisk, withRisk } from "@lazuli/db/placement-risk";
+import { withRisk } from "@lazuli/db/placement-risk";
 import { Prisma, SemesterPlacementMode } from "@lazuli/db/prisma";
 import { continuityPlacementMode, saoPauloDateOnly, type ContinuityKind } from "@lazuli/domain";
 import { exitRiskReasonSchema, z } from "@lazuli/validators";
@@ -74,16 +74,10 @@ async function writePlacement(
   context: ContinuityContext,
   { previous, data, moveId }: { previous: Placement; data: Changes; moveId: string },
 ): Promise<void> {
-  const { id, studentId } = previous;
-  const atRisk = await placementsAtRisk(context.database, [id]);
   const row = await context.database.semesterPlacement.update({
-    where: { id },
+    where: { id: previous.id },
     data: { ...data, version: { increment: 1 } },
   });
-  // Without a contract each class has its own registration, and the risk goes along.
-  const still = await placementsAtRisk(context.database, [id]);
-  if (atRisk.has(id) && !still.has(id))
-    await savePlacementRisk(context.database, { id, studentId, active: true });
   await recordMove(context, { row, moveId, previous });
 }
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import type { School } from "./registration-backfill.js";
 
 export type Saved = {
-  registrations: { id: string; risk: boolean }[];
+  registrations: { id: string; endsOn: Date | null; risk: boolean }[];
   links: { registrationId: string; enrollmentId: string }[];
   contracts: { id: string; registrationId: string | null }[];
 };

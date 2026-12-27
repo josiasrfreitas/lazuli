@@ -5,13 +5,14 @@ import type { RegistrationFacts, RegistrationPlan } from "@lazuli/domain/registr
 type Value = string | string[] | boolean | null;
 /** Runs one statement with $1, $2… in the caller's transaction. */
 export type Query = <Row>(sql: string, values: Value[]) => Promise<Row[]>;
-export type StudentPlan = RegistrationPlan & {
-  studentId: string;
-  /** Open risks still kept on a proposal, which go to the registration once there is one. */
-  risks: number;
-};
+export type StudentPlan = RegistrationPlan & { studentId: string };
 
 const TODAY = "(now() AT TIME ZONE 'America/Sao_Paulo')::date";
+const TERMINATED = "(agreed.terminated_at AT TIME ZONE 'America/Sao_Paulo')::date";
+/** The contract says the period, and the day of a termination or an exit is already out. */
+const FIRST_DAY = "coalesce(agreed.starts_on, reg.starts_on)";
+const LAST_DAY = `coalesce(least(agreed.ends_on, ${TERMINATED} - 1),
+  least(reg.ends_on, reg.ended_on - 1))`;
 
 /**
  * The registrations a proposal speaks of: the latest one of its class, or every current one of the
@@ -22,42 +23,64 @@ export const placementRegistrations = (placement: string): string => `coalesce((
     JOIN registrations reg ON reg.id = link.registration_id AND reg.deleted_at IS NULL
     LEFT JOIN "Contract" agreed ON agreed.registration_id = reg.id AND agreed.deleted_at IS NULL
     WHERE link.enrollment_id = coalesce(${placement}.source_enrollment_id, ${placement}.enrollment_id)
-    ORDER BY coalesce(agreed.starts_on, reg.starts_on) DESC NULLS LAST, reg.id LIMIT 1
+    ORDER BY ${FIRST_DAY} DESC NULLS LAST, reg.id LIMIT 1
   ), (
     SELECT array_agg(reg.id) FROM registrations reg
     LEFT JOIN "Contract" agreed ON agreed.registration_id = reg.id AND agreed.deleted_at IS NULL
     WHERE reg.student_id = ${placement}.student_id AND reg.deleted_at IS NULL
-      AND coalesce((agreed.terminated_at AT TIME ZONE 'America/Sao_Paulo')::date, agreed.ends_on,
-        reg.ended_on, reg.ends_on, 'infinity') >= ${TODAY}
+      AND coalesce(${LAST_DAY}, 'infinity') >= ${TODAY}
   ))`;
 
-/** The risk lives on the registration; the proposal keeps it only while there is none for certain. */
-export const placementRisk = (placement: string): string => `(${placement}.exit_risk_active
-  OR EXISTS (SELECT 1 FROM registrations risky
-    WHERE risky.risk AND risky.id = ANY(${placementRegistrations(placement)})))`;
-
-const OPEN_PLACEMENT = `placement.deleted_at IS NULL AND EXISTS (SELECT 1 FROM "Semester" period
-  WHERE period.id = placement.semester_id AND period.deleted_at IS NULL
+const openSemester = (placement: string): string => `EXISTS (SELECT 1 FROM "Semester" period
+  WHERE period.id = ${placement}.semester_id AND period.deleted_at IS NULL
     AND period.end_date >= ${TODAY})`;
+const OPEN_PLACEMENT = `placement.deleted_at IS NULL AND ${openSemester("placement")}`;
 
-// The same rows, dates and exclusions as the page's own reading (student-ledger-query.ts).
-const FACTS = `
-SELECT student.id AS "studentId", json_build_object(
+/**
+ * The registrations whose open risk this proposal shows: those it speaks of and, until the semester
+ * ends, any other of the student that no proposal of the same semester speaks of, such as of a
+ * class that was dissolved. So a risk only leaves the formation when someone resolves it.
+ */
+export const placementRisks = (shown: string): string => `ARRAY(SELECT risky.id
+  FROM registrations risky
+  WHERE risky.student_id = ${shown}.student_id AND risky.risk AND risky.deleted_at IS NULL
+    AND (risky.id = ANY(${placementRegistrations(shown)})
+      OR (${openSemester(shown)} AND NOT EXISTS (SELECT 1 FROM "SemesterPlacement" sibling
+        WHERE sibling.semester_id = ${shown}.semester_id AND sibling.deleted_at IS NULL
+          AND sibling.student_id = risky.student_id
+          AND risky.id = ANY(${placementRegistrations("sibling")})))))`;
+
+/** With its period, so whoever resolves one knows which. */
+export const placementRiskList = (shown: string): string => `(
+  SELECT coalesce(json_agg(json_build_object(
+    'id', reg.id, 'start', ${FIRST_DAY}, 'end', ${LAST_DAY}
+  ) ORDER BY ${FIRST_DAY}, reg.id), '[]') FROM registrations reg
+  LEFT JOIN "Contract" agreed ON agreed.registration_id = reg.id AND agreed.deleted_at IS NULL
+  WHERE reg.id = ANY(${placementRisks(shown)}))`;
+
+/** The risk lives on the registration; the proposal keeps it only while there is none for certain. */
+export const placementRisk = (shown: string): string =>
+  `(${shown}.exit_risk_active OR cardinality(${placementRisks(shown)}) > 0)`;
+
+/** Everything the linking is worked out from, for a statement that has "Student" as student. */
+export const REGISTRATION_FACTS = `json_build_object(
+  'today', ${TODAY},
   'contracts', (SELECT coalesce(json_agg(json_build_object(
-    'id', contract.id,
+    'id', agreed.id,
     'registrationId', live.id,
-    'lost', contract.registration_id IS NOT NULL AND live.id IS NULL,
-    'renewedFromId', contract.renewed_from_id,
-    'start', contract.starts_on,
-    'end', coalesce((contract.terminated_at AT TIME ZONE 'America/Sao_Paulo')::date, contract.ends_on)
-  ) ORDER BY contract.id), '[]') FROM "Contract" contract
-    LEFT JOIN registrations live ON live.id = contract.registration_id AND live.deleted_at IS NULL
-    WHERE contract.student_id = student.id AND contract.deleted_at IS NULL),
+    'lost', agreed.registration_id IS NOT NULL AND live.id IS NULL,
+    'renewedFromId', agreed.renewed_from_id,
+    'startsOn', agreed.starts_on,
+    'endsOn', agreed.ends_on,
+    'endedOn', ${TERMINATED}
+  ) ORDER BY agreed.id), '[]') FROM "Contract" agreed
+    LEFT JOIN registrations live ON live.id = agreed.registration_id AND live.deleted_at IS NULL
+    WHERE agreed.student_id = student.id AND agreed.deleted_at IS NULL),
   'stays', (SELECT coalesce(json_agg(json_build_object(
     'id', stay.id,
     'from', stay.entry_date,
-    'to', coalesce(stay.exit_date, greatest(period.end_date, stay.entry_date)),
-    'exit', stay.exit_date
+    'exit', stay.exit_date,
+    'periodEnd', greatest(period.end_date, stay.entry_date)
   ) ORDER BY stay.entry_date, stay.id), '[]') FROM "Enrollment" stay
     JOIN "Class" class ON class.id = stay.class_id AND class.deleted_at IS NULL
     JOIN "Semester" period ON period.id = class.semester_id
@@ -70,6 +93,7 @@ SELECT student.id AS "studentId", json_build_object(
     'renewedFromId', reg.renewed_from_id,
     'automatic', reg.backfill_reason IS NOT NULL,
     'withContract', EXISTS (SELECT 1 FROM "Contract" WHERE registration_id = reg.id),
+    'risk', reg.risk,
     'edited', reg.created_by_id IS NOT NULL OR reg.updated_by_id IS NOT NULL,
     'inUse', reg.created_by_id IS NOT NULL OR reg.updated_by_id IS NOT NULL
       OR EXISTS (SELECT 1 FROM "Order" WHERE registration_id = reg.id)
@@ -78,10 +102,6 @@ SELECT student.id AS "studentId", json_build_object(
         AND (strpos(change.enrollments::text, reg.id::text) > 0
           OR strpos(change.charges::text, reg.id::text) > 0))
       OR EXISTS (SELECT 1 FROM registrations renewal WHERE renewal.renewed_from_id = reg.id)
-      -- A risk that a proposal shows goes back to it, so the registration can still leave.
-      OR (reg.risk AND NOT EXISTS (SELECT 1 FROM "SemesterPlacement" placement
-        WHERE placement.student_id = reg.student_id AND ${OPEN_PLACEMENT}
-          AND ${placementRegistrations("placement")} = ARRAY[reg.id]))
   ) ORDER BY reg.id), '[]') FROM registrations reg
     WHERE reg.student_id = student.id AND reg.deleted_at IS NULL),
   'links', (SELECT coalesce(json_agg(json_build_object(
@@ -92,27 +112,40 @@ SELECT student.id AS "studentId", json_build_object(
     JOIN registrations reg ON reg.id = link.registration_id
     WHERE reg.student_id = student.id AND reg.deleted_at IS NULL),
   'taken', (SELECT coalesce(json_agg(id), '[]') FROM registrations
-    WHERE student_id = student.id AND deleted_at IS NOT NULL)
-) AS facts, (SELECT count(*)::int FROM "SemesterPlacement" placement
-  WHERE placement.student_id = student.id AND placement.exit_risk_active AND ${OPEN_PLACEMENT}
-) AS risks
+    WHERE student_id = student.id AND deleted_at IS NOT NULL),
+  'placements', (SELECT coalesce(json_agg(json_build_object(
+    'id', placement.id,
+    'enrollmentId', coalesce(placement.source_enrollment_id, placement.enrollment_id),
+    'risk', placement.exit_risk_active
+  ) ORDER BY placement.id), '[]') FROM "SemesterPlacement" placement
+    WHERE placement.student_id = student.id AND ${OPEN_PLACEMENT})
+)`;
+
+const FACTS = `SELECT student.id AS "studentId", ${REGISTRATION_FACTS} AS facts
 FROM "Student" student WHERE student.id = ANY($1::uuid[]) AND student.deleted_at IS NULL
 ORDER BY student.id`;
 
 /** Without any lock: what would be done now. */
 export async function planStudents(query: Query, studentIds: string[]): Promise<StudentPlan[]> {
-  const rows = await query<{ studentId: string; facts: RegistrationFacts; risks: number }>(FACTS, [
-    studentIds,
-  ]);
-  return rows.map(({ studentId, facts, risks }) => ({
-    ...planRegistrations(facts),
-    studentId,
-    risks,
-  }));
+  const rows = await query<{ studentId: string; facts: RegistrationFacts }>(FACTS, [studentIds]);
+  return rows.map(({ studentId, facts }) => ({ ...planRegistrations(facts), studentId }));
 }
+
+const PERIODS = "hashtextextended('registration-periods', 0)";
+/**
+ * Whoever changes a student's classes or contracts holds this first, shared, so the dates of a
+ * semester stand still under them.
+ */
+export const KEEP_PERIODS = `pg_advisory_xact_lock_shared(${PERIODS})`;
+/**
+ * For whoever changes the dates of a semester: waits for the entries on their way, which are then
+ * seen, and holds the next ones. The last lock before any student.
+ */
+export const HOLD_PERIODS = `pg_advisory_xact_lock(${PERIODS})`;
 
 /** The same lock as every entry into a class and every contract; the order prevents deadlocks. */
 export async function lockStudents(query: Query, studentIds: string[]): Promise<void> {
+  await query(`SELECT ${KEEP_PERIODS} IS NULL AS locked`, []);
   await query(
     `SELECT bool_and(pg_advisory_xact_lock(hashtextextended('enrollment:' || student.id, 0)) IS NULL)
        AS locked
@@ -145,7 +178,6 @@ type Write = { plan: StudentPlan; runId: string | null };
 
 // Nothing here moves updated_at, so a later change by anybody else can be told apart.
 async function applyPlan(query: Query, { plan, runId }: Write): Promise<void> {
-  if (plan.drop.length > 0) await returnRisks(query, plan);
   if (plan.unlink.length > 0)
     await query(
       `DELETE FROM registration_enrollments link USING json_to_recordset($1::json)
@@ -165,7 +197,7 @@ async function applyPlan(query: Query, { plan, runId }: Write): Promise<void> {
          AS made("registrationId" uuid, "enrollmentId" uuid, reason text)`,
       [runId, JSON.stringify(plan.link)],
     );
-  if (plan.risks > 0 || plan.drop.length > 0) await moveRisks(query, plan.studentId);
+  await writeRisks(query, plan);
 }
 
 async function writeRegistrations(query: Query, { plan, runId }: Write): Promise<void> {
@@ -187,12 +219,13 @@ async function writeRegistrations(query: Query, { plan, runId }: Write): Promise
          "endedOn" date, "renewedFromId" uuid) WHERE registrations.id = made.id`,
       [JSON.stringify(plan.update)],
     );
-  // The contract says the period from now on.
-  if (plan.attach.length > 0)
+  // The contract says the period from now on, unless staff had agreed the very same one.
+  const taken = plan.attach.filter((row) => !row.byHand);
+  if (taken.length > 0)
     await query(
       `UPDATE registrations SET starts_on = NULL, ends_on = NULL, ended_on = NULL
        WHERE id = ANY($1::uuid[])`,
-      [plan.attach.map((row) => row.registrationId)],
+      [taken.map((row) => row.registrationId)],
     );
   const contracts = [
     ...plan.attach,
@@ -209,27 +242,14 @@ async function writeRegistrations(query: Query, { plan, runId }: Write): Promise
     );
 }
 
-/** Before a registration leaves, its open risk goes back to the proposals that showed it. */
-async function returnRisks(query: Query, { studentId, drop }: StudentPlan): Promise<void> {
-  await query(
-    `UPDATE "SemesterPlacement" placement SET exit_risk_active = true FROM registrations gone
-     WHERE gone.id = ANY($2::uuid[]) AND gone.risk AND placement.student_id = $1::uuid
-       AND ${OPEN_PLACEMENT} AND ${placementRegistrations("placement")} = ARRAY[gone.id]`,
-    [studentId, drop],
-  );
-}
-
-async function moveRisks(query: Query, studentId: string): Promise<void> {
-  await query(
-    `WITH moved AS (
-       SELECT placement.id, (${placementRegistrations("placement")})[1] AS registration_id
-       FROM "SemesterPlacement" placement
-       WHERE placement.student_id = $1::uuid AND placement.exit_risk_active AND ${OPEN_PLACEMENT}
-         AND cardinality(${placementRegistrations("placement")}) = 1
-     ), raised AS (
-       UPDATE registrations SET risk = true WHERE id IN (SELECT registration_id FROM moved)
-     )
-     UPDATE "SemesterPlacement" SET exit_risk_active = false WHERE id IN (SELECT id FROM moved)`,
-    [studentId],
-  );
+async function writeRisks(query: Query, { raise, flags }: StudentPlan): Promise<void> {
+  if (raise.length > 0)
+    await query("UPDATE registrations SET risk = true WHERE id = ANY($1::uuid[])", [raise]);
+  if (flags.length > 0)
+    await query(
+      `UPDATE "SemesterPlacement" SET exit_risk_active = made.active
+       FROM json_to_recordset($1::json) AS made("placementId" uuid, active boolean)
+       WHERE "SemesterPlacement".id = made."placementId"`,
+      [JSON.stringify(flags)],
+    );
 }

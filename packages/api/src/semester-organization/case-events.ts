@@ -1,4 +1,9 @@
-import { savePlacementRisk, withRisk } from "@lazuli/db/placement-risk";
+import {
+  closePlacementRisks,
+  openPlacementRisk,
+  withRisk,
+  type ShownRisk,
+} from "@lazuli/db/placement-risk";
 import { visibleNotes } from "../notes/scope.js";
 import { reachesAll } from "../trpc/rbac.js";
 import { requireStudentAgreement, readStudentAgreements } from "../finance/index.js";
@@ -58,16 +63,33 @@ export async function teacherPlacements(
   });
 }
 
-type Placement = Prisma.SemesterPlacementGetPayload<Prisma.SemesterPlacementDefaultArgs>;
-type CaseChange = Omit<Prisma.SemesterPlacementUpdateInput, "exitRiskActive"> & {
-  exitRiskActive?: boolean;
+type Placement = Prisma.SemesterPlacementGetPayload<Prisma.SemesterPlacementDefaultArgs> & {
+  risks: ShownRisk[];
 };
-function reviewRisk(row: Placement, reassessment: string): CaseChange {
+type CaseChange = Omit<Prisma.SemesterPlacementUpdateInput, "exitRiskActive"> & {
+  risk?: "open" | { close: ShownRisk["id"][] };
+};
+type Review = Extract<FormationCaseInput, { kind: "REVIEW" }>;
+
+/** Only what was on the screen: one risk needs no name, and of several each has to be named. */
+function closed({ risks }: Placement, seen: Review["risks"]): ShownRisk["id"][] {
+  const open = risks.map(({ id }) => id);
+  if (!seen && open.length > 1)
+    throw badRequest(
+      "Há risco aberto em mais de um período. Atualize a página e diga qual foi resolvido.",
+    );
+  const known = seen ? open.filter((id) => seen.includes(id)) : open;
+  if (known.length === 0 && open.length > 0)
+    throw badRequest("O risco em aberto mudou. Atualize a página antes de resolver.");
+  return known;
+}
+
+function reviewRisk(row: Placement, { reassessment, risks }: Review): CaseChange {
   if (!row.exitRiskActive && row.continuity !== "LEAVING")
     throw badRequest("Não há risco de saída em aberto.");
   const resolved = reassessment === "RESOLVED";
   return {
-    exitRiskActive: !resolved,
+    risk: resolved ? { close: closed(row, risks) } : "open",
     ...(resolved && row.continuity === "LEAVING"
       ? { continuity: "UNDECIDED", continuityReason: null }
       : {}),
@@ -87,7 +109,7 @@ function changeRequestState(
   return {
     continuity: "CHANGE",
     continuityReason: [input.outcome, input.narrative].join(" · "),
-    exitRiskActive: row.exitRiskActive || row.continuity === "LEAVING",
+    ...(row.exitRiskActive || row.continuity === "LEAVING" ? { risk: "open" as const } : {}),
   };
 }
 
@@ -110,10 +132,10 @@ function stateChange(row: Placement, input: FormationCaseInput): CaseChange | nu
       return { attentionNote: null };
     }
     case "RISK": {
-      return { exitRiskActive: true };
+      return { risk: "open" };
     }
     case "REVIEW": {
-      return reviewRisk(row, input.reassessment);
+      return reviewRisk(row, input);
     }
     default: {
       return null;
@@ -242,13 +264,14 @@ async function saveChange(
   { database }: OrganizationContext,
   { row, change }: { row: Placement; change: CaseChange },
 ): Promise<void> {
-  const { exitRiskActive: active, ...data } = change;
+  const { risk, ...data } = change;
   const { id, studentId } = row;
   await database.semesterPlacement.update({
     where: { id },
     data: { ...data, version: { increment: 1 } },
   });
-  if (active !== undefined) await savePlacementRisk(database, { id, studentId, active });
+  if (risk === "open") await openPlacementRisk(database, { id, studentId });
+  else if (risk) await closePlacementRisks(database, { id, studentId, risks: risk.close });
 }
 
 export async function caseFinanceOptions(

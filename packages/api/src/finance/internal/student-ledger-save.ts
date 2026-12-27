@@ -17,6 +17,7 @@ import { ledgerContext, type LedgerActor } from "./student-ledger-context.js";
 import { chargeTitle, factsChange, type Facts } from "./student-ledger-facts.js";
 import { assertStillOwed } from "./student-ledger-owed.js";
 import { reachLedger, type LedgerGoal } from "./student-ledger-write.js";
+import { riskSentence } from "./student-ledger-risk.js";
 import { chargeVersion } from "./student-ledger-others.js";
 import { readStudentLedger } from "./student-ledger.js";
 import { sortStrings, type FinanceDatabase } from "./shared.js";
@@ -182,7 +183,8 @@ export async function saveStudentLedger(
   request: Request<SaveStudentLedgerInput>,
 ): Promise<StudentLedger> {
   const { database, values, actor, now } = request;
-  const { studentId, commandId, text } = values;
+  const { studentId, commandId } = values;
+  const text = riskSentence(values);
   const { ledger, repeated } = await begin(request);
   if (repeated) return ledger;
   const wanted = {
@@ -332,10 +334,10 @@ export async function revertStudentLedger(
   if (!first) throw badRequest("Esta alteração já foi desfeita.");
   const goals = await otherReversals(request, changes);
   const text = `${first.undone ? "Refeito" : "Desfeito"}: ${first.text}`;
-  const reached = await reachLedger(ledgerContext(database, { studentId, actor, now, text }), [
-    { studentId, wanted: { enrollments: wanted.enrollments, charges: wanted.charges } },
-    ...goals,
-  ]);
+  const reached = await reachLedger(
+    ledgerContext(database, { studentId, actor, now, text, risks: null }),
+    [{ studentId, wanted: { enrollments: wanted.enrollments, charges: wanted.charges } }, ...goals],
+  );
   for (const { id, undone } of changes)
     await database.studentLedgerChange.update({ where: { id }, data: { undone: !undone } });
   await keepReached(request, { wanted: wanted.charges, reached: reached.get(studentId)!.charges });

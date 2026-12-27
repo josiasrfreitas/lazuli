@@ -68,13 +68,18 @@ async function roundTrip(
 void describe("the registrations of students who were already there", () => {
   void it("follow each contract, and a class that runs through the renewal stays in both", async () => {
     const student = await school.student();
-    const old = await school.contract(student, { term: FIRST, due: "2026-02-10" });
-    const renewal = await school.contract(student, { term: SECOND, renewedFromId: old });
+    const old = await school.contract(student, {
+      term: ["2026-01-01", "2026-08-31"],
+      due: "2026-02-10",
+    });
+    const renewal = await school.contract(student, {
+      term: ["2026-09-01", "2027-08-31"],
+      renewedFromId: old,
+    });
     const early = await school.stay(student, { entry: "2026-02-01", exit: "2026-05-30", half: 1 });
     const through = await school.stay(student, {
-      entry: "2026-06-01",
-      exit: "2026-08-30",
-      half: 1,
+      entry: "2026-07-05",
+      half: 2,
     });
     await roundTrip([student], {
       code: 0,
@@ -115,7 +120,7 @@ void describe("the registrations of students who were already there", () => {
       },
     });
     const lines = school.script().lines.filter((line) => line.startsWith("review"));
-    const around = [one, other].toSorted().join(", ");
+    const around = [one, other].join(", ");
     assert.deepEqual(
       lines.toSorted(),
       [
@@ -195,9 +200,8 @@ void describe("the registrations of students who were already there", () => {
     assert.deepEqual(
       undone.lines.filter((line) => line.startsWith("review")).toSorted(),
       [
-        `review registration ${renewal} of student ${student}: CHANGED_AFTERWARDS`,
-        `review registration ${old} of student ${student}: USED_BY_A_CHANGED_ONE`,
-        `review registration ${contract} of student ${third}: CHANGED_AFTERWARDS`,
+        `review student ${student}: CHANGED_AFTERWARDS`,
+        `review student ${third}: CHANGED_AFTERWARDS`,
       ].toSorted(),
     );
     const now = await saved();

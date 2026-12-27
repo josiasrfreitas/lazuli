@@ -16,6 +16,8 @@ export type LedgerContext = {
   payerId: string | undefined;
   refunds: NonNullable<SaveStudentLedgerInput["refunds"]>;
   payments: NonNullable<SaveStudentLedgerInput["payments"]>;
+  /** Why each risk was marked or closed; null when a change is undone or redone. */
+  risks: NonNullable<SaveStudentLedgerInput["risks"]> | null;
 };
 /** One charge that has to end as `wanted`; null is without the charge. */
 export type ChargePlan = {
@@ -35,7 +37,9 @@ const MIN_REASON = 3;
 export function ledgerContext(
   database: FinanceDatabase,
   input: Pick<LedgerContext, "studentId" | "actor" | "now" | "text"> &
-    Partial<Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments">>,
+    Partial<Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments">> & {
+      risks?: LedgerContext["risks"] | undefined;
+    },
 ): LedgerContext {
   return {
     database,
@@ -47,5 +51,6 @@ export function ledgerContext(
     payerId: input.payerId,
     refunds: input.refunds ?? [],
     payments: input.payments ?? [],
+    risks: input.risks === null ? null : (input.risks ?? []),
   };
 }

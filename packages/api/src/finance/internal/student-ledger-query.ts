@@ -1,4 +1,6 @@
 import { Prisma } from "@lazuli/db/prisma";
+import { REGISTRATION_FACTS } from "@lazuli/db/registration-sync";
+import type { RegistrationFacts } from "@lazuli/domain/registration-links";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
 import type { SettlementItem } from "./settlement-data.js";
 import type { FinanceDatabase } from "./shared.js";
@@ -12,8 +14,6 @@ export type RegistrationRow = {
   endedOn: string | null;
   createdOn: string;
   risk: boolean;
-  /** Made from a contract or a class, and not agreed by staff. */
-  automatic: boolean;
 };
 export type ContractRow = {
   id: string;
@@ -82,6 +82,8 @@ export type ChargeRow = {
   agreements: Omit<Details["agreements"][number], "chargeId">[];
 };
 export type LedgerRows = {
+  /** What the linking is worked out from, by the same function that writes it. */
+  linking: RegistrationFacts;
   registrations: RegistrationRow[];
   contracts: ContractRow[];
   stays: StayRow[];
@@ -144,7 +146,6 @@ const ownRows = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.sql`
 const agreementsJson = (): Prisma.Sql => Prisma.sql`
       'registrations', (select coalesce(json_agg(json_build_object(
         'id', id, 'startsOn', starts_on, 'endsOn', ends_on, 'endedOn', ended_on, 'risk', risk,
-        'automatic', backfill_reason is not null,
         'createdOn', (created_at at time zone 'America/Sao_Paulo')::date
       ) order by id), '[]') from registration),
       'contracts', (select coalesce(json_agg(json_build_object(
@@ -340,13 +341,14 @@ export async function loadLedgerRows(
   const [row] = await database.$queryRaw<{ ledger: LedgerRows }[]>`
     ${ownRows(input)}
     select json_build_object(
+      'linking', ${Prisma.raw(REGISTRATION_FACTS)},
       ${agreementsJson()},
       ${staysJson(input)},
       ${chargesJson()},
       ${moneyKeptJson(input)},
       ${optionsJson(input)}
     ) as ledger
-    from "Student" where id = ${input.studentId}::uuid and deleted_at is null
+    from "Student" student where id = ${input.studentId}::uuid and deleted_at is null
   `;
   return row?.ledger ?? null;
 }

@@ -145,7 +145,21 @@ function builders(database: DatabaseClient): Builders {
     },
     stay: async (studentId, input) => {
       const { entry, exit, half } = input;
-      const stage = await database.stage.findFirstOrThrow();
+      // One open class in each course: a second one at once is of another course.
+      const usual = await database.stage.findFirstOrThrow();
+      const other = await database.stage.findFirstOrThrow({
+        where: {
+          track: {
+            status: "ACTIVE",
+            stages: {
+              none: { progressRecords: { some: { endDate: null, enrollment: { studentId } } } },
+            },
+          },
+        },
+        orderBy: { id: "asc" },
+      });
+      const busy = await database.enrollment.count({ where: { studentId, exitDate: null } });
+      const stage = busy > 0 ? other : usual;
       const { id } = await database.enrollment.create({
         data: {
           student: { connect: { id: studentId } },

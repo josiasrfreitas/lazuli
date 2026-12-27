@@ -43,14 +43,7 @@ after(async () => {
   await db.$disconnect();
 });
 
-/** A place proposed for the next semester, in a planned class of its own. */
-async function proposal(
-  studentId: string,
-  enrollmentId: string,
-): Promise<{ id: string; planId: string }> {
-  const progress = await school.database.pedagogicalProgress.findFirstOrThrow({
-    where: { enrollmentId },
-  });
+async function plannedClass(): Promise<string> {
   const teacher = await school.database.user.create({
     data: {
       id: randomUUID(),
@@ -68,15 +61,26 @@ async function proposal(
     teacherId: teacher.id,
     slots: [{ weekday: "MONDAY", startTime: "14:00", endTime: "15:00" }],
   });
+  return plan.id;
+}
+/** A place proposed for the next semester, in a planned class of its own. */
+async function proposal(
+  studentId: string,
+  enrollmentId: string,
+): Promise<{ id: string; planId: string }> {
+  const progress = await school.database.pedagogicalProgress.findFirstOrThrow({
+    where: { enrollmentId },
+  });
+  const planId = await plannedClass();
   const { id } = await as().semesterOrganization.savePlacement({
     semesterId,
     studentId,
-    planId: plan.id,
+    planId,
     stageId,
     sourceProgressId: progress.id,
     mode: "CONTINUE",
   });
-  return { id, planId: plan.id };
+  return { id, planId };
 }
 type Placement = Prisma.SemesterPlacementGetPayload<{ include: { revisions: true } }>;
 const placementOf = (id: string): Promise<Placement> =>
@@ -169,6 +173,72 @@ void describe("the class formation and the registration", () => {
     assert.deepEqual(await school.page(student), page);
   });
 });
+
+/** The days of the next semester, through the calendar. */
+const lastDayTo = async (through: string): Promise<void> => {
+  const period = await school.database.period.findUniqueOrThrow({ where: { id: semesterId } });
+  const change = {
+    action: "period" as const,
+    id: semesterId,
+    name: period.name,
+    from: "2027-01-01",
+    through,
+    expectedUpdatedAt: period.updatedAt.toISOString(),
+  };
+  const { changes } = as().calendar.academic;
+  const preview = await changes.preview(change);
+  await changes.confirm({
+    change,
+    fingerprint: preview.fingerprint,
+    commandId: randomUUID(),
+    confirmationText: preview.confirmationPhrase ?? undefined,
+  });
+};
+void it("publishes while the days of the semester change, and ends with the new ones", async () => {
+  for (const through of ["2027-06-25", "2027-06-30", "2027-06-25", "2027-06-30"]) {
+    const { student, stay } = await withStay();
+    const place = await proposal(student, stay);
+    // Both may start first. The dates may ask to be confirmed again, and neither may lock the other.
+    const dates = lastDayTo(through).catch((error: Error & { code?: string }) => {
+      if (error.code !== "CONFLICT") throw error;
+      return "again" as const;
+    });
+    const [, answer] = await Promise.all([publish(place), dates]);
+    if (answer === "again") await lastDayTo(through);
+    const { registrations } = await asFromScratch(school, student);
+    assert.deepEqual(
+      registrations.map((row) => row.endsOn!.toISOString().slice(0, 10)).toSorted(),
+      ["2026-12-31", through],
+    );
+  }
+});
+
+/** Without a contract, once the class is over nothing current ties the risk to the proposal. */
+const dissolved = async (): Promise<{ student: string; stay: string; id: string }> => {
+  const { student, stay } = await withStay();
+  school.script("--write");
+  const { id } = await proposal(student, stay);
+  await raise(id);
+  const { classId } = await school.database.enrollment.findUniqueOrThrow({ where: { id: stay } });
+  await as().semesterOrganization.dissolveClass({ id: classId });
+  return { student, stay, id };
+};
+const move = async (id: string): Promise<void> => {
+  const planId = await plannedClass();
+  const { version } = await placementOf(id);
+  await as().semesterOrganization.central.decide({
+    semesterId,
+    action: "move",
+    planId,
+    planVersion: 1,
+    selection: [{ id, version }],
+  });
+};
+const central = async (student: string): Promise<boolean> => {
+  const board = await as().semesterOrganization.central.board({ semesterId });
+  const person = board.people.find((row) => row.studentId === student)!;
+  return person.riskActive;
+};
 
 void describe("the risk of leaving", () => {
   void it("lives on the registration, and the formation keeps the reason and the history", async () => {
@@ -266,5 +336,125 @@ void describe("the risk of leaving", () => {
       [true],
     );
     assert.equal(await seen(id), true);
+  });
+
+  void it("stays in sight when the class is dissolved and the proposal loses its origin", async () => {
+    const { student, id } = await dissolved();
+    assert.equal(await seen(id), true);
+    await move(id);
+    const moved = await placementOf(id);
+    assert.equal(moved.sourceEnrollmentId, null);
+    assert.equal(lastRisk(moved), true);
+    assert.equal(await seen(id), true);
+    assert.equal(await central(student), true);
+    school.script("--write");
+    assert.deepEqual(await risks(student), [true]);
+    assert.equal(await seen(id), true);
+    await resolve(id);
+    assert.equal(await seen(id), false);
+    assert.equal(await central(student), false);
+    assert.deepEqual(await risks(student), [false]);
+  });
+
+  void it("stays in sight when the student goes on from another class", async () => {
+    const { student, id } = await dissolved();
+    const next = await school.stay(student, { entry: "2026-08-16", half: 2 });
+    school.script("--write");
+    const progress = await school.database.pedagogicalProgress.findFirstOrThrow({
+      where: { enrollmentId: next },
+    });
+    const { version, planId } = await placementOf(id);
+    await as().semesterOrganization.savePlacement({
+      id,
+      version,
+      semesterId,
+      studentId: student,
+      planId,
+      stageId,
+      sourceProgressId: progress.id,
+      mode: "CONTINUE",
+    });
+    const placed = await placementOf(id);
+    assert.equal(placed.sourceEnrollmentId, next);
+    assert.equal(await seen(id), true);
+    await resolve(id);
+    assert.equal(await seen(id), false);
+    assert.deepEqual(await risks(student), [false, false]);
+  });
+
+  void it("stays in sight after a renewal under the same class, with its period", async () => {
+    const student = await school.student();
+    const contract = await school.contract(student, { term: ["2026-07-01", "2026-09-30"] });
+    const stay = await school.stay(student, { entry: "2026-07-05", half: 2 });
+    school.script("--write");
+    const { id } = await proposal(student, stay);
+    await raise(id);
+    await school.contract(student, { term: ["2026-10-01", "2027-05-31"], renewedFromId: contract });
+    school.script("--write");
+    assert.equal(await seen(id), true);
+    const board = await as().semesterOrganization.central.board({ semesterId });
+    const person = board.people.find((row) => row.studentId === student)!;
+    assert.deepEqual(person.risks, [{ id: contract, start: "2026-07-01", end: "2026-09-30" }]);
+    await resolve(id);
+    assert.equal(await seen(id), false);
+    assert.deepEqual(await risks(student), [false, false]);
+  });
+
+  void it("is only closed for the period somebody named", async () => {
+    const { student, stay } = await withStay(LONG);
+    const other = await school.contract(student, { term: LONG });
+    school.script("--write");
+    const { id } = await proposal(student, stay);
+    await school.database.registration.updateMany({
+      where: { studentId: student },
+      data: { risk: true },
+    });
+    await assert.rejects(resolve(id), /mais de um período/u);
+    assert.deepEqual(await risks(student), [true, true]);
+    const { version } = await placementOf(id);
+    await as().semesterOrganization.recordCase({
+      id,
+      semesterId,
+      eventId: randomUUID(),
+      version,
+      kind: "REVIEW",
+      reassessment: "RESOLVED",
+      risks: [other],
+    });
+    const { registrations } = await savedOf(school, student);
+    assert.deepEqual(
+      registrations.filter((row) => row.risk).map((row) => row.id === other),
+      [false],
+    );
+    assert.equal(await seen(id), true);
+    await resolve(id);
+    assert.equal(await seen(id), false);
+  });
+
+  void it("marked on the student's page tells the formation why, and closes there too", async () => {
+    const { student, stay } = await withStay(LONG);
+    school.script("--write");
+    const { id } = await proposal(student, stay);
+    const save = async (risk: boolean): Promise<void> => {
+      const ledger = await school.page(student);
+      const [enrollment] = ledger.enrollments;
+      await as().finance.saveStudentLedger({
+        studentId: student,
+        commandId: randomUUID(),
+        version: ledger.version,
+        text: risk ? "Risco marcado" : "Risco retirado",
+        enrollments: { put: [{ ...enrollment!, risk }], remove: [] },
+        charges: { put: [], remove: [] },
+        ...(risk && { risks: [{ enrollmentId: enrollment!.id, reason: "FINANCIAL" as const }] }),
+      });
+    };
+    await save(true);
+    const board = await as().semesterOrganization.central.board({ semesterId });
+    const person = board.people.find((row) => row.studentId === student)!;
+    assert.equal(person.teamRisk, "FINANCIAL");
+    assert.equal(lastRisk(await placementOf(id)), true);
+    await save(false);
+    assert.equal(await seen(id), false);
+    assert.equal(lastRisk(await placementOf(id)), false);
   });
 });
