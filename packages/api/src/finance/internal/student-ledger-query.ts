@@ -89,6 +89,7 @@ export type LedgerRows = {
   renegotiations: (Omit<Details["renegotiations"][number], "enrollmentId"> & {
     contractId: string;
   })[];
+  soldBooks: Details["soldBooks"];
   /** Of the newest charge without a contract. */
   lastPayer: Payer | null;
   classes: { id: string; name: string }[];
@@ -307,6 +308,20 @@ const optionsJson = (input: Pick<Reader, "today">): Prisma.Sql => Prisma.sql`
         'actorName', actor_name
       ) order by created_at desc, id), '[]') from "ContractRenegotiation"
         where contract_id in (select id from contract) and deleted_at is null),
+      'soldBooks', (select coalesce(json_agg(json_build_object(
+        'stageId', stage_id, 'orderId', id, 'on', sold_on
+      ) order by stage_id), '[]') from (
+        select distinct on (book.stage_id) book.stage_id, "order".id,
+          ("order".created_at at time zone 'America/Sao_Paulo')::date as sold_on
+        from own_order
+        join "Order" "order" on "order".id = own_order.id and "order".cancelled_at is null
+        join "MaterialOrder" material on material.order_id = "order".id
+        cross join lateral (
+          select stage_id from "MaterialOrderItem" where order_id = "order".id
+          union select material.stage_id
+        ) book
+        order by book.stage_id, "order".created_at desc, "order".id
+      ) sold),
       'lastPayer', (select json_build_object('id', payer.id, 'name', payer.name)
         from own_order join "Order" "order" on "order".id = own_order.id
         join "Payer" payer on payer.id = "order".payer_id and payer.deleted_at is null

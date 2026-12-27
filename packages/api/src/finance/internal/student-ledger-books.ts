@@ -1,5 +1,6 @@
-import { TRPCError } from "@trpc/server";
 import type { Prisma } from "@lazuli/db";
+import { studentMaterialSaleWhere } from "@lazuli/db/material-purchases";
+import { saoPauloDateOnly } from "@lazuli/domain";
 import {
   z,
   type ContractMaterialInput,
@@ -12,12 +13,13 @@ import {
   materialCatalogScope,
   materialCreateData,
 } from "./contract-materials.js";
-import { assertBooksNotSold } from "./material-resale.js";
+import { lockMaterialSales } from "./material-resale.js";
 import { readMaterialPrice } from "./settings.js";
 import type { LedgerContext } from "./student-ledger-context.js";
 import { chargeTitle, type Facts } from "./student-ledger-facts.js";
 import { createLedgerOrder, NO_LINK } from "./student-ledger-orders.js";
 import { linkOf, recordEnrollment } from "./student-ledger-registration.js";
+import { dateBR } from "./shared.js";
 
 /** The line of the contract's list of books that a sale filled, to be emptied when it goes back. */
 const slotSchema = z
@@ -30,29 +32,74 @@ const soldBooksSchema = z.array(
       stageId: z.string().uuid(),
       contractId: z.string().uuid().nullable(),
       slot: slotSchema.nullable(),
+      /** The sales of the same book that stood when this one was confirmed. */
+      soldBefore: z.array(z.string().uuid()).default([]),
     })
     .strict(),
 );
 export type SoldBook = z.infer<typeof soldBooksSchema>[number];
 type Asked = LedgerContext["books"][number];
 type Slot = SoldBook["slot"];
+type Sale = { id: string; contractId: string | null; on: string };
 
 const FULL_PCT = 100;
 const BOOK_REPEATED = "O mesmo livro aparece duas vezes. Atualize a página e tente de novo.";
 
 export const readSoldBooks = (value: Prisma.JsonValue): SoldBook[] => soldBooksSchema.parse(value);
 
-/** The same rule and words of every other sale, but nothing here became stale. */
-async function assertNotSold(
+/** The student's standing sales of the book, newest first, held until the end. */
+async function salesOf(
   { database, studentId }: LedgerContext,
   stageId: string,
-): Promise<void> {
-  try {
-    await assertBooksNotSold(database, { studentId, stageIds: [stageId] });
-  } catch (error) {
-    throw error instanceof TRPCError ? badRequest(error.message) : error;
-  }
+): Promise<[Sale, ...Sale[]] | []> {
+  await lockMaterialSales(database, studentId);
+  const rows = await database.materialOrder.findMany({
+    where: {
+      AND: [
+        studentMaterialSaleWhere([studentId]),
+        { OR: [{ stageId }, { items: { some: { stageId } } }] },
+      ],
+    },
+    orderBy: [{ order: { createdAt: "desc" } }, { orderId: "asc" }],
+    select: { order: { select: { id: true, contractId: true, createdAt: true } } },
+  });
+  const [newest, ...older] = rows.map(({ order: { id, contractId, createdAt } }) => ({
+    id,
+    contractId,
+    on: saoPauloDateOnly(createdAt),
+  }));
+  return newest ? [newest, ...older] : [];
 }
+
+const alreadySold = async (
+  { database }: LedgerContext,
+  { stageId, on }: { stageId: string; on: string },
+): Promise<string> => {
+  const stage = await database.stage.findUnique({
+    where: { id: stageId },
+    select: { name: true },
+  });
+  return `O livro ${stage?.name ?? "escolhido"} já foi vendido para este aluno em ${dateBR(on)}.`;
+};
+
+/** Another copy is sold only by who saw the last sale and confirmed it. */
+async function assertConfirmed(
+  context: LedgerContext,
+  { book, sales }: { book: Asked; sales: Sale[] },
+): Promise<void> {
+  const [newest] = sales;
+  if (!newest || newest.id === book.soldBeforeId) return;
+  const sold = await alreadySold(context, { stageId: book.stageId, on: newest.on });
+  throw badRequest(`${sold} Para vender outro, confirme que é mais um.`);
+}
+
+const booksRecorded = async ({ database, studentId }: LedgerContext): Promise<SoldBook[]> => {
+  const changes = await database.studentLedgerChange.findMany({
+    where: { studentId },
+    select: { books: true },
+  });
+  return changes.flatMap(({ books }) => readSoldBooks(books));
+};
 
 const agreedMaterial = (
   stageId: string,
@@ -99,11 +146,32 @@ async function claimSlot(
   return { contractId, semester: filled.semester, created: known === undefined };
 }
 
+/**
+ * A contract lists a book once, however many copies it sold. The other copies share the line of
+ * the first, and it is emptied with the last of them.
+ */
+async function slotFor(
+  context: LedgerContext,
+  { contractId, stageId, sales }: { contractId: string | null; stageId: string; sales: Sale[] },
+): Promise<Slot> {
+  const shared = sales.filter((sale) => contractId && sale.contractId === contractId);
+  if (shared.length === 0) return claimSlot(context, { contractId, stageId });
+  const recorded = await booksRecorded(context);
+  return (
+    recorded.find(
+      (row) => row.slot && row.stageId === stageId && shared.some(({ id }) => id === row.orderId),
+    )?.slot ?? null
+  );
+}
+
 async function freeSlot(
-  { database }: LedgerContext,
-  { slot, stageId }: Pick<SoldBook, "slot" | "stageId">,
+  context: LedgerContext,
+  { slot, stageId, orderId }: SoldBook,
 ): Promise<void> {
   if (!slot) return;
+  const { database } = context;
+  const sales = await salesOf(context, stageId);
+  if (sales.some((sale) => sale.id !== orderId && sale.contractId === slot.contractId)) return;
   const { contractId, semester, created } = slot;
   const where = { contractId, semester, stageId };
   await (created
@@ -174,10 +242,11 @@ async function sellBook(
   const enrollment = enrollments.find(({ id }) => id === enrollmentId);
   if (enrollment) await recordEnrollment(context, enrollment);
   const link = enrollmentId ? await linkOf(context, enrollmentId) : NO_LINK;
-  await assertNotSold(context, stageId);
+  const sales = await salesOf(context, stageId);
+  await assertConfirmed(context, { book, sales });
   const cents = charges.reduce((sum, row) => sum + row.cents, 0);
   const material = await materialOf(context, { book, cents });
-  const slot = await claimSlot(context, { contractId: link.contractId, stageId });
+  const slot = await slotFor(context, { contractId: link.contractId, stageId, sales });
   const orderId = await createLedgerOrder(context, {
     kind: "MATERIAL",
     description: null,
@@ -189,7 +258,8 @@ async function sellBook(
     material,
   });
   for (const { id } of charges) context.orders.set(id, orderId);
-  return { orderId, stageId, contractId: link.contractId, slot };
+  const soldBefore = sales.map(({ id }) => id);
+  return { orderId, stageId, contractId: link.contractId, slot, soldBefore };
 }
 
 /**
@@ -223,13 +293,34 @@ export async function takeBackBooks(context: LedgerContext, books: SoldBook[]): 
   });
 }
 
+/** Two copies were confirmed when one of them was sold with the other in sight. */
+async function assertStillConfirmed(
+  context: LedgerContext,
+  { book, sales }: { book: SoldBook; sales: Sale[] },
+): Promise<void> {
+  if (sales.length === 0) return;
+  const recorded = await booksRecorded(context);
+  const after = new Set(
+    recorded
+      .filter(({ soldBefore }) => soldBefore.includes(book.orderId))
+      .map(({ orderId }) => orderId),
+  );
+  const unseen = sales.find(({ id }) => !after.has(id) && !book.soldBefore.includes(id));
+  if (!unseen) return;
+  const sold = await alreadySold(context, { stageId: book.stageId, on: unseen.on });
+  throw badRequest(
+    `${sold} Refazer venderia outro sem ninguém confirmar. Se for mais um, use “Lançar cobrança”.`,
+  );
+}
+
 /** Redoing sells it again, unless it was sold another way in the meantime. */
 export async function sellAgain(context: LedgerContext, books: SoldBook[]): Promise<SoldBook[]> {
   const { database, actor } = context;
   const sold: SoldBook[] = [];
   for (const book of books) {
-    await assertNotSold(context, book.stageId);
-    sold.push({ ...book, slot: await claimSlot(context, book) });
+    const sales = await salesOf(context, book.stageId);
+    await assertStillConfirmed(context, { book, sales });
+    sold.push({ ...book, slot: await slotFor(context, { ...book, sales }) });
     await database.order.update({
       where: { id: book.orderId },
       data: { deletedAt: null, updatedById: actor.id },

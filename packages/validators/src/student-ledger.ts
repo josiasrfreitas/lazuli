@@ -196,6 +196,8 @@ const ledgerDetailsSchema = z
         })
         .strict(),
     ),
+    /** Catalog books the student already has a sale of: the newest one, to be told before another. */
+    soldBooks: z.array(z.object({ stageId: id, orderId: id, on: civilDateSchema }).strict()),
     /** Terms given to one charge, newest first. An undone one stays in the history. */
     agreements: z.array(
       z
@@ -364,6 +366,8 @@ const bookSaleSchema = z
   .object({
     stageId: id,
     chargeIds: z.array(id).max(MAX_ROWS),
+    /** The sale in `soldBooks` that was seen and confirmed, when the student already has the book. */
+    soldBeforeId: id.optional(),
     /** Of a free book; any other belongs where its charges do. */
     enrollmentId: id.nullable().optional(),
     scholarshipAgreement: z

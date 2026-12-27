@@ -196,7 +196,57 @@ void test("a free book has no charge, counts as acquired and can be undone and r
     await page.revert(change);
     // Sold another way meanwhile, the free one does not come back.
     await page.save(page.ledger, { books: [{ ...books[0]!, enrollmentId: null }] });
-    await assert.rejects(page.revert(change), /já foi vendido para este aluno/);
+    await assert.rejects(page.revert(change), /já foi vendido .* use “Lançar cobrança”/);
+  });
+});
+
+void test("a lost book is sold again once the last sale is confirmed, each with its own order", async () => {
+  await scenario(contract, async (scene) => {
+    const { tx, contractId } = scene;
+    const page = await ledgerPage(scene);
+    const stageId = await catalogBook(scene);
+    const { id: enrollmentId } = page.ledger.enrollments[0]!;
+    const copy = (soldBeforeId?: string): Facts & { extra: Extra } => {
+      const row = newCharge({ kind: "MATERIAL", description: "Essentials 1", enrollmentId });
+      const books = [{ stageId, chargeIds: [row.id], ...(soldBeforeId && { soldBeforeId }) }];
+      return { ...plus(page.ledger, row), extra: { books } };
+    };
+    const last = (): string | undefined =>
+      page.ledger.details.soldBooks.find((row) => row.stageId === stageId)?.orderId;
+    const sell = async (): Promise<string> => {
+      const { extra, ...wanted } = copy(last());
+      await page.save(wanted, extra);
+      return lastChange(page.ledger);
+    };
+    const standing = async (): Promise<[number, number]> => [
+      await tx.materialOrder.count({ where: { stageId, order: { deletedAt: null } } }),
+      await tx.contractBook.count({ where: { contractId, stageId } }),
+    ];
+    const first = await sell();
+    const firstOrder = last();
+    const { extra, ...unconfirmed } = copy();
+    await assert.rejects(
+      page.save(unconfirmed, extra),
+      /Essentials 1 já foi vendido para este aluno em \d{2}\/\d{2}\/\d{4}\. Para vender outro/,
+    );
+    await assertAdds(page, copy(last()));
+    const second = lastChange(page.ledger);
+    assert.notEqual(last(), firstOrder);
+    // Only who saw the newest sale confirms the next one.
+    const { extra: old, ...third } = copy(firstOrder);
+    await assert.rejects(page.save(third, old), /já foi vendido/);
+    assert.deepEqual(await standing(), [2, 1]);
+    // In any order, the contract keeps the book while there is a copy, and loses it with the last.
+    await page.revert(first);
+    assert.deepEqual(await standing(), [1, 1]);
+    await page.revert(first);
+    assert.deepEqual(await standing(), [2, 1]);
+    await page.revert(first);
+    await page.revert(second);
+    assert.deepEqual(await standing(), [0, 0]);
+    await page.revert(second);
+    await page.revert(first);
+    assert.deepEqual(await standing(), [2, 1]);
   });
 });
 
@@ -264,7 +314,10 @@ void test("a contract takes one fee, in any number of installments", async () =>
     const where = { contractId: scene.contractId, kind: "ENROLLMENT_FEE" as const };
     const orders = await scene.tx.order.findMany({ where, select: { installmentCount: true } });
     assert.deepEqual(orders, [{ installmentCount: 3 }]);
-    await assert.rejects(page.save(plus(page.ledger, newCharge(fee))), /já tem taxa de matrícula/);
+    await assert.rejects(
+      page.save(plus(page.ledger, newCharge(fee))),
+      /já tem taxa, de R\$\s270,00\. Mude .* “Avulsa”/,
+    );
   });
 });
 
