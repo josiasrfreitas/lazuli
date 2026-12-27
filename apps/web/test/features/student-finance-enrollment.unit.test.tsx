@@ -19,6 +19,7 @@ import { OPEN, TODAY, chargeId, studentLedger, tuition } from "../support/studen
 // After the DOM is there: the components look for it as they load.
 const { toastManager } = await import("@lazuli/ui");
 const { offeredIn } = await import("../../src/features/students/finance/going.js");
+const { savingOf } = await import("../../src/features/students/finance/sheet-save.js");
 const sheetState = await import("../../src/features/students/finance/sheet-state.js");
 afterEach(closePage);
 
@@ -361,14 +362,14 @@ void test("a free book is written without a charge, and the order by hand is kep
   assert.equal(sheetState.unfinished(state, { ...state, rows: [] })?.id, freeBook.id);
   state = { ...state, gifts: { [freeBook.id]: " Bolsa integral " } };
   assert.equal(sheetState.unfinished(state, { ...state, rows: [] }), null);
-  const written = sheetState
-    .ledgerFrom(studentLedger(), state, target)
-    .charges.filter(({ kind }) => kind === "MATERIAL");
+  const written = savingOf(studentLedger(), { state, target }).next.charges.filter(
+    ({ kind }) => kind === "MATERIAL",
+  );
   assert.deepEqual(
     written.map(({ id }) => id),
     [paidBook.id],
   );
-  assert.deepEqual(sheetState.extrasOf(state).books, [
+  assert.deepEqual(savingOf(studentLedger(), { state, target }).extras.books, [
     { stageIds: [SECOND], chargeIds: [paidBook.id] },
     {
       stageIds: [FIRST],

@@ -184,7 +184,7 @@ function PaymentRound({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{copyPt.registerPayment}</DialogTitle>
+        <DialogTitle>{copyPt.receive}</DialogTitle>
         <DialogDescription>{whoPaid(paymentReceipts(state))}</DialogDescription>
       </DialogHeader>
       <PaymentForm
@@ -448,6 +448,11 @@ function PaymentFooter({
 const hasFee = (receipts: PaymentReceipt[]): boolean =>
   receipts.some((receipt) => receipt.fee !== null && receipt.fee.feeCents > 0);
 
+function totalCharges({ interest, lateFee }: { interest: number; lateFee: number }): string {
+  if (lateFee <= 0) return copyPt.formatPayTotalInterest;
+  return interest > 0 ? copyPt.formatPayTotalFees : copyPt.formatPayTotalLateFee;
+}
+
 /** Only totals nobody can read elsewhere: nothing for one plain charge. */
 function TotalsLine({ receipts }: { receipts: PaymentReceipt[] }): ReactElement {
   const lines = receipts.flatMap((receipt) => receipt.lines);
@@ -464,14 +469,17 @@ function TotalsLine({ receipts }: { receipts: PaymentReceipt[] }): ReactElement 
       sum + (quote && line.forgivenCents === 0 ? chargedInterestCents({ ...line, quote }) : 0),
     0,
   );
+  const lateFee = lines.reduce((sum, line) => sum + (line.manual?.lateFeeCents ?? 0), 0);
   const remaining = lines.reduce((sum, line) => sum + (line.quote?.remainingCents ?? 0), 0);
   return (
     <p className={cn(styles.totals, styles.meta, styles.quote)} aria-live="polite">
       {formatMessage(copyPt.formatPayCharges, lines.length)}
-      {interest > 0 && (
+      {interest + lateFee > 0 && (
         <>
           {" · "}
-          <Value>{formatMessage(copyPt.formatPayTotalInterest, money(interest))}</Value>
+          <Value>
+            {formatMessage(totalCharges({ interest, lateFee }), money(interest + lateFee))}
+          </Value>
         </>
       )}
       {remaining > 0 && (

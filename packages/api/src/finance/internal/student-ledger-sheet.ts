@@ -98,21 +98,29 @@ async function wasUndone(
 async function priorOf(
   context: LedgerContext,
   { now, renews }: { now: Known; renews: string | undefined },
-): Promise<Prior | null> {
-  if (renews === undefined) return null;
+): Promise<{ prior: Prior | null; renewedFromId: string | null }> {
+  if (renews === undefined) return { prior: null, renewedFromId: null };
   const { database, studentId } = context;
   const enrollment = now.enrollments.find(({ id }) => id === renews);
   if (!enrollment) throw badRequest("A matrícula renovada não existe mais. Atualize a página.");
   await recordEnrollment(context, enrollment);
   const { contractId } = enrollment;
+  // A contract from before enrollments existed only gets its own once something is written.
+  if (contractId) await settleRegistrations(database, [studentId]);
+  const prior = contractId
+    ? await database.contract.findUnique({ where: { id: contractId } })
+    : null;
+  const renewedFromId = contractId ? (prior?.registrationId ?? null) : renews;
   const renewals =
-    (await database.registration.count({ where: { studentId, renewedFromId: renews } })) +
+    (renewedFromId
+      ? await database.registration.count({ where: { studentId, renewedFromId } })
+      : 0) +
     (contractId
       ? await database.contract.count({ where: { renewedFromId: contractId, terminatedAt: null } })
       : 0);
   if (renewals > 0)
     throw conflict("Esta matrícula já foi renovada. Atualize a página e confira a renovação.");
-  return contractId ? database.contract.findUnique({ where: { id: contractId } }) : null;
+  return { prior, renewedFromId };
 }
 
 /** The percentage already agreed somewhere wins over the one worked out from the money. */
@@ -304,7 +312,7 @@ export async function writeSheet(
   if (!sheet) return false;
   const enrollment = assertSheet({ ...context, sheet }, { now, wanted });
   const { id, contractId, start, end } = enrollment;
-  const prior = await priorOf(context, { now, renews: sheet.renews });
+  const { prior, renewedFromId } = await priorOf(context, { now, renews: sheet.renews });
   const payerId = context.payerId ?? now.details.payer?.id ?? null;
   if (await wasUndone(context, enrollment)) {
     await database.registration.update({
@@ -323,7 +331,7 @@ export async function writeSheet(
         studentId,
         startsOn: toDateOnly(start),
         endsOn: toDateOnly(end),
-        renewedFromId: sheet.renews ?? null,
+        renewedFromId,
         createdById: actor.id,
         updatedById: actor.id,
       },

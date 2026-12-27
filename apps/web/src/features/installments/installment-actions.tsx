@@ -23,35 +23,27 @@ export function InstallmentRowActions({
 }): ReactJSX.Element | null {
   const actions = useContext(InstallmentActionsContext);
   if (!actions) return null;
-  const disabled = row.collectibleBalanceCents <= 0;
+  const disabled = row.status !== "PAID" && row.collectibleBalanceCents <= 0;
   const identity = formatMessage(
     copyPt.formatInstallmentOfDue,
     row.sequenceNumber,
     row.payer.name,
     formatDateOnlyBR(row.dueDate),
   );
-  if (row.status === "PAID")
-    return (
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        aria-label={formatMessage(copyPt.formatViewProofOfPayment, identity)}
-        onClick={() => actions.viewProof(row)}
-      >
-        <FileText aria-hidden="true" /> {copyPt.seeProof}
-      </Button>
-    );
   if (row.status === "WAIVED") return null;
+  const paid = row.status === "PAID";
   return (
     <TooltipProvider>
       <div className="flex items-center justify-end gap-1">
-        {[
-          { label: copyPt.registerPayment, Icon: DollarSign, action: actions.receive },
-          ...(isNegotiableInstallment(row)
-            ? [{ label: copyPt.negotiate, Icon: Handshake, action: actions.negotiate }]
-            : []),
-        ].map(({ label, Icon, action }) => (
+        {(paid
+          ? [{ label: copyPt.seeProof, Icon: FileText, action: actions.viewProof }]
+          : [
+              { label: copyPt.receive, Icon: DollarSign, action: actions.receive },
+              ...(isNegotiableInstallment(row)
+                ? [{ label: copyPt.negotiate, Icon: Handshake, action: actions.negotiate }]
+                : []),
+            ]
+        ).map(({ label, Icon, action }) => (
           <Tooltip key={label}>
             <TooltipTrigger
               render={

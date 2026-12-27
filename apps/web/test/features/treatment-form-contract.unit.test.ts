@@ -144,6 +144,7 @@ void it("accepts the server preview only when it has the numbers on screen", () 
     previousDueDate: row.dueDate,
     newDueDate: null,
     chargesCents: 1000,
+    lateFeeCents: 0,
     reductionCents: 500,
     balanceCents: 101_000,
     resultingBalanceCents: 100_500,

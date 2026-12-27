@@ -7,6 +7,7 @@ import { TableFilters, type TableFilterField } from "@lazuli/ui";
 import { orderKindSchema } from "@lazuli/validators";
 import { TableSearch } from "~/components/table-search";
 import { trpc } from "~/lib/trpc";
+import { useCompactColumns } from "~/lib/use-compact-columns";
 import {
   queryInput,
   INSTALLMENT_STATUSES,
@@ -26,10 +27,10 @@ function SearchField({
   onSearch: (value: string) => void;
 }): ReactElement {
   return (
-    <div className="w-full sm:w-44 lg:w-64 2xl:w-80">
+    <div className="min-w-40 flex-1 sm:w-44 sm:flex-none lg:w-64 2xl:w-80">
       <TableSearch
-        label={copyPt.searchPerPayerOrPayee}
-        placeholder={copyPt.searchPerPayerOrPayee}
+        label={copyPt.searchStudentOrPayer}
+        placeholder={copyPt.searchStudentOrPayer}
         maxLength={SEARCH_MAX_LENGTH}
         value={search}
         onCommit={onSearch}
@@ -136,6 +137,7 @@ export function InstallmentsControls({
     { id: filters.studentId ?? "" },
     { enabled: Boolean(filters.studentId) },
   );
+  const compact = useCompactColumns();
   const filterFields = [
     ...studentFilterFields({ filters, onFilters, studentName: student.data?.contact.fullName }),
     ...payerFilterFields({ filters, onFilters, payerName }),
@@ -143,7 +145,7 @@ export function InstallmentsControls({
     originField({ filters, onFilters }),
     dueField({ filters, onFilters }),
     amountField({ filters, onFilters }),
-  ];
+  ].map((field) => (compact ? { ...field, promoted: false } : field));
   return (
     <div className="flex flex-wrap items-center gap-2 2xl:gap-3">
       <TableExportButton

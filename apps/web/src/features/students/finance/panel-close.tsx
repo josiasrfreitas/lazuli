@@ -125,6 +125,7 @@ function Ends({
       sentence={sentence}
       title={copyPt.endAction}
       tone="destructive"
+      whole
     >
       {children}
       <div className={styles.grid}>
@@ -457,6 +458,7 @@ function WrongRecord({
       }
       title={copyPt.endAction}
       tone="destructive"
+      whole
     >
       {children}
       <div className={styles.enter}>

@@ -382,6 +382,32 @@ void test("renewing keeps the enrollment of today and does all that Renovar did"
   });
 });
 
+void test("a contract from before enrollments existed is renewed all the same", async () => {
+  await world(async (input) => {
+    const { page, tx, school } = input;
+    const { studentId, contractId } = school;
+    await tx.contract.updateMany({ where: { studentId }, data: { registrationId: null } });
+    await tx.registrationEnrollment.deleteMany({ where: { registration: { studentId } } });
+    await tx.registration.deleteMany({ where: { studentId } });
+    const before = page.ledger;
+    const sent = await renewal(input);
+    const written = await saved(input, sent);
+    const row = await tx.registration.findUniqueOrThrow({ where: { id: sent.row.id } });
+    assert.equal(row.renewedFromId, contractId);
+    const changeId = written.changes.at(-1)!.id;
+    await page.revert(changeId);
+    assert.deepEqual(seen(page.ledger), seen(before));
+    // The old contract keeps the enrollment it was given, the same the deploy script gives it.
+    const kept = await tx.registration.findMany({ where: { studentId } });
+    assert.deepEqual(
+      kept.map(({ id, backfillReason }) => [id, backfillReason]),
+      [[contractId, "CONTRACT"]],
+    );
+    await page.revert(changeId);
+    assert.deepEqual(seen(page.ledger), seen(written));
+  });
+});
+
 void test("the open proposal of the class formation is confirmed and opens again", async () => {
   await world(async (input) => {
     const { tx, school, stages, nextClassId } = input;

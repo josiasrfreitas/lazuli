@@ -1,5 +1,7 @@
 # Receivables presentation
 
+On a phone (under 640 px) each line shows student, due date, amount and status without scrolling sideways, with origin and sequence below; the line opens the charge on the student page. The rules below are for the full table.
+
 Keep monetary cells on one line. Additional financial detail must not increase the height of a table row; use separate columns and hover/focus descriptions.
 
 - **Valor nominal** shows the original installment amount.

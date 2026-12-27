@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { changesBetween, type LedgerChange, type LedgerFacts } from "@lazuli/domain/student-ledger";
 import type {
-  ContinuityMoveInput,
   RevertStudentLedgerInput,
   SaveStudentLedgerInput,
   StudentLedger,
@@ -12,7 +11,7 @@ export type Ledger = StudentLedger;
 /** What a save does besides the money itself. */
 export type LedgerExtras = Pick<
   SaveStudentLedgerInput,
-  "others" | "payments" | "refunds" | "risks" | "closing"
+  "others" | "payments" | "refunds" | "risks" | "closing" | "sheet"
 > & {
   /** Sales of catalog books. No charge at all is a full scholarship, and says why. */
   books?: {
@@ -21,8 +20,6 @@ export type LedgerExtras = Pick<
     enrollmentId?: string | null;
     scholarshipAgreement?: string;
   }[];
-  /** How the student goes on from the class they are in. */
-  move?: ContinuityMoveInput;
   /** Asked only when the student's record has nobody. */
   payerId?: string;
   /** Sent after the save, to the payment it is of. */
