@@ -1,8 +1,10 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import { hasReceipt, type LedgerKind } from "@lazuli/domain/student-ledger";
+import { useRouter } from "next/navigation";
 import { Button, DialogTitle } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
+import { forgetTyped, keepTyped, typedDraft } from "~/lib/typed-drafts";
 import { formatMessage } from "../../../i18n/format-message";
 import { SessionExpired } from "../../shared/session-expired";
 import copyPt from "../../../i18n/pt";
@@ -42,6 +44,9 @@ const ACTION = {
   renew: copyPt.ledgerRenewEnrollment,
 };
 
+/** Kept while the person is on another page; the draft of the page itself goes away with it. */
+const AWAY = "sheet:new";
+
 /**
  * The whole enrollment on one sheet: its parts and what they add up to on the left, every
  * installment on the right. New, past, corrected and renewed enrollments are the same sheet.
@@ -59,11 +64,14 @@ export default function EnrollmentSheet({
   const { failure, dismiss } = store;
   const ledger = useLedger();
   const { mode, enrollmentId } = target;
+  const router = useRouter();
   const [initial] = useState(() => initialSheet(ledger, target, today));
   const [known] = useState(() => new Set(initial.rows.map(({ id }) => id)));
   const [state, write] = useState<SheetState>(() => {
     if (draft?.target.mode === mode && draft.target.enrollmentId === enrollmentId)
       return draft.state;
+    const away = mode === "new" ? typedDraft(ledger.studentId, AWAY) : null;
+    if (away) return away.value as SheetState;
     return target.combine ? withAgreement(initial, true, true) : initial;
   });
   const setState = useCallback(
@@ -96,7 +104,13 @@ export default function EnrollmentSheet({
   const totals = sheetTotals(state);
   const source = ledger.enrollments.find(({ id }) => id === enrollmentId);
   const close = (): void => {
-    setDraft(dirty ? { target, state } : null);
+    const { back, ...here } = target;
+    setDraft(dirty ? { target: here, state } : null);
+    if (mode === "new") forgetTyped(ledger.studentId, AWAY);
+    if (back) {
+      if (dirty) keepTyped(ledger.studentId, AWAY, { seen: null, value: state });
+      router.push(back);
+    }
     openSheet(null);
   };
   useEffect(() => {
@@ -133,6 +147,7 @@ export default function EnrollmentSheet({
       total > 0 ? `${did}, ${money(total)}` : did,
       () => {
         setDraft(null);
+        if (mode === "new") forgetTyped(ledger.studentId, AWAY);
         openSheet(null);
         open({ kind: "enrollment", id: sent.id });
       },

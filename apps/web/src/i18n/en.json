@@ -8240,7 +8240,6 @@
   "periodContractChoice": "Period contract",
   "contractStatusUpcoming": "Upcoming",
   "contractStatusEnded": "Ended",
-  "contractStatusCompleted": "Completed",
   "contractStatusTerminated": "Terminated",
   "contractStatusPaused": "Paused",
   "formatContractTerm": "Contract {0} → {1}",

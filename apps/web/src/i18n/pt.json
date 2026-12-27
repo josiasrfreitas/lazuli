@@ -8240,7 +8240,6 @@
   "periodContractChoice": "Contrato do período",
   "contractStatusUpcoming": "A começar",
   "contractStatusEnded": "Encerrado",
-  "contractStatusCompleted": "Concluído",
   "contractStatusTerminated": "Rescindido",
   "contractStatusPaused": "Pausado",
   "formatContractTerm": "Contrato {0} → {1}",

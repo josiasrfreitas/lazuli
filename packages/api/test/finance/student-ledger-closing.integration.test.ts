@@ -576,6 +576,11 @@ const withBook: Prepare = async ({ tx, school }) => {
       },
     },
   });
+  // Both stood side by side before the day of these tests, whatever the clock of the database says.
+  await tx.order.updateMany({
+    where: { contractId: school.contractId, kind: "MATERIAL" },
+    data: { createdAt: new Date("2026-01-05T12:00:00Z") },
+  });
 };
 const bookOrders = async (input: World): Promise<boolean[]> => {
   const { orders } = await booksOf(input);
