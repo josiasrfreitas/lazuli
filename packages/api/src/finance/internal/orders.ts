@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   addCalendarMonths,
   generateInstallments,
+  manyInstallmentsNotice,
   splitPrincipal,
   type GeneratedInstallment,
 } from "@lazuli/domain";
@@ -43,6 +44,8 @@ export type OrderSummary = {
   signedOrderArtifactId: string | null;
   /** Always filled when the kind is OTHER. */
   description: string | null;
+  /** Something unusual to show staff; the charge was accepted all the same. */
+  notice: string | null;
 };
 
 export type InstallmentSummary = {
@@ -73,6 +76,7 @@ export const orderSummarySelect = {
   principalAmountCents: true,
   startDate: true,
   dueDay: true,
+  installmentCount: true,
   signedOrderArtifactId: true,
   description: true,
 } as const;
@@ -93,6 +97,7 @@ export function summarizeOrder(order: LoadedOrder, payer: PayerName): OrderSumma
     dueDay: order.dueDay,
     signedOrderArtifactId: order.signedOrderArtifactId,
     description: chargeDescription(order),
+    notice: manyInstallmentsNotice(order.installmentCount ?? 1),
   };
 }
 

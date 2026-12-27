@@ -46,6 +46,15 @@ export class InstallmentGenerationError extends Error {
   }
 }
 
+const USUAL_INSTALLMENT_COUNT = 120;
+
+/** More than ten years of installments is unusual, and never refused. */
+export function manyInstallmentsNotice(installmentCount: number): string | null {
+  return installmentCount > USUAL_INSTALLMENT_COUNT
+    ? `Esta cobrança tem ${installmentCount} parcelas, mais de dez anos. Confira se a quantidade está certa.`
+    : null;
+}
+
 /** Next calendar occurrence of `dueDay` strictly after `startDate` (D-0011). */
 export function deriveFirstDueDate(input: { startDate: string; dueDay: number }): string {
   assertDueDay(input.dueDay);

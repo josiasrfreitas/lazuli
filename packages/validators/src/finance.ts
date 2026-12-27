@@ -27,7 +27,6 @@ const MAX_PAYMENT_METHOD_CODE_LENGTH = 64;
 export const MAX_PAYMENT_METHOD_NAME_LENGTH = 60;
 
 const MAX_PERSISTED_AMOUNT_CENTS = 2_147_483_647;
-const MAX_ORDER_INSTALLMENTS = 120;
 
 const requiredText = z.string().trim().min(1, REQUIRED_TEXT_MESSAGE);
 const optionalText = z.string().trim().min(1, REQUIRED_TEXT_MESSAGE).nullish();
@@ -366,7 +365,6 @@ const orderCommercialFieldsSchema = z.object({
     .number()
     .int("Quantidade de parcelas deve ser inteira.")
     .min(1, "Informe ao menos uma parcela.")
-    .max(MAX_ORDER_INSTALLMENTS, `Use até ${MAX_ORDER_INSTALLMENTS} parcelas.`)
     .default(1),
   /** First due date, on any day, past or future; the next installments follow it monthly. */
   firstDueDate: civilDateSchema.optional(),
