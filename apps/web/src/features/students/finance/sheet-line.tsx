@@ -64,6 +64,7 @@ export function LineCells({
   onAmount,
   onRemove,
   free = false,
+  open = false,
 }: {
   row: Charge;
   state: SheetState;
@@ -73,6 +74,8 @@ export function LineCells({
   onRemove: () => void;
   /** Nothing to receive. */
   free?: boolean;
+  /** Still without its amount, which it needs. */
+  open?: boolean;
 }): ReactElement {
   const name = chargeLabel(row);
   return (
@@ -85,15 +88,16 @@ export function LineCells({
           value={row.due}
         />
       </td>
-      <td data-amount>
+      <td data-amount data-open={open || undefined}>
         <Money
+          {...(open ? { placeholder: copyPt.ledgerNoAmount } : {})}
           label={formatMessage(copyPt.ledgerAmountOf, name)}
           onChange={onAmount}
           value={free ? 0 : row.cents || null}
         />
       </td>
       <CameIn name={name} row={row} setState={setState} state={state} />
-      <td className={styles.tick}>
+      <td className={styles.tick} data-label={copyPt.paidFeminine}>
         <Checkbox
           aria-label={formatMessage(copyPt.ledgerPaidMark, name)}
           checked={hasReceipt(row)}
