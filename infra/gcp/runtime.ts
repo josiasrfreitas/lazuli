@@ -179,6 +179,7 @@ export function runtime({
     {
       ...common,
       name: name + "-worker",
+      ...(environment === "staging" ? { labels: { environment } } : {}),
       scaling: { scalingMode: "MANUAL", manualInstanceCount: workerCount },
       template: {
         ...connection,
