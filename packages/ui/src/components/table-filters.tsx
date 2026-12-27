@@ -2,6 +2,7 @@
 import copyPt from "../i18n/pt.json";
 import { type ReactElement } from "react";
 import { ChevronDown, X } from "lucide-react";
+import { cn } from "../lib/utils";
 import { Button } from "./button";
 import { TableFilterLabel } from "./table-filter-label";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
@@ -162,10 +163,13 @@ export function TableFilterChips({
 function ClearAllFilters({
   active,
   onClearAll,
+  alone = false,
 }: {
   active: TableFilterField[];
   onClearAll: (() => void) | undefined;
-}): ReactElement {
+  alone?: boolean;
+}): ReactElement | null {
+  if (active.length === 0) return null;
   const clear =
     onClearAll ??
     (() => {
@@ -178,7 +182,10 @@ function ClearAllFilters({
           <Button
             variant="secondary"
             size="icon-sm"
-            className="rounded-l-none border-l-0 text-muted-foreground hover:text-destructive"
+            className={cn(
+              "text-muted-foreground hover:text-destructive",
+              !alone && "rounded-l-none border-l-0",
+            )}
             aria-label={copyPt.clearAllFilters}
             data-filter-clear=""
             onClick={clear}
@@ -195,10 +202,16 @@ function ClearAllFilters({
 type TableFiltersProps = {
   fields: TableFilterField[];
   onClearAll: () => void;
+  /** Left out where the row is tight: each filter already counts what it has on. */
+  activeMenu?: boolean;
 };
 
 /** Controlled composition: each listing owns URL state and supplies its field configuration. */
-export function TableFilters({ fields, onClearAll }: TableFiltersProps): ReactElement {
+export function TableFilters({
+  fields,
+  onClearAll,
+  activeMenu = true,
+}: TableFiltersProps): ReactElement {
   const secondary = fields.filter((field) => !field.promoted);
   const activeSecondaryCount = secondary.filter((field) => summary(field)).length;
   return (
@@ -212,7 +225,15 @@ export function TableFilters({ fields, onClearAll }: TableFiltersProps): ReactEl
         {secondary.length > 0 && (
           <MoreFilters fields={secondary} activeCount={activeSecondaryCount} />
         )}
-        <TableFilterChips fields={fields} onClearAll={onClearAll} />
+        {activeMenu ? (
+          <TableFilterChips fields={fields} onClearAll={onClearAll} />
+        ) : (
+          <ClearAllFilters
+            active={fields.filter((field) => summary(field))}
+            alone
+            onClearAll={onClearAll}
+          />
+        )}
       </div>
     </div>
   );

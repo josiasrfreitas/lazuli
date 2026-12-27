@@ -8,6 +8,7 @@ import {
   PopoverTrigger,
   toastManager,
 } from "@lazuli/ui";
+import { exitRiskReasonLabels } from "@lazuli/validators";
 
 import copyPt from "../../i18n/pt";
 import { trpc } from "~/lib/trpc";
@@ -27,8 +28,9 @@ function useActId(): { current: () => string; spent: () => void } {
   };
 }
 
+/** A risk already on the screen can always be taken off, whoever it was put on. */
 export const mayFlag = (person: Person): boolean =>
-  !person.entry && !person.exit && person.finishing !== "done";
+  person.riskActive || (!person.entry && !person.exit && person.finishing !== "done");
 
 /** The risks that were on the screen, so another one is never closed along. */
 type Seen = Pick<Person, "version" | "risks">;
@@ -121,13 +123,15 @@ function RemoveSignal({ person, risk }: { person: Person; risk: Risk }): ReactEl
         {risks.map((row) => (
           <Button
             key={riskKey(row)}
-            className="justify-start"
+            className="h-auto justify-start text-left whitespace-normal"
             disabled={risk.busy}
             onClick={() => remove([row])}
             size="sm"
             variant="secondary"
           >
-            {riskName(row)}
+            {[riskName(row), row.reason && exitRiskReasonLabels[row.reason]]
+              .filter(Boolean)
+              .join(": ")}
           </Button>
         ))}
       </PopoverContent>

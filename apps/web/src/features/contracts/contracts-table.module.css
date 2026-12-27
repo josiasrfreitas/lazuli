@@ -5,11 +5,8 @@
   background: var(--card);
 }
 
+/* Narrow lists name each field in the record itself. */
 .headings {
-  display: flex;
-  align-items: center;
-}
-.headings > span {
   display: none;
 }
 .group {
@@ -30,10 +27,12 @@
   min-width: 0;
 }
 
+/* The whole line opens the enrollment; what is missing keeps its own links above it. */
 .record {
+  position: relative;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem 0.75rem;
-  padding: 0.25rem 0.75rem 0.5rem;
+  padding: 0.375rem 0.75rem 0.5rem;
   font-size: 0.875rem;
   align-items: start;
 }
@@ -42,38 +41,75 @@
   border-top: 1px solid var(--border);
 }
 
+.record:hover {
+  background: var(--table-row-hover, var(--accent));
+}
+
+.record small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.open {
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+}
+
+.open::after {
+  position: absolute;
+  content: "";
+  inset: 0;
+}
+
+.open:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.open:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 .caption {
   display: block;
   color: var(--muted-foreground);
   font-size: 0.75rem;
 }
 
-.term time {
-  white-space: nowrap;
+.missing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+.missing > .caption {
+  flex-basis: 100%;
 }
 
-.material {
-  grid-column: 1;
+.missingLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.625rem;
+}
+
+.missing a,
+.class a,
+.actions a {
+  position: relative;
+  z-index: 1;
 }
 
 .actions {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 0.625rem;
+  position: absolute;
+  top: 0.25rem;
+  right: 0.5rem;
 }
 
-.materialLine {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-}
-.materialLine + .materialLine {
-  margin-block-start: 0.25rem;
-}
 .materialCode {
+  margin-left: 0.375rem;
   font-family: var(--lz-font-numeric);
   font-weight: 600;
   text-decoration: none;
@@ -84,20 +120,12 @@
   .record {
     align-items: center;
     padding-block: 0.5rem;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.3fr) max-content;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.3fr) 2rem;
   }
 
-  .term {
-    grid-column: 1;
-  }
-  .plan {
-    grid-column: 2;
-  }
-  .material {
-    grid-column: 3;
-  }
   .actions {
-    grid-column: 4;
+    position: static;
+    grid-column: 5;
   }
 }
 
@@ -105,19 +133,15 @@
   .headings,
   .group {
     display: grid;
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 0.9fr) minmax(
-        11rem,
-        1.1fr
-      ) 12rem;
+    grid-template-columns:
+      minmax(0, 1.4fr) minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 0.95fr) minmax(0, 1.35fr)
+      2rem;
     align-items: center;
     gap: 0.875rem;
   }
 
   .group {
     padding-inline: 1.25rem;
-  }
-  .headings > span {
-    display: inline;
   }
 
   .student {

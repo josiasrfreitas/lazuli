@@ -50,7 +50,7 @@ export function NewContractDialog({
             }
           >
             <DialogHeader data-contract-header="">
-              <DialogTitle>{copyPt.newContract}</DialogTitle>
+              <DialogTitle>{copyPt.ledgerNewEnrollment}</DialogTitle>
               <DialogDescription className="sr-only">
                 {copyPt.combineMonthlyAndMaterialAcquisition}
               </DialogDescription>
@@ -86,8 +86,8 @@ export function ContractsPage(): ReactElement {
   return (
     <>
       <DataTablePage
-        title={copyPt.contracts}
-        className="[&_[data-slot=data-table-page-toolbar]]:flex-nowrap [&_[data-slot=data-table-page-controls]]:min-w-0 [&_[data-slot=data-table-page-controls]]:flex-1"
+        title={copyPt.enrollments}
+        className="sm:[&_[data-slot=data-table-page-toolbar]]:flex-nowrap [&_[data-slot=data-table-page-controls]]:min-w-0 [&_[data-slot=data-table-page-controls]]:flex-1 max-sm:[&_[data-slot=data-table-page-controls]]:basis-full"
         controls={<ContractsToolbar filters={filters} onNew={() => setCreating(true)} />}
       >
         <ContractsTable filters={filters} />
@@ -95,7 +95,7 @@ export function ContractsPage(): ReactElement {
       <NewContractDialog
         open={creating}
         onOpenChange={setCreating}
-        onCreated={() => void utils.finance.listContracts.invalidate()}
+        onCreated={() => void utils.finance.listEnrollments.invalidate()}
       />
     </>
   );

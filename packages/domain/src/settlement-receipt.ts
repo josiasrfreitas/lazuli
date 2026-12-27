@@ -93,14 +93,16 @@ export function withoutCorrections(history: SettlementHistory): SettlementHistor
  */
 function recordedLast(request: ReceiptRequest): ReceiptRequest {
   const { history, recordedAt } = request;
-  const last = [
+  const rows = [
     ...history.payments,
     ...history.refunds,
     ...history.principalAdjustments,
     ...history.chargeAdjustments,
     ...history.postedInterest,
     ...history.suspensions,
-  ].reduce((latest, row) => Math.max(latest, Date.parse(row.recordedAt ?? recordedAt)), 0);
+  ];
+  let last = 0;
+  for (const row of rows) last = Math.max(last, Date.parse(row.recordedAt ?? recordedAt));
   return last < Date.parse(recordedAt)
     ? request
     : { ...request, recordedAt: new Date(last + 1).toISOString() };
@@ -301,8 +303,8 @@ export function fitReceipt(asking: ReceiptRequest): FittedReceipt {
 function suggested(request: ReceiptRequest, asked: PricedReceipt): FittedReceipt {
   const { settlementCents } = asked.quote;
   const returnedCents = refundedAfter(request);
-  // Nothing owed on the date yet, but a later refund reopened it: suggest what that one left.
-  const reopened = settlementCents === 0 && returnedCents > 0;
+  // What the date alone owed does not pay what a later refund reopened: suggest that as well.
+  const reopened = returnedCents > 0 && (settlementCents === 0 || leftCents(asked) > 0);
   if (leftCents(asked) >= 0 && !reopened) return { priced: asked, refusal: null };
   const most = mostThatFits(request, settlementCents + returnedCents);
   if (most === 0) return { priced: null, refusal: { kind: "NOTHING_OWED" } };
@@ -374,9 +376,13 @@ export function recordReceipt(
             { ...source, date, amountCents: -forgivenCents, mark: "forgiven" },
           ],
         };
-  if (!priced.later) return settled;
-  const { interest, waivers } = historyCorrections(settled);
-  const recorded = withoutCorrections(settled);
+  return priced.later ? withCorrections(settled, recordedAt) : settled;
+}
+
+/** The history with the entries that fit what came later to what was just recorded. */
+function withCorrections(history: SettlementHistory, recordedAt: string): SettlementHistory {
+  const { interest, waivers } = historyCorrections(history);
+  const recorded = withoutCorrections(history);
   return {
     ...recorded,
     chargeAdjustments: [
@@ -388,6 +394,17 @@ export function recordReceipt(
       ...interest.map((row) => ({ ...row, recordedAt, mark: "correction" as const })),
     ],
   };
+}
+
+/**
+ * The history after money of a receipt went back. The receipt did happen, with its late fee, its
+ * interest and its discount; what the money had paid is owed again.
+ */
+export function recordRefund(
+  history: SettlementHistory,
+  refund: { sourceId: string; date: string; amountCents: number; recordedAt: string },
+): SettlementHistory {
+  return withCorrections({ ...history, refunds: [...history.refunds, refund] }, refund.recordedAt);
 }
 
 export type SettledParts = {

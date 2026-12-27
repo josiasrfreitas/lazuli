@@ -34,6 +34,19 @@ const FIELDS: Partial<Record<keyof LedgerCharge, string>> = {
   bookKept: "livro que fica com o aluno",
   past: "cobrança antiga",
 };
+const ENROLLMENT_FIELDS: Partial<Record<keyof LedgerEnrollment, string>> = {
+  contractId: "contrato",
+  classes: "turmas",
+  agreed: "contrato",
+  start: "início",
+  end: "fim",
+  endedOn: "encerramento",
+  monthly: "mensalidade",
+  former: "mensalidades anteriores",
+  rules: "condições",
+  risk: "risco",
+  credits: "crédito",
+};
 const PARTS: Record<keyof Settled, string> = {
   punctual: "desconto em dia",
   lateFee: "multa",
@@ -112,6 +125,15 @@ export function plainFacts({ enrollments, charges }: Facts): Facts {
   };
 }
 
+/**
+ * The same receipts told apart in another way between late fee and interest. The sum is the same, so
+ * the comparison of plain facts does not see it.
+ */
+export const movesSplit = (now: LedgerCharge | null, wanted: LedgerCharge | null): boolean =>
+  Boolean(now?.settled && wanted?.settled) &&
+  now!.settled!.lateFee !== wanted!.settled!.lateFee &&
+  sameFacts(plainCharge(now!, undefined).receipts, plainCharge(wanted!, undefined).receipts);
+
 const facts = ({ enrollments, charges }: Facts): LedgerFacts => ({ enrollments, charges });
 
 type Change = {
@@ -149,6 +171,16 @@ function chargeDifference(wanted: LedgerCharge, found: LedgerCharge): string {
     .join(", ");
 }
 
+function enrollmentDifference({ before, after }: Change["enrollments"][number]): string {
+  const title = `Matrícula de ${dateBR((before ?? after)!.start)}`;
+  if (!before) return `${title}: não estava na prévia`;
+  if (!after) return `${title}: não ficou gravada`;
+  const names = (Object.keys(ENROLLMENT_FIELDS) as (keyof LedgerEnrollment)[])
+    .filter((name) => !sameFacts(before[name], after[name]))
+    .map((name) => ENROLLMENT_FIELDS[name]);
+  return `${title}: ${[...new Set(names)].join(", ")}`;
+}
+
 const SHOWN = 3;
 /** What the books say that the preview did not; empty when they are the same. */
 export function factsDifference(wanted: Facts, found: Facts): string {
@@ -159,9 +191,7 @@ export function factsDifference(wanted: Facts, found: Facts): string {
       if (!after) return `${chargeTitle(before)}: não ficou gravada`;
       return `${chargeTitle(before)}: ${chargeDifference(before, after)}`;
     }),
-    ...enrollments.map(
-      ({ before, after }) => `Matrícula de ${dateBR((before ?? after)!.start)}: dados da matrícula`,
-    ),
+    ...enrollments.map((pair) => enrollmentDifference(pair)),
   ];
   const more = lines.length > SHOWN ? ` E mais ${lines.length - SHOWN}.` : "";
   return (

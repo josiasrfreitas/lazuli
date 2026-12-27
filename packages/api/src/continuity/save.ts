@@ -4,7 +4,7 @@ import { finance } from "../finance/index.js";
 import { assertCapability } from "../trpc/rbac.js";
 import { notFound } from "../trpc/errors.js";
 import type { ContinuityContext } from "./data.js";
-import { lockContinuity, moveStudent, type MoveResult } from "./move.js";
+import { lockContinuity, moveStudent, recordMoveActivity, type MoveResult } from "./move.js";
 import { confirmProposals } from "./formation-proposal.js";
 
 export type ContinuityResult = {
@@ -12,12 +12,6 @@ export type ContinuityResult = {
   contractId: string | null;
   materialOrders: number;
 };
-
-const MOVE_DESCRIPTIONS = {
-  ADVANCE: "Subiu de estágio",
-  REPEAT: "Repete o estágio",
-  TRANSFER: "Só mudou de turma",
-} as const;
 
 /** Class, contract and books of one conversation, in the caller's transaction: all or nothing. */
 export async function saveContinuity(
@@ -37,17 +31,7 @@ export async function saveContinuity(
     : null;
   if (!move) await lockContinuity(context, { studentId: student.id });
   if (move && input.move)
-    await recordActivity(database, {
-      context,
-      action: "continuity.move",
-      details: {
-        subject: { type: "student", id: student.id, name: student.fullName },
-        description: `${MOVE_DESCRIPTIONS[input.move.kind]}: ${move.className}, ${move.stage}, a partir de ${move.effectiveDate.split("-").toReversed().join("/")}.`,
-        ...(move.entryActionId
-          ? { deduplicationKey: `continuity.move:${move.entryActionId}` }
-          : {}),
-      },
-    });
+    await recordMoveActivity(context, { student, move, kind: input.move.kind });
   const contractId = await saveContract(context, { input, student });
   return { move, contractId, materialOrders: await saveMaterials(context, { input, student }) };
 }

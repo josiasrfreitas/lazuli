@@ -19,6 +19,7 @@ import { OPEN, TODAY, chargeId, studentLedger, tuition } from "../support/studen
 // After the DOM is there: the components look for it as they load.
 const { toastManager } = await import("@lazuli/ui");
 const { offeredIn } = await import("../../src/features/students/finance/going.js");
+const { savingOf } = await import("../../src/features/students/finance/sheet-save.js");
 const sheetState = await import("../../src/features/students/finance/sheet-state.js");
 afterEach(closePage);
 
@@ -234,7 +235,7 @@ void test("a renewal suggests the class and offers the next book, off until aske
   await turn("Turma");
   assert.match(said(sheet()), /Turma.*fica pendente/u);
   // Closing after an answer keeps it; only a suggestion would be nothing to keep.
-  assert.match(said(sheet()), /rascunho/iu);
+  assert.match(said(sheet()), /Fechar e guardar/u);
 });
 
 void test("the parts of a new enrollment can all be missing", async () => {
@@ -275,12 +276,12 @@ void test("a new contract starts from the school's terms, and they follow the tu
   assert.equal(valueOf("Juros por mês"), "R$ 6,00");
   assert.equal(valueOf("Desconto em dia"), "R$ 30,00");
   // Nobody typed anything, so there is no draft to keep.
-  assert.doesNotMatch(said(sheet()), /Guardar rascunho/u);
+  assert.doesNotMatch(said(sheet()), /Fechar e guardar/u);
   await fill("Juros por mês", "700", sheet());
   await settle(() => write("#mensalidade", "20000"));
   assert.equal(valueOf("Desconto em dia"), "R$ 20,00");
   assert.equal(valueOf("Juros por mês"), "R$ 7,00");
-  assert.match(said(sheet()), /Guardar rascunho/u);
+  assert.match(said(sheet()), /Fechar e guardar/u);
 });
 
 void test("the class of a renewal starts with the enrollment, and says when it cannot", async () => {
@@ -361,14 +362,14 @@ void test("a free book is written without a charge, and the order by hand is kep
   assert.equal(sheetState.unfinished(state, { ...state, rows: [] })?.id, freeBook.id);
   state = { ...state, gifts: { [freeBook.id]: " Bolsa integral " } };
   assert.equal(sheetState.unfinished(state, { ...state, rows: [] }), null);
-  const written = sheetState
-    .ledgerFrom(studentLedger(), state, target)
-    .charges.filter(({ kind }) => kind === "MATERIAL");
+  const written = savingOf(studentLedger(), { state, target }).next.charges.filter(
+    ({ kind }) => kind === "MATERIAL",
+  );
   assert.deepEqual(
     written.map(({ id }) => id),
     [paidBook.id],
   );
-  assert.deepEqual(sheetState.extrasOf(state).books, [
+  assert.deepEqual(savingOf(studentLedger(), { state, target }).extras.books, [
     { stageIds: [SECOND], seenPriceCents: 30_000, chargeIds: [paidBook.id] },
     {
       stageIds: [FIRST],

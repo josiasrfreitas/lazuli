@@ -3,20 +3,17 @@ import { useState } from "react";
 import { formatDateOnlyBR as date } from "~/lib/format";
 import {
   accountOf,
-  agreeableInterest,
   byDate,
   chargeStatus,
   creditShares,
   enrollmentOf,
   isWeekendDelay,
-  openTuition,
   overdueReached,
   readReceipt,
   receiptRefusal,
   receivableOn,
   surplusOf,
   surplusTargets,
-  termsAt,
   withAllFreeCredit,
   withReceipt,
   withSpreadReceipt,
@@ -66,8 +63,6 @@ type Typed = {
   /** Null while the person leaves it to the overdue ones. */
   elsewhere: readonly string[] | null;
   withoutFees: boolean;
-  agree: boolean;
-  withLate: boolean;
   onTime: boolean;
   withCredit: boolean;
 } & FactsTyped;
@@ -144,6 +139,7 @@ export function useReceipt(saved: Charge, editing: boolean) {
   const { details, methods } = ledger;
   const planned = details.planned[saved.id];
   const visit = lastOfVisit(ledger.studentId);
+  const returned = accountOf(ledger, saved).history.refunds.length > 0;
   const usual =
     [planned?.method, visit?.method, USUAL_METHOD].find((code) =>
       methods.some((row) => row.code === code),
@@ -151,7 +147,8 @@ export function useReceipt(saved: Charge, editing: boolean) {
   const [dayPending, setDayPending] = useState(false);
   const had = editing ? feesOf(read, saved) : null;
   const first: Typed = {
-    on: last?.on ?? visit?.on ?? today,
+    // What was given back is received again now; the day of the money that went back is over.
+    on: last?.on ?? (returned ? null : visit?.on) ?? today,
     amount: last?.cents ?? null,
     touched: editing && !had,
     method: last ? last.method : usual,
@@ -162,8 +159,6 @@ export function useReceipt(saved: Charge, editing: boolean) {
     picked: null,
     elsewhere: null,
     withoutFees: false,
-    agree: false,
-    withLate: false,
     onTime: !had,
     withCredit: false,
     ...NO_FACTS,
@@ -189,7 +184,7 @@ export function useReceipt(saved: Charge, editing: boolean) {
     ...stored,
     proof: stored.proof?.file instanceof File || stored.proof?.error ? stored.proof : null,
   };
-  const { on, touched, method, split, picked, agree, withLate, onTime } = value;
+  const { on, touched, method, split, picked, onTime } = value;
   const credited = withAllFreeCredit(read, { to: saved.id, today });
   const credit = editing ? 0 : credited.used;
   const usesCredit = value.withCredit && credit > 0;
@@ -247,20 +242,6 @@ export function useReceipt(saved: Charge, editing: boolean) {
   const taking = byDate(targets.map((target) => target.charge)).filter(({ id }) =>
     wanted.includes(id),
   );
-  const agreed = enrollment ? termsAt(enrollment, charge.due) : null;
-  const monthly = agreeableInterest(reading.interest, expected.days, charge.cents);
-  const newTerms =
-    enrollment !== undefined &&
-    charge.kind === "TUITION" &&
-    !charge.extended &&
-    answer === "fee" &&
-    reading.lateFee + monthly > 0 &&
-    (reading.lateFee !== (agreed?.lateFee ?? 0) || reading.interest !== expected.interest);
-  const oldestLate = enrollment
-    ? openTuition(base.charges, enrollment.id).find(
-        (row) => row.id !== charge.id && row.due < today,
-      )
-    : undefined;
   // A correction that changes no money is not a save, so it cannot change these either.
   const factsOpen =
     !editing || on !== last?.on || method !== last.method || (cents ?? 0) !== last.cents;
@@ -314,7 +295,7 @@ export function useReceipt(saved: Charge, editing: boolean) {
     ...money,
     reading,
     answer: answer === "elsewhere" ? null : answer,
-    agreeFrom: agree && newTerms ? ((withLate ? oldestLate?.due : null) ?? today) : null,
+    agreeFrom: null,
   };
   const refusal =
     (touched ? null : dayRefusal) ??
@@ -331,7 +312,6 @@ export function useReceipt(saved: Charge, editing: boolean) {
     value.fee === null &&
     value.interest === null &&
     picked === null &&
-    !agree &&
     !usesCredit;
   useProposal(looking || undecided ? null : next);
   const studentOf = (chargeId: string): string | null =>
@@ -362,6 +342,8 @@ export function useReceipt(saved: Charge, editing: boolean) {
     answers,
     targets,
     surplus,
+    /** What stays in this charge by the answer chosen; the rest is the surplus. */
+    ownCents: answer === "elsewhere" ? (cents ?? 0) - surplus : (cents ?? 0) - reading.extra,
     spread,
     elsewhere: taking.map(({ id }) => id),
     /** Said by the person, or just what is late: an unusual amount that is no slip. */
@@ -372,11 +354,6 @@ export function useReceipt(saved: Charge, editing: boolean) {
     dayPending,
     setDayPending,
     method,
-    agree,
-    newTerms,
-    monthly,
-    withLate,
-    canIncludeLate: agree && oldestLate !== undefined,
     weekend,
     onTime,
     next,
@@ -460,8 +437,6 @@ export function useReceipt(saved: Charge, editing: boolean) {
         interest: split?.of === "interest" ? split.cents : 0,
       }),
     setPicked: (id: PanelAnswer | null) => set({ picked: id }),
-    setAgree: (yes: boolean) => set({ agree: yes }),
-    setWithLate: (yes: boolean) => set({ withLate: yes }),
     setOnTime: (yes: boolean) => set({ onTime: yes, split: null }),
     setAmount: (amount: number | null) => set({ touched: true, amount, split: null }),
     choose: ({ id, cents: amount }: Named) =>

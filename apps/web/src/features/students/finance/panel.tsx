@@ -22,6 +22,7 @@ export function Panel({
   extra,
   closable = true,
   saves = false,
+  whole = false,
   busy = copyPt.savingEllipsis,
 }: {
   title: string;
@@ -40,10 +41,14 @@ export function Panel({
   closable?: boolean | "narrow";
   /** Tasks that are not saved yet say so beside their button. */
   saves?: boolean;
+  /** Takes the whole screen of a phone, with the sentence among the choices. */
+  whole?: boolean;
   /** What the button says while it saves. */
   busy?: string;
 }): ReactElement {
-  const { open, saving, unsure, readOnly, failure, dismiss } = useStore();
+  const { open, saving, unsure, readOnly, dismiss, sheet, ...store } = useStore();
+  // What the sheet could not save is said there, and not behind it as well.
+  const failure = sheet ? null : store.failure;
   const blocked = readOnly && !saves;
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -52,6 +57,7 @@ export function Panel({
   return (
     <form
       className={styles.panel}
+      data-whole={whole || undefined}
       noValidate
       onKeyDown={(event) => {
         if (event.key === "Escape" && closable && !event.defaultPrevented) open({ kind: "home" });
@@ -76,7 +82,14 @@ export function Panel({
           </Button>
         ) : null}
       </header>
-      <div className={styles.body}>{children}</div>
+      <div className={styles.body}>
+        {children}
+        {whole && sentence ? (
+          <p aria-live="polite" className={`${styles.sentence} ${styles.within}`}>
+            {sentence}
+          </p>
+        ) : null}
+      </div>
       {action || aside ? (
         <footer>
           {failure === "signed-out" ? (

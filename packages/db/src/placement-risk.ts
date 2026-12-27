@@ -1,4 +1,5 @@
 import {
+  PERIODS_OF,
   lockStudents,
   placementRegistrations,
   placementRiskList,
@@ -49,24 +50,40 @@ export async function withRisk<Row extends { id: string; exitRiskActive: boolean
   });
 }
 
-/** Opens a risk on the registration, or on the proposal while there is none for certain. */
+async function openRisks(database: RegistrationDatabase, id: string): Promise<ShownRisk["id"][]> {
+  const [row] = await queryOf(database)<{ kept: boolean; listed: ShownRisk[] }>(
+    `SELECT proposal.exit_risk_active AS kept, ${placementRiskList("proposal")} AS listed
+     FROM "SemesterPlacement" proposal WHERE proposal.id = $1::uuid`,
+    [id],
+  );
+  return row ? shownRisks(row.kept, row.listed).map((risk) => risk.id) : [];
+}
+
+/**
+ * Opens a risk on the registration, or on the proposal while there is none for certain, and tells
+ * which risks are meant. What is open already is enough, unless somebody is signalling it now.
+ */
 export async function openPlacementRisk(
   database: RegistrationDatabase,
-  { id, studentId }: { id: string; studentId: string },
-): Promise<void> {
+  { id, studentId, isSignal }: { id: string; studentId: string; isSignal: boolean },
+): Promise<ShownRisk["id"][]> {
   const query = queryOf(database);
   await lockStudents(query, [studentId]);
-  const known = await placementsAtRisk(database, [id]);
-  if (known.has(id)) return;
+  const open = await openRisks(database, id);
+  if (open.length > 0 && !isSignal) return open;
   const [found] = await query<{ ids: string[] | null }>(
     `SELECT ${placementRegistrations("proposal")}::text[] AS ids
      FROM "SemesterPlacement" proposal WHERE proposal.id = $1::uuid`,
     [id],
   );
   const [certain, other] = found?.ids ?? [];
-  await (certain && !other
-    ? query("UPDATE registrations SET risk = true WHERE id = $1::uuid", [certain])
-    : query('UPDATE "SemesterPlacement" SET exit_risk_active = true WHERE id = $1::uuid', [id]));
+  if (certain && !other) {
+    await query("UPDATE registrations SET risk = true WHERE id = $1::uuid", [certain]);
+    return [certain];
+  }
+  if (open.length === 1) return open;
+  await query('UPDATE "SemesterPlacement" SET exit_risk_active = true WHERE id = $1::uuid', [id]);
+  return [null];
 }
 
 /** Closes only the risks somebody saw on the proposal and named; null is the proposal's own. */
@@ -85,11 +102,21 @@ export async function closePlacementRisks(
     ]);
 }
 
+/** The period of each of these registrations, for the history of the risks. */
+export async function registrationPeriods(
+  database: RegistrationDatabase,
+  ids: string[],
+): Promise<Map<string, ShownRisk>> {
+  if (ids.length === 0) return new Map();
+  const rows = await queryOf(database)<ShownRisk & { id: string }>(PERIODS_OF, [ids]);
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
 /** A new proposal of the same student starts with the risk that was open in the previous one. */
 export async function inheritPlacementRisk(
   database: RegistrationDatabase,
   { from, to, studentId }: { from: string; to: string; studentId: string },
 ): Promise<void> {
   const risky = await placementsAtRisk(database, [from]);
-  if (risky.has(from)) await openPlacementRisk(database, { id: to, studentId });
+  if (risky.has(from)) await openPlacementRisk(database, { id: to, studentId, isSignal: false });
 }

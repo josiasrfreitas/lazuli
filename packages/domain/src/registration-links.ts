@@ -1,4 +1,5 @@
 import {
+  follows,
   isDated,
   isReversed,
   lastDay,
@@ -148,7 +149,7 @@ function placeContract({ facts, plan, waiting, registrationOf }: Work, contract:
     return;
   }
   const dates = datesOf(contract);
-  const around = waiting.filter((row) => mayOverlap(datesOf(row), dates));
+  const around = waiting.filter((row) => isAround(row, dates));
   const [only] = around;
   if (lost || (!only && isTaken(facts, id))) review("REGISTRATION_DELETED");
   else if (!only) registrationOf.set(id, id);
@@ -156,6 +157,13 @@ function placeContract({ facts, plan, waiting, registrationOf }: Work, contract:
     registrationOf.set(id, only.id);
     plan.attach.push({ contractId: id, registrationId: only.id, byHand: !only.automatic });
   } else review("REGISTRATION_WAITING");
+}
+
+/** What was agreed by hand is a term like the contract, and may also come before it. */
+function isAround(row: Registration, agreed: Dates): boolean {
+  const own = datesOf(row);
+  if (follows(own, agreed) || (!row.automatic && follows(agreed, own))) return false;
+  return mayOverlap(own, agreed);
 }
 
 const isTaken = ({ taken, registrations }: RegistrationFacts, id: string): boolean =>
@@ -171,7 +179,7 @@ function fits(
     isDated(own) &&
     isDated(agreed) &&
     (row.automatic || (own.start === agreed.start && own.end === agreed.end)) &&
-    contracts.filter((other) => mayOverlap(own, datesOf(other))).length === 1
+    contracts.filter((other) => isAround(row, datesOf(other))).length === 1
   );
 }
 
@@ -199,8 +207,9 @@ function placeStays(work: Work): Wanted {
   for (const stay of facts.stays) {
     if (settled.has(stay.id)) continue;
     // A class that runs through a renewal belongs to both contracts, one after the other.
+    const dates = stayTerm(stay);
     const around = terms
-      .filter((term) => overlap(term, stayTerm(stay)))
+      .filter((term) => overlap(term, dates) && !follows(dates, term))
       .toSorted((left, right) => left.start.localeCompare(right.start));
     const doubt = doubtAbout(work, { stay, around });
     if (doubt) {
@@ -246,7 +255,7 @@ function doubtAbout(
 }
 
 const overlapsNext = (term: Term, next: Term | undefined): boolean =>
-  next !== undefined && overlap(term, next);
+  next !== undefined && overlap(term, next) && !follows(next, term);
 
 /** Any class could be of a contract that does not say when it was. */
 function unclearContracts({ contracts }: RegistrationFacts): Doubt | null {
@@ -264,7 +273,11 @@ function doubtAlone(facts: RegistrationFacts, stay: ClassStay): Doubt | null {
   const usable = own ? own.automatic && !own.withContract : !facts.taken.includes(stay.id);
   if (!usable) return { reason: "REGISTRATION_DELETED", contracts: [] };
   const awaited = facts.registrations.some(
-    (row) => !row.withContract && !row.automatic && mayOverlap(datesOf(row), stayTerm(stay)),
+    (row) =>
+      !row.withContract &&
+      !row.automatic &&
+      !follows(stayTerm(stay), datesOf(row)) &&
+      mayOverlap(datesOf(row), stayTerm(stay)),
   );
   return awaited ? { reason: "REGISTRATION_WITHOUT_CLASS", contracts: [] } : null;
 }

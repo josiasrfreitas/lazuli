@@ -14,13 +14,17 @@ import {
 import { lockStudentContracts } from "../../students/lock.js";
 import { badRequest, conflict } from "../../trpc/errors.js";
 import { linkEntries, lockInstallments } from "./payment-store.js";
+import { readClosed } from "./student-ledger-closing.js";
 import { readSoldBooks, sellAgain, takeBackBooks } from "./student-ledger-books.js";
 import { ledgerContext, type LedgerActor, type LedgerContext } from "./student-ledger-context.js";
-import { chargeTitle, factsChange, type Facts } from "./student-ledger-facts.js";
+import { chargeTitle, factsChange, movesSplit, type Facts } from "./student-ledger-facts.js";
 import { assertStillOwed } from "./student-ledger-owed.js";
+import { assertUnused, sheetAsStored } from "./student-ledger-sheet.js";
+import { holdFormation } from "./student-ledger-sheet-classes.js";
+import { readWritten } from "./student-ledger-sheet-record.js";
 import { reachLedger, type LedgerGoal } from "./student-ledger-write.js";
-import { assertNewPerson, createPayer } from "./payers.js";
 import { riskSentence } from "./student-ledger-risk.js";
+import { assertNewPerson, createPayer } from "./payers.js";
 import { chargeVersion } from "./student-ledger-others.js";
 import { readStudentLedger } from "./student-ledger.js";
 import { sortStrings, type FinanceDatabase } from "./shared.js";
@@ -45,6 +49,23 @@ type OtherChange = z.infer<typeof otherChangesSchema>[number];
 
 const STALE = "O financeiro deste aluno mudou em outra tela. Confira como ficou e salve de novo.";
 const json = (value: object): Prisma.InputJsonValue => structuredClone(value);
+type StoredAround = Pick<
+  Prisma.StudentLedgerChangeUncheckedCreateInput,
+  "closing" | "sheet" | "statusBefore" | "statusAfter"
+>;
+/** What a save did around the charges. Ending and entering a class can both move the situation. */
+function aroundData({ closed, written }: LedgerContext): StoredAround {
+  const [first, last] = [closed?.status ?? written?.status, written?.status ?? closed?.status];
+  const moved = first && last && first.before !== last.after;
+  return {
+    ...(closed && { closing: json(closed.record) }),
+    ...(written && { sheet: json(written) }),
+    ...((closed ?? written) && {
+      statusBefore: moved ? first.before : null,
+      statusAfter: moved ? last.after : null,
+    }),
+  };
+}
 const read = (
   { database, now }: Pick<Request<never>, "database" | "now">,
   studentId: string,
@@ -69,7 +90,12 @@ export async function studentLedgerCommand(
  * first left it. Then holds everything of the student that money depends on.
  */
 async function begin(
-  request: Request<{ commandId: string; studentId: string; version: string }>,
+  request: Request<{
+    commandId: string;
+    studentId: string;
+    version: string;
+    sheet?: SaveStudentLedgerInput["sheet"];
+  }>,
   otherChargeIds: string[],
 ): Promise<{ ledger: StudentLedger; repeated: boolean }> {
   const { database, values, actor, now } = request;
@@ -84,6 +110,7 @@ async function begin(
       );
     return { ledger: await read(request, studentId), repeated: true };
   }
+  await holdFormation(request);
   const ledger = await holdLedger(request, otherChargeIds);
   await database.studentLedgerCommand.create({
     data: { id: commandId, createdAt: now, studentId, fingerprint, actorId: actor.id },
@@ -242,6 +269,21 @@ async function payerFor({
   return known.id;
 }
 
+/** Late fee and interest moved from one to the other have to be on the books as they were sent. */
+function assertSplits(put: LedgerCharge[], sides: { before: Facts; reached: Facts }): void {
+  const before = new Map(sides.before.charges.map((row) => [row.id, row]));
+  const reached = new Map(sides.reached.charges.map((row) => [row.id, row]));
+  const missed = put.find(
+    (charge) =>
+      movesSplit(before.get(charge.id) ?? null, charge) &&
+      movesSplit(reached.get(charge.id) ?? null, charge),
+  );
+  if (missed)
+    throw conflict(
+      `Nada foi salvo: ${chargeTitle(missed)} tem outros lançamentos que não deixam mudar só a divisão entre multa e juros. Retire o recebimento e lance de novo.`,
+    );
+}
+
 async function assertPayerUsed(database: FinanceDatabase, payerId: string): Promise<void> {
   const order = await database.order.findFirst({ where: { payerId }, select: { id: true } });
   if (!order)
@@ -263,7 +305,7 @@ export async function saveStudentLedger(
   );
   if (repeated) return ledger;
   const wanted = {
-    enrollments: replaced(ledger.enrollments, values.enrollments),
+    enrollments: sheetAsStored(replaced(ledger.enrollments, values.enrollments), values.sheet),
     charges: replaced(ledger.charges, values.charges),
   };
   assertStillOwed(ledger, wanted);
@@ -272,6 +314,7 @@ export async function saveStudentLedger(
   const payerId = await payerFor(request);
   const context = ledgerContext(database, { ...values, payerId, actor, now, onePayer: true });
   const reached = await reachLedger(context, [{ studentId, wanted }, ...others.goals]);
+  assertSplits(values.charges.put, { before: ledger, reached: reached.get(studentId)! });
   if (values.newPayer && payerId) await assertPayerUsed(database, payerId);
   const change = factsChange(ledger, reached.get(studentId)!);
   await database.studentLedgerChange.create({
@@ -284,6 +327,7 @@ export async function saveStudentLedger(
       enrollments: json(change.enrollments),
       charges: json(change.charges),
       others: json(settledOthers(others.changes, reached)),
+      ...aroundData(context),
       books: json(context.sold),
     },
   });
@@ -293,13 +337,30 @@ export async function saveStudentLedger(
 const touches = (change: LedgerChange, id: string): boolean =>
   change.charges.some((row) => row.id === id) || change.enrollments.some((row) => row.id === id);
 
+/** Why an enrollment that another screen changed cannot be taken back. */
+function changedElsewhere(
+  ledger: StudentLedger,
+  { change, id }: { change: LedgerChange; id: string },
+): string {
+  const { before, after } = change.enrollments.find((pair) => pair.id === id)!;
+  const wanted = change.undone ? after : before;
+  const now = ledger.enrollments.find((row) => row.id === id);
+  const riskOnly = before && after && sameFacts({ ...before, risk: after.risk }, after);
+  if (!riskOnly || !now || now.risk !== wanted?.risk)
+    return "Esta matrícula mudou depois, em outra tela. Ajuste a matrícula à mão.";
+  const done = now.risk
+    ? "O risco já foi sinalizado na Formação de turmas."
+    : "O sinal de risco já foi tirado na Formação de turmas.";
+  return `${done} Não há o que ${change.undone ? "refazer" : "desfazer"}.`;
+}
+
 /** What stands in the way of undoing one change alone, with the way out. */
 function assertFlips(ledger: StudentLedger, change: LedgerChange): StudentLedger {
   const flipped = flipChange(ledger, change.id);
   const done = flipped.changes.find(({ id }) => id === change.id)!;
+  const charge = change.charges.find((pair) => !done.charges.some(({ id }) => id === pair.id));
   const missing =
-    change.charges.find((pair) => !done.charges.some(({ id }) => id === pair.id)) ??
-    change.enrollments.find((pair) => !done.enrollments.some(({ id }) => id === pair.id));
+    charge ?? change.enrollments.find((pair) => !done.enrollments.some(({ id }) => id === pair.id));
   if (!missing) return flipped;
   const position = ledger.changes.findIndex(({ id }) => id === change.id);
   const later = ledger.changes
@@ -307,10 +368,12 @@ function assertFlips(ledger: StudentLedger, change: LedgerChange): StudentLedger
     .findLast((row) => !row.undone && touches(row, missing.id));
   if (!later)
     throw conflict(
-      "Uma parte desta alteração mudou depois, em outra tela. Ajuste a cobrança à mão.",
+      charge
+        ? "Uma parte desta alteração mudou depois, em outra tela. Ajuste a cobrança à mão."
+        : changedElsewhere(ledger, { change, id: missing.id }),
     );
   throw conflict(
-    `Esta alteração não volta sozinha: “${later.text}” mudou a mesma cobrança depois. Desfaça essa primeiro ou volte para antes desta.`,
+    `Esta alteração não volta sozinha: “${later.text}” mudou a mesma ${charge ? "cobrança" : "matrícula"} depois. Desfaça essa primeiro ou volte para antes desta.`,
   );
 }
 
@@ -397,6 +460,22 @@ async function keepReached(
   }
 }
 
+/** What each of these changes did around the charges, the newest first. */
+async function aroundOf(
+  database: FinanceDatabase,
+  changes: LedgerChange[],
+): Promise<LedgerContext["undoing"]> {
+  const rows = await database.studentLedgerChange.findMany({
+    where: { id: { in: changes.map(({ id }) => id) } },
+    orderBy: { position: "desc" },
+    select: { closing: true, sheet: true, statusBefore: true, statusAfter: true },
+  });
+  return rows.map((row) => ({
+    closed: row.closing ? readClosed({ ...row, closing: row.closing }) : null,
+    sheet: row.sheet ? readWritten(row.sheet) : null,
+  }));
+}
+
 /** The other students' charges in this change and in the ones after it. */
 async function othersSince({
   database,
@@ -417,6 +496,14 @@ async function othersSince({
   ];
 }
 
+async function soldBy(database: FinanceDatabase, changes: LedgerChange[]): Promise<string[]> {
+  const rows = await database.studentLedgerChange.findMany({
+    where: { id: { in: changes.map(({ id }) => id) } },
+    select: { books: true },
+  });
+  return rows.flatMap(({ books }) => readSoldBooks(books).map(({ orderId }) => orderId));
+}
+
 /** The books that the change sold go back, or are sold again. */
 async function flipBooks(context: LedgerContext, change: LedgerChange): Promise<void> {
   const { database } = context;
@@ -433,6 +520,15 @@ async function flipBooks(context: LedgerContext, change: LedgerChange): Promise<
   });
 }
 
+/** Ending or entering again may do it in another way, and undoing it later follows the last one. */
+async function keepAround(context: LedgerContext, changeId: string): Promise<void> {
+  if (context.closed ?? context.written)
+    await context.database.studentLedgerChange.update({
+      where: { id: changeId },
+      data: aroundData(context),
+    });
+}
+
 /** Undoes a change or everything since it, or redoes one, with its part in other students. */
 export async function revertStudentLedger(
   request: Request<RevertStudentLedgerInput>,
@@ -446,21 +542,34 @@ export async function revertStudentLedger(
   if (!first) throw badRequest("Esta alteração já foi desfeita.");
   const goals = await otherReversals(request, changes);
   const text = `${first.undone ? "Refeito" : "Desfeito"}: ${first.text}`;
+  const around = await aroundOf(database, changes);
+  const [last] = around;
+  const redone = first.undone;
   const context = ledgerContext(database, {
     studentId,
+    commandId,
     actor,
     now,
     text,
     reverting: true,
     risks: null,
+    ...(redone
+      ? {
+          closing: last?.closed?.record.closing,
+          sheet: last?.sheet?.input,
+          payerId: last?.sheet?.payerId ?? undefined,
+        }
+      : { undoing: around }),
   });
-  const redone = first.undone;
+  if (!redone)
+    await assertUnused(context, { wanted, soldOrderIds: await soldBy(database, changes) });
   // Before the charges come back, or the book would find itself already sold.
   if (redone) await flipBooks(context, first);
   const reached = await reachLedger(context, [
     { studentId, wanted: { enrollments: wanted.enrollments, charges: wanted.charges } },
     ...goals,
   ]);
+  await keepAround(context, first.id);
   for (const change of redone ? [] : changes) await flipBooks(context, change);
   for (const { id, undone } of changes)
     await database.studentLedgerChange.update({ where: { id }, data: { undone: !undone } });

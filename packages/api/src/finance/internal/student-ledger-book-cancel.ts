@@ -17,12 +17,12 @@ const changedBooks = (plans: ChargePlan[]): string[] =>
 
 /**
  * A sale called off stands again while its installments change one by one. Each of them is left
- * canceled on its own, so only the wanted ones come back.
+ * canceled on its own, so only the wanted ones come back. Says when each sale was called off.
  */
 export async function reopenBookSales(
   { database, actor }: LedgerContext,
   plans: ChargePlan[],
-): Promise<Set<string>> {
+): Promise<Map<string, Date>> {
   const orders = await database.order.findMany({
     where: {
       cancelledAt: { not: null },
@@ -45,7 +45,7 @@ export async function reopenBookSales(
       },
     });
   }
-  return new Set(orders.map(({ id }) => id));
+  return new Map(orders.map(({ id, cancelledAt }) => [id, cancelledAt!]));
 }
 
 const receivedRows = {
@@ -65,7 +65,7 @@ const receivedRows = {
  */
 export async function settleBookSales(
   context: LedgerContext,
-  { plans, reopened }: { plans: ChargePlan[]; reopened: Set<string> },
+  { plans, reopened }: { plans: ChargePlan[]; reopened: Map<string, Date> },
 ): Promise<void> {
   const { database, actor, now, text } = context;
   const changed = changedBooks(plans);
@@ -91,6 +91,7 @@ export async function settleBookSales(
     orderBy: { id: "asc" },
   });
   for (const { id, installments } of orders) {
+    const calledOffAt = reopened.get(id);
     const calledOff =
       installments.length > 0 &&
       installments.every(
@@ -104,6 +105,6 @@ export async function settleBookSales(
         where: { id },
         data: { cancelledAt: now, cancelledReason: text, updatedById: actor.id },
       });
-    else if (reopened.has(id)) await assertStandsAgain(context, id);
+    else if (calledOffAt) await assertStandsAgain(context, { orderId: id, calledOffAt });
   }
 }

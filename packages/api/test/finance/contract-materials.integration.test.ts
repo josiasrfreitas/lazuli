@@ -698,10 +698,9 @@ for (const scheduleType of ["REGULAR", "PERSONALIZED"] as const) {
       assert.equal(summary.materialNeeds.length, 1);
       assert.equal(summary.materialNeeds[0]!.plannedEndOn, "2026-02-28");
       assert.equal(summary.materialNeeds[0]!.nextStage, "Essentials 2");
-      const listing = (followUp = false): ReturnType<typeof service.listContracts> =>
-        service.listContracts({
+      const listing = (followUp = false): ReturnType<typeof service.listEnrollments> =>
+        service.listEnrollments({
           page: 1,
-          grouped: true,
           followUp,
           studentId: values.studentId,
           now: NOW,
@@ -712,9 +711,18 @@ for (const scheduleType of ["REGULAR", "PERSONALIZED"] as const) {
       };
       const actionableCount = async (): Promise<number> => {
         const result = await listing(true);
+        // The filter of books to buy keeps exactly who the line tells to buy one.
+        const toBuy = await service.listEnrollments({
+          page: 1,
+          materialState: "PLANNED",
+          studentId: values.studentId,
+          now: NOW,
+        });
+        assert.equal(toBuy.total, result.total);
         return result.total;
       };
       assert.equal(await statusOf(true), "ACQUIRE");
+      assert.equal(await actionableCount(), 1);
       if (advance) {
         // A placement in the same stage is a planned repeat: no new book to negotiate.
         await tx.semesterPlacement.update({ where: { id: advance.id }, data: { stageId } });

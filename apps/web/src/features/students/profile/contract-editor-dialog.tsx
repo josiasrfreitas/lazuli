@@ -8,7 +8,6 @@ import { trpc } from "~/lib/trpc";
 import copyPt from "../../../i18n/pt";
 import { ConflictNotice, RefreshedNotice } from "./contract-conflict";
 import { ContractHistory } from "./contract-history";
-import { contractName } from "./contract-line";
 import { RestructureReview, RestructureTotal } from "./contract-restructure-review";
 import { ScheduleFields } from "./contract-schedule-fields";
 import {
@@ -34,31 +33,36 @@ import {
   type TermsScope,
 } from "./contract-terms-model";
 import { focusUnsettledDate } from "./date-field";
-import type { StudentContract } from "./student-contracts-model";
 import { useContractChange, type ContractBase } from "./use-contract-change";
 
 const FORM_ID = "contract-editor";
 const REASON = "contract-editor-reason";
 
-type Props = { contract: StudentContract; today: string; onClose: () => void };
+export type ContractTab = "installments" | "terms" | "history";
+type Props = {
+  contractId: string;
+  /** How the contract is told apart from the others. */
+  name: string;
+  /** What is open first. */
+  tab?: ContractTab;
+  today: string;
+  onClose: () => void;
+};
 
 /** Everything a contract lets staff change, in one place: installments, dates, end and terms. */
 export function ContractEditorDialog(props: Props): ReactElement {
-  const { contract, onClose } = props;
+  const { contractId, name, onClose } = props;
   const options = { retry: false, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false };
   // Amounts owed change with payments and with the day, so a cached schedule is never edited.
-  const schedule = trpc.finance.contractRestructureSchedule.useQuery(
-    { contractId: contract.id },
-    options,
-  );
-  const terms = trpc.finance.contractTerms.useQuery({ contractId: contract.id }, options);
+  const schedule = trpc.finance.contractRestructureSchedule.useQuery({ contractId }, options);
+  const terms = trpc.finance.contractTerms.useQuery({ contractId }, options);
   if (schedule.data && terms.data)
     return <Editor {...props} base={{ source: schedule.data, terms: terms.data }} />;
   const loading = schedule.isFetching || terms.isFetching;
   return (
     <TaskDialog
       title={copyPt.editContract}
-      description={contractName(contract)}
+      description={name}
       size="wide"
       onClose={onClose}
       pending={false}
@@ -83,16 +87,22 @@ export function ContractEditorDialog(props: Props): ReactElement {
   );
 }
 
-type Tab = "installments" | "terms" | "history";
 type Base = { source: ScheduleSource; terms: ContractTerms };
 type EditorProps = Props & { base: Base };
 
-function Editor({ contract, today, onClose, base: opened }: EditorProps): ReactElement {
+function Editor({
+  contractId,
+  name,
+  tab: first = "installments",
+  today,
+  onClose,
+  base: opened,
+}: EditorProps): ReactElement {
   // Held still while editing: a newer schedule only comes in when staff ask for it.
   const [base, setBase] = useState(opened);
   const { source, terms } = base;
   const [lost, setLost] = useState<number[] | null>(null);
-  const [tab, setTab] = useState<Tab>("installments");
+  const [tab, setTab] = useState<ContractTab>(first);
   const [lines, setLines] = useState<ScheduleLine[]>(() => startSchedule(source.rows));
   const [typedEnd, setTypedEnd] = useState<string | null>(null);
   const [form, setForm] = useState<TermForm>(() => termForm(terms));
@@ -101,7 +111,7 @@ function Editor({ contract, today, onClose, base: opened }: EditorProps): ReactE
   const [nothing, setNothing] = useState(false);
   const [reason, setReason] = useState("");
   const [scope, setScope] = useState<TermsScope>("UPCOMING");
-  const change = useContractChange(contract.id, {
+  const change = useContractChange(contractId, {
     base,
     saved: copyPt.scheduleSaved,
     onSaved: onClose,
@@ -158,7 +168,7 @@ function Editor({ contract, today, onClose, base: opened }: EditorProps): ReactE
   return (
     <TaskDialog
       title={copyPt.editContract}
-      description={contractName(contract)}
+      description={name}
       size="wide"
       onClose={onClose}
       onBack={change.review ? change.back : undefined}
@@ -200,7 +210,7 @@ function Editor({ contract, today, onClose, base: opened }: EditorProps): ReactE
               className="justify-self-start"
               aria-label={copyPt.editContract}
               value={tab}
-              onValueChange={(next) => next && setTab(next as Tab)}
+              onValueChange={(next) => next && setTab(next as ContractTab)}
             >
               <SegmentedControlItem value="installments">
                 {copyPt.installments}
@@ -212,7 +222,7 @@ function Editor({ contract, today, onClose, base: opened }: EditorProps): ReactE
             </SegmentedControl>
             {tab === "history" && (
               <ContractHistory
-                contractId={contract.id}
+                contractId={contractId}
                 onUndone={async () => refresh(await change.current(base))}
               />
             )}

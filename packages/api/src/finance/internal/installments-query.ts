@@ -5,6 +5,8 @@ import {
   type FinanceInstallmentRow,
   type FinanceInstallmentsInput,
 } from "@lazuli/validators";
+import { normalizeSearch } from "@lazuli/domain";
+import { searchMatchKysely } from "../../search.js";
 import { punctualityPctSql } from "./installment-terms.js";
 import { type QueryCreator, type RawBuilder, type SelectExpression, sql } from "kysely";
 
@@ -67,7 +69,6 @@ export type GroupedQueryRow = InstallmentQueryRow &
     GroupedSummary,
     "installmentCount" | "groupBalanceCents" | "groupPaidCents" | "maxOverdueDays"
   >;
-const BACKSLASH_CODE_POINT = 92;
 const PAYER_ID_FIELD = "payerId";
 const PAYER_NAME_FIELD = "payerName";
 const SELECTED_PAYER_ID = "selected_payers.payerId";
@@ -413,20 +414,31 @@ function ledgerSelection(input: {
   ] as const;
 }
 
+/** Nothing but signs has no spelling to compare, so it is looked for as typed. */
+function nameMatches(
+  column: "Student.full_name" | "Payer.name",
+  search: string,
+): RawBuilder<boolean> {
+  return normalizeSearch(search)
+    ? searchMatchKysely(sql.ref(column), search)
+    : sql<boolean>`strpos(${sql.ref(column)}, ${search}) > 0`;
+}
+
+/** The names are read once for the whole list, spelled without accents like in every search. */
 function matchesSearch(search: string | undefined): RawBuilder<boolean> {
   if (search === undefined) return sql<boolean>`true`;
-  const pattern = `%${escapeLikePattern(search)}%`;
+  const student = nameMatches("Student.full_name", search);
   return sql<boolean>`
-    ("payerName" ilike ${pattern} escape '\\' or exists (
-        select 1 from "OrderBeneficiary" join "Student" on "Student".id = "OrderBeneficiary".student_id
-        where "OrderBeneficiary".order_id = ledger."orderId"
-          and "OrderBeneficiary".deleted_at is null and "Student".deleted_at is null
-          and "Student".full_name ilike ${pattern} escape '\\'
-      ) or exists (
-        select 1 from "Order" join "Contract" on "Contract".id = "Order".contract_id
+    ("payerId" in (
+        select "Payer".id from "Payer" where ${nameMatches("Payer.name", search)}
+      ) or "orderId" in (
+        select "OrderBeneficiary".order_id
+        from "OrderBeneficiary" join "Student" on "Student".id = "OrderBeneficiary".student_id
+        where "OrderBeneficiary".deleted_at is null and "Student".deleted_at is null and ${student}
+        union all
+        select "Order".id from "Order" join "Contract" on "Contract".id = "Order".contract_id
         join "Student" on "Student".id = "Contract".student_id
-        where "Order".id = ledger."orderId" and "Student".deleted_at is null
-          and "Student".full_name ilike ${pattern} escape '\\'
+        where "Student".deleted_at is null and ${student}
       ))
   `;
 }
@@ -600,12 +612,4 @@ export async function loadGroupedPage(
     .orderBy("grouped.dueDate", "asc")
     .orderBy("grouped.installmentId", "asc")
     .execute();
-}
-
-function escapeLikePattern(value: string): string {
-  const escape = String.fromCodePoint(BACKSLASH_CODE_POINT);
-  return value
-    .replaceAll(escape, escape.repeat(2))
-    .replaceAll("%", `${escape}%`)
-    .replaceAll("_", `${escape}_`);
 }

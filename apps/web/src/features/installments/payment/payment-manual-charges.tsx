@@ -80,7 +80,9 @@ export function ManualCharges({
   state: PaymentFormState;
 }): ReactElement {
   const charges = line.item.charges ?? {};
-  const [open, setOpen] = useState(() => hasTypedCharges(charges));
+  const [asked, setOpen] = useState(false);
+  // The agreed fee only arrives with the quote.
+  const open = asked || hasTypedCharges(charges);
   const hintId = useId();
   const id = line.row.installmentId;
   const change = (value: DraftCharges): void =>

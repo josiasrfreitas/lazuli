@@ -105,6 +105,12 @@
   line-height: 1.1;
 }
 
+/* The amount never shares the line of how long it is late, in any width. */
+.today {
+  display: block;
+  line-height: 1.25;
+}
+
 .row[data-status="late"] .status {
   color: var(--destructive);
   font-weight: 600;

@@ -20,7 +20,8 @@ import {
   type GoingOn,
 } from "./going";
 import { ClassPick, asOption, useRooms } from "./class-pick";
-import { Choice, DateBox } from "./inputs";
+import { useBooks } from "./books";
+import { Choice, DateBox, Pick } from "./inputs";
 import type { Part } from "./sheet-parts";
 import { firstDayIn, goingTo, outsideRoom } from "./sheet-state";
 import { useLedger } from "./store";
@@ -224,6 +225,28 @@ function LoadingClass(): ReactElement {
   );
 }
 
+/** A personalized class follows the stage of each student, so it is said here. */
+function StageOf({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (stageId: string) => void;
+}): ReactElement {
+  const books = useBooks(true);
+  return (
+    <Pick
+      label={copyPt.stage}
+      onChange={onChange}
+      options={[
+        { id: "", label: copyPt.ledgerWhichStage },
+        ...books.find("").map(({ id, label }) => ({ id, label })),
+      ]}
+      value={value}
+    />
+  );
+}
+
 /** One enrollment, as many classes as it takes. Each one starts on a day; the money does not move. */
 export function Classes({ state, setState, period }: Part & { period: Period }): ReactElement {
   const { start } = period;
@@ -271,12 +294,17 @@ export function Classes({ state, setState, period }: Part & { period: Period }):
         <div className={styles.stay} data-enter key={stay.id}>
           <ClassPick
             onChange={(classId) => {
-              const name = options.find(({ key }) => key === classId)?.name ?? stay.name;
-              set(
-                state.classes.map((item) =>
+              const next = options.find(({ key }) => key === classId);
+              const name = next?.name ?? stay.name;
+              const { [stay.id]: _was, ...stages } = state.stages;
+              const custom = next?.room?.scheduleType === "PERSONALIZED";
+              setState((now) => ({
+                ...now,
+                classes: now.classes.map((item) =>
                   item.id === stay.id ? { ...item, classId, name } : item,
                 ),
-              );
+                stages: custom ? { ...stages, [stay.id]: "" } : stages,
+              }));
             }}
             options={options}
             value={stay.classId}
@@ -292,6 +320,14 @@ export function Classes({ state, setState, period }: Part & { period: Period }):
             }
             value={stay.from}
           />
+          {stay.id in state.stages ? (
+            <StageOf
+              onChange={(stageId) =>
+                setState((now) => ({ ...now, stages: { ...now.stages, [stay.id]: stageId } }))
+              }
+              value={state.stages[stay.id] ?? ""}
+            />
+          ) : null}
         </div>
       ))}
     </section>

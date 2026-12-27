@@ -32,8 +32,10 @@ const router = {
 type Toast = Parameters<typeof toastManager.add>[0];
 type Shown = Pick<Toast, "title" | "description"> & { stillListed: boolean };
 const toasts: Shown[] = [];
-const CONFIRMATION = "Pagamento registrado: Ana Maria Nome Longo, R$\u00A0230,00.";
-const ROW_ACTION = "Registrar pagamento:";
+// Of nobody's page, so it is received in the payment dialog.
+const CHARGE = { ...PAYMENT_ROW, beneficiaries: [] };
+const CONFIRMATION = `Pagamento registrado: ${PAYMENT_ROW.payer.name}, R$\u00A0230,00.`;
+const ROW_ACTION = "Receber:";
 const rowListed = (): boolean => Boolean(document.querySelector(`[aria-label^="${ROW_ACTION}"]`));
 const add = toastManager.add;
 toastManager.add = (({ title, description }: Toast) => {
@@ -75,7 +77,7 @@ async function mountPage(answers: Record<string, () => Wire>): Promise<void> {
 async function payOnPage(beforeConfirm: () => void = () => {}): Promise<void> {
   let paid = false;
   await mountPage({
-    "finance.installments": () => listing(paid ? [] : [PAYMENT_ROW]),
+    "finance.installments": () => listing(paid ? [] : [CHARGE]),
     "finance.paymentMethods": () => [
       { id: "pix", code: "PIX", name: "Pix", allowsExternalInstallments: false },
     ],
@@ -192,7 +194,7 @@ function Payments(): ReactElement {
   trpc.finance.installments.useQuery({ view: "all", page: 1, pageSize: 25 });
   pay = () => {
     void utils.finance.invalidate();
-    void announce({ names: ["Ana Maria Nome Longo"], amountCents: 23_000 });
+    void announce({ names: [PAYMENT_ROW.payer.name], amountCents: 23_000 });
   };
   return <span />;
 }

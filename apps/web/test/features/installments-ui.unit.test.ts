@@ -5,7 +5,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { FinanceOverduePayerGroup } from "@lazuli/validators";
 import { InstallmentsPagination } from "../../src/features/installments/installments-page.js";
-import { InstallmentsTable } from "../../src/features/installments/installments-table.js";
+import {
+  InstallmentsTable,
+  installmentColumns,
+} from "../../src/features/installments/installments-table.js";
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
 
@@ -106,10 +109,10 @@ void test("table retains selection, nine data columns and row actions across loa
   assert.match(loading, /aria-busy="true"/u);
   assert.match(loading, />Sequência<\/th>.*>Origem<\/th>/u);
   assert.match(loading, />Pagador</u);
-  assert.match(loading, />Beneficiário</u);
+  assert.match(loading, />Aluno</u);
   assert.match(loading, />Vencimento</u);
   assert.match(loading, />Valor nominal</u);
-  assert.match(loading, />Vencido hoje</u);
+  assert.match(loading, />Vencido</u);
   assert.match(loading, />Valor pago</u);
   assert.match(loading, />Situação</u);
   const empty = renderToStaticMarkup(createElement(InstallmentsTable, { ...base, rows: [] }));
@@ -253,10 +256,10 @@ void test("an overdue charge says what it is worth today, and the group adds it 
     groups: [{ ...group, owedTodayCents: 27_450, rows: [{ ...row, owedTodayCents: 27_450 }] }],
     situations: ["OVERDUE"],
   });
-  assert.equal(countMatches(today, /Vencido hoje/gu), 2);
+  assert.equal(countMatches(today, />Vencido</gu), 2);
   assert.equal(countMatches(today, /R\$\u00A0274,50/gu), 2);
   assert.doesNotMatch(today, /Saldo em aberto/u);
-  assert.doesNotMatch(showTable({ rows: [row], situations: ["UPCOMING"] }), /Vencido hoje/u);
+  assert.doesNotMatch(showTable({ rows: [row], situations: ["UPCOMING"] }), />Vencido</u);
 });
 void test("overdue groups contain wide tables while each payer card keeps its own scroll", () => {
   const groups = [
@@ -381,4 +384,28 @@ void test("nominal and partial receipts show no available-discount indicators", 
   const cells = [...rowMarkup.matchAll(/<td[^>]*>(.*?)<\/td>/gu)].slice(6, 8);
   assert.equal(cells.length, 2);
   for (const [, cell] of cells) assert.doesNotMatch(cell!, /<(?:div|br|p)\b|class="block/u);
+});
+
+void test("on a phone one line keeps the student, the due date, the amount and the status", () => {
+  const [row] = overdueGroup(PAYER_ONE_ID, INSTALLMENT_ONE_ID).rows;
+  assert.ok(row);
+  const columns = installmentColumns({
+    today: "2026-09-15",
+    situations: [],
+    grouped: false,
+    layout: "phone",
+  });
+  assert.deepEqual(
+    columns.map(({ id }) => id),
+    ["selection", "beneficiaries", "amount"],
+  );
+  const text = columns
+    .map(({ cell }) =>
+      renderToStaticMarkup(
+        createElement("div", null, cell({ ...row, owedTodayCents: 26_500 })),
+      ).replaceAll(/<[^>]+>/gu, " "),
+    )
+    .join(" ");
+  for (const shown of [/Ana Ribeiro/u, /01\/09\/2026/u, /265,00/u, /vencida/iu, /6 de 12/u])
+    assert.match(text, shown);
 });

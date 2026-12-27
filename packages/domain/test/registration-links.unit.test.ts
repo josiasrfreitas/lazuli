@@ -49,6 +49,25 @@ void it("replaces the registration of a class by the one of its contract, unless
   assert.deepEqual(kept.attach, [{ contractId: "a", registrationId: "stay", byHand: false }]);
   assert.deepEqual([kept.create, kept.drop, kept.link, kept.unlink], [[], [], [], []]);
 });
+void it("does not give the contract that ends that day to the registration of the next class", () => {
+  const next = { ...saved, startsOn: "2026-06-30", endsOn: "2026-12-31", inUse: true };
+  const facts = {
+    ...nothing,
+    contracts: [{ ...contract, ...first }],
+    stays: [{ ...stay, from: "2026-06-30", periodEnd: "2026-12-31" }],
+    registrations: [next],
+    links: [own],
+  };
+  const plan = planRegistrations(facts);
+  assert.deepEqual([plan.attach, plan.link, plan.pending], [[], [], []]);
+  const renewal = { ...first, id: "b", startsOn: "2026-06-30", endsOn: "2026-12-30" };
+  const renewed = planRegistrations({
+    ...facts,
+    contracts: [...facts.contracts, { ...contract, ...renewal }],
+  });
+  assert.deepEqual(renewed.attach, [{ contractId: "b", registrationId: "stay", byHand: false }]);
+  assert.deepEqual(renewed.pending, []);
+});
 void it("changes nothing when everything is already in place, nor in what staff linked", () => {
   const plan = planRegistrations({
     ...nothing,

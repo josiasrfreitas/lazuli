@@ -54,12 +54,20 @@ export function enrollmentName({ start }: Pick<LedgerEnrollment, "start">): stri
 export function enrollmentTitle(enrollment: Pick<LedgerEnrollment, "start">): string {
   return formatMessage(copyPt.formatEnrollment, enrollmentName(enrollment));
 }
-export function pendingParts(enrollment: LedgerEnrollment): string[] {
+export function pendingParts(
+  enrollment: Pick<LedgerEnrollment, "endedOn" | "classes" | "agreed">,
+): string[] {
   if (enrollment.endedOn) return [];
   return [
     ...(enrollment.classes.length === 0 ? [copyPt.noClass] : []),
     ...(enrollment.agreed ? [] : [copyPt.noContract]),
   ];
+}
+
+/** Late fee and interest by name, only the ones there are: "multa", "juros até hoje" or both. */
+export function feesWords({ lateFee, interest }: { lateFee: number; interest: number }): string {
+  if (interest <= 0) return copyPt.ledgerFeeOnly;
+  return lateFee > 0 ? copyPt.ledgerFeeAndInterest : copyPt.ledgerInterestOnly;
 }
 
 const percent = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
@@ -92,7 +100,14 @@ export function movedWords(moved: Postponed<unknown>): string {
   );
 }
 
-type Line = { id: string; label: string; before: string; after: string };
+type Line = {
+  id: string;
+  label: string;
+  before: string;
+  after: string;
+  /** Several installments that changed alike, in one sentence. */
+  text?: string;
+};
 const NOTHING = "–";
 function termWords(value: number | null | undefined): string {
   if (value === undefined) return copyPt.ledgerSameAsEnrollment;
@@ -153,8 +168,61 @@ function differences(id: string, what: string, [was, is]: [Fields | null, Fields
       after: is[key] ?? NOTHING,
     }));
 }
+export const lineWords = ({ label, before, after, text }: Line): string =>
+  text ?? formatMessage(copyPt.ledgerBeforeAfter, label, before, after);
+
+type Pair = LedgerChange["charges"][number];
+function chargeLines({ id, before, after }: Pair): Line[] {
+  const known = before ?? after;
+  if (!known) return [];
+  if (before && after)
+    return differences(id, chargeLabel(known), [chargeFields(before), chargeFields(after)]);
+  const amount = formatMessage(copyPt.ledgerAmountDue, money(known.cents), date(known.due));
+  return [
+    {
+      id,
+      label: nameOf(known),
+      before: before ? amount : NOTHING,
+      after: after ? amount : copyPt.ledgerRemoved,
+    },
+  ];
+}
+/** The same for every tuition that changed the same way, and null for what stands alone. */
+function likeness({ before, after }: Pair): string | null {
+  const known = before ?? after;
+  if (known?.kind !== "TUITION") return null;
+  if (!before || !after) return JSON.stringify([before === null, known.cents]);
+  const [was, is] = [chargeFields(before), chargeFields(after)];
+  return JSON.stringify(
+    Object.keys(is).flatMap((key) => (was[key] === is[key] ? [] : [[key, was[key], is[key]]])),
+  );
+}
+function togetherLines(pairs: Pair[]): Line[] {
+  const [first] = pairs;
+  if (!first || pairs.length === 1) return pairs.flatMap((pair) => chargeLines(pair));
+  const dues = pairs.map(({ before, after }) => (before ?? after)!.due).toSorted();
+  const [from, to] = [date(dues[0]!), date(dues.at(-1)!)];
+  const count = pairs.length;
+  const { id, before, after } = first;
+  const whole = (text: string): Line[] => [{ id, label: "", before: "", after: "", text }];
+  if (!before && after)
+    return whole(formatMessage(copyPt.ledgerTuitionAdded, count, money(after.cents), from, to));
+  if (!after) return whole(formatMessage(copyPt.ledgerTuitionRemoved, count, from, to));
+  const lines = differences(id, formatMessage(copyPt.ledgerTuitionSpan, count, from, to), [
+    before && chargeFields(before),
+    chargeFields(after),
+  ]);
+  return lines.length === 1 && after.canceled && !before?.canceled
+    ? whole(formatMessage(copyPt.ledgerTuitionCanceled, count, from, to))
+    : lines;
+}
 /** What a saved change did, value by value: the one there was and the one there is. */
 export function changeLines(change: LedgerChange): Line[] {
+  const alike = new Map<string, Pair[]>();
+  for (const pair of change.charges) {
+    const key = likeness(pair) ?? pair.id;
+    alike.set(key, [...(alike.get(key) ?? []), pair]);
+  }
   return [
     ...change.enrollments.flatMap(({ id, before, after }) => {
       const known = after ?? before;
@@ -164,22 +232,7 @@ export function changeLines(change: LedgerChange): Line[] {
         after && enrollmentFields(after),
       ]);
     }),
-    ...change.charges.flatMap(({ id, before, after }) => {
-      const known = before ?? after;
-      if (!known) return [];
-      const what = `${chargeLabel(known)}`;
-      if (before && after)
-        return differences(id, what, [chargeFields(before), chargeFields(after)]);
-      const amount = formatMessage(copyPt.ledgerAmountDue, money(known.cents), date(known.due));
-      return [
-        {
-          id,
-          label: nameOf(known),
-          before: before ? amount : NOTHING,
-          after: after ? amount : copyPt.ledgerRemoved,
-        },
-      ];
-    }),
+    ...[...alike.values()].flatMap((pairs) => togetherLines(pairs)),
   ];
 }
 

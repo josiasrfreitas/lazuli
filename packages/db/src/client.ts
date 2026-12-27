@@ -25,7 +25,12 @@ export type DatabaseClient = Omit<PrismaClient, "$transaction"> &
   } & Pick<PrismaClient, "$transaction">;
 
 export function createDbClient(databaseUrl = getDatabaseUrl()): DatabaseClient {
-  const adapter = new PrismaPg({ connectionString: databaseUrl, max: getDatabasePoolMax() });
+  const adapter = new PrismaPg({
+    connectionString: databaseUrl,
+    max: getDatabasePoolMax(),
+    // Compiling a list's query took longer than running it: hundreds of ms on every read.
+    options: "-c jit=off",
+  });
   const client = new PrismaClient({ adapter });
 
   const extendedClient = client.$extends(softDeleteExtension as never).$extends(

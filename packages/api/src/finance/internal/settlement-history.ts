@@ -21,6 +21,9 @@ export const PUNCTUALITY_REASONS = {
   granted: "Desconto de pontualidade concedido fora do prazo",
 } as const;
 
+/** The agreed late fee an agreement entered and took back: charged once, for nothing. */
+export const CLEARED_LATE_FEE = "Multa zerada na negociação";
+
 /** Known by its words while its receipt is not: a discount counts even before it is linked. */
 export const isPunctualityDiscount = (row: Adjustment): boolean =>
   row.role === "RECEIPT_PUNCTUALITY" ||
@@ -58,7 +61,7 @@ const MARKS: Partial<
 };
 function markOf(row: Adjustment): Pick<SettlementPayment, "mark"> {
   if (isPunctualityDiscount(row)) return { mark: "punctuality" };
-  if (row.type === "LATE_FEE") return { mark: "lateFee" };
+  if (row.type === "LATE_FEE" || row.reason === CLEARED_LATE_FEE) return { mark: "lateFee" };
   const mark = row.role && MARKS[row.role];
   return mark ? { mark } : {};
 }

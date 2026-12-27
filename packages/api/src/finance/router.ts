@@ -48,6 +48,7 @@ import {
   payerCreateProcedureInputSchema,
   createMonthlyContractInputSchema,
   listContractsInputSchema,
+  listEnrollmentsInputSchema,
   contractPartySearchInputSchema,
 } from "@lazuli/validators";
 
@@ -508,6 +509,11 @@ export const financeRouter = router({
     .input(listContractsInputSchema)
     .query(({ ctx, input }) =>
       finance(ctx.db, ctx.staffUser.id).listContracts({ ...input, now: ctx.now ?? new Date() }),
+    ),
+  listEnrollments: contractsProcedure
+    .input(listEnrollmentsInputSchema)
+    .query(({ ctx, input }) =>
+      finance(ctx.db, ctx.staffUser.id).listEnrollments({ ...input, now: ctx.now ?? new Date() }),
     ),
   searchContractParties: contractsProcedure
     .input(contractPartySearchInputSchema)

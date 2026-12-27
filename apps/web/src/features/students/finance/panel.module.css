@@ -41,6 +41,10 @@
   flex-direction: column;
   gap: 0.875rem;
   overflow-y: auto;
+  /* A shadow at the end while there is more below. */
+  background:
+    linear-gradient(var(--card), var(--card)) bottom / 100% 1.5rem no-repeat local,
+    linear-gradient(transparent, var(--border)) bottom / 100% 0.75rem no-repeat scroll;
   padding: 0.25rem 1.125rem 0.5rem;
 }
 
@@ -55,6 +59,20 @@
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
   line-height: 1.4;
+}
+
+.within {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .panel[data-whole] .within {
+    display: block;
+  }
+
+  .panel[data-whole] > footer > .sentence {
+    display: none;
+  }
 }
 
 .failed {
@@ -145,6 +163,12 @@
   font-size: var(--lz-text-caption);
 }
 
+/* In the footer, where every line takes one from the fields. */
+.after {
+  display: grid;
+  gap: 0.125rem;
+}
+
 .account > p {
   line-height: 1.45;
 }
@@ -215,6 +239,7 @@
   border-bottom: 1px solid var(--border-subtle);
   padding-block: 0.0625rem 0.4375rem;
   cursor: pointer;
+  font-size: var(--lz-text-control);
   line-height: 1.4;
 }
 

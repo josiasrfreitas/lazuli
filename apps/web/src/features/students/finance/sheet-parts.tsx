@@ -3,6 +3,7 @@ import { useState, type ReactElement, type ReactNode } from "react";
 import { Input, Switch } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { TERM_NAMES, ledgerSummary } from "@lazuli/domain/student-ledger";
+import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Few, Choice, DateBox, Field, Money } from "./inputs";
 import { PayerPick } from "./payer-pick";
@@ -11,13 +12,16 @@ import {
   MAX_COUNT,
   enrollmentFrom,
   firstOf,
+  isFree,
   replan,
   tuitionIn,
   withAgreement,
   withAmount,
+  withTerms,
   type SheetState,
 } from "./sheet-state";
-import { useLedger, useStore, type SheetMode } from "./store";
+import { chargesSomeone, endingToday, fullMonthly } from "./sheet-save";
+import { useLedger, useStore, type SheetMode, type SheetTarget } from "./store";
 import { TERM_LABEL, plural } from "./texts";
 import styles from "./sheet.module.css";
 
@@ -61,6 +65,7 @@ export function Conditions({
   const count = tuitionIn(state.rows).length;
   const [typing, setTyping] = useState<string | null>(null);
   const first = firstOf(state);
+  const free = !fixing && isFree(state);
   const enrollment = enrollmentFrom(state, undefined);
   const none = TERM_NAMES.every((name) => !state.terms[name]);
   const recount = (text: string): void => {
@@ -97,11 +102,13 @@ export function Conditions({
           </Field>
         </div>
       </Group>
+      <Refusal at="period" />
       {mode === "renew" ? (
         <NextClass period={enrollment} setState={setState} state={state} />
       ) : (
         <Classes period={enrollment} setState={setState} state={state} />
       )}
+      <Refusal at="class" />
       <section className={styles.extra}>
         <label>
           <Switch
@@ -116,12 +123,15 @@ export function Conditions({
         {state.agreed ? (
           <div className={styles.agreement} data-enter>
             <div className={styles.three}>
-              <Field id="mensalidade" label={copyPt.tuitionPayment}>
+              <Field
+                id="mensalidade"
+                label={free ? copyPt.ledgerWholeMonthly : copyPt.tuitionPayment}
+              >
                 {(id) => (
                   <Money
                     id={id}
                     onChange={(cents) => setState((now) => withAmount(now, cents, fixing))}
-                    placeholder={count === 0 ? copyPt.fullScholarship : money(0)}
+                    placeholder={money(0)}
                     value={state.monthly || null}
                   />
                 )}
@@ -154,7 +164,10 @@ export function Conditions({
               </Field>
             </div>
             {count === 0 ? (
-              <p className={styles.quiet}>{copyPt.ledgerFullScholarshipSheet}</p>
+              <>
+                <p className={styles.quiet}>{copyPt.ledgerFullScholarshipSheet}</p>
+                {free ? <WhyFree setState={setState} state={state} /> : null}
+              </>
             ) : (
               <div className={styles.terms}>
                 {TERM_NAMES.map((name) => (
@@ -164,7 +177,7 @@ export function Conditions({
                         id={id}
                         of={state.monthly}
                         onChange={(cents) =>
-                          setState((now) => ({ ...now, terms: { ...now.terms, [name]: cents } }))
+                          setState((now) => withTerms(now, { ...now.terms, [name]: cents }))
                         }
                         placeholder={awaitingTerms ? "" : copyPt.ledgerNotAgreed}
                         value={state.terms[name]}
@@ -177,35 +190,120 @@ export function Conditions({
             {none && count > 0 && !awaitingTerms ? (
               <p className={styles.quiet}>{copyPt.ledgerNothingCounted}</p>
             ) : null}
-            {payer || contractId ? null : (
-              <PayerPick
-                onChange={(next) => setState((now) => ({ ...now, payer: next }))}
-                value={state.payer}
-              />
-            )}
+            {fixing ? null : <Scholarship setState={setState} state={state} />}
           </div>
         ) : null}
       </section>
+      <Refusal at="contract" />
+      {payer || contractId || !chargesSomeone(state) ? null : (
+        <PayerPick
+          onChange={(next) => setState((now) => ({ ...now, payer: next }))}
+          value={state.payer}
+        />
+      )}
     </>
   );
 }
 
+const ABOUT: [RegExp, "class" | "contract" | "period"][] = [
+  [/turma|estágio/iu, "class"],
+  [/mensalidade|contrato|bolsa|desconto|quem paga/iu, "contract"],
+  [/início|fim|data/iu, "period"],
+];
+/** What the server refused, beside the part it speaks of; the footer has the alert. */
+function Refusal({ at }: { at: "class" | "contract" | "period" }): ReactElement | null {
+  const { failure } = useStore();
+  if (!failure || typeof failure === "string") return null;
+  const about = ABOUT.find(([words]) => words.test(failure.text))?.[1];
+  return about === at ? (
+    <p className={styles.quiet} data-wrong>
+      {failure.text}
+    </p>
+  ) : null;
+}
+
+const FULL = 100;
+/** A scholarship goes on with the renewal, and its amount follows the one that is charged. */
+function Scholarship({ state, setState }: Part): ReactElement | null {
+  const { scholarship } = state;
+  if (!scholarship || scholarship.pct >= FULL || isFree(state)) return null;
+  const whole = fullMonthly(state.monthly, scholarship.pct);
+  return (
+    <p className={styles.quiet}>
+      {whole
+        ? formatMessage(copyPt.ledgerScholarshipGoesOn, scholarship.pct, money(whole))
+        : formatMessage(copyPt.formatScholarship, scholarship.pct)}{" "}
+      <button
+        className={styles.again}
+        onClick={() => setState((now) => ({ ...now, scholarship: null }))}
+        type="button"
+      >
+        {copyPt.ledgerNoScholarship}
+      </button>
+    </p>
+  );
+}
+function WhyFree({ state, setState }: Part): ReactElement {
+  return (
+    <Field label={copyPt.reasonForTheScholarship} wide>
+      {(id) => (
+        <Input
+          id={id}
+          onChange={(event) => {
+            const agreement = event.target.value;
+            setState((now) => ({ ...now, scholarship: { pct: FULL, agreement } }));
+          }}
+          placeholder={copyPt.optional}
+          size="sm"
+          value={state.scholarship?.agreement ?? ""}
+        />
+      )}
+    </Field>
+  );
+}
+
 /** Only a renewal asks these: what happens to the current contract, and whether there is a risk. */
-export function Continuity({ state, setState }: Part): ReactElement {
+export function Continuity({
+  state,
+  setState,
+  target,
+}: Part & { target: SheetTarget }): ReactElement | null {
   const { today } = useStore();
-  const { late, lateCount } = ledgerSummary(useLedger(), today);
+  const ledger = useLedger();
+  const { late, lateCount } = ledgerSummary(ledger, today);
+  const ended = ledger.enrollments.find(({ id }) => id === target.enrollmentId)?.endedOn;
+  const ending = endingToday(ledger, { state, target });
+  if (ended && late === 0) return null;
   return (
     <Group layout="beside" title={copyPt.currentEnrollment}>
-      <Choice
-        hidden
-        label={copyPt.currentEnrollment}
-        onChange={(previous) => setState((now) => ({ ...now, previous }))}
-        options={[
-          { id: "keep", label: copyPt.ledgerGoesToEnd },
-          { id: "end", label: copyPt.ledgerEndsToday },
-        ]}
-        value={state.previous}
-      />
+      {ended ? null : (
+        <Choice
+          hidden
+          label={copyPt.currentEnrollment}
+          onChange={(previous) => setState((now) => ({ ...now, previous }))}
+          options={[
+            { id: "keep", label: copyPt.ledgerGoesToEnd },
+            { id: "end", label: copyPt.ledgerEndsToday },
+          ]}
+          value={state.previous}
+        />
+      )}
+      {ending ? (
+        <p className={styles.quiet}>
+          {[
+            ending.gone.length > 0
+              ? plural(
+                  ending.gone.length,
+                  [copyPt.ledgerEndingDropsOne, copyPt.ledgerEndingDropsMany],
+                  money(ending.goneCents),
+                )
+              : copyPt.ledgerEndingDropsNone,
+            ...(ending.owes > 0
+              ? [formatMessage(copyPt.ledgerEndingOwes, money(ending.owes))]
+              : []),
+          ].join(" ")}
+        </p>
+      ) : null}
       {late > 0 ? (
         <label className={styles.risk}>
           <Switch

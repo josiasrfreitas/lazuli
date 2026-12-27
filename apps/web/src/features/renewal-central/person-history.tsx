@@ -8,6 +8,7 @@ import { exitRiskReasonLabels } from "@lazuli/validators";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
+import { riskName } from "~/features/class-formation/risk-names";
 import { dateOnly, modes } from "~/features/class-formation/shared";
 import { formatBRLFromCents, toDateOnlySaoPaulo } from "~/lib/format";
 import { useStaffAccess } from "~/lib/staff-access-context";
@@ -194,6 +195,7 @@ function detailsOf(act: Act): string[] {
     // The risk signalled with one click repeats its reason as the text.
     reason !== act.narrative && reason,
     act.narrative,
+    ...act.risks.map((risk) => riskName(risk)),
     verbalDetail(act),
     act.healthScore !== null && `${copyPt.linkHealthWhenSignalingLabel} ${act.healthScore}`,
     act.nextOwner && `${copyPt.nextResponsible}: ${act.nextOwner}`,

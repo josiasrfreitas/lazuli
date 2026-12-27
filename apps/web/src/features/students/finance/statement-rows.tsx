@@ -4,11 +4,10 @@ import { Badge, Checkbox, InlineSkeleton, TableCell, TableRow } from "@lazuli/ui
 import { ChevronRight } from "lucide-react";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
+  accountOf,
   chargeStatus,
   classNow,
   expectedOn,
-  isCoveredByCredit,
-  isPaid,
   owedToday,
   creditOf,
   receivedOf,
@@ -16,12 +15,13 @@ import {
   type Account,
   type Charge,
   type LedgerEnrollment,
+  type LedgerFacts,
   type Place,
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { useActions } from "./store";
-import { chargeLabel, enrollmentTitle, nameOf, pendingParts, plural } from "./texts";
+import { chargeLabel, enrollmentTitle, feesWords, nameOf, pendingParts, plural } from "./texts";
 import styles from "./statement.module.css";
 
 export const COLUMNS = 6;
@@ -78,18 +78,22 @@ function situation(account: Account, today: string): { text: string; detail?: st
       const { total, lateFee, interest } = expectedOn(account, today);
       return {
         text: copyPt.ledgerPartial,
-        detail: formatMessage(
-          lateFee + interest > 0 ? copyPt.ledgerMissingWithInterest : copyPt.formatPayTotalMissing,
-          money(total),
-        ),
+        detail:
+          lateFee + interest > 0
+            ? formatMessage(
+                copyPt.ledgerMissingWithInterest,
+                money(total),
+                feesWords({ lateFee, interest }),
+              )
+            : formatMessage(copyPt.formatPayTotalMissing, money(total)),
       };
     }
     case "paid":
       return { text: copyPt.paidFeminine };
     case "late": {
-      const { days } = expectedOn(account, today);
+      const { daysLate } = expectedOn(account, today);
       return {
-        text: plural(days, [copyPt.ledgerDueDaysOne, copyPt.ledgerDueDaysMany]),
+        text: plural(daysLate, [copyPt.ledgerDueDaysOne, copyPt.ledgerDueDaysMany]),
         detail: formatMessage(copyPt.ledgerOwesToday, money(owedToday(account, today))),
       };
     }
@@ -197,17 +201,29 @@ export const ChargeRow = memo(function ChargeRow({
       <TableCell>
         <Ink pencil={!gone && (fresh || (was !== undefined && wasText !== text))}>
           <span className={styles.status}>{gone ? copyPt.ledgerLeaves : text}</span>
-          {detail && !gone ? <small> {detail}</small> : null}
+          {detail && !gone ? <small className={styles.today}> {detail}</small> : null}
         </Ink>
       </TableCell>
     </TableRow>
   );
 }, sameFacts);
 
+/** Tuition paid in full, of all that was charged; one paid in part still counts as owed. */
+export type Settled = { paid: number; of: number };
+export function settledOf(
+  ledger: LedgerFacts,
+  { rows, today }: { rows: readonly Charge[]; today: string },
+): Settled {
+  const tuition = rows.filter(({ kind, canceled }) => kind === "TUITION" && !canceled);
+  const paid = tuition.filter((row) => chargeStatus(accountOf(ledger, row), today) === "paid");
+  return { paid: paid.length, of: tuition.length };
+}
+
 export type GroupRowProps = {
   enrollment: LedgerEnrollment | null;
   was: LedgerEnrollment | undefined;
   rows: readonly Charge[];
+  settled: Settled;
   folded: boolean;
   current: boolean;
   picked: readonly string[];
@@ -218,6 +234,7 @@ export function GroupRow({
   enrollment,
   was,
   rows,
+  settled,
   folded,
   current,
   picked,
@@ -229,10 +246,6 @@ export function GroupRow({
   const ids = rows.map(({ id }) => id);
   const all = ids.length > 0 && ids.every((id) => picked.includes(id));
   const name = enrollment ? enrollmentTitle(enrollment) : copyPt.ledgerNoEnrollment;
-  const tuition = rows.filter(({ kind, canceled }) => kind === "TUITION" && !canceled);
-  const paid = tuition.filter(
-    (row) => isPaid(row) || isCoveredByCredit({ charge: row, enrollment: enrollment ?? undefined }),
-  ).length;
   return (
     <TableRow className={styles.group} interactive={false} ref={row} selected={current}>
       <TableCell>
@@ -275,8 +288,8 @@ export function GroupRow({
           ))}
           {enrollment?.risk ? <Badge variant="warning">{copyPt.atRisk}</Badge> : null}
           <span className={styles.tally}>
-            {enrollment && tuition.length > 0
-              ? formatMessage(copyPt.formatOfPaid, paid, tuition.length)
+            {enrollment && settled.of > 0
+              ? formatMessage(copyPt.formatOfPaid, settled.paid, settled.of)
               : plural(rows.length, [copyPt.ledgerChargeOne, copyPt.formatPayCharges])}
           </span>
         </div>

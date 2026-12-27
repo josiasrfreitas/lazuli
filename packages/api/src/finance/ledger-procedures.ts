@@ -55,13 +55,13 @@ export const ledgerProcedures = {
     .query(({ ctx, input }) =>
       finance(ctx.db, ctx.staffUser.id).payerOpenCharges({ ...input, now: ctx.now ?? new Date() }),
     ),
-  payersWithDocument: contracts
-    .input(payersWithDocumentInputSchema)
-    .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).payersWithDocument(input)),
   /** Waits for a request still running, so that the answer is final. */
   studentLedgerCommand: contracts
     .input(studentLedgerCommandInputSchema)
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).studentLedgerCommand(input)),
+  payersWithDocument: contracts
+    .input(payersWithDocumentInputSchema)
+    .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).payersWithDocument(input)),
   /** The receipt is corrected or removed for real and then rolled back, so nothing is saved. */
   previewStudentLedger: contracts
     .input(saveStudentLedgerInputSchema)

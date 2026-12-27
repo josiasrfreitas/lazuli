@@ -342,6 +342,8 @@ async function insertEnrollmentWithProgress(input: {
  */
 export async function openEnrollmentAtStage(input: {
   database: EnrollmentDatabase;
+  /** Chosen by whoever previewed it; one that was undone comes back with the same id. */
+  enrollmentId?: string | undefined;
   studentId: string;
   classId: string;
   entryDate: Date;
@@ -357,17 +359,7 @@ export async function openEnrollmentAtStage(input: {
   await assertTrackAvailable(input);
   if (!input.contractPending && !(await hasEntryContract(input)))
     throw badRequest(MISSING_ENTRY_CONTRACT);
-  const enrollment = await input.database.enrollment.create({
-    data: {
-      studentId: input.studentId,
-      classId: input.classId,
-      entryDate: input.entryDate,
-      ...(input.capacityOverrideReason === undefined
-        ? {}
-        : { capacityOverrideReason: input.capacityOverrideReason }),
-    },
-    select: enrollmentSummarySelect,
-  });
+  const enrollment = await writeEnrollment(input);
   const progress = await input.database.pedagogicalProgress.create({
     data: {
       enrollmentId: enrollment.id,
@@ -381,6 +373,37 @@ export async function openEnrollmentAtStage(input: {
   await settleRegistrations(input.database, [input.studentId]);
 
   return { enrollment, progress };
+}
+
+async function writeEnrollment({
+  database,
+  enrollmentId,
+  studentId,
+  classId,
+  entryDate,
+  capacityOverrideReason,
+}: Parameters<typeof openEnrollmentAtStage>[0]): Promise<EnrollmentSummary> {
+  const data = {
+    studentId,
+    classId,
+    entryDate,
+    ...(capacityOverrideReason === undefined ? {} : { capacityOverrideReason }),
+  };
+  const undone =
+    enrollmentId !== undefined &&
+    (await database.enrollment.count({
+      where: { id: enrollmentId, studentId, classId, deletedAt: { not: null } },
+    })) > 0;
+  if (undone)
+    return database.enrollment.update({
+      where: { id: enrollmentId, deletedAt: {} },
+      data: { ...data, deletedAt: null, exitDate: null, exitReason: null },
+      select: enrollmentSummarySelect,
+    });
+  return database.enrollment.create({
+    data: { ...data, ...(enrollmentId !== undefined && { id: enrollmentId }) },
+    select: enrollmentSummarySelect,
+  });
 }
 
 export async function hasEntryContract(input: {

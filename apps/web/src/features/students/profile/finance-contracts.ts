@@ -32,6 +32,7 @@ export function contractTerm({
 }
 
 const CLOSED: Partial<Record<StudentContract["status"], string>> = {
+  COMPLETED: copyPt.completed,
   TERMINATED: copyPt.contractStatusTerminated,
   PAUSED: copyPt.contractStatusPaused,
 };

@@ -9,6 +9,7 @@ import {
   isPaid,
   isUnusual,
   receivedOf,
+  takesMoney,
   yearOf,
   type Charge,
 } from "@lazuli/domain/student-ledger";
@@ -132,7 +133,6 @@ export function ReceivePanel({
               ? formatMessage(copyPt.ledgerRegisterOn, amount, date(on))
               : formatMessage(copyPt.formatRecord, amount)
       }
-      extra={form.newTerms && form.needs === null ? <Agree form={form} /> : null}
       note={
         <>
           {formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
@@ -160,8 +160,7 @@ export function ReceivePanel({
         save(next, did, onDone, { ...form.extras, saved });
       }}
       ready={next !== null && !form.undecided && !form.noFee}
-      // Keeping these terms in the enrollment is not saved yet.
-      saves={!form.agree}
+      saves
       sentence={next || form.undecided ? <Outcome form={form} /> : null}
       title={editing ? copyPt.ledgerCorrectReceipt : copyPt.ledgerWhatCameIn}
     >
@@ -224,7 +223,7 @@ export function ReceivePanel({
       {form.onlyCredit ? null : <MoreFacts form={form} />}
       {!form.explained &&
       (isUnusual(expected, cents ?? 0) || slippedComma(cents, expected.total)) ? (
-        <Notice>{unusualWords(cents ?? 0, expected.total)}</Notice>
+        <Notice>{unusualWords(cents ?? 0, expected.total, form.ownCents)}</Notice>
       ) : null}
       {on !== "" && !form.dayPending && yearOf(on) < yearOf(today) && !plausible(on, today) ? (
         <Notice>{formatMessage(copyPt.ledgerOldYear, date(on))}</Notice>
@@ -254,29 +253,6 @@ function Resumed({ form }: { form: ReceiptForm }): ReactElement | null {
         {copyPt.discard}
       </button>
     </span>
-  );
-}
-
-function agreeWords(lateFee: number, monthly: number): string {
-  if (lateFee === 0) return formatMessage(copyPt.ledgerAgreeInterest, money(monthly));
-  return monthly > 0
-    ? formatMessage(copyPt.ledgerAgreeBoth, money(lateFee), money(monthly))
-    : formatMessage(copyPt.ledgerAgreeFee, money(lateFee));
-}
-
-function Agree({ form }: { form: ReceiptForm }): ReactElement {
-  const { reading, monthly } = form;
-  return (
-    <>
-      <Check checked={form.agree} onChange={form.setAgree}>
-        {agreeWords(reading.lateFee, monthly)}
-      </Check>
-      {form.canIncludeLate ? (
-        <Check checked={form.withLate} onChange={form.setWithLate}>
-          {copyPt.ledgerAgreeLateToo}
-        </Check>
-      ) : null}
-    </>
   );
 }
 
@@ -344,22 +320,28 @@ function undecidedWords({ needs, answer, onlySplit }: ReceiptForm): string {
 
 /** What the button is about to write. */
 function Outcome({ form }: { form: ReceiptForm }): ReactElement {
-  const { charge, next, on, undecided } = form;
+  const { today } = useStore();
+  const { charge, next, undecided } = form;
   if (form.noFee) return <>{copyPt.payFeeMissing}</>;
   if (undecided) return <>{undecidedWords(form)}</>;
   if (form.destinations) return <>{form.destinations}</>;
   const after = next?.charges.find(({ id }) => id === charge.id);
   const account = next && after ? accountOf(next, after) : null;
+  // Said as the list will say it once saved: today, after everything on the books, also what
+  // happened after the day typed.
+  const left = account && takesMoney(account) ? expectedOn(account, today) : null;
   // Credit alone can leave part of it open without any receipt to call it partial.
-  const short =
-    account &&
-    (chargeStatus(account, on) === "partial" ||
-      (form.onlyCredit && expectedOn(account, on).total > 0));
-  if (!account || !short) return <>{copyPt.ledgerWillBePaid}</>;
+  const short = account && (chargeStatus(account, today) === "partial" || form.onlyCredit);
+  if (!left || left.total <= 0 || !short) return <>{copyPt.ledgerWillBePaid}</>;
   return (
     <>
       {copyPt.ledgerWillBePartialBefore} <strong>{copyPt.ledgerWillBePartialStrong}</strong>
-      {formatMessage(copyPt.ledgerWillBePartialAfter, money(expectedOn(account, on).total))}
+      {formatMessage(
+        left.lateFee + left.interest > 0
+          ? copyPt.ledgerWillBePartialInterest
+          : copyPt.ledgerWillBePartialAfter,
+        money(left.total),
+      )}
     </>
   );
 }

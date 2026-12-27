@@ -3,6 +3,7 @@ import type { FinancialTreatmentConfirm } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { chargeDescription } from "./charge-source.js";
 import { lockInstallments } from "./payment-store.js";
+import { CLEARED_LATE_FEE } from "./settlement-history.js";
 import { previewTreatment, treatmentHash, type TreatmentLine } from "./treatment-preview.js";
 import { treatmentScope } from "./treatment-data.js";
 import { type FinanceDatabase, toDateOnly } from "./shared.js";
@@ -53,6 +54,7 @@ type PersistedLine = Pick<
   | "previousDueDate"
   | "newDueDate"
   | "chargesCents"
+  | "lateFeeCents"
   | "reductionCents"
   | "balanceCents"
   | "newInterestCents"
@@ -73,9 +75,9 @@ export async function persistTreatmentLine(
       effectiveDate: toDateOnly(today),
       previousDueDate: toDateOnly(line.previousDueDate),
       newDueDate: line.newDueDate ? toDateOnly(line.newDueDate) : null,
-      previousChargesCents: line.chargesCents,
+      previousChargesCents: line.chargesCents + line.lateFeeCents,
       reductionCents: line.reductionCents,
-      previousBalanceCents: line.balanceCents,
+      previousBalanceCents: line.balanceCents + line.lateFeeCents,
       reason: values.reason,
       actorId: actor.id,
       actorName: actor.name,
@@ -109,10 +111,18 @@ async function treatmentAdjustments(
       chargeOnly: false,
       reason: "Juros apurados na tratativa",
     },
+    // The late fee is charged once: entered and taken back, no later receipt suggests it again.
+    ...(["LATE_FEE", "CORRECTION"] as const).map((type) => ({
+      type,
+      role: "AGREEMENT_FORGIVENESS" as const,
+      amountCents: type === "LATE_FEE" ? line.lateFeeCents : -line.lateFeeCents,
+      chargeOnly: true,
+      reason: CLEARED_LATE_FEE,
+    })),
     {
       type: "CORRECTION" as const,
       role: "AGREEMENT_FORGIVENESS" as const,
-      amountCents: -line.reductionCents,
+      amountCents: line.lateFeeCents - line.reductionCents,
       chargeOnly: true,
       reason: values.reason,
     },

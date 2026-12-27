@@ -105,7 +105,7 @@ function contractBlock(
   { undo, since }: { undo: UndoData; since: Date },
   { contract, state }: Situation,
 ): string | null {
-  if (contract.terminatedAt) return "O contrato já foi rescindido.";
+  if (contract.terminatedAt) return "O contrato já foi encerrado.";
   const fields = Object.keys(undo.contract.after);
   // A renewal that already existed did not start from this change.
   const renewed = contract.renewals.some((row) => row.createdAt > since);

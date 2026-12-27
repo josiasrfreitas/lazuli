@@ -143,7 +143,7 @@ const escape = (): Promise<void> =>
 const openSelected = async (): Promise<void> => {
   await settle(() =>
     [...document.querySelectorAll("button")]
-      .findLast((button) => button.textContent?.includes("Registrar pagamento"))
+      .findLast((button) => button.textContent?.includes("Receber"))
       ?.click(),
   );
   await ready();
@@ -185,7 +185,7 @@ void it("goes on to the next person with the date and method kept", async () => 
 
 void it("adds nothing from the list of the previous search", async () => {
   await openPage();
-  await settle(() => press("Registrar pagamento"));
+  await settle(() => press("Receber"));
   await waitFor("the open charges", () => /Ana Lima Prado/.test(text()));
   // Same turn: the answer to the new search has not arrived.
   const { act } = await import("react");

@@ -61,14 +61,14 @@ void test("credit takes its part off the amount, and can be all there is", async
   assert.match(said(panel()), /parcialmente paga, faltando R\$ 125,00/u);
 });
 
-void test("a task that is not saved yet says so and writes nothing", async () => {
+void test("the terms of the enrollment are read here and changed in the contract, which saves", async () => {
   await openPage(() => studentLedger());
-  // The terms of the enrollment are still only shown.
-  await fill("Multa por atraso", "1000");
-  assert.equal(submit().disabled, true);
-  assert.match(said(panel()), /salvar ainda não funciona aqui/u);
-  await settle(() => (panel() as HTMLFormElement).requestSubmit());
-  assert.deepEqual([...new Set(calls)], ["finance.studentLedger"]);
+  assert.match(said(panel()), /Mensalidade/u);
+  assert.equal(panel().querySelectorAll("input").length, 0);
+  assert.doesNotMatch(said(document.body), /salvar ainda não funciona/u);
+  await settle(() => press("Editar contrato"));
+  await waitFor("the contract", () => calls.includes("finance.contractTerms"));
+  assert.ok(document.querySelector("[role=dialog]"));
 });
 
 void test("a late answer updates the list and keeps what was typed", async () => {
@@ -140,6 +140,15 @@ void test("an agreement in force is told, locks the date and can be undone", asy
   assert.equal(rowOf("05/01/2027"), undefined);
 });
 
+void test("a tuition paid in part is not counted as paid", async () => {
+  const part = tuition(1, "2026-12-30", {
+    receipts: [{ id: chargeId(60), on: TODAY, cents: 5000, method: "PIX" }],
+  });
+  await openPage(() => studentLedger([part, tuition(2, "2027-01-11")]));
+  assert.match(said(rowOf("30/12/2026")), /Parcial/u);
+  assert.match(said(document.querySelector("tbody")), /0 de 2 pagas/u);
+});
+
 void test("one press moves this and the next ones a month, or only this one", async () => {
   await openPage(() => studentLedger());
   await openCharge("11/01/2027", "Mudar a cobrança");
@@ -183,4 +192,11 @@ void test("tuition has a note, a loose charge has a name, and only what can chan
   await settle(() => press("Trocar o tipo ou a matrícula"));
   assert.match(said(panel()), /Taxa de matrícula/u);
   assert.throws(() => fieldOf("Observação"));
+});
+
+void test("what is still owed names only the fees there are", async () => {
+  const { feesWords } = await import("../../src/features/students/finance/texts.js");
+  assert.equal(feesWords({ lateFee: 500, interest: 0 }), "multa");
+  assert.equal(feesWords({ lateFee: 0, interest: 250 }), "juros até hoje");
+  assert.equal(feesWords({ lateFee: 500, interest: 250 }), "multa e juros até hoje");
 });

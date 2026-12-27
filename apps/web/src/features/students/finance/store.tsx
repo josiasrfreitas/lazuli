@@ -86,6 +86,7 @@ export function StoreProvider({
   today,
   load,
   readOnly,
+  start = HOME,
   saving: { ledger, saving, unsure, failure, send, dismiss, leave },
   children,
 }: {
@@ -94,10 +95,12 @@ export function StoreProvider({
   load: Load;
   saving: LedgerSaving;
   readOnly: boolean;
+  /** What is open first, for who comes for one charge only. */
+  start?: Target;
   children: ReactNode;
 }): ReactElement {
   const [proposal, propose] = useState<LedgerFacts | null>(null);
-  const [target, setTarget] = useState<Target>(HOME);
+  const [target, setTarget] = useState<Target>(start);
   const [picked, setPicked] = useState<readonly string[]>([]);
   const [sheet, setSheet] = useState<SheetTarget | null>(null);
   const [draft, setDraft] = useState<SheetDraft | null>(null);

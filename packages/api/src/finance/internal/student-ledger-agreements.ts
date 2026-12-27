@@ -186,6 +186,7 @@ async function agree(
         newDueDate: agreed.due === due ? null : agreed.due,
         chargesCents,
         reductionCents,
+        lateFeeCents: 0,
         balanceCents: quote.balanceCents + quote.newInterestCents,
         newInterestCents: quote.newInterestCents,
       },

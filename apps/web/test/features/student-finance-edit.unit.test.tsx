@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { NOTHING_SETTLED, type Charge } from "@lazuli/domain/student-ledger";
 import type { SaveStudentLedgerInput, StudentLedger } from "@lazuli/validators";
-import { press, settle, waitFor, type Answer } from "../support/trpc-dom.js";
+import { control, press, settle, waitFor, type Answer } from "../support/trpc-dom.js";
 import {
+  calls,
   closePage,
   fieldOf,
   fill,
@@ -197,11 +198,18 @@ void test("a contract changed after it was signed says so, with what was signed"
   assert.match(said(panel()), /12 parcelas, R\$ 3\.000,00 no total, até 10\/08\/2027/u);
 });
 
-void test("another class starts from an empty field and waits for the choice", async () => {
-  await openPage(() => studentLedger(OPEN, { classes: [{ id: chargeId(50), name: "Turma A" }] }));
-  const before = list();
-  await settle(() => press("Sem turma: escolher agora"));
-  assert.equal(fieldOf("Qual turma").value, "");
-  assert.equal(submit().disabled, true);
-  assert.equal(list(), before);
+void test("the first class is chosen in the studies, and another one in the move that saves", async () => {
+  await openPage(() => studentLedger());
+  const first = control("Sem turma: escolher agora");
+  assert.match(first.getAttribute("href") ?? "", /secao=pedagogico&definirTurma=1$/u);
+  await closePage();
+  const read = studentLedger();
+  const classes = [
+    { id: chargeId(50), classId: chargeId(51), name: "Turma A", from: "2026-09-01", to: null },
+  ];
+  read.enrollments = read.enrollments.map((row) => ({ ...row, classes }));
+  await openPage(() => read);
+  await settle(() => press("Trocar de turma"));
+  await waitFor("the move", () => calls.includes("continuity.read"));
+  assert.match(said(document.querySelector("[role=dialog]")), /Trocar de turma/u);
 });

@@ -11,6 +11,7 @@ import { parseDateBR } from "~/lib/masks";
 import { trpc } from "~/lib/trpc";
 import { useScrollToError } from "~/lib/scroll-to-error";
 import {
+  treatmentLimit,
   treatmentReduction,
   treatmentRequest,
   type TreatmentErrors,
@@ -53,6 +54,8 @@ export type TreatmentState = {
   body: RefObject<HTMLDivElement | null>;
   balance: number;
   charges: number;
+  /** Owed besides the charges, and still owed whatever is forgiven; it waits for a new date. */
+  lateFee: number;
   /** What the choice on screen forgives, over every chosen installment. */
   reduction: number;
   /** Something changes: a reduction or a new due date. */
@@ -369,11 +372,13 @@ export function useTreatment({
   const chosen = rows.filter((row) => draft.selected.includes(row.id));
   const charges = chosen.reduce((sum, row) => sum + row.chargesCents, 0);
   const balance = chosen.reduce((sum, row) => sum + row.balanceCents, 0);
-  const suspensionOnly = chosen.length > 0 && charges === 0;
+  const lateFee = chosen.reduce((sum, row) => sum + row.agreedLateFeeCents, 0);
+  const suspensionOnly = chosen.length > 0 && charges + lateFee === 0;
   const suspension = draft.suspend || suspensionOnly;
+  const choice = { ...draft, suspension };
   const cuts = chosen.map((row) => ({
-    wanted: treatmentReduction(row, draft),
-    limit: row.chargesCents,
+    wanted: treatmentReduction(row, choice),
+    limit: treatmentLimit(row, choice),
   }));
   const reduction = cuts.reduce((sum, { wanted, limit }) => sum + (wanted > limit ? 0 : wanted), 0);
   const until = parseDateBR(draft.until);
@@ -388,7 +393,8 @@ export function useTreatment({
       : rows.filter((row) => chosen.includes(row) || initialIds.includes(row.id)),
     showAll,
     charges,
-    balance,
+    balance: suspension ? balance : balance + lateFee,
+    lateFee: suspension ? 0 : lateFee,
     suspension,
     suspensionOnly,
     reduction,

@@ -94,6 +94,19 @@ export function AmountEffect({
   return null;
 }
 
+/** Late fee and interest in one amount, named by what is in it. */
+function rowCharges({
+  interestCents,
+  lateFeeCents,
+}: {
+  interestCents: number;
+  lateFeeCents: number;
+}): string {
+  if (lateFeeCents <= 0) return formatMessage(copyPt.formatPayRowInterest, money(interestCents));
+  if (interestCents <= 0) return formatMessage(copyPt.formatPayLateFeePart, money(lateFeeCents));
+  return formatMessage(copyPt.formatPayRowFees, money(interestCents + lateFeeCents));
+}
+
 /** The one fact that explains a row's amount: what is missing, the interest or the discount. */
 export function RowExtra({
   line,
@@ -108,8 +121,9 @@ export function RowExtra({
   if (line.forgivenCents > 0)
     return <Value>{formatMessage(copyPt.formatPayForgivenPart, money(line.forgivenCents))}</Value>;
   const interestCents = chargedInterestCents({ ...line, quote });
-  if (interestCents > 0)
-    return <Value>{formatMessage(copyPt.formatPayRowInterest, money(interestCents))}</Value>;
+  const lateFeeCents = line.manual?.lateFeeCents ?? 0;
+  if (interestCents + lateFeeCents > 0)
+    return <Value>{rowCharges({ interestCents, lateFeeCents })}</Value>;
   if (quote.discountCents > 0)
     return (
       <Value className="text-success">

@@ -15,8 +15,20 @@ import {
 import { sellBooks } from "./student-ledger-books.js";
 import { restoreCharges, writeCharges } from "./student-ledger-charges.js";
 import { chosenReceipt } from "./student-ledger-choice.js";
+import {
+  beginClosing,
+  finishClosing,
+  reopenEnrollments,
+  withPlacedClasses,
+} from "./student-ledger-closing.js";
 import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
-import { factsChange, factsDifference, plainFacts, type Facts } from "./student-ledger-facts.js";
+import {
+  factsChange,
+  factsDifference,
+  movesSplit,
+  plainFacts,
+  type Facts,
+} from "./student-ledger-facts.js";
 import {
   changedReceipts,
   fundingOf,
@@ -31,19 +43,17 @@ import { enterReceipts } from "./student-ledger-receipts.js";
 import { writeRefunds } from "./student-ledger-refunds.js";
 import { assertOneFee, recordEnrollment, writePeriods } from "./student-ledger-registration.js";
 import { writeRisks } from "./student-ledger-risk.js";
+import { dropAgreements, writeSheet } from "./student-ledger-sheet.js";
+import { enterClasses } from "./student-ledger-sheet-classes.js";
 import { readStudentLedger } from "./student-ledger.js";
 
 /** What one student's ledger has to say in the end. */
 export type LedgerGoal = { studentId: string; wanted: Facts };
-type Known = Facts & Pick<StudentLedger, "timelines">;
+type Known = Facts & Pick<StudentLedger, "timelines" | "unlinkedClasses" | "details">;
 export type Student = LedgerGoal & { now: Known };
 
 export async function readFacts(context: LedgerContext, studentId: string): Promise<Known> {
-  const { enrollments, charges, timelines } = await readStudentLedger(context.database, {
-    studentId,
-    now: context.now,
-  });
-  return { enrollments, charges, timelines };
+  return readStudentLedger(context.database, { studentId, now: context.now });
 }
 
 const none: Target[] = [];
@@ -81,7 +91,9 @@ export function plansOf({ studentId, now, wanted }: Student): ChargePlan[] {
         targets: targets.get(id) ?? none,
       };
     })
-    .filter((plan) => changed.has(plan.id) || !sameTargets(plan));
+    .filter(
+      (plan) => changed.has(plan.id) || movesSplit(plan.now, plan.wanted) || !sameTargets(plan),
+    );
 }
 
 const targetText = (rows: Target[]): string =>
@@ -99,8 +111,11 @@ const chargedAgain = (context: LedgerContext, plan: ChargePlan): boolean =>
 /** Whether the receipts still on the charge already are, or can grow into, what is wanted. */
 function fits(plan: ChargePlan, context: LedgerContext): boolean {
   const { now, wanted, sent, targets } = plan;
-  if (!now || now.receipts.length === 0 || chargedAgain(context, plan)) return true;
-  if (!wanted) return false;
+  if (!now) return true;
+  if (!wanted) return now.receipts.length === 0;
+  if (now.receipts.length === 0 || chargedAgain(context, plan)) return true;
+  // The receipt has to be entered again for its late fee to be another.
+  if (movesSplit(now, wanted)) return false;
   if (keptReceipts(now.receipts, wanted.receipts) < now.receipts.length) return false;
   if (chosenReceipt(plan, context.now)) return true;
   if (keptReceipts(now.receipts, wanted.receipts, "BY_DATE") < now.receipts.length) return false;
@@ -176,6 +191,19 @@ async function restoreRemoved(context: LedgerContext, student: Student): Promise
   if (await restoreCharges(context, ids)) student.now = await readFacts(context, student.studentId);
 }
 
+const isOwn = ({ studentId }: Student, context: LedgerContext): boolean =>
+  studentId === context.studentId;
+
+/** What a new enrollment or an ending changes, or brings back, around the charges has to be there before them. */
+async function prepareEnding(context: LedgerContext, students: Student[]): Promise<void> {
+  const student = students.find((row) => isOwn(row, context));
+  if (!student) return;
+  const reopened = await reopenEnrollments(context, student.wanted);
+  if (await writeSheet(context, student)) student.now = await readFacts(context, student.studentId);
+  const begun = await beginClosing(context, student);
+  if (reopened || begun) student.now = await readFacts(context, student.studentId);
+}
+
 /** No receipt may be worth more on the books than what its charge asks for. */
 async function assertBooks(context: LedgerContext, ids: string[]): Promise<void> {
   const items = await loadSettlementItems(context.database, ids);
@@ -214,6 +242,7 @@ export async function reachLedger(
   const students: Student[] = [];
   for (const goal of goals)
     students.push({ ...goal, now: await readFacts(context, goal.studentId) });
+  await prepareEnding(context, students);
   for (const student of students) await restoreRemoved(context, student);
   const readAgain = async (isChanged: boolean): Promise<void> => {
     if (!isChanged) return;
@@ -250,14 +279,26 @@ export async function reachLedger(
     students.flatMap((student) => plansOf(student)),
   );
   await assertBooks(context, [...new Set(touched)]);
+  await settleEnrollments(context, students);
+  return confirm(context, { students, misfit });
+}
+
+/** What the charges leave ready: the ending, the classes, the links of the enrollments and their risk. */
+async function settleEnrollments(context: LedgerContext, students: Student[]): Promise<void> {
+  await finishClosing(context, () => readFacts(context, context.studentId));
+  const own = students.find((row) => isOwn(row, context));
+  if (own) await enterClasses(context, own.wanted);
+  await dropAgreements(context);
   await settleRegistrations(
     context.database,
     students.map(({ studentId }) => studentId),
   );
-  for (const { studentId, now, wanted } of students)
-    if (studentId === context.studentId)
-      await writeRisks(context, { before: now.enrollments, wanted: wanted.enrollments });
-  return confirm(context, { students, misfit });
+  for (const student of students)
+    if (isOwn(student, context))
+      await writeRisks(context, {
+        before: student.now.enrollments,
+        wanted: student.wanted.enrollments,
+      });
 }
 
 /**
@@ -304,8 +345,12 @@ async function confirm(
   { students, misfit }: { students: Student[]; misfit: TRPCError | null },
 ): Promise<Map<string, Facts>> {
   const reached = new Map<string, Facts>();
-  for (const { studentId, wanted } of students) {
+  for (const student of students) {
+    const { studentId } = student;
     const found = await readFacts(context, studentId);
+    const wanted = isOwn(student, context)
+      ? withPlacedClasses(context, { wanted: student.wanted, found })
+      : student.wanted;
     const difference = factsDifference(wanted, found);
     if (difference && misfit) throw misfit;
     if (difference)

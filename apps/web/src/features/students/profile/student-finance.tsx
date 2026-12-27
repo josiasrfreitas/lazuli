@@ -15,7 +15,7 @@ import { CancelMaterialDialog, type CancelMaterialTarget } from "./cancel-materi
 import { RemovePlannedBookDialog } from "./remove-planned-book-dialog";
 import { ContractRenegotiationDialog } from "./contract-renegotiation-dialog";
 import { ContractEditorDialog } from "./contract-editor-dialog";
-import { ContractLine, useStudentContracts } from "./contract-line";
+import { ContractLine, contractName, useStudentContracts } from "./contract-line";
 import { ContractTerminationNotice } from "./contract-termination-notice";
 import { useStudentFinance, type StudentFinanceState } from "./finance-logic";
 import { FinanceOverview } from "./finance-overview";
@@ -382,7 +382,14 @@ function OverlayDialog({
       return <ContractRenegotiationDialog contractId={overlay.contractId} onClose={onClose} />;
     }
     case "edit": {
-      return <ContractEditorDialog contract={overlay.contract} today={today} onClose={onClose} />;
+      return (
+        <ContractEditorDialog
+          contractId={overlay.contract.id}
+          name={contractName(overlay.contract)}
+          today={today}
+          onClose={onClose}
+        />
+      );
     }
     case "negotiate": {
       return <TreatmentDialog studentId={id} initialIds={overlay.ids} onClose={onClose} />;

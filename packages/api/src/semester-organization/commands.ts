@@ -58,11 +58,14 @@ async function moveWithinSemester(
   context: OrganizationContext,
   { input, selected }: { input: z.infer<typeof moveSchema>; selected: Selection },
 ): Promise<void> {
-  const row = await context.database.semesterPlacement.findFirst({
-    where: { id: selected.id, semesterId: input.semesterId, deletedAt: null },
+  const where = { id: selected.id, semesterId: input.semesterId, deletedAt: null };
+  const owner = await context.database.semesterPlacement.findFirst({
+    where,
+    select: { studentId: true },
   });
-  if (!row) throw notFound("Proposta não encontrada.");
-  await lockStudentEnrollment(context.database, row.studentId);
+  if (!owner) throw notFound("Proposta não encontrada.");
+  await lockStudentEnrollment(context.database, owner.studentId);
+  const row = await context.database.semesterPlacement.findFirstOrThrow({ where });
   assertVersion(row.version, selected.version);
   const { current, sourceProgressId, stageId, mode } = await sourceForMove(context, {
     row,

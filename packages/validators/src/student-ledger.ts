@@ -1,8 +1,10 @@
 import type { SettlementHistory } from "@lazuli/domain";
 import { z } from "zod";
 import { civilDateSchema } from "./civil-date.js";
+import { continuityMoveSchema } from "./continuity.js";
 import { orderKindSchema, payerCreateInputSchema, paymentMethodSchema } from "./finance.js";
 import { exitRiskReasonSchema } from "./formation-case.js";
+import { studentStatusSchema } from "./student.js";
 
 const MAX_CENTS = 2_147_483_647;
 const MAX_TEXT = 120;
@@ -205,11 +207,50 @@ export type SignedPlanNow = z.infer<typeof signedPlanNowSchema>;
 
 const payerSchema = z.object({ id, name: z.string() }).strict();
 
+/** Of a class the student is in or is set to start: what leaving it depends on. */
+const openStaySchema = z
+  .object({
+    leavesFrom: civilDateSchema,
+    scheduled: z.boolean(),
+    attended: z.boolean(),
+    entries: z.array(id),
+  })
+  .strict();
+
 /** Facts around the money that the page shows and other operations change: never part of a save. */
 const ledgerDetailsSchema = z
   .object({
     /** Who pays when nothing says otherwise; null asks for someone. */
     payer: payerSchema.nullable(),
+    /** The student's situation, which ending an enrollment can change. */
+    status: studentStatusSchema,
+    /** By class stay. */
+    openStays: z.record(id, openStaySchema),
+    /**
+     * By change: the situation the student would go back to by undoing only it, or everything since
+     * it. Null keeps the one they have. A change that never moved it is absent.
+     */
+    returnsTo: z.record(
+      id,
+      z
+        .object({ only: studentStatusSchema.nullable(), since: studentStatusSchema.nullable() })
+        .strict(),
+    ),
+    /**
+     * Contracts ended outside this page, newest first. They are no change of its history: whoever
+     * undoes one does it by the contract, with `reviewTerminationUndo`.
+     */
+    endedElsewhere: z.array(
+      z
+        .object({
+          contractId: id,
+          enrollmentId: id,
+          on: civilDateSchema,
+          at: z.string().datetime(),
+          kind: z.enum(["WITHDRAWAL", "PAUSE", "COMPLETION"]),
+        })
+        .strict(),
+    ),
     /** By enrollment, for the ones with a contract. */
     contracts: z.record(
       id,
@@ -238,6 +279,8 @@ const ledgerDetailsSchema = z
         })
         .strict(),
     ),
+    /** By enrollment: its books, fee and other charges in the order they were dragged to. */
+    order: z.record(id, z.array(id)),
     /** By charge: what was agreed about the payment of a book. */
     planned: z.record(
       id,
@@ -451,6 +494,23 @@ const plannedPaymentSchema = z
   })
   .strict();
 
+export const LEDGER_CLOSING_REASONS = ["COMPLETED", "DROPPED", "SUSPENDED", "MISTAKE"] as const;
+/**
+ * Ends one enrollment, or takes a wrong record away. The charges and the last day come in the facts
+ * of the save; here is what the facts do not say.
+ */
+export const ledgerClosingSchema = z
+  .object({
+    enrollmentId: id,
+    reason: z.enum(LEDGER_CLOSING_REASONS),
+    on: civilDateSchema,
+    /** Classes left on that day; without a day, entries that will not happen. */
+    leaving: z
+      .array(z.object({ stayId: id, on: civilDateSchema.nullable() }).strict())
+      .max(MAX_CLASSES),
+  })
+  .strict();
+
 /**
  * Books of the catalog sold together with their new charges. Without any charge they are given
  * for free, and say why. A book out of the catalog is only a charge with its name.
@@ -515,6 +575,50 @@ const saleSchema = z
   })
   .strict();
 
+/**
+ * A new enrollment written whole. Its period, classes, terms and charges come in the facts of the
+ * save; here is what the facts do not say.
+ */
+export const ledgerSheetSchema = z
+  .object({
+    enrollmentId: id,
+    /** The enrollment it goes on from. */
+    renews: id.optional(),
+    agreedOn: civilDateSchema,
+    scholarship: z
+      .object({
+        pct: z.number().positive().max(FULL_PCT),
+        /** The monthly amount before the scholarship. */
+        monthly: cents.positive(),
+        agreement: z.string().trim().max(MAX_AGREEMENT).optional(),
+      })
+      .strict()
+      .optional(),
+    /** Books of the contract still to be bought, by the semester they are for. */
+    plannedBooks: z
+      .array(
+        z
+          .object({
+            stageId: id,
+            semester: z.number().int().min(1).max(MAX_BOOKS),
+            cents: cents.nullable(),
+          })
+          .strict(),
+      )
+      .max(MAX_BOOKS)
+      .optional(),
+    /** The stage studied in each new class that has no stage of its own. */
+    stages: z
+      .array(z.object({ stayId: id, stageId: id }).strict())
+      .max(MAX_CLASSES)
+      .optional(),
+    /** The student leaves the class of today for the new one, or for one still being planned. */
+    move: continuityMoveSchema.optional(),
+    /** Books, fee and other charges as they were dragged; nothing else depends on it. */
+    order: z.array(id).max(MAX_ROWS).optional(),
+  })
+  .strict();
+
 /** The whole result of one task, exactly as the list previewed it. All of it is saved, or none. */
 export const saveStudentLedgerInputSchema = z
   .object({
@@ -557,6 +661,8 @@ export const saveStudentLedgerInputSchema = z
     refunds: z.array(refundSchema).max(MAX_ROWS).optional(),
     /** Who pays the new charges, when it is not the contract's payer or the student has none. */
     payerId: id.optional(),
+    closing: ledgerClosingSchema.optional(),
+    sheet: ledgerSheetSchema.optional(),
     /** The same, for someone who is not on record yet. */
     newPayer: payerCreateInputSchema.optional(),
     /** Someone on record has the same document, and this was confirmed to be somebody else. */
@@ -614,4 +720,6 @@ export type PayerOpenCharge = z.infer<typeof payerOpenChargesSchema>[number];
 export type PayerOpenChargesInput = z.infer<typeof payerOpenChargesInputSchema>;
 export type StudentLedgerCommandInput = z.infer<typeof studentLedgerCommandInputSchema>;
 export type SaveStudentLedgerInput = z.infer<typeof saveStudentLedgerInputSchema>;
+export type LedgerSheet = z.infer<typeof ledgerSheetSchema>;
+export type LedgerClosing = z.infer<typeof ledgerClosingSchema>;
 export type RevertStudentLedgerInput = z.infer<typeof revertStudentLedgerInputSchema>;
