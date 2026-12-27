@@ -14,6 +14,23 @@ interface Inputs {
 // Provision the host only. Deployment and consumer activation are separate operations.
 const prepareHost = `#!/bin/bash
 set -euo pipefail
+# Apply on every boot, even when the host has already been provisioned.
+# Avoid catch-up upgrades during school hours after a stopped VM boots.
+schedule_apt() {
+  install -d -m 0755 "/etc/systemd/system/$1.timer.d"
+  cat >"/etc/systemd/system/$1.timer.d/lazuli.conf" <<EOF
+[Timer]
+OnCalendar=
+OnCalendar=*-*-* $2:00 America/Sao_Paulo
+RandomizedDelaySec=0
+AccuracySec=1min
+Persistent=false
+EOF
+}
+schedule_apt apt-daily 04:00
+schedule_apt apt-daily-upgrade 04:30
+systemctl daemon-reload
+systemctl restart apt-daily.timer apt-daily-upgrade.timer
 test ! -f /var/lib/lazuli/host-ready || exit 0
 export DEBIAN_FRONTEND=noninteractive
 apt-get -o Acquire::Retries=3 update

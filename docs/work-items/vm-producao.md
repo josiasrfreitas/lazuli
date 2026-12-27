@@ -1,7 +1,7 @@
 # VM única de produção
 
-Em preparação conforme a [ADR 0036](../decisions/0036-vm-unica-em-producao.md).
-O código habilita uma candidata opcional. A produção continua no Cloud Run.
+Produção transferida em 27/12/2026 conforme a [ADR 0036](../decisions/0036-vm-unica-em-producao.md).
+Web e worker de produção rodam na VM. Staging continua no Cloud Run.
 
 ## Capacidade e custo
 
@@ -29,7 +29,7 @@ interromperia tarefas agendadas. Manter sua escala até uma decisão separada.
 
 ## Aceite e reversão
 
-- [ ] Revisar o [preview de produção](../../infra/gcp/README.md#vm-candidata-de-produção).
+- [x] Revisar o [preview de produção](../../infra/gcp/README.md#vm-de-produção).
       Confirmar APIs, IAM e capacidade do host. Provisionar sem alterar a rota nem o pool.
 - [ ] Executar o [deploy da candidata](../../infra/deploy/gcp/README.md#vm-de-produção-atrás-do-balanceador)
       sem worker. Validar por IAP, inclusive após reboot. Testar negação de acesso à
@@ -39,7 +39,7 @@ interromperia tarefas agendadas. Manter sua escala até uma decisão separada.
       dois uploads simultâneos de 50 MiB, download privado e hashes, rejeição de
       50 MiB + 1 byte, OCR e mapas. Medir memória conjunta, CPU, disco, conexões e
       tempo de recuperação. Testar alertas de 5xx, HTTPS e worker.
-- [ ] Na janela acordada, confirmar backup e compatibilidade da revisão anterior.
+- [x] Na janela acordada, confirmar backup e compatibilidade da revisão anterior.
       Suspender despachos, drenar e zerar o pool de produção. Exigir zero consumidores
       no Hatchet antes de ativar o worker na VM. Validar um único consumidor, tarefa
       sintética, agendamentos, reconexão e efeito de interrupção sem duplicidade.
@@ -138,3 +138,42 @@ serviços reais. Não usar a VM como destino da rota enquanto estiver sem aplica
   Confirmamos as mesmas revisões do Cloud Run e escala manual 1 nos dois pools.
   Sem mudança de DNS ou rota. Continuam pendentes a validação do consumidor na
   VM após drenagem, SSE, entrega de alertas e recuperação de tarefa em execução.
+
+## Virada em 27/12/2026 (horário de Brasília)
+
+- A configuração do host no Pulumi passou a agendar o download às 04h e a instalação
+  das atualizações às 04h30. Conferimos os dois timers na VM. O preview não substituiu
+  a instância nem o disco.
+- Em contêiner isolado na VM, o [teste de SSE](../../infra/deploy/gcp/smoke-vm-sse.sh)
+  exigiu a leitura de cada trecho pelo cliente para liberar o próximo. O AI SDK, o
+  transporte do Next e o Caddy entregaram os dois trechos antes do fim da resposta.
+  O teste não usou uma conta real ou um provedor de IA.
+- No [ensaio de recuperação](../../infra/deploy/gcp/smoke-vm-recovery.sh), interrompemos
+  o worker isolado depois do upload e antes da publicação. Antecipamos o vencimento
+  da reserva no banco de teste. O reenvio explícito marcou `EXPORT_INTERRUPTED`,
+  removeu o objeto órfão e uma nova solicitação publicou uma única planilha.
+- A política temporária do Pulumi abriu o incidente de teste às 11h56. O proprietário
+  confirmou o recebimento por e-mail. Removemos a política de teste. A política
+  permanente de HTTPS também detectou a indisponibilidade durante a manutenção.
+- Conferimos backup bem-sucedido, mesma imagem por digest e filas vazias. Durante
+  a suspensão da web antiga, o login de produção respondeu 403. Zeramos o pool
+  pelo Pulumi e confirmamos ausência do token no modelo e zero consumidores no
+  Hatchet. Só então ativamos o worker via deploy por IAP. Uma tarefa sintética
+  retornou `SKIPPED` e o contêiner da VM registrou sua conclusão.
+- A atualização de `edge` alterou apenas o mapa de URLs. Mantivemos DNS e certificados.
+  Durante a propagação, restauramos `publicWeb=true` no backend anterior, com ingresso
+  ainda limitado ao balanceador e à rede interna. O login público voltou a responder
+  200 às 12h03. O acesso anônimo ao anexo retornou 401 e à exportação, 403.
+- O Hatchet indicou um consumidor ativo, 14 ações registradas incluindo as seis
+  periódicas, heartbeat recente e filas vazias. A VM confirmou PostgreSQL por TLS
+  e OCR sintético com a identidade do worker. O pool de produção permanece em
+  zero, disponível para reversão coordenada. Não reativar o pool enquanto o worker
+  da VM estiver habilitado. Os previews finais de prod, edge e staging mostraram
+  respectivamente 71, 19 e 55 recursos sem mudança.
+- Às 12h06, a métrica HTTPS do balanceador já registrava respostas 200 de
+  `lazuli-prod-vm`. No minuto encerrado às 12h07, as 12 respostas de produção
+  vieram da VM, todas 200. Os dois domínios responderam 200 em `/login`.
+  O Monitoring encerrou o incidente de HTTPS às 12h07min22s após a recuperação.
+- Não induzimos erros 5xx nem parada do worker em produção. Não testamos a reversão
+  ao vivo, uma sessão autenticada no domínio após a troca ou a execução de cada
+  agendamento real. Os testes de sessão e streaming ocorreram em ambiente isolado.

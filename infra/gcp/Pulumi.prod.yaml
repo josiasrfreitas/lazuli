@@ -3,7 +3,7 @@ config:
   lazuli-gcp:appUrl: https://lazuli.fisklagarto.com.br
   lazuli-gcp:emailFrom: Lazuli <noreply@send.fisklagarto.com.br>
   lazuli-gcp:legacyBuckets: lazuli-prod-private-files-dd8942f
-  lazuli-gcp:workerCount: "1"
+  lazuli-gcp:workerCount: "0"
   lazuli-gcp:publicWeb: "true"
   lazuli-gcp:optionalSecrets:
     - OPENAI_API_KEY
@@ -14,3 +14,4 @@ config:
   lazuli-gcp:image: us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-prod/lazuli@sha256:2607b6ce32f744364621d0794c1923982d903e00839d4edb7c7617c2df7024fc
   lazuli-gcp:notificationChannel: "3075001775135220725"
   lazuli-gcp:productionVm: "true"
+  lazuli-gcp:monitorProductionVmLogin: "true"

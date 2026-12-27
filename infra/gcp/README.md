@@ -226,9 +226,9 @@ arquivo de 50 MiB mais um byte. Repetir duas transferências simultâneas e
 acompanhar memória da revisão. Um teste de acesso sem sessão só valida a
 barreira de autorização.
 
-## VM candidata de produção
+## VM de produção
 
-Por padrão a stack não cria a VM. Somente em `prod`, `productionVm=true` prepara
+A configuração versionada habilita a VM somente em `prod`. A opção `productionVm=true` prepara
 `lazuli-prod-vm` em `us-central1-a` (e2-medium, Ubuntu 24.04, pd-balanced de 30 GiB),
 um grupo de instâncias sem reposição automática e um backend global HTTP com timeout
 de 600 s. Essa etapa mantém a rota, o pool e os dados existentes. A VM tem proteção
@@ -268,13 +268,23 @@ que ainda aponta para Cloud Run até a virada. Outra política alerta para erros
 tipo do erro, sem conteúdo da tarefa. Testar a entrega dos dois alertas e conferir
 a conexão no Hatchet separadamente. Se o host parar, ele não enviará logs.
 
-No [ensaio da candidata](../../docs/work-items/vm-producao.md), uma atualização
-automática do Ubuntu reiniciou a web. Antes da virada, conferir a janela de
-`apt-daily-upgrade.timer` em horário de Brasília e os agendamentos do Hatchet.
-Planejar a manutenção fora do atendimento, preservar as correções de segurança
-e conferir a saúde da web e o registro do consumidor após reinícios.
+O [script de inicialização](production-vm.ts) gerenciado pelo Pulumi configura o
+download diário às 04h e a instalação às 04h30, no fuso `America/Sao_Paulo`.
+Os timers do APT não recuperam uma execução perdida durante o expediente. O horário
+define o início, sem garantir uma duração máxima. As atualizações de segurança
+continuam habilitadas e podem reiniciar a web e o worker. Reavaliar a janela ao
+alterar os agendamentos. Conferir a saúde do backend e o registro no Hatchet após
+reinícios. Para aplicar uma alteração do script sem reiniciar a VM, revisar o
+preview, aplicar a stack e, via IAP, executar `sudo google_metadata_script_runner startup`.
+Conferir com `systemctl list-timers apt-daily.timer apt-daily-upgrade.timer` em UTC.
 
-Somente na virada autorizada, revisar `routeProductionVm=true` na stack `edge`.
+A stack `edge` usa `routeProductionVm=true`. Manter a revisão de recuperação do
+Cloud Run compatível. A opção `publicWeb` de `prod` controla a invocação da web
+antiga pelo balanceador. Ela não direciona tráfego para a VM. Ao suspender o acesso
+à origem com `publicWeb=false`, o ingresso continua restrito ao balanceador e à
+rede interna. Pontos que ainda usam a configuração anterior podem responder 403
+até a propagação. Conferir o destino efetivo na métrica de requisições HTTPS,
+por `backend_target_name`, além de verificar o mapa de URLs e o login.
 O destino de staging deve permanecer no Cloud Run. Para voltar a web ao backend
 anterior, reaplicar `edge` com `routeProductionVm=false` após verificar a revisão
 compatível. A rota não controla o worker. Drenar o consumidor ativo e confirmar

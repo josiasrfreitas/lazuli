@@ -241,3 +241,22 @@ A primeira contém os scripts administrativos. A segunda inclui Vision e Google 
 - Os testes dos scripts simularam Pulumi e gcloud para verificar interrupção em falha de
   migração ou divergência de digest. Os testes locais não comprovam execução do Job no
   Cloud SQL, consumo real do Hatchet, autenticação no domínio final ou virada de produção.
+
+## Ensaios da VM sem credenciais de produção
+
+Executar em host de ensaio Linux com Bash, Docker, OpenSSL e a imagem Linux amd64 já
+carregada. Reservar memória também para os contêineres de teste. Passar a referência
+local em `image`. O teste SSE usa o Caddyfile renderizado pelo serviço ou um arquivo
+equivalente indicado no segundo argumento. Ele confirma a entrega incremental de uma
+resposta sintética do AI SDK pelo Next e Caddy, sem autenticar no chat ou chamar um modelo.
+
+```sh
+sudo bash infra/deploy/gcp/smoke-vm-sse.sh "$image" /run/lazuli/Caddyfile
+sudo timeout -k 30s 295s bash infra/deploy/gcp/smoke-vm-recovery.sh "$image"
+```
+
+O segundo ensaio cria uma rede Docker interna e descartável, com PostgreSQL, Hatchet
+Lite e armazenamento simulado. Interrompe o worker de teste depois do upload e antes
+da confirmação no banco. Antecipa a expiração apenas no banco descartável e reenvia
+a tarefa explicitamente. Verifica a falha segura da exportação, a exclusão do objeto
+órfão e a publicação única de uma nova solicitação. Não habilita retentativas em produção.

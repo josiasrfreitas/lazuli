@@ -6,3 +6,4 @@ config:
   lazuli-gcp:routes:
     - staging
     - prod
+  lazuli-gcp:routeProductionVm: "true"
