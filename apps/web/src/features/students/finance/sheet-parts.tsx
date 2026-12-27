@@ -1,10 +1,13 @@
 "use client";
 import { useState, type ReactElement, type ReactNode } from "react";
+import Link from "next/link";
 import { Input, Switch } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
+import { useStaffAccess } from "~/lib/staff-access-context";
 import { TERM_NAMES, ledgerSummary } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { settingsSectionsFor } from "../../settings/sections";
 import { Few, Choice, DateBox, Field, Money } from "./inputs";
 import { PayerPick } from "./payer-pick";
 import { Classes, NextClass } from "./sheet-class";
@@ -54,11 +57,14 @@ export function Conditions({
   mode,
   contractId,
   awaitingTerms,
+  unset,
 }: Part & {
   mode: SheetMode;
   contractId: string | null;
   /** The school's terms are on their way, so an empty field does not say "none" yet. */
   awaitingTerms: boolean;
+  /** The school has no terms of its own to offer. */
+  unset: boolean;
 }): ReactElement {
   const fixing = mode === "fix";
   const { payer } = useLedger().details;
@@ -187,6 +193,7 @@ export function Conditions({
                 ))}
               </div>
             )}
+            {unset ? <NoSchoolTerms /> : null}
             {none && count > 0 && !awaitingTerms ? (
               <p className={styles.quiet}>{copyPt.ledgerNothingCounted}</p>
             ) : null}
@@ -202,6 +209,21 @@ export function Conditions({
         />
       )}
     </>
+  );
+}
+
+/** Only tells: the contract is saved with what is written, and the rest stays not agreed. */
+function NoSchoolTerms(): ReactElement {
+  const { role } = useStaffAccess();
+  return (
+    <p className={styles.quiet} role="status">
+      {copyPt.ledgerNoSchoolTerms}{" "}
+      {role && settingsSectionsFor(role).includes("financeiro") ? (
+        <Link className={styles.again} href="/ajustes?secao=financeiro" target="_blank">
+          {copyPt.ledgerSetSchoolTerms}
+        </Link>
+      ) : null}
+    </p>
   );
 }
 

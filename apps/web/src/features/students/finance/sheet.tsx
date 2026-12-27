@@ -119,13 +119,15 @@ export default function EnrollmentSheet({
   const submit = (sent: SheetState): void => {
     if (saving || fixing) return;
     const name = enrollmentName(enrollmentFrom(sent, undefined));
-    const total = money(sheetTotals(sent).total);
+    const { total } = sheetTotals(sent);
+    const did =
+      mode === "renew" && source
+        ? formatMessage(copyPt.ledgerDidRenew, enrollmentName(source), name)
+        : formatMessage(copyPt.ledgerDidCreate, name);
     const { next, extras } = savingOf(ledger, { state: sent, target });
     save(
       next,
-      mode === "renew" && source
-        ? formatMessage(copyPt.ledgerDidRenew, enrollmentName(source), name, total)
-        : formatMessage(copyPt.ledgerDidCreate, name, total),
+      total > 0 ? `${did}, ${money(total)}` : did,
       () => {
         setDraft(null);
         openSheet(null);
@@ -159,6 +161,7 @@ export default function EnrollmentSheet({
             mode={mode}
             setState={setState}
             state={state}
+            unset={offer.unset}
           />
           {mode === "renew" ? (
             <Continuity setState={setState} state={state} target={target} />
