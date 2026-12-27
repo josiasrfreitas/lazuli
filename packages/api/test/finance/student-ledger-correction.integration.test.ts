@@ -103,7 +103,7 @@ for (const agreements of [1, 2])
       void test(`${agreements} agreement(s), ${order}, corrected to ${name}`, async () => {
         for (const charges of CHARGES) {
           const item = await paymentFixture(PREFIX);
-          const receive = async (): Promise<unknown> =>
+          const receive = async (): Promise<{ id: string; amountCents: number }> =>
             pay(item, { date: "2026-02-05", amountCents: 20_000, ...(charges && { charges }) });
           if (order === "receipt first") await receive();
           for (const terms of AGREED.slice(0, agreements))

@@ -135,7 +135,7 @@ function UrgencyFilter({
 function Balance({ cents }: { cents: number | undefined }): ReactElement {
   return (
     <p className={styles.caseBalance}>
-      <span>{copyPt.totalOverdue}</span>
+      <span>{copyPt.overdueTotalBooked}</span>
       {cents === undefined ? (
         <span className={cn(styles.countPlaceholder, motion.shimmer)} />
       ) : (

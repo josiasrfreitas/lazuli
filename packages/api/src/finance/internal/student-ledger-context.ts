@@ -7,6 +7,7 @@ import type {
 } from "@lazuli/validators";
 import type { ClosedEnrollment } from "./student-ledger-closing.js";
 import type { Target } from "./student-ledger-funding.js";
+import type { SoldBook } from "./student-ledger-books.js";
 import type { FinanceDatabase } from "./shared.js";
 
 export type LedgerActor = { id: string; name: string };
@@ -31,6 +32,13 @@ export type LedgerContext = {
   reopening: ClosedEnrollment[];
   /** Filled along the way: what `closing` did. */
   closed: ClosedEnrollment | null;
+  books: NonNullable<SaveStudentLedgerInput["books"]>;
+  /** Filled along the way: what `books` sold. */
+  sold: SoldBook[];
+  /** Filled along the way: the order a new charge goes into, by charge or by what they share. */
+  orders: Map<string, string>;
+  /** Why each risk was marked or closed; null when a change is undone or redone. */
+  risks: NonNullable<SaveStudentLedgerInput["risks"]> | null;
 };
 /** One charge that has to end as `wanted`; null is without the charge. */
 export type ChargePlan = {
@@ -60,9 +68,9 @@ export function ledgerContext(
   database: FinanceDatabase,
   input: Pick<LedgerContext, "studentId" | "actor" | "now" | "text" | "commandId"> &
     Partial<
-      Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments"> &
+      Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments" | "books"> &
         Pick<LedgerContext, "closing" | "reopening" | "onePayer">
-    >,
+    > & { risks?: LedgerContext["risks"] | undefined },
 ): LedgerContext {
   return {
     database,
@@ -79,5 +87,9 @@ export function ledgerContext(
     closing: input.closing,
     reopening: input.reopening ?? [],
     closed: null,
+    books: input.books ?? [],
+    sold: [],
+    orders: new Map(),
+    risks: input.risks === null ? null : (input.risks ?? []),
   };
 }

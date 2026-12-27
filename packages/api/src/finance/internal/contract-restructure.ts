@@ -1,3 +1,4 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
 import type { Prisma } from "@lazuli/db";
 import { createHash } from "node:crypto";
 import { nearestContractUnits, saoPauloDateOnly } from "@lazuli/domain";
@@ -235,7 +236,7 @@ async function saveContract(
   const termChanged = resultingEndsOn !== null && resultingEndsOn !== preview.endsOn;
   const termsChanged = operations.some((row) => row.type === "SET_TERMS");
   if (!termChanged && !termsChanged) return;
-  await database.contract.update({
+  const { studentId } = await database.contract.update({
     where: { id: contractId },
     data: {
       ...(termChanged && {
@@ -244,7 +245,9 @@ async function saveContract(
       }),
       ...(termsChanged && preview.terms.after),
     },
+    select: { studentId: true },
   });
+  if (termChanged) await settleRegistrations(database, [studentId]);
 }
 
 /** What staff reviewed, planned again under the lock; anything else has to be reviewed again. */

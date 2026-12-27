@@ -3,12 +3,14 @@ import { useCallback, useEffect, useState, type ReactElement, type RefObject } f
 import { Button, DialogTitle } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
+import { SessionExpired } from "../../shared/session-expired";
 import copyPt from "../../../i18n/pt";
 import { Conditions, Continuity } from "./sheet-parts";
 import { SheetRows } from "./sheet-rows";
 import {
   enrollmentFrom,
   extrasOf,
+  firstDayIn,
   initialSheet,
   ledgerFrom,
   outsideRoom,
@@ -16,16 +18,18 @@ import {
   tuitionIn,
   unfinished,
   withAgreement,
+  withOffer,
   type SheetState,
   type SheetTotals,
 } from "./sheet-state";
+import { useSchoolTerms } from "./school-terms";
 import { useLedger, useStore, type SheetTarget } from "./store";
 import { KIND_LABEL, enrollmentName, plural } from "./texts";
 import styles from "./sheet.module.css";
 
 const TITLE = {
   new: copyPt.ledgerNewEnrollment,
-  fix: copyPt.ledgerEnrollment,
+  fix: copyPt.enrollment,
   renew: copyPt.ledgerRenewEnrollment,
 };
 const ACTION = {
@@ -62,7 +66,13 @@ export default function EnrollmentSheet({
     [],
   );
   const fixing = mode === "fix";
-  const dirty = JSON.stringify(typed(state)) !== JSON.stringify(typed(initial));
+  const dirty =
+    JSON.stringify(typed(state)) !== JSON.stringify(typed(withOffer(initial, state.offer)));
+  const offer = useSchoolTerms(mode === "new" || target.combine === true);
+  const fresh = state.agreed && state.offer === null;
+  useEffect(() => {
+    if (fresh && offer.terms) setState((now) => withOffer(now, offer.terms));
+  }, [fresh, offer.terms, setState]);
   const totals = sheetTotals(state);
   const source = ledger.enrollments.find(({ id }) => id === enrollmentId);
   const close = (): void => {
@@ -119,6 +129,7 @@ export default function EnrollmentSheet({
         </header>
         <div className={styles.conditions}>
           <Conditions
+            awaitingTerms={offer.loading}
             contractId={source?.contractId ?? null}
             mode={mode}
             setState={setState}
@@ -137,7 +148,7 @@ export default function EnrollmentSheet({
             <FootNote fixing={fixing} missing={missing} state={state} />
           )}
           <Button disabled={saving} onClick={close} size="sm" type="button" variant="ghost">
-            {dirty ? copyPt.ledgerKeepDraft : copyPt.ledgerCloseSheet}
+            {dirty ? copyPt.ledgerKeepDraft : copyPt.close}
           </Button>
           <Button
             disabled={readOnly || blocked || (fixing && !dirty)}
@@ -164,7 +175,7 @@ function Total({
     <div aria-live="polite" className={styles.total}>
       <dl>
         <div>
-          <dt>{plural(totals.count, [copyPt.ledgerTuitionOne, copyPt.ledgerTuitionMany])}</dt>
+          <dt>{plural(totals.count, [copyPt.ledgerTuitionOne, copyPt.formatTuitionCount])}</dt>
           <dd>{money(totals.tuition)}</dd>
         </div>
         {totals.extras.map(({ id, kind, name, cents }) => (
@@ -205,16 +216,12 @@ function FootNote({
   fixing: boolean;
   missing: string | null;
 }): ReactElement {
-  const { failure, refresh } = useStore();
+  const { failure, dismiss } = useStore();
+  if (failure === "signed-out") return <SessionExpired onSignedIn={dismiss} />;
   if (failure)
     return (
       <p data-failed role="alert">
-        {failure === "conflict" ? copyPt.ledgerConflict : copyPt.ledgerSaveFailed}{" "}
-        {failure === "conflict" ? (
-          <button onClick={refresh} type="button">
-            {copyPt.ledgerRefresh}
-          </button>
-        ) : null}
+        {failure === "failed" ? copyPt.ledgerSaveFailed : failure.text}
       </p>
     );
   const loose = state.loose.length;
@@ -237,7 +244,15 @@ function withFirstDay(before: SheetState, after: SheetState): SheetState {
     enrollmentFrom(before, undefined).start,
     enrollmentFrom(after, undefined).start,
   ];
-  if (was === is || before.classes !== after.classes || after.going) return after;
+  if (was === is || before.classes !== after.classes) return after;
+  const room = after.going?.room;
+  if (room) {
+    const [first, now] = [firstDayIn(room, was), firstDayIn(room, is)];
+    return {
+      ...after,
+      classes: after.classes.map((stay) => (stay.from === first ? { ...stay, from: now } : stay)),
+    };
+  }
   return {
     ...after,
     classes: after.classes.map((stay) => (stay.from === was ? { ...stay, from: is } : stay)),

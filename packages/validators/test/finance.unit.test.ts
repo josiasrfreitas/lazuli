@@ -121,6 +121,13 @@ void describe("flexible charge input", () => {
     assert.deepEqual(paths({ ...charge, kind: "MATERIAL", payer }), []);
   });
 
+  void it("takes any number of installments", () => {
+    assert.deepEqual(
+      paths({ ...charge, payer, principalAmountCents: 12_100, installmentCount: 121 }),
+      [],
+    );
+  });
+
   void it("needs one schedule form and at least one cent in each installment", () => {
     assert.deepEqual(paths({ ...charge, payer, startDate: START_DATE, dueDay: 10 }), [
       "firstDueDate",

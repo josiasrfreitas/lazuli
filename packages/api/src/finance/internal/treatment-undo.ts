@@ -172,8 +172,8 @@ const mayBeUnlinked = (row: SettlementItem["adjustments"][number]): boolean =>
 function misfitText(receipts: GuidanceReceipt[]): string {
   const named = receipts.map((row) => `${moneyBRL(row.amountCents)} em ${dateBR(row.date)}`);
   return receipts.length === 1
-    ? `Sem esta negociação, o recebimento de ${named.join("")} passa do que a parcela deve. Estorne esse recebimento, desfaça a negociação e registre de novo o que couber.`
-    : `Sem esta negociação, os recebimentos de ${named.join(" e de ")} passam do que a parcela deve. Estorne-os nessa ordem, desfaça a negociação e registre de novo o que couber.`;
+    ? `Sem esta negociação, o recebimento de ${named.join("")} passa do que a parcela deve. Cancele esse recebimento, desfaça a negociação e registre de novo o que couber.`
+    : `Sem esta negociação, os recebimentos de ${named.join(" e de ")} passam do que a parcela deve. Cancele-os nessa ordem, desfaça a negociação e registre de novo o que couber.`;
 }
 
 const misfitError = (receipts: GuidanceReceipt[]): PaymentGuidanceError =>

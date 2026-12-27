@@ -1042,6 +1042,8 @@ model StudentLedgerChange {
   others      Json
   /// Only when it ended an enrollment: what it did to the contract, the classes and the books.
   closing     Json?
+  /// Catalog books this save sold, taken back when it is undone.
+  books       Json     @default("[]")
   /// Only when the save changed the student's situation.
   statusBefore StudentStatus? @map("status_before")
   statusAfter StudentStatus? @map("status_after")

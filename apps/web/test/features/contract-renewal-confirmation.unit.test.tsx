@@ -199,7 +199,15 @@ void it("names the values beside the checkbox and says why it did not finish", (
   assert.match(render(true), /role="alert"[^>]*>Confirme os valores/u);
 });
 
-const lateTerms = (offer: Partial<RenewalTerms["offer"]>, typed: Partial<Draft["fields"]> = {}) => {
+type SentTerms = {
+  sent: (number | null | undefined)[];
+  fee: number | null | undefined;
+  notice: string;
+};
+const lateTerms = (
+  offer: Partial<RenewalTerms["offer"]>,
+  typed: Partial<Draft["fields"]> = {},
+): SentTerms => {
   const terms: typeof data = { ...data, offer: { ...data.offer, ...offer } };
   const fields = { ...initialRenewalFields(terms), ...typed };
   const result = renewalSubmission({ ...draft({}), data: terms, fields }, "");

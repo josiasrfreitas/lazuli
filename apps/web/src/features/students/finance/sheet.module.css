@@ -91,6 +91,10 @@
   color: var(--destructive);
 }
 
+.quiet[data-warn] {
+  color: var(--warning);
+}
+
 .again {
   color: var(--interactive);
   cursor: pointer;

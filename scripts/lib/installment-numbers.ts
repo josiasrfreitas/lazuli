@@ -98,9 +98,8 @@ export async function restoreNumbers(
 ): Promise<NumberResult> {
   const { record, write } = input;
   await lockContract(database, record.contractId);
-  const current = new Map(
-    (await orderRows(database, record.orderId)).map((row) => [row.id, row.number]),
-  );
+  const rows = await orderRows(database, record.orderId);
+  const current = new Map(rows.map((row) => [row.id, row.number]));
   const untouched =
     current.size === record.numbers.length &&
     record.numbers.every((row) => current.get(row.installmentId) === row.to);

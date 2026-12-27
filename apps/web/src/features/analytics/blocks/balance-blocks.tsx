@@ -190,7 +190,7 @@ export function useOverdueBlock(
         busy={query.isPlaceholderData}
         figures={
           <>
-            <Figure format={reais} label={copyPt.blocksOverdue} lead value={overdueCents} />
+            <Figure format={reais} label={copyPt.blocksOverdueBooked} lead value={overdueCents} />
             <Figure
               format={(value) => Math.round(value).toLocaleString("pt-BR")}
               label={copyPt.blocksPayers}

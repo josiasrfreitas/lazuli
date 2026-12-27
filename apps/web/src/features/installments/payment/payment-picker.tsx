@@ -110,6 +110,7 @@ function ChargeSearch({
           state={state}
           payers={payers}
           fetching={query.isFetching}
+          typed={search.trim() !== ""}
         />
       )}
       <SearchPagination page={page} pages={data?.pageCount ?? 1} setPage={setPage} />
@@ -133,24 +134,36 @@ function SearchFailure({ error, onRetry }: { error: object; onRetry: () => void 
   );
 }
 
+const isSettled = (row: FinanceInstallmentRow): boolean => row.status === "PAID";
+
+/** Settled charges stay out until asked for: the preview then says what to cancel in them. */
 function SearchResults({
   rows,
   state,
   payers,
   fetching,
+  typed,
 }: {
   rows: FinanceInstallmentRow[] | null;
   state: PaymentFormState;
   payers: ReadonlyMap<string, string>;
   fetching: boolean;
+  /** Settled charges are only offered to somebody looking for one. */
+  typed: boolean;
 }): ReactElement {
-  const available = rows?.filter((row) => isAvailable(row, state));
-  if (!available)
+  const [showSettled, setShowSettled] = useState(false);
+  if (!rows)
     return (
       <p role="status" className={styles.searchStatus}>
         {copyPt.searchingForReceptibles}
       </p>
     );
+  const chosen = new Set(state.draft.items.map(({ row }) => row.installmentId));
+  const offered = rows.filter((row) => !chosen.has(row.installmentId));
+  const settled = offered.filter((row) => isSettled(row));
+  const available = offered.filter(
+    (row) => row.collectibleBalanceCents > 0 || (showSettled && isSettled(row)),
+  );
   return (
     <ul className={styles.results} aria-busy={fetching} data-loading={fetching || undefined}>
       {available.length === 0 && <li className={styles.meta}>{copyPt.payNoOtherCharge}</li>}
@@ -173,10 +186,19 @@ function SearchResults({
               </span>
             </span>
             <span className={cn(styles.meta, "font-numeric")}>{formatDateOnlyBR(row.dueDate)}</span>
-            <span className="font-numeric">{money(row.collectibleBalanceCents)}</span>
+            <span className="font-numeric">
+              {isSettled(row) ? copyPt.payAlreadySettled : money(row.collectibleBalanceCents)}
+            </span>
           </button>
         </li>
       ))}
+      {typed && !showSettled && settled.length > 0 && (
+        <li>
+          <PlainButton onClick={() => setShowSettled(true)}>
+            {formatMessage(copyPt.formatPayShowSettled, settled.length)}
+          </PlainButton>
+        </li>
+      )}
     </ul>
   );
 }
@@ -223,12 +245,5 @@ function SearchPagination({
         {copyPt.next}
       </Button>
     </div>
-  );
-}
-
-function isAvailable(row: FinanceInstallmentRow, state: PaymentFormState): boolean {
-  return (
-    row.collectibleBalanceCents > 0 &&
-    !state.draft.items.some((item) => item.row.installmentId === row.installmentId)
   );
 }

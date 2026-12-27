@@ -1,3 +1,4 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
 import type { Prisma } from "@lazuli/db";
 import {
   returnSemesterPlacementToReview,
@@ -40,10 +41,12 @@ export async function cancelScheduledEntries(
         where: { enrollmentId: entry.enrollmentId, deletedAt: null },
         data: { deletedAt: now },
       });
-      await database.enrollment.update({
+      const { studentId } = await database.enrollment.update({
         where: { id: entry.enrollmentId },
         data: { deletedAt: now },
+        select: { studentId: true },
       });
+      await settleRegistrations(database, [studentId]);
       await database.admissionCandidate.updateMany({
         where: { enrollmentId: entry.enrollmentId, status: "ENROLLED", deletedAt: null },
         data: {

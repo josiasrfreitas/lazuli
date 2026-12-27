@@ -13,6 +13,7 @@ import {
 import type { FinanceSettings, Prisma } from "@lazuli/db";
 import { type AddContractMaterialInput, type ContractMaterialInput } from "@lazuli/validators";
 import { TRPCError } from "@trpc/server";
+import { lockStudent } from "../../students/lock.js";
 import { badRequest } from "../../trpc/errors.js";
 import { lockCreationCommand } from "../../creation-command.js";
 import { assertBeneficiaryStudentsExist, resolvePayer, type PayerName } from "./orders.js";
@@ -35,7 +36,7 @@ const ISO_MONTH_START_INDEX = 5;
 const ISO_MONTH_END_INDEX = 7;
 const FULL_SCHOLARSHIP_PCT = 100;
 
-const materialCatalogScope = {
+export const materialCatalogScope = {
   deletedAt: null,
   track: { deletedAt: null, productLine: { deletedAt: null, status: "ACTIVE" } },
 } satisfies Prisma.StageWhereInput;
@@ -261,7 +262,7 @@ function materialQuoteVersion({
     : materialFinalPriceVersion(terms.cashCents, rates);
 }
 
-function materialCreateData(input: {
+export function materialCreateData(input: {
   orderedStages: MaterialStage[];
   material: ContractMaterialInput;
   quote: ReturnType<typeof materialFinalPriceQuote>;
@@ -461,6 +462,7 @@ async function looseParties(input: SaleInput): Promise<SaleParties> {
   const { database, values, staffUserId } = input;
   const { studentId } = values;
   if (!studentId) throw badRequest("Informe o aluno ou escolha um contrato.");
+  await lockStudent(database, studentId);
   await assertBeneficiaryStudentsExist(database, [studentId]);
   const payer = await resolvePayer({ database, payer: values.payer, staffUserId });
   const author = { connect: { id: staffUserId } };

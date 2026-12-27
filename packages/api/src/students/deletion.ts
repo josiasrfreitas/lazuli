@@ -105,7 +105,7 @@ export async function deleteStudent({
   // Said before the version check: a payment received meanwhile is the reason that matters.
   if (preview.payments.count > 0)
     throw badRequest(
-      "Este aluno tem pagamento registrado. Cancele ou estorne o recebimento no Financeiro do aluno antes de excluir o cadastro.",
+      "Este aluno tem pagamento registrado. Cancele o recebimento no Financeiro do aluno antes de excluir o cadastro.",
     );
   if (preview.version !== values.version)
     throw badRequest("O cadastro mudou depois da conferência. Confira de novo antes de excluir.");

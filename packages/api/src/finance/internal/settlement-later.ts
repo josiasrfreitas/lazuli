@@ -111,7 +111,7 @@ function cancelReceipts(
   const recorded = parts.map((part) => receiptText(part.receipt)).join(" e de ");
   const when = parts.every((part) => part.receipt.date > input.date) ? " posterior" : "";
   const over = `${labelOf(input)}: com ${moneyBRL(found.amountCents)} em ${date}, sobram ${moneyBRL(leftOverCents)}, porque já há recebimento${when} de ${recorded}.`;
-  const refund = "Se o dinheiro voltou para a família, registre uma devolução em vez do estorno.";
+  const refund = 'Se o dinheiro voltou para a família, escolha "O dinheiro foi devolvido".';
   const guidance = {
     code: "CANCEL_RECEIPTS" as const,
     amountCents: leftOverCents,
@@ -121,14 +121,14 @@ function cancelReceipts(
   const [part] = parts;
   if (parts.length === 1 && part)
     return new PaymentGuidanceError(
-      `${over} Estorne ${moneyBRL(part.cents)} desse recebimento, registre este pagamento e lance os ${moneyBRL(part.cents)} em outra parcela, com a data ${dateBR(part.receipt.date)}. ${refund}`,
+      `${over} Cancele ${moneyBRL(part.cents)} desse recebimento, registre este pagamento e lance os ${moneyBRL(part.cents)} em outra parcela, com a data ${dateBR(part.receipt.date)}. ${refund}`,
       guidance,
     );
   const steps = parts.map(
     (row) => `${moneyBRL(row.cents)} do recebimento de ${dateBR(row.receipt.date)}`,
   );
   return new PaymentGuidanceError(
-    `${over} Estorne ${steps.join(" e ")}, registre este pagamento e lance esses valores em outra parcela, cada um com a sua data. ${refund}`,
+    `${over} Cancele ${steps.join(" e ")}, registre este pagamento e lance esses valores em outra parcela, cada um com a sua data. ${refund}`,
     guidance,
   );
 }

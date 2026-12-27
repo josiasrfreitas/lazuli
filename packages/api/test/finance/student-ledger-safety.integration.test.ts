@@ -144,49 +144,61 @@ for (const interestPct of [2, 3.11])
         assert.equal(expectedOn(accountOf(page.ledger, page.charge(id)), "2026-06-30").total, 0);
         const saved = page.ledger;
         const change = saved.changes.at(-1)!;
-        assert.deepEqual((await page.revert(change.id)).balances, before.balances);
-        assert.deepEqual((await page.revert(change.id)).charges, saved.charges);
+        const undone = await page.revert(change.id);
+        assert.deepEqual(undone.balances, before.balances);
+        const redone = await page.revert(change.id);
+        assert.deepEqual(redone.charges, saved.charges);
       });
   });
 
-type Family = { studentId: string; chargeId: string };
-async function family(payerId?: string): Promise<Family & { payerId: string }> {
+type Payer = { studentId: string; chargeId: string; payerId: string };
+async function family(payerId?: string): Promise<Payer> {
   const { installmentId, contractId, payerId: paidBy } = await paymentFixture(PREFIX, payerId);
   const { studentId } = await db.contract.findUniqueOrThrow({ where: { id: contractId } });
   return { studentId, chargeId: installmentId, payerId: paidBy };
 }
+
+type Caller = ReturnType<typeof createCaller>["finance"];
+/** Receives for one student and, from the same payer, for the other. */
+async function receiveBoth(
+  caller: Caller,
+  { own, other }: { own: Payer; other: Payer },
+): Promise<StudentLedger> {
+  const { studentId, payerId } = own;
+  const ledger = await caller.studentLedger({ studentId });
+  const open = await caller.payerOpenCharges({ studentId, payerId });
+  const row = open.find(({ charge }) => charge.id === other.chargeId)!;
+  const charge = ledger.charges.find(({ id }) => id === own.chargeId)!;
+  const paid = { receipts: [pix(1_000)], settled: PAID };
+  return caller.saveStudentLedger({
+    studentId,
+    commandId: randomUUID(),
+    version: ledger.version,
+    text: "Recebimento de teste",
+    enrollments: { put: [], remove: [] },
+    charges: { put: [{ ...charge, ...paid }], remove: [] },
+    others: [{ chargeId: row.charge.id, version: row.version, receipt: pix(1_000), settled: PAID }],
+  });
+}
+
+const reasonsOf = (results: PromiseSettledResult<StudentLedger>[]): Error[] =>
+  results
+    .filter((row): row is PromiseRejectedResult => row.status === "rejected")
+    .map(({ reason }) => reason as Error);
 
 void test("two people receiving from the same family at once never meet an internal error", async () => {
   const caller = createCaller(contextFor(ADMIN, now)).finance;
   for (let round = 0; round < 6; round += 1) {
     const first = await family();
     const second = await family(first.payerId);
-    const crossed = async (own: Family, other: Family): Promise<StudentLedger> => {
-      const ledger = await caller.studentLedger({ studentId: own.studentId });
-      const open = await caller.payerOpenCharges({
-        studentId: own.studentId,
-        payerId: first.payerId,
-      });
-      const row = open.find(({ charge }) => charge.id === other.chargeId)!;
-      const charge = ledger.charges.find(({ id }) => id === own.chargeId)!;
-      const paid = { receipts: [pix(1_000)], settled: PAID };
-      return caller.saveStudentLedger({
-        studentId: own.studentId,
-        commandId: randomUUID(),
-        version: ledger.version,
-        text: "Recebimento de teste",
-        enrollments: { put: [], remove: [] },
-        charges: { put: [{ ...charge, ...paid }], remove: [] },
-        others: [
-          { chargeId: row.charge.id, version: row.version, receipt: pix(1_000), settled: PAID },
-        ],
-      });
-    };
-    const results = await Promise.allSettled([crossed(first, second), crossed(second, first)]);
-    const failures = results.flatMap((row) => (row.status === "rejected" ? [row.reason] : []));
+    const results = await Promise.allSettled([
+      receiveBoth(caller, { own: first, other: second }),
+      receiveBoth(caller, { own: second, other: first }),
+    ]);
+    const failures = reasonsOf(results);
     assert.equal(failures.length, 1);
     assert.match(String(failures[0]), /mudou|ao mesmo tempo/);
-    assert.equal((failures[0] as { code?: string }).code, "CONFLICT");
+    assert.equal((failures[0] as Error & { code?: string }).code, "CONFLICT");
   }
 });
 
@@ -213,10 +225,10 @@ void test("the same receipt sent at once for two students of different payers is
         }),
       ),
     );
-    const failures = results.flatMap((row) => (row.status === "rejected" ? [row.reason] : []));
+    const failures = reasonsOf(results);
     assert.equal(failures.length, 1);
     assert.match(String(failures[0]), /já foi usado em outra cobrança/);
-    assert.equal((failures[0] as { code?: string }).code, "CONFLICT");
+    assert.equal((failures[0] as Error & { code?: string }).code, "CONFLICT");
     assert.equal(await db.paymentAllocation.count({ where: { receiptId } }), 1);
   }
 });

@@ -5,7 +5,7 @@ import { lockInstallments } from "./payment-store.js";
 import type { FinanceDatabase } from "./shared.js";
 
 const PAID_MATERIAL_MESSAGE =
-  "Este material já tem pagamento registrado. Estorne o pagamento antes de cancelar o material.";
+  "Este material já tem pagamento registrado. Cancele o recebimento antes de cancelar o material.";
 
 type CancelledMaterial = { orderId: string; contractId: string | null; cancelledAt: Date };
 

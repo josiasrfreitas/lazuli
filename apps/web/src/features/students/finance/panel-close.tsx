@@ -28,7 +28,7 @@ const REASONS: { id: Reason; label: string }[] = [
   { id: "wrong", label: copyPt.ledgerReasonWrong },
 ];
 const FATES = [
-  { id: "cancel", label: copyPt.ledgerCancel },
+  { id: "cancel", label: copyPt.cancel },
   { id: "keep", label: copyPt.ledgerKeepOpen },
 ] as const;
 type Fate = (typeof FATES)[number]["id"];
@@ -75,7 +75,7 @@ export function ClosePanel({ enrollment }: { enrollment: LedgerEnrollment }): Re
   const label = REASONS.find(({ id }) => id === reason)?.label ?? "";
   return (
     <Panel
-      action={wrong ? copyPt.ledgerRemoveEnrollment : copyPt.ledgerCloseEnrollment}
+      action={wrong ? copyPt.ledgerRemoveEnrollment : copyPt.closeEnrollment}
       note={title}
       onSubmit={() =>
         save(
@@ -94,11 +94,11 @@ export function ClosePanel({ enrollment }: { enrollment: LedgerEnrollment }): Re
               ...creditWords(closed.credit),
             ].join(" ")
       }
-      title={copyPt.ledgerClose}
+      title={copyPt.endAction}
       tone="destructive"
     >
       <Choice
-        label={copyPt.ledgerWhatHappened}
+        label={copyPt.whatHappened}
         onChange={setReason}
         options={REASONS}
         value={reason}
@@ -109,7 +109,7 @@ export function ClosePanel({ enrollment }: { enrollment: LedgerEnrollment }): Re
       ) : (
         <>
           <div className={styles.grid}>
-            <Field label={copyPt.ledgerDay}>
+            <Field label={copyPt.day}>
               {(id) => (
                 <DateBox
                   id={id}

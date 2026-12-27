@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { afterEach, mock, test } from "node:test";
 import type { StudentLedger } from "@lazuli/validators";
 import { press, settle, type as write, waitFor, type Wire } from "../support/trpc-dom.js";
 import {
@@ -14,6 +14,8 @@ import {
 } from "../support/student-finance-page.js";
 import { OPEN, TODAY, chargeId, studentLedger, tuition } from "../support/student-ledger.js";
 
+// After the DOM is there: the components look for it as they load.
+const { toastManager } = await import("@lazuli/ui");
 afterEach(closePage);
 
 const uuid = (tail: number): string => `00000000-0000-4000-8000-00000000${tail}`;
@@ -159,6 +161,34 @@ void test("the link to the book opens the one still owed", async () => {
   assert.match(said(submit()), /Registrar/u);
 });
 
+void test("a link opens its charge, or the enrollment by its own id or by its contract", async () => {
+  await openPage(() => withPayer(), { search: `?cobranca=${OPEN[1]!.id}` });
+  await waitFor("the charge", () => said(panel()).includes("11/01/2027"));
+  assert.match(said(submit()), /Registrar/u);
+  await closePage();
+
+  const [first] = studentLedger().enrollments;
+  const older = { ...first!, id: chargeId(20), contractId: chargeId(21) };
+  Object.assign(older, { start: "2025-08-10", end: "2026-08-09" });
+  const both = (): StudentLedger => studentLedger(OPEN, { enrollments: [older, first!] });
+  for (const id of [older.id, older.contractId]) {
+    await openPage(both, { search: `?matricula=${id}` });
+    await waitFor("the older one", () =>
+      /10\/08\/2025/u.test(said(document.querySelector("aside"))),
+    );
+    await closePage();
+  }
+});
+
+void test("a link to what is gone says so and leaves the page as it opens", async () => {
+  const told = mock.method(toastManager, "add", () => "");
+  await openPage(() => withPayer(), { search: `?cobranca=${chargeId(99)}` });
+  await waitFor("the notice", () => told.mock.callCount() === 1);
+  assert.equal(told.mock.calls[0]?.arguments[0]?.title, "Essa cobrança não existe mais");
+  told.mock.restore();
+  assert.match(said(document.querySelector("aside")), /Matrícula/u);
+});
+
 void test("a contract with a fee offers the one there is", async () => {
   const fee = tuition(9, "2026-08-10", { id: chargeId(9), kind: "ENROLLMENT_FEE" });
   await openPage(() => withPayer([...OPEN, fee]), { answers: BOOKS });
@@ -214,4 +244,44 @@ void test("the parts of a new enrollment can all be missing", async () => {
   const pending = said(sheet()).match(/fica pendente/gu) ?? [];
   assert.equal(pending.length, 2);
   assert.match(said(sheet()), /Total da matrícula/iu);
+});
+
+const OFFER: Wire = {
+  tuitionCeilingCents: 30_000,
+  maximumDiscountPct: 100,
+  punctualityDiscountPct: 10,
+  fixedLateFeeCents: 500,
+  interestRatePctMonthly: 2,
+  cancellationFeePct: 10,
+};
+const valueOf = (label: string): string => fieldOf(label, sheet()).value.replaceAll("\u00A0", " ");
+
+void test("a new contract starts from the school's terms, and they follow the tuition", async () => {
+  await openPage(() => withPayer(), {
+    answers: { ...BOOKS, "finance.readContractOffer": OFFER },
+  });
+  await settle(() => press("Nova matrícula"));
+  await waitFor("the terms", () => valueOf("Multa por atraso") === "R$ 5,00");
+  assert.equal(valueOf("Juros por mês"), "R$ 6,00");
+  assert.equal(valueOf("Desconto em dia"), "R$ 30,00");
+  // Nobody typed anything, so there is no draft to keep.
+  assert.doesNotMatch(said(sheet()), /Guardar rascunho/u);
+  await fill("Juros por mês", "700", sheet());
+  await settle(() => write("#mensalidade", "20000"));
+  assert.equal(valueOf("Desconto em dia"), "R$ 20,00");
+  assert.equal(valueOf("Juros por mês"), "R$ 7,00");
+  assert.match(said(sheet()), /Guardar rascunho/u);
+});
+
+void test("the class of a renewal starts with the enrollment, and says when it cannot", async () => {
+  await openPage(() => withPayer(), { answers: { ...BOOKS, "continuity.read": GOING } });
+  await settle(() => press("Renovar matrícula"));
+  await waitFor("the class", () => said(sheet()).includes("Aprovado"));
+  const since = (): HTMLInputElement =>
+    sheet().querySelector<HTMLInputElement>("[aria-label='Na turma desde']")!;
+  assert.equal(since().value, "10/03/2027");
+  await fill("1º vencimento", "10/04/2027", sheet());
+  assert.equal(since().value, "10/04/2027");
+  await fill("1º vencimento", "10/01/2028", sheet());
+  assert.match(said(sheet()), /recebe alunos de 22\/02\/2027 a 08\/08\/2027/u);
 });

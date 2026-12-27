@@ -68,7 +68,7 @@ function lateFields(
   return {
     punctualityDiscountPct: percentText(offer.punctualityDiscountPct),
     interestRatePct: percentText(offer.interestRatePctMonthly),
-    ...(offer.fixedLateFeeCents == null
+    ...(offer.fixedLateFeeCents === null || offer.fixedLateFeeCents === undefined
       ? {}
       : { fixedLateFee: (offer.fixedLateFeeCents / CENTS_PER_REAL).toFixed(2) }),
   };

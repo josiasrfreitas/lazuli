@@ -1,7 +1,8 @@
 import type { SettlementHistory } from "@lazuli/domain";
 import { z } from "zod";
 import { civilDateSchema } from "./civil-date.js";
-import { orderKindSchema, paymentMethodSchema } from "./finance.js";
+import { orderKindSchema, payerCreateInputSchema, paymentMethodSchema } from "./finance.js";
+import { exitRiskReasonSchema } from "./formation-case.js";
 import { studentStatusSchema } from "./student.js";
 
 const MAX_CENTS = 2_147_483_647;
@@ -11,6 +12,9 @@ const MAX_ROWS = 500;
 const MAX_ENROLLMENTS = 50;
 const MAX_CLASSES = 20;
 const MAX_CARD_TIMES = 99;
+const MAX_BOOKS = 20;
+const MIN_REASON = 3;
+const MAX_AGREEMENT = 5000;
 const FULL_PCT = 100;
 const id = z.string().uuid();
 const cents = z.number().int().nonnegative().max(MAX_CENTS);
@@ -144,6 +148,17 @@ const ledgerChangeSchema = z
           id,
           before: ledgerChargeSchema.nullable(),
           after: ledgerChargeSchema.nullable(),
+        })
+        .strict(),
+    ),
+    /** Charges of other students the same payment reached; undoing it takes from them too. */
+    others: z.array(
+      z
+        .object({
+          studentId: id,
+          studentName: z.string(),
+          before: ledgerChargeSchema,
+          after: ledgerChargeSchema,
         })
         .strict(),
     ),
@@ -285,6 +300,24 @@ const timelineSchema = z
   })
   .strict();
 
+const ledgerPendingSchema = z
+  .object({
+    kind: z.enum(["class", "contract"]),
+    /** Of the stay in the class, or of the contract. */
+    id,
+    reason: z.enum([
+      "SIMULTANEOUS_CONTRACTS",
+      "CONTRACT_WITHOUT_DATES",
+      "CONTRACT_DATES_REVERSED",
+      "REGISTRATION_DELETED",
+      "REGISTRATION_WAITING",
+      "REGISTRATION_WITHOUT_CLASS",
+      "DATES_REVERSED",
+    ]),
+    contracts: z.array(id),
+  })
+  .strict();
+
 export const studentLedgerSchema = z
   .object({
     studentId: id,
@@ -300,8 +333,10 @@ export const studentLedgerSchema = z
     balances: z.record(id, cents),
     /** By charge: the dated facts its price on any day comes from. Never part of a save. */
     timelines: z.record(id, timelineSchema as z.ZodType<SettlementHistory>),
-    /** Classes that two contracts cover at the same time, so no enrollment can claim them. */
+    /** Classes that no enrollment can claim for certain; "pending" says why. */
     unlinkedClasses: z.array(classStaySchema),
+    /** What the linking leaves for a person to decide, by class or by contract. */
+    pending: z.array(ledgerPendingSchema),
     details: ledgerDetailsSchema,
     /** Oldest first. */
     changes: z.array(ledgerChangeSchema),
@@ -390,6 +425,35 @@ export const ledgerClosingSchema = z
   })
   .strict();
 
+/**
+ * A book of the catalog sold with its new charges. Without any charge it is given for free, and
+ * says why. A book out of the catalog is only a charge with its name.
+ */
+const bookSaleSchema = z
+  .object({
+    stageId: id,
+    chargeIds: z.array(id).max(MAX_ROWS),
+    /** Of a free book; any other belongs where its charges do. */
+    enrollmentId: id.nullable().optional(),
+    scholarshipAgreement: z
+      .string()
+      .trim()
+      .min(MIN_REASON, "Escreva por que o livro é de graça.")
+      .max(MAX_AGREEMENT, "Use até 5.000 caracteres.")
+      .optional(),
+  })
+  .strict()
+  .refine(
+    ({ chargeIds, scholarshipAgreement }) =>
+      chargeIds.length === 0
+        ? scholarshipAgreement !== undefined
+        : scholarshipAgreement === undefined,
+    {
+      path: ["scholarshipAgreement"],
+      message: "Só o livro sem cobrança leva motivo, e precisa dele.",
+    },
+  );
+
 /** The whole result of one task, exactly as the list previewed it. All of it is saved, or none. */
 export const saveStudentLedgerInputSchema = z
   .object({
@@ -406,7 +470,9 @@ export const saveStudentLedgerInputSchema = z
       .strict(),
     charges: z
       .object({
-        put: z.array(ledgerChargeSchema).max(MAX_ROWS),
+        put: z
+          .array(ledgerChargeSchema)
+          .max(MAX_ROWS, `São no máximo ${MAX_ROWS} cobranças por vez. Lance em partes.`),
         remove: z.array(id).max(MAX_ROWS),
       })
       .strict(),
@@ -431,8 +497,31 @@ export const saveStudentLedgerInputSchema = z
     /** Who pays the new charges when the ledger has no payer. */
     payerId: id.optional(),
     closing: ledgerClosingSchema.optional(),
+    /** The same, for someone who is not on record yet. */
+    newPayer: payerCreateInputSchema.optional(),
+    books: z.array(bookSaleSchema).max(MAX_BOOKS).optional(),
+    /** Why the risk of an enrollment that already existed was marked, or how it was closed. */
+    risks: z
+      .array(
+        z
+          .object({
+            enrollmentId: id,
+            reason: exitRiskReasonSchema.optional(),
+            narrative: z.string().trim().min(1).max(MAX_SENTENCE).optional(),
+          })
+          .strict()
+          .refine(({ reason, narrative }) => reason !== undefined || narrative !== undefined, {
+            message: "Informe o motivo.",
+          }),
+      )
+      .max(MAX_ENROLLMENTS)
+      .optional(),
   })
-  .strict();
+  .strict()
+  .refine(({ payerId, newPayer }) => !payerId || !newPayer, {
+    path: ["newPayer"],
+    message: "Escolha um pagador já cadastrado ou cadastre outro, não os dois.",
+  });
 
 /** Undoes a change, or redoes one that was undone; `SINCE` goes back to before it. */
 export const revertStudentLedgerInputSchema = z

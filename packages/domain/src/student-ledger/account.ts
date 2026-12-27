@@ -34,13 +34,14 @@ export function balanceOf({ history }: Account): number {
   return nominalCents + sumOf(principalAdjustments) + charges - sumOf(payments) + sumOf(refunds);
 }
 
+const NOT_READ_YET = Date.parse("9999-01-01");
 /** What the server has not read yet comes after everything it has. */
 export function nextRecordedAt(history: SettlementHistory): string {
   const { payments, refunds, principalAdjustments, chargeAdjustments, postedInterest } = history;
   const count = [payments, refunds, principalAdjustments, chargeAdjustments, postedInterest]
     .map((rows) => rows.length)
     .reduce((sum, length) => sum + length, history.suspensions.length);
-  return `9999-${String(count).padStart(6, "0")}`;
+  return new Date(NOT_READ_YET + count).toISOString();
 }
 
 function netOf(charge: Charge, enrollment: LedgerEnrollment | undefined): number {
@@ -66,7 +67,10 @@ function toldBy({ charge, enrollment }: Source): SettlementHistory {
       amountCents: row.cents - (row === last ? (settled?.excess ?? 0) : 0),
     })),
     refunds: [],
-    principalAdjustments: fact(-(settled?.punctual ?? 0) - (settled?.forgiven ?? 0)),
+    principalAdjustments: [
+      ...fact(-(settled?.punctual ?? 0)).map((row) => ({ ...row, mark: "punctuality" as const })),
+      ...fact(-(settled?.forgiven ?? 0)).map((row) => ({ ...row, mark: "forgiven" as const })),
+    ],
     chargeAdjustments: fact(settled?.lateFee ?? 0).map((row) => ({
       ...row,
       mark: "lateFee" as const,

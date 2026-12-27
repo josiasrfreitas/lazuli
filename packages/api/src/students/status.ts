@@ -1,3 +1,4 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
 import type { studentSetStatusInputSchema, z } from "@lazuli/validators";
 import { saoPauloDateOnly } from "@lazuli/domain";
 
@@ -91,6 +92,7 @@ async function closeActiveAcademicLifecycleRows(input: {
     return;
   }
 
+  await settleRegistrations(input.database, [input.studentId]);
   const enrollmentIds = closedEnrollments.map((enrollment) => enrollment.id);
   await input.database.$executeRaw`
     UPDATE "PedagogicalProgress"

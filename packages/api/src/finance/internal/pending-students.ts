@@ -1,7 +1,7 @@
 import { Prisma as SQL } from "@lazuli/db/prisma";
 import { upcomingMaterial } from "./upcoming-material.js";
 import { pendingRenewalWhere } from "./renewal-pending.js";
-import { readOverdueContracts } from "./overdue-contracts.js";
+import { readOverdueContracts, withDebtToday } from "./overdue-contracts.js";
 import type { TransactionClient, Prisma } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
 
@@ -91,12 +91,13 @@ async function overdueFacts(
   database: TransactionClient,
   { studentIds, now }: FactsInput,
 ): Promise<FinancialPendingFacts["overdue"]> {
-  const rows = await readOverdueContracts(database, { now, studentIds });
+  const overdue = await readOverdueContracts(database, { now, studentIds });
+  const rows = await withDebtToday(database, { rows: overdue, now });
   const facts: FinancialPendingFacts["overdue"] = new Map();
   for (const row of rows) {
     const current = facts.get(row.studentId);
     facts.set(row.studentId, {
-      balanceCents: (current?.balanceCents ?? 0) + Math.round(row.balanceCents),
+      balanceCents: (current?.balanceCents ?? 0) + row.owedTodayCents,
       maxOverdueDays: Math.max(current?.maxOverdueDays ?? 0, row.overdueDays),
       installmentCount: (current?.installmentCount ?? 0) + row.installmentCount,
     });

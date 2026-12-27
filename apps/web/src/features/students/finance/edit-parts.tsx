@@ -149,7 +149,7 @@ export function Identity({
   if (!open)
     return (
       <Summary
-        action={copyPt.ledgerSwap}
+        action={copyPt.change}
         onOpen={() => setOpen(true)}
         text={[
           KIND_LABEL[fields.kind],
@@ -165,27 +165,27 @@ export function Identity({
       {free.kind ? (
         <Choice
           hidden
-          label={copyPt.ledgerKind}
+          label={copyPt.type}
           onChange={(kind) => set({ kind })}
           options={KINDS}
           value={fields.kind === "OTHER" ? "OTHER" : "ENROLLMENT_FEE"}
         />
       ) : null}
       <div className={styles.grid}>
-        <Field label={copyPt.ledgerDescription}>
+        <Field label={copyPt.description}>
           {(id) => (
             <Input
               autoFocus
               id={id}
               onChange={(event) => set({ description: event.target.value })}
-              placeholder={copyPt.ledgerOptional}
+              placeholder={copyPt.optional}
               size="sm"
               value={fields.description}
             />
           )}
         </Field>
         {free.enrollment ? (
-          <Field label={copyPt.ledgerEnrollment}>
+          <Field label={copyPt.enrollment}>
             {(id) => (
               <Pick
                 id={id}

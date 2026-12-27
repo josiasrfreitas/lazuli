@@ -286,8 +286,8 @@ void describe("a receipt that no longer fits without the negotiation", () => {
     };
     assert.deepEqual(options?.receiptsToCancel, [receipt]);
     assert.equal(options.balanceAfterCents, null);
-    assert.match(options.blocker ?? "", /R\$\s1\.001,67 em 10\/02\/2026.*Estorne/u);
-    await assert.rejects(undo(agreementId), /R\$\s1\.001,67 em 10\/02\/2026.*Estorne/u);
+    assert.match(options.blocker ?? "", /R\$\s1\.001,67 em 10\/02\/2026.*Cancele/u);
+    await assert.rejects(undo(agreementId), /R\$\s1\.001,67 em 10\/02\/2026.*Cancele/u);
     assert.equal(await recordedBalance(item), 0);
 
     await cancel(entry);
