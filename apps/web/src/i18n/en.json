@@ -8301,5 +8301,10 @@
   "continuityAdvanced": "Moved up a stage",
   "continuityRepeated": "Repeated the stage",
   "continuityChangedClass": "Changed class",
-  "renewalActIndividual": "Settled in the student's re-enrollment"
+  "renewalActIndividual": "Settled in the student's re-enrollment",
+  "contractTermsNone": "No terms",
+  "contractMissingPunctuality": "on-time discount",
+  "contractMissingFee": "late fee",
+  "contractMissingInterest": "late interest",
+  "formatContractMissingTerms": "This contract has no {0}. You can fill it in now or go on without these terms."
 }

@@ -3,12 +3,12 @@ import type { ReactElement } from "react";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { Button } from "@lazuli/ui";
 import copyPt from "../../i18n/pt";
-import type { ContractOperation } from "./new-contract-state";
+import type { OfferQuery } from "./new-contract-state";
 import type { SetupStep } from "./contract-setup-model";
 import styles from "./contract-setup.module.css";
 
 type FooterProps = {
-  offer: Pick<ContractOperation["offer"], "data">;
+  offer: Pick<OfferQuery, "data">;
   pending: boolean;
   completeLabel: string;
   onBack: () => void;

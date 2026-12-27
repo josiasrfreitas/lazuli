@@ -6,7 +6,7 @@ import copyPt from "../../i18n/pt";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { bookQuote } from "./book-agreement";
 import type { FormProps } from "./contract-form-fields";
-import { punctualityInput } from "./contract-form-model";
+import { agreedPunctualityPct } from "./contract-form-model";
 import type { SetupMaterial } from "./contract-setup-material";
 import { contractBooks } from "./semester-books";
 import styles from "./contract-setup.module.css";
@@ -91,10 +91,7 @@ function tuitionTotals({
 } {
   const installments = preview?.installments ?? [];
   const course = installments.reduce((sum, item) => sum + item.amountCents, 0);
-  const rate =
-    offer && fields.scholarshipMode === "NONE"
-      ? (punctualityInput(fields).punctualityDiscountPct ?? offer.punctualityDiscountPct)
-      : 0;
+  const rate = offer && fields.scholarshipMode === "NONE" ? agreedPunctualityPct(fields, offer) : 0;
   const punctual = rate > 0 && Number.isFinite(rate) && installments.length > 0;
   const onTimeCourse = punctual
     ? installments.reduce((sum, item) => sum + priceAfterDiscountCents(item.amountCents, rate), 0)

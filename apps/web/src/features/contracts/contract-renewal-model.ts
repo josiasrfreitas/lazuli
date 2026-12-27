@@ -68,7 +68,7 @@ function lateFields(
   return {
     punctualityDiscountPct: percentText(offer.punctualityDiscountPct),
     interestRatePct: percentText(offer.interestRatePctMonthly),
-    ...(offer.fixedLateFeeCents === undefined
+    ...(offer.fixedLateFeeCents == null
       ? {}
       : { fixedLateFee: (offer.fixedLateFeeCents / CENTS_PER_REAL).toFixed(2) }),
   };
@@ -110,7 +110,9 @@ export function firstContractPeriod(
   };
 }
 
-const percentText = (value: number): string => String(value).replace(".", ",");
+/** Blank says the contract goes without the term; zero is written out. */
+const percentText = (value: number | null): string =>
+  value === null ? "" : String(value).replace(".", ",");
 
 type CarriedBook = NonNullable<RenewalTerms["material"]>["carriedBooks"][number];
 

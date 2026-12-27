@@ -31,6 +31,8 @@ import {
   boundedInstallmentInput,
   contractPeriodLabel,
   durationFromDates,
+  termPercent,
+  writesLateTerms,
 } from "./contract-form-model";
 import { TextField } from "./contract-text-field";
 import { ContractScholarshipFields } from "./contract-scholarship-fields";
@@ -44,7 +46,7 @@ import {
   type SetupStep,
 } from "./contract-setup-model";
 import { agreementTotal } from "./contract-setup-totals";
-import { LateTerms, PunctualityInReais } from "./contract-late-terms";
+import { LateTerms, MissingTermsNotice, PunctualityInReais } from "./contract-late-terms";
 import styles from "./contract-setup.module.css";
 
 const CENTS_PER_REAL = 100;
@@ -126,7 +128,7 @@ export function SetupTuition(
   props: FormProps & { allowEnrollmentFee?: boolean | undefined },
 ): ReactElement {
   // Only a form that carries the late terms offers them; elsewhere they follow the school.
-  const late = props.fields.interestRatePct !== undefined;
+  const late = writesLateTerms(props.fields);
   return (
     <div className={styles.fields}>
       <ContractScholarshipFields {...props}>
@@ -136,6 +138,7 @@ export function SetupTuition(
         {props.allowEnrollmentFee !== false && <EnrollmentFeeField {...props} />}
       </ContractScholarshipFields>
       {late && <LateTerms {...props} />}
+      <MissingTermsNotice {...props} />
       <TuitionPreview {...props} />
       <SchoolConditions {...props} />
     </div>
@@ -240,10 +243,7 @@ function SchoolConditions({ offer, fields }: FormProps): ReactElement | null {
             help="Desconto para pagamento até o vencimento. Quando há bolsa de mensalidade, este desconto fica em zero."
           />
           <dd>
-            {(fields.scholarshipMode === "NONE" ? offer.punctualityDiscountPct : 0).toLocaleString(
-              "pt-BR",
-            )}
-            %
+            {fields.scholarshipMode === "NONE" ? termPercent(offer.punctualityDiscountPct) : "0%"}
           </dd>
         </div>
         {fields.interestRatePct === undefined && (
@@ -253,7 +253,7 @@ function SchoolConditions({ offer, fields }: FormProps): ReactElement | null {
               help="Taxa mensal cobrada por atraso, proporcional aos dias vencidos e calculada com mês de 30 dias."
             />
             <dd>
-              {offer.interestRatePctMonthly.toLocaleString("pt-BR")}
+              {(offer.interestRatePctMonthly ?? 0).toLocaleString("pt-BR")}
               {copyPt.percentPerMonthProratedByDay30DayMonth}
             </dd>
           </div>
@@ -263,7 +263,7 @@ function SchoolConditions({ offer, fields }: FormProps): ReactElement | null {
             label={copyPt.rescissoryFine}
             help="Percentual registrado no contrato para uma eventual rescisão."
           />
-          <dd>{offer.cancellationFeePct.toLocaleString("pt-BR")}%</dd>
+          <dd>{termPercent(offer.cancellationFeePct)}</dd>
         </div>
       </dl>
     </details>
@@ -340,6 +340,7 @@ export function SetupReview({
           />
           <FirstDueNotice due={billingFirstDueDate ?? fields.billingFirstDueDate} fields={fields} />
           <ReviewTuition fields={fields} preview={preview} onEdit={onEdit} />
+          <MissingTermsNotice fields={fields} />
         </>
       )}
       {steps.includes("material") && (

@@ -234,9 +234,20 @@ function payerInput(fields: ContractFields): object {
   };
 }
 
-export function punctualityInput(fields: ContractFields): { punctualityDiscountPct?: number } {
+/** A term as the contract holds it: without one is not the same as zero. */
+export const termPercent = (value: number | null): string =>
+  value === null ? copyPt.contractTermsNone : `${value.toLocaleString("pt-BR")}%`;
+
+/** A form that writes the late terms out: there, a blank one means the contract goes without it. */
+export const writesLateTerms = (fields: ContractFields): boolean =>
+  fields.interestRatePct !== undefined;
+
+export function punctualityInput(fields: ContractFields): {
+  punctualityDiscountPct?: number | null;
+} {
   const value = fields.punctualityDiscountPct?.trim();
-  if (fields.scholarshipMode !== "NONE" || !value) return {};
+  if (fields.scholarshipMode !== "NONE") return {};
+  if (!value) return writesLateTerms(fields) ? { punctualityDiscountPct: null } : {};
   const percent = Number(value.replace(",", "."));
   return {
     punctualityDiscountPct:
@@ -244,10 +255,19 @@ export function punctualityInput(fields: ContractFields): { punctualityDiscountP
   };
 }
 
+/** The on-time discount these terms come to; a contract without the term has none. */
+export function agreedPunctualityPct(
+  fields: ContractFields,
+  offer: { punctualityDiscountPct: number | null },
+): number {
+  const typed = punctualityInput(fields).punctualityDiscountPct;
+  return (typed === undefined ? offer.punctualityDiscountPct : typed) ?? 0;
+}
+
 /** What late payment costs, only when this form asks for it. */
 function lateTermsInput(fields: ContractFields): {
   fixedLateFeeCents?: number;
-  interestRatePctMonthly?: number;
+  interestRatePctMonthly?: number | null;
 } {
   const fee = fields.fixedLateFee?.trim();
   const rate = fields.interestRatePct?.trim();
@@ -255,7 +275,9 @@ function lateTermsInput(fields: ContractFields): {
     ...(fee
       ? { fixedLateFeeCents: Math.round(Number(fee.replace(",", ".")) * CENTS_PER_REAL) }
       : {}),
-    ...(rate ? { interestRatePctMonthly: Number(rate.replace(",", ".")) } : {}),
+    ...(writesLateTerms(fields)
+      ? { interestRatePctMonthly: rate ? Number(rate.replace(",", ".")) : null }
+      : {}),
   };
 }
 
@@ -327,7 +349,7 @@ export function contractPreview(
     | {
         tuitionCeilingCents: number;
         maximumDiscountPct: number;
-        punctualityDiscountPct: number;
+        punctualityDiscountPct: number | null;
       }
     | null
     | undefined,
@@ -346,7 +368,10 @@ export function previewContractInput(
       ...offer,
       ...parsed.data,
       bookDueDates: contractBookDueDates(parsed.data),
-      punctualityDiscountPct: parsed.data.punctualityDiscountPct ?? offer.punctualityDiscountPct,
+      punctualityDiscountPct:
+        (parsed.data.punctualityDiscountPct === undefined
+          ? offer.punctualityDiscountPct
+          : parsed.data.punctualityDiscountPct) ?? 0,
     });
   } catch {
     return null;

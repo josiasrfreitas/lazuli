@@ -4,13 +4,14 @@ import { CurrencyInput, Field, FieldError, FormSection, Label } from "@lazuli/ui
 import copyPt from "../../i18n/pt";
 import { formatMessage } from "../../i18n/format-message";
 import type { FormProps } from "./contract-form-fields";
+import { writesLateTerms } from "./contract-form-model";
 import styles from "./contract-setup.module.css";
 
 const CENTS_PER_REAL = 100;
 const PERCENT = 100;
 const PERCENT_DECIMALS = 4;
 
-type Props = Pick<FormProps, "fields" | "errors" | "change">;
+type Props = Pick<FormProps, "fields" | "errors" | "change" | "offer">;
 type RateField = "punctualityDiscountPct" | "interestRatePct";
 
 const decimal = (value: string | undefined): number => Number((value ?? "").replace(",", "."));
@@ -54,12 +55,14 @@ function RateInReais({
         disabled={!tuition}
         invalid={Boolean(error)}
         value={rateCents(fields[name], tuition)}
-        onValueChange={(cents) => change(name, rateFromCents(cents, tuition) || "0")}
+        onValueChange={(cents) => change(name, rateFromCents(cents, tuition))}
       />
       {error ? (
         <FieldError match>{error}</FieldError>
       ) : (
-        <small className={styles.help}>{formatMessage(note, fields[name] || "0")}</small>
+        <small className={styles.help}>
+          {fields[name] ? formatMessage(note, fields[name]) : copyPt.contractTermsNone}
+        </small>
       )}
     </Field>
   );
@@ -77,9 +80,31 @@ export function PunctualityInReais(props: Props): ReactElement | null {
   );
 }
 
+const list = new Intl.ListFormat("pt-BR");
+
+/** A contract may go on without a term. It is said, never turned into zero or into the school's. */
+export function MissingTermsNotice({ fields }: Pick<FormProps, "fields">): ReactElement | null {
+  if (!writesLateTerms(fields)) return null;
+  const missing = [
+    ...(fields.scholarshipMode === "NONE" && !fields.punctualityDiscountPct?.trim()
+      ? [copyPt.contractMissingPunctuality]
+      : []),
+    ...(fields.fixedLateFee?.trim() ? [] : [copyPt.contractMissingFee]),
+    ...(fields.interestRatePct?.trim() ? [] : [copyPt.contractMissingInterest]),
+  ];
+  if (missing.length === 0) return null;
+  return (
+    <p role="status" className={styles.help}>
+      {formatMessage(copyPt.formatContractMissingTerms, list.format(missing))}
+    </p>
+  );
+}
+
 /** What late payment costs in this contract, written out so it can be agreed on. */
 export function LateTerms(props: Props): ReactElement {
-  const { fields, errors, change } = props;
+  const { fields, errors, change, offer } = props;
+  // Left blank it follows the renewed contract, so only one without a fine may go back to blank.
+  const cleared = offer?.fixedLateFeeCents === null ? "" : "0.00";
   return (
     <FormSection title={copyPt.contractIfLate}>
       <div className={styles.dates}>
@@ -92,13 +117,15 @@ export function LateTerms(props: Props): ReactElement {
             invalid={Boolean(errors.fixedLateFee)}
             value={centsOf(fields.fixedLateFee)}
             onValueChange={(cents) =>
-              change("fixedLateFee", ((cents ?? 0) / CENTS_PER_REAL).toFixed(2))
+              change("fixedLateFee", cents === null ? cleared : (cents / CENTS_PER_REAL).toFixed(2))
             }
           />
           {errors.fixedLateFee ? (
             <FieldError match>{errors.fixedLateFee}</FieldError>
           ) : (
-            <small className={styles.help}>{copyPt.contractLateFeeNote}</small>
+            <small className={styles.help}>
+              {fields.fixedLateFee ? copyPt.contractLateFeeNote : copyPt.contractTermsNone}
+            </small>
           )}
         </Field>
         <RateInReais

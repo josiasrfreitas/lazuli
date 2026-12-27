@@ -8301,5 +8301,10 @@
   "continuityAdvanced": "Subiu de estágio",
   "continuityRepeated": "Repetiu o estágio",
   "continuityChangedClass": "Mudou de turma",
-  "renewalActIndividual": "Definida na rematrícula do aluno"
+  "renewalActIndividual": "Definida na rematrícula do aluno",
+  "contractTermsNone": "Sem termos",
+  "contractMissingPunctuality": "desconto de pontualidade",
+  "contractMissingFee": "multa por atraso",
+  "contractMissingInterest": "juros por atraso",
+  "formatContractMissingTerms": "Este contrato está sem {0}. Você pode preencher agora ou seguir sem esses termos."
 }

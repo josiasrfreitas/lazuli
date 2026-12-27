@@ -51,17 +51,20 @@ export async function findCommandResult(
   return toRow(existing);
 }
 
+type PriorContract = Prisma.ContractGetPayload<Record<string, never>>;
+type AgreedTerm = "punctualityDiscountPct" | "fixedLateFeeCents";
+/** The school always has these terms; a contract may have been registered without them. */
+type ContractSettings = Omit<FinanceSettings, AgreedTerm> & Pick<PriorContract, AgreedTerm>;
 type ReadyTerms = {
-  settings: FinanceSettings;
-  punctualityDiscountPct: number;
+  settings: ContractSettings;
+  /** Books are priced by the school's settings of today, also in a renewal. */
+  school: FinanceSettings | null;
+  punctualityDiscountPct: number | null;
   preview: ReturnType<typeof previewMonthlyContract>;
 };
-type PriorContract = Prisma.ContractGetPayload<Record<string, never>>;
-type ReadySettings = FinanceSettings & {
+type ReadySettings = ContractSettings & {
   tuitionCeilingCents: number;
   maximumDiscountPct: NonNullable<FinanceSettings["maximumDiscountPct"]>;
-  interestRatePctMonthly: NonNullable<FinanceSettings["interestRatePctMonthly"]>;
-  cancellationFeePct: NonNullable<FinanceSettings["cancellationFeePct"]>;
 };
 
 async function assertContractParties(
@@ -97,15 +100,20 @@ async function readyTerms(input: {
   ]);
   const prior = await renewalPrior(database, values);
   const settings = priorSettings(schoolSettings, prior);
-  assertReadySettings(settings);
+  assertReadySettings(settings, prior !== null);
+  const standard = settings.punctualityDiscountPct;
+  // Null is an answer of its own: a contract without the term, not one with zero.
   const punctualityDiscountPct =
-    values.punctualityDiscountPct ?? Number(settings.punctualityDiscountPct);
+    values.punctualityDiscountPct === undefined
+      ? standard && Number(standard)
+      : values.punctualityDiscountPct;
   return {
     settings,
+    school: schoolSettings,
     punctualityDiscountPct,
     preview: monthlyPreview({
       ...values,
-      punctualityDiscountPct,
+      punctualityDiscountPct: punctualityDiscountPct ?? 0,
       tuitionCeilingCents: settings.tuitionCeilingCents,
       maximumDiscountPct: Number(settings.maximumDiscountPct),
     }),
@@ -163,14 +171,15 @@ function assertPriorCanRenew(
 function priorSettings(
   schoolSettings: FinanceSettings | null,
   prior: PriorContract | null,
-): FinanceSettings | null {
+): ContractSettings | null {
   return prior && schoolSettings
     ? {
         ...schoolSettings,
-        tuitionCeilingCents: prior.tuitionCeilingCents,
-        maximumDiscountPct: prior.maximumDiscountPct,
+        // Reference prices only warn; the terms below are the client's and go on as they are.
+        tuitionCeilingCents: prior.tuitionCeilingCents ?? schoolSettings.tuitionCeilingCents,
+        maximumDiscountPct: prior.maximumDiscountPct ?? schoolSettings.maximumDiscountPct,
         punctualityDiscountPct:
-          prior.standardPunctualityDiscountPct ?? prior.punctualityDiscountPct!,
+          prior.standardPunctualityDiscountPct ?? prior.punctualityDiscountPct,
         fixedLateFeeCents: prior.fixedLateFeeCents,
         interestRatePctMonthly: prior.interestRatePctMonthly,
         cancellationFeePct: prior.cancellationFeePct,
@@ -178,14 +187,16 @@ function priorSettings(
     : schoolSettings;
 }
 
-function assertReadySettings(settings: FinanceSettings | null): asserts settings is ReadySettings {
+function assertReadySettings(
+  settings: ContractSettings | null,
+  renewing: boolean,
+): asserts settings is ReadySettings {
   if (
     !settings ||
     settings.tuitionCeilingCents === null ||
     settings.maximumDiscountPct === null ||
-    settings.punctualityDiscountPct === null ||
-    settings.interestRatePctMonthly === null ||
-    settings.cancellationFeePct === null
+    (!renewing &&
+      (settings.interestRatePctMonthly === null || settings.cancellationFeePct === null))
   ) {
     throw new TRPCError({
       code: "PRECONDITION_FAILED",
@@ -259,11 +270,17 @@ async function persistContract(input: PersistContractInput): Promise<ContractLis
     scholarshipAgreement: normalizedAgreement(values.scholarshipAgreement),
     tuitionCeilingCents: settings.tuitionCeilingCents,
     maximumDiscountPct: settings.maximumDiscountPct,
-    punctualityDiscountPct: (values.scholarshipPct ?? 0) > 0 ? 0 : terms.punctualityDiscountPct,
+    punctualityDiscountPct:
+      (values.scholarshipPct ?? 0) > 0 && terms.punctualityDiscountPct !== null
+        ? 0
+        : terms.punctualityDiscountPct,
     standardPunctualityDiscountPct: terms.punctualityDiscountPct,
     // Fine and interest are agreed per contract; the prior terms only suggest them.
     fixedLateFeeCents: values.fixedLateFeeCents ?? settings.fixedLateFeeCents,
-    interestRatePctMonthly: values.interestRatePctMonthly ?? settings.interestRatePctMonthly,
+    interestRatePctMonthly:
+      values.interestRatePctMonthly === undefined
+        ? settings.interestRatePctMonthly
+        : values.interestRatePctMonthly,
     cancellationFeePct: settings.cancellationFeePct,
     ...plannedBooksData(values.books),
     orders: { create: orders },
@@ -319,7 +336,7 @@ async function contractOrders(
     database,
     values,
     staffUserId,
-    terms: { settings, preview },
+    terms: { school, preview },
   } = input;
   const enrollmentFee = values.enrollmentFeeCents
     ? enrollmentFeeOrderData({
@@ -337,7 +354,7 @@ async function contractOrders(
       await materialOrderData({
         database,
         material,
-        settings,
+        settings: school,
         firstDueDate: material.firstDueDate ?? values.firstDueDate,
         // A date outside the term is a warning in the preview, not a refusal.
         period: {},

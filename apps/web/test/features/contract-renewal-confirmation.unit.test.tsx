@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ContractConfirmationNotice } from "../../src/features/contracts/contract-confirmation-notice.js";
+import { MissingTermsNotice } from "../../src/features/contracts/contract-late-terms.js";
 import {
   initialRenewalFields,
   renewalSubmission,
@@ -196,4 +197,39 @@ void it("names the values beside the checkbox and says why it did not finish", (
   assert.match(render(false), /Confirmo a mensalidade de R\$ 25,00, em 12 × R\$ 25,00/u);
   assert.doesNotMatch(render(false), /role="alert"/u);
   assert.match(render(true), /role="alert"[^>]*>Confirme os valores/u);
+});
+
+const lateTerms = (offer: Partial<RenewalTerms["offer"]>, typed: Partial<Draft["fields"]> = {}) => {
+  const terms: typeof data = { ...data, offer: { ...data.offer, ...offer } };
+  const fields = { ...initialRenewalFields(terms), ...typed };
+  const result = renewalSubmission({ ...draft({}), data: terms, fields }, "");
+  if (result.status !== "READY") throw new Error(result.status);
+  const notice = renderToStaticMarkup(<MissingTermsNotice fields={fields} />);
+  return {
+    sent: [result.values.punctualityDiscountPct, result.values.interestRatePctMonthly],
+    fee: result.values.fixedLateFeeCents,
+    notice,
+  };
+};
+void it("says which terms the renewed contract has not, and sends them as missing", () => {
+  const none = lateTerms({
+    punctualityDiscountPct: null,
+    fixedLateFeeCents: null,
+    interestRatePctMonthly: null,
+  });
+  assert.deepEqual(none.sent, [null, null]);
+  assert.equal(none.fee, undefined);
+  assert.match(none.notice, /desconto de pontualidade, multa por atraso e juros por atraso/);
+  const one = lateTerms({ fixedLateFeeCents: 0, interestRatePctMonthly: null });
+  assert.deepEqual(one.sent, [0, null]);
+  assert.match(one.notice, /sem juros por atraso/);
+});
+void it("keeps zero as a term, and sends the ones filled in", () => {
+  const zero = lateTerms({ fixedLateFeeCents: 0, interestRatePctMonthly: 0 });
+  assert.deepEqual([zero.sent, zero.fee, zero.notice], [[0, 0], 0, ""]);
+  const filled = lateTerms(
+    { punctualityDiscountPct: null, fixedLateFeeCents: null, interestRatePctMonthly: null },
+    { punctualityDiscountPct: "4", fixedLateFee: "10.00", interestRatePct: "1,5" },
+  );
+  assert.deepEqual([filled.sent, filled.fee, filled.notice], [[4, 1.5], 1000, ""]);
 });

@@ -42,10 +42,11 @@ type RenewalTerms = {
   offer: {
     tuitionCeilingCents: number;
     maximumDiscountPct: number;
-    punctualityDiscountPct: number;
-    fixedLateFeeCents?: number;
-    interestRatePctMonthly: number;
-    cancellationFeePct: number;
+    /** Null when the contract was registered without that term; it is not zero. */
+    punctualityDiscountPct: number | null;
+    fixedLateFeeCents?: number | null;
+    interestRatePctMonthly: number | null;
+    cancellationFeePct: number | null;
   };
 };
 
@@ -65,7 +66,7 @@ export async function renewalTerms(
   });
   if (existing) throw badRequest("Este contrato já foi renovado. Consulte os contratos do aluno.");
   return {
-    ...projectRenewal(row),
+    ...projectRenewal(row, await priceLimits(database, row)),
     material: await renewalMaterials(database, {
       contractId: row.id,
       studentId: row.student.id,
@@ -75,22 +76,31 @@ export async function renewalTerms(
 }
 
 function assertRenewalReady(row: RenewalRow): void {
-  if (
-    !row.endsOn ||
-    !row.durationMonths ||
-    row.monthlyAmountCents === null ||
-    row.tuitionCeilingCents === null ||
-    row.maximumDiscountPct === null ||
-    row.punctualityDiscountPct === null ||
-    row.interestRatePctMonthly === null ||
-    row.cancellationFeePct === null
-  )
+  if (!row.endsOn || !row.durationMonths || row.monthlyAmountCents === null)
     throw badRequest(
-      "Este contrato não tem todos os termos registrados. Revise-o no financeiro antes de renovar.",
+      "Este contrato não tem vigência ou mensalidade registrada. Revise-o no financeiro antes de renovar.",
     );
 }
 
-function projectRenewal(row: RenewalRow): Omit<RenewalTerms, "material"> {
+type PriceLimits = Pick<RenewalTerms["offer"], "tuitionCeilingCents" | "maximumDiscountPct">;
+
+/** Reference prices only warn, so a contract without them is compared to the school's. */
+async function priceLimits(database: FinanceDatabase, row: RenewalRow): Promise<PriceLimits> {
+  const school =
+    row.tuitionCeilingCents === null || row.maximumDiscountPct === null
+      ? await database.financeSettings.findUnique({ where: { id: "singleton" } })
+      : null;
+  const tuitionCeilingCents = row.tuitionCeilingCents ?? school?.tuitionCeilingCents;
+  const maximumDiscountPct = row.maximumDiscountPct ?? school?.maximumDiscountPct;
+  if (tuitionCeilingCents == null || maximumDiscountPct == null)
+    throw badRequest("Configure os ajustes financeiros antes de renovar.");
+  return { tuitionCeilingCents, maximumDiscountPct: Number(maximumDiscountPct) };
+}
+
+const percent = (value: Prisma.Decimal | null): number | null =>
+  value === null ? null : Number(value);
+
+function projectRenewal(row: RenewalRow, limits: PriceLimits): Omit<RenewalTerms, "material"> {
   return {
     id: row.id,
     updatedAt: row.updatedAt,
@@ -105,14 +115,13 @@ function projectRenewal(row: RenewalRow): Omit<RenewalTerms, "material"> {
     installmentCount: row.orders[0]?.installmentCount ?? row.durationMonths!,
     dueDay: row.orders[0]?.dueDay ?? row.endsOn!.getUTCDate(),
     offer: {
-      tuitionCeilingCents: row.tuitionCeilingCents!,
-      maximumDiscountPct: Number(row.maximumDiscountPct),
-      punctualityDiscountPct: Number(
+      ...limits,
+      punctualityDiscountPct: percent(
         row.standardPunctualityDiscountPct ?? row.punctualityDiscountPct,
       ),
       fixedLateFeeCents: row.fixedLateFeeCents,
-      interestRatePctMonthly: Number(row.interestRatePctMonthly),
-      cancellationFeePct: Number(row.cancellationFeePct),
+      interestRatePctMonthly: percent(row.interestRatePctMonthly),
+      cancellationFeePct: percent(row.cancellationFeePct),
     },
   };
 }

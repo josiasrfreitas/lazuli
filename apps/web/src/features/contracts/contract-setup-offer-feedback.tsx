@@ -1,14 +1,10 @@
 import type { ReactElement } from "react";
 import { Button, ToastAlert } from "@lazuli/ui";
 import copyPt from "../../i18n/pt";
-import type { ContractOperation } from "./new-contract-state";
+import type { OfferQuery } from "./new-contract-state";
 import styles from "./contract-setup.module.css";
 
-export function OfferFeedback({
-  offer,
-}: {
-  offer: ContractOperation["offer"];
-}): ReactElement | null {
+export function OfferFeedback({ offer }: { offer: OfferQuery }): ReactElement | null {
   if (offer.isPending)
     return (
       <p role="status" className={styles.help}>

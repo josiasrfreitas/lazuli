@@ -30,19 +30,26 @@ import { InlinePersonFields } from "./contract-person-fields";
 
 const CENTS_PER_REAL = 100;
 
+type OfferedTerms<Term> = {
+  tuitionCeilingCents: number;
+  maximumDiscountPct: number;
+  punctualityDiscountPct: Term;
+  fixedLateFeeCents?: Term;
+  interestRatePctMonthly: Term;
+  cancellationFeePct: Term;
+};
+/** What the school offers a new contract, with every term set. */
+export type SchoolOffer = OfferedTerms<number>;
+
 export type FormProps = {
   maskedDates?: boolean;
   separateScholarship?: boolean;
   fields: ContractFields;
   errors: Partial<Record<keyof ContractFields, string>>;
   offer:
-    | {
-        tuitionCeilingCents: number;
-        maximumDiscountPct: number;
-        punctualityDiscountPct: number;
-        interestRatePctMonthly: number;
-        cancellationFeePct: number;
-      }
+    | OfferedTerms<number>
+    /** The contract being renewed may have been registered without some of its terms. */
+    | OfferedTerms<number | null>
     | null
     | undefined;
   preview: {
@@ -363,7 +370,7 @@ export function PunctualityField({
       label={copyPt.punctualityDiscountPercent}
       placeholder={formatMessage(
         copyPt.formatDefault,
-        offer.punctualityDiscountPct.toLocaleString("pt-BR"),
+        (offer.punctualityDiscountPct ?? 0).toLocaleString("pt-BR"),
       )}
       value={fields.punctualityDiscountPct ?? ""}
       error={errors.punctualityDiscountPct}
@@ -391,12 +398,12 @@ export function ConditionsSection(props: FormProps): ReactElement {
             {copyPt.bulletMaximumDiscount} {offer.maximumDiscountPct.toLocaleString("pt-BR")}
             {copyPt.percentPunctuality}{" "}
             {(props.fields.scholarshipMode === "NONE"
-              ? offer.punctualityDiscountPct
+              ? (offer.punctualityDiscountPct ?? 0)
               : 0
             ).toLocaleString("pt-BR")}
-            {copyPt.percentInterest} {offer.interestRatePctMonthly.toLocaleString("pt-BR")}
+            {copyPt.percentInterest} {(offer.interestRatePctMonthly ?? 0).toLocaleString("pt-BR")}
             {copyPt.percentPerMonthProratedDay30MonthTerminationFee}{" "}
-            {offer.cancellationFeePct.toLocaleString("pt-BR")}%
+            {(offer.cancellationFeePct ?? 0).toLocaleString("pt-BR")}%
           </p>
         </details>
       )}

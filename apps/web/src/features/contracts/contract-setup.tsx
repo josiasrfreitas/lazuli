@@ -20,7 +20,7 @@ import {
   durationFromDates,
   MAX_CONTRACT_MONTHS,
 } from "./contract-form-model";
-import type { ContractFormState, ContractOperation } from "./new-contract-state";
+import type { ContractFormState, OfferQuery } from "./new-contract-state";
 import { validatePrice } from "./new-contract-state";
 import {
   firstInvalidStep,
@@ -44,7 +44,7 @@ import { focusPanel } from "./contract-setup-focus";
 type Props = {
   state: ContractFormState;
   fields?: FormProps["fields"];
-  offer: ContractOperation["offer"];
+  offer: OfferQuery;
   pending: boolean;
   studentKnown?: boolean;
   renewedFromId?: string;

@@ -20,7 +20,7 @@ import {
   type ConfirmedTerms,
   type ContractConfirmation,
 } from "./contract-confirmation";
-import type { FormProps } from "./contract-form-fields";
+import type { FormProps, SchoolOffer } from "./contract-form-fields";
 import {
   contractInputFromFields,
   durationFromDates,
@@ -380,9 +380,12 @@ function focusFirstInvalid(popup: RefObject<HTMLDivElement | null>): void {
   });
 }
 
+/** What the form shows; a renewal offers the terms of the contract it follows, maybe without some. */
+export type OfferQuery = Omit<ContractOperation["offer"], "data"> & { data: FormProps["offer"] };
+
 export type ContractOperation = {
   offer: {
-    data: FormProps["offer"];
+    data: SchoolOffer | null | undefined;
     isPending: boolean;
     isError: boolean;
     refetch: () => void;
