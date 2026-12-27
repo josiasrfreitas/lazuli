@@ -144,7 +144,11 @@ void test("não substitui plano ausente por zero nem aceita estágio ou turma pr
     stages: [" "],
     classLabel: " A conferir ",
   });
-  assert.deepEqual(preview.pending, ["Turma", "Conferir estágios", "Conferir parcelas do curso"]);
+  assert.deepEqual(preview.pending, [
+    "Turma",
+    "Conferir estágios",
+    "Lançar as mensalidades deste contrato no Financeiro",
+  ]);
   const withoutHistory = previewStudentContract({
     ...studentContractExamples.EX3,
     priorMaterialPayments: [],
@@ -161,4 +165,19 @@ void test("um contrato registrado sem material não fica pendente de estágios",
   assert.deepEqual(preview.pending, []);
   assert.equal(preview.stages, "");
   assert.match(preview.material?.total ?? "", /^R\$\s0,00$/u);
+});
+
+void test("o desconto fixo aparece separado do desconto de pontualidade", () => {
+  const preview = previewStudentContract({
+    ...studentContractExamples.EX3,
+    nominalMonthlyCents: 30_000,
+    onTimeMonthlyCents: 27_550,
+    fixedDiscountCents: 1_000,
+  });
+  assert.deepEqual([preview.nominalMonthly, preview.onTimeMonthly], ["R$ 300,00", "R$ 275,50"]);
+  assert.equal(
+    preview.observations.split("\n")[0],
+    "Desconto fixo de R$ 10,00 em cada mensalidade, qualquer que seja o dia do pagamento: de R$ 300,00 por R$ 290,00. Com o desconto de pontualidade, de mais R$ 14,50, a mensalidade fica em R$ 275,50.",
+  );
+  assert.equal(previewStudentContract(studentContractExamples.EX3).priceConditions.length, 0);
 });

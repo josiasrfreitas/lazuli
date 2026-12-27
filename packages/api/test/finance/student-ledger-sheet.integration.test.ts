@@ -14,6 +14,7 @@ import {
   type StudentLedger,
 } from "@lazuli/validators";
 import { finance } from "../../src/finance/index.js";
+import { readContractDraftTerms } from "../../src/finance/internal/student-summary.js";
 import { ledgerPage, newCharge, type LedgerPage } from "../support/ledger-scenario.js";
 import { now, type Scene } from "../support/restructure-scenario.js";
 import {
@@ -234,8 +235,8 @@ void test("a new enrollment is saved whole: period, class, contract, books, fee 
       extra: {
         payerId: school.payerId,
         books: [
-          { stageId: stages[0], chargeIds: [books[0]!.id, books[1]!.id] },
-          { stageId: stages[1], chargeIds: [books[2]!.id] },
+          { stageIds: [stages[0]], chargeIds: [books[0]!.id, books[1]!.id] },
+          { stageIds: [stages[1]], chargeIds: [books[2]!.id] },
         ],
       },
     });
@@ -280,7 +281,7 @@ void test("no part is required: a period alone, a free book, and a full scholars
         payerId: school.payerId,
         books: [
           {
-            stageId: stages[0],
+            stageIds: [stages[0]],
             chargeIds: [],
             enrollmentId: alone.id,
             scholarshipAgreement: "Presente da escola",
@@ -595,7 +596,7 @@ void test("what came after stands in the way of undoing, and says what to do", a
     await assert.rejects(page.revert(changeId), { message: /recebeu cobranças ou livros depois/ });
     await page.revert(page.ledger.changes.at(-1)!.id);
     const gift = {
-      stageId: stages[0],
+      stageIds: [stages[0]],
       chargeIds: [],
       enrollmentId: row.id,
       scholarshipAgreement: "Presente da escola",
@@ -638,5 +639,136 @@ void test("a class of the past is written with both its days", async () => {
     });
     assert.deepEqual(page.ledger.enrollments, [row]);
     await assertOneChange(input, before);
+  }, true);
+});
+
+void test("the printed contract asks for the same amounts as the sheet", async () => {
+  await world(async (input) => {
+    const { page, tx, school, stages } = input;
+    const row = enrollment();
+    const tuitions = monthsOf(row, ["2026-02-10", "2026-03-10", "2026-04-10"]);
+    const fees = [feeOf(row, "2026-02-05"), feeOf(row, "2026-03-05")];
+    const book = bookOf(row, "Second book", "2026-02-10");
+    const books = [book, { ...bookOf(row, "Second book", "2026-03-10"), cents: 15_000 }];
+    await saved(input, {
+      row,
+      charges: [...tuitions, ...fees, ...books],
+      extra: {
+        payerId: school.payerId,
+        books: [{ stageIds: [stages[0]], chargeIds: books.map(({ id }) => id) }],
+      },
+    });
+    const printed = async (): Promise<Awaited<ReturnType<typeof readContractDraftTerms>>> =>
+      readContractDraftTerms(tx, {
+        studentId: page.studentId,
+        contractId: row.contractId!,
+        now,
+      });
+    const terms = await printed();
+    assert.equal(terms.nominalMonthlyCents, 30_000);
+    assert.equal(terms.fixedDiscountCents, 1_000);
+    // 300 less the fixed 10 is 290, and 5% less of that when paid on time.
+    assert.equal(terms.onTimeMonthlyCents, 27_550);
+    assert.deepEqual(terms.tuitionInstallmentsCents, [29_000, 29_000, 29_000]);
+    assert.equal(terms.enrollmentFeeCents, 24_000);
+    assert.deepEqual(terms.materialInstallmentsCents, [20_000, 15_000]);
+    await page.change(tuitions[2]!.id, { canceled: true });
+    await page.change(fees[1]!.id, { canceled: true });
+    await page.change(tuitions[1]!.id, { own: { discount: 5_000 } });
+    const changed = await printed();
+    assert.deepEqual(changed.tuitionInstallmentsCents, [29_000, 25_000]);
+    assert.equal(changed.enrollmentFeeCents, 12_000);
+  }, true);
+});
+
+void test("the printed contract of a scholarship starts from what is charged", async () => {
+  await world(async (input) => {
+    const { page, tx, school } = input;
+    const row = enrollment();
+    await saved(input, {
+      row,
+      charges: monthsOf(row, ["2026-02-10"]),
+      sheet: { scholarship: { pct: 50, monthly: 60_000, agreement: "Convênio" } },
+      extra: { payerId: school.payerId },
+    });
+    const terms = await readContractDraftTerms(tx, {
+      studentId: page.studentId,
+      contractId: row.contractId!,
+      now,
+    });
+    assert.deepEqual(
+      [terms.nominalMonthlyCents, terms.onTimeMonthlyCents, terms.tuitionInstallmentsCents],
+      [30_000, 27_550, [29_000]],
+    );
+  }, true);
+});
+
+void test("a class outside the period is refused, and one on its last day comes back", async () => {
+  await world(async (input) => {
+    const { page, school } = input;
+    const before = await snapshot(input);
+    const name = page.ledger.classes.find(({ id }) => id === school.classId)!.name;
+    const entering = (from: string): Sent => {
+      const stayId = randomUUID();
+      const { stages } = input;
+      return {
+        row: enrollment({
+          ...withoutContract,
+          classes: [{ id: stayId, classId: school.classId, name, from, to: null }],
+        }),
+        sheet: { stages: [{ stayId, stageId: stages[0] }] },
+      };
+    };
+    await assert.rejects(saved(input, entering("2026-08-01")), {
+      message: `A entrada na turma ${name} é em 01/08/2026, depois do fim da matrícula, em 30/06/2026. Estenda o período da matrícula ou corrija a entrada na turma.`,
+    });
+    await assert.rejects(saved(input, entering("2026-01-05")), {
+      message: `A entrada na turma ${name} é em 05/01/2026, antes do início da matrícula, em 10/01/2026. Estenda o período da matrícula ou corrija a entrada na turma.`,
+    });
+    await saved(input, entering("2026-06-30"));
+    await assertOneChange(input, before);
+  }, true);
+});
+
+void test("a new payer stays on record when undone, and is offered the next time", async () => {
+  await world(async (input) => {
+    const { page, tx } = input;
+    const person = {
+      name: "Pagadora Nova",
+      phone: "79900000000",
+      email: "pagadora@example.test",
+      documentType: "RG" as const,
+      documentNumber: "12.345.678-X",
+    };
+    const create = (extra: NonNullable<Sent["extra"]>): Promise<StudentLedger> =>
+      saved(input, { row: enrollment(), extra });
+    const people = (): Promise<number> => tx.payer.count({ where: { email: person.email } });
+    await create({ newPayer: person });
+    const change = page.ledger.changes.at(-1)!;
+    assert.equal(change.newPayer, person.name);
+    await page.revert(change.id);
+    assert.equal(await people(), 1);
+    await assert.rejects(create({ newPayer: { ...person, documentNumber: "12345678x" } }), {
+      message: /Este documento já é de Pagadora Nova/,
+    });
+    // Someone recorded before documents were asked for is told by the name and the e-mail.
+    const old = await tx.payer.create({
+      data: { name: "Pagador Antigo", email: "antigo@example.test" },
+    });
+    const same = {
+      ...person,
+      name: " pagador  antigo ",
+      email: "Antigo@example.test",
+      documentNumber: "98.765.432-1",
+    };
+    await assert.rejects(create({ newPayer: same }), {
+      message: /Pagador Antigo já está no cadastro com este nome e este e-mail/,
+    });
+    assert.equal(await people(), 1);
+    const service = finance(tx, input.school.actorId);
+    assert.deepEqual(await service.payersWithDocument(same), [{ id: old.id, name: old.name }]);
+    const [known] = await service.payersWithDocument(person);
+    await create({ payerId: known!.id });
+    assert.equal(await people(), 1);
   }, true);
 });

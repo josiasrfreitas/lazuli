@@ -235,6 +235,32 @@ async function enterFresh(
   }
 }
 
+/**
+ * A class entered on the turning day gets a record of its own before it is linked by hand. It is
+ * not of the preview, and the history of a save already undone would keep it from leaving.
+ */
+async function dropOwnRecords(
+  { database, studentId }: LedgerContext,
+  { classes, wanted }: { classes: Stay[]; wanted: Facts },
+): Promise<void> {
+  const previewed = new Set(wanted.enrollments.map(({ id }) => id));
+  const ids = classes.map(({ id }) => id).filter((id) => !previewed.has(id));
+  const rows = await database.registration.findMany({
+    where: {
+      id: { in: ids },
+      studentId,
+      backfillReason: { not: null },
+      createdById: null,
+      updatedById: null,
+    },
+    select: { id: true },
+  });
+  const own = rows.map(({ id }) => id);
+  if (own.length === 0) return;
+  await database.registrationEnrollment.deleteMany({ where: { registrationId: { in: own } } });
+  await database.$executeRaw`DELETE FROM registrations WHERE id = ANY(${own}::uuid[])`;
+}
+
 /** After an ending took the student out of the classes of before, so the two never overlap. */
 export async function enterClasses(context: LedgerContext, wanted: Facts): Promise<void> {
   const { database, studentId, sheet, written } = context;
@@ -251,6 +277,7 @@ export async function enterClasses(context: LedgerContext, wanted: Facts): Promi
       update: { backfillReason: null },
     });
   }
+  await dropOwnRecords(context, { classes, wanted });
   await settleRegistrations(database, [studentId]);
   if (sheet.renews && agreed)
     await confirmProposals(await continuityOf(context), {

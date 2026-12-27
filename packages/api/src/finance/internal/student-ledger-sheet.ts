@@ -3,6 +3,7 @@ import type { FinanceSettings, Prisma } from "@lazuli/db";
 import { settleRegistrations } from "@lazuli/db/registrations";
 import { nearestContractUnits, priceAfterDiscountCents } from "@lazuli/domain";
 import { follows, lastDay, overlap } from "@lazuli/domain/registration-dates";
+import { stayOutside } from "@lazuli/domain/student-ledger";
 import type { LedgerEnrollment, LedgerSheet, StudentLedger } from "@lazuli/validators";
 import { badRequest, conflict } from "../../trpc/errors.js";
 import { termsOn } from "./student-ledger-charge.js";
@@ -12,7 +13,7 @@ import { recordEnrollment } from "./student-ledger-registration.js";
 import { writeRisk } from "./student-ledger-risk.js";
 import type { WrittenSheet } from "./student-ledger-sheet-record.js";
 import { percentOf } from "./student-ledger-terms.js";
-import { dateBR, toDateOnly } from "./shared.js";
+import { toDateOnly } from "./shared.js";
 
 type Known = Facts & Pick<StudentLedger, "details">;
 type Prior = Prisma.ContractGetPayload<Record<string, never>>;
@@ -58,10 +59,8 @@ function assertSheet(
       "Para encerrar a matrícula atual hoje, coloque a turma nova como entrada, e não como mudança de turma.",
     );
   for (const { name, from, to } of classes) {
-    if (from < start)
-      throw badRequest(
-        `A turma ${name} começa em ${dateBR(from)}, antes da matrícula. Ajuste uma das duas datas.`,
-      );
+    const outside = stayOutside({ name, from }, { start, end });
+    if (outside) throw badRequest(outside.message);
     if (to !== null && (to < from || to > today))
       throw badRequest(`Confira a saída da turma ${name}: ela é depois da entrada e até hoje.`);
   }

@@ -141,6 +141,8 @@ const ledgerChangeSchema = z
     at: z.string().datetime(),
     text: z.string(),
     undone: z.boolean(),
+    /** The payer it put on record, who stays there when it is undone. */
+    newPayer: z.string().nullable().optional(),
     enrollments: z.array(
       z
         .object({
@@ -648,12 +650,17 @@ export const saveStudentLedgerInputSchema = z
     message: "Escolha um pagador já cadastrado ou cadastre outro, não os dois.",
   });
 
-/** People on record with a CPF or RG, to be offered before the same person is written again. */
+/**
+ * People on record with a CPF or RG or, when one side has neither, with the same name and e-mail:
+ * to be offered before the same person is written again.
+ */
 export const payersWithDocumentInputSchema = z
   .object({
     documentNumber: z.string().trim().max(MAX_TEXT).optional(),
     /** Compared with the main documents too, as those are with the additional RG on record. */
     additionalRg: z.string().trim().max(MAX_TEXT).optional(),
+    name: z.string().trim().max(MAX_TEXT).optional(),
+    email: z.string().trim().max(MAX_TEXT).optional(),
   })
   .strict();
 

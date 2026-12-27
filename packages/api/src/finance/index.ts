@@ -37,7 +37,7 @@ import { addContractMaterial, contractMaterialOptions } from "./internal/contrac
 import { readStudentBooks } from "./internal/student-books.js";
 import { readStudentPeriods } from "./internal/student-periods.js";
 import { readStudentLedger } from "./internal/student-ledger.js";
-import { payersWithDocument, type PersonDocuments } from "./internal/payers.js";
+import { payersWithDocument, type Person } from "./internal/payers.js";
 import { payerOpenCharges } from "./internal/student-ledger-others.js";
 import { previewStudentLedger } from "./internal/student-ledger-preview.js";
 import {
@@ -385,7 +385,7 @@ export interface FinanceModule
   studentLedgerCommand: (
     values: StudentLedgerCommandInput,
   ) => ReturnType<typeof studentLedgerCommand>;
-  payersWithDocument: (person: PersonDocuments) => ReturnType<typeof payersWithDocument>;
+  payersWithDocument: (person: Person) => ReturnType<typeof payersWithDocument>;
   /** Writes; only for a transaction that is thrown away. */
   previewStudentLedger: (
     values: SaveStudentLedgerInput,

@@ -257,10 +257,17 @@ async function payerFor({
   database,
   values: { payerId, newPayer, payerIsAnother },
   actor,
+  now,
 }: Request<SaveStudentLedgerInput>): Promise<string | undefined> {
   if (newPayer) {
     if (!payerIsAnother) await assertNewPerson(database, newPayer);
-    const payer = await createPayer({ database, values: newPayer, staffUserId: actor.id });
+    const payer = await createPayer({
+      database,
+      values: newPayer,
+      staffUserId: actor.id,
+      // The same instant as the change, which tells who it put on record.
+      createdAt: now,
+    });
     return payer.id;
   }
   if (!payerId) return undefined;
@@ -286,9 +293,9 @@ function assertSplits(put: LedgerCharge[], sides: { before: Facts; reached: Fact
 
 async function assertPayerUsed(database: FinanceDatabase, payerId: string): Promise<void> {
   const order = await database.order.findFirst({ where: { payerId }, select: { id: true } });
-  if (!order)
+  if (!order && (await database.contract.count({ where: { payerId } })) === 0)
     throw badRequest(
-      "Nenhuma cobrança nova ficou com este pagador, e ele não foi cadastrado. Lance uma cobrança para ele.",
+      "Nenhuma cobrança nova nem contrato ficou com este pagador, e ele não foi cadastrado. Lance uma cobrança para ele.",
     );
 }
 
