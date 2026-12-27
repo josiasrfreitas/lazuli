@@ -5,6 +5,7 @@ import { db } from "@lazuli/db";
 import { quoteSettlement, settlementKnownOn } from "@lazuli/domain";
 import {
   accountOf,
+  expectedOn,
   givenBack,
   hasLaterFacts,
   readReceipt,
@@ -241,6 +242,79 @@ for (const kind of KINDS)
           assert.equal(page.ledger.balances[id], 0);
         });
       });
+
+/** The number that the receiving panel says is left, and that the list says once it is saved. */
+function leftToday(ledger: Next, id: string): number {
+  const account = accountOf(
+    ledger,
+    ledger.charges.find((row) => row.id === id)!,
+  );
+  return expectedOn(account, TODAY).total;
+}
+type Gone = {
+  name: string;
+  paid?: number;
+  /** Nothing means that the receipt was a mistake. */
+  back: "all" | "part" | "mistake";
+  /** Another receipt stays on the books. */
+  stays?: number;
+};
+const GONE: Gone[] = [
+  { name: "all of a full payment given back", back: "all" },
+  { name: "part of a full payment given back", back: "part" },
+  { name: "all of a partial payment given back", paid: 10_000, back: "all" },
+  { name: "part of a partial payment given back", paid: 10_000, back: "part" },
+  { name: "the second payment given back", paid: 10_000, back: "all", stays: 8_000 },
+  { name: "a full payment cancelled", back: "mistake" },
+  { name: "a partial payment cancelled", paid: 10_000, back: "mistake" },
+  { name: "the second payment cancelled", paid: 10_000, back: "mistake", stays: 8_000 },
+];
+const EARLY = "2026-01-20";
+const PART = 5_000;
+
+/** Received on an earlier day, and gone today. */
+async function gone(page: LedgerPage, id: string, { paid, back, stays }: Gone): Promise<void> {
+  if (stays) await page.save(asFacts(received(page.ledger, id, { on: EARLY, cents: stays })));
+  const money = paid ? { cents: paid, answer: "open" as const } : {};
+  await page.save(asFacts(received(page.ledger, id, { on: EARLY, ...money })));
+  if (back === "mistake") {
+    await page.save(asFacts(withoutLastReceipt<LedgerFacts>(page.ledger, id)));
+    return;
+  }
+  const last = page.charge(id).receipts.at(-1)!;
+  const deed = refunded(page.ledger, id, back === "all" ? last.cents : PART)!;
+  await page.save(asFacts(deed.next), deed.extra);
+}
+
+for (const kind of GONE)
+  for (const [index, due] of ["late", "not due yet"].entries())
+    void test(`${kind.name}, ${due}: what the panel says is left is what stays open`, async () => {
+      await scenario(contract, async (scene) => {
+        await scene.tx.contract.update({
+          where: { id: scene.contractId },
+          data: { monthlyAmountCents: 30_000 },
+        });
+        const page = await ledgerPage(scene);
+        const id = scene.ids[index]!;
+        await gone(page, id, kind);
+        for (const on of [EARLY, "2026-01-25", TODAY]) {
+          const account = accountOf(page.ledger, page.charge(id));
+          const { total } = receivableOn(account, on).expected;
+          for (const cents of [undefined, 3_000, total - 1_000]) {
+            const money = cents ? { cents, answer: "open" as const } : {};
+            const next = received(page.ledger, id, { on, ...money });
+            const said = leftToday(next, id);
+            // The amount suggested pays it all, whatever happened after that day.
+            if (cents === undefined) assert.equal(said, 0, `${on}: ${total} leaves ${said}`);
+            else assert.ok(said > 0, `${on}: ${cents} leaves nothing`);
+            await page.save(asFacts(next));
+            assert.equal(leftToday(page.ledger, id), said);
+            if (cents === undefined) assert.equal(page.ledger.balances[id], 0);
+            await page.revert(page.ledger.changes.at(-1)!.id);
+          }
+        }
+      });
+    });
 
 void test("money split with a sibling goes back only from this student", async () => {
   await scenario(contract, async (scene) => {
