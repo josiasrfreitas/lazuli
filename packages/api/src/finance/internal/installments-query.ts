@@ -39,6 +39,9 @@ type AggregateDatabase = KyselyDatabase & {
   schedule_totals: { order_id: string; installment_count: number };
 };
 type LedgerDatabase = KyselyDatabase & { ledger: InstallmentQueryRow & { chargeCents: number } };
+type ForecastDatabase = LedgerDatabase & {
+  forecast: LedgerDatabase["ledger"] & { forecastCents: number };
+};
 type OverdueDatabase = LedgerDatabase & {
   qualified_payers: { payerId: string };
   overdue: LedgerDatabase["ledger"];
@@ -83,6 +86,7 @@ export type InstallmentQueryRow = Omit<
   FinanceInstallmentRow,
   | "payer"
   | "beneficiaries"
+  | "owedTodayCents"
   | "suspendedUntil"
   | "terminationRole"
   | "material"
@@ -323,10 +327,12 @@ const onTimePrice = sql<number>`round(("Installment".amount_cents + coalesce(adj
 
 // Keep booked balances intact for collection. Receipts cover charges first, but
 // uncollected charges are never projected. Eligibility follows quoteSettlement.
-const forecastAmount = sql<number>`coalesce("onTimeAmountCents",
-      greatest("paidAmountCents", "expectedAmountCents" - greatest(0,"chargeCents" - "paidAmountCents")))`;
+const forecastAmount = sql<number>`
+  coalesce("onTimeAmountCents",
+    greatest("paidAmountCents", "expectedAmountCents" - greatest(0,"chargeCents" - "paidAmountCents")))
+`;
 
-export function forecastQuery(input: QueryInput) {
+export function forecastQuery(input: QueryInput): QueryCreator<ForecastDatabase> {
   return ledgerQuery(input).with("forecast", (db) =>
     db
       .selectFrom("ledger")
@@ -389,16 +395,18 @@ function ledgerSelection(input: {
       "chargeSource",
     ),
     sql<number>`coalesce(adjustment_totals.charges,0)`.as("chargeCents"),
-    sql<number | null>`case when "Order".kind = 'TUITION'
-      and (${punctualityPctSql}) is not null
-      and "Installment".waived_at is null and "Installment".due_date >= ${input.businessDate}::date
-      and coalesce(adjustment_totals.amount_cents,0) = coalesce(adjustment_totals.fixed_discount,0)
-      and not coalesce(adjustment_totals.has_charges,false)
-      and ${input.paid} < ${onTimePrice}
-      and not exists (select 1 from "InstallmentAgreement" agreement
-        where agreement.installment_id = "Installment".id and agreement.deleted_at is null
-        and agreement.new_due_date is not null)
-      then ${onTimePrice} end`.as("onTimeAmountCents"),
+    sql<number | null>`
+      case when "Order".kind = 'TUITION'
+        and (${punctualityPctSql}) is not null
+        and "Installment".waived_at is null and "Installment".due_date >= ${input.businessDate}::date
+        and coalesce(adjustment_totals.amount_cents,0) = coalesce(adjustment_totals.fixed_discount,0)
+        and not coalesce(adjustment_totals.has_charges,false)
+        and ${input.paid} < ${onTimePrice}
+        and not exists (select 1 from "InstallmentAgreement" agreement
+          where agreement.installment_id = "Installment".id and agreement.deleted_at is null
+          and agreement.new_due_date is not null)
+        then ${onTimePrice} end
+    `.as("onTimeAmountCents"),
     input.status.as("status"),
     input.overdue.as("overdueDays"),
     sql<string | null>`to_char("Installment".suspended_until, 'YYYY-MM-DD')`.as("suspendedUntil"),

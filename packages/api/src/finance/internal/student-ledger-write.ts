@@ -1,11 +1,13 @@
 import { TRPCError } from "@trpc/server";
+import { settleRegistrations } from "@lazuli/db/registrations";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
 import { badRequest, conflict } from "../../trpc/errors.js";
 import { settleCancellation } from "./payment-cancellation.js";
 import { loadSettlementItems } from "./settlement-data.js";
 import { listedBalanceCents } from "./settlement-history.js";
 import { takeBackReceipts } from "./student-ledger-cancel.js";
-import { restoreCharge, writeCharges } from "./student-ledger-charges.js";
+import { sellBooks } from "./student-ledger-books.js";
+import { restoreCharges, writeCharges } from "./student-ledger-charges.js";
 import { chosenReceipt } from "./student-ledger-choice.js";
 import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
 import { factsChange, factsDifference, plainFacts, type Facts } from "./student-ledger-facts.js";
@@ -21,7 +23,8 @@ import {
 } from "./student-ledger-funding.js";
 import { enterReceipts } from "./student-ledger-receipts.js";
 import { writeRefunds } from "./student-ledger-refunds.js";
-import { recordEnrollment } from "./student-ledger-registration.js";
+import { assertOneFee, recordEnrollment, writePeriods } from "./student-ledger-registration.js";
+import { writeRisks } from "./student-ledger-risk.js";
 import { readStudentLedger } from "./student-ledger.js";
 
 /** What one student's ledger has to say in the end. */
@@ -159,10 +162,9 @@ async function takeBackMoney(
 
 async function restoreRemoved(context: LedgerContext, student: Student): Promise<void> {
   const known = byId(student.now.charges);
-  let restored = false;
-  for (const { id } of student.wanted.charges)
-    if (!known.has(id) && (await restoreCharge(context, id))) restored = true;
-  if (restored) student.now = await readFacts(context, student.studentId);
+  const missing = student.wanted.charges.filter(({ id }) => !known.has(id));
+  const ids = missing.map(({ id }) => id);
+  if (await restoreCharges(context, ids)) student.now = await readFacts(context, student.studentId);
 }
 
 /** No receipt may be worth more on the books than what its charge asks for. */
@@ -212,11 +214,15 @@ export async function reachLedger(
   for (const student of students) {
     const plans = plansOf(student);
     await recordCredited(context, student);
+    if (student.studentId === context.studentId)
+      await sellBooks(context, { now: student.now, wanted: student.wanted, payerId });
     await writeCharges(context, {
       plans,
       before: byId(student.now.enrollments),
       payerId,
     });
+    await assertOneFee(context, plans);
+    await writePeriods(context, { before: student.now, wanted: student.wanted });
     touched.push(...plans.flatMap((plan) => reachedBy(plan)));
     student.now = {
       ...student.now,
@@ -228,6 +234,13 @@ export async function reachLedger(
     students.flatMap((student) => plansOf(student)),
   );
   await assertBooks(context, [...new Set(touched)]);
+  await settleRegistrations(
+    context.database,
+    students.map(({ studentId }) => studentId),
+  );
+  for (const { studentId, now, wanted } of students)
+    if (studentId === context.studentId)
+      await writeRisks(context, { before: now.enrollments, wanted: wanted.enrollments });
   return confirm(context, { students, misfit });
 }
 

@@ -106,6 +106,16 @@ export function monitoring(project: string, environment: string, region: string)
       0,
       "ALIGN_SUM",
     );
+  if (environment === "prod" && config.getBoolean("productionVm"))
+    threshold(
+      "vm-web-errors",
+      "Resposta HTTP 5xx no balanceador da VM",
+      'resource.type="https_lb_rule" AND resource.labels.backend_target_name="lazuli-prod-vm" AND metric.type="loadbalancing.googleapis.com/https/request_count" AND metric.labels.response_code_class="500"',
+      "0s",
+      "COMPARISON_GT",
+      0,
+      "ALIGN_SUM",
+    );
   if (!config.get("image")) return;
   threshold(
     "web-errors",

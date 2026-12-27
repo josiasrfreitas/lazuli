@@ -1,3 +1,4 @@
+import { placementRisk } from "@lazuli/db/placement-risk";
 import { Prisma, type FormationExitRiskReason } from "@lazuli/db/prisma";
 import type { TransactionClient } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
@@ -92,7 +93,7 @@ export async function exitReasons(db: TransactionClient, now: Date): Promise<Exi
     WITH ${planSemesters(today)}, places AS (
       SELECT p.id,p.student_id,p.track_id,p.created_at,p.declined_at,p."exitReasonCode",p.semester_id=(SELECT id FROM next) AS ahead,
         p.source_progress_id IS NOT NULL AS sourced,p.declined_at IS NOT NULL AS declined,
-        p.exit_risk_active OR p.continuity='LEAVING' AS risk
+        ${Prisma.raw(placementRisk("p"))} OR p.continuity='LEAVING' AS risk
       FROM "SemesterPlacement" p
       WHERE p.deleted_at IS NULL
         AND (p.semester_id=(SELECT id FROM next) OR p.semester_id=(SELECT id FROM current))

@@ -2,6 +2,7 @@ import type { Prisma } from "@lazuli/db";
 import type { GeneratedInstallment } from "@lazuli/domain";
 import type { FinanceCancelChargeInput } from "@lazuli/validators";
 import { TRPCError } from "@trpc/server";
+import { lockStudents } from "../../students/lock.js";
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { chargeDescription } from "./charge-source.js";
 import { assertNoActivePayment } from "./material-cancellation.js";
@@ -39,7 +40,7 @@ export type ChargeUpdate = OrderScheduleResult & { previous: ChargeTerms | null 
 export type CancelledCharge = { orderId: string; contractId: string | null; cancelledAt: Date };
 
 const PAID_CHARGE_MESSAGE =
-  "Esta cobrança já tem pagamento registrado. Estorne o pagamento antes de alterar ou remover a cobrança.";
+  "Esta cobrança já tem pagamento registrado. Cancele o recebimento antes de alterar ou remover a cobrança.";
 
 const chargeSelect = {
   ...orderSummarySelect,
@@ -127,6 +128,7 @@ export async function updateOrder(input: {
   staffUserId: string;
 }): Promise<ChargeUpdate> {
   const { database, values, staffUserId } = input;
+  await lockChargeStudents(database, values);
   const charge = await lockCharge(database, values.orderId);
   if (charge.cancelledAt) throw orderLocked();
   assertNotBookSale(charge);
@@ -230,6 +232,19 @@ function studentOf({ contract, beneficiaries }: Charge): string | null {
   return contract?.studentId ?? beneficiaries[0]?.studentId ?? null;
 }
 
+/** Without a contract, whoever has the charge and whoever gets it are held before the order. */
+async function lockChargeStudents(
+  database: FinanceDatabase,
+  { orderId, beneficiaryStudentIds }: UpdateOrderInput,
+): Promise<void> {
+  const current = await database.orderBeneficiary.findMany({
+    where: { orderId, order: { contractId: null } },
+    select: { studentId: true },
+  });
+  if (current.length === 0) return;
+  await lockStudents(database, [...current.map((row) => row.studentId), ...beneficiaryStudentIds]);
+}
+
 async function assertPartiesKept(
   database: FinanceDatabase,
   { charge, values }: { charge: Charge; values: UpdateOrderInput },
@@ -286,7 +301,7 @@ function assertCountOpen(charge: Charge, count: number): void {
   if (charge.installments.length === count) return;
   if (charge.installments.some((row) => row._count.allocations > 0))
     throw badRequest(
-      "Esta cobrança já teve pagamento estornado. Para mudar a quantidade de parcelas, remova-a e lance outra.",
+      "Esta cobrança já teve recebimento cancelado ou devolvido. Para mudar a quantidade de parcelas, remova-a e lance outra.",
     );
 }
 

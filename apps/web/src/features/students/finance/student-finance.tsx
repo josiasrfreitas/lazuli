@@ -5,13 +5,14 @@ import type { LedgerEnrollment } from "@lazuli/domain/student-ledger";
 import copyPt from "../../../i18n/pt";
 import { FinanceHeader } from "./finance-header";
 import { READ_ONLY, useStudentLedger } from "./logic";
-import { useMaterialLink } from "./material-link";
+import { useMaterialLink, usePlaceLink } from "./material-link";
 import { AddPanel } from "./panel-add";
 import { ChargePanel } from "./panel-charge";
 import { ClosePanel } from "./panel-close";
 import { EnrollmentPanel, StartPanel } from "./panel-enrollment";
 import { LogPanel } from "./panel-log";
 import { ManyPanel } from "./panel-many";
+import { PendingLinks } from "./pending-links";
 import { SheetFrame, preloadSheet } from "./sheet-frame";
 import { Statement } from "./statement";
 import { StoreProvider, useStore } from "./store";
@@ -44,6 +45,7 @@ function Workspace(): ReactElement {
   const chosen = target.kind !== "home" || picked.length > 0;
   const start = ledger?.enrollments.length === 0;
   useMaterialLink();
+  usePlaceLink();
   useEffect(() => {
     if (!ready) return;
     const wait = globalThis.setTimeout(preloadSheet, 0);
@@ -52,6 +54,7 @@ function Workspace(): ReactElement {
   return (
     <div className={styles.page}>
       <FinanceHeader />
+      <PendingLinks />
       <div className={styles.halves}>
         <Statement />
         <aside

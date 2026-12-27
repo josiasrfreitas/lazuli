@@ -1,3 +1,4 @@
+import { withRisk, type ShownRisk } from "@lazuli/db/placement-risk";
 import type { Prisma } from "@lazuli/db";
 import { readNextActiveStageIds } from "@lazuli/db/formation";
 import type { OrganizationContext as Context } from "../data.js";
@@ -30,12 +31,14 @@ const relations = {
     take: 1,
   },
 } satisfies Prisma.SemesterPlacementInclude;
-export type Row = Prisma.SemesterPlacementGetPayload<{ include: typeof relations }>;
+export type Row = Prisma.SemesterPlacementGetPayload<{ include: typeof relations }> & {
+  risks: ShownRisk[];
+};
 export async function placementsFor(
   { database }: Context,
   { semesterId, ids }: { semesterId: string; ids?: string[] },
 ): Promise<Row[]> {
-  return database.semesterPlacement.findMany({
+  const rows = await database.semesterPlacement.findMany({
     where: {
       semesterId,
       deletedAt: null,
@@ -45,6 +48,7 @@ export async function placementsFor(
     include: relations,
     orderBy: [{ student: { fullName: "asc" } }, { id: "asc" }],
   });
+  return withRisk(database, rows);
 }
 export async function lastStages(
   { database }: Context,

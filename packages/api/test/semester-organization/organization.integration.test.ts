@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, beforeEach, it } from "node:test";
 import { createCaller, type StaffUser } from "@lazuli/api";
 import { db } from "@lazuli/db";
+import { placementsAtRisk } from "@lazuli/db/placement-risk";
 import { SESSIONS_GENERATE_WORKFLOW } from "@lazuli/job-contracts";
 import { TRPCError } from "@trpc/server";
 import {
@@ -813,7 +814,10 @@ void it("dissolves an operational class before preparation and clears only the c
   });
   const placed = await db.semesterPlacement.findUniqueOrThrow({ where: { id: firstRow.id } });
   assert.equal(placed.classClosurePending, false);
-  assert.equal(placed.exitRiskActive, true);
+  // Kept on the registration of the student's contract.
+  assert.equal(placed.exitRiskActive, false);
+  const risky = await placementsAtRisk(db, [placed.id]);
+  assert.ok(risky.has(placed.id));
   assert.equal(placed.attentionNote, "Rever o horário do aluno.");
 });
 async function seedOffPeriodExtra(classId: string, date: Date): Promise<void> {

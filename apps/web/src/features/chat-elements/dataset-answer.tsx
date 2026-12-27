@@ -23,7 +23,7 @@ const labels: Record<string, string> = {
   DUE_THIS_MONTH: "A vencer neste mês, sem vencidas",
   TUITION: "Mensalidade",
   MATERIAL: "Material",
-  ENROLLMENT_FEE: "Matrícula",
+  ENROLLMENT_FEE: "Taxa de matrícula",
   OTHER: "Outro",
 };
 const MAX_AXES = 3;

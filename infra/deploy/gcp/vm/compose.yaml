@@ -1,0 +1,76 @@
+name: lazuli
+
+x-runtime: &runtime
+  image: ${IMAGE:?Immutable production image required}
+  pull_policy: never
+  user: "1000:1000"
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 192
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,size=128m
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: "3"
+  entrypoint:
+    - node
+    - -e
+    - |
+      process.execve('/bin/sh', ['sh', 'infra/deploy/gcp/start.sh', process.argv[1]],
+        {...process.env, ...require('/run/env.json')})
+
+services:
+  web:
+    <<: *runtime
+    command: ["web"]
+    mem_limit: 2g
+    stop_grace_period: 15s
+    networks:
+      web:
+        ipv4_address: 172.30.0.2
+    ports:
+      - "8181:8181"
+    volumes:
+      - /run/lazuli/web.json:/run/env.json:ro
+      - /run/lazuli/server-ca.pem:/etc/lazuli/server-ca.pem:ro
+      - /run/lazuli/Caddyfile:/app/infra/deploy/gcp/Caddyfile:ro
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - |
+          require('node:http').get({host:'127.0.0.1',port:8181,path:'/login',
+            headers:{Host:'lazuli.fisklagarto.com.br'}}, res => process.exit(res.statusCode===200?0:1))
+      interval: 15s
+      start_period: 90s
+      timeout: 8s
+      retries: 3
+
+  worker:
+    <<: *runtime
+    profiles: [worker]
+    command: ["worker"]
+    mem_limit: 1g
+    stop_grace_period: 340s
+    networks:
+      worker:
+        ipv4_address: 172.30.1.2
+    volumes:
+      - /run/lazuli/worker.json:/run/env.json:ro
+      - /run/lazuli/server-ca.pem:/etc/lazuli/server-ca.pem:ro
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/lazuli-worker-ready"]
+      interval: 10s
+      start_period: 60s
+      retries: 3
+
+networks:
+  web:
+    external: true
+    name: lazuli-web
+  worker:
+    external: true
+    name: lazuli-worker

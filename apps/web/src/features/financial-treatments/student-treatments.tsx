@@ -54,7 +54,11 @@ export function StudentTreatments({ studentId }: { studentId: string }): ReactEl
         </ul>
       )}
       {undoingId && (
-        <UndoTreatmentDialog installmentId={undoingId} onClose={() => setUndoingId(null)} />
+        <UndoTreatmentDialog
+          installmentId={undoingId}
+          studentId={studentId}
+          onClose={() => setUndoingId(null)}
+        />
       )}
     </section>
   );

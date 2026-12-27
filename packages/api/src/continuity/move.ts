@@ -170,27 +170,20 @@ async function changeStageHere(
   return result({ entryActionId: null, status: "MOVED", target, move });
 }
 
-async function changeClass(
-  context: ContinuityContext,
-  {
-    study,
-    target,
-    move,
-    effectiveDate,
-  }: {
-    study: Study;
-    target: Target & { classId: string };
-    move: ContinuityMoveInput;
-    effectiveDate: Date;
-  },
-): Promise<MoveResult> {
-  const { database, staffUser, now } = context;
-  const { enrollment } = study;
-  const scheduled = move.effectiveDate > saoPauloDateOnly(now);
-  const status = scheduled ? "SCHEDULED" : "APPLIED";
+type ClassChange = {
+  study: Study;
+  target: Target & { classId: string };
+  move: ContinuityMoveInput;
+  effectiveDate: Date;
+};
+
+async function assertNotLeaving(
+  { database }: ContinuityContext,
+  enrollmentId: string,
+): Promise<void> {
   const leaving = await database.enrollmentAction.count({
     where: {
-      enrollmentId: enrollment.id,
+      enrollmentId,
       status: "SCHEDULED",
       deletedAt: null,
       kind: { in: ["PAUSE", "EXIT"] },
@@ -200,6 +193,35 @@ async function changeClass(
     throw badRequest(
       "Este aluno tem uma pausa ou saída programada. Cancele essa programação antes de mudar de turma.",
     );
+}
+
+async function openAtTarget(
+  { database }: ContinuityContext,
+  { study, target, move, effectiveDate }: ClassChange,
+): ReturnType<typeof openEnrollmentAtStage> {
+  // The same stage goes on elsewhere, with the plan and the grades it already has.
+  const sameAttempt = move.kind === "TRANSFER" && target.stage.id === study.stageId;
+  return openEnrollmentAtStage({
+    database,
+    studentId: study.enrollment.studentId,
+    classId: target.classId,
+    entryDate: effectiveDate,
+    stageId: target.stage.id,
+    capacityOverrideReason: undefined,
+    contractPending: true,
+    ...(sameAttempt ? { stagePlanId: study.stagePlanId, assessmentId: study.assessmentId } : {}),
+  });
+}
+
+async function changeClass(
+  context: ContinuityContext,
+  { study, target, move, effectiveDate }: ClassChange,
+): Promise<MoveResult> {
+  const { database, staffUser, now } = context;
+  const { enrollment } = study;
+  const scheduled = move.effectiveDate > saoPauloDateOnly(now);
+  const status = scheduled ? "SCHEDULED" : "APPLIED";
+  await assertNotLeaving(context, enrollment.id);
   const exit = await database.enrollmentAction.create({
     data: {
       enrollmentId: enrollment.id,
@@ -218,18 +240,7 @@ async function changeClass(
       reason: "TRANSFERRED",
       progressReason: continuityProgressEnd[move.kind],
     });
-  // The same stage goes on elsewhere, with the plan and the grades it already has.
-  const sameAttempt = move.kind === "TRANSFER" && target.stage.id === study.stageId;
-  const opened = await openEnrollmentAtStage({
-    database,
-    studentId: enrollment.studentId,
-    classId: target.classId,
-    entryDate: effectiveDate,
-    stageId: target.stage.id,
-    capacityOverrideReason: undefined,
-    contractPending: true,
-    ...(sameAttempt ? { stagePlanId: study.stagePlanId, assessmentId: study.assessmentId } : {}),
-  });
+  const opened = await openAtTarget(context, { study, target, move, effectiveDate });
   const entry = await database.enrollmentAction.create({
     data: {
       enrollmentId: opened.enrollment.id,

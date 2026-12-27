@@ -4,6 +4,7 @@ import { Button } from "@lazuli/ui";
 import { LoaderCircle, X } from "lucide-react";
 import { SessionExpired } from "../../shared/session-expired";
 import copyPt from "../../../i18n/pt";
+import { dateWaits } from "./inputs";
 import { useStore } from "./store";
 import styles from "./panel.module.css";
 
@@ -44,9 +45,9 @@ export function Panel({
 }): ReactElement {
   const { open, saving, unsure, readOnly, failure, dismiss } = useStore();
   const blocked = readOnly && !saves;
-  const submit = (event: FormEvent): void => {
+  const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    if (ready && !saving && !blocked) onSubmit?.();
+    if (ready && !saving && !blocked && !dateWaits(event.currentTarget)) onSubmit?.();
   };
   return (
     <form

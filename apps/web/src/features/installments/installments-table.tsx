@@ -114,7 +114,7 @@ function installmentIdentityColumns(grouped: boolean): DataTableColumn<FinanceIn
     {
       id: "origin",
       header: copyPt.source2,
-      width: "standard",
+      width: "compact",
       cell: (row) => <span className="break-words">{installmentVm(row, "").origin}</span>,
     },
     ...(grouped
@@ -168,15 +168,16 @@ export function installmentColumns(input: {
     {
       id: "nominal",
       header: copyPt.nominalValue,
-      width: "standard",
+      width: "narrow",
       numeric: true,
       cell: (row) => <InstallmentAmount row={row} column="nominal" />,
     },
+    ...(situations.length === 0 || situations.includes("OVERDUE") ? [todayColumn()] : []),
     ...conditionalColumns(mode, today),
     {
       id: "actions",
       header: copyPt.actions,
-      width: "standard",
+      width: "narrow",
       numeric: true,
       cell: (row) => <InstallmentRowActions row={row} />,
     },
@@ -192,6 +193,21 @@ function selectionColumn(): DataTableColumn<FinanceInstallmentRow> {
   };
 }
 
+/** What an overdue charge asks for today, late fee and interest included. */
+function todayColumn(): DataTableColumn<FinanceInstallmentRow> {
+  return {
+    id: "today",
+    header: copyPt.blocksOverdue,
+    width: "narrow",
+    numeric: true,
+    cell: (row) => (
+      <span className="font-numeric whitespace-nowrap tabular-nums">
+        {row.owedTodayCents === undefined ? "—" : formatBRLFromCents(row.owedTodayCents)}
+      </span>
+    ),
+  };
+}
+
 function conditionalColumns(
   mode: ReturnType<typeof installmentColumnMode>,
   today: string,
@@ -201,7 +217,7 @@ function conditionalColumns(
     result.push({
       id: "paid",
       header: copyPt.valuePaid,
-      width: "standard",
+      width: "narrow",
       numeric: true,
       cell: (row) => <InstallmentAmount row={row} column="paid" />,
     });
@@ -238,8 +254,7 @@ function statusColumn(today: string): DataTableColumn<FinanceInstallmentRow> {
 
 function PayerGroupHeader({ group, paid }: { group: PayerGroup; paid: boolean }): ReactElement {
   const summary = groupSummary(group);
-  const amount =
-    paid && "paidAmountCents" in group ? group.paidAmountCents : group.collectibleBalanceCents;
+  const amount = paid && "paidAmountCents" in group ? group.paidAmountCents : openCents(group);
   const waived = group.rows.every((row) => row.status === "WAIVED");
   const total = waived
     ? group.rows.reduce(
@@ -263,7 +278,7 @@ function PayerGroupHeader({ group, paid }: { group: PayerGroup; paid: boolean })
       </div>
       <div className="w-full shrink-0 text-right sm:ml-auto sm:w-auto">
         <span className="block text-xs text-muted-foreground">
-          {groupAmountLabel(paid, waived)}
+          {groupAmountLabel(group, { paid, waived })}
         </span>
         <strong
           className={`font-numeric block font-semibold tabular-nums ${groupAmountColor(paid, waived)}`}
@@ -282,9 +297,19 @@ function groupSummary(group: PayerGroup): string {
   return `${group.installmentCount} ${parcels} · ${group.beneficiaries.length} ${students}`;
 }
 
-function groupAmountLabel(paid: boolean, waived: boolean): string {
+function openCents({ owedTodayCents, collectibleBalanceCents }: PayerGroup): number {
+  return owedTodayCents ?? collectibleBalanceCents;
+}
+
+function groupAmountLabel(
+  { rows }: PayerGroup,
+  { paid, waived }: { paid: boolean; waived: boolean },
+): string {
   if (paid) return copyPt.totalPaid;
-  return waived ? copyPt.totalDispensation : copyPt.balanceOpen;
+  if (waived) return copyPt.totalDispensation;
+  return rows.every(({ status }) => status === "OVERDUE")
+    ? copyPt.blocksOverdue
+    : copyPt.balanceOpen;
 }
 
 function groupAmountColor(paid: boolean, waived: boolean): string {

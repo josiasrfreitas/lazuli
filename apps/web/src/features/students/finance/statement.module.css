@@ -377,8 +377,9 @@
     row-gap: 0;
   }
 
+  /* Its name always fits: beside a badge, the count goes to the next line. */
   .contract {
-    flex: 1;
+    flex: 1 0 7.5rem;
     text-align: left;
   }
 

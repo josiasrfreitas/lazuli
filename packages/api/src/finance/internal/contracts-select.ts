@@ -65,6 +65,8 @@ export type ContractListRow = {
   uniformInstallmentAmountCents: number | null;
   firstDueDate: string;
   status: ContractFinancialStatus;
+  /** "Vencido hoje" of tuition, fee and books, as on the student page. Only the lists read it. */
+  overdueTodayCents?: number;
   financialSummary: ContractFinancialSummary;
   serviceStatus: ContractServiceStatus;
 };
@@ -286,9 +288,31 @@ export function toRow(
     scholarshipAgreement: row.scholarshipAgreement,
     ...amounts,
     ...tuition,
-    ...(row.terminatedAt ? { status: "CANCELADO" as const } : {}),
+    status: contractStatus(row, { tuition: tuition.status, now }),
     serviceStatus: contractServiceStatus(row, now),
   };
+}
+
+/** Late with the fee or a book is late too, as on the student page; keep in step with the SQL. */
+function contractStatus(
+  row: SelectedContract,
+  { tuition, now }: { tuition: ContractListRow["status"]; now: Date },
+): ContractListRow["status"] {
+  if (row.terminatedAt || tuition === "CANCELADO") return "CANCELADO";
+  const late = row.orders.some(
+    (order) => orderFinancialSummary(order, now).financialSummary.overdueCents > 0,
+  );
+  return late ? "INADIMPLENTE" : tuition;
+}
+
+/** Every charge of the contract past its date; the ones already settled are worth nothing today. */
+export function pastDueInstallmentIds(row: SelectedContract, now: Date): string[] {
+  const today = saoPauloDateOnly(now);
+  return row.orders
+    .filter((order) => orderFinancialSummary(order, now).financialSummary.overdueCents > 0)
+    .flatMap((order) => order.installments)
+    .filter((installment) => toDateOnlyString(installment.dueDate) < today)
+    .map(({ id }) => id);
 }
 
 function tuitionDetails({

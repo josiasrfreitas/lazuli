@@ -318,18 +318,7 @@ export function SetupReview({
   const charged = steps.includes("material") && (contract || total > 0);
   return (
     <div className={styles.fields}>
-      {classStep && (
-        <FormSection
-          title={copyPt.renewalNextRoom}
-          action={
-            <Button type="button" variant="text" size="inline" onClick={() => onEdit("class")}>
-              {copyPt.edit}
-            </Button>
-          }
-        >
-          {classStep.review}
-        </FormSection>
-      )}
+      {classStep && <ReviewClass classStep={classStep} onEdit={onEdit} />}
       {contract && (
         <>
           <ReviewParties
@@ -351,15 +340,51 @@ export function SetupReview({
           billingFirstDueDate={billingFirstDueDate}
         />
       )}
-      {classStep && charged && (
+      {charged && <ReviewCharges total={classStep ? total : null} contract={contract} />}
+      {notice}
+    </div>
+  );
+}
+
+function ReviewClass({
+  classStep,
+  onEdit,
+}: {
+  classStep: ClassStep;
+  onEdit: (step: SetupStep) => void;
+}): ReactElement {
+  return (
+    <FormSection
+      title={copyPt.renewalNextRoom}
+      action={
+        <Button type="button" variant="text" size="inline" onClick={() => onEdit("class")}>
+          {copyPt.edit}
+        </Button>
+      }
+    >
+      {classStep.review}
+    </FormSection>
+  );
+}
+
+function ReviewCharges({
+  total,
+  contract,
+}: {
+  /** Null where the totals already stay beside the steps. */
+  total: number | null;
+  contract: boolean;
+}): ReactElement {
+  return (
+    <>
+      {total !== null && (
         <p className={styles.reviewTotal}>
           <span>{contract ? copyPt.contractGrandTotal : copyPt.continuityTotal}</span>
           <strong>{money(total)}</strong>
         </p>
       )}
-      {charged && <p className={styles.help}>{copyPt.onceYouFinishTheChargesWillAppearInThe}</p>}
-      {notice}
-    </div>
+      <p className={styles.help}>{copyPt.onceYouFinishTheChargesWillAppearInThe}</p>
+    </>
   );
 }
 

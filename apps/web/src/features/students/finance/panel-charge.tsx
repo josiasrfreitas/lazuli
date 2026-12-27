@@ -200,7 +200,7 @@ function PaidView({
               type="button"
               variant="destructive-ghost"
             >
-              {copyPt.ledgerMoneyReturned}
+              {copyPt.reversal}
             </Button>
           </div>
         </div>

@@ -48,6 +48,7 @@ export function useStudentLedger(studentId: string): {
         // Every other list with this money reads it again when it is opened.
         await utils.finance.invalidate(undefined, { refetchType: "none" });
         await utils.students.invalidate(undefined, { refetchType: "none" });
+        await utils.semesterOrganization.invalidate(undefined, { refetchType: "none" });
         utils.finance.studentLedger.setData(key, ledger);
         // Other screens read the same money in their own shape.
         void utils.finance.studentSummary.invalidate(key);

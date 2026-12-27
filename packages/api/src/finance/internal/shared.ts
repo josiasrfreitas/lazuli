@@ -76,6 +76,7 @@ export type FinanceDatabase = Pick<
   | "class"
   | "stage"
   | "semesterPlacement"
+  | "semesterPlacementEvent"
   | "semesterPlacementRevision"
   | "admissionCandidate"
   | "activityEvent"

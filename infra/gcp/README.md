@@ -225,3 +225,66 @@ o tamanho e hash do download e remover o arquivo. Conferir a rejeição de um
 arquivo de 50 MiB mais um byte. Repetir duas transferências simultâneas e
 acompanhar memória da revisão. Um teste de acesso sem sessão só valida a
 barreira de autorização.
+
+## VM de produção
+
+A configuração versionada habilita a VM somente em `prod`. A opção `productionVm=true` prepara
+`lazuli-prod-vm` em `us-central1-a` (e2-medium, Ubuntu 24.04, pd-balanced de 30 GiB),
+um grupo de instâncias sem reposição automática e um backend global HTTP com timeout
+de 600 s. Essa etapa mantém a rota, o pool e os dados existentes. A VM tem proteção
+contra exclusão. Remover a configuração da VM após criá-la pede destruição de
+recursos e não é o procedimento de rollback.
+
+Antes de provisionar, conferir as APIs de IAP, OS Login e IAM Credentials e o canal
+`notificationChannel`. Restringir [IAP para SSH](https://cloud.google.com/iap/docs/using-tcp-forwarding),
+OS Admin Login e uso da conta da VM aos administradores responsáveis. Tratar qualquer
+acesso ao host como acesso aos dois processos de produção. A conta do host pode
+baixar imagens do repositório de produção, gravar entradas no Cloud Logging do projeto
+e gerar tokens temporários das contas web e worker. A conta de migração permanece
+exclusiva do Job. O script de inicialização instala Docker e Compose, sem iniciar
+a aplicação ou ler segredos.
+
+```sh
+# O preview com --config também grava o YAML local.
+pulumi -C infra/gcp preview --stack prod --config productionVm=true --diff
+```
+
+Revisar o plano antes da aplicação autorizada. Conferir as saídas
+`productionVmName`, `productionVmZone` e `productionVmBackend`. Aguardar
+`/var/lib/lazuli/host-ready` via SSH por IAP. Instalar o isolamento de metadados
+antes de iniciar contêineres. O IPv4 externo efêmero serve para saída. Conferir as
+[regras efetivas](https://cloud.google.com/load-balancing/docs/firewall-rules)
+inclusive as de maior prioridade. Só aceitar TCP 22 do IAP e 8181 dos proxies e
+verificadores do Google. Manter DNS, TLS e o IPv4 global do balanceador.
+
+Validar a candidata por túnel com o Host de produção e conferir HTTP 200 em
+`/login`. Acompanhar a saúde do backend com
+`gcloud compute backend-services get-health lazuli-prod-vm --global --project=united-bebop-515312-q5`.
+Com `monitorProductionVmLogin=true` em `prod`, uma verificação HTTPS acompanha a
+rota pública da VM a cada cinco minutos e alerta se pelo menos duas de três
+localidades falharem. Outra política alerta para erros em
+`lazuli-vm-worker` (tarefa com falha ou worker indisponível). O host envia apenas o
+tipo do erro, sem conteúdo da tarefa. Testar a entrega dos dois alertas e conferir
+a conexão no Hatchet separadamente. Se o host parar, ele não enviará logs.
+
+O [script de inicialização](production-vm.ts) gerenciado pelo Pulumi configura o
+download diário às 04h e a instalação às 04h30, no fuso `America/Sao_Paulo`.
+Os timers do APT não recuperam uma execução perdida durante o expediente. O horário
+define o início, sem garantir uma duração máxima. As atualizações de segurança
+continuam habilitadas e podem reiniciar a web e o worker. Reavaliar a janela ao
+alterar os agendamentos. Conferir a saúde do backend e o registro no Hatchet após
+reinícios. Para aplicar uma alteração do script sem reiniciar a VM, revisar o
+preview, aplicar a stack e, via IAP, executar `sudo google_metadata_script_runner startup`.
+Conferir com `systemctl list-timers apt-daily.timer apt-daily-upgrade.timer` em UTC.
+
+A stack `edge` usa `routeProductionVm=true`. Manter a revisão de recuperação do
+Cloud Run compatível. A opção `publicWeb` de `prod` controla a invocação da web
+antiga pelo balanceador. Ela não direciona tráfego para a VM. Ao suspender o acesso
+à origem com `publicWeb=false`, o ingresso continua restrito ao balanceador e à
+rede interna. Pontos que ainda usam a configuração anterior podem responder 403
+até a propagação. Conferir o destino efetivo na métrica de requisições HTTPS,
+por `backend_target_name`, além de verificar o mapa de URLs e o login.
+O destino de staging deve permanecer no Cloud Run. Para voltar a web ao backend
+anterior, reaplicar `edge` com `routeProductionVm=false` após verificar a revisão
+compatível. A rota não controla o worker. Drenar o consumidor ativo e confirmar
+sua desconexão antes de reativar o outro em qualquer sentido.

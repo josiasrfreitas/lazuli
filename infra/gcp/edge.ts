@@ -16,6 +16,10 @@ export function edge(region: string) {
   ) {
     throw new Error("Each route requires a certificate for the corresponding environment.");
   }
+  const productionVm = config.getBoolean("routeProductionVm") ?? false;
+  if (productionVm && !routes.includes("prod")) {
+    throw new Error("The VM requires the production HTTPS route.");
+  }
   const backends = [];
   const entries = [];
   const map = routes.length
@@ -75,7 +79,17 @@ export function edge(region: string) {
       enableCdn: false,
       backends: [{ group: neg.id }],
     });
-    backends.push({ env, domain, backend });
+    // Keep the serverless NEG and backend intact for a URL-map-only rollback.
+    const target =
+      env === "prod" && productionVm
+        ? stack.requireOutput("productionVmBackend").apply((id) => {
+            const project = new pulumi.Config("gcp").require("project");
+            if (id !== `projects/${project}/global/backendServices/lazuli-prod-vm`)
+              throw new Error("Expected the production VM backend from the prod stack.");
+            return String(id);
+          })
+        : backend.id;
+    backends.push({ env, domain, target });
   }
   if (map && backends.length) {
     const address = new gcp.compute.GlobalAddress(
@@ -88,7 +102,7 @@ export function edge(region: string) {
       name: "lazuli-web",
       defaultUrlRedirect: { hostRedirect: fallback, pathRedirect: "/", stripQuery: true },
       hostRules: backends.map(({ env, domain }) => ({ hosts: [domain], pathMatcher: env })),
-      pathMatchers: backends.map(({ env, backend }) => ({ name: env, defaultService: backend.id })),
+      pathMatchers: backends.map(({ env, target }) => ({ name: env, defaultService: target })),
     });
     const https = new gcp.compute.TargetHttpsProxy(
       "https",

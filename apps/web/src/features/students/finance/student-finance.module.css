@@ -47,6 +47,27 @@
   margin-left: auto;
 }
 
+.pending {
+  flex-shrink: 0;
+  padding: 0.625rem 1rem;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  font-size: var(--lz-text-control);
+}
+
+.pending h2 {
+  color: var(--warning);
+  font-size: var(--lz-text-caption);
+  font-weight: 600;
+}
+
+.pending li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.375rem;
+}
+
 .halves {
   display: grid;
   min-height: 0;

@@ -1,3 +1,4 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
 import { Prisma } from "@lazuli/db/prisma";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import {
@@ -121,6 +122,7 @@ export async function undoContractTermination(input: {
       terminationSnapshot: Prisma.DbNull,
     },
   });
+  await settleRegistrations(database, [contract.studentId]);
   return review;
 }
 
@@ -345,7 +347,7 @@ function undoBlockers(input: {
   const { paidSettlement, later, vipTaken } = input;
   return [
     paidSettlement &&
-      "O acerto desta rescisão já recebeu pagamento. Cancele ou estorne esse recebimento no Financeiro do aluno e tente de novo.",
+      "O acerto desta rescisão já recebeu pagamento. Cancele esse recebimento no Financeiro do aluno e tente de novo.",
     later.contract &&
       "O aluno já tem outro contrato, feito depois desta rescisão. Rescinda o contrato novo antes de desfazer esta.",
     later.restructure &&

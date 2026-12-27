@@ -1,12 +1,15 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
+import { ledgerSummary } from "@lazuli/domain/student-ledger";
 import { sql, type QueryCreator, type SelectQueryBuilder } from "kysely";
 import type { KyselyDatabase } from "@lazuli/db";
 import type { FinanceDatabase } from "./shared.js";
+import { readStudentLedgers } from "./student-ledger.js";
 
 /** No active order differs from an active order whose collectible debt is zero. */
 export type StudentOverdueTotal = {
   studentId: string;
   hasActiveOrder: boolean;
+  /** "Vencido hoje", with what the terms add up to now: the same number as the student page. */
   overdueCents: number;
 };
 
@@ -39,11 +42,27 @@ export async function studentOverdueTotals(input: {
     .groupBy("s.studentId")
     .execute();
   const totals = new Map(rows.map((row) => [row.studentId, row.overdueCents]));
+  const today = await overdueToday(input.database, {
+    studentIds: [...totals].flatMap(([id, cents]) => (cents > 0 ? [id] : [])),
+    now: input.values.now,
+  });
   return ids.map((studentId) => ({
     studentId,
     hasActiveOrder: totals.has(studentId),
-    overdueCents: totals.get(studentId) ?? 0,
+    overdueCents: today.get(studentId) ?? 0,
   }));
+}
+
+/** Only who is late on the books gets here, so a page mostly up to date reads few ledgers. */
+async function overdueToday(
+  database: FinanceDatabase,
+  input: { studentIds: readonly string[]; now: Date },
+): Promise<Map<string, number>> {
+  if (input.studentIds.length === 0) return new Map();
+  const ledgers = await readStudentLedgers(database, input);
+  return new Map(
+    ledgers.map((ledger) => [ledger.studentId, ledgerSummary(ledger, ledger.today).late]),
+  );
 }
 
 type PartyScope = KyselyDatabase & {

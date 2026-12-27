@@ -637,6 +637,12 @@
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
 }
+/* A whole sentence, wider than a phone. */
+.laterFacts > button {
+  height: auto;
+  text-align: left;
+  white-space: normal;
+}
 
 /* Too short for a scrolling list between fixed parts (200% zoom): everything scrolls together. */
 @media (max-height: 40rem) {

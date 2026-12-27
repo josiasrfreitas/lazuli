@@ -1,4 +1,6 @@
 import { Prisma } from "@lazuli/db/prisma";
+import { REGISTRATION_FACTS } from "@lazuli/db/registration-sync";
+import type { RegistrationFacts } from "@lazuli/domain/registration-links";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
 import type { SettlementItem } from "./settlement-data.js";
 import type { FinanceDatabase } from "./shared.js";
@@ -82,6 +84,8 @@ export type ChargeRow = {
   agreements: Omit<Details["agreements"][number], "chargeId">[];
 };
 export type LedgerRows = {
+  /** What the linking is worked out from, by the same function that writes it. */
+  linking: RegistrationFacts;
   registrations: RegistrationRow[];
   contracts: ContractRow[];
   stays: StayRow[];
@@ -103,7 +107,8 @@ export type LedgerRows = {
 /** Recorded without saying how the money came in. */
 export const NO_METHOD = "NOT_INFORMED";
 
-type Reader = { studentId: string; today: string };
+/** One student by id, or by the column of a query over several. */
+type Reader = { studentId: string | Prisma.Sql; today: string };
 
 /** Only students who share a payer can be received together, so only their changes are read. */
 const elsewhereJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.sql`
@@ -374,13 +379,10 @@ const optionsJson = (input: Pick<Reader, "today">): Prisma.Sql => Prisma.sql`
  * Everything the student's finance page needs, in one trip to the database. The parts of a charge
  * are found by their indexes on the installment, so the cost follows the student and not the school.
  */
-export async function loadLedgerRows(
-  database: Pick<FinanceDatabase, "$queryRaw">,
-  input: Reader,
-): Promise<LedgerRows | null> {
-  const [row] = await database.$queryRaw<{ ledger: LedgerRows }[]>`
+const ledgerSql = (input: Reader): Prisma.Sql => Prisma.sql`
     ${ownRows(input)}
     select json_build_object(
+      'linking', ${Prisma.raw(REGISTRATION_FACTS)},
       ${agreementsJson()},
       ${staysJson(input)},
       ${chargesJson()},
@@ -388,7 +390,26 @@ export async function loadLedgerRows(
       ${elsewhereJson(input)},
       ${optionsJson(input)}
     ) as ledger
-    from "Student" where id = ${input.studentId}::uuid and deleted_at is null
-  `;
+    from "Student" student where id = ${input.studentId}::uuid and deleted_at is null
+`;
+
+export async function loadLedgerRows(
+  database: Pick<FinanceDatabase, "$queryRaw">,
+  input: { studentId: string; today: string },
+): Promise<LedgerRows | null> {
+  const [row] = await database.$queryRaw<{ ledger: LedgerRows }[]>(ledgerSql(input));
   return row?.ledger ?? null;
+}
+
+/** The same reading for the students a list shows; `student` is the name each reading uses inside. */
+export async function loadLedgerRowsOf(
+  database: Pick<FinanceDatabase, "$queryRaw">,
+  { studentIds, today }: { studentIds: readonly string[]; today: string },
+): Promise<{ studentId: string; ledger: LedgerRows }[]> {
+  if (studentIds.length === 0) return [];
+  return database.$queryRaw`
+    select listed.id as "studentId", own.ledger from "Student" listed
+    cross join lateral (${ledgerSql({ studentId: Prisma.sql`listed.id`, today })}) own
+    where listed.id = any(${studentIds}::uuid[])
+  `;
 }

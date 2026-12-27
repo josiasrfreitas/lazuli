@@ -27,7 +27,6 @@ const MAX_PAYMENT_METHOD_CODE_LENGTH = 64;
 export const MAX_PAYMENT_METHOD_NAME_LENGTH = 60;
 
 const MAX_PERSISTED_AMOUNT_CENTS = 2_147_483_647;
-const MAX_ORDER_INSTALLMENTS = 120;
 
 const requiredText = z.string().trim().min(1, REQUIRED_TEXT_MESSAGE);
 const optionalText = z.string().trim().min(1, REQUIRED_TEXT_MESSAGE).nullish();
@@ -159,6 +158,8 @@ export const financeInstallmentRowSchema = z
     expectedAmountCents: z.number().int(),
     paidAmountCents: z.number().int(),
     collectibleBalanceCents: z.number().int().nonnegative(),
+    /** Only on what a screen shows as overdue: with late fee and interest, as the student page. */
+    owedTodayCents: z.number().int().nonnegative().optional(),
     onTimeAmountCents: z.number().int().nonnegative().nullable(),
     /** The name of the charge. The API always fills it when `origin` is OTHER. */
     description: z.string().nullable().optional(),
@@ -190,6 +191,7 @@ export const financeOverduePayerGroupSchema = z
     payer: financeInstallmentRowSchema.shape.payer,
     installmentCount: z.number().int().positive(),
     collectibleBalanceCents: z.number().int().positive(),
+    owedTodayCents: z.number().int().nonnegative().optional(),
     maxOverdueDays: z.number().int().positive(),
     beneficiaries: financeInstallmentRowSchema.shape.beneficiaries,
     rows: z.array(financeOverdueInstallmentRowSchema),
@@ -202,6 +204,7 @@ export const financePayerGroupSchema = z
     payer: financeInstallmentRowSchema.shape.payer,
     installmentCount: z.number().int().positive(),
     collectibleBalanceCents: z.number().int().nonnegative(),
+    owedTodayCents: z.number().int().nonnegative().optional(),
     paidAmountCents: z.number().int().nonnegative(),
     maxOverdueDays: z.number().int().nonnegative(),
     beneficiaries: financeInstallmentRowSchema.shape.beneficiaries,
@@ -366,7 +369,6 @@ const orderCommercialFieldsSchema = z.object({
     .number()
     .int("Quantidade de parcelas deve ser inteira.")
     .min(1, "Informe ao menos uma parcela.")
-    .max(MAX_ORDER_INSTALLMENTS, `Use até ${MAX_ORDER_INSTALLMENTS} parcelas.`)
     .default(1),
   /** First due date, on any day, past or future; the next installments follow it monthly. */
   firstDueDate: civilDateSchema.optional(),
@@ -521,7 +523,7 @@ export const financeReversePaymentInputSchema = z
       context.addIssue({
         code: "custom",
         path: ["allocations"],
-        message: "Informe um valor para cancelar ou estornar.",
+        message: "Informe um valor para cancelar ou devolver.",
       });
     if (
       new Set(value.allocations.map((row) => row.paymentAllocationId)).size !==

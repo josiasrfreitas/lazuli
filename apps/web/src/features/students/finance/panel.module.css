@@ -216,6 +216,12 @@
   font-weight: 600;
 }
 
+.risk {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 .pair {
   display: flex;
   flex-wrap: wrap;

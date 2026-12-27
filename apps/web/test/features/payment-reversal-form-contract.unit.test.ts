@@ -71,7 +71,7 @@ void it("renders a real compact form with named controls and one confirmation", 
   assert.match(html, /noValidate=""/i);
   assert.match(html, /Total a reabrir/);
   assert.equal((html.match(/type="submit"/g) ?? []).length, 1);
-  assert.match(html, /Registrar estorno/);
+  assert.match(html, /Registrar devolução/);
   assert.match(html, /name="refund-date"/);
   for (const tag of html.match(/<(?:input|textarea)\b[^>]*>/g) ?? []) {
     if (tag.includes('type="file"')) continue;

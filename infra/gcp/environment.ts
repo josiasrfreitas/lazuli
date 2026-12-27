@@ -1,6 +1,7 @@
 import * as gcp from "@pulumi/gcp";
 import * as pulumi from "@pulumi/pulumi";
 import { githubBuild } from "./github.ts";
+import { productionVm } from "./production-vm.ts";
 import { runtime } from "./runtime.ts";
 
 export function environmentBase(environment: string, project: string, region: string) {
@@ -172,6 +173,7 @@ export function environmentBase(environment: string, project: string, region: st
   });
   return {
     ...deployments,
+    vm: productionVm({ environment, project, region, subnet, repo, app, consumer }),
     registry: repo.repositoryId.apply(() => registry),
     bucket: bucket.name,
     runtimeAccount: app.email,

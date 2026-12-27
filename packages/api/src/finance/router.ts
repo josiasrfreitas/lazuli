@@ -562,7 +562,7 @@ export const financeRouter = router({
           });
           return {
             subject: await payerSubject(database, payment.payerId),
-            description: `${input.kind === "CANCELLATION" ? "Recebimento cancelado" : "Valor estornado"}: ${activityMoney(result.amountCents)}${input.reason ? `. ${input.reason}` : "."}${endedContractReversalText(result.endedContract)}`,
+            description: `${input.kind === "CANCELLATION" ? "Recebimento cancelado" : "Dinheiro devolvido"}: ${activityMoney(result.amountCents)}${input.reason ? `. ${input.reason}` : "."}${endedContractReversalText(result.endedContract)}`,
             deduplicationKey: `finance.reversePayment:${result.id}`,
           };
         },
@@ -623,7 +623,7 @@ export const financeRouter = router({
     .query(({ ctx, input }) => {
       const now = ctx.now ?? new Date();
       return ctx.db.$transaction(
-        (transaction) => finance(transaction, ctx.staffUser.id).installments(input, now),
+        (transaction) => finance(transaction, ctx.staffUser.id).installmentsToday(input, now),
         { isolationLevel: "RepeatableRead", timeout: INSTALLMENTS_TRANSACTION_TIMEOUT_MS },
       );
     }),

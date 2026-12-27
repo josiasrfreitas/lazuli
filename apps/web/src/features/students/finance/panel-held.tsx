@@ -113,7 +113,7 @@ export function HeldReceiptPanel({
     : formatMessage(copyPt.ledgerDidCorrectReceipt, money(cents ?? 0), date(on), label);
   if (refunds) text = refundText(charge);
   const { after, refused, waiting } = useHeldPreview({ charge, receipts, text, refunds });
-  const title = deed === "refund" ? copyPt.ledgerMoneyReturned : copyPt.ledgerWithdraw;
+  const title = deed === "refund" ? copyPt.reversal : copyPt.ledgerWithdraw;
   useProposal(after);
   const row = after?.charges.find(({ id }) => id === charge.id);
   const account = after && row ? accountOf(after, row) : null;

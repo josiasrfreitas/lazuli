@@ -1,3 +1,4 @@
+import { withRisk } from "@lazuli/db/placement-risk";
 import { Prisma, SemesterPlacementMode } from "@lazuli/db/prisma";
 import { continuityPlacementMode, saoPauloDateOnly, type ContinuityKind } from "@lazuli/domain";
 import { exitRiskReasonSchema, z } from "@lazuli/validators";
@@ -80,11 +81,21 @@ async function writePlacement(
   await recordMove(context, { row, moveId, previous });
 }
 
+function storedPlacement(row: Placement): Prisma.InputJsonObject {
+  return Object.fromEntries(
+    Object.entries(row).map(([key, value]) => [
+      key,
+      value instanceof Date ? value.toISOString() : value,
+    ]),
+  );
+}
+
 async function recordMove(
   context: ContinuityContext,
   { row, moveId, previous }: { row: Placement; moveId: string; previous: Placement | null },
 ): Promise<void> {
-  const revision = placementRevisionData(context, { row, action: INDIVIDUAL_MOVE });
+  const [seen] = await withRisk(context.database, [row]);
+  const revision = placementRevisionData(context, { row: seen!, action: INDIVIDUAL_MOVE });
   await context.database.semesterPlacementRevision.create({
     data: {
       ...revision,
@@ -92,7 +103,7 @@ async function recordMove(
         ...(revision.snapshot as Prisma.InputJsonObject),
         moveId,
         // Dates become text in the stored revision and dates again when it is read back.
-        previous: previous && (JSON.parse(JSON.stringify(previous)) as Prisma.InputJsonObject),
+        previous: previous && storedPlacement(previous),
       },
     },
   });
@@ -172,35 +183,38 @@ export async function settleProposals(
   context: ContinuityContext,
   move: Move & { entry: Entry | null },
 ): Promise<void> {
-  const { study, target, entry, moveId } = move;
+  const { target, entry } = move;
   const previous = await semesterProposal(context, move);
   // The worker applies a scheduled move through its proposal, so that one always has it.
-  if (
-    previous ||
-    !entry ||
-    entry.scheduled ||
-    (await formationBegun(context, target.semester.id))
-  ) {
-    const data = {
-      ...settled,
-      ...(await proposalData(context, move)),
-      confirmedAt: previous?.confirmedAt ?? context.now,
-      confirmedById: previous?.confirmedById ?? context.staffUser.id,
-    };
-    if (previous) await writePlacement(context, { previous, data, moveId });
-    else {
-      const row = await context.database.semesterPlacement.create({
-        data: {
-          ...data,
-          semesterId: target.semester.id,
-          studentId: study.enrollment.studentId,
-          recordedById: context.staffUser.id,
-        },
-      });
-      await recordMove(context, { row, moveId, previous: null });
-    }
-  }
+  if (previous || !entry || entry.scheduled || (await formationBegun(context, target.semester.id)))
+    await writeProposal(context, { ...move, previous });
   if (entry) await followNewEnrollment(context, { ...move, entry });
+}
+
+async function writeProposal(
+  context: ContinuityContext,
+  { previous, ...move }: Move & { entry: Entry | null; previous: Placement | null },
+): Promise<void> {
+  const { study, target, moveId } = move;
+  const data = {
+    ...settled,
+    ...(await proposalData(context, move)),
+    confirmedAt: previous?.confirmedAt ?? context.now,
+    confirmedById: previous?.confirmedById ?? context.staffUser.id,
+  };
+  if (previous) {
+    await writePlacement(context, { previous, data, moveId });
+    return;
+  }
+  const row = await context.database.semesterPlacement.create({
+    data: {
+      ...data,
+      semesterId: target.semester.id,
+      studentId: study.enrollment.studentId,
+      recordedById: context.staffUser.id,
+    },
+  });
+  await recordMove(context, { row, moveId, previous: null });
 }
 
 async function proposalData(
@@ -335,8 +349,9 @@ export async function restoreProposals(
         version: { increment: 1 },
       },
     });
+    const [seen] = await withRisk(context.database, [row]);
     await context.database.semesterPlacementRevision.create({
-      data: placementRevisionData(context, { row, action: "WITHDRAWN", reason }),
+      data: placementRevisionData(context, { row: seen!, action: "WITHDRAWN", reason }),
     });
   }
   return true;
@@ -398,8 +413,9 @@ export async function openProposals(
     select: openSelect,
     orderBy: [{ semester: { startDate: "desc" } }, { id: "desc" }],
   });
+  const seen = await withRisk(database, rows);
   return new Map(
-    rows.map((row) => [
+    seen.map((row) => [
       row.sourceEnrollmentId!,
       {
         choice: {

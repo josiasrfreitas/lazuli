@@ -6,8 +6,7 @@ import { db, type Prisma } from "@lazuli/db";
 import type { CreateMonthlyContractInput } from "@lazuli/validators";
 
 import { finance } from "../../src/finance/index.js";
-import { renewalTerms } from "../../src/finance/internal/renewal.js";
-import { ADMIN, ensureAdminUser } from "../support/finance-test-support.js";
+import { ADMIN, caller, ensureAdminUser } from "../support/finance-test-support.js";
 import {
   cleanContractMaterialFixture,
   contractMaterialFixture,
@@ -426,6 +425,46 @@ void describe("special contract plan persistence", { concurrency: 1 }, () => {
   });
 });
 
+type RenewedTerms = {
+  offered: (number | null)[];
+  renewed: (number | null)[];
+  standard: number | null;
+  cancellation: number | null;
+};
+/** Renews a contract registered with these terms, and reads what both sides hold. */
+async function renewTerms(
+  registered: Prisma.ContractUncheckedUpdateInput,
+  typed: Partial<CreateMonthlyContractInput> = {},
+): Promise<RenewedTerms> {
+  const { values } = await fixture();
+  const original = await db.$transaction((tx) =>
+    finance(tx, ADMIN.id).createMonthlyContract(values),
+  );
+  await db.contract.update({ where: { id: original.id }, data: registered });
+  const offered = await caller().finance.renewalTerms({ contractId: original.id });
+  const created = await db.$transaction((tx) =>
+    finance(tx, ADMIN.id).createMonthlyContract({
+      ...values,
+      material: undefined,
+      commandId: randomUUID(),
+      renewedFromId: original.id,
+      agreedOn: "2027-03-16",
+      startsOn: "2027-03-16",
+      firstDueDate: "2027-03-31",
+      punctualityDiscountPct: undefined,
+      ...typed,
+    }),
+  );
+  const row = await db.contract.findUniqueOrThrow({ where: { id: created.id } });
+  const number = (value: Prisma.Decimal | null): number | null => value && Number(value);
+  return {
+    offered: [offered.offer.punctualityDiscountPct, offered.offer.interestRatePctMonthly],
+    renewed: [number(row.punctualityDiscountPct), number(row.interestRatePctMonthly)],
+    standard: number(row.standardPunctualityDiscountPct),
+    cancellation: number(row.cancellationFeePct),
+  };
+}
+
 void describe("monthly contract creation", { concurrency: 1 }, () => {
   void it("renews the same student's contract with an optional enrollment fee on its own date", async () => {
     const { values } = await fixture();
@@ -463,39 +502,6 @@ void describe("monthly contract creation", { concurrency: 1 }, () => {
     assert.equal(fee?.installments[0]?.amountCents, 12_500);
     assert.equal(fee?.installments[0]?.dueDate.toISOString().slice(0, 10), "2027-02-17");
   });
-  /** Renews a contract registered with these terms, and reads what both sides hold. */
-  const renewTerms = async (
-    registered: Prisma.ContractUncheckedUpdateInput,
-    typed: Partial<CreateMonthlyContractInput> = {},
-  ) => {
-    const { values } = await fixture();
-    const original = await db.$transaction((tx) =>
-      finance(tx, ADMIN.id).createMonthlyContract(values),
-    );
-    await db.contract.update({ where: { id: original.id }, data: registered });
-    const offered = await renewalTerms(db, { contractId: original.id });
-    const created = await db.$transaction((tx) =>
-      finance(tx, ADMIN.id).createMonthlyContract({
-        ...values,
-        material: undefined,
-        commandId: randomUUID(),
-        renewedFromId: original.id,
-        agreedOn: "2027-03-16",
-        startsOn: "2027-03-16",
-        firstDueDate: "2027-03-31",
-        punctualityDiscountPct: undefined,
-        ...typed,
-      }),
-    );
-    const row = await db.contract.findUniqueOrThrow({ where: { id: created.id } });
-    const number = (value: Prisma.Decimal | null): number | null => value && Number(value);
-    return {
-      offered: [offered.offer.punctualityDiscountPct, offered.offer.interestRatePctMonthly],
-      renewed: [number(row.punctualityDiscountPct), number(row.interestRatePctMonthly)],
-      standard: number(row.standardPunctualityDiscountPct),
-      cancellation: number(row.cancellationFeePct),
-    };
-  };
   const withoutPunctuality = {
     punctualityDiscountPct: null,
     standardPunctualityDiscountPct: null,

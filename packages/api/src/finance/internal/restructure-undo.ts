@@ -1,3 +1,4 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
 import type { Prisma } from "@lazuli/db";
 import { createHash } from "node:crypto";
 import { saoPauloDateOnly } from "@lazuli/domain";
@@ -130,9 +131,9 @@ function installmentBlock(after: InstallmentState, row: InstallmentRow | undefin
   const adjustmentIds = current.adjustmentIds.filter((id) => !ignored.includes(id));
   const name = `Parcela ${current.sequenceNumber}`;
   if (current.paidCents > after.paidCents)
-    return `${name} recebeu pagamento depois desta alteração. Estorne o pagamento primeiro.`;
+    return `${name} recebeu pagamento depois desta alteração. Cancele o recebimento primeiro.`;
   if (current.paidCents < after.paidCents)
-    return `${name} teve pagamento estornado depois desta alteração. Faça um novo remanejamento.`;
+    return `${name} teve recebimento cancelado ou devolvido depois desta alteração. Faça um novo remanejamento.`;
   if (current.waived !== after.waived)
     return `${name} foi dispensada depois desta alteração. Faça um novo remanejamento.`;
   if (!sameIds(current.agreementIds, after.agreementIds))
@@ -277,8 +278,8 @@ async function restore(
     active.map(([id]) => id),
   );
   const { endsOn, ...fields } = undo.contract.before;
-  if (Object.keys(undo.contract.before).length > 0)
-    await database.contract.update({
+  if (Object.keys(undo.contract.before).length > 0) {
+    const { studentId } = await database.contract.update({
       where: { id: contractId },
       data: {
         ...fields,
@@ -286,7 +287,10 @@ async function restore(
           endsOn: endsOn === null ? null : toDateOnly(String(endsOn)),
         }),
       },
+      select: { studentId: true },
     });
+    await settleRegistrations(database, [studentId]);
+  }
   for (const row of undo.terms ?? [])
     await saveInstallmentTerms(database, { installmentId: row.id, stored: row.before });
   // Created rows leave first, so nothing restored can meet them.

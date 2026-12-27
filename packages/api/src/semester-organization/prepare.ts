@@ -1,3 +1,4 @@
+import { inheritPlacementRisk } from "@lazuli/db/placement-risk";
 import type { Prisma, Period } from "@lazuli/db";
 import { readNextActiveStageIds } from "@lazuli/db/formation";
 import { saoPauloDateOnly } from "@lazuli/domain";
@@ -332,8 +333,15 @@ async function persistPreparedProgress(
       trackEnded,
     }),
   });
+  if (previous) await inheritRisk(context, { previous, id: row.id });
   await recordPlacementRevision(context, { id: row.id, action: "INHERITED" });
 }
+
+const inheritRisk = (
+  { database }: OrganizationContext,
+  { previous, id }: { previous: Placement; id: string },
+): Promise<void> =>
+  inheritPlacementRisk(database, { from: previous.id, to: id, studentId: previous.studentId });
 
 function preparedPlacementData(
   context: OrganizationContext,
@@ -513,6 +521,7 @@ async function carryWaitingPlacement(
       recordedById: context.staffUser.id,
     },
   });
+  await inheritRisk(context, { previous, id: row.id });
   await recordPlacementRevision(context, { id: row.id, action: "CARRIED_FORWARD" });
   return true;
 }

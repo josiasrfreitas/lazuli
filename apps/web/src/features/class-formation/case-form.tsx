@@ -15,6 +15,7 @@ import { formatDateOnlyBR } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
 import { SelectControl, TextControl } from "~/features/classes/form-controls";
 import { Choices, dateOnly } from "~/features/class-formation/shared";
+import { riskKey, riskName, type OpenRisk } from "./risk-names";
 import styles from "./forms.module.css";
 import { useStaffAccess } from "~/lib/staff-access-context";
 
@@ -28,6 +29,8 @@ type Props = {
   hasRequest?: boolean;
   hasRisk?: boolean;
   hasBlock?: boolean;
+  /** The open risks on the screen, with the period of each. */
+  risks?: OpenRisk[];
   mode: "teacher" | "signal" | "intervention";
   /** Which record to start from, when it is not the first of its mode. */
   initialKind?: Kind;
@@ -128,6 +131,7 @@ type EntryProps = Pick<
   | "hasBlock"
   | "hasRequest"
   | "hasRisk"
+  | "risks"
   | "financeHref"
   | "initialKind"
 > & {
@@ -142,6 +146,7 @@ const emptyDraft = {
   riskReason: "",
   verbalReport: "",
   reassessment: "",
+  risks: "",
   reference: "",
 };
 type Draft = typeof emptyDraft;
@@ -152,7 +157,20 @@ type FieldBinding = {
   error: string | undefined;
   onChange: (value: string) => void;
 };
-type FieldsProps = { kind: Kind; field: (name: DraftField) => FieldBinding };
+type FieldsProps = {
+  kind: Kind;
+  field: (name: DraftField) => FieldBinding;
+  risks: OpenRisk[] | undefined;
+};
+const EVERY_RISK = "every";
+/** One open risk is the one resolved; among several, somebody has to say which. */
+function resolvedRisks({ reassessment, risks }: Draft, open: OpenRisk[]): object {
+  if (reassessment !== "RESOLVED" || open.length === 0) return {};
+  const every = open.length === 1 || risks === EVERY_RISK;
+  return {
+    risks: open.filter((risk) => every || riskKey(risk) === risks).map(({ id }) => id),
+  };
+}
 function financialReference(
   value: string,
 ): { type: string | undefined; id: string | undefined } | undefined {
@@ -168,22 +186,23 @@ function caseInput(values: {
   semesterId: string;
   eventId: string;
   version: number | undefined;
+  risks: OpenRisk[] | undefined;
 }): object {
-  const { kind, draft, version, ...base } = values;
+  const { kind, draft, version, risks = [], ...base } = values;
   const shared = { ...base, kind, narrative: draft.narrative };
-  return { ...shared, ...eventDetails(kind, { draft, version }) };
+  return { ...shared, ...eventDetails(kind, { draft, version, risks }) };
 }
 
 function eventDetails(
   kind: Kind,
-  { draft, version }: { draft: Draft; version: number | undefined },
+  { draft, version, risks }: { draft: Draft; version: number | undefined; risks: OpenRisk[] },
 ): object {
   switch (kind) {
     case "RISK": {
       return riskDetails(draft);
     }
     case "REVIEW": {
-      return { version, reassessment: draft.reassessment };
+      return { version, reassessment: draft.reassessment, ...resolvedRisks(draft, risks) };
     }
     case "CHANGE_REQUEST": {
       return { version, outcome: draft.outcome };
@@ -253,7 +272,7 @@ export function CaseEntryForm(props: EntryProps): ReactElement {
     const base = { id: props.id, semesterId: props.semesterId, eventId };
     const input = props.validation.validate(
       formationCaseFormSchema,
-      caseInput({ kind, draft, ...base, version: props.version }),
+      caseInput({ kind, draft, risks: props.risks, ...base, version: props.version }),
     );
     if (input) props.onSave(input);
   }
@@ -287,7 +306,7 @@ export function CaseEntryForm(props: EntryProps): ReactElement {
         />
       )}
       <FormSection title={props.mode === "teacher" ? copyPt.flag : options[kind]}>
-        <EventFields kind={kind} field={field} />
+        <EventFields kind={kind} field={field} risks={props.risks} />
         {finance && (kind === "HANDOFF" || kind === "AGREEMENT") && (
           <div className="grid justify-items-start gap-2">
             <FinanceChoice id={props.id} required={kind === "AGREEMENT"} {...field("reference")} />
@@ -299,7 +318,7 @@ export function CaseEntryForm(props: EntryProps): ReactElement {
   );
 }
 
-function EventFields({ kind, field }: FieldsProps): ReactElement {
+function EventFields({ kind, field, risks }: FieldsProps): ReactElement {
   const [label, placeholder] = narratives[kind];
   return (
     <>
@@ -315,18 +334,7 @@ function EventFields({ kind, field }: FieldsProps): ReactElement {
           }}
         />
       )}
-      {kind === "REVIEW" && (
-        <Choices
-          {...field("reassessment")}
-          label={copyPt.howsTheExitRisk}
-          options={{
-            CONTINUES: copyPt.continues,
-            CHANGED: copyPt.changed,
-            RESOLVED: copyPt.resolved,
-          }}
-          error={field("reassessment").error && copyPt.selectTheRiskStatus}
-        />
-      )}
+      {kind === "REVIEW" && <ReviewFields field={field} risks={risks} />}
       <NarrativeField {...field("narrative")} label={label} placeholder={placeholder} />
       {kind === "HANDOFF" && (
         <TextControl
@@ -345,6 +353,36 @@ function EventFields({ kind, field }: FieldsProps): ReactElement {
               ? copyPt.eGUnansweredCall
               : copyPt.exampleFinancialCompanyReturnsFamilyFriday
           }
+        />
+      )}
+    </>
+  );
+}
+
+function ReviewFields({ field, risks = [] }: Omit<FieldsProps, "kind">): ReactElement {
+  const several = risks.length > 1;
+  return (
+    <>
+      <Choices
+        {...field("reassessment")}
+        label={copyPt.howsTheExitRisk}
+        options={{
+          CONTINUES: copyPt.continues,
+          CHANGED: copyPt.changed,
+          RESOLVED: copyPt.resolved,
+        }}
+        error={field("reassessment").error && copyPt.selectTheRiskStatus}
+      />
+      {!several && risks.map((risk) => <p key={riskKey(risk)}>{riskName(risk)}</p>)}
+      {several && field("reassessment").value === "RESOLVED" && (
+        <Choices
+          {...field("risks")}
+          label={copyPt.renewalWhichRisk}
+          options={{
+            ...Object.fromEntries(risks.map((risk) => [riskKey(risk), riskName(risk)])),
+            [EVERY_RISK]: copyPt.allMasculine,
+          }}
+          error={field("risks").error && copyPt.renewalChooseRisk}
         />
       )}
     </>

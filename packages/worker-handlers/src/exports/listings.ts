@@ -38,10 +38,10 @@ const weekdays: Record<string, string> = {
 const origin = {
   TUITION: "Mensalidade",
   ENROLLMENT_FEE: "Taxa de matrícula",
-  MATERIAL: "Material",
-  OTHER: "Outro",
+  MATERIAL: "Livro",
+  OTHER: "Avulsa",
 };
-/** The same name the screens show: what staff wrote replaces "Outro" and completes the others. */
+/** The same name the screens show: what staff wrote replaces "Avulsa" and completes the others. */
 function chargeName(row: {
   origin: keyof typeof origin;
   description?: string | null | undefined;
@@ -278,6 +278,7 @@ function contractExport(
       "Parcelas pagas",
       "Bolsa",
       "Situação financeira",
+      "Vencido hoje",
       "Renovação pendente",
       "Material pendente",
     ],
@@ -296,10 +297,11 @@ function contractExport(
           {
             EM_DIA: text("Em dia", "success"),
             QUITADO: text("Quitado", "success"),
-            INADIMPLENTE: text("Inadimplente", "danger"),
+            INADIMPLENTE: text("Com vencido", "danger"),
             SEM_SALDO: text("Sem saldo a cobrar", "muted"),
             CANCELADO: text("Cancelado", "muted"),
           }[contract.status],
+          money(contract.overdueTodayCents ?? 0),
           contract.renewalPending ? text("Sim", "warning") : "Não",
           contract.materialDue ?? "",
         ]),
@@ -322,10 +324,11 @@ function installmentExport(
       "Valor previsto",
       "Valor pago",
       "Saldo",
+      "Vencido hoje",
       "Situação",
     ],
     async (page) => {
-      const result = await finance(db, actor).installments({ ...filters, page }, now);
+      const result = await finance(db, actor).installmentsToday({ ...filters, page }, now);
       const rows = "groups" in result ? result.groups.flatMap((group) => group.rows) : result.rows;
       return {
         ...result,
@@ -338,6 +341,7 @@ function installmentExport(
           money(row.expectedAmountCents),
           money(row.paidAmountCents),
           money(row.collectibleBalanceCents),
+          row.owedTodayCents === undefined ? "" : money(row.owedTodayCents),
           installmentStatus(row, today),
         ]),
       };

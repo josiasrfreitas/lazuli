@@ -14,11 +14,17 @@ export type StudentRemovalFinance = {
   payers: string[];
 };
 
-/** Holds the charges of these orders so that no payment lands on them meanwhile. */
+/**
+ * Holds these orders so that no payment lands on them meanwhile. The orders come first, as in the
+ * commands that correct or remove a charge; the opposite order would let the two deadlock.
+ */
 export async function lockOrderInstallments(
   database: TransactionClient,
   orderIds: string[],
 ): Promise<void> {
+  await database.$queryRaw`
+    SELECT id FROM "Order" WHERE id = ANY(${orderIds}::uuid[]) ORDER BY id FOR UPDATE
+  `;
   const installments = await database.installment.findMany({
     where: { orderId: { in: orderIds } },
     select: { id: true },

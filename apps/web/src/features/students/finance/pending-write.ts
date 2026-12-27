@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-const PREFIX = "lazuli:student-ledger:";
+/** Among the typed drafts, so it leaves with them when the person at the computer changes. */
+const PREFIX = "lazuli:typed:sent:";
 const schema = z.object({ commandId: z.string(), text: z.string() });
 
 /** Left behind only when the page dies before the answer. */

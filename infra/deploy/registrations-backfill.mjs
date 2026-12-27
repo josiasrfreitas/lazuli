@@ -1,9 +1,12 @@
 // One student at a time: what create-registrations.mjs would create or undo, and the writing of it.
-// Classes follow the same rule as the student's page, so the page shows the same before and after.
-import { linkClasses } from "../../packages/domain/src/registration-links.ts";
+// Creating is the application's own function, so both always leave the same registrations.
+import {
+  lockStudents,
+  planStudents,
+  syncRegistrations,
+} from "../../packages/db/src/registration-sync.ts";
 
-// Taken before reading, so nothing below changes until the end of the transaction: new contracts,
-// classes and registrations wait on the student, and edits wait on their own rows.
+// Edits by a version of the application that does not take the first lock wait on the rows.
 const LOCKS = [
   'SELECT id FROM "Student" WHERE id = $1 FOR UPDATE',
   'SELECT id FROM "Contract" WHERE student_id = $1 ORDER BY id FOR NO KEY UPDATE',
@@ -15,223 +18,183 @@ const LOCKS = [
 ];
 
 export async function lockStudent(query, studentId) {
+  await lockStudents(query, [studentId]);
   for (const sql of LOCKS) await query(sql, [studentId]);
 }
 
-// The same rows, dates and exclusions as the page's own reading (student-ledger-query.ts).
-const FACTS = `
-WITH live AS (SELECT * FROM registrations WHERE student_id = $1 AND deleted_at IS NULL)
-SELECT
-  (SELECT coalesce(json_agg(json_build_object(
-    'id', id,
-    'registrationId', (SELECT live.id FROM live WHERE live.id = contract.registration_id),
-    'free', registration_id IS NULL
-      AND NOT EXISTS (SELECT 1 FROM registrations taken WHERE taken.id = contract.id),
-    'renewedFromId', renewed_from_id,
-    'start', starts_on,
-    'end', coalesce((terminated_at AT TIME ZONE 'America/Sao_Paulo')::date, ends_on)
-  ) ORDER BY id), '[]') FROM "Contract" contract
-    WHERE student_id = $1 AND deleted_at IS NULL) AS contracts,
-  (SELECT coalesce(json_agg(json_build_object(
-    'id', stay.id,
-    'from', stay.entry_date,
-    'to', coalesce(stay.exit_date, greatest(period.end_date, stay.entry_date)),
-    'exit', stay.exit_date,
-    'free', NOT EXISTS (SELECT 1 FROM registrations taken WHERE taken.id = stay.id)
-  ) ORDER BY stay.entry_date, stay.id), '[]')
-    FROM "Enrollment" stay
-    JOIN "Class" class ON class.id = stay.class_id AND class.deleted_at IS NULL
-    JOIN "Semester" period ON period.id = class.semester_id
-    WHERE stay.student_id = $1 AND stay.deleted_at IS NULL
-      AND NOT EXISTS (
-        SELECT 1 FROM registration_enrollments link JOIN live ON live.id = link.registration_id
-        WHERE link.enrollment_id = stay.id
-      )) AS stays,
-  (SELECT coalesce(json_agg(json_build_object('start', starts_on, 'end', ends_on)), '[]') FROM live
-    WHERE NOT EXISTS (SELECT 1 FROM "Contract" WHERE registration_id = live.id)
-      AND NOT EXISTS (SELECT 1 FROM registration_enrollments WHERE registration_id = live.id)
-  ) AS waiting`;
-
-/** What to create for a student. Whatever is not certain goes to "pending" and is left alone. */
+/** Without any lock. Whatever is not certain goes to "pending" and is left alone. */
 export async function planStudent(query, studentId) {
-  const [facts] = await query(FACTS, [studentId]);
-  const plan = { registrations: [], links: [], pending: [] };
-  const registrationOf = new Map();
-  for (const { id, registrationId, free } of facts.contracts) {
-    if (registrationId) registrationOf.set(id, registrationId);
-    else if (free) registrationOf.set(id, id);
-    // Somebody deleted its registration, or the id is in use: not for a script to decide.
-    else plan.pending.push({ kind: "contract", id, reason: "REGISTRATION_DELETED", contracts: [] });
-  }
-  const links = linkClasses({
-    contracts: facts.contracts.filter(({ start, end }) => start && end),
-    stays: facts.stays,
-  });
-  const undated = facts.contracts.filter(({ start, end }) => !start || !end);
-  for (const [index, link] of links.entries())
-    placeStay(plan, { stay: facts.stays[index], link, undated, registrationOf, facts });
-  addContracts(plan, { facts, registrationOf });
-  return plan;
+  const [plan] = await planStudents(query, [studentId]);
+  return report(plan);
 }
 
-function placeStay(plan, { stay, link, undated, registrationOf, facts }) {
-  const doubt = doubtAbout({ stay, link, undated, registrationOf, facts });
-  if (doubt) {
-    plan.pending.push({ kind: "class", id: stay.id, ...doubt });
-    return;
-  }
-  if (link.contractIds.length > 0) {
-    const reason = link.contractIds.length > 1 ? "THROUGH_RENEWAL" : "IN_TERM";
-    for (const id of link.contractIds)
-      plan.links.push({ registration_id: registrationOf.get(id), enrollment_id: stay.id, reason });
-    return;
-  }
-  const reason = "CLASS_WITHOUT_CONTRACT";
-  plan.links.push({ registration_id: stay.id, enrollment_id: stay.id, reason });
-  plan.registrations.push({
-    id: stay.id,
-    starts_on: stay.from,
-    ends_on: stay.to,
-    ended_on: stay.exit,
-    renewed_from_id: null,
-    reason: `${reason}, classes: 1`,
-  });
+/** The student as they were and as the run leaves them: what an undo needs, and nothing else. */
+export async function writeStudent(query, { studentId, runId }) {
+  const before = await stateOf(query, studentId);
+  const [plan] = await syncRegistrations(query, { studentIds: [studentId], runId });
+  const after = await stateOf(query, studentId);
+  if (JSON.stringify(before) !== JSON.stringify(after))
+    await query(KEEP, [keyOf(runId, studentId), JSON.stringify({ before, after })]);
+  return report(plan);
 }
 
-/** Why a class cannot be placed for certain; null when it can. */
-function doubtAbout({ stay, link, undated, registrationOf, facts }) {
-  const ids = (rows) => rows.map(({ id }) => id);
-  if (link.reason === "SIMULTANEOUS_CONTRACTS") {
-    const around = facts.contracts.filter(
-      ({ start, end }) => start && end && start <= stay.to && end >= stay.from,
-    );
-    return { reason: link.reason, contracts: ids(around) };
-  }
-  if (undated.length > 0) return { reason: "CONTRACT_WITHOUT_DATES", contracts: ids(undated) };
-  if (link.contractIds.length > 0) {
-    const lost = link.contractIds.filter((id) => !registrationOf.has(id));
-    return lost.length > 0 ? { reason: "REGISTRATION_DELETED", contracts: lost } : null;
-  }
-  if (!stay.free) return { reason: "REGISTRATION_DELETED", contracts: [] };
-  if (stay.to < stay.from) return { reason: "DATES_REVERSED", contracts: [] };
-  const awaited = facts.waiting.some(
-    ({ start, end }) => (!start || start <= stay.to) && (!end || end >= stay.from),
-  );
-  return awaited ? { reason: "REGISTRATION_WITHOUT_CLASS", contracts: [] } : null;
-}
-
-function addContracts(plan, { facts, registrationOf }) {
-  for (const { id, registrationId, free, renewedFromId } of facts.contracts) {
-    if (registrationId || !free) continue;
-    const classes = plan.links.filter((link) => link.registration_id === id).length;
-    plan.registrations.push({
-      id,
-      contract_id: id,
-      starts_on: null,
-      ends_on: null,
-      ended_on: null,
-      renewed_from_id: registrationOf.get(renewedFromId) ?? null,
-      reason: `CONTRACT, classes: ${classes}`,
-    });
-  }
-}
-
-export async function writePlan(query, { studentId, runId, plan }) {
-  await query(
-    `INSERT INTO registrations (id, created_at, updated_at, student_id, starts_on, ends_on, ended_on,
-       renewed_from_id, backfill_run_id, backfill_reason)
-     SELECT id, now(), now(), $1, starts_on, ends_on, ended_on, renewed_from_id, $2, reason
-     FROM json_to_recordset($3::json) AS made(id uuid, starts_on date, ends_on date, ended_on date,
-       renewed_from_id uuid, reason text)`,
-    [studentId, runId, JSON.stringify(plan.registrations)],
-  );
-  await query(
-    `UPDATE "Contract" SET registration_id = id
-     WHERE id = ANY($1::uuid[]) AND registration_id IS NULL`,
-    [plan.registrations.flatMap((row) => row.contract_id ?? [])],
-  );
-  await query(
-    `INSERT INTO registration_enrollments
-       (registration_id, enrollment_id, backfill_run_id, backfill_reason)
-     SELECT registration_id, enrollment_id, $1, reason
-     FROM json_to_recordset($2::json) AS made(registration_id uuid, enrollment_id uuid, reason text)`,
-    [runId, JSON.stringify(plan.links)],
-  );
-}
-
-// "changed" is anything that did not come from the run: an edit, a deletion, a charge, a contract
-// put in or taken out, a renewal, or a class taken out (the reason keeps how many there were).
-const MADE = `
-SELECT made.id, made.renewed_from_id AS "renewedFromId",
-  made.updated_at <> made.created_at OR made.deleted_at IS NOT NULL
-  OR made.created_by_id IS NOT NULL OR made.updated_by_id IS NOT NULL
-  OR EXISTS (SELECT 1 FROM "Order" WHERE registration_id = made.id)
-  OR EXISTS (SELECT 1 FROM "Contract" WHERE registration_id = made.id AND id <> made.id)
-  OR (made.backfill_reason LIKE 'CONTRACT,%' AND NOT EXISTS (
-    SELECT 1 FROM "Contract" WHERE id = made.id AND registration_id = made.id))
-  OR EXISTS (SELECT 1 FROM registrations renewal WHERE renewal.renewed_from_id = made.id
-    AND renewal.backfill_run_id IS DISTINCT FROM $2::uuid)
-  OR substring(made.backfill_reason FROM 'classes: ([0-9]+)$')::int <> (
-    SELECT count(*) FROM registration_enrollments link
-    WHERE link.registration_id = made.id AND link.backfill_run_id = $2::uuid) AS changed
-FROM registrations made
-WHERE made.student_id = $1 AND made.backfill_run_id = $2::uuid ORDER BY made.id`;
-
-const LINKS = `
-SELECT link.registration_id AS "registrationId", link.enrollment_id AS "enrollmentId",
-  link.backfill_run_id IS NOT DISTINCT FROM $2::uuid AS "ofRun"
-FROM registration_enrollments link
-JOIN "Enrollment" stay ON stay.id = link.enrollment_id AND stay.student_id = $1`;
-
-/**
- * What an undo removes. A registration somebody changed stays, and so does what it leans on: the
- * one it renews and the ones that share a class with it, or the page would lose part of the story.
- */
-export async function planUndo(query, { studentId, runId }) {
-  const made = await query(MADE, [studentId, runId]);
-  const links = await query(LINKS, [studentId, runId]);
-  const kept = new Set(made.filter((row) => row.changed).map((row) => row.id));
-  const isTouched = (enrollmentId) =>
-    links.some(
-      (link) =>
-        link.enrollmentId === enrollmentId && (!link.ofRun || kept.has(link.registrationId)),
-    );
-  for (let before = -1; before !== kept.size;) {
-    before = kept.size;
-    for (const { id, renewedFromId } of made) {
-      if (kept.has(id) && made.some((row) => row.id === renewedFromId)) kept.add(renewedFromId);
-      if (links.some((link) => link.registrationId === id && isTouched(link.enrollmentId)))
-        kept.add(id);
-    }
-  }
+/** Every change on its own, in fixed words and identifiers. A student deleted meanwhile has none. */
+function report(plan) {
+  const { pending = [] } = plan ?? {};
+  const rows = (name) => plan?.[name] ?? [];
   return {
-    registrations: made.filter((row) => !kept.has(row.id)).map((row) => row.id),
-    links: links.filter((link) => link.ofRun && !isTouched(link.enrollmentId)),
-    pending: made
-      .filter((row) => kept.has(row.id))
-      .map(({ id, changed }) => ({
-        kind: "registration",
-        id,
-        reason: changed ? "CHANGED_AFTERWARDS" : "USED_BY_A_CHANGED_ONE",
-        contracts: [],
-      })),
+    registrations: rows("create").map(({ id, reason }) => `create registration ${id}: ${reason}`),
+    links: rows("link").map((row) => `link class ${row.enrollmentId} to ${row.registrationId}`),
+    corrections: [
+      ...rows("attach").map((row) => `put contract ${row.contractId} in ${row.registrationId}`),
+      ...rows("update").map((row) => `correct the period or renewal of registration ${row.id}`),
+      ...rows("unlink").map((row) => `unlink class ${row.enrollmentId} of ${row.registrationId}`),
+      ...rows("drop").map((id) => `remove registration ${id}, taken over by its contract`),
+      ...rows("raise").map((id) => `bring the open risk to registration ${id}`),
+      ...rows("flags").map(
+        (row) => `${row.active ? "open" : "hand over"} the risk of proposal ${row.placementId}`,
+      ),
+    ],
+    pending,
   };
 }
 
-export async function writeUndo(query, { runId, plan }) {
+// Kept as an activity record that no screen shows, so it needs no table of its own.
+const keyOf = (runId, studentId) => `registrations-backfill:${runId}:${studentId}`;
+const KEEP = `
+INSERT INTO "ActivityEvent" (id, created_at, updated_at, deleted_at, actor_name, area, action, title,
+  subject_type, subject_name, description, deduplication_key)
+VALUES (gen_random_uuid(), now(), now(), now(), 'create-registrations', 'STUDENTS',
+  'registrations.backfill', 'Matrículas anteriores', 'school', 'Matrículas', $2, $1)`;
+export const OF_RUN = `
+SELECT split_part(deduplication_key, ':', 3) AS id FROM "ActivityEvent"
+WHERE deduplication_key LIKE 'registrations-backfill:' || $2 || ':%'
+  AND split_part(deduplication_key, ':', 3) > $1 ORDER BY 1`;
+
+/** All that a run may touch, and what somebody may have rested on it since. */
+const STATE = `
+SELECT json_build_object(
+  'registrations', (SELECT coalesce(json_agg(reg ORDER BY reg.id), '[]')
+    FROM registrations reg WHERE reg.student_id = $1),
+  'links', (SELECT coalesce(json_agg(link ORDER BY link.registration_id, link.enrollment_id), '[]')
+    FROM registration_enrollments link JOIN registrations reg ON reg.id = link.registration_id
+    WHERE reg.student_id = $1),
+  'contracts', (SELECT coalesce(json_agg(json_build_object('id', id, 'registration_id', registration_id)
+    ORDER BY id), '[]') FROM "Contract" WHERE student_id = $1),
+  'placements', (SELECT coalesce(json_agg(json_build_object('id', id, 'risk', exit_risk_active)
+    ORDER BY id), '[]') FROM "SemesterPlacement" WHERE student_id = $1),
+  'orders', (SELECT coalesce(json_agg(json_build_object('id', orders.id, 'registration', reg.id)
+    ORDER BY orders.id), '[]') FROM "Order" orders
+    JOIN registrations reg ON reg.id = orders.registration_id WHERE reg.student_id = $1),
+  'changes', (SELECT coalesce(json_agg(change.id ORDER BY change.id), '[]')
+    FROM student_ledger_changes change WHERE change.student_id = $1 AND EXISTS (
+      SELECT 1 FROM registrations reg WHERE reg.student_id = $1
+        AND (strpos(change.enrollments::text, reg.id::text) > 0
+          OR strpos(change.charges::text, reg.id::text) > 0)))
+) AS state`;
+
+async function stateOf(query, studentId) {
+  const [{ state }] = await query(STATE, [studentId]);
+  return state;
+}
+
+/**
+ * What brings the student back to how they were before the run. It is all or nothing: when anything
+ * the run left was changed since, by staff, by the application or by a later run, only a person can
+ * tell what should stay.
+ */
+export async function planUndo(query, { studentId, runId }) {
+  const [kept] = await query(
+    'SELECT description FROM "ActivityEvent" WHERE deduplication_key = $1',
+    [keyOf(runId, studentId)],
+  );
+  const nothing = { registrations: [], links: [], corrections: [], pending: [] };
+  if (!kept) return nothing;
+  const { before, after } = JSON.parse(kept.description);
+  if (JSON.stringify(await stateOf(query, studentId)) !== JSON.stringify(after))
+    return {
+      ...nothing,
+      pending: [{ kind: "student", id: studentId, reason: "CHANGED_AFTERWARDS", contracts: [] }],
+    };
+  const back = {
+    registrations: difference(before.registrations, after.registrations),
+    links: difference(before.links, after.links, linkKey),
+    contracts: difference(before.contracts, after.contracts),
+    placements: difference(before.placements, after.placements),
+  };
+  const { registrations, links, contracts, placements } = back;
+  return {
+    registrations: registrations.gone.map(({ id }) => `remove registration ${id}`),
+    links: links.gone.map((row) => `unlink class ${row.enrollment_id} of ${row.registration_id}`),
+    corrections: [
+      ...registrations.back.map(({ id }) => `bring registration ${id} back as it was`),
+      ...links.back.map((row) => `link class ${row.enrollment_id} to ${row.registration_id} again`),
+      ...contracts.back
+        .filter((row) => !registrations.gone.some(({ id }) => id === registrationIn(after, row.id)))
+        .map(({ id }) => `bring contract ${id} back as it was`),
+      ...placements.back.map(({ id }) => `bring the risk of proposal ${id} back as it was`),
+    ],
+    pending: [],
+    back,
+  };
+}
+
+const linkKey = (row) => `${row.registration_id} ${row.enrollment_id}`;
+const registrationIn = ({ contracts }, contractId) =>
+  contracts.find(({ id }) => id === contractId)?.registration_id;
+
+/** "back" is what has to be as it was; "gone", what was not there. */
+function difference(before, after, key = ({ id }) => id) {
+  const [then, now] = [before, after].map((rows) => new Map(rows.map((row) => [key(row), row])));
+  return {
+    back: before.filter((row) => JSON.stringify(now.get(key(row))) !== JSON.stringify(row)),
+    gone: after.filter((row) => !then.has(key(row))),
+  };
+}
+
+const COLUMNS =
+  "created_at updated_at deleted_at student_id starts_on ends_on ended_on renewed_from_id risk created_by_id updated_by_id backfill_run_id backfill_reason".split(
+    " ",
+  );
+const RESTORE = `
+INSERT INTO registrations (id, ${COLUMNS.join(", ")})
+SELECT id, ${COLUMNS.join(", ")} FROM json_populate_recordset(NULL::registrations, $1::json)
+ON CONFLICT (id) DO UPDATE SET ${COLUMNS.map((name) => `${name} = excluded.${name}`).join(", ")}`;
+
+export async function writeUndo(query, { studentId, runId, plan: { back } }) {
+  if (!back) return;
+  const { registrations, links, contracts, placements } = back;
   await query(
-    `DELETE FROM registration_enrollments link USING json_to_recordset($2::json)
-       AS gone("registrationId" uuid, "enrollmentId" uuid)
-     WHERE link.registration_id = gone."registrationId"
-       AND link.enrollment_id = gone."enrollmentId" AND link.backfill_run_id = $1`,
-    [runId, JSON.stringify(plan.links)],
+    `DELETE FROM registration_enrollments link
+     USING json_populate_recordset(NULL::registration_enrollments, $1::json) gone
+     WHERE link.registration_id = gone.registration_id AND link.enrollment_id = gone.enrollment_id`,
+    [JSON.stringify([...links.gone, ...links.back])],
+  );
+  await query('UPDATE "Contract" SET registration_id = NULL WHERE id = ANY($1::uuid[])', [
+    contracts.back.map(({ id }) => id),
+  ]);
+  await query(RESTORE, [JSON.stringify(registrations.back)]);
+  await query(
+    `UPDATE "Contract" SET registration_id = was.registration_id
+     FROM json_to_recordset($1::json) AS was(id uuid, registration_id uuid)
+     WHERE "Contract".id = was.id`,
+    [JSON.stringify(contracts.back)],
+  );
+  await query("DELETE FROM registrations WHERE id = ANY($1::uuid[])", [
+    registrations.gone.map(({ id }) => id),
+  ]);
+  await query(
+    `INSERT INTO registration_enrollments
+     SELECT * FROM json_populate_recordset(NULL::registration_enrollments, $1::json)`,
+    [JSON.stringify(links.back)],
   );
   await query(
-    'UPDATE "Contract" SET registration_id = NULL WHERE registration_id = ANY($1::uuid[])',
-    [plan.registrations],
+    `UPDATE "SemesterPlacement" SET exit_risk_active = was.risk
+     FROM json_to_recordset($1::json) AS was(id uuid, risk boolean)
+     WHERE "SemesterPlacement".id = was.id`,
+    [JSON.stringify(placements.back)],
   );
-  await query("DELETE FROM registrations WHERE id = ANY($1::uuid[]) AND backfill_run_id = $2", [
-    plan.registrations,
-    runId,
+  await query('DELETE FROM "ActivityEvent" WHERE deduplication_key = $1', [
+    keyOf(runId, studentId),
   ]);
 }

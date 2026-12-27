@@ -117,7 +117,9 @@ void it("removes a fee with its reason and what was seen", async () => {
   );
   await settle(() => type("#remove-charge-reason", "Lançada por engano"));
   await settle(() => press("Excluir"));
-  const { commandId: _, ...input } = contractEnrollmentFeeInputSchema.parse(sent[0]!.input);
+  const { commandId: _commandId, ...input } = contractEnrollmentFeeInputSchema.parse(
+    sent[0]!.input,
+  );
   assert.deepEqual(input, {
     contractId: id(5),
     fee: null,

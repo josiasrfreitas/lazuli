@@ -67,7 +67,7 @@ export function Standing({
             : formatAttendancePercent(academics.attendance)}
         </Fact>
         {finance && (
-          <Fact label={copyPt.delayed} attention={finance.overdueCents > 0}>
+          <Fact label={copyPt.blocksOverdue} attention={finance.overdueCents > 0}>
             {finance.overdueCents > 0
               ? formatBRLFromCents(finance.overdueCents)
               : copyPt.continuityNothingOverdue}
