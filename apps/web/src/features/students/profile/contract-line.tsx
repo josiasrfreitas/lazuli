@@ -53,7 +53,7 @@ const STATUS: Record<StudentContract["status"], { label: string; variant: BadgeV
   CURRENT: { label: copyPt.current, variant: "success" },
   UPCOMING: { label: copyPt.contractStatusUpcoming, variant: "info" },
   ENDED: { label: copyPt.contractStatusEnded, variant: "neutral" },
-  COMPLETED: { label: copyPt.contractStatusCompleted, variant: "neutral" },
+  COMPLETED: { label: copyPt.completed, variant: "neutral" },
   TERMINATED: { label: copyPt.contractStatusTerminated, variant: "warning" },
   PAUSED: { label: copyPt.contractStatusPaused, variant: "warning" },
 };

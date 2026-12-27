@@ -147,6 +147,12 @@
   font-size: var(--lz-text-caption);
 }
 
+/* In the footer, where every line takes one from the fields. */
+.after {
+  display: grid;
+  gap: 0.125rem;
+}
+
 .account > p {
   line-height: 1.45;
 }
@@ -217,6 +223,7 @@
   border-bottom: 1px solid var(--border-subtle);
   padding-block: 0.0625rem 0.4375rem;
   cursor: pointer;
+  font-size: var(--lz-text-control);
   line-height: 1.4;
 }
 
