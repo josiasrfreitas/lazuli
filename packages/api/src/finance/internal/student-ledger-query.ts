@@ -106,7 +106,12 @@ export type LedgerRows = {
 export const NO_METHOD = "NOT_INFORMED";
 
 /** One student by id, or by the column of a query over several. */
-type Reader = { studentId: string | Prisma.Sql; today: string };
+type Reader = {
+  studentId: string | Prisma.Sql;
+  today: string;
+  /** Only these charges, for who needs nothing of the others; all of them when left out. */
+  chargeIds?: readonly string[] | undefined;
+};
 
 /** The rows of the student that the rest is found by. */
 const ownRows = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.sql`
@@ -225,7 +230,7 @@ const receiptsJson = Prisma.sql`
         ) found) receipt where receipt.place = 1)
 `;
 
-const chargesJson = (): Prisma.Sql => Prisma.sql`
+const chargesJson = ({ chargeIds }: Pick<Reader, "chargeIds">): Prisma.Sql => Prisma.sql`
       'charges', (select coalesce(json_agg(json_build_object(
         'id', installment.id,
         'kind', "order".kind,
@@ -281,6 +286,7 @@ const chargesJson = (): Prisma.Sql => Prisma.sql`
         join "Order" "order" on "order".id = own_order.id
         join "Installment" installment on installment.order_id = "order".id
           and installment.deleted_at is null and installment.excess_of_id is null
+          ${chargeIds ? Prisma.sql`and installment.id = any(${chargeIds}::uuid[])` : Prisma.empty}
         left join "MaterialOrder" material on material.order_id = "order".id)
 `;
 
@@ -354,7 +360,7 @@ const ledgerSql = (input: Reader): Prisma.Sql => Prisma.sql`
       'linking', ${Prisma.raw(REGISTRATION_FACTS)},
       ${agreementsJson()},
       ${staysJson(input)},
-      ${chargesJson()},
+      ${chargesJson(input)},
       ${moneyKeptJson(input)},
       ${optionsJson(input)}
     ) as ledger
@@ -372,12 +378,15 @@ export async function loadLedgerRows(
 /** The same reading for the students a list shows; `student` is the name each reading uses inside. */
 export async function loadLedgerRowsOf(
   database: Pick<FinanceDatabase, "$queryRaw">,
-  { studentIds, today }: { studentIds: readonly string[]; today: string },
+  {
+    studentIds,
+    ...reader
+  }: { studentIds: readonly string[] } & Pick<Reader, "today" | "chargeIds">,
 ): Promise<{ studentId: string; ledger: LedgerRows }[]> {
   if (studentIds.length === 0) return [];
   return database.$queryRaw`
     select listed.id as "studentId", own.ledger from "Student" listed
-    cross join lateral (${ledgerSql({ studentId: Prisma.sql`listed.id`, today })}) own
+    cross join lateral (${ledgerSql({ studentId: Prisma.sql`listed.id`, ...reader })}) own
     where listed.id = any(${studentIds}::uuid[])
   `;
 }
