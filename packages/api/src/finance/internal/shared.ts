@@ -37,6 +37,7 @@ export type FinanceDatabase = Pick<
   DatabaseClient,
   | "$kysely"
   | "$queryRaw"
+  | "$queryRawUnsafe"
   | "$executeRaw"
   | "address"
   | "guardian"

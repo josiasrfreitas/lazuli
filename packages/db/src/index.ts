@@ -3,6 +3,7 @@
  */
 
 export { createDbClient, db, type DatabaseClient, type TransactionClient } from "./client.js";
+export { linkAdjustments, type AdjustmentOwners } from "./adjustment-links.mjs";
 export type { DB as KyselyDatabase } from "./generated/kysely/types.js";
 export { Prisma } from "./generated/prisma/client.js";
 export { COURSE_CATALOG, seedCourseCatalog } from "./seed-course-catalog.js";
