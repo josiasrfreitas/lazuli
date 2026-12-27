@@ -13,6 +13,7 @@ import {
   type NextClass,
   type Study,
 } from "../../src/features/continuity/continuity-model.js";
+import { classLabel } from "../../src/features/continuity/continuity-action.js";
 import { rateCents, rateFromCents } from "../../src/features/contracts/contract-late-terms.js";
 import { dueOnOrAfter } from "../../src/features/contracts/contract-renewal-model.js";
 
@@ -182,6 +183,10 @@ void test("is named after what is missing: the contract, or only the class", () 
   assert.equal(continuityStep(ending, { ...study, proposal }), "RENEW");
   assert.equal(continuityStep(data({ overdueCents: 0, contracts: [] }), study), "REGISTER");
   assert.equal(continuityStep(data(null), study), "MOVE");
+  // Away from the card, the button itself says where to and from when.
+  assert.equal(classLabel(covering, study), "Passar para Dois em 01/08/2093");
+  assert.equal(classLabel(covering, { ...study, proposal }), "Rever entrada em Dois");
+  assert.equal(classLabel({ ...covering, classes: [] }, study), "Escolher turma");
 });
 
 void test("tells which situation ends by entering the class, and only when one does", () => {

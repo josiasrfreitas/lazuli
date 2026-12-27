@@ -1,4 +1,4 @@
-import { enrollmentMaterialOutlook, type MaterialOutlook } from "./upcoming-material.js";
+import { enrollmentMaterialOutlook, needsBook, type MaterialOutlook } from "./upcoming-material.js";
 import { Prisma } from "@lazuli/db/prisma";
 import { normalizeSearch, saoPauloDateOnly } from "@lazuli/domain";
 import { searchMatchSql } from "../../search.js";
@@ -68,8 +68,7 @@ function waitingMatches({
             SELECT 1 FROM "MaterialOrder" m WHERE m.order_id = o.id)`),
         ]
       : []),
-    // Books are planned in the contract.
-    ...(materialState === "PLANNED" ? [Prisma.sql`false`] : []),
+    ...(materialState === "PLANNED" ? [needsBook(Prisma.sql`r.student_id`)] : []),
     ...(query
       ? [
           Prisma.sql`(${searchMatchSql(Prisma.sql`s.full_name`, query)}

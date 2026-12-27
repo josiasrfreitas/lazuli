@@ -197,14 +197,20 @@ export function plannedClass(
   };
 }
 
+/** The class already decided or, without one, the one the screen will suggest. */
+export function nextClass(data: Continuity, study: Study | undefined): NextClass | null {
+  const { room } = plannedClass(study, data.classes);
+  const suggested = initialAnswer(study, data.classes).key;
+  return room ?? data.classes.find((item) => item.key === suggested) ?? null;
+}
+
 export function continuityStep(data: Continuity, study: Study | undefined): ContinuityStep {
-  const { room: planned, settled } = plannedClass(study, data.classes);
+  const { settled } = plannedClass(study, data.classes);
   const moving = settled || !study ? "REVIEW" : "MOVE";
   if (!data.finance) return moving;
   if (data.finance.contracts.length === 0) return "REGISTER";
-  // Without a class agreed on, the one the screen will suggest is what the contract has to cover.
-  const suggested = initialAnswer(study, data.classes).key;
-  const room = planned ?? data.classes.find((item) => item.key === suggested) ?? null;
+  // The contract has to cover the next class, agreed on or only suggested.
+  const room = nextClass(data, study);
   const { status, renewable } = contractSituation(data.finance.contracts, {
     today: data.today,
     ...periodToCover(data, { study, room }),
