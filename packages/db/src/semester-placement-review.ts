@@ -1,9 +1,11 @@
+import { settleRegistrations } from "./registrations.js";
 import type { TransactionClient } from "./client.js";
 import type { Prisma } from "./generated/prisma/client.js";
 
 /** Only what this module writes, so narrower module databases satisfy it. */
 export type PlacementReviewDatabase = Pick<
   TransactionClient,
+  | "$queryRaw"
   | "activityEvent"
   | "admissionCandidate"
   | "enrollment"
@@ -83,6 +85,7 @@ async function revokeEnrollment(
       data: { deletedAt: now },
     });
     await database.enrollment.update({ where: { id: row.enrollmentId }, data: { deletedAt: now } });
+    await settleRegistrations(database, [row.studentId]);
   }
 }
 async function recordRevision(

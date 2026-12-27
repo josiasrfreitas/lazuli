@@ -19,6 +19,7 @@ import { chargeTitle, factsChange, type Facts } from "./student-ledger-facts.js"
 import { assertStillOwed } from "./student-ledger-owed.js";
 import { reachLedger, type LedgerGoal } from "./student-ledger-write.js";
 import { resolvePayer } from "./orders.js";
+import { riskSentence } from "./student-ledger-risk.js";
 import { chargeVersion } from "./student-ledger-others.js";
 import { readStudentLedger } from "./student-ledger.js";
 import { sortStrings, type FinanceDatabase } from "./shared.js";
@@ -234,7 +235,8 @@ export async function saveStudentLedger(
   request: Request<SaveStudentLedgerInput>,
 ): Promise<StudentLedger> {
   const { database, values, actor, now } = request;
-  const { studentId, commandId, text } = values;
+  const { studentId, commandId } = values;
+  const text = riskSentence(values);
   const { ledger, repeated } = await begin(
     request,
     (values.others ?? []).map(({ chargeId }) => chargeId),
@@ -423,7 +425,7 @@ export async function revertStudentLedger(
   if (!first) throw badRequest("Esta alteração já foi desfeita.");
   const goals = await otherReversals(request, changes);
   const text = `${first.undone ? "Refeito" : "Desfeito"}: ${first.text}`;
-  const context = ledgerContext(database, { studentId, actor, now, text });
+  const context = ledgerContext(database, { studentId, actor, now, text, risks: null });
   const redone = first.undone;
   // Before the charges come back, or the book would find itself already sold.
   if (redone) await flipBooks(context, first);

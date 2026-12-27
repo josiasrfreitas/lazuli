@@ -15,6 +15,7 @@ import copyPt from "../../i18n/pt";
 import { trpc } from "~/lib/trpc";
 import { offerUndo, failureOf, useFailure } from "./commands";
 import type { Person } from "./model";
+import { riskKey, riskName } from "~/features/class-formation/risk-names";
 
 type ReasonCode = keyof typeof exitRiskReasonLabels;
 const LISTED = (Object.entries(exitRiskReasonLabels) as [ReasonCode, string][]).filter(
@@ -36,10 +37,12 @@ function useActId(): { current: () => string; spent: () => void } {
 export const mayFlag = (person: Person): boolean =>
   !person.entry && !person.exit && person.finishing !== "done";
 
+/** The risks that were on the screen, so another one is never closed along. */
+type Seen = Pick<Person, "version" | "risks">;
 type Risk = {
   busy: boolean;
   flag: (riskReason: ReasonCode, narrative: string) => Promise<boolean>;
-  retire: (version: number) => Promise<void>;
+  retire: (seen: Seen) => Promise<void>;
 };
 
 /** Signalling and retiring, each with one id for its retries and the page read again after. */
@@ -49,7 +52,7 @@ function useRisk(person: Person, semesterId: string): Risk {
   const failure = useFailure();
   const record = trpc.semesterOrganization.recordCase.useMutation();
   const refresh = (): Promise<void> => utils.semesterOrganization.invalidate();
-  const retire = async (version: number): Promise<void> => {
+  const retire = async ({ version, risks }: Seen): Promise<void> => {
     await record.mutateAsync({
       semesterId,
       id: person.id,
@@ -57,6 +60,7 @@ function useRisk(person: Person, semesterId: string): Risk {
       kind: "REVIEW",
       reassessment: "RESOLVED",
       version,
+      ...(risks.length > 0 && { risks: risks.map(({ id }) => id) }),
     });
     act.spent();
     await refresh();
@@ -65,7 +69,7 @@ function useRisk(person: Person, semesterId: string): Risk {
     // Signalling gives no version back: the way back reads the one now on record.
     utils.semesterOrganization.central.person
       .fetch({ semesterId, id: person.id }, { staleTime: 0 })
-      .then(({ person: now }) => retire(now.version))
+      .then(({ person: now }) => retire(now))
       .then(() => toastManager.add({ title: copyPt.renewalUndone, type: "job-success" }))
       .catch((error: Error) => failure(error));
   };
@@ -121,6 +125,53 @@ function OtherReason({ risk, done }: { risk: Risk; done: () => void }): ReactEle
   );
 }
 
+/** Taken off with one click, or by choosing the period when more than one is at risk. */
+function RemoveSignal({ person, risk }: { person: Person; risk: Risk }): ReactElement {
+  const [open, setOpen] = useState(false);
+  const failure = useFailure();
+  const { version, risks } = person;
+  const remove = (seen: Person["risks"]): void =>
+    void risk
+      .retire({ version, risks: seen })
+      .then(() => {
+        setOpen(false);
+        toastManager.add({ title: copyPt.renewalSignalRemoved, type: "job-success" });
+      })
+      .catch((error: Error) => failure(error));
+  if (risks.length <= 1)
+    return (
+      <Button disabled={risk.busy} onClick={() => remove(risks)} size="sm" variant="ghost">
+        {copyPt.renewalRemoveSignal}
+      </Button>
+    );
+  return (
+    <Popover onOpenChange={setOpen} open={open}>
+      <PopoverTrigger render={<Button size="sm" variant="ghost" />}>
+        {copyPt.renewalRemoveSignal}
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        className="grid grid-cols-[minmax(0,1fr)] justify-items-stretch gap-1"
+        size="md"
+      >
+        <PopoverTitle className="pb-1">{copyPt.renewalWhichRisk}</PopoverTitle>
+        {risks.map((row) => (
+          <Button
+            key={riskKey(row)}
+            className="justify-start"
+            disabled={risk.busy}
+            onClick={() => remove([row])}
+            size="sm"
+            variant="secondary"
+          >
+            {riskName(row)}
+          </Button>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /** The team's own signal: put with a short reason, taken off with one click. */
 export function RiskFlag({
   person,
@@ -130,26 +181,8 @@ export function RiskFlag({
   semesterId: string;
 }): ReactElement {
   const [open, setOpen] = useState(false);
-  const failure = useFailure();
   const risk = useRisk(person, semesterId);
-  if (person.riskActive)
-    return (
-      <Button
-        disabled={risk.busy}
-        onClick={() =>
-          void risk
-            .retire(person.version)
-            .then(() =>
-              toastManager.add({ title: copyPt.renewalSignalRemoved, type: "job-success" }),
-            )
-            .catch((error: Error) => failure(error))
-        }
-        size="sm"
-        variant="ghost"
-      >
-        {copyPt.renewalRemoveSignal}
-      </Button>
-    );
+  if (person.riskActive) return <RemoveSignal person={person} risk={risk} />;
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger render={<Button size="sm" variant="ghost" />}>

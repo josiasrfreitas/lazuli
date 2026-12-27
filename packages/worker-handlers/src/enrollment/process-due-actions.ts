@@ -1,3 +1,4 @@
+import { lockRegistrations, settleRegistrations } from "@lazuli/db/registrations";
 import type { DatabaseClient, Prisma, TransactionClient } from "@lazuli/db";
 import { placementProgressEnd, saoPauloDateOnly } from "@lazuli/domain";
 
@@ -53,6 +54,8 @@ export async function processDueEnrollmentActions(input: {
   const today = new Date(saoPauloDateOnly(input.now));
   await reconcileDueSemesterPlacements(input.database, { today, now: input.now });
   const due = await dueActions(input.database, today);
+  const students = await studentsOf(input.database, due);
+  await lockRegistrations(input.database, students);
   let applied = 0;
   for (const action of due) {
     const startsMembership = action.kind === "ENTRY" || action.kind === "RETURN";
@@ -67,7 +70,16 @@ export async function processDueEnrollmentActions(input: {
     if (startsMembership) await activateStudent(input.database, action);
     applied += 1;
   }
+  await settleRegistrations(input.database, students);
   return applied;
+}
+
+async function studentsOf(database: Database, due: DueAction[]): Promise<string[]> {
+  const rows = await database.enrollment.findMany({
+    where: { id: { in: due.map((action) => action.enrollmentId) } },
+    select: { studentId: true },
+  });
+  return rows.map((row) => row.studentId);
 }
 
 async function activateStudent(database: Database, action: DueAction): Promise<void> {

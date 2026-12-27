@@ -1,3 +1,4 @@
+import { lockRegistrations, settleRegistrations } from "@lazuli/db/registrations";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
@@ -11,7 +12,12 @@ import { badRequest, notFound } from "../trpc/errors.js";
 
 type Database = Pick<
   Prisma.TransactionClient,
-  "enrollmentAction" | "enrollment" | "pedagogicalProgress" | "classSession" | "attendance"
+  | "$queryRaw"
+  | "enrollmentAction"
+  | "enrollment"
+  | "pedagogicalProgress"
+  | "classSession"
+  | "attendance"
 >;
 type PreviewInput = z.infer<typeof enrollmentCorrectionPreviewInputSchema>;
 type ApplyInput = z.infer<typeof enrollmentCorrectionApplyInputSchema>;
@@ -215,12 +221,22 @@ export async function previewEnrollmentCorrection(input: Input): Promise<Correct
     version: current.version,
   };
 }
+/** Whoever comes second reads, after waiting, what the first one corrected. */
+async function lockActionOwner(database: Database, actionId: string): Promise<void> {
+  const action = await database.enrollmentAction.findUnique({
+    where: { id: actionId },
+    select: { enrollment: { select: { studentId: true } } },
+  });
+  if (action) await lockRegistrations(database, [action.enrollment.studentId]);
+}
+
 export async function applyEnrollmentCorrection(input: {
   database: Database;
   values: ApplyInput;
   staffUserId: string;
   now: Date;
 }): Promise<{ id: string }> {
+  await lockActionOwner(input.database, input.values.actionId);
   const current = await snapshot(input);
   if (current.version !== input.values.expectedVersion)
     throw badRequest("Os registros mudaram. Revise a prévia novamente.");
@@ -232,10 +248,11 @@ export async function applyEnrollmentCorrection(input: {
     select: { id: true },
   });
   if (progress === null) throw badRequest("O percurso pedagógico do vínculo não foi encontrado.");
-  await input.database.enrollment.update({
+  const { studentId } = await input.database.enrollment.update({
     where: { id: enrollmentId },
     data: isEntry ? { entryDate: current.newDate } : { exitDate: current.newDate },
   });
+  await settleRegistrations(input.database, [studentId]);
   await input.database.pedagogicalProgress.update({
     where: { id: progress.id },
     data: isEntry ? { startDate: current.newDate } : { endDate: current.newDate },

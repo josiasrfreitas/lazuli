@@ -5,6 +5,8 @@ import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
 import type { Facts } from "./student-ledger-facts.js";
 import { toDateOnly } from "./shared.js";
 
+const CLASS_WITHOUT_CONTRACT = "CLASS_WITHOUT_CONTRACT";
+
 /** How a charge belongs to an enrollment: by its contract, or by the enrollment itself. */
 export type ChargeLink = { contractId: string | null; registrationId: string | null };
 
@@ -47,7 +49,14 @@ export async function recordEnrollment(
       risk: period.risk,
       createdById: actor.id,
       updatedById: actor.id,
-      enrollments: { create: classes.map((stay) => ({ enrollmentId: stay.id })) },
+      // Made from the class and not agreed by hand, so it goes on following the class.
+      backfillReason: CLASS_WITHOUT_CONTRACT,
+      enrollments: {
+        create: classes.map((stay) => ({
+          enrollmentId: stay.id,
+          backfillReason: CLASS_WITHOUT_CONTRACT,
+        })),
+      },
     },
   });
 }

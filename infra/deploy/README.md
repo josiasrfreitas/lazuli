@@ -50,11 +50,18 @@ turma sem contrato, com o id da entrada na turma. Usa a mesma regra de datas da 
 por isso mostra o mesmo antes e depois. Cada aluno é uma transação curta. Se alguém estiver usando o
 aluno, o script cede e ele sai como `IN_USE`. Repetir o comando cria só o que falta.
 
+A gravação é a mesma função que a aplicação chama a cada mudança de contrato ou turma
+(`packages/db/src/registrations.ts`). Por isso, o script só deve rodar depois de publicar a versão
+que tem essa função. Desfazer também só serve enquanto essa versão não está em uso: a próxima
+mudança em um aluno recria as matrículas dele. O risco aberto em uma proposta da Formação passa para
+a matrícula, e uma matrícula com risco não é desfeita.
+
 | Motivo em `REVIEW`           | O que aconteceu                                                           |
 | ---------------------------- | ------------------------------------------------------------------------- |
 | `SIMULTANEOUS_CONTRACTS`     | Dois contratos ao mesmo tempo: a turma pode ser de qualquer um.           |
 | `CONTRACT_WITHOUT_DATES`     | O aluno tem contrato sem início ou fim, que pode ser o da turma.          |
-| `REGISTRATION_WITHOUT_CLASS` | Já há uma matrícula sem turma nem contrato no mesmo período.              |
+| `REGISTRATION_WITHOUT_CLASS` | Há uma matrícula feita à mão, sem datas completas, que pode ser a turma.  |
+| `REGISTRATION_WAITING`       | Há mais de uma matrícula sem contrato que pode ser a daquele contrato.    |
 | `REGISTRATION_DELETED`       | A matrícula daquele contrato ou turma foi excluída por alguém.            |
 | `DATES_REVERSED`             | A saída da turma é anterior à entrada.                                    |
 | `IN_USE`                     | O aluno estava sendo alterado. Repetir o comando.                         |

@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import { settleRegistrations } from "@lazuli/db/registrations";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
 import { badRequest, conflict } from "../../trpc/errors.js";
 import { settleCancellation } from "./payment-cancellation.js";
@@ -23,6 +24,7 @@ import {
 import { enterReceipts } from "./student-ledger-receipts.js";
 import { writeRefunds } from "./student-ledger-refunds.js";
 import { assertOneFee, recordEnrollment, writePeriods } from "./student-ledger-registration.js";
+import { writeRisks } from "./student-ledger-risk.js";
 import { readStudentLedger } from "./student-ledger.js";
 
 /** What one student's ledger has to say in the end. */
@@ -232,6 +234,13 @@ export async function reachLedger(
     students.flatMap((student) => plansOf(student)),
   );
   await assertBooks(context, [...new Set(touched)]);
+  await settleRegistrations(
+    context.database,
+    students.map(({ studentId }) => studentId),
+  );
+  for (const { studentId, now, wanted } of students)
+    if (studentId === context.studentId)
+      await writeRisks(context, { before: now.enrollments, wanted: wanted.enrollments });
   return confirm(context, { students, misfit });
 }
 

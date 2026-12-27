@@ -1,3 +1,4 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
 import { enrollmentFeeOrderData } from "./contract-enrollment-fee.js";
 import { materialOrderData, receiveNewMaterial } from "./contract-materials.js";
 import { readMaterialCoverage } from "@lazuli/db/material-purchases";
@@ -273,6 +274,16 @@ function agreedLateTerms(
   };
 }
 
+/** A new contract goes to the registration that was waiting for it, or makes its own. */
+async function createLinked<Select extends Prisma.ContractSelect>(
+  database: FinanceDatabase,
+  input: { data: Prisma.ContractUncheckedCreateInput; select: Select },
+): Promise<Prisma.ContractGetPayload<{ select: Select }>> {
+  const contract = await database.contract.create(input);
+  await settleRegistrations(database, [input.data.studentId]);
+  return contract;
+}
+
 async function persistContract(input: PersistContractInput): Promise<ContractListRow> {
   const { database, values, terms } = input;
   const { settings, preview } = terms;
@@ -307,8 +318,8 @@ async function persistContract(input: PersistContractInput): Promise<ContractLis
     book.acquisition?.receivedMethod ? [book.acquisition] : [],
   );
   if (received.length === 0)
-    return toRow(await database.contract.create({ data, select: contractSelect }));
-  const contract = await database.contract.create({ data, select: receivedMaterialSelect });
+    return toRow(await createLinked(database, { data, select: contractSelect }));
+  const contract = await createLinked(database, { data, select: receivedMaterialSelect });
   for (const material of received) {
     const order = contract.orders.find((row) => row.material?.stageId === material.stageIds[0]);
     if (!order) throw new Error("Cobrança do material não encontrada.");
