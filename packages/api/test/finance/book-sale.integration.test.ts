@@ -117,6 +117,8 @@ void it("sells a book to a student with no contract, once, and counts it everywh
     const values = sale(fixture, { studentId, payer: existing(payerId), count: 3 });
     const sold = await service.addContractMaterial(values, NOW);
     assert.equal(sold.contractId, null);
+    const { name } = await tx.payer.findUniqueOrThrow({ where: { id: payerId } });
+    assert.equal(sold.payerName, name);
     assert.deepEqual(await service.addContractMaterial(values, NOW), sold);
     await assert.rejects(
       service.addContractMaterial({ ...values, firstDueDate: "2027-01-10" }, NOW),
@@ -270,6 +272,29 @@ void it("does not hold a sale to the price agreed in a finished contract", async
     const sold = await service.addContractMaterial(sale(fixture, { contractId }), NOW);
     assert.equal(sold.contractId, contractId);
   });
+});
+
+void it("accepts a due date outside the contract and off the tuition day, even without a schedule", async () => {
+  // The contract runs from 2025-01-01 to 2025-05-01.
+  for (const firstDueDate of ["2024-12-31", "2025-02-17", "2026-12-31"])
+    await scenario(async (fixture) => {
+      const { tx, service, contractId } = fixture;
+      const { material, ...values } = sale(fixture, { contractId });
+      const { schedule: _schedule, ...plain } = material;
+      const sold = await service.addContractMaterial(
+        { ...values, firstDueDate, material: plain },
+        NOW,
+      );
+      const order = await tx.order.findUniqueOrThrow({
+        where: { id: sold.orderId },
+        include: { installments: true },
+      });
+      assert.equal(order.contractId, contractId);
+      assert.deepEqual(
+        order.installments.map((row) => row.dueDate.toISOString().slice(0, 10)),
+        [firstDueDate],
+      );
+    });
 });
 
 void it("takes the parties from the contract or from the sale, never from both", () => {

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { FINANCE_DUE_DAY_FIFTEENTH } from "@lazuli/domain";
 import { db } from "@lazuli/db";
 
@@ -35,6 +36,7 @@ export async function createOrderFixture(): Promise<OrderFixture> {
   const student = await createStudent("Waiver Student", WAIVER_TEST_PREFIX);
   const result = await caller().finance.createOrder({
     ...DEFAULT_ORDER_INPUT,
+    commandId: randomUUID(),
     payer: { mode: "existing", payerId: payer.id },
     beneficiaryStudentIds: [student.id],
   });
@@ -85,6 +87,6 @@ export async function updateOrderFixture(fixture: OrderFixture): Promise<unknown
     installmentCount: TWO_INSTALLMENTS,
     startDate: LOCKED_UPDATE_START_DATE,
     dueDay: FINANCE_DUE_DAY_FIFTEENTH,
-    seen: SEEN_DEFAULT_ORDER,
+    seen: { ...SEEN_DEFAULT_ORDER, beneficiaryStudentId: fixture.studentId },
   });
 }

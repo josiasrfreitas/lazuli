@@ -58,7 +58,7 @@ const RECEIPT_ROLES: NonNullable<InstallmentAdjustment["role"]>[] = [
   "RECEIPT_FORGIVENESS",
 ];
 
-const paymentEntrySelect = {
+export const paymentEntrySelect = {
   id: true,
   payerId: true,
   date: true,
@@ -69,7 +69,7 @@ const paymentEntrySelect = {
   externalReference: true,
 } as const;
 
-const paymentAllocationSelect = {
+export const paymentAllocationSelect = {
   id: true,
   paymentEntryId: true,
   installmentId: true,

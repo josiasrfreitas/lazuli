@@ -40,6 +40,7 @@ const charge = (
   values: Record<string, string | number | object>,
 ): Parameters<FinanceModule["createOrder"]>[0] =>
   financeCreateOrderInputSchema.parse({
+    commandId: randomUUID(),
     kind: "OTHER",
     beneficiaryStudentIds: [studentId],
     principalAmountCents: 9900,
@@ -110,7 +111,7 @@ void it("links charges of every loose kind to a finished contract, once per comm
         service.createOrder({ ...values, principalAmountCents: 9901 }),
         /dados diferentes/,
       );
-      assert.equal(await tx.order.count({ where: { commandId: values.commandId! } }), 1);
+      assert.equal(await tx.order.count({ where: { commandId: values.commandId } }), 1);
     }
     const summary = await service.studentSummary({ studentId, now: NOW });
     assert.equal(summary.overdueCents, 10_001 + 3 * 9900);
@@ -141,15 +142,32 @@ void it("refuses another student's contract and a second fee", async () => {
   });
 });
 
+type Order = Awaited<ReturnType<FinanceModule["createOrder"]>>["order"];
+type FeeInput = Parameters<FinanceModule["setContractEnrollmentFee"]>[0];
+type Fee = FeeInput["fee"];
+
+/** A new intention over the fee that was on screen. */
+const setFee = (contractId: string, { seen, fee }: { seen: Fee; fee: Fee }): FeeInput => ({
+  commandId: randomUUID(),
+  contractId,
+  fee,
+  seen,
+  ...(fee ? {} : { reason: "Isenção acordada" }),
+});
+
 void it("adds, changes and removes the fee of an existing contract", async () => {
   await scenario(async ({ tx, service, contractId }) => {
     const fee = { amountCents: 12_500, dueDate: "2025-01-31" };
-    const added = await service.setContractEnrollmentFee({ contractId, fee }, NOW);
+    const adding = setFee(contractId, { seen: null, fee });
+    const added = await service.setContractEnrollmentFee(adding, NOW);
     assert.deepEqual([added.change, added.before, added.after], ["ADDED", null, fee]);
-    const again = await service.setContractEnrollmentFee({ contractId, fee }, NOW);
+    const again = await service.setContractEnrollmentFee(adding, NOW);
     assert.equal(again.change, "UNCHANGED");
     const next = { amountCents: 8000, dueDate: "2026-02-07" };
-    const changed = await service.setContractEnrollmentFee({ contractId, fee: next }, NOW);
+    const changed = await service.setContractEnrollmentFee(
+      setFee(contractId, { seen: fee, fee: next }),
+      NOW,
+    );
     assert.deepEqual([changed.change, changed.before], ["CHANGED", fee]);
     const order = await tx.order.findFirstOrThrow({
       where: { contractId, kind: "ENROLLMENT_FEE" },
@@ -161,21 +179,70 @@ void it("adds, changes and removes the fee of an existing contract", async () =>
       order.installments.map((row) => [row.amountCents, day(row.dueDate)]),
       [[8000, "2026-02-07"]],
     );
-    const removal = { contractId, fee: null, reason: "Isenção acordada" };
+    const removal = setFee(contractId, { seen: next, fee: null });
     const first = await service.setContractEnrollmentFee(removal, NOW);
     const repeated = await service.setContractEnrollmentFee(removal, NOW);
     assert.deepEqual([first.change, repeated.change], ["REMOVED", "UNCHANGED"]);
     const removed = await tx.order.findUniqueOrThrow({ where: { id: order.id } });
     assert.equal(removed.cancelledReason, "Isenção acordada");
-    const readded = await service.setContractEnrollmentFee({ contractId, fee }, NOW);
+    const readded = await service.setContractEnrollmentFee(
+      setFee(contractId, { seen: null, fee }),
+      NOW,
+    );
     assert.equal(readded.change, "ADDED");
+  });
+});
+
+void it("never brings a removed fee back when an old request arrives again", async () => {
+  await scenario(async ({ tx, service, contractId }) => {
+    const send = (input: FeeInput): ReturnType<typeof service.setContractEnrollmentFee> =>
+      service.setContractEnrollmentFee(input, NOW);
+    const open = (): Promise<number> =>
+      tx.order.count({ where: { contractId, kind: "ENROLLMENT_FEE", cancelledAt: null } });
+    const fee = { amountCents: 12_500, dueDate: "2025-01-31" };
+    const raised = { ...fee, amountCents: 20_000 };
+    const adding = setFee(contractId, { seen: null, fee });
+    const raising = setFee(contractId, { seen: fee, fee: raised });
+    const removing = setFee(contractId, { seen: fee, fee: null });
+    await send(adding);
+    await send(raising);
+    await send(setFee(contractId, { seen: raised, fee }));
+    // The fee is again what this request saw, but it was already answered.
+    await assert.rejects(send(raising), /já foi atendido/);
+    await send(removing);
+    await assert.rejects(send(adding), /já foi atendido/);
+    assert.equal(await open(), 0);
+    await assert.rejects(send({ ...adding, fee: raised }), /dados diferentes/);
+
+    const readded = await send(setFee(contractId, { seen: null, fee }));
+    assert.equal(readded.change, "ADDED");
+    await assert.rejects(send(removing), /já foi atendido/);
+    assert.equal(await open(), 1);
+  });
+});
+
+void it("tells the second person that the fee changed since the form was opened", async () => {
+  await scenario(async ({ tx, service, contractId }) => {
+    const fee = { amountCents: 12_500, dueDate: "2025-01-31" };
+    await service.setContractEnrollmentFee(setFee(contractId, { seen: null, fee }), NOW);
+    const mine = { ...fee, amountCents: 8000 };
+    await service.setContractEnrollmentFee(setFee(contractId, { seen: fee, fee: mine }), NOW);
+    for (const late of [{ ...fee, amountCents: 9000 }, null])
+      await assert.rejects(
+        service.setContractEnrollmentFee(setFee(contractId, { seen: fee, fee: late }), NOW),
+        /Alguém alterou a taxa/,
+      );
+    const order = await tx.order.findFirstOrThrow({
+      where: { contractId, kind: "ENROLLMENT_FEE", cancelledAt: null },
+    });
+    assert.equal(order.principalAmountCents, 8000);
   });
 });
 
 void it("requires reversing the payment before removing the fee or going below it", async () => {
   await scenario(async ({ tx, service, contractId, payerId }) => {
     const fee = { amountCents: 12_500, dueDate: "2026-12-10" };
-    await service.setContractEnrollmentFee({ contractId, fee }, NOW);
+    await service.setContractEnrollmentFee(setFee(contractId, { seen: null, fee }), NOW);
     const order = await tx.order.findFirstOrThrow({
       where: { contractId, kind: "ENROLLMENT_FEE" },
     });
@@ -184,17 +251,23 @@ void it("requires reversing the payment before removing the fee or going below i
       orderId: order.id,
       amountCents: 5000,
     });
-    const removal = { contractId, fee: null, reason: "Isenção acordada" };
+    const removal = setFee(contractId, { seen: fee, fee: null });
     await assert.rejects(
       service.setContractEnrollmentFee(removal, NOW),
       /Estorne o pagamento antes de remover/,
     );
     await assert.rejects(
-      service.setContractEnrollmentFee({ contractId, fee: { ...fee, amountCents: 4999 } }, NOW),
+      service.setContractEnrollmentFee(
+        setFee(contractId, { seen: fee, fee: { ...fee, amountCents: 4999 } }),
+        NOW,
+      ),
       /menor do que o já recebido/,
     );
     const raised = { amountCents: 13_000, dueDate: "2027-01-08" };
-    const changed = await service.setContractEnrollmentFee({ contractId, fee: raised }, NOW);
+    const changed = await service.setContractEnrollmentFee(
+      setFee(contractId, { seen: fee, fee: raised }),
+      NOW,
+    );
     assert.equal(changed.change, "CHANGED");
     await service.reversePayment(
       {
@@ -206,12 +279,10 @@ void it("requires reversing the payment before removing the fee or going below i
       },
       NOW,
     );
-    const removed = await service.setContractEnrollmentFee(removal, NOW);
+    const removed = await service.setContractEnrollmentFee({ ...removal, seen: raised }, NOW);
     assert.equal(removed.change, "REMOVED");
   });
 });
-
-type Order = Awaited<ReturnType<FinanceModule["createOrder"]>>["order"];
 
 const correction = (
   studentId: string,
@@ -229,6 +300,7 @@ const correction = (
     firstDueDate: "2025-11-17",
     seen: {
       kind: order.kind,
+      beneficiaryStudentId: studentId,
       principalAmountCents: order.principalAmountCents,
       installmentCount: 1,
       firstDueDate: "2025-11-17",
@@ -416,7 +488,10 @@ void it("charges a terminated contract without touching what the termination set
     const { order } = await service.createOrder(charge(studentId, linked()));
     await service.updateOrder(correction(studentId, { order, principalAmountCents: 5000 }));
     const fee = { amountCents: 12_500, dueDate: "2026-12-31" };
-    const added = await service.setContractEnrollmentFee({ contractId, fee }, NOW);
+    const added = await service.setContractEnrollmentFee(
+      setFee(contractId, { seen: null, fee }),
+      NOW,
+    );
     assert.equal(added.change, "ADDED");
     const removal = { reason: "Valor errado", commandId: randomUUID() };
     await assert.rejects(
@@ -519,7 +594,10 @@ void it("answers three identical concurrent requests with one effect and one rec
 
 void it("records a fee change in the activity log and nothing when it stays the same", async () => {
   await committed(async ({ caller, contractId }) => {
-    const input = { contractId, fee: { amountCents: 12_500, dueDate: "2026-02-07" } };
+    const input = setFee(contractId, {
+      seen: null,
+      fee: { amountCents: 12_500, dueDate: "2026-02-07" },
+    });
     await caller.finance.setContractEnrollmentFee(input);
     await caller.finance.setContractEnrollmentFee(input);
     const events = await db.activityEvent.findMany({ where: { subjectId: contractId } });
@@ -622,5 +700,58 @@ void it("does not report a removed charge as created", async () => {
       NOW,
     );
     await assert.rejects(service.createOrder(values), /depois removida/);
+  });
+});
+
+void it("does not lose the student another person chose for the charge", async () => {
+  await scenario(async ({ tx, service, studentId, payerId }) => {
+    const other = await tx.student.create({
+      data: { fullName: "Aluno trocado", status: "ACTIVE" },
+      select: { id: true },
+    });
+    const { order } = await service.createOrder(
+      charge(studentId, { payer: { mode: "existing", payerId } }),
+    );
+    const moved = await service.updateOrder({
+      ...correction(studentId, { order }),
+      beneficiaryStudentIds: [other.id],
+    });
+    assert.deepEqual(
+      moved.beneficiaries.map((row) => row.studentId),
+      [other.id],
+    );
+    await assert.rejects(
+      service.updateOrder(correction(studentId, { order, principalAmountCents: 5000 })),
+      { code: "CONFLICT" },
+    );
+    const kept = await tx.orderBeneficiary.findMany({ where: { orderId: order.id } });
+    assert.deepEqual(
+      kept.map((row) => row.studentId),
+      [other.id],
+    );
+  });
+});
+
+void it("records a repeated standalone charge and receipt once, and names the payer", async () => {
+  await scenario(async ({ tx, service, studentId, payerId }) => {
+    const { name } = await tx.payer.findUniqueOrThrow({ where: { id: payerId } });
+    const values = charge(studentId, { payer: { mode: "existing", payerId } });
+    const posted = await service.createOrder(values);
+    assert.equal(posted.order.payerName, name);
+    assert.deepEqual(await service.createOrder(values), posted);
+    assert.equal(await tx.order.count({ where: { payerId } }), 1);
+
+    const receipt = {
+      commandId: randomUUID(),
+      payerId,
+      date: new Date("2026-12-20"),
+      method: "PIX",
+      amountCents: 3000,
+      allocations: [{ installmentId: posted.installments[0]!.id, amountCents: 3000 }],
+    };
+    const paid = await service.registerPayment(receipt);
+    const again = await service.registerPayment(receipt);
+    assert.equal(again.paymentEntry.id, paid.paymentEntry.id);
+    assert.equal(await tx.paymentEntry.count({ where: { payerId } }), 1);
   });
 });

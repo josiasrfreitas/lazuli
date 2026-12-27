@@ -32,6 +32,8 @@ export type UpdateOrderInput = z.infer<typeof financeUpdateOrderInputSchema>;
 export type OrderSummary = {
   id: string;
   payerId: string;
+  /** Shown back, because the payer may be the relative of another student. */
+  payerName: string;
   contractId: string | null;
   kind: Order["kind"];
   principalAmountCents: number;
@@ -75,10 +77,14 @@ export const orderSummarySelect = {
 } as const;
 type LoadedOrder = Prisma.OrderGetPayload<{ select: typeof orderSummarySelect }>;
 
-export function summarizeOrder(order: LoadedOrder, payerId: string): OrderSummary {
+export type PayerName = { id: string; name: string };
+export const payerNameSelect = { id: true, name: true } as const;
+
+export function summarizeOrder(order: LoadedOrder, payer: PayerName): OrderSummary {
   return {
     id: order.id,
-    payerId,
+    payerId: payer.id,
+    payerName: payer.name,
     contractId: order.contractId,
     kind: order.kind,
     principalAmountCents: order.principalAmountCents,
@@ -112,24 +118,20 @@ type CreateOrderRequest = {
 /** Posts one charge. A linked charge takes payer and student from its contract. */
 export async function createOrder(input: CreateOrderRequest): Promise<OrderScheduleResult> {
   const { database, values, staffUserId } = input;
-  if (values.commandId) {
-    await lockCreationCommand(database, values.commandId);
-    const existing = await findOrderCommand(database, values);
-    if (existing) return existing;
-  }
-  const { payerId, contractId } = await resolveOrderParties(input);
+  await lockCreationCommand(database, values.commandId);
+  const existing = await findOrderCommand(database, values);
+  if (existing) return existing;
+  const { payer, contractId } = await resolveOrderParties(input);
   const generatedInstallments = generateOrderInstallments(values);
   const order = await database.order.create({
     data: {
-      ...(contractId ? { contractId } : { payerId }),
+      ...(contractId ? { contractId } : { payerId: payer.id }),
       kind: values.kind,
       description: values.description ?? null,
       ...orderScheduleData(values, generatedInstallments),
       signedOrderArtifactId: values.signedOrderArtifactId ?? null,
-      ...(values.commandId && {
-        commandId: values.commandId,
-        commandFingerprint: orderFingerprint(values),
-      }),
+      commandId: values.commandId,
+      commandFingerprint: orderFingerprint(values),
       createdById: staffUserId,
       updatedById: staffUserId,
     },
@@ -145,7 +147,7 @@ export async function createOrder(input: CreateOrderRequest): Promise<OrderSched
     staffUserId,
   });
 
-  return { order: summarizeOrder(order, payerId), ...schedule };
+  return { order: summarizeOrder(order, payer), ...schedule };
 }
 
 function orderFingerprint(values: CreateOrderInput): string {
@@ -157,19 +159,27 @@ async function findOrderCommand(
   values: CreateOrderInput,
 ): Promise<OrderScheduleResult | null> {
   const existing = await database.order.findUnique({
-    where: { commandId: values.commandId! },
+    where: { commandId: values.commandId },
     select: {
       ...orderSummarySelect,
       commandFingerprint: true,
       cancelledAt: true,
-      contract: { select: { payerId: true } },
+      payer: { select: payerNameSelect },
+      contract: { select: { payer: { select: payerNameSelect } } },
       installments: { orderBy: { sequenceNumber: "asc" }, select: installmentSummarySelect },
       beneficiaries: { select: beneficiarySummarySelect },
     },
   });
   if (!existing) return null;
-  const { commandFingerprint, cancelledAt, contract, installments, beneficiaries, ...order } =
-    existing;
+  const {
+    commandFingerprint,
+    cancelledAt,
+    payer,
+    contract,
+    installments,
+    beneficiaries,
+    ...order
+  } = existing;
   if (commandFingerprint !== orderFingerprint(values))
     throw new TRPCError({
       code: "CONFLICT",
@@ -181,7 +191,7 @@ async function findOrderCommand(
       message: "Esta cobrança já foi lançada e depois removida. Para cobrar de novo, lance outra.",
     });
   return {
-    order: summarizeOrder(order, contract?.payerId ?? order.payerId!),
+    order: summarizeOrder(order, contract?.payer ?? payer!),
     installments,
     beneficiaries,
   };
@@ -189,19 +199,19 @@ async function findOrderCommand(
 
 async function resolveOrderParties(
   input: CreateOrderRequest,
-): Promise<{ payerId: string; contractId: string | null }> {
+): Promise<{ payer: PayerName; contractId: string | null }> {
   const { database, values } = input;
   if (!values.contractId) {
-    const payerId = await resolvePayerId({ ...input, payer: values.payer });
+    const payer = await resolvePayer({ ...input, payer: values.payer });
     await assertBeneficiaryStudentsExist(database, values.beneficiaryStudentIds);
-    return { payerId, contractId: null };
+    return { payer, contractId: null };
   }
   const contract = await lockContract(database, values.contractId);
   if (contract.studentId !== values.beneficiaryStudentIds[0])
     throw badRequest("O contrato escolhido é de outro aluno.");
   // One fee per contract: it is printed in the document and edited in one place.
   if (values.kind === "ENROLLMENT_FEE") await assertNoEnrollmentFee(database, contract.id);
-  return { payerId: contract.payerId, contractId: contract.id };
+  return { payer: contract.payer, contractId: contract.id };
 }
 
 type ScheduleValues = Pick<
@@ -244,33 +254,31 @@ export function orderScheduleData(
 }
 
 /** The payer of a charge without a contract: one already on record, or a new one. */
-export async function resolvePayerId(input: {
+export async function resolvePayer(input: {
   database: FinanceDatabase;
   payer: CreateOrderInput["payer"];
   staffUserId: string;
-}): Promise<string> {
+}): Promise<PayerName> {
   const { payer: requested } = input;
   if (!requested) throw badRequest("Informe o pagador ou escolha um contrato.");
   if (requested.mode === "existing") {
     const payer = await input.database.payer.findUnique({
       where: { id: requested.payerId },
-      select: { id: true },
+      select: payerNameSelect,
     });
 
     if (payer === null) {
       throw notFound(PAYER_NOT_FOUND_MESSAGE);
     }
 
-    return payer.id;
+    return payer;
   }
 
-  const payer = await createPayer({
+  return createPayer({
     database: input.database,
     values: requested,
     staffUserId: input.staffUserId,
   });
-
-  return payer.id;
 }
 
 export async function assertBeneficiaryStudentsExist(
