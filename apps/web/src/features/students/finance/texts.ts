@@ -64,6 +64,12 @@ export function pendingParts(
   ];
 }
 
+/** Late fee and interest by name, only the ones there are: "multa", "juros até hoje" or both. */
+export function feesWords({ lateFee, interest }: { lateFee: number; interest: number }): string {
+  if (interest <= 0) return copyPt.ledgerFeeOnly;
+  return lateFee > 0 ? copyPt.ledgerFeeAndInterest : copyPt.ledgerInterestOnly;
+}
+
 const percent = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 const WHOLE = 100;
 /** Money is what people type; the percentage is only read. */

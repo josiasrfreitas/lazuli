@@ -28,6 +28,7 @@ import type {
 import { namesakeHint } from "~/features/shared/namesake";
 import { InstallmentRowActions } from "./installment-actions";
 import { formatBRLFromCents, formatDateOnlyBR } from "~/lib/format";
+import { useCompactColumns } from "~/lib/use-compact-columns";
 import {
   businessDate,
   installmentAmountVm,
@@ -159,11 +160,14 @@ export function installmentColumns(input: {
   today: string;
   situations: readonly InstallmentSituation[];
   grouped: boolean;
+  compact?: boolean;
 }): readonly DataTableColumn<FinanceInstallmentRow>[] {
   const { today, situations, grouped } = input;
   const mode = installmentColumnMode(situations);
+  const selectable = mode !== "paid" && mode !== "waived";
+  if (input.compact) return compactColumns({ today, selectable });
   return [
-    ...(mode === "paid" || mode === "waived" ? [] : [selectionColumn()]),
+    ...(selectable ? [selectionColumn()] : []),
     ...installmentIdentityColumns(grouped),
     {
       id: "nominal",
@@ -180,6 +184,54 @@ export function installmentColumns(input: {
       width: "narrow",
       numeric: true,
       cell: (row) => <InstallmentRowActions row={row} />,
+    },
+  ];
+}
+
+/** The one amount a phone shows: what came in, what is asked for today, or the charge itself. */
+function compactAmount(row: FinanceInstallmentRow): string {
+  if (row.status === "PAID") return formatBRLFromCents(row.paidAmountCents);
+  return formatBRLFromCents(row.owedTodayCents ?? row.originalAmountCents);
+}
+
+/** On a phone: who, when, how much and how it stands. The line itself opens everything else. */
+function compactColumns(input: {
+  today: string;
+  selectable: boolean;
+}): readonly DataTableColumn<FinanceInstallmentRow>[] {
+  return [
+    ...(input.selectable ? [selectionColumn()] : []),
+    {
+      id: "beneficiaries",
+      header: copyPt.student,
+      width: "standard",
+      cell: (row) => {
+        const { sequence, origin, dueDate } = installmentVm(row, input.today);
+        return (
+          <span className="block break-words">
+            {row.beneficiaries.length === 0 && row.payer.name}
+            {row.beneficiaries.map((person) => (
+              <NamedPerson key={person.studentId} person={person} payerName={row.payer.name} />
+            ))}
+            <span className="font-numeric block tabular-nums">{dueDate}</span>
+            <span className="block text-caption text-muted-foreground">
+              {origin} · {sequence}
+            </span>
+          </span>
+        );
+      },
+    },
+    {
+      id: "amount",
+      header: copyPt.amount,
+      width: "compact",
+      numeric: true,
+      cell: (row) => (
+        <span className="grid justify-items-end gap-1">
+          <span className="font-numeric whitespace-nowrap tabular-nums">{compactAmount(row)}</span>
+          <InstallmentStatus row={row} today={input.today} />
+        </span>
+      ),
     },
   ];
 }
@@ -236,19 +288,27 @@ function conditionalColumns(
   return result;
 }
 
+function InstallmentStatus({
+  row,
+  today,
+}: {
+  row: FinanceInstallmentRow;
+  today: string;
+}): ReactElement {
+  const { badge } = installmentVm(row, today);
+  return (
+    <Badge variant={badge.variant} title={badge.description} className="whitespace-normal">
+      {badge.label}
+    </Badge>
+  );
+}
+
 function statusColumn(today: string): DataTableColumn<FinanceInstallmentRow> {
   return {
     id: "status",
     header: copyPt.status,
     width: "standard",
-    cell: (row) => {
-      const { badge } = installmentVm(row, today);
-      return (
-        <Badge variant={badge.variant} title={badge.description} className="whitespace-normal">
-          {badge.label}
-        </Badge>
-      );
-    },
+    cell: (row) => <InstallmentStatus row={row} today={today} />,
   };
 }
 
@@ -363,7 +423,7 @@ function PayerGroupTable({
       <Table
         aria-labelledby={groupId}
         aria-describedby={`${groupId}-summary`}
-        className="w-full min-w-4xl table-fixed"
+        className="w-full table-fixed sm:min-w-4xl"
         density="compact"
       >
         <colgroup>
@@ -478,7 +538,9 @@ export function InstallmentsTable({
 }: TableState & { updating: boolean; footer: ReactNode }): ReactElement {
   const today = businessDate(new Date());
   const situations = state.situations ?? [];
-  const columns = installmentColumns({ today, situations, grouped: state.groups !== undefined });
+  const compact = useCompactColumns();
+  const grouped = state.groups !== undefined;
+  const columns = installmentColumns({ today, situations, grouped, compact });
   const paid = installmentColumnMode(situations) === "paid";
   const guidance =
     state.showGroupedSearchGuidance || state.showOverdueSearchGuidance ? (

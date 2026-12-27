@@ -29,7 +29,7 @@ import { refundOf, refundText } from "./refund";
 import { ReceivePanel } from "./panel-receive";
 import { ReceiptProofs } from "./receipt-proofs";
 import { useLedger, useStore } from "./store";
-import { chargeLabel, nameOf } from "./texts";
+import { chargeLabel, feesWords, nameOf } from "./texts";
 import styles from "./panel.module.css";
 
 export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
@@ -155,6 +155,7 @@ function PaidView({
             copyPt.ledgerRestWithInterest,
             money(owed.base),
             money(owed.lateFee + owed.interest),
+            feesWords(owed),
           )}
         </p>
       ) : null}

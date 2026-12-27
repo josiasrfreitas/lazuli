@@ -5,7 +5,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { FinanceOverduePayerGroup } from "@lazuli/validators";
 import { InstallmentsPagination } from "../../src/features/installments/installments-page.js";
-import { InstallmentsTable } from "../../src/features/installments/installments-table.js";
+import {
+  InstallmentsTable,
+  installmentColumns,
+} from "../../src/features/installments/installments-table.js";
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
 
@@ -381,4 +384,28 @@ void test("nominal and partial receipts show no available-discount indicators", 
   const cells = [...rowMarkup.matchAll(/<td[^>]*>(.*?)<\/td>/gu)].slice(6, 8);
   assert.equal(cells.length, 2);
   for (const [, cell] of cells) assert.doesNotMatch(cell!, /<(?:div|br|p)\b|class="block/u);
+});
+
+void test("on a phone one line keeps the student, the due date, the amount and the status", () => {
+  const [row] = overdueGroup(PAYER_ONE_ID, INSTALLMENT_ONE_ID).rows;
+  assert.ok(row);
+  const columns = installmentColumns({
+    today: "2026-09-15",
+    situations: [],
+    grouped: false,
+    compact: true,
+  });
+  assert.deepEqual(
+    columns.map(({ id }) => id),
+    ["selection", "beneficiaries", "amount"],
+  );
+  const text = columns
+    .map(({ cell }) =>
+      renderToStaticMarkup(
+        createElement("div", null, cell({ ...row, owedTodayCents: 26_500 })),
+      ).replaceAll(/<[^>]+>/gu, " "),
+    )
+    .join(" ");
+  for (const shown of [/Ana Ribeiro/u, /01\/09\/2026/u, /265,00/u, /vencida/iu, /6 de 12/u])
+    assert.match(text, shown);
 });

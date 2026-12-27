@@ -21,7 +21,7 @@ import {
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { useActions } from "./store";
-import { chargeLabel, enrollmentTitle, nameOf, pendingParts, plural } from "./texts";
+import { chargeLabel, enrollmentTitle, feesWords, nameOf, pendingParts, plural } from "./texts";
 import styles from "./statement.module.css";
 
 export const COLUMNS = 6;
@@ -78,10 +78,14 @@ function situation(account: Account, today: string): { text: string; detail?: st
       const { total, lateFee, interest } = expectedOn(account, today);
       return {
         text: copyPt.ledgerPartial,
-        detail: formatMessage(
-          lateFee + interest > 0 ? copyPt.ledgerMissingWithInterest : copyPt.formatPayTotalMissing,
-          money(total),
-        ),
+        detail:
+          lateFee + interest > 0
+            ? formatMessage(
+                copyPt.ledgerMissingWithInterest,
+                money(total),
+                feesWords({ lateFee, interest }),
+              )
+            : formatMessage(copyPt.formatPayTotalMissing, money(total)),
       };
     }
     case "paid":

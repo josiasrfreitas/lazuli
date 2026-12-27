@@ -148,3 +148,10 @@ void test("a tuition paid in part is not counted as paid", async () => {
   assert.match(said(rowOf("30/12/2026")), /Parcial/u);
   assert.match(said(document.querySelector("tbody")), /0 de 2 pagas/u);
 });
+
+void test("what is still owed names only the fees there are", async () => {
+  const { feesWords } = await import("../../src/features/students/finance/texts.js");
+  assert.equal(feesWords({ lateFee: 500, interest: 0 }), "multa");
+  assert.equal(feesWords({ lateFee: 0, interest: 250 }), "juros até hoje");
+  assert.equal(feesWords({ lateFee: 500, interest: 250 }), "multa e juros até hoje");
+});
