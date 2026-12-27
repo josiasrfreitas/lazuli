@@ -1,5 +1,11 @@
 import { saoPauloDateOnly, type SettlementHistory } from "@lazuli/domain";
-import type { LedgerCharge, LedgerEnrollment, SaveStudentLedgerInput } from "@lazuli/validators";
+import type {
+  LedgerCharge,
+  LedgerClosing,
+  LedgerEnrollment,
+  SaveStudentLedgerInput,
+} from "@lazuli/validators";
+import type { ClosedEnrollment } from "./student-ledger-closing.js";
 import type { Target } from "./student-ledger-funding.js";
 import type { FinanceDatabase } from "./shared.js";
 
@@ -16,6 +22,13 @@ export type LedgerContext = {
   payerId: string | undefined;
   refunds: NonNullable<SaveStudentLedgerInput["refunds"]>;
   payments: NonNullable<SaveStudentLedgerInput["payments"]>;
+  commandId: string;
+  /** The enrollment that this save ends. */
+  closing: LedgerClosing | undefined;
+  /** Endings that this undoes, newest first. */
+  reopening: ClosedEnrollment[];
+  /** Filled along the way: what `closing` did. */
+  closed: ClosedEnrollment | null;
 };
 /** One charge that has to end as `wanted`; null is without the charge. */
 export type ChargePlan = {
@@ -34,8 +47,11 @@ export type ChargePlan = {
 const MIN_REASON = 3;
 export function ledgerContext(
   database: FinanceDatabase,
-  input: Pick<LedgerContext, "studentId" | "actor" | "now" | "text"> &
-    Partial<Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments">>,
+  input: Pick<LedgerContext, "studentId" | "actor" | "now" | "text" | "commandId"> &
+    Partial<
+      Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments"> &
+        Pick<LedgerContext, "closing" | "reopening">
+    >,
 ): LedgerContext {
   return {
     database,
@@ -47,5 +63,9 @@ export function ledgerContext(
     payerId: input.payerId,
     refunds: input.refunds ?? [],
     payments: input.payments ?? [],
+    commandId: input.commandId,
+    closing: input.closing,
+    reopening: input.reopening ?? [],
+    closed: null,
   };
 }

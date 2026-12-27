@@ -43,7 +43,7 @@ export async function closeEnrollment(input: {
     throw badRequest("A data efetiva deve ser hoje ou futura, após a entrada.");
   }
   // A scheduled action cannot carry this outcome, and it would be applied as a dropout.
-  if (input.reason === "COMPLETED" && day !== today)
+  if (input.reason === "COMPLETED" && day !== today && !(input.allowPast && day < today))
     throw badRequest("A conclusão do curso é registrada com a data de hoje.");
   const scheduled = await input.database.enrollmentAction.count({
     where: {

@@ -19,7 +19,9 @@ import {
   matchDues,
   readReceipt,
   remainingOf as remainingOfAccount,
+  owedAround,
   removeEnrollment,
+  statusAfterClosing,
   reorder,
   rewindTo,
   sameFacts,
@@ -294,6 +296,44 @@ void test("the fee for leaving can take the credit", () => {
   });
   assert.equal(creditOf(row(closed.ledger, "fee")), 1500);
   assert.equal(closed.credit.left, 0);
+});
+
+void test("one charge takes the place of several, with the credit they had", () => {
+  const start = ledger({
+    charges: [
+      charge("nov", "2026-11-10", { credits: [{ from: "x", cents: 1500 }] }),
+      charge("dez", "2026-12-10"),
+    ],
+  });
+  const { overdue } = owedAround(start, "m1", "2026-12-20");
+  const cents = overdue.reduce((sum, row) => sum + row.cents, 0);
+  const closed = closeEnrollment(start, {
+    enrollmentId: "m1",
+    on: "2026-12-20",
+    overdue: "keep",
+    coming: "cancel",
+    fee: null,
+    joined: { id: "all", cents, description: "", due: "2027-01-20", chargeIds: ["nov", "dez"] },
+  });
+  const joined = row(closed.ledger, "all");
+  assert.deepEqual([joined.cents, creditOf(joined)], [cents + 1500, 1500]);
+  assert.deepEqual([closed.canceled, closed.credit.left], [2, 0]);
+  assert.equal(creditOf(row(closed.ledger, "nov")), 0);
+});
+
+void test("the student's situation only follows an ending when nothing else keeps them", () => {
+  const input = { enrollmentId: "m1", reason: "DROPPED", status: "ACTIVE", today: TODAY } as const;
+  const ended = { ...enrollment(), endedOn: TODAY, classes: [] };
+  const other = { ...enrollment(), id: "m2", end: "2027-12-31", classes: [] };
+  const stay = { id: "t1", classId: "c1", name: "Turma", from: "2026-01-01", to: null };
+  assert.equal(statusAfterClosing({ enrollments: [ended] }, input), "DROPPED");
+  assert.equal(statusAfterClosing({ enrollments: [ended, other] }, input), null);
+  assert.equal(statusAfterClosing({ enrollments: [ended], otherStays: [stay] }, input), null);
+  assert.equal(
+    statusAfterClosing({ enrollments: [ended] }, { ...input, status: "COMPLETED" }),
+    null,
+  );
+  assert.equal(statusAfterClosing({ enrollments: [] }, { ...input, reason: "MISTAKE" }), null);
 });
 
 void test("a wrong record leaves and the money stays with the student", () => {

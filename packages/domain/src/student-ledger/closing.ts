@@ -1,15 +1,44 @@
-import { isPaid } from "./charges.js";
+import { settledFrom } from "../settlement-receipt.js";
+import { accountOf, balanceOf, nextRecordedAt } from "./account.js";
+import { creditOf, expectedOn, isPaid, takesMoney } from "./charges.js";
 import { resettleCredits, type CreditUse } from "./credits.js";
 import { lastOnTime } from "./dates.js";
-import type { Charge, LedgerFacts } from "./types.js";
+import { termOf } from "./terms.js";
+import type { Charge, ClassStay, LedgerEnrollment, LedgerFacts } from "./types.js";
+
+export type ClosingReason = "COMPLETED" | "DROPPED" | "SUSPENDED" | "MISTAKE";
+/** A class the student leaves on that day; without a day, an entry that will not happen. */
+export type Leaving = { stayId: string; on: string | null };
+/** What leaving a class depends on, for one the student is in or is set to start. */
+export type OpenStay = {
+  /** The first day the student can leave, after the last class attended. */
+  leavesFrom: string;
+  /** It has not started yet. */
+  scheduled: boolean;
+  attended: boolean;
+  /** Entries in other classes that were scheduled as a move out of this one. */
+  entries: string[];
+};
+/** All of them, none of them, or only the ones with these ids. */
+type Fate = "cancel" | "keep" | readonly string[];
 
 export type Closing = {
   enrollmentId: string;
   on: string;
-  overdue: "cancel" | "keep";
-  coming: "cancel" | "keep";
-  /** The agreed fee for leaving, as a charge of its own. */
-  fee: { id: string; cents: number; description: string } | null;
+  overdue: Fate;
+  coming: Fate;
+  /** The agreed fee for leaving, as a charge of its own; due on the last day unless it says so. */
+  fee: { id: string; cents: number; description: string; due?: string } | null;
+  /** One charge with its own date that takes the place of these, and of the credit they had. */
+  joined?: {
+    id: string;
+    /** What it asks for, with that credit already taken off. */
+    cents: number;
+    description: string;
+    due: string;
+    chargeIds: readonly string[];
+  } | null;
+  leaving?: readonly Leaving[];
 };
 
 /** Unpaid charges on each side of the day the enrollment ends. */
@@ -27,51 +56,195 @@ export function unpaidAround(
   };
 }
 
+type Owed = { charge: Charge; cents: number };
+/** The same, with what is still open of the ones paid in part, and what each one asks for that day. */
+export function owedAround(
+  ledger: LedgerFacts,
+  enrollmentId: string,
+  on: string,
+): { overdue: Owed[]; coming: Owed[] } {
+  const owed = ledger.charges.flatMap((charge) => {
+    if (charge.enrollmentId !== enrollmentId) return [];
+    const account = accountOf(ledger, charge);
+    return takesMoney(account) ? [{ charge, cents: expectedOn(account, on).total }] : [];
+  });
+  return {
+    overdue: owed.filter(({ charge }) => lastOnTime(charge.due) < on),
+    coming: owed.filter(({ charge }) => lastOnTime(charge.due) >= on),
+  };
+}
+
+/** The classes chosen, each on the first day possible, with the entries that fall with them. */
+export function leavingOn(
+  stays: Readonly<Record<string, OpenStay>>,
+  { chosen, on }: { chosen: readonly string[]; on: string },
+): Leaving[] {
+  const leaving = new Map<string, string | null>();
+  for (const id of chosen) {
+    const stay = stays[id];
+    if (!stay) continue;
+    leaving.set(id, stay.scheduled ? null : on > stay.leavesFrom ? on : stay.leavesFrom);
+    for (const entry of stay.entries) leaving.set(entry, null);
+  }
+  return [...leaving].map(([stayId, day]) => ({ stayId, on: day }));
+}
+
+function withoutStays(
+  enrollments: readonly LedgerEnrollment[],
+  leaving: readonly Leaving[],
+): LedgerEnrollment[] {
+  const days = new Map(leaving.map(({ stayId, on }) => [stayId, on]));
+  const left = (stay: ClassStay): ClassStay[] => {
+    const on = days.get(stay.id);
+    if (on === undefined) return [stay];
+    return on === null ? [] : [{ ...stay, to: on }];
+  };
+  return enrollments.flatMap((row) => {
+    if (!row.classes.some(({ id }) => days.has(id))) return [row];
+    const classes = row.classes.flatMap((stay) => left(stay));
+    // An enrollment that was only a class still to start goes with it.
+    const wasOnlyThat = row.classes.length === 1 && row.classes[0]!.id === row.id;
+    return classes.length === 0 && wasOnlyThat ? [] : [{ ...row, classes }];
+  });
+}
+
+/** What was paid stays paid, and nobody asks for the rest. */
+function forgiveRest<T extends LedgerFacts>(ledger: T, charge: Charge, on: string): T {
+  const account = accountOf(ledger, charge);
+  const rest = balanceOf(account);
+  if (rest <= 0) return ledger;
+  const { history } = account;
+  const timeline = {
+    ...history,
+    principalAdjustments: [
+      ...history.principalAdjustments,
+      {
+        date: on,
+        amountCents: -rest,
+        recordedAt: nextRecordedAt(history),
+        mark: "forgiven" as const,
+      },
+    ],
+  };
+  const settled = settledFrom(timeline, charge.receipts);
+  return {
+    ...ledger,
+    charges: ledger.charges.map((row) => (row.id === charge.id ? { ...row, settled } : row)),
+    timelines: { ...ledger.timelines, [charge.id]: timeline },
+  };
+}
+
+function newCharge(
+  enrollmentId: string,
+  row: Pick<Charge, "id" | "cents" | "description" | "due" | "past"> &
+    Partial<Pick<Charge, "credits">>,
+): Charge {
+  return {
+    credits: [],
+    ...row,
+    kind: "OTHER",
+    enrollmentId,
+    own: {},
+    receipts: [],
+    settled: null,
+    extended: null,
+    canceled: false,
+  };
+}
+
+const chosenIn = (rows: readonly Charge[], fate: Fate): string[] => {
+  if (typeof fate !== "string") return [...fate];
+  return fate === "cancel" ? rows.map(({ id }) => id) : [];
+};
+
 export function closeEnrollment<T extends LedgerFacts>(
   ledger: T,
   closing: Closing,
 ): { ledger: T; canceled: number; credit: CreditUse } {
-  const { enrollmentId, on, fee } = closing;
+  const { enrollmentId, on, fee, joined } = closing;
   const { overdue, coming } = unpaidAround(ledger.charges, enrollmentId, on);
-  const gone = new Set([
-    ...(closing.overdue === "cancel" ? overdue : []).map(({ id }) => id),
-    ...(closing.coming === "cancel" ? coming : []).map(({ id }) => id),
+  const chosen = new Set([
+    ...chosenIn(overdue, closing.overdue),
+    ...chosenIn(coming, closing.coming),
+    ...(joined?.chargeIds ?? []),
   ]);
-  const charges = ledger.charges.map((row) =>
-    gone.has(row.id) ? { ...row, canceled: true } : row,
+  const gone = ledger.charges.filter(
+    (row) => chosen.has(row.id) && row.enrollmentId === enrollmentId && !row.canceled,
   );
-  if (fee && fee.cents > 0)
-    charges.push({
-      ...fee,
-      kind: "OTHER",
-      enrollmentId,
-      due: on,
-      own: {},
-      credits: [],
-      receipts: [],
-      settled: null,
-      canceled: false,
-      past: true,
-    });
+  let settledRests = ledger;
+  for (const row of gone) if (isPaid(row)) settledRests = forgiveRest(settledRests, row, on);
+  const canceled = new Set(gone.filter((row) => !isPaid(row)).map(({ id }) => id));
+  const taken = new Set(joined && joined.cents > 0 ? joined.chargeIds : []);
+  const withoutTaken = (row: Charge): Charge =>
+    taken.has(row.id) && canceled.has(row.id) ? { ...row, credits: [] } : row;
+  const charges = settledRests.charges.map((row) =>
+    canceled.has(row.id) ? { ...withoutTaken(row), canceled: true } : row,
+  );
+  if (joined && taken.size > 0) {
+    const { id, description, due } = joined;
+    const credits = gone.flatMap((row) =>
+      taken.has(row.id) && canceled.has(row.id) ? row.credits : [],
+    );
+    const cents = joined.cents + creditOf({ credits });
+    charges.push(newCharge(enrollmentId, { id, cents, description, due, past: false, credits }));
+  }
+  if (fee && fee.cents > 0) charges.push(newCharge(enrollmentId, { due: on, ...fee, past: true }));
   const after = {
-    ...ledger,
+    ...settledRests,
     charges,
-    enrollments: ledger.enrollments.map((item) =>
+    enrollments: withoutStays(ledger.enrollments, closing.leaving ?? []).map((item) =>
       item.id === enrollmentId ? { ...item, endedOn: on } : item,
     ),
   };
-  const settled = resettleCredits(ledger, after, enrollmentId);
-  return { ledger: settled.ledger, canceled: gone.size, credit: settled.use };
+  const before = { ...ledger, charges: ledger.charges.map((row) => withoutTaken(row)) };
+  const settled = resettleCredits(before, after, enrollmentId);
+  return { ledger: settled.ledger, canceled: gone.length, credit: settled.use };
+}
+
+/** Out of the enrollment, a paid tuition only keeps the discount that did not depend on the day. */
+function onItsOwn(row: Charge, enrollment: LedgerEnrollment | undefined): Charge {
+  if (row.kind !== "TUITION") return { ...row, enrollmentId: null };
+  const discount = termOf(row, enrollment, "discount");
+  return { ...row, enrollmentId: null, own: discount ? { discount } : {} };
 }
 
 /** A wrong record leaves; the money that came in stays with the student. */
-export function removeEnrollment<T extends LedgerFacts>(ledger: T, enrollmentId: string): T {
+export function removeEnrollment<T extends LedgerFacts>(
+  ledger: T,
+  enrollmentId: string,
+  leaving: readonly Leaving[] = [],
+): T {
+  const enrollment = ledger.enrollments.find(({ id }) => id === enrollmentId);
   return {
     ...ledger,
     charges: ledger.charges.flatMap((row) => {
       if (row.enrollmentId !== enrollmentId) return [row];
-      return isPaid(row) ? [{ ...row, enrollmentId: null }] : [];
+      return isPaid(row) ? [onItsOwn(row, enrollment)] : [];
     }),
-    enrollments: ledger.enrollments.filter(({ id }) => id !== enrollmentId),
+    enrollments: withoutStays(
+      ledger.enrollments.filter(({ id }) => id !== enrollmentId),
+      leaving,
+    ),
   };
+}
+
+/**
+ * The student's situation once the enrollment ended, or null when it stays as it is: another
+ * enrollment in force or a class still attended keeps them, and a wrong record says nothing.
+ */
+export function statusAfterClosing(
+  after: { enrollments: readonly LedgerEnrollment[]; otherStays?: readonly ClassStay[] },
+  input: { enrollmentId: string; reason: ClosingReason; status: string; today: string },
+): Exclude<ClosingReason, "MISTAKE"> | null {
+  const { enrollmentId, reason, status, today } = input;
+  if (reason === "MISTAKE" || status === "COMPLETED" || status === reason) return null;
+  const inClass = [
+    ...after.enrollments.flatMap(({ classes }) => classes),
+    ...(after.otherStays ?? []),
+  ].some(({ to }) => to === null || to > today);
+  const inForce = after.enrollments.some(
+    ({ id, endedOn, end, agreed, classes }) =>
+      id !== enrollmentId && !endedOn && end >= today && (agreed || classes.length === 0),
+  );
+  return inClass || inForce ? null : reason;
 }

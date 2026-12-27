@@ -1040,6 +1040,8 @@ model StudentLedgerChange {
   charges     Json
   /// Charges of other students received in the same payment.
   others      Json
+  /// Only when it ended an enrollment: what it did to the contract, the classes and the books.
+  closing     Json?
   /// Only when the save changed the student's situation.
   statusBefore StudentStatus? @map("status_before")
   statusAfter StudentStatus? @map("status_after")

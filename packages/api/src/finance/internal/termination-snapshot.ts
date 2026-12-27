@@ -18,6 +18,8 @@ const previousExitSchema = z.object({
 });
 /** Older terminations recorded fewer facts, so whatever came later is optional. */
 const snapshotSchema = z.object({
+  /** Ended on the student's finance page, whose history is the one that can undo it. */
+  onLedger: z.boolean().default(false),
   lines: z.array(z.object({ id: z.string(), principalCents: z.number() })).default([]),
   enrollmentIds: idList,
   settlementOrderId: z.string().nullable().default(null),

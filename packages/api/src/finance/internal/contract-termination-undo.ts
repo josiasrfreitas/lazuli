@@ -191,7 +191,12 @@ async function planUndo(
         current: student.status,
         inClass: returning.some((row) => !row.exitDate || row.exitDate > now),
       }),
-      blockers: undoBlockers({ paidSettlement: settlement.paid, later, vipTaken: seats.vipTaken }),
+      blockers: undoBlockers({
+        onLedger: snapshot.onLedger,
+        paidSettlement: settlement.paid,
+        later,
+        vipTaken: seats.vipTaken,
+      }),
     },
   };
 }
@@ -338,12 +343,15 @@ async function laterRecords(
 }
 
 function undoBlockers(input: {
+  onLedger: boolean;
   paidSettlement: boolean;
   later: LaterRecords;
   vipTaken: string[];
 }): string[] {
-  const { paidSettlement, later, vipTaken } = input;
+  const { onLedger, paidSettlement, later, vipTaken } = input;
   return [
+    onLedger &&
+      "Esta matrícula foi encerrada pela página do financeiro do aluno. Desfaça no histórico de alterações de lá.",
     paidSettlement &&
       "O acerto desta rescisão já recebeu pagamento. Cancele ou estorne esse recebimento no Financeiro do aluno e tente de novo.",
     later.contract &&

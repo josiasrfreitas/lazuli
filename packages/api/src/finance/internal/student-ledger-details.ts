@@ -24,6 +24,8 @@ export function ledgerDetails(
   }
   return {
     payer: newest?.payer ?? rows.lastPayer,
+    status: rows.status,
+    openStays: Object.fromEntries(rows.stays.flatMap(({ id, open }) => (open ? [[id, open]] : []))),
     contracts,
     payments: Object.fromEntries(
       rows.charges.flatMap(({ receipts }) => receipts.map(({ id, payment }) => [id, payment])),

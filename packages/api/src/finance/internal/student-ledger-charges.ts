@@ -18,8 +18,8 @@ type Change = { plan: ChargePlan; now: LedgerCharge; wanted: LedgerCharge };
 
 const NOON = "T15:00:00Z";
 
-/** Brings back a charge that was removed, with everything it had; false when it never existed. */
-export async function restoreCharge(context: LedgerContext, id: string): Promise<boolean> {
+/** Brings back a charge that was removed, with everything it had; null when it never existed. */
+async function restoreCharge(context: LedgerContext, id: string): Promise<string | null> {
   const { database, actor, studentId } = context;
   const row = await database.installment.findFirst({
     where: { id, deletedAt: {} },
@@ -34,7 +34,7 @@ export async function restoreCharge(context: LedgerContext, id: string): Promise
       },
     },
   });
-  if (!row) return false;
+  if (!row) return null;
   const { contract, beneficiaries } = row.order;
   const owners = [contract?.studentId, ...beneficiaries.map((owner) => owner.studentId)];
   if (!row.deletedAt || !owners.includes(studentId))
@@ -49,7 +49,7 @@ export async function restoreCharge(context: LedgerContext, id: string): Promise
     where: { id },
     data: { ...back, sequenceNumber: (_max.sequenceNumber ?? 0) + 1 },
   });
-  return true;
+  return row.orderId;
 }
 
 function assertNewCharge({ kind, cents, extended, canceled }: LedgerCharge, title: string): void {
@@ -412,8 +412,8 @@ async function refreshOrders(context: LedgerContext, orderIds: Set<string>): Pro
         _count: { select: { installments: { where: { deletedAt: null } } } },
       },
     });
-    const keepsEmpty =
-      order.kind === "MATERIAL" || (order.kind === "TUITION" && order.contractId !== null);
+    // A sale without charges would count as a book given for free.
+    const keepsEmpty = order.kind === "TUITION" && order.contractId !== null;
     if (order._count.installments === 0 && !keepsEmpty) {
       await database.order.update({
         where: { id: orderId },
@@ -426,6 +426,17 @@ async function refreshOrders(context: LedgerContext, orderIds: Set<string>): Pro
     await saveOrder(database, { ...written, dueDay: order.dueDay });
     if (order.kind === "MATERIAL") await saveSaleTotals(database, orderId);
   }
+}
+
+/** Brings back the charges on record among these, and their orders are worth what they were. */
+export async function restoreCharges(context: LedgerContext, ids: string[]): Promise<boolean> {
+  const orderIds = new Set<string>();
+  for (const id of ids) {
+    const orderId = await restoreCharge(context, id);
+    if (orderId) orderIds.add(orderId);
+  }
+  await refreshOrders(context, orderIds);
+  return orderIds.size > 0;
 }
 
 /** One charge; returns the order whose dates or total it changed. */

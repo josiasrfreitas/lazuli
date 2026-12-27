@@ -333,7 +333,9 @@ export { noteBodySchema } from "./notes.js";
 
 export * from "./contract-restructure.js";
 export {
+  LEDGER_CLOSING_REASONS,
   ledgerChargeSchema,
+  ledgerClosingSchema,
   ledgerEnrollmentSchema,
   payerOpenChargesInputSchema,
   payerOpenChargesSchema,
@@ -345,6 +347,7 @@ export {
 export type {
   LedgerChange,
   LedgerCharge,
+  LedgerClosing,
   LedgerEnrollment,
   PayerOpenCharge,
   PayerOpenChargesInput,

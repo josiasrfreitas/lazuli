@@ -3,8 +3,14 @@ import { badRequest, conflict } from "../../trpc/errors.js";
 import { loadSettlementItems } from "./settlement-data.js";
 import { listedBalanceCents } from "./settlement-history.js";
 import { takeBackReceipts } from "./student-ledger-cancel.js";
-import { restoreCharge, writeCharges } from "./student-ledger-charges.js";
+import { restoreCharges, writeCharges } from "./student-ledger-charges.js";
 import { chosenReceipt } from "./student-ledger-choice.js";
+import {
+  beginClosing,
+  finishClosing,
+  reopenEnrollments,
+  withPlacedClasses,
+} from "./student-ledger-closing.js";
 import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
 import { factsChange, factsDifference, plainFacts, type Facts } from "./student-ledger-facts.js";
 import {
@@ -22,15 +28,11 @@ import { readStudentLedger } from "./student-ledger.js";
 
 /** What one student's ledger has to say in the end. */
 export type LedgerGoal = { studentId: string; wanted: Facts };
-type Known = Facts & Pick<StudentLedger, "timelines">;
+type Known = Facts & Pick<StudentLedger, "timelines" | "unlinkedClasses" | "details">;
 type Student = LedgerGoal & { now: Known };
 
 async function readFacts(context: LedgerContext, studentId: string): Promise<Known> {
-  const { enrollments, charges, timelines } = await readStudentLedger(context.database, {
-    studentId,
-    now: context.now,
-  });
-  return { enrollments, charges, timelines };
+  return readStudentLedger(context.database, { studentId, now: context.now });
 }
 
 const none: Target[] = [];
@@ -135,10 +137,21 @@ function assertRefundsMatch({ refunds }: LedgerContext, students: Student[]): vo
 
 async function restoreRemoved(context: LedgerContext, student: Student): Promise<void> {
   const known = byId(student.now.charges);
-  let restored = false;
-  for (const { id } of student.wanted.charges)
-    if (!known.has(id) && (await restoreCharge(context, id))) restored = true;
-  if (restored) student.now = await readFacts(context, student.studentId);
+  const missing = student.wanted.charges.filter(({ id }) => !known.has(id));
+  const ids = missing.map(({ id }) => id);
+  if (await restoreCharges(context, ids)) student.now = await readFacts(context, student.studentId);
+}
+
+const isOwn = ({ studentId }: Student, context: LedgerContext): boolean =>
+  studentId === context.studentId;
+
+/** What an ending changes, or brings back, around the charges has to be there before them. */
+async function prepareEnding(context: LedgerContext, students: Student[]): Promise<void> {
+  const student = students.find((row) => isOwn(row, context));
+  if (!student) return;
+  const reopened = await reopenEnrollments(context, student.wanted);
+  const begun = await beginClosing(context, student);
+  if (reopened || begun) student.now = await readFacts(context, student.studentId);
 }
 
 /** No receipt may be worth more on the books than what its charge asks for. */
@@ -180,6 +193,7 @@ export async function reachLedger(
   for (const goal of goals)
     students.push({ ...goal, now: await readFacts(context, goal.studentId) });
   assertRefundsMatch(context, students);
+  await prepareEnding(context, students);
   for (const student of students) await restoreRemoved(context, student);
   await takeBackMoney(context, students);
   const payerId = context.payerId ?? (await payerOf(context));
@@ -203,13 +217,18 @@ export async function reachLedger(
     students.flatMap((student) => plansOf(student)),
   );
   await assertBooks(context, [...new Set(touched)]);
+  await finishClosing(context, () => readFacts(context, context.studentId));
   return confirm(context, students);
 }
 
 async function confirm(context: LedgerContext, students: Student[]): Promise<Map<string, Facts>> {
   const reached = new Map<string, Facts>();
-  for (const { studentId, wanted } of students) {
+  for (const student of students) {
+    const { studentId } = student;
     const found = await readFacts(context, studentId);
+    const wanted = isOwn(student, context)
+      ? withPlacedClasses(context, { wanted: student.wanted, found })
+      : student.wanted;
     const difference = factsDifference(wanted, found);
     if (difference)
       throw conflict(`Nada foi salvo: a conta do sistema ficou diferente da prévia. ${difference}`);
