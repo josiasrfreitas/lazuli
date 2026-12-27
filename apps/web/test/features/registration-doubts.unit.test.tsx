@@ -9,12 +9,13 @@ const { RiskFlag } = await import("../../src/features/renewal-central/risk-flag.
 const { CaseForm } = await import("../../src/features/class-formation/case-form.js");
 
 const ID = "48900000-0000-4000-8000-000000000001";
-const OLD = { id: ID, start: "2026-07-01", end: "2026-09-30" };
+const PERIOD = { id: ID, start: "2026-07-01", end: "2026-09-30" };
 const NEXT = {
   id: "48900000-0000-4000-8000-000000000002",
   start: "2026-10-01",
   end: "2027-05-31",
 };
+const OLD = { ...PERIOD, reason: "FINANCIAL" as const, narrative: "" };
 const FIRST = "Risco da matrícula de 01/07/2026 a 30/09/2026";
 let unmount: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -55,7 +56,7 @@ void it("asks which period to take the signal off, and closes only that one", as
   unmount = await mount(<RiskFlag person={person} semesterId={ID} />, answer(sent));
   await settle(() => press(copyPt.renewalRemoveSignal));
   assert.equal(sent.length, 0);
-  await settle(() => press(FIRST));
+  await settle(() => press(`${FIRST}: Financeiro`));
   assert.deepEqual(
     sent.map((input) => input?.risks),
     [[OLD.id]],

@@ -1,7 +1,41 @@
-import type { StudentLedger } from "@lazuli/validators";
+import { studentStatusSchema, type StudentLedger } from "@lazuli/validators";
+import { statusAfterUndoing } from "@lazuli/domain/student-ledger";
+import { endedOnLedger, recordedAtOf, terminationKind } from "./termination-snapshot.js";
 import type { LedgerRows } from "./student-ledger-query.js";
 
 type Details = StudentLedger["details"];
+
+function returnsTo({ status, statusChanges }: LedgerRows): Details["returnsTo"] {
+  const back = (changeId: string, since: boolean): Details["status"] | null =>
+    studentStatusSchema
+      .nullable()
+      .parse(statusAfterUndoing(statusChanges, { changeId, status, since }));
+  return Object.fromEntries(
+    statusChanges.map(({ id }) => [id, { only: back(id, false), since: back(id, true) }]),
+  );
+}
+
+/** Older screens end a contract too, and only they can undo it. */
+function endedElsewhere(
+  { contracts }: LedgerRows,
+  enrollmentOf: ReadonlyMap<string, string>,
+): Details["endedElsewhere"] {
+  return contracts
+    .flatMap(({ id, endedOn, endedAt, termination }) =>
+      endedOn && endedAt && !endedOnLedger(termination)
+        ? [
+            {
+              contractId: id,
+              enrollmentId: enrollmentOf.get(id) ?? id,
+              on: endedOn,
+              at: recordedAtOf(termination) ?? endedAt,
+              kind: terminationKind(termination),
+            },
+          ]
+        : [],
+    )
+    .toSorted((left, right) => right.at.localeCompare(left.at));
+}
 
 /** What surrounds the money: who pays, signatures, proofs and what was negotiated. */
 export function ledgerDetails(
@@ -29,6 +63,8 @@ export function ledgerDetails(
     payer: newest?.payer ?? rows.lastPayer,
     status: rows.status,
     openStays: Object.fromEntries(rows.stays.flatMap(({ id, open }) => (open ? [[id, open]] : []))),
+    returnsTo: returnsTo(rows),
+    endedElsewhere: endedElsewhere(rows, enrollmentOf),
     contracts,
     payments: Object.fromEntries(
       rows.charges.flatMap(({ receipts }) =>

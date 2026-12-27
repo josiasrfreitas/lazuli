@@ -1,6 +1,6 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
 import type { Prisma } from "@lazuli/db";
-import type { ContractTerminationKind } from "@lazuli/validators";
+import type { ContractEndingKind } from "@lazuli/validators";
 import { z } from "zod";
 import { notFound } from "../../trpc/errors.js";
 import { STUDENT_NOT_FOUND_MESSAGE, toDateOnlyString, type FinanceDatabase } from "./shared.js";
@@ -46,7 +46,7 @@ type ContractRow = {
   startsOn: string | null;
   endsOn: string | null;
   /** How the contract was closed before its end, when it was. */
-  closed: ContractTerminationKind | null;
+  closed: ContractEndingKind | null;
   orderIds: string[];
 };
 type EnrollmentRow = PeriodClass & { periodId: string };

@@ -79,6 +79,8 @@ export function studentLedger(
       payer: null,
       status: "ACTIVE",
       openStays: {},
+      returnsTo: {},
+      endedElsewhere: [],
       contracts: {},
       payments: {},
       planned: {},

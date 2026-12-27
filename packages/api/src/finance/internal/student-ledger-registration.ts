@@ -5,7 +5,7 @@ import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
 import type { Facts } from "./student-ledger-facts.js";
 import { toDateOnly } from "./shared.js";
 
-const CLASS_WITHOUT_CONTRACT = "CLASS_WITHOUT_CONTRACT";
+export const CLASS_WITHOUT_CONTRACT = "CLASS_WITHOUT_CONTRACT";
 
 /** How a charge belongs to an enrollment: by its contract, or by the enrollment itself. */
 export type ChargeLink = { contractId: string | null; registrationId: string | null };

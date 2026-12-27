@@ -47,6 +47,9 @@ function report(plan) {
     links: rows("link").map((row) => `link class ${row.enrollmentId} to ${row.registrationId}`),
     corrections: [
       ...rows("attach").map((row) => `put contract ${row.contractId} in ${row.registrationId}`),
+      ...rows("attach")
+        .filter(({ byHand }) => !byHand)
+        .map((row) => `clear the dates of registration ${row.registrationId}, now in its contract`),
       ...rows("update").map((row) => `correct the period or renewal of registration ${row.id}`),
       ...rows("unlink").map((row) => `unlink class ${row.enrollmentId} of ${row.registrationId}`),
       ...rows("drop").map((id) => `remove registration ${id}, taken over by its contract`),

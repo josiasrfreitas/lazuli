@@ -121,13 +121,15 @@ function RemoveSignal({ person, risk }: { person: Person; risk: Risk }): ReactEl
         {risks.map((row) => (
           <Button
             key={riskKey(row)}
-            className="justify-start"
+            className="h-auto justify-start text-left whitespace-normal"
             disabled={risk.busy}
             onClick={() => remove([row])}
             size="sm"
             variant="secondary"
           >
-            {riskName(row)}
+            {[riskName(row), row.reason && exitRiskReasonLabels[row.reason]]
+              .filter(Boolean)
+              .join(": ")}
           </Button>
         ))}
       </PopoverContent>

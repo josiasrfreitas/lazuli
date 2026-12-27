@@ -21,6 +21,8 @@ export type ContractRow = {
   startsOn: string | null;
   endsOn: string | null;
   endedOn: string | null;
+  endedAt: string | null;
+  termination: Prisma.JsonValue;
   createdOn: string;
   monthlyCents: number | null;
   interestPct: number | null;
@@ -95,6 +97,12 @@ export type LedgerRows = {
   charges: ChargeRow[];
   holdings: HoldingRow[];
   changes: StudentLedger["changes"];
+  statusChanges: {
+    id: string;
+    undone: boolean;
+    before: Details["status"];
+    after: Details["status"];
+  }[];
   /** Receipts of these charges that were entered on the page of another student. */
   registeredElsewhere: { receiptId: string; studentId: string; studentName: string }[];
   renegotiations: (Omit<Details["renegotiations"][number], "enrollmentId"> & {
@@ -191,6 +199,8 @@ const agreementsJson = (): Prisma.Sql => Prisma.sql`
         'startsOn', starts_on,
         'endsOn', ends_on,
         'endedOn', (terminated_at at time zone 'America/Sao_Paulo')::date,
+        'endedAt', to_char(terminated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'termination', termination_snapshot,
         'createdOn', (created_at at time zone 'America/Sao_Paulo')::date,
         'monthlyCents', monthly_amount_cents,
         'interestPct', interest_rate_pct_monthly,
@@ -362,6 +372,10 @@ const moneyKeptJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.s
         join "Installment" installment on installment.id = standing.installment_id
           and installment.excess_of_id is not null and standing.net > 0
         join "Order" "order" on "order".id = installment.order_id),
+      'statusChanges', (select coalesce(json_agg(json_build_object(
+        'id', id, 'undone', undone, 'before', status_before, 'after', status_after
+      ) order by position), '[]') from student_ledger_changes
+        where student_id = ${input.studentId}::uuid and status_after is not null),
       'changes', (select coalesce(json_agg(json_build_object(
         'id', id,
         'at', to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),

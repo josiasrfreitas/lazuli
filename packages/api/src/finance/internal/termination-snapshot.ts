@@ -1,6 +1,6 @@
 import type { Prisma } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
-import { CONTRACT_TERMINATION_KINDS, z, type ContractTerminationKind } from "@lazuli/validators";
+import { CONTRACT_TERMINATION_KINDS, z, type ContractEndingKind } from "@lazuli/validators";
 
 const idList = z.array(z.string()).default([]);
 const EXIT_REASONS = ["COMPLETED", "TRANSFERRED", "DROPPED", "SUSPENDED", "CORRECTION"] as const;
@@ -68,7 +68,8 @@ export function readTerminationSnapshot(contract: {
 }
 
 /** Terminations recorded before pauses existed carry no kind. */
-export function terminationKind(snapshot: Prisma.JsonValue): ContractTerminationKind {
+export function terminationKind(snapshot: Prisma.JsonValue): ContractEndingKind {
+  if (snapshotValue(snapshot, "reason") === "COMPLETED") return "COMPLETION";
   return snapshotValue(snapshot, "kind") === "PAUSE" ? "PAUSE" : "WITHDRAWAL";
 }
 
@@ -80,4 +81,14 @@ function snapshotValue(snapshot: Prisma.JsonValue, key: string): Prisma.JsonValu
   return typeof snapshot === "object" && snapshot !== null && !Array.isArray(snapshot)
     ? (snapshot[key] ?? null)
     : null;
+}
+
+/** The student's finance page ended it, and its own history undoes it. */
+export const endedOnLedger = (snapshot: Prisma.JsonValue): boolean =>
+  snapshotValue(snapshot, "onLedger") === true;
+
+/** When it was written, which can be after the day it says. */
+export function recordedAtOf(snapshot: Prisma.JsonValue): string | null {
+  const at = snapshotValue(snapshot, "recordedAt");
+  return typeof at === "string" ? at : null;
 }

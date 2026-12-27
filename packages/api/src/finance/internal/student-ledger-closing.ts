@@ -1,6 +1,6 @@
 import type { Student } from "@lazuli/db";
 import { Prisma } from "@lazuli/db/prisma";
-import { statusAfterClosing } from "@lazuli/domain/student-ledger";
+import { followsClass, statusAfterClosing } from "@lazuli/domain/student-ledger";
 import {
   ledgerClosingSchema,
   z,
@@ -20,7 +20,7 @@ import { setStudentStatus } from "../../students/status.js";
 import { badRequest } from "../../trpc/errors.js";
 import type { LedgerContext } from "./student-ledger-context.js";
 import type { Facts } from "./student-ledger-facts.js";
-import { recordEnrollment } from "./student-ledger-registration.js";
+import { CLASS_WITHOUT_CONTRACT, recordEnrollment } from "./student-ledger-registration.js";
 import { dateBR, toDateOnly } from "./shared.js";
 
 type Known = Facts & Pick<StudentLedger, "unlinkedClasses" | "details">;
@@ -36,6 +36,14 @@ const recordSchema = z.object({
   /** Orders with money in them that left a wrong record, and where they were. */
   orders: z.array(z.object({ id, contractId: id.nullable(), registrationId: id.nullable() })),
   academic: academicChangeSchema,
+  /** The registration of an enrollment without a contract; null when it was made by the ending. */
+  registration: z
+    .object({
+      backfillReason: z.string().nullable(),
+      createdById: id.nullable(),
+      updatedById: id.nullable(),
+    })
+    .nullable(),
 });
 /** What ending an enrollment did around the charges, as the change keeps it. */
 export type ClosedEnrollment = {
@@ -215,6 +223,10 @@ export async function beginClosing(
         ? await detachPaidOrders(context, { enrollmentId, contractId })
         : [],
       academic: { before: academic, after: academic, createdActionIds: [] },
+      registration: await database.registration.findFirst({
+        where: { id: enrollmentId, studentId },
+        select: { backfillReason: true, createdById: true, updatedById: true },
+      }),
     },
   };
   return true;
@@ -327,7 +339,12 @@ async function endAgreement(
   if (!contractId) {
     await database.registration.updateMany({
       where: registration,
-      data: { endedOn: toDateOnly(on), updatedById: actor.id },
+      data: {
+        endedOn: toDateOnly(on),
+        updatedById: actor.id,
+        // Its last day is its own when the class goes on, and then it stops following the class.
+        ...(!followsClass({ id: enrollmentId, contractId }, closing) && { backfillReason: null }),
+      },
     });
     return;
   }
@@ -415,7 +432,7 @@ async function returnOrders(
 }
 
 async function returnAgreement(
-  { database, studentId, actor }: LedgerContext,
+  { database, studentId }: LedgerContext,
   { record, wanted }: { record: ClosedEnrollment["record"]; wanted: Facts },
 ): Promise<void> {
   const { closing, contractId } = record;
@@ -433,15 +450,20 @@ async function returnAgreement(
             terminationSnapshot: Prisma.DbNull,
           },
     });
-  const updatedById = actor.id;
+  // Who wrote it says whether it still follows the class and the contract, so that comes back too.
+  const written = record.registration ?? {
+    backfillReason: CLASS_WITHOUT_CONTRACT,
+    createdById: null,
+    updatedById: null,
+  };
   const where = { id: enrollmentId, studentId, deletedAt: {} };
   if (mistake) {
-    await database.registration.updateMany({ where, data: { updatedById, deletedAt: null } });
+    await database.registration.updateMany({ where, data: { ...written, deletedAt: null } });
   } else if (!contractId) {
     const day = enrollmentIn(wanted, enrollmentId)?.endedOn;
     await database.registration.updateMany({
       where,
-      data: { updatedById, endedOn: day ? toDateOnly(day) : null },
+      data: { ...written, endedOn: day ? toDateOnly(day) : null },
     });
   }
 }

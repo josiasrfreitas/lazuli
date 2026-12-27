@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { createCaller, type StaffUser } from "@lazuli/api";
 import { db, type TransactionClient } from "@lazuli/db";
 import { SESSIONS_GENERATE_WORKFLOW } from "@lazuli/job-contracts";
-import type { SaveStudentLedgerInput, StudentLedger } from "@lazuli/validators";
+import {
+  activityListSchema,
+  type SaveStudentLedgerInput,
+  type StudentLedger,
+} from "@lazuli/validators";
+import { coverage } from "../../src/assistant/coverage.js";
 import { openEnrollmentAtStage } from "../../src/enrollment/data.js";
 import { finance } from "../../src/finance/index.js";
 import { emptySchool, NOW, type School } from "../support/registration-backfill.js";
@@ -15,11 +21,11 @@ let school: School;
 let staff: StaffUser;
 let stageId: string;
 type Service = ReturnType<typeof createCaller>;
-const as = (): Service =>
+const as = (now = NOW): Service =>
   createCaller({
     db: school.database,
     staffUser: staff,
-    now: NOW,
+    now,
     sessionGenerationQueue: {
       enqueueSessionsGenerate: (payload) =>
         Promise.resolve({ workflowName: SESSIONS_GENERATE_WORKFLOW, jobId: "job", payload }),
@@ -97,6 +103,34 @@ void describe("the script on students who already have registrations", () => {
     assert.deepEqual(none.registrations, []);
   });
 
+  void it("shows that the contract takes over the dates of a registration made alone", async () => {
+    const { database } = school;
+    const student = await school.student();
+    const stay = await school.stay(student, { entry: "2026-07-05", half: 2 });
+    school.script("--write");
+    await database.registration.update({ where: { id: stay }, data: { risk: true } });
+    const before = await savedOf(school, student);
+    const contract = await school.contract(student, { term: SECOND });
+    const simulated = school.script();
+    const expected = [
+      `would put contract ${contract} in ${stay} (student ${student})`,
+      `would clear the dates of registration ${stay}, now in its contract (student ${student})`,
+    ];
+    assert.deepEqual(changes(simulated.lines), expected);
+    const written = school.script("--write");
+    assert.equal(total(written.last), total(simulated.last));
+    const now = await savedOf(school, student);
+    // Nothing else moved: the lines above are all there was to say.
+    assert.deepEqual(now, {
+      ...before,
+      registrations: [{ ...before.registrations[0]!, startsOn: null, endsOn: null }],
+      contracts: [{ id: contract, registrationId: stay }],
+    });
+    school.script("--undo", written.run, "--write");
+    const back = await savedOf(school, student);
+    assert.deepEqual(back.registrations, before.registrations);
+  });
+
   void it("undoes a run that only linked a class", async () => {
     const student = await school.student();
     await school.contract(student, { term: SECOND });
@@ -109,6 +143,49 @@ void describe("the script on students who already have registrations", () => {
     assert.equal(school.script("--undo", run, "--write").code, 0);
     assert.deepEqual(await savedOf(school, student), before);
   });
+});
+
+void it("what the script keeps for the undo is seen nowhere", async () => {
+  const student = await school.student();
+  await school.contract(student, { term: SECOND });
+  const { run } = school.script("--write");
+  const kept = {
+    deduplicationKey: `registrations-backfill:${run}:${student}`,
+    deletedAt: { not: null },
+  };
+  assert.equal(await school.database.activityEvent.count({ where: kept }), 1);
+  // The script writes with the real clock.
+  const service = as(new Date(Date.now() + 60_000));
+  const everything = { period: "ALL", area: "ALL", pageSize: 100 } as const;
+  for (const input of [
+    everything,
+    { ...everything, search: "create-registrations" },
+    { ...everything, search: "Matrículas anteriores" },
+    { ...everything, financialStudentId: student },
+  ]) {
+    const { rows, total } = await service.activity.list(activityListSchema.parse(input));
+    assert.deepEqual([rows, total], [[], 0]);
+  }
+  assert.deepEqual(await service.activity.actors(), []);
+  assert.ok("excluded" in coverage["ActivityEvent"]!);
+});
+
+void it("nothing in the system erases the history that keeps the undo", () => {
+  const erases = /activityEvent\s*\.\s*delete|(DELETE FROM|TRUNCATE)[^;]*"ActivityEvent"/iu;
+  const files = ["apps", "packages", "infra", "scripts"].flatMap((folder) =>
+    readdirSync(new URL(`../../../../${folder}/`, import.meta.url), {
+      recursive: true,
+      encoding: "utf8",
+    })
+      .filter((name) => /\.(ts|tsx|mjs|js|sql|sh)$/u.test(name))
+      .filter((name) => !/(^|\/)(node_modules|generated|test|\.next|dist)\//u.test(name))
+      .map((name) => `${folder}/${name}`),
+  );
+  assert.ok(files.length > 500);
+  const erasing = files.filter((name) =>
+    erases.test(readFileSync(new URL(`../../../../${name}`, import.meta.url), "utf8")),
+  );
+  assert.deepEqual(erasing, ["infra/deploy/registrations-backfill.mjs"]);
 });
 
 void it("a receipt being typed is still good after the registration is created", async () => {

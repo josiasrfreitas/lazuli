@@ -19,7 +19,7 @@ export type OpenStay = {
   /** Entries in other classes that were scheduled as a move out of this one. */
   entries: string[];
 };
-/** All of them, none of them, or only the ones with these ids. */
+/** All of them, with the rest of the ones paid in part; none; or only the ones with these ids. */
 type Fate = "cancel" | "keep" | readonly string[];
 
 export type Closing = {
@@ -155,18 +155,25 @@ function newCharge(
   };
 }
 
-const chosenIn = (rows: readonly Charge[], fate: Fate): string[] => {
+type Sides<T> = { overdue: T[]; coming: T[] };
+const chosenIn = (
+  unpaid: Sides<Charge>,
+  { owed, closing, side }: { owed: Sides<Owed>; closing: Closing; side: keyof Sides<never> },
+): string[] => {
+  const fate = closing[side];
   if (typeof fate !== "string") return [...fate];
-  return fate === "cancel" ? rows.map(({ id }) => id) : [];
+  if (fate === "keep") return [];
+  return [...unpaid[side].map(({ id }) => id), ...owed[side].map(({ charge }) => charge.id)];
 };
 
 /** The unpaid charges that the ending does away with, and the ones whose rest it forgives. */
 function chosenCharges(ledger: LedgerFacts, closing: Closing): Charge[] {
   const { enrollmentId, on, joined } = closing;
-  const { overdue, coming } = unpaidAround(ledger.charges, enrollmentId, on);
+  const unpaid = unpaidAround(ledger.charges, enrollmentId, on);
+  const owed = owedAround(ledger, { enrollmentId, on });
   const chosen = new Set([
-    ...chosenIn(overdue, closing.overdue),
-    ...chosenIn(coming, closing.coming),
+    ...chosenIn(unpaid, { owed, closing, side: "overdue" }),
+    ...chosenIn(unpaid, { owed, closing, side: "coming" }),
     ...(joined?.chargeIds ?? []),
   ]);
   return ledger.charges.filter(
@@ -186,6 +193,12 @@ function chargesForLeaving(closing: Closing, credits: Charge["credits"]): Charge
   if (fee && fee.cents > 0) added.push(newCharge(enrollmentId, { due: on, ...fee, past: true }));
   return added;
 }
+
+/** An enrollment made from a class alone has the dates of that class, also when it is left. */
+export const followsClass = (
+  { id, contractId }: Pick<LedgerEnrollment, "id" | "contractId">,
+  { on, leaving = [] }: { on: string; leaving?: readonly Leaving[] },
+): boolean => contractId === null && leaving.some((row) => row.stayId === id && row.on === on);
 
 export function closeEnrollment<T extends LedgerFacts>(
   ledger: T,
@@ -209,7 +222,9 @@ export function closeEnrollment<T extends LedgerFacts>(
       ...chargesForLeaving(closing, credits),
     ],
     enrollments: withoutStays(ledger.enrollments, closing.leaving ?? []).map((item) =>
-      item.id === enrollmentId ? { ...item, endedOn: on } : item,
+      item.id === enrollmentId
+        ? { ...item, endedOn: on, ...(followsClass(item, closing) && { end: on }) }
+        : item,
     ),
   };
   const before = { ...ledger, charges: ledger.charges.map((row) => withoutTaken(row)) };
@@ -262,4 +277,23 @@ export function statusAfterClosing(
       id !== enrollmentId && !endedOn && end >= today && (agreed || classes.length === 0),
   );
   return inClass || inForce ? null : reason;
+}
+
+type Ending = { id: string; undone: boolean; before: string; after: string };
+/**
+ * The situation undoing would bring the student back to, or null when it stays as it is: someone
+ * chose another one since. `since` undoes every ending after this one too.
+ */
+export function statusAfterUndoing(
+  /** The changes that moved the situation, oldest first. */
+  endings: readonly Ending[],
+  { changeId, status, since }: { changeId: string; status: string; since: boolean },
+): string | null {
+  const from = endings.findIndex(({ id }) => id === changeId);
+  if (from === -1) return null;
+  const undoing = since ? endings.slice(from) : [endings[from]!];
+  let next = status;
+  for (const { undone, before, after } of undoing.toReversed())
+    if (!undone && next === after) next = before;
+  return next === status ? null : next;
 }

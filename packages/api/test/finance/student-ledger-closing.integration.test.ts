@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db, type Prisma, type TransactionClient } from "@lazuli/db";
+import { settleRegistrations } from "@lazuli/db/registrations";
 import {
   closeEnrollment,
   leavingOn,
@@ -17,6 +18,7 @@ import type {
   StudentLedger,
 } from "@lazuli/validators";
 import { readAcademicImage, type AcademicImage } from "../../src/enrollment/academic-image.js";
+import { endEnrollment } from "../../src/enrollment/end.js";
 import { finance } from "../../src/finance/index.js";
 import { ledgerPage, newCharge, type LedgerPage } from "../support/ledger-scenario.js";
 import type { Scene } from "../support/restructure-scenario.js";
@@ -478,7 +480,7 @@ void test("an enrollment without a contract ends and comes back too, with or wit
       const { enrollments, charges } = input.page.ledger;
       assert.deepEqual(
         [enrollments[0]!.endedOn, enrollments[0]!.end],
-        ["2026-01-20", "2026-06-30"],
+        ["2026-01-20", "2026-01-20"],
       );
       assert.equal(charges.length, cents > 0 ? 1 : 0);
       assert.equal(await statusOf(input), "SUSPENDED");
@@ -670,5 +672,196 @@ void test("a day ahead, an ended enrollment and an ending without its reason are
     );
     await end(input, { reason: "DROPPED" });
     await assert.rejects(end(input, { reason: "SUSPENDED" }), /já foi encerrada/);
+  });
+});
+
+type RegistrationSeen = {
+  starts: Date | null;
+  ends: Date | null;
+  ended: Date | null;
+  contract: boolean;
+  classes: number;
+};
+async function registrationsOf({ tx, page }: World): Promise<RegistrationSeen[]> {
+  const rows = await tx.registration.findMany({
+    where: { studentId: page.studentId },
+    orderBy: { startsOn: "asc" },
+    select: {
+      startsOn: true,
+      endsOn: true,
+      endedOn: true,
+      contract: { select: { id: true } },
+      enrollments: { select: { enrollmentId: true } },
+    },
+  });
+  return rows.map(({ startsOn, endsOn, endedOn, contract, enrollments }) => ({
+    starts: startsOn,
+    ends: endsOn,
+    ended: endedOn,
+    contract: contract !== null,
+    classes: enrollments.length,
+  }));
+}
+
+async function endAndUndo(input: World, reason: Ending["reason"]): Promise<void> {
+  await end(input, { reason, payerId: input.school.payerId });
+  await input.page.revert(input.page.ledger.changes.at(-1)!.id);
+}
+
+/** What the office may do next, the same whether or not something was ended and undone before. */
+const NEXT: ((input: World) => Promise<void>)[] = [
+  async ({ tx, school, page }) => {
+    const stay = await tx.enrollment.findFirstOrThrow({ where: { studentId: page.studentId } });
+    await endEnrollment({
+      database: tx,
+      enrollmentId: stay.id,
+      reason: "DROPPED",
+      effectiveDate: new Date("2026-01-25"),
+      staffUserId: school.actorId,
+      now: new Date("2026-01-30T15:00:00Z"),
+    });
+  },
+  async ({ tx, school, page }) => {
+    await finance(tx, school.actorId).createMonthlyContract({
+      commandId: randomUUID(),
+      studentId: page.studentId,
+      payerId: school.payerId,
+      agreedOn: "2026-01-05",
+      startsOn: "2026-01-05",
+      endsOn: "2026-06-30",
+      durationMonths: 6,
+      firstDueDate: "2026-01-10",
+      monthlyAmountCents: 30_000,
+    });
+  },
+];
+
+void test("after undoing, a student with only a class goes on as if nothing had ended", async () => {
+  for (const next of NEXT) {
+    let expected: RegistrationSeen[] = [];
+    await withoutContract(async (input) => {
+      await next(input);
+      expected = await registrationsOf(input);
+    });
+    assert.equal(expected.length, 1);
+    for (const settled of [false, true])
+      for (const reason of ["DROPPED", "SUSPENDED", "COMPLETED"] as const)
+        await withoutContract(async (input) => {
+          if (settled) {
+            await settleRegistrations(input.tx, [input.page.studentId]);
+            await input.page.reload();
+          }
+          await endAndUndo(input, reason);
+          await next(input);
+          assert.deepEqual(await registrationsOf(input), expected);
+        });
+  }
+});
+
+void test("a class kept without a contract goes on after the last day of the enrollment", async () => {
+  await withoutContract(async (input) => {
+    const before = await snapshot(input);
+    await end(input, { reason: "DROPPED", classes: [] });
+    assert.equal(input.page.ledger.enrollments[0]!.endedOn, TODAY);
+    await assertComesBack(input, before);
+  });
+});
+
+void test("cancelling all of them forgives the rest of what was paid in part", async () => {
+  for (const [side, on] of [
+    ["overdue", TODAY],
+    ["coming", "2026-01-08"],
+  ] as const)
+    await world(async (input) => {
+      const { page, school } = input;
+      const [id] = school.installmentIds as [string];
+      await page.receive({ id, on: "2026-01-06", cents: 10_000, answer: "open" });
+      const before = await snapshot(input);
+      await end(input, { reason: "DROPPED", on, [side]: "cancel" });
+      assert.equal(page.ledger.balances[id], 0);
+      assert.equal(page.charge(id).receipts[0]!.cents, 10_000);
+      const { outstandingCents } = await finance(input.tx, school.actorId).studentSummary({
+        studentId: page.studentId,
+        now: new Date("2026-01-30T15:00:00Z"),
+      });
+      assert.equal(outstandingCents, 0);
+      await assertComesBack(input, before);
+    });
+});
+
+void test("finishing is not leaving, also for the older screens", async () => {
+  for (const [reason, kind] of [
+    ["COMPLETED", "COMPLETION"],
+    ["SUSPENDED", "PAUSE"],
+    ["DROPPED", "WITHDRAWAL"],
+  ] as const)
+    await world(async (input) => {
+      const { page, school } = input;
+      await end(input, { reason });
+      const service = finance(input.tx, school.actorId);
+      const now = new Date("2026-01-30T15:00:00Z");
+      const { latestTermination } = await service.studentSummary({
+        studentId: page.studentId,
+        now,
+      });
+      const review = await service.reviewTerminationUndo(school.contractId, now);
+      assert.deepEqual([latestTermination?.kind, review.kind], [kind, kind]);
+      assert.deepEqual(page.ledger.details.endedElsewhere, []);
+    });
+});
+
+void test("an ending from the older screen shows where it was made, and is undone there", async () => {
+  await world(async ({ tx, school, page }) => {
+    const service = finance(tx, school.actorId);
+    const now = new Date("2026-01-30T15:00:00Z");
+    const { version } = await service.previewTermination(school.contractId, now);
+    await service.confirmTermination(
+      {
+        contractId: school.contractId,
+        commandId: randomUUID(),
+        version,
+        feeCents: 0,
+        retainedChargesCents: 0,
+        dueDate: "2026-02-20",
+        enrollmentIds: [school.enrollmentId],
+        reason: "Saiu",
+        acknowledged: true,
+      },
+      now,
+    );
+    await page.reload();
+    const { enrollments, changes, details } = page.ledger;
+    assert.deepEqual(changes, []);
+    assert.deepEqual(details.endedElsewhere, [
+      {
+        contractId: school.contractId,
+        enrollmentId: enrollments[0]!.id,
+        on: TODAY,
+        at: now.toISOString(),
+        kind: "WITHDRAWAL",
+      },
+    ]);
+    await service.undoTermination({ contractId: school.contractId }, now);
+    await page.reload();
+    assert.deepEqual(page.ledger.details.endedElsewhere, []);
+  });
+});
+
+void test("the history says which situation the student goes back to, unless someone changed it", async () => {
+  await world(async (input) => {
+    const { tx, page } = input;
+    const status = async (value: "INACTIVE" | "SUSPENDED"): Promise<void> => {
+      await tx.student.update({ where: { id: page.studentId }, data: { status: value } });
+      await page.reload();
+    };
+    await status("INACTIVE");
+    await end(input, { reason: "DROPPED" });
+    const { id } = page.ledger.changes.at(-1)!;
+    assert.deepEqual(page.ledger.details.returnsTo[id], { only: "INACTIVE", since: "INACTIVE" });
+    await status("SUSPENDED");
+    assert.deepEqual(page.ledger.details.returnsTo[id], { only: null, since: null });
+    await page.revert(id);
+    assert.equal(page.ledger.details.status, "SUSPENDED");
+    assert.deepEqual(page.ledger.details.returnsTo[id], { only: null, since: null });
   });
 });

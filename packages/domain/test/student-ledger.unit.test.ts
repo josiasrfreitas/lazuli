@@ -24,6 +24,7 @@ import {
   owedAround,
   removeEnrollment,
   statusAfterClosing,
+  statusAfterUndoing,
   reorder,
   rewindTo,
   sameFacts,
@@ -336,6 +337,30 @@ void test("the student's situation only follows an ending when nothing else keep
     null,
   );
   assert.equal(statusAfterClosing({ enrollments: [] }, { ...input, reason: "MISTAKE" }), null);
+});
+
+void test("cancelling all forgives the rest of one paid in part, the same as choosing it", () => {
+  const start = receive(ledger(), "nov", { on: "2026-11-10", cents: 10_000, answer: "open" });
+  const input = { enrollmentId: "m1", on: "2026-11-20", coming: "keep", fee: null } as const;
+  const all = closeEnrollment(start, { ...input, overdue: "cancel" }).ledger;
+  const chosen = closeEnrollment(start, { ...input, overdue: ["nov"] }).ledger;
+  assert.deepEqual(row(all, "nov"), row(chosen, "nov"));
+  assert.ok(row(all, "nov").settled!.forgiven > 0);
+  assert.equal(row(all, "nov").canceled, false);
+});
+
+void test("undoing says the situation the student goes back to", () => {
+  const endings = [
+    { id: "a", undone: false, before: "ACTIVE", after: "SUSPENDED" },
+    { id: "b", undone: false, before: "SUSPENDED", after: "DROPPED" },
+  ];
+  const back = (changeId: string, since: boolean, status = "DROPPED"): string | null =>
+    statusAfterUndoing(endings, { changeId, status, since });
+  assert.deepEqual(
+    [back("b", false), back("a", false), back("a", true)],
+    ["SUSPENDED", null, "ACTIVE"],
+  );
+  assert.deepEqual([back("b", false, "ACTIVE"), back("other", true)], [null, null]);
 });
 
 void test("a wrong record leaves and the money stays with the student", () => {

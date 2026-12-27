@@ -186,6 +186,31 @@ const ledgerDetailsSchema = z
     status: studentStatusSchema,
     /** By class stay. */
     openStays: z.record(id, openStaySchema),
+    /**
+     * By change: the situation the student would go back to by undoing only it, or everything since
+     * it. Null keeps the one they have. A change that never moved it is absent.
+     */
+    returnsTo: z.record(
+      id,
+      z
+        .object({ only: studentStatusSchema.nullable(), since: studentStatusSchema.nullable() })
+        .strict(),
+    ),
+    /**
+     * Contracts ended outside this page, newest first. They are no change of its history: whoever
+     * undoes one does it by the contract, with `reviewTerminationUndo`.
+     */
+    endedElsewhere: z.array(
+      z
+        .object({
+          contractId: id,
+          enrollmentId: id,
+          on: civilDateSchema,
+          at: z.string().datetime(),
+          kind: z.enum(["WITHDRAWAL", "PAUSE", "COMPLETION"]),
+        })
+        .strict(),
+    ),
     /** By enrollment, for the ones with a contract. */
     contracts: z.record(
       id,
