@@ -16,7 +16,12 @@ const MIN_REASON = 3;
 const MAX_AGREEMENT = 5000;
 const FULL_PCT = 100;
 const id = z.string().uuid();
-const cents = z.number().int().nonnegative().max(MAX_CENTS);
+const WHOLE_CENTS = "Informe o valor em reais e centavos.";
+const cents = z
+  .number({ invalid_type_error: WHOLE_CENTS, required_error: "Informe o valor." })
+  .int(WHOLE_CENTS)
+  .nonnegative("O valor não pode ser negativo.")
+  .max(MAX_CENTS, "O valor passa do limite de R$ 21.474.836,47.");
 
 /** Null was never agreed; zero was agreed as "none". Every term is money, never a percentage. */
 const termsSchema = z
@@ -107,7 +112,7 @@ export const ledgerChargeSchema = z
   .object({
     id,
     kind: orderKindSchema,
-    description: z.string().trim().max(MAX_TEXT),
+    description: z.string().trim().max(MAX_TEXT, `Use até ${MAX_TEXT} caracteres na descrição.`),
     enrollmentId: id.nullable(),
     due: civilDateSchema,
     /** The agreed amount, before any discount, late fee or interest. */
@@ -120,6 +125,8 @@ export const ledgerChargeSchema = z
     settled: settledSchema.nullable(),
     extended: extendedSchema.nullable(),
     canceled: z.boolean(),
+    /** Of a canceled charge of a book: only the debt is forgiven, and the student keeps the book. */
+    bookKept: z.literal(true).optional(),
     /** Written after the fact: no late fee or interest by itself. */
     past: z.boolean(),
   })
@@ -209,6 +216,12 @@ const ledgerDetailsSchema = z
           feeCents: cents,
         })
         .strict(),
+    ),
+    /** By charge, for the ones without a contract: who pays it. */
+    chargePayers: z.record(id, payerSchema),
+    /** Catalog books the student already has a sale of: the newest one, to be told before another. */
+    soldBooks: z.array(
+      z.object({ stageId: id, name: z.string(), orderId: id, on: civilDateSchema }).strict(),
     ),
     /** Terms given to one charge, newest first. An undone one stays in the history. */
     agreements: z.array(
@@ -393,34 +406,70 @@ const refundSchema = z
   })
   .strict();
 
+/** How one installment of a book is expected to come in. Without a fee, the school's rate. */
+const plannedPaymentSchema = z
+  .object({
+    chargeId: id,
+    method: paymentMethodSchema,
+    installments: z.number().int().min(1).max(MAX_CARD_TIMES),
+    feePct: z.number().min(0).lt(FULL_PCT).optional(),
+  })
+  .strict();
+
 /**
- * A book of the catalog sold with its new charges. Without any charge it is given for free, and
- * says why. A book out of the catalog is only a charge with its name.
+ * Books of the catalog sold together with their new charges. Without any charge they are given
+ * for free, and say why. A book out of the catalog is only a charge with its name.
  */
 const bookSaleSchema = z
   .object({
-    stageId: id,
+    stageIds: z
+      .array(id)
+      .min(1, "Escolha o livro.")
+      .max(MAX_BOOKS, `Venda até ${MAX_BOOKS} livros por vez.`),
     chargeIds: z.array(id).max(MAX_ROWS),
-    /** Of a free book; any other belongs where its charges do. */
+    /** The sales in `soldBooks` that were seen and confirmed, for books the student already has. */
+    soldBeforeIds: z.array(id).max(MAX_BOOKS).optional(),
+    /** Of a free sale; any other belongs where its charges do. */
     enrollmentId: id.nullable().optional(),
+    /** Part of the price that is not charged; the charges are what is left. */
+    scholarshipPct: z
+      .number()
+      .gt(0, "A bolsa é maior que 0%.")
+      .lt(FULL_PCT, "Para bolsa de 100%, lance o livro sem cobrança.")
+      .optional(),
     scholarshipAgreement: z
       .string()
       .trim()
-      .min(MIN_REASON, "Escreva por que o livro é de graça.")
+      .min(MIN_REASON, "Escreva o motivo da bolsa.")
       .max(MAX_AGREEMENT, "Use até 5.000 caracteres.")
       .optional(),
+    /** The agreed price before the scholarship; without it, the school's. */
+    priceCents: cents.positive("Informe um preço maior que zero.").optional(),
+    planned: z.array(plannedPaymentSchema).max(MAX_ROWS).optional(),
   })
   .strict()
   .refine(
-    ({ chargeIds, scholarshipAgreement }) =>
-      chargeIds.length === 0
-        ? scholarshipAgreement !== undefined
-        : scholarshipAgreement === undefined,
-    {
-      path: ["scholarshipAgreement"],
-      message: "Só o livro sem cobrança leva motivo, e precisa dele.",
-    },
-  );
+    ({ chargeIds, scholarshipPct, scholarshipAgreement }) =>
+      (chargeIds.length === 0 || scholarshipPct !== undefined) ===
+      (scholarshipAgreement !== undefined),
+    { path: ["scholarshipAgreement"], message: "Livro de graça ou com bolsa precisa do motivo." },
+  )
+  .refine(({ chargeIds, scholarshipPct }) => chargeIds.length > 0 || scholarshipPct === undefined, {
+    path: ["scholarshipPct"],
+    message: "Livro sem cobrança já é bolsa de 100%.",
+  })
+  .refine(({ priceCents, scholarshipPct }) => !priceCents || scholarshipPct !== undefined, {
+    path: ["priceCents"],
+    message: "Sem bolsa, o preço é a soma das parcelas.",
+  });
+
+/** New charges that are the installments of one sale; any other new one stands alone. */
+const saleSchema = z
+  .object({
+    chargeIds: z.array(id).min(1).max(MAX_ROWS),
+    signedOrderArtifactId: id.optional(),
+  })
+  .strict();
 
 /** The whole result of one task, exactly as the list previewed it. All of it is saved, or none. */
 export const saveStudentLedgerInputSchema = z
@@ -462,10 +511,13 @@ export const saveStudentLedgerInputSchema = z
     payments: z.array(paymentGroupSchema).max(MAX_ROWS).optional(),
     /** Money given back, so the receipt was no mistake. */
     refunds: z.array(refundSchema).max(MAX_ROWS).optional(),
-    /** Who pays the new charges when the ledger has no payer. */
+    /** Who pays the new charges, when it is not the contract's payer or the student has none. */
     payerId: id.optional(),
     /** The same, for someone who is not on record yet. */
     newPayer: payerCreateInputSchema.optional(),
+    /** Someone on record has the same document, and this was confirmed to be somebody else. */
+    payerIsAnother: z.literal(true).optional(),
+    sales: z.array(saleSchema).max(MAX_ROWS).optional(),
     books: z.array(bookSaleSchema).max(MAX_BOOKS).optional(),
     /** Why the risk of an enrollment that already existed was marked, or how it was closed. */
     risks: z
@@ -489,6 +541,15 @@ export const saveStudentLedgerInputSchema = z
     path: ["newPayer"],
     message: "Escolha um pagador já cadastrado ou cadastre outro, não os dois.",
   });
+
+/** People on record with a CPF or RG, to be offered before the same person is written again. */
+export const payersWithDocumentInputSchema = z
+  .object({
+    documentNumber: z.string().trim().max(MAX_TEXT).optional(),
+    /** Compared with the main documents too, as those are with the additional RG on record. */
+    additionalRg: z.string().trim().max(MAX_TEXT).optional(),
+  })
+  .strict();
 
 /** Undoes a change, or redoes one that was undone; `SINCE` goes back to before it. */
 export const revertStudentLedgerInputSchema = z

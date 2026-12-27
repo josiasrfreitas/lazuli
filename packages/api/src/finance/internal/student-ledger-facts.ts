@@ -30,6 +30,7 @@ const FIELDS: Partial<Record<keyof LedgerCharge, string>> = {
   settled: "divisão do recebido",
   extended: "prazo dado",
   canceled: "cancelamento",
+  bookKept: "livro que fica com o aluno",
   past: "cobrança antiga",
 };
 const PARTS: Record<keyof Settled, string> = {
@@ -78,9 +79,14 @@ function plainSettled({ settled, receipts }: LedgerCharge): Settled | null {
   return { ...rest, lateFee: 0, interest: lateFee + interest };
 }
 
-function plainCharge(charge: LedgerCharge, enrollment: LedgerEnrollment | undefined): LedgerCharge {
+function plainCharge(
+  { bookKept, ...charge }: LedgerCharge,
+  enrollment: LedgerEnrollment | undefined,
+): LedgerCharge {
   return {
     ...charge,
+    // Only a canceled book can be kept.
+    ...(bookKept && charge.canceled && charge.kind === "MATERIAL" && { bookKept }),
     own: plainOwn(charge, enrollment),
     credits: plainCredits(charge.credits),
     receipts: charge.receipts.toSorted(

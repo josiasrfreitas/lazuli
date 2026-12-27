@@ -3,7 +3,7 @@ import type { LedgerEnrollment } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
 import type { Facts } from "./student-ledger-facts.js";
-import { toDateOnly } from "./shared.js";
+import { moneyBRL, toDateOnly } from "./shared.js";
 
 const CLASS_WITHOUT_CONTRACT = "CLASS_WITHOUT_CONTRACT";
 
@@ -100,15 +100,20 @@ export async function assertOneFee(
       : [],
   );
   for (const contractId of new Set(contractIds)) {
-    const fees = await database.order.count({
+    const fees = await database.order.findMany({
       where: {
         contractId,
         kind: "ENROLLMENT_FEE",
         cancelledAt: null,
         installments: { some: { deletedAt: null, waivedAt: null } },
       },
+      orderBy: { createdAt: "asc" },
+      select: { principalAmountCents: true },
     });
-    if (fees > 1)
-      throw badRequest("Este contrato já tem taxa de matrícula. Altere o valor ou o vencimento.");
+    const [known, another] = fees;
+    if (known && another)
+      throw badRequest(
+        `Esta matrícula já tem taxa, de ${moneyBRL(known.principalAmountCents)}. Mude o valor ou o vencimento dela, ou lance esta como “Avulsa”.`,
+      );
   }
 }

@@ -1,4 +1,5 @@
 import { purchasedBooks } from "@lazuli/db/material-purchases";
+import { remainingAllocationCents } from "./payment-net.js";
 import { paidMaterialHistory } from "./student-materials.js";
 import { draftBookTerms } from "../draft-book-terms.js";
 import { studentPaymentWhere } from "./student-payments-query.js";
@@ -7,6 +8,7 @@ import { readMaterialNeeds } from "./material-needs.js";
 import { isMinorInSaoPaulo } from "../../students/date-rules.js";
 import {
   contractPayerRole,
+  materialFinalPriceQuote,
   materialInstallmentPlan,
   priceAfterDiscountCents,
   saoPauloDateOnly,
@@ -271,6 +273,18 @@ const studentContractSelect = {
           plannedCardFeePct: true,
           dueDate: true,
           amountCents: true,
+          waivedAt: true,
+          bookKept: true,
+          allocations: {
+            where: { deletedAt: null, paymentEntry: { deletedAt: null } },
+            select: {
+              amountCents: true,
+              reversals: {
+                where: { deletedAt: null, reversal: { deletedAt: null } },
+                select: { amountCents: true },
+              },
+            },
+          },
           adjustments: {
             where: { deletedAt: null, renegotiationId: { not: null } },
             select: { amountCents: true },
@@ -523,6 +537,26 @@ function referenceClass(contract: StudentContract, asOf: string): string | null 
   );
   return classes.length === 1 ? (classes[0]?.class.portalClassName ?? null) : null;
 }
+type DraftLine = StudentContract["orders"][number]["installments"][number];
+/** Canceled is no longer agreed. A debt forgiven with the book kept, or partly paid, still is. */
+const isAgreed = ({ waivedAt, bookKept, allocations }: DraftLine): boolean =>
+  waivedAt === null || bookKept || allocations.some((row) => remainingAllocationCents(row) > 0);
+
+/** What the fees still ask for; with all of them canceled, there is none on record. */
+function draftFeeCents(orders: StudentContract["orders"]): number | null {
+  const fees = orders.filter(
+    ({ kind, installments }) =>
+      kind === "ENROLLMENT_FEE" &&
+      (installments.length === 0 || installments.some((line) => isAgreed(line))),
+  );
+  if (fees.length === 0) return null;
+  const canceled = fees.flatMap((row) => row.installments).filter((line) => !isAgreed(line));
+  return (
+    fees.reduce((sum, row) => sum + row.principalAmountCents, 0) -
+    canceled.reduce((sum, line) => sum + line.amountCents, 0)
+  );
+}
+
 function draftTerms(
   contract: StudentContract,
   { asOf, history }: { asOf: string; history: Awaited<ReturnType<typeof paidMaterialHistory>> },
@@ -531,6 +565,7 @@ function draftTerms(
     // The document prints the agreed plan, not tuition posted later on its own.
     .filter((row) => row.kind === "TUITION" && row.commandId === null)
     .flatMap((row) => row.installments)
+    .filter((line) => isAgreed(line))
     .toSorted((left, right) => left.dueDate.getTime() - right.dueDate.getTime());
   const materials = contract.orders.filter((row) => row.kind === "MATERIAL");
   const sales = materials.flatMap(({ material }) =>
@@ -543,7 +578,6 @@ function draftTerms(
       : [],
   );
   const payments = materials.map((row) => materialPayments(row));
-  const fees = contract.orders.filter((row) => row.kind === "ENROLLMENT_FEE");
   return {
     classLabel: referenceClass(contract, asOf),
     ...draftBookTerms({
@@ -560,8 +594,7 @@ function draftTerms(
       (line) => line.amountCents + renegotiatedAdjustment(line),
     ),
     firstTuitionDueDate: tuition[0] ? toDateOnlyString(tuition[0].dueDate) : null,
-    enrollmentFeeCents:
-      fees.length > 0 ? fees.reduce((sum, row) => sum + row.principalAmountCents, 0) : null,
+    enrollmentFeeCents: draftFeeCents(contract.orders),
     nominalMonthlyCents: contract.monthlyAmountCents,
     onTimeMonthlyCents:
       contract.monthlyAmountCents !== null && contract.punctualityDiscountPct !== null
@@ -593,23 +626,34 @@ function absentMaterialTerms(
 }
 
 function materialPayments(order: StudentContract["orders"][number]): number[] | null {
-  const material = order.material;
+  const { material, installments } = order;
   if (!material || material.chargedAmountCents === null) return null;
   if (material.chargedAmountCents === 0) return [];
-  if (order.installments.some((line) => line.plannedExternalInstallments !== null)) {
-    const amounts = order.installments.map((line) =>
-      splitPayment(
-        line.amountCents + (line.plannedCardFeeCents ?? 0),
-        line.plannedExternalInstallments ?? 1,
-      ),
-    );
-    if (!amounts.every((line) => line !== null)) return null;
-    const payments = amounts.flat();
-    return payments.reduce((sum, amount) => sum + amount, 0) === material.chargedAmountCents
-      ? payments
-      : null;
-  }
-  return splitPayment(material.chargedAmountCents, material.quotedInstallments);
+  if (installments.some((line) => line.plannedExternalInstallments !== null))
+    return plannedPayments(installments, material.chargedAmountCents);
+  const agreed = installments.filter((line) => isAgreed(line));
+  if (agreed.length === installments.length)
+    return splitPayment(material.chargedAmountCents, material.quotedInstallments);
+  const cashCents = agreed.reduce((sum, line) => sum + line.amountCents, 0);
+  const cardFeePct = Number(material.cardFeePct ?? 0);
+  if (cardFeePct === 0) return agreed.map((line) => line.amountCents);
+  return splitPayment(materialFinalPriceQuote({ cashCents, cardFeePct }).totalCents, agreed.length);
+}
+
+/** Every line has to add up to the sale before the canceled ones are left out. */
+function plannedPayments(lines: DraftLine[], chargedCents: number): number[] | null {
+  const amounts = lines.map((line) => ({
+    line,
+    payments: splitPayment(
+      line.amountCents + (line.plannedCardFeeCents ?? 0),
+      line.plannedExternalInstallments ?? 1,
+    ),
+  }));
+  const total = amounts
+    .flatMap(({ payments }) => payments ?? [])
+    .reduce((sum, amount) => sum + amount, 0);
+  if (amounts.some(({ payments }) => payments === null) || total !== chargedCents) return null;
+  return amounts.flatMap(({ line, payments }) => (isAgreed(line) ? (payments ?? []) : []));
 }
 
 // Historic imports can have incomplete quotes. Keep the rest of finance readable.

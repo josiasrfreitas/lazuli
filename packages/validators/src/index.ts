@@ -337,6 +337,7 @@ export {
   ledgerChargeSchema,
   ledgerEnrollmentSchema,
   payerOpenChargesInputSchema,
+  payersWithDocumentInputSchema,
   payerOpenChargesSchema,
   revertStudentLedgerInputSchema,
   saveStudentLedgerInputSchema,

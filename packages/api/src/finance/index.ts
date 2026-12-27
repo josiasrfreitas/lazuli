@@ -37,6 +37,7 @@ import { addContractMaterial, contractMaterialOptions } from "./internal/contrac
 import { readStudentBooks } from "./internal/student-books.js";
 import { readStudentPeriods } from "./internal/student-periods.js";
 import { readStudentLedger } from "./internal/student-ledger.js";
+import { payersWithDocument, type PersonDocuments } from "./internal/payers.js";
 import { payerOpenCharges } from "./internal/student-ledger-others.js";
 import { previewStudentLedger } from "./internal/student-ledger-preview.js";
 import {
@@ -183,6 +184,7 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     studentLedger: (values) => readStudentLedger(db, values),
     payerOpenCharges: (values) => payerOpenCharges(db, values),
     studentLedgerCommand: (values) => studentLedgerCommand(db, values),
+    payersWithDocument: (person) => payersWithDocument(db, person),
     previewStudentLedger: (values, { actorName, now }) =>
       previewStudentLedger({
         database: db,
@@ -383,6 +385,7 @@ export interface FinanceModule
   studentLedgerCommand: (
     values: StudentLedgerCommandInput,
   ) => ReturnType<typeof studentLedgerCommand>;
+  payersWithDocument: (person: PersonDocuments) => ReturnType<typeof payersWithDocument>;
   /** Writes; only for a transaction that is thrown away. */
   previewStudentLedger: (
     values: SaveStudentLedgerInput,

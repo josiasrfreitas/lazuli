@@ -19,8 +19,8 @@ import { ledgerContext, type LedgerActor, type LedgerContext } from "./student-l
 import { chargeTitle, factsChange, movesSplit, type Facts } from "./student-ledger-facts.js";
 import { assertStillOwed } from "./student-ledger-owed.js";
 import { reachLedger, type LedgerGoal } from "./student-ledger-write.js";
-import { resolvePayer } from "./orders.js";
 import { riskSentence } from "./student-ledger-risk.js";
+import { assertNewPerson, createPayer } from "./payers.js";
 import { chargeVersion } from "./student-ledger-others.js";
 import { readStudentLedger } from "./student-ledger.js";
 import { sortStrings, type FinanceDatabase } from "./shared.js";
@@ -225,18 +225,15 @@ const settledOthers = (changes: OtherChange[], reached: Map<string, Facts>): Oth
       reached.get(change.studentId)?.charges.find(({ id }) => id === change.id) ?? change.after,
   }));
 
-/** Someone new is only put on record when a charge is really in their name. */
+/** Someone new is put on record together with a charge in their name, or not at all. */
 async function payerFor({
   database,
-  values: { payerId, newPayer },
+  values: { payerId, newPayer, payerIsAnother },
   actor,
 }: Request<SaveStudentLedgerInput>): Promise<string | undefined> {
   if (newPayer) {
-    const payer = await resolvePayer({
-      database,
-      payer: { mode: "create", ...newPayer },
-      staffUserId: actor.id,
-    });
+    if (!payerIsAnother) await assertNewPerson(database, newPayer);
+    const payer = await createPayer({ database, values: newPayer, staffUserId: actor.id });
     return payer.id;
   }
   if (!payerId) return undefined;
@@ -257,6 +254,14 @@ function assertSplits(put: LedgerCharge[], sides: { before: Facts; reached: Fact
   if (missed)
     throw conflict(
       `Nada foi salvo: ${chargeTitle(missed)} tem outros lançamentos que não deixam mudar só a divisão entre multa e juros. Retire o recebimento e lance de novo.`,
+    );
+}
+
+async function assertPayerUsed(database: FinanceDatabase, payerId: string): Promise<void> {
+  const order = await database.order.findFirst({ where: { payerId }, select: { id: true } });
+  if (!order)
+    throw badRequest(
+      "Nenhuma cobrança nova ficou com este pagador, e ele não foi cadastrado. Lance uma cobrança para ele.",
     );
 }
 
@@ -283,6 +288,7 @@ export async function saveStudentLedger(
   const context = ledgerContext(database, { ...values, payerId, actor, now, onePayer: true });
   const reached = await reachLedger(context, [{ studentId, wanted }, ...others.goals]);
   assertSplits(values.charges.put, { before: ledger, reached: reached.get(studentId)! });
+  if (values.newPayer && payerId) await assertPayerUsed(database, payerId);
   const change = factsChange(ledger, reached.get(studentId)!);
   await database.studentLedgerChange.create({
     data: {

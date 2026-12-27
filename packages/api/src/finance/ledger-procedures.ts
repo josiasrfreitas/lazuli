@@ -1,5 +1,6 @@
 import {
   payerOpenChargesInputSchema,
+  payersWithDocumentInputSchema,
   revertStudentLedgerInputSchema,
   saveStudentLedgerInputSchema,
   studentLedgerCommandInputSchema,
@@ -58,6 +59,9 @@ export const ledgerProcedures = {
   studentLedgerCommand: contracts
     .input(studentLedgerCommandInputSchema)
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).studentLedgerCommand(input)),
+  payersWithDocument: contracts
+    .input(payersWithDocumentInputSchema)
+    .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).payersWithDocument(input)),
   /** The receipt is corrected or removed for real and then rolled back, so nothing is saved. */
   previewStudentLedger: contracts
     .input(saveStudentLedgerInputSchema)

@@ -1,5 +1,6 @@
-import { TRPCError } from "@trpc/server";
 import type { Prisma } from "@lazuli/db";
+import { purchasedBooks, studentMaterialSaleWhere } from "@lazuli/db/material-purchases";
+import { priceAfterDiscountCents, saoPauloDateOnly } from "@lazuli/domain";
 import {
   z,
   type ContractMaterialInput,
@@ -12,54 +13,115 @@ import {
   materialCatalogScope,
   materialCreateData,
 } from "./contract-materials.js";
-import { assertBooksNotSold } from "./material-resale.js";
+import { lockMaterialSales } from "./material-resale.js";
+import { plannedTerms, withScheduleFees, type PlannedTerms } from "./material-schedule.js";
 import { readMaterialPrice } from "./settings.js";
 import type { LedgerContext } from "./student-ledger-context.js";
 import { chargeTitle, type Facts } from "./student-ledger-facts.js";
-import { createLedgerOrder, NO_LINK } from "./student-ledger-orders.js";
-import { linkOf, recordEnrollment } from "./student-ledger-registration.js";
+import { createLedgerOrder, linkForPayer, totalOf } from "./student-ledger-orders.js";
+import { recordEnrollment } from "./student-ledger-registration.js";
+import { dateBR, moneyBRL } from "./shared.js";
 
 /** The line of the contract's list of books that a sale filled, to be emptied when it goes back. */
 const slotSchema = z
-  .object({ contractId: z.string().uuid(), semester: z.number().int(), created: z.boolean() })
+  .object({
+    contractId: z.string().uuid(),
+    stageId: z.string().uuid(),
+    semester: z.number().int(),
+    created: z.boolean(),
+  })
   .strict();
 const soldBooksSchema = z.array(
   z
     .object({
       orderId: z.string().uuid(),
-      stageId: z.string().uuid(),
+      stageIds: z.array(z.string().uuid()),
       contractId: z.string().uuid().nullable(),
-      slot: slotSchema.nullable(),
+      slots: z.array(slotSchema),
+      /** The sales of the same books that stood when this one was confirmed. */
+      soldBefore: z.array(z.string().uuid()),
     })
     .strict(),
 );
 export type SoldBook = z.infer<typeof soldBooksSchema>[number];
 type Asked = LedgerContext["books"][number];
-type Slot = SoldBook["slot"];
+type Slot = SoldBook["slots"][number];
+type Sale = { id: string; contractId: string | null; on: string };
+/** One book of a sale, with the standing sales it already has. */
+type Copy = { stageId: string; sales: Sale[] };
 
 const FULL_PCT = 100;
-const BOOK_REPEATED = "O mesmo livro aparece duas vezes. Atualize a página e tente de novo.";
+const CHARGE_REPEATED =
+  "A mesma parcela aparece em dois livros. Atualize a página e tente de novo.";
+const BOOK_REPEATED = "O mesmo livro aparece duas vezes nesta venda. Deixe só um.";
 
 export const readSoldBooks = (value: Prisma.JsonValue): SoldBook[] => soldBooksSchema.parse(value);
 
-/** The same rule and words of every other sale, but nothing here became stale. */
-async function assertNotSold(
-  { database, studentId }: LedgerContext,
-  stageId: string,
+/** The student's standing sales of the book, newest first, held until the end. */
+async function salesOf({ database, studentId }: LedgerContext, stageId: string): Promise<Sale[]> {
+  await lockMaterialSales(database, studentId);
+  const rows = await database.materialOrder.findMany({
+    where: {
+      AND: [
+        studentMaterialSaleWhere([studentId]),
+        { OR: [{ stageId }, { items: { some: { stageId } } }] },
+      ],
+    },
+    orderBy: [{ order: { createdAt: "desc" } }, { orderId: "asc" }],
+    select: { order: { select: { id: true, contractId: true, createdAt: true } } },
+  });
+  return rows.map(({ order: { id, contractId, createdAt } }) => ({
+    id,
+    contractId,
+    on: saoPauloDateOnly(createdAt),
+  }));
+}
+
+async function copiesOf(context: LedgerContext, stageIds: string[]): Promise<Copy[]> {
+  const copies: Copy[] = [];
+  for (const stageId of stageIds) copies.push({ stageId, sales: await salesOf(context, stageId) });
+  return copies;
+}
+
+const alreadySold = async (
+  { database }: LedgerContext,
+  { stageId, on }: { stageId: string; on: string },
+): Promise<string> => {
+  const stage = await database.stage.findUnique({
+    where: { id: stageId },
+    select: { name: true },
+  });
+  return `O livro ${stage?.name ?? "escolhido"} já foi vendido para este aluno em ${dateBR(on)}.`;
+};
+
+/** Another copy is sold only by who saw the last sale and confirmed it. */
+async function assertConfirmed(
+  context: LedgerContext,
+  { book, copies }: { book: Asked; copies: Copy[] },
 ): Promise<void> {
-  try {
-    await assertBooksNotSold(database, { studentId, stageIds: [stageId] });
-  } catch (error) {
-    throw error instanceof TRPCError ? badRequest(error.message) : error;
+  const seen = new Set(book.soldBeforeIds);
+  for (const { stageId, sales } of copies) {
+    const [newest] = sales;
+    if (!newest || seen.has(newest.id)) continue;
+    const sold = await alreadySold(context, { stageId, on: newest.on });
+    throw badRequest(`${sold} Para vender outro, confirme que é mais um.`);
   }
 }
 
+const booksRecorded = async ({ database, studentId }: LedgerContext): Promise<SoldBook[]> => {
+  const changes = await database.studentLedgerChange.findMany({
+    where: { studentId },
+    select: { books: true },
+  });
+  return changes.flatMap(({ books }) => readSoldBooks(books));
+};
+
 const agreedMaterial = (
-  stageId: string,
+  stageIds: string[],
   input: Pick<ContractMaterialInput, "category" | "expectedTotalCents"> &
     Partial<ContractMaterialInput>,
 ): ContractMaterialInput => ({
-  stageIds: [stageId],
+  stageIds,
   payment: "CASH",
   installmentCount: 1,
   quoteVersion: "AGREED_PRICE",
@@ -70,10 +132,8 @@ const agreedMaterial = (
 /** Fills the contract's list of books as any sale does; the price typed here is the agreed one. */
 async function claimSlot(
   { database }: LedgerContext,
-  input: { contractId: string | null; stageId: string },
-): Promise<Slot> {
-  const { contractId, stageId } = input;
-  if (!contractId) return null;
+  { contractId, stageId }: { contractId: string; stageId: string },
+): Promise<Slot[]> {
   const read = (): Promise<{ semester: number; stageId: string | null }[]> =>
     database.contractBook.findMany({
       where: { contractId },
@@ -84,7 +144,7 @@ async function claimSlot(
   await claimPlannedBooks(database, {
     values: {
       contractId,
-      material: agreedMaterial(stageId, { category: "ADULT", expectedTotalCents: 0 }),
+      material: agreedMaterial([stageId], { category: "ADULT", expectedTotalCents: 0 }),
     },
     slots: await database.contractBook.findMany({
       where: { contractId },
@@ -95,20 +155,51 @@ async function claimSlot(
   const agreed = await read();
   const filled = agreed.find((row) => row.stageId === stageId);
   const known = before.find((row) => row.semester === filled?.semester);
-  if (!filled || known?.stageId === stageId) return null;
-  return { contractId, semester: filled.semester, created: known === undefined };
+  if (!filled || known?.stageId === stageId) return [];
+  return [{ contractId, stageId, semester: filled.semester, created: known === undefined }];
 }
 
-async function freeSlot(
-  { database }: LedgerContext,
-  { slot, stageId }: Pick<SoldBook, "slot" | "stageId">,
+/**
+ * A contract lists a book once, however many copies it sold. The other copies share the line of
+ * the first, and it is emptied with the last of them.
+ */
+async function slotsFor(
+  context: LedgerContext,
+  { contractId, copies }: { contractId: string | null; copies: Copy[] },
+): Promise<Slot[]> {
+  if (!contractId) return [];
+  const slots: Slot[] = [];
+  for (const { stageId, sales } of copies) {
+    const shared = new Set(
+      sales.filter((sale) => sale.contractId === contractId).map(({ id }) => id),
+    );
+    if (shared.size === 0) {
+      slots.push(...(await claimSlot(context, { contractId, stageId })));
+      continue;
+    }
+    const recorded = await booksRecorded(context);
+    const slot = recorded
+      .filter(({ orderId }) => shared.has(orderId))
+      .flatMap((row) => row.slots)
+      .find((row) => row.stageId === stageId);
+    if (slot) slots.push(slot);
+  }
+  return slots;
+}
+
+async function freeSlots(
+  context: LedgerContext,
+  { slots, orderId }: Pick<SoldBook, "slots" | "orderId">,
 ): Promise<void> {
-  if (!slot) return;
-  const { contractId, semester, created } = slot;
-  const where = { contractId, semester, stageId };
-  await (created
-    ? database.contractBook.deleteMany({ where })
-    : database.contractBook.updateMany({ where, data: { stageId: null } }));
+  const { database } = context;
+  for (const { contractId, semester, stageId, created } of slots) {
+    const sales = await salesOf(context, stageId);
+    if (sales.some((sale) => sale.id !== orderId && sale.contractId === contractId)) continue;
+    const where = { contractId, semester, stageId };
+    await (created
+      ? database.contractBook.deleteMany({ where })
+      : database.contractBook.updateMany({ where, data: { stageId: null } }));
+  }
 }
 
 /** The new charges of one book: of the same enrollment, and of no other book. */
@@ -125,12 +216,20 @@ function chargesOf(book: Asked, fresh: ReadonlyMap<string, LedgerCharge>): Ledge
   return known.toSorted((left, right) => left.due.localeCompare(right.due));
 }
 
-async function materialOf(
+type PriceList = NonNullable<Awaited<ReturnType<typeof readMaterialPrice>>>;
+type Stage = {
+  id: string;
+  name: string;
+  internalCode: string;
+  track: { ageGroup: string };
+};
+
+async function stagesOf(
   { database }: LedgerContext,
-  { book, cents }: { book: Asked; cents: number },
-): Promise<Prisma.MaterialOrderCreateWithoutOrderInput> {
-  const stage = await database.stage.findFirst({
-    where: { ...materialCatalogScope, id: book.stageId },
+  stageIds: string[],
+): Promise<[Stage, ...Stage[]]> {
+  const rows = await database.stage.findMany({
+    where: { ...materialCatalogScope, id: { in: stageIds } },
     select: {
       id: true,
       name: true,
@@ -138,24 +237,93 @@ async function materialOf(
       track: { select: { ageGroup: true } },
     },
   });
-  if (!stage) throw badRequest("Este livro não está mais no catálogo. Escolha outro.");
-  const child = stage.track.ageGroup === "CHILD";
-  const prices = await readMaterialPrice(database);
-  const school = prices?.[child ? "child" : "adult"].cashCents ?? 0;
-  const listed = school > 0 ? school : cents;
-  const free = cents === 0;
-  return materialCreateData({
-    orderedStages: [stage],
-    material: agreedMaterial(stage.id, {
-      category: child ? "CHILD" : "ADULT",
+  const [first, ...others] = stageIds.flatMap((id) => rows.filter((row) => row.id === id));
+  if (!first || rows.length < stageIds.length)
+    throw badRequest("Um dos livros não está mais no catálogo. Escolha outro.");
+  return [first, ...others];
+}
+
+const bandOf = ({ track }: Stage): "child" | "adult" =>
+  track.ageGroup === "CHILD" ? "child" : "adult";
+
+/** The school's price of these books on the day; none when one of them has no price. */
+function listPrice(stages: Stage[], prices: PriceList | null): number {
+  const each = stages.map((stage) => prices?.[bandOf(stage)].cashCents ?? 0);
+  return each.includes(0) ? 0 : each.reduce((sum, price) => sum + price, 0);
+}
+
+const scholarshipOf = ({
+  scholarshipPct,
+  scholarshipAgreement,
+}: Asked): Pick<ContractMaterialInput, "scholarshipPct" | "scholarshipAgreement"> =>
+  scholarshipAgreement ? { scholarshipPct: scholarshipPct ?? FULL_PCT, scholarshipAgreement } : {};
+
+/** What is left of the price has to be what the installments ask for. */
+function assertScholarship(
+  { scholarshipPct: pct }: Asked,
+  { priceCents, cents }: { priceCents: number; cents: number },
+): void {
+  if (pct === undefined) return;
+  const left = priceAfterDiscountCents(priceCents, pct);
+  if (left !== cents)
+    throw badRequest(
+      `Com bolsa de ${pct.toLocaleString("pt-BR")}%, ${moneyBRL(priceCents)} ficam em ${moneyBRL(left)}, e as parcelas somam ${moneyBRL(cents)}. Acerte as parcelas ou a bolsa.`,
+    );
+}
+
+/** How each installment is expected to come in. The contract prints them from here. */
+async function planPayments(
+  context: LedgerContext,
+  input: { book: Asked; charges: LedgerCharge[]; prices: PriceList | null },
+): Promise<PlannedTerms[]> {
+  const { book, charges, prices } = input;
+  const planned = new Map((book.planned ?? []).map((line) => [line.chargeId, line]));
+  if ([...planned.keys()].some((id) => !book.chargeIds.includes(id)))
+    throw badRequest("A forma prevista é de uma parcela que não está nesta venda.");
+  const methods = await context.database.paymentMethod.findMany({
+    where: { active: true, code: { in: [...planned.values()].map(({ method }) => method) } },
+    select: { code: true, allowsExternalInstallments: true },
+  });
+  return charges.map(({ id, cents }) => {
+    const line = planned.get(id);
+    const terms = plannedTerms(
+      {
+        externalInstallments: line?.installments ?? 1,
+        ...(line && { method: line.method }),
+        ...(line?.feePct !== undefined && { cardFeePct: line.feePct }),
+      },
+      { amountCents: cents, methods, rates: prices?.cardFeeRates ?? {} },
+    );
+    context.planned.set(id, terms);
+    return terms;
+  });
+}
+
+async function materialOf(
+  context: LedgerContext,
+  { book, charges, cents }: { book: Asked; charges: LedgerCharge[]; cents: number },
+): Promise<Prisma.MaterialOrderCreateWithoutOrderInput> {
+  const stages = await stagesOf(context, book.stageIds);
+  const prices = await readMaterialPrice(context.database);
+  const listed = listPrice(stages, prices) || (book.priceCents ?? cents);
+  const free = charges.length === 0;
+  const priceCents = book.scholarshipPct === undefined ? cents : (book.priceCents ?? listed);
+  assertScholarship(book, { priceCents, cents });
+  const sale = materialCreateData({
+    orderedStages: stages,
+    material: agreedMaterial(book.stageIds, {
+      category: bandOf(stages[0]) === "child" ? "CHILD" : "ADULT",
       expectedTotalCents: cents,
-      ...(!free && cents !== listed && { priceOverrideCents: cents }),
-      ...(free && { scholarshipPct: FULL_PCT, scholarshipAgreement: book.scholarshipAgreement }),
+      ...(!free && priceCents !== listed && { priceOverrideCents: priceCents }),
+      ...scholarshipOf(book),
     }),
     quote: { cashCents: listed, totalCents: listed },
     cash: true,
     cardFeePct: 0,
   });
+  const installments = await planPayments(context, { book, charges, prices });
+  if (!free) withScheduleFees(sale, { receivableCents: cents, installments });
+  return sale;
 }
 
 async function sellBook(
@@ -168,16 +336,19 @@ async function sellBook(
   },
 ): Promise<SoldBook> {
   const { book, fresh, enrollments, payerId } = input;
-  const { stageId } = book;
+  const { stageIds } = book;
+  if (new Set(stageIds).size < stageIds.length) throw badRequest(BOOK_REPEATED);
   const charges = chargesOf(book, fresh);
+  const cents = totalOf(charges);
   const enrollmentId = charges[0] ? charges[0].enrollmentId : (book.enrollmentId ?? null);
   const enrollment = enrollments.find(({ id }) => id === enrollmentId);
   if (enrollment) await recordEnrollment(context, enrollment);
-  const link = enrollmentId ? await linkOf(context, enrollmentId) : NO_LINK;
-  await assertNotSold(context, stageId);
-  const cents = charges.reduce((sum, row) => sum + row.cents, 0);
-  const material = await materialOf(context, { book, cents });
-  const slot = await claimSlot(context, { contractId: link.contractId, stageId });
+  const link = await linkForPayer(context, { kind: "MATERIAL", enrollmentId });
+  const copies = await copiesOf(context, stageIds);
+  await assertConfirmed(context, { book, copies });
+  const material = await materialOf(context, { book, charges, cents });
+  const { contractId } = link;
+  const slots = await slotsFor(context, { contractId, copies });
   const orderId = await createLedgerOrder(context, {
     kind: "MATERIAL",
     description: null,
@@ -189,7 +360,8 @@ async function sellBook(
     material,
   });
   for (const { id } of charges) context.orders.set(id, orderId);
-  return { orderId, stageId, contractId: link.contractId, slot };
+  const soldBefore = [...new Set(copies.flatMap(({ sales }) => sales.map(({ id }) => id)))];
+  return { orderId, stageIds, contractId, slots, soldBefore };
 }
 
 /**
@@ -206,7 +378,7 @@ export async function sellBooks(
     wanted.charges.filter(({ id }) => !known.has(id)).map((row) => [row.id, row]),
   );
   const asked = context.books.flatMap(({ chargeIds }) => chargeIds);
-  if (new Set(asked).size < asked.length) throw badRequest(BOOK_REPEATED);
+  if (new Set(asked).size < asked.length) throw badRequest(CHARGE_REPEATED);
   for (const book of context.books)
     context.sold.push(
       await sellBook(context, { book, fresh, payerId, enrollments: wanted.enrollments }),
@@ -216,11 +388,34 @@ export async function sellBooks(
 /** Undoing takes the sale and its place in the contract; its charges leave with the others. */
 export async function takeBackBooks(context: LedgerContext, books: SoldBook[]): Promise<void> {
   const { database, actor, now } = context;
-  for (const book of books) await freeSlot(context, book);
+  for (const book of books) await freeSlots(context, book);
   await database.order.updateMany({
     where: { id: { in: books.map(({ orderId }) => orderId) }, deletedAt: null },
     data: { deletedAt: now, updatedById: actor.id },
   });
+}
+
+/** Two copies were confirmed when one of them was sold with the other in sight. */
+async function assertStillConfirmed(
+  context: LedgerContext,
+  { orderId, copies, act }: { orderId: string; copies: Copy[]; act: string },
+): Promise<void> {
+  if (copies.every(({ sales }) => sales.length === 0)) return;
+  const recorded = await booksRecorded(context);
+  const seen = new Set(
+    recorded.flatMap((row) => {
+      if (row.orderId === orderId) return row.soldBefore;
+      return row.soldBefore.includes(orderId) ? [row.orderId] : [];
+    }),
+  );
+  for (const { stageId, sales } of copies) {
+    const unseen = sales.find(({ id }) => !seen.has(id));
+    if (!unseen) continue;
+    const sold = await alreadySold(context, { stageId, on: unseen.on });
+    throw badRequest(
+      `${sold} ${act} venderia outro sem ninguém confirmar. Se for mais um, use “Lançar cobrança”.`,
+    );
+  }
 }
 
 /** Redoing sells it again, unless it was sold another way in the meantime. */
@@ -228,12 +423,36 @@ export async function sellAgain(context: LedgerContext, books: SoldBook[]): Prom
   const { database, actor } = context;
   const sold: SoldBook[] = [];
   for (const book of books) {
-    await assertNotSold(context, book.stageId);
-    sold.push({ ...book, slot: await claimSlot(context, book) });
+    const { orderId, contractId } = book;
+    const copies = await copiesOf(context, book.stageIds);
+    await assertStillConfirmed(context, { orderId, copies, act: "Refazer" });
+    sold.push({ ...book, slots: await slotsFor(context, { contractId, copies }) });
     await database.order.update({
-      where: { id: book.orderId },
+      where: { id: orderId },
       data: { deletedAt: null, updatedById: actor.id },
     });
   }
   return sold;
+}
+
+/** A sale called off that stands again, for whoever has not sold the same book since. */
+export async function assertStandsAgain(context: LedgerContext, orderId: string): Promise<void> {
+  const material = await context.database.materialOrder.findUnique({
+    where: { orderId },
+    select: { stageId: true, items: { select: { stageId: true } } },
+  });
+  if (!material) return;
+  const books = purchasedBooks(material.items, { stageId: material.stageId });
+  const copies = await copiesOf(
+    context,
+    books.map(({ stageId }) => stageId),
+  );
+  await assertStillConfirmed(context, {
+    orderId,
+    copies: copies.map((copy) => ({
+      ...copy,
+      sales: copy.sales.filter(({ id }) => id !== orderId),
+    })),
+    act: "Reativar esta venda",
+  });
 }
