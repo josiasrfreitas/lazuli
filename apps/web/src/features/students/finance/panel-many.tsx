@@ -134,7 +134,6 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
         onChange={setDeed}
         options={DEEDS}
         value={deed}
-        wrap
       />
       {deed === "cents" ? (
         <Field label={copyPt.ledgerNewAmountEach}>

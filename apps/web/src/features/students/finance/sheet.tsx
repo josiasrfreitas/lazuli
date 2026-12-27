@@ -5,6 +5,7 @@ import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import { SessionExpired } from "../../shared/session-expired";
 import copyPt from "../../../i18n/pt";
+import { dateWaits } from "./inputs";
 import { Conditions, Continuity } from "./sheet-parts";
 import { SheetRows } from "./sheet-rows";
 import {
@@ -117,7 +118,7 @@ export default function EnrollmentSheet({
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (!locked && !blocked) submit();
+        if (!locked && !blocked && !dateWaits(event.currentTarget)) submit();
       }}
     >
       <div className={styles.rail}>

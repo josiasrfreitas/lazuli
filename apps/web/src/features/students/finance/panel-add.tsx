@@ -11,7 +11,7 @@ import {
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { Choice, DateBox, Field, MethodPick, Money, Pick } from "./inputs";
+import { dateWaits, Choice, DateBox, Field, MethodPick, Money, Pick } from "./inputs";
 import { additionOf, feeOf, timesOf, type AddForm } from "./add-form";
 import { BookPick } from "./book-pick";
 import { useBooks } from "./books";
@@ -109,7 +109,9 @@ export function AddPanel({ stageId = null }: { stageId?: string | null }): React
       aside={
         <Button
           disabled={!ready || readOnly}
-          onClick={() => submit(true)}
+          onClick={(event) => {
+            if (!dateWaits(event.currentTarget.closest("form"))) submit(true);
+          }}
           size="sm"
           type="button"
           variant="ghost"
@@ -135,7 +137,6 @@ export function AddPanel({ stageId = null }: { stageId?: string | null }): React
         onChange={(value) => set({ kind: value, cents: form.cents ?? undefined })}
         options={KINDS}
         value={kind}
-        wrap
       />
       {kind === "MATERIAL" ? (
         <BookPick
