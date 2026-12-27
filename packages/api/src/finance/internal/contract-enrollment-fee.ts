@@ -1,5 +1,8 @@
+import { createHash } from "node:crypto";
 import type { Prisma } from "@lazuli/db";
 import type { ContractEnrollmentFeeInput } from "@lazuli/validators";
+import { TRPCError } from "@trpc/server";
+import { lockCreationCommand } from "../../creation-command.js";
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { assertNoActivePayment } from "./material-cancellation.js";
 import { remainingAllocationCents } from "./payment-net.js";
@@ -7,7 +10,7 @@ import { lockInstallments } from "./payment-store.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 type Fee = { amountCents: number; dueDate: string };
-type ContractParties = { id: string; payerId: string; studentId: string };
+type ContractParties = { id: string; payer: { id: string; name: string }; studentId: string };
 export type EnrollmentFeeChange = {
   contractId: string;
   change: "ADDED" | "CHANGED" | "REMOVED" | "UNCHANGED";
@@ -26,7 +29,7 @@ export async function lockContract(
   await database.$queryRaw`SELECT id FROM "Contract" WHERE id = ${contractId}::uuid FOR UPDATE`;
   const contract = await database.contract.findFirst({
     where: { id: contractId, deletedAt: null },
-    select: { id: true, payerId: true, studentId: true },
+    select: { id: true, payer: { select: { id: true, name: true } }, studentId: true },
   });
   if (!contract) throw notFound("Contrato não encontrado.");
   return contract;
@@ -51,6 +54,7 @@ export async function assertNoEnrollmentFee(
 const feeSelect = {
   id: true,
   principalAmountCents: true,
+  startDate: true,
   installments: {
     where: { deletedAt: null },
     orderBy: { sequenceNumber: "asc" },
@@ -91,7 +95,33 @@ async function lockFee(database: FinanceDatabase, contractId: string): Promise<F
   return database.order.findUniqueOrThrow({ where: { id: found.id }, select: feeSelect });
 }
 
-/** Declares the fee the contract should have, so repeating the same request changes nothing. */
+function sameFee(left: Fee | null, right: Fee | null): boolean {
+  return left?.amountCents === right?.amountCents && left?.dueDate === right?.dueDate;
+}
+
+type FeeCommand = { commandId: string; contractId: string; fingerprint: string };
+
+function feeCommand(values: ContractEnrollmentFeeInput): FeeCommand {
+  const { commandId, contractId } = values;
+  const fingerprint = createHash("sha256").update(JSON.stringify(values)).digest("hex");
+  return { commandId, contractId, fingerprint };
+}
+
+async function isAnswered(
+  database: FinanceDatabase,
+  { commandId, fingerprint }: FeeCommand,
+): Promise<boolean> {
+  const existing = await database.enrollmentFeeCommand.findUnique({ where: { commandId } });
+  if (!existing) return false;
+  if (existing.fingerprint !== fingerprint)
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "Identidade da taxa usada com dados diferentes.",
+    });
+  return true;
+}
+
+/** Declares the fee the contract should have. A late retry never undoes what came after it. */
 export async function setContractEnrollmentFee(input: {
   database: FinanceDatabase;
   values: ContractEnrollmentFeeInput;
@@ -99,16 +129,59 @@ export async function setContractEnrollmentFee(input: {
   now: Date;
 }): Promise<EnrollmentFeeChange> {
   const { database, values, staffUserId, now } = input;
+  await lockCreationCommand(database, values.commandId);
   const { id: contractId } = await lockContract(database, values.contractId);
+  const command = feeCommand(values);
+  const repeated = await isAnswered(database, command);
   const order = await lockFee(database, contractId);
   const before = order && {
     amountCents: order.principalAmountCents,
-    dueDate: toDateOnlyString(order.installments[0]!.dueDate),
+    dueDate: toDateOnlyString(order.installments[0]?.dueDate ?? order.startDate),
   };
   const after = values.fee;
   const result = { contractId, before, after };
-  if (!after) {
-    if (!order) return { ...result, change: "UNCHANGED" };
+  if (sameFee(before, after)) {
+    if (!repeated) await database.enrollmentFeeCommand.create({ data: command });
+    return { ...result, change: "UNCHANGED" };
+  }
+  if (repeated)
+    throw new TRPCError({
+      code: "CONFLICT",
+      message:
+        "Este pedido já foi atendido e a taxa mudou depois. Atualize a tela antes de alterar de novo.",
+    });
+  if (!sameFee(before, values.seen))
+    throw new TRPCError({
+      code: "CONFLICT",
+      message:
+        "Alguém alterou a taxa de matrícula depois que você abriu a edição. Atualize a tela e confira os valores.",
+    });
+  const change = await applyFee({ database, order, contractId, values, staffUserId, now });
+  await database.enrollmentFeeCommand.create({ data: command });
+  return { ...result, change };
+}
+
+async function applyFee(input: {
+  database: FinanceDatabase;
+  order: FeeOrder | null;
+  contractId: string;
+  values: ContractEnrollmentFeeInput;
+  staffUserId: string;
+  now: Date;
+}): Promise<EnrollmentFeeChange["change"]> {
+  const { database, order, contractId, values, staffUserId, now } = input;
+  const { fee } = values;
+  if (!order) {
+    if (!fee) return "UNCHANGED";
+    await database.order.create({
+      data: {
+        ...enrollmentFeeOrderData({ fee, staffUserId }),
+        contract: { connect: { id: contractId } },
+      },
+    });
+    return "ADDED";
+  }
+  if (!fee) {
     await assertNoActivePayment(database, {
       installmentIds: order.installments.map((row) => row.id),
       message:
@@ -118,21 +191,10 @@ export async function setContractEnrollmentFee(input: {
       where: { id: order.id },
       data: { cancelledAt: now, cancelledReason: values.reason!, updatedById: staffUserId },
     });
-    return { ...result, change: "REMOVED" };
+    return "REMOVED";
   }
-  if (!order) {
-    await database.order.create({
-      data: {
-        ...enrollmentFeeOrderData({ fee: after, staffUserId }),
-        contract: { connect: { id: contractId } },
-      },
-    });
-    return { ...result, change: "ADDED" };
-  }
-  if (before?.amountCents === after.amountCents && before.dueDate === after.dueDate)
-    return { ...result, change: "UNCHANGED" };
-  await changeFee(database, { order, fee: after, staffUserId });
-  return { ...result, change: "CHANGED" };
+  await changeFee(database, { order, fee, staffUserId });
+  return "CHANGED";
 }
 
 async function changeFee(

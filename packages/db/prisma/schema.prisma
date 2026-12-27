@@ -955,6 +955,7 @@ model Contract {
   plannedBooks ContractBook[]
   renegotiations ContractRenegotiation[]
   restructures ContractRestructure[]
+  enrollmentFeeCommands EnrollmentFeeCommand[]
   renewals Contract[] @relation("ContractRenewal")
   nextMaterialPurchaseOn DateTime? @map("next_material_purchase_on") @db.Date
   renewedFromId String? @map("renewed_from_id") @db.Uuid
@@ -994,6 +995,17 @@ model Contract {
 
   @@index([payerId])
   @@index([studentId])
+}
+
+/// Requests already answered by `setContractEnrollmentFee`; a late retry must not act again.
+model EnrollmentFeeCommand {
+  commandId String @id @map("command_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  contractId String @map("contract_id") @db.Uuid
+  fingerprint String
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@index([contractId])
 }
 
 model ContractRestructure {

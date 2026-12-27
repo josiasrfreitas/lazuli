@@ -41,7 +41,7 @@ export type PaymentAllocationSummary = Pick<
   "id" | "paymentEntryId" | "installmentId" | "amountCents"
 >;
 
-const paymentEntrySelect = {
+export const paymentEntrySelect = {
   id: true,
   payerId: true,
   date: true,
@@ -52,7 +52,7 @@ const paymentEntrySelect = {
   externalReference: true,
 } as const;
 
-const paymentAllocationSelect = {
+export const paymentAllocationSelect = {
   id: true,
   paymentEntryId: true,
   installmentId: true,

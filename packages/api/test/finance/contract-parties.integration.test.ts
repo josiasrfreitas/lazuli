@@ -211,6 +211,7 @@ async function assertUnsupportedOperations(fixture: Fixture): Promise<void> {
   const allocation = [{ installmentId: fixture.installmentId, amountCents: AMOUNT }];
   await assert.rejects(
     api.registerPayment({
+      commandId: randomUUID(),
       payerId: fixture.otherPayer.id,
       date: DUE,
       amountCents: AMOUNT,
@@ -231,6 +232,7 @@ async function assertUnsupportedOperations(fixture: Fixture): Promise<void> {
     /Contrato sem condições de juros definidas/,
   );
   const batch = await api.batchReconcile({
+    commandId: randomUUID(),
     date: DUE,
     method: "PIX",
     installmentIds: [fixture.installmentId],

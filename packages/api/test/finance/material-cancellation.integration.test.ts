@@ -227,7 +227,7 @@ void it("refuses to cancel an order that is not a material", async () => {
 void it("locks a cancelled standalone material against schedule edits", async () => {
   await scenario(async (tx, { values }) => {
     const service = finance(tx, ADMIN.id);
-    const schedule: Omit<Parameters<Service["createOrder"]>[0], "payer"> = {
+    const schedule: Omit<Parameters<Service["createOrder"]>[0], "payer" | "commandId"> = {
       kind: "MATERIAL",
       beneficiaryStudentIds: [values.studentId],
       principalAmountCents: 60000,
@@ -237,6 +237,7 @@ void it("locks a cancelled standalone material against schedule edits", async ()
     };
     const created = await service.createOrder({
       ...schedule,
+      commandId: randomUUID(),
       payer: { mode: "existing", payerId: values.payerId },
     });
     await service.cancelMaterialOrder(
@@ -250,6 +251,7 @@ void it("locks a cancelled standalone material against schedule edits", async ()
         installmentCount: 3,
         seen: {
           kind: "MATERIAL",
+          beneficiaryStudentId: values.studentId,
           principalAmountCents: 60000,
           installmentCount: 2,
           firstDueDate: "2026-01-05",

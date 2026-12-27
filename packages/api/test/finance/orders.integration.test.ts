@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 
 import { FINANCE_DUE_DAY_FIFTEENTH, FINANCE_DUE_DAY_TENTH } from "@lazuli/domain";
@@ -87,6 +88,7 @@ function registerCreateOrderHappyPath(): void {
 
     const result = await caller().finance.createOrder({
       ...DEFAULT_ORDER_INPUT,
+      commandId: randomUUID(),
       payer: { mode: "existing", payerId: payer.id },
       beneficiaryStudentIds: [student.id],
     });
@@ -128,6 +130,7 @@ function registerCreateOrderInlinePayer(): void {
 
     const result = await caller().finance.createOrder({
       ...DEFAULT_ORDER_INPUT,
+      commandId: randomUUID(),
       payer: {
         mode: "create",
         name: "GRE-43 Created With Order",
@@ -154,6 +157,7 @@ function registerCreateOrderValidationErrors(): void {
       await rejectionMessage(
         caller().finance.createOrder({
           ...DEFAULT_ORDER_INPUT,
+          commandId: randomUUID(),
           payer: { mode: "existing", payerId: payer.id },
           beneficiaryStudentIds: [MISSING_ENTITY_ID],
         }),
@@ -169,6 +173,7 @@ function registerCreateOrderValidationErrors(): void {
       await rejectionMessage(
         caller().finance.createOrder({
           ...DEFAULT_ORDER_INPUT,
+          commandId: randomUUID(),
           payer: { mode: "existing", payerId: MISSING_ENTITY_ID },
           beneficiaryStudentIds: [student.id],
         }),
@@ -190,7 +195,7 @@ function registerUpdateOrderHappyPath(): void {
       installmentCount: TWO_INSTALLMENTS,
       startDate: UPDATED_ORDER_START_DATE,
       dueDay: FINANCE_DUE_DAY_TENTH,
-      seen: SEEN_DEFAULT_ORDER,
+      seen: { ...SEEN_DEFAULT_ORDER, beneficiaryStudentId: created.studentId },
     });
 
     assert.deepEqual(
@@ -275,6 +280,7 @@ async function createOrderFixture(): Promise<{
   const student = await createStudent("Update Student");
   const result = await caller().finance.createOrder({
     ...DEFAULT_ORDER_INPUT,
+    commandId: randomUUID(),
     payer: { mode: "existing", payerId: payer.id },
     beneficiaryStudentIds: [student.id],
   });
@@ -299,6 +305,6 @@ async function updateOrderFixture(created: {
     installmentCount: TWO_INSTALLMENTS,
     startDate: LOCKED_UPDATE_START_DATE,
     dueDay: FINANCE_DUE_DAY_FIFTEENTH,
-    seen: SEEN_DEFAULT_ORDER,
+    seen: { ...SEEN_DEFAULT_ORDER, beneficiaryStudentId: created.studentId },
   });
 }

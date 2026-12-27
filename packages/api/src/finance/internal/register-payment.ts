@@ -16,7 +16,6 @@ import {
   type PaymentEntrySummary,
 } from "./payment-store.js";
 import {
-  CONTRACT_PAYMENT_COMMAND_REQUIRED_MESSAGE,
   ENTRY_OVER_ALLOCATION_MESSAGE,
   INSTALLMENT_NOT_FOUND_MESSAGE,
   INSTALLMENT_OVER_ALLOCATION_MESSAGE,
@@ -85,7 +84,7 @@ export async function registerPayment(input: {
     database: input.database,
     values: {
       ...input.values,
-      commandFingerprint: input.values.commandId ? fingerprint(input.values) : undefined,
+      commandFingerprint: fingerprint(input.values),
     },
     allocationRows,
     staffUserId: input.staffUserId,
@@ -109,7 +108,6 @@ async function prepareContractPayment(input: {
   );
   const contractual = items.filter((item) => item.order.contract !== null);
   if (contractual.length === 0) return [];
-  if (!input.values.commandId) throw badRequest(CONTRACT_PAYMENT_COMMAND_REQUIRED_MESSAGE);
   const allocated = input.values.allocations.reduce((sum, row) => sum + row.amountCents, 0);
   if (allocated !== input.values.amountCents)
     throw badRequest("Total recebido deve coincidir com as alocações.");
@@ -154,7 +152,6 @@ export async function findPaymentCommand(
   database: FinanceDatabase,
   values: RegisterPaymentInput,
 ): Promise<RegisterPaymentResult | null> {
-  if (!values.commandId) return null;
   const row = await database.paymentEntry.findUnique({
     where: { commandId: values.commandId },
     include: { allocations: true },
