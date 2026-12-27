@@ -97,7 +97,10 @@ export function answerWith(
       target: room.classId ? { classId: room.classId } : { planId: room.planId ?? room.key },
       opensOn: room.opensOn,
       closesOn: room.semesterEnd,
+      same: sameClass(study, room),
+      stageId: room.scheduleType === "PERSONALIZED" ? targetStageId(study, { kind, room }) : null,
     },
+    leaves: study.enrollmentId,
   };
 }
 /** Chooses a class with its first day; `byHand` false is only the suggestion. */
@@ -112,7 +115,9 @@ export function choose(
     going: answerWith(study, { kind, room }),
     name: room?.name ?? "",
     // In the same personalized class only the stage changes, and it changes now.
-    from: room && !sameClass(study, room) ? firstDayIn(room, start) : today,
+    // Nobody changes class in the past, however old the period of the enrollment is.
+    from:
+      room && !sameClass(study, room) ? [firstDayIn(room, start), today].toSorted().at(-1)! : today,
     byHand,
   });
 }

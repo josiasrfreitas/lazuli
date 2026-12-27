@@ -7,11 +7,10 @@ import {
   dayOf,
   duesFrom,
   hasReceipt,
+  lastOnTime,
   matchDues,
   monthKey,
   receivedOf,
-  accountOf,
-  remainingOf,
   reorder,
   type Charge,
   type ClassStay,
@@ -22,11 +21,10 @@ import {
   type Receipt,
 } from "@lazuli/domain/student-ledger";
 import { priceAfterDiscountCents } from "@lazuli/domain";
-import type { ContinuityMoveInput } from "@lazuli/validators";
+import type { ContinuityMoveInput, StudentLedger } from "@lazuli/validators";
 import type { BookChoice } from "./books";
 import type { Payer } from "./payer-pick";
 import type { SheetTarget } from "./store";
-import type { LedgerExtras } from "./use-ledger-saving";
 
 /** How a renewed student goes on. Null while nobody, not even the suggestion, answered. */
 export type Going = {
@@ -38,11 +36,19 @@ export type Going = {
     target: ContinuityMoveInput["target"];
     opensOn: string;
     closesOn: string;
+    /** The personalized class the student is already in: only the stage changes. */
+    same: boolean;
+    /** The stage studied there, for a class that has none of its own. */
+    stageId: string | null;
   } | null;
+  /** The class of today, which the student leaves for the new one. */
+  leaves: string;
 };
 
 export type SheetState = {
   id: string;
+  /** Of the contract to be made with it. */
+  contractId: string;
   today: string;
   classes: ClassStay[];
   /** False while the enrollment has no contract: only the period and whatever else exists. */
@@ -68,6 +74,12 @@ export type SheetState = {
   gifts: Record<string, string>;
   /** Asked only when the record has nobody. */
   payer: Payer | null;
+  /** Part of the tuition nobody charges; without any installment it is all of it. */
+  scholarship: { pct: number; agreement: string } | null;
+  /** By class, the stage studied in the ones that have none of their own. */
+  stages: Record<string, string>;
+  /** Somebody dragged the books and the fee, so their order is kept too. */
+  dragged: boolean;
   /** The school's terms, once a new contract started from them. */
   offer: SchoolTerms | null;
 };
@@ -84,6 +96,9 @@ const NOT_ASKED = {
   books: {},
   gifts: {},
   payer: null,
+  scholarship: null,
+  stages: {},
+  dragged: false,
   offer: null,
 };
 export type SheetDraft = { target: SheetTarget; state: SheetState };
@@ -109,14 +124,27 @@ function blank({ today, ...row }: Blank): Charge {
     past: row.due < today,
   };
 }
-/** A payment nobody described: it came in on the due date, and the method is not known. */
-export function onDueReceipt(row: Charge): Receipt {
+/** What a charge asks from who pays it on time. */
+function onTimeCents({ kind, cents }: Charge, { discount, punctuality }: LedgerTerms): number {
+  return kind === "TUITION" ? Math.max(0, cents - (discount ?? 0) - (punctuality ?? 0)) : cents;
+}
+type Terms = Pick<SheetState, "today" | "terms">;
+/** A payment nobody described: it came in on time, and the method is not known. */
+export function onDueReceipt(row: Charge, { today, terms }: Terms): Receipt {
   return {
     id: row.receipts[0]?.id ?? crypto.randomUUID(),
-    on: row.due,
-    cents: row.cents,
+    // Whoever says that a coming one is paid received it by today.
+    on: row.due < today ? row.due : today,
+    cents: onTimeCents(row, terms),
     method: null,
   };
+}
+/** What is still missing of a charge with this money, before anybody counts late fee and interest. */
+export function leftOf(row: Charge, { terms }: Pick<SheetState, "terms">): number {
+  const last = row.receipts.at(-1);
+  const late = last !== undefined && last.on > lastOnTime(row.due);
+  const asked = onTimeCents(row, late ? { ...terms, punctuality: null } : terms);
+  return Math.max(0, asked - receivedOf(row));
 }
 
 export function tuitionIn(rows: readonly Charge[]): Charge[] {
@@ -127,7 +155,7 @@ export function firstOf(state: SheetState): string {
 }
 
 export function initialSheet(
-  ledger: LedgerFacts,
+  ledger: LedgerFacts & { details?: Pick<StudentLedger["details"], "contracts"> },
   { mode, enrollmentId }: SheetTarget,
   today: string,
 ): SheetState {
@@ -138,6 +166,7 @@ export function initialSheet(
     const [first, last] = [tuition[0]?.due ?? source.start, tuition.at(-1)?.due ?? source.end];
     return {
       id: source.id,
+      contractId: source.contractId ?? crypto.randomUUID(),
       today,
       classes: source.classes,
       agreed: source.agreed,
@@ -159,8 +188,10 @@ export function initialSheet(
     ? addMonths(tuition.at(-1)?.due ?? renewed.end, 1)
     : addMonths(today, 1, USUAL_DAY);
   const monthly = renewed?.monthly ?? null;
+  const agreement = renewed && ledger.details?.contracts[renewed.id];
   return {
     id,
+    contractId: crypto.randomUUID(),
     today,
     classes: [],
     agreed: true,
@@ -183,23 +214,36 @@ export function initialSheet(
     previous: "keep",
     risk: false,
     ...NOT_ASKED,
+    scholarship: agreement?.scholarshipPct
+      ? { pct: agreement.scholarshipPct, agreement: agreement.scholarshipAgreement ?? "" }
+      : null,
   };
 }
 
-function isAutomatic({ receipts: [only, ...more], due, cents }: Charge): boolean {
-  return only !== undefined && more.length === 0 && only.on === due && only.cents === cents;
+function isAutomatic(row: Charge, scope: Terms): boolean {
+  const [only, ...more] = row.receipts;
+  if (!only || more.length > 0) return false;
+  const usual = onDueReceipt(row, scope);
+  return only.on === usual.on && only.cents === usual.cents;
 }
 /** Marks that follow the installment keep following it when its date or amount changes. */
-function reshape(row: Charge, patch: { due?: string; cents?: number }, today: string): Charge {
+function reshape(row: Charge, patch: { due?: string; cents?: number }, scope: Terms): Charge {
   const next = { ...row, ...patch };
-  next.past = next.due < today;
-  if (isAutomatic(row))
-    next.receipts = row.receipts.map((receipt) => ({
-      ...receipt,
-      on: next.due,
-      cents: next.cents,
-    }));
+  next.past = next.due < scope.today;
+  if (isAutomatic(row, scope)) next.receipts = [onDueReceipt(next, scope)];
   return next;
+}
+/** The same for other terms: who paid on time paid what they say. */
+export function withTerms(state: SheetState, terms: LedgerTerms): SheetState {
+  return {
+    ...state,
+    terms,
+    rows: state.rows.map((row) =>
+      isAutomatic(row, state)
+        ? { ...row, receipts: [onDueReceipt(row, { ...state, terms })] }
+        : row,
+    ),
+  };
 }
 
 /** Another first date or another number of installments. No registered payment is lost. */
@@ -221,7 +265,7 @@ export function replan(
     const rows = Array.from({ length: count }, (_, index) => {
       const due = addMonths(plan.first, index, dayOf(plan.first));
       const known = tuition[index];
-      return known ? reshape(known, { due }, state.today) : blank({ ...base, due });
+      return known ? reshape(known, { due }, state) : blank({ ...base, due });
     });
     return { ...state, first: plan.first, rows: [...others, ...rows] };
   }
@@ -261,7 +305,7 @@ export function withOffer(state: SheetState, offer: SchoolTerms | null): SheetSt
   if (!offer || !state.agreed || state.monthly !== null || !blankTerms) return state;
   const { monthly } = offer;
   const priced = withAmount(state, monthly, false);
-  return { ...priced, offer, terms: termsFor(offer, monthly) };
+  return { ...withTerms(priced, termsFor(offer, monthly)), offer };
 }
 /** The school's percentages follow the tuition, except where another amount was typed. */
 function followingTerms({ offer, terms, monthly: old }: SheetState, monthly: number): LedgerTerms {
@@ -274,16 +318,12 @@ function followingTerms({ offer, terms, monthly: old }: SheetState, monthly: num
 
 export function withAmount(state: SheetState, monthly: number | null, fixing: boolean): SheetState {
   const old = state.monthly ?? 0;
-  return {
-    ...state,
-    monthly,
-    terms: followingTerms(state, monthly ?? 0),
-    rows: state.rows.map((row) =>
-      row.kind === "TUITION" && row.cents === old && !(fixing && hasReceipt(row))
-        ? reshape(row, { cents: monthly ?? 0 }, state.today)
-        : row,
-    ),
-  };
+  const rows = state.rows.map((row) =>
+    row.kind === "TUITION" && row.cents === old && !(fixing && hasReceipt(row))
+      ? reshape(row, { cents: monthly ?? 0 }, state)
+      : row,
+  );
+  return withTerms({ ...state, monthly, rows }, followingTerms(state, monthly ?? 0));
 }
 
 /** Everything due until this day came in on time. In a new contract it also takes marks away. */
@@ -293,8 +333,8 @@ export function paidUntil(state: SheetState, until: string, fixing: boolean): Sh
     rows: state.rows.map((row) => {
       if (row.kind !== "TUITION" || row.canceled) return row;
       if (row.due <= until)
-        return hasReceipt(row) ? row : { ...row, receipts: [onDueReceipt(row)] };
-      return !fixing && isAutomatic(row) ? { ...row, receipts: [] } : row;
+        return hasReceipt(row) ? row : { ...row, receipts: [onDueReceipt(row, state)] };
+      return !fixing && isAutomatic(row, state) ? { ...row, receipts: [] } : row;
     }),
   };
 }
@@ -318,7 +358,7 @@ export function patched(state: SheetState, id: string, patch: Partial<Charge>): 
         ...(due === undefined ? {} : { due }),
         ...(cents === undefined ? {} : { cents }),
       };
-      return { ...reshape(row, shape, state.today), ...rest };
+      return { ...reshape(row, shape, state), ...rest };
     }),
   };
 }
@@ -339,7 +379,7 @@ export function moved(state: SheetState, id: string, due: string, fixing: boolea
       ...state,
       rows: state.rows.map((item) => {
         const next = dues.get(item.id);
-        return next ? reshape(item, { due: next }, state.today) : item;
+        return next ? reshape(item, { due: next }, state) : item;
       }),
     },
     alone,
@@ -440,7 +480,8 @@ export function rearranged(state: SheetState, id: string, to: number): SheetStat
   const from = extras.findIndex((row) => row.id === id);
   if (from === -1 || to < 0 || to >= extras.length) return state;
   const next = extras.toSpliced(from, 1).toSpliced(to, 0, extras[from]!);
-  return { ...state, rows: [...state.rows.filter(({ kind }) => kind === "TUITION"), ...next] };
+  const tuition = state.rows.filter(({ kind }) => kind === "TUITION");
+  return { ...state, dragged: true, rows: [...tuition, ...next] };
 }
 export type Missing = {
   id: string;
@@ -448,6 +489,9 @@ export type Missing = {
   name: string;
   what: "book" | "amount" | "reason";
 };
+/** A class without a stage of its own still waits for the one the student studies in it. */
+export const lacksStage = ({ classes, stages }: SheetState): boolean =>
+  classes.some(({ id }) => stages[id] === "");
 /** What the first unfinished new line lacks, in the order it is written. */
 export function unfinished(state: SheetState, known: SheetState): Missing | null {
   const before = new Set(known.rows.map(({ id }) => id));
@@ -471,40 +515,6 @@ export function outsideRoom({ going, classes: [stay] }: SheetState): Going["room
   if (!room || !stay) return null;
   return stay.from < room.opensOn || stay.from > room.closesOn ? room : null;
 }
-/** What the save does besides the ledger. The class of a renewal is entered by the move. */
-export function extrasOf(state: SheetState): LedgerExtras {
-  const { going, classes, payer } = state;
-  const sold = state.rows.flatMap(({ id }) => {
-    const stageId = state.books[id];
-    if (!stageId) return [];
-    const why = state.gifts[id];
-    return why === undefined
-      ? [{ stageIds: [stageId], chargeIds: [id] }]
-      : [
-          {
-            stageIds: [stageId],
-            chargeIds: [],
-            enrollmentId: state.id,
-            scholarshipAgreement: why.trim(),
-          },
-        ];
-  });
-  const from = classes[0]?.from;
-  return {
-    ...(sold.length > 0 && { books: sold }),
-    ...(going?.room &&
-      from && {
-        move: {
-          sourceProgressId: going.progressId,
-          kind: going.kind,
-          target: going.room.target,
-          effectiveDate: from,
-        },
-      }),
-    ...(payer && { payerId: payer.id }),
-  };
-}
-
 /** The contract is a part like the others: it comes in with a year of installments, or goes out. */
 export function withAgreement(state: SheetState, agreed: boolean, fixing: boolean): SheetState {
   if (agreed) {
@@ -525,6 +535,10 @@ export function putBack(state: SheetState, id: string): SheetState {
   };
 }
 
+/** Nothing is charged for the tuition: its amount is only what the scholarship is about. */
+export const isFree = (state: SheetState): boolean =>
+  state.agreed && tuitionIn(state.rows).length === 0;
+
 export function enrollmentFrom(
   state: SheetState,
   known: LedgerEnrollment | undefined,
@@ -533,51 +547,21 @@ export function enrollmentFrom(
   const first = tuition[0]?.due ?? state.first;
   const start = state.start || first;
   const kept = known && TERM_NAMES.every((name) => currentTerms(known)[name] === state.terms[name]);
+  const free = !known && isFree(state);
+  const rules = known || state.agreed ? [{ from: null, terms: free ? NO_TERMS : state.terms }] : [];
   return {
     id: state.id,
-    contractId: known?.contractId ?? null,
+    contractId: known ? known.contractId : state.agreed ? state.contractId : null,
     classes: state.classes.filter(({ classId }) => classId !== ""),
     agreed: state.agreed,
     start,
     end: state.end || tuition.at(-1)?.due || addMonths(start, SEMESTER),
     endedOn: known?.endedOn ?? null,
-    monthly: state.monthly,
-    rules: kept ? known.rules : [{ from: null, terms: state.terms }],
+    monthly: free ? null : state.monthly,
+    rules: kept ? known.rules : rules,
     former: known?.former ?? [],
     credits: known?.credits ?? [],
     risk: state.risk,
-  };
-}
-
-export function ledgerFrom(
-  ledger: LedgerFacts,
-  state: SheetState,
-  { mode, enrollmentId }: SheetTarget,
-): LedgerFacts {
-  const known = ledger.enrollments.find(({ id }) => id === state.id);
-  const enrollment = enrollmentFrom(state, known);
-  const others = ledger.charges.filter((row) => row.enrollmentId !== state.id);
-  const enrollments = [
-    ...ledger.enrollments
-      .filter(({ id }) => id !== state.id)
-      .map((item) =>
-        mode === "renew" && item.id === enrollmentId && state.previous === "end"
-          ? { ...item, endedOn: state.today }
-          : item,
-      ),
-    enrollment,
-  ].toSorted((a, b) => a.start.localeCompare(b.start));
-  return {
-    ...ledger,
-    enrollments,
-    charges: [
-      ...others,
-      // A gift leaves no charge behind.
-      ...state.rows
-        .filter(({ id }) => !(id in state.gifts))
-        .map((row) => ({ ...row, enrollmentId: state.id })),
-      ...state.loose.map((row) => ({ ...row, enrollmentId: null })),
-    ],
   };
 }
 
@@ -612,9 +596,6 @@ export function sheetTotals(state: SheetState): SheetTotals {
     total,
     onTime: total - (state.terms.punctuality ?? 0) * tuition.length,
     received: active.reduce((all, row) => all + receivedOf(row), 0),
-    missing: active.reduce(
-      (all, row) => all + remainingOf(accountOf({ charges: active, enrollments: [] }, row)),
-      0,
-    ),
+    missing: active.reduce((all, row) => all + leftOf(row, state), 0),
   };
 }

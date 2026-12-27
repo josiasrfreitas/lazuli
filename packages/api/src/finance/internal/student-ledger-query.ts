@@ -106,6 +106,8 @@ export type LedgerRows = {
     before: Details["status"];
     after: Details["status"];
   }[];
+  /** The order each written enrollment was left in, oldest first. */
+  orders: { enrollmentId: string; ids: string[] }[];
   /** Receipts of these charges that were entered on the page of another student. */
   registeredElsewhere: { receiptId: string; studentId: string; studentName: string }[];
   renegotiations: (Omit<Details["renegotiations"][number], "enrollmentId"> & {
@@ -389,6 +391,11 @@ const moneyKeptJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.s
         'id', id, 'undone', undone, 'before', status_before, 'after', status_after
       ) order by position), '[]') from student_ledger_changes
         where student_id = ${input.studentId}::uuid and status_after is not null),
+      'orders', (select coalesce(json_agg(json_build_object(
+        'enrollmentId', sheet -> 'input' -> 'enrollmentId', 'ids', sheet -> 'input' -> 'order'
+      ) order by position), '[]') from student_ledger_changes
+        where student_id = ${input.studentId}::uuid and not undone
+          and sheet -> 'input' -> 'order' is not null),
       'changes', (select coalesce(json_agg(json_build_object(
         'id', id,
         'at', to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),

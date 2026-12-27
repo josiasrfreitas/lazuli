@@ -3,9 +3,11 @@ import type {
   LedgerCharge,
   LedgerClosing,
   LedgerEnrollment,
+  LedgerSheet,
   SaveStudentLedgerInput,
 } from "@lazuli/validators";
 import type { ClosedEnrollment } from "./student-ledger-closing.js";
+import type { WrittenSheet } from "./student-ledger-sheet-record.js";
 import type { Target } from "./student-ledger-funding.js";
 import type { SoldBook } from "./student-ledger-books.js";
 import type { PlannedTerms } from "./material-schedule.js";
@@ -29,8 +31,12 @@ export type LedgerContext = {
   commandId: string;
   /** The enrollment that this save ends. */
   closing: LedgerClosing | undefined;
-  /** Endings that this undoes, newest first. */
-  reopening: ClosedEnrollment[];
+  /** The new enrollment that this save writes whole. */
+  sheet: LedgerSheet | undefined;
+  /** Filled along the way: what `sheet` did around the charges. */
+  written: WrittenSheet | null;
+  /** What each change being undone did around the charges, newest first. */
+  undoing: { closed: ClosedEnrollment | null; sheet: WrittenSheet | null }[];
   /** Filled along the way: what `closing` did. */
   closed: ClosedEnrollment | null;
   books: NonNullable<SaveStudentLedgerInput["books"]>;
@@ -73,7 +79,7 @@ export function ledgerContext(
   input: Pick<LedgerContext, "studentId" | "actor" | "now" | "text" | "commandId"> &
     Partial<
       Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments" | "books" | "sales"> &
-        Pick<LedgerContext, "closing" | "reopening" | "onePayer">
+        Pick<LedgerContext, "closing" | "sheet" | "undoing" | "onePayer">
     > & { risks?: LedgerContext["risks"] | undefined },
 ): LedgerContext {
   return {
@@ -89,7 +95,9 @@ export function ledgerContext(
     payments: input.payments ?? [],
     commandId: input.commandId,
     closing: input.closing,
-    reopening: input.reopening ?? [],
+    sheet: input.sheet,
+    written: null,
+    undoing: input.undoing ?? [],
     closed: null,
     books: input.books ?? [],
     sales: input.sales ?? [],

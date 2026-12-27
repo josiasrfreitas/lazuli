@@ -7,7 +7,7 @@ import copyPt from "../../../i18n/pt";
 import { formatMessage } from "../../../i18n/format-message";
 import { Panel } from "./panel";
 import { useLedger, useStore } from "./store";
-import { changeLines, enrollmentTitle, otherLines, plural } from "./texts";
+import { changeLines, enrollmentTitle, lineWords, otherLines, plural } from "./texts";
 import { undoEffects } from "./undo-effects";
 import styles from "./panel.module.css";
 
@@ -60,17 +60,13 @@ export function LogPanel(): ReactElement {
               <p>{change.text}</p>
               <ul className={styles.values}>
                 {lines.slice(0, SHOWN).map((line) => (
-                  <li key={line.id}>
-                    {formatMessage(copyPt.ledgerBeforeAfter, line.label, line.before, line.after)}
-                  </li>
+                  <li key={line.id}>{lineWords(line)}</li>
                 ))}
                 {more > 0 ? (
                   <li>{plural(more, [copyPt.ledgerMoreValuesOne, copyPt.ledgerMoreValuesMany])}</li>
                 ) : null}
                 {otherLines(change).map((line) => (
-                  <li key={line.id}>
-                    {formatMessage(copyPt.ledgerBeforeAfter, line.label, line.before, line.after)}
-                  </li>
+                  <li key={line.id}>{lineWords(line)}</li>
                 ))}
               </ul>
               <WayBack

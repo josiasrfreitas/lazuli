@@ -13,6 +13,7 @@ import type { Target } from "./target.js";
  */
 
 export const INDIVIDUAL_MOVE = "INDIVIDUAL_MOVE";
+const RISK_NOTES = new Set(["RISK", "REVIEW"]);
 
 const id = z.string().uuid().nullable();
 const date = z
@@ -290,7 +291,12 @@ async function followNewEnrollment(
 /** A renewed contract is the family's answer: the open proposal it covers is confirmed. */
 export async function confirmProposals(
   context: ContinuityContext,
-  { studentId, startsOn, endsOn }: { studentId: string; startsOn: string; endsOn: string },
+  {
+    studentId,
+    startsOn,
+    endsOn,
+    moveId = "",
+  }: { studentId: string; startsOn: string; endsOn: string; moveId?: string },
 ): Promise<void> {
   const open = await context.database.semesterPlacement.findMany({
     where: {
@@ -313,7 +319,7 @@ export async function confirmProposals(
   for (const { semester: _semester, ...previous } of open.slice(0, 1))
     await writePlacement(context, {
       previous,
-      moveId: "",
+      moveId,
       data: {
         ...settled,
         confirmedAt: context.now,
@@ -333,12 +339,15 @@ export async function restoreProposals(
       placement: { studentId },
       snapshot: { path: ["moveId"], equals: moveId },
     },
-    include: { placement: true },
+    include: { placement: { include: { revisions: { select: { version: true, action: true } } } } },
   });
   for (const revision of revisions) {
-    const { placement } = revision;
+    const { revisions: history, ...placement } = revision.placement;
     if (placement.deletedAt) continue;
-    if (placement.version !== revision.version) return false;
+    const later = history.filter(({ version }) => version > revision.version);
+    // A risk told since is a note about the student and changes nothing of the proposal.
+    if (later.some(({ action }) => !RISK_NOTES.has(action))) return false;
+    if (placement.version !== revision.version + later.length) return false;
     const { previous } = revisionSnapshot.parse(revision.snapshot);
     const row = await context.database.semesterPlacement.update({
       where: { id: placement.id },

@@ -37,6 +37,8 @@ import { enterReceipts } from "./student-ledger-receipts.js";
 import { writeRefunds } from "./student-ledger-refunds.js";
 import { assertOneFee, recordEnrollment, writePeriods } from "./student-ledger-registration.js";
 import { writeRisks } from "./student-ledger-risk.js";
+import { dropAgreements, writeSheet } from "./student-ledger-sheet.js";
+import { enterClasses } from "./student-ledger-sheet-classes.js";
 import { readStudentLedger } from "./student-ledger.js";
 
 /** What one student's ledger has to say in the end. */
@@ -182,11 +184,12 @@ async function restoreRemoved(context: LedgerContext, student: Student): Promise
 const isOwn = ({ studentId }: Student, context: LedgerContext): boolean =>
   studentId === context.studentId;
 
-/** What an ending changes, or brings back, around the charges has to be there before them. */
+/** What a new enrollment or an ending changes, or brings back, around the charges has to be there before them. */
 async function prepareEnding(context: LedgerContext, students: Student[]): Promise<void> {
   const student = students.find((row) => isOwn(row, context));
   if (!student) return;
   const reopened = await reopenEnrollments(context, student.wanted);
+  if (await writeSheet(context, student)) student.now = await readFacts(context, student.studentId);
   const begun = await beginClosing(context, student);
   if (reopened || begun) student.now = await readFacts(context, student.studentId);
 }
@@ -263,9 +266,12 @@ export async function reachLedger(
   return confirm(context, { students, misfit });
 }
 
-/** What the charges leave ready: the ending, the links of the enrollments and their risk. */
+/** What the charges leave ready: the ending, the classes, the links of the enrollments and their risk. */
 async function settleEnrollments(context: LedgerContext, students: Student[]): Promise<void> {
   await finishClosing(context, () => readFacts(context, context.studentId));
+  const own = students.find((row) => isOwn(row, context));
+  if (own) await enterClasses(context, own.wanted);
+  await dropAgreements(context);
   await settleRegistrations(
     context.database,
     students.map(({ studentId }) => studentId),

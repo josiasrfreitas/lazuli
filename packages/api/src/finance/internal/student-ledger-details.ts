@@ -74,6 +74,7 @@ export function ledgerDetails(
         ]),
       ),
     ),
+    order: Object.fromEntries(rows.orders.map(({ enrollmentId, ids }) => [enrollmentId, ids])),
     planned: Object.fromEntries(
       rows.charges.flatMap(({ id, planned }) => (planned ? [[id, planned]] : [])),
     ),
