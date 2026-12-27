@@ -555,6 +555,46 @@ void describe("two people and going back", () => {
   });
 });
 
+void it("tells where someone without a class yet starts, and makes the first contract", async () => {
+  const scope = await scene();
+  const student = await createStudentFor(config, { suffix: "Aluno Novo" });
+  const previous = await db.contract.findFirstOrThrow({ where: { studentId: student.id } });
+  await db.contract.delete({ where: { id: previous.id } });
+  assert.equal((await scope.api.continuity.read({ studentId: student.id })).entry, null);
+  const plan = await db.semesterClassPlan.create({
+    data: {
+      semesterId: scope.nextSemesterId,
+      name: `${config.prefix}first class`,
+      scheduleType: "REGULAR",
+      format: "IN_PERSON",
+      sharedStageId: scope.firstStageId,
+      slots: [{ weekday: "TUESDAY", startTime: "09:00", endTime: "10:00" }],
+      recordedById: admin.id,
+    },
+  });
+  await db.semesterPlacement.create({
+    data: {
+      semesterId: scope.nextSemesterId,
+      studentId: student.id,
+      planId: plan.id,
+      stageId: scope.firstStageId,
+      mode: "ENTRY",
+      recordedById: admin.id,
+    },
+  });
+  const read = await scope.api.continuity.read({ studentId: student.id });
+  assert.deepEqual(
+    [read.studies.length, read.entry?.stageId, read.entry?.startsOn, read.finance?.contracts],
+    [0, scope.firstStageId, NEXT_START, []],
+  );
+  const { renewedFromId: _first, ...contract } = renewal(scope);
+  const saved = await scope.api.continuity.save({
+    studentId: student.id,
+    contract: { ...contract, studentId: student.id, startsOn: NEXT_START, books: [] },
+  });
+  assert.ok(saved.contractId);
+});
+
 void it("keeps teachers out and contracts away from who does not handle them", async () => {
   const scope = await scene();
   const teacher = as({ ...admin, id: config.teacherId, role: "TEACHER" });
