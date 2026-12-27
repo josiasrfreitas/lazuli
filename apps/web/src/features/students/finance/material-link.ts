@@ -5,7 +5,7 @@ import { accountOf, byDate, takesMoney, type LedgerFacts } from "@lazuli/domain/
 import { toastManager } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import copyPt from "../../../i18n/pt";
-import { useStore, type Target } from "./store";
+import { useStore, type SheetTarget, type Target } from "./store";
 
 /**
  * `?material=1`, from the home and the list of enrollments: opens the book still owed or, without
@@ -55,21 +55,39 @@ function placeOf(ledger: LedgerFacts, { charge, enrollment }: Asked): Target | n
 }
 
 /**
- * `?cobranca=`, `?matricula=` and `?renovarContrato=`, from the lists, the home and the formation:
- * answered once, as if it had been clicked here.
+ * `?novaMatricula=`, from the list of enrollments, which closing goes back to. Whoever was just
+ * registered (`cadastro`) may already have got an enrollment there; then there is none to add.
+ */
+function newSheet(ledger: LedgerFacts, asked: string, back: string | null): SheetTarget | null {
+  if (asked === "cadastro" && ledger.enrollments.length > 0) return null;
+  const sheet: SheetTarget = { mode: "new", enrollmentId: null };
+  return back?.startsWith("/") && !back.startsWith("//") ? { ...sheet, back } : sheet;
+}
+
+/**
+ * `?cobranca=`, `?matricula=`, `?renovarContrato=` and `?novaMatricula=`, from the lists, the home
+ * and the formation: answered once, as if it had been clicked here.
  */
 export function usePlaceLink(): void {
   const { ledger, open, openSheet, target, picked } = useStore();
-  const [{ cobranca: charge, matricula: enrollment, renovarContrato: renewed }, setAsked] =
-    useQueryStates({
-      cobranca: parseAsString,
-      matricula: parseAsString,
-      renovarContrato: parseAsString,
-    });
+  const [asked, setAsked] = useQueryStates({
+    cobranca: parseAsString,
+    matricula: parseAsString,
+    novaMatricula: parseAsString,
+    renovarContrato: parseAsString,
+  });
+  const [back] = useQueryState("voltar");
+  const { cobranca: charge, matricula: enrollment, renovarContrato: renewed } = asked;
+  const { novaMatricula: added } = asked;
   const answer = useRef(() => {});
   answer.current = () => {
     void setAsked(null);
     if (!ledger || target.kind !== "home" || picked.length > 0) return;
+    if (added) {
+      const sheet = newSheet(ledger, added, back);
+      if (sheet) openSheet(sheet);
+      return;
+    }
     const enrollmentId = enrollmentAt(ledger, renewed);
     const place = placeOf(ledger, { charge, enrollment });
     if (enrollmentId) openSheet({ mode: "renew", enrollmentId });
@@ -80,7 +98,7 @@ export function usePlaceLink(): void {
         type: "info",
       });
   };
-  const settled = Boolean(charge ?? enrollment ?? renewed) && ledger !== undefined;
+  const settled = Boolean(charge ?? enrollment ?? renewed ?? added) && ledger !== undefined;
   useEffect(() => {
     if (settled) answer.current();
   }, [settled]);

@@ -49,6 +49,8 @@ export type EnrollmentListRow = Pick<
   /** "Vencido hoje" of tuition, fee and books, as on the student page. */
   overdueTodayCents: number;
   renewalPending: boolean;
+  /** Nobody chose yet the book of one of its semesters. */
+  bookToSet: boolean;
   materialDue: string | null;
   materialOutlook: NonNullable<ContractListRow["materialOutlook"]>;
 };
@@ -97,7 +99,10 @@ const registrationSelect = {
 } satisfies Prisma.RegistrationSelect;
 type SelectedRegistration = Prisma.RegistrationGetPayload<{ select: typeof registrationSelect }>;
 
-type RowStart = Omit<EnrollmentListRow, "renewalPending" | "materialDue" | "materialOutlook">;
+type RowStart = Omit<
+  EnrollmentListRow,
+  "renewalPending" | "bookToSet" | "materialDue" | "materialOutlook"
+>;
 
 /** Without a contract there is no agreed tuition; what was charged is told all the same. */
 function waitingRow(
@@ -169,6 +174,7 @@ export async function listEnrollments(
     ...new Set(own.map(({ student }) => student.id)),
   ]);
   const renewals = new Set(found.lines.filter(({ renewal }) => renewal).map(({ id }) => id));
+  const toSet = new Set(found.lines.filter((line) => line.bookToSet).map(({ id }) => id));
   const row = (id: string): RowStart | null => {
     const told = facts.get(id);
     const contract = contracts.get(id);
@@ -191,6 +197,7 @@ export async function listEnrollments(
       {
         ...start,
         renewalPending: renewals.has(id),
+        bookToSet: toSet.has(id),
         materialDue: books.find((book) => book.status === "ACQUIRE")?.name ?? null,
         materialOutlook: books,
       },

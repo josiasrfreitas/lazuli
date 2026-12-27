@@ -46,7 +46,7 @@ const soldBooksSchema = z.array(
 export type SoldBook = z.infer<typeof soldBooksSchema>[number];
 type Asked = LedgerContext["books"][number];
 type Slot = SoldBook["slots"][number];
-type Sale = { id: string; contractId: string | null; on: string };
+type Sale = { id: string; contractId: string | null; on: string; createdAt: Date };
 /** One book of a sale, with the standing sales it already has. */
 type Copy = { stageId: string; sales: Sale[] };
 
@@ -73,6 +73,7 @@ async function salesOf({ database, studentId }: LedgerContext, stageId: string):
   return rows.map(({ order: { id, contractId, createdAt } }) => ({
     id,
     contractId,
+    createdAt,
     on: saoPauloDateOnly(createdAt),
   }));
 }
@@ -473,8 +474,14 @@ export async function sellAgain(context: LedgerContext, books: SoldBook[]): Prom
   return sold;
 }
 
-/** A sale called off that stands again, for whoever has not sold the same book since. */
-export async function assertStandsAgain(context: LedgerContext, orderId: string): Promise<void> {
+/**
+ * A sale called off that stands again, for whoever has not sold the same book since. The ones that
+ * already stood next to it only come back to how they were.
+ */
+export async function assertStandsAgain(
+  context: LedgerContext,
+  { orderId, calledOffAt }: { orderId: string; calledOffAt: Date },
+): Promise<void> {
   const material = await context.database.materialOrder.findUnique({
     where: { orderId },
     select: { stageId: true, items: { select: { stageId: true } } },
@@ -489,7 +496,7 @@ export async function assertStandsAgain(context: LedgerContext, orderId: string)
     orderId,
     copies: copies.map((copy) => ({
       ...copy,
-      sales: copy.sales.filter(({ id }) => id !== orderId),
+      sales: copy.sales.filter(({ id, createdAt }) => id !== orderId && createdAt > calledOffAt),
     })),
     act: "Reativar esta venda",
   });

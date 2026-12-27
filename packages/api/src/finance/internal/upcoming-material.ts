@@ -104,6 +104,30 @@ export function studentOrders(studentId: Prisma.Sql): Prisma.Sql {
   `;
 }
 
+/** Who has a book to buy now: the rule of the list's own line. Reads the query's `params`. */
+export function needsBook(studentId: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`EXISTS (
+    SELECT 1 FROM params CROSS JOIN LATERAL (${enrollmentMaterialOutlook(studentId)}) book
+    WHERE book.status='ACQUIRE')`;
+}
+
+/**
+ * The contract `c`, still running, has a semester whose book nobody chose; or it says nothing of
+ * books, and no current class of the student tells which one comes next. Reads the query's `params`.
+ */
+export function bookToSet(): Prisma.Sql {
+  return Prisma.sql`(c.terminated_at IS NULL AND c.ends_on >= (SELECT today FROM params) AND (
+    EXISTS (SELECT 1 FROM "ContractBook" b WHERE b.contract_id=c.id AND b.stage_id IS NULL)
+    OR (NOT EXISTS (SELECT 1 FROM "ContractBook" b WHERE b.contract_id=c.id)
+      AND NOT EXISTS (
+        SELECT 1 FROM "Order" o JOIN "MaterialOrder" m ON m.order_id=o.id
+        WHERE o.deleted_at IS NULL AND o.cancelled_at IS NULL
+          AND (o.contract_id=c.id OR (o.contract_id IS NULL AND o.registration_id=c.registration_id)))
+      AND NOT EXISTS (
+        SELECT 1 FROM params CROSS JOIN LATERAL (${enrollmentMaterialOutlook(Prisma.sql`c.student_id`)}) book))
+  ))`;
+}
+
 export function upcomingMaterial(studentId: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`
     SELECT book.name FROM (${enrollmentMaterialOutlook(studentId)}) book

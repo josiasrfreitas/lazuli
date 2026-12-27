@@ -12,7 +12,7 @@ import { formatBRLFromCents, formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { paymentPlanLabel } from "./contract-form-model";
-import { materialLines, type MaterialLine } from "./contract-material-status";
+import { materialLines, undecidedLine, type MaterialLine } from "./contract-material-status";
 import type { ContractRow } from "./contracts-table";
 import styles from "./contracts-table.module.css";
 
@@ -248,10 +248,12 @@ function booksOf(
 ): MaterialLine[] {
   const owner = bookOwner(rows, followUp);
   const outlook = owner.materialOutlook ?? [];
-  if (row !== owner && outlook.length > 0) return [];
+  const toSet = undecidedLine(row);
+  if (row !== owner && outlook.length > 0) return toSet;
   const purchases = followUp ? rows.flatMap(({ materials }) => materials) : row.materials;
   const lines = materialLines({ row, purchases, outlook });
-  return followUp && row.renewalPending ? lines : lines.filter((line) => isPending(line));
+  const told = followUp && row.renewalPending ? lines : lines.filter((line) => isPending(line));
+  return [...told, ...toSet];
 }
 /** The follow-up keeps only the enrollments with something to renew or to buy. */
 const toFollow = (row: ContractRow, books: MaterialLine[]): boolean =>
