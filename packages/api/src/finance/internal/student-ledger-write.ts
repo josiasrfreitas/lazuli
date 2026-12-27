@@ -340,8 +340,11 @@ async function chargeAgain(
     await takeOver();
   }
   const off = plansOf(student).filter(({ id }) => ids.includes(id));
-  const receipts = off.flatMap(({ id, now }) =>
-    (now?.receipts ?? []).map((receipt) => ({ chargeId: id, receiptId: receipt.id })),
+  const receipts = off.flatMap(({ id, now, wanted }) =>
+    // A late fee typed by hand came with the last receipt; the ones before it are already right.
+    (now?.receipts ?? [])
+      .slice(movesSplit(now, wanted) ? -1 : 0)
+      .map((receipt) => ({ chargeId: id, receiptId: receipt.id })),
   );
   if (receipts.length === 0) return;
   const paymentAllocationIds = await takeBackReceipts(context, receipts);

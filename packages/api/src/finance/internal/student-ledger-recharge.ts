@@ -3,6 +3,7 @@ import { reconcileLaterFacts } from "./settlement-corrections.js";
 import { loadSettlementItems } from "./settlement-data.js";
 import { persistReplay, replaySettlement } from "./settlement-replay.js";
 import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
+import { movesSplit } from "./student-ledger-facts.js";
 
 const FIRST = new Date(0);
 
@@ -12,11 +13,16 @@ const keepsReceipts = ({ now, wanted, sent, targets }: ChargePlan): boolean =>
   targets.length === 0 &&
   sameFacts(now?.receipts, wanted?.receipts);
 
+/** Late fee and interest corrected by hand are of the receipt they came with; the charge is the same. */
+const isTyped = ({ now, wanted }: ChargePlan): boolean =>
+  movesSplit(now, wanted) && sameFacts({ ...now, settled: null }, { ...wanted, settled: null });
+
 /** The same receipts, divided in another way because the charge itself is another. */
 export function isRecharged(plan: ChargePlan): boolean {
   const { now, wanted } = plan;
   // A canceled one holds no money, so there is nothing to divide.
   if (wanted?.canceled) return false;
+  if (isTyped(plan)) return false;
   return !wanted?.extended && keepsReceipts(plan) && !sameFacts(now?.settled, wanted?.settled);
 }
 
