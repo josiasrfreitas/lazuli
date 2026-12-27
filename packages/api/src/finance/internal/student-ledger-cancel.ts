@@ -174,6 +174,41 @@ const standingOf = (found: Found[]): Line[] =>
     .map((allocation) => ({ allocation, cents: remainingAllocationCents(allocation) }))
     .filter(({ cents }) => cents > 0);
 
+type RefundLine = { id: string; paymentReversalId: string; amountCents: number };
+/**
+ * A receipt entered again since the money went back is on another payment, and that is the one a
+ * refund being redone comes out of. One that still stands where it was stays there.
+ */
+export async function followReceipt(
+  { database }: LedgerContext,
+  { receipt, lines }: { receipt: ChargeReceipt; lines: (RefundLine & { allocationId: string })[] },
+): Promise<void> {
+  const found = await findAllocations(database, [receipt]);
+  const room = new Map(standingOf(found).map((row) => [row.allocation.id, row]));
+  for (const { id, paymentReversalId, amountCents, allocationId } of lines) {
+    const before = found.find((row) => row.id === allocationId);
+    if (!before) continue;
+    const fitting = [...room.values()].filter(({ cents }) => cents >= amountCents);
+    const place =
+      fitting.find(({ allocation }) => allocation.id === allocationId) ??
+      fitting.find(
+        ({ allocation }) => (allocation.creditFromId === null) === (before.creditFromId === null),
+      );
+    if (!place) continue;
+    place.cents -= amountCents;
+    const { allocation } = place;
+    if (allocation.id === allocationId) continue;
+    await database.paymentReversalAllocation.update({
+      where: { id },
+      data: { paymentAllocationId: allocation.id },
+    });
+    await database.paymentReversal.update({
+      where: { id: paymentReversalId, deletedAt: {} },
+      data: { paymentEntryId: allocation.paymentEntryId },
+    });
+  }
+}
+
 /** Records the money given back and says which charges it came from. */
 export async function refundReceipt(
   context: LedgerContext,

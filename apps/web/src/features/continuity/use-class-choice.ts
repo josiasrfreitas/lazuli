@@ -117,7 +117,8 @@ export function useClassChoice(data: Continuity, start: Start): ClassChoice {
   const [date, setDate] = useState(() => firstDay(data, answer.key));
   const [errors, setErrors] = useState<ClassChoice["errors"]>({});
   const [contractId, setContractId] = useState(start.contractId);
-  const [renewal, setRenewing] = useState<boolean | null>(null);
+  // Only another class is not another contract, unless it is asked for.
+  const [renewal, setRenewing] = useState<boolean | null>(start.kind === "TRANSFER" ? false : null);
 
   const offered = offeredClasses(study, { kind: answer.kind, classes: data.classes });
   const room = scheduledMove(study)

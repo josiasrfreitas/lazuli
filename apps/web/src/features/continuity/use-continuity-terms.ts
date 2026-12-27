@@ -66,6 +66,8 @@ export function suggestedBookStages({
   choice,
   terms,
 }: Pick<Input, "data" | "choice" | "terms">): string[] {
+  // Who only changes class goes on with the same book until another stage is chosen.
+  if (choice.kind === "TRANSFER" && !choice.renewing && !choice.room) return [];
   const target = targetStageId(choice.study, choice);
   const material = choice.renewing ? terms?.material : null;
   const next = choice.study?.origin.nextStageId ?? null;

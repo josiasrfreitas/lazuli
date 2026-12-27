@@ -8693,6 +8693,7 @@
   "ledgerNewEnrollment": "New enrollment",
   "ledgerNextOn": "Next, {0}",
   "ledgerNoAmountYet": "No tuition amount yet. It can be saved like this and completed later.",
+  "ledgerReasonNeeded": "Write the reason to save",
   "ledgerNoChanges": "No changes yet.",
   "ledgerNoCharge": "No charges in this enrollment.",
   "ledgerNoContractYet": "No contract for now. The enrollment is valid anyway and keeps it as pending.",

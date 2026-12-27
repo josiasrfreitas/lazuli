@@ -8693,6 +8693,7 @@
   "ledgerNewEnrollment": "Nova matrícula",
   "ledgerNextOn": "Próxima, {0}",
   "ledgerNoAmountYet": "Ainda sem valor de mensalidade. Dá para salvar assim e completar depois.",
+  "ledgerReasonNeeded": "Escreva o motivo para salvar",
   "ledgerNoChanges": "Nenhuma mudança ainda.",
   "ledgerNoCharge": "Nenhuma cobrança nesta matrícula.",
   "ledgerNoContractYet": "Sem contrato por enquanto. A matrícula vale mesmo assim e fica com essa pendência.",

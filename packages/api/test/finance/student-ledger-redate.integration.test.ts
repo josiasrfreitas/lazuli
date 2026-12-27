@@ -180,3 +180,32 @@ void test("a short receipt that covers all by the right date leaves the rest as 
     assert.deepEqual(page.ledger.enrollments[0]!.credits, [{ from: id, cents: 2_000 }]);
   });
 });
+
+const PART_BACK: { back: number; total: number; credit: number }[] = [
+  { back: 900, total: 0, credit: 3_000 },
+  { back: 3_900, total: 0, credit: 0 },
+  { back: 5_900, total: 2_000, credit: 0 },
+];
+for (const { back, total, credit } of PART_BACK)
+  void test(`the right date after ${back} cents went back leaves ${total} to pay and ${credit} of credit`, async () => {
+    for (const together of [true, false])
+      await run({ due: "2025-12-31", lateFee: LATE_FEE }, async (page, id) => {
+        const receipts = [{ on: "2026-01-20", cents: 30_900, fee: true, back }];
+        await receiveAll(page, id, receipts);
+        const { after: given, extra } = await returned(page, { id, receipts });
+        if (!together) await assertSaves(page, given, extra);
+        const { ledger, surplus } = editCharge(together ? given : page.ledger, {
+          id,
+          fields: { due: "2026-04-20" },
+          reading: "wrong",
+          today: TODAY,
+        });
+        assert.equal(surplus, credit);
+        await assertSaves(page, ledger, together ? extra : {});
+        assert.equal(totalOf(page.ledger, id), total);
+        assert.deepEqual(
+          page.ledger.enrollments[0]!.credits,
+          credit > 0 ? [{ from: id, cents: credit }] : [],
+        );
+      });
+  });

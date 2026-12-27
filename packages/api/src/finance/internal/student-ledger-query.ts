@@ -293,7 +293,7 @@ const receiptsJson = Prisma.sql`
         'receipts', (select coalesce(json_agg(json_build_object(
           'id', receipt.id, 'on', receipt.date, 'cents', receipt.net,
           'method', nullif(receipt.method, ${NO_METHOD}), 'ownId', receipt.own_id, 'own', receipt.own,
-          'uncounted', receipt.left_out,
+          'uncounted', receipt.all_left_out,
           'payment', json_build_object(
             'id', receipt.payment_id,
             'thirdPartyName', receipt.third_party_name,
@@ -308,7 +308,9 @@ const receiptsJson = Prisma.sql`
         ) order by receipt.date, receipt.created_at, receipt.id), '[]') from (
         select found.*, row_number() over (
           partition by found.id order by found.net desc, found.created_at desc
-        ) as place from (
+        ) as place,
+        -- Entered again, a receipt keeps on its first payment what was given back of it.
+        sum(found.left_out) over (partition by found.id)::int as all_left_out from (
           select coalesce(
               min(allocation.receipt_id::text),
               min(allocation.id::text) filter (where allocation.credit_from_id is null)
