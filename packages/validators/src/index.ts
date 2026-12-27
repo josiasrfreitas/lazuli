@@ -344,6 +344,7 @@ export {
   studentLedgerCommandInputSchema,
   studentLedgerInputSchema,
   studentLedgerSchema,
+  ledgerSheetSchema,
 } from "./student-ledger.js";
 export type {
   StudentLedgerCommandInput,
@@ -356,4 +357,5 @@ export type {
   RevertStudentLedgerInput,
   SaveStudentLedgerInput,
   StudentLedger,
+  LedgerSheet,
 } from "./student-ledger.js";

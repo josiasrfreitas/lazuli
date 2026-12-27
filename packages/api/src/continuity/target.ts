@@ -32,7 +32,7 @@ const later = (left: string, right: Date | null): string =>
 
 /** The semester of the target, read before the locks that depend on it. */
 export async function targetRoom(
-  { database }: ContinuityContext,
+  { database }: Pick<ContinuityContext, "database">,
   target: ContinuityMoveInput["target"],
 ): Promise<Room> {
   if ("planId" in target) {

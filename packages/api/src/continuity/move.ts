@@ -10,6 +10,7 @@ import {
   openEnrollmentAtStage,
 } from "../enrollment/data.js";
 import { dateOnly } from "../semester-organization/data.js";
+import { recordActivity } from "../activity/record.js";
 import { badRequest, notFound } from "../trpc/errors.js";
 import { studySelect, type ContinuityContext, type Study } from "./data.js";
 import { settleProposals } from "./formation-proposal.js";
@@ -25,9 +26,36 @@ export type MoveResult = {
   effectiveDate: string;
 };
 
+const MOVE_DESCRIPTIONS = {
+  ADVANCE: "Subiu de estágio",
+  REPEAT: "Repete o estágio",
+  TRANSFER: "Só mudou de turma",
+} as const;
+
+export async function recordMoveActivity(
+  context: ContinuityContext,
+  input: {
+    student: { id: string; fullName: string };
+    move: MoveResult;
+    kind: ContinuityMoveInput["kind"];
+  },
+): Promise<void> {
+  const { student, move, kind } = input;
+  const { className, stage, effectiveDate, entryActionId } = move;
+  await recordActivity(context.database, {
+    context,
+    action: "continuity.move",
+    details: {
+      subject: { type: "student", id: student.id, name: student.fullName },
+      description: `${MOVE_DESCRIPTIONS[kind]}: ${className}, ${stage}, a partir de ${effectiveDate.split("-").toReversed().join("/")}.`,
+      ...(entryActionId ? { deduplicationKey: `continuity.move:${entryActionId}` } : {}),
+    },
+  });
+}
+
 /** The formation locks its semester before the student; every semester touched follows that order. */
 export async function lockContinuity(
-  { database }: ContinuityContext,
+  { database }: Pick<ContinuityContext, "database">,
   { studentId, semesterId }: { studentId: string; semesterId?: string | undefined },
 ): Promise<void> {
   const proposals = await database.semesterPlacement.findMany({
@@ -45,7 +73,19 @@ export async function lockContinuity(
 
 export async function moveStudent(
   context: ContinuityContext,
-  { studentId, move }: { studentId: string; move: ContinuityMoveInput },
+  {
+    studentId,
+    move,
+    enrollmentId,
+    moveId = "",
+  }: {
+    studentId: string;
+    move: ContinuityMoveInput;
+    /** Of the new class, when a preview already chose it. */
+    enrollmentId?: string | undefined;
+    /** Finds what a class still planned did to the proposals, which has no entry to tell it. */
+    moveId?: string;
+  },
 ): Promise<MoveResult> {
   const { database } = context;
   const room = await targetRoom(context, move.target);
@@ -67,7 +107,7 @@ export async function moveStudent(
       target,
       kind: move.kind,
       effectiveDate,
-      moveId: "",
+      moveId,
       entry: null,
     });
     return result({ entryActionId: null, status: "PLANNED", target, move });
@@ -77,6 +117,7 @@ export async function moveStudent(
     target: { ...target, classId: target.classId },
     move,
     effectiveDate,
+    enrollmentId,
   });
 }
 
@@ -175,6 +216,7 @@ type ClassChange = {
   target: Target & { classId: string };
   move: ContinuityMoveInput;
   effectiveDate: Date;
+  enrollmentId?: string | undefined;
 };
 
 async function assertNotLeaving(
@@ -197,12 +239,13 @@ async function assertNotLeaving(
 
 async function openAtTarget(
   { database }: ContinuityContext,
-  { study, target, move, effectiveDate }: ClassChange,
+  { study, target, move, effectiveDate, enrollmentId }: ClassChange,
 ): ReturnType<typeof openEnrollmentAtStage> {
   // The same stage goes on elsewhere, with the plan and the grades it already has.
   const sameAttempt = move.kind === "TRANSFER" && target.stage.id === study.stageId;
   return openEnrollmentAtStage({
     database,
+    enrollmentId,
     studentId: study.enrollment.studentId,
     classId: target.classId,
     entryDate: effectiveDate,
@@ -213,10 +256,8 @@ async function openAtTarget(
   });
 }
 
-async function changeClass(
-  context: ContinuityContext,
-  { study, target, move, effectiveDate }: ClassChange,
-): Promise<MoveResult> {
+async function changeClass(context: ContinuityContext, change: ClassChange): Promise<MoveResult> {
+  const { study, target, move, effectiveDate } = change;
   const { database, staffUser, now } = context;
   const { enrollment } = study;
   const scheduled = move.effectiveDate > saoPauloDateOnly(now);
@@ -240,7 +281,7 @@ async function changeClass(
       reason: "TRANSFERRED",
       progressReason: continuityProgressEnd[move.kind],
     });
-  const opened = await openAtTarget(context, { study, target, move, effectiveDate });
+  const opened = await openAtTarget(context, change);
   const entry = await database.enrollmentAction.create({
     data: {
       enrollmentId: opened.enrollment.id,
