@@ -86,6 +86,7 @@ void describe("enrollment.transfer", () => {
 
   registerRegularTransfer();
   registerPersonalizedCarry();
+  registerTransferWithoutContract();
   registerTransferSameClass();
   registerTransferArchivedTarget();
   registerTransferClosedSource();
@@ -234,6 +235,43 @@ function registerPersonalizedCarry(): void {
       sourceEnrollmentId: enrollmentId,
       result,
       stageId: catalog.secondStageId,
+    });
+  });
+}
+
+function registerTransferWithoutContract(): void {
+  void it("moves a student who entered without a contract and tells it is pending", async () => {
+    const catalog = await setup();
+    const enrollmentId = await enrollPersonalizedStudent({
+      catalog,
+      code: "uncovered-src",
+      name: "Uncovered Transfer Student",
+      stageId: catalog.firstStageId,
+    });
+    const target = await createPersonalizedClass({
+      code: "uncovered-dst",
+      semesterId: catalog.semesterId,
+    });
+    const other = await createPersonalizedClass({
+      code: "covered-dst",
+      semesterId: catalog.semesterId,
+    });
+
+    const covered = await caller().enrollment.transfer({ enrollmentId, targetClassId: other.id });
+    assert.equal(covered.contractPending, false);
+    await db.contract.deleteMany({
+      where: { student: { enrollments: { some: { id: enrollmentId } } } },
+    });
+    const result = await caller().enrollment.transfer({
+      enrollmentId: covered.enrollment.id,
+      targetClassId: target.id,
+    });
+
+    assert.equal(result.contractPending, true);
+    await assertTransferred({
+      sourceEnrollmentId: covered.enrollment.id,
+      result,
+      stageId: catalog.firstStageId,
     });
   });
 }

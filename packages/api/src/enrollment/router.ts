@@ -186,6 +186,9 @@ export const enrollmentRouter = router({
       describe: async (result, database) => ({
         subject: await enrollmentSubject(database, result.enrollment.id),
         deduplicationKey: `enrollment.transfer:${result.enrollment.id}`,
+        ...(result.contractPending
+          ? { description: "Sem contrato na data de entrada. A pendência continua." }
+          : {}),
       }),
     }),
   ),
