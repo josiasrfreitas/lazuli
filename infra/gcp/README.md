@@ -268,6 +268,12 @@ que ainda aponta para Cloud Run até a virada. Outra política alerta para erros
 tipo do erro, sem conteúdo da tarefa. Testar a entrega dos dois alertas e conferir
 a conexão no Hatchet separadamente. Se o host parar, ele não enviará logs.
 
+No [ensaio da candidata](../../docs/work-items/vm-producao.md), uma atualização
+automática do Ubuntu reiniciou a web. Antes da virada, conferir a janela de
+`apt-daily-upgrade.timer` em horário de Brasília e os agendamentos do Hatchet.
+Planejar a manutenção fora do atendimento, preservar as correções de segurança
+e conferir a saúde da web e o registro do consumidor após reinícios.
+
 Somente na virada autorizada, revisar `routeProductionVm=true` na stack `edge`.
 O destino de staging deve permanecer no Cloud Run. Para voltar a web ao backend
 anterior, reaplicar `edge` com `routeProductionVm=false` após verificar a revisão

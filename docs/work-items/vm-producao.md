@@ -108,3 +108,33 @@ Antes da virada, validar a implantação pelo comando de promoção com Secret M
 Cloud SQL e GCS reais, sob autorização. Testar SSE, OCR, mapas, alertas e o tenant
 Hatchet de destino separadamente. As provas com dados sintéticos não cobrem esses
 serviços reais. Não usar a VM como destino da rota enquanto estiver sem aplicação.
+
+## Validação das integrações reais em 27/12/2026
+
+- Executamos o deploy da revisão `611cc36c` por IAP com a imagem da última migração
+  de produção, sem alterar o Job ou o schema. A VM iniciou apenas a web. O serviço
+  carregou a configuração do Secret Manager e respondeu 200 em `/login` localmente.
+- No contêiner, o Prisma abriu uma transação somente leitura no Cloud SQL por IP
+  privado. Conferimos a CA configurada, TLS 1.3, banco e papel de runtime de produção,
+  sem consultar registros escolares.
+- A API do Hatchet Cloud mostrou um consumidor ativo e nenhuma tarefa pendente ou
+  em execução na consulta das últimas 24 horas. As rotas do balanceador continuavam
+  nos backends Cloud Run. Os dois domínios responderam 200 em `/login` com TLS válido.
+- A web enviou 50 MiB sintéticos ao bucket privado real e leu o objeto com o
+  mesmo SHA-256. Conferimos `private, no-store`, acesso anônimo 403 e remoção.
+  A consulta final encontrou zero objetos ativos no prefixo de prova. Mantivemos
+  a política normal de recuperação de objetos excluídos.
+- A partir da VM, Places, Address Validation e a consulta de coordenadas responderam
+  para uma via pública brasileira. Vision reconheceu o texto sintético com credencial
+  temporária da conta do worker. Esses testes não cobrem a interface do navegador.
+- Confirmamos em transação somente leitura que o UUID sintético não existia na
+  tabela de artefatos. A VM despachou uma única tarefa `table-export` no Hatchet
+  Cloud. O consumidor existente devolveu `SKIPPED`, sem gerar arquivo. A nova
+  consulta confirmou um consumidor e nenhuma tarefa em fila ou em execução.
+- Durante a atualização automática do Ubuntu, o systemd parou e iniciou a web
+  entre 03:24:54 e 03:25:05 de Brasília. A candidata se recuperou sem intervenção.
+  O intervalo de 11 segundos entre eventos não mede indisponibilidade pública.
+- Ao final, a candidata estava `HEALTHY`, com web ativa e worker desativado.
+  Confirmamos as mesmas revisões do Cloud Run e escala manual 1 nos dois pools.
+  Sem mudança de DNS ou rota. Continuam pendentes a validação do consumidor na
+  VM após drenagem, SSE, entrega de alertas e recuperação de tarefa em execução.
