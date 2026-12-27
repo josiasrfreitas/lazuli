@@ -1,6 +1,7 @@
 import { contractSignature, signatureSelect } from "./signature.js";
 import type { Prisma } from "@lazuli/db";
 import type { MaterialCoverage } from "@lazuli/db/material-purchases";
+import type { ContractEnrollment } from "./contract-enrollments.js";
 import type { MaterialOutlook } from "./upcoming-material.js";
 import {
   formatClassScheduleType,
@@ -26,6 +27,8 @@ export type ContractListRow = {
     acquired: boolean;
     awaitingPayment: boolean;
   }>;
+  /** Only the list grouped by student reads it; null when the student page shows none. */
+  enrollment?: ContractEnrollment | null;
   renewalPending?: boolean;
   materialDue?: string | null;
   materialOutlook?: MaterialOutlook[];

@@ -303,13 +303,30 @@ export async function saveStudentLedger(
 const touches = (change: LedgerChange, id: string): boolean =>
   change.charges.some((row) => row.id === id) || change.enrollments.some((row) => row.id === id);
 
+/** Why an enrollment that another screen changed cannot be taken back. */
+function changedElsewhere(
+  ledger: StudentLedger,
+  { change, id }: { change: LedgerChange; id: string },
+): string {
+  const { before, after } = change.enrollments.find((pair) => pair.id === id)!;
+  const wanted = change.undone ? after : before;
+  const now = ledger.enrollments.find((row) => row.id === id);
+  const riskOnly = before && after && sameFacts({ ...before, risk: after.risk }, after);
+  if (!riskOnly || !now || now.risk !== wanted?.risk)
+    return "Esta matrícula mudou depois, em outra tela. Ajuste a matrícula à mão.";
+  const done = now.risk
+    ? "O risco já foi sinalizado na Formação de turmas."
+    : "O sinal de risco já foi tirado na Formação de turmas.";
+  return `${done} Não há o que ${change.undone ? "refazer" : "desfazer"}.`;
+}
+
 /** What stands in the way of undoing one change alone, with the way out. */
 function assertFlips(ledger: StudentLedger, change: LedgerChange): StudentLedger {
   const flipped = flipChange(ledger, change.id);
   const done = flipped.changes.find(({ id }) => id === change.id)!;
+  const charge = change.charges.find((pair) => !done.charges.some(({ id }) => id === pair.id));
   const missing =
-    change.charges.find((pair) => !done.charges.some(({ id }) => id === pair.id)) ??
-    change.enrollments.find((pair) => !done.enrollments.some(({ id }) => id === pair.id));
+    charge ?? change.enrollments.find((pair) => !done.enrollments.some(({ id }) => id === pair.id));
   if (!missing) return flipped;
   const position = ledger.changes.findIndex(({ id }) => id === change.id);
   const later = ledger.changes
@@ -317,10 +334,12 @@ function assertFlips(ledger: StudentLedger, change: LedgerChange): StudentLedger
     .findLast((row) => !row.undone && touches(row, missing.id));
   if (!later)
     throw conflict(
-      "Uma parte desta alteração mudou depois, em outra tela. Ajuste a cobrança à mão.",
+      charge
+        ? "Uma parte desta alteração mudou depois, em outra tela. Ajuste a cobrança à mão."
+        : changedElsewhere(ledger, { change, id: missing.id }),
     );
   throw conflict(
-    `Esta alteração não volta sozinha: “${later.text}” mudou a mesma cobrança depois. Desfaça essa primeiro ou volte para antes desta.`,
+    `Esta alteração não volta sozinha: “${later.text}” mudou a mesma ${charge ? "cobrança" : "matrícula"} depois. Desfaça essa primeiro ou volte para antes desta.`,
   );
 }
 

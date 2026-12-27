@@ -54,7 +54,9 @@ export function enrollmentName({ start }: Pick<LedgerEnrollment, "start">): stri
 export function enrollmentTitle(enrollment: Pick<LedgerEnrollment, "start">): string {
   return formatMessage(copyPt.formatEnrollment, enrollmentName(enrollment));
 }
-export function pendingParts(enrollment: LedgerEnrollment): string[] {
+export function pendingParts(
+  enrollment: Pick<LedgerEnrollment, "endedOn" | "classes" | "agreed">,
+): string[] {
   if (enrollment.endedOn) return [];
   return [
     ...(enrollment.classes.length === 0 ? [copyPt.noClass] : []),

@@ -230,13 +230,17 @@ export async function readStudentLedger(
   return buildLedger(rows, { studentId, today, timelines: await timelinesOf(database, [rows]) });
 }
 
-/** Each student exactly as their own page reads them. */
+/** Each student exactly as their own page reads them, with all the charges or only the asked ones. */
 export async function readStudentLedgers(
   database: LedgerDatabase,
-  input: { studentIds: readonly string[]; now: Date },
+  input: { studentIds: readonly string[]; now: Date; chargeIds?: readonly string[] },
 ): Promise<StudentLedger[]> {
   const today = saoPauloDateOnly(input.now);
-  const rows = await loadLedgerRowsOf(database, { studentIds: input.studentIds, today });
+  const rows = await loadLedgerRowsOf(database, {
+    studentIds: input.studentIds,
+    chargeIds: input.chargeIds,
+    today,
+  });
   const timelines = await timelinesOf(
     database,
     rows.map(({ ledger }) => ledger),

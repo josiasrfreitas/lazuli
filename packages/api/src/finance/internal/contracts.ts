@@ -16,6 +16,7 @@ import type { FinanceSettings, Prisma } from "@lazuli/db";
 import type { CreateMonthlyContractInput } from "@lazuli/validators";
 import { TRPCError } from "@trpc/server";
 
+import { enrollmentsByContract } from "./contract-enrollments.js";
 import { contractSelect, toRow, type ContractListRow } from "./contracts-select.js";
 import { groupedContractPage } from "./grouped-contract-page.js";
 import { contractStatusPage } from "./contract-status-page.js";
@@ -506,7 +507,7 @@ async function listGroupedContracts(
     where: { id: { in: grouped.ids } },
     select: contractSelect,
   });
-  const overdue = await overdueTodayByContract(database, { contracts, now: options.now });
+  const enrollments = await enrollmentsByContract(database, { contracts, now: options.now });
   const byId = new Map(contracts.map((contract) => [contract.id, contract]));
   const coverage = await readMaterialCoverage(database, [
     ...new Set(contracts.map((row) => row.student.id)),
@@ -519,7 +520,8 @@ async function listGroupedContracts(
       return [
         {
           ...toRow(row, { now: options.now, coverage: coverage.get(row.student.id) }),
-          overdueTodayCents: overdue.get(id) ?? 0,
+          enrollment: enrollments.get(id)?.enrollment ?? null,
+          overdueTodayCents: enrollments.get(id)?.overdueTodayCents ?? 0,
           renewalPending: grouped.renewals.has(id),
           materialDue: materials.find((book) => book.status === "ACQUIRE")?.name ?? null,
           materialOutlook: materials,

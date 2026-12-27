@@ -10,6 +10,7 @@ import {
 } from "@lazuli/api/listing-reads";
 import { readStudentHealthBatch, type TransactionClient } from "@lazuli/db";
 import { classOccupancyLevel, formatClassScheduleType, saoPauloDateOnly } from "@lazuli/domain";
+import { classNow } from "@lazuli/domain/student-ledger";
 import type { TableExportRequest } from "@lazuli/validators";
 import { money, percent, type ExportTable, type ExportValue, type Tone } from "./workbook.js";
 
@@ -264,8 +265,20 @@ function leadExport({ db, now }: ExportContext, filters: Filters<"Leads">): Prom
   );
 }
 
+type ContractLine = Awaited<
+  ReturnType<ReturnType<typeof finance>["listContracts"]>
+>["rows"][number];
+/** What the list shows as missing, in words. */
+function missingOf({ enrollment, renewalPending, materialDue }: ContractLine): string {
+  return [
+    ...(enrollment && !enrollment.endedOn && enrollment.classes.length === 0 ? ["Sem turma"] : []),
+    ...(renewalPending ? ["Renovar matrícula"] : []),
+    ...(materialDue ? ["Livro a comprar"] : []),
+  ].join(", ");
+}
+
 function contractExport(
-  { db, now, actor }: ExportContext,
+  { db, now, actor, today }: ExportContext,
   filters: Filters<"Contratos">,
 ): Promise<ExportTable> {
   return pages(
@@ -281,6 +294,8 @@ function contractExport(
       "Vencido hoje",
       "Renovação pendente",
       "Material pendente",
+      "Turma",
+      "Falta",
     ],
     async (page) => {
       const row = await finance(db, actor).listContracts({ ...filters, page, now });
@@ -299,11 +314,13 @@ function contractExport(
             QUITADO: text("Quitado", "success"),
             INADIMPLENTE: text("Com vencido", "danger"),
             SEM_SALDO: text("Sem saldo a cobrar", "muted"),
-            CANCELADO: text("Cancelado", "muted"),
+            CANCELADO: text("Encerrada", "muted"),
           }[contract.status],
           money(contract.overdueTodayCents ?? 0),
           contract.renewalPending ? text("Sim", "warning") : "Não",
           contract.materialDue ?? "",
+          contract.enrollment ? (classNow(contract.enrollment, today)?.name ?? "") : "",
+          missingOf(contract),
         ]),
       };
     },

@@ -188,7 +188,7 @@ export const ChargeRow = memo(function ChargeRow({
       <TableCell>
         <Ink pencil={!gone && (fresh || (was !== undefined && wasText !== text))}>
           <span className={styles.status}>{gone ? copyPt.ledgerLeaves : text}</span>
-          {detail && !gone ? <small> {detail}</small> : null}
+          {detail && !gone ? <small className={styles.today}> {detail}</small> : null}
         </Ink>
       </TableCell>
     </TableRow>
