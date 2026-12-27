@@ -74,7 +74,7 @@ function recordedAt(item: SettlementItem, row: Adjustment): Date {
 /** Waivers chosen when nothing was open left no entry, but still hold if that changes. */
 function pendingWaivers(item: SettlementItem): SettlementPayment[] {
   return item.allocations
-    .filter((row) => standingCents(row) > 0)
+    .filter((row) => isStanding(row))
     .flatMap((row) => {
       const recorded = new Set(
         item.adjustments
@@ -168,7 +168,7 @@ export function settlementHistory(
           ],
     ),
     grantDates: item.allocations
-      .filter((row) => row.grantsPunctuality && standingCents(row) > 0)
+      .filter((row) => row.grantsPunctuality && isStanding(row))
       .map((row) => toDateOnlyString(row.paymentEntry.date)),
   };
 }
@@ -179,6 +179,13 @@ export function standingCents(row: SettlementItem["allocations"][number]): numbe
     .filter((line) => line.reversal.kind === "CANCELLATION")
     .reduce((sum, line) => sum - line.amountCents, row.amountCents);
 }
+
+/**
+ * False for a cancelled receipt, also when part of it had been given back before: what was chosen
+ * on it no longer counts. One given back in full was still paid, and stands.
+ */
+export const isStanding = (row: SettlementItem["allocations"][number]): boolean =>
+  netCents(row) > 0 || standingCents(row) === row.amountCents;
 
 /** What is still held from a receipt, after cancellations and refunds. */
 export function netCents(row: SettlementItem["allocations"][number]): number {
