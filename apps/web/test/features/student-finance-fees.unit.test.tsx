@@ -122,4 +122,8 @@ void test("a correction opens with the late fee and the interest that were recor
   assert.deepEqual(figures(), ["R$ 262,00", "R$ 2,00", "R$ 10,00"]);
   await fill(FEE, "500");
   assert.equal(valueOf(AMOUNT), "R$ 265,00");
+  assert.equal(submit().disabled, false);
+  await fill(INTEREST, "700");
+  assert.match(text(), /retire o recebimento e registre de novo/u);
+  assert.equal(submit().disabled, true);
 });

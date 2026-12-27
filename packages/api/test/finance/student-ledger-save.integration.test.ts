@@ -163,11 +163,12 @@ void test("late fee and interest typed by hand are saved as previewed, and can b
       await page.revert(lastChange(page.ledger));
     }
     await page.receive({ id: late, on: TODAY, cents: 31_300, answer: "fee", lateFee: 300 });
-    // The same money, with another part of it as late fee.
+    const { receipts, settled } = page.charge(late);
     await page.change(late, {
-      settled: { ...page.charge(late).settled!, lateFee: 800, interest: 500 },
+      receipts: [{ ...receipts[0]!, cents: 31_500 }],
+      settled: { ...settled!, lateFee: 800, interest: 700 },
     });
-    assert.deepEqual(settledOf(), [800, 500]);
+    assert.deepEqual(settledOf(), [800, 700]);
   });
 });
 

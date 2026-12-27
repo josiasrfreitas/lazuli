@@ -132,7 +132,7 @@ export function ReceivePanel({
               ? formatMessage(copyPt.ledgerRegisterOn, amount, date(on))
               : formatMessage(copyPt.formatRecord, amount)
       }
-      extra={form.newTerms ? <Agree form={form} /> : null}
+      extra={form.newTerms && form.needs === null ? <Agree form={form} /> : null}
       note={
         <>
           {formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
@@ -257,14 +257,19 @@ function Resumed({ form }: { form: ReceiptForm }): ReactElement | null {
   );
 }
 
+function agreeWords(lateFee: number, monthly: number): string {
+  if (lateFee === 0) return formatMessage(copyPt.ledgerAgreeInterest, money(monthly));
+  return monthly > 0
+    ? formatMessage(copyPt.ledgerAgreeBoth, money(lateFee), money(monthly))
+    : formatMessage(copyPt.ledgerAgreeFee, money(lateFee));
+}
+
 function Agree({ form }: { form: ReceiptForm }): ReactElement {
   const { reading, monthly } = form;
   return (
     <>
       <Check checked={form.agree} onChange={form.setAgree}>
-        {monthly > 0
-          ? formatMessage(copyPt.ledgerAgreeBoth, money(reading.lateFee), money(monthly))
-          : formatMessage(copyPt.ledgerAgreeFee, money(reading.lateFee))}
+        {agreeWords(reading.lateFee, monthly)}
       </Check>
       {form.canIncludeLate ? (
         <Check checked={form.withLate} onChange={form.setWithLate}>
@@ -331,7 +336,8 @@ function DoesNotFit({
   );
 }
 
-function undecidedWords({ needs, answer }: ReceiptForm): string {
+function undecidedWords({ needs, answer, onlySplit }: ReceiptForm): string {
+  if (onlySplit) return copyPt.ledgerOnlySplit;
   if (needs !== null) return copyPt.ledgerFeesOverShort;
   return answer === "elsewhere" ? copyPt.ledgerPickCharge : copyPt.ledgerSayWhatItIs;
 }
