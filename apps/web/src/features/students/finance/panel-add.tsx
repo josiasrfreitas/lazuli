@@ -16,6 +16,7 @@ import { additionOf, feeOf, timesOf, type AddForm } from "./add-form";
 import { BookPick } from "./book-pick";
 import { useBooks } from "./books";
 import { Notice, Panel } from "./panel";
+import { payerLacks } from "./payer";
 import { PayerPick } from "./payer-pick";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
 import { enrollmentName, nameOf } from "./texts";
@@ -79,7 +80,7 @@ export function AddPanel({ stageId = null }: { stageId?: string | null }): React
   // Said only once there is an amount, when the button would otherwise be off without a word.
   let missing: string | null = null;
   if (cents && kind === "MATERIAL" && !chosen && !book.name.trim()) missing = copyPt.chooseTheBook;
-  else if (cents && needsPayer && !form.payer) missing = copyPt.chargePayerMissing;
+  else if (cents && needsPayer) missing = payerLacks(form.payer);
   const submit = (again: boolean): void => {
     const what = nameOf({ kind, description: rows[0]?.description ?? book.name });
     let text = formatMessage(copyPt.ledgerDidAdd, what, each, date(due));

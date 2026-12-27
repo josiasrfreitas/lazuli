@@ -20,6 +20,7 @@ import {
   withTerms,
   type SheetState,
 } from "../../src/features/students/finance/sheet-state.js";
+import { payerExtras, payerLacks } from "../../src/features/students/finance/payer.js";
 import { changeLines, lineWords } from "../../src/features/students/finance/texts.js";
 import type { SheetTarget } from "../../src/features/students/finance/store.js";
 import { ENROLLMENT, TODAY, chargeId, studentLedger, tuition } from "../support/student-ledger.js";
@@ -213,9 +214,9 @@ void test("two classes of the past follow each other; a second one still to come
     mine(state).row.classes.map(({ to }) => to),
     ["2026-10-10", null],
   );
-  const later = [classes[0]!, { ...classes[1]!, from: "2027-02-10" }];
+  const later = [classes[0]!, { ...classes[1]!, from: "2027-01-05" }];
   assert.equal(blockedBy({ ...state, classes: later }), "class-later");
-  assert.equal(blockedBy({ ...state, start: "2026-09-01" }), "class-early");
+  assert.equal(blockedBy({ ...state, start: "2026-09-01" }), "class-outside");
 });
 
 void test("installments canceled together are told in one line, and one alone keeps its own", () => {
@@ -236,4 +237,27 @@ void test("installments canceled together are told in one line, and one alone ke
   assert.equal(lines.length, 2);
   assert.equal(lines[0], "2 mensalidades canceladas, de 20/08/2026 a 20/09/2026");
   assert.match(lines[1]!, /Camiseta.*Cancelada$/);
+});
+
+void test("someone new who pays goes whole, and what is missing is said until then", () => {
+  const fresh = { name: "", document: "", phone: "", email: "" };
+  const lacks = (patch: object) => payerLacks({ id: "", name: "", fresh: { ...fresh, ...patch } });
+  const person = { name: "Pessoa Inventada", document: "12.345.678-9" };
+  assert.equal(payerLacks(null), "Escolha quem paga.");
+  assert.equal(lacks({}), "Escreva o nome de quem paga.");
+  assert.match(lacks({ name: person.name })!, /CPF ou RG/);
+  assert.match(lacks(person)!, /telefone ou e-mail/);
+  assert.equal(lacks({ ...person, phone: "82 90000-0000" }), null);
+  const payer = { id: "", name: "", fresh: { ...fresh, ...person, phone: "82 90000-0000" } };
+  assert.deepEqual(payerExtras({ ...payer, another: true }), {
+    newPayer: {
+      name: person.name,
+      documentType: "RG",
+      documentNumber: person.document,
+      phone: "82 90000-0000",
+      email: undefined,
+    },
+    payerIsAnother: true,
+  });
+  assert.deepEqual(payerExtras({ id: STAY, name: "Outra" }), { payerId: STAY });
 });

@@ -23,7 +23,7 @@ import {
 import { priceAfterDiscountCents } from "@lazuli/domain";
 import type { ContinuityMoveInput, StudentLedger } from "@lazuli/validators";
 import type { BookChoice } from "./books";
-import type { Payer } from "./payer-pick";
+import type { Payer } from "./payer";
 import type { SheetTarget } from "./store";
 
 /** How a renewed student goes on. Null while nobody, not even the suggestion, answered. */

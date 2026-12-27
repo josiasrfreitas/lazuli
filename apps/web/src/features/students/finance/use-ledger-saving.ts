@@ -11,7 +11,7 @@ export type Ledger = StudentLedger;
 /** What a save does besides the money itself. */
 export type LedgerExtras = Pick<
   SaveStudentLedgerInput,
-  "others" | "payments" | "refunds" | "risks" | "closing" | "sheet"
+  "others" | "payments" | "refunds" | "risks" | "closing" | "sheet" | "newPayer" | "payerIsAnother"
 > & {
   /** Sales of catalog books. No charge at all is a full scholarship, and says why. */
   books?: {

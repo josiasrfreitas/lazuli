@@ -24,6 +24,7 @@ import {
   type SheetState,
   type SheetTotals,
 } from "./sheet-state";
+import { payerLacks } from "./payer";
 import { useSchoolTerms } from "./school-terms";
 import { blockedBy, chargesSomeone, savingOf, type Blocked } from "./sheet-save";
 import { useLedger, useStore, type SheetTarget } from "./store";
@@ -108,13 +109,15 @@ export default function EnrollmentSheet({
       form.current?.querySelector<HTMLInputElement>("#mensalidade")?.focus();
   }, []);
   const payerMissing =
-    chargesSomeone(state) && !ledger.details.payer && !source?.contractId && state.payer === null;
+    chargesSomeone(state) && !ledger.details.payer && !source?.contractId
+      ? payerLacks(state.payer)
+      : null;
   const half = unfinished(state, initial);
   const problem = fixing ? null : blockedBy(state);
   let missing: string | null = null;
   if (half) missing = missingWords(half);
   else if (problem) missing = PROBLEM[problem];
-  else if (payerMissing) missing = copyPt.chargePayerMissing;
+  else if (payerMissing) missing = payerMissing;
   const blocked = missing !== null || outsideRoom(state) !== null;
   const submit = (sent: SheetState): void => {
     if (saving || fixing) return;
@@ -217,7 +220,7 @@ const PROBLEM: Record<Blocked, string> = {
   monthly: copyPt.ledgerMissingMonthly,
   "free-monthly": copyPt.ledgerMissingWhole,
   period: copyPt.ledgerPeriodBackwards,
-  "class-early": copyPt.ledgerClassBeforeStart,
+  "class-outside": copyPt.ledgerClassOutside,
   "class-past": copyPt.ledgerClassFromToday,
   "class-later": copyPt.ledgerSwapNotYet,
   "class-planned": copyPt.ledgerClassNotOpen,

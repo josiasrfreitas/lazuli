@@ -106,6 +106,14 @@
   gap: 0.5rem;
 }
 
+.stay > .outside {
+  grid-column: 1 / -1;
+}
+
+.outside .again {
+  margin-right: 0.75rem;
+}
+
 .whole {
   display: flex;
   flex-wrap: wrap;

@@ -2,6 +2,7 @@ import { priceAfterDiscountCents } from "@lazuli/domain";
 import {
   byDate,
   hasReceipt,
+  stayOutside,
   withPaidAddition,
   type Charge,
   type ClassStay,
@@ -10,6 +11,7 @@ import {
 import type { LedgerSheet } from "@lazuli/validators";
 import { endingOf, type Ending } from "./close-form";
 import { enrollmentFrom, extrasIn, isFree, lacksStage, type SheetState } from "./sheet-state";
+import { payerExtras } from "./payer";
 import type { SheetTarget } from "./store";
 import type { Ledger, LedgerExtras } from "./use-ledger-saving";
 
@@ -194,7 +196,7 @@ export function savingOf(
       sheet: sheetOf(scope, classes),
       ...(ending && { closing: ending.closing }),
       ...(books.length > 0 && { books }),
-      ...(payer && { payerId: payer.id }),
+      ...payerExtras(payer),
     },
   };
 }
@@ -204,7 +206,7 @@ export type Blocked =
   | "monthly"
   | "free-monthly"
   | "period"
-  | "class-early"
+  | "class-outside"
   | "class-past"
   | "class-later"
   | "class-planned"
@@ -219,7 +221,7 @@ export function blockedBy(state: SheetState): Blocked | null {
     return "class-planned";
   if (!room?.same) {
     const chosen = classes.filter(({ classId }) => classId !== "");
-    if (chosen.some(({ from }) => from < start)) return "class-early";
+    if (chosen.some((stay) => stayOutside(stay, { start, end }))) return "class-outside";
     if (room && moves(state) && chosen.some(({ from }) => from < today)) return "class-past";
     if (chosen.length > 1 && chosen.some(({ from }) => from > today)) return "class-later";
   }

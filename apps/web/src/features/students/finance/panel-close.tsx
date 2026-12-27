@@ -19,6 +19,7 @@ import {
 } from "./close-form";
 import { Choice, DateBox, Field, Money } from "./inputs";
 import { Line, Notice, Panel } from "./panel";
+import { payerExtras, payerLacks } from "./payer";
 import { PayerPick } from "./payer-pick";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
 import { chargeLabel, enrollmentName, enrollmentTitle, plural } from "./texts";
@@ -104,9 +105,10 @@ function Ends({
   const charges = (feeOf(form)?.cents ?? 0) > 0 || (form.joined !== null && ending.left > 1);
   const needsPayer = charges && !ledger.details.payer && !enrollment.contractId;
   const label = REASONS.find(({ id }) => id === form.reason)?.label ?? "";
+  const lacks = needsPayer ? payerLacks(form.payer) : null;
   let sentence = <Outcome ending={ending} />;
   if (!possible) sentence = <>{formatMessage(copyPt.ledgerDayUntilToday, date(first))}</>;
-  else if (needsPayer && !form.payer) sentence = <>{copyPt.chargePayerMissing}</>;
+  else if (lacks) sentence = <>{lacks}</>;
   return (
     <Panel
       action={actionOf(ending)}
@@ -117,10 +119,10 @@ function Ends({
           next,
           formatMessage(copyPt.ledgerDidClose, title, label.toLowerCase()),
           () => open({ kind: "log" }),
-          { closing, ...(needsPayer && form.payer && { payerId: form.payer.id }) },
+          { closing, ...(needsPayer && payerExtras(form.payer)) },
         )
       }
-      ready={possible && (!needsPayer || form.payer !== null)}
+      ready={possible && lacks === null}
       saves
       sentence={sentence}
       title={copyPt.endAction}

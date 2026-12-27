@@ -154,3 +154,42 @@
 .field[data-fit="grid"] [data-slot="segmented-control-item"]:last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
+
+/* Someone new who pays: four short answers, two by two. */
+.person {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.known,
+.person > .link {
+  grid-column: 1 / -1;
+}
+
+.known {
+  color: var(--warning);
+  font-size: var(--lz-text-caption);
+  line-height: 1.4;
+}
+
+.link {
+  justify-self: start;
+  border-radius: var(--radius-sm);
+  color: var(--interactive);
+  cursor: pointer;
+  font-size: var(--lz-text-caption);
+}
+
+.known .link {
+  margin-right: 0.75rem;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

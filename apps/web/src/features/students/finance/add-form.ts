@@ -7,7 +7,7 @@ import {
   type LedgerKind,
 } from "@lazuli/domain/student-ledger";
 import type { BookChoice } from "./books";
-import type { Payer } from "./payer-pick";
+import { payerExtras, payerLacks, type Payer } from "./payer";
 import type { LedgerExtras } from "./use-ledger-saving";
 
 const MAX = 60;
@@ -92,9 +92,9 @@ export function additionOf(form: AddForm, scope: Scope): Addition {
             },
           ],
         }),
-      ...(needsPayer && payer && { payerId: payer.id }),
+      ...(needsPayer && payerExtras(payer)),
     },
-    ready: due !== "" && named && priced && (!needsPayer || payer !== null),
+    ready: due !== "" && named && priced && (!needsPayer || payerLacks(payer) === null),
   };
 }
 
