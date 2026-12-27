@@ -1,0 +1,240 @@
+import { enrollmentOf, monthlyInterest, openTuition, type Expected } from "./charges.js";
+import { withoutCreditsFrom } from "./credits.js";
+import { withTermFrom } from "./terms.js";
+import {
+  NOTHING_SETTLED,
+  type Charge,
+  type LedgerFacts,
+  type Receipt,
+  type Settled,
+} from "./types.js";
+
+/** What to do with the part of the money that the agreement does not explain. */
+export type ReceiptAnswer = "open" | "forgive" | "later" | "fee" | "next" | "keep";
+/** The case the amount falls into; the screen has one sentence for each. */
+export type ReadingCase =
+  | "exact"
+  | "early"
+  | "full"
+  | "late-agreed"
+  | "late-above"
+  | "late-bare"
+  | "late-discount"
+  | "above"
+  | "short";
+export type ReceiptReading = {
+  case: ReadingCase;
+  punctual: number;
+  lateFee: number;
+  interest: number;
+  /** Came in less than expected. */
+  missing: number;
+  /** Came in more than the charge. */
+  extra: number;
+  /** The first one is the usual, unless `ask` leaves it to the person. */
+  answers: ReceiptAnswer[];
+  ask: boolean;
+};
+
+type ReadingInput = {
+  expected: Expected;
+  received: number;
+  /** Late fee typed by hand; the rest of what is above the charge is interest. */
+  typedFee: number | null;
+  /** The person said that no late fee or interest came in: the surplus is never split into them. */
+  withoutFees: boolean;
+};
+
+const EMPTY = { punctual: 0, lateFee: 0, interest: 0, missing: 0, extra: 0, ask: false };
+
+function lateReading({ expected, received, typedFee, withoutFees }: ReadingInput): ReceiptReading {
+  const { base, punctual, lateFee, interest } = expected;
+  const suggested = lateFee + interest;
+  const above = received - base;
+  if (above > 0) {
+    // Interest runs by the day, so what goes beyond the agreement is read as a late fee.
+    const usual = above > suggested ? above - interest : lateFee;
+    const fee = Math.min(above, typedFee ?? usual);
+    const agreed = above === suggested && typedFee === null && !withoutFees;
+    return {
+      ...EMPTY,
+      case: agreed ? "late-agreed" : "late-above",
+      lateFee: fee,
+      interest: above - fee,
+      extra: above,
+      answers: withoutFees ? ["next", "keep", "fee"] : ["fee", "next", "keep"],
+      ask: withoutFees,
+    };
+  }
+  // What stays open settles the late fee and the interest first, and only then the charge.
+  const paidFee = Math.min(received, lateFee);
+  const first = { lateFee: paidFee, interest: Math.min(received - paidFee, interest) };
+  if (above === 0)
+    return {
+      ...EMPTY,
+      case: suggested > 0 ? "late-bare" : "exact",
+      missing: suggested,
+      answers: suggested > 0 ? ["forgive", "later"] : [],
+    };
+  if (punctual > 0 && above === -punctual)
+    return {
+      ...EMPTY,
+      ...first,
+      case: "late-discount",
+      punctual,
+      missing: punctual,
+      answers: ["forgive", "open"],
+    };
+  return {
+    ...EMPTY,
+    ...first,
+    case: "short",
+    missing: suggested - above,
+    answers: ["open", "forgive"],
+  };
+}
+
+/** The amount and the day are facts. This says what they mean under the agreement. */
+export function readReceipt(input: ReadingInput): ReceiptReading {
+  const { expected, received } = input;
+  if (expected.late) return lateReading(input);
+  const { base, punctual, total } = expected;
+  if (received > base)
+    return { ...EMPTY, case: "above", extra: received - base, answers: ["next", "keep"] };
+  if (received >= total) {
+    const used = base - received;
+    let found: ReadingCase = "exact";
+    if (used > 0) found = "early";
+    else if (punctual > 0) found = "full";
+    return { ...EMPTY, case: found, punctual: used, answers: [] };
+  }
+  return {
+    ...EMPTY,
+    case: "short",
+    punctual,
+    missing: total - received,
+    answers: ["open", "forgive"],
+  };
+}
+
+const UNUSUAL_MONTH = 0.2;
+/** A few days can turn into an absurd month; then only the late fee is offered as an agreement. */
+export function agreeableInterest(interest: number, days: number, base: number): number {
+  const monthly = monthlyInterest(interest, days);
+  return monthly <= base * UNUSUAL_MONTH ? monthly : 0;
+}
+
+function settledBy({ reading, answer, expected, cents }: NewReceipt): Settled {
+  const { lateFee, interest, extra } = reading;
+  const fees = answer === "open" || (extra > 0 && answer === "fee");
+  const keptDiscount = reading.case === "late-discount";
+  const owedFees = expected.late ? expected.lateFee + expected.interest : 0;
+  // Forgiven fees were never charged: they do not lower what the charge itself is worth.
+  const short = Math.max(0, expected.base - reading.punctual - cents);
+  return {
+    punctual: keptDiscount && answer === "open" ? 0 : reading.punctual,
+    lateFee: fees ? lateFee : 0,
+    interest: fees ? interest : 0,
+    forgiven: answer === "forgive" ? short : 0,
+    excess: extra > 0 && !fees ? extra : 0,
+    pending: answer === "open" ? Math.max(0, owedFees - lateFee - interest) : 0,
+  };
+}
+function joined(a: Settled, b: Settled): Settled {
+  return {
+    punctual: a.punctual + b.punctual,
+    lateFee: a.lateFee + b.lateFee,
+    interest: a.interest + b.interest,
+    forgiven: a.forgiven + b.forgiven,
+    excess: a.excess + b.excess,
+    // The newer payment already counted what the older one had left.
+    pending: b.pending,
+  };
+}
+
+export type NewReceipt = Receipt & {
+  reading: ReceiptReading;
+  answer: ReceiptAnswer | null;
+  expected: Expected;
+  /** Write the late fee and the interest of this payment as the agreement from here on. */
+  agree: boolean;
+  /** For the charge that "charge it apart" creates. */
+  apart: { id: string; description: string };
+};
+
+/** The ledger after this money: the charge, and whatever the answer sends somewhere else. */
+export function withReceipt<T extends LedgerFacts>(
+  ledger: T,
+  charge: Charge,
+  receipt: NewReceipt,
+): T {
+  const { id, on, cents, method, reading, answer, expected, agree, apart } = receipt;
+  const settled = settledBy(receipt);
+  const paid: Charge = {
+    ...charge,
+    receipts: [...charge.receipts, { id, on, cents, method }],
+    settled: joined(charge.settled ?? NOTHING_SETTLED, settled),
+  };
+  let { charges, enrollments } = ledger;
+  charges = charges.map((row) => (row.id === charge.id ? paid : row));
+  const enrollment = enrollmentOf(charge, enrollments);
+  if (answer === "next" && enrollment) {
+    const credit = { from: charge.id, cents: reading.extra };
+    const next = nextCharge(ledger, charge);
+    if (next)
+      charges = charges.map((row) =>
+        row.id === next.id ? { ...row, credits: [...row.credits, credit] } : row,
+      );
+    else
+      enrollments = enrollments.map((item) =>
+        item.id === enrollment.id ? { ...item, credits: [...item.credits, credit] } : item,
+      );
+  }
+  if (answer === "later")
+    charges = [
+      ...charges,
+      {
+        ...apart,
+        kind: "OTHER",
+        enrollmentId: charge.enrollmentId,
+        due: on,
+        cents: reading.missing,
+        own: {},
+        credits: [],
+        receipts: [],
+        settled: null,
+        canceled: false,
+        past: true,
+      },
+    ];
+  if (agree && enrollment) {
+    let agreed = enrollment;
+    const from = charge.due;
+    if (settled.lateFee > 0)
+      agreed = withTermFrom(agreed, { name: "lateFee", cents: settled.lateFee, from });
+    const monthly = agreeableInterest(settled.interest, expected.days, charge.cents);
+    if (monthly > 0) agreed = withTermFrom(agreed, { name: "interest", cents: monthly, from });
+    enrollments = enrollments.map((item) => (item.id === enrollment.id ? agreed : item));
+  }
+  return { ...ledger, charges, enrollments };
+}
+
+/** The tuition that takes what was paid above this charge. */
+export function nextCharge(ledger: LedgerFacts, charge: Charge): Charge | undefined {
+  return charge.enrollmentId
+    ? openTuition(ledger.charges, charge.enrollmentId).find(
+        (row) => row.id !== charge.id && row.due > charge.due,
+      )
+    : undefined;
+}
+
+/** The charge as if nothing had come in, and without the credit its money had given to others. */
+export function withoutReceipts<T extends LedgerFacts>(ledger: T, chargeId: string): T {
+  const clean = withoutCreditsFrom(ledger, chargeId);
+  return {
+    ...clean,
+    charges: clean.charges.map((row) =>
+      row.id === chargeId ? { ...row, receipts: [], settled: null } : row,
+    ),
+  };
+}
