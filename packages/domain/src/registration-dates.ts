@@ -28,6 +28,16 @@ export const isDated = (dates: Dates): dates is { start: string; end: string } =
 export const overlap = (left: Term, right: Term): boolean =>
   left.start <= right.end && left.end >= right.start;
 
+/**
+ * One begins on the last day of the other: it comes after, not beside. A six-month contract ends
+ * on the day of the month it began, which is when the next semester and the renewal begin.
+ */
+export const follows = (next: Dates, before: Dates): boolean =>
+  before.start !== null &&
+  before.end !== null &&
+  before.start < before.end &&
+  next.start === before.end;
+
 /** A missing date could be any date. */
 export const mayOverlap = (left: Dates, right: Dates): boolean =>
   (!left.start || !right.end || left.start <= right.end) &&
