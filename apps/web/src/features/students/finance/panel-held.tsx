@@ -14,6 +14,8 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { DateBox, Field, MethodPick, Money } from "./inputs";
 import { Panel } from "./panel";
+import { refundOf, refundText } from "./refund";
+import type { LedgerExtras } from "./use-ledger-saving";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
 import { chargeLabel, nameOf } from "./texts";
 import styles from "./panel.module.css";
@@ -24,12 +26,18 @@ const TYPING_MS = 250;
  * Something was agreed after this receipt, over what it left. Only the server can redo that, so
  * the result is asked for, and nothing is saved before the answer to what is typed now.
  */
-function useHeldPreview(input: { charge: Charge; receipts: Charge["receipts"]; text: string }): {
+function useHeldPreview(input: {
+  charge: Charge;
+  receipts: Charge["receipts"];
+  text: string;
+  refunds: LedgerExtras["refunds"] | null;
+}): {
   after: StudentLedger | null;
   refused: string | null;
   waiting: boolean;
 } {
   const { charge, receipts, text } = input;
+  const returned = JSON.stringify(input.refunds ?? null);
   const { studentId, version } = useLedger();
   const commandId = useNewIds()(0);
   const changed = !sameFacts(receipts, charge.receipts);
@@ -42,14 +50,25 @@ function useHeldPreview(input: { charge: Charge; receipts: Charge["receipts"]; t
     } as LedgerCharge;
     const none = { put: [], remove: [] };
     const charges = { put: [row], remove: [] };
-    return { studentId, commandId, version, text, enrollments: none, charges };
-  }, [studentId, commandId, version, text, charge, wanted]);
+    const refunds = JSON.parse(returned) as LedgerExtras["refunds"] | null;
+    return {
+      studentId,
+      commandId,
+      version,
+      text,
+      enrollments: none,
+      charges,
+      ...(refunds && { refunds }),
+    };
+  }, [returned, studentId, commandId, version, text, charge, wanted]);
   const [asked, setAsked] = useState(request);
   useEffect(() => {
     const timer = setTimeout(() => setAsked(request), TYPING_MS);
     return () => clearTimeout(timer);
   }, [request]);
-  const valid = receipts.every(({ on, cents }) => on !== "" && cents > 0);
+  const valid = receipts.every(
+    ({ on, cents }) => on !== "" && (cents > 0 || Boolean(input.refunds)),
+  );
   const query = trpc.finance.previewStudentLedger.useQuery(asked, {
     enabled: changed && valid,
     retry: false,
@@ -66,16 +85,19 @@ function useHeldPreview(input: { charge: Charge; receipts: Charge["receipts"]; t
 
 export function HeldReceiptPanel({
   charge,
-  withdraw,
+  deed,
   tabs,
   onDone,
 }: {
   charge: Charge;
-  withdraw: boolean;
+  deed: "fix" | "withdraw" | "refund";
   tabs: ReactElement;
   onDone: () => void;
 }): ReactElement {
   const { save, today } = useStore();
+  const withdraw = deed === "withdraw";
+  const refunds = deed === "refund" ? refundOf(charge, today) : null;
+  const typing = deed === "fix";
   const older = charge.receipts.slice(0, -1);
   const last = charge.receipts.at(-1);
   const [on, setOn] = useState(last?.on ?? today);
@@ -83,11 +105,15 @@ export function HeldReceiptPanel({
   const [method, setMethod] = useState(last?.method ?? null);
   const label = chargeLabel(charge).toLowerCase();
   const receipts =
-    withdraw || !last ? older : [...older, { ...last, on, cents: cents ?? 0, method }];
-  const text = withdraw
+    withdraw || !last
+      ? older
+      : [...older, refunds ? { ...last, cents: 0 } : { ...last, on, cents: cents ?? 0, method }];
+  let text = withdraw
     ? formatMessage(copyPt.ledgerDidWithdraw, label)
     : formatMessage(copyPt.ledgerDidCorrectReceipt, money(cents ?? 0), date(on), label);
-  const { after, refused, waiting } = useHeldPreview({ charge, receipts, text });
+  if (refunds) text = refundText(charge);
+  const { after, refused, waiting } = useHeldPreview({ charge, receipts, text, refunds });
+  const title = deed === "refund" ? copyPt.ledgerMoneyReturned : copyPt.ledgerWithdraw;
   useProposal(after);
   const row = after?.charges.find(({ id }) => id === charge.id);
   const account = after && row ? accountOf(after, row) : null;
@@ -98,10 +124,10 @@ export function HeldReceiptPanel({
       owed > 0 ? formatMessage(copyPt.ledgerLeavesOwed, money(owed)) : copyPt.ledgerWillBePaid;
   return (
     <Panel
-      action={withdraw ? copyPt.ledgerWithdraw : copyPt.saveCorrection}
+      action={typing ? copyPt.saveCorrection : title}
       note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
       onSubmit={() => {
-        if (after) save(after, text, onDone);
+        if (after) save(after, text, onDone, refunds ? { refunds } : undefined);
       }}
       ready={after !== null}
       saves
@@ -112,23 +138,23 @@ export function HeldReceiptPanel({
           sentence || copyPt.ledgerHeldNote
         )
       }
-      title={withdraw ? copyPt.ledgerWithdraw : copyPt.ledgerCorrectReceipt}
-      tone={withdraw ? "destructive" : "primary"}
+      title={typing ? copyPt.ledgerCorrectReceipt : title}
+      tone={typing ? "primary" : "destructive"}
     >
       {tabs}
-      {withdraw ? null : (
+      {typing ? (
         <div className={styles.grid}>
           <Field label={copyPt.ledgerAmountReceived}>
             {(id) => <Money autoFocus id={id} onChange={setCents} value={cents} />}
           </Field>
           <Field label={copyPt.ledgerDayReceived}>
-            {(id) => <DateBox id={id} near={charge.due} onCommit={setOn} value={on} />}
+            {(id) => <DateBox id={id} past onCommit={setOn} value={on} />}
           </Field>
           <Field label={copyPt.form}>
             {(id) => <MethodPick id={id} onChange={setMethod} value={method} />}
           </Field>
         </div>
-      )}
+      ) : null}
       <p className={styles.quiet}>{copyPt.ledgerReceiptHeld}</p>
     </Panel>
   );

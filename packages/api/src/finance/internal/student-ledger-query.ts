@@ -198,7 +198,7 @@ const receiptsJson = Prisma.sql`
                 select id from "PaymentEntry" where id = receipt.group_id or group_id = receipt.group_id
               ))
           )
-        ) order by receipt.date, receipt.id), '[]') from (
+        ) order by receipt.date, receipt.created_at, receipt.id), '[]') from (
         select found.*, row_number() over (
           partition by found.id order by found.net desc, found.created_at desc
         ) as place from (
@@ -291,7 +291,15 @@ const moneyKeptJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.s
         'text', text,
         'undone', undone,
         'enrollments', enrollments,
-        'charges', charges
+        'charges', charges,
+        'others', (select coalesce(json_agg(json_build_object(
+          'studentId', student.id,
+          'studentName', student.full_name,
+          'before', other.charge -> 'before',
+          'after', other.charge -> 'after'
+        ) order by other.position), '[]')
+          from jsonb_array_elements(others) with ordinality as other(charge, position)
+          join "Student" student on student.id = (other.charge ->> 'studentId')::uuid)
       ) order by position), '[]') from student_ledger_changes
         where student_id = ${input.studentId}::uuid)
 `;

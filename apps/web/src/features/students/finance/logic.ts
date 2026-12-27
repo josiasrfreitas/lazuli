@@ -4,9 +4,11 @@ import { z } from "zod";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { toastManager } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
+import { isSignedOut } from "../../shared/session-expired";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { clearPendingWrite, notePendingWrite, readPendingWrite } from "./pending-write";
+import { useSendProof, type SendProof } from "./proof-uploads";
 import type { Load } from "./store";
 import { useLedgerSaving, type LedgerSaving, type LedgerTransport } from "./use-ledger-saving";
 
@@ -29,10 +31,14 @@ export function useStudentLedger(studentId: string): {
   const utils = trpc.useUtils();
   const key = useMemo(() => ({ studentId }), [studentId]);
   const query = trpc.finance.studentLedger.useQuery(key, { staleTime: FRESH_MS });
+  const sendProof = useRef<SendProof>(() => {});
+  sendProof.current = useSendProof(studentId);
   const transport = useMemo<LedgerTransport>(
     () => ({
       save: (input) => utils.client.finance.saveStudentLedger.mutate(input),
       revert: (input) => utils.client.finance.revertStudentLedger.mutate(input),
+      look: () => utils.client.finance.studentLedger.query(key),
+      attach: ({ paymentId, file }) => sendProof.current(paymentId, file),
       begin: (write) => notePendingWrite({ studentId, ...write }),
       end: () => clearPendingWrite(studentId),
       keep: async (ledger) => {
@@ -44,6 +50,7 @@ export function useStudentLedger(studentId: string): {
         // Other screens read the same money in their own shape.
         void utils.finance.studentSummary.invalidate(key);
       },
+      signedOut: (error) => error instanceof Error && isSignedOut(error),
       refusal: (error) => {
         const { data } = refusalSchema.safeParse(error);
         return data ? { conflict: data.data.code === "CONFLICT", text: data.message } : null;

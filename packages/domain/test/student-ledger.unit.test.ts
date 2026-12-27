@@ -14,8 +14,10 @@ import {
   flipChange,
   freeCredits,
   giveMoreTime,
+  givenBack,
   isWeekendDelay,
   ledgerSummary,
+  overdueReached,
   matchDues,
   readReceipt,
   remainingOf as remainingOfAccount,
@@ -398,6 +400,31 @@ void test("the summary adds what is owed today, not what was agreed", () => {
   assert.equal(summary.oldest?.id, "dez");
 });
 
+void test("the next one is the first that still has something to pay", () => {
+  const covered = (ids: string[]): LedgerFacts => {
+    const facts = receive(ledger(), "nov", { on: "2026-11-10", cents: 22_500 });
+    const charges = facts.charges.map((charge) =>
+      ids.includes(charge.id)
+        ? { ...charge, credits: [{ from: "nov", cents: charge.cents }] }
+        : charge,
+    );
+    return { ...facts, charges };
+  };
+  const coming = covered([]).charges.filter(({ due }) => due > TODAY);
+  const first = ledgerSummary(covered([coming[0]!.id]), TODAY);
+  assert.deepEqual([first.next?.id, first.allAhead], [coming[1]?.id, false]);
+  const all = ledgerSummary(covered(coming.map(({ id }) => id)), TODAY);
+  assert.deepEqual([all.next, all.allAhead], [null, true]);
+});
+
+void test("a surplus reaches what is late, oldest first and only as far as it goes", () => {
+  const reached = (surplus: number): string[] =>
+    overdueReached(ledger(), { except: "jan", on: TODAY, today: TODAY, surplus });
+  assert.deepEqual(reached(0), []);
+  assert.deepEqual(reached(100), ["nov"]);
+  assert.deepEqual(reached(90_000), ["nov", "dez"]);
+});
+
 function spread(
   facts: LedgerFacts,
   id: string,
@@ -718,6 +745,16 @@ void test("a receipt all given back still happened, and its late fee is not aske
   const owed = quoteIn(charged, "a", "2025-12-30");
   assert.equal(owed.suggestedFee, 0);
   assert.equal(owed.lateFee, 100);
+});
+
+void test("money given back leaves its discount on the charge, and it is not offered again", () => {
+  const paid = receive(ledger({ charges: [charge("a", "2026-06-15")] }), "a", {
+    on: "2026-06-08",
+    cents: 22_500,
+  });
+  const owed = quoteIn(givenBack(paid, "a"), "a", TODAY);
+  assert.deepEqual([owed.late, owed.punctual], [true, 0]);
+  assert.equal(quoteIn(withoutLastReceipt(paid, "a"), "a", TODAY).punctual, 2500);
 });
 
 void test("a discount only counts from its own day, and keeps the exact rate before it", () => {

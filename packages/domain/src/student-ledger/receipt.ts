@@ -310,7 +310,10 @@ export function withReceipt<T extends LedgerFacts>(
   charges = charges.map((row) => (row.id === charge.id ? paid : row));
   const enrollment = enrollmentOf(charge, enrollments);
   if (answer === "next" && enrollment) {
-    ({ charges, enrollments } = withCredit({ charges, enrollments }, charge, reading.extra));
+    ({ charges, enrollments } = withCredit({ charges, enrollments }, charge, {
+      cents: reading.extra,
+      on,
+    }));
   }
   if (answer === "later")
     charges = [
@@ -341,21 +344,35 @@ export function withReceipt<T extends LedgerFacts>(
   return { ...ledger, charges, enrollments, timelines };
 }
 
+/** Money above a charge, and the day it came in. */
+type Above = { cents: number; on: string };
 /**
- * Money above this charge goes to the next tuitions, each up to what it is worth, and what is left
- * waits in the enrollment to be given back.
+ * The tuitions that money above this charge reaches, each up to what it is worth: the ones after
+ * it and, when it was paid ahead, the ones still to come before it.
  */
-export function withCredit<T extends LedgerFacts>(ledger: T, charge: Charge, cents: number): T {
+export function creditShares(
+  ledger: LedgerFacts,
+  charge: Charge,
+  { cents, on }: Above,
+): { shares: { charge: Charge; cents: number }[]; left: number } {
+  const enrollment = enrollmentOf(charge, ledger.enrollments);
+  if (!enrollment) return { shares: [], left: cents };
+  let left = cents;
+  const shares = openTuition(ledger.charges, enrollment.id).flatMap((row) => {
+    if (row.id === charge.id || (row.due <= charge.due && row.due < on)) return [];
+    const share = Math.min(left, baseOf(row, enrollment));
+    left -= share;
+    return share > 0 ? [{ charge: row, cents: share }] : [];
+  });
+  return { shares, left };
+}
+
+/** What the next tuitions do not take waits in the enrollment to be given back. */
+export function withCredit<T extends LedgerFacts>(ledger: T, charge: Charge, above: Above): T {
   const enrollment = enrollmentOf(charge, ledger.enrollments);
   if (!enrollment) return ledger;
-  let left = cents;
-  const taken = new Map<string, number>();
-  for (const row of openTuition(ledger.charges, enrollment.id)) {
-    if (row.id === charge.id || row.due <= charge.due) continue;
-    const share = Math.min(left, baseOf(row, enrollment));
-    if (share > 0) taken.set(row.id, share);
-    left -= share;
-  }
+  const { shares, left } = creditShares(ledger, charge, above);
+  const taken = new Map(shares.map((share) => [share.charge.id, share.cents]));
   const add = <R extends { credits: Credit[] }>(row: R, share: number): R => ({
     ...row,
     credits: [...row.credits, { from: charge.id, cents: share }],
@@ -370,15 +387,6 @@ export function withCredit<T extends LedgerFacts>(ledger: T, charge: Charge, cen
       left > 0 && row.id === enrollment.id ? add(row, left) : row,
     ),
   };
-}
-
-/** The tuition that takes what was paid above this charge. */
-export function nextCharge(ledger: LedgerFacts, charge: Charge): Charge | undefined {
-  return charge.enrollmentId
-    ? openTuition(ledger.charges, charge.enrollmentId).find(
-        (row) => row.id !== charge.id && row.due > charge.due,
-      )
-    : undefined;
 }
 
 /** Why this money cannot be written down as it is; null when it can. */
@@ -406,5 +414,24 @@ export function withoutLastReceipt<T extends LedgerFacts>(ledger: T, chargeId: s
   // What an older receipt had above the charge goes back to where it was.
   const given = creditsGiven(ledger).get(chargeId) ?? 0;
   const kept = Math.min(given, settled?.excess ?? 0);
-  return kept > 0 ? withCredit(after, charge, kept) : after;
+  return kept > 0
+    ? withCredit(after, charge, { cents: kept, on: receipts.at(-1)?.on ?? "" })
+    : after;
+}
+
+/**
+ * The last receipt given back: it stays, with nothing kept of it, because it was no mistake. The
+ * credit it had given to others goes back with it.
+ */
+export function givenBack<T extends LedgerFacts>(ledger: T, chargeId: string): T {
+  const clean = withoutCreditsFrom(ledger, chargeId);
+  return {
+    ...clean,
+    charges: clean.charges.map((row) => {
+      const last = row.receipts.at(-1);
+      if (row.id !== chargeId || !last) return row;
+      const receipts = [...row.receipts.slice(0, -1), { ...last, cents: 0 }];
+      return { ...row, receipts, settled: row.settled && { ...row.settled, excess: 0 } };
+    }),
+  };
 }

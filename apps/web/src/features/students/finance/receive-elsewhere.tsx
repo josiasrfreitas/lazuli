@@ -16,6 +16,7 @@ export function Elsewhere({
   shares,
   surplus,
   left,
+  nextReached,
   studentOf,
 }: {
   targets: readonly OpenCharge[];
@@ -24,6 +25,8 @@ export function Elsewhere({
   shares: readonly { charge: Charge; cents: number }[];
   surplus: number;
   left: number;
+  /** How many of the next tuitions take what is left. */
+  nextReached: number;
   /** Named only when it is somebody else's. */
   studentOf: (chargeId: string) => string | null;
 }): ReactElement {
@@ -52,6 +55,9 @@ export function Elsewhere({
               {index === 0 && owed === surplus ? (
                 <small>{copyPt.ledgerMatchesSurplus}</small>
               ) : null}
+              {!share && left === 0 && chosen.includes(charge.id) ? (
+                <small>{copyPt.ledgerTakesNothing}</small>
+              ) : null}
               {share && share.cents < owed ? (
                 <small>{formatMessage(copyPt.ledgerTakesPart, money(share.cents))}</small>
               ) : null}
@@ -66,7 +72,12 @@ export function Elsewhere({
         </button>
       ) : null}
       {chosen.length > 0 && left > 0 ? (
-        <p className={styles.quiet}>{formatMessage(copyPt.ledgerSurplusLeft, money(left))}</p>
+        <p className={styles.quiet}>
+          {formatMessage(
+            nextReached > 0 ? copyPt.ledgerSurplusNext : copyPt.ledgerSurplusLeft,
+            money(left),
+          )}
+        </p>
       ) : null}
     </div>
   );

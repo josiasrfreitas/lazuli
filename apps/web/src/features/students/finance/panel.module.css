@@ -241,6 +241,51 @@
   text-decoration: underline;
 }
 
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.facts {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.file {
+  display: flex;
+  gap: 0.75rem;
+  font-size: var(--lz-text-caption);
+}
+
+.file > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.percent {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--lz-text-caption);
+}
+
+.proofs {
+  display: grid;
+  gap: 0.125rem;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+.resumed {
+  display: block;
+}
+
+.resumed[data-over] {
+  visibility: hidden;
+}
+
 .section {
   display: grid;
   gap: 0.625rem;
@@ -298,9 +343,7 @@
 
 .entry {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.25rem 0.5rem;
-  align-items: start;
+  gap: 0.25rem;
   border-bottom: 1px solid var(--border-subtle);
   padding-bottom: 0.625rem;
   font-size: var(--lz-text-caption);
@@ -314,13 +357,43 @@
 
 .values {
   display: grid;
-  grid-column: 1 / -1;
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
 }
 
-.entry small {
+.back {
+  display: grid;
+  padding-block: 0.125rem;
+}
+
+.back > span {
   color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+/* With little height the frame gives its place to the fields. */
+@media (max-width: 64rem) and (max-height: 34rem) {
+  .panel > header {
+    padding-block: 0.375rem 0.125rem;
+  }
+
+  .panel > footer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding-block: 0.375rem;
+  }
+
+  .panel > footer > * {
+    grid-column: 1 / -1;
+  }
+
+  .panel > footer > .sentence:has(+ button) {
+    grid-column: 1;
+  }
+
+  .panel > footer > .sentence + button {
+    grid-column: 2;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
