@@ -103,6 +103,8 @@ const extendedSchema = z
     owed: cents,
     /** Interest counts again after this day. */
     from: civilDateSchema,
+    /** Late fee and interest given up on that day; absent when nothing was. */
+    forgiven: cents.positive().optional(),
   })
   .strict();
 
@@ -203,6 +205,8 @@ const ledgerDetailsSchema = z
         })
         .strict(),
     ),
+    /** By charge that is not a tuition: the sale it is an installment of. */
+    sales: z.record(id, id),
     /** By charge, for the ones without a contract: who pays it. */
     chargePayers: z.record(id, payerSchema),
     /** Catalog books the student already has a sale of: the newest one, to be told before another. */

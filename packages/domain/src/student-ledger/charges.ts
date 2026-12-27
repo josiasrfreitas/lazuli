@@ -1,4 +1,4 @@
-import { quoteSettlement } from "../payment-settlement.js";
+import { quoteSettlement, type SettlementPayment } from "../payment-settlement.js";
 import { settlementKnownOn } from "../settlement-corrections.js";
 import { accountOf, balanceOf, nextRecordedAt, sumOf, type Account } from "./account.js";
 import { daysBetween, lastOnTime } from "./dates.js";
@@ -142,32 +142,81 @@ export function monthlyInterest(interest: number, days: number): number {
   return days > 0 ? Math.round((interest * DAYS_PER_MONTH) / days) : interest;
 }
 
+/** What was given up on this day by an agreement already there, together with what is now. */
+function forgivenOn(
+  extended: Charge["extended"],
+  { today, forgiven }: { today: string; forgiven: number },
+): { forgiven?: number } {
+  const all = forgiven + (extended?.on === today ? (extended.forgiven ?? 0) : 0);
+  return all > 0 ? { forgiven: all } : {};
+}
+
+type Agreed = { due: string; today: string; forgiven?: number };
+/**
+ * An agreement about a charge: the interest so far is written down, less what is given up, and
+ * with a later `due` nothing else runs until it.
+ */
+function agree<T extends LedgerFacts>(ledger: T, charge: Charge, agreed: Agreed): T {
+  const { due, today, forgiven = 0 } = agreed;
+  const account = accountOf(ledger, charge);
+  if (!takesMoney(account)) return ledger;
+  const { history } = account;
+  const added = quoteSettlement(settlementKnownOn(history, today)).newInterestCents;
+  const extended = {
+    on: today,
+    owed: Math.max(0, (charge.extended?.owed ?? 0) + added - forgiven),
+    from: due > today ? due : today,
+    ...forgivenOn(charge.extended, { today, forgiven }),
+  };
+  const settled = charge.settled && {
+    ...charge.settled,
+    pending: Math.max(0, charge.settled.pending + added - forgiven),
+  };
+  const at = { date: today, recordedAt: nextRecordedAt(history) };
+  const entry = (amountCents: number): SettlementPayment[] =>
+    amountCents === 0 ? [] : [{ ...at, amountCents, sourceId: `term:${today}` }];
+  const timeline = {
+    ...history,
+    postedInterest: [...history.postedInterest, ...entry(added)],
+    chargeAdjustments: [...history.chargeAdjustments, ...entry(-forgiven)],
+    suspensions:
+      due === charge.due
+        ? history.suspensions
+        : [...history.suspensions, { ...at, newDueDate: due }],
+  };
+  return {
+    ...ledger,
+    charges: ledger.charges.map((row) =>
+      row.id === charge.id ? { ...charge, due, extended, settled } : row,
+    ),
+    timelines: { ...ledger.timelines, [charge.id]: timeline },
+  };
+}
+
 /** More time to pay: what the delay cost so far stays owed, and nothing else runs until `due`. */
 export function giveMoreTime<T extends LedgerFacts>(
   ledger: T,
   charge: Charge,
   { due, today }: { due: string; today: string },
 ): T {
-  const account = accountOf(ledger, charge);
-  if (!takesMoney(account)) return ledger;
-  const added = expectedOn(account, today).newInterest;
-  const extended = { on: today, owed: (charge.extended?.owed ?? 0) + added, from: due };
-  const settled = charge.settled && {
-    ...charge.settled,
-    pending: charge.settled.pending + added,
-  };
-  const charges = ledger.charges.map((row) =>
-    row.id === charge.id ? { ...charge, due, extended, settled } : row,
-  );
-  const { history } = account;
-  const at = { date: today, recordedAt: nextRecordedAt(history) };
-  const posted = { ...at, amountCents: added, sourceId: `term:${today}` };
-  const timeline = {
-    ...history,
-    postedInterest: added > 0 ? [...history.postedInterest, posted] : history.postedInterest,
-    suspensions: [...history.suspensions, { ...at, newDueDate: due }],
-  };
-  return { ...ledger, charges, timelines: { ...ledger.timelines, [charge.id]: timeline } };
+  return agree(ledger, charge, { due, today });
+}
+
+/** Late fee and interest already charged or run up to a day; what is only suggested is not here. */
+export function chargesOwed(account: Account, on: string): number {
+  if (!takesMoney(account)) return 0;
+  return quoteSettlement(settlementKnownOn(account.history, on)).outstandingChargesCents;
+}
+
+/** Gives up what the delay cost so far, or part of it. Interest runs again from today. */
+export function forgiveCharges<T extends LedgerFacts>(
+  ledger: T,
+  charge: Charge,
+  { cents, today }: { cents?: number | undefined; today: string },
+): T {
+  const owed = chargesOwed(accountOf(ledger, charge), today);
+  const forgiven = Math.min(owed, cents ?? owed);
+  return forgiven > 0 ? agree(ledger, charge, { due: charge.due, today, forgiven }) : ledger;
 }
 
 export type ChargeStatus = "paid" | "partial" | "late" | "open" | "canceled";

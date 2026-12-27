@@ -1,0 +1,349 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, test } from "node:test";
+import { db } from "@lazuli/db";
+import {
+  accountOf,
+  editCharge,
+  editMany,
+  expectedOn,
+  forgiveCharges,
+  takeTimeBack,
+  type LedgerFacts,
+} from "@lazuli/domain/student-ledger";
+import type { LedgerCharge, LedgerEnrollment, StudentLedger } from "@lazuli/validators";
+import { ledgerPage, newCharge, type LedgerPage } from "../support/ledger-scenario.js";
+import { now, scenario, type Scene } from "../support/restructure-scenario.js";
+
+const contract = {
+  lines: [
+    ["2025-12-31", 30_000],
+    ["2026-01-31", 30_000],
+    ["2026-02-28", 30_000],
+  ] as [string, number][],
+  interestPct: 2,
+  discountPct: 10,
+  term: ["2025-12-01", "2026-12-31"] as [string, string],
+};
+const TODAY = "2026-01-30";
+const LATER = ["2026-01-30", "2026-02-10", "2026-03-31", "2026-07-15"];
+void after(() => db.$disconnect());
+
+const pricesOf = (ledger: LedgerFacts): unknown =>
+  ledger.charges
+    .map((row) => ({
+      id: row.id,
+      prices: LATER.map((on) => {
+        const { base, punctual, lateFee, interest, total } = expectedOn(accountOf(ledger, row), on);
+        return [base, punctual, lateFee, interest, total];
+      }),
+    }))
+    .toSorted((left, right) => left.id.localeCompare(right.id));
+
+const factsOf = ({ charges, enrollments, balances }: StudentLedger): unknown => ({
+  charges: charges.toSorted((left, right) => left.id.localeCompare(right.id)),
+  enrollments,
+  balances,
+});
+
+/** Saved as it was previewed, on any later day too; undone and redone to the cent. */
+async function assertSaves(page: LedgerPage, preview: LedgerFacts): Promise<void> {
+  const before = page.ledger;
+  const charges = preview.charges.map((row) => ({ ...row, extended: row.extended ?? null }));
+  await page.save({
+    enrollments: preview.enrollments as LedgerEnrollment[],
+    charges: charges as LedgerCharge[],
+  });
+  const saved = page.ledger;
+  assert.deepEqual(pricesOf(saved), pricesOf(preview));
+  await page.revert(saved.changes.at(-1)!.id);
+  assert.deepEqual(factsOf(page.ledger), factsOf(before));
+  assert.deepEqual(pricesOf(page.ledger), pricesOf(before));
+  await page.revert(saved.changes.at(-1)!.id);
+  assert.deepEqual(factsOf(page.ledger), factsOf(saved));
+  assert.deepEqual(pricesOf(page.ledger), pricesOf(saved));
+}
+
+const run = (work: (page: LedgerPage, scene: Scene) => Promise<void>): Promise<void> =>
+  scenario(contract, async (scene) => work(await ledgerPage(scene), scene));
+const idsOf = ({ ids }: Scene): [string, string, string] => ids as [string, string, string];
+
+void test("one installment changes alone, or takes the next ones and the period with it", async () => {
+  await run(async (page, scene) => {
+    const [, soon, last] = idsOf(scene);
+    const alone = editCharge(page.ledger, {
+      id: soon,
+      fields: { due: "2026-02-15", cents: 28_000 },
+      today: TODAY,
+    });
+    assert.deepEqual([alone.count, alone.asked.length], [1, 0]);
+    await assertSaves(page, alone.ledger);
+    assert.equal(page.charge(last).due, "2026-02-28");
+    const wide = editCharge(page.ledger, {
+      id: soon,
+      fields: { due: "2026-12-15", cents: 25_000 },
+      reach: "next",
+      today: TODAY,
+    });
+    assert.equal(wide.count, 2);
+    await assertSaves(page, wide.ledger);
+    assert.deepEqual(
+      [soon, last].map((id) => [page.charge(id).due, page.charge(id).cents]),
+      [
+        ["2026-12-15", 25_000],
+        ["2026-12-15", 25_000],
+      ],
+    );
+    assert.ok(page.ledger.enrollments[0]!.end >= page.charge(last).due);
+  });
+});
+
+void test("more time over a new amount and new terms charges what the preview said", async () => {
+  await run(async (page, scene) => {
+    const [late] = idsOf(scene);
+    for (const reading of ["more", "wrong"] as const) {
+      const edited = editCharge(page.ledger, {
+        id: late,
+        fields: { due: "2026-02-15", cents: 24_000, own: { interest: 1_200, discount: 1_000 } },
+        reading,
+        today: TODAY,
+      });
+      assert.equal(edited.asked.length, 1);
+      await assertSaves(page, edited.ledger);
+      await page.revert(page.ledger.changes.at(-1)!.id);
+    }
+  });
+});
+
+void test("time is given again to a charge that already had it, and taken back one by one", async () => {
+  await run(async (page, scene) => {
+    const [late] = idsOf(scene);
+    await scene.service.confirmTreatment(
+      ...(await treatment(scene, { id: late, on: "2026-01-10", due: "2026-01-20" })),
+    );
+    await page.reload();
+    const first = page.charge(late).extended!;
+    assert.deepEqual([first.on, first.from], ["2026-01-10", "2026-01-20"]);
+    const again = editCharge(page.ledger, {
+      id: late,
+      fields: { due: "2026-02-20" },
+      today: TODAY,
+    });
+    assert.equal(again.asked.length, 1);
+    await assertSaves(page, again.ledger);
+    const second = page.charge(late).extended!;
+    assert.equal(second.on, TODAY);
+    assert.ok(second.owed > first.owed);
+    const [given] = page.ledger.details.agreements.filter(({ undone }) => !undone);
+    assert.equal(given!.previousDue, "2026-01-20");
+    // The day of the same agreement was typed wrong: one agreement, with the other date.
+    const corrected = editCharge(page.ledger, {
+      id: late,
+      fields: { due: "2026-02-25" },
+      today: TODAY,
+    });
+    await assertSaves(page, corrected.ledger);
+    const standing = page.ledger.details.agreements.filter(({ undone }) => !undone);
+    assert.deepEqual(
+      standing.map(({ on, newDue }) => [on, newDue]),
+      [
+        [TODAY, "2026-02-25"],
+        ["2026-01-10", "2026-01-20"],
+      ],
+    );
+    await assertSaves(page, takeTimeBack(page.ledger, page.charge(late), standing[0]!));
+    assert.deepEqual(page.charge(late).extended, first);
+    const wrong = editCharge(page.ledger, {
+      id: late,
+      fields: { due: "2026-01-05" },
+      today: TODAY,
+    });
+    await assertSaves(page, wrong.ledger);
+    assert.equal(page.charge(late).extended, null);
+  });
+});
+
+void test("late charges are given up in whole or in part, also after more time or a short payment", async () => {
+  await run(async (page, scene) => {
+    const [late] = idsOf(scene);
+    const forgive = (cents?: number): LedgerFacts =>
+      forgiveCharges<LedgerFacts>(page.ledger, page.charge(late), { cents, today: TODAY });
+    await assertSaves(page, forgive(200));
+    assert.equal(page.charge(late).extended!.forgiven, 200);
+    await assertSaves(page, forgive());
+    assert.equal(expectedOn(accountOf(page.ledger, page.charge(late)), TODAY).interest, 0);
+    const [given] = page.ledger.details.agreements;
+    await assertSaves(page, takeTimeBack(page.ledger, page.charge(late), given!));
+    assert.equal(page.charge(late).extended, null);
+    const time = editCharge(page.ledger, { id: late, fields: { due: "2026-02-20" }, today: TODAY });
+    await assertSaves(page, time.ledger);
+    await assertSaves(page, forgive());
+    await page.revert(page.ledger.changes.at(-1)!.id);
+    await page.revert(page.ledger.changes.at(-2)!.id);
+    await page.receive({ id: late, on: "2026-01-20", cents: 10_000, answer: "open" });
+    await assertSaves(page, forgive());
+  });
+});
+
+void test("a charge paid in part is charged again when its date, amount or interest was wrong", async () => {
+  for (const fields of [
+    { due: "2026-01-25" },
+    { due: "2026-01-10" },
+    { cents: 25_000 },
+    { own: { interest: 1_500 } },
+    { due: "2026-02-20", own: { interest: 0 } },
+  ])
+    await run(async (page, scene) => {
+      const [late] = idsOf(scene);
+      await page.receive({ id: late, on: "2026-01-15", cents: 10_000, answer: "open" });
+      await page.receive({ id: late, on: "2026-01-22", cents: 5_000, answer: "open" });
+      const before = page.charge(late).settled;
+      const edited = editCharge(page.ledger, {
+        id: late,
+        fields: { ...fields },
+        reading: "wrong",
+        today: TODAY,
+      });
+      await assertSaves(page, edited.ledger);
+      assert.notDeepEqual(page.charge(late).settled, before);
+    });
+});
+
+void test("more time on a charge paid in part keeps what each payment was charged", async () => {
+  await run(async (page, scene) => {
+    const [late] = idsOf(scene);
+    await page.receive({ id: late, on: "2026-01-15", cents: 10_000, answer: "open" });
+    const given = editCharge(page.ledger, {
+      id: late,
+      fields: { due: "2026-02-20" },
+      today: TODAY,
+    });
+    await assertSaves(page, given.ledger);
+    const wrong = editCharge(page.ledger, {
+      id: late,
+      fields: { due: "2026-01-20" },
+      today: TODAY,
+    });
+    await assertSaves(page, wrong.ledger);
+  });
+});
+
+void test("a paid charge goes up and stays open, or down and leaves credit", async () => {
+  await run(async (page, scene) => {
+    const [, soon] = idsOf(scene);
+    await page.receive({ id: soon, on: TODAY, cents: 27_000 });
+    const edit = (cents: number): ReturnType<typeof editCharge<StudentLedger>> =>
+      editCharge(page.ledger, { id: soon, fields: { cents }, today: TODAY });
+    await assertSaves(page, edit(35_000).ledger);
+    assert.equal(page.ledger.balances[soon], 5_000);
+    await page.revert(page.ledger.changes.at(-1)!.id);
+    const lower = edit(20_000);
+    assert.equal(lower.surplus, 10_000);
+    await assertSaves(page, lower.ledger);
+    assert.deepEqual(page.ledger.enrollments[0]!.credits, [{ from: soon, cents: 10_000 }]);
+  });
+});
+
+void test("several charges change, are canceled, come back and leave together", async () => {
+  await run(async (page, scene) => {
+    const ids = idsOf(scene);
+    const [late, soon, last] = ids;
+    const many = (
+      deed: Parameters<typeof editMany>[1]["deed"],
+    ): ReturnType<typeof editMany<StudentLedger>> =>
+      editMany(page.ledger, { ids, deed, today: TODAY });
+    for (const deed of [
+      { do: "cents", cents: 26_000 },
+      { do: "months", months: 2 },
+      { do: "due", due: "2026-03-05" },
+      { do: "own", own: { lateFee: 500, discount: 2_000 } },
+      { do: "own", own: { lateFee: 0, interest: 0, punctuality: 0, discount: 0 } },
+      { do: "forgive" },
+    ] as const) {
+      await assertSaves(page, many(deed).ledger);
+      await page.revert(page.ledger.changes.at(-1)!.id);
+    }
+    await page.receive({ id: soon, on: TODAY, cents: 27_000 });
+    const canceled = many({ do: "cancel" });
+    assert.deepEqual(
+      canceled.kept.map(({ id }) => id),
+      [soon],
+    );
+    await assertSaves(page, canceled.ledger);
+    assert.deepEqual(
+      ids.map((id) => page.charge(id).canceled),
+      [true, false, true],
+    );
+    await assertSaves(page, many({ do: "reactivate" }).ledger);
+    await assertSaves(page, many({ do: "remove" }).ledger);
+    assert.ok(!page.ledger.charges.some(({ id }) => id === late || id === last));
+  });
+});
+
+void test("one charge comes back from a sale canceled as a whole", async () => {
+  await run(async (page, scene) => {
+    const [late, soon] = idsOf(scene);
+    await scene.tx.order.update({
+      where: { id: scene.orderId },
+      data: { cancelledAt: now, cancelledReason: "Cancelado inteiro" },
+    });
+    await page.reload();
+    const back = editMany(page.ledger, {
+      ids: [soon],
+      deed: { do: "reactivate" },
+      today: TODAY,
+    });
+    await assertSaves(page, back.ledger);
+    assert.deepEqual([page.charge(late).canceled, page.charge(soon).canceled], [true, false]);
+  });
+});
+
+void test("installments of a fee change enrollment one by one or together, and go back", async () => {
+  await run(async (page) => {
+    const [enrollment] = page.ledger.enrollments;
+    const [first, second] = ["2026-03-10", "2026-04-10"].map((due) =>
+      newCharge({ due, description: "Prova em duas vezes" }),
+    ) as [LedgerCharge, LedgerCharge];
+    await page.save(
+      {
+        enrollments: page.ledger.enrollments,
+        charges: [...page.ledger.charges, first, second],
+      },
+      { sales: [{ chargeIds: [first.id, second.id] }] },
+    );
+    const { sales } = page.ledger.details;
+    assert.equal(sales[first.id], sales[second.id]);
+    const move = (id: string, enrollmentId: string | null): LedgerFacts =>
+      editCharge<LedgerFacts>(page.ledger, { id, fields: { enrollmentId }, today: TODAY }).ledger;
+    await assertSaves(page, move(first.id, enrollment!.id));
+    assert.notEqual(page.ledger.details.sales[first.id], page.ledger.details.sales[second.id]);
+    await page.revert(page.ledger.changes.at(-1)!.id);
+    const both = {
+      ...page.ledger,
+      charges: page.ledger.charges.map((row) =>
+        row.id === first.id || row.id === second.id
+          ? { ...row, enrollmentId: enrollment!.id }
+          : row,
+      ),
+    };
+    await assertSaves(page, both);
+    assert.equal(page.ledger.details.sales[first.id], page.ledger.details.sales[second.id]);
+  });
+});
+
+/** More time given on an earlier day, by the screen of today. */
+async function treatment(
+  scene: Scene,
+  { id, on, due }: { id: string; on: string; due: string },
+): Promise<Parameters<Scene["service"]["confirmTreatment"]>> {
+  const values = {
+    rows: [{ installmentId: id, reductionCents: 0, forgiveCharges: false }],
+    newDueDate: due,
+  };
+  const at = new Date(`${on}T12:00:00Z`);
+  const { version } = await scene.service.previewTreatment(values, at);
+  return [
+    { ...values, version, commandId: randomUUID(), reason: "Prazo pedido pela família" },
+    { actorName: "Financeiro", now: at },
+  ];
+}

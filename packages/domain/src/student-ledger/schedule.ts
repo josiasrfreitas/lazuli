@@ -1,5 +1,6 @@
 import { isPaid, byDate, tuitionOf } from "./charges.js";
 import { addMonths, dayOf, daysBetween, monthKey, monthsBetween } from "./dates.js";
+import { withDue } from "./redate.js";
 import type { Charge, LedgerFacts } from "./types.js";
 
 /** Every due date when the first one goes to `first`: same distance in months, same new day. */
@@ -56,7 +57,9 @@ export function postpone<T extends LedgerFacts>(
         (item) => item.id !== row.id && !isPaid(item) && !item.extended && item.due >= row.due,
       );
   const dues = duesFrom([row, ...after], move.due);
-  const charges = ledger.charges.map((item) => ({ ...item, due: dues.get(item.id) ?? item.due }));
+  const charges = ledger.charges.map((item) =>
+    withDue(ledger, item, dues.get(item.id) ?? item.due),
+  );
   const lastBefore = tuition.at(-1)?.due ?? row.due;
   const last = tuitionOf(charges, enrollment.id).at(-1)?.due ?? enrollment.end;
   const shifted =

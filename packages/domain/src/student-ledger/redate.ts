@@ -1,4 +1,6 @@
-import { accountOf, sumOf } from "./account.js";
+import type { SettlementHistory } from "../settlement-corrections.js";
+import type { SettlementPayment } from "../payment-settlement.js";
+import { accountOf, isTermEntry, sumOf } from "./account.js";
 import { giveMoreTime, isPaid, takesMoney } from "./charges.js";
 import { lastOnTime } from "./dates.js";
 import type { Charge, LedgerFacts } from "./types.js";
@@ -6,13 +8,14 @@ import type { Charge, LedgerFacts } from "./types.js";
 /**
  * An overdue charge that goes to a day ahead has two readings with different money: the school gave
  * more time, and the interest so far stays owed, or the date was wrong, and nothing was ever late.
+ * One that already had more time and is overdue again is asked the same.
  */
 export function asksWhy(
   ledger: LedgerFacts,
   charge: Charge,
   { due, today }: { due: string; today: string },
 ): boolean {
-  if (due <= today || charge.extended || lastOnTime(charge.due) >= today) return false;
+  if (due <= today || lastOnTime(charge.due) >= today) return false;
   return takesMoney(accountOf(ledger, charge));
 }
 
@@ -28,9 +31,13 @@ export function askedCharges(before: LedgerFacts, after: LedgerFacts, today: str
 /** Of what only changed date, turns into more time every charge that was overdue. */
 export function asMoreTime<T extends LedgerFacts>(before: T, after: T, today: string): T {
   let next: T = { ...after, timelines: after.timelines ?? before.timelines };
-  for (const { id, due: was } of askedCharges(before, after, today)) {
+  for (const { id, due, extended, settled } of askedCharges(before, after, today)) {
     const row = after.charges.find((item) => item.id === id);
-    if (row) next = giveMoreTime(next, { ...row, due: was }, { due: row.due, today });
+    if (!row) continue;
+    // What was agreed before stands, and so does what was already received.
+    const timeline = before.timelines?.[id];
+    if (timeline) next = { ...next, timelines: { ...next.timelines, [id]: timeline } };
+    next = giveMoreTime(next, { ...row, due, extended, settled }, { due: row.due, today });
   }
   return next;
 }
@@ -51,29 +58,100 @@ export function paidAfterTime(ledger: LedgerFacts, charge: Charge): boolean {
   );
 }
 
-/** Takes back the newest time given: the date there was before it, without the interest it kept. */
-export function takeTimeBack<T extends LedgerFacts>(ledger: T, charge: Charge, due: string): T {
+/** What is left of the agreements once the newest one is out of the history. */
+function agreedBefore(
+  history: SettlementHistory,
+  { on, isTerm, due }: { on: string; isTerm: (row: SettlementPayment) => boolean; due: string },
+): Charge["extended"] {
+  const terms = [...history.postedInterest, ...history.chargeAdjustments].filter((row) =>
+    isTerm(row),
+  );
+  const last = [...history.suspensions, ...terms]
+    .map(({ date }) => date)
+    .filter((date) => date <= on)
+    .toSorted()
+    .at(-1);
+  if (last === undefined) return null;
+  const forgiven = -sumOf(terms.filter((row) => row.date === last && row.amountCents < 0));
+  return {
+    on: last,
+    owed: Math.max(0, sumOf(terms)),
+    from: last > due ? last : due,
+    ...(forgiven > 0 && { forgiven }),
+  };
+}
+
+/**
+ * Takes back the newest agreement: the date there was before it, without the interest it kept nor
+ * what it gave up. Its record tells it from another one of the same day.
+ */
+export function takeTimeBack<T extends LedgerFacts>(
+  ledger: T,
+  charge: Charge,
+  back: string | { id: string; previousDue: string },
+): T {
   const { extended } = charge;
   if (!extended) return ledger;
-  const { suspensions, postedInterest } = accountOf(ledger, charge).history;
-  const older = suspensions.findLast(({ date }) => date < extended.on);
-  const receipts = new Set(charge.receipts.map(({ id }) => id));
+  const { history } = accountOf(ledger, charge);
+  const [due, id] = typeof back === "string" ? [back, null] : [back.previousDue, back.id];
+  const isTerm = isTermEntry(history);
+  const isNewest = (row: SettlementPayment): boolean =>
+    isTerm(row) && row.date === extended.on && (id === null || row.sourceId === id);
   const kept = sumOf(
-    postedInterest.filter(
-      ({ date, sourceId }) =>
-        date === extended.on && !receipts.has(sourceId ?? "") && !sourceId?.startsWith("credit:"),
-    ),
+    [...history.postedInterest, ...history.chargeAdjustments].filter((row) => isNewest(row)),
   );
+  const suspensions =
+    id === null
+      ? history.suspensions.filter(({ date }) => date < extended.on)
+      : history.suspensions.slice(0, due === charge.due ? undefined : -1);
+  const timeline: SettlementHistory = {
+    ...history,
+    suspensions,
+    postedInterest: history.postedInterest.filter((row) => !isNewest(row)),
+    chargeAdjustments: history.chargeAdjustments.filter((row) => !isNewest(row)),
+  };
   const row: Charge = {
     ...charge,
     due,
-    extended: older
-      ? { on: older.date, owed: Math.max(0, extended.owed - kept), from: older.newDueDate }
-      : null,
+    extended: agreedBefore(timeline, { on: extended.on, isTerm, due }),
     settled: charge.settled && {
       ...charge.settled,
       pending: Math.max(0, charge.settled.pending - kept),
     },
   };
-  return { ...ledger, charges: ledger.charges.map((item) => (item.id === row.id ? row : item)) };
+  return {
+    ...ledger,
+    charges: ledger.charges.map((item) => (item.id === row.id ? row : item)),
+    timelines: { ...ledger.timelines, [row.id]: timeline },
+  };
+}
+
+/** Without any of its agreements, as if the date had always been this one. */
+function neverAgreed(ledger: LedgerFacts, charge: Charge, due: string): Charge {
+  const { history } = accountOf(ledger, charge);
+  const isTerm = isTermEntry(history);
+  const kept = sumOf(
+    [...history.postedInterest, ...history.chargeAdjustments].filter((row) => isTerm(row)),
+  );
+  return {
+    ...charge,
+    due,
+    extended: null,
+    settled: charge.settled && {
+      ...charge.settled,
+      pending: Math.max(0, charge.settled.pending - kept),
+    },
+  };
+}
+
+/**
+ * The date was typed wrong. More time already given now lasts until the new one; no agreement can
+ * end before the day it was made, so with an older date there was none.
+ */
+export function withDue(ledger: LedgerFacts, charge: Charge, due: string): Charge {
+  const { extended } = charge;
+  if (due === charge.due) return charge;
+  if (!extended) return { ...charge, due };
+  if (due <= extended.on) return neverAgreed(ledger, charge, due);
+  return { ...charge, due, extended: { ...extended, from: due } };
 }

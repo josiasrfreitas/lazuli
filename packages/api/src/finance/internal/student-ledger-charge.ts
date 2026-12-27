@@ -73,13 +73,18 @@ function ownTerms(
 }
 
 function extendedOf(row: ChargeRow, charges: AdjustmentRow[]): LedgerCharge["extended"] {
-  const agreement = row.agreements.find(({ undone }) => !undone);
+  const standing = row.agreements.filter(({ undone }) => !undone);
+  const [agreement] = standing;
   if (!agreement) return null;
   const { on } = agreement;
+  const forgiven = standing
+    .filter((other) => other.on === on)
+    .reduce((total, { reductionCents }) => total + reductionCents, 0);
   return {
     on,
     owed: Math.max(0, unpaidCharges(charges, row)),
     from: on > row.due ? on : row.due,
+    ...(forgiven > 0 && { forgiven }),
   };
 }
 
