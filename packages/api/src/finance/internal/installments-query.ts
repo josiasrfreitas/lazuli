@@ -27,14 +27,19 @@ type QueryInput = {
   | "amountToCents"
 >;
 type AggregateDatabase = KyselyDatabase & {
-  adjustment_totals: { installment_id: string; amount_cents: number };
+  adjustment_totals: {
+    installment_id: string;
+    amount_cents: number;
+    charges: number;
+    has_charges: boolean;
+  };
   allocation_totals: { installment_id: string; amount_cents: number };
   schedule_totals: { order_id: string; installment_count: number };
 };
-type LedgerDatabase = KyselyDatabase & { ledger: InstallmentQueryRow };
+type LedgerDatabase = KyselyDatabase & { ledger: InstallmentQueryRow & { chargeCents: number } };
 type OverdueDatabase = LedgerDatabase & {
   qualified_payers: { payerId: string };
-  overdue: InstallmentQueryRow;
+  overdue: LedgerDatabase["ledger"];
 };
 type PayerSummary = {
   payerId: string;
@@ -48,7 +53,7 @@ export type OverdueQueryRow = InstallmentQueryRow &
   Pick<PayerSummary, "installmentCount" | "groupBalanceCents" | "maxOverdueDays">;
 type GroupedDatabase = LedgerDatabase & {
   qualified_payers: { payerId: string };
-  grouped: InstallmentQueryRow;
+  grouped: LedgerDatabase["ledger"];
 };
 type GroupedSummary = PayerSummary & { groupPaidCents: number };
 type GroupedSummaryDatabase = GroupedDatabase & { payer_summaries: GroupedSummary };
@@ -116,10 +121,18 @@ export async function loadInstallmentCounts(input: QueryInput): Promise<{
 
 export async function loadInstallmentPage(
   input: QueryInput & { view: "all" | "paid"; page: number; pageSize: number },
-): Promise<InstallmentQueryRow[]> {
+): Promise<Array<InstallmentQueryRow & { forecastCents: number; forecastBalanceCents: number }>> {
   let query = ledgerQuery(input)
     .selectFrom("ledger")
     .selectAll()
+    .select([
+      sql<number>`case when status = 'WAIVED' then 0 else ${forecastAmount} end`.as(
+        "forecastCents",
+      ),
+      sql<number>`case when status = 'WAIVED' then 0 else ${forecastAmount} - "paidAmountCents" end`.as(
+        "forecastBalanceCents",
+      ),
+    ])
     .where(matchesSearch(input.search))
     .where(matchesFilters(input))
     .$if(input.view === "paid", (builder) => builder.where("status", "=", "PAID"));
@@ -160,7 +173,9 @@ export function ledgerQuery(input: QueryInput): QueryCreator<LedgerDatabase> {
       .innerJoin("Payer", (join) =>
         join.on(sql<boolean>`"Payer".id = coalesce("Contract".payer_id, "Order".payer_id)`),
       )
-      .innerJoin("schedule_totals", "schedule_totals.order_id", "Order.id")
+      // Each active installment guarantees a schedule row. A left join lets
+      // PostgreSQL skip this count entirely when a report omits scheduleTotal.
+      .leftJoin("schedule_totals", "schedule_totals.order_id", "Order.id")
       .leftJoin("adjustment_totals", "adjustment_totals.installment_id", "Installment.id")
       .leftJoin("allocation_totals", "allocation_totals.installment_id", "Installment.id")
       .select(
@@ -242,6 +257,12 @@ function aggregateQuery(
         .selectFrom("InstallmentAdjustment")
         .select("installment_id")
         .select(sql<number>`sum(amount_cents)::integer`.as("amount_cents"))
+        .select(
+          sql<number>`sum(case when charge_only or type in ('INTEREST','LATE_FEE') then amount_cents else 0 end)::integer`.as(
+            "charges",
+          ),
+        )
+        .select(sql<boolean>`bool_or(charge_only or type = 'LATE_FEE')`.as("has_charges"))
         .where("deleted_at", "is", null)
         .groupBy("installment_id"),
     )
@@ -291,6 +312,25 @@ function installmentStatus(input: {
   >`case when "Installment".waived_at is not null then 'WAIVED' when ${input.paid} >= ${input.expected} then 'PAID' when ${input.overdue} > 0 then 'OVERDUE' when date_trunc('month', "Installment".due_date) = date_trunc('month', ${input.businessDate}::date) then 'DUE_THIS_MONTH' else 'UPCOMING' end`;
 }
 
+const onTimePrice = sql<number>`round("Installment".amount_cents * (1 - "Contract".punctuality_discount_pct / 100))::integer`;
+
+// Keep booked balances intact for collection. Receipts cover charges first, but
+// uncollected charges are never projected. Eligibility follows quoteSettlement.
+const forecastAmount = sql<number>`coalesce("onTimeAmountCents",
+      greatest("paidAmountCents", "expectedAmountCents" - greatest(0,"chargeCents" - "paidAmountCents")))`;
+
+export function forecastQuery(input: QueryInput) {
+  return ledgerQuery(input).with("forecast", (db) =>
+    db
+      .selectFrom("ledger")
+      .selectAll()
+      .select(forecastAmount.as("forecastCents"))
+      .where("status", "!=", "WAIVED"),
+  );
+}
+
+export const forecastBalance = sql<number>`("forecastCents" - "paidAmountCents")`;
+
 function ledgerSelection(input: {
   expected: RawBuilder<number>;
   paid: RawBuilder<number>;
@@ -337,15 +377,21 @@ function ledgerSelection(input: {
     sql<number>`case when "Installment".waived_at is not null then 0 else greatest(${input.expected} - ${input.paid}, 0) end`.as(
       "collectibleBalanceCents",
     ),
-    sql<
-      number | null
-    >`case when "Order".kind = 'TUITION' and not exists (select 1 from "InstallmentAgreement" agreement where agreement.installment_id = "Installment".id and agreement.deleted_at is null) and "Contract".punctuality_discount_pct is not null and "Installment".waived_at is null and "Installment".due_date >= ${input.businessDate}::date and ${input.paid} <= round("Installment".amount_cents * (1 - "Contract".punctuality_discount_pct / 100))::integer and ${input.paid} < ${input.expected} then round("Installment".amount_cents * (1 - "Contract".punctuality_discount_pct / 100))::integer else null end`.as(
-      "onTimeAmountCents",
-    ),
     "Order.description as description",
     sql<ChargeSource>`case when "Order".contract_id is null then 'STANDALONE' when "Order".command_id is null then 'CONTRACT' else 'LINKED' end`.as(
       "chargeSource",
     ),
+    sql<number>`coalesce(adjustment_totals.charges,0)`.as("chargeCents"),
+    sql<number | null>`case when "Order".kind = 'TUITION'
+      and "Contract".punctuality_discount_pct is not null
+      and "Installment".waived_at is null and "Installment".due_date >= ${input.businessDate}::date
+      and coalesce(adjustment_totals.amount_cents,0) = 0
+      and not coalesce(adjustment_totals.has_charges,false)
+      and ${input.paid} < ${onTimePrice}
+      and not exists (select 1 from "InstallmentAgreement" agreement
+        where agreement.installment_id = "Installment".id and agreement.deleted_at is null
+        and agreement.new_due_date is not null)
+      then ${onTimePrice} end`.as("onTimeAmountCents"),
     input.status.as("status"),
     input.overdue.as("overdueDays"),
     sql<string | null>`to_char("Installment".suspended_until, 'YYYY-MM-DD')`.as("suspendedUntil"),

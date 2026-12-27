@@ -1,5 +1,5 @@
 import {
-  buildReceivablesSnapshot,
+  saoPauloDateOnly,
   deriveInstallmentLedgers,
   saoPauloMonthDateOnlyUtcBounds,
   toWhatsAppUrl,
@@ -7,6 +7,8 @@ import {
   type ReceivablesSnapshot,
 } from "@lazuli/domain";
 
+import { sql } from "kysely";
+import { forecastQuery, forecastBalance } from "./installments-query.js";
 import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 type LoadedReceivablesInstallment = {
@@ -30,11 +32,6 @@ type LoadedReceivablesInstallment = {
   adjustments: Array<{ amountCents: number }>;
   allocations: Array<{ amountCents: number }>;
 };
-
-type SnapshotInstallment = Pick<
-  LoadedReceivablesInstallment,
-  "id" | "amountCents" | "dueDate" | "waivedAt" | "adjustments" | "allocations"
->;
 
 type MonetaryEntry = { installmentId: string; amountCents: number };
 
@@ -65,22 +62,34 @@ export async function receivablesSnapshot(
   database: FinanceDatabase,
   now: Date,
 ): Promise<ReceivablesSnapshot> {
-  const installments = await loadSnapshotInstallments(database);
-  const ledgers = deriveInstallmentLedgers({
-    installments: installments.map((installment) => ({ ...installment, orderCancelledAt: null })),
-    now,
-  });
-  const receivedThisMonthCents = await loadReceivedThisMonthCents(database, now);
-
-  return buildReceivablesSnapshot({
-    now,
-    receivedThisMonthCents,
-    installments: installments.map((installment, index) => ({
-      dueDate: installment.dueDate,
-      isCollectible: installment.waivedAt === null,
-      ledger: ledgers[index]!,
-    })),
-  });
+  const today = saoPauloDateOnly(now);
+  const { expectedThisMonthCents, ...ageBuckets } = await forecastQuery({
+    kysely: database.$kysely,
+    businessDate: today,
+    search: undefined,
+  })
+    .selectFrom("forecast")
+    .select([
+      sql<number>`coalesce(sum("forecastCents") filter(where left("dueDate",7)=left(${today},7)),0)::float8`.as(
+        "expectedThisMonthCents",
+      ),
+      sql<number>`coalesce(sum(${forecastBalance}) filter(where "overdueDays" between 1 and 7),0)::float8`.as(
+        "days1To7Cents",
+      ),
+      sql<number>`coalesce(sum(${forecastBalance}) filter(where "overdueDays" between 8 and 29),0)::float8`.as(
+        "days8To30Cents",
+      ),
+      sql<number>`coalesce(sum(${forecastBalance}) filter(where "overdueDays" >=30),0)::float8`.as(
+        "days30PlusCents",
+      ),
+    ])
+    .executeTakeFirstOrThrow();
+  return {
+    expectedThisMonthCents,
+    ageBuckets,
+    overdueCents: ageBuckets.days1To7Cents + ageBuckets.days8To30Cents + ageBuckets.days30PlusCents,
+    receivedThisMonthCents: await loadReceivedThisMonthCents(database, now),
+  };
 }
 
 export async function overdueList(
@@ -223,16 +232,6 @@ async function loadActiveOrderInstallments(
         },
       },
     },
-  });
-  return loadInstallmentEntries(database, installments);
-}
-
-/** The snapshot does not need parties, contacts or the overdue list's presentation fields. */
-async function loadSnapshotInstallments(database: FinanceDatabase): Promise<SnapshotInstallment[]> {
-  const installments = await database.installment.findMany({
-    // Only active orders enter this read, so their ledger cancellation fact is null.
-    where: { order: { cancelledAt: null } },
-    select: { id: true, amountCents: true, dueDate: true, waivedAt: true },
   });
   return loadInstallmentEntries(database, installments);
 }

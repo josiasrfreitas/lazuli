@@ -106,7 +106,9 @@ export async function installmentSnapshot(
     dueFrom: string | undefined;
     dueTo: string | undefined;
   },
-): Promise<FinanceInstallmentRow[] | null> {
+): Promise<Array<
+  FinanceInstallmentRow & { forecastCents: number; forecastBalanceCents: number }
+> | null> {
   const pageSize = 5001;
   const rows = await loadInstallmentPage({
     kysely: database.$kysely,
@@ -125,7 +127,11 @@ export async function installmentSnapshot(
     database,
     rows.map((row) => row.orderId),
   );
-  return rows.map((row) => toPublicRow(row, beneficiaries));
+  return rows.map((row) => ({
+    ...toPublicRow(row, beneficiaries),
+    forecastCents: row.forecastCents,
+    forecastBalanceCents: row.forecastBalanceCents,
+  }));
 }
 
 function installmentQueryInput(

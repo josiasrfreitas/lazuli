@@ -252,22 +252,23 @@ void it("reconciles parcelas_vencidas, saldo_vencido, posicao_recebiveis and rec
   ]);
 });
 for (const parent of ["order", "payer"] as const)
-  void it("retains the documented deleted " + parent + " discrepancy", async () => {
-    await cleanup();
-    const before = await overdueTotals();
-    const order = await createInstallmentOrder({ dueDate: "2020-03-14" });
-    const data = { deletedAt: now };
-    await (parent === "order"
-      ? db.order.update({ where: { id: order.orderId }, data })
-      : db.payer.update({ where: { id: order.payerId }, data }));
-    assert.deepEqual(await overdueTotals(), {
-      ...before,
-      listed: before.listed + 1,
-      listedAmount: before.listedAmount + 100,
-      position: before.position + 100,
-      recent: before.recent + 100,
-    });
-  });
+  void it(
+    "excludes a deleted " + parent + " from forecasts but preserves the legacy overdue list",
+    async () => {
+      await cleanup();
+      const before = await overdueTotals();
+      const order = await createInstallmentOrder({ dueDate: "2020-03-14" });
+      const data = { deletedAt: now };
+      await (parent === "order"
+        ? db.order.update({ where: { id: order.orderId }, data })
+        : db.payer.update({ where: { id: order.payerId }, data }));
+      assert.deepEqual(await overdueTotals(), {
+        ...before,
+        listed: before.listed + 1,
+        listedAmount: before.listedAmount + 100,
+      });
+    },
+  );
 
 void it("captures the current time once when a catalog request omits the clock", async (context) => {
   await cleanup();
