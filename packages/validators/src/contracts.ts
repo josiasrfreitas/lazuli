@@ -293,6 +293,9 @@ export const createMonthlyContractInputSchema = z
     /** Left out, the fee is due on the agreement date. */
     enrollmentFeeDueDate: civilDateSchema.optional(),
     punctualityDiscountPct: percentage.optional(),
+    /** Late terms of this contract; left out, they follow the renewed contract or the school. */
+    fixedLateFeeCents: z.number().int().nonnegative().max(MAX_PERSISTED_AMOUNT_CENTS).optional(),
+    interestRatePctMonthly: percentage.optional(),
     scholarshipPct: scholarshipPercentage.optional(),
     scholarshipAgreement: z
       .string()

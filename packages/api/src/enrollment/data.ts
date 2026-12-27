@@ -5,7 +5,11 @@ import type { enrollmentCreateInputSchema, z } from "@lazuli/validators";
 
 import { loadActiveStage } from "../classes/guards.js";
 import { contractAt } from "@lazuli/db/formation";
-import { MISSING_ENTRY_CONTRACT, saoPauloDateOnly } from "@lazuli/domain";
+import {
+  MISSING_ENTRY_CONTRACT,
+  saoPauloDateOnly,
+  type ContinuityProgressEnd,
+} from "@lazuli/domain";
 import { badRequest, notFound } from "../trpc/errors.js";
 import {
   CLASS_ARCHIVED_MESSAGE,
@@ -135,10 +139,12 @@ export async function closeActiveEnrollment(input: {
   enrollmentId: string;
   effectiveDate: Date;
   reason: EnrollmentCloseReason;
+  /** Leaving the class can also finish or repeat the stage, which the history tells apart. */
+  progressReason?: ContinuityProgressEnd;
 }): Promise<void> {
   await input.database.pedagogicalProgress.updateMany({
     where: { enrollmentId: input.enrollmentId, endDate: null },
-    data: { endDate: input.effectiveDate, endReason: input.reason },
+    data: { endDate: input.effectiveDate, endReason: input.progressReason ?? input.reason },
   });
   await input.database.enrollment.update({
     where: { id: input.enrollmentId },

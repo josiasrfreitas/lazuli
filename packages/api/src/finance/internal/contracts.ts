@@ -261,8 +261,9 @@ async function persistContract(input: PersistContractInput): Promise<ContractLis
     maximumDiscountPct: settings.maximumDiscountPct,
     punctualityDiscountPct: (values.scholarshipPct ?? 0) > 0 ? 0 : terms.punctualityDiscountPct,
     standardPunctualityDiscountPct: terms.punctualityDiscountPct,
-    fixedLateFeeCents: settings.fixedLateFeeCents,
-    interestRatePctMonthly: settings.interestRatePctMonthly,
+    // Fine and interest are agreed per contract; the prior terms only suggest them.
+    fixedLateFeeCents: values.fixedLateFeeCents ?? settings.fixedLateFeeCents,
+    interestRatePctMonthly: values.interestRatePctMonthly ?? settings.interestRatePctMonthly,
     cancellationFeePct: settings.cancellationFeePct,
     ...plannedBooksData(values.books),
     orders: { create: orders },

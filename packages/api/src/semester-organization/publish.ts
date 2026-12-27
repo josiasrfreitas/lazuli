@@ -5,7 +5,7 @@ import type {
   withdrawSemesterSchema,
 } from "@lazuli/validators";
 import type { Prisma, Period } from "@lazuli/db";
-import { saoPauloDateOnly } from "@lazuli/domain";
+import { placementProgressEnd, saoPauloDateOnly } from "@lazuli/domain";
 import { createClass } from "../classes/data.js";
 import {
   lockStudentEnrollment,
@@ -391,6 +391,7 @@ async function scheduleSourceExit(
       enrollmentId: row.sourceEnrollmentId,
       effectiveDate: entryDate,
       reason: "TRANSFERRED",
+      progressReason: placementProgressEnd(row.mode),
     });
   return sourceExitAction.id;
 }

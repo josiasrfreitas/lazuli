@@ -58,6 +58,8 @@ export const ACTIVITY_ACTIONS = {
   "enrollment.close": ["PEDAGOGICAL", "Pausa ou saída registrada"],
   "enrollment.return": ["PEDAGOGICAL", "Retorno de aluno registrado"],
   "enrollment.transfer": ["PEDAGOGICAL", "Aluno transferido de turma"],
+  "continuity.move": ["PEDAGOGICAL", "Próxima turma do aluno definida"],
+  "continuity.undo": ["PEDAGOGICAL", "Mudança de turma desfeita"],
   "enrollment.advanceStage": ["PEDAGOGICAL", "Estágio avançado"],
   "enrollment.cancelScheduled": ["PEDAGOGICAL", "Movimentação agendada cancelada"],
   "enrollment.applyCorrection": ["PEDAGOGICAL", "Vigência da matrícula corrigida"],

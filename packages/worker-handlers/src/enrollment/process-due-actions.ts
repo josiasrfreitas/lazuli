@@ -1,5 +1,5 @@
 import type { DatabaseClient, Prisma, TransactionClient } from "@lazuli/db";
-import { saoPauloDateOnly } from "@lazuli/domain";
+import { placementProgressEnd, saoPauloDateOnly } from "@lazuli/domain";
 
 import { canApplyEntry } from "./contract-coverage.js";
 import { reconcileDueSemesterPlacements } from "./semester-placements.js";
@@ -115,9 +115,17 @@ async function applyExit(
     });
     return false;
   }
+  const placement = await input.database.semesterPlacement.findFirst({
+    where: { sourceExitActionId: action.id, publishedAt: { not: null }, deletedAt: null },
+    select: { mode: true },
+  });
   await input.database.pedagogicalProgress.updateMany({
     where: { enrollmentId: action.enrollmentId, endDate: null, deletedAt: null },
-    data: { endDate: action.effectiveDate, endReason: reason },
+    data: {
+      endDate: action.effectiveDate,
+      // Leaving for the next class also says whether the stage was finished or will be repeated.
+      endReason: placement ? placementProgressEnd(placement.mode) : reason,
+    },
   });
   await input.database.enrollment.update({
     where: { id: action.enrollmentId },

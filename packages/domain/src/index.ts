@@ -170,6 +170,7 @@ export {
 } from "./student-attendance.js";
 export * from "./compensated-attendance.js";
 export * from "./semester-organization.js";
+export * from "./continuity.js";
 export { type StudentSettlement } from "./student-finance.js";
 
 export { normalizeSearch } from "./search.js";

@@ -3,6 +3,7 @@ import { responsibilitySelect, usualTeacherOn } from "../teachers/responsibility
 import { sql } from "kysely";
 import {
   assumesContinuityWithoutRecords,
+  decidedIndividually,
   saoPauloDateOnly,
   followsOwnClass,
   formationPlacementBlockers,
@@ -309,7 +310,9 @@ function placementAlreadySettled(row: PlacementRow): boolean {
   return Boolean(
     row.declinedAt ||
     (row.publishedAt &&
-      (row.entryStatus === "APPLIED" || (!row.entryActionId && row.enrollmentId))),
+      (row.entryStatus === "APPLIED" ||
+        (row.entryStatus === "SCHEDULED" && decidedIndividually(row.publishedEvidence)) ||
+        (!row.entryActionId && row.enrollmentId))),
   );
 }
 
