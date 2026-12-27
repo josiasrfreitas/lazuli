@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, it } from "node:test";
 import { runDataset } from "@lazuli/api";
 import { db } from "@lazuli/db";
+import { sql } from "kysely";
 import { staff } from "../support/catalog-probes.js";
 import {
   ADMIN,
@@ -258,7 +259,7 @@ void it("reconciles the single annual transition and the distinct pending queue 
       const { renewal: screen } = await retention;
       assert.equal(renewal.status, "ok");
       // The annual screen requires a live proposal and includes the mid-term departure.
-      assert.deepEqual(screen, { eligible: 3, renewed: 0, declined: 1 });
+      assert.deepEqual(screen, { eligible: 3, enrolled: 0, declined: 1 });
       assert.deepEqual(
         renewal.rows
           .map((row) => [
@@ -426,44 +427,123 @@ void it("reconciles the single annual transition and the distinct pending queue 
   assert.equal(active.current.active, 4);
 });
 
-/** Reserving the place is not a renewal: it confirms when the contract reaches the entry. */
-async function publishWithoutContract(id: string): Promise<void> {
-  const confirmed = async (): Promise<number> => {
-    const result = await runDataset(
-      { db, staffUser: staff("ADMIN"), client: "chat", now: before },
-      {
-        dataset: "recebiveis",
-        measures: ["rematricula.alunos"],
-        period: { from: "2085-02", to: "2085-03" },
-        groupBy: [],
-        filters: [{ column: "situacao_rematricula", operator: "eq", value: "Confirmou" }],
-      },
-    );
-    assert.equal(result.status, "ok");
-    return Number(result.rows[0]?.["rematricula.alunos"] ?? 0);
-  };
-  const { studentId } = await db.semesterPlacement.update({
-    where: { id },
-    data: { publishedEvidence: { contractStatus: "MISSING" } },
+type Standing = { campaign: string; board: string | undefined; enrolled: number };
+
+/** The same person in the campaign, on the formation board and in the annual count. */
+async function standing(placement: { studentId: string; semesterId: string }): Promise<Standing> {
+  const { studentId, semesterId } = placement;
+  const { rematricula } = await import("../../src/agent-data/index.js");
+  const source = rematricula.source({
+    today: "2085-03-01",
+    db: db.$kysely,
+    request: { filters: [], groupBy: [] },
   });
-  assert.equal(await confirmed(), 0);
+  const { rows } = await sql<{ status: string }>`
+    select event.situacao_rematricula status from ${source}
+    where event.student_id=${studentId}::uuid and event.id=${semesterId}::uuid
+  `.execute(db.$kysely);
+  const api = caller(ADMIN, afterEntry);
+  const [board, annual] = await Promise.all([
+    api.semesterOrganization.detail({ semesterId }),
+    api.dashboard.schoolRetention({ year: 2085 }),
+  ]);
+  return {
+    campaign: rows[0]?.status ?? "",
+    board: board.placements.find((row) => row.studentId === studentId)?.confirmation,
+    enrolled: annual.renewal.enrolled,
+  };
+}
+
+/**
+ * Taking the place is not a renewal: it confirms when a contract covers the entry, whatever class
+ * the student is in by then. The annual count is about seats, so it counts them from the start.
+ */
+async function publishWithoutContract(id: string): Promise<void> {
+  const placement = await db.semesterPlacement.findUniqueOrThrow({ where: { id } });
+  const { studentId } = placement;
+  const room = await db.class.findFirstOrThrow({
+    where: { internalCode: TEST_PREFIX + "Destino" },
+  });
+  const enter = (entryDate: Date, exitDate: Date | null): Promise<{ id: string }> =>
+    db.enrollment.create({
+      data: {
+        studentId,
+        classId: room.id,
+        entryDate,
+        exitDate,
+        exitReason: exitDate ? "TRANSFERRED" : null,
+        progressRecords: {
+          create: {
+            stageId: room.sharedStageId!,
+            startDate: entryDate,
+            endDate: exitDate,
+            endReason: exitDate ? "TRANSFERRED" : null,
+          },
+        },
+      },
+      select: { id: true },
+    });
+  const moved = new Date("2085-02-15");
+  const { enrolled } = await standing(placement);
+  assert.equal(enrolled, 1);
+  // Publishing closes the enrollment they come from.
+  const leave = async (on: Date | null): Promise<void> => {
+    const reason = on ? ("TRANSFERRED" as const) : null;
+    const enrollmentId = placement.sourceEnrollmentId!;
+    const progress = db.pedagogicalProgress.updateMany({
+      where: { enrollmentId },
+      data: { endDate: on, endReason: reason },
+    });
+    const enrollment = db.enrollment.update({
+      where: { id: enrollmentId },
+      data: { exitDate: on, exitReason: reason },
+    });
+    // The progress never reaches past its enrollment, closing or opening again.
+    await db.$transaction(on ? [progress, enrollment] : [enrollment, progress]);
+  };
+  await leave(target);
+  const first = await enter(target, moved);
+  await db.semesterPlacement.update({
+    where: { id },
+    data: { enrollmentId: first.id, publishedEvidence: { contractStatus: "MISSING" } },
+  });
+  const waiting = { campaign: "Pendente", board: "PENDING", enrolled: 2 };
+  assert.deepEqual(await standing(placement), waiting);
+  // The class they move to has no proposal of its own.
+  const second = await enter(moved, null);
+  assert.deepEqual(await standing(placement), waiting);
+
   const { payerId } = await db.contract.findFirstOrThrow({
     where: { student: { fullName: TEST_PREFIX + "Livro" } },
   });
-  const contract = await db.contract.create({
-    data: { payerId, studentId, endsOn: new Date("2085-01-31") },
+  const contract = await db.contract.create({ data: { payerId, studentId } });
+  const signed = async (startsOn: string, endsOn: string): Promise<Standing> => {
+    const data = { startsOn: new Date(startsOn), endsOn: new Date(endsOn) };
+    await db.contract.update({ where: { id: contract.id }, data });
+    return standing(placement);
+  };
+  assert.deepEqual(await signed("2085-05-01", "2085-12-01"), waiting, "starts after the entry");
+  assert.deepEqual(await signed("2084-02-01", "2085-01-31"), waiting, "ends before the entry");
+  assert.deepEqual(await signed("2085-02-01", "2085-12-01"), {
+    campaign: "Confirmou",
+    board: "CONFIRMED",
+    enrolled: 2,
   });
-  assert.equal(await confirmed(), 0);
-  await db.contract.update({
-    where: { id: contract.id },
-    data: { endsOn: new Date("2085-12-31") },
-  });
-  assert.equal(await confirmed(), 1);
+
   await db.contract.delete({ where: { id: contract.id } });
   await db.semesterPlacement.update({
     where: { id },
-    data: { publishedEvidence: { contractStatus: "COVERED" } },
+    data: {
+      enrollmentId: placement.enrollmentId,
+      publishedEvidence: { contractStatus: "COVERED" },
+    },
   });
+  const entries = { in: [first.id, second.id] };
+  await db.$transaction([
+    db.pedagogicalProgress.deleteMany({ where: { enrollmentId: entries } }),
+    db.enrollment.deleteMany({ where: { id: entries } }),
+  ]);
+  await leave(null);
 }
 
 async function comparePrivateCopies(): Promise<void> {

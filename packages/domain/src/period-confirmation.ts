@@ -26,13 +26,15 @@ export function periodConfirmation(input: {
   continuity: "UNDECIDED" | "STAY" | "CHANGE" | "LEAVING";
   declined: boolean;
   enrolled: boolean;
+  /** Entered without a contract, and none covers the entry yet. */
+  awaitingContract?: boolean;
   ready: boolean;
   /** Nothing blocks, and something still has to be settled, such as the contract. */
   pending?: boolean;
   continuing: boolean;
 }): PeriodConfirmation {
   if (input.declined) return "LEAVING";
-  if (input.enrolled) return "CONFIRMED";
+  if (input.enrolled) return input.awaitingContract ? "PENDING" : "CONFIRMED";
   if (input.continuity === "LEAVING") return input.continuing ? "BLOCKED" : "LEAVING";
   if (input.continuity === "CHANGE") return "CHANGING";
   if (!input.continuing) return "PENDING";

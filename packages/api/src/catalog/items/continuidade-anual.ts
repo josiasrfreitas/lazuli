@@ -4,7 +4,7 @@ export const continuidadeAnual = defineCatalogItem({
   key: "continuidade_anual",
   title: "Continuidade anual",
   description:
-    "Alunos elegíveis, com matrícula e com recusa sem matrícula no ano entre propostas vindas do ano anterior. Não mede renovação de contrato.",
+    "Alunos elegíveis, com matrícula e com recusa sem matrícula no ano entre propostas vindas do ano anterior. Conta quem entrou em turma, mesmo sem contrato. Não mede rematrícula nem renovação de contrato.",
   provenance: { kind: "new-pending", read: "dashboard.schoolRetention" },
   requires: [],
   period: "none",
@@ -47,7 +47,7 @@ export const continuidadeAnual = defineCatalogItem({
       rows: [
         {
           elegiveis: renewal.eligible,
-          matriculados: renewal.renewed,
+          matriculados: renewal.enrolled,
           recusas: renewal.declined,
           corte: cutoff,
         },
