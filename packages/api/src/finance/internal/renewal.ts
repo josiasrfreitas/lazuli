@@ -103,15 +103,16 @@ type PriceLimits = Pick<RenewalTerms["offer"], "tuitionCeilingCents" | "maximumD
 
 /** Reference prices only warn, so a contract without them is compared to the school's. */
 async function priceLimits(database: FinanceDatabase, row: RenewalRow): Promise<PriceLimits> {
-  const school =
-    row.tuitionCeilingCents === null || row.maximumDiscountPct === null
-      ? await database.financeSettings.findUnique({ where: { id: "singleton" } })
-      : null;
-  const tuitionCeilingCents = row.tuitionCeilingCents ?? school?.tuitionCeilingCents;
-  const maximumDiscountPct = row.maximumDiscountPct ?? school?.maximumDiscountPct;
-  if (tuitionCeilingCents == null || maximumDiscountPct == null)
+  const { tuitionCeilingCents, maximumDiscountPct } = row;
+  if (tuitionCeilingCents !== null && maximumDiscountPct !== null)
+    return { tuitionCeilingCents, maximumDiscountPct: Number(maximumDiscountPct) };
+  const settings = await database.financeSettings.findUnique({ where: { id: "singleton" } });
+  const school = settings ?? { tuitionCeilingCents: null, maximumDiscountPct: null };
+  const ceiling = tuitionCeilingCents ?? school.tuitionCeilingCents;
+  const discount = maximumDiscountPct ?? school.maximumDiscountPct;
+  if (ceiling === null || discount === null)
     throw badRequest("Configure os ajustes financeiros antes de renovar.");
-  return { tuitionCeilingCents, maximumDiscountPct: Number(maximumDiscountPct) };
+  return { tuitionCeilingCents: ceiling, maximumDiscountPct: Number(discount) };
 }
 
 const percent = (value: Prisma.Decimal | null): number | null =>

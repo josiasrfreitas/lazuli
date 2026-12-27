@@ -1,7 +1,7 @@
 import type { LedgerCharge } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { settleRefund } from "./payment-cancellation.js";
-import { refundReceipt } from "./student-ledger-cancel.js";
+import { ofReceipts, refundReceipt } from "./student-ledger-cancel.js";
 import type { LedgerContext } from "./student-ledger-context.js";
 
 type Receipt = LedgerCharge["receipts"][number];
@@ -33,7 +33,13 @@ async function giveBack(
       throw badRequest(
         "O valor devolvido não bate com o que saiu do recebimento. Para corrigir a data ou a forma, salve a correção antes de devolver.",
       );
-    touched.push(...(await refundReceipt(context, { refund, paidOn: pair.before.on })));
+    touched.push(
+      ...(await refundReceipt(context, {
+        refund,
+        paidOn: pair.before.on,
+        chargeId: pair.chargeId,
+      })),
+    );
   }
   return touched;
 }
@@ -59,7 +65,7 @@ function explaining(rows: Found[], cents: number): Found[] {
 /** Undoing a refund takes it off the books as if it never was; redoing it brings the same back. */
 async function flipRefunds(
   { database, now: clock }: LedgerContext,
-  { before, after }: Pair,
+  { chargeId, before, after }: Pair,
 ): Promise<string[]> {
   const returned = after.cents - before.cents;
   const rows = await database.paymentReversal.findMany({
@@ -68,9 +74,7 @@ async function flipRefunds(
       deletedAt: returned > 0 ? null : { not: null },
       allocations: {
         some: {
-          allocation: {
-            OR: [{ receiptId: after.id }, { id: after.id, receiptId: null }],
-          },
+          allocation: ofReceipts([{ chargeId, receiptId: after.id }]),
         },
       },
     },

@@ -20,7 +20,7 @@ import {
   type LedgerCharge,
   type StudentLedger,
 } from "@lazuli/validators";
-import { ledgerPage, newCharge, type LedgerPage } from "../support/ledger-scenario.js";
+import { ledgerPage, newCharge, sibling, type LedgerPage } from "../support/ledger-scenario.js";
 import { now, scenario, type Scene } from "../support/restructure-scenario.js";
 
 const contract = {
@@ -474,26 +474,6 @@ void test("one payment for two charges, each with its own late fee, is one payme
     await assertUndoes(page, before);
   });
 });
-
-async function sibling(scene: Scene): Promise<{ studentId: string; chargeId: string }> {
-  const student = await scene.tx.student.create({ data: { fullName: "Outro Aluno" } });
-  const order = await scene.tx.order.create({
-    data: {
-      payerId: scene.payerId,
-      kind: "OTHER",
-      principalAmountCents: 8_000,
-      startDate: new Date("2026-02-10"),
-      dueDay: 10,
-      installmentCount: 1,
-      beneficiaries: { create: { studentId: student.id } },
-      installments: {
-        create: { sequenceNumber: 1, amountCents: 8_000, dueDate: new Date("2026-02-10") },
-      },
-    },
-    include: { installments: true },
-  });
-  return { studentId: student.id, chargeId: order.installments[0]!.id };
-}
 
 void test("one payment covers another student's charge, and goes back whole or not at all", async () => {
   await scenario(contract, async (scene) => {

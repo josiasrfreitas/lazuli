@@ -70,10 +70,10 @@ export function installmentVm(row: FinanceInstallmentRow, today: string): Instal
 /** The same words the student page uses for each kind. */
 export function originLabel(origin: FinanceInstallmentRow["origin"]): string {
   return {
-    TUITION: copyPt.ledgerTuition,
-    ENROLLMENT_FEE: copyPt.ledgerEnrollmentFee,
-    MATERIAL: copyPt.ledgerBook,
-    OTHER: copyPt.ledgerLoose,
+    TUITION: copyPt.tuitionPayment,
+    ENROLLMENT_FEE: copyPt.enrollmentFee,
+    MATERIAL: copyPt.book,
+    OTHER: copyPt.chargeAdHoc,
   }[origin];
 }
 

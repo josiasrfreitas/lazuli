@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@lazuli/db";
-import { badRequest } from "../../trpc/errors.js";
+import { badRequest, conflict } from "../../trpc/errors.js";
 import { dropEmptyHoldings } from "./payment-cancellation.js";
 import { remainingAllocationCents } from "./payment-net.js";
 import type { LedgerContext } from "./student-ledger-context.js";
@@ -26,21 +26,57 @@ type Found = Prisma.PaymentAllocationGetPayload<{ select: typeof allocationSelec
 /** What a corrected receipt keeps from the one it replaces. */
 export type ReceiptOrigin = Found["paymentEntry"];
 
-async function findAllocations(database: FinanceDatabase, receiptIds: string[]): Promise<Found[]> {
+/** A receipt of one charge: its identity alone never says whose money it is. */
+export type ChargeReceipt = { chargeId: string; receiptId: string };
+
+/** The parts of the receipts: what stayed on their own charge and what it sent somewhere else. */
+export const ofReceipts = (receipts: ChargeReceipt[]): Prisma.PaymentAllocationWhereInput => ({
+  OR: receipts.map(({ chargeId, receiptId }) => ({
+    AND: [
+      { OR: [{ receiptId }, { id: receiptId, receiptId: null }] },
+      { OR: [{ installmentId: chargeId, creditFromId: null }, { creditFromId: chargeId }] },
+    ],
+  })),
+});
+
+async function findAllocations(
+  database: FinanceDatabase,
+  receipts: ChargeReceipt[],
+): Promise<Found[]> {
   return database.paymentAllocation.findMany({
-    where: { OR: [{ receiptId: { in: receiptIds } }, { id: { in: receiptIds }, receiptId: null }] },
+    where: ofReceipts(receipts),
     orderBy: { createdAt: "asc" },
     select: allocationSelect,
   });
 }
 const receiptOf = ({ id, receiptId }: Found): string => receiptId ?? id;
 
+/** Refuses to enter a receipt with the identity of money that is on another charge. */
+export async function assertNewReceipts(
+  database: FinanceDatabase,
+  receipts: ChargeReceipt[],
+): Promise<void> {
+  const ids = receipts.map(({ receiptId }) => receiptId);
+  const known = await database.paymentAllocation.findMany({
+    where: { OR: [{ receiptId: { in: ids } }, { id: { in: ids } }] },
+    select: { id: true, receiptId: true, installmentId: true, creditFromId: true },
+  });
+  const owners = new Map(receipts.map(({ chargeId, receiptId }) => [receiptId, chargeId]));
+  const foreign = known.some(
+    (row) => owners.get(row.receiptId ?? row.id) !== (row.creditFromId ?? row.installmentId),
+  );
+  if (owners.size < receipts.length || foreign)
+    throw conflict(
+      "Este recebimento já foi usado em outra cobrança. Nada foi salvo; atualize a página e receba de novo.",
+    );
+}
+
 /** The payment each receipt was last part of, standing or not. */
 export async function receiptOrigins(
   database: FinanceDatabase,
-  receiptIds: string[],
+  receipts: ChargeReceipt[],
 ): Promise<Map<string, ReceiptOrigin>> {
-  const rows = await findAllocations(database, receiptIds);
+  const rows = await findAllocations(database, receipts);
   return new Map(rows.map((row) => [receiptOf(row), row.paymentEntry]));
 }
 
@@ -124,11 +160,13 @@ const standingOf = (found: Found[]): Line[] =>
 /** Records the money given back and says which charges it came from. */
 export async function refundReceipt(
   context: LedgerContext,
-  input: { refund: LedgerContext["refunds"][number]; paidOn: string },
+  input: { refund: LedgerContext["refunds"][number]; paidOn: string; chargeId: string },
 ): Promise<string[]> {
-  const { refund } = input;
+  const { refund, chargeId } = input;
   await assertRefund(context, input);
-  const lines = standingOf(await findAllocations(context.database, [refund.receiptId]));
+  const lines = standingOf(
+    await findAllocations(context.database, [{ chargeId, receiptId: refund.receiptId }]),
+  );
   const total = lines.reduce((sum, { cents }) => sum + cents, 0);
   const given = givenBack(lines, refund.cents ?? total);
   // A receipt may stand on more than one payment after a correction, and a refund is of one.
@@ -146,11 +184,11 @@ export async function refundReceipt(
  */
 export async function takeBackReceipts(
   context: LedgerContext,
-  receiptIds: string[],
+  receipts: ChargeReceipt[],
 ): Promise<void> {
   const { database, actor, now } = context;
-  if (receiptIds.length === 0) return;
-  const found = await findAllocations(database, receiptIds);
+  if (receipts.length === 0) return;
+  const found = await findAllocations(database, receipts);
   const standing = standingOf(found);
   for (const entryId of new Set(standing.map(({ allocation }) => allocation.paymentEntryId)))
     await reverse(context, {

@@ -15,7 +15,7 @@ import { formatAttendancePercent } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
 import copyPt from "../../../i18n/pt";
 import { formatMessage } from "../../../i18n/format-message";
-import { goingTo, type Going, type SheetState } from "./sheet-state";
+import { enrollmentFrom, firstDayIn, goingTo, type Going, type SheetState } from "./sheet-state";
 import { useLedger } from "./store";
 import { plural } from "./texts";
 import { GOING_FRESH_MS } from "./warm-renewal";
@@ -82,11 +82,12 @@ export function choose(
   answer: { kind: ContinuityKind; room: NextClass | null; today: string; byHand: boolean },
 ): SheetState {
   const { kind, room, today, byHand } = answer;
+  const { start } = enrollmentFrom(state, undefined);
   return goingTo(state, {
     going: answerWith(study, { kind, room }),
     name: room?.name ?? "",
     // In the same personalized class only the stage changes, and it changes now.
-    from: room && sameClass(study, room) ? today : (room?.opensOn ?? today),
+    from: room && !sameClass(study, room) ? firstDayIn(room, start) : today,
     byHand,
   });
 }

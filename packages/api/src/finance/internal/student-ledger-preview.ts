@@ -116,7 +116,10 @@ export async function previewStudentLedger(
   await takeBackReceipts(
     context,
     plansOf(student).flatMap((plan) =>
-      changedReceipts(plan.now?.receipts ?? [], plan.wanted?.receipts ?? []),
+      changedReceipts(plan.now?.receipts ?? [], plan.wanted?.receipts ?? []).map((receiptId) => ({
+        chargeId: plan.id,
+        receiptId,
+      })),
     ),
   );
   const misfit = await settleRest(context, ids);

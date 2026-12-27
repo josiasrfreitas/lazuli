@@ -22,10 +22,10 @@ import { enrollmentName, nameOf } from "./texts";
 import styles from "./panel.module.css";
 
 const KINDS: { id: LedgerKind; label: string }[] = [
-  { id: "MATERIAL", label: copyPt.ledgerBook },
-  { id: "ENROLLMENT_FEE", label: copyPt.ledgerEnrollmentFee },
-  { id: "TUITION", label: copyPt.ledgerTuition },
-  { id: "OTHER", label: copyPt.ledgerOther },
+  { id: "MATERIAL", label: copyPt.book },
+  { id: "ENROLLMENT_FEE", label: copyPt.enrollmentFee },
+  { id: "TUITION", label: copyPt.tuitionPayment },
+  { id: "OTHER", label: copyPt.payOther },
 ];
 const COUNT_DIGITS = 2;
 
@@ -105,7 +105,7 @@ export function AddPanel({ stageId = null }: { stageId?: string | null }): React
   };
   return (
     <Panel
-      action={copyPt.ledgerAdd}
+      action={copyPt.renewalGoFill}
       aside={
         <Button
           disabled={!ready || readOnly}
@@ -131,7 +131,7 @@ export function AddPanel({ stageId = null }: { stageId?: string | null }): React
     >
       <Choice
         hidden
-        label={copyPt.ledgerKind}
+        label={copyPt.type}
         onChange={(value) => set({ kind: value, cents: form.cents ?? undefined })}
         options={KINDS}
         value={kind}
@@ -202,7 +202,7 @@ function What({
   cents,
 }: PartProps & { times: number; cents: number | null }): ReactElement {
   const book = form.kind === "MATERIAL";
-  const each = times > 1 ? copyPt.ledgerAmountEach : copyPt.ledgerAmount;
+  const each = times > 1 ? copyPt.ledgerAmountEach : copyPt.amount;
   return (
     <div className={styles.grid}>
       <Field label={book ? copyPt.ledgerBookPrice : each}>
@@ -215,16 +215,16 @@ function What({
           />
         )}
       </Field>
-      <Field label={times > 1 ? copyPt.ledgerFirstDue : copyPt.ledgerDue}>
+      <Field label={times > 1 ? copyPt.value1StDueDate : copyPt.dueDate}>
         {(id) => <DateBox id={id} onCommit={(due) => set({ due })} value={form.due} />}
       </Field>
       {book ? null : (
-        <Field label={copyPt.ledgerDescription}>
+        <Field label={copyPt.description}>
           {(id) => (
             <Input
               id={id}
               onChange={(event) => set({ description: event.target.value })}
-              placeholder={copyPt.ledgerOptional}
+              placeholder={copyPt.optional}
               size="sm"
               value={form.description}
             />
@@ -262,7 +262,7 @@ function Belongs({
   else if (enrollment && form.choice === null)
     hint = formatMessage(copyPt.ledgerFallsIn, date(form.due), enrollmentName(enrollment));
   return (
-    <Field hint={hint} label={copyPt.ledgerEnrollment}>
+    <Field hint={hint} label={copyPt.enrollment}>
       {(id) => (
         <Pick
           id={id}
@@ -272,7 +272,7 @@ function Belongs({
             ...enrollments.map((item) => ({
               id: item.id,
               label: `${enrollmentName(item)}, ${formatMessage(
-                copyPt.ledgerFromTo,
+                copyPt.inicioAnswerMonths,
                 date(item.start),
                 date(item.end),
               )}`,
@@ -299,7 +299,7 @@ function AlreadyPaid({
       </label>
       {form.paid ? (
         <div className={`${styles.grid} ${styles.enter}`}>
-          <Field label={copyPt.ledgerReceived}>
+          <Field label={copyPt.received}>
             {(id) => (
               <Money
                 id={id}
@@ -318,7 +318,7 @@ function AlreadyPaid({
               />
             )}
           </Field>
-          <Field label={copyPt.ledgerMethod} wide>
+          <Field label={copyPt.form} wide>
             {(id) => (
               <MethodPick id={id} onChange={(method) => set({ method })} value={form.method} />
             )}

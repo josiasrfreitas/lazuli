@@ -12,7 +12,7 @@ const SHOWN = 4;
 
 /** Every saved change, with the value there was and the value there is, and its way back. */
 export function LogPanel(): ReactElement {
-  const { revert, locked } = useStore();
+  const { revert, saving } = useStore();
   const changes = useLedger().changes.toReversed();
   return (
     <Panel note={copyPt.ledgerLogNote} title={copyPt.ledgerLog}>
@@ -34,18 +34,18 @@ export function LogPanel(): ReactElement {
               ) : null}
             </ul>
             <Button
-              disabled={locked}
+              disabled={saving}
               onClick={() => revert(change)}
               size="sm"
               type="button"
               variant="link"
             >
-              {change.undone ? copyPt.ledgerRedo : copyPt.ledgerUndo}
+              {change.undone ? copyPt.scheduleRemakeApply : copyPt.undo}
             </Button>
             {index > 0 && !change.undone ? (
               <button
                 className={styles.link}
-                disabled={locked}
+                disabled={saving}
                 onClick={() => revert(change, true)}
                 type="button"
               >

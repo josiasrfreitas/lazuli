@@ -2,6 +2,7 @@ import type { Prisma } from "@lazuli/db";
 import type { GeneratedInstallment } from "@lazuli/domain";
 import type { FinanceCancelChargeInput } from "@lazuli/validators";
 import { TRPCError } from "@trpc/server";
+import { lockStudents } from "../../students/lock.js";
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { chargeDescription } from "./charge-source.js";
 import { assertNoActivePayment } from "./material-cancellation.js";
@@ -127,6 +128,7 @@ export async function updateOrder(input: {
   staffUserId: string;
 }): Promise<ChargeUpdate> {
   const { database, values, staffUserId } = input;
+  await lockChargeStudents(database, values);
   const charge = await lockCharge(database, values.orderId);
   if (charge.cancelledAt) throw orderLocked();
   assertNotBookSale(charge);
@@ -228,6 +230,19 @@ function payerOf(charge: Charge): PayerName {
 
 function studentOf({ contract, beneficiaries }: Charge): string | null {
   return contract?.studentId ?? beneficiaries[0]?.studentId ?? null;
+}
+
+/** Without a contract, whoever has the charge and whoever gets it are held before the order. */
+async function lockChargeStudents(
+  database: FinanceDatabase,
+  { orderId, beneficiaryStudentIds }: UpdateOrderInput,
+): Promise<void> {
+  const current = await database.orderBeneficiary.findMany({
+    where: { orderId, order: { contractId: null } },
+    select: { studentId: true },
+  });
+  if (current.length === 0) return;
+  await lockStudents(database, [...current.map((row) => row.studentId), ...beneficiaryStudentIds]);
 }
 
 async function assertPartiesKept(

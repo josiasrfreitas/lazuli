@@ -180,3 +180,26 @@ export function newCharge(change: Partial<LedgerCharge>): LedgerCharge {
     ...change,
   };
 }
+
+/** Another student with one open charge, of the same payer unless told otherwise. */
+export async function sibling(
+  scene: Pick<Scene, "tx" | "payerId">,
+): Promise<{ studentId: string; chargeId: string }> {
+  const student = await scene.tx.student.create({ data: { fullName: "Outro Aluno" } });
+  const order = await scene.tx.order.create({
+    data: {
+      payerId: scene.payerId,
+      kind: "OTHER",
+      principalAmountCents: 8_000,
+      startDate: new Date("2026-02-10"),
+      dueDay: 10,
+      installmentCount: 1,
+      beneficiaries: { create: { studentId: student.id } },
+      installments: {
+        create: { sequenceNumber: 1, amountCents: 8_000, dueDate: new Date("2026-02-10") },
+      },
+    },
+    include: { installments: true },
+  });
+  return { studentId: student.id, chargeId: order.installments[0]!.id };
+}

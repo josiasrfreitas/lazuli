@@ -35,7 +35,7 @@ import {
   withSpreadReceipt,
   withTermFrom,
   withTerms,
-  withoutReceipts,
+  withoutLastReceipt,
   type Account,
   type Charge,
   type ChargeStatus,
@@ -252,7 +252,7 @@ void test("choosing no fees never splits what is above into late fee and interes
 void test("credit goes back with the receipt it came from", () => {
   const paid = receive(ledger(), "dez", { on: "2026-12-10", cents: 26_500, answer: "next" });
   assert.equal(creditOf(row(paid, "jan")), 1500);
-  const { charges, enrollments } = withoutReceipts(paid, "dez");
+  const { charges, enrollments } = withoutLastReceipt(paid, "dez");
   assert.ok(sameFacts({ charges, enrollments }, ledger()));
 });
 
@@ -383,7 +383,7 @@ void test("undo, redo and going back never lose a newer change", () => {
   const both = recorded(paid, receive(paid, "dez", { on: "2026-12-10", cents: 22_500 }), "b");
   assert.ok(sameFacts(flipChange(flipChange(both, "a"), "a"), both));
   assert.ok(sameFacts(rewindTo(both, "a").charges, start.charges));
-  const again = recorded(paid, withoutReceipts(paid, "nov"), "c");
+  const again = recorded(paid, withoutLastReceipt(paid, "nov"), "c");
   // The first change was already changed again: there is nothing left to undo in it.
   assert.ok(sameFacts(flipChange(again, "a").charges, again.charges));
 });

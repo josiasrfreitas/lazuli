@@ -151,12 +151,12 @@ export function EnrollmentPanel({
               date(enrollment.end),
               date(ended),
             )
-          : formatMessage(copyPt.ledgerFromTo, date(enrollment.start), date(enrollment.end))
+          : formatMessage(copyPt.inicioAnswerMonths, date(enrollment.start), date(enrollment.end))
       }
       onSubmit={() => save(next, text)}
       sentence={changed ? sentence : ""}
       title={title}
-      {...(changed ? { action: copyPt.ledgerSaveChange } : {})}
+      {...(changed ? { action: copyPt.saveTransferToReview } : {})}
     >
       {enrollment.risk ? <Badge variant="warning">{copyPt.ledgerRiskFlagged}</Badge> : null}
       {credit > 0 ? (
@@ -226,7 +226,7 @@ function Ways({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
           type="button"
           variant="link"
         >
-          {copyPt.ledgerRenew}
+          {copyPt.renew}
         </Button>
         {enrollment.endedOn ? null : (
           <Button
@@ -235,7 +235,7 @@ function Ways({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
             type="button"
             variant="link"
           >
-            {copyPt.ledgerClose}
+            {copyPt.endAction}
           </Button>
         )}
       </div>
@@ -259,15 +259,15 @@ function Classes({
   const some = classes.length > 0;
   return (
     <section className={styles.part}>
-      <h3>{copyPt.ledgerClass}</h3>
+      <h3>{copyPt.class}</h3>
       {classes.map((stay) => (
         <Line key={stay.id} label={stay.name} strong={classes.length > 1 && stay.id === now?.id}>
-          {formatMessage(copyPt.ledgerSince, date(stay.from))}
+          {formatMessage(copyPt.formatSince3, date(stay.from))}
         </Line>
       ))}
       {swap ? (
         <div className={`${styles.grid} ${styles.enter}`}>
-          <Field label={some ? copyPt.ledgerNewClass : copyPt.ledgerWhichClass} wide>
+          <Field label={some ? copyPt.newClass : copyPt.ledgerWhichClass} wide>
             {(id) => (
               <Pick
                 id={id}
@@ -277,7 +277,7 @@ function Classes({
               />
             )}
           </Field>
-          <Field label={copyPt.ledgerStarting}>
+          <Field label={copyPt.from}>
             {(id) => (
               <DateBox
                 id={id}
@@ -302,7 +302,7 @@ function Classes({
           }
           type="button"
         >
-          {some ? copyPt.ledgerSwapClass : copyPt.ledgerChooseClass}
+          {some ? copyPt.renewalChangeRoom : copyPt.ledgerChooseClass}
         </button>
       )}
     </section>
@@ -326,7 +326,7 @@ function Agreement({
   const none = TERM_NAMES.every((name) => !terms[name]);
   return (
     <section className={styles.part}>
-      <h3>{copyPt.ledgerContract}</h3>
+      <h3>{copyPt.contract}</h3>
       {enrollment.agreed ? null : (
         <button
           className={styles.link}
@@ -338,7 +338,7 @@ function Agreement({
       )}
       {enrollment.agreed && charged ? (
         <div className={styles.grid}>
-          <Field label={copyPt.ledgerTuition}>
+          <Field label={copyPt.tuitionPayment}>
             {(id) => (
               <Money id={id} onChange={(value) => set({ monthly: value })} value={monthly} />
             )}

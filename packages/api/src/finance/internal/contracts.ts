@@ -247,6 +247,32 @@ function plannedBooksData(
   };
 }
 
+function agreedLateTerms(
+  values: CreateMonthlyContractInput,
+  terms: ReadyTerms,
+): Pick<
+  Prisma.ContractUncheckedCreateInput,
+  | "punctualityDiscountPct"
+  | "standardPunctualityDiscountPct"
+  | "fixedLateFeeCents"
+  | "interestRatePctMonthly"
+> {
+  const { settings } = terms;
+  return {
+    punctualityDiscountPct:
+      (values.scholarshipPct ?? 0) > 0 && terms.punctualityDiscountPct !== null
+        ? 0
+        : terms.punctualityDiscountPct,
+    standardPunctualityDiscountPct: terms.punctualityDiscountPct,
+    // Fine and interest are agreed per contract; the prior terms only suggest them.
+    fixedLateFeeCents: values.fixedLateFeeCents ?? settings.fixedLateFeeCents,
+    interestRatePctMonthly:
+      values.interestRatePctMonthly === undefined
+        ? settings.interestRatePctMonthly
+        : values.interestRatePctMonthly,
+  };
+}
+
 async function persistContract(input: PersistContractInput): Promise<ContractListRow> {
   const { database, values, terms } = input;
   const { settings, preview } = terms;
@@ -272,17 +298,7 @@ async function persistContract(input: PersistContractInput): Promise<ContractLis
     scholarshipAgreement: normalizedAgreement(values.scholarshipAgreement),
     tuitionCeilingCents: settings.tuitionCeilingCents,
     maximumDiscountPct: settings.maximumDiscountPct,
-    punctualityDiscountPct:
-      (values.scholarshipPct ?? 0) > 0 && terms.punctualityDiscountPct !== null
-        ? 0
-        : terms.punctualityDiscountPct,
-    standardPunctualityDiscountPct: terms.punctualityDiscountPct,
-    // Fine and interest are agreed per contract; the prior terms only suggest them.
-    fixedLateFeeCents: values.fixedLateFeeCents ?? settings.fixedLateFeeCents,
-    interestRatePctMonthly:
-      values.interestRatePctMonthly === undefined
-        ? settings.interestRatePctMonthly
-        : values.interestRatePctMonthly,
+    ...agreedLateTerms(values, terms),
     cancellationFeePct: settings.cancellationFeePct,
     ...plannedBooksData(values.books),
     orders: { create: orders },

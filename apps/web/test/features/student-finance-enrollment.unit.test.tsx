@@ -215,3 +215,43 @@ void test("the parts of a new enrollment can all be missing", async () => {
   assert.equal(pending.length, 2);
   assert.match(said(sheet()), /Total da matrícula/iu);
 });
+
+const OFFER: Wire = {
+  tuitionCeilingCents: 30_000,
+  maximumDiscountPct: 100,
+  punctualityDiscountPct: 10,
+  fixedLateFeeCents: 500,
+  interestRatePctMonthly: 2,
+  cancellationFeePct: 10,
+};
+const valueOf = (label: string): string => fieldOf(label, sheet()).value.replaceAll("\u00A0", " ");
+
+void test("a new contract starts from the school's terms, and they follow the tuition", async () => {
+  await openPage(() => withPayer(), {
+    answers: { ...BOOKS, "finance.readContractOffer": OFFER },
+  });
+  await settle(() => press("Nova matrícula"));
+  await waitFor("the terms", () => valueOf("Multa por atraso") === "R$ 5,00");
+  assert.equal(valueOf("Juros por mês"), "R$ 6,00");
+  assert.equal(valueOf("Desconto em dia"), "R$ 30,00");
+  // Nobody typed anything, so there is no draft to keep.
+  assert.doesNotMatch(said(sheet()), /Guardar rascunho/u);
+  await fill("Juros por mês", "700", sheet());
+  await settle(() => write("#mensalidade", "20000"));
+  assert.equal(valueOf("Desconto em dia"), "R$ 20,00");
+  assert.equal(valueOf("Juros por mês"), "R$ 7,00");
+  assert.match(said(sheet()), /Guardar rascunho/u);
+});
+
+void test("the class of a renewal starts with the enrollment, and says when it cannot", async () => {
+  await openPage(() => withPayer(), { answers: { ...BOOKS, "continuity.read": GOING } });
+  await settle(() => press("Renovar matrícula"));
+  await waitFor("the class", () => said(sheet()).includes("Aprovado"));
+  const since = (): HTMLInputElement =>
+    sheet().querySelector<HTMLInputElement>("[aria-label='Na turma desde']")!;
+  assert.equal(since().value, "10/03/2027");
+  await fill("1º vencimento", "10/04/2027", sheet());
+  assert.equal(since().value, "10/04/2027");
+  await fill("1º vencimento", "10/01/2028", sheet());
+  assert.match(said(sheet()), /recebe alunos de 22\/02\/2027 a 08\/08\/2027/u);
+});

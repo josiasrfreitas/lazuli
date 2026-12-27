@@ -19,6 +19,7 @@ export function Panel({
   aside,
   extra,
   closable = true,
+  saves = false,
 }: {
   title: string;
   note?: ReactNode;
@@ -34,11 +35,14 @@ export function Panel({
   extra?: ReactNode;
   /** "narrow" closes only where the panel covers the list. */
   closable?: boolean | "narrow";
+  /** Tasks that are not saved yet say so beside their button. */
+  saves?: boolean;
 }): ReactElement {
-  const { open, saving, locked, readOnly, failure, refresh } = useStore();
+  const { open, saving, readOnly, failure } = useStore();
+  const blocked = readOnly && !saves;
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    if (ready && !locked) onSubmit?.();
+    if (ready && !saving && !blocked) onSubmit?.();
   };
   return (
     <form
@@ -56,7 +60,7 @@ export function Panel({
         </div>
         {closable ? (
           <Button
-            aria-label={copyPt.ledgerCloseSheet}
+            aria-label={copyPt.close}
             className={closable === "narrow" ? styles.narrow : undefined}
             onClick={() => open({ kind: "home" })}
             size="icon-sm"
@@ -72,12 +76,7 @@ export function Panel({
         <footer>
           {failure ? (
             <p className={styles.failed} role="alert">
-              {failure === "conflict" ? copyPt.ledgerConflict : copyPt.ledgerSaveFailed}{" "}
-              {failure === "conflict" ? (
-                <button className={styles.link} onClick={refresh} type="button">
-                  {copyPt.ledgerRefresh}
-                </button>
-              ) : null}
+              {failure === "failed" ? copyPt.ledgerSaveFailed : failure.text}
             </p>
           ) : null}
           {sentence ? (
@@ -86,10 +85,10 @@ export function Panel({
             </p>
           ) : null}
           {extra}
-          {action && readOnly ? <p className={styles.quiet}>{copyPt.ledgerReadOnly}</p> : null}
+          {action && blocked ? <p className={styles.quiet}>{copyPt.ledgerReadOnly}</p> : null}
           {action ? (
             <Button
-              disabled={!ready || readOnly}
+              disabled={!ready || blocked}
               loading={saving}
               size="sm"
               type="submit"

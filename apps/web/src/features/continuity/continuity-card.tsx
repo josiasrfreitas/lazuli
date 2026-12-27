@@ -8,9 +8,12 @@ import { trpc } from "~/lib/trpc";
 import { ContinuityAction } from "./continuity-action";
 import {
   contractSituation,
+  openProposal,
   plannedClass,
+  scheduledMove,
   targetStageId,
   type Continuity,
+  type ContractSituation,
   type Study,
 } from "./continuity-model";
 import { roomSchedule } from "./class-options";
@@ -41,32 +44,57 @@ export function ContinuityCard({
         </Button>
       </div>
     );
-  const plan = query.data && study ? nextPlan(query.data, study) : null;
+  return <CardBody studentId={studentId} data={query.data} study={study} arrival={arrival} />;
+}
+
+function CardBody({
+  studentId,
+  data,
+  study,
+  arrival,
+}: {
+  studentId: string;
+  data: Continuity | undefined;
+  study: Study | undefined;
+  arrival: ReturnType<typeof useArrival>;
+}): ReactElement {
+  const plan = data && study ? nextPlan(data, study) : null;
+  const move = data && study?.move && mayUndo(study.move, data.today) ? study.move : null;
   return (
     <section className={styles.card} aria-label={copyPt.renewalNextRoom} aria-busy={!plan}>
-      <div className={styles.cardText}>
-        <h4>{copyPt.renewalNextRoom}</h4>
-        <p className={cn(styles.cardValue, arrival)}>
-          {plan ? plan.title : <InlineSkeleton className="w-40" />}
-        </p>
-        <p className={cn(styles.meta, arrival)}>
-          {plan ? plan.detail : <InlineSkeleton className="w-56" />}
-        </p>
-        {plan && plan.pending.length > 0 && (
-          <ul className={cn(styles.pending, arrival)}>
-            {plan.pending.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <PlanText plan={plan} arrival={arrival} />
       <div className={styles.cardActions}>
-        {study?.move && mayUndo(study.move, query.data!.today) && (
-          <UndoMove studentId={studentId} move={study.move} />
-        )}
+        {move && <UndoMove studentId={studentId} move={move} />}
         <ContinuityAction studentId={studentId} progressId={study?.progressId} />
       </div>
     </section>
+  );
+}
+
+function PlanText({
+  plan,
+  arrival,
+}: {
+  plan: Plan | null;
+  arrival: ReturnType<typeof useArrival>;
+}): ReactElement {
+  return (
+    <div className={styles.cardText}>
+      <h4>{copyPt.renewalNextRoom}</h4>
+      <p className={cn(styles.cardValue, arrival)}>
+        {plan ? plan.title : <InlineSkeleton className="w-40" />}
+      </p>
+      <p className={cn(styles.meta, arrival)}>
+        {plan ? plan.detail : <InlineSkeleton className="w-56" />}
+      </p>
+      {plan && plan.pending.length > 0 && (
+        <ul className={cn(styles.pending, arrival)}>
+          {plan.pending.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -80,9 +108,7 @@ function mayUndo(move: NonNullable<Study["move"]>, today: string): boolean {
 type Plan = { title: ReactNode; detail: string; pending: string[] };
 
 function nextPlan(data: Continuity, study: Study): Plan {
-  const { move, proposal, nextStage } = study;
-  const scheduled = move?.scheduled ? move : null;
-  const agreed = proposal && !proposal.declined ? proposal : null;
+  const scheduled = scheduledMove(study);
   const { room } = plannedClass(study, data.classes);
   const pending = pendingItems(data, { study, room, from: scheduled?.effectiveDate });
   if (scheduled)
@@ -99,61 +125,70 @@ function nextPlan(data: Continuity, study: Study): Plan {
     return {
       title: room.stage ?? room.name,
       detail: formatMessage(
-        agreed?.confirmed ? copyPt.formatContinuityAgreed : copyPt.formatContinuityProposed,
+        openProposal(study)?.confirmed
+          ? copyPt.formatContinuityAgreed
+          : copyPt.formatContinuityProposed,
         roomSchedule(room),
         room.semester,
       ),
       pending,
     };
-  return {
-    title: copyPt.tbd,
-    detail: [
-      move &&
-        formatMessage(
-          copyPt.formatContinuityCameFrom,
-          move.className,
-          formatDateOnlyBR(move.effectiveDate),
-        ),
-      nextStage
-        ? formatMessage(copyPt.formatContinuityNextStage, nextStage.name)
-        : formatMessage(copyPt.formatContinuityLastStage, study.stage.name),
-    ]
-      .filter(Boolean)
-      .join(" "),
-    pending,
-  };
+  return { title: copyPt.tbd, detail: undecidedDetail(study), pending };
 }
 
-function pendingItems(
-  data: Continuity,
-  {
-    study,
-    room,
-    from,
-  }: { study: Study; room: Continuity["classes"][number] | null; from: string | undefined },
-): string[] {
-  const { finance, today, ownedStageIds } = data;
-  if (!finance) return [];
-  const start = from ?? room?.opensOn ?? today;
-  const situation = contractSituation(finance.contracts, {
+function undecidedDetail({ move, nextStage, stage }: Study): string {
+  const next = nextStage
+    ? formatMessage(copyPt.formatContinuityNextStage, nextStage.name)
+    : formatMessage(copyPt.formatContinuityLastStage, stage.name);
+  if (!move) return next;
+  const cameFrom = formatMessage(
+    copyPt.formatContinuityCameFrom,
+    move.className,
+    formatDateOnlyBR(move.effectiveDate),
+  );
+  return `${cameFrom} ${next}`;
+}
+
+type NextStep = {
+  study: Study;
+  room: Continuity["classes"][number] | null;
+  from: string | undefined;
+};
+
+function pendingItems(data: Continuity, next: NextStep): string[] {
+  if (!data.finance) return [];
+  const { overdueCents } = data.finance;
+  const overdue =
+    overdueCents > 0
+      ? formatMessage(copyPt.formatContinuityOverdue, formatBRLFromCents(overdueCents))
+      : null;
+  return [pendingContract(data, next), pendingBook(data, next), overdue].filter(
+    (item) => item !== null,
+  );
+}
+
+function nextSituation(
+  { finance, today }: Continuity,
+  { study, room, from }: NextStep,
+): ContractSituation {
+  return contractSituation(finance?.contracts ?? [], {
     today,
-    from: start,
+    from: from ?? room?.opensOn ?? today,
     through: room?.semesterEnd ?? study.semesterEnd,
   });
-  const contract = ((): string | null => {
-    // Without a next class there is no later date to compare: the end is said either way.
-    if (situation.status === "COVERED" && (room || from || !situation.lastEnd)) return null;
-    return situation.lastEnd
-      ? formatMessage(copyPt.formatContinuityContractUntil, formatDateOnlyBR(situation.lastEnd))
-      : copyPt.noContract;
-  })();
-  const stageId = room
-    ? targetStageId(study, { kind: study.proposal?.kind ?? "ADVANCE", room })
-    : null;
-  const book = stageId && !ownedStageIds.includes(stageId) ? copyPt.continuityBookMissing : null;
-  const overdue =
-    finance.overdueCents > 0
-      ? formatMessage(copyPt.formatContinuityOverdue, formatBRLFromCents(finance.overdueCents))
-      : null;
-  return [contract, book, overdue].filter((item) => item !== null);
+}
+
+function pendingContract(data: Continuity, next: NextStep): string | null {
+  const { status, lastEnd } = nextSituation(data, next);
+  // Without a next class there is no later date to compare: the end is said either way.
+  if (status === "COVERED" && (next.room || next.from || !lastEnd)) return null;
+  return lastEnd
+    ? formatMessage(copyPt.formatContinuityContractUntil, formatDateOnlyBR(lastEnd))
+    : copyPt.noContract;
+}
+
+function pendingBook({ ownedStageIds }: Continuity, { study, room }: NextStep): string | null {
+  if (!room) return null;
+  const stageId = targetStageId(study, { kind: study.proposal?.kind ?? "ADVANCE", room });
+  return stageId && !ownedStageIds.includes(stageId) ? copyPt.continuityBookMissing : null;
 }

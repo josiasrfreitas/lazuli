@@ -21,6 +21,7 @@ import {
   type LedgerTerms,
   type Receipt,
 } from "@lazuli/domain/student-ledger";
+import { priceAfterDiscountCents } from "@lazuli/domain";
 import type { ContinuityMoveInput } from "@lazuli/validators";
 import type { BookChoice } from "./books";
 import type { Payer } from "./payer-pick";
@@ -65,8 +66,17 @@ export type SheetState = {
   books: Record<string, string>;
   /** Asked only when the record has nobody. */
   payer: Payer | null;
+  /** The school's terms, once a new contract started from them. */
+  offer: SchoolTerms | null;
 };
-const NOT_ASKED = { going: null, goingByHand: false, books: {}, payer: null };
+/** What the school offers a new contract: the tuition, and the terms that go with any tuition. */
+export type SchoolTerms = {
+  monthly: number;
+  lateFee: number | null;
+  interestPct: number;
+  punctualityPct: number;
+};
+const NOT_ASKED = { going: null, goingByHand: false, books: {}, payer: null, offer: null };
 export type SheetDraft = { target: SheetTarget; state: SheetState };
 
 const YEAR = 12;
@@ -222,11 +232,41 @@ export function replan(
   };
 }
 
+const WHOLE = 100;
+function termsFor(
+  { lateFee, interestPct, punctualityPct }: SchoolTerms,
+  monthly: number,
+): LedgerTerms {
+  return {
+    ...NO_TERMS,
+    lateFee,
+    interest: Math.round((monthly * interestPct) / WHOLE),
+    punctuality: monthly - priceAfterDiscountCents(monthly, punctualityPct),
+  };
+}
+/** Late as it may arrive, the offer never replaces an amount or a term somebody wrote. */
+export function withOffer(state: SheetState, offer: SchoolTerms | null): SheetState {
+  const blankTerms = TERM_NAMES.every((name) => state.terms[name] === null);
+  if (!offer || !state.agreed || state.monthly !== null || !blankTerms) return state;
+  const { monthly } = offer;
+  const priced = withAmount(state, monthly, false);
+  return { ...priced, offer, terms: termsFor(offer, monthly) };
+}
+/** The school's percentages follow the tuition, except where another amount was typed. */
+function followingTerms({ offer, terms, monthly: old }: SheetState, monthly: number): LedgerTerms {
+  if (!offer) return terms;
+  const [was, is] = [termsFor(offer, old ?? 0), termsFor(offer, monthly)];
+  const kept = { ...terms };
+  for (const name of TERM_NAMES) if (terms[name] === was[name]) kept[name] = is[name];
+  return kept;
+}
+
 export function withAmount(state: SheetState, monthly: number | null, fixing: boolean): SheetState {
   const old = state.monthly ?? 0;
   return {
     ...state,
     monthly,
+    terms: followingTerms(state, monthly ?? 0),
     rows: state.rows.map((row) =>
       row.kind === "TUITION" && row.cents === old && !(fixing && hasReceipt(row))
         ? reshape(row, { cents: monthly ?? 0 }, state.today)
@@ -377,6 +417,10 @@ export function unfinished(state: SheetState, known: SheetState): Charge | null 
         (cents === 0 || (kind === "MATERIAL" && !description.trim())),
     ) ?? null
   );
+}
+/** With the enrollment, or later when the class only opens after it. */
+export function firstDayIn({ opensOn }: { opensOn: string }, start: string): string {
+  return start > opensOn ? start : opensOn;
 }
 /** The class takes students only between these days. */
 export function outsideRoom({ going, classes: [stay] }: SheetState): Going["room"] {

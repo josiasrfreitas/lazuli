@@ -23,11 +23,11 @@ const LOOSE = "loose";
 const FADE = 160;
 type Filter = "all" | "due" | LedgerKind;
 const FILTERS: { id: Filter; label: string }[] = [
-  { id: "all", label: copyPt.ledgerAll },
-  { id: "due", label: copyPt.ledgerToReceive },
-  { id: "TUITION", label: copyPt.ledgerTuitions },
-  { id: "MATERIAL", label: copyPt.ledgerBooks },
-  { id: "ENROLLMENT_FEE", label: copyPt.ledgerFees },
+  { id: "all", label: copyPt.all },
+  { id: "due", label: copyPt.receivable },
+  { id: "TUITION", label: copyPt.tuitionPayments },
+  { id: "MATERIAL", label: copyPt.books },
+  { id: "ENROLLMENT_FEE", label: copyPt.feesLabelAlt },
   { id: "OTHER", label: copyPt.ledgerLooseMany },
 ];
 const EMPTY: LedgerFacts = { enrollments: [], charges: [] };
@@ -138,15 +138,9 @@ export function Statement(): ReactElement {
   );
   const blank = ledger?.charges.length === 0 && list.groups.length === 0;
   return (
-    <section aria-label={copyPt.ledgerListLabel} className={styles.card}>
+    <section aria-label={copyPt.collectionsAndReceipts} className={styles.card}>
       <div className={styles.toolbar}>
-        <Choice
-          hidden
-          label={copyPt.ledgerShow}
-          onChange={setFilter}
-          options={FILTERS}
-          value={filter}
-        />
+        <Choice hidden label={copyPt.show} onChange={setFilter} options={FILTERS} value={filter} />
         <Button
           disabled={!ledger}
           onClick={() => open({ kind: "add" })}
@@ -160,18 +154,18 @@ export function Statement(): ReactElement {
       <div className={styles.scroll}>
         <Table
           aria-busy={!ledger}
-          aria-label={copyPt.ledgerCharges}
+          aria-label={copyPt.charges}
           className={styles.table}
           density="dense"
         >
           <TableHeader sticky>
             <TableRow interactive={false}>
               <TableHead className="w-10" />
-              <TableHead>{copyPt.ledgerCharge}</TableHead>
-              <TableHead className="w-28">{copyPt.ledgerDue}</TableHead>
-              <TableHead className="w-28 text-right">{copyPt.ledgerAmount}</TableHead>
-              <TableHead className="w-48 pl-6">{copyPt.ledgerReceived}</TableHead>
-              <TableHead className="w-60">{copyPt.ledgerSituation}</TableHead>
+              <TableHead>{copyPt.charge}</TableHead>
+              <TableHead className="w-28">{copyPt.dueDate}</TableHead>
+              <TableHead className="w-28 text-right">{copyPt.amount}</TableHead>
+              <TableHead className="w-48 pl-6">{copyPt.received}</TableHead>
+              <TableHead className="w-60">{copyPt.status}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -183,7 +177,7 @@ export function Statement(): ReactElement {
           <div className={styles.blank} role="alert">
             <p>{copyPt.ledgerLoadFailed}</p>
             <Button onClick={load.retry} size="sm" type="button" variant="secondary">
-              {copyPt.ledgerTryAgain}
+              {copyPt.tryAgain}
             </Button>
           </div>
         ) : null}
@@ -259,7 +253,7 @@ function Groups({
 
 /** The last thing that was done, always with its way back. */
 function Foot(): ReactElement {
-  const { ledger, open, revert, locked, readOnly } = useStore();
+  const { ledger, open, revert, saving } = useStore();
   const last = ledger?.changes.findLast(({ undone }) => !undone);
   return (
     <div aria-live="polite" className={styles.foot}>
@@ -267,17 +261,17 @@ function Foot(): ReactElement {
         <>
           <p key={last.id}>{last.text}</p>
           <Button
-            disabled={locked}
+            disabled={saving}
             onClick={() => revert(last)}
             size="sm"
             type="button"
             variant="link"
           >
-            <Undo2 aria-hidden="true" /> {copyPt.ledgerUndo}
+            <Undo2 aria-hidden="true" /> {copyPt.undo}
           </Button>
         </>
       ) : (
-        <p>{readOnly ? copyPt.ledgerReadOnly : copyPt.ledgerCanUndo}</p>
+        <p>{copyPt.ledgerCanUndo}</p>
       )}
       <Button
         disabled={!ledger}

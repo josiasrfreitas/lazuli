@@ -77,8 +77,16 @@ export function remainingOf(account: Account): number {
   if (!isPartial(account)) return 0;
   return Math.max(0, balanceOf(account) - (account.charge.settled?.pending ?? 0));
 }
+/** The credit of other charges was worth all of it, so there is no receipt of its own. */
+export function isCoveredByCredit({
+  charge,
+  enrollment,
+}: Pick<Account, "charge" | "enrollment">): boolean {
+  return !isPaid(charge) && creditOf(charge) > 0 && baseOf(charge, enrollment) === 0;
+}
 /** Whether money can still come in for it. */
 export function takesMoney(account: Account): boolean {
+  if (isCoveredByCredit(account)) return false;
   return !account.charge.canceled && (!isPaid(account.charge) || isPartial(account));
 }
 
@@ -117,7 +125,7 @@ export function expectedOn({ charge, enrollment, history }: Account, on: string)
   const punctual = late
     ? quoteSettlement({ ...input, grantDiscountAnyDate: true }).discountCents
     : quote.discountCents;
-  const paidOn = charge.receipts.at(-1)?.on ?? "";
+  const paidOn = charge.receipts.findLast((row) => row.on <= on)?.on ?? "";
   return {
     base: settlementCents + quote.discountCents - owed,
     punctual,
@@ -167,6 +175,7 @@ export function chargeStatus(account: Account, today: string): ChargeStatus {
   const { charge } = account;
   if (charge.canceled) return "canceled";
   if (isPaid(charge)) return isPartial(account) ? "partial" : "paid";
+  if (isCoveredByCredit(account)) return "paid";
   return lastOnTime(charge.due) < today ? "late" : "open";
 }
 export function owedToday(account: Account, today: string): number {

@@ -12,6 +12,14 @@ export async function lockStudent(database: LockDatabase, id: string): Promise<v
   await database.$queryRaw`SELECT id FROM "Student" WHERE id = ${id}::uuid FOR UPDATE`;
 }
 
+/**
+ * For a debt written straight on a student, without a contract row to hold. Taken before the
+ * student is read: a deletion in progress finishes first, and a later one sees the debt.
+ */
+export async function lockStudents(database: LockDatabase, ids: string[]): Promise<void> {
+  for (const id of [...new Set(ids)].toSorted()) await lockStudent(database, id);
+}
+
 export async function lockStudentContracts(database: LockDatabase, id: string): Promise<void> {
   await lockStudent(database, id);
   await database.$queryRaw`

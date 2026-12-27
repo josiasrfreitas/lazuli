@@ -7,6 +7,7 @@ import {
   chargeStatus,
   classNow,
   expectedOn,
+  isCoveredByCredit,
   isPaid,
   owedToday,
   creditOf,
@@ -72,28 +73,28 @@ function useInSight(current: boolean): RefObject<HTMLTableRowElement | null> {
 function situation(account: Account, today: string): { text: string; detail?: string } {
   switch (chargeStatus(account, today)) {
     case "canceled":
-      return { text: copyPt.ledgerCanceled };
+      return { text: copyPt.cancelledFeminine };
     case "partial": {
       const { total, lateFee, interest } = expectedOn(account, today);
       return {
         text: copyPt.ledgerPartial,
         detail: formatMessage(
-          lateFee + interest > 0 ? copyPt.ledgerMissingWithInterest : copyPt.ledgerMissing,
+          lateFee + interest > 0 ? copyPt.ledgerMissingWithInterest : copyPt.formatPayTotalMissing,
           money(total),
         ),
       };
     }
     case "paid":
-      return { text: copyPt.ledgerPaid };
+      return { text: copyPt.paidFeminine };
     case "late": {
       const { days } = expectedOn(account, today);
       return {
         text: plural(days, [copyPt.ledgerDueDaysOne, copyPt.ledgerDueDaysMany]),
-        detail: formatMessage(copyPt.ledgerTodayAmount, money(owedToday(account, today))),
+        detail: formatMessage(copyPt.ledgerOwesToday, money(owedToday(account, today))),
       };
     }
     default:
-      return { text: copyPt.ledgerUpcoming };
+      return { text: copyPt.upcoming };
   }
 }
 
@@ -153,7 +154,7 @@ export const ChargeRow = memo(function ChargeRow({
     >
       <TableCell>
         <Checkbox
-          aria-label={formatMessage(copyPt.ledgerSelect, chargeLabel(charge))}
+          aria-label={formatMessage(copyPt.formatSelect, chargeLabel(charge))}
           checked={chosen}
           disabled={idle}
           onCheckedChange={() => toggle([charge.id], !chosen)}
@@ -180,7 +181,7 @@ export const ChargeRow = memo(function ChargeRow({
         {last ? (
           <Ink pencil={moved("receipts")}>
             {money(receivedOf(charge))}{" "}
-            <small>{formatMessage(copyPt.ledgerOn, date(last.on))}</small>
+            <small>{formatMessage(copyPt.formatIn2, date(last.on))}</small>
           </Ink>
         ) : null}
       </TableCell>
@@ -220,7 +221,9 @@ export function GroupRow({
   const all = ids.length > 0 && ids.every((id) => picked.includes(id));
   const name = enrollment ? enrollmentTitle(enrollment) : copyPt.ledgerNoEnrollment;
   const tuition = rows.filter(({ kind, canceled }) => kind === "TUITION" && !canceled);
-  const paid = tuition.filter((row) => isPaid(row)).length;
+  const paid = tuition.filter(
+    (row) => isPaid(row) || isCoveredByCredit({ charge: row, enrollment: enrollment ?? undefined }),
+  ).length;
   return (
     <TableRow className={styles.group} interactive={false} ref={row} selected={current}>
       <TableCell>
@@ -236,7 +239,7 @@ export function GroupRow({
         <div>
           <button
             aria-expanded={!folded}
-            aria-label={formatMessage(folded ? copyPt.ledgerUnfold : copyPt.ledgerFold, name)}
+            aria-label={formatMessage(folded ? copyPt.formatOpen : copyPt.ledgerFold, name)}
             className={styles.fold}
             onClick={onFold}
             type="button"
@@ -255,7 +258,7 @@ export function GroupRow({
           ) : (
             <strong>{name}</strong>
           )}
-          {enrollment?.endedOn ? <Badge variant="neutral">{copyPt.ledgerEnded}</Badge> : null}
+          {enrollment?.endedOn ? <Badge variant="neutral">{copyPt.closed}</Badge> : null}
           {(enrollment ? pendingParts(enrollment) : []).map((text) => (
             <Badge key={text} variant="warning">
               {text}
@@ -264,8 +267,8 @@ export function GroupRow({
           {enrollment?.risk ? <Badge variant="warning">{copyPt.ledgerRisk}</Badge> : null}
           <span className={styles.tally}>
             {enrollment && tuition.length > 0
-              ? formatMessage(copyPt.ledgerPaidOf, paid, tuition.length)
-              : plural(rows.length, [copyPt.ledgerChargeOne, copyPt.ledgerChargeMany])}
+              ? formatMessage(copyPt.formatOfPaid, paid, tuition.length)
+              : plural(rows.length, [copyPt.ledgerChargeOne, copyPt.formatPayCharges])}
           </span>
         </div>
       </TableCell>
@@ -292,7 +295,7 @@ function GroupFacts({
         </Ink>
       ) : null}
       <Ink pencil={period}>
-        {formatMessage(copyPt.ledgerFromTo, date(enrollment.start), date(enrollment.end))}
+        {formatMessage(copyPt.inicioAnswerMonths, date(enrollment.start), date(enrollment.end))}
       </Ink>
     </>
   );

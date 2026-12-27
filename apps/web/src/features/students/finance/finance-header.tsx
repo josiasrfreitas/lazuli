@@ -5,6 +5,7 @@ import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/for
 import { ledgerSummary, yearOf } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { useWarmTerms } from "./school-terms";
 import { preloadSheet } from "./sheet-frame";
 import { useStore } from "./store";
 import { useWarmRenewal } from "./warm-renewal";
@@ -13,6 +14,7 @@ import styles from "./student-finance.module.css";
 /** What is owed, what comes next and what came in; it follows the change being typed. */
 export function FinanceHeader(): ReactElement {
   const { ledger, proposal, open, openSheet, draft, today } = useStore();
+  const warmTerms = useWarmTerms();
   const warmRenewal = useWarmRenewal();
   const facts = ledger ? ledgerSummary(proposal ?? ledger, today) : null;
   const oldest = ledger ? ledgerSummary(ledger, today).oldest : null;
@@ -24,7 +26,7 @@ export function FinanceHeader(): ReactElement {
           label={
             facts && facts.lateCount > 0
               ? formatMessage(copyPt.ledgerOverdueIn, facts.lateCount)
-              : copyPt.ledgerOverdue
+              : copyPt.overdue3
           }
           late={facts !== null && facts.late > 0}
         >
@@ -32,12 +34,10 @@ export function FinanceHeader(): ReactElement {
         </Figure>
         <Figure
           label={
-            facts?.next
-              ? formatMessage(copyPt.ledgerNextOn, date(facts.next.due))
-              : copyPt.ledgerNext
+            facts?.next ? formatMessage(copyPt.ledgerNextOn, date(facts.next.due)) : copyPt.next
           }
         >
-          {facts && (facts.next ? money(facts.nextCents) : copyPt.ledgerNone)}
+          {facts && (facts.next ? money(facts.nextCents) : copyPt.none2)}
         </Figure>
         <Figure label={formatMessage(copyPt.ledgerReceivedIn, yearOf(today))}>
           {facts && money(facts.received)}
@@ -52,7 +52,11 @@ export function FinanceHeader(): ReactElement {
         <Button
           disabled={!ledger}
           onClick={() => openSheet({ mode: "new", enrollmentId: null })}
-          onPointerEnter={preloadSheet}
+          onFocus={warmTerms}
+          onPointerEnter={() => {
+            preloadSheet();
+            warmTerms();
+          }}
           size="sm"
           variant="secondary"
         >

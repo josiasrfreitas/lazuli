@@ -33,7 +33,10 @@ const room = (key: string, change: Partial<ContinuityCandidate> = {}): Continuit
   slots: evening,
   ...change,
 });
-const order = (kind: "ADVANCE" | "REPEAT" | "TRANSFER", rooms: ContinuityCandidate[]) => {
+const order = (
+  kind: "ADVANCE" | "REPEAT" | "TRANSFER",
+  rooms: ContinuityCandidate[],
+): (string | null)[] => {
   const { suggested, classes } = rankContinuityClasses({ origin, kind }, rooms);
   return [suggested?.key ?? null, ...classes.map((item) => item.key)];
 };

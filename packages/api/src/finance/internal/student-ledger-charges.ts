@@ -6,6 +6,7 @@ import { saveSaleTotals } from "./restructure-sale.js";
 import { numberByDueDate, saveOrder } from "./restructure-save.js";
 import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
 import { chargeTitle } from "./student-ledger-facts.js";
+import { createLedgerOrder, NO_LINK } from "./student-ledger-orders.js";
 import { linkOf, recordEnrollment, type ChargeLink } from "./student-ledger-registration.js";
 import { writeTerms } from "./student-ledger-terms.js";
 import { toDateOnly } from "./shared.js";
@@ -18,8 +19,8 @@ type Change = { plan: ChargePlan; now: LedgerCharge; wanted: LedgerCharge };
 
 const NOON = "T15:00:00Z";
 
-/** Brings back a charge that was removed, with everything it had; false when it never existed. */
-export async function restoreCharge(context: LedgerContext, id: string): Promise<boolean> {
+/** Brings back a charge that was removed, with everything it had; null when it never existed. */
+async function restoreCharge(context: LedgerContext, id: string): Promise<string | null> {
   const { database, actor, studentId } = context;
   const row = await database.installment.findFirst({
     where: { id, deletedAt: {} },
@@ -34,7 +35,7 @@ export async function restoreCharge(context: LedgerContext, id: string): Promise
       },
     },
   });
-  if (!row) return false;
+  if (!row) return null;
   const { contract, beneficiaries } = row.order;
   const owners = [contract?.studentId, ...beneficiaries.map((owner) => owner.studentId)];
   if (!row.deletedAt || !owners.includes(studentId))
@@ -49,70 +50,87 @@ export async function restoreCharge(context: LedgerContext, id: string): Promise
     where: { id },
     data: { ...back, sequenceNumber: (_max.sequenceNumber ?? 0) + 1 },
   });
-  return true;
+  return row.orderId;
 }
 
-function assertNewCharge({ kind, cents, extended, canceled }: LedgerCharge, title: string): void {
-  if (kind === "MATERIAL") throw badRequest(`${title}: o livro entra pelo catálogo.`);
+/** Brings back the charges on record among these, numbered by date again. */
+export async function restoreCharges(context: LedgerContext, ids: string[]): Promise<boolean> {
+  const { database, actor } = context;
+  const orderIds = new Set<string>();
+  for (const id of ids) {
+    const orderId = await restoreCharge(context, id);
+    if (orderId) orderIds.add(orderId);
+  }
+  for (const orderId of orderIds)
+    await numberByDueDate(database, { orderId, staffUserId: actor.id, previous: new Map() });
+  return orderIds.size > 0;
+}
+
+function assertNewCharge({ cents, extended, canceled }: LedgerCharge, title: string): void {
   if (cents <= 0) throw badRequest(`${title}: informe um valor maior que zero.`);
   if (extended || canceled) throw badRequest(`${title}: uma cobrança nova começa em aberto.`);
 }
 
-const NO_LINK: ChargeLink = { contractId: null, registrationId: null };
-
-function requiredPayer(payerId: string | undefined): string {
-  if (!payerId) throw badRequest("Escolha quem paga a cobrança nova e salve de novo.");
-  return payerId;
-}
-
-/** The order the contract's tuitions are in; a contract without one gets it with this charge. */
+/** The order the contract's tuitions are in; without one, it comes with this charge. */
 async function tuitionOrder(
   { database }: LedgerContext,
-  { charge, link }: { charge: LedgerCharge; link: ChargeLink },
+  { contractId }: ChargeLink,
 ): Promise<string | null> {
-  if (!link.contractId)
-    throw badRequest(
-      `${chargeTitle(charge)}: a mensalidade precisa de uma matrícula com contrato.`,
-    );
+  if (!contractId) return null;
   const order = await database.order.findFirst({
-    where: { contractId: link.contractId, kind: "TUITION", cancelledAt: null },
+    where: { contractId, kind: "TUITION", cancelledAt: null },
     orderBy: { createdAt: "desc" },
     select: { id: true },
   });
   return order?.id ?? null;
 }
 
-async function orderFor(
+/** Installments of one fee or of one typed book are one order; anything else is so much each time. */
+const sharedKey = ({ kind, enrollmentId, description }: LedgerCharge): string | null =>
+  kind === "ENROLLMENT_FEE" || kind === "MATERIAL"
+    ? [kind, enrollmentId ?? "", description].join("|")
+    : null;
+
+type NewOwed = { charge: LedgerCharge; payerId: string | undefined };
+
+async function tuitionOrderFor(
   context: LedgerContext,
-  { charge, payerId }: { charge: LedgerCharge; payerId: string | undefined },
+  { charge: { id, due, cents }, payerId, link }: NewOwed & { link: ChargeLink },
 ): Promise<string> {
-  const { database, actor, studentId } = context;
-  const link = charge.enrollmentId ? await linkOf(context, charge.enrollmentId) : NO_LINK;
-  const tuition = charge.kind === "TUITION" ? await tuitionOrder(context, { charge, link }) : null;
-  if (tuition) return tuition;
-  const by = { createdById: actor.id, updatedById: actor.id };
-  const due = toDateOnly(charge.due);
-  const { id } = await database.order.create({
-    data: {
-      kind: charge.kind,
-      description: charge.kind === "TUITION" ? null : charge.description || null,
-      ...(link.contractId
-        ? { contractId: link.contractId }
-        : {
-            payerId: requiredPayer(payerId),
-            registrationId: link.registrationId,
-            beneficiaries: { create: { studentId, ...by } },
-          }),
-      principalAmountCents: charge.cents,
-      startDate: due,
-      firstDueDate: due,
-      dueDay: due.getUTCDate(),
-      installmentCount: 1,
-      ...by,
-    },
-    select: { id: true },
+  const known = await tuitionOrder(context, link);
+  if (known) return known;
+  const order = {
+    kind: "TUITION" as const,
+    description: null,
+    link,
+    payerId,
+    due,
+    cents,
+    count: 1,
+  };
+  // The first tuition of a contract is the contract's own.
+  return createLedgerOrder(context, link.contractId ? order : { ...order, commandId: id });
+}
+
+async function orderFor(context: LedgerContext, { charge, payerId }: NewOwed): Promise<string> {
+  const { id, kind, description, due, cents, enrollmentId } = charge;
+  const shared = sharedKey(charge);
+  const known = context.orders.get(id) ?? (shared && context.orders.get(shared));
+  if (known) return known;
+  const link = enrollmentId ? await linkOf(context, enrollmentId) : NO_LINK;
+  if (kind === "TUITION") return tuitionOrderFor(context, { charge, payerId, link });
+  const orderId = await createLedgerOrder(context, {
+    kind,
+    description: description || null,
+    link,
+    payerId,
+    due,
+    cents,
+    count: 1,
+    commandId: id,
   });
-  return id;
+  if (shared) context.orders.set(shared, orderId);
+  return orderId;
 }
 
 export async function createCharge(
@@ -395,7 +413,8 @@ const sameTerms = (
 async function recordTargets(context: LedgerContext, plans: ChargePlan[]): Promise<void> {
   const known = new Map<string, LedgerEnrollment>();
   for (const { wanted, enrollment } of plans)
-    if (wanted && enrollment && wanted.kind !== "TUITION") known.set(enrollment.id, enrollment);
+    if (wanted && enrollment && !(wanted.kind === "TUITION" && enrollment.contractId))
+      known.set(enrollment.id, enrollment);
   for (const enrollment of known.values()) await recordEnrollment(context, enrollment);
 }
 
@@ -412,8 +431,8 @@ async function refreshOrders(context: LedgerContext, orderIds: Set<string>): Pro
         _count: { select: { installments: { where: { deletedAt: null } } } },
       },
     });
-    const keepsEmpty =
-      order.kind === "MATERIAL" || (order.kind === "TUITION" && order.contractId !== null);
+    // A sale without charges would count as a book given for free.
+    const keepsEmpty = order.kind === "TUITION" && order.contractId !== null;
     if (order._count.installments === 0 && !keepsEmpty) {
       await database.order.update({
         where: { id: orderId },

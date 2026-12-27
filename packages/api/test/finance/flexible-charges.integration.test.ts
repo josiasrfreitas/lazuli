@@ -98,6 +98,29 @@ void it("posts a past charge on any day without a contract", async () => {
   });
 });
 
+void it("accepts 121 installments and says it is unusual, on the first answer and on a retry", async () => {
+  await scenario(async ({ service, studentId, payerId }) => {
+    const parties = { payer: { mode: "existing", payerId }, principalAmountCents: 12_100 };
+    const many = charge(studentId, { ...parties, installmentCount: 121 });
+    const created = await service.createOrder(many);
+    assert.equal(created.installments.length, 121);
+    assert.match(created.order.notice ?? "", /121 parcelas/);
+    assert.deepEqual(await service.createOrder(many), created);
+    const usual = await service.createOrder(
+      charge(studentId, { ...parties, installmentCount: 120 }),
+    );
+    assert.equal(usual.order.notice, null);
+    const fixed = await service.updateOrder(
+      correction(studentId, {
+        order: usual.order,
+        seen: { installmentCount: 120 },
+        installmentCount: 121,
+      }),
+    );
+    assert.match(fixed.order.notice ?? "", /121 parcelas/);
+  });
+});
+
 void it("links charges of every loose kind to a finished contract, once per command", async () => {
   await scenario(async ({ tx, service, studentId, payerId, contractId }) => {
     for (const kind of ["OTHER", "TUITION", "ENROLLMENT_FEE"]) {

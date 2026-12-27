@@ -124,6 +124,9 @@
 }
 
 .ink[data-pencil] {
+  /* An inline box is clipped by its first line alone, which hid what was still missing. */
+  display: inline-block;
+  margin-bottom: -1px;
   border-bottom: 1px dashed var(--interactive);
   animation: write var(--lz-duration-slow) var(--lz-ease-standard) both;
 }

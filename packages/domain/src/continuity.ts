@@ -29,11 +29,20 @@ export function placementProgressEnd(
   return mode === "REPEAT" ? continuityProgressEnd.REPEAT : continuityProgressEnd.TRANSFER;
 }
 
+/** What the formation keeps as proof of a publication, in the shape the database stores it. */
+type StoredEvidence =
+  | string
+  | number
+  | boolean
+  | null
+  | StoredEvidence[]
+  | { [key: string]: StoredEvidence | undefined };
+
 /**
  * A move decided with the student. The formation shows its own signals on it and never takes it
  * back to review for them.
  */
-export function decidedIndividually(evidence: unknown): boolean {
+export function decidedIndividually(evidence: StoredEvidence): boolean {
   return (
     typeof evidence === "object" &&
     evidence !== null &&

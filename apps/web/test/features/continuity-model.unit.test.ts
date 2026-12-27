@@ -149,13 +149,15 @@ void test("keeps percentages behind amounts in reais and the usual due day", () 
   assert.equal(dueOnOrAfter("2093-02-01", 31), "2093-02-28");
 });
 
+type Contract = NonNullable<Continuity["finance"]>["contracts"][number];
+const contract = (endsOn: string): Contract => ({
+  id: "a",
+  startsOn: "2093-01-01",
+  endsOn,
+  renewable: true,
+});
+
 void test("is named after what is missing: the contract, or only the class", () => {
-  const contract = (endsOn: string) => ({
-    id: "a",
-    startsOn: "2093-01-01",
-    endsOn,
-    renewable: true,
-  });
   const data = (finance: Continuity["finance"]): Continuity => ({
     student: { id: "student", fullName: "Aluna de teste", status: "ACTIVE" },
     today: "2093-05-10",

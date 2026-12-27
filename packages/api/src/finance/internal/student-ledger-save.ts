@@ -13,10 +13,12 @@ import {
 import { lockStudentContracts } from "../../students/lock.js";
 import { badRequest, conflict } from "../../trpc/errors.js";
 import { linkEntries, lockInstallments } from "./payment-store.js";
-import { ledgerContext, type LedgerActor } from "./student-ledger-context.js";
+import { readSoldBooks, sellAgain, takeBackBooks } from "./student-ledger-books.js";
+import { ledgerContext, type LedgerActor, type LedgerContext } from "./student-ledger-context.js";
 import { chargeTitle, factsChange, type Facts } from "./student-ledger-facts.js";
 import { assertStillOwed } from "./student-ledger-owed.js";
 import { reachLedger, type LedgerGoal } from "./student-ledger-write.js";
+import { resolvePayer } from "./orders.js";
 import { chargeVersion } from "./student-ledger-others.js";
 import { readStudentLedger } from "./student-ledger.js";
 import { sortStrings, type FinanceDatabase } from "./shared.js";
@@ -52,6 +54,7 @@ const read = (
  */
 async function begin(
   request: Request<{ commandId: string; studentId: string; version: string }>,
+  otherChargeIds: string[],
 ): Promise<{ ledger: StudentLedger; repeated: boolean }> {
   const { database, values, actor, now } = request;
   const { commandId, studentId } = values;
@@ -65,22 +68,29 @@ async function begin(
       );
     return { ledger: await read(request, studentId), repeated: true };
   }
-  const ledger = await holdLedger(request);
+  const ledger = await holdLedger(request, otherChargeIds);
   await database.studentLedgerCommand.create({
     data: { id: commandId, createdAt: now, studentId, fingerprint, actorId: actor.id },
   });
   return { ledger, repeated: false };
 }
 
-/** The ledger as it was seen, with everything its money depends on held until the end. */
+/**
+ * The ledger as it was seen, with everything its money depends on held until the end. Students
+ * and then charges, always in the order of their ids and before anything is checked: two people
+ * receiving from the same family wait for each other instead of crossing.
+ */
 export async function holdLedger(
   request: Request<{ studentId: string; version: string }>,
+  otherChargeIds: string[] = [],
 ): Promise<StudentLedger> {
   const { database, values } = request;
   const { studentId, version } = values;
-  await lockStudentContracts(database, studentId);
+  const owners = await ownersOf(database, otherChargeIds);
+  for (const id of sortStrings([...new Set([studentId, ...owners.values()])]))
+    await lockStudentContracts(database, id);
   const { charges } = await read(request, studentId);
-  const chargeIds = sortStrings(charges.map(({ id }) => id));
+  const chargeIds = sortStrings([...charges.map(({ id }) => id), ...otherChargeIds]);
   await lockInstallments(database, chargeIds);
   const seen = await read(request, studentId);
   if (seen.version !== version) throw conflict(STALE);
@@ -134,25 +144,14 @@ function receivedFor(facts: Facts, other: Other): { before: LedgerCharge; after:
   return { before, after: { ...before, receipts, settled: other.settled } };
 }
 
-/** The students the charges belong to, with the charges held until the end. */
-async function heldOwners(
-  database: FinanceDatabase,
-  chargeIds: string[],
-): Promise<Map<string, string>> {
-  const ids = sortStrings(chargeIds);
-  await lockInstallments(database, ids);
-  await linkEntries(database, ids);
-  return ownersOf(database, ids);
-}
-
-/** Other students' charges, held until the end and refused when they are not the ones seen. */
+/** Other students' charges, already held, refused when they are not the ones seen. */
 async function otherGoals(
   request: Request<SaveStudentLedgerInput>,
 ): Promise<{ goals: LedgerGoal[]; changes: OtherChange[] }> {
   const { database, values } = request;
   const others = values.others ?? [];
   if (others.length === 0) return { goals: [], changes: [] };
-  const owners = await heldOwners(
+  const owners = await ownersOf(
     database,
     others.map(({ chargeId }) => chargeId),
   );
@@ -179,6 +178,29 @@ async function otherGoals(
   return { goals: [...goals.values()], changes };
 }
 
+/** Another student's charge is received here only when somebody who pays for this one owes it. */
+async function assertFamily(
+  { database, values }: Request<SaveStudentLedgerInput>,
+  { charges, details }: StudentLedger,
+): Promise<void> {
+  const others = (values.others ?? []).map(({ chargeId }) => chargeId);
+  if (others.length === 0) return;
+  const paidBy = async (ids: string[]): Promise<Set<string | null>> => {
+    const rows = await database.installment.findMany({
+      where: { id: { in: ids } },
+      select: { order: { select: { payerId: true, contract: { select: { payerId: true } } } } },
+    });
+    return new Set(rows.map(({ order }) => order.contract?.payerId ?? order.payerId));
+  };
+  const own = await paidBy(charges.map(({ id }) => id));
+  if (details.payer) own.add(details.payer.id);
+  for (const payer of await paidBy(others))
+    if (!own.has(payer))
+      throw badRequest(
+        "Uma das cobranças é de outro pagador. Nada foi salvo; registre esse recebimento no financeiro daquele aluno.",
+      );
+}
+
 /** Both sides as the books have them, and not as they were sent. */
 const settledOthers = (changes: OtherChange[], reached: Map<string, Facts>): OtherChange[] =>
   changes.map((change) => ({
@@ -187,13 +209,36 @@ const settledOthers = (changes: OtherChange[], reached: Map<string, Facts>): Oth
       reached.get(change.studentId)?.charges.find(({ id }) => id === change.id) ?? change.after,
   }));
 
+/** Someone new is only put on record when a charge is really in their name. */
+async function payerFor({
+  database,
+  values: { payerId, newPayer },
+  actor,
+}: Request<SaveStudentLedgerInput>): Promise<string | undefined> {
+  if (newPayer) {
+    const payer = await resolvePayer({
+      database,
+      payer: { mode: "create", ...newPayer },
+      staffUserId: actor.id,
+    });
+    return payer.id;
+  }
+  if (!payerId) return undefined;
+  const known = await database.payer.findUnique({ where: { id: payerId }, select: { id: true } });
+  if (!known) throw badRequest("O pagador escolhido não está mais no cadastro. Escolha outro.");
+  return known.id;
+}
+
 /** Saves everything that was previewed, or nothing. */
 export async function saveStudentLedger(
   request: Request<SaveStudentLedgerInput>,
 ): Promise<StudentLedger> {
   const { database, values, actor, now } = request;
   const { studentId, commandId, text } = values;
-  const { ledger, repeated } = await begin(request);
+  const { ledger, repeated } = await begin(
+    request,
+    (values.others ?? []).map(({ chargeId }) => chargeId),
+  );
   if (repeated) return ledger;
   const wanted = {
     enrollments: replaced(ledger.enrollments, values.enrollments),
@@ -201,10 +246,10 @@ export async function saveStudentLedger(
   };
   assertStillOwed(ledger, wanted);
   const others = await otherGoals(request);
-  const reached = await reachLedger(ledgerContext(database, { ...values, actor, now }), [
-    { studentId, wanted },
-    ...others.goals,
-  ]);
+  await assertFamily(request, ledger);
+  const payerId = await payerFor(request);
+  const context = ledgerContext(database, { ...values, payerId, actor, now, onePayer: true });
+  const reached = await reachLedger(context, [{ studentId, wanted }, ...others.goals]);
   const change = factsChange(ledger, reached.get(studentId)!);
   await database.studentLedgerChange.create({
     data: {
@@ -216,6 +261,7 @@ export async function saveStudentLedger(
       enrollments: json(change.enrollments),
       charges: json(change.charges),
       others: json(settledOthers(others.changes, reached)),
+      books: json(context.sold),
     },
   });
   return read(request, studentId);
@@ -279,7 +325,6 @@ async function otherReversals(
       to: undone ? row.after : row.before,
     })),
   );
-  await lockInstallments(database, sortStrings(rows.map(({ id }) => id)));
   const goals = new Map<string, LedgerGoal>();
   for (const { studentId, id, from, to } of rows) {
     const { enrollments, charges } =
@@ -329,23 +374,64 @@ async function keepReached(
   }
 }
 
+/** The other students' charges in this change and in the ones after it. */
+async function othersSince({
+  database,
+  values,
+}: Request<RevertStudentLedgerInput>): Promise<string[]> {
+  const { studentId, changeId } = values;
+  const change = await database.studentLedgerChange.findFirst({
+    where: { id: changeId, studentId },
+    select: { position: true },
+  });
+  if (!change) return [];
+  const rows = await database.studentLedgerChange.findMany({
+    where: { studentId, position: { gte: change.position } },
+    select: { others: true },
+  });
+  return [
+    ...new Set(rows.flatMap(({ others }) => otherChangesSchema.parse(others).map(({ id }) => id))),
+  ];
+}
+
+/** The books that the change sold go back, or are sold again. */
+async function flipBooks(context: LedgerContext, change: LedgerChange): Promise<void> {
+  const { database } = context;
+  const { books: stored } = await database.studentLedgerChange.findUniqueOrThrow({
+    where: { id: change.id },
+    select: { books: true },
+  });
+  const books = readSoldBooks(stored);
+  if (books.length === 0) return;
+  if (!change.undone) return takeBackBooks(context, books);
+  await database.studentLedgerChange.update({
+    where: { id: change.id },
+    data: { books: json(await sellAgain(context, books)) },
+  });
+}
+
 /** Undoes a change or everything since it, or redoes one, with its part in other students. */
 export async function revertStudentLedger(
   request: Request<RevertStudentLedgerInput>,
 ): Promise<StudentLedger> {
   const { database, values, actor, now } = request;
   const { studentId, commandId } = values;
-  const { ledger, repeated } = await begin(request);
+  const { ledger, repeated } = await begin(request, await othersSince(request));
   if (repeated) return ledger;
   const { wanted, changes } = flipped(ledger, values);
   const [first] = changes;
   if (!first) throw badRequest("Esta alteração já foi desfeita.");
   const goals = await otherReversals(request, changes);
   const text = `${first.undone ? "Refeito" : "Desfeito"}: ${first.text}`;
-  const reached = await reachLedger(ledgerContext(database, { studentId, actor, now, text }), [
+  const context = ledgerContext(database, { studentId, actor, now, text });
+  const redone = first.undone;
+  // Before the charges come back, or the book would find itself already sold.
+  if (redone) await flipBooks(context, first);
+  const reached = await reachLedger(context, [
     { studentId, wanted: { enrollments: wanted.enrollments, charges: wanted.charges } },
     ...goals,
   ]);
+  for (const change of redone ? [] : changes) await flipBooks(context, change);
   for (const { id, undone } of changes)
     await database.studentLedgerChange.update({ where: { id }, data: { undone: !undone } });
   await keepReached(request, { wanted: wanted.charges, reached: reached.get(studentId)!.charges });

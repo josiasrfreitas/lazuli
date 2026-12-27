@@ -16,7 +16,7 @@ import { formatMessage } from "../../i18n/format-message";
 import { formatDateOnlyBR } from "~/lib/format";
 import { FORMATION_PATH } from "~/features/class-formation/links";
 import { ClassOptions, roomSchedule, roomStage } from "./class-options";
-import { sameClass, type Continuity, type Study } from "./continuity-model";
+import { sameClass, scheduledMove, type Continuity, type Study } from "./continuity-model";
 import { Standing } from "./standing";
 import { UndoMove } from "./undo-move";
 import type { ClassChoice } from "./use-class-choice";
@@ -181,10 +181,9 @@ function coverageText(choice: ClassChoice): string {
   const end = formatDateOnlyBR(situation.coveredUntil ?? situation.lastEnd);
   if (situation.status === "COVERED") return formatMessage(copyPt.formatContinuityCovered, end);
   if (!situation.coveredUntil) return formatMessage(copyPt.formatContinuityEnded, end);
+  const placed = choice.room ?? choice.entry ?? scheduledMove(choice.study);
   return formatMessage(
-    choice.room || choice.entry || choice.study?.move?.scheduled
-      ? copyPt.formatContinuityEndsEarly
-      : copyPt.formatContinuityEnds,
+    placed ? copyPt.formatContinuityEndsEarly : copyPt.formatContinuityEnds,
     end,
   );
 }
@@ -241,12 +240,16 @@ function RenewalChoice({
   );
 }
 
+const leavesUncovered = ({ renewing, situation }: ClassChoice): boolean =>
+  !renewing && situation !== null && situation.status !== "COVERED";
+
 /** The class part of the review: what happens to the student, in one glance. */
 export function ClassReview({ choice }: { choice: ClassChoice }): ReactElement {
-  const { study, room, kind } = choice;
-  const move = study?.move?.scheduled ? study.move : null;
+  const { study, room } = choice;
+  const move = scheduledMove(study);
+  const kind = move?.kind ?? choice.kind;
   const summary = classSummary(choice);
-  const label = KINDS.find(([key]) => key === (move?.kind ?? kind))?.[1];
+  const label = KINDS.find(([key]) => key === kind)?.[1];
   return (
     <div className={styles.review}>
       <p className={styles.current}>
@@ -260,33 +263,23 @@ export function ClassReview({ choice }: { choice: ClassChoice }): ReactElement {
         </p>
       )}
       {room?.full && <p className={styles.attention}>{copyPt.continuityFullReview}</p>}
-      {choice.situation && !choice.renewing && choice.situation.status !== "COVERED" && (
-        <p className={styles.attention}>{coverageText(choice)}</p>
-      )}
+      {leavesUncovered(choice) && <p className={styles.attention}>{coverageText(choice)}</p>}
     </div>
   );
 }
 
+type Start = { stage: string | null; className: string; day: string };
+
+const startOf = ({ stage, className, day }: Start): { value: string; detail: string } => ({
+  value: stage ?? className,
+  detail: formatMessage(copyPt.formatContinuityFrom, className, formatDateOnlyBR(day)),
+});
+
 export function classSummary(choice: ClassChoice): { value: string; detail: string } {
   const { study, room, kind, date, entry } = choice;
-  if (study?.move?.scheduled)
-    return {
-      value: study.move.stage ?? study.move.className,
-      detail: formatMessage(
-        copyPt.formatContinuityFrom,
-        study.move.className,
-        formatDateOnlyBR(study.move.effectiveDate),
-      ),
-    };
-  if (!study && entry)
-    return {
-      value: entry.stage ?? entry.className,
-      detail: formatMessage(
-        copyPt.formatContinuityFrom,
-        entry.className,
-        formatDateOnlyBR(entry.startsOn),
-      ),
-    };
+  const move = scheduledMove(study);
+  if (move) return startOf({ ...move, day: move.effectiveDate });
+  if (!study && entry) return startOf({ ...entry, day: entry.startsOn });
   if (!study || !room)
     return { value: copyPt.stillNoClass, detail: copyPt.continuityNoClassYetDetail };
   return {

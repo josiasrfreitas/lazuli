@@ -149,7 +149,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
   if (deed) return <DeedPanel charge={charge} deed={deed} onBack={() => setDeed(null)} />;
   return (
     <Panel
-      {...(changed ? { action: copyPt.ledgerSaveChange, sentence: sentenceOf(form) } : {})}
+      {...(changed ? { action: copyPt.saveTransferToReview, sentence: sentenceOf(form) } : {})}
       note={label}
       onSubmit={() =>
         save(next, didWords(form, label), () =>
@@ -162,7 +162,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
       {tabs}
       <Agreement charge={charge} onUndo={() => setDeed("undo")} />
       <div className={styles.grid}>
-        <Field label={copyPt.ledgerAmount}>
+        <Field label={copyPt.amount}>
           {(id) => (
             <Money
               autoFocus
@@ -172,7 +172,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
             />
           )}
         </Field>
-        <Field label={copyPt.ledgerDue}>
+        <Field label={copyPt.dueDate}>
           {(id) => (
             <DateBox
               disabled={Boolean(charge.extended)}
@@ -192,7 +192,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
             label={copyPt.ledgerAppliesTo}
             onChange={form.setReach}
             options={[
-              { id: "one", label: copyPt.ledgerOnlyThis },
+              { id: "one", label: copyPt.scheduleOnlyThis },
               {
                 id: "next",
                 label: plural(after.length, [copyPt.ledgerThisAndNext, copyPt.ledgerThisAndNexts]),
@@ -267,7 +267,7 @@ function Deeds({
         type="button"
         variant="destructive-ghost"
       >
-        {copyPt.ledgerRemove}
+        {copyPt.delete}
       </Button>
     </div>
   );

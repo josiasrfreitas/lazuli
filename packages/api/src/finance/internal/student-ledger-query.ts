@@ -99,6 +99,7 @@ export type LedgerRows = {
 /** Recorded without saying how the money came in. */
 export const NO_METHOD = "NOT_INFORMED";
 
+/** One student by id, or by the column of a query over several. */
 type Reader = { studentId: string | Prisma.Sql; today: string };
 
 /** The rows of the student that the rest is found by. */

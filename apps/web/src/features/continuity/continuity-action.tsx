@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { Button, InlineSkeleton } from "@lazuli/ui";
 import copyPt from "../../i18n/pt";
 import { trpc } from "~/lib/trpc";
-import { continuityStep, type ContinuityStep } from "./continuity-model";
+import { continuityStep, type Continuity, type ContinuityStep } from "./continuity-model";
 
 const ContinuityDialog = dynamic(() =>
   import("./continuity-dialog").then((module) => module.ContinuityDialog),
@@ -16,6 +16,15 @@ const LABELS: Record<ContinuityStep, string> = {
   MOVE: copyPt.moveToTheNextClass,
   REVIEW: copyPt.continuityReview,
 };
+
+function stepLabel(data: Continuity, progressId: string | undefined): string {
+  const study = data.studies.find((row) => row.progressId === progressId) ?? data.studies[0];
+  return LABELS[continuityStep(data, study)];
+}
+
+function ActionLabel({ label }: { label: string | null }): ReactElement {
+  return label === null ? <InlineSkeleton className="w-28" /> : <>{label}</>;
+}
 
 /**
  * The one way into renewing a contract and choosing the next class, wherever the student shows up.
@@ -38,8 +47,7 @@ export function ContinuityAction({
 }): ReactElement {
   const { data, isError } = trpc.continuity.read.useQuery({ studentId });
   const [opened, setOpened] = useState(false);
-  const study = data?.studies.find((row) => row.progressId === progressId) ?? data?.studies[0];
-  const label = data ? LABELS[continuityStep(data, study)] : null;
+  const label = data ? stepLabel(data, progressId) : null;
   return (
     <>
       <Button
@@ -48,7 +56,7 @@ export function ContinuityAction({
         disabled={!data && !isError}
         onClick={() => setOpened(true)}
       >
-        {label ?? (isError ? copyPt.renewTheContract : <InlineSkeleton className="w-28" />)}
+        <ActionLabel label={label ?? (isError ? copyPt.renewTheContract : null)} />
       </Button>
       {(opened || requestedContractId) && (
         <ContinuityDialog

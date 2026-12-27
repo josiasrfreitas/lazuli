@@ -35,7 +35,7 @@ function print({ record, outcome }: NumberResult): void {
   process.stdout.write(`${record.contractId} ${record.orderId} ${outcome}: ${numbers}\n`);
 }
 
-async function repair(file: number | undefined): Promise<NumberResult[]> {
+async function repair(file?: number): Promise<NumberResult[]> {
   const save = (record: NumberRecord): void => {
     writeSync(file!, `${JSON.stringify(record)}\n`);
     fsyncSync(file!);
@@ -69,7 +69,7 @@ async function reverse(file: string): Promise<NumberResult[]> {
 
 async function run(): Promise<NumberResult[]> {
   if (values.reverse) return reverse(values.reverse);
-  if (!values.apply) return repair(undefined);
+  if (!values.apply) return repair();
   if (!values.record) throw new Error("--apply needs --record <new file> to keep the old numbers.");
   // Never writes over the record of an earlier run.
   const file = openSync(values.record, "wx");
