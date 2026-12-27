@@ -12,6 +12,13 @@ const UNRELATED = new Set([
   "api/src/finance/internal/termination-reversal.ts",
   "db/src/seed-dev.ts",
 ]);
+/** Written in the middle of a save that settles everything once, at its end. */
+const SETTLED_BY = new Map([
+  [
+    "api/src/finance/internal/student-ledger-registration.ts",
+    "api/src/finance/internal/student-ledger-write.ts",
+  ],
+]);
 const WRITES =
   /\.(?:enrollment|contract)\.(?:create|update|upsert|delete)\w*\(|(?:UPDATE|INSERT INTO|DELETE FROM) "(?:Enrollment|Contract)"/u;
 
@@ -27,7 +34,7 @@ void it("whoever writes a contract or a class entry settles the registrations", 
   assert.ok(writers.length > 10);
   assert.deepEqual(
     writers.filter((file) => {
-      const source = readFileSync(path.join(PACKAGES, file), "utf8");
+      const source = readFileSync(path.join(PACKAGES, SETTLED_BY.get(file) ?? file), "utf8");
       return !/await (?:settle|sync)Registrations\(|lockStudents\(query/u.test(source);
     }),
     [],

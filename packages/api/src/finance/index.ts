@@ -39,11 +39,16 @@ import { readStudentPeriods } from "./internal/student-periods.js";
 import { readStudentLedger } from "./internal/student-ledger.js";
 import { payerOpenCharges } from "./internal/student-ledger-others.js";
 import { previewStudentLedger } from "./internal/student-ledger-preview.js";
-import { revertStudentLedger, saveStudentLedger } from "./internal/student-ledger-save.js";
+import {
+  revertStudentLedger,
+  saveStudentLedger,
+  studentLedgerCommand,
+} from "./internal/student-ledger-save.js";
 import type {
   PayerOpenChargesInput,
   RevertStudentLedgerInput,
   SaveStudentLedgerInput,
+  StudentLedgerCommandInput,
 } from "@lazuli/validators";
 import { readStudentMaterials } from "./internal/student-materials.js";
 import type {
@@ -172,6 +177,7 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     studentPeriods: (values) => readStudentPeriods(db, values),
     studentLedger: (values) => readStudentLedger(db, values),
     payerOpenCharges: (values) => payerOpenCharges(db, values),
+    studentLedgerCommand: (values) => studentLedgerCommand(db, values),
     previewStudentLedger: (values, { actorName, now }) =>
       previewStudentLedger({
         database: db,
@@ -367,6 +373,9 @@ export interface FinanceModule
   payerOpenCharges: (
     values: PayerOpenChargesInput & { now: Date },
   ) => ReturnType<typeof payerOpenCharges>;
+  studentLedgerCommand: (
+    values: StudentLedgerCommandInput,
+  ) => ReturnType<typeof studentLedgerCommand>;
   /** Writes; only for a transaction that is thrown away. */
   previewStudentLedger: (
     values: SaveStudentLedgerInput,

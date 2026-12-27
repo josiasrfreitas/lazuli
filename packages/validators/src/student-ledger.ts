@@ -193,6 +193,8 @@ const ledgerDetailsSchema = z
           thirdPartyName: z.string().nullable(),
           cardFeeCents: cents,
           proofs: z.array(z.object({ id, fileName: z.string(), contentType: z.string() }).strict()),
+          /** The other student whose page received it, together with a charge of that one. */
+          registeredIn: z.object({ studentId: id, studentName: z.string() }).strict().nullable(),
         })
         .strict(),
     ),
@@ -341,6 +343,9 @@ export const studentLedgerSchema = z
   .strict();
 
 export const studentLedgerInputSchema = z.object({ studentId: id }).strict();
+
+/** Whether a save or an undo whose answer never came was recorded. */
+export const studentLedgerCommandInputSchema = z.object({ studentId: id, commandId: id }).strict();
 
 export const payerOpenChargesInputSchema = z.object({ studentId: id, payerId: id }).strict();
 
@@ -502,5 +507,6 @@ export type StudentLedger = z.infer<typeof studentLedgerSchema>;
 export type LedgerChange = StudentLedger["changes"][number];
 export type PayerOpenCharge = z.infer<typeof payerOpenChargesSchema>[number];
 export type PayerOpenChargesInput = z.infer<typeof payerOpenChargesInputSchema>;
+export type StudentLedgerCommandInput = z.infer<typeof studentLedgerCommandInputSchema>;
 export type SaveStudentLedgerInput = z.infer<typeof saveStudentLedgerInputSchema>;
 export type RevertStudentLedgerInput = z.infer<typeof revertStudentLedgerInputSchema>;
