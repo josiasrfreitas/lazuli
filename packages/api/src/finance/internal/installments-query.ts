@@ -82,6 +82,7 @@ export type InstallmentQueryRow = Omit<
   FinanceInstallmentRow,
   | "payer"
   | "beneficiaries"
+  | "owedTodayCents"
   | "suspendedUntil"
   | "terminationRole"
   | "material"

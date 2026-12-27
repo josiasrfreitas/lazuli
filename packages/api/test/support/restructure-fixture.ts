@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto";
 import type { TransactionClient } from "@lazuli/db";
 import { nearestContractUnits } from "@lazuli/domain";
 
-export async function restructureFixture(database: TransactionClient): Promise<{
+export async function restructureFixture(
+  database: TransactionClient,
+  /** Someone who already pays for another student; a new payer without it. */
+  payer?: { id: string },
+): Promise<{
   contractId: string;
   studentId: string;
   payerId: string;
@@ -14,7 +18,7 @@ export async function restructureFixture(database: TransactionClient): Promise<{
   const contract = await database.contract.create({
     data: {
       student: { create: { fullName: "Remanejamento", status: "ACTIVE" } },
-      payer: { create: { name: "Pagador do remanejamento" } },
+      payer: payer ? { connect: payer } : { create: { name: "Pagador do remanejamento" } },
       commandId: randomUUID(),
       commandFingerprint: "fixture",
       agreedOn: new Date("2025-01-01"),

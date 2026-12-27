@@ -7,6 +7,7 @@ import { ledgerCharge, termsOn } from "./student-ledger-charge.js";
 import { ledgerDetails } from "./student-ledger-details.js";
 import {
   loadLedgerRows,
+  loadLedgerRowsOf,
   type ContractRow,
   type LedgerRows,
   type RegistrationRow,
@@ -184,4 +185,14 @@ export async function readStudentLedger(
   const rows = await loadLedgerRows(database, { studentId, today });
   if (!rows) throw notFound(STUDENT_NOT_FOUND_MESSAGE);
   return buildLedger(rows, { studentId, today });
+}
+
+/** Each student exactly as their own page reads them. */
+export async function readStudentLedgers(
+  database: Pick<FinanceDatabase, "$queryRaw">,
+  input: { studentIds: readonly string[]; now: Date },
+): Promise<StudentLedger[]> {
+  const today = saoPauloDateOnly(input.now);
+  const rows = await loadLedgerRowsOf(database, { studentIds: input.studentIds, today });
+  return rows.map(({ studentId, ledger }) => buildLedger(ledger, { studentId, today }));
 }

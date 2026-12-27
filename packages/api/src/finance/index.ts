@@ -85,6 +85,7 @@ import {
   type WaiveInstallmentResult,
 } from "./treatments/index.js";
 import { listInstallments } from "./internal/installments.js";
+import { withOwedToday } from "./internal/installments-owed.js";
 import {
   overdueList,
   receivablesSnapshot,
@@ -208,6 +209,8 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     receivablesSnapshot: (now) => receivablesSnapshot(db, now),
     overdueList: (now) => overdueList(db, now),
     installments: (values, now) => listInstallments({ database: db, values, now }),
+    installmentsToday: async (values, now) =>
+      withOwedToday(db, { list: await listInstallments({ database: db, values, now }), now }),
     studentOverdueTotals: (values) => studentOverdueTotals({ database: db, values }),
   };
   return service;
@@ -417,6 +420,8 @@ export interface FinanceModule
     values: z.infer<typeof financeInstallmentsInputSchema>,
     now: Date,
   ) => Promise<FinanceInstallmentsOutput>;
+  /** The same list with what its overdue charges are worth today, for who reads one payer. */
+  installmentsToday: FinanceModule["installments"];
   /** One derived finance fact per student, for listings (see student-balances.ts). */
   studentOverdueTotals: (values: {
     studentIds: readonly string[];

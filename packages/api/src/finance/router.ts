@@ -622,7 +622,7 @@ export const financeRouter = router({
     .query(({ ctx, input }) => {
       const now = ctx.now ?? new Date();
       return ctx.db.$transaction(
-        (transaction) => finance(transaction, ctx.staffUser.id).installments(input, now),
+        (transaction) => finance(transaction, ctx.staffUser.id).installmentsToday(input, now),
         { isolationLevel: "RepeatableRead", timeout: INSTALLMENTS_TRANSACTION_TIMEOUT_MS },
       );
     }),

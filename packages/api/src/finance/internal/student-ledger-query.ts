@@ -1,3 +1,4 @@
+import { Prisma } from "@lazuli/db/prisma";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
 import type { SettlementItem } from "./settlement-data.js";
 import type { FinanceDatabase } from "./shared.js";
@@ -80,11 +81,8 @@ export type LedgerRows = {
  * Everything the student's finance page needs, in one trip to the database. The parts of a charge
  * are found by their indexes on the installment, so the cost follows the student and not the school.
  */
-export async function loadLedgerRows(
-  database: Pick<FinanceDatabase, "$queryRaw">,
-  input: { studentId: string; today: string },
-): Promise<LedgerRows | null> {
-  const [row] = await database.$queryRaw<{ ledger: LedgerRows }[]>`
+const ledgerSql = (input: { studentId: string | Prisma.Sql; today: string }): Prisma.Sql =>
+  Prisma.sql`
     with contract as (
       select * from "Contract" where student_id = ${input.studentId}::uuid and deleted_at is null
     ), registration as (
@@ -227,5 +225,24 @@ export async function loadLedgerRows(
     ) as ledger
     from "Student" where id = ${input.studentId}::uuid and deleted_at is null
   `;
+
+export async function loadLedgerRows(
+  database: Pick<FinanceDatabase, "$queryRaw">,
+  input: { studentId: string; today: string },
+): Promise<LedgerRows | null> {
+  const [row] = await database.$queryRaw<{ ledger: LedgerRows }[]>(ledgerSql(input));
   return row?.ledger ?? null;
+}
+
+/** The same reading for the students a list shows, still in one trip. */
+export async function loadLedgerRowsOf(
+  database: Pick<FinanceDatabase, "$queryRaw">,
+  { studentIds, today }: { studentIds: readonly string[]; today: string },
+): Promise<{ studentId: string; ledger: LedgerRows }[]> {
+  if (studentIds.length === 0) return [];
+  return database.$queryRaw`
+    select student.id as "studentId", own.ledger from "Student" student
+    cross join lateral (${ledgerSql({ studentId: Prisma.sql`student.id`, today })}) own
+    where student.id = any(${studentIds}::uuid[])
+  `;
 }

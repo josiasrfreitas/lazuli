@@ -9,7 +9,7 @@ import { InstallmentsTable } from "../../src/features/installments/installments-
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
 
-const COLUMN_COUNT = 10;
+const COLUMN_COUNT = 11;
 const PAYER_ONE_ID = "11111111-1111-4111-8111-111111111111";
 const PAYER_TWO_ID = "22222222-2222-4222-8222-222222222222";
 const INSTALLMENT_ONE_ID = "66666666-6666-4666-8666-666666666666";
@@ -96,7 +96,7 @@ void test("overdue pagination counts payer groups and has no size selector", () 
   assert.match(overduePaginationMarkup(2), /26–26 de .*26.* pagadores/u);
   assert.doesNotMatch(overduePaginationMarkup(1), /Itens por página/u);
 });
-void test("table retains selection, eight data columns and row actions across loading, empty, filtered and error", () => {
+void test("table retains selection, nine data columns and row actions across loading, empty, filtered and error", () => {
   const base = { error: false, filtered: false, updating: false, onRetry: () => {}, footer: null };
   const loading = renderToStaticMarkup(
     createElement(InstallmentsTable, { ...base, rows: undefined, updating: true }),
@@ -109,6 +109,7 @@ void test("table retains selection, eight data columns and row actions across lo
   assert.match(loading, />Beneficiário</u);
   assert.match(loading, />Vencimento</u);
   assert.match(loading, />Valor nominal</u);
+  assert.match(loading, />Vencido hoje</u);
   assert.match(loading, />Valor pago</u);
   assert.match(loading, />Situação</u);
   const empty = renderToStaticMarkup(createElement(InstallmentsTable, { ...base, rows: [] }));
@@ -233,6 +234,29 @@ void test("flat rows separate nominal and paid amounts with an accessible discou
   assert.equal(countMatches(markup, /data-slot="tooltip-trigger"/gu), 1);
   assert.match(markup, />Dispensada<\/span>/u);
   assert.doesNotMatch(markup, /Nominal:|Desconto: R\$|Recebido:|Saldo:|Acréscimo:/u);
+});
+void test("an overdue charge says what it is worth today, and the group adds it up", () => {
+  const group = overdueGroup(PAYER_ONE_ID, INSTALLMENT_ONE_ID);
+  const [row] = group.rows;
+  const show = (table: object): string =>
+    renderToStaticMarkup(
+      createElement(InstallmentsTable, {
+        error: false,
+        filtered: false,
+        updating: false,
+        onRetry: () => {},
+        footer: null,
+        ...table,
+      }),
+    );
+  const today = show({
+    groups: [{ ...group, owedTodayCents: 27_450, rows: [{ ...row, owedTodayCents: 27_450 }] }],
+    situations: ["OVERDUE"],
+  });
+  assert.equal(countMatches(today, /Vencido hoje/gu), 2);
+  assert.equal(countMatches(today, /R\$\u00A0274,50/gu), 2);
+  assert.doesNotMatch(today, /Saldo em aberto/u);
+  assert.doesNotMatch(show({ rows: [row], situations: ["UPCOMING"] }), /Vencido hoje/u);
 });
 void test("overdue groups contain wide tables while each payer card keeps its own scroll", () => {
   const groups = [
