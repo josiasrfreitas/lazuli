@@ -223,6 +223,7 @@ const contract = (
   studentName: `Aluno ${id}`,
   installmentCount: 1,
   balanceCents: 10_000,
+  owedTodayCents: 10_600,
   overdueDays,
 });
 
@@ -235,7 +236,7 @@ void it("shows what the overdue group owes and filters a long list by urgency", 
     hasMore: true,
     items: all.slice(0, PREVIEW),
   });
-  assert.match(host.textContent ?? "", /Total vencido\s*R\$\s12\.000,00/u);
+  assert.match(host.textContent ?? "", /Total vencido, sem encargos\s*R\$\s12\.000,00/u);
   assert.equal(links(host).length, 120);
   const chip = host.querySelector<HTMLButtonElement>("[role=group] button")!;
   assert.equal(chip.textContent, "90+ dias · 20");

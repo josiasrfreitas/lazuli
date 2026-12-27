@@ -137,7 +137,7 @@ void describe("payments entered out of order", () => {
     const refused = await preview(item, { date: "2026-02-10", amountCents: 80_800 });
     assert.match(
       refused.error ?? "",
-      /sobram R\$\s0,01.*R\$\s200,00 em 20\/02\/2026.*Estorne R\$\s0,01/u,
+      /sobram R\$\s0,01.*R\$\s200,00 em 20\/02\/2026.*Cancele R\$\s0,01/u,
     );
     await pay(item, { date: "2026-02-10" });
     assert.equal(await recordedBalance(item), 0);
@@ -193,7 +193,7 @@ void describe("payments entered out of order", () => {
     });
     await assert.rejects(
       pay(item, { date: "2026-02-10", amountCents: 20_000 }),
-      /Estorne R\$\s200,00 desse recebimento/u,
+      /Cancele R\$\s200,00 desse recebimento/u,
     );
   });
 
@@ -409,7 +409,7 @@ void describe("cancelling a receipt takes back what it was granted or charged", 
     });
     const second = await pay(item, { date: "2026-02-15" });
     assert.equal(second.amountCents, 101_200);
-    await assert.rejects(cancel(first), /Estorne primeiro o recebimento mais recente/u);
+    await assert.rejects(cancel(first), /Cancele primeiro o recebimento mais recente/u);
     assert.equal(await recordedBalance(item), 0);
     await cancel(second);
     await cancel(first);

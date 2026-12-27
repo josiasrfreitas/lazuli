@@ -152,7 +152,8 @@ void it("includes contractual ownership without a beneficiary and excludes a rem
     assert.equal(summary.contracts[0]?.studentMinor, false);
     assert.equal(summary.debtState, "SEVERE_OVERDUE");
     assert.deepEqual(await service.studentOverdueTotals({ studentIds: [studentId], now: NOW }), [
-      { studentId, hasActiveOrder: true, overdueCents: 10_000 },
+      // What is owed today: the contract runs 2% a month, for 31 days.
+      { studentId, hasActiveOrder: true, overdueCents: 10_207 },
     ]);
     const list = await service.installments({ studentId, view: "all", page: 1, pageSize: 25 }, NOW);
     assert.equal(list.total, 1);

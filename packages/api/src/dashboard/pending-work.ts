@@ -1,8 +1,9 @@
 import { atRisk, resolveSemesterId, saoPauloDateOnly } from "@lazuli/domain";
 import {
   readOverdueContracts,
-  type OverdueContract,
-} from "../finance/internal/overdue-contracts.js";
+  withDebtToday,
+  type OverdueContractToday,
+} from "../finance/index.js";
 import { readSemester } from "../semester-organization/queries.js";
 import type { Context, StaffUser } from "../trpc/context.js";
 import { permittedQueues, type PendingKey } from "./pending-policy.js";
@@ -26,7 +27,7 @@ export type PendingGroup =
   | Group<Exclude<HomeGroupKind, "lessons">, HomeItem>
   | Group<"lessons", Lesson>
   | Group<"formation", Formation>
-  | Group<"overdue", OverdueContract>;
+  | Group<"overdue", OverdueContractToday>;
 
 function preview<K extends string, T>(
   { take, key }: { take: number; key: K },
@@ -71,6 +72,17 @@ async function lessons({ database, now, take }: Scope): Promise<Group<"lessons",
   return preview({ take, key: "lessons" }, { items, total: count });
 }
 
+/** The books say who is late and how many; only the few shown are worked out for today. */
+async function overdue({
+  database,
+  now,
+  take,
+}: Scope): Promise<Group<"overdue", OverdueContractToday>> {
+  const rows = await readOverdueContracts(database, now);
+  const items = await withDebtToday(database, { rows: rows.slice(0, take), now });
+  return preview({ take, key: "overdue" }, { items, total: rows.length });
+}
+
 /** Isolate each permitted read. Never send a database error or a partial row to the client. */
 export async function pendingSource(
   key: PendingGroup["key"],
@@ -87,8 +99,7 @@ export async function readQueue(scope: Scope, key: PendingKey): Promise<PendingG
   const { database, now, take } = scope;
   if (key === "formation") return formation(scope);
   if (key === "lessons") return lessons(scope);
-  if (key === "overdue")
-    return preview({ take, key }, { items: await readOverdueContracts(database, now) });
+  if (key === "overdue") return overdue(scope);
   return preview(
     { take, key },
     await readHomePending(database, { kind: key, now, page: 1, pageSize: take, period: "all" }),

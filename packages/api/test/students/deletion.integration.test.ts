@@ -142,7 +142,7 @@ void test("a student with a payment is refused with the way out, and accepted on
     assert.deepEqual(preview.payments, { count: 1, cents: 30_000 });
     await assert.rejects(
       api.students.delete({ id: school.studentId, version: preview.version, reason: REASON }),
-      /Cancele ou estorne o recebimento no Financeiro/u,
+      /Cancele o recebimento no Financeiro/u,
     );
     const kept = await tx.student.findUniqueOrThrow({ where: { id: school.studentId } });
     assert.equal(kept.deletedAt, null);

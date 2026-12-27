@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { afterEach, mock, test } from "node:test";
 import type { StudentLedger } from "@lazuli/validators";
 import { press, settle, type as write, waitFor, type Wire } from "../support/trpc-dom.js";
 import {
@@ -14,6 +14,8 @@ import {
 } from "../support/student-finance-page.js";
 import { OPEN, TODAY, chargeId, studentLedger, tuition } from "../support/student-ledger.js";
 
+// After the DOM is there: the components look for it as they load.
+const { toastManager } = await import("@lazuli/ui");
 afterEach(closePage);
 
 const uuid = (tail: number): string => `00000000-0000-4000-8000-00000000${tail}`;
@@ -157,6 +159,34 @@ void test("the link to the book opens the one still owed", async () => {
   await openPage(() => withPayer([...OPEN, book]), { answers: BOOKS, search: "?material=1" });
   await waitFor("the book", () => said(panel()).includes("Livro 1"));
   assert.match(said(submit()), /Registrar/u);
+});
+
+void test("a link opens its charge, or the enrollment by its own id or by its contract", async () => {
+  await openPage(() => withPayer(), { search: `?cobranca=${OPEN[1]!.id}` });
+  await waitFor("the charge", () => said(panel()).includes("11/01/2027"));
+  assert.match(said(submit()), /Registrar/u);
+  await closePage();
+
+  const [first] = studentLedger().enrollments;
+  const older = { ...first!, id: chargeId(20), contractId: chargeId(21) };
+  Object.assign(older, { start: "2025-08-10", end: "2026-08-09" });
+  const both = (): StudentLedger => studentLedger(OPEN, { enrollments: [older, first!] });
+  for (const id of [older.id, older.contractId]) {
+    await openPage(both, { search: `?matricula=${id}` });
+    await waitFor("the older one", () =>
+      /10\/08\/2025/u.test(said(document.querySelector("aside"))),
+    );
+    await closePage();
+  }
+});
+
+void test("a link to what is gone says so and leaves the page as it opens", async () => {
+  const told = mock.method(toastManager, "add", () => "");
+  await openPage(() => withPayer(), { search: `?cobranca=${chargeId(99)}` });
+  await waitFor("the notice", () => told.mock.callCount() === 1);
+  assert.equal(told.mock.calls[0]?.arguments[0]?.title, "Essa cobrança não existe mais");
+  told.mock.restore();
+  assert.match(said(document.querySelector("aside")), /Matrícula/u);
 });
 
 void test("a contract with a fee offers the one there is", async () => {

@@ -6,6 +6,7 @@ import { StudentAvatar } from "~/components/student-avatar";
 import type { CSSProperties, ReactElement } from "react";
 import { BookOpen, FileText, RotateCw } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import type { RouterOutputs } from "@lazuli/api";
 import {
   Badge,
@@ -19,7 +20,9 @@ import {
   type DataTableColumn,
   type DataTableState,
 } from "@lazuli/ui";
+import { formatBRLFromCents } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
+import { financeLink } from "~/features/students/finance-link";
 import { paymentPlanLabel } from "./contract-form-model";
 import { contractListInput, type ContractFilters } from "./contract-filters";
 import { ContractMaterial } from "./contract-material-status";
@@ -45,8 +48,19 @@ const STATUS_VARIANTS: Record<ContractRow["status"], BadgeVariant> = {
   CANCELADO: "neutral",
 };
 
+/** What is overdue says its amount in the badge; a cancelled contract keeps its word beside it. */
 function ContractFinancialStatus({ row }: { row: ContractRow }): ReactElement {
-  return <Badge variant={STATUS_VARIANTS[row.status]}>{STATUS_LABELS[row.status]}</Badge>;
+  const { overdueTodayCents = 0, status } = row;
+  const overdue = formatMessage(copyPt.formatOverdueToday, formatBRLFromCents(overdueTodayCents));
+  const owes = overdueTodayCents > 0;
+  return (
+    <>
+      {(!owes || status !== "INADIMPLENTE") && (
+        <Badge variant={STATUS_VARIANTS[status]}>{STATUS_LABELS[status]}</Badge>
+      )}
+      {owes && <Badge variant="destructive">{overdue}</Badge>}
+    </>
+  );
 }
 
 const PERCENT = 100;
@@ -227,10 +241,11 @@ function ContractGroup({
   rows: ContractRow[];
   followUp: boolean;
 }): ReactElement {
+  const search = useSearchParams().toString();
+  const back = search ? `/contratos?${search}` : "/contratos";
   const first = rows[0]!;
   const materialOwner = followUp ? (rows.find((row) => row.renewalPending) ?? first) : first;
   const { student } = first;
-  const href = `/alunos/${student.id}?secao=financeiro`;
   const history = followUp ? rows.flatMap((row) => row.materials) : [];
   return (
     <section aria-labelledby={`contract-group-${student.id}`} className={styles.group}>
@@ -260,7 +275,7 @@ function ContractGroup({
             followUp={followUp}
             owner={row === materialOwner}
             purchases={followUp && row === materialOwner ? history : row.materials}
-            href={href}
+            back={back}
           />
         ))}
       </div>
@@ -270,11 +285,11 @@ function ContractGroup({
 
 function RecordActions({
   row,
-  href,
+  back,
   terms,
 }: {
   row: ContractRow;
-  href: string;
+  back: string;
   terms: boolean;
 }): ReactElement {
   return (
@@ -285,7 +300,10 @@ function RecordActions({
             variant: row.renewalPending ? "link" : "text",
             size: "inline",
           })}
-          href={row.renewalPending ? href + "&renovarContrato=" + row.id : href}
+          href={financeLink(row.student.id, {
+            [row.renewalPending ? "renovarContrato" : "matricula"]: row.id,
+            voltar: back,
+          })}
         >
           {row.renewalPending ? <RotateCw aria-hidden /> : <FileText aria-hidden />}
           {row.renewalPending ? copyPt.renewTheContract : copyPt.finance}
@@ -293,7 +311,7 @@ function RecordActions({
       )}
       <Link
         className={buttonVariants({ variant: "text", size: "inline" })}
-        href={href + "&material=1"}
+        href={financeLink(row.student.id, { material: "1", voltar: back })}
       >
         <BookOpen aria-hidden />
         {copyPt.materials}
@@ -306,13 +324,13 @@ function ContractRecord({
   followUp,
   owner,
   purchases,
-  href,
+  back,
 }: {
   row: ContractRow;
   followUp: boolean;
   owner: boolean;
   purchases: ContractRow["materials"];
-  href: string;
+  back: string;
 }): ReactElement | null {
   const terms = !followUp || row.renewalPending;
   const outlook = owner ? (row.materialOutlook ?? []) : [];
@@ -327,14 +345,14 @@ function ContractRecord({
         purchases={purchases}
         outlook={followUp && !terms ? actionable : outlook}
       />
-      <RecordActions row={row} href={href} terms={Boolean(terms)} />
+      <RecordActions row={row} back={back} terms={Boolean(terms)} />
     </div>
   );
 }
-/** A contract without tuition installments has nothing to show beyond a cancellation. */
+/** A contract without tuition installments only shows a cancellation or a late fee or book. */
 function ContractPlan({ row }: { row: ContractRow }): ReactElement {
   if (row.installmentCount === 0)
-    return row.status === "CANCELADO" ? (
+    return row.status === "CANCELADO" || row.status === "INADIMPLENTE" ? (
       <ContractFinancialStatus row={row} />
     ) : (
       <span className="text-muted-foreground">

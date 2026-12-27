@@ -219,6 +219,7 @@ const AGREEMENT = {
   previousDueDate: "2026-09-30",
   newDueDate: "2026-10-20",
   blocker: null as string | null,
+  receiptsToCancel: [],
 };
 type Undo = { agreementId: string; reason: string };
 async function openBeforeAgreement(server: {
@@ -274,9 +275,9 @@ void it("undoes a later negotiation from the payment without registering the pay
 });
 
 void it("explains the safe order when the negotiation cannot be undone yet", async () => {
-  const { undone } = await openBeforeAgreement({ blocker: "Estorne esse recebimento primeiro." });
+  const { undone } = await openBeforeAgreement({ blocker: "Cancele esse recebimento primeiro." });
   await settle(() => press("Desfazer a negociação de 10/10/2026"));
-  await waitFor("the reason", () => alerts().includes("Estorne esse recebimento primeiro."));
+  await waitFor("the reason", () => alerts().includes("Cancele esse recebimento primeiro."));
   assert.equal(document.querySelector("#undo-treatment-reason"), null);
   const submit = document.querySelector<HTMLButtonElement>("#undo-treatment-submit");
   assert.equal(submit?.disabled, true);

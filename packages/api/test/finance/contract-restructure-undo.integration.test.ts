@@ -120,7 +120,7 @@ void test("a payment of R$ 450 blocks the undo until it is really reversed", asy
     const moved = await scene.edit({ type: "MOVE", installmentId: first, dueDate: "2026-03-20" });
     const payment = await receive(scene, { id: first, date: "2026-01-30" });
     assert.equal(payment.amountCents, 45_000);
-    await assert.rejects(scene.undo(moved), /Parcela 1 recebeu pagamento.*Estorne o pagamento/);
+    await assert.rejects(scene.undo(moved), /Parcela 1 recebeu pagamento.*Cancele o recebimento/);
     await giveBack(scene, payment);
     await scene.undo(moved);
     const row = await tx.installment.findUniqueOrThrow({ where: { id: first } });

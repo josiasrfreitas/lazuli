@@ -130,9 +130,9 @@ function installmentBlock(after: InstallmentState, row: InstallmentRow | undefin
   const adjustmentIds = current.adjustmentIds.filter((id) => !ignored.includes(id));
   const name = `Parcela ${current.sequenceNumber}`;
   if (current.paidCents > after.paidCents)
-    return `${name} recebeu pagamento depois desta alteração. Estorne o pagamento primeiro.`;
+    return `${name} recebeu pagamento depois desta alteração. Cancele o recebimento primeiro.`;
   if (current.paidCents < after.paidCents)
-    return `${name} teve pagamento estornado depois desta alteração. Faça um novo remanejamento.`;
+    return `${name} teve recebimento cancelado ou devolvido depois desta alteração. Faça um novo remanejamento.`;
   if (current.waived !== after.waived)
     return `${name} foi dispensada depois desta alteração. Faça um novo remanejamento.`;
   if (!sameIds(current.agreementIds, after.agreementIds))

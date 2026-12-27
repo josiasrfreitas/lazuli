@@ -277,7 +277,7 @@ void it("requires reversing the payment before removing the fee or going below i
     const removal = setFee(contractId, { seen: fee, fee: null });
     await assert.rejects(
       service.setContractEnrollmentFee(removal, NOW),
-      /Estorne o pagamento antes de remover/,
+      /Cancele o recebimento antes de remover/,
     );
     await assert.rejects(
       service.setContractEnrollmentFee(
@@ -395,8 +395,8 @@ void it("asks for the reversal before correcting or removing a paid charge", asy
     const receipt = await pay(tx, { payerId, orderId: order.id, amountCents: 5000 });
     const fixed = correction(studentId, { order });
     const removal = { orderId: order.id, reason: "Valor errado", commandId: randomUUID() };
-    await assert.rejects(service.updateOrder(fixed), /Estorne o pagamento/);
-    await assert.rejects(service.cancelCharge(removal, NOW), /Estorne o pagamento/);
+    await assert.rejects(service.updateOrder(fixed), /Cancele o recebimento/);
+    await assert.rejects(service.cancelCharge(removal, NOW), /Cancele o recebimento/);
     await service.reversePayment(
       {
         commandId: randomUUID(),
@@ -409,7 +409,7 @@ void it("asks for the reversal before correcting or removing a paid charge", asy
     );
     await assert.rejects(
       service.updateOrder(correction(studentId, { order, installmentCount: 2 })),
-      /pagamento estornado/,
+      /recebimento cancelado ou devolvido/,
     );
     const corrected = await service.updateOrder(fixed);
     assert.equal(corrected.order.principalAmountCents, 9900);

@@ -36,7 +36,7 @@ import {
   readPendingLessonSummaries,
   readPendingLessons,
 } from "./home-lessons.js";
-import { readOverdueContracts } from "../finance/internal/overdue-contracts.js";
+import { readOverdueContracts, withDebtToday } from "../finance/index.js";
 
 const MAX_HOME_PAGE = 100_000;
 const MAX_HOME_PAGE_SIZE = 12;
@@ -117,9 +117,10 @@ export const dashboardRouter = router({
     .query(({ ctx, input }) =>
       readPendingLessonPage(ctx.db, { ...input, now: ctx.now ?? new Date() }),
     ),
-  overdueContracts: capabilityProcedure("contracts-receivables").query(({ ctx }) =>
-    readOverdueContracts(ctx.db, ctx.now ?? new Date()),
-  ),
+  overdueContracts: capabilityProcedure("contracts-receivables").query(async ({ ctx }) => {
+    const now = ctx.now ?? new Date();
+    return withDebtToday(ctx.db, { rows: await readOverdueContracts(ctx.db, now), now });
+  }),
   business: capabilityProcedure("revenue-totals")
     .input(homePeriodInput)
     .query(({ ctx, input }) =>
