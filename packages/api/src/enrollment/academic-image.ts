@@ -1,4 +1,5 @@
 import type { TransactionClient } from "@lazuli/db";
+import { settleRegistrations } from "@lazuli/db/registrations";
 import { EnrollmentExitReason, ProgressEndReason } from "@lazuli/db/prisma";
 import { z } from "@lazuli/validators";
 import { conflict } from "../trpc/errors.js";
@@ -6,6 +7,7 @@ import { membershipSelect, returningSeats } from "./returning-seats.js";
 
 type Database = Pick<
   TransactionClient,
+  | "$queryRaw"
   | "admissionCandidate"
   | "enrollment"
   | "enrollmentAction"
@@ -239,4 +241,5 @@ export async function restoreAcademicImage(
     await database.admissionCandidate.update({ where: { id: rowId }, data });
   for (const row of before.placements)
     await restorePlacement(database, { row, by: { actorId, now } });
+  await settleRegistrations(database, [studentId]);
 }

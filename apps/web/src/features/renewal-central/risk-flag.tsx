@@ -8,6 +8,7 @@ import {
   PopoverTrigger,
   toastManager,
 } from "@lazuli/ui";
+import { exitRiskReasonLabels } from "@lazuli/validators";
 
 import copyPt from "../../i18n/pt";
 import { trpc } from "~/lib/trpc";

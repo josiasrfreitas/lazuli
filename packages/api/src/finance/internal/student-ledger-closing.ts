@@ -1,5 +1,6 @@
 import type { Student } from "@lazuli/db";
 import { Prisma } from "@lazuli/db/prisma";
+import { settleRegistrations } from "@lazuli/db/registrations";
 import { followsClass, statusAfterClosing } from "@lazuli/domain/student-ledger";
 import {
   ledgerClosingSchema,
@@ -502,7 +503,10 @@ export async function reopenEnrollments(context: LedgerContext, wanted: Facts): 
     });
     await returnStatus(context, status);
   }
-  return reopening.length > 0;
+  if (reopening.length === 0) return false;
+  // Classes and contracts are back by themselves; their links follow.
+  await settleRegistrations(database, [studentId]);
+  return true;
 }
 
 const isOnlyClass = ({

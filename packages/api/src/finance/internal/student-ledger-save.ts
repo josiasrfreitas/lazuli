@@ -454,6 +454,15 @@ async function flipBooks(context: LedgerContext, change: LedgerChange): Promise<
   });
 }
 
+/** Ending again may do it in another way, and undoing it later follows the last one. */
+async function keepClosing(context: LedgerContext, changeId: string): Promise<void> {
+  if (context.closed)
+    await context.database.studentLedgerChange.update({
+      where: { id: changeId },
+      data: closingData(context),
+    });
+}
+
 /** Undoes a change or everything since it, or redoes one, with its part in other students. */
 export async function revertStudentLedger(
   request: Request<RevertStudentLedgerInput>,
@@ -484,11 +493,7 @@ export async function revertStudentLedger(
     { studentId, wanted: { enrollments: wanted.enrollments, charges: wanted.charges } },
     ...goals,
   ]);
-  if (context.closed)
-    await database.studentLedgerChange.update({
-      where: { id: first.id },
-      data: closingData(context),
-    });
+  await keepClosing(context, first.id);
   for (const change of redone ? [] : changes) await flipBooks(context, change);
   for (const { id, undone } of changes)
     await database.studentLedgerChange.update({ where: { id }, data: { undone: !undone } });

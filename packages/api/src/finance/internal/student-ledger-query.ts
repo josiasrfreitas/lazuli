@@ -139,7 +139,7 @@ const elsewhereJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.s
             join "Order" "order" on "order".id = beneficiary.order_id
             where "order".payer_id in (select payer_id from own_payer)
           )
-          and shared.value->>'studentId' = ${input.studentId}
+          and (shared.value->>'studentId')::uuid = ${input.studentId}::uuid
           and not exists (
             select 1 from jsonb_array_elements(shared.value->'before'->'receipts') known
             where known.value->>'id' = receipt.value->>'id'

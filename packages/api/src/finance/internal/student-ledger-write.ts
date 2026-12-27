@@ -178,10 +178,7 @@ async function prepareEnding(context: LedgerContext, students: Student[]): Promi
   if (!student) return;
   const reopened = await reopenEnrollments(context, student.wanted);
   const begun = await beginClosing(context, student);
-  if (!reopened && !begun) return;
-  // Reopening puts classes and contracts back by themselves; their links follow.
-  await settleRegistrations(context.database, [student.studentId]);
-  student.now = await readFacts(context, student.studentId);
+  if (reopened || begun) student.now = await readFacts(context, student.studentId);
 }
 
 /** No receipt may be worth more on the books than what its charge asks for. */
@@ -252,15 +249,23 @@ export async function reachLedger(
     students.flatMap((student) => plansOf(student)),
   );
   await assertBooks(context, [...new Set(touched)]);
+  await settleEnrollments(context, students);
+  return confirm(context, { students, misfit });
+}
+
+/** What the charges leave ready: the ending, the links of the enrollments and their risk. */
+async function settleEnrollments(context: LedgerContext, students: Student[]): Promise<void> {
   await finishClosing(context, () => readFacts(context, context.studentId));
   await settleRegistrations(
     context.database,
     students.map(({ studentId }) => studentId),
   );
-  for (const { studentId, now, wanted } of students)
-    if (studentId === context.studentId)
-      await writeRisks(context, { before: now.enrollments, wanted: wanted.enrollments });
-  return confirm(context, { students, misfit });
+  for (const student of students)
+    if (isOwn(student, context))
+      await writeRisks(context, {
+        before: student.now.enrollments,
+        wanted: student.wanted.enrollments,
+      });
 }
 
 async function confirm(
