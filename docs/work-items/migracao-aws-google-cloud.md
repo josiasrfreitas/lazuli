@@ -165,7 +165,7 @@ referências e permissões antes de liberar tráfego.
 - **Workers.** Após a parada dos consumidores anteriores, confirmamos um único worker
   do GCP por ambiente no Hatchet. Cada worker concluiu uma única tarefa `table-export`
   com UUID sintético inexistente. O resultado `SKIPPED` confirmou a consulta sem gerar
-  arquivo ou enviar e-mail. O download autenticado exige validação separada.
+  arquivo ou enviar e-mail. Em ambos os ambientes o pool chegou ao estado pronto.
 - **DNS e HTTPS.** Antes da troca, a origem de produção estava em manutenção. Após
   a troca, os servidores autoritativos e três resolvedores públicos apontaram os dois
   domínios para o balanceador do GCP. Nos dois ambientes, sem resolução forçada, o login
@@ -173,7 +173,14 @@ referências e permissões antes de liberar tráfego.
 - **Conferência final.** Confirmamos o sucesso dos backups do Cloud SQL. A restauração
   isolada de produção preservou as 126 migrações e as permissões. Após a troca pública,
   cada ambiente manteve um consumidor ativo e nenhuma tarefa em fila ou em execução
-  na janela consultada. Em staging, o Cloud Run ainda indicava reconciliação do pool.
-- **Custódia da infraestrutura antiga.** A restauração dos dados da aplicação não comprova
-  a recuperação dos segredos do estado Pulumi da AWS. Preservar os segredos de recuperação
-  até validar a passphrase em cópia isolada e confirmar sua custódia pelo proprietário.
+  na janela consultada.
+- **Acesso privado em staging.** Com dados sintéticos, uma conta temporária de professor
+  sem turmas entrou por senha e baixou seu próprio anexo. O conteúdo conferiu por SHA-256
+  e a resposta impediu cache compartilhado. Antes do login e após sair, a mesma URL
+  retornou HTTP 401. A conferência final encontrou zero registros de teste e nenhum
+  objeto ativo da prova. A política de recuperação de objetos excluídos foi preservada.
+- **Recuperação do Pulumi.** Reciframos cópias isoladas das configurações e dos últimos
+  checkpoints das cinco stacks de origem com Cloud KMS. A validação independente recuperou
+  as cinco stacks sem a passphrase antiga. Os originais ficaram intactos. O histórico
+  anterior ainda depende da passphrase original. Preservar a chave no GCP e os meios de
+  recuperação do proprietário. A operação não autoriza a exclusão de recursos na AWS.

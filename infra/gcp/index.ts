@@ -2,7 +2,7 @@ import * as pulumi from "@pulumi/pulumi";
 import { edge } from "./edge.ts";
 import { billing } from "./billing.ts";
 import { environmentBase } from "./environment.ts";
-import { monitoring } from "./monitoring.ts";
+import { monitoring, notificationChannel } from "./monitoring.ts";
 import { shared } from "./shared.ts";
 
 export const environment = pulumi.getStack();
@@ -11,10 +11,11 @@ export const region = new pulumi.Config("gcp").require("region");
 if (
   project !== "united-bebop-515312-q5" ||
   region !== "us-central1" ||
-  !["edge", "billing", "shared", "staging", "prod"].includes(environment)
+  !["edge", "notifications", "billing", "shared", "staging", "prod"].includes(environment)
 ) {
   throw new Error("Unexpected project, region or stack.");
 }
+if (environment === "notifications") notificationChannel(project);
 if (environment === "billing") billing(project);
 if (["shared", "staging", "prod"].includes(environment)) monitoring(project, environment, region);
 const base = environment === "shared" ? shared(region) : undefined;
@@ -23,7 +24,7 @@ export const sqlInstance = base?.sqlInstance ?? "";
 export const sqlIp = base?.sqlIp ?? "";
 export const serverCa = base?.serverCa ?? "";
 
-const deployed = ["shared", "billing", "edge"].includes(environment)
+const deployed = ["shared", "billing", "edge", "notifications"].includes(environment)
   ? undefined
   : environmentBase(environment, project, region);
 export const registry = deployed?.registry ?? "";
