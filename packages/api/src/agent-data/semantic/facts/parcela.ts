@@ -1,7 +1,7 @@
 import { sql, type AliasedExpression } from "kysely";
 import type { Event, FactScope } from "./types.js";
 import { terms, measure } from "../definitions.js";
-import { ledgerQuery } from "../../../finance/index.js";
+import { forecastQuery, forecastBalance } from "../../../finance/index.js";
 import { billingDimensions, aging } from "../dimensions.js";
 type Charge = Event & {
   dias: number;
@@ -13,13 +13,13 @@ type Charge = Event & {
   situacao: string;
 };
 function charges({ db, today, request }: FactScope): AliasedExpression<Charge, "event"> {
-  let ledger = ledgerQuery({
+  let ledger = forecastQuery({
     kysely: db,
     businessDate: today,
     search: undefined,
     allocationThrough: request.measures?.includes("parcela.taxa_recebimento") ? today : undefined,
   })
-    .selectFrom("ledger")
+    .selectFrom("forecast")
     .select([
       "orderId",
       "installmentId",
@@ -29,10 +29,9 @@ function charges({ db, today, request }: FactScope): AliasedExpression<Charge, "
       "payerName",
       "status",
       "origin",
-      "expectedAmountCents",
-      "collectibleBalanceCents",
-    ])
-    .where("status", "!=", "WAIVED");
+      "forecastCents",
+      forecastBalance.as("balance"),
+    ]);
   for (const filter of request.filters) {
     if (filter.column === "tipo_cobranca") {
       ledger = ledger.where("origin", "=", filter.value);
@@ -59,8 +58,8 @@ function charges({ db, today, request }: FactScope): AliasedExpression<Charge, "
       fn.coalesce("contract.student_id", "beneficiary.student_id").as("student_id"),
       sql<null>`null::uuid`.as("enrollment_id"),
       sql<boolean>`charge."dueDate" <= ${today}`.as("matured"),
-      "charge.expectedAmountCents as previsto",
-      "charge.collectibleBalanceCents as saldo",
+      "charge.forecastCents as previsto",
+      "charge.balance as saldo",
       "charge.payerId as payer_id",
       "charge.installmentId as installment_id",
       "charge.payerName as pagador",
@@ -91,11 +90,11 @@ export const parcela = {
     ]),
     measure("parcela.previsto", [
       totals,
-      "Previsto",
+      "Previsto com descontos",
       "money",
       "sum",
       terms.Receita.description,
-      "É o que está previsto para entrar no período, já com os ajustes. Vale a data de vencimento, mesmo nas férias, e não a de pagamento. Pedidos cancelados e parcelas dispensadas ficam de fora.",
+      "Soma o recebido e o saldo previsto pela data de vencimento, com descontos aplicáveis. Exclui juros e multas em aberto, pedidos cancelados e parcelas dispensadas.",
       sql<number>`(coalesce(sum(previsto),0)/100.0)::float8`,
     ]),
     measure("parcela.saldo", [

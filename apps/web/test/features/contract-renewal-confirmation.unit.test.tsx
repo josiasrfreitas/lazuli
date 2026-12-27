@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ContractConfirmationNotice } from "../../src/features/contracts/contract-confirmation-notice.js";
+import { MissingTermsNotice } from "../../src/features/contracts/contract-late-terms.js";
 import {
   initialRenewalFields,
   renewalSubmission,
+  type RenewalTerms,
 } from "../../src/features/contracts/contract-renewal-model.js";
 import {
   setupTuitionPreview,
@@ -15,7 +17,7 @@ type Draft = Parameters<typeof renewalSubmission>[0];
 type Submission = ReturnType<typeof renewalSubmission>;
 const commandId = "00000000-0000-4000-8000-000000000009";
 /** R$ 250 for 12 months; the largest discount leaves a R$ 200 floor. */
-const data: Draft["data"] = {
+const data: RenewalTerms = {
   id: "00000000-0000-4000-8000-000000000001",
   updatedAt: new Date("2026-12-01T12:00:00Z"),
   student: { id: "00000000-0000-4000-8000-000000000002", fullName: "Aluna de teste" },
@@ -127,7 +129,7 @@ void it("checks the dates of a book against the first due date, not the start of
 });
 
 void it("keeps the agreed day 31 after a contract that ends in January", () => {
-  const ending: Draft["data"] = { ...data, endsOn: "2027-01-31", dueDay: 31 };
+  const ending: typeof data = { ...data, endsOn: "2027-01-31", dueDay: 31 };
   const renewal = {
     ...draft({}),
     data: ending,
@@ -195,4 +197,39 @@ void it("names the values beside the checkbox and says why it did not finish", (
   assert.match(render(false), /Confirmo a mensalidade de R\$ 25,00, em 12 × R\$ 25,00/u);
   assert.doesNotMatch(render(false), /role="alert"/u);
   assert.match(render(true), /role="alert"[^>]*>Confirme os valores/u);
+});
+
+const lateTerms = (offer: Partial<RenewalTerms["offer"]>, typed: Partial<Draft["fields"]> = {}) => {
+  const terms: typeof data = { ...data, offer: { ...data.offer, ...offer } };
+  const fields = { ...initialRenewalFields(terms), ...typed };
+  const result = renewalSubmission({ ...draft({}), data: terms, fields }, "");
+  if (result.status !== "READY") throw new Error(result.status);
+  const notice = renderToStaticMarkup(<MissingTermsNotice fields={fields} />);
+  return {
+    sent: [result.values.punctualityDiscountPct, result.values.interestRatePctMonthly],
+    fee: result.values.fixedLateFeeCents,
+    notice,
+  };
+};
+void it("says which terms the renewed contract has not, and sends them as missing", () => {
+  const none = lateTerms({
+    punctualityDiscountPct: null,
+    fixedLateFeeCents: null,
+    interestRatePctMonthly: null,
+  });
+  assert.deepEqual(none.sent, [null, null]);
+  assert.equal(none.fee, undefined);
+  assert.match(none.notice, /desconto de pontualidade, multa por atraso e juros por atraso/);
+  const one = lateTerms({ fixedLateFeeCents: 0, interestRatePctMonthly: null });
+  assert.deepEqual(one.sent, [0, null]);
+  assert.match(one.notice, /sem juros por atraso/);
+});
+void it("keeps zero as a term, and sends the ones filled in", () => {
+  const zero = lateTerms({ fixedLateFeeCents: 0, interestRatePctMonthly: 0 });
+  assert.deepEqual([zero.sent, zero.fee, zero.notice], [[0, 0], 0, ""]);
+  const filled = lateTerms(
+    { punctualityDiscountPct: null, fixedLateFeeCents: null, interestRatePctMonthly: null },
+    { punctualityDiscountPct: "4", fixedLateFee: "10.00", interestRatePct: "1,5" },
+  );
+  assert.deepEqual([filled.sent, filled.fee, filled.notice], [[4, 1.5], 1000, ""]);
 });

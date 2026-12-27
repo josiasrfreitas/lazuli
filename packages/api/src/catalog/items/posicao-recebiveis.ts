@@ -16,7 +16,7 @@ export const posicaoRecebiveis = defineCatalogItem({
   population: "school",
   measures: {
     previsto: {
-      label: "Previsto",
+      label: "Previsto com descontos",
       humanDescription: "É o valor previsto para entrar neste mês, pela data de vencimento.",
       type: "money",
     },

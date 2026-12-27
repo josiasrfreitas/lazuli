@@ -41,7 +41,7 @@ const operation = z.discriminatedUnion("type", [
   z
     .object({ type: z.literal("ADD"), orderId: id, dueDate: civilDateSchema, amountCents: cents })
     .strict(),
-  // Keeps the installment. Send what changes: `amountCents` is its new open principal.
+  // Keeps the installment, of tuition or of a book. Send what changes: `amountCents` is its new open principal.
   z
     .object({
       type: z.literal("MOVE"),

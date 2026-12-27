@@ -142,6 +142,8 @@ function pendingContent({
     ({ semester, placement }) =>
       !placement.declinedAt &&
       placement.plan &&
+      // The next class of who already studies here is on the enrollment card once it is agreed.
+      !(placement.sourceEnrollmentId && placement.confirmedAt) &&
       (!placement.publishedAt ||
         (today && semester.startDate.toISOString().slice(0, DATE_ONLY_LENGTH) > today)),
   );
@@ -208,7 +210,11 @@ function PendingActionList({
         >
           <WorkRow
             icon={UsersRound}
-            title={placement.publishedAt ? copyPt.newClassConfirmed : copyPt.confirmProposedClass}
+            title={
+              placement.publishedAt || placement.confirmedAt
+                ? copyPt.newClassConfirmed
+                : copyPt.confirmProposedClass
+            }
             detail={`${placement.plan?.name} · ${semester.name}`}
             action={placement.publishedAt ? copyPt.viewClass : copyPt.viewProposal}
             href={`/turmas/formacao/pessoa/${placement.id}?semestre=${semester.id}`}

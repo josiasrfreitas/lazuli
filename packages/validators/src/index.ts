@@ -1,6 +1,8 @@
 export { chatQuestionSchema, MAX_QUESTION_LENGTH, normalizeChatQuestion } from "./chat-question.js";
 export { catalogFilterSchema, filterCatalogRows, type CatalogWhere } from "./catalog-filter.js";
 export { civilDateSchema } from "./civil-date.js";
+export { continuitySaveInputSchema, continuityUndoInputSchema } from "./continuity.js";
+export type { ContinuitySaveInput, ContinuityMoveInput } from "./continuity.js";
 export { studentCompletionInputSchema, studentPedagogyIntakeSchema } from "./student-completion.js";
 export type { StudentCompletionInput, StudentPedagogyIntake } from "./student-completion.js";
 export {
@@ -21,6 +23,7 @@ export type { FinanceSettingsUpdate } from "./finance-settings.js";
 export type { FinanceSettingsInput } from "./finance-settings.js";
 export type { FinanceCancelMaterialOrderInput, FinanceRemovePlannedBookInput } from "./finance.js";
 export { STUDENT_FILTER_OPTION_SEARCH_MAX_LENGTH } from "./student-list.js";
+export { namesakeSchema, type Namesake } from "./namesake.js";
 /** Zod schemas shared by API, workers, and scripts (§2.1). */
 export { z } from "zod";
 export {
@@ -195,6 +198,7 @@ export {
   MAX_THIRD_PARTY_NAME_LENGTH,
   paymentPreviewSchema,
   paymentOperationSchema,
+  MAX_MANUAL_CHARGE_CENTS,
   manualChargesSchema,
   type ManualCharges,
   type PaymentPreviewInput,

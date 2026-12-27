@@ -22,6 +22,7 @@ export type SearchSelectProps = {
   name: string;
   placeholder: string;
   showSearchIcon?: boolean;
+  attribution?: ReactElement | undefined;
   value: SearchSelectOption | null;
   query: string;
   options: readonly SearchSelectOption[];
@@ -42,12 +43,14 @@ export type SearchSelectProps = {
 };
 
 function SearchResults({
+  attribution,
   items,
   loading,
   failed,
   emptyMessage,
 }: SearchResultsInput): ReactElement | null {
-  if (!loading && !failed && items.length === 0 && emptyMessage === "") return null;
+  const empty = !loading && !failed && items.length === 0;
+  if (empty && emptyMessage === "") return null;
   return (
     <Combobox.Portal>
       <Combobox.Positioner sideOffset={POPUP_OFFSET} className="z-50">
@@ -67,12 +70,13 @@ function SearchResults({
               {copyPt.searchUnavailableTryAgain}
             </p>
           )}
-          {!loading && !failed && items.length === 0 && (
+          {empty && (
             <p role="status" className="p-2 text-caption text-muted-foreground">
               {emptyMessage}
             </p>
           )}
           <SearchResultItems items={items} loading={loading} />
+          {items.length > 0 && attribution}
         </Combobox.Popup>
       </Combobox.Positioner>
     </Combobox.Portal>
@@ -196,6 +200,7 @@ export function SearchSelect(props: SearchSelectProps): ReactElement {
         highlighted={highlighted}
       />
       <SearchResults
+        attribution={props.attribution}
         items={items}
         loading={loading}
         failed={failed}
@@ -240,6 +245,7 @@ function SelectedSearchValue(
 }
 
 type SearchResultsInput = {
+  attribution?: ReactElement | undefined;
   items: readonly SearchItem[];
   loading: boolean;
   failed: boolean;

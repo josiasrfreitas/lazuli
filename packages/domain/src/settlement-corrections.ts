@@ -29,11 +29,13 @@ export type SettlementHistory = {
   grantDates: string[];
 };
 type Correction = { date: string; amountCents: number };
+/** With the source of the waiver it fits, to be weighed at the same moment. */
+type WaiverCorrection = Correction & { sourceId?: string };
 export type SettlementCorrections = {
-  /** Negative: interest posted on a date beyond what had accrued by then. */
+  /** Interest posted by a date beyond what had accrued by then (negative) or short of it. */
   interest: Correction[];
   /** What waivers and replaced interest need to match what was really open on their date. */
-  waivers: Correction[];
+  waivers: WaiverCorrection[];
   /** What is owed on the books once corrected; negative means money left over. */
   balanceCents: number;
 };
@@ -56,9 +58,9 @@ export function settlementKnownOn(history: SettlementHistory, date: string): Set
 }
 
 /**
- * What the books need after a payment dated before facts already recorded. Those facts were worked
- * out without the payment: an agreement may have posted interest that never accrued, or a receipt
- * waived charges that the payment had already covered. Replaying the dates in order finds both, so
+ * What the books need after a payment dated before facts already recorded, or after a receipt was
+ * cancelled. The other facts were worked out before that: an agreement may have posted interest that never accrued, or a receipt
+ * waived less than what is open without the cancelled one. Replaying the dates in order finds both, so
  * the books end the same whatever order the payments were entered in.
  */
 export function settlementCorrections(
@@ -70,7 +72,8 @@ export function settlementCorrections(
   const posted = history.postedInterest.filter((row) => row.date <= through);
   const dates = new Set([...facts, ...posted].map((fact) => fact.date));
   const interest: Correction[] = [];
-  const waivers: Correction[] = [];
+  const waivers: WaiverCorrection[] = [];
+  const postingDates = datesWithPosting(input, posted);
   let state = initialAccrual(input);
   let postedCents = 0;
   for (const date of [...dates].toSorted()) {
@@ -83,10 +86,10 @@ export function settlementCorrections(
     });
     state = day.state;
     waivers.push(...day.waivers);
-    const postedToday = total(posted.filter((row) => row.date === date));
-    const excess = postedToday > 0 ? Math.max(0, postedCents + postedToday - accrued) : 0;
-    if (excess > 0) interest.push({ date, amountCents: -excess });
-    postedCents += postedToday - excess;
+    postedCents += total(posted.filter((row) => row.date === date));
+    if (!postingDates.has(date) || postedCents === accrued) continue;
+    interest.push({ date, amountCents: accrued - postedCents });
+    postedCents = accrued;
   }
   return {
     interest,
@@ -98,6 +101,18 @@ export function settlementCorrections(
       total(interest) +
       total(waivers),
   };
+}
+
+/**
+ * Receipts and negotiations post the interest accrued by their date. One that found none new left
+ * no entry, but owes it when an earlier receipt is cancelled. History from before interest was
+ * posted at all is left as it is.
+ */
+function datesWithPosting(input: SettlementInput, posted: SettlementPayment[]): Set<string> {
+  const dates = posted.map((row) => row.date);
+  if (dates.length === 0) return new Set();
+  const received = input.payments.filter((row) => row.amountCents > 0);
+  return new Set([...dates, ...[...received, ...(input.suspensions ?? [])].map((row) => row.date)]);
 }
 
 /**
@@ -139,28 +154,35 @@ function accrueUntil(
   return { ...state, interest: state.interest + accrued, date };
 }
 
+/** Brings what is open to zero when all of it was waived, or when more than it was. */
+function overWaivedCents(state: AccrualState, waivesAll: boolean): number {
+  const open = roundedInterest(state.interest) + state.charges - state.paidInterest;
+  return waivesAll || open < 0 ? -open : 0;
+}
+
 function replayDay(
   start: AccrualState,
   day: { facts: SettlementFact[]; terms: SettlementInput["terms"]; newInterestCents: number },
-): { state: AccrualState; waivers: Correction[] } {
-  const waivers: Correction[] = [];
+): { state: AccrualState; waivers: WaiverCorrection[] } {
+  const waivers: WaiverCorrection[] = [];
   let state = start;
   let waivesAll = false;
-  const correct = (date: string, amountCents: number): void => {
+  let { newInterestCents } = day;
+  const correct = ({ date, sourceId }: SettlementPayment, amountCents: number): void => {
     if (amountCents === 0) return;
     state = { ...state, charges: state.charges + amountCents };
-    waivers.push({ date, amountCents });
+    waivers.push({ date, amountCents, ...(sourceId ? { sourceId } : {}) });
   };
   for (const [index, fact] of day.facts.entries()) {
     state = applyHistoricalFact({ state, fact, terms: day.terms });
+    // A receipt takes over the interest accrued by then; another one that day finds none new.
+    if (fact.kind === "payment" && fact.amountCents > 0) newInterestCents = 0;
     if (fact.kind !== "charge") continue;
-    if (fact.waives === "newInterest")
-      correct(fact.date, Math.max(0, -fact.amountCents - day.newInterestCents));
+    if (fact.waives === "newInterest") correct(fact, -fact.amountCents - newInterestCents);
     waivesAll ||= fact.waives === "everything";
     // Fees and waivers of one day are weighed together, whatever order they were recorded in.
     if (day.facts[index + 1]?.kind === "charge") continue;
-    const open = roundedInterest(state.interest) + state.charges - state.paidInterest;
-    if (waivesAll || open < 0) correct(fact.date, -open);
+    correct(fact, overWaivedCents(state, waivesAll));
     waivesAll = false;
   }
   return { state, waivers };

@@ -1,0 +1,295 @@
+"use client";
+import type { ReactElement } from "react";
+import Link from "next/link";
+import type { ContinuityKind } from "@lazuli/domain";
+import {
+  Checkbox,
+  Field,
+  FieldError,
+  Input,
+  Label,
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@lazuli/ui";
+import copyPt from "../../i18n/pt";
+import { formatMessage } from "../../i18n/format-message";
+import { formatDateOnlyBR } from "~/lib/format";
+import { FORMATION_PATH } from "~/features/class-formation/links";
+import { ClassOptions, roomSchedule, roomStage } from "./class-options";
+import { sameClass, type Continuity, type Study } from "./continuity-model";
+import { Standing } from "./standing";
+import { UndoMove } from "./undo-move";
+import type { ClassChoice } from "./use-class-choice";
+import styles from "./continuity.module.css";
+
+const KINDS = [
+  ["ADVANCE", copyPt.continuityAdvance],
+  ["REPEAT", copyPt.continuityRepeats],
+  ["TRANSFER", copyPt.continuityOnlyClass],
+] as const satisfies readonly (readonly [ContinuityKind, string])[];
+
+export function ClassStepFields({
+  data,
+  choice,
+  termsError,
+}: {
+  data: Continuity;
+  choice: ClassChoice;
+  termsError: string | undefined;
+}): ReactElement {
+  const { study } = choice;
+  return (
+    <div className={styles.step}>
+      {data.studies.length > 1 && study && (
+        <SegmentedControl
+          size="sm"
+          aria-label={copyPt.continuityWhichEnrollment}
+          value={study.progressId}
+          onValueChange={(value) => {
+            if (value) choice.chooseStudy(value);
+          }}
+        >
+          {data.studies.map((row) => (
+            <SegmentedControlItem key={row.progressId} value={row.progressId}>
+              {row.stage.name}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+      )}
+      {study ? (
+        <>
+          <Standing study={study} finance={data.finance} />
+          {study.move?.scheduled ? (
+            <RecordedClass studentId={data.student.id} move={study.move} />
+          ) : (
+            <NextClassFields choice={choice} study={study} />
+          )}
+        </>
+      ) : (
+        <NoStudy entry={data.entry} />
+      )}
+      <RenewalChoice data={data} choice={choice} termsError={termsError} />
+    </div>
+  );
+}
+
+function NoStudy({ entry }: { entry: Continuity["entry"] }): ReactElement {
+  if (!entry) return <p className={styles.quiet}>{copyPt.continuityNoEnrollment}</p>;
+  return (
+    <section className={styles.standing} aria-label={copyPt.renewalNextRoom}>
+      <p className={styles.current}>
+        <strong>{entry.stage ?? entry.className}</strong>
+        <span>
+          {formatMessage(
+            copyPt.formatContinuityFrom,
+            entry.className,
+            formatDateOnlyBR(entry.startsOn),
+          )}
+        </span>
+      </p>
+    </section>
+  );
+}
+
+function RecordedClass({
+  studentId,
+  move,
+}: {
+  studentId: string;
+  move: NonNullable<Study["move"]>;
+}): ReactElement {
+  return (
+    <div className={styles.recorded}>
+      <p>
+        <strong>{move.stage}</strong>
+        <span className={styles.meta}>
+          {formatMessage(
+            copyPt.formatContinuityFrom,
+            move.className,
+            formatDateOnlyBR(move.effectiveDate),
+          )}
+        </span>
+      </p>
+      <UndoMove studentId={studentId} move={move} label={copyPt.continuityChooseAnother} />
+    </div>
+  );
+}
+
+function NextClassFields({ choice, study }: { choice: ClassChoice; study: Study }): ReactElement {
+  const { kind, room, offered } = choice;
+  return (
+    <div className={styles.next}>
+      <SegmentedControl
+        size="sm"
+        aria-label={copyPt.continuityHow}
+        value={kind}
+        onValueChange={(value) => {
+          const next = KINDS.find(([key]) => key === value);
+          if (next) choice.chooseKind(next[0]);
+        }}
+      >
+        {KINDS.map(([key, label]) => (
+          <SegmentedControlItem key={key} value={key}>
+            {label}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+      {!offered.suggested && <NoSuggestion kind={kind} study={study} />}
+      <ClassOptions key={`${study.progressId}:${kind}`} choice={choice} study={study} />
+      {room && !sameClass(study, room) && (
+        <Field name="continuity-date" className="max-w-48">
+          <Label>{copyPt.continuityStartsOn}</Label>
+          <Input
+            size="sm"
+            type="date"
+            min={room.opensOn}
+            max={room.semesterEnd}
+            value={choice.date}
+            invalid={Boolean(choice.errors.date)}
+            onChange={(event) => choice.changeDate(event.target.value)}
+          />
+          {choice.errors.date && <FieldError match>{choice.errors.date}</FieldError>}
+        </Field>
+      )}
+      {room && sameClass(study, room) && (
+        <p className={styles.quiet}>{copyPt.continuityStageChangesToday}</p>
+      )}
+    </div>
+  );
+}
+
+/** Says there is no class for this stage and where one is opened. */
+function NoSuggestion({ kind, study }: { kind: ContinuityKind; study: Study }): ReactElement {
+  const stage = kind === "ADVANCE" ? study.nextStage?.name : study.stage.name;
+  return (
+    <p className={styles.quiet}>
+      {stage
+        ? formatMessage(copyPt.formatContinuityNoRoom, stage)
+        : formatMessage(copyPt.formatContinuityLastStage, study.stage.name)}{" "}
+      {stage && (
+        <Link className={styles.link} href={FORMATION_PATH} target="_blank">
+          {copyPt.continuityOpenFormation}
+        </Link>
+      )}
+    </p>
+  );
+}
+
+function coverageText(choice: ClassChoice): string {
+  const { situation } = choice;
+  if (!situation?.lastEnd) return copyPt.noContract;
+  const end = formatDateOnlyBR(situation.coveredUntil ?? situation.lastEnd);
+  if (situation.status === "COVERED") return formatMessage(copyPt.formatContinuityCovered, end);
+  if (!situation.coveredUntil) return formatMessage(copyPt.formatContinuityEnded, end);
+  return formatMessage(
+    choice.room || choice.entry || choice.study?.move?.scheduled
+      ? copyPt.formatContinuityEndsEarly
+      : copyPt.formatContinuityEnds,
+    end,
+  );
+}
+
+function RenewalChoice({
+  data,
+  choice,
+  termsError,
+}: {
+  data: Continuity;
+  choice: ClassChoice;
+  termsError: string | undefined;
+}): ReactElement | null {
+  const { situation } = choice;
+  if (!situation) return null;
+  const renewable = data.finance?.contracts.filter((contract) => contract.renewable) ?? [];
+  const label = situation.renewedId ? copyPt.continuityRenewToo : copyPt.continuityContractToo;
+  return (
+    <section className={styles.contract} aria-label={copyPt.contract}>
+      {situation.renewable && !termsError ? (
+        <label className={styles.renew}>
+          <Checkbox
+            checked={choice.renewing}
+            onCheckedChange={(checked) => choice.setRenewing(checked)}
+          />
+          <span className={styles.optionText}>
+            <span className={styles.optionTitle}>{label}</span>
+            <span className={styles.meta}>{coverageText(choice)}</span>
+          </span>
+        </label>
+      ) : (
+        <p className={styles.quiet}>{termsError ?? coverageText(choice)}</p>
+      )}
+      {choice.renewing && renewable.length > 1 && (
+        <SegmentedControl
+          size="sm"
+          aria-label={copyPt.continuityWhichContract}
+          value={situation.renewedId}
+          onValueChange={(value) => {
+            if (value) choice.chooseContract(value);
+          }}
+        >
+          {renewable.map((contract) => (
+            <SegmentedControlItem key={contract.id} value={contract.id}>
+              {formatMessage(
+                copyPt.formatContinuityContractUntil,
+                formatDateOnlyBR(contract.endsOn ?? undefined),
+              )}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+      )}
+    </section>
+  );
+}
+
+/** The class part of the review: what happens to the student, in one glance. */
+export function ClassReview({ choice }: { choice: ClassChoice }): ReactElement {
+  const { study, room, kind } = choice;
+  const move = study?.move?.scheduled ? study.move : null;
+  const summary = classSummary(choice);
+  const label = KINDS.find(([key]) => key === (move?.kind ?? kind))?.[1];
+  return (
+    <div className={styles.review}>
+      <p className={styles.current}>
+        <strong>{summary.value}</strong>
+        {(room ?? move) && <span>{label}</span>}
+      </p>
+      <p className={styles.quiet}>{summary.detail}</p>
+      {room?.full && <p className={styles.attention}>{copyPt.continuityFullReview}</p>}
+      {choice.situation && !choice.renewing && choice.situation.status !== "COVERED" && (
+        <p className={styles.attention}>{coverageText(choice)}</p>
+      )}
+    </div>
+  );
+}
+
+export function classSummary(choice: ClassChoice): { value: string; detail: string } {
+  const { study, room, kind, date, entry } = choice;
+  if (study?.move?.scheduled)
+    return {
+      value: study.move.stage ?? study.move.className,
+      detail: formatMessage(
+        copyPt.formatContinuityFrom,
+        study.move.className,
+        formatDateOnlyBR(study.move.effectiveDate),
+      ),
+    };
+  if (!study && entry)
+    return {
+      value: entry.stage ?? entry.className,
+      detail: formatMessage(
+        copyPt.formatContinuityFrom,
+        entry.className,
+        formatDateOnlyBR(entry.startsOn),
+      ),
+    };
+  if (!study || !room)
+    return { value: copyPt.stillNoClass, detail: copyPt.continuityNoClassYetDetail };
+  return {
+    value: roomStage(study, { kind, room }),
+    detail: formatMessage(
+      copyPt.formatContinuityFrom,
+      roomSchedule(room),
+      formatDateOnlyBR(date || undefined),
+    ),
+  };
+}

@@ -13,7 +13,7 @@ import {
 
 void after(() => db.$disconnect());
 
-const RUNS = Number(process.env["SEEDS"] ?? 25);
+const RUNS = 25;
 const STEPS = 7;
 const TODAY = "2026-01-30";
 const LATER = "2026-03-31";

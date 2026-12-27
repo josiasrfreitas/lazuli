@@ -64,14 +64,14 @@ export const enrollmentTransferInputSchema = z
   .strict();
 
 /**
- * Input for `enrollment.close` (S-ENR-3). Drops (`DROPPED`) or pauses (`SUSPENDED`) a single
- * enrollment. Academic close makes no automatic billing change (spec §5.3 resolved assumption);
+ * Input for `enrollment.close` (S-ENR-3). Drops (`DROPPED`), pauses (`SUSPENDED`) or concludes
+ * (`COMPLETED`, only on the current day) a single enrollment. Academic close makes no automatic billing change (spec §5.3 resolved assumption);
  * staff use manual finance tools.
  */
 export const enrollmentCloseInputSchema = z
   .object({
     enrollmentId: enrollmentIdSchema,
-    reason: z.enum(["DROPPED", "SUSPENDED"]),
+    reason: z.enum(["DROPPED", "SUSPENDED", "COMPLETED"]),
     effectiveDate: dateOnlyInputSchema.optional(),
   })
   .strict();

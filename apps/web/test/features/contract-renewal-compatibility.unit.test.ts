@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import {
-  emptyRenewalFields,
-  initialRenewalFields,
+  renewalBooks,
+  type RenewalTerms,
 } from "../../src/features/contracts/contract-renewal-model.js";
 
-type RenewalTerms = Parameters<typeof initialRenewalFields>[0];
 const book = "00000000-0000-4000-8000-000000000005";
 const current: RenewalTerms = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -53,12 +52,10 @@ const current: RenewalTerms = {
 void it("renews with books while the API still answers in the earlier format", () => {
   const { carriedBooks: _later, ...earlierMaterial } = current.material!;
   const earlier = { ...current, material: earlierMaterial } as RenewalTerms;
-  assert.equal(emptyRenewalFields(earlier).materialBooks, undefined);
-  assert.deepEqual(JSON.parse(initialRenewalFields(earlier).materialBooks ?? ""), [
+  assert.deepEqual(JSON.parse(renewalBooks(earlier, [book])), [
     { stageId: book, acquisitionSemester: null },
   ]);
-
-  const carried = [{ stageId: book, acquisitionSemester: null, agreedPriceCents: 50000 }];
-  assert.deepEqual(JSON.parse(emptyRenewalFields(current).materialBooks ?? ""), carried);
-  assert.deepEqual(JSON.parse(initialRenewalFields(current).materialBooks ?? ""), carried);
+  assert.deepEqual(JSON.parse(renewalBooks(current, [book])), [
+    { stageId: book, acquisitionSemester: null, agreedPriceCents: 50000 },
+  ]);
 });

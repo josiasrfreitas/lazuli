@@ -200,7 +200,9 @@ export function ChargesHeader({
   return (
     <div className={styles.header}>
       <div>
-        <h2 id="student-charges-heading">{copyPt.charges}</h2>
+        <h2 id="student-charges-heading" tabIndex={-1} className="outline-none">
+          {copyPt.charges}
+        </h2>
         <p>{empty ? copyPt.noChargesYet : copyPt.chargesInOneTable}</p>
       </div>
       {tools && <div className={styles.tools}>{tools}</div>}

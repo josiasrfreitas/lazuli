@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 
 import { loadSettlementItems, settlementLine, type SettlementLine } from "./settlement-data.js";
-import { assertReceivablePayment, persistSettlementAdjustments } from "./settlement-write.js";
+import {
+  isReceivablePayment,
+  persistSettlementAdjustments,
+  unreceivablePayment,
+} from "./settlement-write.js";
 import type { financeRegisterPaymentInputSchema, PaymentCardFee, z } from "@lazuli/validators";
 import { badRequest, notFound } from "../../trpc/errors.js";
 
@@ -123,7 +127,7 @@ async function prepareContractPayment(input: {
       amountCents,
       now: input.now,
     });
-    assertReceivablePayment(line);
+    if (!isReceivablePayment(line)) throw unreceivablePayment(`Parcela ${item.sequenceNumber}`);
     return line;
   });
 }

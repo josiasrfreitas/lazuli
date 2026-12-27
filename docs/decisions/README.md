@@ -39,7 +39,7 @@ not rewrite history.
 | [0022 Restrict global settings to system administrators](0022-restrict-global-settings-to-system-administrators.md)       | Accepted   |
 | [0023 Remove mutation testing](0023-remove-mutation-testing.md)                                                           | Accepted   |
 | [0024 Rebuild development data through one seed](0024-rebuild-development-data-through-one-seed.md)                       | Accepted   |
-| [0025 AWS for managed infrastructure](0025-use-aws-for-managed-infrastructure.md)                                         | Accepted   |
+| [0025 AWS for managed infrastructure](0025-use-aws-for-managed-infrastructure.md)                                         | Superseded |
 | [0026 Email and password staff authentication](0026-email-password-staff-authentication.md)                               | Accepted   |
 | [0027 One prorated monthly interest calculator](0027-use-one-prorated-monthly-interest-calculator.md)                     | Accepted   |
 | [0028 Pedra visual direction and self-hosted webfonts](0028-adopt-the-pedra-visual-direction-and-self-hosted-webfonts.md) | Accepted   |
@@ -49,6 +49,7 @@ not rewrite history.
 | [0032 Parameterized read-only datasets](0032-expose-parameterized-read-only-datasets.md)                                  | Proposed   |
 | [0033 Camada de dados para agentes](0033-camada-de-dados-para-agentes.md)                                                 | Proposed   |
 | [0034 Notas com dono tipado e arquivos privados](0034-notas-e-arquivos-privados.md)                                       | Accepted   |
+| [0035 Migrar infraestrutura para Google Cloud](0035-migrar-infraestrutura-para-google-cloud.md)                           | Accepted   |
 
 Use this compact template:
 

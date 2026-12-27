@@ -1,6 +1,13 @@
 # Ambientes e dependências de execução
 
-Para retomar o trabalho em outra sessão, comece pelo [handoff](HANDOFF.md).
+A [ADR 0035](../docs/decisions/0035-migrar-infraestrutura-para-google-cloud.md) orienta
+a migração. Consulte as [stacks Google Cloud](gcp/README.md), a [entrega pelo Cloud Run](deploy/README.md)
+e os [critérios de corte](../docs/work-items/migracao-aws-google-cloud.md).
+
+## Registro histórico da origem AWS
+
+O conteúdo abaixo e o [handoff antigo](HANDOFF.md) descrevem a infraestrutura anterior.
+Os workflows AWS citados foram retirados. Após o corte definitivo, a recuperação usa o GCP.
 
 Decisão do proprietário em 23/10/2026: uma EC2 por ambiente e um RDS PostgreSQL
 compartilhado, com bancos e usuários distintos. Rede e RDS estão definidos na stack

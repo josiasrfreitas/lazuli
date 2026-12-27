@@ -24,7 +24,8 @@ void test("interest left without a term asks only the gross amount, until the un
     assert.deepEqual([cleared.interestRatePctMonthly, cleared.punctualityDiscountPct], [null, 10]);
     const [entry] = await service.contractRestructureHistory(contractId);
     await scene.undo(entry!.id);
-    assert.equal((await service.contractTerms(contractId)).interestRatePctMonthly, 2);
+    const restored = await service.contractTerms(contractId);
+    assert.equal(restored.interestRatePctMonthly, 2);
     assert.deepEqual(await owed(scene, { id, on: TODAY }), { principal: 50_000, charges: 1_000 });
   });
 });
@@ -51,9 +52,11 @@ void test("zero and no term are different and one can replace the other", async 
   await scenario({ ...overdue, interestPct: 0 }, async (scene) => {
     const { service, contractId } = scene;
     await scene.confirm([{ type: "SET_TERMS", terms: { interestRatePctMonthly: null } }]);
-    assert.equal((await service.contractTerms(contractId)).interestRatePctMonthly, null);
+    const cleared = await service.contractTerms(contractId);
+    assert.equal(cleared.interestRatePctMonthly, null);
     await scene.confirm([{ type: "SET_TERMS", terms: { interestRatePctMonthly: 0 } }]);
-    assert.equal((await service.contractTerms(contractId)).interestRatePctMonthly, 0);
+    const zero = await service.contractTerms(contractId);
+    assert.equal(zero.interestRatePctMonthly, 0);
   });
 });
 
@@ -65,7 +68,7 @@ void test("a shorter term says what is still charged after it, then saves and un
   ];
   await scenario({ lines, term: ["2026-01-01", "2026-12-31"] }, async (scene) => {
     const { tx, service, contractId } = scene;
-    const stored = async (): Promise<unknown[]> => {
+    const stored = async (): Promise<[Date | null, number | null]> => {
       const row = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
       return [row.endsOn, row.durationMonths];
     };
@@ -79,7 +82,8 @@ void test("a shorter term says what is still charged after it, then saves and un
       },
     ]);
     assert.deepEqual(await stored(), [new Date("2026-06-30"), 6]);
-    assert.equal((await scene.schedule()).length, 3);
+    const schedule = await scene.schedule();
+    assert.equal(schedule.length, 3);
     const [entry] = await service.contractRestructureHistory(contractId);
     await scene.undo(entry!.id);
     assert.deepEqual(await stored(), [new Date("2026-12-31"), 12]);

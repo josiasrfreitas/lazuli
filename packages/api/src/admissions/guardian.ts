@@ -35,16 +35,19 @@ export async function requireLeadGuardian(
   assertGuardianContact(guardian);
 }
 
-function assertGuardianContact(
-  guardian:
-    | {
-        fullName?: string | null;
-        phone?: string | null | undefined;
-        email?: string | null | undefined;
-      }
-    | null
-    | undefined,
-): void {
-  if (!guardian?.fullName || (!guardian.phone && !guardian.email))
+type GuardianContact =
+  | {
+      fullName?: string | null;
+      phone?: string | null | undefined;
+      email?: string | null | undefined;
+    }
+  | null
+  | undefined;
+
+export const guardianReachable = (guardian: GuardianContact): boolean =>
+  Boolean(guardian?.fullName && (guardian.phone || guardian.email));
+
+function assertGuardianContact(guardian: GuardianContact): void {
+  if (!guardianReachable(guardian))
     throw badRequest("Informe nome e telefone ou e-mail do responsável para matricular o menor.");
 }

@@ -351,7 +351,7 @@ async function cashExport(
 ): Promise<ExportTable> {
   const data = await finance(db, actor).analytics({ year: filters.year, now });
   return {
-    headings: ["Mês", "Cobranças", "Recebido", "Saldo atual das cobranças"],
+    headings: ["Mês", "Previsto com descontos", "Recebido", "Saldo previsto a receber"],
     rows: data.months.map((row) => [
       row.month,
       money(row.expectedCents),

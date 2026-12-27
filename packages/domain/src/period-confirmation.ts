@@ -27,6 +27,8 @@ export function periodConfirmation(input: {
   declined: boolean;
   enrolled: boolean;
   ready: boolean;
+  /** Nothing blocks, and something still has to be settled, such as the contract. */
+  pending?: boolean;
   continuing: boolean;
 }): PeriodConfirmation {
   if (input.declined) return "LEAVING";
@@ -34,5 +36,6 @@ export function periodConfirmation(input: {
   if (input.continuity === "LEAVING") return input.continuing ? "BLOCKED" : "LEAVING";
   if (input.continuity === "CHANGE") return "CHANGING";
   if (!input.continuing) return "PENDING";
-  return input.ready ? "PRECONFIRMED" : "BLOCKED";
+  if (!input.ready) return "BLOCKED";
+  return input.pending ? "PENDING" : "PRECONFIRMED";
 }

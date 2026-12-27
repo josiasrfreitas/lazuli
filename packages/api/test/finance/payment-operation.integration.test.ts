@@ -109,7 +109,7 @@ void describe("payment operations", () => {
       await paymentCommand({ ...second, date: "2026-02-10", amountCents: 1000 }),
     );
     const batch = { ...left, receipts: [...left.receipts, ...right.receipts] };
-    await assert.rejects(confirmPaymentCommand(batch), /alterada/);
+    await assert.rejects(confirmPaymentCommand(batch), /mudou depois da prévia|já registrou/);
     assert.equal(
       await db.paymentAllocation.count({ where: { installmentId: first.installmentId } }),
       0,
@@ -144,7 +144,7 @@ void describe("payment operations", () => {
       0,
     );
     const excessive = await paymentCommand({ ...item, date: "2026-02-10", amountCents: 101_001 });
-    await assert.rejects(confirmPaymentCommand(excessive), /não exceder/);
+    await assert.rejects(confirmPaymentCommand(excessive), /não pode passar/);
     await confirmPaymentCommand(command);
     const preview = await finance(db, ADMIN.id).previewPayments(
       { date: "2026-02-09", items: [{ installmentId: item.installmentId, amountCents: 100_600 }] },
@@ -262,4 +262,82 @@ void it("reads effective adjustment dates and legacy São Paulo dates before acc
   );
   const settled = await paymentCommand({ ...item, date: "2026-03-31" });
   assert.equal(settled.receipts[0]?.amountCents, 0);
+});
+
+const IDENTIFIER = /[\da-f]{8}-[\da-f]{4}-/u;
+const refusal = async (command: Parameters<typeof confirmPaymentCommand>[0]): Promise<string> => {
+  try {
+    await confirmPaymentCommand(command);
+  } catch (error) {
+    return (error as Error).message;
+  }
+  throw new Error("The stale command was accepted");
+};
+
+void it("says who already received the charge, when and how much, without an identifier", async () => {
+  const item = await paymentFixture(PREFIX);
+  const late = await paymentCommand({ ...item, date: "2026-01-31" });
+  await confirmPaymentCommand(
+    await paymentCommand({ ...item, date: "2026-01-31", amountCents: 30_000 }),
+  );
+  await db.paymentEntry.updateMany({
+    where: { allocations: { some: { installmentId: item.installmentId } } },
+    data: { createdAt: new Date("2099-01-31T17:32:00Z") },
+  });
+  const message = await refusal(late);
+  assert.match(message, /^Mensalidade de P153 integration student: /u);
+  assert.match(message, /GRE-43 Finance Admin já registrou R\$\s300,00 em 31\/01\/2099 às 14:32/u);
+  assert.doesNotMatch(message, IDENTIFIER);
+});
+
+void it("does not blame an earlier payment for another change in the charge", async () => {
+  const item = await paymentFixture(PREFIX);
+  await confirmPaymentCommand(
+    await paymentCommand({ ...item, date: "2026-01-31", amountCents: 30_000 }),
+  );
+  const stale = await paymentCommand({ ...item, date: "2026-02-10" });
+  await db.installmentAdjustment.create({
+    data: {
+      installmentId: item.installmentId,
+      type: "DISCOUNT",
+      amountCents: -1000,
+      reason: "Combinado",
+      effectiveDate: new Date("2026-02-01"),
+      createdAt: new Date("2099-01-31T17:32:00Z"),
+    },
+  });
+  const message = await refusal(stale);
+  assert.match(message, /mudou depois da prévia/u);
+  assert.doesNotMatch(message, /já registrou/u);
+  assert.doesNotMatch(message, IDENTIFIER);
+});
+
+void it("tells apart two students with the same name in the list", async () => {
+  const first = await paymentFixture(PREFIX);
+  const second = await paymentFixture(PREFIX);
+  const read = await finance(db, ADMIN.id).installments(
+    { view: "all", page: 1, pageSize: 25, search: undefined, payerId: first.payerId },
+    PAYMENT_NOW,
+  );
+  assert.notEqual(first.payerId, second.payerId);
+  assert.ok("rows" in read);
+  const student = await db.student.findFirstOrThrow({
+    where: { contracts: { some: { id: first.contractId } } },
+  });
+  assert.deepEqual(read.rows[0]?.beneficiaries, [
+    {
+      studentId: student.id,
+      fullName: student.fullName,
+      namesake: { className: null, responsible: null },
+    },
+  ]);
+  await db.student.update({ where: { id: student.id }, data: { fullName: `${PREFIX}único` } });
+  const alone = await finance(db, ADMIN.id).installments(
+    { view: "all", page: 1, pageSize: 25, search: undefined, payerId: first.payerId },
+    PAYMENT_NOW,
+  );
+  assert.ok("rows" in alone);
+  assert.deepEqual(alone.rows[0]?.beneficiaries, [
+    { studentId: student.id, fullName: `${PREFIX}único` },
+  ]);
 });

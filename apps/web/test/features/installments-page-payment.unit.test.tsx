@@ -32,6 +32,7 @@ const router = {
 type Toast = Parameters<typeof toastManager.add>[0];
 type Shown = Pick<Toast, "title" | "description"> & { stillListed: boolean };
 const toasts: Shown[] = [];
+const CONFIRMATION = "Pagamento registrado: Ana Maria Nome Longo, R$\u00A0230,00.";
 const ROW_ACTION = "Registrar pagamento:";
 const rowListed = (): boolean => Boolean(document.querySelector(`[aria-label^="${ROW_ACTION}"]`));
 const add = toastManager.add;
@@ -137,9 +138,7 @@ async function payWithListHeld(check: (held: Held[]) => Promise<void>): Promise<
 void it("confirms a payment only once the page's list shows it", async () => {
   await payOnPage();
   await waitFor("the confirmation", () => toasts.length > 0);
-  assert.deepEqual(toasts, [
-    { title: "Pagamento registrado.", description: undefined, stillListed: false },
-  ]);
+  assert.deepEqual(toasts, [{ title: CONFIRMATION, description: undefined, stillListed: false }]);
 });
 
 const STILL_UPDATING = "As cobranças ainda estão sendo atualizadas.";
@@ -151,7 +150,7 @@ void it("confirms a saved payment even when the list never comes back", async ()
   await payWithListHeld(async () => {
     assert.equal(toasts.length, 0);
     await pastTheWait();
-    assert.deepEqual(shown(), [["Pagamento registrado.", STILL_UPDATING]]);
+    assert.deepEqual(shown(), [[CONFIRMATION, STILL_UPDATING]]);
   });
 });
 
@@ -159,7 +158,7 @@ void it("names a refresh that failed in the confirmation itself", async () => {
   await payWithListHeld(async (held) => {
     await settle(() => held.at(-1)?.fail());
     await settle();
-    assert.deepEqual(shown(), [["Pagamento registrado.", NOT_UPDATED]]);
+    assert.deepEqual(shown(), [[CONFIRMATION, NOT_UPDATED]]);
   });
 });
 
@@ -169,7 +168,7 @@ void it("speaks only of the refresh when it fails after the confirmation", async
     await settle(() => held.at(-1)?.fail());
     await settle();
     assert.deepEqual(shown(), [
-      ["Pagamento registrado.", STILL_UPDATING],
+      [CONFIRMATION, STILL_UPDATING],
       [NOT_UPDATED, undefined],
     ]);
   });
@@ -181,7 +180,7 @@ void it("says nothing about a failed refresh after the user left the page", asyn
     globalThis.window.history.pushState(null, "", "/alunos");
     await settle(() => held.at(-1)?.fail());
     await settle();
-    assert.deepEqual(shown(), [["Pagamento registrado.", STILL_UPDATING]]);
+    assert.deepEqual(shown(), [[CONFIRMATION, STILL_UPDATING]]);
   });
 });
 
@@ -193,7 +192,7 @@ function Payments(): ReactElement {
   trpc.finance.installments.useQuery({ view: "all", page: 1, pageSize: 25 });
   pay = () => {
     void utils.finance.invalidate();
-    void announce();
+    void announce({ names: ["Ana Maria Nome Longo"], amountCents: 23_000 });
   };
   return <span />;
 }
@@ -209,8 +208,8 @@ void it("does not take a second payment's restart of the list for a failure", as
     await settle(() => held.at(-1)?.answer());
     await settle();
     assert.deepEqual(shown(), [
-      ["Pagamento registrado.", undefined],
-      ["Pagamento registrado.", undefined],
+      [CONFIRMATION, undefined],
+      [CONFIRMATION, undefined],
     ]);
   } finally {
     globalThis.fetch = answered;

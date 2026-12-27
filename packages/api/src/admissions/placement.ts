@@ -398,14 +398,19 @@ export async function recordPlacementResult({
   return { id: visit.id };
 }
 
+export const latestPlacementQuery = {
+  where: { kind: "PLACEMENT", deletedAt: null, status: { not: "CANCELLED" } },
+  orderBy: [{ date: "desc" }, { startTime: "desc" }, { createdAt: "desc" }],
+} satisfies Pick<Prisma.EntryVisitFindManyArgs, "where" | "orderBy">;
+
 async function latestPlacement(
   database: Prisma.TransactionClient,
   candidateId: string,
 ): Promise<Prisma.EntryVisitGetPayload<{ include: { assessment: true } }> | null> {
   return database.entryVisit.findFirst({
-    where: { candidateId, kind: "PLACEMENT", deletedAt: null, status: { not: "CANCELLED" } },
+    ...latestPlacementQuery,
+    where: { ...latestPlacementQuery.where, candidateId },
     include: { assessment: true },
-    orderBy: [{ date: "desc" }, { startTime: "desc" }, { createdAt: "desc" }],
   });
 }
 
@@ -415,11 +420,18 @@ export async function assertPlacementReady(
 ): Promise<void> {
   if (candidate.englishExperience !== "SOME") return;
   const latest = await latestPlacement(database, candidate.id);
-  if (
-    !latest ||
-    latest.status !== "ATTENDED" ||
-    !latest.assessment?.stageId ||
-    latest.assessment.stageId !== candidate.stageId
-  )
+  if (!placementConcluded(latest, candidate.stageId))
     throw badRequest("Conclua o nivelamento e registre o estágio antes da matrícula.");
+}
+
+/** The last placement test was taken and its result is the stage of the lead. */
+export function placementConcluded(
+  latest: { status: string; assessment: { stageId: string | null } | null } | null | undefined,
+  stageId: string | null,
+): boolean {
+  return Boolean(
+    latest?.status === "ATTENDED" &&
+    latest.assessment?.stageId &&
+    latest.assessment.stageId === stageId,
+  );
 }

@@ -75,9 +75,10 @@ onTimeAmountCents orderId order_id origin originalAmountCents owner overdueDays 
 payerId payerName payer_id payment payment_allocation_id payment_entry_id payment_reversal_allocations
 payment_reversal_id payment_reversals punctuality_discount_pct quoted_installments reversal reversal_line
 scheduleTotal schedule_totals sequenceNumber sequence_number status student_id suspendedUntil suspended_until waived_at`;
-const projectionNames = "mes pagador pagador_id pagadores parcelas previsto saldo";
+const projectionNames =
+  "mes pagador pagador_id pagadores parcelas previsto saldo forecast forecastCents chargeCents charges has_charges charge_only bool_or type false in new_due_date";
 const syntax = `and as by case coalesce count date date_trunc desc distinct else end exists float8 from
-greatest group inner integer is join json_build_object left limit max not null on order round select
+greatest group inner integer is join json_build_object left limit max not null on or order round select
 sum then to_char true when where with`;
 const allowed = new Set([ledgerNames, projectionNames, syntax].join(" ").split(/\s+/u));
 void it("binds approved filter values with fixed ledger and dataset identifiers", async () => {
@@ -86,10 +87,8 @@ void it("binds approved filter values with fixed ledger and dataset identifiers"
     const payer = `00000000-0000-4000-8000-00000000000${index}`;
     const { sql, parameters } = await compile(status, payer);
     // The fixed status CASE already contains all four labels. The outer filter only binds values.
-    const outer = sql.slice(sql.lastIndexOf('from "ledger"'));
-    assert.ok(
-      outer.startsWith('from "ledger" where "status" != $5 and "status" = $6 and "payerId" = $7 '),
-    );
+    const outer = sql.slice(sql.lastIndexOf('from "forecast"'));
+    assert.ok(outer.startsWith('from "forecast" where "status" = $6 and "payerId" = $7 '));
     assert.equal(outer.includes(status), false);
     const tokens = sql.replaceAll(/'[^']*'/gu, "").match(/[a-zA-Z_]\w*/gu);
     assert.ok(tokens);

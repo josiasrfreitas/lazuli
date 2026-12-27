@@ -3,14 +3,7 @@ import type { Prisma } from "@lazuli/db";
 export const include = {
   semester: true,
   plan: { select: { sourceClassId: true, startsOn: true, closedAt: true } },
-  student: {
-    include: {
-      contracts: {
-        where: { deletedAt: null, terminatedAt: null },
-        select: { startsOn: true, endsOn: true },
-      },
-    },
-  },
+  student: true,
   stage: { include: { track: true } },
   sourceEnrollment: { include: { class: true } },
   sourceProgress: { include: { stage: true, assessment: true } },

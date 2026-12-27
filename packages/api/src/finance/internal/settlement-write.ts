@@ -3,14 +3,13 @@ import { PUNCTUALITY_REASONS, type SettlementLine } from "./settlement-data.js";
 import { badRequest } from "../../trpc/errors.js";
 import { type FinanceDatabase, toDateOnly } from "./shared.js";
 
-export function assertReceivablePayment(line: SettlementLine): void {
-  const { quote } = line;
-  if (quote.receivedCents <= 0 || quote.settlementCents <= 0 || quote.remainingCents < 0) {
-    throw badRequest(
-      `Parcela ${line.installmentId}: valor deve ser positivo e não exceder a quitação.`,
-    );
-  }
+export function isReceivablePayment({ quote }: SettlementLine): boolean {
+  return quote.receivedCents > 0 && quote.settlementCents > 0 && quote.remainingCents >= 0;
 }
+
+/** Names the charge as the payment form does; an identifier would say nothing to staff. */
+export const unreceivablePayment = (charge: string): Error =>
+  badRequest(`${charge}: o valor deve ser positivo e não pode passar do total a receber.`);
 
 export async function persistSettlementAdjustments(input: {
   database: FinanceDatabase;

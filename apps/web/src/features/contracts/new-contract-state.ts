@@ -20,7 +20,7 @@ import {
   type ConfirmedTerms,
   type ContractConfirmation,
 } from "./contract-confirmation";
-import type { FormProps } from "./contract-form-fields";
+import type { FormProps, SchoolOffer } from "./contract-form-fields";
 import {
   contractInputFromFields,
   durationFromDates,
@@ -94,6 +94,13 @@ function assignPayerIssue(errors: Errors, issue: ContractIssue): void {
     property === "documentType" ? copyPt.checkTheCpfOrRgNumber : issue.message;
 }
 
+/** The problems of a payer sent as `payer`, by the field of the form that holds each. */
+export function payerErrors(issues: readonly ContractIssue[]): Errors {
+  const errors: Errors = {};
+  for (const issue of issues) if (issue.path[0] === "payer") assignPayerIssue(errors, issue);
+  return errors;
+}
+
 function assignIssue(errors: Errors, issue: ContractIssue): void {
   if (assignPersonOrMaterialIssue(errors, issue)) return;
   const section = issue.path[0];
@@ -126,11 +133,24 @@ function assignIssue(errors: Errors, issue: ContractIssue): void {
 }
 
 function assignStandardIssue(errors: Errors, issue: ContractIssue): void {
-  const name = issue.path[0] as keyof ContractFields | "monthlyAmountCents" | "enrollmentFeeCents";
+  const name = issue.path[0] as
+    | keyof ContractFields
+    | "monthlyAmountCents"
+    | "enrollmentFeeCents"
+    | "fixedLateFeeCents"
+    | "interestRatePctMonthly";
   switch (name) {
     case "punctualityDiscountPct": {
       errors.punctualityDiscountPct =
         "Informe um percentual de 0 a 100, com até quatro casas decimais.";
+      break;
+    }
+    case "fixedLateFeeCents": {
+      errors.fixedLateFee = issue.message;
+      break;
+    }
+    case "interestRatePctMonthly": {
+      errors.interestRatePct = "Informe juros de 0 a 100% ao mês, com até quatro casas decimais.";
       break;
     }
     case "monthlyAmountCents": {
@@ -367,9 +387,12 @@ function focusFirstInvalid(popup: RefObject<HTMLDivElement | null>): void {
   });
 }
 
+/** What the form shows; a renewal offers the terms of the contract it follows, maybe without some. */
+export type OfferQuery = Omit<ContractOperation["offer"], "data"> & { data: FormProps["offer"] };
+
 export type ContractOperation = {
   offer: {
-    data: FormProps["offer"];
+    data: SchoolOffer | null | undefined;
     isPending: boolean;
     isError: boolean;
     refetch: () => void;

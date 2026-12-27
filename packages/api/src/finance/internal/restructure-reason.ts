@@ -16,18 +16,19 @@ function removalText(line: Removed): string {
   return `Parcela ${line.sequenceNumber} removida: ${dateBR(line.dueDate)}, ${money(line.amountCents)}`;
 }
 
-function moveText(line: Moved): string {
+function moveText(line: Moved, materialName: string | null): string {
   const changes: string[] = [];
   if (line.dueDate !== line.resultingDueDate)
     changes.push(`vencimento de ${dateBR(line.dueDate)} para ${dateBR(line.resultingDueDate)}`);
   if (line.nominalChangeCents !== 0)
     changes.push(`valor de ${money(line.amountCents)} para ${money(line.resultingAmountCents)}`);
-  return `Parcela ${line.sequenceNumber}: ${changes.join(" e ")}`;
+  const name = materialName ? `${materialName}, parcela` : "Parcela";
+  return `${name} ${line.sequenceNumber}: ${changes.join(" e ")}`;
 }
 
 function installmentTexts(tuition: TuitionChange[]): string[] {
-  return tuition.flatMap(({ moved, removed, added }) => [
-    ...moved.map((line) => moveText(line)),
+  return tuition.flatMap(({ moved, removed, added, materialName }) => [
+    ...moved.map((line) => moveText(line, materialName)),
     ...removed.map((line) => removalText(line)),
     ...added.map(
       (line) =>

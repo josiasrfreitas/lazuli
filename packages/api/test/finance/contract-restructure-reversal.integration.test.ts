@@ -70,7 +70,8 @@ void test("R$ 450 paid before the new due date earn the 10% discount, until the 
     const late = await owed(scene, { id, on: TODAY });
     assert.equal(late.principal + late.charges, 6_000);
     const operation = { type: "MOVE", installmentId: id, dueDate: "2026-02-10" } as const;
-    const [move] = (await scene.preview([operation])).orders[0]!.moved;
+    const { orders } = await scene.preview([operation]);
+    const [move] = orders[0]!.moved;
     assert.deepEqual([move!.resultingAmountCents, move!.resultingChargesCents], [0, 0]);
     const moved = await scene.edit(operation);
     assert.deepEqual(await owed(scene, { id, on: "2026-03-31" }), NOTHING);

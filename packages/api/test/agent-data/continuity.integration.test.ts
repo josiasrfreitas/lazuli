@@ -393,6 +393,7 @@ void it("reconciles the single annual transition and the distinct pending queue 
   );
   assert.equal(pending.status, "ok");
   assert.deepEqual(pending.rows, [{ "rematricula.alunos": 1 }]);
+  await publishWithoutContract(placement.id);
   const api = caller(ADMIN, before);
   const summary = await api.dashboard.reenrollment();
   assert.deepEqual(summary.totals, { confirmed: 1, notContinuing: 2, pending: 1, total: 4 });
@@ -424,6 +425,46 @@ void it("reconciles the single annual transition and the distinct pending queue 
   assert.equal(active.closed.at(-1)?.active, 4);
   assert.equal(active.current.active, 4);
 });
+
+/** Reserving the place is not a renewal: it confirms when the contract reaches the entry. */
+async function publishWithoutContract(id: string): Promise<void> {
+  const confirmed = async (): Promise<number> => {
+    const result = await runDataset(
+      { db, staffUser: staff("ADMIN"), client: "chat", now: before },
+      {
+        dataset: "recebiveis",
+        measures: ["rematricula.alunos"],
+        period: { from: "2085-02", to: "2085-03" },
+        groupBy: [],
+        filters: [{ column: "situacao_rematricula", operator: "eq", value: "Confirmou" }],
+      },
+    );
+    assert.equal(result.status, "ok");
+    return Number(result.rows[0]?.["rematricula.alunos"] ?? 0);
+  };
+  const { studentId } = await db.semesterPlacement.update({
+    where: { id },
+    data: { publishedEvidence: { contractStatus: "MISSING" } },
+  });
+  assert.equal(await confirmed(), 0);
+  const { payerId } = await db.contract.findFirstOrThrow({
+    where: { student: { fullName: TEST_PREFIX + "Livro" } },
+  });
+  const contract = await db.contract.create({
+    data: { payerId, studentId, endsOn: new Date("2085-01-31") },
+  });
+  assert.equal(await confirmed(), 0);
+  await db.contract.update({
+    where: { id: contract.id },
+    data: { endsOn: new Date("2085-12-31") },
+  });
+  assert.equal(await confirmed(), 1);
+  await db.contract.delete({ where: { id: contract.id } });
+  await db.semesterPlacement.update({
+    where: { id },
+    data: { publishedEvidence: { contractStatus: "COVERED" } },
+  });
+}
 
 async function comparePrivateCopies(): Promise<void> {
   const student = await db.student.findFirstOrThrow({

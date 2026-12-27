@@ -79,6 +79,8 @@ void it("supports address search and a map with a 200m radius and explicit GPS c
         submit: () => {},
         change: () => {},
         setPoint: () => {},
+        preview: null,
+        previewLocation: () => {},
         clearPoint: () => {},
         mapFocusVersion: 0,
         reset: () => {},

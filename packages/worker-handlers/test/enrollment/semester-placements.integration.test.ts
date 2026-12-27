@@ -411,7 +411,7 @@ void it("keeps a published exit and entry atomic when the movement straddles the
   );
 });
 
-void it("rechecks stage material and early coverage for the published successor despite legacy stay evidence", async () => {
+void it("rechecks stage material, not contract coverage, for the published successor despite legacy stay evidence", async () => {
   const data = await fixture();
   await db.class.update({
     where: { id: data.target.classId },
@@ -425,29 +425,28 @@ void it("rechecks stage material and early coverage for the published successor 
   const revision = await db.semesterPlacementRevision.findFirstOrThrow({
     where: { placementId: data.placement.id },
   });
-  assert.match(
-    revision.reason ?? "",
-    /Contrato termina na primeira metade.*Material sem compra registrada/u,
-  );
+  assert.equal(revision.reason, "Material sem compra registrada");
   const source = await db.enrollment.findUniqueOrThrow({ where: { id: data.source.id } });
   assert.equal(source.exitDate, null);
 });
 
-void it("returns a scheduled transfer to the queue when its target entry loses contract coverage", async () => {
-  const data = await fixture();
-  await db.contract.updateMany({
-    where: { studentId: data.student.id },
-    data: { endsOn: new Date("2094-06-30") },
+for (const [change, endsOn] of [
+  ["shortened", new Date("2094-08-01")],
+  ["lost", new Date("2094-06-30")],
+] as const)
+  void it(`applies a published entry on its date when the contract was ${change} afterwards`, async () => {
+    const data = await fixture();
+    await db.contract.updateMany({ where: { studentId: data.student.id }, data: { endsOn } });
+    await db.$transaction((database) => processDueEnrollmentActions({ database, now: due }));
+    const row = await db.semesterPlacement.findUniqueOrThrow({
+      where: { id: data.placement.id },
+      include: { entryAction: true, sourceEnrollment: true, enrollment: true },
+    });
+    assert.ok(row.publishedAt);
+    assert.equal(row.entryAction?.status, "APPLIED");
+    assert.equal(row.enrollment?.deletedAt, null);
+    assert.equal(row.sourceEnrollment?.exitReason, "TRANSFERRED");
   });
-  await db.$transaction((database) => processDueEnrollmentActions({ database, now: due }));
-  const row = await db.semesterPlacement.findUniqueOrThrow({ where: { id: data.placement.id } });
-  assert.equal(row.publishedAt, null);
-  assert.equal(row.continuity, "UNDECIDED");
-  const entry = await db.enrollmentAction.findUniqueOrThrow({ where: { id: data.entry.id } });
-  const exit = await db.enrollmentAction.findUniqueOrThrow({ where: { id: data.exit.id } });
-  assert.equal(entry.status, "CANCELLED");
-  assert.equal(exit.status, "CANCELLED");
-});
 
 void it("applies a published repeat whose source stage has no grade or decision", async () => {
   const data = await fixture();
@@ -497,3 +496,49 @@ void it("returns a published repeat to review once a grade exists without a conf
   const source = await db.enrollment.findUniqueOrThrow({ where: { id: data.source.id } });
   assert.equal(source.exitDate, null);
 });
+
+void it("applies an entry the team published knowing the contract was missing", async () => {
+  const data = await fixture();
+  await db.contract.deleteMany({ where: { studentId: data.student.id } });
+  await db.semesterPlacement.update({
+    where: { id: data.placement.id },
+    data: { publishedEvidence: { contractStatus: "MISSING" } },
+  });
+  await db.$transaction((database) => processDueEnrollmentActions({ database, now: due }));
+  const row = await db.semesterPlacement.findUniqueOrThrow({
+    where: { id: data.placement.id },
+    include: { entryAction: true, sourceEnrollment: true },
+  });
+  assert.ok(row.publishedAt);
+  assert.equal(row.entryAction?.status, "APPLIED");
+  assert.equal(row.sourceEnrollment?.exitReason, "TRANSFERRED");
+});
+
+for (const [mode, reason] of [
+  ["CONTINUE", "TRANSFERRED"],
+  ["REPEAT", "COMPLETED"],
+  ["ADVANCE", "ADVANCED"],
+] as const)
+  void it(`applies a ${mode} decided with the student on its day, whatever the signals`, async () => {
+    const data = await fixture();
+    await db.class.updateMany({
+      where: { id: { in: [data.source.classId, data.target.classId] } },
+      data: { scheduleType: "REGULAR", sharedStageId: data.sourceProgress.stageId },
+    });
+    await db.semesterPlacement.update({
+      where: { id: data.placement.id },
+      data: { mode, publishedEvidence: { individualMove: true }, exitRiskActive: true },
+    });
+    assert.equal(
+      await db.$transaction((database) => processDueEnrollmentActions({ database, now: due })),
+      2,
+    );
+    const progress = await db.pedagogicalProgress.findUniqueOrThrow({
+      where: { id: data.sourceProgress.id },
+    });
+    assert.equal(progress.endReason, reason);
+    const placement = await db.semesterPlacement.findUniqueOrThrow({
+      where: { id: data.placement.id },
+    });
+    assert.ok(placement.publishedAt);
+  });

@@ -9,7 +9,11 @@ import {
 
 import { loadActiveStage } from "../classes/guards.js";
 import { contractAt } from "@lazuli/db/formation";
-import { MISSING_ENTRY_CONTRACT, saoPauloDateOnly } from "@lazuli/domain";
+import {
+  MISSING_ENTRY_CONTRACT,
+  saoPauloDateOnly,
+  type ContinuityProgressEnd,
+} from "@lazuli/domain";
 import { badRequest, notFound } from "../trpc/errors.js";
 import {
   CLASS_ARCHIVED_MESSAGE,
@@ -67,6 +71,7 @@ export type EnrollableClass = {
   status: "ACTIVE" | "ARCHIVED";
   scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   sharedStageId: string | null;
+  semesterId: string | null;
   capacity: number;
 };
 
@@ -84,7 +89,7 @@ export const progressSummarySelect = {
   startDate: true,
 } as const;
 
-export type EnrollmentCloseReason = "TRANSFERRED" | "DROPPED" | "SUSPENDED";
+export type EnrollmentCloseReason = "TRANSFERRED" | "DROPPED" | "SUSPENDED" | "COMPLETED";
 
 const activeEnrollmentSelect = {
   id: true,
@@ -92,7 +97,7 @@ const activeEnrollmentSelect = {
   classId: true,
   entryDate: true,
   exitDate: true,
-  class: { select: { scheduleType: true } },
+  class: { select: { scheduleType: true, semesterId: true } },
   progressRecords: {
     where: { endDate: null, deletedAt: null },
     select: { stageId: true, stagePlanId: true, assessmentId: true },
@@ -138,10 +143,12 @@ export async function closeActiveEnrollment(input: {
   enrollmentId: string;
   effectiveDate: Date;
   reason: EnrollmentCloseReason;
+  /** Leaving the class can also finish or repeat the stage, which the history tells apart. */
+  progressReason?: ContinuityProgressEnd;
 }): Promise<void> {
   await input.database.pedagogicalProgress.updateMany({
     where: { enrollmentId: input.enrollmentId, endDate: null },
-    data: { endDate: input.effectiveDate, endReason: input.reason },
+    data: { endDate: input.effectiveDate, endReason: input.progressReason ?? input.reason },
   });
   await input.database.enrollment.update({
     where: { id: input.enrollmentId },
@@ -240,7 +247,14 @@ export async function loadEnrollableClass(input: {
 }): Promise<EnrollableClass> {
   const classRow = await input.database.class.findUnique({
     where: { id: input.classId },
-    select: { id: true, status: true, scheduleType: true, sharedStageId: true, capacity: true },
+    select: {
+      id: true,
+      status: true,
+      scheduleType: true,
+      sharedStageId: true,
+      semesterId: true,
+      capacity: true,
+    },
   });
 
   if (classRow === null) {
@@ -331,17 +345,16 @@ export async function openEnrollmentAtStage(input: {
   entryDate: Date;
   stageId: string;
   capacityOverrideReason: string | undefined;
+  /** Class formation and transfers go on without a contract, and tell it is pending. */
+  contractPending?: boolean;
   stagePlanId?: string | null;
   assessmentId?: string | null;
 }): Promise<{ enrollment: EnrollmentSummary; progress: ProgressSummary }> {
   await lockStudentEnrollment(input.database, input.studentId);
   await assertVipSeatAvailable(input);
   await assertTrackAvailable(input);
-  const contract = await input.database.contract.findFirst({
-    where: { studentId: input.studentId, ...contractAt(input.entryDate) },
-    select: { id: true },
-  });
-  if (!contract) throw badRequest(MISSING_ENTRY_CONTRACT);
+  if (!input.contractPending && !(await hasEntryContract(input)))
+    throw badRequest(MISSING_ENTRY_CONTRACT);
   const enrollment = await input.database.enrollment.create({
     data: {
       studentId: input.studentId,
@@ -365,6 +378,18 @@ export async function openEnrollmentAtStage(input: {
   });
 
   return { enrollment, progress };
+}
+
+export async function hasEntryContract(input: {
+  database: EnrollmentDatabase;
+  studentId: string;
+  entryDate: Date;
+}): Promise<boolean> {
+  const contract = await input.database.contract.findFirst({
+    where: { studentId: input.studentId, ...contractAt(input.entryDate) },
+    select: { id: true },
+  });
+  return contract !== null;
 }
 
 async function assertVipSeatAvailable(input: {

@@ -1,6 +1,7 @@
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
+import { identifiedName } from "~/features/shared/namesake";
 import { parseDateBR } from "~/lib/masks";
 import { chargeLabel } from "../view-model";
 import { receiptFee, type ReceiptFee } from "./card-fee";
@@ -53,8 +54,9 @@ export function positionedChargeLabel(row: LabelledCharge): string {
   return [name, position].filter(Boolean).join(separator);
 }
 
+/** Full names, with class and responsible where another student has the same one. */
 export function studentNames(row: FinanceInstallmentRow): string {
-  return row.beneficiaries.map((person) => person.fullName).join(", ") || row.payer.name;
+  return row.beneficiaries.map(identifiedName).join(", ") || row.payer.name;
 }
 
 /** Interest this payment really charges: typed interest, zero included, replaces the contract's. */
@@ -128,9 +130,12 @@ function lineError(
   input: { preview: PreviewRow | undefined; error: string | null },
 ): string | null {
   if (input.preview?.error) return input.preview.error;
-  return input.error?.includes(item.row.installmentId)
-    ? copyPt.reviewThisBillAndUpdateThePreview
-    : null;
+  // The server names the charge as the form does: "Mensalidade 4/12 de Ana Lima".
+  const { row } = item;
+  const named =
+    input.error?.startsWith(`${chargeLabel(row)} de `) &&
+    row.beneficiaries.every((person) => input.error?.includes(person.fullName));
+  return named ? copyPt.reviewThisBillAndUpdateThePreview : null;
 }
 
 export function paymentReceipts(state: PaymentFormState): PaymentReceipt[] {

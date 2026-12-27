@@ -3,10 +3,19 @@ import { afterEach, it } from "node:test";
 import { addCalendarMonths } from "@lazuli/domain";
 import { contractBookDueDates } from "@lazuli/validators";
 import type { ReactElement } from "react";
-import { mount, press, settle, type, waitFor, type Answer } from "../support/trpc-dom.js";
+import {
+  mount,
+  press,
+  settle,
+  type,
+  waitFor,
+  type Answer,
+  type Wire,
+} from "../support/trpc-dom.js";
 
 const { NewContractDialog } = await import("../../src/features/contracts/contracts-page.js");
-const { RenewalDialog } = await import("../../src/features/contracts/contract-renewal-dialog.js");
+const { default: copyPt } = await import("../../src/i18n/pt.js");
+const { ContinuityDialog } = await import("../../src/features/continuity/continuity-dialog.js");
 const { contractInputFromFields, emptyContractFields } =
   await import("../../src/features/contracts/contract-form-model.js");
 const { useEnrollmentContract, useEnrollmentFlow } =
@@ -44,7 +53,23 @@ const terms = {
   material: null,
   offer,
 };
-const answer: Answer = (path) => {
+/** Someone with a contract to renew and no class under way: only the terms are agreed on. */
+const continuity = {
+  student: terms.student,
+  today: "2026-12-26",
+  studies: [],
+  entry: null,
+  classes: [],
+  ownedStageIds: [],
+  finance: {
+    overdueCents: 0,
+    contracts: [{ id: terms.id, startsOn: "2026-01-01", endsOn: terms.endsOn, renewable: true }],
+  },
+};
+let saved: Wire = null;
+const answer: Answer = (path, input) => {
+  if (path === "continuity.read") return { data: continuity };
+  if (path === "continuity.save") saved = input;
   if (path === "finance.readContractOffer") return { data: offer };
   return { data: path === "finance.renewalTerms" ? terms : null };
 };
@@ -97,38 +122,34 @@ void it("keeps the first due date of a new student when the term changes", async
 });
 
 void it("keeps the first due date of a renewal, and accepts one outside the term", async () => {
+  let closed = false;
+  const close = (): void => {
+    closed = true;
+  };
   unmount = await mount(
-    <RenewalDialog contractId={terms.id} onClose={() => {}} onSaved={() => {}} />,
+    <ContinuityDialog title="Renovar contrato" studentId={terms.student.id} onClose={close} />,
     answer,
   );
+  const step = (name: string): Promise<void> => settle(() => press(name));
+  await waitFor("the conversation", () => document.querySelector("form") !== null);
+  await step(copyPt.guardianAndTerm);
   // The day the student already pays on, in the first month after the old contract.
   await waitFor("the suggestion", () => value("renewal-first-due") === "10/01/2027");
   await edit("firstDueDate", "2027-02-01");
   await edit("endsOn", "2027-12-01");
   assert.equal(value("renewal-first-due"), "10/01/2027");
   assert.equal(warned(), true);
-  await settle(() => document.querySelector("form")?.requestSubmit());
-  assert.equal(
-    document.querySelector('input[name="renewal-first-due"][aria-invalid="true"]'),
-    null,
-  );
-});
-
-void it("repeats in the review of a renewal that the first due date is outside the term", async () => {
-  unmount = await mount(
-    <RenewalDialog contractId={terms.id} onClose={() => {}} onSaved={() => {}} />,
-    answer,
-  );
-  await waitFor("the suggestion", () => value("renewal-first-due") === "10/01/2027");
-  await settle(() => press("Renovar termos"));
-  await edit("firstDueDate", "2027-08-01");
-  await edit("endsOn", "2028-07-31");
-  for (const step of ["Mensalidades", "Material didático", "Conferir contrato"]) {
-    await settle(() => document.querySelector("form")?.requestSubmit());
-    await waitFor(step, () => document.querySelector("h2[tabindex]")?.textContent === step);
-  }
+  await step(copyPt.review);
   assert.equal(value("renewal-first-due"), undefined);
   assert.equal(warned(), true);
+  const submit = (): Promise<void> => settle(() => document.querySelector("form")?.requestSubmit());
+  await submit();
+  // Values unlike the usual ones are confirmed once before they are sent.
+  if (!saved) await submit();
+  await waitFor("the save", () => closed);
+  const { contract } = saved as object as { contract: { startsOn: string; firstDueDate: string } };
+  assert.equal(contract.startsOn, "2027-02-01");
+  assert.equal(contract.firstDueDate, "2027-01-10");
 });
 
 const book = {

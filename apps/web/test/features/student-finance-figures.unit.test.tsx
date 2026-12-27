@@ -169,7 +169,10 @@ void it("confirms a payment registered from the student record", async () => {
   function Record(): ReactElement {
     const state = useStudentFinance(STUDENT);
     return (
-      <button type="button" onClick={state.registered}>
+      <button
+        type="button"
+        onClick={() => state.registered({ names: ["Ana Lima"], amountCents: 23_000 })}
+      >
         pay
       </button>
     );
@@ -178,7 +181,7 @@ void it("confirms a payment registered from the student record", async () => {
     unmount = await mount(<Record />, () => ({ data: list() }));
     await settle(() => press("pay"));
     await settle();
-    assert.deepEqual(titles, ["Pagamento registrado."]);
+    assert.deepEqual(titles, ["Pagamento registrado: Ana Lima, R$\u00A0230,00."]);
   } finally {
     toastManager.add = add;
   }

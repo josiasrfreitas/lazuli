@@ -1,24 +1,36 @@
 import copyPt from "../../i18n/pt";
+import type { ReactNode } from "react";
 import { previewMonthlyContract, priceAfterDiscountCents } from "@lazuli/domain";
 import { parseDateBR } from "~/lib/masks";
 import type { FormProps } from "./contract-form-fields";
 import {
+  agreedPunctualityPct,
   contractInputFromFields,
   durationFromDates,
   installmentBreakdown,
   MAX_CONTRACT_MONTHS,
-  punctualityInput,
   scholarshipInput,
   type ContractFields,
 } from "./contract-form-model";
 import { fieldErrors, monthlyAmountError } from "./new-contract-state";
 
 export const setupSteps = ["parties", "tuition", "material", "review"] as const;
-export type SetupStep = (typeof setupSteps)[number];
+export type SetupStep = "class" | (typeof setupSteps)[number];
+
+/** What the flow that also decides the class shows around the contract. */
+export type ClassStep = {
+  content: ReactNode;
+  value: string;
+  detail?: string | undefined;
+  review: ReactNode;
+  /** Marks what is wrong in the step and answers whether it refused to go on. */
+  refuse: () => boolean;
+};
 export type SetupErrors = FormProps["errors"];
 const PERCENT_DIVISOR = 100;
 
 export const setupTitles: Record<SetupStep, string> = {
+  class: copyPt.renewalNextRoom,
   parties: copyPt.guardianAndTerm,
   tuition: copyPt.tuitionPayments,
   material: copyPt.educationalMaterial,
@@ -31,6 +43,8 @@ export function stepForField(name: string): SetupStep {
     name.startsWith("scholarship") ||
     [
       "punctualityDiscountPct",
+      "fixedLateFee",
+      "interestRatePct",
       "monthlyAmount",
       "enrollmentFee",
       "paymentPlan",
@@ -59,7 +73,7 @@ export function setupTuitionPreview({
   try {
     return previewMonthlyContract({
       ...offer,
-      ...punctualityInput(fields),
+      punctualityDiscountPct: agreedPunctualityPct(fields, offer),
       startsOn: start,
       endsOn: parseDateBR(fields.endsOn) ?? undefined,
       firstDueDate: due,
@@ -97,7 +111,7 @@ export function onTimePlanLabel({
   preview,
 }: Pick<FormProps, "fields" | "offer" | "preview">): string | null {
   if (!offer || !preview || fields.scholarshipMode !== "NONE") return null;
-  const rate = punctualityInput(fields).punctualityDiscountPct ?? offer.punctualityDiscountPct;
+  const rate = agreedPunctualityPct(fields, offer);
   return installmentBreakdown(
     preview.installments.map(({ amountCents }) => ({
       amountCents: priceAfterDiscountCents(amountCents, rate),

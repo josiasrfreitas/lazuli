@@ -28,6 +28,7 @@ import { installmentColumnMode } from "./column-policy";
 import { useInstallments, type InitialInstallmentsData } from "./logic";
 import { TreatmentDialog } from "~/features/financial-treatments/treatment-dialog";
 import { PaymentDialog } from "./payment/payment-dialog";
+import type { RegisteredPayment } from "./payment/registered-payment";
 import {
   PaymentSelectionContext,
   toggleSelected,
@@ -38,15 +39,16 @@ import { InstallmentsControls } from "./installments-controls";
 const MAX_NEGOTIATION_INSTALLMENTS = 100;
 
 type EntrySession = {
-  session: FinanceInstallmentRow[] | null;
+  /** Every opening is a payment of its own; nothing of a cancelled one comes back. */
+  session: { id: string; rows: FinanceInstallmentRow[] } | null;
   open: boolean;
   begin: (rows: FinanceInstallmentRow[]) => void;
   setOpen: (open: boolean) => void;
-  complete: () => void;
+  complete: (payment: RegisteredPayment, continues: boolean) => void;
 };
 
 function useEntrySession(clear: () => void): EntrySession {
-  const [session, setSession] = useState<FinanceInstallmentRow[] | null>(null);
+  const [session, setSession] = useState<EntrySession["session"]>(null);
   const [open, setOpen] = useState(false);
   const announcePayment = useAnnouncePayment();
   return {
@@ -54,19 +56,15 @@ function useEntrySession(clear: () => void): EntrySession {
     open,
     setOpen,
     begin: (rows) => {
-      setSession((current) => {
-        if (!current) return rows;
-        if (rows.length === 0) return current;
-        const ids = new Set(current.map((row) => row.installmentId));
-        return [...current, ...rows.filter((row) => !ids.has(row.installmentId))];
-      });
+      setSession({ id: crypto.randomUUID(), rows });
       setOpen(true);
     },
-    complete: () => {
-      setSession(null);
-      setOpen(false);
+    complete: (payment, continues) => {
       clear();
-      void announcePayment();
+      // While it stays open the dialog says it itself, over the next payment.
+      if (continues) return;
+      setOpen(false);
+      void announcePayment(payment);
     },
   };
 }
@@ -251,7 +249,7 @@ function InstallmentsTableFrame({
           {installmentColumnMode(
             state.filters.status === "vencidas" ? ["OVERDUE"] : state.filters.situations,
           ) !== "paid" && (
-            <Button size="sm" onClick={() => beginPayment([])}>
+            <Button size="sm" data-register-payment onClick={() => beginPayment([])}>
               <DollarSign aria-hidden="true" />
               {copyPt.registerPayment}
             </Button>
@@ -264,10 +262,18 @@ function InstallmentsTableFrame({
   );
 }
 
+/** Always on the page, unlike the row or the selection bar a payment may have started from. */
+function paymentButton(): HTMLElement | null {
+  return document.querySelector<HTMLElement>("[data-register-payment]");
+}
+
 function PaymentEntryDialog({ entry }: { entry: EntrySession }): ReactElement | null {
   return entry.session === null ? null : (
     <PaymentDialog
-      rows={entry.session}
+      key={entry.session.id}
+      repeat
+      focusAfter={paymentButton}
+      rows={entry.session.rows}
       open={entry.open}
       onOpenChange={entry.setOpen}
       onRegistered={entry.complete}
@@ -468,15 +474,16 @@ function InstallmentRowPaymentDialog({
       key={paymentRow.installmentId}
       rows={[paymentRow]}
       open
+      focusAfter={paymentButton}
       onOpenChange={(open) => {
         if (!open) setPaymentRow(null);
       }}
-      onRegistered={() => {
+      onRegistered={(payment) => {
         setRows((current) =>
           current.filter((row) => row.installmentId !== paymentRow.installmentId),
         );
         setPaymentRow(null);
-        void announcePayment();
+        void announcePayment(payment);
       }}
     />
   );

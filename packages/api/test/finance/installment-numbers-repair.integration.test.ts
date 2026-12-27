@@ -49,7 +49,8 @@ async function repair({ tx, contractId }: Scene): Promise<NumberRecord> {
 void test("finds the contract, shows the change and writes nothing in a dry run", async () => {
   await broken(async (scene) => {
     const { tx, contractId } = scene;
-    assert.ok((await contractsToRepair(tx as typeof db)).includes(contractId));
+    const wrong = await contractsToRepair(tx as typeof db);
+    assert.ok(wrong.includes(contractId));
     const [result] = await repairContract(tx, { contractId });
     assert.deepEqual(
       result!.record.numbers.map((row) => [row.from, row.to]),
@@ -70,9 +71,11 @@ void test("renumbers 1..n by due date once, and the reverse brings the old numbe
     const record = await repair(scene);
     assert.deepEqual(await numbers(scene), REPAIRED);
     assert.deepEqual(await repairContract(tx, { contractId }), []);
-    assert.equal((await restoreNumbers(tx, { record, write: false })).outcome, "restored");
+    const simulated = await restoreNumbers(tx, { record, write: false });
+    assert.equal(simulated.outcome, "restored");
     assert.deepEqual(await numbers(scene), REPAIRED);
-    assert.equal((await restoreNumbers(tx, { record, write: true })).outcome, "restored");
+    const restored = await restoreNumbers(tx, { record, write: true });
+    assert.equal(restored.outcome, "restored");
     assert.deepEqual(await numbers(scene), OLD);
   });
 });

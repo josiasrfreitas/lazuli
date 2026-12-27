@@ -26,6 +26,7 @@ const options: Props["options"] = {
       kind: "TUITION",
       originalAmountCents: 19800,
       availableAmountCents: 19800,
+      students: [{ studentId: "student", fullName: "Ana Lima Prado" }],
     },
   ],
   reversals: [],
@@ -33,6 +34,7 @@ const options: Props["options"] = {
 function render(overrides: Partial<Props> = {}): string {
   const queryClient = new QueryClient();
   const props: Props = {
+    studentId: "student",
     options,
     methods: [],
     methodsLoading: false,
@@ -41,6 +43,7 @@ function render(overrides: Partial<Props> = {}): string {
     onAttemptChange: () => {},
     onUncertainChange: () => {},
     onBusyChange: () => {},
+    onTouchedChange: () => {},
     onSaved: async () => {},
     onStale: async () => {},
     ...overrides,
@@ -128,4 +131,36 @@ void it("says the student receives money only when money goes back", () => {
   assert.match(cancelled, /o lançamento desfeito é de R\$\s220,00/u);
   const refunded = render({ options: withFee, uncertain: true, attempt: attempt("REFUND") });
   assert.match(refunded, /o aluno recebe R\$\s220,00/u);
+});
+
+void it("starts with this student's part only and names whose each part is", () => {
+  const [own] = options.allocations;
+  const html = render({
+    options: {
+      ...options,
+      originalAmountCents: 39600,
+      availableAmountCents: 39600,
+      allocations: [
+        own!,
+        {
+          ...own!,
+          id: "sibling",
+          installmentId: "installment-sibling",
+          students: [{ studentId: "brother", fullName: "Davi Lima Prado" }],
+        },
+      ],
+    },
+  });
+  assert.match(html, /Ana Lima Prado/);
+  assert.match(html, /De outros alunos neste pagamento/);
+  assert.match(html, /Incluir Parcela 1, de Davi Lima Prado/);
+  assert.match(html, /aria-checked="false"/);
+  const value = (id: string): string | undefined =>
+    /value="([^"]*)"/u.exec(
+      html.match(new RegExp(`<input[^>]*name="reversal-${id}"[^>]*>`))![0],
+    )?.[1];
+  assert.match(value("allocation") ?? "", /198,00/);
+  assert.equal(value("sibling"), "");
+  assert.match(html, /Total a reabrir<\/span><span[^>]*>R\$\s198,00/u);
+  assert.doesNotMatch(html, /Também reabre/);
 });
