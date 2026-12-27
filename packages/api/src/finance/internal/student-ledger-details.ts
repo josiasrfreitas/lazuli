@@ -22,13 +22,21 @@ export function ledgerDetails(
       scholarshipAgreement,
     };
   }
+  const elsewhere = new Map(
+    rows.registeredElsewhere.map(({ receiptId, ...student }) => [receiptId, student]),
+  );
   return {
     payer: newest?.payer ?? rows.lastPayer,
     status: rows.status,
     openStays: Object.fromEntries(rows.stays.flatMap(({ id, open }) => (open ? [[id, open]] : []))),
     contracts,
     payments: Object.fromEntries(
-      rows.charges.flatMap(({ receipts }) => receipts.map(({ id, payment }) => [id, payment])),
+      rows.charges.flatMap(({ receipts }) =>
+        receipts.map(({ id, payment }) => [
+          id,
+          { ...payment, registeredIn: elsewhere.get(id) ?? null },
+        ]),
+      ),
     ),
     planned: Object.fromEntries(
       rows.charges.flatMap(({ id, planned }) => (planned ? [[id, planned]] : [])),

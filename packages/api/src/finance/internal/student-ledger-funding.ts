@@ -79,6 +79,18 @@ const sameReceipt = (left: Receipts[number], right: Receipts[number] | undefined
   left.cents === right.cents &&
   left.method === right.method;
 
+/** The receipts on record that are gone or say something else in the end. */
+export const changedReceipts = (before: Receipts, after: Receipts): string[] =>
+  before
+    .filter(
+      (row) =>
+        !sameReceipt(
+          row,
+          after.find(({ id }) => id === row.id),
+        ),
+    )
+    .map(({ id }) => id);
+
 /** How many of the receipts on record can stay as they are, the oldest ones first. */
 export function keptReceipts(...[before, after, order]: [Receipts, Receipts, "BY_DATE"?]): number {
   const known = new Set(before.map(({ id }) => id));
