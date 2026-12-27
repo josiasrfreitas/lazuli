@@ -56,3 +56,64 @@ void test("zero and no term are different and one can replace the other", async 
     assert.equal((await service.contractTerms(contractId)).interestRatePctMonthly, 0);
   });
 });
+
+void test("a shorter term says what is still charged after it, then saves and undoes", async () => {
+  const lines: [string, number][] = [
+    ["2026-05-10", 50_000],
+    ["2026-07-10", 50_000],
+    ["2026-08-10", 50_000],
+  ];
+  await scenario({ lines, term: ["2026-01-01", "2026-12-31"] }, async (scene) => {
+    const { tx, service, contractId } = scene;
+    const stored = async (): Promise<unknown[]> => {
+      const row = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
+      return [row.endsOn, row.durationMonths];
+    };
+    const { warnings } = await scene.confirm([], "2026-06-30");
+    assert.deepEqual(warnings, [
+      {
+        code: "TERM_SHORTENED",
+        endsOn: "2026-12-31",
+        resultingEndsOn: "2026-06-30",
+        laterInstallments: 2,
+      },
+    ]);
+    assert.deepEqual(await stored(), [new Date("2026-06-30"), 6]);
+    assert.equal((await scene.schedule()).length, 3);
+    const [entry] = await service.contractRestructureHistory(contractId);
+    await scene.undo(entry!.id);
+    assert.deepEqual(await stored(), [new Date("2026-12-31"), 12]);
+    await assert.rejects(
+      scene.preview([], "2025-12-31"),
+      /depois do início do contrato, 01\/01\/2026/,
+    );
+  });
+});
+
+void test("a term may enter a renewal that already exists, with a notice, and be undone", async () => {
+  await scenario(
+    { lines: [["2026-05-10", 50_000]], term: ["2026-01-01", "2026-06-30"] },
+    async (scene) => {
+      const { tx, service, contractId } = scene;
+      const { studentId, payerId } = await tx.contract.findUniqueOrThrow({
+        where: { id: contractId },
+      });
+      await tx.contract.create({
+        data: { studentId, payerId, renewedFromId: contractId, startsOn: new Date("2026-07-01") },
+      });
+      const { warnings } = await scene.confirm([], "2026-08-31");
+      assert.deepEqual(warnings, [
+        {
+          code: "RENEWAL_OVERLAP",
+          renewalStartsOn: "2026-07-01",
+          resultingEndsOn: "2026-08-31",
+        },
+      ]);
+      const [entry] = await service.contractRestructureHistory(contractId);
+      assert.equal(entry!.undoBlockedBy, null);
+      await scene.undo(entry!.id);
+      const { endsOn } = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
+      assert.deepEqual(endsOn, new Date("2026-06-30"));
+    },
+  );
+});

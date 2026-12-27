@@ -83,6 +83,7 @@ const operation = z.discriminatedUnion("type", [
 const previewFields = z
   .object({
     contractId: id,
+    /** The new last day of the contract, later or earlier than the current one. */
     extendEndsOn: civilDateSchema.optional(),
     operations: z.array(operation).max(MAX_LINES),
   })

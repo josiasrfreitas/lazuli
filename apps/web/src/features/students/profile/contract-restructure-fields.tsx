@@ -311,7 +311,6 @@ function EndsOnField({ draft, errors, endsOn, onChange }: Props): ReactElement {
         id="restructure-ends-on"
         type="date"
         size="compact-responsive"
-        min={endsOn ?? undefined}
         invalid={Boolean(errors.endsOn)}
         value={draft.endsOn || endsOn || ""}
         onChange={(event) => onChange({ ...draft, endsOn: event.target.value })}

@@ -44,7 +44,27 @@ function totalDifference(total: { beforeCents: number; afterCents: number }): st
   return formatMessage(pattern, money(Math.abs(cents)));
 }
 
+type TermWarning = Extract<Warning, { resultingEndsOn: string }>;
+function termWarningText(warning: TermWarning): string {
+  const lastDay = formatDateOnlyBR(warning.resultingEndsOn);
+  if (warning.code === "RENEWAL_OVERLAP")
+    return formatMessage(
+      copyPt.formatRestructureWarnRenewal,
+      formatDateOnlyBR(warning.renewalStartsOn),
+      lastDay,
+    );
+  return formatMessage(
+    warning.laterInstallments > 0
+      ? copyPt.formatRestructureWarnShortenedLater
+      : copyPt.formatRestructureWarnShortened,
+    lastDay,
+    formatDateOnlyBR(warning.endsOn),
+    warning.laterInstallments,
+  );
+}
+
 function warningText(warning: Warning): string {
+  if ("resultingEndsOn" in warning) return termWarningText(warning);
   if (warning.code === "BELOW_FLOOR")
     return formatMessage(
       copyPt.formatRestructureWarnFloor,

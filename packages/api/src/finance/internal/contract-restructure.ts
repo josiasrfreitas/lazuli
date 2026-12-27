@@ -12,6 +12,13 @@ import {
   type RestructureWarning,
   type Term,
 } from "./restructure-schedule.js";
+import {
+  contractTerm,
+  renewalWithin,
+  termWarnings,
+  type ContractPeriod,
+  type TermWarning,
+} from "./restructure-term.js";
 import { lockSchedule, saveTuition } from "./restructure-save.js";
 import { expandShift, type Shift } from "./restructure-shift.js";
 import { changesText, restructureReason } from "./restructure-reason.js";
@@ -32,12 +39,12 @@ type Preview = Term & {
   terms: ReturnType<typeof previewTerms>;
   contractId: string;
   version: string;
-  /** Renewals prefill their duration from here, so it follows an extended term. */
+  /** Renewals prefill their duration from here, so it follows a term staff changed. */
   resultingDurationMonths: number | null;
   /** How many installments a shift moves and which stay; null for other changes. */
   shift: Shift | null;
   orders: OrderChange[];
-  warnings: (RestructureWarning | FloorWarning)[];
+  warnings: (RestructureWarning | FloorWarning | TermWarning)[];
 };
 type Plan = {
   preview: Preview;
@@ -46,29 +53,6 @@ type Plan = {
   tuition: ReturnType<typeof tuitionChanges>;
   materials: Awaited<ReturnType<typeof materialChanges>>;
 };
-
-type ContractRow = {
-  startsOn: Date | null;
-  endsOn: Date | null;
-  terminatedAt: Date | null;
-  renewals: { startsOn: Date | null }[];
-};
-
-function contractTerm(contract: ContractRow, extendEndsOn: string | undefined): Term {
-  const startsOn = contract.startsOn && toDateOnlyString(contract.startsOn);
-  const endsOn = contract.endsOn && toDateOnlyString(contract.endsOn);
-  if (extendEndsOn) {
-    if (contract.terminatedAt || !endsOn || extendEndsOn <= endsOn)
-      throw badRequest("Confira a nova data de término do contrato.");
-    if (
-      contract.renewals.some(
-        (row) => row.startsOn && toDateOnlyString(row.startsOn) <= extendEndsOn,
-      )
-    )
-      throw badRequest("A prorrogação não pode sobrepor a renovação.");
-  }
-  return { startsOn, endsOn, resultingEndsOn: extendEndsOn ?? endsOn };
-}
 
 type Loaded = {
   contract: Prisma.ContractGetPayload<{ select: typeof restructureSelect }>;
@@ -82,23 +66,19 @@ const VERSION_SEPARATOR = ".";
  * A shift takes the term with it, up to the last due date. The agreed months do not change: the
  * same installments are only paid later. A term that cannot grow leaves a warning per installment.
  */
-function stretchedEnd(
-  contract: Pick<ContractRow, "endsOn" | "terminatedAt" | "renewals">,
-  shift: Shift | null,
-): string | undefined {
+function stretchedEnd(contract: ContractPeriod, shift: Shift | null): string | undefined {
   if (!shift || !contract.endsOn || contract.terminatedAt) return undefined;
   const { lastDueDate } = shift;
-  const renewed = contract.renewals.some(
-    (row) => row.startsOn && toDateOnlyString(row.startsOn) <= lastDueDate,
-  );
-  return !renewed && lastDueDate > toDateOnlyString(contract.endsOn) ? lastDueDate : undefined;
+  // Entering a renewal is for staff to choose, with the last day they mean.
+  if (renewalWithin(contract, lastDueDate)) return undefined;
+  return lastDueDate > toDateOnlyString(contract.endsOn) ? lastDueDate : undefined;
 }
 
 function resultingDuration(
   current: number | null,
-  { term, extended }: { term: Term; extended: boolean },
+  { term, chosen }: { term: Term; chosen: boolean },
 ): number | null {
-  if (!extended || !term.startsOn || !term.resultingEndsOn) return current;
+  if (!chosen || !term.startsOn || !term.resultingEndsOn) return current;
   return nearestContractUnits({ start: term.startsOn, end: term.resultingEndsOn });
 }
 
@@ -182,12 +162,16 @@ async function planChanges(
       ...term,
       resultingDurationMonths: resultingDuration(contract.durationMonths, {
         term,
-        extended: Boolean(extendEndsOn),
+        chosen: Boolean(extendEndsOn),
       }),
       terms,
       shift,
       orders: changes,
-      warnings: [...floorWarning(terms), ...tuitionWarnings(tuition, { term, today })],
+      warnings: [
+        ...floorWarning(terms),
+        ...termWarnings(term, { contract, items, tuition }),
+        ...tuitionWarnings(tuition, { term, today }),
+      ],
     },
     tuition,
     materials,
@@ -211,13 +195,13 @@ async function saveContract(
 ): Promise<void> {
   const { contractId, operations } = values;
   const { resultingEndsOn } = preview;
-  const extended = resultingEndsOn !== null && resultingEndsOn !== preview.endsOn;
+  const termChanged = resultingEndsOn !== null && resultingEndsOn !== preview.endsOn;
   const termsChanged = operations.some((row) => row.type === "SET_TERMS");
-  if (!extended && !termsChanged) return;
+  if (!termChanged && !termsChanged) return;
   await database.contract.update({
     where: { id: contractId },
     data: {
-      ...(extended && {
+      ...(termChanged && {
         endsOn: toDateOnly(resultingEndsOn),
         durationMonths: preview.resultingDurationMonths,
       }),
