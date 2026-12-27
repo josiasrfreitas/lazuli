@@ -87,9 +87,9 @@ function situation(account: Account, today: string): { text: string; detail?: st
     case "paid":
       return { text: copyPt.paidFeminine };
     case "late": {
-      const { days } = expectedOn(account, today);
+      const { daysLate } = expectedOn(account, today);
       return {
-        text: plural(days, [copyPt.ledgerDueDaysOne, copyPt.ledgerDueDaysMany]),
+        text: plural(daysLate, [copyPt.ledgerDueDaysOne, copyPt.ledgerDueDaysMany]),
         detail: formatMessage(copyPt.ledgerOwesToday, money(owedToday(account, today))),
       };
     }

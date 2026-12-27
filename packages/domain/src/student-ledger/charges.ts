@@ -101,15 +101,31 @@ export type Expected = {
   suggestedFee: number;
   /** Interest since the last fact, which this payment records. */
   newInterest: number;
+  /** Days that `interest` counts; zero when it adds up more than one stretch. */
   days: number;
+  /** Days after the due date, whatever came in or went back since then. */
+  daysLate: number;
   late: boolean;
   total: number;
 };
+/** How long the interest of `on` counts, when it is one stretch that a number of days can tell. */
+function interestDays(
+  { charge, history }: Account,
+  { on, daysLate, carried }: { on: string; daysLate: number; carried: boolean },
+): number {
+  // Already on the books: all of the delay, unless some of it was paid or left behind by a new date.
+  if (carried) return charge.extended || (charge.settled?.interest ?? 0) > 0 ? 0 : daysLate;
+  const paidOn = charge.receipts.findLast((row) => row.on <= on)?.on ?? "";
+  const since = paidOn > charge.due ? paidOn : charge.due;
+  if (history.refunds.some(({ date }) => date > since && date <= on)) return 0;
+  return Math.min(daysLate, Math.max(0, daysBetween(since, on)));
+}
 /**
  * What is owed when the money comes in on this day: the same quote, over the same dated facts, that
  * the server charges by (decision 0027). Only the agreed late fee is added to it.
  */
-export function expectedOn({ charge, enrollment, history }: Account, on: string): Expected {
+export function expectedOn(account: Account, on: string): Expected {
+  const { charge, enrollment, history } = account;
   const input = settlementKnownOn(history, on);
   const quote = quoteSettlement(input);
   const { settlementCents, outstandingChargesCents: owed, newInterestCents } = quote;
@@ -129,15 +145,17 @@ export function expectedOn({ charge, enrollment, history }: Account, on: string)
     ? 0
     : quoteSettlement({ ...input, grantDiscountAnyDate: true }).discountCents;
   const punctual = late ? latePunctual : quote.discountCents;
-  const paidOn = charge.receipts.findLast((row) => row.on <= on)?.on ?? "";
+  const interest = owed - pendingFee;
+  const daysLate = late ? Math.max(0, daysBetween(charge.due, on)) : 0;
   return {
     base: settlementCents + quote.discountCents - owed,
     punctual,
     lateFee: suggestedFee + pendingFee,
-    interest: owed - pendingFee,
+    interest,
     suggestedFee,
     newInterest: newInterestCents,
-    days: late ? Math.max(0, daysBetween(paidOn > charge.due ? paidOn : charge.due, on)) : 0,
+    days: interestDays(account, { on, daysLate, carried: interest > newInterestCents }),
+    daysLate,
     late,
     total: settlementCents + suggestedFee,
   };

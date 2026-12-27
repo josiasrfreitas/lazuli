@@ -144,6 +144,7 @@ export function useReceipt(saved: Charge, editing: boolean) {
   const { details, methods } = ledger;
   const planned = details.planned[saved.id];
   const visit = lastOfVisit(ledger.studentId);
+  const returned = accountOf(ledger, saved).history.refunds.length > 0;
   const usual =
     [planned?.method, visit?.method, USUAL_METHOD].find((code) =>
       methods.some((row) => row.code === code),
@@ -151,7 +152,8 @@ export function useReceipt(saved: Charge, editing: boolean) {
   const [dayPending, setDayPending] = useState(false);
   const had = editing ? feesOf(read, saved) : null;
   const first: Typed = {
-    on: last?.on ?? visit?.on ?? today,
+    // What was given back is received again now; the day of the money that went back is over.
+    on: last?.on ?? (returned ? null : visit?.on) ?? today,
     amount: last?.cents ?? null,
     touched: editing && !had,
     method: last ? last.method : usual,
@@ -362,6 +364,8 @@ export function useReceipt(saved: Charge, editing: boolean) {
     answers,
     targets,
     surplus,
+    /** What stays in this charge by the answer chosen; the rest is the surplus. */
+    ownCents: answer === "elsewhere" ? (cents ?? 0) - surplus : (cents ?? 0) - reading.extra,
     spread,
     elsewhere: taking.map(({ id }) => id),
     /** Said by the person, or just what is late: an unusual amount that is no slip. */

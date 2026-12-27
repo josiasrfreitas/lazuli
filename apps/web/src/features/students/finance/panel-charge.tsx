@@ -25,7 +25,7 @@ import { Line, Notice, Panel } from "./panel";
 import { EditPanel } from "./panel-edit";
 import { HeldReceiptPanel } from "./panel-held";
 import { receiptKey } from "./kept";
-import { refundOf, refundText } from "./refund";
+import { owedAfter, refundOf, refundText } from "./refund";
 import { ReceivePanel } from "./panel-receive";
 import { ReceiptProofs } from "./receipt-proofs";
 import { useLedger, useStore } from "./store";
@@ -107,15 +107,13 @@ function PaidView({
   /** Taking it back changes what came after it, so the result is shown first. */
   onWithdraw: (refund: boolean) => void;
 }): ReactElement {
-  const { open, save, saving, today } = useStore();
+  const { open, today } = useStore();
   const ledger = useLedger();
   const account = accountOf(ledger, charge);
   const partial = chargeStatus(account, today) === "partial";
   const owed = expectedOn(account, today);
   const several = charge.receipts.length > 1;
   const last = charge.receipts.at(-1);
-  // What came later was worked out over this receipt, so it goes back first.
-  const held = hasLaterFacts(account);
   const next = ledgerSummary(
     { ...ledger, charges: ledger.charges.filter(({ id }) => id !== charge.id) },
     today,
@@ -165,47 +163,66 @@ function PaidView({
           </Button>
         </div>
       )}
-      {last && last.cents > 0 ? (
-        <div>
-          <p className={styles.quiet}>
-            {several ? copyPt.ledgerWithdrawLast : copyPt.ledgerWithdraw}
-          </p>
+      {last && last.cents > 0 ? <TakeBack charge={charge} onHeld={onWithdraw} /> : null}
+    </Panel>
+  );
+}
+
+/** The two ways money leaves the charge, each with what it would owe then. */
+function TakeBack({
+  charge,
+  onHeld,
+}: {
+  charge: Charge;
+  onHeld: (refund: boolean) => void;
+}): ReactElement {
+  const { save, saving, today } = useStore();
+  const ledger = useLedger();
+  const several = charge.receipts.length > 1;
+  // What came later was worked out over this receipt, so it goes back first.
+  const held = hasLaterFacts(accountOf(ledger, charge));
+  const without = withoutLastReceipt(ledger, charge.id);
+  const returned = givenBack(ledger, charge.id, { on: today });
+  const deeds = [
+    {
+      deed: "withdraw",
+      label: copyPt.ledgerWrongReceipt,
+      after: without,
+      onSave: () =>
+        save(without, formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge).toLowerCase())),
+    },
+    {
+      deed: "refund",
+      label: copyPt.reversal,
+      after: returned,
+      onSave: () =>
+        save(returned, refundText(charge), undefined, { refunds: refundOf(charge, today) }),
+    },
+  ] as const;
+  return (
+    <div>
+      <p className={styles.quiet}>{several ? copyPt.ledgerWithdrawLast : copyPt.ledgerWithdraw}</p>
+      {deeds.map(({ deed, label, after, onSave }) => (
+        <div className="mt-2" key={deed}>
           <div className={styles.pair}>
             <Button
               disabled={saving}
-              onClick={() =>
-                held
-                  ? onWithdraw(false)
-                  : save(
-                      withoutLastReceipt(ledger, charge.id),
-                      formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge).toLowerCase()),
-                    )
-              }
+              onClick={() => (held ? onHeld(deed === "refund") : onSave())}
               size="sm"
               type="button"
               variant="destructive-ghost"
             >
-              {copyPt.ledgerWrongReceipt}
-            </Button>
-            <Button
-              disabled={saving}
-              onClick={() => {
-                if (held) onWithdraw(true);
-                else
-                  save(givenBack(ledger, charge.id, { on: today }), refundText(charge), undefined, {
-                    refunds: refundOf(charge, today),
-                  });
-              }}
-              size="sm"
-              type="button"
-              variant="destructive-ghost"
-            >
-              {copyPt.reversal}
+              {label}
             </Button>
           </div>
+          {held ? null : (
+            <p className={styles.quiet}>
+              {owedAfter(charge, { before: ledger, after, deed, today })}
+            </p>
+          )}
         </div>
-      ) : null}
-    </Panel>
+      ))}
+    </div>
   );
 }
 
