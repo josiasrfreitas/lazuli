@@ -5,11 +5,14 @@ import { toastManager } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { clearPendingWrite, notePendingWrite, readPendingWrite } from "./pending-write";
+import { clearPendingWrite, readPendingWrite } from "./pending-write";
 import type { Load } from "./store";
 import { useLedgerSaving, type LedgerSaving, type LedgerTransport } from "./use-ledger-saving";
 
 const FRESH_MS = 30_000;
+
+/** The page only reads for now: saving waits for its own operations in the API. */
+const notYet = (): Promise<never> => Promise.reject(new Error("Saving is not available yet"));
 
 /** One read opens the page; every write answers with the whole ledger, so nothing is read twice. */
 export function useStudentLedger(studentId: string): {
@@ -20,17 +23,10 @@ export function useStudentLedger(studentId: string): {
   const utils = trpc.useUtils();
   const key = useMemo(() => ({ studentId }), [studentId]);
   const query = trpc.finance.studentLedger.useQuery(key, { staleTime: FRESH_MS });
-  const save = trpc.finance.saveStudentLedger.useMutation();
-  const revert = trpc.finance.revertStudentLedger.useMutation();
   const transport = useMemo<LedgerTransport>(
     () => ({
-      save: async (input) => {
-        notePendingWrite(input);
-        const answer = await save.mutateAsync(input);
-        clearPendingWrite(studentId);
-        return answer;
-      },
-      revert: (input) => revert.mutateAsync(input),
+      save: notYet,
+      revert: notYet,
       keep: async (ledger) => {
         await utils.finance.studentLedger.cancel(key);
         utils.finance.studentLedger.setData(key, ledger);
@@ -45,8 +41,7 @@ export function useStudentLedger(studentId: string): {
         "code" in error.data &&
         error.data.code === "CONFLICT",
     }),
-    // The mutation objects change on every render; what they send does not.
-    [save.mutateAsync, revert.mutateAsync, utils, key, studentId],
+    [utils, key],
   );
   const saving = useLedgerSaving({
     server: query.data,
