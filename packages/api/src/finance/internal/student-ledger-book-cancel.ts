@@ -67,7 +67,7 @@ export async function settleBookSales(
   context: LedgerContext,
   { plans, reopened }: { plans: ChargePlan[]; reopened: Set<string> },
 ): Promise<void> {
-  const { database, actor, now, text } = context;
+  const { database, actor, now, text, closing } = context;
   const changed = changedBooks(plans);
   if (changed.length === 0) return;
   const kept = new Set(plans.filter(({ wanted }) => isKept(wanted)).map(({ id }) => id));
@@ -99,6 +99,8 @@ export async function settleBookSales(
           !bookKept &&
           allocations.every((row) => remainingAllocationCents(row) <= 0),
       );
+    // An ending calls off its own books, and undoing it brings back exactly those.
+    if (calledOff && closing) continue;
     if (calledOff)
       await database.order.update({
         where: { id },
