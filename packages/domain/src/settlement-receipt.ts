@@ -374,9 +374,13 @@ export function recordReceipt(
             { ...source, date, amountCents: -forgivenCents, mark: "forgiven" },
           ],
         };
-  if (!priced.later) return settled;
-  const { interest, waivers } = historyCorrections(settled);
-  const recorded = withoutCorrections(settled);
+  return priced.later ? withCorrections(settled, recordedAt) : settled;
+}
+
+/** The history with the entries that fit what came later to what was just recorded. */
+function withCorrections(history: SettlementHistory, recordedAt: string): SettlementHistory {
+  const { interest, waivers } = historyCorrections(history);
+  const recorded = withoutCorrections(history);
   return {
     ...recorded,
     chargeAdjustments: [
@@ -388,6 +392,17 @@ export function recordReceipt(
       ...interest.map((row) => ({ ...row, recordedAt, mark: "correction" as const })),
     ],
   };
+}
+
+/**
+ * The history after money of a receipt went back. The receipt did happen, with its late fee, its
+ * interest and its discount; what the money had paid is owed again.
+ */
+export function recordRefund(
+  history: SettlementHistory,
+  refund: { sourceId: string; date: string; amountCents: number; recordedAt: string },
+): SettlementHistory {
+  return withCorrections({ ...history, refunds: [...history.refunds, refund] }, refund.recordedAt);
 }
 
 export type SettledParts = {

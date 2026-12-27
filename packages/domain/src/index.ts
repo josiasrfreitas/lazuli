@@ -119,6 +119,7 @@ export {
   historyCorrections,
   lastFactDate,
   recordReceipt,
+  recordRefund,
   settledFrom,
   type FittedReceipt,
   type LaterFacts,
