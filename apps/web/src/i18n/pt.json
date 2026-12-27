@@ -6124,7 +6124,6 @@
   "deleteStudentKeep": "Manter cadastro",
   "deleteStudentPending": "Excluindo…",
   "deleteStudentFormatDone": "Cadastro de {0} excluído",
-  "deleteStudentUndo": "Desfazer",
   "deleteStudentRestored": "Cadastro restaurado",
   "deleteStudentRestoreFailed": "Não foi possível restaurar o cadastro",
   "deleteStudentReview": "Conferir de novo",

@@ -169,7 +169,7 @@ function useDeletedStudent({
     toastManager.add({
       title: formatMessage(copyPt.deleteStudentFormatDone, studentName),
       type: "success",
-      actionProps: { children: copyPt.deleteStudentUndo, onClick: () => void restore() },
+      actionProps: { children: copyPt.undo, onClick: () => void restore() },
     });
   };
 }

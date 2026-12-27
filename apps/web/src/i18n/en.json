@@ -6124,7 +6124,6 @@
   "deleteStudentKeep": "Keep record",
   "deleteStudentPending": "Deleting…",
   "deleteStudentFormatDone": "Record of {0} deleted",
-  "deleteStudentUndo": "Undo",
   "deleteStudentRestored": "Record restored",
   "deleteStudentRestoreFailed": "Could not restore the record",
   "deleteStudentReview": "Check again",
