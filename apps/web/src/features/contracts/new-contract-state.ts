@@ -218,9 +218,34 @@ function shiftSuggestedDates(
   );
 }
 
+/** Fills what is still empty; what someone typed stays, and so does a first due date once set. */
+function suggestedDates(
+  current: ContractFields,
+  suggestion: { today: string; previous: string; defaultStart: string; suggestFirstDue: boolean },
+): ContractFields {
+  const { defaultStart } = suggestion;
+  const shift = shiftSuggestedDates(current, suggestion);
+  const firstDueDate = !current.firstDueDate || shift ? defaultStart : current.firstDueDate;
+  const next: ContractFields = {
+    ...current,
+    agreedOn: current.agreedOn || suggestion.today,
+    firstDueDate,
+    endsOn: !current.endsOn || shift ? suggestedContractEnd(firstDueDate) : current.endsOn,
+  };
+  if (suggestion.suggestFirstDue) next.billingFirstDueDate ??= firstDueDate;
+  const changed = (["agreedOn", "firstDueDate", "endsOn", "billingFirstDueDate"] as const).some(
+    (name) => next[name] !== current[name],
+  );
+  return changed ? next : current;
+}
+
 function useInitialContractDates(
   setFields: Dispatch<SetStateAction<ContractFields>>,
-  { open, suggestedStart }: { open: boolean; suggestedStart: string | undefined },
+  {
+    open,
+    suggestedStart,
+    suggestFirstDue,
+  }: { open: boolean; suggestedStart: string | undefined; suggestFirstDue: boolean },
 ): void {
   const previousDefault = useRef("");
   useEffect(() => {
@@ -229,17 +254,10 @@ function useInitialContractDates(
     const defaultStart = suggestedStart ? formatDateOnlyBR(suggestedStart) : today;
     const previous = previousDefault.current;
     previousDefault.current = defaultStart;
-    setFields((current) => {
-      const shiftDefault = shiftSuggestedDates(current, { previous, defaultStart });
-      const firstDueDate =
-        !current.firstDueDate || shiftDefault ? defaultStart : current.firstDueDate;
-      const endsOn =
-        !current.endsOn || shiftDefault ? suggestedContractEnd(firstDueDate) : current.endsOn;
-      if (current.agreedOn && current.firstDueDate === firstDueDate && current.endsOn === endsOn)
-        return current;
-      return { ...current, agreedOn: current.agreedOn || today, firstDueDate, endsOn };
-    });
-  }, [open, setFields, suggestedStart]);
+    setFields((current) =>
+      suggestedDates(current, { today, previous, defaultStart, suggestFirstDue }),
+    );
+  }, [open, setFields, suggestedStart, suggestFirstDue]);
 }
 
 function useSuggestedMonthlyAmount(
@@ -270,6 +288,8 @@ type ContractFormOptions = {
   initialFields?: ContractFields;
   suggestAgreementDate?: boolean;
   suggestedStart?: string | undefined;
+  /** Starts the first due date on the first day of the term; later edits to the term leave it. */
+  suggestFirstDue?: boolean;
 };
 
 export function useContractFormState(
@@ -278,10 +298,15 @@ export function useContractFormState(
     initialFields = emptyContractFields,
     suggestAgreementDate = true,
     suggestedStart,
+    suggestFirstDue = false,
   }: ContractFormOptions = {},
 ): ContractFormState {
   const [fields, setFields] = useState<ContractFields>(initialFields);
-  useInitialContractDates(setFields, { open: open && suggestAgreementDate, suggestedStart });
+  useInitialContractDates(setFields, {
+    open: open && suggestAgreementDate,
+    suggestedStart,
+    suggestFirstDue,
+  });
   const [errors, setErrors] = useState<Errors>({});
   const [submissionError, setSubmissionError] = useState("");
   const commandId = useRef(crypto.randomUUID());

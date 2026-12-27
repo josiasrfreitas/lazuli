@@ -100,9 +100,77 @@ for (const [name, fields, expected] of [
   });
 }
 
+const bookDueOn = (...dates: string[]): Partial<Draft["fields"]> => ({
+  materialBooks: JSON.stringify([
+    {
+      stageId: data.id,
+      acquisitionSemester: null,
+      acquisition: {
+        stageIds: [data.id],
+        category: "ADULT",
+        payment: "CASH",
+        installmentCount: 1,
+        quoteVersion: "a".repeat(64),
+        expectedTotalCents: 10_000,
+        schedule: dates.map((dueDate) => ({ externalInstallments: 1, dueDate })),
+      },
+    },
+  ]),
+});
+
+void it("checks the dates of a book against the first due date, not the start of the term", () => {
+  const following = draft(bookDueOn("2027-01-10", "2027-02-10"));
+  assert.equal(renewalSubmission(following, "").status, "READY");
+  // The term starts on 01/01, and the second date comes before the first.
+  const inverted = draft(bookDueOn("2027-01-10", "2027-01-05"));
+  assert.equal(renewalSubmission(inverted, "").status, "INVALID");
+});
+
+void it("keeps the agreed day 31 after a contract that ends in January", () => {
+  const ending: Draft["data"] = { ...data, endsOn: "2027-01-31", dueDay: 31 };
+  const renewal = {
+    ...draft({}),
+    data: ending,
+    firstDueDate: "28/02/2027",
+    fields: initialRenewalFields(ending),
+  };
+  const kept = renewalSubmission(renewal, "");
+  assert.equal(kept.status === "READY" ? kept.values.dueDay : null, 31);
+  const moved = renewalSubmission({ ...renewal, firstDueDate: "15/02/2027" }, "");
+  assert.equal(moved.status === "READY" && "dueDay" in moved.values, false);
+});
+
 void it("asks again when the values change after the confirmation", () => {
   const confirmed = keyOf(renewalSubmission(draft({ monthlyAmount: "25.00" }), ""));
   assert.equal(renewalSubmission(draft({ monthlyAmount: "26.00" }), confirmed).status, "CONFIRM");
+});
+
+void it("asks about the date of a book outside the term, not about the tuition", () => {
+  const late = asked(renewalSubmission(draft(bookDueOn("2027-01-10", "2028-02-10")), ""));
+  assert.deepEqual(late, {
+    warnings: ["Há vencimento de livro fora da vigência do contrato."],
+    statement:
+      "Confirmo o vencimento de livro em 10/02/2028, fora da vigência de 01/01/2027 a 01/01/2028.",
+  });
+  const both = asked(
+    renewalSubmission(
+      draft({ ...bookDueOn("2027-01-10", "2028-02-10"), monthlyAmount: "25.00" }),
+      "",
+    ),
+  );
+  assert.match(
+    both?.statement ?? "",
+    /^Confirmo a mensalidade de R\$ 25,00.* Confirmo o vencimento/u,
+  );
+});
+
+void it("asks again when a date changes after the confirmation", () => {
+  const terms = draft({ monthlyAmount: "25.00" });
+  const confirmed = keyOf(renewalSubmission(terms, ""));
+  const moved = { ...terms, firstDueDate: "15/01/2027" };
+  assert.equal(renewalSubmission(moved, confirmed).status, "CONFIRM");
+  const longer = draft({ monthlyAmount: "25.00", endsOn: "10/01/2028" });
+  assert.equal(renewalSubmission(longer, confirmed).status, "CONFIRM");
 });
 
 void it("names the values beside the checkbox and says why it did not finish", () => {

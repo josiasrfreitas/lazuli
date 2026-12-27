@@ -33,7 +33,7 @@ export function ContractConfirmationNotice({
         {confirmation.warnings.map((warning) => (
           <AlertDescription key={warning}>{warning}</AlertDescription>
         ))}
-        <AlertDescription>{confirmation.limits}</AlertDescription>
+        {confirmation.limits && <AlertDescription>{confirmation.limits}</AlertDescription>}
         <label className="mt-3 flex items-start gap-2 text-control font-medium">
           <Checkbox
             ref={checkbox}

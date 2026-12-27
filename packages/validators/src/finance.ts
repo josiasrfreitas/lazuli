@@ -310,14 +310,35 @@ export const financePayerInputSchema = z
   });
 
 const MAX_CHARGE_DESCRIPTION_LENGTH = 120;
-const chargeDescriptionSchema = z
-  .string()
-  .trim()
-  .min(1, "Informe a descrição da cobrança.")
-  .max(
-    MAX_CHARGE_DESCRIPTION_LENGTH,
-    `Use até ${MAX_CHARGE_DESCRIPTION_LENGTH} caracteres na descrição.`,
-  );
+const NULL_CHARACTER = "\u0000";
+/** Spaces, controls, marks without a glyph and the blank braille pattern. */
+const INVISIBLE_TEXT = /^[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]*$/u;
+
+const withPlainLineBreaks = (text: string): string => text.replaceAll(/\r\n?/gu, "\n");
+const inOneLine = (text: string): string => text.replaceAll(/\s*[\n\r\u2028\u2029]+\s*/gu, " ");
+
+/** PostgreSQL cannot store a null character, and a text nobody can see says nothing. */
+function visibleText(
+  message: string,
+  clean: (text: string) => string,
+): z.ZodEffects<z.ZodEffects<z.ZodEffects<z.ZodString>>> {
+  return z
+    .string()
+    .refine((text) => !text.includes(NULL_CHARACTER), "O texto tem um caractere inválido.")
+    .refine((text) => !INVISIBLE_TEXT.test(text), message)
+    .transform(clean);
+}
+
+/** The name of a charge is one line. */
+const chargeDescriptionSchema = visibleText("Informe a descrição da cobrança.", inOneLine).pipe(
+  z
+    .string()
+    .trim()
+    .max(
+      MAX_CHARGE_DESCRIPTION_LENGTH,
+      `Use até ${MAX_CHARGE_DESCRIPTION_LENGTH} caracteres na descrição.`,
+    ),
+);
 
 const orderCommercialFieldsSchema = z.object({
   kind: orderKindSchema,
@@ -413,6 +434,16 @@ export const financeUpdateOrderInputSchema = orderCommercialFieldsSchema
     orderId: z.string().uuid(INVALID_ORDER_ID_MESSAGE),
     /** Left out, the description stays; null clears it. */
     description: chargeDescriptionSchema.nullish(),
+    /** The terms the form was opened with, as listed; a charge changed since then is refused. */
+    seen: z
+      .object({
+        kind: orderKindSchema,
+        principalAmountCents: z.number().int().nonnegative(),
+        installmentCount: z.number().int().nonnegative(),
+        firstDueDate: civilDateSchema,
+        description: z.string().nullable(),
+      })
+      .strict(),
   })
   .strict()
   .superRefine(checkOrderSchedule);
@@ -520,19 +551,25 @@ export const installmentAdjustmentTypeSchema = z.enum([
 
 const MIN_CANCELLATION_REASON_LENGTH = 3;
 const MAX_CANCELLATION_REASON_LENGTH = 2000;
+const REMOVAL_REASON_MESSAGE = "Informe o motivo da remoção.";
+function cancellationReason(message: string): z.ZodType<string, z.ZodTypeDef, string> {
+  return visibleText(message, withPlainLineBreaks).pipe(
+    z
+      .string()
+      .trim()
+      .min(MIN_CANCELLATION_REASON_LENGTH, message)
+      .max(
+        MAX_CANCELLATION_REASON_LENGTH,
+        `O motivo deve ter no máximo ${MAX_CANCELLATION_REASON_LENGTH} caracteres.`,
+      ),
+  );
+}
 
 /** Input for `finance.cancelMaterialOrder`; `commandId` makes retries idempotent. */
 export const financeCancelMaterialOrderInputSchema = z
   .object({
     orderId: z.string().uuid(),
-    reason: z
-      .string()
-      .trim()
-      .min(MIN_CANCELLATION_REASON_LENGTH, "Informe o motivo do cancelamento.")
-      .max(
-        MAX_CANCELLATION_REASON_LENGTH,
-        `O motivo deve ter no máximo ${MAX_CANCELLATION_REASON_LENGTH} caracteres.`,
-      ),
+    reason: cancellationReason("Informe o motivo do cancelamento."),
     commandId: z.string().uuid(),
   })
   .strict();
@@ -548,14 +585,7 @@ export const financeRemovePlannedBookInputSchema = z
   .object({
     contractId: z.string().uuid(),
     semester: z.number().int().positive(),
-    reason: z
-      .string()
-      .trim()
-      .min(MIN_CANCELLATION_REASON_LENGTH, "Informe o motivo da remoção.")
-      .max(
-        MAX_CANCELLATION_REASON_LENGTH,
-        `O motivo deve ter no máximo ${MAX_CANCELLATION_REASON_LENGTH} caracteres.`,
-      ),
+    reason: cancellationReason(REMOVAL_REASON_MESSAGE),
     commandId: z.string().uuid(),
   })
   .strict();
@@ -579,12 +609,12 @@ export const contractEnrollmentFeeInputSchema = z
       })
       .strict()
       .nullable(),
-    reason: z.string().trim().max(MAX_CANCELLATION_REASON_LENGTH).optional(),
+    reason: cancellationReason(REMOVAL_REASON_MESSAGE).optional(),
   })
   .strict()
   .refine(
     (input) => input.fee !== null || (input.reason?.length ?? 0) >= MIN_CANCELLATION_REASON_LENGTH,
-    { path: ["reason"], message: "Informe o motivo da remoção." },
+    { path: ["reason"], message: REMOVAL_REASON_MESSAGE },
   );
 
 export type ContractEnrollmentFeeInput = z.infer<typeof contractEnrollmentFeeInputSchema>;

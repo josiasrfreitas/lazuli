@@ -90,7 +90,9 @@ export { toWhatsAppUrl } from "./whatsapp-url.js";
 export {
   addCalendarMonths,
   nearestContractUnits,
+  monthlyDueDate,
   previewMonthlyContract,
+  shortenedDueDay,
   priceAfterDiscountCents,
   punctualityDiscountOnPayment,
 } from "./monthly-contract.js";

@@ -7,6 +7,7 @@ import {
 import { isNegotiableInstallment, saoPauloDateOnly } from "@lazuli/domain";
 import { sql } from "kysely";
 import { badRequest } from "../../trpc/errors.js";
+import { chargeDescription } from "./charge-source.js";
 import { ledgerQuery } from "./installments-query.js";
 import { loadSettlementItems, settlementLine } from "./settlement-data.js";
 import { type FinanceDatabase, toDateOnlyString } from "./shared.js";
@@ -21,6 +22,8 @@ export type TreatmentRow = {
   scheduleTotal: number;
   material?: FinanceInstallmentRow["material"];
   origin: Order["kind"];
+  /** Always filled when the origin is OTHER. */
+  description: string | null;
   dueDate: string;
   balanceCents: number;
   chargesCents: number;
@@ -120,7 +123,7 @@ export async function treatmentInstallments(
     search: undefined,
   })
     .selectFrom("ledger")
-    .select(["installmentId", "scheduleTotal", "material"])
+    .select(["installmentId", "scheduleTotal", "material", "description"])
     .where("status", "=", "OVERDUE")
     .where("collectibleBalanceCents", ">", 0)
     .where(
@@ -149,6 +152,10 @@ export async function treatmentInstallments(
         scheduleTotal: ledger?.scheduleTotal ?? 1,
         ...(ledger?.material ? { material: ledger.material } : {}),
         origin: item.order.kind,
+        description: chargeDescription({
+          kind: item.order.kind,
+          description: ledger?.description ?? null,
+        }),
         dueDate: toDateOnlyString(item.dueDate),
         balanceCents: quote.balanceCents + quote.newInterestCents,
         chargesCents: quote.outstandingChargesCents,

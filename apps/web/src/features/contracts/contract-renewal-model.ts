@@ -2,7 +2,7 @@
 import copyPt from "../../i18n/pt";
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import type { RouterOutputs } from "@lazuli/api";
-import { addCalendarMonths } from "@lazuli/domain";
+import { addCalendarMonths, shortenedDueDay } from "@lazuli/domain";
 import type { CreateMonthlyContractInput } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
 import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
@@ -69,7 +69,7 @@ export function useRenewalModel({
 }): RenewalModel {
   const [initial] = useState(() => emptyRenewalFields(data));
   const state = useContractFormState(true, { initialFields: initial, suggestAgreementDate: false });
-  const due = useRenewalDueDate();
+  const due = useRenewalDueDate(data);
   const restoreTerms = (): void => restoreRenewalTerms(data, { state, due });
   const draft: RenewalDraft = {
     data,
@@ -146,8 +146,11 @@ function restoreRenewalTerms(
   }
 }
 
-function useRenewalDueDate(): RenewalDue {
-  const [firstDueDate, setFirstDueDate] = useState("");
+/** Suggested once, when the renewal opens. Only this field and the previous terms change it. */
+function useRenewalDueDate(data: RenewalTerms): RenewalDue {
+  const [firstDueDate, setFirstDueDate] = useState(() =>
+    initialDueDate(data, initialRenewalFields(data).firstDueDate),
+  );
   const [dueError, setDueError] = useState("");
   return {
     firstDueDate,
@@ -287,10 +290,13 @@ function initialDueDate(data: RenewalTerms, firstDueDate: string): string {
 function renewalInput(draft: RenewalDraft): ReturnType<typeof contractInputFromFields> | null {
   const firstDueDate = parseDateBR(draft.firstDueDate);
   if (!firstDueDate) return null;
-  const parsed = contractInputFromFields(draft.fields, draft.commandId, draft.data.id);
-  return parsed.success
-    ? { ...parsed, data: { ...parsed.data, firstDueDate, renewedFromId: draft.data.id } }
-    : parsed;
+  // The books are checked against the first due date, so it has to be there from the start.
+  const fields = { ...draft.fields, billingFirstDueDate: draft.firstDueDate };
+  const parsed = contractInputFromFields(fields, draft.commandId, draft.data.id);
+  if (!parsed.success) return parsed;
+  // Payments on day 31 go on after a February that ends earlier.
+  const dueDay = shortenedDueDay(firstDueDate, draft.data.dueDay);
+  return { ...parsed, data: { ...parsed.data, ...(dueDay && { dueDay }) } };
 }
 
 /** What happens when the person finishes: only values already confirmed as shown are sent. */

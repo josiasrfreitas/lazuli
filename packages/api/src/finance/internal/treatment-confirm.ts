@@ -1,6 +1,7 @@
 import type { InstallmentAgreement, Order } from "@lazuli/db";
 import type { FinancialTreatmentConfirm } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
+import { chargeDescription } from "./charge-source.js";
 import { lockInstallments } from "./payment-store.js";
 import { previewTreatment, treatmentHash, type TreatmentLine } from "./treatment-preview.js";
 import { treatmentScope } from "./treatment-data.js";
@@ -116,7 +117,7 @@ async function treatmentAdjustments(
 }
 
 type TreatmentHistoryRow = InstallmentAgreement & {
-  installment: { sequenceNumber: number; order: { kind: Order["kind"] } };
+  installment: { sequenceNumber: number; order: Pick<Order, "kind" | "description"> };
 };
 
 /** Every negotiation, undone ones included. */
@@ -124,12 +125,21 @@ export async function treatmentHistory(
   database: FinanceDatabase,
   studentId: string,
 ): Promise<TreatmentHistoryRow[]> {
-  return database.installmentAgreement.findMany({
+  const rows = await database.installmentAgreement.findMany({
     where: { installment: treatmentScope(studentId) },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 100,
     include: {
-      installment: { select: { sequenceNumber: true, order: { select: { kind: true } } } },
+      installment: {
+        select: { sequenceNumber: true, order: { select: { kind: true, description: true } } },
+      },
     },
   });
+  return rows.map((row) => ({
+    ...row,
+    installment: {
+      ...row.installment,
+      order: { ...row.installment.order, description: chargeDescription(row.installment.order) },
+    },
+  }));
 }

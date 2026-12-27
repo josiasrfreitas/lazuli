@@ -6,6 +6,8 @@ export type MonthlyContractTerms = {
   durationMonths: number;
   installmentCount?: number | undefined;
   firstDueDate: string;
+  /** The agreed day when the first month is too short for it, such as 31 with a first due on 28/02. */
+  dueDay?: number | undefined;
   monthlyAmountCents: number;
   /** Legacy field name: reference amount used to suggest tuition and calculate its floor. */
   tuitionCeilingCents: number;
@@ -50,6 +52,30 @@ export function addCalendarMonths(value: string, months: number): string {
   monthEnd.setUTCFullYear(year, month, 0);
   const lastDay = monthEnd.getUTCDate();
   return `${String(year).padStart(YEAR_END, "0")}-${String(month).padStart(2, "0")}-${String(Math.min(sourceDay, lastDay)).padStart(2, "0")}`;
+}
+
+/**
+ * One installment a month on the day of the first one. An agreed day the first month does not have
+ * comes back in the longer ones: 28/02, 31/03, 30/04.
+ */
+export function monthlyDueDate(
+  firstDueDate: string,
+  { index, dueDay }: { index: number; dueDay?: number | undefined },
+): string {
+  if (dueDay === undefined) return addCalendarMonths(firstDueDate, index);
+  const month = Number(firstDueDate.slice(MONTH_START, MONTH_END)) - ONE_BASED_MONTH;
+  // January holds every day, so counting from it never loses the agreed one.
+  const january = `${firstDueDate.slice(0, YEAR_END)}-01-${String(dueDay).padStart(2, "0")}`;
+  return addCalendarMonths(january, month + index);
+}
+
+/** The agreed day, when it is later than what the month of the first due date could hold. */
+export function shortenedDueDay(firstDueDate: string, agreedDay: number): number | undefined {
+  const day = Number(firstDueDate.slice(DAY_START, DAY_END));
+  return agreedDay > day &&
+    monthlyDueDate(firstDueDate, { index: 0, dueDay: agreedDay }) === firstDueDate
+    ? agreedDay
+    : undefined;
 }
 
 const ISO_YEAR_END = 4;
@@ -150,7 +176,7 @@ export function previewMonthlyContract(terms: MonthlyContractTerms): {
     ).map((amountCents, index) => ({
       sequenceNumber: index + 1,
       amountCents,
-      dueDate: addCalendarMonths(terms.firstDueDate, index),
+      dueDate: monthlyDueDate(terms.firstDueDate, { index, dueDay: terms.dueDay }),
     })),
     warnings: contractWarnings(terms, { installmentCount, floorCents, endsOn }),
   };

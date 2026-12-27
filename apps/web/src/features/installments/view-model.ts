@@ -81,7 +81,8 @@ export function originLabel(origin: FinanceInstallmentRow["origin"]): string {
  * wrote says more than its kind, and replaces "Outro".
  */
 export function chargeLabel(
-  row: Pick<FinanceInstallmentRow, "origin" | "description" | "terminationRole">,
+  row: Pick<FinanceInstallmentRow, "origin" | "description"> &
+    Partial<Pick<FinanceInstallmentRow, "terminationRole">>,
 ): string {
   if (row.terminationRole === "SETTLEMENT") return copyPt.terminationSettlement;
   if (!row.description) return originLabel(row.origin);

@@ -9,7 +9,7 @@ import { trpc } from "~/lib/trpc";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../i18n/format-message";
 import { UndoTreatmentDialog } from "./undo-treatment-dialog";
-import { originLabel } from "~/features/installments/view-model";
+import { chargeLabel } from "~/features/installments/view-model";
 
 const DATE_LENGTH = 10;
 type HistoryRow = RouterOutputs["finance"]["treatmentHistory"][number];
@@ -73,10 +73,11 @@ function HistoryItem({
   row: HistoryRow;
   onUndo: (() => void) | undefined;
 }): ReactElement {
+  const { kind, description } = row.installment.order;
   return (
     <li className="grid gap-1 border-b border-border pb-3">
       <p className="font-medium">
-        {originLabel(row.installment.order.kind)} {copyPt.bulletInstallment}{" "}
+        {chargeLabel({ origin: kind, description })} {copyPt.bulletInstallment}{" "}
         {row.installment.sequenceNumber}
       </p>
       {row.newDueDate && (
