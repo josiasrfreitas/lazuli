@@ -64,6 +64,8 @@ export type SheetState = {
   goingByHand: boolean;
   /** Catalog books, by the line that charges them. */
   books: Record<string, string>;
+  /** What each of them costs, as the screen said when it was chosen. */
+  prices: Record<string, number | null>;
   /** Why a catalog book goes out for nothing, by its line. Being here is what makes it free. */
   gifts: Record<string, string>;
   /** Asked only when the record has nobody. */
@@ -82,6 +84,7 @@ const NOT_ASKED = {
   going: null,
   goingByHand: false,
   books: {},
+  prices: {},
   gifts: {},
   payer: null,
   offer: null,
@@ -393,7 +396,11 @@ export function withBook(
     description: choice.name,
     ...(choice.stageId && price !== null && !(id in state.gifts) ? { cents: price } : {}),
   });
-  const next = { ...named, books: choice.stageId ? { ...books, [id]: choice.stageId } : books };
+  const next = {
+    ...named,
+    books: choice.stageId ? { ...books, [id]: choice.stageId } : books,
+    prices: { ...state.prices, [id]: price },
+  };
   return choice.stageId ? next : withPrice(next, id, choice.name ? priceOf(next, id) : null);
 }
 function priceOf({ rows }: SheetState, id: string): number | null {
@@ -477,12 +484,14 @@ export function extrasOf(state: SheetState): LedgerExtras {
   const sold = state.rows.flatMap(({ id }) => {
     const stageId = state.books[id];
     if (!stageId) return [];
+    const seenPriceCents = state.prices[id] ?? null;
     const why = state.gifts[id];
     return why === undefined
-      ? [{ stageIds: [stageId], chargeIds: [id] }]
+      ? [{ stageIds: [stageId], seenPriceCents, chargeIds: [id] }]
       : [
           {
             stageIds: [stageId],
+            seenPriceCents,
             chargeIds: [],
             enrollmentId: state.id,
             scholarshipAgreement: why.trim(),

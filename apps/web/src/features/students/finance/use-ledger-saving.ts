@@ -17,6 +17,8 @@ export type LedgerExtras = Pick<
   /** Sales of catalog books. No charge at all is a full scholarship, and says why. */
   books?: {
     stageIds: string[];
+    /** What the screen said it costs; null when it said none. */
+    seenPriceCents: number | null;
     chargeIds: string[];
     enrollmentId?: string | null;
     scholarshipAgreement?: string;

@@ -2,25 +2,32 @@
 import { useState, type ReactElement } from "react";
 import { Button } from "@lazuli/ui";
 import {
+  accountOf,
   addMonths,
-  asMoreTime,
-  askedCharges,
   dayOf,
+  dayOfDue,
+  editCharge,
+  editMany,
   enrollmentOf,
+  expectedOn,
+  followersOf,
   isPaid,
+  isPartial,
   monthKey,
   monthsBetween,
-  openTuition,
-  postpone,
   sameFacts,
-  stretched,
+  takesMoney,
+  tuitionOf,
   type Charge,
+  type DateReading,
+  type Edited,
+  type Kept,
   type LedgerFacts,
 } from "@lazuli/domain/student-ledger";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { DeedPanel, reactivated, removed, type EditDeed } from "./edit-deed";
+import { DeedPanel, type EditDeed } from "./edit-deed";
 import {
   Agreement,
   Identity,
@@ -28,45 +35,30 @@ import {
   WHY_LABEL,
   WhyChanged,
   Words,
+  subtitleOf,
   whyFacts,
   type Fields,
-  type Why,
 } from "./edit-parts";
-import { Choice, DateBox, Field, Money, MonthStep } from "./inputs";
-import { Panel } from "./panel";
+import { Choice, DueStep, Field, Money } from "./inputs";
+import { Notice, Panel } from "./panel";
 import { ReasonField, reasonGiven, reasonLength, withReason } from "./reason";
+import { staysWords } from "./stays";
 import { useLedger, useProposal, useStore } from "./store";
 import { chargeLabel, movedWords, plural } from "./texts";
 import styles from "./panel.module.css";
 
-const NO_ROWS: Charge[] = [];
-
-/** The ledger with this charge changed, alone or with the unpaid ones after it. */
-function edited(
+/** The ones after this one that still owe, but keep their date, or their amount. */
+function staysOf(
   ledger: LedgerFacts,
-  { charge, fields, wide }: { charge: Charge; fields: Fields; wide: boolean },
-): { next: LedgerFacts; moved: ReturnType<typeof postpone<LedgerFacts>>; count: number } {
-  const due = fields.due || charge.due;
-  const cents = fields.cents ?? 0;
-  const moved =
-    due === charge.due ? null : postpone(ledger, { id: charge.id, due, onlyThis: !wide });
-  const reached = new Set(
-    wide && cents !== charge.cents ? followersOf(ledger, charge).map(({ id }) => id) : [],
-  );
-  const base = moved?.ledger ?? ledger;
-  const enrollmentId = fields.enrollmentId || null;
-  const charges = base.charges.map((row) => {
-    if (row.id === charge.id) return { ...row, ...fields, due, cents, enrollmentId };
-    return reached.has(row.id) ? { ...row, cents } : row;
+  { charge, what }: { charge: Charge; what: "date" | "cents" },
+): Pick<Kept, "why">[] {
+  if (!charge.enrollmentId) return [];
+  return tuitionOf(ledger.charges, charge.enrollmentId).flatMap((row): Pick<Kept, "why">[] => {
+    const account = accountOf(ledger, row);
+    if (row.id === charge.id || row.due < charge.due || !takesMoney(account)) return [];
+    if (isPartial(account)) return [{ why: "partial" }];
+    return what === "date" && row.extended ? [{ why: "agreed" }] : [];
   });
-  const next = stretched({ ...base, charges }, enrollmentId);
-  return { next, moved, count: reached.size + 1 };
-}
-function followersOf(ledger: LedgerFacts, charge: Charge): Charge[] {
-  if (!charge.enrollmentId || charge.kind !== "TUITION") return NO_ROWS;
-  return openTuition(ledger.charges, charge.enrollmentId).filter(
-    (row) => row.id !== charge.id && row.due >= charge.due,
-  );
 }
 
 /** The whole state of the panel: what was typed, what it means and what it leaves behind. */
@@ -83,25 +75,40 @@ function useEdit(charge: Charge) {
   });
   const [reach, setReach] = useState<"one" | "next" | null>(null);
   // The day somebody wrote stays the day of every month the steps go through.
-  const [day, setDay] = useState(dayOf(charge.due));
+  const [day, setDay] = useState(() => dayOfDue(ledger.charges, charge));
   const [stepped, setStepped] = useState(false);
-  const [why, setWhy] = useState<Why>("more");
+  const [why, setWhy] = useState<DateReading>("more");
   const [reason, setReason] = useState("");
   const { cents, due } = fields;
   const after = followersOf(ledger, charge);
   const dateChanged = due !== "" && due !== charge.due;
   const amountChanged = cents !== null && cents !== charge.cents;
   const sharable = (dateChanged || amountChanged) && after.length > 0 && !isPaid(charge);
-  const alone = edited(ledger, { charge, fields, wide: false });
-  const asks = askedCharges(ledger, alone.next, today).length > 0;
+  const facts = {
+    ...fields,
+    due: due || charge.due,
+    cents: cents ?? 0,
+    ofDay: day,
+    enrollmentId: fields.enrollmentId || null,
+  };
+  const edit = (wide: boolean, reading: DateReading): Edited<LedgerFacts> =>
+    editCharge<LedgerFacts>(ledger, {
+      id: charge.id,
+      fields: facts,
+      reach: wide ? "next" : "one",
+      reading,
+      today,
+    });
   // Moving to another month moves the plan; an overdue one going ahead is usually only about it.
+  const asks = dateChanged && edit(false, "more").asked.length > 0;
   const moves = dateChanged && monthKey(due) !== monthKey(charge.due) && !asks;
   const scope = reach ?? (moves || (stepped && dateChanged) ? "next" : "one");
   const wide = sharable && scope === "next";
-  const plain = wide ? edited(ledger, { charge, fields, wide }) : alone;
-  const asked = askedCharges(ledger, plain.next, today);
-  const timed = asked.length > 0 ? asMoreTime<LedgerFacts>(ledger, plain.next, today) : plain.next;
-  const next = why === "more" ? timed : plain.next;
+  const more = edit(wide, "more");
+  const wrong = more.asked.length > 0 ? edit(wide, "wrong") : more;
+  const chosen = why === "more" ? more : wrong;
+  const next = chosen.ledger;
+  const what = dateChanged ? "date" : "cents";
   const length = amountChanged ? reasonLength("cents", { ledger, rows: [charge] }) : 0;
   return {
     fields,
@@ -117,20 +124,21 @@ function useEdit(charge: Charge) {
       setFields((now) => ({ ...now, due: addMonths(charge.due, months, day) }));
       setStepped(true);
     },
+    dateChanged,
+    amountChanged,
     after,
     sharable,
     scope,
     setReach,
     wide,
+    stays: wide ? staysWords(staysOf(ledger, { charge, what }), what) : null,
+    ...chosen,
     next,
-    moved: plain.moved,
-    count: plain.count,
     changed:
       !sameFacts(next.charges, ledger.charges) || !sameFacts(next.enrollments, ledger.enrollments),
-    asked: asked.length,
     why,
     setWhy,
-    facts: whyFacts({ before: ledger, more: timed, wrong: plain.next }, asked, today),
+    facts: whyFacts({ before: ledger, more: more.ledger, wrong: wrong.ledger }, more.asked, today),
     reason,
     setReason,
     length,
@@ -139,11 +147,17 @@ function useEdit(charge: Charge) {
 }
 type Form = ReturnType<typeof useEdit>;
 
-function sentenceOf({ moved, wide, count, fields }: Form): string {
-  if (moved) return movedWords(moved);
-  if (!wide) return copyPt.ledgerInPencil;
-  const words = [copyPt.ledgerNewAmountOne, copyPt.ledgerNewAmountMany] as const;
-  return plural(count, words, money(fields.cents ?? 0));
+/** Whom the change reaches, and what happens to the end of the enrollment. */
+function reachWords({ moved, wide, count, fields, amountChanged }: Form): string {
+  const amount =
+    wide && amountChanged
+      ? plural(
+          count,
+          [copyPt.ledgerNewAmountOne, copyPt.ledgerNewAmountMany],
+          money(fields.cents ?? 0),
+        )
+      : "";
+  return [moved ? movedWords(moved) : "", amount].filter(Boolean).join(" ");
 }
 
 /** The sentence of the history; saying that time was given already is the reason. */
@@ -152,68 +166,74 @@ function didWords(form: Form, label: string): string {
     form.wide ? copyPt.ledgerDidChangeMany : copyPt.ledgerDidChange,
     label,
   );
-  const why = form.asked > 0 ? WHY_LABEL[form.why] : "";
+  const why = form.asked.length > 0 ? WHY_LABEL[form.why] : "";
   return withReason(text, [why, form.reason.trim()].filter(Boolean).join("; "));
+}
+
+/** With money already in, another date or amount leaves something to receive or to give back. */
+function MoneyIn({ charge, form }: { charge: Charge; form: Form }): ReactElement | null {
+  const { today } = useStore();
+  const row = form.next.charges.find(({ id }) => id === charge.id);
+  if (!row || !isPaid(charge) || (!form.dateChanged && !form.amountChanged)) return null;
+  const account = accountOf(form.next, row);
+  const missing = takesMoney(account) ? expectedOn(account, today).total : 0;
+  if (form.surplus === 0 && missing === 0) return null;
+  return (
+    <Notice>
+      {form.surplus > 0
+        ? formatMessage(copyPt.ledgerRecalcSurplus, money(form.surplus))
+        : formatMessage(copyPt.ledgerRecalcMissing, money(missing))}
+    </Notice>
+  );
 }
 
 export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement }): ReactElement {
   const { open, save } = useStore();
   const ledger = useLedger();
+  const { enrollments } = ledger;
   const form = useEdit(charge);
   const [deed, setDeed] = useState<EditDeed | null>(null);
   const { fields, set, after, changed, next } = form;
   useProposal(changed && !deed ? next : null);
-  const label = chargeLabel(charge);
   if (deed) return <DeedPanel charge={charge} deed={deed} onBack={() => setDeed(null)} />;
+  const reached = reachWords(form);
   return (
     <Panel
-      {...(changed ? { action: copyPt.saveTransferToReview, sentence: sentenceOf(form) } : {})}
-      note={label}
+      {...(changed ? { action: copyPt.saveTransferToReview, sentence: copyPt.ledgerInPencil } : {})}
+      note={subtitleOf(charge, { fields, enrollments })}
       onSubmit={() =>
-        save(next, didWords(form, label), () =>
+        save(next, didWords(form, chargeLabel(charge)), () =>
           open({ kind: "charge", id: charge.id, tab: "edit" }),
         )
       }
       ready={form.ready}
+      saves
       title={copyPt.ledgerChangeCharge}
     >
       {tabs}
       <Agreement charge={charge} onUndo={() => setDeed("undo")} />
-      <div className={styles.grid}>
-        <Field label={copyPt.amount}>
-          {(id) => (
-            <Money
-              autoFocus
-              id={id}
-              onChange={(value) => set({ cents: value })}
-              value={fields.cents}
-            />
-          )}
-        </Field>
-        <Field label={copyPt.dueDate}>
-          {(id) => (
-            <DateBox
-              disabled={Boolean(charge.extended)}
-              id={id}
-              onCommit={form.setDue}
-              value={fields.due}
-            />
-          )}
-        </Field>
-        {charge.extended ? null : (
-          <div className={styles.whole}>
-            <MonthStep
-              idle={copyPt.ledgerShiftIdle}
-              label={copyPt.ledgerShiftDue}
-              onChange={form.step}
-              value={form.months}
-            />
-          </div>
+      <Field label={copyPt.amount}>
+        {(id) => (
+          <Money
+            autoFocus
+            id={id}
+            onChange={(value) => set({ cents: value })}
+            value={fields.cents}
+          />
         )}
-      </div>
-      {form.asked > 0 ? (
-        <WhyChanged {...form.facts} onChange={form.setWhy} value={form.why} />
-      ) : null}
+      </Field>
+      <Field label={form.dateChanged ? copyPt.ledgerNewDue : copyPt.dueDate}>
+        {(id) => (
+          <DueStep
+            fixed={Boolean(charge.extended)}
+            id={id}
+            months={form.months}
+            onCommit={form.setDue}
+            onStep={form.step}
+            value={fields.due}
+          />
+        )}
+      </Field>
       {form.sharable ? (
         <div className={styles.enter}>
           <Choice
@@ -230,18 +250,27 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
           />
         </div>
       ) : null}
+      {reached || form.stays ? (
+        <p aria-live="polite" className={styles.quiet}>
+          {[reached, form.stays].filter(Boolean).join(" ")}
+        </p>
+      ) : null}
+      {form.asked.length > 0 ? (
+        <WhyChanged {...form.facts} onChange={form.setWhy} value={form.why} />
+      ) : null}
+      <MoneyIn charge={charge} form={form} />
       {form.length > 0 ? (
         <div className={styles.enter}>
           <ReasonField onChange={form.setReason} value={form.reason} />
         </div>
       ) : null}
-      <Identity charge={charge} fields={fields} set={set} />
       <Words charge={charge} fields={fields} set={set} />
+      <Identity charge={charge} fields={fields} set={set} />
       {isPaid(charge) ? null : (
         <OwnTerms
           base={fields.cents}
           charge={{ ...charge, own: fields.own }}
-          enrollment={enrollmentOf(charge, ledger.enrollments)}
+          enrollment={enrollmentOf(charge, enrollments)}
           onChange={(own) => set({ own })}
         />
       )}
@@ -250,7 +279,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
   );
 }
 
-/** What asks for nothing is done at once and can be undone; the rest has its own step. */
+/** Reactivating is done at once and can be undone; the others say what they do before. */
 function Deeds({
   charge,
   onDeed,
@@ -258,44 +287,26 @@ function Deeds({
   charge: Charge;
   onDeed: (deed: EditDeed) => void;
 }): ReactElement {
-  const { open, save, locked } = useStore();
+  const { save, saving, today } = useStore();
   const ledger = useLedger();
-  const label = chargeLabel(charge);
-  const paid = isPaid(charge);
-  const atOnce = !paid && reasonLength("remove", { ledger, rows: [charge] }) === 0;
-  const remove = (): void => {
-    if (!atOnce) return onDeed("remove");
-    save(removed(ledger, charge), formatMessage(copyPt.ledgerDidRemove, label), () =>
-      open({ kind: "home" }),
-    );
+  const reactivate = (): void => {
+    const deed = { do: "reactivate" } as const;
+    const next = editMany<LedgerFacts>(ledger, { ids: [charge.id], deed, today });
+    save(next.ledger, formatMessage(copyPt.ledgerDidReactivate, chargeLabel(charge)));
   };
   return (
     <div className={styles.pair}>
       {charge.canceled ? (
-        <Button
-          disabled={locked}
-          onClick={() =>
-            save(reactivated(ledger, charge), formatMessage(copyPt.ledgerDidReactivate, label))
-          }
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
+        <Button disabled={saving} onClick={reactivate} size="sm" type="button" variant="ghost">
           {copyPt.ledgerReactivate}
         </Button>
       ) : null}
-      {charge.canceled || paid ? null : (
+      {takesMoney(accountOf(ledger, charge)) ? (
         <Button onClick={() => onDeed("cancel")} size="sm" type="button" variant="ghost">
           {copyPt.ledgerCancelCharge}
         </Button>
-      )}
-      <Button
-        disabled={atOnce && locked}
-        onClick={remove}
-        size="sm"
-        type="button"
-        variant="destructive-ghost"
-      >
+      ) : null}
+      <Button onClick={() => onDeed("remove")} size="sm" type="button" variant="destructive-ghost">
         {copyPt.delete}
       </Button>
     </div>

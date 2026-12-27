@@ -17,6 +17,7 @@ import copyPt from "../../i18n/pt";
 import { maskDateBR, parseDateBR } from "~/lib/masks";
 import { toDateOnlySaoPaulo } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
+import { signedPlanWords } from "../shared/signed-plan";
 import { offerUndo, failureOf, useFailure } from "./commands";
 import { fullDate, type Person } from "./model";
 
@@ -76,6 +77,11 @@ export function SignatureValue({ finance }: { finance: Finance }): ReactElement 
         >
           {copyPt.undo}
         </Button>
+        {signature.signedPlan ? (
+          <span className="basis-full text-caption text-muted-foreground">
+            {copyPt.ledgerPlanChangedSince} {signedPlanWords(signature.signedPlan)}
+          </span>
+        ) : null}
       </span>
     );
   const submit = (event: FormEvent): void => {

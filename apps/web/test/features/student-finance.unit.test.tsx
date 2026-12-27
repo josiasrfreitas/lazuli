@@ -63,8 +63,8 @@ void test("credit takes its part off the amount, and can be all there is", async
 
 void test("a task that is not saved yet says so and writes nothing", async () => {
   await openPage(() => studentLedger());
-  await openCharge("11/01/2027", "Mudar a cobrança");
-  await fill("Vencimento", "12/01/2027");
+  // The terms of the enrollment are still only shown.
+  await fill("Multa por atraso", "1000");
   assert.equal(submit().disabled, true);
   assert.match(said(panel()), /salvar ainda não funciona aqui/u);
   await settle(() => (panel() as HTMLFormElement).requestSubmit());
@@ -89,11 +89,11 @@ void test("an overdue charge going ahead asks why, with what each answer leaves 
   assert.doesNotMatch(said(panel()), /Por que mudou/u);
   await fill("Vencimento", "20/12/2026");
   assert.doesNotMatch(said(panel()), /Por que mudou/u);
-  await fill("Vencimento", "05/01/2027");
+  await fill("Novo vencimento", "05/01/2027");
   assert.match(said(panel()), /Dei mais prazohoje R\$ 252,50A data estava erradahoje R\$ 225,00/u);
   assert.match(said(panel()), /Os R\$ 2,50 de juros até hoje continuam/u);
   await settle(() => press("A data estava errada"));
-  assert.match(said(panel()), /encargos são refeitos/u);
+  assert.match(said(panel()), /como se a data sempre tivesse sido esta/u);
   // The answer never reaches other installments by itself.
   assert.match(said(panel()), /1 parcela é adiada/u);
 });
@@ -146,7 +146,9 @@ void test("one press moves this and the next ones a month, or only this one", as
   const press1 = (label: string): Promise<void> =>
     settle(() => panel().querySelector<HTMLElement>(`[aria-label="${label}"]`)!.click());
   await press1("Um mês depois");
-  assert.equal(fieldOf("Vencimento").value, "11/02/2027");
+  assert.equal(fieldOf("Novo vencimento").value, "11/02/2027");
+  assert.match(said(panel()), /Matrícula 2026\.2 · vencimento original 11\/01\/2027/u);
+  assert.match(said(panel()), /1 mês depois/u);
   assert.ok(rowOf("11/02/2027"));
   assert.ok(rowOf("10/03/2027"));
   await settle(() => press("Só esta"));
@@ -157,9 +159,9 @@ void test("one press moves this and the next ones a month, or only this one", as
   // The day somebody wrote is the day of the months that follow.
   await fill("Vencimento", "31/01/2027");
   await press1("Um mês depois");
-  assert.equal(fieldOf("Vencimento").value, "28/02/2027");
+  assert.equal(fieldOf("Novo vencimento").value, "28/02/2027");
   await press1("Um mês depois");
-  assert.equal(fieldOf("Vencimento").value, "31/03/2027");
+  assert.equal(fieldOf("Novo vencimento").value, "31/03/2027");
 });
 
 void test("tuition has a note, a loose charge has a name, and only what can change offers it", async () => {
@@ -170,15 +172,15 @@ void test("tuition has a note, a loose charge has a name, and only what can chan
     ]),
   );
   await openCharge("11/01/2027", "Mudar a cobrança");
-  assert.match(said(panel()), /Mensalidade · Matrícula 2026\.2/u);
-  assert.throws(() => press("Trocar"));
+  assert.match(said(panel()), /Mensalidade · Matrícula 2026\.2 · vencimento 11\/01\/2027/u);
+  assert.doesNotMatch(said(panel()), /Trocar/u);
   await settle(() => press("Adicionar observação"));
   assert.match(said(panel()), /Não vai para Recebíveis/u);
   await fill("Observação", "Pago pela avó");
   assert.match(said(rowOf("11/01/2027")), /Pago pela avó/u);
   await openCharge("10/02/2027", "Mudar a cobrança");
   assert.equal(fieldOf("Nome").value, "Camiseta");
-  await settle(() => press("Trocar"));
+  await settle(() => press("Trocar o tipo ou a matrícula"));
   assert.match(said(panel()), /Taxa de matrícula/u);
   assert.throws(() => fieldOf("Observação"));
 });

@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import { NOTHING_SETTLED, type Charge } from "@lazuli/domain/student-ledger";
+import type { SaveStudentLedgerInput, StudentLedger } from "@lazuli/validators";
+import { press, settle, waitFor, type Answer } from "../support/trpc-dom.js";
+import {
+  closePage,
+  fieldOf,
+  fill,
+  openCharge,
+  openPage,
+  panel,
+  said,
+  submit,
+} from "../support/student-finance-page.js";
+import {
+  ENROLLMENT,
+  OPEN,
+  TODAY,
+  chargeId,
+  studentLedger,
+  tuition,
+} from "../support/student-ledger.js";
+
+afterEach(closePage);
+
+/** Keeps what the page sent, and answers as the server does: with exactly that recorded. */
+function saving(first: StudentLedger): {
+  sent: SaveStudentLedgerInput[];
+  read: () => StudentLedger;
+  answer: Answer;
+} {
+  const sent: SaveStudentLedgerInput[] = [];
+  let books = first;
+  return {
+    sent,
+    read: () => books,
+    answer: (_path, input) => {
+      const values = input as SaveStudentLedgerInput;
+      sent.push(values);
+      const put = new Map(values.charges.put.map((row) => [row.id, row]));
+      const periods = new Map(values.enrollments.put.map((row) => [row.id, row]));
+      books = {
+        ...books,
+        version: `after ${sent.length}`,
+        charges: books.charges
+          .filter(({ id }) => !values.charges.remove.includes(id))
+          .map((row) => put.get(row.id) ?? row),
+        enrollments: books.enrollments.map((row) => periods.get(row.id) ?? row),
+      };
+      return { data: books };
+    },
+  };
+}
+const list = (): string => said(document.querySelector("tbody")?.closest("table"));
+const step = (label: string): Promise<void> =>
+  settle(() => panel().querySelector<HTMLElement>(`[aria-label="${label}"]`)!.click());
+const dues = (input: SaveStudentLedgerInput): string[] =>
+  input.charges.put.map(({ due }) => due).toSorted();
+/** What the list showed in pencil is what is there once it is written. */
+async function saved(sent: SaveStudentLedgerInput[]): Promise<void> {
+  const [before, count] = [list(), sent.length];
+  await settle(() => submit().click());
+  await waitFor("the save", () => sent.length === count + 1);
+  assert.equal(list(), before);
+}
+
+void test("changing the date of this and the next ones writes what the list showed", async () => {
+  const { sent, read, answer } = saving(studentLedger());
+  await openPage(read, { onWrite: answer });
+  await openCharge("11/01/2027", "Mudar a cobrança");
+  await step("Um mês depois");
+  assert.match(said(panel()), /2 parcelas passam para o mês seguinte/u);
+  assert.doesNotMatch(said(panel()), /salvar ainda não funciona/u);
+  await saved(sent);
+  assert.deepEqual(dues(sent[0]!), ["2027-02-11", "2027-03-10"]);
+});
+
+void test("one alone never changes the end of the enrollment, and says so", async () => {
+  const { sent, read, answer } = saving(studentLedger());
+  await openPage(read, { onWrite: answer });
+  await openCharge("10/02/2027", "Mudar a cobrança");
+  await fill("Vencimento", "10/11/2027");
+  assert.match(said(panel()), /a matrícula continua até 10\/08\/2027/u);
+  await saved(sent);
+  assert.deepEqual(dues(sent[0]!), ["2027-11-10"]);
+  assert.deepEqual(sent[0]!.enrollments.put, []);
+});
+
+void test("the enrollment puts all its open installments off, with the end and the ones that stay", async () => {
+  const partial: Charge = tuition(4, "2027-03-10", {
+    receipts: [{ id: chargeId(80), on: TODAY, cents: 10_000, method: "PIX" }],
+    settled: NOTHING_SETTLED,
+  });
+  const agreed: Charge = tuition(5, "2027-04-12", {
+    extended: { on: TODAY, owed: 0, from: "2027-04-12" },
+  });
+  const { sent, read, answer } = saving(studentLedger([...OPEN.slice(1), partial, agreed]));
+  await openPage(read, { onWrite: answer });
+  assert.match(said(panel()), /Adiar ou adiantar 2 parcelas em aberto/u);
+  assert.match(said(panel()), /a primeira vence em 11\/01\/2027/u);
+  assert.match(said(panel()), /Somam R\$ 500,00, sem contar multa, juros nem descontos/u);
+  await step("Um mês depois");
+  assert.match(said(panel()), /A primeira passa de 11\/01\/2027 para 11\/02\/2027/u);
+  assert.match(said(panel()), /A matrícula passa a ir até 10\/09\/2027|continua até/u);
+  assert.match(
+    said(panel()),
+    /2 ficam na data delas: uma paga em parte, uma com prazo combinado\./u,
+  );
+  await saved(sent);
+  assert.deepEqual(dues(sent[0]!), ["2027-02-11", "2027-03-10"]);
+});
+
+void test("an overdue one put off by the enrollment asks why, and each answer writes its own", async () => {
+  const { sent, read, answer } = saving(studentLedger());
+  await openPage(read, { onWrite: answer });
+  await step("Um mês depois");
+  // 26/11 goes to 26/12, which is today: nothing to ask.
+  assert.doesNotMatch(said(panel()), /Por que mudou/u);
+  await step("Um mês depois");
+  assert.match(said(panel()), /Dei mais prazo/u);
+  await settle(() => press("A data estava errada"));
+  await saved(sent);
+  const first = sent[0]!.charges.put.find(({ id }) => id === chargeId(1))!;
+  assert.deepEqual([first.due, first.extended], ["2027-01-26", null]);
+  assert.match(sent[0]!.text, /A data estava errada/u);
+});
+
+void test("not charging and deleting say what each leaves, before anything is written", async () => {
+  const { sent, read, answer } = saving(studentLedger());
+  await openPage(read, { onWrite: answer });
+  await openCharge("10/02/2027", "Mudar a cobrança");
+  await settle(() => press("Excluir"));
+  assert.equal(sent.length, 0);
+  assert.match(said(panel()), /Sai da lista.*Fica só no histórico/u);
+  await settle(() => press("Voltar"));
+  await settle(() => press("Não cobrar"));
+  assert.match(said(panel()), /continua na lista como cancelada/u);
+  await fill("Motivo", "Combinado");
+  await saved(sent);
+  assert.equal(sent[0]!.charges.put[0]?.canceled, true);
+  await waitFor("the panel", () => said(panel()).includes("Reativar"));
+  await settle(() => press("Reativar"));
+  await waitFor("the way back", () => sent.length === 2);
+  assert.equal(sent[1]!.charges.put[0]?.canceled, false);
+});
+
+void test("a charge with money in stays active, and deleting it takes the money along", async () => {
+  const partial = tuition(2, "2027-01-11", {
+    receipts: [{ id: chargeId(80), on: TODAY, cents: 10_000, method: "PIX" }],
+    settled: NOTHING_SETTLED,
+  });
+  await openPage(() => studentLedger([partial]));
+  await openCharge("11/01/2027", "Mudar a cobrança");
+  await settle(() => press("Não cobrar"));
+  assert.match(said(panel()), /continua ativa por causa dos R\$ 100,00 que ficaram pagos/u);
+  assert.equal(submit().disabled, true);
+  await settle(() => press("Voltar"));
+  await settle(() => press("Excluir"));
+  assert.match(said(panel()), /O recebimento de R\$ 100,00 sai junto\. Ao desfazer/u);
+});
+
+void test("the installments of one sale leave together, and the book is asked about", async () => {
+  const part = (index: number, due: string): Charge =>
+    tuition(index, due, { kind: "MATERIAL", description: "Livro 1", enrollmentId: null });
+  const books = studentLedger([part(2, "2027-01-11"), part(3, "2027-02-10")]);
+  books.details.sales = { [chargeId(2)]: chargeId(70), [chargeId(3)]: chargeId(70) };
+  const { sent, read, answer } = saving(books);
+  await openPage(read, { onWrite: answer });
+  await openCharge("11/01/2027", "Mudar a cobrança");
+  await settle(() => press("Não cobrar"));
+  assert.doesNotMatch(said(panel()), /O aluno fica com o livro/u);
+  await settle(() => press("A venda inteira, 2 parcelas"));
+  assert.match(said(panel()), /O aluno fica com o livro/u);
+  await fill("Motivo", "Desistiu");
+  await saved(sent);
+  assert.deepEqual(
+    sent[0]!.charges.put.map(({ canceled }) => canceled),
+    [true, true],
+  );
+});
+
+void test("a contract changed after it was signed says so, with what was signed", async () => {
+  const books = studentLedger();
+  books.details.contracts = {
+    [ENROLLMENT]: {
+      payer: { id: chargeId(60), name: "Pagadora Inventada" },
+      signedOn: "2026-08-10",
+      signatureVersion: 1,
+      signedPlan: { count: 12, totalCents: 300_000, endsOn: "2027-08-10" },
+      scholarshipPct: 0,
+      scholarshipAgreement: null,
+    },
+  };
+  await openPage(() => books);
+  assert.match(said(panel()), /Assinado em 10\/08\/2026, com mudanças depois/u);
+  assert.match(said(panel()), /12 parcelas, R\$ 3\.000,00 no total, até 10\/08\/2027/u);
+});
+
+void test("another class starts from an empty field and waits for the choice", async () => {
+  await openPage(() => studentLedger(OPEN, { classes: [{ id: chargeId(50), name: "Turma A" }] }));
+  const before = list();
+  await settle(() => press("Sem turma: escolher agora"));
+  assert.equal(fieldOf("Qual turma").value, "");
+  assert.equal(submit().disabled, true);
+  assert.equal(list(), before);
+});

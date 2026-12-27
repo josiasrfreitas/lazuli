@@ -9,6 +9,7 @@ import {
   paidAfterTime,
   termOf,
   type Charge,
+  type DateReading,
   type LedgerEnrollment,
   type LedgerFacts,
   type LedgerKind,
@@ -17,7 +18,7 @@ import {
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { dueBefore } from "./edit-deed";
+import { agreementOf } from "./edit-deed";
 import { Choice, Field, Money, Pick } from "./inputs";
 import { useLedger } from "./store";
 import { KIND_LABEL, TERM_LABEL, enrollmentName, enrollmentTitle } from "./texts";
@@ -33,17 +34,16 @@ export type Fields = {
 };
 type Set = (patch: Partial<Fields>) => void;
 
-export type Why = "more" | "wrong";
-export const WHY_LABEL: Record<Why, string> = {
+export const WHY_LABEL: Record<DateReading, string> = {
   more: copyPt.ledgerGaveTime,
   wrong: copyPt.ledgerDateWasWrong,
 };
 /** The money of each reading, summed over the charges that could mean either. */
 export function whyFacts(
-  { before, more, wrong }: Record<"before" | Why, LedgerFacts>,
+  { before, more, wrong }: Record<"before" | DateReading, LedgerFacts>,
   asked: readonly Charge[],
   today: string,
-): { owed: Record<Why, number>; interest: number; count: number } {
+): { owed: Record<DateReading, number>; interest: number; count: number } {
   const ids = new Set(asked.map(({ id }) => id));
   const sum = (ledger: LedgerFacts, field: "total" | "interest"): number =>
     ledger.charges
@@ -63,13 +63,13 @@ export function WhyChanged({
   count,
   onChange,
 }: {
-  value: Why;
-  owed: Record<Why, number>;
+  value: DateReading;
+  owed: Record<DateReading, number>;
   /** What more time keeps. */
   interest: number;
   /** Overdue charges that the amounts add up. */
   count: number;
-  onChange: (why: Why) => void;
+  onChange: (why: DateReading) => void;
 }): ReactElement {
   const kept =
     interest > 0
@@ -112,7 +112,7 @@ export function Agreement({
     </button>
   );
   if (paidAfterTime(ledger, charge)) rest = <p>{copyPt.ledgerAgreementPaid}</p>;
-  else if (!dueBefore(ledger, charge)) rest = <p>{copyPt.ledgerAgreementKept}</p>;
+  else if (!agreementOf(ledger, charge)) rest = <p>{copyPt.ledgerAgreementKept}</p>;
   return (
     <div className={styles.account}>
       <p>{formatMessage(words, date(extended.on), date(charge.due), money(extended.owed))}</p>
@@ -132,7 +132,7 @@ function freedom(
 }
 const KINDS = (["ENROLLMENT_FEE", "OTHER"] as const).map((id) => ({ id, label: KIND_LABEL[id] }));
 
-/** What the charge is. "Trocar" is there only when it can be another thing. */
+/** The subtitle already says what the charge is: this is there only when it can be another thing. */
 export function Identity({
   charge,
   fields,
@@ -141,22 +141,17 @@ export function Identity({
   charge: Charge;
   fields: Fields;
   set: Set;
-}): ReactElement {
+}): ReactElement | null {
   const ledger = useLedger();
   const { enrollments } = ledger;
   const [open, setOpen] = useState(false);
   const free = freedom(charge, ledger);
-  const enrollment = enrollments.find(({ id }) => id === fields.enrollmentId);
+  if (!free.kind && !free.enrollment) return null;
   if (!open)
     return (
-      <Summary
-        action={free.kind || free.enrollment ? copyPt.change : null}
-        onOpen={() => setOpen(true)}
-        text={[
-          KIND_LABEL[fields.kind],
-          enrollment ? enrollmentTitle(enrollment) : copyPt.ledgerNoEnrollment,
-        ].join(" · ")}
-      />
+      <button className={styles.link} onClick={() => setOpen(true)} type="button">
+        {free.kind ? copyPt.ledgerChangeIdentity : copyPt.ledgerChangeItsEnrollment}
+      </button>
     );
   return (
     <div className={styles.enter}>
@@ -170,21 +165,40 @@ export function Identity({
         />
       ) : null}
       {free.enrollment ? (
-        <Field label={copyPt.enrollment}>
-          {(id) => (
-            <Pick
-              id={id}
-              onChange={(enrollmentId) => set({ enrollmentId })}
-              options={[
-                { id: "", label: copyPt.ledgerNoEnrollment },
-                ...enrollments.map((item) => ({ id: item.id, label: enrollmentName(item) })),
-              ]}
-              value={fields.enrollmentId}
-            />
-          )}
-        </Field>
+        <div className={styles.short}>
+          <Field label={copyPt.enrollment}>
+            {(id) => (
+              <Pick
+                id={id}
+                onChange={(enrollmentId) => set({ enrollmentId })}
+                options={[
+                  { id: "", label: copyPt.ledgerNoEnrollment },
+                  ...enrollments.map((item) => ({ id: item.id, label: enrollmentName(item) })),
+                ]}
+                value={fields.enrollmentId}
+              />
+            )}
+          </Field>
+        </div>
       ) : null}
     </div>
+  );
+}
+
+/** "Mensalidade · Matrícula 2026.1 · vencimento 05/02/2026"; a date being changed is the old one. */
+export function subtitleOf(
+  charge: Charge,
+  { fields, enrollments }: { fields: Fields; enrollments: readonly LedgerEnrollment[] },
+): string {
+  const enrollment = enrollments.find(({ id }) => id === fields.enrollmentId);
+  const changed = fields.due !== charge.due;
+  return formatMessage(
+    changed ? copyPt.ledgerChargeDueWas : copyPt.ledgerChargeDue,
+    [
+      KIND_LABEL[fields.kind],
+      enrollment ? enrollmentTitle(enrollment) : copyPt.ledgerNoEnrollment,
+    ].join(" · "),
+    date(charge.due),
   );
 }
 
@@ -285,7 +299,7 @@ export function OwnTerms({
   if (!open)
     return (
       <Summary
-        action={copyPt.ledgerChangeTerms}
+        action={copyPt.ledgerChangeTermsHere}
         onOpen={() => setOpen(true)}
         text={
           enrollment && charge.kind === "TUITION"

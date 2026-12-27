@@ -94,7 +94,7 @@ void test("a date to be read holds the other forms too", async () => {
   await openCharge("11/01/2027", "Mudar a cobrança");
   await settle(() => fieldOf("Vencimento").focus());
   await fill("Vencimento", "20/01/2027");
-  await fill("Vencimento", "31/04/2027");
+  await fill("Novo vencimento", "31/04/2027");
   await send();
   assert.deepEqual(sent, []);
 });

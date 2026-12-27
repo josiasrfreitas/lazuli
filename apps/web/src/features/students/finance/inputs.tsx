@@ -292,7 +292,7 @@ export function MethodPick({
   );
 }
 
-/** Goes back or forward one month at a time. */
+/** Goes back or forward one month at a time, and says beside it how far it went. */
 export function MonthStep({
   value,
   onChange,
@@ -311,21 +311,55 @@ export function MonthStep({
     words = formatMessage(value > 0 ? copyPt.ledgerForward : copyPt.ledgerBackward, size);
   return (
     <div aria-label={label} className={styles.step} role="group">
-      <button
-        aria-label={copyPt.ledgerMonthBefore}
-        onClick={() => onChange(value - 1)}
-        type="button"
-      >
-        −
-      </button>
+      <span>
+        <button
+          aria-label={copyPt.ledgerMonthBefore}
+          onClick={() => onChange(value - 1)}
+          type="button"
+        >
+          −
+        </button>
+        <button
+          aria-label={copyPt.ledgerMonthAfter}
+          onClick={() => onChange(value + 1)}
+          type="button"
+        >
+          +
+        </button>
+      </span>
       <output>{words}</output>
-      <button
-        aria-label={copyPt.ledgerMonthAfter}
-        onClick={() => onChange(value + 1)}
-        type="button"
-      >
-        +
-      </button>
+    </div>
+  );
+}
+
+/** A due date and the months it goes back or ahead, as one control. */
+export function DueStep({
+  id,
+  value,
+  months,
+  fixed,
+  onCommit,
+  onStep,
+}: {
+  id: string;
+  value: string;
+  months: number;
+  /** The date was agreed, so it only changes with the agreement. */
+  fixed: boolean;
+  onCommit: (iso: string) => void;
+  onStep: (months: number) => void;
+}): ReactElement {
+  return (
+    <div className={styles.due}>
+      <DateBox disabled={fixed} id={id} onCommit={onCommit} value={value} />
+      {fixed ? null : (
+        <MonthStep
+          idle={copyPt.ledgerShiftIdle}
+          label={copyPt.ledgerShiftDue}
+          onChange={onStep}
+          value={months}
+        />
+      )}
     </div>
   );
 }

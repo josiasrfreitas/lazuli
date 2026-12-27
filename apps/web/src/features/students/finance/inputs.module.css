@@ -80,27 +80,41 @@
   pointer-events: none;
 }
 
+/* Two buttons as wide as their signs, and the words for them. */
 .step {
-  display: grid;
-  width: 100%;
+  display: flex;
+  min-width: 0;
+  min-height: var(--lz-control-sm);
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--lz-text-caption);
+  line-height: 1.35;
+}
+
+.step > span {
+  display: flex;
   height: var(--lz-control-sm);
-  grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem;
-  align-items: stretch;
+  flex: none;
+  overflow: hidden;
   border: 1px solid var(--input);
   border-radius: var(--radius-sm);
   background: var(--field);
-  font-size: var(--lz-text-control);
 }
 
 .step output {
-  display: grid;
-  place-items: center;
+  min-width: 0;
+  color: var(--muted-foreground);
 }
 
 .step button {
+  width: 2rem;
   cursor: pointer;
   color: var(--interactive);
   font-size: 1.125rem;
+}
+
+.step button + button {
+  border-left: 1px solid var(--input);
 }
 
 .step button:hover {
@@ -110,6 +124,23 @@
 .step button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
+}
+
+/* A date with its months beside it; what the date has to say goes on below both. */
+.due {
+  display: flex;
+  min-width: 0;
+  align-items: start;
+  gap: 0.25rem;
+}
+
+.due > .date {
+  flex: 0 0 7.5rem;
+}
+
+.due .hint {
+  width: max-content;
+  max-width: 18rem;
 }
 
 /* Every option as wide as it can get, to know whether they fit in one line. */
