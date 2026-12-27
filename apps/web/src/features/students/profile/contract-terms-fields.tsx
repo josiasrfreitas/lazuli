@@ -183,9 +183,9 @@ export function TermsScopeField({
 }): ReactElement {
   return (
     <div className="grid gap-2">
-      <span className={styles.legend}>{copyPt.contractTermsScope}</span>
+      <span className={styles.legend}>{copyPt.contractTermsReach}</span>
       <SegmentedControl
-        aria-label={copyPt.contractTermsScope}
+        aria-label={copyPt.contractTermsReach}
         value={scope}
         disabled={disabled}
         onValueChange={(value) => {
