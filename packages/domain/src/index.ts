@@ -115,6 +115,20 @@ export {
   type SettlementQuote,
 } from "./payment-settlement.js";
 export {
+  fitReceipt,
+  historyCorrections,
+  lastFactDate,
+  recordReceipt,
+  settledFrom,
+  type FittedReceipt,
+  type LaterFacts,
+  type PricedReceipt,
+  type ReceiptChoice,
+  type ReceiptRefusal,
+  type ReceiptRequest,
+  type SettledParts,
+} from "./settlement-receipt.js";
+export {
   completedDiscount,
   settlementCorrections,
   settlementKnownOn,

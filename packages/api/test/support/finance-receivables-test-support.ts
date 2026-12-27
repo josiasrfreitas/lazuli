@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   buildReceivablesSnapshot,
   deriveInstallmentLedger,
@@ -178,6 +179,7 @@ async function createActiveOrderFixture(dates: FixtureDates): Promise<ActiveOrde
   });
   const activeOrder = await caller().finance.createOrder({
     ...DEFAULT_ORDER_INPUT,
+    commandId: randomUUID(),
     installmentCount: THREE_INSTALLMENTS,
     payer: { mode: "existing", payerId: payer.id },
     beneficiaryStudentIds: [student.id],
@@ -259,6 +261,7 @@ async function createCancelledOverdueInstallment(
   const student = await createStudent("Cancelled Student", RECEIVABLES_TEST_PREFIX);
   const cancelledOrder = await caller().finance.createOrder({
     ...DEFAULT_ORDER_INPUT,
+    commandId: randomUUID(),
     installmentCount: SINGLE_INSTALLMENT,
     payer: { mode: "existing", payerId },
     beneficiaryStudentIds: [student.id],
@@ -284,6 +287,7 @@ async function createWaivedOverdueInstallment(
   const student = await createStudent("Waived Student", RECEIVABLES_TEST_PREFIX);
   const waivedOrder = await caller().finance.createOrder({
     ...DEFAULT_ORDER_INPUT,
+    commandId: randomUUID(),
     installmentCount: SINGLE_INSTALLMENT,
     payer: { mode: "existing", payerId },
     beneficiaryStudentIds: [student.id],
@@ -308,6 +312,7 @@ async function registerPaymentThisMonth(input: {
   amountCents: number;
 }): Promise<void> {
   await caller().finance.registerPayment({
+    commandId: randomUUID(),
     payerId: input.payerId,
     date: dateOnlyToUtcDate(saoPauloDateOnly(new Date())),
     amountCents: input.amountCents,

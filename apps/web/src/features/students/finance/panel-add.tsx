@@ -3,17 +3,20 @@ import { useState, type ReactElement } from "react";
 import { Button, Checkbox, Input } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
-  addMonths,
   stretched,
   suggestEnrollment,
-  type Charge,
+  type LedgerEnrollment,
   type LedgerFacts,
   type LedgerKind,
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Choice, DateBox, Field, MethodPick, Money, Pick } from "./inputs";
-import { Panel } from "./panel";
+import { additionOf, feeOf, timesOf, type AddForm } from "./add-form";
+import { BookPick } from "./book-pick";
+import { useBooks } from "./books";
+import { Notice, Panel } from "./panel";
+import { PayerPick } from "./payer-pick";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
 import { enrollmentName, nameOf } from "./texts";
 import styles from "./panel.module.css";
@@ -24,102 +27,80 @@ const KINDS: { id: LedgerKind; label: string }[] = [
   { id: "TUITION", label: copyPt.ledgerTuition },
   { id: "OTHER", label: copyPt.ledgerOther },
 ];
-const MAX = 60;
 const COUNT_DIGITS = 2;
 
-type Form = {
-  kind: LedgerKind;
-  description: string;
-  cents: number | null;
-  due: string;
-  count: string;
-  /** Null follows the due date. */
-  choice: string | null;
-  paid: boolean;
-  /** Empty and null follow the charge. */
-  on: string;
-  received: number | null;
-  method: string | null;
-};
-function chargesOf(
-  form: Form,
-  {
-    newId,
-    enrollmentId,
-    today,
-  }: {
-    newId: (index: number) => string;
-    enrollmentId: string | null;
-    today: string;
-  },
-): Charge[] {
-  const { kind, description, due, paid, on, received, method } = form;
-  const cents = form.cents ?? 0;
-  const times = Math.min(MAX, Math.max(1, Number(form.count) || 1));
-  return Array.from({ length: due ? times : 0 }, (_, index) => {
-    const day = addMonths(due, index);
-    return {
-      id: newId(index + 1),
-      kind,
-      description,
-      enrollmentId,
-      due: day,
-      cents,
-      own: {},
-      credits: [],
-      // Only the first one: a row of installments is paid month by month.
-      receipts:
-        paid && index === 0
-          ? [{ id: newId(0), on: on || day, cents: received ?? cents, method }]
-          : [],
-      settled: null,
-      canceled: false,
-      past: day < today,
-    };
-  });
-}
-
-export function AddPanel(): ReactElement {
-  const { save, open, today } = useStore();
+export function AddPanel({ stageId = null }: { stageId?: string | null }): ReactElement {
+  const { save, open, today, readOnly } = useStore();
   const ledger = useLedger();
   const newId = useNewIds();
   const { enrollments } = ledger;
-  const [form, setForm] = useState<Form>({
-    kind: enrollments.length > 0 ? "MATERIAL" : "ENROLLMENT_FEE",
+  const [form, setForm] = useState<AddForm>({
+    kind: stageId || enrollments.length > 0 ? "MATERIAL" : "ENROLLMENT_FEE",
     description: "",
-    cents: null,
+    book: { stageId, name: "" },
+    cents: undefined,
     due: today,
     count: "1",
     choice: null,
+    payer: null,
+    reason: "",
     paid: false,
     on: "",
     received: null,
     method: "PIX",
   });
-  const set = (patch: Partial<Form>): void => setForm((now) => ({ ...now, ...patch }));
-  const { kind, cents, due } = form;
-  const enrollmentId = (form.choice ?? suggestEnrollment(enrollments, due)?.id ?? "") || null;
-  const rows = chargesOf(form, { newId, enrollmentId, today });
-  const times = rows.length;
-  const ready = cents !== null && cents > 0 && due !== "";
+  const set = (patch: Partial<AddForm>): void => setForm((now) => ({ ...now, ...patch }));
+  const { kind, due, choice } = form;
+  const books = useBooks(kind === "MATERIAL");
+  // A book chosen by a link has no name until the catalog arrives.
+  const chosen = form.book.stageId;
+  const book = chosen
+    ? { stageId: chosen, name: books.nameOf(chosen) ?? form.book.name }
+    : form.book;
+  const enrollment =
+    choice === null
+      ? suggestEnrollment(enrollments, due)
+      : (enrollments.find(({ id }) => id === choice) ?? null);
+  const price =
+    kind === "MATERIAL" && chosen ? books.priceOf(chosen, enrollment?.contractId ?? null) : null;
+  const cents = form.cents === undefined ? price : form.cents;
+  const needsPayer = !ledger.details.payer && !enrollment?.contractId;
+  const added = additionOf({ ...form, book }, { newId, enrollment, today, cents, needsPayer });
+  const { rows, total, free } = added;
+  const fee = feeOf(ledger, { kind, enrollment });
+  const ready = added.ready && !fee;
+  const times = timesOf(form);
   const next = stretched<LedgerFacts>(
     { enrollments, charges: [...ledger.charges, ...rows] },
-    enrollmentId,
+    enrollment?.id ?? null,
   );
-  useProposal(ready ? next : null);
-  const each = money(cents ?? 0);
-  const total = money((cents ?? 0) * times);
+  useProposal(rows.length > 0 && total > 0 && !fee ? next : null);
+  const each = money(rows[0]?.cents ?? cents ?? 0);
+  // Said only once there is an amount, when the button would otherwise be off without a word.
+  let missing: string | null = null;
+  if (cents && kind === "MATERIAL" && !chosen && !book.name.trim()) missing = copyPt.chooseTheBook;
+  else if (cents && needsPayer && !form.payer) missing = copyPt.chargePayerMissing;
   const submit = (again: boolean): void => {
-    const what = nameOf(form);
+    const what = nameOf({ kind, description: rows[0]?.description ?? book.name });
+    let text = formatMessage(copyPt.ledgerDidAdd, what, each, date(due));
+    if (free) text = formatMessage(copyPt.ledgerDidGiveBook, book.name);
+    else if (times > 1)
+      text = formatMessage(copyPt.ledgerDidAddMany, what, times, each, money(total), date(due));
     save(
       next,
-      times > 1
-        ? formatMessage(copyPt.ledgerDidAddMany, what, times, each, total, date(due))
-        : formatMessage(copyPt.ledgerDidAdd, what, each, date(due)),
+      text,
       () => {
-        if (again) set({ cents: null, received: null, description: "" });
+        if (again)
+          set({
+            cents: undefined,
+            received: null,
+            description: "",
+            book: { stageId: null, name: "" },
+            reason: "",
+          });
         else open({ kind: "home" });
       },
+      added.extras,
     );
   };
   return (
@@ -127,7 +108,7 @@ export function AddPanel(): ReactElement {
       action={copyPt.ledgerAdd}
       aside={
         <Button
-          disabled={!ready}
+          disabled={!ready || readOnly}
           onClick={() => submit(true)}
           size="sm"
           type="button"
@@ -141,54 +122,115 @@ export function AddPanel(): ReactElement {
       ready={ready}
       // The amount is of each installment: the whole is said beside the button, before it counts.
       sentence={
-        ready && times > 1
-          ? formatMessage(copyPt.ledgerAddTotal, times, each, total, date(rows.at(-1)?.due))
-          : null
+        missing ??
+        (times > 1 && total > 0
+          ? formatMessage(copyPt.ledgerAddTotal, times, each, money(total), date(rows.at(-1)?.due))
+          : null)
       }
       title={copyPt.ledgerAddCharge}
     >
       <Choice
         hidden
         label={copyPt.ledgerKind}
-        onChange={(value) => set({ kind: value })}
+        onChange={(value) => set({ kind: value, cents: form.cents ?? undefined })}
         options={KINDS}
         value={kind}
         wrap
       />
-      <What form={form} set={set} times={times} />
-      {enrollments.length > 0 ? (
-        <Belongs enrollmentId={enrollmentId} form={form} set={set} />
+      {kind === "MATERIAL" ? (
+        <BookPick
+          books={books}
+          onChange={(next) =>
+            // Another book has another price; typing a name does not touch the amount.
+            set(next.stageId === chosen ? { book: next } : { book: next, cents: undefined })
+          }
+          value={book}
+        />
       ) : null}
-      <AlreadyPaid form={form} set={set} times={times} />
+      <What cents={cents} form={form} set={set} times={times} />
+      {kind === "MATERIAL" && chosen && cents === null && !books.loading ? (
+        <p className={styles.quiet}>{copyPt.ledgerBookNoPrice}</p>
+      ) : null}
+      {free ? <FreeBook form={form} set={set} /> : null}
+      {enrollments.length > 0 ? (
+        <Belongs enrollment={enrollment} form={form} outside={added.outside} set={set} />
+      ) : null}
+      {fee ? (
+        <Notice>
+          {formatMessage(copyPt.ledgerFeeExists, money(fee.cents), date(fee.due))}{" "}
+          <button
+            className={styles.link}
+            onClick={() => open({ kind: "charge", id: fee.id })}
+            type="button"
+          >
+            {copyPt.ledgerOpenFee}
+          </button>
+        </Notice>
+      ) : null}
+      {needsPayer ? <PayerPick onChange={(payer) => set({ payer })} value={form.payer} /> : null}
+      {free ? null : (
+        <AlreadyPaid each={rows[0]?.cents ?? null} form={form} set={set} times={times} />
+      )}
     </Panel>
   );
 }
 
-type PartProps = { form: Form; set: (patch: Partial<Form>) => void };
+/** Nothing to receive, so the only thing to write is why. */
+function FreeBook({ form, set }: PartProps): ReactElement {
+  return (
+    <div className={`${styles.grid} ${styles.enter}`}>
+      <Field hint={copyPt.ledgerFreeBookHint} label={copyPt.ledgerFreeBookReason} wide>
+        {(id) => (
+          <Input
+            id={id}
+            onChange={(event) => set({ reason: event.target.value })}
+            size="sm"
+            value={form.reason}
+          />
+        )}
+      </Field>
+    </div>
+  );
+}
 
-function What({ form, set, times }: PartProps & { times: number }): ReactElement {
+type PartProps = { form: AddForm; set: (patch: Partial<AddForm>) => void };
+
+function What({
+  form,
+  set,
+  times,
+  cents,
+}: PartProps & { times: number; cents: number | null }): ReactElement {
   const book = form.kind === "MATERIAL";
+  const each = times > 1 ? copyPt.ledgerAmountEach : copyPt.ledgerAmount;
   return (
     <div className={styles.grid}>
-      <Field label={times > 1 ? copyPt.ledgerAmountEach : copyPt.ledgerAmount}>
+      <Field label={book ? copyPt.ledgerBookPrice : each}>
         {(id) => (
-          <Money autoFocus id={id} onChange={(cents) => set({ cents })} value={form.cents} />
+          <Money
+            autoFocus={!book}
+            id={id}
+            onChange={(value) => set({ cents: value })}
+            value={cents}
+          />
         )}
       </Field>
       <Field label={times > 1 ? copyPt.ledgerFirstDue : copyPt.ledgerDue}>
         {(id) => <DateBox id={id} onCommit={(due) => set({ due })} value={form.due} />}
       </Field>
-      <Field label={book ? copyPt.ledgerWhichBook : copyPt.ledgerDescription}>
-        {(id) => (
-          <Input
-            id={id}
-            onChange={(event) => set({ description: event.target.value })}
-            placeholder={copyPt.ledgerOptional}
-            size="sm"
-            value={form.description}
-          />
-        )}
-      </Field>
+      {book ? null : (
+        <Field label={copyPt.ledgerDescription}>
+          {(id) => (
+            <Input
+              id={id}
+              onChange={(event) => set({ description: event.target.value })}
+              placeholder={copyPt.ledgerOptional}
+              size="sm"
+              value={form.description}
+            />
+          )}
+        </Field>
+      )}
       <Field label={copyPt.ledgerHowMany}>
         {(id) => (
           <Input
@@ -210,19 +252,17 @@ function What({ form, set, times }: PartProps & { times: number }): ReactElement
 function Belongs({
   form,
   set,
-  enrollmentId,
-}: PartProps & { enrollmentId: string | null }): ReactElement {
+  enrollment,
+  outside,
+}: PartProps & { enrollment: LedgerEnrollment | null; outside: boolean }): ReactElement {
   const { enrollments } = useLedger();
-  const suggested = form.choice === null ? enrollments.find(({ id }) => id === enrollmentId) : null;
+  let hint: string | undefined;
+  if (enrollment && outside)
+    hint = formatMessage(copyPt.ledgerOutsidePeriod, date(enrollment.start), date(enrollment.end));
+  else if (enrollment && form.choice === null)
+    hint = formatMessage(copyPt.ledgerFallsIn, date(form.due), enrollmentName(enrollment));
   return (
-    <Field
-      hint={
-        suggested
-          ? formatMessage(copyPt.ledgerFallsIn, date(form.due), enrollmentName(suggested))
-          : undefined
-      }
-      label={copyPt.ledgerEnrollment}
-    >
+    <Field hint={hint} label={copyPt.ledgerEnrollment}>
       {(id) => (
         <Pick
           id={id}
@@ -238,14 +278,19 @@ function Belongs({
               )}`,
             })),
           ]}
-          value={enrollmentId ?? ""}
+          value={enrollment?.id ?? ""}
         />
       )}
     </Field>
   );
 }
 
-function AlreadyPaid({ form, set, times }: PartProps & { times: number }): ReactElement {
+function AlreadyPaid({
+  form,
+  set,
+  times,
+  each,
+}: PartProps & { times: number; each: number | null }): ReactElement {
   return (
     <>
       <label className={styles.check}>
@@ -259,7 +304,7 @@ function AlreadyPaid({ form, set, times }: PartProps & { times: number }): React
               <Money
                 id={id}
                 onChange={(received) => set({ received })}
-                value={form.received ?? form.cents}
+                value={form.received ?? each}
               />
             )}
           </Field>

@@ -1,17 +1,21 @@
 "use client";
 import { useState, type ReactElement, type ReactNode } from "react";
-import { Button, Input, Switch } from "@lazuli/ui";
+import { Input, Switch } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
 import {
   TERM_NAMES,
-  addMonths,
   ledgerSummary,
-  type ClassStay,
+  type Charge,
   type LedgerKind,
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { Choice, DateBox, Field, Money, Pick } from "./inputs";
+import { BookPick } from "./book-pick";
+import { useBooks, type BookChoice } from "./books";
+import { useGoing } from "./going";
+import { Choice, DateBox, Field, Money } from "./inputs";
+import { PayerPick } from "./payer-pick";
+import { Classes, NextClass } from "./sheet-class";
 import {
   MAX_COUNT,
   addedExtra,
@@ -23,15 +27,14 @@ import {
   tuitionIn,
   withAgreement,
   withAmount,
+  withBook,
   type SheetState,
 } from "./sheet-state";
-import { useLedger, useStore } from "./store";
+import { useLedger, useStore, type SheetMode } from "./store";
 import { TERM_LABEL, plural } from "./texts";
 import styles from "./sheet.module.css";
 
-const SEMESTER = 6;
-
-type Part = {
+export type Part = {
   state: SheetState;
   setState: (change: (now: SheetState) => SheetState) => void;
 };
@@ -45,7 +48,14 @@ function Group({ title, children }: { title: string; children: ReactNode }): Rea
   );
 }
 
-export function Conditions({ state, setState, fixing }: Part & { fixing: boolean }): ReactElement {
+export function Conditions({
+  state,
+  setState,
+  mode,
+  contractId,
+}: Part & { mode: SheetMode; contractId: string | null }): ReactElement {
+  const fixing = mode === "fix";
+  const { payer } = useLedger().details;
   const count = tuitionIn(state.rows).length;
   const [typing, setTyping] = useState<string | null>(null);
   const first = firstOf(state);
@@ -85,7 +95,11 @@ export function Conditions({ state, setState, fixing }: Part & { fixing: boolean
           </Field>
         </div>
       </Group>
-      <Classes setState={setState} start={enrollment.start} state={state} />
+      {mode === "renew" ? (
+        <NextClass setState={setState} start={enrollment.start} state={state} />
+      ) : (
+        <Classes setState={setState} start={enrollment.start} state={state} />
+      )}
       <section className={styles.extra}>
         <label>
           <Switch
@@ -159,6 +173,12 @@ export function Conditions({ state, setState, fixing }: Part & { fixing: boolean
             {none && count > 0 ? (
               <p className={styles.quiet}>{copyPt.ledgerNothingCounted}</p>
             ) : null}
+            {payer || contractId ? null : (
+              <PayerPick
+                onChange={(next) => setState((now) => ({ ...now, payer: next }))}
+                value={state.payer}
+              />
+            )}
           </div>
         ) : null}
       </section>
@@ -169,80 +189,14 @@ export function Conditions({ state, setState, fixing }: Part & { fixing: boolean
           state={state}
           title={copyPt.ledgerEnrollmentFee}
         />
-        <Extra kind="MATERIAL" setState={setState} state={state} title={copyPt.ledgerBook} />
+        <BookExtra
+          contractId={contractId}
+          renewing={mode === "renew"}
+          setState={setState}
+          state={state}
+        />
       </div>
     </>
-  );
-}
-
-/** One enrollment, as many classes as it takes. Each one starts on a day; the money does not move. */
-function Classes({ state, setState, start }: Part & { start: string }): ReactElement {
-  const { classes: options } = useLedger();
-  const set = (classes: ClassStay[]): void => setState((now) => ({ ...now, classes }));
-  const stayIn = (index: number, from: string): ClassStay => ({
-    id: crypto.randomUUID(),
-    classId: options[index]?.id ?? "",
-    name: options[index]?.name ?? "",
-    from,
-    to: null,
-  });
-  const on = state.classes.length > 0;
-  return (
-    <section className={styles.extra} data-swap>
-      <label>
-        <Switch
-          checked={on}
-          disabled={options.length === 0}
-          onCheckedChange={(next) => set(next ? [stayIn(0, start)] : [])}
-        />
-        <span>{copyPt.ledgerClass}</span>
-        {on ? null : <small className={styles.quiet}>{copyPt.ledgerStaysPending}</small>}
-      </label>
-      {on ? (
-        <Button
-          className={styles.swap}
-          onClick={() =>
-            set([
-              ...state.classes,
-              stayIn(1, addMonths(state.classes.at(-1)?.from ?? start, SEMESTER)),
-            ])
-          }
-          size="sm"
-          type="button"
-          variant="link"
-        >
-          {copyPt.ledgerSwapMidway}
-        </Button>
-      ) : null}
-      {state.classes.map((stay) => (
-        <div className={styles.stay} data-enter key={stay.id}>
-          <Pick
-            label={copyPt.ledgerClass}
-            onChange={(classId) => {
-              const name = options.find(({ id }) => id === classId)?.name ?? stay.name;
-              set(
-                state.classes.map((item) =>
-                  item.id === stay.id ? { ...item, classId, name } : item,
-                ),
-              );
-            }}
-            options={options.map((item) => ({ id: item.id, label: item.name }))}
-            value={stay.classId}
-          />
-          <DateBox
-            label={copyPt.ledgerInClassSince}
-            onCommit={(from) =>
-              set(
-                state.classes.map((item) =>
-                  item.id === stay.id ? { ...item, from: from || start } : item,
-                ),
-              )
-            }
-            value={stay.from}
-          />
-        </div>
-      ))}
-    </section>
   );
 }
 
@@ -252,7 +206,15 @@ function Extra({
   title,
   state,
   setState,
-}: Part & { kind: LedgerKind; title: string }): ReactElement {
+  onAdd,
+  children,
+}: Part & {
+  kind: LedgerKind;
+  title: string;
+  onAdd?: () => void;
+  /** What the line is, below its amount and its date. */
+  children?: (row: Charge) => ReactNode;
+}): ReactElement {
   const rows = state.rows.filter((row) => row.kind === kind && !row.canceled);
   const on = rows.length > 0;
   return (
@@ -260,40 +222,91 @@ function Extra({
       <label>
         <Switch
           checked={on}
-          onCheckedChange={(next) =>
-            setState((now) =>
-              next
-                ? addedExtra(now, kind)
-                : rows.reduce((all, row) => removed(all, row.id, true), now),
-            )
-          }
+          onCheckedChange={(next) => {
+            if (next && onAdd) onAdd();
+            else
+              setState((now) =>
+                next
+                  ? addedExtra(now, kind)
+                  : rows.reduce((all, row) => removed(all, row.id, true), now),
+              );
+          }}
         />
         <span>{title}</span>
       </label>
       {rows.map((row) => (
-        <div className={styles.three} data-enter key={row.id}>
-          <Money
-            label={formatMessage(copyPt.ledgerAmountOf, title)}
-            onChange={(cents) => setState((now) => patched(now, row.id, { cents: cents ?? 0 }))}
-            value={row.cents || null}
-          />
-          <DateBox
-            label={formatMessage(copyPt.ledgerDueOf, title)}
-            onCommit={(iso) => setState((now) => patched(now, row.id, { due: iso }))}
-            value={row.due}
-          />
-          <Input
-            aria-label={kind === "MATERIAL" ? copyPt.ledgerWhichBook : copyPt.ledgerDescription}
-            onChange={(event) =>
-              setState((now) => patched(now, row.id, { description: event.target.value }))
-            }
-            placeholder={kind === "MATERIAL" ? copyPt.ledgerWhichBook : copyPt.ledgerDescription}
-            size="sm"
-            value={row.description}
-          />
+        <div className={styles.line} data-enter key={row.id}>
+          {children?.(row)}
+          <div className={children ? styles.four : styles.three}>
+            <Money
+              label={formatMessage(copyPt.ledgerAmountOf, title)}
+              onChange={(cents) => setState((now) => patched(now, row.id, { cents: cents ?? 0 }))}
+              value={row.cents || null}
+            />
+            <DateBox
+              label={formatMessage(copyPt.ledgerDueOf, title)}
+              onCommit={(iso) => setState((now) => patched(now, row.id, { due: iso }))}
+              value={row.due}
+            />
+            {children ? null : (
+              <Input
+                aria-label={copyPt.ledgerDescription}
+                onChange={(event) =>
+                  setState((now) => patched(now, row.id, { description: event.target.value }))
+                }
+                placeholder={copyPt.ledgerDescription}
+                size="sm"
+                value={row.description}
+              />
+            )}
+          </div>
         </div>
       ))}
     </section>
+  );
+}
+
+/** The book comes from the catalog with its price; turning it on brings the one needed next. */
+function BookExtra({
+  state,
+  setState,
+  contractId,
+  renewing,
+}: Part & { contractId: string | null; renewing: boolean }): ReactElement {
+  const books = useBooks(true);
+  const { stageId } = useGoing(state, renewing);
+  const choose = (now: SheetState, id: string, choice: BookChoice): SheetState =>
+    withBook(now, {
+      id,
+      choice,
+      price: choice.stageId ? books.priceOf(choice.stageId, contractId) : null,
+    });
+  const next = renewing ? stageId : books.suggested;
+  const wanted = next && !books.owns(next) ? next : null;
+  return (
+    <Extra
+      kind="MATERIAL"
+      onAdd={() =>
+        setState((now) => {
+          const added = addedExtra(now, "MATERIAL");
+          const id = added.rows.at(-1)?.id;
+          const name = wanted && books.nameOf(wanted);
+          return id && name ? choose(added, id, { stageId: wanted, name }) : added;
+        })
+      }
+      setState={setState}
+      state={state}
+      title={copyPt.ledgerBook}
+    >
+      {(row) => (
+        <BookPick
+          bare
+          books={books}
+          onChange={(choice) => setState((now) => choose(now, row.id, choice))}
+          value={{ stageId: state.books[row.id] ?? null, name: row.description }}
+        />
+      )}
+    </Extra>
   );
 }
 

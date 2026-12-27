@@ -2,9 +2,12 @@ import { createHash } from "node:crypto";
 import { linkClasses, saoPauloDateOnly } from "@lazuli/domain";
 import type { LedgerCharge, LedgerEnrollment, StudentLedger } from "@lazuli/validators";
 import { notFound } from "../../trpc/errors.js";
+import { readMaterialCardFeeRates } from "./settings.js";
+import { loadSettlementItems } from "./settlement-data.js";
 import { STUDENT_NOT_FOUND_MESSAGE, type FinanceDatabase } from "./shared.js";
 import { ledgerCharge, termsOn } from "./student-ledger-charge.js";
 import { ledgerDetails } from "./student-ledger-details.js";
+import { chargeTimeline } from "./student-ledger-timeline.js";
 import {
   loadLedgerRows,
   loadLedgerRowsOf,
@@ -79,36 +82,60 @@ function ledgerClass({ id, classId, name, from, to }: StayRow, start?: string): 
 }
 
 function periodOf(frame: Frame, dues: string[]): { start: string; end: string } {
-  const { registration, contract } = frame;
-  const created = registration?.createdOn ?? contract?.createdOn ?? "";
-  const start = contract?.startsOn ?? registration?.startsOn ?? dues[0] ?? created;
-  const end = contract?.endsOn ?? registration?.endsOn ?? dues.at(-1) ?? start;
+  const known = [frame.contract, frame.registration].filter((row) => row !== undefined);
+  const agreed = (name: "startsOn" | "endsOn"): string | undefined =>
+    known.map((row) => row[name]).find((day) => day !== null);
+  const start = agreed("startsOn") ?? dues[0] ?? known[0]?.createdOn ?? "";
+  const end = agreed("endsOn") ?? dues.at(-1) ?? start;
   return { start, end: end < start ? start : end };
 }
 
-function ledgerEnrollment(
-  frame: Frame,
-  { stays, charges }: { stays: StayRow[]; charges: LedgerCharge[] },
-): LedgerEnrollment {
+function agreementOf(
+  contract: ContractRow | undefined,
+): Pick<LedgerEnrollment, "contractId" | "agreed" | "monthly" | "former" | "rules"> {
+  if (!contract) return { contractId: null, agreed: false, monthly: null, former: [], rules: [] };
+  const monthly = contract.monthlyCents || null;
+  return {
+    contractId: contract.id,
+    agreed: true,
+    monthly,
+    former: [],
+    rules: [{ from: null, terms: termsOn(monthly, contract) }],
+  };
+}
+
+type FrameParts = {
+  stays: StayRow[];
+  charges: LedgerCharge[];
+  credits: LedgerEnrollment["credits"];
+};
+function ledgerEnrollment(frame: Frame, { stays, charges, credits }: FrameParts): LedgerEnrollment {
   const { registration, contract } = frame;
   const period = periodOf(
     frame,
     charges.map(({ due }) => due),
   );
-  const monthly = contract?.monthlyCents || null;
   return {
     id: frame.id,
-    contractId: contract?.id ?? null,
     classes: stays.map((stay) => ledgerClass(stay, period.start)),
-    agreed: contract !== undefined,
     ...period,
     endedOn: contract?.endedOn ?? registration?.endedOn ?? null,
-    monthly,
-    former: [],
-    rules: contract ? [{ from: null, terms: termsOn(monthly, contract) }] : [],
+    ...agreementOf(contract),
     risk: registration?.risk ?? false,
-    credits: [],
+    credits,
   };
+}
+
+/** What a receipt left with the enrollment, apart from what it left with no destination at all. */
+function creditsOf({ holdings }: LedgerRows, frame: Frame): LedgerEnrollment["credits"] {
+  return holdings
+    .filter(
+      (row) =>
+        (row.registrationId !== null && row.registrationId === frame.registration?.id) ||
+        (row.contractId !== null && row.contractId === frame.contract?.id),
+    )
+    .map(({ from, cents }) => ({ from, cents }))
+    .toSorted((left, right) => left.from.localeCompare(right.from));
 }
 
 /** A class with no contract at all is an enrollment of its own, waiting for the agreement. */
@@ -131,20 +158,22 @@ function classOnly(stay: StayRow): LedgerEnrollment {
 
 export function buildLedger(
   rows: LedgerRows,
-  { studentId, today }: { studentId: string; today: string },
+  input: { studentId: string; today: string; timelines: StudentLedger["timelines"] },
 ): StudentLedger {
+  const { studentId, today, timelines } = input;
   const { classes, alone, unlinked } = placeClasses(rows);
   const contracts = new Map(rows.contracts.map((row) => [row.id, row]));
   const read = rows.charges.map((row) => {
     const contract = row.contractId ? contracts.get(row.contractId) : undefined;
     const enrollmentId = contract ? enrollmentIdOf(contract) : row.registrationId;
-    return ledgerCharge(row, { contract, enrollmentId });
+    return ledgerCharge(row, { contract, enrollmentId, timeline: timelines[row.id]! });
   });
   const charges = read.map(({ charge }) => charge);
   const enrollments = [
     ...framesOf(rows).map((frame) =>
       ledgerEnrollment(frame, {
         stays: classes.get(frame.id) ?? [],
+        credits: creditsOf(rows, frame),
         charges: charges.filter(({ enrollmentId }) => enrollmentId === frame.id),
       }),
     ),
@@ -159,7 +188,7 @@ export function buildLedger(
     charges,
     balances: Object.fromEntries(read.map(({ charge, balance }) => [charge.id, balance])),
     unlinkedClasses: unlinked.map((stay) => ledgerClass(stay)),
-    changes: [],
+    changes: rows.changes,
   };
   return {
     studentId,
@@ -167,32 +196,46 @@ export function buildLedger(
     // Only what a save can overwrite: a new class or payment method is no conflict.
     version: createHash("sha256").update(JSON.stringify(facts)).digest("hex"),
     ...facts,
+    timelines,
     details: ledgerDetails(
       rows,
       new Map(rows.contracts.map((row) => [row.id, enrollmentIdOf(row)])),
     ),
     classes: rows.classes,
     methods: rows.methods,
+    cardFees: rows.cardRates
+      ? readMaterialCardFeeRates(rows.cardRates.byTimes, rows.cardRates.pct)
+      : {},
   };
 }
 
 export async function readStudentLedger(
-  database: Pick<FinanceDatabase, "$queryRaw">,
+  database: Pick<FinanceDatabase, "$queryRaw" | "installment">,
   input: { studentId: string; now: Date },
 ): Promise<StudentLedger> {
   const { studentId } = input;
   const today = saoPauloDateOnly(input.now);
   const rows = await loadLedgerRows(database, { studentId, today });
   if (!rows) throw notFound(STUDENT_NOT_FOUND_MESSAGE);
-  return buildLedger(rows, { studentId, today });
+  const items = await loadSettlementItems(
+    database,
+    rows.charges.map(({ id }) => id),
+  );
+  const timelines = Object.fromEntries(items.map((item) => [item.id, chargeTimeline(item)]));
+  return buildLedger(rows, { studentId, today, timelines });
 }
 
 /** Each student exactly as their own page reads them. */
 export async function readStudentLedgers(
-  database: Pick<FinanceDatabase, "$queryRaw">,
+  database: Pick<FinanceDatabase, "$queryRaw" | "installment">,
   input: { studentIds: readonly string[]; now: Date },
 ): Promise<StudentLedger[]> {
   const today = saoPauloDateOnly(input.now);
   const rows = await loadLedgerRowsOf(database, { studentIds: input.studentIds, today });
-  return rows.map(({ studentId, ledger }) => buildLedger(ledger, { studentId, today }));
+  const items = await loadSettlementItems(
+    database,
+    rows.flatMap(({ ledger }) => ledger.charges.map(({ id }) => id)),
+  );
+  const timelines = Object.fromEntries(items.map((item) => [item.id, chargeTimeline(item)]));
+  return rows.map(({ studentId, ledger }) => buildLedger(ledger, { studentId, today, timelines }));
 }

@@ -37,6 +37,14 @@ import { addContractMaterial, contractMaterialOptions } from "./internal/contrac
 import { readStudentBooks } from "./internal/student-books.js";
 import { readStudentPeriods } from "./internal/student-periods.js";
 import { readStudentLedger } from "./internal/student-ledger.js";
+import { payerOpenCharges } from "./internal/student-ledger-others.js";
+import { previewStudentLedger } from "./internal/student-ledger-preview.js";
+import { revertStudentLedger, saveStudentLedger } from "./internal/student-ledger-save.js";
+import type {
+  PayerOpenChargesInput,
+  RevertStudentLedgerInput,
+  SaveStudentLedgerInput,
+} from "@lazuli/validators";
 import { readStudentMaterials } from "./internal/student-materials.js";
 import type {
   AddContractMaterialInput,
@@ -170,6 +178,23 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     studentBooks: (values) => readStudentBooks(db, values),
     studentPeriods: (values) => readStudentPeriods(db, values),
     studentLedger: (values) => readStudentLedger(db, values),
+    payerOpenCharges: (values) => payerOpenCharges(db, values),
+    previewStudentLedger: (values, { actorName, now }) =>
+      previewStudentLedger({
+        database: db,
+        values,
+        actor: { id: staffUserId, name: actorName },
+        now,
+      }),
+    saveStudentLedger: (values, { actorName, now }) =>
+      saveStudentLedger({ database: db, values, actor: { id: staffUserId, name: actorName }, now }),
+    revertStudentLedger: (values, { actorName, now }) =>
+      revertStudentLedger({
+        database: db,
+        values,
+        actor: { id: staffUserId, name: actorName },
+        now,
+      }),
     ...renegotiationFinance(db, staffUserId),
     contractClosings: async (year, now) => {
       const asOf = saoPauloDateOnly(now);
@@ -322,6 +347,22 @@ export interface FinanceModule
     now: Date;
   }) => ReturnType<typeof readStudentPeriods>;
   studentLedger: (values: { studentId: string; now: Date }) => ReturnType<typeof readStudentLedger>;
+  payerOpenCharges: (
+    values: PayerOpenChargesInput & { now: Date },
+  ) => ReturnType<typeof payerOpenCharges>;
+  /** Writes; only for a transaction that is thrown away. */
+  previewStudentLedger: (
+    values: SaveStudentLedgerInput,
+    context: { actorName: string; now: Date },
+  ) => ReturnType<typeof previewStudentLedger>;
+  saveStudentLedger: (
+    values: SaveStudentLedgerInput,
+    context: { actorName: string; now: Date },
+  ) => ReturnType<typeof saveStudentLedger>;
+  revertStudentLedger: (
+    values: RevertStudentLedgerInput,
+    context: { actorName: string; now: Date },
+  ) => ReturnType<typeof revertStudentLedger>;
   previewTermination: (id: string, now: Date) => ReturnType<typeof previewContractTermination>;
   confirmTermination: (
     values: ContractTerminationConfirm,

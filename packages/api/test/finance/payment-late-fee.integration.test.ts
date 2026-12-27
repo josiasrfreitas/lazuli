@@ -74,9 +74,10 @@ async function quoted(installmentId: string, date: string): Promise<Preview> {
   return row;
 }
 
+/** Includes the overdue ones, which keep their own terms unless someone asks for it. */
 async function saveFine(contractId: string): Promise<void> {
   const operations = [
-    { type: "SET_TERMS" as const, scope: "UPCOMING" as const, terms: { fixedLateFeeCents: FINE } },
+    { type: "SET_TERMS" as const, scope: "ALL" as const, terms: { fixedLateFeeCents: FINE } },
   ];
   const { version } = await caller().finance.previewContractRestructure({ contractId, operations });
   await caller().finance.confirmContractRestructure({

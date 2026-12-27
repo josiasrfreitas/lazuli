@@ -95,6 +95,7 @@ export function DateBox({
   label,
   placeholder = copyPt.ledgerDatePattern,
   bare = false,
+  disabled = false,
 }: {
   id?: string;
   value: string;
@@ -103,6 +104,7 @@ export function DateBox({
   label?: string;
   placeholder?: string;
   bare?: boolean;
+  disabled?: boolean;
 }): ReactElement {
   const { today } = useStore();
   const written = value ? formatDateOnlyBR(value) : "";
@@ -138,6 +140,7 @@ export function DateBox({
       <Input
         aria-label={label}
         autoComplete="off"
+        disabled={disabled}
         id={id}
         inputMode="numeric"
         invalid={wrong}
@@ -228,13 +231,17 @@ export function Pick({
 }: {
   id?: string;
   value: string;
-  options: readonly { id: string; label: string }[];
+  /** `short` is what the closed field shows, when the label is too long for it. */
+  options: readonly { id: string; label: string; short?: string }[];
   onChange: (value: string) => void;
   label?: string;
 }): ReactElement {
   return (
     <Select
-      items={options.map((option) => ({ value: option.id, label: option.label }))}
+      items={options.map(({ id: key, label: long, short }) => ({
+        value: key,
+        label: short ?? long,
+      }))}
       onValueChange={(next) => onChange(next ?? "")}
       value={value}
     >

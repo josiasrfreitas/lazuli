@@ -468,6 +468,10 @@ finance.undoTreatment                        mutation  -     yes           yes  
 finance.studentBooks                         query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.studentMaterials                     query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.studentLedger                        query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.payerOpenCharges                     query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.previewStudentLedger                 query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.saveStudentLedger                    mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.revertStudentLedger                  mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.studentPeriods                       query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.studentSummary                       query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.analytics                            query     -     yes           yes    -            -          -        -                    revenue-totals

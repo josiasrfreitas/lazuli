@@ -1,4 +1,5 @@
 import type { TransactionClient } from "@lazuli/db";
+import type { Enrollment, PedagogicalProgress } from "@lazuli/db/prisma";
 import { membershipSelect } from "./returning-seats.js";
 
 type Database = Pick<
@@ -13,6 +14,14 @@ type Stamped = {
   studentId: string;
   /** The instant of the operation being undone, which it stamped on every row it touched. */
   at: Date;
+};
+
+/** Civil dates, `YYYY-MM-DD`, as they were before the enrollment ended. */
+export type PreviousExit = {
+  enrollmentId: string;
+  exitDate: string | null;
+  exitReason: Enrollment["exitReason"];
+  progress: { id: string; endDate: string | null; endReason: PedagogicalProgress["endReason"] }[];
 };
 
 export type ReopenedMembership = {
@@ -42,21 +51,24 @@ export async function closedMemberships(
   return { open: rows.filter((row) => row.class.status !== "ARCHIVED"), archived };
 }
 
-/** Takes back the closure: the student is in the class as if never having left. */
+/** Takes back the closure: the exit and the stage are again as they were before it. */
 export async function reopenEnrollment(
   database: Database,
   {
     membership,
+    previous,
     staffUserId,
     now,
-  }: { membership: ReopenedMembership; staffUserId: string; now: Date },
+  }: {
+    membership: ReopenedMembership;
+    /** Absent in terminations from before it was recorded, whose enrollments had no exit. */
+    previous: PreviousExit | undefined;
+    staffUserId: string;
+    now: Date;
+  },
 ): Promise<void> {
   const { id, exitDate } = membership;
-  const progress = await database.pedagogicalProgress.findFirst({
-    where: { enrollmentId: id, deletedAt: null, endDate: exitDate },
-    orderBy: [{ startDate: "desc" }, { createdAt: "desc" }],
-    select: { id: true },
-  });
+  const progress = previous?.progress ?? (await lastProgress(database, { id, exitDate }));
   const closure = await database.enrollmentAction.findFirst({
     where: { enrollmentId: id, kind: { in: ["EXIT", "PAUSE"] }, status: "APPLIED" },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -64,18 +76,33 @@ export async function reopenEnrollment(
   });
   await database.enrollment.update({
     where: { id },
-    data: { exitDate: null, exitReason: null },
+    data: {
+      exitDate: previous?.exitDate ? new Date(previous.exitDate) : null,
+      exitReason: previous?.exitReason ?? null,
+    },
   });
-  if (progress)
+  for (const { id: progressId, endDate, endReason } of progress)
     await database.pedagogicalProgress.update({
-      where: { id: progress.id },
-      data: { endDate: null, endReason: null },
+      where: { id: progressId },
+      data: { endDate: endDate ? new Date(endDate) : null, endReason },
     });
   if (closure)
     await database.enrollmentAction.update({
       where: { id: closure.id },
       data: { status: "CANCELLED", cancelledAt: now, cancelledById: staffUserId },
     });
+}
+
+async function lastProgress(
+  database: Database,
+  { id, exitDate }: Pick<ReopenedMembership, "id" | "exitDate">,
+): Promise<PreviousExit["progress"]> {
+  const progress = await database.pedagogicalProgress.findFirst({
+    where: { enrollmentId: id, deletedAt: null, endDate: exitDate },
+    orderBy: [{ startDate: "desc" }, { createdAt: "desc" }],
+    select: { id: true },
+  });
+  return progress ? [{ id: progress.id, endDate: null, endReason: null }] : [];
 }
 
 /**

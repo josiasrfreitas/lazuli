@@ -9,7 +9,12 @@ import { loadNamesakes, namedStudent, type NamedStudent } from "../../students/n
 import { lockInstallments } from "./payment-store.js";
 import { settleCancellation, settleRefund } from "./payment-cancellation.js";
 import { sortStrings, toDateOnlyString, type FinanceDatabase } from "./shared.js";
-import { lockReversedContracts, releaseReversedTuition } from "./termination-reversal.js";
+import {
+  lockReversedContracts,
+  reversalConsequences,
+  settleReversedTuition,
+  type ReversalConsequence,
+} from "./termination-reversal.js";
 
 export type ReversePaymentInput = z.infer<typeof financeReversePaymentInputSchema>;
 const DATE_ONLY_LENGTH = 10;
@@ -19,8 +24,8 @@ type ReversalResult = {
   paymentEntryId: string;
   kind: ReversePaymentInput["kind"];
   amountCents: number;
-  /** Installments of an ended contract that would otherwise be charged again. */
-  releasedInstallments: number;
+  /** Tuition of an ended contract: what is owed again and what is not. Null on a replay. */
+  endedContract: { chargedAgainCents: number; releasedCents: number } | null;
 };
 
 type CardFee = {
@@ -42,17 +47,19 @@ type PaymentReversalOptions = {
   unallocatedAmountCents: number;
   /** The fee goes back with the books it was charged on, in the same proportion. */
   cardFee: CardFee | null;
-  allocations: Array<{
-    id: string;
-    installmentId: string;
-    sequenceNumber: number;
-    dueDate: string;
-    /** Whose installment it is: one payment may cover several students of the same payer. */
-    students: NamedStudent[];
-    kind: ReversalPayment["allocations"][number]["installment"]["order"]["kind"];
-    originalAmountCents: number;
-    availableAmountCents: number;
-  }>;
+  allocations: Array<
+    ReversalConsequence & {
+      id: string;
+      installmentId: string;
+      sequenceNumber: number;
+      dueDate: string;
+      /** Whose installment it is: one payment may cover several students of the same payer. */
+      students: NamedStudent[];
+      kind: ReversalPayment["allocations"][number]["installment"]["order"]["kind"];
+      originalAmountCents: number;
+      availableAmountCents: number;
+    }
+  >;
   reversals: Array<
     Omit<
       ReversalPayment["reversals"][number],
@@ -78,6 +85,7 @@ function fingerprint(input: ReversePaymentInput): string {
           ? {}
           : { seenAvailableCents: input.seenAvailableCents }),
         occurredOn: input.occurredOn?.toISOString().slice(0, DATE_ONLY_LENGTH) ?? null,
+        ...(input.chargeAgain === undefined ? {} : { chargeAgain: input.chargeAgain }),
         reason: input.reason?.trim() || null,
         refundMethod: input.refundMethod ?? null,
         refundReference: input.refundReference?.trim() || null,
@@ -175,7 +183,7 @@ export async function paymentReversalOptions(
     studentIds: payment.allocations.flatMap((row) => orderStudents(row).map(({ id }) => id)),
     now: new Date(),
   });
-  const allocations = payment.allocations.map((allocation) => ({
+  const lines = payment.allocations.map((allocation) => ({
     id: allocation.id,
     installmentId: allocation.installment.id,
     sequenceNumber: allocation.installment.sequenceNumber,
@@ -189,6 +197,8 @@ export async function paymentReversalOptions(
       allocation.amountCents -
       allocation.reversals.reduce((total, reversal) => total + reversal.amountCents, 0),
   }));
+  const consequences = await reversalConsequences(database, lines);
+  const allocations = lines.map((line) => ({ ...line, ...consequences.get(line.id)! }));
   const fees = reversedFees(payment);
   const reversedCents = payment.reversals.reduce(
     (total, reversal) => total + reversal.amountCents,
@@ -316,7 +326,7 @@ export async function reversePayment(input: {
   await lockInstallments(database, sortStrings(installmentIds));
   const settle = values.kind === "CANCELLATION" ? settleCancellation : settleRefund;
   await settle(database, { installmentIds, staffUserId: input.staffUserId });
-  return { ...reversal, releasedInstallments: await releaseReversedTuition(input) };
+  return { ...reversal, endedContract: await settleReversedTuition(input) };
 }
 
 /** Another return changes the balance and the share of the fee that was shown. */
@@ -347,6 +357,8 @@ function assertAvailableAllocations(input: {
     const allocation = allocationById.get(row.paymentAllocationId);
     if (!allocation || row.amountCents > allocation.availableAmountCents)
       throw badRequest("Uma das parcelas não possui esse valor disponível para reversão.");
+    if (values.chargeAgain === false && !allocation.mayForgive)
+      throw badRequest("Só dá para não cobrar mensalidade já vencida de um contrato encerrado.");
   }
 }
 
@@ -400,6 +412,6 @@ function existingResult(
     paymentEntryId: existing.paymentEntryId,
     kind: existing.kind,
     amountCents: existing.amountCents,
-    releasedInstallments: 0,
+    endedContract: null,
   };
 }

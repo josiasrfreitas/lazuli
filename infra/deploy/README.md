@@ -25,14 +25,45 @@ Preservar os ambientes GitHub usados pelo GCP. A retirada de acessos antigos é 
 operação administrativa separada. Depois do corte definitivo, recuperar a aplicação
 com digests aprovados e backups testados no Google Cloud.
 
-## Ligar lançamentos antigos aos recebimentos
+## Publicação do financeiro por matrícula
 
-Na primeira versão com `InstallmentAdjustment.role`, executar uma vez, com o `DATABASE_URL` do
-ambiente, depois que a web e o worker novos estiverem no ar:
+Os dois scripts abaixo completam dados gravados por versões anteriores. Eles rodam no Job de
+migração já existente, com a mesma imagem, identidade e usuário owner, trocando apenas os argumentos
+daquela execução. Não pedem mudança de infraestrutura. Detalhes em
+[scripts de dados](gcp/README.md#scripts-de-dados-de-uma-publicação).
 
-```sh
-node infra/deploy/link-adjustments.mjs
-```
+1. Publicar a versão com [`deploy.mjs`](gcp/README.md#publicação-e-validação) e conferir a web.
+2. Fazer um backup sob demanda do banco.
+3. Ligar os lançamentos: `node infra/deploy/gcp/run-script.mjs prod link-adjustments`
+4. Simular as matrículas: `node infra/deploy/gcp/run-script.mjs prod create-registrations`
+5. Conferir as contagens e a lista de revisão. Gravar com o mesmo comando e `--write`, guardando o
+   número da rodada (`run`) impresso no início.
+6. Para voltar atrás: `create-registrations --undo <rodada>` simula, e com `--write` desfaz.
+
+Os dois dão a mesma resposta: `PASS` (código 0), `REVIEW` (código 3, há casos para uma pessoa) ou
+erro (código 1). A saída traz só contagens, motivos e identificadores.
+
+### Matrículas dos alunos que já estão no sistema
+
+`create-registrations.mjs` cria uma matrícula por contrato, com o id do contrato, e uma para cada
+turma sem contrato, com o id da entrada na turma. Usa a mesma regra de datas da página do aluno, que
+por isso mostra o mesmo antes e depois. Cada aluno é uma transação curta. Se alguém estiver usando o
+aluno, o script cede e ele sai como `IN_USE`. Repetir o comando cria só o que falta.
+
+| Motivo em `REVIEW`           | O que aconteceu                                                           |
+| ---------------------------- | ------------------------------------------------------------------------- |
+| `SIMULTANEOUS_CONTRACTS`     | Dois contratos ao mesmo tempo: a turma pode ser de qualquer um.           |
+| `CONTRACT_WITHOUT_DATES`     | O aluno tem contrato sem início ou fim, que pode ser o da turma.          |
+| `REGISTRATION_WITHOUT_CLASS` | Já há uma matrícula sem turma nem contrato no mesmo período.              |
+| `REGISTRATION_DELETED`       | A matrícula daquele contrato ou turma foi excluída por alguém.            |
+| `DATES_REVERSED`             | A saída da turma é anterior à entrada.                                    |
+| `IN_USE`                     | O aluno estava sendo alterado. Repetir o comando.                         |
+| `CHANGED_AFTERWARDS`         | Ao desfazer: alguém mudou a matrícula depois, e ela fica.                 |
+| `USED_BY_A_CHANGED_ONE`      | Ao desfazer: uma matrícula que ficou renova esta ou divide turma com ela. |
+
+Enquanto o caso não é resolvido, a página do aluno continua como estava.
+
+### Lançamentos antigos e recebimentos
 
 O script liga os lançamentos antigos, e os que a versão anterior gravou depois da migração, ao
 recebimento ou à negociação que os criou. Só preenche vínculos vazios, em lotes curtos, e pode ser
@@ -42,15 +73,27 @@ Não é preciso pedir à escola que espere: antes de estornar, devolver ou desfa
 versão nova liga os lançamentos daquela parcela na mesma transação, com a mesma regra do script
 (`packages/db/src/adjustment-links.mjs`).
 
-| Saída    | Código | Significado                                                             |
-| -------- | -----: | ----------------------------------------------------------------------- |
-| `PASS`   |      0 | Nada ficou pendente.                                                    |
-| `REVIEW` |      3 | O resto foi ligado; as parcelas listadas têm lançamentos sem par certo. |
-| erro     |      1 | Falhou no meio. Repetir; o que já foi ligado permanece.                 |
-
 Em `REVIEW`, `tied` indica mais de um recebimento ou negociação possível, com o mesmo horário, e
 `without a source` indica que nenhum foi encontrado. A saída traz só contagens e o identificador da
 parcela. Repetir o script não resolve essas pendências: elas ficam como foram gravadas, à espera de
 conferência. Nessas parcelas o estorno continua funcionando. Se dois recebimentos podem ter criado
 uma multa, juros informados ou um perdão, o valor permanece até que os dois sejam estornados; sem
 nenhum candidato, permanece sempre. Desfazer uma negociação ambígua é recusado, sem alterar nada.
+
+## Primeira versão com venda de livro sem contrato
+
+Na versão com a migração `20261226190000_book_without_contract`, pausar as gravações do financeiro e
+não vender livro sem contrato antes de a web e o worker antigos saírem do ar. A versão antiga não
+enxerga essas vendas e pode trocar o valor delas pelo editor de cobranças. Depois da primeira venda
+desse tipo, não voltar para a versão antiga sem manter as gravações pausadas.
+
+## Primeira versão que grava pela página do aluno
+
+A migração `20261227000000_student_ledger_writes` acrescenta valores a listas do banco, como a forma
+de pagamento não informada e o desconto fixo. A versão antiga falha ao ler uma linha com um desses
+valores.
+
+1. Pausar as gravações e fazer o backup do banco.
+2. Tirar do ar a web e o worker antigos antes de liberar a versão nova.
+3. Depois da primeira gravação pela página do aluno, voltar para a versão antiga exige restaurar o
+   backup. O que foi gravado depois dele se perde e precisa ser lançado de novo.

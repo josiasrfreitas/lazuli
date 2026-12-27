@@ -9,6 +9,7 @@ import {
   isBackdatedCorrection,
   isPunctualityDiscount,
   listedBalanceCents,
+  netCents,
   settlementHistory,
   standingCents,
 } from "./settlement-history.js";
@@ -20,6 +21,7 @@ const CHOSEN_ON_RECEIPT = new Set<NonNullable<Adjustment["role"]>>([
   "RECEIPT_TYPED_INTEREST",
   "RECEIPT_REPLACED_INTEREST",
   "RECEIPT_FORGIVENESS",
+  "RECEIPT_WRITE_OFF",
 ]);
 
 type Reversal = { installmentIds: string[]; staffUserId: string };
@@ -33,6 +35,7 @@ export async function settleCancellation(
   database: FinanceDatabase,
   input: Reversal,
 ): Promise<void> {
+  await dropEmptyHoldings(database, input);
   const unlinked = await linkEntries(database, input.installmentIds);
   // Money already beyond the debt, from before these rules, must not stop a cancellation.
   const loaded = await loadSettlementItems(database, input.installmentIds);
@@ -59,11 +62,38 @@ export async function settleCancellation(
 
 /** A refund may be dated before other receipts, which then found more owed than they were told. */
 export async function settleRefund(database: FinanceDatabase, input: Reversal): Promise<void> {
+  await dropEmptyHoldings(database, input);
   await linkEntries(database, input.installmentIds);
   const items = await loadSettlementItems(database, input.installmentIds);
   await reconcileLaterFacts(database, {
     ...input,
     installmentIds: items.filter((item) => listedBalanceCents(item) >= 0).map((item) => item.id),
+  });
+}
+
+/** What held money above a charge is not a debt of its own once that money is gone. */
+export async function dropEmptyHoldings(
+  database: FinanceDatabase,
+  { installmentIds, staffUserId }: Reversal,
+): Promise<void> {
+  const holdings = await database.installment.findMany({
+    where: { id: { in: installmentIds }, excessOfId: { not: null } },
+    select: { id: true },
+  });
+  if (holdings.length === 0) return;
+  const items = await loadSettlementItems(
+    database,
+    holdings.map(({ id }) => id),
+  );
+  const empty = items.filter((item) => item.allocations.every((row) => netCents(row) === 0));
+  const gone = { deletedAt: new Date(), updatedById: staffUserId };
+  await database.installment.updateMany({
+    where: { id: { in: empty.map(({ id }) => id) } },
+    data: gone,
+  });
+  await database.order.updateMany({
+    where: { id: { in: empty.map(({ orderId }) => orderId) } },
+    data: gone,
   });
 }
 

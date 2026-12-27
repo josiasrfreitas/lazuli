@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test, after } from "node:test";
 import { db, type TransactionClient } from "@lazuli/db";
-import { expectedOn, isPartial, remainingOf } from "@lazuli/domain/student-ledger";
+import { accountOf, expectedOn, remainingOf } from "@lazuli/domain/student-ledger";
 import { studentLedgerSchema, type StudentLedger } from "@lazuli/validators";
 import { finance } from "../../src/finance/index.js";
 import { giveBack, now, receive, scenario, type Scene } from "../support/restructure-scenario.js";
@@ -35,19 +35,15 @@ const charge = (ledger: StudentLedger, id: string): StudentLedger["charges"][num
 
 /** The page works out from the parts alone what the server keeps as the balance. */
 function assertSameBalance(ledger: StudentLedger): void {
-  const [enrollment] = ledger.enrollments;
   for (const row of ledger.charges) {
     if (row.receipts.length === 0) continue;
-    const owed = remainingOf(row, enrollment) + (row.settled?.pending ?? 0);
+    const owed = remainingOf(accountOf(ledger, row)) + (row.settled?.pending ?? 0);
     assert.equal(owed, ledger.balances[row.id], row.id);
   }
 }
 
 /** Both the page and a real receipt ask for the same money on each day. */
-async function assertSameQuote(
-  scene: Scene,
-  input: { id: string; on: string; roundingCents?: number },
-): Promise<void> {
+async function assertSameQuote(scene: Scene, input: { id: string; on: string }): Promise<void> {
   const ledger = await read(scene);
   const later = new Date(`${input.on}T15:00:00Z`);
   const [quoted] = await scene.service.previewPayments(
@@ -55,12 +51,9 @@ async function assertSameQuote(
     later,
   );
   const row = charge(ledger, input.id);
-  const { total } = expectedOn(row, ledger.enrollments[0], input.on);
+  const { total } = expectedOn(accountOf(ledger, row), input.on);
   const asked = quoted!.line!.quote.settlementCents;
-  assert.ok(
-    Math.abs(total - asked) <= (input.roundingCents ?? 0),
-    `${input.on}: ${total}, ${asked}`,
-  );
+  assert.equal(total, asked, input.on);
 }
 
 async function attend(
@@ -110,7 +103,9 @@ async function attend(
 void test("a contract nobody saved as a registration keeps its id once it is saved", async () => {
   await scenario(contract, async (scene) => {
     const { tx, contractId } = scene;
-    const [first] = (await read(scene)).enrollments;
+    const {
+      enrollments: [first],
+    } = await read(scene);
     assert.deepEqual(first, {
       id: contractId,
       contractId,
@@ -191,23 +186,21 @@ void test("the page and the server ask for the same money on any day", async () 
     // Less than the interest: what is missing of it is still owed, with the whole charge.
     await receive(scene, { id: oldest, date: "2026-01-20", cents: 500 });
     const row = charge(await read(scene), oldest);
-    assert.ok(isPartial(row, undefined));
+    assert.ok(row.settled!.pending > 0);
     assert.equal(row.settled?.interest, 500);
     assert.ok(row.settled.pending > 0);
     await receive(scene, { id: overdue, date: "2026-01-20", cents: 10_000 });
     assertSameBalance(await read(scene));
     for (const id of [oldest, overdue])
-      // The server carries the fraction of a cent across the payment and rounds the sum once.
-      for (const on of ["2026-01-30", "2026-03-17"])
-        await assertSameQuote(scene, { id, on, roundingCents: 1 });
+      for (const on of ["2026-01-30", "2026-03-17"]) await assertSameQuote(scene, { id, on });
   });
 });
 
-void test("a percentage that is not a whole number of cents differs by a few at most", async () => {
+void test("a percentage that is not a whole number of cents is still the same money", async () => {
   await scenario({ ...contract, lines: [["2025-11-10", 33_333]] }, async (scene) => {
-    // 2% is 666.66 cents a month, which the page reads as 667.
+    // 2% is 666.66 cents a month, which the page shows as 667 and never charges from.
     for (const on of ["2026-01-30", "2026-03-17", "2026-10-10"])
-      await assertSameQuote(scene, { id: scene.ids[0]!, on, roundingCents: 4 });
+      await assertSameQuote(scene, { id: scene.ids[0]!, on });
   });
 });
 
@@ -335,8 +328,8 @@ void test("a registration without a contract holds its own charges and period", 
   });
 });
 
-void test("sixty charges are read in one statement and well within the limit", async (t) => {
-  const many = Array.from({ length: LARGE_COUNT }, (_, index): [string, number] => [
+void test("sixty charges are read with one statement for the facts and one for their timelines, well within the limit", async (context) => {
+  const many = Array.from({ length: LARGE_COUNT }, (_row, index): [string, number] => [
     new Date(Date.UTC(2026, 1 + index, 10)).toISOString().slice(0, 10),
     30_000,
   ]);
@@ -354,9 +347,9 @@ void test("sixty charges are read in one statement and well within the limit", a
     const started = performance.now();
     const ledger = await finance(counted, studentId).studentLedger({ studentId, now });
     const elapsed = performance.now() - started;
-    t.diagnostic(`${elapsed.toFixed(0)} ms`);
+    context.diagnostic(`${elapsed.toFixed(0)} ms`);
     assert.equal(ledger.charges.length, LARGE_COUNT);
-    assert.equal(statements, 1);
+    assert.equal(statements, 2);
     assert.ok(elapsed < 300, `${elapsed} ms`);
   });
 });

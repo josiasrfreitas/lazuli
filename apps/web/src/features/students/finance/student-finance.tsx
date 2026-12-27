@@ -5,6 +5,7 @@ import type { LedgerEnrollment } from "@lazuli/domain/student-ledger";
 import copyPt from "../../../i18n/pt";
 import { FinanceHeader } from "./finance-header";
 import { READ_ONLY, useStudentLedger } from "./logic";
+import { useMaterialLink } from "./material-link";
 import { AddPanel } from "./panel-add";
 import { ChargePanel } from "./panel-charge";
 import { ClosePanel } from "./panel-close";
@@ -42,6 +43,7 @@ function Workspace(): ReactElement {
   const ready = ledger !== undefined;
   const chosen = target.kind !== "home" || picked.length > 0;
   const start = ledger?.enrollments.length === 0;
+  useMaterialLink();
   useEffect(() => {
     if (!ready) return;
     const wait = globalThis.setTimeout(preloadSheet, 0);
@@ -76,7 +78,8 @@ function Side(): ReactElement {
   const byId = (id: string): LedgerEnrollment | undefined =>
     enrollments.find((item) => item.id === id);
   if (picked.length > 0) return <ManyPanel ids={picked} key={`many:${version}`} />;
-  if (target.kind === "add") return <AddPanel />;
+  if (target.kind === "add")
+    return <AddPanel key={target.stageId ?? ""} stageId={target.stageId ?? null} />;
   if (target.kind === "log") return <LogPanel />;
   if (target.kind === "charge") {
     const charge = charges.find(({ id }) => id === target.id);

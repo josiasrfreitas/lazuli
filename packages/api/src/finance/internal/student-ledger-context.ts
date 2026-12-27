@@ -1,0 +1,60 @@
+import { saoPauloDateOnly, type ReceiptChoice, type SettlementHistory } from "@lazuli/domain";
+import type { LedgerCharge, LedgerEnrollment, SaveStudentLedgerInput } from "@lazuli/validators";
+import type { Target } from "./student-ledger-funding.js";
+import type { FinanceDatabase } from "./shared.js";
+
+export type LedgerActor = { id: string; name: string };
+/** What every step of one save shares. */
+export type LedgerContext = {
+  database: FinanceDatabase;
+  studentId: string;
+  actor: LedgerActor;
+  now: Date;
+  today: string;
+  /** The sentence of the change; it is also the reason of whatever asks for one. */
+  text: string;
+  payerId: string | undefined;
+  refunds: NonNullable<SaveStudentLedgerInput["refunds"]>;
+  payments: NonNullable<SaveStudentLedgerInput["payments"]>;
+};
+/** One charge that has to end as `wanted`; null is without the charge. */
+export type ChargePlan = {
+  id: string;
+  studentId: string;
+  now: LedgerCharge | null;
+  wanted: LedgerCharge | null;
+  /** What its price comes from; absent for a new charge. */
+  timeline: SettlementHistory | undefined;
+  /** The enrollment as it was previewed. */
+  enrollment: LedgerEnrollment | undefined;
+  sent: Target[];
+  targets: Target[];
+  /** Receipts to enter with a decision already made, instead of one found from what was sent. */
+  posted?: {
+    receipt: LedgerCharge["receipts"][number];
+    own: number;
+    choice: ReceiptChoice;
+    /** Gives up whatever the receipt leaves owed. */
+    writtenOff: boolean;
+    targets: Target[];
+  }[];
+};
+
+const MIN_REASON = 3;
+export function ledgerContext(
+  database: FinanceDatabase,
+  input: Pick<LedgerContext, "studentId" | "actor" | "now" | "text"> &
+    Partial<Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments">>,
+): LedgerContext {
+  return {
+    database,
+    studentId: input.studentId,
+    actor: input.actor,
+    now: input.now,
+    today: saoPauloDateOnly(input.now),
+    text: input.text.length < MIN_REASON ? "Alteração no financeiro do aluno" : input.text,
+    payerId: input.payerId,
+    refunds: input.refunds ?? [],
+    payments: input.payments ?? [],
+  };
+}

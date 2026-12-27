@@ -11,9 +11,11 @@ import {
   generateOrderInstallments,
   orderScheduleData,
   orderSummarySelect,
+  payerNameSelect,
   persistOrderSchedule,
   summarizeOrder,
   type OrderScheduleResult,
+  type PayerName,
   type UpdateOrderInput,
 } from "./orders.js";
 import {
@@ -45,7 +47,10 @@ const chargeSelect = {
   deletedAt: true,
   cancelledAt: true,
   cancelledCommandId: true,
-  contract: { select: { payerId: true, studentId: true, terminatedAt: true } },
+  payer: { select: payerNameSelect },
+  contract: {
+    select: { payer: { select: payerNameSelect }, studentId: true, terminatedAt: true },
+  },
   material: { select: { orderId: true } },
   beneficiaries: {
     where: { deletedAt: null },
@@ -196,6 +201,7 @@ function assertSeen(charge: Charge, seen: UpdateOrderInput["seen"]): void {
   const current = chargeTerms(charge);
   const same =
     charge.kind === seen.kind &&
+    studentOf(charge) === seen.beneficiaryStudentId &&
     current.principalAmountCents === seen.principalAmountCents &&
     current.installmentCount === seen.installmentCount &&
     (current.installmentCount === 0 || current.firstDueDate === seen.firstDueDate) &&
@@ -216,8 +222,12 @@ function assertNotBookSale(charge: Charge): void {
     );
 }
 
-function payerOf(charge: Charge): string {
-  return charge.contract?.payerId ?? charge.payerId!;
+function payerOf(charge: Charge): PayerName {
+  return charge.contract?.payer ?? charge.payer!;
+}
+
+function studentOf({ contract, beneficiaries }: Charge): string | null {
+  return contract?.studentId ?? beneficiaries[0]?.studentId ?? null;
 }
 
 async function assertPartiesKept(
@@ -247,9 +257,7 @@ function isUnchanged(
     charge.kind === values.kind &&
     charge.description === description &&
     charge.signedOrderArtifactId === (values.signedOrderArtifactId ?? null);
-  const sameStudent =
-    charge.contract !== null ||
-    charge.beneficiaries.some((row) => row.studentId === values.beneficiaryStudentIds[0]);
+  const sameStudent = studentOf(charge) === values.beneficiaryStudentIds[0];
   return sameOrder && sameStudent && sameSchedule(charge, generated);
 }
 

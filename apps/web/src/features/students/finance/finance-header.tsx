@@ -7,11 +7,13 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { preloadSheet } from "./sheet-frame";
 import { useStore } from "./store";
+import { useWarmRenewal } from "./warm-renewal";
 import styles from "./student-finance.module.css";
 
 /** What is owed, what comes next and what came in; it follows the change being typed. */
 export function FinanceHeader(): ReactElement {
   const { ledger, proposal, open, openSheet, draft, today } = useStore();
+  const warmRenewal = useWarmRenewal();
   const facts = ledger ? ledgerSummary(proposal ?? ledger, today) : null;
   const oldest = ledger ? ledgerSummary(ledger, today).oldest : null;
   const last = ledger?.enrollments.at(-1);
@@ -59,7 +61,8 @@ export function FinanceHeader(): ReactElement {
         {last ? (
           <Button
             onClick={() => openSheet({ mode: "renew", enrollmentId: last.id })}
-            onPointerEnter={preloadSheet}
+            onFocus={warmRenewal}
+            onPointerEnter={warmRenewal}
             size="sm"
             variant="secondary"
           >

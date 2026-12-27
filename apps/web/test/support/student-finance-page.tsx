@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import type { ReactElement } from "react";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import type { StudentLedger } from "@lazuli/validators";
+import { mount, press, settle, type as write, waitFor, type Wire } from "./trpc-dom.js";
+import { STUDENT } from "./student-ledger.js";
+
+// The list asks it before moving to the chosen line; the shared DOM has none.
+Object.assign(globalThis, { matchMedia: () => ({ matches: true }) });
+
+const { trpc } = await import("../../src/lib/trpc.js");
+const { StudentFinance } = await import("../../src/features/students/finance/student-finance.js");
+
+let unmount: (() => Promise<void>) | undefined;
+/** Reads the page again, as it does when another screen changes the same money. */
+export let refetch: () => void = () => {};
+export let calls: string[] = [];
+export async function closePage(): Promise<void> {
+  await unmount?.();
+  unmount = undefined;
+  calls = [];
+}
+
+function Reader(): ReactElement | null {
+  const utils = trpc.useUtils();
+  refetch = () => void utils.finance.studentLedger.invalidate();
+  return null;
+}
+/** The whole page over a fake wire; what no answer names comes back empty. */
+export async function openPage(
+  read: () => StudentLedger,
+  { search = "", answers = {} }: { search?: string; answers?: Record<string, Wire> } = {},
+): Promise<void> {
+  unmount = await mount(
+    <NuqsTestingAdapter hasMemory searchParams={search}>
+      <Reader />
+      <StudentFinance studentId={STUDENT} studentName="Aluna Inventada" />
+    </NuqsTestingAdapter>,
+    (path) => {
+      calls.push(path);
+      return {
+        data: path === "finance.studentLedger" ? (read() as Wire) : (answers[path] ?? null),
+      };
+    },
+  );
+  await waitFor("the page", () => document.querySelector("aside button") !== null);
+}
+export const rowOf = (due: string): HTMLElement | undefined =>
+  [...document.querySelectorAll<HTMLElement>("tbody tr")].find(
+    (row) =>
+      !row.closest("[role=dialog]") &&
+      // Lines of the list, not the enrollment above them.
+      row.querySelectorAll("td")[2]?.textContent?.includes(due),
+  );
+export const said = (node: Element | null | undefined): string =>
+  (node?.textContent ?? "").replaceAll("\u00A0", " ");
+export const panel = (): HTMLElement => document.querySelector<HTMLElement>("aside form")!;
+export const submit = (): HTMLButtonElement =>
+  panel().querySelector<HTMLButtonElement>("button[type=submit]")!;
+export const fieldOf = (label: string, inside: Element = panel()): HTMLInputElement => {
+  const id = [...inside.querySelectorAll("label")]
+    .find((item) => item.textContent === label)
+    ?.getAttribute("for");
+  const found = id ? document.getElementById(id) : null;
+  assert.ok(found, `field ${label}`);
+  return found as HTMLInputElement;
+};
+export const fill = (label: string, value: string, inside?: Element): Promise<void> =>
+  settle(() => write(`[id="${fieldOf(label, inside).id}"]`, value));
+export const check = (label: string): Promise<void> =>
+  settle(() => {
+    const line = [...panel().querySelectorAll("label")].find((item) => said(item).includes(label));
+    assert.ok(line, `option ${label}`);
+    line.querySelector<HTMLElement>("[role=checkbox]")!.click();
+  });
+export async function openCharge(due: string, tab?: string): Promise<void> {
+  await settle(() => rowOf(due)!.querySelector<HTMLElement>("td:nth-child(2) button")!.click());
+  if (tab) await settle(() => press(tab));
+}

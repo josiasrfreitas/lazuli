@@ -1,0 +1,133 @@
+import type { LedgerCharge } from "@lazuli/validators";
+import { badRequest } from "../../trpc/errors.js";
+import { settleRefund } from "./payment-cancellation.js";
+import { refundReceipt } from "./student-ledger-cancel.js";
+import type { LedgerContext } from "./student-ledger-context.js";
+
+type Receipt = LedgerCharge["receipts"][number];
+type Side = { charges: LedgerCharge[] };
+type Pair = { chargeId: string; before: Receipt; after: Receipt };
+
+/** Receipts that only hold another amount than before: money given back, or that came back. */
+function resized(now: Side, wanted: Side): Pair[] {
+  const known = new Map(now.charges.map((row) => [row.id, row.receipts]));
+  return wanted.charges.flatMap(({ id: chargeId, receipts }) =>
+    receipts.flatMap((after) => {
+      const before = known.get(chargeId)?.find(({ id }) => id === after.id);
+      const same = before?.on === after.on && before.method === after.method;
+      return before && same && before.cents !== after.cents ? [{ chargeId, before, after }] : [];
+    }),
+  );
+}
+
+async function giveBack(
+  context: LedgerContext,
+  { now, wanted }: { now: Side; wanted: Side },
+): Promise<string[]> {
+  const pairs = new Map(resized(now, wanted).map((pair) => [pair.before.id, pair]));
+  const touched: string[] = [];
+  for (const refund of context.refunds) {
+    const pair = pairs.get(refund.receiptId);
+    const left = pair ? pair.before.cents - pair.after.cents : 0;
+    if (!pair || left <= 0 || left !== (refund.cents ?? pair.before.cents))
+      throw badRequest(
+        "O valor devolvido não bate com o que saiu do recebimento. Para corrigir a data ou a forma, salve a correção antes de devolver.",
+      );
+    touched.push(...(await refundReceipt(context, { refund, paidOn: pair.before.on })));
+  }
+  return touched;
+}
+
+type Found = {
+  id: string;
+  deletedAt: Date | null;
+  allocations: { amountCents: number; allocation: { installmentId: string } }[];
+};
+
+/** The refunds that explain the difference, the newest first; none when they do not add up. */
+function explaining(rows: Found[], cents: number): Found[] {
+  let left = cents;
+  const chosen: Found[] = [];
+  for (const row of rows) {
+    if (left <= 0) break;
+    left -= row.allocations.reduce((sum, { amountCents }) => sum + amountCents, 0);
+    chosen.push(row);
+  }
+  return left === 0 ? chosen : [];
+}
+
+/** Undoing a refund takes it off the books as if it never was; redoing it brings the same back. */
+async function flipRefunds(
+  { database, now: clock }: LedgerContext,
+  { before, after }: Pair,
+): Promise<string[]> {
+  const returned = after.cents - before.cents;
+  const rows = await database.paymentReversal.findMany({
+    where: {
+      kind: "REFUND",
+      deletedAt: returned > 0 ? null : { not: null },
+      allocations: {
+        some: {
+          allocation: {
+            OR: [{ receiptId: after.id }, { id: after.id, receiptId: null }],
+          },
+        },
+      },
+    },
+    orderBy: returned > 0 ? { createdAt: "desc" } : { deletedAt: "desc" },
+    select: {
+      id: true,
+      deletedAt: true,
+      allocations: {
+        select: { amountCents: true, allocation: { select: { installmentId: true } } },
+      },
+    },
+  });
+  const chosen = explaining(rows, Math.abs(returned));
+  if (chosen.length === 0) return [];
+  await database.paymentReversal.updateMany({
+    where: { id: { in: chosen.map(({ id }) => id) }, deletedAt: {} },
+    data: { deletedAt: returned > 0 ? clock : null },
+  });
+  return chosen.flatMap(({ allocations }) =>
+    allocations.map(({ allocation }) => allocation.installmentId),
+  );
+}
+
+/** What held money above a charge comes back with the money. */
+async function restoreHoldings(
+  { database, actor }: LedgerContext,
+  installmentIds: string[],
+): Promise<void> {
+  const holdings = await database.installment.findMany({
+    where: { id: { in: installmentIds }, excessOfId: { not: null }, deletedAt: { not: null } },
+    select: { id: true, orderId: true },
+  });
+  const back = { deletedAt: null, updatedById: actor.id };
+  await database.installment.updateMany({
+    where: { id: { in: holdings.map(({ id }) => id) }, deletedAt: {} },
+    data: back,
+  });
+  await database.order.updateMany({
+    where: { id: { in: holdings.map(({ orderId }) => orderId) }, deletedAt: {} },
+    data: back,
+  });
+}
+
+/** Money given back keeps the receipt, its late fee and its interest: it did happen. */
+export async function writeRefunds(
+  context: LedgerContext,
+  sides: { now: Side; wanted: Side }[],
+): Promise<boolean> {
+  const now = { charges: sides.flatMap((side) => side.now.charges) };
+  const wanted = { charges: sides.flatMap((side) => side.wanted.charges) };
+  const given = await giveBack(context, { now, wanted });
+  const flipped: string[] = [];
+  if (context.refunds.length === 0)
+    for (const pair of resized(now, wanted)) flipped.push(...(await flipRefunds(context, pair)));
+  await restoreHoldings(context, flipped);
+  const installmentIds = [...new Set([...given, ...flipped])];
+  if (installmentIds.length === 0) return false;
+  await settleRefund(context.database, { installmentIds, staffUserId: context.actor.id });
+  return true;
+}

@@ -91,3 +91,27 @@ export function studentStatusAfterTermination(
 function principal(lines: readonly TerminationDebt[]): number {
   return lines.reduce((sum, line) => sum + line.principalCents, 0);
 }
+
+export type EndedContractReversal = {
+  /** `REFUND` gave the money back; `CANCELLATION` corrects a receipt that never happened. */
+  kind: "REFUND" | "CANCELLATION";
+  /** Civil dates, `YYYY-MM-DD`. */
+  dueDate: string;
+  effectiveDate: string;
+  /** Staff chose not to charge what the receipt had not covered. */
+  forgiven?: boolean | undefined;
+};
+
+/**
+ * THE rule for payments taken back after a contract ended; nothing else decides it. Returned money
+ * forgives its part of the tuition. A receipt that never happened leaves its part owed, but only
+ * for tuition already due on the last day, since the ending released what fell due later.
+ * Each part is judged alone, so the order of the reversals never matters.
+ */
+export function reversalChargesAgain(reversal: EndedContractReversal): boolean {
+  return (
+    reversal.kind === "CANCELLATION" &&
+    reversal.dueDate <= reversal.effectiveDate &&
+    !reversal.forgiven
+  );
+}
