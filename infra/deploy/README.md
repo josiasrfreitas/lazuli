@@ -155,8 +155,9 @@ desse tipo, não voltar para a versão antiga sem manter as gravações pausadas
 ## Primeira versão que grava pela página do aluno
 
 A migração `20261227000000_student_ledger_writes` acrescenta valores a listas do banco, como a forma
-de pagamento não informada e o desconto fixo. A versão antiga falha ao ler uma linha com um desses
-valores.
+de pagamento não informada e o desconto fixo. A versão antiga lê essas linhas sem dar erro, mas pode
+mostrar e cobrar valores errados: ela ignora o desconto fixo e os termos próprios de uma parcela, e
+conta como válida uma negociação que foi desfeita.
 
 1. Pausar as gravações e fazer o backup do banco.
 2. Tirar do ar a web e o worker antigos antes de liberar a versão nova.
