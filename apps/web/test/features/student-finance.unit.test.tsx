@@ -38,11 +38,11 @@ void test("the suggested amount follows the day, with late fee and interest", as
   assert.equal(amount(), "Registrar R$ 225,00");
 });
 
-void test("the surplus goes to another charge only after the person chooses it", async () => {
+void test("the surplus goes to a charge that is not late only after the person chooses it", async () => {
   await openPage(() => studentLedger());
   await openCharge("11/01/2027");
   await fill("Valor recebido", "45000");
-  await settle(() => press("Outra cobrança"));
+  await check("26/11/2026");
   assert.equal(submit().disabled, true);
   assert.doesNotMatch(said(rowOf("10/02/2027")), /Paga/u);
   await check("10/02/2027");
@@ -138,4 +138,47 @@ void test("an agreement in force is told, locks the date and can be undone", asy
   await settle(() => press("Desfazer o acordo"));
   assert.match(said(panel()), /O vencimento volta para 26\/11\/2026/u);
   assert.equal(rowOf("05/01/2027"), undefined);
+});
+
+void test("one press moves this and the next ones a month, or only this one", async () => {
+  await openPage(() => studentLedger());
+  await openCharge("11/01/2027", "Mudar a cobrança");
+  const press1 = (label: string): Promise<void> =>
+    settle(() => panel().querySelector<HTMLElement>(`[aria-label="${label}"]`)!.click());
+  await press1("Um mês depois");
+  assert.equal(fieldOf("Vencimento").value, "11/02/2027");
+  assert.ok(rowOf("11/02/2027"));
+  assert.ok(rowOf("10/03/2027"));
+  await settle(() => press("Só esta"));
+  assert.ok(rowOf("10/02/2027"));
+  assert.equal(rowOf("10/03/2027"), undefined);
+  await press1("Um mês antes");
+  assert.ok(rowOf("11/01/2027"));
+  // The day somebody wrote is the day of the months that follow.
+  await fill("Vencimento", "31/01/2027");
+  await press1("Um mês depois");
+  assert.equal(fieldOf("Vencimento").value, "28/02/2027");
+  await press1("Um mês depois");
+  assert.equal(fieldOf("Vencimento").value, "31/03/2027");
+});
+
+void test("tuition has a note, a loose charge has a name, and only what can change offers it", async () => {
+  await openPage(() =>
+    studentLedger([
+      tuition(2, "2027-01-11"),
+      tuition(3, "2027-02-10", { kind: "OTHER", description: "Camiseta", enrollmentId: null }),
+    ]),
+  );
+  await openCharge("11/01/2027", "Mudar a cobrança");
+  assert.match(said(panel()), /Mensalidade · Matrícula 2026\.2/u);
+  assert.throws(() => press("Trocar"));
+  await settle(() => press("Adicionar observação"));
+  assert.match(said(panel()), /Não vai para Recebíveis/u);
+  await fill("Observação", "Pago pela avó");
+  assert.match(said(rowOf("11/01/2027")), /Pago pela avó/u);
+  await openCharge("10/02/2027", "Mudar a cobrança");
+  assert.equal(fieldOf("Nome").value, "Camiseta");
+  await settle(() => press("Trocar"));
+  assert.match(said(panel()), /Taxa de matrícula/u);
+  assert.throws(() => fieldOf("Observação"));
 });

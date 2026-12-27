@@ -1,8 +1,10 @@
 "use client";
 import type { FormEvent, ReactElement, ReactNode } from "react";
 import { Button } from "@lazuli/ui";
-import { X } from "lucide-react";
+import { LoaderCircle, X } from "lucide-react";
+import { SessionExpired } from "../../shared/session-expired";
 import copyPt from "../../../i18n/pt";
+import { dateWaits } from "./inputs";
 import { useStore } from "./store";
 import styles from "./panel.module.css";
 
@@ -20,6 +22,7 @@ export function Panel({
   extra,
   closable = true,
   saves = false,
+  busy = copyPt.savingEllipsis,
 }: {
   title: string;
   note?: ReactNode;
@@ -37,12 +40,14 @@ export function Panel({
   closable?: boolean | "narrow";
   /** Tasks that are not saved yet say so beside their button. */
   saves?: boolean;
+  /** What the button says while it saves. */
+  busy?: string;
 }): ReactElement {
-  const { open, saving, readOnly, failure } = useStore();
+  const { open, saving, unsure, readOnly, failure, dismiss } = useStore();
   const blocked = readOnly && !saves;
-  const submit = (event: FormEvent): void => {
+  const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    if (ready && !saving && !blocked) onSubmit?.();
+    if (ready && !saving && !blocked && !dateWaits(event.currentTarget)) onSubmit?.();
   };
   return (
     <form
@@ -74,9 +79,18 @@ export function Panel({
       <div className={styles.body}>{children}</div>
       {action || aside ? (
         <footer>
-          {failure ? (
+          {failure === "signed-out" ? (
+            <div className={styles.failed}>
+              <SessionExpired onSignedIn={dismiss} />
+            </div>
+          ) : failure ? (
             <p className={styles.failed} role="alert">
               {failure === "failed" ? copyPt.ledgerSaveFailed : failure.text}
+            </p>
+          ) : null}
+          {unsure ? (
+            <p className={styles.notice} role="status">
+              {copyPt.ledgerUnsure}
             </p>
           ) : null}
           {sentence ? (
@@ -88,13 +102,20 @@ export function Panel({
           {action && blocked ? <p className={styles.quiet}>{copyPt.ledgerReadOnly}</p> : null}
           {action ? (
             <Button
-              disabled={!ready || blocked}
-              loading={saving}
+              aria-busy={saving || undefined}
+              disabled={!ready || blocked || saving}
               size="sm"
               type="submit"
               variant={tone}
             >
-              {action}
+              {saving ? (
+                <>
+                  <LoaderCircle aria-hidden="true" className="animate-spin" />
+                  {unsure ? copyPt.checking : busy}
+                </>
+              ) : (
+                action
+              )}
             </Button>
           ) : null}
           {aside}

@@ -1,6 +1,6 @@
 "use client";
 import { useState, type ReactElement } from "react";
-import { Badge, Button } from "@lazuli/ui";
+import { Button } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
   TERM_NAMES,
@@ -19,8 +19,10 @@ import {
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { Choice, DateBox, Field, Money, MonthStep, Pick } from "./inputs";
+import { ClassPick, useRooms } from "./class-pick";
+import { Choice, DateBox, Field, Money, MonthStep } from "./inputs";
 import { Line, Panel } from "./panel";
+import { RiskSignal, SignalRisk } from "./panel-risk";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
 import { TERM_LABEL, enrollmentTitle, movedWords, plural } from "./texts";
 import { useWarmRenewal } from "./warm-renewal";
@@ -158,7 +160,7 @@ export function EnrollmentPanel({
       title={title}
       {...(changed ? { action: copyPt.saveTransferToReview } : {})}
     >
-      {enrollment.risk ? <Badge variant="warning">{copyPt.ledgerRiskFlagged}</Badge> : null}
+      <RiskSignal enrollment={enrollment} quiet={changed} />
       {credit > 0 ? (
         <Line label={copyPt.ledgerCreditToReturn} strong>
           {money(credit)}
@@ -176,22 +178,25 @@ export function EnrollmentPanel({
               { id: "all", label: copyPt.ledgerAllOverdueToo },
             ]}
             value={draft.reach}
-            wrap
           />
         </div>
       ) : null}
       {tuition.length > 0 && !ended ? (
-        <Field label={plural(tuition.length, [copyPt.ledgerShiftOne, copyPt.ledgerShiftMany])}>
-          {() => (
-            <MonthStep
-              label={copyPt.ledgerShiftLabel}
-              onChange={(months) => set({ months })}
-              value={draft.months}
-            />
-          )}
-        </Field>
+        <div className={styles.shift}>
+          <div>
+            <p>{plural(tuition.length, [copyPt.ledgerShiftOne, copyPt.ledgerShiftMany])}</p>
+            <p className={styles.quiet}>
+              {money(tuition.reduce((sum, { cents }) => sum + cents, 0))}
+            </p>
+          </div>
+          <MonthStep
+            label={copyPt.ledgerShiftLabel}
+            onChange={(months) => set({ months })}
+            value={draft.months}
+          />
+        </div>
       ) : null}
-      {tuition.length > 0 ? (
+      {tuition.length > 0 && ended ? (
         <p className={styles.quiet}>
           {formatMessage(
             copyPt.ledgerOpenHere,
@@ -238,6 +243,7 @@ function Ways({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
             {copyPt.endAction}
           </Button>
         )}
+        <SignalRisk enrollment={enrollment} />
       </div>
     </>
   );
@@ -255,6 +261,7 @@ function Classes({
   const { today } = useStore();
   const { classes: options } = useLedger();
   const { classes } = enrollment;
+  const rooms = useRooms(enrollment, swap !== null);
   const now = classNow(enrollment, today);
   const some = classes.length > 0;
   return (
@@ -269,10 +276,10 @@ function Classes({
         <div className={`${styles.grid} ${styles.enter}`}>
           <Field label={some ? copyPt.newClass : copyPt.ledgerWhichClass} wide>
             {(id) => (
-              <Pick
+              <ClassPick
                 id={id}
                 onChange={(classId) => onSwap({ ...swap, classId })}
-                options={options.map((item) => ({ id: item.id, label: item.name }))}
+                options={rooms}
                 value={swap.classId}
               />
             )}

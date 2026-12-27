@@ -523,7 +523,7 @@ export const financeReversePaymentInputSchema = z
       context.addIssue({
         code: "custom",
         path: ["allocations"],
-        message: "Informe um valor para cancelar ou estornar.",
+        message: "Informe um valor para cancelar ou devolver.",
       });
     if (
       new Set(value.allocations.map((row) => row.paymentAllocationId)).size !==

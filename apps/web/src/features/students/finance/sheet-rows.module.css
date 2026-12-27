@@ -1,0 +1,439 @@
+.rows {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.past {
+  display: flex;
+  min-height: 3.5rem;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+  padding: 0.625rem 3.5rem 0.5rem 1.25rem;
+  font-size: var(--lz-text-control);
+}
+
+.past p {
+  color: var(--muted-foreground);
+}
+
+.past strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.past > div {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.until {
+  width: 12rem;
+}
+
+.scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  background:
+    linear-gradient(var(--popover), var(--popover)) bottom / 100% 1.5rem no-repeat local,
+    linear-gradient(transparent, var(--border)) bottom / 100% 0.75rem no-repeat scroll;
+  scrollbar-gutter: stable;
+  padding-inline: 1.25rem;
+}
+
+.rows table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--lz-text-caption);
+  font-variant-numeric: tabular-nums;
+  table-layout: fixed;
+}
+
+.rows th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--popover);
+  box-shadow: inset 0 -1px var(--border);
+  padding: 0.25rem;
+  color: var(--muted-foreground);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.rows td {
+  height: 2.375rem;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0.1875rem 0.25rem;
+}
+
+/* The list above already says these; here they only hold the columns in place. */
+.rows .unseen th {
+  height: 0;
+  box-shadow: none;
+  padding-block: 0;
+  font-size: 0;
+  line-height: 0;
+}
+
+.rows .grips {
+  width: 1.75rem;
+}
+
+.rows .day,
+.rows .sum {
+  width: 7rem;
+}
+
+/* Over the text of the fields, not over their edge. */
+.rows th.day,
+.rows th.sum,
+[data-paid] .rows th.happened {
+  padding-left: 0.875rem;
+}
+
+.rows .tick {
+  width: 3rem;
+  text-align: center;
+}
+
+.rows .bin {
+  width: 2rem;
+}
+
+/* Paid is the last column, so the mark stays under the pointer while these two open beside it. */
+.rows .happened {
+  width: 0;
+  overflow: hidden;
+  padding-inline: 0;
+  transition:
+    width var(--lz-duration-slow) var(--lz-ease-standard),
+    padding var(--lz-duration-slow) var(--lz-ease-standard);
+}
+
+[data-paid] .rows .happened {
+  width: 7rem;
+  padding-inline: 0.25rem;
+}
+
+.rows .happened > span {
+  visibility: hidden;
+}
+
+[data-paid] .rows .happened > span {
+  visibility: visible;
+}
+
+/* Values read as a list; the field shows itself when the pointer or the focus arrives. */
+.rows td input {
+  border-color: transparent;
+  background: transparent;
+}
+
+.rows tr:hover td input,
+.rows td input:focus {
+  border-color: var(--input);
+  background: var(--field);
+}
+
+/* The chosen book reads like any other value; a fee without a description already has its name. */
+.named [data-slot="badge"] {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--foreground);
+}
+
+.rows tr:hover .named [data-slot="badge"],
+.named [data-slot="badge"]:focus-within {
+  border-color: var(--input);
+  background: var(--field);
+}
+
+.named input[data-optional]::placeholder {
+  color: var(--foreground);
+}
+
+.rows td small {
+  color: var(--muted-foreground);
+}
+
+.rows td .left {
+  color: var(--warning);
+}
+
+.rows tr[data-held] {
+  opacity: 0.4;
+}
+
+.rows tr[data-over] td {
+  background: var(--accent);
+}
+
+.rows tr[data-canceled] td {
+  opacity: 0.6;
+}
+
+.grip,
+.remove {
+  display: grid;
+  width: 1.5rem;
+  height: 1.75rem;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--muted-foreground);
+  cursor: grab;
+  /* A finger here moves the line, not the page. */
+  touch-action: none;
+}
+
+.remove {
+  cursor: pointer;
+  touch-action: auto;
+}
+
+.remove:hover {
+  background: var(--destructive-muted);
+  color: var(--destructive);
+}
+
+.grip svg,
+.remove svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+
+.grip:focus-visible,
+.remove:focus-visible,
+.offer button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.rows td .late {
+  display: block;
+  color: var(--destructive);
+  line-height: 1.2;
+}
+
+/* The text of both lists starts on the same edge, with or without a field around it. */
+.rows th:nth-child(2),
+.rows td:nth-child(2) {
+  padding-left: 0.625rem;
+}
+
+.named > * {
+  margin-left: -0.6875rem;
+}
+
+.named > small {
+  margin-left: 0;
+}
+
+.named {
+  overflow-wrap: anywhere;
+}
+
+.rows .why td {
+  height: auto;
+  padding-bottom: 0.375rem;
+}
+
+.rows .why input {
+  border-color: var(--input);
+  background: var(--field);
+}
+
+.rows .offer td {
+  height: 2rem;
+  background: var(--accent);
+  animation: rise var(--lz-duration-slow) var(--lz-ease-standard) both;
+  color: var(--accent-foreground);
+}
+
+.offer button {
+  cursor: pointer;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.loose {
+  border-radius: var(--radius-md);
+  background: var(--warning-muted);
+  margin-top: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  animation: rise var(--lz-duration-slow) var(--lz-ease-standard) both;
+  font-size: var(--lz-text-caption);
+}
+
+.loose > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Always in sight, whatever the size of the tuition list above it. */
+.extras {
+  max-height: 50%;
+  flex-shrink: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  padding: 0.25rem 1.25rem 0;
+  scrollbar-gutter: stable;
+}
+
+.add {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-left: -0.5rem;
+  padding-block: 0.25rem 0.375rem;
+}
+
+@media (max-width: 60rem) {
+  .rows {
+    min-height: auto;
+  }
+
+  .past {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    background: var(--popover);
+  }
+
+  /* Clear of what stays on the screen above and below them. */
+  .rows input,
+  .add {
+    scroll-margin-block: 6rem 8rem;
+  }
+
+  .scroll,
+  .extras {
+    max-height: none;
+    flex: none;
+  }
+}
+
+/* A line of the table becomes a small block: name above, then the fields; what came in below. */
+@media (max-width: 40rem) {
+  .rows thead {
+    display: none;
+  }
+
+  .rows tr {
+    display: grid;
+    align-items: center;
+    border-bottom: 1px solid var(--border-subtle);
+    grid-template-columns: 1.75rem minmax(0, 1fr) 6.5rem 6rem 2rem 1.75rem;
+    padding-block: 0.25rem;
+  }
+
+  .rows td {
+    height: auto;
+    border: 0;
+    grid-row: 1;
+  }
+
+  .rows td:nth-child(7),
+  .rows td:nth-child(8) {
+    width: auto;
+  }
+
+  .rows td:nth-child(3) {
+    grid-column: 3;
+  }
+
+  .rows td:nth-child(4) {
+    grid-column: 4;
+  }
+
+  .rows td:nth-child(7) {
+    grid-column: 5;
+  }
+
+  .rows td:nth-child(8) {
+    grid-column: 6;
+  }
+
+  .rows td:nth-child(2) {
+    padding-inline: 0.25rem 0;
+    white-space: nowrap;
+  }
+
+  /* A name takes the first line, between the handle and the bin; the amounts keep their column. */
+  .rows .named {
+    grid-column: 2 / 6;
+    padding-left: 0.625rem;
+  }
+
+  .rows .named ~ td {
+    grid-row: 2;
+  }
+
+  .rows .named ~ td:nth-child(3) {
+    grid-column: 2 / 4;
+  }
+
+  .rows .named ~ td:nth-child(3) > * {
+    width: 6.5rem;
+    margin-left: -0.375rem;
+  }
+
+  .rows .named ~ td:nth-child(8) {
+    grid-row: 1;
+  }
+
+  .rows td.happened {
+    display: none;
+  }
+
+  .rows td.happened[data-label] {
+    display: block;
+    width: auto;
+    overflow: visible;
+    padding-inline: 0.25rem;
+    grid-row: 3;
+  }
+
+  .rows td.happened[data-label]::before {
+    color: var(--muted-foreground);
+    padding-left: 0.75rem;
+    content: attr(data-label);
+  }
+
+  .rows td.happened:nth-child(5) {
+    grid-column: 3;
+  }
+
+  .rows td.happened:nth-child(6) {
+    grid-column: 4;
+  }
+
+  .rows .offer td[colspan],
+  .rows .why td[colspan] {
+    grid-column: 1 / -1;
+  }
+
+  .past > div {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rows .happened {
+    transition: none;
+  }
+
+  .rows .offer td,
+  .loose {
+    animation: none;
+  }
+}

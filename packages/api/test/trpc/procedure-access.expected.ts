@@ -470,6 +470,7 @@ finance.studentMaterials                     query     -     yes           yes  
 finance.studentLedger                        query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.payerOpenCharges                     query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.payersWithDocument                   query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.studentLedgerCommand                 query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.previewStudentLedger                 query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.saveStudentLedger                    mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.revertStudentLedger                  mutation  -     yes           yes    yes          -          -        -                    contracts-receivables

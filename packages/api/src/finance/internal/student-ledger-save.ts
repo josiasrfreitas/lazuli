@@ -9,6 +9,7 @@ import {
   type RevertStudentLedgerInput,
   type SaveStudentLedgerInput,
   type StudentLedger,
+  type StudentLedgerCommandInput,
 } from "@lazuli/validators";
 import { lockStudentContracts } from "../../students/lock.js";
 import { badRequest, conflict } from "../../trpc/errors.js";
@@ -19,6 +20,7 @@ import { chargeTitle, factsChange, type Facts } from "./student-ledger-facts.js"
 import { assertStillOwed } from "./student-ledger-owed.js";
 import { reachLedger, type LedgerGoal } from "./student-ledger-write.js";
 import { assertNewPerson, createPayer } from "./payers.js";
+import { riskSentence } from "./student-ledger-risk.js";
 import { chargeVersion } from "./student-ledger-others.js";
 import { readStudentLedger } from "./student-ledger.js";
 import { sortStrings, type FinanceDatabase } from "./shared.js";
@@ -48,6 +50,20 @@ const read = (
   studentId: string,
 ): Promise<StudentLedger> => readStudentLedger(database, { studentId, now });
 
+async function holdCommand(database: FinanceDatabase, commandId: string): Promise<void> {
+  await database.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${commandId}, 0))`;
+}
+
+/** Whether a request was saved, once it is no longer running: for when its answer was lost. */
+export async function studentLedgerCommand(
+  database: FinanceDatabase,
+  { studentId, commandId }: StudentLedgerCommandInput,
+): Promise<{ saved: boolean }> {
+  await holdCommand(database, commandId);
+  const saved = await database.studentLedgerCommand.count({ where: { id: commandId, studentId } });
+  return { saved: saved > 0 };
+}
+
 /**
  * One request at a time, and the same request only once: a repeated one finds the ledger as the
  * first left it. Then holds everything of the student that money depends on.
@@ -58,7 +74,7 @@ async function begin(
 ): Promise<{ ledger: StudentLedger; repeated: boolean }> {
   const { database, values, actor, now } = request;
   const { commandId, studentId } = values;
-  await database.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${commandId}, 0))`;
+  await holdCommand(database, commandId);
   const fingerprint = createHash("sha256").update(JSON.stringify(values)).digest("hex");
   const done = await database.studentLedgerCommand.findUnique({ where: { id: commandId } });
   if (done) {
@@ -239,7 +255,8 @@ export async function saveStudentLedger(
   request: Request<SaveStudentLedgerInput>,
 ): Promise<StudentLedger> {
   const { database, values, actor, now } = request;
-  const { studentId, commandId, text } = values;
+  const { studentId, commandId } = values;
+  const text = riskSentence(values);
   const { ledger, repeated } = await begin(
     request,
     (values.others ?? []).map(({ chargeId }) => chargeId),
@@ -429,7 +446,14 @@ export async function revertStudentLedger(
   if (!first) throw badRequest("Esta alteração já foi desfeita.");
   const goals = await otherReversals(request, changes);
   const text = `${first.undone ? "Refeito" : "Desfeito"}: ${first.text}`;
-  const context = ledgerContext(database, { studentId, actor, now, text, reverting: true });
+  const context = ledgerContext(database, {
+    studentId,
+    actor,
+    now,
+    text,
+    reverting: true,
+    risks: null,
+  });
   const redone = first.undone;
   // Before the charges come back, or the book would find itself already sold.
   if (redone) await flipBooks(context, first);

@@ -147,7 +147,6 @@ export const enrollmentRouter = router({
           subject: await enrollmentActionSubject(database, input.actionId),
           description: input.justification,
         }),
-        options: { isolationLevel: "Serializable" },
       }),
     ),
   pausedSearch: enrollmentProcedure

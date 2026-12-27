@@ -462,6 +462,7 @@ function ReversalKind({ state }: { state: ReversalFields }): ReactElement {
     <div className="grid gap-2">
       <SegmentedControl
         size="sm"
+        wrap
         aria-label={copyPt.operationType}
         value={state.kind}
         disabled={state.locked}

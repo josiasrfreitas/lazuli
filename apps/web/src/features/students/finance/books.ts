@@ -35,7 +35,8 @@ export function useBooks(enabled: boolean): Books {
   const known = (stageId: string): (typeof stages)[number] | undefined =>
     stages.find(({ id }) => id === stageId);
   return {
-    loading: enabled && catalog.isPending,
+    // Without the prices a book would come in as if it had none.
+    loading: enabled && (catalog.isPending || prices.isPending),
     failed: catalog.isError,
     retry: () => void Promise.all([catalog.refetch(), prices.refetch(), mine.refetch()]),
     find: (query) => {

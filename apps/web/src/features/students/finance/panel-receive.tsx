@@ -1,5 +1,5 @@
 "use client";
-import { type ReactElement, type ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { Checkbox } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
@@ -9,72 +9,99 @@ import {
   isPaid,
   isUnusual,
   receivedOf,
+  yearOf,
   type Charge,
-  type Expected,
-  type ReceiptReading,
 } from "@lazuli/domain/student-ledger";
 import type { ReceiptRefusal } from "@lazuli/domain";
-import { useReceipt, type Named, type ReceiptForm } from "./use-receipt";
+import { useReceipt, type ReceiptForm } from "./use-receipt";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { Choice, DateBox, Field, MethodPick, Money } from "./inputs";
+import { Choice, DateBox, Field, Money } from "./inputs";
+import { rememberVisit } from "./kept";
 import { Line, Notice, Panel } from "./panel";
+import { sharedLabel } from "./destinations";
+import { MethodField } from "./method-field";
+import { CardFacts, MoreFacts } from "./panel-facts";
 import { Elsewhere } from "./receive-elsewhere";
-import { answerOptions, readingQuestion, readingWords } from "./reading";
+import {
+  answerOptions,
+  readingQuestion,
+  interestLabel,
+  readingWords,
+  settledWords,
+  slippedComma,
+  sumWords,
+  unusualWords,
+} from "./reading";
 import { plausible } from "./read-date";
-import { useStore } from "./store";
-import { chargeLabel, nameOf, plural } from "./texts";
+import { useLedger, useStore } from "./store";
+import { chargeLabel, nameOf } from "./texts";
 import styles from "./panel.module.css";
 
-/** The amounts that make sense for that day, so nobody has to do the math. */
-function likely({ base, punctual, total }: Expected): Named[] {
-  const list: Named[] = [];
-  const fees = total > base;
-  if (fees) list.push({ id: "fees", label: copyPt.ledgerWithFees, cents: total });
-  list.push({
-    id: "base",
-    label: fees ? copyPt.ledgerWithoutFees : copyPt.ledgerFullAmount,
-    cents: base,
-  });
-  if (punctual > 0)
-    list.push({ id: "on-time", label: copyPt.ledgerWithDiscount, cents: base - punctual });
-  return list.length > 1 ? list : [];
+/** Beside what was typed, what the agreement says for the day; one press brings it back. */
+function Suggested({
+  value,
+  usual,
+  onUse,
+}: {
+  value: number;
+  usual: number;
+  onUse: () => void;
+}): ReactElement {
+  if (value === usual) return <>{usual > 0 ? copyPt.agreed : copyPt.ledgerNotAgreed}</>;
+  if (usual === 0) return <>{copyPt.ledgerNotAgreed}</>;
+  return (
+    <button className={styles.link} onClick={onUse} type="button">
+      {formatMessage(copyPt.formatUseYear, money(usual))}
+    </button>
+  );
 }
 
-function Split({
-  reading,
-  expected,
-  onFee,
-}: {
-  reading: ReceiptReading;
-  expected: Expected;
-  onFee: (cents: number) => void;
-}): ReactElement {
+function Split({ form }: { form: ReceiptForm }): ReactElement {
+  const { expected, fees, follows, setPart, needs, cents } = form;
+  const parts = [
+    { of: "fee", label: copyPt.payLateFee, usual: expected.lateFee },
+    { of: "interest", label: interestLabel(expected.days), usual: expected.interest },
+  ] as const;
   return (
-    <div className={styles.grid}>
-      <Field label={copyPt.payLateFee}>
-        {(id) => (
-          <Money
-            id={id}
-            of={expected.base}
-            onChange={(cents) => onFee(cents ?? 0)}
-            value={reading.lateFee}
-          />
-        )}
-      </Field>
-      <Field
-        label={plural(expected.days, [copyPt.ledgerInterestDaysOne, copyPt.ledgerInterestDaysMany])}
-      >
-        {(id) => (
-          <Money
-            id={id}
-            of={expected.base}
-            onChange={(cents) => onFee(Math.max(0, reading.extra - (cents ?? 0)))}
-            value={reading.interest}
-          />
-        )}
-      </Field>
-    </div>
+    <>
+      <div className={styles.grid}>
+        {parts.map(({ of, label, usual }) => (
+          <Field
+            hint={
+              <Suggested
+                onUse={() => setPart(of, follows ? null : usual)}
+                usual={usual}
+                value={fees[of]}
+              />
+            }
+            key={of}
+            label={label}
+          >
+            {(id) => (
+              <Money
+                id={id}
+                of={expected.base}
+                onChange={(typed) => setPart(of, typed ?? 0)}
+                value={fees[of]}
+              />
+            )}
+          </Field>
+        ))}
+      </div>
+      {needs === null ? null : (
+        <Notice>
+          {formatMessage(
+            copyPt.ledgerFeesOver,
+            money(cents ?? 0),
+            money((cents ?? 0) - expected.base),
+          )}{" "}
+          <button className={styles.link} onClick={form.receiveNeeded} type="button">
+            {formatMessage(copyPt.formatReceive, money(needs))}
+          </button>
+        </Notice>
+      )}
+    </>
   );
 }
 
@@ -90,6 +117,7 @@ export function ReceivePanel({
   onDone: () => void;
 }): ReactElement {
   const { save, today } = useStore();
+  const { studentId } = useLedger();
   const form = useReceipt(saved, editing);
   const { charge, enrollment, expected, reading, cents, on, next } = form;
   const amount = money(cents ?? 0);
@@ -100,26 +128,38 @@ export function ReceivePanel({
           ? formatMessage(copyPt.ledgerUseCredit, money(form.credit))
           : editing
             ? copyPt.saveCorrection
-            : on && !plausible(on, today)
+            : on && !form.dayPending && !plausible(on, today)
               ? formatMessage(copyPt.ledgerRegisterOn, amount, date(on))
               : formatMessage(copyPt.formatRecord, amount)
       }
-      extra={form.newTerms ? <Agree form={form} /> : null}
-      note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
+      extra={form.newTerms && form.needs === null ? <Agree form={form} /> : null}
+      note={
+        <>
+          {formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
+          <Resumed form={form} />
+        </>
+      }
+      busy={copyPt.registeringEllipsis}
       onSubmit={() => {
         const text = editing ? copyPt.ledgerDidCorrectReceipt : copyPt.ledgerDidReceive;
-        const more = form.spread?.shares.length ?? 0;
-        const name = chargeLabel(charge).toLowerCase();
+        const shares = form.spread?.shares ?? [];
+        const own = (cents ?? 0) - shares.reduce((sum, share) => sum + share.cents, 0);
         const label =
-          more > 0
-            ? plural(more, [copyPt.ledgerAndOtherOne, copyPt.ledgerAndOtherMany], name)
-            : name;
+          shares.length > 0
+            ? sharedLabel({ charge, cents: own }, shares, form.studentOf)
+            : chargeLabel(charge).toLowerCase();
         const did = form.onlyCredit
           ? formatMessage(copyPt.ledgerDidUseCredit, money(form.credit), label)
           : formatMessage(text, amount, date(on), label);
-        if (next) save(next, did, onDone, form.extras);
+        if (!next) return;
+        const saved = (): void => {
+          form.forget();
+          if (!editing && plausible(on, today))
+            rememberVisit(studentId, { on, method: form.method });
+        };
+        save(next, did, onDone, { ...form.extras, saved });
       }}
-      ready={next !== null && !form.undecided}
+      ready={next !== null && !form.undecided && !form.noFee}
       // Keeping these terms in the enrollment is not saved yet.
       saves={!form.agree}
       sentence={next || form.undecided ? <Outcome form={form} /> : null}
@@ -131,13 +171,20 @@ export function ReceivePanel({
           {(id) => <Money autoFocus id={id} onChange={form.setAmount} value={cents} />}
         </Field>
         <Field label={copyPt.ledgerDayReceived}>
-          {(id) => <DateBox id={id} near={charge.due} onCommit={form.setDay} value={on} />}
+          {(id) => (
+            <DateBox
+              id={id}
+              past
+              onCommit={form.setDay}
+              onPending={form.setDayPending}
+              value={on}
+            />
+          )}
         </Field>
-        <Field label={copyPt.form}>
-          {(id) => <MethodPick id={id} onChange={form.setMethod} value={form.method} />}
-        </Field>
+        <MethodField onChange={form.setMethod} value={form.method} />
         <DayShortcuts due={charge.due} on={on} onDay={form.setDay} />
       </div>
+      <CardFacts form={form} />
       {form.credit > 0 ? (
         <Check checked={form.usesCredit} onChange={form.setWithCredit}>
           {formatMessage(copyPt.ledgerUseCredit, money(form.credit))}
@@ -152,11 +199,17 @@ export function ReceivePanel({
             ? formatMessage(copyPt.ledgerOnlyCredit, money(form.credit))
             : form.answer === "elsewhere"
               ? formatMessage(
-                  copyPt.ledgerReadElsewhere,
+                  // The surplus is over what this day costs, so the discount shows in the numbers.
+                  !expected.late && expected.punctual > 0
+                    ? copyPt.ledgerReadElsewhereDiscount
+                    : copyPt.ledgerReadElsewhere,
                   money((cents ?? 0) - form.surplus),
                   money(form.surplus),
+                  money(expected.punctual),
                 )
-              : readingWords(reading, expected)}
+              : form.matched && form.answer === "fee"
+                ? sumWords(reading, expected, cents ?? 0)
+                : readingWords(reading, expected)}
         </p>
         {form.onlyCredit ? null : <Question form={form} />}
         {form.creditStays ? (
@@ -168,17 +221,15 @@ export function ReceivePanel({
           <Line label={copyPt.ledgerAlreadyIn}>{money(receivedOf(charge))}</Line>
         ) : null}
       </div>
-      {form.answer !== "elsewhere" && isUnusual(expected, cents ?? 0) ? (
-        <Notice>{copyPt.ledgerUnusualAmount}</Notice>
+      {form.onlyCredit ? null : <MoreFacts form={form} />}
+      {!form.explained &&
+      (isUnusual(expected, cents ?? 0) || slippedComma(cents, expected.total)) ? (
+        <Notice>{unusualWords(cents ?? 0, expected.total)}</Notice>
       ) : null}
-      {on > today ? (
-        <Notice>
-          {copyPt.ledgerFutureDay}{" "}
-          <button className={styles.link} onClick={() => form.setDay(today)} type="button">
-            {copyPt.ledgerCameToday}
-          </button>
-        </Notice>
+      {on !== "" && !form.dayPending && yearOf(on) < yearOf(today) && !plausible(on, today) ? (
+        <Notice>{formatMessage(copyPt.ledgerOldYear, date(on))}</Notice>
       ) : null}
+      {on > today && !form.dayPending ? <Notice>{copyPt.ledgerFutureDay}</Notice> : null}
       {!enrollment && form.overdue ? (
         <p className={styles.quiet}>{copyPt.ledgerLooseLate}</p>
       ) : null}
@@ -186,14 +237,39 @@ export function ReceivePanel({
   );
 }
 
+/** Said only when something typed before is back, with the way out of it. */
+function Resumed({ form }: { form: ReceiptForm }): ReactElement | null {
+  const [came] = useState(form.resumed);
+  if (!came && !form.changed) return null;
+  return (
+    <span
+      className={styles.resumed}
+      data-over={(!form.resumed && !form.changed) || undefined}
+      role="status"
+    >
+      {form.changed
+        ? formatMessage(copyPt.ledgerResumedChanged, money(form.expected.total))
+        : copyPt.ledgerResumed}{" "}
+      <button className={styles.link} onClick={form.restart} type="button">
+        {copyPt.discard}
+      </button>
+    </span>
+  );
+}
+
+function agreeWords(lateFee: number, monthly: number): string {
+  if (lateFee === 0) return formatMessage(copyPt.ledgerAgreeInterest, money(monthly));
+  return monthly > 0
+    ? formatMessage(copyPt.ledgerAgreeBoth, money(lateFee), money(monthly))
+    : formatMessage(copyPt.ledgerAgreeFee, money(lateFee));
+}
+
 function Agree({ form }: { form: ReceiptForm }): ReactElement {
   const { reading, monthly } = form;
   return (
     <>
       <Check checked={form.agree} onChange={form.setAgree}>
-        {monthly > 0
-          ? formatMessage(copyPt.ledgerAgreeBoth, money(reading.lateFee), money(monthly))
-          : formatMessage(copyPt.ledgerAgreeFee, money(reading.lateFee))}
+        {agreeWords(reading.lateFee, monthly)}
       </Check>
       {form.canIncludeLate ? (
         <Check checked={form.withLate} onChange={form.setWithLate}>
@@ -260,18 +336,18 @@ function DoesNotFit({
   );
 }
 
+function undecidedWords({ needs, answer, onlySplit }: ReceiptForm): string {
+  if (onlySplit) return copyPt.ledgerOnlySplit;
+  if (needs !== null) return copyPt.ledgerFeesOverShort;
+  return answer === "elsewhere" ? copyPt.ledgerPickCharge : copyPt.ledgerSayWhatItIs;
+}
+
 /** What the button is about to write. */
 function Outcome({ form }: { form: ReceiptForm }): ReactElement {
   const { charge, next, on, undecided } = form;
-  if (undecided)
-    return <>{form.answer === "elsewhere" ? copyPt.ledgerPickCharge : copyPt.ledgerSayWhatItIs}</>;
-  if (form.spread) {
-    const { shares } = form.spread;
-    const moved = money(shares.reduce((sum, { cents }) => sum + cents, 0));
-    return (
-      <>{plural(shares.length, [copyPt.ledgerPaysOtherOne, copyPt.ledgerPaysOtherMany], moved)}</>
-    );
-  }
+  if (form.noFee) return <>{copyPt.payFeeMissing}</>;
+  if (undecided) return <>{undecidedWords(form)}</>;
+  if (form.destinations) return <>{form.destinations}</>;
   const after = next?.charges.find(({ id }) => id === charge.id);
   const account = next && after ? accountOf(next, after) : null;
   // Credit alone can leave part of it open without any receipt to call it partial.
@@ -315,13 +391,14 @@ function DayShortcuts({
 }
 
 function Amounts({ form }: { form: ReceiptForm }): ReactElement | null {
-  const names = likely(form.expected);
+  const { names, follows, cents } = form;
   if (names.length === 0) return null;
+  const pressed = follows ? "fees" : names.find((name) => name.cents === cents)?.id;
   return (
     <div className={styles.amounts}>
       {names.map((name) => (
         <button
-          aria-pressed={form.cents === name.cents}
+          aria-pressed={name.id === pressed}
           key={name.id}
           onClick={() => form.choose(name)}
           type="button"
@@ -334,25 +411,43 @@ function Amounts({ form }: { form: ReceiptForm }): ReactElement | null {
   );
 }
 
+/** The amount already said it. The less usual way stays one press away, and nothing is asked. */
+function Settled({ form }: { form: ReceiptForm }): ReactElement | null {
+  const { reading, answer } = form;
+  const other = reading.answers.find((id) => id !== answer);
+  const words = answer && settledWords(reading, answer);
+  if (!words || !other) return null;
+  const [option] = answerOptions(reading, [other], 0);
+  return (
+    <p>
+      {words}{" "}
+      <button className={styles.link} onClick={() => form.setPicked(other)} type="button">
+        {option?.label}
+      </button>
+    </p>
+  );
+}
+
 function Question({ form }: { form: ReceiptForm }): ReactElement | null {
-  const { reading, answer, expected } = form;
-  const question = readingQuestion(reading);
-  if (reading.answers.length === 0) return null;
+  const { reading, answer, matched, follows } = form;
+  const question = matched ? null : readingQuestion(reading);
+  if (reading.answers.length === 0 && !follows) return null;
   return (
     <div className={styles.enter} key={question ?? "agreed"}>
       {question ? (
         <Choice
           label={question}
           onChange={form.setPicked}
-          options={answerOptions(reading, form.answers)}
+          options={answerOptions(reading, form.answers, form.nextReached)}
           value={answer}
-          wrap
         />
       ) : null}
+      {matched && answer !== "fee" ? <Settled form={form} /> : null}
       {answer === "elsewhere" ? (
         <Elsewhere
           chosen={form.elsewhere}
           left={form.spread?.left ?? form.surplus}
+          nextReached={form.nextTaking}
           onChange={form.setElsewhere}
           shares={form.spread?.shares ?? []}
           studentOf={form.studentOf}
@@ -360,9 +455,7 @@ function Question({ form }: { form: ReceiptForm }): ReactElement | null {
           targets={form.targets}
         />
       ) : null}
-      {answer === "fee" ? (
-        <Split expected={expected} onFee={form.setFee} reading={reading} />
-      ) : null}
+      {answer === "fee" || follows ? <Split form={form} /> : null}
     </div>
   );
 }

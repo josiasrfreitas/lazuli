@@ -5,6 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./registration-dates": "./src/registration-dates.ts",
+    "./registration-links": "./src/registration-links.ts",
+    "./registration-risks": "./src/registration-risks.ts",
     "./student-ledger": "./src/student-ledger/index.ts"
   },
   "scripts": {

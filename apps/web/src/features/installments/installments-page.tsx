@@ -34,6 +34,7 @@ import {
   toggleSelected,
   toggleVisibleSelection,
 } from "./payment/selection";
+import { financeLink } from "~/features/students/finance-link";
 import { InstallmentsControls } from "./installments-controls";
 
 const MAX_NEGOTIATION_INSTALLMENTS = 100;
@@ -232,7 +233,9 @@ function InstallmentsTableFrame({
   const router = useRouter();
   const openStudentFinance = (row: FinanceInstallmentRow): void => {
     const studentId = row.beneficiaries[0]?.studentId;
-    if (studentId) router.push(`/alunos/${studentId}?secao=financeiro`);
+    if (!studentId) return;
+    const back = `${globalThis.location.pathname}${globalThis.location.search}`;
+    router.push(financeLink(studentId, { cobranca: row.installmentId, voltar: back }));
   };
   return (
     <DataTablePage

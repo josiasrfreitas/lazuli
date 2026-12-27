@@ -1,3 +1,4 @@
+import { holdPeriods, settleRegistrations } from "@lazuli/db/registrations";
 import { bindUndatedIntakes } from "../semester-organization/future-student-intake.js";
 import type { Prisma } from "@lazuli/db";
 import type { CalendarChange } from "./change-schema.js";
@@ -25,6 +26,34 @@ export async function applyCalendarChange(
     throughDate: day(state.through),
   };
 }
+async function persistPeriod(
+  database: Prisma.TransactionClient,
+  change: Extract<CalendarChange, { action: "period" }>,
+): Promise<string> {
+  const { id, name } = change;
+  const data = { name, startDate: day(change.from), endDate: day(change.through) };
+  if (!id) {
+    const created = await database.period.create({ data });
+    await bindUndatedIntakes(database, created);
+    return created.id;
+  }
+  await holdPeriods(database);
+  const period = await database.period.update({ where: { id }, data });
+  await database.semesterPlacement.updateMany({
+    where: {
+      semesterId: id,
+      deletedAt: null,
+      declinedAt: null,
+      publishedAt: null,
+      effectiveDate: { lt: period.startDate },
+    },
+    data: { effectiveDate: period.startDate, version: { increment: 1 } },
+  });
+  await bindUndatedIntakes(database, period);
+  await settlePeriod(database, id);
+  return id;
+}
+
 async function persistCalendarChange(
   database: Prisma.TransactionClient,
   input: ChangeInput,
@@ -32,23 +61,7 @@ async function persistCalendarChange(
   const { change, actorId, now } = input;
   switch (change.action) {
     case "period": {
-      const data = { name: change.name, startDate: day(change.from), endDate: day(change.through) };
-      const period = change.id
-        ? await database.period.update({ where: { id: change.id }, data })
-        : await database.period.create({ data });
-      if (change.id)
-        await database.semesterPlacement.updateMany({
-          where: {
-            semesterId: period.id,
-            deletedAt: null,
-            declinedAt: null,
-            publishedAt: null,
-            effectiveDate: { lt: period.startDate },
-          },
-          data: { effectiveDate: period.startDate, version: { increment: 1 } },
-        });
-      await bindUndatedIntakes(database, period);
-      return period.id;
+      return persistPeriod(database, change);
     }
     case "interruption": {
       const data = {
@@ -88,6 +101,17 @@ async function persistCalendarChange(
     }
   }
   return null;
+}
+/** An open class entry goes until the end of its period. */
+async function settlePeriod(database: Prisma.TransactionClient, semesterId: string): Promise<void> {
+  const rows = await database.enrollment.findMany({
+    where: { class: { semesterId }, deletedAt: null, exitDate: null },
+    select: { studentId: true },
+  });
+  await settleRegistrations(
+    database,
+    rows.map((row) => row.studentId),
+  );
 }
 async function reconcileClosedDays(
   database: Prisma.TransactionClient,

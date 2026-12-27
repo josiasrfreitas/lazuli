@@ -1,3 +1,4 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
 import { createHash } from "node:crypto";
 import {
   saoPauloDateOnly,
@@ -536,6 +537,7 @@ async function persistTermination(input: {
       },
     },
   });
+  await settleRegistrations(database, [contract.studentId]);
   return studentStatus;
 }
 

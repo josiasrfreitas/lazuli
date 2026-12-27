@@ -340,10 +340,12 @@ export {
   payerOpenChargesSchema,
   revertStudentLedgerInputSchema,
   saveStudentLedgerInputSchema,
+  studentLedgerCommandInputSchema,
   studentLedgerInputSchema,
   studentLedgerSchema,
 } from "./student-ledger.js";
 export type {
+  StudentLedgerCommandInput,
   LedgerChange,
   LedgerCharge,
   LedgerEnrollment,

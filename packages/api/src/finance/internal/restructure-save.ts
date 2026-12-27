@@ -1,3 +1,4 @@
+import { lockRegistrations } from "@lazuli/db/registrations";
 import { lockInstallments } from "./payment-store.js";
 import { saveMove, type SaveContext } from "./restructure-move.js";
 import { saveSaleTotals } from "./restructure-sale.js";
@@ -5,6 +6,12 @@ import type { TuitionChange } from "./restructure-schedule.js";
 import { toDateOnly, type FinanceDatabase } from "./shared.js";
 
 export async function lockSchedule(database: FinanceDatabase, contractId: string): Promise<void> {
+  const owner = await database.contract.findUnique({
+    where: { id: contractId },
+    select: { studentId: true },
+  });
+  // Before the contract, in the order of students/lock.ts, since its term moves the registration.
+  if (owner) await lockRegistrations(database, [owner.studentId]);
   await database.$queryRaw`SELECT id FROM "Contract" WHERE id = ${contractId}::uuid FOR UPDATE`;
   await database.$queryRaw`SELECT id FROM "Order" WHERE contract_id = ${contractId}::uuid ORDER BY id FOR UPDATE`;
   const rows = await database.installment.findMany({

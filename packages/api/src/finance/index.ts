@@ -40,11 +40,16 @@ import { readStudentLedger } from "./internal/student-ledger.js";
 import { payersWithDocument, type PersonDocuments } from "./internal/payers.js";
 import { payerOpenCharges } from "./internal/student-ledger-others.js";
 import { previewStudentLedger } from "./internal/student-ledger-preview.js";
-import { revertStudentLedger, saveStudentLedger } from "./internal/student-ledger-save.js";
+import {
+  revertStudentLedger,
+  saveStudentLedger,
+  studentLedgerCommand,
+} from "./internal/student-ledger-save.js";
 import type {
   PayerOpenChargesInput,
   RevertStudentLedgerInput,
   SaveStudentLedgerInput,
+  StudentLedgerCommandInput,
 } from "@lazuli/validators";
 import { readStudentMaterials } from "./internal/student-materials.js";
 import type {
@@ -174,6 +179,7 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     studentLedger: (values) => readStudentLedger(db, values),
     payerOpenCharges: (values) => payerOpenCharges(db, values),
     payersWithDocument: (person) => payersWithDocument(db, person),
+    studentLedgerCommand: (values) => studentLedgerCommand(db, values),
     previewStudentLedger: (values, { actorName, now }) =>
       previewStudentLedger({
         database: db,
@@ -370,6 +376,9 @@ export interface FinanceModule
     values: PayerOpenChargesInput & { now: Date },
   ) => ReturnType<typeof payerOpenCharges>;
   payersWithDocument: (person: PersonDocuments) => ReturnType<typeof payersWithDocument>;
+  studentLedgerCommand: (
+    values: StudentLedgerCommandInput,
+  ) => ReturnType<typeof studentLedgerCommand>;
   /** Writes; only for a transaction that is thrown away. */
   previewStudentLedger: (
     values: SaveStudentLedgerInput,
@@ -531,6 +540,12 @@ export {
   financialPendingStudentWhere,
   type FinancialPendingFacts,
 } from "./internal/pending-students.js";
+
+export {
+  readOverdueContracts,
+  withDebtToday,
+  type OverdueContractToday,
+} from "./internal/overdue-contracts.js";
 
 // The analytical adapter uses the same ledger definitions as finance analytics.
 export { ledgerQuery, forecastQuery, forecastBalance } from "./internal/installments-query.js";

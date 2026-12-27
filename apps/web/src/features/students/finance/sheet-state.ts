@@ -64,6 +64,8 @@ export type SheetState = {
   goingByHand: boolean;
   /** Catalog books, by the line that charges them. */
   books: Record<string, string>;
+  /** Why a catalog book goes out for nothing, by its line. Being here is what makes it free. */
+  gifts: Record<string, string>;
   /** Asked only when the record has nobody. */
   payer: Payer | null;
   /** The school's terms, once a new contract started from them. */
@@ -76,9 +78,18 @@ export type SchoolTerms = {
   interestPct: number;
   punctualityPct: number;
 };
-const NOT_ASKED = { going: null, goingByHand: false, books: {}, payer: null, offer: null };
+const NOT_ASKED = {
+  going: null,
+  goingByHand: false,
+  books: {},
+  gifts: {},
+  payer: null,
+  offer: null,
+};
 export type SheetDraft = { target: SheetTarget; state: SheetState };
 
+/** The shortest reason the API takes for a free book. */
+const REASON = 3;
 const YEAR = 12;
 const SEMESTER = 5;
 const USUAL_DAY = 10;
@@ -380,9 +391,22 @@ export function withBook(
   const { [id]: _was, ...books } = state.books;
   const named = patched(state, id, {
     description: choice.name,
-    ...(choice.stageId && price !== null ? { cents: price } : {}),
+    ...(choice.stageId && price !== null && !(id in state.gifts) ? { cents: price } : {}),
   });
-  return { ...named, books: choice.stageId ? { ...books, [id]: choice.stageId } : books };
+  const next = { ...named, books: choice.stageId ? { ...books, [id]: choice.stageId } : books };
+  return choice.stageId ? next : withPrice(next, id, choice.name ? priceOf(next, id) : null);
+}
+function priceOf({ rows }: SheetState, id: string): number | null {
+  return rows.find((row) => row.id === id)?.cents || null;
+}
+/** Zero typed on a catalog book is a gift, and asks why; an empty amount is still to be filled. */
+export function withPrice(state: SheetState, id: string, cents: number | null): SheetState {
+  const { [id]: why, ...gifts } = state.gifts;
+  const free = cents === 0 && state.books[id] !== undefined;
+  return {
+    ...patched(state, id, { cents: cents ?? 0, ...(free && { receipts: [], settled: null }) }),
+    gifts: free ? { ...gifts, [id]: why ?? "" } : gifts,
+  };
 }
 
 type RoomPick = { going: Going; name: string; from: string; byHand: boolean };
@@ -406,17 +430,30 @@ export function goingTo(state: SheetState, { going, name, from, byHand }: RoomPi
       : [],
   };
 }
-/** A new fee, book or loose charge still without its amount or, for a book, its name. */
-export function unfinished(state: SheetState, known: SheetState): Charge | null {
+/** Books, fee and loose charges, in the order they were written: a new date never moves the line. */
+export function extrasIn(rows: readonly Charge[]): Charge[] {
+  return rows.filter(({ kind }) => kind !== "TUITION");
+}
+/** Books, fee and loose charges keep their dates wherever they go; only the order is new. */
+export function rearranged(state: SheetState, id: string, to: number): SheetState {
+  const extras = extrasIn(state.rows);
+  const from = extras.findIndex((row) => row.id === id);
+  if (from === -1 || to < 0 || to >= extras.length) return state;
+  const next = extras.toSpliced(from, 1).toSpliced(to, 0, extras[from]!);
+  return { ...state, rows: [...state.rows.filter(({ kind }) => kind === "TUITION"), ...next] };
+}
+export type Missing = { id: string; kind: LedgerKind; what: "book" | "amount" | "reason" };
+/** What the first unfinished new line lacks, in the order it is written. */
+export function unfinished(state: SheetState, known: SheetState): Missing | null {
   const before = new Set(known.rows.map(({ id }) => id));
-  return (
-    state.rows.find(
-      ({ id, kind, cents, description }) =>
-        kind !== "TUITION" &&
-        !before.has(id) &&
-        (cents === 0 || (kind === "MATERIAL" && !description.trim())),
-    ) ?? null
-  );
+  for (const { id, kind, cents, description } of state.rows) {
+    if (kind === "TUITION" || before.has(id)) continue;
+    if (kind === "MATERIAL" && !description.trim()) return { id, kind, what: "book" };
+    const why = state.gifts[id];
+    if (cents === 0 && why === undefined) return { id, kind, what: "amount" };
+    if (cents === 0 && (why ?? "").trim().length < REASON) return { id, kind, what: "reason" };
+  }
+  return null;
 }
 /** With the enrollment, or later when the class only opens after it. */
 export function firstDayIn({ opensOn }: { opensOn: string }, start: string): string {
@@ -433,7 +470,11 @@ export function extrasOf(state: SheetState): LedgerExtras {
   const { going, classes, payer } = state;
   const sold = state.rows.flatMap(({ id }) => {
     const stageId = state.books[id];
-    return stageId ? [{ stageId, chargeIds: [id] }] : [];
+    if (!stageId) return [];
+    const why = state.gifts[id];
+    return why === undefined
+      ? [{ stageId, chargeIds: [id] }]
+      : [{ stageId, chargeIds: [], enrollmentId: state.id, scholarshipAgreement: why.trim() }];
   });
   const from = classes[0]?.from;
   return {
@@ -518,7 +559,10 @@ export function ledgerFrom(
     enrollments,
     charges: [
       ...others,
-      ...state.rows.map((row) => ({ ...row, enrollmentId: state.id })),
+      // A gift leaves no charge behind.
+      ...state.rows
+        .filter(({ id }) => !(id in state.gifts))
+        .map((row) => ({ ...row, enrollmentId: state.id })),
       ...state.loose.map((row) => ({ ...row, enrollmentId: null })),
     ],
   };

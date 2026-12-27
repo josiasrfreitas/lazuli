@@ -37,7 +37,8 @@ void it("matches student acquisitions and uses catalog codes instead of order te
   }
   assert.equal(result.total, page.acquisitions.length);
   assert.equal(result.rows[0]?.livros, page.acquiredCount);
-  assert.equal(result.rows[0]?.titulos, "T1");
+  // The label also says the track while another stage of the shared catalog has the same code.
+  assert.match(result.rows[0]?.titulos as string, /^T1( · .+)?$/u);
   assert.ok(!JSON.stringify(result).includes("private"));
 });
 

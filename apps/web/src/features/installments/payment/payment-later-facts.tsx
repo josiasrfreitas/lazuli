@@ -47,6 +47,7 @@ export function LaterFacts({
       {undoing && (
         <UndoTreatmentDialog
           installmentId={id}
+          studentId={line.row.beneficiaries[0]?.studentId}
           onClose={() => setUndoing(false)}
           onUndone={(dueDate) => {
             if (dueDate) state.dispatch({ type: "dueDate", id, value: dueDate });

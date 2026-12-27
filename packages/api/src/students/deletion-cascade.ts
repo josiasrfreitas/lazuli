@@ -1,3 +1,4 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
 import type { Prisma, TransactionClient } from "@lazuli/db";
 
 type Stamp = { from: Date | null; to: Date | null };
@@ -35,6 +36,12 @@ export async function stampStudent(
   await stampFinance(database, { studentId, orderIds, stamp });
   await stampAcademic(database, { studentId, stamp });
   await stampFollowUp(database, { studentId, orderIds, stamp });
+  // Raw, so that being deleted and restored does not pass for an edit by staff.
+  await database.$executeRaw`
+    UPDATE registrations SET deleted_at = ${stamp.to}
+    WHERE student_id = ${studentId}::uuid AND deleted_at IS NOT DISTINCT FROM ${stamp.from}
+  `;
+  await settleRegistrations(database, [studentId]);
 }
 
 async function stampFinance(

@@ -1,12 +1,17 @@
 .field {
   display: grid;
   min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 0.25rem;
 }
 
 .field[data-wide] {
   grid-column: 1 / -1;
+}
+
+.count {
+  display: grid;
 }
 
 .search {
@@ -45,11 +50,30 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* As wide as what they hold, wherever the field stands. */
+.money input {
+  max-width: 8rem;
+}
+
+.date input {
+  max-width: 7.5rem;
+}
+
+.count input {
+  max-width: 4.5rem;
+}
+
 .share {
   position: absolute;
-  inset: 0 0.625rem 0 auto;
+  top: 0;
+  left: 0;
   display: grid;
-  place-items: center;
+  width: 100%;
+  max-width: 8rem;
+  height: var(--lz-control-sm);
+  align-items: center;
+  justify-items: end;
+  padding-right: 0.625rem;
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
   font-variant-numeric: tabular-nums;
@@ -88,7 +112,45 @@
   outline-offset: -2px;
 }
 
-/* Wrapped options keep their own width and start on the same edge. */
-.field[data-wrap] [data-slot="segmented-control-item"] {
+/* Every option as wide as it can get, to know whether they fit in one line. */
+.field[data-fit="measure"] [data-slot="segmented-control-item"] {
   flex: 0 0 auto;
+  font-weight: 600;
+}
+
+/* When they do not, each one is a box of its own: there is no line left to stand on. */
+.field[data-fit="grid"] {
+  width: 100%;
+}
+
+.field[data-fit="grid"] [data-slot="segmented-control"] {
+  display: grid;
+  width: 100%;
+  height: auto;
+  grid-auto-rows: 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.375rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 0;
+}
+
+.field[data-fit="grid"] [data-slot="segmented-control-item"] {
+  min-height: var(--lz-control-sm);
+  justify-content: start;
+  border-radius: var(--radius-sm);
+  background: var(--muted);
+  padding: 0.25rem 0.625rem;
+  line-height: 1.25;
+  text-align: left;
+  white-space: normal;
+}
+
+.field[data-fit="grid"] [data-slot="segmented-control-item"][data-pressed] {
+  background: var(--accent);
+}
+
+.field[data-fit="grid"] [data-slot="segmented-control-item"]:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }

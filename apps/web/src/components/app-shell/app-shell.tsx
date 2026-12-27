@@ -36,7 +36,7 @@ export function AppShell({
   return (
     <StaffAccessProvider role={identity.role}>
       <div className={`${styles.shell} flex h-svh bg-background text-foreground`}>
-        <SessionSync renderedEmail={identity.email} />
+        <SessionSync key={identity.id} personId={identity.id} renderedEmail={identity.email} />
         {identity.role === "TEACHER" && <AreaAttribute area="teacher" />}
         {isAdministrativeRole(identity.role) && (
           <AdminMobileNotice

@@ -2,6 +2,7 @@ import type { SettlementHistory } from "@lazuli/domain";
 import { z } from "zod";
 import { civilDateSchema } from "./civil-date.js";
 import { orderKindSchema, payerCreateInputSchema, paymentMethodSchema } from "./finance.js";
+import { exitRiskReasonSchema } from "./formation-case.js";
 
 const MAX_CENTS = 2_147_483_647;
 const MAX_TEXT = 120;
@@ -158,6 +159,17 @@ const ledgerChangeSchema = z
         })
         .strict(),
     ),
+    /** Charges of other students the same payment reached; undoing it takes from them too. */
+    others: z.array(
+      z
+        .object({
+          studentId: id,
+          studentName: z.string(),
+          before: ledgerChargeSchema,
+          after: ledgerChargeSchema,
+        })
+        .strict(),
+    ),
   })
   .strict();
 
@@ -190,6 +202,8 @@ const ledgerDetailsSchema = z
           thirdPartyName: z.string().nullable(),
           cardFeeCents: cents,
           proofs: z.array(z.object({ id, fileName: z.string(), contentType: z.string() }).strict()),
+          /** The other student whose page received it, together with a charge of that one. */
+          registeredIn: z.object({ studentId: id, studentName: z.string() }).strict().nullable(),
         })
         .strict(),
     ),
@@ -288,6 +302,24 @@ const timelineSchema = z
   })
   .strict();
 
+const ledgerPendingSchema = z
+  .object({
+    kind: z.enum(["class", "contract"]),
+    /** Of the stay in the class, or of the contract. */
+    id,
+    reason: z.enum([
+      "SIMULTANEOUS_CONTRACTS",
+      "CONTRACT_WITHOUT_DATES",
+      "CONTRACT_DATES_REVERSED",
+      "REGISTRATION_DELETED",
+      "REGISTRATION_WAITING",
+      "REGISTRATION_WITHOUT_CLASS",
+      "DATES_REVERSED",
+    ]),
+    contracts: z.array(id),
+  })
+  .strict();
+
 export const studentLedgerSchema = z
   .object({
     studentId: id,
@@ -303,8 +335,10 @@ export const studentLedgerSchema = z
     balances: z.record(id, cents),
     /** By charge: the dated facts its price on any day comes from. Never part of a save. */
     timelines: z.record(id, timelineSchema as z.ZodType<SettlementHistory>),
-    /** Classes that two contracts cover at the same time, so no enrollment can claim them. */
+    /** Classes that no enrollment can claim for certain; "pending" says why. */
     unlinkedClasses: z.array(classStaySchema),
+    /** What the linking leaves for a person to decide, by class or by contract. */
+    pending: z.array(ledgerPendingSchema),
     details: ledgerDetailsSchema,
     /** Oldest first. */
     changes: z.array(ledgerChangeSchema),
@@ -326,6 +360,9 @@ export const studentLedgerSchema = z
   .strict();
 
 export const studentLedgerInputSchema = z.object({ studentId: id }).strict();
+
+/** Whether a save or an undo whose answer never came was recorded. */
+export const studentLedgerCommandInputSchema = z.object({ studentId: id, commandId: id }).strict();
 
 export const payerOpenChargesInputSchema = z.object({ studentId: id, payerId: id }).strict();
 
@@ -495,6 +532,22 @@ export const saveStudentLedgerInputSchema = z
     payerIsAnother: z.literal(true).optional(),
     sales: z.array(saleSchema).max(MAX_ROWS).optional(),
     books: z.array(bookSaleSchema).max(MAX_BOOKS).optional(),
+    /** Why the risk of an enrollment that already existed was marked, or how it was closed. */
+    risks: z
+      .array(
+        z
+          .object({
+            enrollmentId: id,
+            reason: exitRiskReasonSchema.optional(),
+            narrative: z.string().trim().min(1).max(MAX_SENTENCE).optional(),
+          })
+          .strict()
+          .refine(({ reason, narrative }) => reason !== undefined || narrative !== undefined, {
+            message: "Informe o motivo.",
+          }),
+      )
+      .max(MAX_ENROLLMENTS)
+      .optional(),
   })
   .strict()
   .refine(({ payerId, newPayer }) => !payerId || !newPayer, {
@@ -528,5 +581,6 @@ export type StudentLedger = z.infer<typeof studentLedgerSchema>;
 export type LedgerChange = StudentLedger["changes"][number];
 export type PayerOpenCharge = z.infer<typeof payerOpenChargesSchema>[number];
 export type PayerOpenChargesInput = z.infer<typeof payerOpenChargesInputSchema>;
+export type StudentLedgerCommandInput = z.infer<typeof studentLedgerCommandInputSchema>;
 export type SaveStudentLedgerInput = z.infer<typeof saveStudentLedgerInputSchema>;
 export type RevertStudentLedgerInput = z.infer<typeof revertStudentLedgerInputSchema>;

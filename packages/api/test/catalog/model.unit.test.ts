@@ -40,12 +40,12 @@ const all = [
   "parcelas_vencidas",
   "posicao_recebiveis",
 ];
-const adminHash = "e0fe4adee408301db9374f65816ea7c4627be415ab238e7a772da0467b2595e0";
+const adminHash = "1c39b5372695743cbb8f7110f1bba6be5b3a33278e968205d47ac85904680424";
 const invalid = { code: "invalid", message: "Consulta inválida. Confira a chave e os parâmetros." };
 
 for (const [profile, keys, size, hash] of [
-  ["SYSTEM_ADMIN", all, 4552, adminHash],
-  ["ADMIN", all, 4552, adminHash],
+  ["SYSTEM_ADMIN", all, 4596, adminHash],
+  ["ADMIN", all, 4596, adminHash],
   [
     "COORDINATOR",
     [...pedagogical, "parcelas_vencidas"],

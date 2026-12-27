@@ -15,6 +15,7 @@ import {
   appendCurrencyDigit,
   formatCurrencyCents,
   parseCurrencyDigits,
+  readWrittenAmount,
   removeCurrencyDigit,
 } from "../lib/currency-input-value";
 import { Input, type InputProps } from "./input";
@@ -26,6 +27,8 @@ export type CurrencyInputProps = Omit<
   /** Controlled value in centavos; null leaves the input empty. */
   value: number | null;
   onValueChange: (cents: number | null) => void;
+  /** A pasted text that could mean another amount: the form shows what was understood. */
+  onDoubt?: (cents: number) => void;
 };
 
 function moveCaretToEnd(input: HTMLInputElement): void {
@@ -113,6 +116,7 @@ function handleCurrencyChange(
     inputType: string | undefined;
     value: number | null;
     onValueChange: CurrencyInputProps["onValueChange"];
+    onWritten: (text: string) => void;
   },
 ): void {
   if (!input.value) {
@@ -121,6 +125,13 @@ function handleCurrencyChange(
   }
   if (state.inputType?.startsWith("delete")) {
     state.onValueChange(removeCurrencyDigit(state.value));
+    return;
+  }
+  // A phone keyboard adds to what is there, or replaces all of it, one digit at a time.
+  const shown = formatCurrencyCents(state.value);
+  const typed = (shown !== "" && input.value.startsWith(shown)) || /^\d$/u.test(input.value);
+  if (!typed) {
+    state.onWritten(input.value);
     return;
   }
   const cents = parseCurrencyDigits(input.value);
@@ -132,15 +143,14 @@ function handleCurrencyPaste(
   state: {
     disabled: boolean | undefined;
     onPaste: CurrencyInputProps["onPaste"];
-    onValueChange: CurrencyInputProps["onValueChange"];
+    onWritten: (text: string) => void;
     readOnly: boolean | undefined;
   },
 ): void {
   state.onPaste?.(event);
   if (event.defaultPrevented || state.readOnly || state.disabled) return;
   event.preventDefault();
-  const cents = parseCurrencyDigits(event.clipboardData.getData("text"));
-  if (cents !== undefined) state.onValueChange(cents);
+  state.onWritten(event.clipboardData.getData("text"));
 }
 
 /** BRL input: each typed digit shifts the value by one decimal place. */
@@ -152,6 +162,7 @@ export function CurrencyInput({
   onPaste,
   onPointerDown,
   onValueChange,
+  onDoubt,
   placeholder = copyPt.r000,
   readOnly,
   value,
@@ -162,7 +173,15 @@ export function CurrencyInput({
     edited();
     onValueChange(cents);
   };
-  const pasteState = { onPaste, readOnly, disabled, onValueChange: change };
+  const readWritten = (text: string): void => {
+    const written = readWrittenAmount(text);
+    if (written === undefined) return;
+    // Where nobody shows what was understood, a text with two readings is not taken.
+    if (written?.doubtful && !onDoubt && !/^\s*\d+\s*$/u.test(text)) return;
+    change(written && written.cents);
+    if (written?.doubtful) onDoubt?.(written.cents);
+  };
+  const pasteState = { onPaste, readOnly, disabled, onWritten: readWritten };
   return (
     <Input
       {...props}
@@ -175,6 +194,7 @@ export function CurrencyInput({
           inputType: (event.nativeEvent as InputEvent).inputType,
           value,
           onValueChange: change,
+          onWritten: readWritten,
         });
       }}
       {...selection}

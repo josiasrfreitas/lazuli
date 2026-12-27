@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { afterEach, mock, test } from "node:test";
+import type { Charge } from "@lazuli/domain/student-ledger";
 import type { StudentLedger } from "@lazuli/validators";
+import type { NextClass, Study } from "../../src/features/continuity/continuity-model.js";
 import { press, settle, type as write, waitFor, type Wire } from "../support/trpc-dom.js";
 import {
   closePage,
@@ -14,6 +16,10 @@ import {
 } from "../support/student-finance-page.js";
 import { OPEN, TODAY, chargeId, studentLedger, tuition } from "../support/student-ledger.js";
 
+// After the DOM is there: the components look for it as they load.
+const { toastManager } = await import("@lazuli/ui");
+const { offeredIn } = await import("../../src/features/students/finance/going.js");
+const sheetState = await import("../../src/features/students/finance/sheet-state.js");
 afterEach(closePage);
 
 const uuid = (tail: number): string => `00000000-0000-4000-8000-00000000${tail}`;
@@ -159,6 +165,34 @@ void test("the link to the book opens the one still owed", async () => {
   assert.match(said(submit()), /Registrar/u);
 });
 
+void test("a link opens its charge, or the enrollment by its own id or by its contract", async () => {
+  await openPage(() => withPayer(), { search: `?cobranca=${OPEN[1]!.id}` });
+  await waitFor("the charge", () => said(panel()).includes("11/01/2027"));
+  assert.match(said(submit()), /Registrar/u);
+  await closePage();
+
+  const [first] = studentLedger().enrollments;
+  const older = { ...first!, id: chargeId(20), contractId: chargeId(21) };
+  Object.assign(older, { start: "2025-08-10", end: "2026-08-09" });
+  const both = (): StudentLedger => studentLedger(OPEN, { enrollments: [older, first!] });
+  for (const id of [older.id, older.contractId]) {
+    await openPage(both, { search: `?matricula=${id}` });
+    await waitFor("the older one", () =>
+      /10\/08\/2025/u.test(said(document.querySelector("aside"))),
+    );
+    await closePage();
+  }
+});
+
+void test("a link to what is gone says so and leaves the page as it opens", async () => {
+  const told = mock.method(toastManager, "add", () => "");
+  await openPage(() => withPayer(), { search: `?cobranca=${chargeId(99)}` });
+  await waitFor("the notice", () => told.mock.callCount() === 1);
+  assert.equal(told.mock.calls[0]?.arguments[0]?.title, "Essa cobrança não existe mais");
+  told.mock.restore();
+  assert.match(said(document.querySelector("aside")), /Matrícula/u);
+});
+
 void test("a contract with a fee offers the one there is", async () => {
   const fee = tuition(9, "2026-08-10", { id: chargeId(9), kind: "ENROLLMENT_FEE" });
   await openPage(() => withPayer([...OPEN, fee]), { answers: BOOKS });
@@ -189,10 +223,13 @@ void test("a renewal suggests the class and offers the next book, off until aske
   await waitFor("the class", () => said(sheet()).includes("Aprovado"));
   assert.match(said(sheet()), /Livro 1 · Aprovado · média 8,1 · frequência 92%/u);
   assert.match(said(sheet()), /Saúde baixa/u);
-  assert.match(said(sheet()), /Turma do 22027\.1 · Ter · 19:00–20:30.*3 vagas.*sugerida/u);
+  assert.match(said(sheet()), /Ter · 19:00–20:30.*3 vagas.*sugerida/u);
+  const room = (): HTMLInputElement =>
+    sheet().querySelector<HTMLInputElement>("input[name=ledger-class]")!;
+  assert.equal(room().value, "Turma do 2");
   assert.doesNotMatch(said(sheet()), /300,00/u);
-  await turn("Livro");
-  assert.doesNotMatch(said(sheet()), /Falta preencher/u);
+  await settle(() => press("Adicionar livro"));
+  assert.doesNotMatch(said(sheet()), /Falta (o|escolher|dizer) /u);
   assert.match(said(sheet()), /300,00/u);
   await turn("Turma");
   assert.match(said(sheet()), /Turma.*fica pendente/u);
@@ -205,12 +242,15 @@ void test("the parts of a new enrollment can all be missing", async () => {
   await settle(() => press("Nova matrícula"));
   await waitFor("the sheet", () => said(sheet()).includes("Contrato"));
   await turn("Contrato");
-  await turn("Livro");
+  await settle(() => press("Adicionar livro"));
   assert.match(said(sheet()), /300,00/u);
-  await turn("Livro");
-  await turn("Taxa de matrícula");
-  assert.match(said(sheet()), /Falta preencher: Taxa de matrícula/u);
-  await turn("Taxa de matrícula");
+  await settle(() => press("Excluir Livro Livro 2"));
+  await settle(() => press("Adicionar taxa de matrícula"));
+  assert.throws(() => press("Adicionar taxa de matrícula"));
+  assert.match(said(sheet()), /Falta o valor da taxa/u);
+  await settle(() => press("Falta o valor"));
+  assert.match(document.activeElement?.getAttribute("aria-label") ?? "", /^Valor.*Taxa/u);
+  await settle(() => press("Excluir Taxa de matrícula"));
   const pending = said(sheet()).match(/fica pendente/gu) ?? [];
   assert.equal(pending.length, 2);
   assert.match(said(sheet()), /Total da matrícula/iu);
@@ -252,6 +292,129 @@ void test("the class of a renewal starts with the enrollment, and says when it c
   assert.equal(since().value, "10/03/2027");
   await fill("1º vencimento", "10/04/2027", sheet());
   assert.equal(since().value, "10/04/2027");
+  // Over before the enrollment starts, it is no longer suggested, but can still be chosen.
   await fill("1º vencimento", "10/01/2028", sheet());
+  assert.match(said(sheet()), /Turmafica pendente/u);
+  assert.match(said(sheet()), /Não há turma de Livro 2 neste período/u);
+  const search = sheet().querySelector<HTMLInputElement>("input[name=ledger-class]")!;
+  assert.equal(search.value, "");
+  await settle(() => write("input[name=ledger-class]", "invent"));
+  await settle(() => document.querySelector<HTMLElement>("[role=option]")!.click());
   assert.match(said(sheet()), /recebe alunos de 22\/02\/2027 a 08\/08\/2027/u);
+});
+
+const inSheet = (label: RegExp): HTMLInputElement =>
+  [...sheet().querySelectorAll<HTMLInputElement>("input")]
+    .filter((item) => label.test(item.getAttribute("aria-label") ?? item.placeholder))
+    .at(-1)!;
+void test("several books and the fee are lines beside the installments", async () => {
+  await openPage(() => withPayer(), { answers: BOOKS });
+  await settle(() => press("Nova matrícula"));
+  await waitFor("the sheet", () => said(sheet()).includes("Contrato"));
+  await settle(() => write("#mensalidade", "20000"));
+  await settle(() => press("Adicionar livro"));
+  await waitFor("the price", () => said(sheet()).includes("300,00"));
+  // The next book came by itself once; the second one is asked for.
+  await settle(() => press("Adicionar livro"));
+  assert.match(said(sheet()), /Falta escolher o livro/u);
+  const names = sheet().querySelectorAll<HTMLInputElement>("[data-line] [role=combobox]");
+  assert.equal(names.length, 1);
+  assert.equal(document.activeElement === names[0], true, document.activeElement?.outerHTML);
+  await settle(() => {
+    names[0]!.id = "second-book";
+    write("#second-book", "Livro 1");
+  });
+  await settle(() =>
+    [...document.querySelectorAll<HTMLElement>("[role=option]")]
+      .find((item) => said(item).includes("Livro 1"))!
+      .click(),
+  );
+  // Given for nothing, it asks why and leaves no charge.
+  const price = inSheet(/^Valor.*Livro 1/u);
+  await settle(() => {
+    price.id = "second-price";
+    write("#second-price", "0");
+  });
+  assert.match(said(sheet()), /Falta dizer por que o livro/u);
+  await settle(() => {
+    inSheet(/sem cobrança/u).id = "why";
+    write("#why", "Bolsa integral");
+  });
+  assert.doesNotMatch(said(sheet()), /Falta (o|escolher|dizer) /u);
+  assert.match(said(sheet()), /2 livrosR\$ 300,00/u);
+});
+
+void test("a free book is written without a charge, and the order by hand is kept", () => {
+  const today = TODAY;
+  const target = { mode: "new", enrollmentId: null } as const;
+  let state = sheetState.initialSheet(studentLedger(), target, today);
+  for (const [stageId, name] of [
+    [SECOND, "Livro 2"],
+    [FIRST, "Livro 1"],
+  ] as const) {
+    state = sheetState.addedExtra(state, "MATERIAL");
+    const id = state.rows.at(-1)!.id;
+    state = sheetState.withBook(state, { id, choice: { stageId, name }, price: 30_000 });
+  }
+  const [paidBook, freeBook] = sheetState.extrasIn(state.rows) as [Charge, Charge];
+  state = sheetState.withPrice(state, freeBook.id, 0);
+  assert.equal(sheetState.unfinished(state, { ...state, rows: [] })?.id, freeBook.id);
+  state = { ...state, gifts: { [freeBook.id]: " Bolsa integral " } };
+  assert.equal(sheetState.unfinished(state, { ...state, rows: [] }), null);
+  const written = sheetState
+    .ledgerFrom(studentLedger(), state, target)
+    .charges.filter(({ kind }) => kind === "MATERIAL");
+  assert.deepEqual(
+    written.map(({ id }) => id),
+    [paidBook.id],
+  );
+  assert.deepEqual(sheetState.extrasOf(state).books, [
+    { stageId: SECOND, chargeIds: [paidBook.id] },
+    {
+      stageId: FIRST,
+      chargeIds: [],
+      enrollmentId: state.id,
+      scholarshipAgreement: "Bolsa integral",
+    },
+  ]);
+  const moved = sheetState.rearranged(state, freeBook.id, 0);
+  assert.deepEqual(
+    sheetState.extrasIn(moved.rows).map(({ id }) => id),
+    [freeBook.id, paidBook.id],
+  );
+  assert.equal(sheetState.rearranged(state, freeBook.id, 2), state);
+  // An amount again, and it is a charge like the others.
+  assert.deepEqual(sheetState.withPrice(state, freeBook.id, 100).gifts, {});
+});
+
+void test("the columns of what came in open only with something received", async () => {
+  await openPage(() => withPayer(), { answers: BOOKS });
+  await settle(() => press("Nova matrícula"));
+  await waitFor("the sheet", () => said(sheet()).includes("Contrato"));
+  const opened = (): boolean => sheet().querySelector("form")!.dataset["paid"] === "true";
+  assert.equal(opened(), false);
+  const mark = (): HTMLElement => sheet().querySelector<HTMLElement>("[aria-label^='Paga:']")!;
+  await settle(() => mark().click());
+  assert.equal(opened(), true);
+  assert.match(inSheet(/^Entrou em/u).value, /\d\d\/\d\d\/\d{4}/u);
+  await settle(() => mark().click());
+  assert.equal(opened(), false);
+});
+
+void test("the classes of the period come first and only they are suggested", () => {
+  const { studies, classes } = GOING as object as { studies: [Study]; classes: [NextClass] };
+  const [[study], [spring]] = [studies, classes];
+  const over = { ...spring, key: "over", semesterStart: "2026-08-01", semesterEnd: "2026-12-20" };
+  const other = { ...spring, key: "other", stageId: uuid(3999) };
+  const period = { start: "2027-03-10", end: "2027-08-10" };
+  const scope = { kind: "ADVANCE", classes: [over, other, spring] } as const;
+  const offered = offeredIn(period, study, scope);
+  assert.equal(offered.suggested?.key, spring.key);
+  assert.deepEqual(
+    offered.classes.map(({ key }) => key),
+    [spring.key, "other", "over"],
+  );
+  const later = offeredIn({ start: "2028-01-10", end: "2028-06-10" }, study, scope);
+  assert.equal(later.suggested, null);
+  assert.equal(later.classes.length, 3);
 });

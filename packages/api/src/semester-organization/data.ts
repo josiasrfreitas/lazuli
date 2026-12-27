@@ -1,3 +1,4 @@
+import { withRisk } from "@lazuli/db/placement-risk";
 import type { Period, Prisma, TransactionClient } from "@lazuli/db";
 import type { StaffUser } from "../trpc/context.js";
 import { intervalsOverlap, saoPauloDateOnly } from "@lazuli/domain";
@@ -58,14 +59,16 @@ export async function recordPlacementRevision(
 ): Promise<void> {
   const { id, action, reason } = options;
 
-  const row = await context.database.semesterPlacement.findUniqueOrThrow({ where: { id } });
+  const saved = await context.database.semesterPlacement.findUniqueOrThrow({ where: { id } });
+  const [row] = await withRisk(context.database, [saved]);
   await context.database.semesterPlacementRevision.create({
-    data: placementRevisionData(context, { row, action, reason }),
+    data: placementRevisionData(context, { row: row!, action, reason }),
   });
 }
 
+/** Pass rows read by withRisk: the history keeps the risk that the team saw. */
 export function placementRevisionData(
-  context: OrganizationContext,
+  context: { staffUser: Pick<OrganizationContext["staffUser"], "id">; now: Date },
   {
     row,
     action,

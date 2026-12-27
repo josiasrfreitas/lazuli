@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { linkClasses, saoPauloDateOnly } from "@lazuli/domain";
+import { saoPauloDateOnly } from "@lazuli/domain";
 import type { LedgerCharge, LedgerEnrollment, StudentLedger } from "@lazuli/validators";
 import { notFound } from "../../trpc/errors.js";
 import { readMaterialCardFeeRates } from "./settings.js";
@@ -7,6 +7,7 @@ import { loadSettlementItems } from "./settlement-data.js";
 import { STUDENT_NOT_FOUND_MESSAGE, type FinanceDatabase } from "./shared.js";
 import { ledgerCharge, termsOn } from "./student-ledger-charge.js";
 import { ledgerDetails } from "./student-ledger-details.js";
+import { linkedRows, type LinkedRows } from "./student-ledger-linking.js";
 import { chargeTimeline } from "./student-ledger-timeline.js";
 import {
   loadLedgerRows,
@@ -28,7 +29,7 @@ type Frame = {
 const enrollmentIdOf = (contract: ContractRow): string => contract.registrationId ?? contract.id;
 
 /** The registrations on record, then the contracts that still have none. */
-function framesOf({ registrations, contracts }: LedgerRows): Frame[] {
+function framesOf({ registrations, contracts }: LinkedRows): Frame[] {
   return [
     ...registrations.map((registration) => ({
       id: registration.id,
@@ -41,38 +42,12 @@ function framesOf({ registrations, contracts }: LedgerRows): Frame[] {
   ];
 }
 
-/** Classes by enrollment. One without any link follows the terms of the contracts around it. */
-function placeClasses(rows: LedgerRows): {
-  classes: Classes;
-  alone: StayRow[];
-  unlinked: StayRow[];
-} {
+function classesOf({ stays, alone }: LinkedRows): Classes {
   const classes: Classes = new Map();
-  const place = (id: string, stay: StayRow): void => {
-    classes.set(id, [...(classes.get(id) ?? []), stay]);
-  };
-  const loose: StayRow[] = [];
-  for (const stay of rows.stays) {
-    for (const id of stay.registrationIds) place(id, stay);
-    if (stay.registrationIds.length === 0) loose.push(stay);
-  }
-  const terms = rows.contracts.flatMap((row) => {
-    const end = row.endedOn ?? row.endsOn;
-    return row.startsOn && end ? [{ id: enrollmentIdOf(row), start: row.startsOn, end }] : [];
-  });
-  const links = linkClasses({
-    contracts: terms,
-    stays: loose.map(({ id, from, to, periodEnd }) => ({ id, from, to: to ?? periodEnd })),
-  });
-  const alone: StayRow[] = [];
-  const unlinked: StayRow[] = [];
-  for (const [index, { contractIds, reason }] of links.entries()) {
-    const stay = loose[index]!;
-    for (const id of contractIds) place(id, stay);
-    if (reason === "NO_CONTRACT") alone.push(stay);
-    if (reason === "SIMULTANEOUS_CONTRACTS") unlinked.push(stay);
-  }
-  return { classes, alone, unlinked };
+  for (const stay of stays)
+    if (!alone.includes(stay))
+      for (const id of stay.registrationIds) classes.set(id, [...(classes.get(id) ?? []), stay]);
+  return classes;
 }
 
 type LedgerClass = LedgerEnrollment["classes"][number];
@@ -91,7 +66,7 @@ function periodOf(frame: Frame, dues: string[]): { start: string; end: string } 
 }
 
 function agreementOf(
-  contract: ContractRow | undefined,
+  contract?: ContractRow,
 ): Pick<LedgerEnrollment, "contractId" | "agreed" | "monthly" | "former" | "rules"> {
   if (!contract) return { contractId: null, agreed: false, monthly: null, former: [], rules: [] };
   const monthly = contract.monthlyCents || null;
@@ -108,8 +83,12 @@ type FrameParts = {
   stays: StayRow[];
   charges: LedgerCharge[];
   credits: LedgerEnrollment["credits"];
+  risk: boolean;
 };
-function ledgerEnrollment(frame: Frame, { stays, charges, credits }: FrameParts): LedgerEnrollment {
+function ledgerEnrollment(
+  frame: Frame,
+  { stays, charges, credits, risk }: FrameParts,
+): LedgerEnrollment {
   const { registration, contract } = frame;
   const period = periodOf(
     frame,
@@ -121,7 +100,7 @@ function ledgerEnrollment(frame: Frame, { stays, charges, credits }: FrameParts)
     ...period,
     endedOn: contract?.endedOn ?? registration?.endedOn ?? null,
     ...agreementOf(contract),
-    risk: registration?.risk ?? false,
+    risk,
     credits,
   };
 }
@@ -139,29 +118,41 @@ function creditsOf({ holdings }: LedgerRows, frame: Frame): LedgerEnrollment["cr
 }
 
 /** A class with no contract at all is an enrollment of its own, waiting for the agreement. */
-function classOnly(stay: StayRow): LedgerEnrollment {
+function classOnly(stay: StayRow, risk: boolean): LedgerEnrollment {
   return {
     id: stay.id,
-    contractId: null,
     classes: [ledgerClass(stay)],
-    agreed: false,
     start: stay.from,
     end: stay.to ?? stay.periodEnd,
     endedOn: stay.to,
-    monthly: null,
-    former: [],
-    rules: [],
-    risk: false,
+    // In the order of a saved one, so that saving it does not change the version.
+    ...agreementOf(),
+    risk,
     credits: [],
   };
 }
 
+/** The same facts have the same version, whatever the order of keys each one was saved with. */
+export const versionOf = (facts: object): string =>
+  createHash("sha256")
+    .update(
+      JSON.stringify(facts, (_key, value: unknown) =>
+        value !== null && typeof value === "object" && !Array.isArray(value)
+          ? Object.fromEntries(
+              Object.entries(value).toSorted(([left], [right]) => left.localeCompare(right)),
+            )
+          : value,
+      ),
+    )
+    .digest("hex");
+
 export function buildLedger(
-  rows: LedgerRows,
+  saved: LedgerRows,
   input: { studentId: string; today: string; timelines: StudentLedger["timelines"] },
 ): StudentLedger {
   const { studentId, today, timelines } = input;
-  const { classes, alone, unlinked } = placeClasses(rows);
+  const rows = linkedRows(saved);
+  const classes = classesOf(rows);
   const contracts = new Map(rows.contracts.map((row) => [row.id, row]));
   const read = rows.charges.map((row) => {
     const contract = row.contractId ? contracts.get(row.contractId) : undefined;
@@ -173,11 +164,12 @@ export function buildLedger(
     ...framesOf(rows).map((frame) =>
       ledgerEnrollment(frame, {
         stays: classes.get(frame.id) ?? [],
+        risk: rows.risky.has(frame.id),
         credits: creditsOf(rows, frame),
         charges: charges.filter(({ enrollmentId }) => enrollmentId === frame.id),
       }),
     ),
-    ...alone.map((stay) => classOnly(stay)),
+    ...rows.alone.map((stay) => classOnly(stay, rows.risky.has(stay.id))),
   ].toSorted((left, right) =>
     left.start === right.start
       ? left.id.localeCompare(right.id)
@@ -187,14 +179,17 @@ export function buildLedger(
     enrollments,
     charges,
     balances: Object.fromEntries(read.map(({ charge, balance }) => [charge.id, balance])),
-    unlinkedClasses: unlinked.map((stay) => ledgerClass(stay)),
+    unlinkedClasses: rows.stays
+      .filter(({ registrationIds }) => registrationIds.length === 0)
+      .map((stay) => ledgerClass(stay)),
+    pending: rows.pending,
     changes: rows.changes,
   };
   return {
     studentId,
     today,
     // Only what a save can overwrite: a new class or payment method is no conflict.
-    version: createHash("sha256").update(JSON.stringify(facts)).digest("hex"),
+    version: versionOf(facts),
     ...facts,
     timelines,
     details: ledgerDetails(

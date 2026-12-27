@@ -259,7 +259,9 @@ function Foot(): ReactElement {
     <div aria-live="polite" className={styles.foot}>
       {last ? (
         <>
-          <p key={last.id}>{last.text}</p>
+          <p data-shared={last.others.length > 0 || undefined} key={last.id}>
+            {last.text}
+          </p>
           <Button
             disabled={saving}
             onClick={() => revert(last)}

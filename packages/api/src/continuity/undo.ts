@@ -1,3 +1,4 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
 import type { z } from "zod";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import type { continuityUndoInputSchema } from "@lazuli/validators";
@@ -228,6 +229,7 @@ async function reverseApplied(
     where: { id: sourceEnrollmentId },
     data: { exitDate: null, exitReason: null },
   });
+  await settleRegistrations(database, [entry.enrollment.studentId]);
   await database.pedagogicalProgress.update({
     where: { id: progress.id },
     data: { endDate: null, endReason: null },

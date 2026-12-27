@@ -2,7 +2,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { Button, InlineSkeleton, useArrival } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
-import { ledgerSummary, yearOf } from "@lazuli/domain/student-ledger";
+import { ledgerSummary, yearOf, type LedgerSummary } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { useWarmTerms } from "./school-terms";
@@ -37,7 +37,7 @@ export function FinanceHeader(): ReactElement {
             facts?.next ? formatMessage(copyPt.ledgerNextOn, date(facts.next.due)) : copyPt.next
           }
         >
-          {facts && (facts.next ? money(facts.nextCents) : copyPt.none2)}
+          {facts && headingOfNext(facts)}
         </Figure>
         <Figure label={formatMessage(copyPt.ledgerReceivedIn, yearOf(today))}>
           {facts && money(facts.received)}
@@ -81,6 +81,11 @@ export function FinanceHeader(): ReactElement {
       </div>
     </header>
   );
+}
+
+function headingOfNext({ next, nextCents, allAhead }: LedgerSummary): string {
+  if (next) return money(nextCents);
+  return allAhead ? copyPt.ledgerAllAhead : copyPt.none2;
 }
 
 function Figure({

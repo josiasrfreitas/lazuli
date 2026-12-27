@@ -17,6 +17,8 @@ import { STUDENT } from "./student-ledger.js";
 Object.assign(globalThis, { matchMedia: () => ({ matches: true }) });
 
 const { trpc } = await import("../../src/lib/trpc.js");
+const { clearTypedDrafts } = await import("../../src/lib/typed-drafts.js");
+const { forgetVisit } = await import("../../src/features/students/finance/kept.js");
 const { StudentFinance } = await import("../../src/features/students/finance/student-finance.js");
 
 let unmount: (() => Promise<void>) | undefined;
@@ -27,6 +29,8 @@ export async function closePage(): Promise<void> {
   await unmount?.();
   unmount = undefined;
   calls = [];
+  clearTypedDrafts();
+  forgetVisit();
 }
 
 function Reader(): ReactElement | null {
@@ -50,7 +54,12 @@ export async function openPage(
     </NuqsTestingAdapter>,
     (path, input) => {
       calls.push(path);
-      if (onWrite && /StudentLedger$/u.test(path)) return onWrite(path, input);
+      if (
+        onWrite &&
+        (/StudentLedger$/u.test(path) ||
+          (path === "finance.studentLedgerCommand" && !(path in answers)))
+      )
+        return onWrite(path, input);
       return {
         data: path === "finance.studentLedger" ? (read() as Wire) : (answers[path] ?? null),
       };

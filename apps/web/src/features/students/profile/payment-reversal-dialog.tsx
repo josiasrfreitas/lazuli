@@ -65,6 +65,7 @@ function useFinanceRefresh(): () => Promise<void> {
       utils.finance.studentSummary.invalidate(),
       utils.finance.studentPayments.invalidate(),
       utils.finance.previewPayments.invalidate(),
+      utils.finance.treatmentUndoOptions.invalidate(),
       utils.dashboard.invalidate(),
       utils.activity.invalidate(),
     ]);
@@ -111,7 +112,7 @@ export function PaymentReversalDialog({
     await Promise.allSettled([options.refetch(), payments.refetch(), refreshFinance()]);
     setVersion((current) => current + 1);
     if (!asked) return;
-    toastManager.add({ title: copyPt.payReceiptCancelled, type: "success" });
+    toastManager.add({ title: copyPt.receiveCancelled, type: "success" });
     onClose();
   }
 

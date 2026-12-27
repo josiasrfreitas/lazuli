@@ -130,9 +130,10 @@ void test("a discount agreed every month leaves the list and the student page al
       data: { fixedDiscountCents: 4_000, fixedLateFeeCents: LATE_FEE },
     });
     for (const on of DAYS) {
-      const { owedTodayCents } = await overdueGroup(scene, on);
+      const { rows, owedTodayCents } = await overdueGroup(scene, on);
       const [page] = await pagesOf(scene, { ids: [scene.contractId], on });
       assert.equal(owedTodayCents, ledgerSummary(page!, on).late, on);
+      assert.deepEqual([...(await askedOn(scene, { rows, on })).values()], [owedTodayCents], on);
     }
   });
 });

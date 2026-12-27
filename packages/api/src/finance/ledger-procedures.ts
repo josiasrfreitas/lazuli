@@ -3,6 +3,7 @@ import {
   payersWithDocumentInputSchema,
   revertStudentLedgerInputSchema,
   saveStudentLedgerInputSchema,
+  studentLedgerCommandInputSchema,
   studentLedgerInputSchema,
   type StudentLedger,
 } from "@lazuli/validators";
@@ -57,6 +58,10 @@ export const ledgerProcedures = {
   payersWithDocument: contracts
     .input(payersWithDocumentInputSchema)
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).payersWithDocument(input)),
+  /** Waits for a request still running, so that the answer is final. */
+  studentLedgerCommand: contracts
+    .input(studentLedgerCommandInputSchema)
+    .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).studentLedgerCommand(input)),
   /** The receipt is corrected or removed for real and then rolled back, so nothing is saved. */
   previewStudentLedger: contracts
     .input(saveStudentLedgerInputSchema)

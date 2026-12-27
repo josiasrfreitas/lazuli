@@ -13,7 +13,7 @@ import {
 import { calendarDate, calendarFields, cents, complete, dateRange } from "./events.js";
 
 const statuses = {
-  INADIMPLENTE: "Inadimplente",
+  INADIMPLENTE: "Com vencido",
   EM_DIA: "Em dia",
   QUITADO: "Quitado",
   SEM_SALDO: "Sem saldo",

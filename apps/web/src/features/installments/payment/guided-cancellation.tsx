@@ -10,23 +10,27 @@ import { isLocked, type GuidedReceipt, type PaymentLine } from "./payment-lines"
 import { PlainButton } from "./payment-parts";
 import styles from "./payment.module.css";
 
-/** The receipts the refusal asks to cancel, one press away, with the amount it asks for. */
-export function GuidedCancellation({
-  line,
-  state,
+/** One press away from each receipt to cancel, with its amount already filled in. */
+export function CancelReceipts({
+  studentId,
+  receipts,
+  disabled,
+  onClosed,
 }: {
-  line: PaymentLine;
-  state: PaymentFormState;
+  studentId: string | undefined;
+  receipts: readonly GuidedReceipt[];
+  disabled: boolean;
+  /** The pressed button may be gone by then: say where the focus goes. */
+  onClosed: () => void;
 }): ReactElement | null {
   const [receipt, setReceipt] = useState<GuidedReceipt | null>(null);
-  const studentId = line.row.beneficiaries[0]?.studentId;
-  if (!studentId || (line.toCancel.length === 0 && !receipt)) return null;
+  if (!studentId || (receipts.length === 0 && !receipt)) return null;
   return (
     <div className={styles.laterFacts}>
-      {line.toCancel.map((row) => (
+      {receipts.map((row) => (
         <PlainButton
           key={row.paymentAllocationId}
-          disabled={isLocked(state) || state.loading}
+          disabled={disabled}
           onClick={() => setReceipt(row)}
         >
           <RotateCcw aria-hidden />{" "}
@@ -43,15 +47,32 @@ export function GuidedCancellation({
           asked={receipt}
           onClose={() => {
             setReceipt(null);
-            // The pressed button may be gone; the amount is what to check next.
-            globalThis.setTimeout(() =>
-              document
-                .querySelector<HTMLInputElement>(`input[name="received-${line.row.installmentId}"]`)
-                ?.focus({ preventScroll: true }),
-            );
+            globalThis.setTimeout(onClosed);
           }}
         />
       )}
     </div>
+  );
+}
+
+/** The receipts the refusal asks to cancel; closing goes back to the amount to check. */
+export function GuidedCancellation({
+  line,
+  state,
+}: {
+  line: PaymentLine;
+  state: PaymentFormState;
+}): ReactElement | null {
+  return (
+    <CancelReceipts
+      studentId={line.row.beneficiaries[0]?.studentId}
+      receipts={line.toCancel}
+      disabled={isLocked(state) || state.loading}
+      onClosed={() =>
+        document
+          .querySelector<HTMLInputElement>(`input[name="received-${line.row.installmentId}"]`)
+          ?.focus({ preventScroll: true })
+      }
+    />
   );
 }

@@ -1,6 +1,7 @@
 import { accountOf } from "./account.js";
 import { byDate, expectedOn, takesMoney, type Expected } from "./charges.js";
 import { creditsGiven } from "./credits.js";
+import { lastOnTime } from "./dates.js";
 import { readReceipt, receivableOn, withCredit, withReceipt, type NewReceipt } from "./receipt.js";
 import type { Charge, LedgerFacts } from "./types.js";
 
@@ -29,6 +30,23 @@ export function surplusTargets(
       Number(b.owed === surplus) - Number(a.owed === surplus) ||
       a.charge.due.localeCompare(b.charge.due),
   );
+}
+
+/**
+ * The student's overdue charges that a surplus settles, oldest first and as far as it goes. Nobody
+ * pays ahead while something is late, so this is what a surplus means until the person says else.
+ */
+export function overdueReached(
+  ledger: LedgerFacts,
+  input: { except: string; on: string; today: string; surplus: number },
+): string[] {
+  let left = input.surplus;
+  return byDate(surplusTargets(ledger, input).map(({ charge }) => charge)).flatMap((charge) => {
+    const account = accountOf(ledger, charge);
+    if (left <= 0 || lastOnTime(charge.due) >= input.today) return [];
+    left -= receivableOn(account, input.on).expected.total;
+    return [charge.id];
+  });
 }
 
 /** What came in beyond this charge, with its late fee and interest unless none was charged. */
@@ -135,7 +153,7 @@ export function withSpreadReceipt<T extends LedgerFacts>(
   }
   if (left > 0) {
     next = withExcess(next, { chargeId: charge.id, receiptId: first.id, cents: left });
-    next = withCredit(next, charge, left);
+    next = withCredit(next, charge, { cents: left, on: first.on });
   }
   return { ledger: next, others, shares, left };
 }

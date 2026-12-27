@@ -74,6 +74,7 @@ export function studentLedger(
     timelines: {},
     cardFees: {},
     unlinkedClasses: [],
+    pending: [],
     details: {
       payer: null,
       contracts: {},

@@ -1,3 +1,4 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
 import { enrollmentFeeOrderData } from "./contract-enrollment-fee.js";
 import { materialOrderData, receiveNewMaterial } from "./contract-materials.js";
 import { readMaterialCoverage } from "@lazuli/db/material-purchases";
@@ -18,6 +19,7 @@ import { TRPCError } from "@trpc/server";
 import { contractSelect, toRow, type ContractListRow } from "./contracts-select.js";
 import { groupedContractPage } from "./grouped-contract-page.js";
 import { contractStatusPage } from "./contract-status-page.js";
+import { overdueTodayByContract } from "./overdue-contracts.js";
 import { createStudent } from "../../students/data.js";
 import { lockStudent } from "../../students/lock.js";
 import { createContractPayer } from "./payers.js";
@@ -272,6 +274,16 @@ function agreedLateTerms(
   };
 }
 
+/** A new contract goes to the registration that was waiting for it, or makes its own. */
+async function createLinked<Select extends Prisma.ContractSelect>(
+  database: FinanceDatabase,
+  input: { data: Prisma.ContractUncheckedCreateInput; select: Select },
+): Promise<Prisma.ContractGetPayload<{ select: Select }>> {
+  const contract = await database.contract.create(input);
+  await settleRegistrations(database, [input.data.studentId]);
+  return contract;
+}
+
 async function persistContract(input: PersistContractInput): Promise<ContractListRow> {
   const { database, values, terms } = input;
   const { settings, preview } = terms;
@@ -306,8 +318,8 @@ async function persistContract(input: PersistContractInput): Promise<ContractLis
     book.acquisition?.receivedMethod ? [book.acquisition] : [],
   );
   if (received.length === 0)
-    return toRow(await database.contract.create({ data, select: contractSelect }));
-  const contract = await database.contract.create({ data, select: receivedMaterialSelect });
+    return toRow(await createLinked(database, { data, select: contractSelect }));
+  const contract = await createLinked(database, { data, select: receivedMaterialSelect });
   for (const material of received) {
     const order = contract.orders.find((row) => row.material?.stageId === material.stageIds[0]);
     if (!order) throw new Error("Cobrança do material não encontrada.");
@@ -494,6 +506,7 @@ async function listGroupedContracts(
     where: { id: { in: grouped.ids } },
     select: contractSelect,
   });
+  const overdue = await overdueTodayByContract(database, { contracts, now: options.now });
   const byId = new Map(contracts.map((contract) => [contract.id, contract]));
   const coverage = await readMaterialCoverage(database, [
     ...new Set(contracts.map((row) => row.student.id)),
@@ -506,6 +519,7 @@ async function listGroupedContracts(
       return [
         {
           ...toRow(row, { now: options.now, coverage: coverage.get(row.student.id) }),
+          overdueTodayCents: overdue.get(id) ?? 0,
           renewalPending: grouped.renewals.has(id),
           materialDue: materials.find((book) => book.status === "ACQUIRE")?.name ?? null,
           materialOutlook: materials,
@@ -547,12 +561,13 @@ export async function listContracts(
       where: { id: { in: match.ids } },
       select: contractSelect,
     });
+    const overdue = await overdueTodayByContract(database, { contracts: selected, now });
     const byId = new Map(selected.map((row) => [row.id, row]));
     return {
       rows: match.ids.map((id) => {
         const row = byId.get(id);
         if (!row) throw new Error("Contrato filtrado não encontrado.");
-        return toRow(row, { now });
+        return { ...toRow(row, { now }), overdueTodayCents: overdue.get(id) ?? 0 };
       }),
       page,
       pageSize,
@@ -569,7 +584,16 @@ export async function listContracts(
       take: pageSize,
     }),
   ]);
-  return { rows: rows.map((row) => toRow(row, { now })), page, pageSize, total };
+  const overdue = await overdueTodayByContract(database, { contracts: rows, now });
+  return {
+    rows: rows.map((row) => ({
+      ...toRow(row, { now }),
+      overdueTodayCents: overdue.get(row.id) ?? 0,
+    })),
+    page,
+    pageSize,
+    total,
+  };
 }
 
 export async function readContractOffer(database: FinanceDatabase): Promise<{

@@ -50,7 +50,11 @@ void it("shows financial status without a balance column", () => {
     paymentProgress: { paid: 0, total: 12, waived: 0, cancelled: 0 },
   };
   const status = renderColumn("status", row);
-  assert.equal(status.replaceAll(/<[^>]*>/g, ""), "Inadimplente");
+  assert.equal(status.replaceAll(/<[^>]*>/g, ""), "Com vencido");
+  const owing = renderColumn("status", { ...row, overdueTodayCents: 16_960 });
+  assert.match(owing.replaceAll(/<[^>]*>/g, ""), /^Vencido hoje R\$\s169,60$/u);
+  const ended = renderColumn("status", { ...row, status: "CANCELADO", overdueTodayCents: 16_960 });
+  assert.match(ended.replaceAll(/<[^>]*>/g, ""), /^CanceladaVencido hoje R\$\s169,60$/u);
   assert.equal(
     contractColumns.some(({ id }) => id === "balance"),
     false,

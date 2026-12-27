@@ -1,3 +1,4 @@
+import { withRisk } from "@lazuli/db/placement-risk";
 import { Prisma, SemesterPlacementMode } from "@lazuli/db/prisma";
 import { continuityPlacementMode, saoPauloDateOnly, type ContinuityKind } from "@lazuli/domain";
 import { exitRiskReasonSchema, z } from "@lazuli/validators";
@@ -93,7 +94,8 @@ async function recordMove(
   context: ContinuityContext,
   { row, moveId, previous }: { row: Placement; moveId: string; previous: Placement | null },
 ): Promise<void> {
-  const revision = placementRevisionData(context, { row, action: INDIVIDUAL_MOVE });
+  const [seen] = await withRisk(context.database, [row]);
+  const revision = placementRevisionData(context, { row: seen!, action: INDIVIDUAL_MOVE });
   await context.database.semesterPlacementRevision.create({
     data: {
       ...revision,
@@ -347,8 +349,9 @@ export async function restoreProposals(
         version: { increment: 1 },
       },
     });
+    const [seen] = await withRisk(context.database, [row]);
     await context.database.semesterPlacementRevision.create({
-      data: placementRevisionData(context, { row, action: "WITHDRAWN", reason }),
+      data: placementRevisionData(context, { row: seen!, action: "WITHDRAWN", reason }),
     });
   }
   return true;
@@ -410,8 +413,9 @@ export async function openProposals(
     select: openSelect,
     orderBy: [{ semester: { startDate: "desc" } }, { id: "desc" }],
   });
+  const seen = await withRisk(database, rows);
   return new Map(
-    rows.map((row) => [
+    seen.map((row) => [
       row.sourceEnrollmentId!,
       {
         choice: {

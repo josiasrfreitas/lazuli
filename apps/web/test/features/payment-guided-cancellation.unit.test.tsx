@@ -13,6 +13,8 @@ import {
 import { PAYMENT_PREVIEW, PAYMENT_ROW } from "../support/payment-draft.js";
 
 const { PaymentDialog } = await import("../../src/features/installments/payment/payment-dialog.js");
+const { UndoTreatmentDialog } =
+  await import("../../src/features/financial-treatments/undo-treatment-dialog.js");
 
 const id = (tail: string): string => `15300000-0000-4000-8000-0000000009${tail}`;
 const OPEN: FinanceInstallmentRow = {
@@ -67,7 +69,7 @@ function quote(server: Server, installmentId: string): object {
     return {
       installmentId,
       line: null,
-      error: "Mensalidade 2/12: estorne parte do recebimento.",
+      error: "Mensalidade 2/12: cancele parte do recebimento.",
       guidance: {
         code: "CANCEL_RECEIPTS",
         amountCents: ASKED_CENTS,
@@ -89,6 +91,26 @@ function quote(server: Server, installmentId: string): object {
   };
 }
 
+/** The negotiation can only go once the receipt it left without room was cancelled. */
+function agreement(server: Server): object {
+  const blocked = server.reversals.length === 0;
+  const receipt = { paymentEntryId: RECEIPT, paymentAllocationId: PART, date: "2026-10-05" };
+  return {
+    id: id("30"),
+    reason: "Prazo combinado",
+    actorName: "Secretaria",
+    reductionCents: 0,
+    sequenceNumber: 2,
+    origin: "TUITION",
+    effectiveDate: "2026-10-01",
+    previousDueDate: "2026-09-30",
+    newDueDate: "2026-10-20",
+    blocker: blocked ? "Cancele esse recebimento primeiro." : null,
+    receiptsToCancel: blocked ? [{ ...receipt, amountCents: HELD_CENTS }] : [],
+    balanceAfterCents: blocked ? null : HELD_CENTS,
+  };
+}
+
 function answering(server: Server): Answer {
   return (path, input) => {
     if (path === "finance.previewPayments") {
@@ -101,6 +123,7 @@ function answering(server: Server): Answer {
       const paging = { page: 1, pageSize: 25, pageCount: 1, total: rows.length };
       return { data: { view: "all", rows, counts, ...paging } };
     }
+    if (path === "finance.treatmentUndoOptions") return { data: agreement(server) };
     if (path === "finance.paymentReversalOptions")
       return {
         data: {
@@ -170,4 +193,30 @@ void it("cancels what the guidance asks for and goes back to the payment", async
   // The form underneath was not sent along with the one on top of it.
   assert.equal(server.confirmed, 0);
   assert.match(page(), /Registrar R\$ 230,00/u);
+});
+
+void it("leads from a negotiation that cannot be undone to the receipt in its way", async () => {
+  const server: Server = { reversals: [], confirmed: 0 };
+  unmount = await mount(
+    <UndoTreatmentDialog
+      installmentId={SETTLED.installmentId}
+      studentId={id("01")}
+      onClose={() => {}}
+    />,
+    answering(server),
+  );
+  await waitFor("the receipt in the way", () =>
+    /Cancelar R\$ 250,00 do recebimento de 05\/10\/2026/u.test(page()),
+  );
+  assert.equal(document.querySelector("#undo-treatment-reason"), null);
+  await settle(() => press("Cancelar R$"));
+  await waitFor("the receipt", () => /Confirmar cancelamento/u.test(page()));
+  await settle(() => press("Confirmar cancelamento"));
+  await waitFor("the negotiation can go", () =>
+    Boolean(document.querySelector("#undo-treatment-reason")),
+  );
+  assert.deepEqual(server.reversals[0]?.allocations, [
+    { paymentAllocationId: PART, amountCents: HELD_CENTS },
+  ]);
+  assert.doesNotMatch(page(), /Cancele esse recebimento|Cancelar R\$/u);
 });

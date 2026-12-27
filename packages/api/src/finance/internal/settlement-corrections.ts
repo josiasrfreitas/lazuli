@@ -71,7 +71,7 @@ async function reconcileItems(
     });
     if (creditCents > 0)
       throw badRequest(
-        `Parcela ${item.sequenceNumber}: os recebimentos que restam passariam do valor da parcela. Estorne primeiro o recebimento mais recente dela.`,
+        `Parcela ${item.sequenceNumber}: os recebimentos que restam passariam do valor da parcela. Cancele primeiro o recebimento mais recente dela.`,
       );
     const current = item.adjustments.filter((row) => isBackdatedCorrection(row));
     if (

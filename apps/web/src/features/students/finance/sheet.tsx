@@ -1,10 +1,14 @@
 "use client";
 import { useCallback, useEffect, useState, type ReactElement, type RefObject } from "react";
+import { hasReceipt, type LedgerKind } from "@lazuli/domain/student-ledger";
 import { Button, DialogTitle } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
+import { SessionExpired } from "../../shared/session-expired";
 import copyPt from "../../../i18n/pt";
+import { dateWaits } from "./inputs";
 import { Conditions, Continuity } from "./sheet-parts";
+import { ExtraRows, focusLine } from "./sheet-extras";
 import { SheetRows } from "./sheet-rows";
 import {
   enrollmentFrom,
@@ -18,12 +22,13 @@ import {
   unfinished,
   withAgreement,
   withOffer,
+  type Missing,
   type SheetState,
   type SheetTotals,
 } from "./sheet-state";
 import { useSchoolTerms } from "./school-terms";
 import { useLedger, useStore, type SheetTarget } from "./store";
-import { KIND_LABEL, enrollmentName, plural } from "./texts";
+import { enrollmentName, plural } from "./texts";
 import styles from "./sheet.module.css";
 
 const TITLE = {
@@ -54,6 +59,7 @@ export default function EnrollmentSheet({
   const ledger = useLedger();
   const { mode, enrollmentId } = target;
   const [initial] = useState(() => initialSheet(ledger, target, today));
+  const [known] = useState(() => new Set(initial.rows.map(({ id }) => id)));
   const [state, write] = useState<SheetState>(() => {
     if (draft?.target.mode === mode && draft.target.enrollmentId === enrollmentId)
       return draft.state;
@@ -85,7 +91,7 @@ export default function EnrollmentSheet({
     state.agreed && !ledger.details.payer && !source?.contractId && state.payer === null;
   const half = unfinished(state, initial);
   let missing: string | null = null;
-  if (half) missing = formatMessage(copyPt.ledgerStillToFill, KIND_LABEL[half.kind]);
+  if (half) missing = missingWords(half);
   else if (payerMissing) missing = copyPt.chargePayerMissing;
   const blocked = missing !== null || outsideRoom(state) !== null;
   const submit = (): void => {
@@ -113,10 +119,11 @@ export default function EnrollmentSheet({
   return (
     <form
       className={styles.sheet}
+      data-paid={state.rows.some((row) => hasReceipt(row)) || undefined}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (!locked && !blocked) submit();
+        if (!locked && !blocked && !dateWaits(event.currentTarget)) submit();
       }}
     >
       <div className={styles.rail}>
@@ -139,12 +146,21 @@ export default function EnrollmentSheet({
         <Total before={fixing ? sheetTotals(initial) : null} totals={totals} />
       </div>
       <div className={styles.stage}>
-        <SheetRows fixing={fixing} setState={setState} state={state} />
+        <SheetRows fixing={fixing} setState={setState} state={state}>
+          <ExtraRows
+            contractId={source?.contractId ?? null}
+            fixing={fixing}
+            known={known}
+            renewing={mode === "renew"}
+            setState={setState}
+            state={state}
+          />
+        </SheetRows>
         <footer>
           {readOnly && !missing ? (
             <p>{copyPt.ledgerReadOnly}</p>
           ) : (
-            <FootNote fixing={fixing} missing={missing} state={state} />
+            <FootNote fixing={fixing} line={half?.id ?? null} missing={missing} state={state} />
           )}
           <Button disabled={saving} onClick={close} size="sm" type="button" variant="ghost">
             {dirty ? copyPt.ledgerKeepDraft : copyPt.close}
@@ -163,6 +179,32 @@ export default function EnrollmentSheet({
   );
 }
 
+function missingWords({ kind, what }: Missing): string {
+  if (what === "book") return copyPt.ledgerMissingBook;
+  if (what === "reason") return copyPt.ledgerMissingReason;
+  if (kind === "MATERIAL") return copyPt.ledgerMissingBookAmount;
+  return kind === "OTHER" ? copyPt.ledgerMissingLooseAmount : copyPt.ledgerMissingFeeAmount;
+}
+
+const EXTRA_WORDS: [LedgerKind, readonly [string, string]][] = [
+  ["MATERIAL", [copyPt.ledgerOneBook, copyPt.formatBooks]],
+  ["ENROLLMENT_FEE", [copyPt.enrollmentFee, copyPt.ledgerManyFees]],
+  ["OTHER", [copyPt.ledgerOneLoose, copyPt.ledgerManyLoose]],
+];
+/** One line for each kind: which book is which is already beside it. */
+function linesOf({ count, tuition, extras, received }: SheetTotals): [string, number][] {
+  const lines: [string, number][] = [
+    [plural(count, [copyPt.ledgerTuitionOne, copyPt.formatTuitionCount]), tuition],
+  ];
+  for (const [kind, words] of EXTRA_WORDS) {
+    const some = extras.filter((row) => row.kind === kind);
+    const cents = some.reduce((all, row) => all + row.cents, 0);
+    if (some.length > 0) lines.push([plural(some.length, words), cents]);
+  }
+  if (received > 0) lines.push([copyPt.ledgerAlreadyReceived, received]);
+  return lines;
+}
+
 function Total({
   totals,
   before,
@@ -173,24 +215,12 @@ function Total({
   return (
     <div aria-live="polite" className={styles.total}>
       <dl>
-        <div>
-          <dt>{plural(totals.count, [copyPt.ledgerTuitionOne, copyPt.formatTuitionCount])}</dt>
-          <dd>{money(totals.tuition)}</dd>
-        </div>
-        {totals.extras.map(({ id, kind, name, cents }) => (
-          <div key={id}>
-            <dt>
-              {kind === "MATERIAL" ? `${KIND_LABEL[kind]} ${name}` : name || KIND_LABEL[kind]}
-            </dt>
+        {linesOf(totals).map(([label, cents]) => (
+          <div key={label}>
+            <dt>{label}</dt>
             <dd>{money(cents)}</dd>
           </div>
         ))}
-        {totals.received > 0 ? (
-          <div>
-            <dt>{copyPt.ledgerAlreadyReceived}</dt>
-            <dd>{money(totals.received)}</dd>
-          </div>
-        ) : null}
       </dl>
       <p>
         <span>{copyPt.ledgerEnrollmentTotal}</span>
@@ -210,12 +240,16 @@ function FootNote({
   state,
   fixing,
   missing,
+  line,
 }: {
   state: SheetState;
   fixing: boolean;
   missing: string | null;
+  /** The line it is missing from. */
+  line: string | null;
 }): ReactElement {
-  const { failure } = useStore();
+  const { failure, dismiss } = useStore();
+  if (failure === "signed-out") return <SessionExpired onSignedIn={dismiss} />;
   if (failure)
     return (
       <p data-failed role="alert">
@@ -226,7 +260,18 @@ function FootNote({
   let text: string = fixing ? copyPt.ledgerReceiptsFollow : "";
   if (tuitionIn(state.rows).length > 0 && !state.monthly) text = copyPt.ledgerNoAmountYet;
   if (loose > 0) text = plural(loose, [copyPt.ledgerLooseGoesOne, copyPt.ledgerLooseGoesMany]);
-  return <p>{missing ?? text}</p>;
+  if (!missing || !line) return <p>{missing ?? text}</p>;
+  return (
+    <p>
+      <button
+        className={styles.again}
+        onClick={(event) => focusLine(event.currentTarget.closest("form"), line)}
+        type="button"
+      >
+        {missing}
+      </button>
+    </p>
+  );
 }
 
 /** A class only suggested is not something the person would lose by closing. */

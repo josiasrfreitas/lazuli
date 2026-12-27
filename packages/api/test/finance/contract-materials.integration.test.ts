@@ -381,8 +381,11 @@ void it("charges the cash price once and never grants tuition punctuality discou
       status: "INADIMPLENTE",
       now: NOW,
     });
-    // The contracts listing tracks tuition only; material debt remains in student finance.
-    assert.deepEqual(overdue.rows, []);
+    // A late book counts too, with no tuition left to pay.
+    assert.deepEqual(
+      overdue.rows.map((row) => [row.id, row.overdueTodayCents]),
+      [[contract.id, 66_420]],
+    );
     const studentFinance = await service.studentSummary({ studentId: values.studentId, now: NOW });
     assert.equal(studentFinance.overdueCents, 66420);
     // Closing educational service does not forgive or prevent collection of the acquired book.
