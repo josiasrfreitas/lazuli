@@ -193,6 +193,7 @@ function ExtraRow({
         </td>
         <LineCells
           free={free}
+          open={!free && !row.canceled && row.cents === 0}
           onAmount={(cents) => setState((now) => withPrice(now, row.id, cents))}
           onDue={(due) => {
             if (due) setState((now) => patched(now, row.id, { due }));

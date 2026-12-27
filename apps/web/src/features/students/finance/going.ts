@@ -137,16 +137,20 @@ export function suggested(data: Continuity, state: SheetState): SheetState {
   return choose(state, study, { kind, room, today: data.today, byHand: false });
 }
 
-/** When, with whom and how many seats: what tells one class from another. */
-export function roomDetail(room: NextClass, first: NextClass | null): string {
+/** When and with whom; then the seats and what it is. Each part stays whole when the line breaks. */
+export function roomDetail(room: NextClass, first: NextClass | null): [string, string] {
   const seats = room.capacity - room.taken;
   return [
-    room.slots.length > 0 ? compactSchedule(room.slots) : copyPt.timetableToSet,
-    room.teacher ?? copyPt.continuityNoTeacher,
-    room.full ? copyPt.ledgerRoomFull : plural(seats, [copyPt.ledgerSeat, copyPt.ledgerSeats]),
-    ...(room.classId ? [] : [copyPt.ledgerRoomPlanned]),
-    ...(room.key === first?.key ? [copyPt.ledgerRoomSuggested] : []),
-  ].join(" · ");
+    [
+      room.slots.length > 0 ? compactSchedule(room.slots) : copyPt.timetableToSet,
+      room.teacher ?? copyPt.continuityNoTeacher,
+    ].join(" · "),
+    [
+      room.full ? copyPt.ledgerRoomFull : plural(seats, [copyPt.ledgerSeat, copyPt.ledgerSeats]),
+      ...(room.classId ? [] : [copyPt.ledgerRoomPlanned]),
+      ...(room.key === first?.key ? [copyPt.ledgerRoomSuggested] : []),
+    ].join(" · "),
+  ];
 }
 type Result = RouterOutputs["continuity"]["read"]["studies"][number];
 const score = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });

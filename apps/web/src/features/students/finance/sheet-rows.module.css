@@ -16,6 +16,7 @@
 }
 
 .past p {
+  text-wrap: balance;
   color: var(--muted-foreground);
 }
 
@@ -37,7 +38,7 @@
 
 .scroll {
   min-height: 0;
-  flex: 1;
+  flex: 0 1 auto;
   overflow-y: auto;
   background:
     linear-gradient(var(--popover), var(--popover)) bottom / 100% 1.5rem no-repeat local,
@@ -83,19 +84,19 @@
 }
 
 .rows .grips {
-  width: 1.75rem;
+  width: 1.625rem;
 }
 
 .rows .day,
 .rows .sum {
-  width: 7rem;
+  width: 6.75rem;
 }
 
 /* Over the text of the fields, not over their edge. */
 .rows th.day,
 .rows th.sum,
 [data-paid] .rows th.happened {
-  padding-left: 0.875rem;
+  padding-left: 0.8125rem;
 }
 
 .rows .tick {
@@ -117,8 +118,17 @@
     padding var(--lz-duration-slow) var(--lz-ease-standard);
 }
 
+[data-paid] .rows .day,
+[data-paid] .rows .sum,
 [data-paid] .rows .happened {
-  width: 7rem;
+  width: 6.25rem;
+}
+
+[data-paid] .rows th.tick {
+  width: 2.75rem;
+}
+
+[data-paid] .rows .happened {
   padding-inline: 0.25rem;
 }
 
@@ -132,6 +142,7 @@
 
 /* Values read as a list; the field shows itself when the pointer or the focus arrives. */
 .rows td input {
+  padding-inline: 0.5rem;
   border-color: transparent;
   background: transparent;
 }
@@ -153,6 +164,40 @@
 .named [data-slot="badge"]:focus-within {
   border-color: var(--input);
   background: var(--field);
+}
+
+/* A long name takes another line; the way to clear it lies over its end instead of beside it. */
+.named [data-slot="badge"] {
+  position: relative;
+  height: auto;
+  min-height: var(--lz-control-sm);
+}
+
+.named [data-slot="badge"] > span {
+  overflow: visible;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.named [data-slot="badge"] > button {
+  position: absolute;
+  right: 0.125rem;
+  background: var(--field);
+}
+
+/* The amount it still needs shows its field without waiting for the pointer. */
+.rows td[data-open] input {
+  max-width: 5.75rem;
+  border-color: var(--warning);
+}
+
+.rows td[data-open] input::placeholder {
+  color: var(--warning);
+}
+
+.rows .named input {
+  padding-left: 0.625rem;
 }
 
 .named input[data-optional]::placeholder {
@@ -288,6 +333,20 @@
   scrollbar-gutter: stable;
 }
 
+.seen {
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  padding: 0.125rem 1.25rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.seen + .extras {
+  border-top: 0;
+}
+
 .add {
   display: flex;
   flex-shrink: 0;
@@ -324,6 +383,10 @@
 
 /* A line of the table becomes a small block: name above, then the fields; what came in below. */
 @media (max-width: 40rem) {
+  .what {
+    display: none;
+  }
+
   .rows thead {
     display: none;
   }
@@ -332,7 +395,7 @@
     display: grid;
     align-items: center;
     border-bottom: 1px solid var(--border-subtle);
-    grid-template-columns: 1.75rem minmax(0, 1fr) 6.5rem 6rem 2rem 1.75rem;
+    grid-template-columns: 1.625rem minmax(0, 1fr) 6.25rem 6rem 2.25rem 1.75rem;
     padding-block: 0.25rem;
   }
 
@@ -384,7 +447,7 @@
 
   .rows .named ~ td:nth-child(3) > * {
     width: 6.5rem;
-    margin-left: -0.375rem;
+    margin-left: -0.6875rem;
   }
 
   .rows .named ~ td:nth-child(8) {
@@ -424,6 +487,25 @@
 
   .past > div {
     margin-left: 0;
+  }
+
+  .scroll,
+  .extras {
+    padding-inline: 0.75rem;
+  }
+
+  /* No header above the marks here, so each one says what it is. */
+  .rows td.tick {
+    display: grid;
+    justify-items: center;
+    padding-inline: 0;
+  }
+
+  .rows td.tick::after {
+    color: var(--muted-foreground);
+    content: attr(data-label);
+    font-size: 0.6875rem;
+    line-height: 1.2;
   }
 }
 

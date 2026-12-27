@@ -86,7 +86,7 @@ export function additionOf(form: AddForm, scope: Scope): Addition {
         book.stageId && {
           books: [
             {
-              stageId: book.stageId,
+              stageIds: [book.stageId],
               chargeIds: rows.map(({ id }) => id),
               ...(free && { scholarshipAgreement: reason }),
             },

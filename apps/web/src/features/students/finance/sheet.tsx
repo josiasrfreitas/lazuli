@@ -179,10 +179,10 @@ export default function EnrollmentSheet({
   );
 }
 
-function missingWords({ kind, what }: Missing): string {
+function missingWords({ kind, what, name }: Missing): string {
   if (what === "book") return copyPt.ledgerMissingBook;
-  if (what === "reason") return copyPt.ledgerMissingReason;
-  if (kind === "MATERIAL") return copyPt.ledgerMissingBookAmount;
+  if (what === "reason") return formatMessage(copyPt.ledgerMissingReason, name);
+  if (name) return formatMessage(copyPt.ledgerMissingAmountOf, name);
   return kind === "OTHER" ? copyPt.ledgerMissingLooseAmount : copyPt.ledgerMissingFeeAmount;
 }
 
@@ -192,16 +192,24 @@ const EXTRA_WORDS: [LedgerKind, readonly [string, string]][] = [
   ["OTHER", [copyPt.ledgerOneLoose, copyPt.ledgerManyLoose]],
 ];
 /** One line for each kind: which book is which is already beside it. */
-function linesOf({ count, tuition, extras, received }: SheetTotals): [string, number][] {
-  const lines: [string, number][] = [
-    [plural(count, [copyPt.ledgerTuitionOne, copyPt.formatTuitionCount]), tuition],
+function linesOf({ count, tuition, extras, received }: SheetTotals): [string, string][] {
+  const lines: [string, string][] = [
+    [plural(count, [copyPt.ledgerTuitionOne, copyPt.formatTuitionCount]), money(tuition)],
   ];
   for (const [kind, words] of EXTRA_WORDS) {
     const some = extras.filter((row) => row.kind === kind);
     const cents = some.reduce((all, row) => all + row.cents, 0);
-    if (some.length > 0) lines.push([plural(some.length, words), cents]);
+    const open = some.filter((row) => row.open).length;
+    const label = plural(some.length, words);
+    if (some.length === 0) continue;
+    if (open === some.length) lines.push([label, copyPt.ledgerNoAmount]);
+    else
+      lines.push([
+        open > 0 ? formatMessage(copyPt.ledgerSomeNoAmount, label, open) : label,
+        money(cents),
+      ]);
   }
-  if (received > 0) lines.push([copyPt.ledgerAlreadyReceived, received]);
+  if (received > 0) lines.push([copyPt.ledgerAlreadyReceived, money(received)]);
   return lines;
 }
 
@@ -212,18 +220,19 @@ function Total({
   totals: SheetTotals;
   before: SheetTotals | null;
 }): ReactElement {
+  const partial = totals.extras.some(({ open }) => open);
   return (
     <div aria-live="polite" className={styles.total}>
       <dl>
-        {linesOf(totals).map(([label, cents]) => (
+        {linesOf(totals).map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
-            <dd>{money(cents)}</dd>
+            <dd>{value}</dd>
           </div>
         ))}
       </dl>
       <p>
-        <span>{copyPt.ledgerEnrollmentTotal}</span>
+        <span>{partial ? copyPt.ledgerTotalSoFar : copyPt.ledgerEnrollmentTotal}</span>
         <strong key={totals.total}>{money(totals.total)}</strong>
         {totals.onTime === totals.total ? null : (
           <small>{formatMessage(copyPt.ledgerAlwaysOnTime, money(totals.onTime))}</small>

@@ -442,16 +442,22 @@ export function rearranged(state: SheetState, id: string, to: number): SheetStat
   const next = extras.toSpliced(from, 1).toSpliced(to, 0, extras[from]!);
   return { ...state, rows: [...state.rows.filter(({ kind }) => kind === "TUITION"), ...next] };
 }
-export type Missing = { id: string; kind: LedgerKind; what: "book" | "amount" | "reason" };
+export type Missing = {
+  id: string;
+  kind: LedgerKind;
+  name: string;
+  what: "book" | "amount" | "reason";
+};
 /** What the first unfinished new line lacks, in the order it is written. */
 export function unfinished(state: SheetState, known: SheetState): Missing | null {
   const before = new Set(known.rows.map(({ id }) => id));
   for (const { id, kind, cents, description } of state.rows) {
     if (kind === "TUITION" || before.has(id)) continue;
-    if (kind === "MATERIAL" && !description.trim()) return { id, kind, what: "book" };
+    const line = { id, kind, name: description.trim() };
+    if (kind === "MATERIAL" && !description.trim()) return { ...line, what: "book" };
     const why = state.gifts[id];
-    if (cents === 0 && why === undefined) return { id, kind, what: "amount" };
-    if (cents === 0 && (why ?? "").trim().length < REASON) return { id, kind, what: "reason" };
+    if (cents === 0 && why === undefined) return { ...line, what: "amount" };
+    if (cents === 0 && (why ?? "").trim().length < REASON) return { ...line, what: "reason" };
   }
   return null;
 }
@@ -473,8 +479,15 @@ export function extrasOf(state: SheetState): LedgerExtras {
     if (!stageId) return [];
     const why = state.gifts[id];
     return why === undefined
-      ? [{ stageId, chargeIds: [id] }]
-      : [{ stageId, chargeIds: [], enrollmentId: state.id, scholarshipAgreement: why.trim() }];
+      ? [{ stageIds: [stageId], chargeIds: [id] }]
+      : [
+          {
+            stageIds: [stageId],
+            chargeIds: [],
+            enrollmentId: state.id,
+            scholarshipAgreement: why.trim(),
+          },
+        ];
   });
   const from = classes[0]?.from;
   return {
@@ -571,7 +584,8 @@ export function ledgerFrom(
 export type SheetTotals = {
   tuition: number;
   count: number;
-  extras: { id: string; kind: LedgerKind; name: string; cents: number }[];
+  /** `open` is still without its amount, so it is not in the total yet. */
+  extras: { id: string; kind: LedgerKind; name: string; cents: number; open: boolean }[];
   total: number;
   onTime: number;
   received: number;
@@ -588,7 +602,13 @@ export function sheetTotals(state: SheetState): SheetTotals {
     count: tuition.length,
     extras: active
       .filter(({ kind }) => kind !== "TUITION")
-      .map(({ id, kind, description, cents }) => ({ id, kind, name: description, cents })),
+      .map(({ id, kind, description, cents }) => ({
+        id,
+        kind,
+        name: description,
+        cents,
+        open: cents === 0 && !(id in state.gifts),
+      })),
     total,
     onTime: total - (state.terms.punctuality ?? 0) * tuition.length,
     received: active.reduce((all, row) => all + receivedOf(row), 0),
