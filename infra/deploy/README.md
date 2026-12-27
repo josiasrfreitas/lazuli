@@ -149,6 +149,17 @@ Ordem do deploy:
 5. Parar web/worker antigos, guardar containers anteriores e iniciar os novos.
 6. Conferir `/login`, registro inicial do worker no Hatchet e HTTPS público.
 
+Na primeira versão com `InstallmentAdjustment.role`, rodar no host depois do passo 6:
+
+```bash
+docker exec lazuli-web node infra/deploy/link-adjustments.mjs
+```
+
+O script liga os lançamentos antigos, e os que a versão anterior gravou depois da migração, ao
+recebimento ou à negociação que os criou. Só preenche vínculos vazios, em lotes curtos, e pode ser
+repetido a qualquer momento. Até ele imprimir `PASS`, não estornar recebimentos nem desfazer
+negociações anteriores à troca. Se houver rollback, repetir depois da nova troca.
+
 Há breve indisponibilidade durante a troca. Em falha de startup/healthcheck, o script
 restaura os containers anteriores. **Não desfaz migrações:** elas precisam ser compatíveis
 com a versão anterior. Falhas de migração param o deploy antes da troca de containers.

@@ -1274,6 +1274,9 @@ model PaymentAllocation {
   amountCents    Int       @map("amount_cents")
   /// Staff granted the punctuality discount, even if this receipt alone did not settle.
   grantsPunctuality Boolean @default(false) @map("grants_punctuality")
+  /// Staff typed the interest, zero included, or forgave every charge open on this receipt.
+  replacesInterest  Boolean @default(false) @map("replaces_interest")
+  forgivesCharges   Boolean @default(false) @map("forgives_charges")
   adjustments    InstallmentAdjustment[]
   createdById    String?   @map("created_by_id") @db.Uuid
   updatedById    String?   @map("updated_by_id") @db.Uuid
