@@ -58,6 +58,8 @@ const independentOperations = new Set([
   "finance.largestExpenses",
   "finance.moneySeries",
   "finance.overdueList",
+  // The whole finance page is this read: a slower one beside it must not hold it.
+  "finance.studentLedger",
   "finance.payablesPosition",
   "finance.upcoming",
   "dashboard.pedagogicalRetention",

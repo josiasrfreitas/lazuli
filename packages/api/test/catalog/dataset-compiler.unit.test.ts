@@ -76,7 +76,7 @@ payerId payerName payer_id payment payment_allocation_id payment_entry_id paymen
 payment_reversal_id payment_reversals punctuality_discount_pct quoted_installments reversal reversal_line
 scheduleTotal schedule_totals sequenceNumber sequence_number status student_id suspendedUntil suspended_until waived_at`;
 const projectionNames =
-  "mes pagador pagador_id pagadores parcelas previsto saldo forecast forecastCents chargeCents chargeSource command_id description charges has_charges charge_only bool_or type false in new_due_date";
+  "mes pagador pagador_id pagadores parcelas previsto saldo forecast forecastCents chargeCents chargeSource command_id description charges has_charges charge_only bool_or type false in new_due_date agreed_terms filter fixed_discount jsonb_exists numeric role";
 const syntax = `and as by case coalesce count date date_trunc desc distinct else end exists float8 from
 greatest group inner integer is join json_build_object left limit max not null on or order round select
 sum then to_char true when where with`;

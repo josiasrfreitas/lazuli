@@ -1,0 +1,230 @@
+import { quoteSettlement } from "../payment-settlement.js";
+import { settlementKnownOn } from "../settlement-corrections.js";
+import { accountOf, balanceOf, nextRecordedAt, sumOf, type Account } from "./account.js";
+import { daysBetween, lastOnTime } from "./dates.js";
+import { termOf } from "./terms.js";
+import type { Charge, ClassStay, LedgerEnrollment, LedgerFacts } from "./types.js";
+
+const DAYS_PER_MONTH = 30;
+
+export function byDate(rows: readonly Charge[]): Charge[] {
+  return rows.toSorted((a, b) => a.due.localeCompare(b.due));
+}
+/** Something came in and was not all given back. */
+export function isPaid(charge: Charge): boolean {
+  return charge.receipts.some(({ cents }) => cents > 0);
+}
+/** Written as received, even while its amount is still being typed. */
+export function hasReceipt(charge: Charge): boolean {
+  return charge.receipts.length > 0;
+}
+export function receivedOf(charge: Charge): number {
+  return charge.receipts.reduce((sum, { cents }) => sum + cents, 0);
+}
+export function creditOf({ credits }: Pick<Charge, "credits">): number {
+  return credits.reduce((sum, { cents }) => sum + cents, 0);
+}
+export function enrollmentOf(
+  charge: Pick<Charge, "enrollmentId">,
+  enrollments: readonly LedgerEnrollment[],
+): LedgerEnrollment | undefined {
+  return enrollments.find(({ id }) => id === charge.enrollmentId);
+}
+
+export function tuitionOf(rows: readonly Charge[], enrollmentId: string): Charge[] {
+  return byDate(
+    rows.filter(
+      (row) => row.kind === "TUITION" && row.enrollmentId === enrollmentId && !row.canceled,
+    ),
+  );
+}
+export function openTuition(rows: readonly Charge[], enrollmentId: string): Charge[] {
+  return tuitionOf(rows, enrollmentId).filter((row) => !isPaid(row));
+}
+
+export type Place = { at: number; of: number };
+/**
+ * "3 de 12" for every tuition, enrollment by enrollment. A cancelled installment keeps its number,
+ * so ending an enrollment never renames the ones that were paid.
+ */
+export function placesOf(rows: readonly Charge[]): Map<string, Place> {
+  const groups = new Map<string | null, string[]>();
+  for (const { id, kind, enrollmentId } of byDate(rows)) {
+    if (kind !== "TUITION") continue;
+    const group = groups.get(enrollmentId);
+    if (group) group.push(id);
+    else groups.set(enrollmentId, [id]);
+  }
+  const places = new Map<string, Place>();
+  for (const group of groups.values())
+    for (const [index, id] of group.entries()) places.set(id, { at: index + 1, of: group.length });
+  return places;
+}
+
+/** The agreed amount less the discount that never depends on the day, and less any credit. */
+export function baseOf(charge: Charge, enrollment: LedgerEnrollment | undefined): number {
+  const discount = termOf(charge, enrollment, "discount") ?? 0;
+  return Math.max(0, charge.cents - discount - creditOf(charge));
+}
+
+/** Paid only in part: something of the charge, or of its late fee and interest, is still owed. */
+export function isPartial(account: Account): boolean {
+  const { charge } = account;
+  return isPaid(charge) && !charge.canceled && balanceOf(account) > 0;
+}
+/** What is still open of the charge itself after a payment that did not cover it. */
+export function remainingOf(account: Account): number {
+  if (!isPartial(account)) return 0;
+  return Math.max(0, balanceOf(account) - (account.charge.settled?.pending ?? 0));
+}
+/** Whether money can still come in for it. */
+export function takesMoney(account: Account): boolean {
+  return !account.charge.canceled && (!isPaid(account.charge) || isPartial(account));
+}
+
+export type Expected = {
+  /** What is open of the charge itself. */
+  base: number;
+  /** The discount this payment has, or that could still be granted once it is late. */
+  punctual: number;
+  lateFee: number;
+  interest: number;
+  /** The part of `lateFee` that nobody recorded yet: agreed, and up to who receives to take. */
+  suggestedFee: number;
+  /** Interest since the last fact, which this payment records. */
+  newInterest: number;
+  days: number;
+  late: boolean;
+  total: number;
+};
+/**
+ * What is owed when the money comes in on this day: the same quote, over the same dated facts, that
+ * the server charges by (decision 0027). Only the agreed late fee is added to it.
+ */
+export function expectedOn({ charge, enrollment, history }: Account, on: string): Expected {
+  const input = settlementKnownOn(history, on);
+  const quote = quoteSettlement(input);
+  const { settlementCents, outstandingChargesCents: owed, newInterestCents } = quote;
+  const late = Boolean(on) && on > lastOnTime(charge.due);
+  const agreedFee = termOf(charge, enrollment, "lateFee") ?? 0;
+  const paidFee = charge.settled?.lateFee ?? 0;
+  // The late fee is charged once: with the first money that comes in late, even if it went back.
+  const fees = history.chargeAdjustments.filter(({ mark }) => mark === "lateFee");
+  const charged = paidFee > 0 || fees.length > 0;
+  const suggestedFee = late && !charged && settlementCents > 0 ? agreedFee : 0;
+  const chargedFee = fees.length > 0 ? sumOf(fees) : agreedFee;
+  const pendingFee = charged ? Math.min(owed, Math.max(0, chargedFee - paidFee)) : 0;
+  const punctual = late
+    ? quoteSettlement({ ...input, grantDiscountAnyDate: true }).discountCents
+    : quote.discountCents;
+  const paidOn = charge.receipts.at(-1)?.on ?? "";
+  return {
+    base: settlementCents + quote.discountCents - owed,
+    punctual,
+    lateFee: suggestedFee + pendingFee,
+    interest: owed - pendingFee,
+    suggestedFee,
+    newInterest: newInterestCents,
+    days: late ? Math.max(0, daysBetween(paidOn > charge.due ? paidOn : charge.due, on)) : 0,
+    late,
+    total: settlementCents + suggestedFee,
+  };
+}
+export function monthlyInterest(interest: number, days: number): number {
+  return days > 0 ? Math.round((interest * DAYS_PER_MONTH) / days) : interest;
+}
+
+/** More time to pay: what the delay cost so far stays owed, and nothing else runs until `due`. */
+export function giveMoreTime<T extends LedgerFacts>(
+  ledger: T,
+  charge: Charge,
+  { due, today }: { due: string; today: string },
+): T {
+  const account = accountOf(ledger, charge);
+  if (!takesMoney(account)) return ledger;
+  const added = expectedOn(account, today).newInterest;
+  const extended = { on: today, owed: (charge.extended?.owed ?? 0) + added, from: due };
+  const settled = charge.settled && {
+    ...charge.settled,
+    pending: charge.settled.pending + added,
+  };
+  const charges = ledger.charges.map((row) =>
+    row.id === charge.id ? { ...charge, due, extended, settled } : row,
+  );
+  const { history } = account;
+  const at = { date: today, recordedAt: nextRecordedAt(history) };
+  const posted = { ...at, amountCents: added, sourceId: `term:${today}` };
+  const timeline = {
+    ...history,
+    postedInterest: added > 0 ? [...history.postedInterest, posted] : history.postedInterest,
+    suspensions: [...history.suspensions, { ...at, newDueDate: due }],
+  };
+  return { ...ledger, charges, timelines: { ...ledger.timelines, [charge.id]: timeline } };
+}
+
+export type ChargeStatus = "paid" | "partial" | "late" | "open" | "canceled";
+export function chargeStatus(account: Account, today: string): ChargeStatus {
+  const { charge } = account;
+  if (charge.canceled) return "canceled";
+  if (isPaid(charge)) return isPartial(account) ? "partial" : "paid";
+  return lastOnTime(charge.due) < today ? "late" : "open";
+}
+export function owedToday(account: Account, today: string): number {
+  return takesMoney(account) ? expectedOn(account, today).total : 0;
+}
+
+export type LedgerSummary = {
+  late: number;
+  lateCount: number;
+  next: Charge | null;
+  nextCents: number;
+  /** Everything that came in during the year of `today`. */
+  received: number;
+  /** The charge that has been waiting the longest. */
+  oldest: Charge | null;
+};
+export function ledgerSummary(ledger: LedgerFacts, today: string): LedgerSummary {
+  const summary: LedgerSummary = {
+    late: 0,
+    lateCount: 0,
+    next: null,
+    nextCents: 0,
+    received: 0,
+    oldest: null,
+  };
+  const year = today.slice(0, today.indexOf("-") + 1);
+  for (const charge of byDate(ledger.charges)) {
+    for (const { on, cents } of charge.receipts) if (on.startsWith(year)) summary.received += cents;
+    const account = accountOf(ledger, charge);
+    if (!takesMoney(account)) continue;
+    summary.oldest ??= charge;
+    const owed = expectedOn(account, today).total;
+    // One paid in part is only late once its date passes, like any other.
+    if (lastOnTime(charge.due) >= today) {
+      if (!summary.next) {
+        summary.next = charge;
+        summary.nextCents = owed;
+      }
+    } else {
+      summary.late += owed;
+      summary.lateCount += 1;
+    }
+  }
+  return summary;
+}
+
+export function classNow(
+  { classes }: Pick<LedgerEnrollment, "classes">,
+  today: string,
+): ClassStay | null {
+  const stays = classes.toSorted((a, b) => a.from.localeCompare(b.from));
+  const begun = stays.filter(({ from }) => from <= today);
+  return begun.findLast(({ to }) => to === null || to >= today) ?? begun.at(-1) ?? stays[0] ?? null;
+}
+/** The enrollment whose period covers the date; the newest wins when two do. */
+export function suggestEnrollment(
+  enrollments: readonly LedgerEnrollment[],
+  date: string,
+): LedgerEnrollment | null {
+  return enrollments.findLast(({ start, end }) => date >= start && date <= end) ?? null;
+}

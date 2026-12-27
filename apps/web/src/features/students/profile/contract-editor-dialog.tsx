@@ -21,14 +21,17 @@ import {
   type ScheduleLine,
   type ScheduleSource,
 } from "./contract-schedule-model";
-import { TermsChanges, TermsFields } from "./contract-terms-fields";
+import { TermsChanges, TermsFields, TermsScopeField } from "./contract-terms-fields";
 import {
+  reachText,
   rebaseTerms,
+  scopedPatch,
   termForm,
   termsPatch,
   type ContractTerms,
   type TermErrors,
   type TermForm,
+  type TermsScope,
 } from "./contract-terms-model";
 import { focusUnsettledDate } from "./date-field";
 import type { StudentContract } from "./student-contracts-model";
@@ -97,12 +100,15 @@ function Editor({ contract, today, onClose, base: opened }: EditorProps): ReactE
   const [tried, setTried] = useState(false);
   const [nothing, setNothing] = useState(false);
   const [reason, setReason] = useState("");
+  const [scope, setScope] = useState<TermsScope>("UPCOMING");
   const change = useContractChange(contract.id, {
     base,
     saved: copyPt.scheduleSaved,
     onSaved: onClose,
   });
   const endsOn = typedEnd ?? resultingEnd(lines, source);
+  const reach = change.review?.preview.termsReach;
+  const reached = reach && reachText(reach);
   // Once reviewed, the server has the last word on how far the term goes.
   const summary = scheduleSummary(
     lines,
@@ -141,8 +147,9 @@ function Editor({ contract, today, onClose, base: opened }: EditorProps): ReactE
       return;
     }
     const input = scheduleInput(lines, source, endsOn);
-    if (Object.keys(next.patch).length > 0)
-      input.operations.push({ type: "SET_TERMS", terms: next.patch });
+    const patch = scopedPatch({ before: terms, patch: next.patch }, scope);
+    if (Object.keys(patch).length > 0)
+      input.operations.push({ type: "SET_TERMS", terms: patch, scope });
     const empty = input.operations.length === 0 && !input.extendEndsOn;
     setNothing(empty);
     if (!empty) void change.prepare(input);
@@ -176,6 +183,7 @@ function Editor({ contract, today, onClose, base: opened }: EditorProps): ReactE
           <>
             <RestructureReview preview={change.review.preview} />
             <TermsChanges {...change.review.preview.terms} />
+            {reached && <p>{reached}</p>}
             <NarrativeField
               name={REASON}
               label={copyPt.scheduleReasonOptional}
@@ -222,15 +230,25 @@ function Editor({ contract, today, onClose, base: opened }: EditorProps): ReactE
               </fieldset>
             )}
             {tab === "terms" && (
-              <TermsFields
-                form={form}
-                errors={errors}
-                disabled={change.pending}
-                onChange={(next) => {
-                  setNothing(false);
-                  setForm(next);
-                }}
-              />
+              <>
+                <TermsFields
+                  form={form}
+                  errors={errors}
+                  disabled={change.pending}
+                  onChange={(next) => {
+                    setNothing(false);
+                    setForm(next);
+                  }}
+                />
+                <TermsScopeField
+                  scope={scope}
+                  disabled={change.pending}
+                  onScope={(next) => {
+                    setNothing(false);
+                    setScope(next);
+                  }}
+                />
+              </>
             )}
           </>
         )}

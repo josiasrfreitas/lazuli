@@ -18,7 +18,9 @@ void test("interest left without a term asks only the gross amount, until the un
     const { service, contractId } = scene;
     const id = scene.ids[0]!;
     assert.deepEqual(await owed(scene, { id, on: TODAY }), { principal: 50_000, charges: 1_000 });
-    await scene.confirm([{ type: "SET_TERMS", terms: { interestRatePctMonthly: null } }]);
+    await scene.confirm([
+      { type: "SET_TERMS", scope: "ALL", terms: { interestRatePctMonthly: null } },
+    ]);
     assert.deepEqual(await owed(scene, { id, on: TODAY }), { principal: 50_000, charges: 0 });
     const cleared = await service.contractTerms(contractId);
     assert.deepEqual([cleared.interestRatePctMonthly, cleared.punctualityDiscountPct], [null, 10]);
@@ -37,7 +39,9 @@ void test("punctuality left without a term gives no discount and does not come b
       where: { id: contractId },
       data: { standardPunctualityDiscountPct: 10 },
     });
-    await scene.confirm([{ type: "SET_TERMS", terms: { punctualityDiscountPct: null } }]);
+    await scene.confirm([
+      { type: "SET_TERMS", scope: "ALL", terms: { punctualityDiscountPct: null } },
+    ]);
     const cleared = await service.contractTerms(contractId);
     assert.deepEqual(
       [cleared.punctualityDiscountPct, cleared.standardPunctualityDiscountPct],
@@ -51,10 +55,14 @@ void test("punctuality left without a term gives no discount and does not come b
 void test("zero and no term are different and one can replace the other", async () => {
   await scenario({ ...overdue, interestPct: 0 }, async (scene) => {
     const { service, contractId } = scene;
-    await scene.confirm([{ type: "SET_TERMS", terms: { interestRatePctMonthly: null } }]);
+    await scene.confirm([
+      { type: "SET_TERMS", scope: "ALL", terms: { interestRatePctMonthly: null } },
+    ]);
     const cleared = await service.contractTerms(contractId);
     assert.equal(cleared.interestRatePctMonthly, null);
-    await scene.confirm([{ type: "SET_TERMS", terms: { interestRatePctMonthly: 0 } }]);
+    await scene.confirm([
+      { type: "SET_TERMS", scope: "ALL", terms: { interestRatePctMonthly: 0 } },
+    ]);
     const zero = await service.contractTerms(contractId);
     assert.equal(zero.interestRatePctMonthly, 0);
   });

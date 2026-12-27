@@ -133,6 +133,8 @@ enum InstallmentAdjustmentRole {
   AGREEMENT_FORGIVENESS
   BACKDATED_INTEREST
   BACKDATED_FORGIVENESS
+  RECEIPT_WRITE_OFF
+  FIXED_DISCOUNT
 }
 
 enum PaymentReversalKind {
@@ -214,6 +216,10 @@ model User {
   createdOrderBeneficiaries     OrderBeneficiary[]      @relation("OrderBeneficiaryCreator")
   updatedOrderBeneficiaries     OrderBeneficiary[]      @relation("OrderBeneficiaryUpdater")
   createdInstallments           Installment[]           @relation("InstallmentCreator")
+  createdRegistrations          Registration[]          @relation("RegistrationCreator")
+  updatedRegistrations          Registration[]          @relation("RegistrationUpdater")
+  studentLedgerChanges          StudentLedgerChange[]   @relation("StudentLedgerChangeActor")
+  studentLedgerCommands         StudentLedgerCommand[]  @relation("StudentLedgerCommandActor")
   updatedInstallments           Installment[]           @relation("InstallmentUpdater")
   createdInstallmentAdjustments InstallmentAdjustment[] @relation("InstallmentAdjustmentCreator")
   updatedInstallmentAdjustments InstallmentAdjustment[] @relation("InstallmentAdjustmentUpdater")
@@ -324,6 +330,9 @@ model RateLimit {
 }
 
 model Student {
+  registrations Registration[]
+  ledgerChanges StudentLedgerChange[]
+  ledgerCommands StudentLedgerCommand[]
   recordsNotes Note[]
   undatedIntake UndatedStudentIntake?
   healthPending StudentHealthPending?
@@ -637,6 +646,7 @@ model Stage {
 }
 
 model Enrollment {
+  registrations RegistrationEnrollment[]
   attendanceDeclarations AttendanceDeclaration[]
   id                     String                @id @default(uuid()) @db.Uuid
   createdAt              DateTime              @default(now()) @map("created_at") @db.Timestamptz
@@ -962,6 +972,12 @@ model Payer {
 }
 
 model Contract {
+  registrationId String? @unique @map("registration_id") @db.Uuid
+  registration Registration? @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  /// Taken off every tuition whatever the payment date; empty was never agreed.
+  fixedDiscountCents Int? @map("fixed_discount_cents")
+  /// Terms by the due date they start at, and earlier tuitions. The columns hold the latest terms.
+  agreedHistory Json? @map("agreed_history")
   signedOn DateTime? @map("signed_on") @db.Date
   signatureRecordedById String? @map("signature_recorded_by_id") @db.Uuid
   signatureRecordedBy User? @relation(fields: [signatureRecordedById], references: [id], onDelete: Restrict)
@@ -1010,6 +1026,96 @@ model Contract {
 
   @@index([payerId])
   @@index([studentId])
+}
+
+/// One save of the student's finance page, with both sides of everything it changed.
+model StudentLedgerChange {
+  id          String   @id @db.Uuid
+  position    Int      @default(autoincrement())
+  createdAt   DateTime @map("created_at") @db.Timestamptz
+  studentId   String   @map("student_id") @db.Uuid
+  text        String
+  undone      Boolean  @default(false)
+  enrollments Json
+  charges     Json
+  /// Charges of other students received in the same payment.
+  others      Json
+  /// Only when the save changed the student's situation.
+  statusBefore StudentStatus? @map("status_before")
+  statusAfter StudentStatus? @map("status_after")
+  actorId     String   @map("actor_id") @db.Uuid
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  actor       User     @relation("StudentLedgerChangeActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([studentId])
+  @@index([actorId])
+  @@map("student_ledger_changes")
+}
+
+/// Every save, undo and redo already carried out, so repeating a request changes nothing.
+model StudentLedgerCommand {
+  id          String   @id @db.Uuid
+  createdAt   DateTime @map("created_at") @db.Timestamptz
+  studentId   String   @map("student_id") @db.Uuid
+  fingerprint String
+  changeIds   String[] @map("change_ids") @db.Uuid
+  actorId     String   @map("actor_id") @db.Uuid
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  actor       User     @relation("StudentLedgerCommandActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([studentId])
+  @@index([actorId])
+  @@map("student_ledger_commands")
+}
+
+/// Matrícula: one agreed period of the student in the school, with at most one contract and a
+/// sequence of classes. Enrollment is the link to one class.
+model Registration {
+  id          String    @id @default(uuid()) @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz
+  studentId   String    @map("student_id") @db.Uuid
+  /// Only while there is no contract, which otherwise says the period and the end.
+  startsOn    DateTime? @map("starts_on") @db.Date
+  endsOn      DateTime? @map("ends_on") @db.Date
+  endedOn     DateTime? @map("ended_on") @db.Date
+  risk        Boolean   @default(false)
+  renewedFromId String? @map("renewed_from_id") @db.Uuid
+  /// Run of the backfill script that made this row, so it can be undone; empty when staff did.
+  backfillRunId  String? @map("backfill_run_id") @db.Uuid
+  backfillReason String? @map("backfill_reason")
+  createdById String?   @map("created_by_id") @db.Uuid
+  updatedById String?   @map("updated_by_id") @db.Uuid
+  student     Student        @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  renewedFrom Registration?  @relation("RegistrationRenewal", fields: [renewedFromId], references: [id], onDelete: Restrict)
+  renewals    Registration[] @relation("RegistrationRenewal")
+  createdBy   User?          @relation("RegistrationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy   User?          @relation("RegistrationUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
+  contract    Contract?
+  orders      Order[]
+  enrollments RegistrationEnrollment[]
+
+  @@index([studentId])
+  @@index([renewedFromId])
+  @@index([createdById])
+  @@index([updatedById])
+  @@map("registrations")
+}
+
+/// A class can run through a renewal, so it may belong to more than one registration.
+model RegistrationEnrollment {
+  registrationId String   @map("registration_id") @db.Uuid
+  enrollmentId   String   @map("enrollment_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  backfillRunId  String?  @map("backfill_run_id") @db.Uuid
+  backfillReason String?  @map("backfill_reason")
+  registration   Registration @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  enrollment     Enrollment   @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+
+  @@id([registrationId, enrollmentId])
+  @@index([enrollmentId])
+  @@map("registration_enrollments")
 }
 
 /// Requests already answered by `setContractEnrollmentFee`; a late retry must not act again.
@@ -1065,6 +1171,10 @@ model ContractRenegotiation {
 }
 
 model Order {
+  /// Only without a contract; an order of a contract belongs to the contract's registration.
+  registrationId String? @map("registration_id") @db.Uuid
+  registration Registration? @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  @@index([registrationId])
   material MaterialOrder?
   id                    String    @id @default(uuid()) @db.Uuid
   createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz
@@ -1127,6 +1237,16 @@ model OrderBeneficiary {
 }
 
 model Installment {
+  /// Holds what a receipt of that charge brought above everything due, with no other destination.
+  excessOfId String? @map("excess_of_id") @db.Uuid
+  excessOf Installment? @relation("InstallmentExcess", fields: [excessOfId], references: [id], onDelete: Restrict)
+  excesses Installment[] @relation("InstallmentExcess")
+  creditsGiven PaymentAllocation[] @relation("CreditFrom")
+  @@index([excessOfId])
+  /// Name of this installment alone, when it differs from its order.
+  description String?
+  /// Written after the fact: no late fee or interest starts by itself.
+  recordedLate Boolean @default(false) @map("recorded_late")
   plannedPaymentMethod PaymentMethod? @relation(fields: [plannedMethod], references: [code], onDelete: NoAction, onUpdate: NoAction)
   plannedMethod String? @map("planned_method")
   plannedExternalInstallments Int? @map("planned_external_installments")
@@ -1144,6 +1264,8 @@ model Installment {
   dueDate               DateTime  @map("due_date") @db.Date
   waivedAt              DateTime? @map("waived_at") @db.Timestamptz
   waivedReason          String?   @map("waived_reason")
+  /// Terms this installment keeps when the contract changes them; empty follows the contract.
+  agreedTerms           Json?     @map("agreed_terms")
   overdueD30EmailSentAt DateTime? @map("overdue_d30_email_sent_at") @db.Timestamptz
   createdById           String?   @map("created_by_id") @db.Uuid
   updatedById           String?   @map("updated_by_id") @db.Uuid
@@ -1215,6 +1337,11 @@ model PaymentMethod {
 }
 
 model PaymentEntry {
+  /// First payment of the ones that share proofs: a corrected payment and the one it replaced.
+  groupId String? @map("group_id") @db.Uuid
+  group PaymentEntry? @relation("PaymentGroup", fields: [groupId], references: [id], onDelete: Restrict)
+  grouped PaymentEntry[] @relation("PaymentGroup")
+  @@index([groupId])
   operationId String? @map("operation_id") @db.Uuid
   operationFingerprint String? @map("operation_fingerprint")
   id                String        @id @default(uuid()) @db.Uuid
@@ -1282,6 +1409,13 @@ model PaymentProof {
 }
 
 model PaymentAllocation {
+  /// Identity of the receipt for staff, kept when it is corrected; empty is the allocation's own.
+  receiptId String? @map("receipt_id") @db.Uuid
+  /// Overpaid on that charge: this money came in with its receipt.
+  creditFromId String? @map("credit_from_id") @db.Uuid
+  creditFrom Installment? @relation("CreditFrom", fields: [creditFromId], references: [id], onDelete: Restrict)
+  @@index([creditFromId])
+  @@index([receiptId])
   id             String    @id @default(uuid()) @db.Uuid
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz

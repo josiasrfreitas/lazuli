@@ -1,0 +1,94 @@
+.field {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 0.25rem;
+}
+
+.field[data-wide] {
+  grid-column: 1 / -1;
+}
+
+.search {
+  display: grid;
+  min-width: 0;
+  gap: 0.25rem;
+}
+
+.label {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-weight: 500;
+  line-height: 1.125rem;
+}
+
+.hint {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: 1.35;
+}
+
+.hint[data-tone="warning"] {
+  color: var(--warning);
+}
+
+.money,
+.date {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  gap: 0.25rem;
+}
+
+.money input,
+.date input {
+  font-variant-numeric: tabular-nums;
+}
+
+.share {
+  position: absolute;
+  inset: 0 0.625rem 0 auto;
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.step {
+  display: grid;
+  width: 100%;
+  height: var(--lz-control-sm);
+  grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem;
+  align-items: stretch;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  font-size: var(--lz-text-control);
+}
+
+.step output {
+  display: grid;
+  place-items: center;
+}
+
+.step button {
+  cursor: pointer;
+  color: var(--interactive);
+  font-size: 1.125rem;
+}
+
+.step button:hover {
+  background: var(--accent);
+}
+
+.step button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* Wrapped options keep their own width and start on the same edge. */
+.field[data-wrap] [data-slot="segmented-control-item"] {
+  flex: 0 0 auto;
+}

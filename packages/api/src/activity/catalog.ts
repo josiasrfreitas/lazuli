@@ -93,6 +93,8 @@ export const ACTIVITY_ACTIONS = {
   "finance.createOrder": ["FINANCIAL", "Cobrança criada"],
   "finance.updateOrder": ["FINANCIAL", "Cobrança atualizada"],
   "finance.cancelCharge": ["FINANCIAL", "Cobrança removida"],
+  "finance.saveStudentLedger": ["FINANCIAL", "Financeiro do aluno alterado"],
+  "finance.revertStudentLedger": ["FINANCIAL", "Alteração do financeiro desfeita ou refeita"],
   "finance.registerPayment": ["FINANCIAL", "Pagamento registrado"],
   "finance.cancelPayment": ["FINANCIAL", "Recebimento cancelado"],
   "finance.refundPayment": ["FINANCIAL", "Valor devolvido ao pagador"],

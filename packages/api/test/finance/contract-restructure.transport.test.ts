@@ -35,7 +35,7 @@ void test("a terms-only confirmation records a distinct financial activity once 
   try {
     const values = {
       contractId,
-      operations: [{ type: "SET_TERMS", terms: { fixedLateFeeCents: 500 } }],
+      operations: [{ type: "SET_TERMS", scope: "UPCOMING", terms: { fixedLateFeeCents: 500 } }],
     };
     const preview = await callHttpQuery({
       path: "finance.previewContractRestructure",
@@ -87,7 +87,11 @@ void test("HTTP preview and confirmation enforce staff access, serialize totals 
       contractId,
       operations: [
         { type: "REMOVE", installmentId },
-        { type: "SET_TERMS", terms: { fixedLateFeeCents: 500, interestRatePctMonthly: 1 } },
+        {
+          type: "SET_TERMS",
+          scope: "UPCOMING",
+          terms: { fixedLateFeeCents: 500, interestRatePctMonthly: 1 },
+        },
       ],
     },
   };

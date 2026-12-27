@@ -4,6 +4,7 @@ import {
   type SettlementInput,
   type SettlementPayment,
 } from "@lazuli/domain";
+import { installmentTerms } from "./installment-terms.js";
 import type { SettlementItem } from "./settlement-data.js";
 import { toDateOnlyString } from "./shared.js";
 
@@ -43,8 +44,23 @@ function adjustmentFacts(item: SettlementItem, rows: Adjustment[]): SettlementPa
       recordedAt: recordedAt(item, row).toISOString(),
       ...(sourceId ? { sourceId } : {}),
       ...waiverOf(row),
+      ...markOf(row),
     };
   });
+}
+
+const MARKS: Partial<
+  Record<NonNullable<Adjustment["role"]>, NonNullable<SettlementPayment["mark"]>>
+> = {
+  BACKDATED_INTEREST: "correction",
+  BACKDATED_FORGIVENESS: "correction",
+  RECEIPT_WRITE_OFF: "forgiven",
+};
+function markOf(row: Adjustment): Pick<SettlementPayment, "mark"> {
+  if (isPunctualityDiscount(row)) return { mark: "punctuality" };
+  if (row.type === "LATE_FEE") return { mark: "lateFee" };
+  const mark = row.role && MARKS[row.role];
+  return mark ? { mark } : {};
 }
 
 /** A correction counts from when its receipt or negotiation was recorded, not from today. */
@@ -89,6 +105,13 @@ function waiverOf(row: Adjustment): Pick<SettlementPayment, "waives"> {
   return {};
 }
 
+/** Less the discount agreed for any day; the terms are applied over what is left. */
+export function agreedCents(item: Pick<SettlementItem, "amountCents" | "adjustments">): number {
+  return item.adjustments
+    .filter((row) => row.role === "FIXED_DISCOUNT")
+    .reduce((sum, row) => sum + row.amountCents, item.amountCents);
+}
+
 export function settlementHistory(
   item: SettlementItem,
   adjustments: Adjustment[] = item.adjustments,
@@ -101,9 +124,9 @@ export function settlementHistory(
   const isCharge = (row: Adjustment): boolean =>
     row.chargeOnly || row.type === "LATE_FEE" || row.type === "INTEREST";
   const posted = adjustments.filter((row) => isPosted(row));
-  const others = adjustments.filter((row) => !isPosted(row));
+  const others = adjustments.filter((row) => !isPosted(row) && row.role !== "FIXED_DISCOUNT");
   return {
-    nominalCents: item.amountCents,
+    nominalCents: agreedCents(item),
     terms: settlementTerms(item),
     payments: item.allocations.map((row) => ({
       sourceId: row.id,
@@ -171,26 +194,13 @@ export function listedBalanceCents(item: SettlementItem): number {
   );
 }
 
-/** The date of the last thing that counts; a cancelled receipt no longer does. */
-export function lastFactDate(history: SettlementHistory): string {
-  const dates = [
-    ...history.payments.filter((row) => row.amountCents > 0),
-    ...history.refunds,
-    ...history.principalAdjustments,
-    ...history.chargeAdjustments,
-    ...history.postedInterest,
-    ...history.suspensions,
-  ].map((fact) => fact.date);
-  return dates.toSorted().at(-1) ?? history.terms.dueDate;
-}
-
 /** A contract without a rate or a discount has no such term: nothing is worked out for it. */
 export function settlementTerms(item: SettlementItem): SettlementInput["terms"] {
-  const contract = termsContract(item);
+  const terms = installmentTerms(item);
   return {
     dueDate: toDateOnlyString(item.agreements[0]?.previousDueDate ?? item.dueDate),
-    monthlyPct: contract?.interestRatePctMonthly?.toNumber() ?? 0,
-    discountPct: contract?.punctualityDiscountPct?.toNumber() ?? 0,
+    monthlyPct: terms?.interestRatePctMonthly ?? 0,
+    discountPct: terms?.punctualityDiscountPct ?? 0,
   };
 }
 
@@ -204,7 +214,7 @@ export function termsContract(item: SettlementItem): SettlementItem["order"]["co
  * itself. It is charged once, so it is gone when a fine still stands or nothing is open.
  */
 export function suggestedLateFee(item: SettlementItem): { cents: number; after: string } | null {
-  const cents = termsContract(item)?.fixedLateFeeCents ?? 0;
+  const cents = installmentTerms(item)?.fixedLateFeeCents ?? 0;
   if (cents <= 0 || item.adjustments.some((row) => row.type === "LATE_FEE" && row.amountCents > 0))
     return null;
   const chargedCents = item.adjustments.reduce((sum, row) => sum + row.amountCents, 0);
