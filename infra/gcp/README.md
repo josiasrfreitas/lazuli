@@ -146,9 +146,30 @@ domínio HTTPS do ambiente. A versão do Secret Manager fica disponível apenas
 
 ## Monitoramento e ensaio privado
 
-A configuração opcional `notificationChannel` recebe o ID numérico de um canal
-existente do Cloud Monitoring por stack. Sem esse ID não há alertas operacionais
-provisionados por Pulumi. A stack `shared` observa CPU média do PostgreSQL acima de
+A stack administrativa `notifications` gerencia o canal de e-mail. O arquivo
+`$HOME/.config/lazuli/Pulumi.notifications.yaml` fica fora do repositório,
+com modo 0600. Usar `--stack notifications --config-file "$HOME/.config/lazuli/Pulumi.notifications.yaml"`
+em todos os comandos dessa stack. Informar `operationsEmail` pelo prompt de
+`pulumi config set --secret`. Nunca gravar o endereço em argumentos, Git ou logs.
+As stacks de aplicação e a compartilhada recebem apenas o ID numérico
+`notificationChannel`. Sem esse ID não há alertas operacionais provisionados.
+
+Para testar a entrega, habilitar temporariamente `testNotifications=true` na
+stack administrativa, revisar o preview e aplicar. Aguardar a propagação da
+política antes de registrar um evento sintético sem dados pessoais.
+
+```sh
+gcloud logging write lazuli-notification-test \
+  '{"message":"TESTE Lazuli. Nenhum serviço falhou.","test":"delivery"}' \
+  --project=united-bebop-515312-q5 --payload-type=json \
+  --monitored-resource-type=global --severity=NOTICE
+```
+
+Confirmar a abertura do incidente de teste e o recebimento com o destinatário.
+Remover a configuração temporária e conferir que o preview exclui apenas a
+política de teste antes de reaplicar.
+
+A stack `shared` observa CPU média do PostgreSQL acima de
 80% durante dez minutos. As stacks da aplicação acompanham falhas de migração,
 respostas HTTP 5xx e, quando o consumidor deve estar ativo, ausência de instâncias
 e mensagens de falha nas tarefas. Testar cada política e a entrega ao canal em

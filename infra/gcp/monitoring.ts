@@ -1,7 +1,42 @@
 import * as gcp from "@pulumi/gcp";
 import * as pulumi from "@pulumi/pulumi";
 
-// A channel is provisioned separately so operator addresses stay outside Git and the state.
+// The administrative stack keeps recipient configuration outside the repository.
+export function notificationChannel(project: string) {
+  const config = new pulumi.Config();
+  const channel = new gcp.monitoring.NotificationChannel(
+    "operations",
+    {
+      project,
+      displayName: "Lazuli · Operações",
+      type: "email",
+      labels: { email_address: config.requireSecret("operationsEmail") },
+      forceDelete: false,
+    },
+    { protect: true, additionalSecretOutputs: ["labels"] },
+  );
+  if (!config.getBoolean("testNotifications")) return;
+  const displayName = "TESTE Lazuli · Validação de entrega de alertas";
+  new gcp.monitoring.AlertPolicy("delivery-test", {
+    displayName,
+    notificationChannels: [channel.id],
+    combiner: "OR",
+    documentation: {
+      content: "Teste programado. Nenhum serviço falhou.",
+      mimeType: "text/markdown",
+    },
+    alertStrategy: { notificationRateLimit: { period: "300s" } },
+    conditions: [
+      {
+        displayName,
+        conditionMatchedLog: {
+          filter: `resource.type="global" AND logName="projects/${project}/logs/lazuli-notification-test" AND jsonPayload.test="delivery"`,
+        },
+      },
+    ],
+  });
+}
+
 export function monitoring(project: string, environment: string, region: string) {
   const config = new pulumi.Config();
   const channel = config.get("notificationChannel");
