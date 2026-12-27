@@ -44,9 +44,13 @@ Ordem em produção, na [VM](gcp/README.md#vm-de-produção-atrás-do-balanceado
 
    ```sh
    zone=$(pulumi -C infra/gcp stack output productionVmZone --stack prod)
-   gcloud compute ssh lazuli-prod-vm --zone "$zone" --project united-bebop-515312-q5 \
-     --tunnel-through-iap --command 'sudo -n jq -er .image /opt/lazuli/config.json'
+   image_anterior=$(gcloud compute ssh lazuli-prod-vm --zone "$zone" \
+     --project united-bebop-515312-q5 --tunnel-through-iap \
+     --command 'sudo -n jq -er .image /opt/lazuli/config.json')
+   echo "$image_anterior"
    ```
+
+   Conferir que saiu uma referência completa, com `@sha256:`, e guardar também fora do terminal.
 
 4. Migrar, sem trocar o que está no ar:
    `node infra/deploy/gcp/deploy.mjs prod "$image" --migration-only`
@@ -62,7 +66,8 @@ Ordem em produção, na [VM](gcp/README.md#vm-de-produção-atrás-do-balanceado
 
 O `run-script.mjs` imprime a imagem e a execução iniciada. Conferir as duas com a publicação.
 
-**Para voltar**, com o digest anotado no passo 3 em `image_anterior`:
+**Para voltar**, com o digest do passo 3 em `image_anterior`. Em outro terminal, definir a
+variável de novo com o valor guardado:
 
 ```sh
 node infra/deploy/gcp/deploy-vm.mjs "$image_anterior" --rollback
