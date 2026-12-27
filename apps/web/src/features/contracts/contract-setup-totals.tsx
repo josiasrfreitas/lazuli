@@ -56,7 +56,27 @@ function LiveValue({
   );
 }
 
-type TotalsProps = Pick<FormProps, "fields" | "preview" | "offer"> & { material: SetupMaterial };
+type TotalsProps = Pick<FormProps, "fields" | "preview" | "offer"> & {
+  material: SetupMaterial;
+  /** False when only books are charged, on a contract that stays as it is. */
+  contract?: boolean;
+};
+
+const CENTS_PER_REAL = 100;
+
+/** Everything this agreement will charge. */
+export function agreementTotal({
+  fields,
+  preview,
+  material,
+  contract = true,
+}: Omit<TotalsProps, "offer">): { fee: number; total: number } {
+  const books = plannedBooks(fields, material)?.cents ?? 0;
+  if (!contract) return { fee: 0, total: books };
+  const fee = Math.round(Number(fields.enrollmentFee.replace(",", ".")) * CENTS_PER_REAL) || 0;
+  const course = (preview?.installments ?? []).reduce((sum, item) => sum + item.amountCents, 0);
+  return { fee, total: course + fee + books };
+}
 
 function tuitionTotals({
   fields,
@@ -108,22 +128,38 @@ function describeBooks(books: Books | undefined): string {
  * charged: tuition already carries the scholarship, and the on-time discount stays out of the
  * total because it only applies to payments made by the due date.
  */
-export function SetupTotals({ fields, preview, offer, material }: TotalsProps): ReactElement {
+export function SetupTotals({
+  fields,
+  preview,
+  offer,
+  material,
+  contract = true,
+}: TotalsProps): ReactElement {
   const { course, onTimeCourse, punctual } = tuitionTotals({ fields, preview, offer });
   const books = plannedBooks(fields, material);
-  const total = course + (books?.cents ?? 0);
+  const { fee, total } = agreementTotal({ fields, preview, material, contract });
   const courseDetail = describeCourse({ fields, preview }, punctual);
   const booksDetail = describeBooks(books);
   return (
     <section className={styles.totals} aria-label={copyPt.contractTotals} aria-live="polite">
       <dl className={styles.totalsList}>
-        <div>
-          <dt>{copyPt.course}</dt>
-          <dd>
-            <LiveValue value={preview ? money(course) : "—"} />
-          </dd>
-          <dd className={styles.totalsDetail}>{courseDetail}</dd>
-        </div>
+        {contract && (
+          <div>
+            <dt>{copyPt.course}</dt>
+            <dd>
+              <LiveValue value={preview ? money(course) : "—"} />
+            </dd>
+            <dd className={styles.totalsDetail}>{courseDetail}</dd>
+          </div>
+        )}
+        {fee > 0 && (
+          <div>
+            <dt>{copyPt.enrollmentFee}</dt>
+            <dd>
+              <LiveValue value={money(fee)} />
+            </dd>
+          </div>
+        )}
         <div>
           <dt>{copyPt.materials}</dt>
           <dd>
@@ -133,15 +169,15 @@ export function SetupTotals({ fields, preview, offer, material }: TotalsProps): 
         </div>
       </dl>
       <div className={styles.totalsGrand}>
-        <span>{copyPt.contractGrandTotal}</span>
+        <span>{contract ? copyPt.contractGrandTotal : copyPt.continuityTotal}</span>
         <LiveValue value={money(total)} className={styles.totalsGrandValue} />
       </div>
-      {punctual && (
+      {contract && punctual && (
         <p className={styles.totalsNote}>
           {formatMessage(
             copyPt.formatPayingOnTimeTotal,
             money(onTimeCourse),
-            money(onTimeCourse + (books?.cents ?? 0)),
+            money(total - course + onTimeCourse),
           )}
         </p>
       )}

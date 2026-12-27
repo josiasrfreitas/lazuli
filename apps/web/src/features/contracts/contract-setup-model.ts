@@ -1,4 +1,5 @@
 import copyPt from "../../i18n/pt";
+import type { ReactNode } from "react";
 import { previewMonthlyContract, priceAfterDiscountCents } from "@lazuli/domain";
 import { parseDateBR } from "~/lib/masks";
 import type { FormProps } from "./contract-form-fields";
@@ -14,11 +15,22 @@ import {
 import { fieldErrors, monthlyAmountError } from "./new-contract-state";
 
 export const setupSteps = ["parties", "tuition", "material", "review"] as const;
-export type SetupStep = (typeof setupSteps)[number];
+export type SetupStep = "class" | (typeof setupSteps)[number];
+
+/** What the flow that also decides the class shows around the contract. */
+export type ClassStep = {
+  content: ReactNode;
+  value: string;
+  detail?: string | undefined;
+  review: ReactNode;
+  /** Marks what is wrong in the step and answers whether it refused to go on. */
+  refuse: () => boolean;
+};
 export type SetupErrors = FormProps["errors"];
 const PERCENT_DIVISOR = 100;
 
 export const setupTitles: Record<SetupStep, string> = {
+  class: copyPt.continuityNextClass,
   parties: copyPt.guardianAndTerm,
   tuition: copyPt.tuitionPayments,
   material: copyPt.educationalMaterial,

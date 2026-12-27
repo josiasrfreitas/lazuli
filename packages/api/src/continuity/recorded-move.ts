@@ -9,6 +9,9 @@ export type RecordedMove = {
   scheduled: boolean;
   kind: ContinuityKind;
   className: string;
+  /** The class still to come, as the list of classes keys it. */
+  classKey: string | null;
+  stageId: string | null;
   stage: string | null;
   effectiveDate: string;
 };
@@ -104,6 +107,8 @@ export async function recordedMove(
     className: next
       ? action.enrollment.class.portalClassName
       : (action.sourceEnrollment?.class.portalClassName ?? ""),
+    classKey: next ? action.enrollment.classId : null,
+    stageId: action.enrollment.progressRecords[0]?.stageId ?? null,
     stage: action.enrollment.progressRecords[0]?.stage.name ?? null,
     effectiveDate: dateOnly(action.effectiveDate),
   };

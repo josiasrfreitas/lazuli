@@ -10,7 +10,7 @@ import { methodMix, type PaymentMethodOption } from "./book-schedule-model";
 import { formatBRLFromCents as money } from "~/lib/format";
 import type { FormProps } from "./contract-form-fields";
 import type { SetupMaterial } from "./contract-setup-material";
-import { setupPlanLabel, type SetupStep } from "./contract-setup-model";
+import { setupPlanLabel, type ClassStep, type SetupStep } from "./contract-setup-model";
 import { SetupTotals } from "./contract-setup-totals";
 import styles from "./contract-setup.module.css";
 const CENTS_PER_REAL = 100;
@@ -75,6 +75,23 @@ function summaryRows({
   ];
 }
 
+/** Only what this conversation settles, in the order it is asked. */
+function orderedRows({
+  classStep,
+  contract,
+  steps,
+}: {
+  classStep: ClassStep;
+  contract: SummaryRow[];
+  steps: readonly SetupStep[];
+}): SummaryRow[] {
+  const rows: SummaryRow[] = [
+    { step: "class", title: copyPt.continuityNextClass, ...classStep },
+    ...contract,
+  ];
+  return steps.flatMap((step) => rows.filter((row) => row.step === step));
+}
+
 export function SetupSummary({
   fields,
   preview,
@@ -84,17 +101,22 @@ export function SetupSummary({
   pending,
   totals = false,
   offer,
+  steps,
+  classStep,
 }: Pick<FormProps, "fields" | "preview"> & {
   offer?: FormProps["offer"];
   material: SetupMaterial;
   step: SetupStep;
   onEdit: (step: SetupStep) => void;
   pending: boolean;
+  steps: readonly SetupStep[];
+  classStep?: ClassStep | undefined;
   /** Adds the course, material and grand totals below the steps. */
   totals?: boolean;
 }): ReactElement {
   const methods = trpc.finance.paymentMethods.useQuery().data;
-  const rows = summaryRows({ fields, preview, methods });
+  const contract = summaryRows({ fields, preview, methods });
+  const rows = classStep ? orderedRows({ classStep, contract, steps }) : contract;
   return (
     <>
       <nav aria-label={copyPt.contractMatters}>
@@ -120,7 +142,13 @@ export function SetupSummary({
         </ol>
       </nav>
       {totals && (
-        <SetupTotals fields={fields} preview={preview} offer={offer} material={material} />
+        <SetupTotals
+          fields={fields}
+          preview={preview}
+          offer={offer}
+          material={material}
+          contract={steps.includes("tuition") || !classStep}
+        />
       )}
     </>
   );

@@ -5,6 +5,7 @@ import { ContractConfirmationNotice } from "../../src/features/contracts/contrac
 import {
   initialRenewalFields,
   renewalSubmission,
+  type RenewalTerms,
 } from "../../src/features/contracts/contract-renewal-model.js";
 import {
   setupTuitionPreview,
@@ -15,7 +16,7 @@ type Draft = Parameters<typeof renewalSubmission>[0];
 type Submission = ReturnType<typeof renewalSubmission>;
 const commandId = "00000000-0000-4000-8000-000000000009";
 /** R$ 250 for 12 months; the largest discount leaves a R$ 200 floor. */
-const data: Draft["data"] = {
+const data: RenewalTerms = {
   id: "00000000-0000-4000-8000-000000000001",
   updatedAt: new Date("2026-12-01T12:00:00Z"),
   student: { id: "00000000-0000-4000-8000-000000000002", fullName: "Aluna de teste" },

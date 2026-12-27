@@ -35,7 +35,14 @@ import { TextField } from "./contract-text-field";
 import { ContractScholarshipFields } from "./contract-scholarship-fields";
 import { ContractPayerFields } from "./contract-payer-fields";
 import { MaterialQuoteSummary, type SetupMaterial } from "./contract-setup-material";
-import { onTimePlanLabel, setupPlanLabel, type SetupStep } from "./contract-setup-model";
+import {
+  onTimePlanLabel,
+  setupPlanLabel,
+  setupSteps,
+  type ClassStep,
+  type SetupStep,
+} from "./contract-setup-model";
+import { agreementTotal } from "./contract-setup-totals";
 import styles from "./contract-setup.module.css";
 
 const CENTS_PER_REAL = 100;
@@ -285,28 +292,59 @@ export function SetupReview({
   onEdit,
   billingFirstDueDate,
   notice,
+  steps = setupSteps,
+  classStep,
 }: FormProps & {
+  steps?: readonly SetupStep[] | undefined;
+  classStep?: ClassStep | undefined;
   material: SetupMaterial;
   onEdit: (step: SetupStep) => void;
   notice?: ReactNode;
   billingFirstDueDate?: string | undefined;
 }): ReactElement {
+  const contract = steps.includes("tuition");
   return (
     <div className={styles.fields}>
-      <ReviewParties
-        fields={fields}
-        preview={preview}
-        billingFirstDueDate={billingFirstDueDate}
-        onEdit={onEdit}
-      />
-      <ReviewTuition fields={fields} preview={preview} onEdit={onEdit} />
-      <ReviewMaterial
-        fields={fields}
-        material={material}
-        onEdit={onEdit}
-        billingFirstDueDate={billingFirstDueDate}
-      />
-      <p className={styles.help}>{copyPt.onceYouFinishTheChargesWillAppearInThe}</p>
+      {classStep && (
+        <FormSection
+          title={copyPt.continuityNextClass}
+          action={
+            <Button type="button" variant="text" size="inline" onClick={() => onEdit("class")}>
+              {copyPt.edit}
+            </Button>
+          }
+        >
+          {classStep.review}
+        </FormSection>
+      )}
+      {contract && (
+        <>
+          <ReviewParties
+            fields={fields}
+            preview={preview}
+            billingFirstDueDate={billingFirstDueDate}
+            onEdit={onEdit}
+          />
+          <ReviewTuition fields={fields} preview={preview} onEdit={onEdit} />
+        </>
+      )}
+      {steps.includes("material") && (
+        <ReviewMaterial
+          fields={fields}
+          material={material}
+          onEdit={onEdit}
+          billingFirstDueDate={billingFirstDueDate}
+        />
+      )}
+      {classStep && steps.includes("material") && (
+        <p className={styles.reviewTotal}>
+          <span>{contract ? copyPt.contractGrandTotal : copyPt.continuityTotal}</span>
+          <strong>{money(agreementTotal({ fields, preview, material, contract }).total)}</strong>
+        </p>
+      )}
+      {steps.includes("material") && (
+        <p className={styles.help}>{copyPt.onceYouFinishTheChargesWillAppearInThe}</p>
+      )}
       {notice}
     </div>
   );

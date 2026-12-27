@@ -60,6 +60,9 @@ export type ContractFields = {
   firstDueDate: string;
   billingFirstDueDate?: string;
   punctualityDiscountPct: string;
+  /** Late terms of this contract; absent, they follow the renewed contract or the school. */
+  fixedLateFee?: string;
+  interestRatePct?: string;
   monthlyAmount: string;
   enrollmentFee: string;
   materialScholarshipMode: string;
@@ -241,6 +244,21 @@ export function punctualityInput(fields: ContractFields): { punctualityDiscountP
   };
 }
 
+/** What late payment costs, only when this form asks for it. */
+function lateTermsInput(fields: ContractFields): {
+  fixedLateFeeCents?: number;
+  interestRatePctMonthly?: number;
+} {
+  const fee = fields.fixedLateFee?.trim();
+  const rate = fields.interestRatePct?.trim();
+  return {
+    ...(fee
+      ? { fixedLateFeeCents: Math.round(Number(fee.replace(",", ".")) * CENTS_PER_REAL) }
+      : {}),
+    ...(rate ? { interestRatePctMonthly: Number(rate.replace(",", ".")) } : {}),
+  };
+}
+
 export function contractInputFromFields(
   ...[fields, command, renewedFromId]: [
     ContractFields,
@@ -260,6 +278,7 @@ export function contractInputFromFields(
       : {}),
     ...scholarshipInput(fields),
     ...punctualityInput(fields),
+    ...lateTermsInput(fields),
     ...beneficiary,
     ...payerInput(fields),
     agreedOn: parseDateBR(fields.agreedOn),

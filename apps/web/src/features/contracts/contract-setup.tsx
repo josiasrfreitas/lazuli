@@ -11,8 +11,8 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronDown } from "lucide-react";
-import { ToastAlert, Button } from "@lazuli/ui";
+import { ChevronDown } from "lucide-react";
+import { ToastAlert } from "@lazuli/ui";
 import { parseDateBR } from "~/lib/masks";
 import type { FormProps } from "./contract-form-fields";
 import {
@@ -35,6 +35,8 @@ import { useSetupMaterial, type SetupMaterial } from "./contract-setup-material"
 import { SetupParties, SetupReview, SetupTuition } from "./contract-setup-sections";
 import { OfferFeedback } from "./contract-setup-offer-feedback";
 import { SetupSummary } from "./contract-setup-summary";
+import { SetupFooter } from "./contract-setup-footer";
+import type { ClassStep } from "./contract-setup-model";
 import { booksScheduleIssue } from "./book-schedule-model";
 import styles from "./contract-setup.module.css";
 import { focusPanel } from "./contract-setup-focus";
@@ -57,11 +59,12 @@ type Props = {
   completeLabel: string;
   onComplete: (event: FormEvent<HTMLFormElement>) => void | Promise<void>;
   onBack: () => void;
-  onRestoreTerms?: () => void;
   onSaveWithout?: () => void;
   /** Part of the wizard this instance shows; the registration splits contract and material. */
   steps?: readonly SetupStep[];
   initialStep?: SetupStep | undefined;
+  /** The next class, decided first in the same conversation. */
+  classStep?: ClassStep;
   /** Keeps the side summary. */
   showSummary?: boolean;
   /** Called when validation points to a step outside `steps`. */
@@ -69,6 +72,7 @@ type Props = {
 };
 
 const introductions: Record<SetupStep, string> = {
+  class: copyPt.continuityClassIntroduction,
   parties: copyPt.defineWhoPaysHowLongContractWorth,
   tuition: copyPt.combineValuesDatesCollectionEducation,
   material: copyPt.chooseTheBooksAndReviewEachCharge,
@@ -92,6 +96,7 @@ function billingDueIsInvalid({
   fields,
   step,
 }: Pick<SubmitContext, "props" | "fields" | "step">): boolean {
+  if (props.steps && !props.steps.includes("parties")) return false;
   if (!props.billingFirstDueDate || (step !== "parties" && step !== "review")) return false;
   const due = parseDateBR(props.billingFirstDueDate.value);
   const start = parseDateBR(fields.firstDueDate);
@@ -122,9 +127,19 @@ function collectSetupErrors({
   const scheduleError = booksScheduleIssue(fields.materialBooks, material.prices.data);
   if (scheduleError) all.materialBooks = scheduleError;
   if (props.deferStudentValidation) removeStudentErrors(all);
+  if (props.classStep) removeErrorsOutside(all, props.steps ?? setupSteps);
   return step === "review"
     ? all
     : Object.fromEntries(Object.entries(all).filter(([key]) => stepForField(key) === step));
+}
+
+/** Terms that are not being renewed have nothing to correct. */
+function removeErrorsOutside(
+  errors: ReturnType<typeof setupValidation>,
+  steps: readonly SetupStep[],
+): void {
+  for (const key of Object.keys(errors))
+    if (!steps.includes(stepForField(key))) delete errors[key as keyof typeof errors];
 }
 
 function removeStudentErrors(errors: ReturnType<typeof setupValidation>): void {
@@ -137,6 +152,11 @@ function createSubmitHandler(context: SubmitContext): (event: FormEvent<HTMLForm
     event.preventDefault();
     const { props, steps, fields, material, step, index, go, panel, setDueError } = context;
     if (props.pending || !props.offer.data) return;
+    if ((step === "class" || step === "review") && props.classStep?.refuse()) {
+      go("class");
+      focusPanel(panel.current, true);
+      return;
+    }
     if (billingDueIsInvalid({ props, fields, step })) {
       setDueError(copyPt.pleaseReportValidDueDateFromStartContract);
       go("parties");
@@ -253,7 +273,6 @@ export function ContractSetup(props: Props): ReactElement {
         steps,
       }}
       onToggleSummary={() => setSummaryOpen(!summaryOpen)}
-      onClearDueError={() => setDueError("")}
     />
   );
 }
@@ -274,7 +293,6 @@ type SetupLayoutProps = {
   submit: (event: FormEvent<HTMLFormElement>) => void;
   steps: readonly SetupStep[];
   onToggleSummary: () => void;
-  onClearDueError: () => void;
 };
 
 function SetupLayout({
@@ -293,7 +311,6 @@ function SetupLayout({
   submit,
   steps,
   onToggleSummary,
-  onClearDueError,
 }: SetupLayoutProps): ReactElement {
   // The registration keeps its live totals beside the books; elsewhere they take the full width.
   const registration = Boolean(props.steps);
@@ -314,6 +331,8 @@ function SetupLayout({
             onToggle={onToggleSummary}
             totals={registration}
             offer={props.offer.data}
+            steps={steps}
+            classStep={props.classStep}
           />
         )}
         <SetupPanel
@@ -325,7 +344,6 @@ function SetupLayout({
           formProps={formProps}
           material={material}
           dueError={dueError}
-          onClearDueError={onClearDueError}
           onEdit={go}
         />
       </form>
@@ -348,7 +366,11 @@ function SetupAside({
   onToggle,
   totals,
   offer,
+  steps,
+  classStep,
 }: {
+  steps: readonly SetupStep[];
+  classStep: ClassStep | undefined;
   totals: boolean;
   offer: FormProps["offer"];
   id: string;
@@ -361,10 +383,11 @@ function SetupAside({
   open: boolean;
   onToggle: () => void;
 }): ReactElement {
+  const title = classStep ? copyPt.continuitySummary : copyPt.summaryOfTheContract;
   return (
     <aside className={styles.summary} data-expanded={open}>
       <div className={styles.summaryHeading}>
-        <h2>{copyPt.summaryOfTheContract}</h2>
+        <h2>{title}</h2>
       </div>
       <button
         type="button"
@@ -373,7 +396,7 @@ function SetupAside({
         aria-controls={`${id}-summary`}
         onClick={onToggle}
       >
-        {copyPt.summaryOfTheContract} <ChevronDown aria-hidden="true" />
+        {title} <ChevronDown aria-hidden="true" />
       </button>
       <div id={`${id}-summary`} className={styles.summaryContents}>
         <SetupSummary
@@ -385,6 +408,8 @@ function SetupAside({
           pending={pending}
           totals={totals}
           offer={offer}
+          steps={steps}
+          classStep={classStep}
         />
       </div>
     </aside>
@@ -400,7 +425,6 @@ type PanelProps = {
   formProps: FormProps;
   material: SetupMaterial;
   dueError: string;
-  onClearDueError: () => void;
   onEdit: SetupNavigation;
 };
 
@@ -413,20 +437,12 @@ function SetupPanel({
   formProps,
   material,
   dueError,
-  onClearDueError,
   onEdit,
 }: PanelProps): ReactElement {
   return (
     <div className={styles.panel} ref={panel}>
       <div key={step} className={styles.stepSlide}>
-        <SetupHeader
-          step={step}
-          index={index}
-          count={count}
-          pending={props.pending}
-          onRestoreTerms={props.onRestoreTerms}
-          onClearDueError={onClearDueError}
-        />
+        <SetupHeader step={step} index={index} count={count} wider={Boolean(props.classStep)} />
         <OfferFeedback offer={props.offer} />
         <fieldset disabled={props.pending} className={styles.step}>
           <SetupStepFields
@@ -452,38 +468,23 @@ function SetupHeader({
   step,
   index,
   count,
-  pending,
-  onRestoreTerms,
-  onClearDueError,
+  wider,
 }: {
   step: SetupStep;
   index: number;
   count: number;
-  pending: boolean;
-  onRestoreTerms: Props["onRestoreTerms"];
-  onClearDueError: () => void;
+  /** The review covers the class too, not only the contract. */
+  wider: boolean;
 }): ReactElement {
   return (
     <header className={styles.panelHeading}>
       <div>
-        <h2 tabIndex={-1}>{setupTitles[step]}</h2>
+        <h2 tabIndex={-1}>
+          {wider && step === "review" ? copyPt.continuityCheck : setupTitles[step]}
+        </h2>
         <p>{introductions[step]}</p>
       </div>
       <div className="flex shrink-0 items-center gap-3 whitespace-nowrap">
-        {step === "parties" && onRestoreTerms && (
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={pending}
-            onClick={() => {
-              onRestoreTerms();
-              onClearDueError();
-            }}
-          >
-            {copyPt.renewTerms}
-          </Button>
-        )}
         {count > 1 && (
           <span>
             {index + 1} {copyPt.of} {count}
@@ -509,6 +510,7 @@ function SetupStepFields({
   dueError: string;
   onEdit: SetupNavigation;
 }): ReactElement | null {
+  if (step === "class") return <>{props.classStep?.content}</>;
   if (step === "parties")
     return (
       <SetupParties
@@ -526,7 +528,7 @@ function SetupStepFields({
         formProps={formProps}
         material={material}
         billingDueDate={props.billingFirstDueDate?.value}
-        missingStage={Boolean(props.steps && !props.suggestedStageId)}
+        missingStage={Boolean(props.steps && !props.suggestedStageId && !props.classStep)}
         renewedFromId={props.renewedFromId}
       />
     );
@@ -537,6 +539,8 @@ function SetupStepFields({
         material={material}
         onEdit={onEdit}
         notice={props.reviewNotice}
+        steps={props.steps}
+        classStep={props.classStep}
         billingFirstDueDate={props.billingFirstDueDate?.value}
       />
     );
@@ -574,69 +578,5 @@ function SetupMaterialStep({
         planOnly
       />
     </>
-  );
-}
-
-function nextButtonLabel(next: SetupStep | undefined, completeLabel: string): string {
-  if (!next) return completeLabel;
-  if (next === "review") return copyPt.checkContract;
-  if (next === "material") return copyPt.goToMaterials;
-  return copyPt.continue;
-}
-
-function SetupFooter({
-  id,
-  step,
-  steps,
-  index,
-  props,
-  onEdit,
-}: {
-  id: string;
-  step: SetupStep;
-  steps: readonly SetupStep[];
-  index: number;
-  props: Props;
-  onEdit: SetupNavigation;
-}): ReactElement {
-  const back = (): void => {
-    if (index === 0) props.onBack();
-    else onEdit(steps[index - 1] ?? "parties");
-  };
-  return (
-    <div className={styles.footer}>
-      {props.onSaveWithout && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={props.pending}
-          onClick={props.onSaveWithout}
-        >
-          {copyPt.saveUncontracted}
-        </Button>
-      )}
-      <div className={styles.footerActions}>
-        <Button
-          type="button"
-          size="compact-responsive"
-          variant="ghost"
-          disabled={props.pending}
-          onClick={back}
-        >
-          <ArrowLeft aria-hidden="true" /> {copyPt.back2}
-        </Button>
-        <Button
-          form={id}
-          type="submit"
-          size="compact-responsive"
-          loading={props.pending}
-          disabled={props.pending || !props.offer.data}
-        >
-          {step === "review" ? <Check aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
-          {nextButtonLabel(steps[index + 1], props.completeLabel)}
-        </Button>
-      </div>
-    </div>
   );
 }

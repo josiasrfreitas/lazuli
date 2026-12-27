@@ -1,0 +1,153 @@
+import type { RouterOutputs } from "@lazuli/api";
+import {
+  continuityStageId,
+  contractCoverageEnd,
+  formationContractStatus,
+  rankContinuityClasses,
+  type ContinuityKind,
+  type FormationContractStatus,
+} from "@lazuli/domain";
+import type { ContinuityMoveInput } from "@lazuli/validators";
+
+export type Continuity = RouterOutputs["continuity"]["read"];
+export type Study = Continuity["studies"][number];
+export type NextClass = Continuity["classes"][number];
+type Contracts = NonNullable<Continuity["finance"]>["contracts"];
+
+/** The answer of someone who has no class to go to yet. */
+export const NO_CLASS = "";
+
+export type OfferedClasses = { suggested: NextClass | null; classes: NextClass[] };
+
+/** A personalized class follows each student's stage, so the same class receives the next one. */
+export const sameClass = (study: Study, room: NextClass): boolean =>
+  room.classId === study.origin.classId;
+
+function mayReceive(study: Study, { kind, room }: { kind: ContinuityKind; room: NextClass }) {
+  if (room.scheduleType === "PERSONALIZED") {
+    if (sameClass(study, room) && kind === "TRANSFER") return false;
+    return continuityStageId(study.origin, kind) !== null;
+  }
+  if (sameClass(study, room) || !room.stageId) return false;
+  if (kind === "ADVANCE") return room.stageId !== study.origin.stageId;
+  return kind === "TRANSFER" || room.stageId === study.origin.stageId;
+}
+
+/** Every class this way of going on accepts, the most like the student's week first. */
+export function offeredClasses(
+  study: Study | undefined,
+  { kind, classes }: { kind: ContinuityKind; classes: readonly NextClass[] },
+): OfferedClasses {
+  if (!study) return { suggested: null, classes: [] };
+  return rankContinuityClasses(
+    { origin: study.origin, kind },
+    classes.filter((room) => mayReceive(study, { kind, room })),
+  );
+}
+
+export type ClassAnswer = { kind: ContinuityKind; key: string };
+
+/**
+ * The answer the screen opens with: what the formation already agreed, else the suggestion.
+ * Nobody changes stage in the middle of a semester unless that was decided, so then it waits.
+ */
+export function initialAnswer(
+  study: Study | undefined,
+  classes: readonly NextClass[],
+): ClassAnswer {
+  if (!study) return { kind: "ADVANCE", key: NO_CLASS };
+  const { proposal, decision } = study;
+  const agreed = proposal && !proposal.declined ? proposal : null;
+  if (agreed?.classKey) {
+    const { classes: offered } = offeredClasses(study, { kind: agreed.kind, classes });
+    if (offered.some((room) => room.key === agreed.classKey))
+      return { kind: agreed.kind, key: agreed.classKey };
+  }
+  const kind = decision === "REPEAT" ? "REPEAT" : "ADVANCE";
+  const { suggested } = offeredClasses(study, { kind, classes });
+  const timely =
+    suggested && (suggested.semesterStart > study.origin.semesterStart || decision !== null);
+  return { kind, key: timely ? suggested.key : NO_CLASS };
+}
+
+/** The stage whose book comes next, for the class chosen. */
+export function targetStageId(
+  study: Study | undefined,
+  { kind, room }: { kind: ContinuityKind; room: NextClass | null },
+): string | null {
+  if (!study) return null;
+  if (study.move?.scheduled) return study.move.stageId;
+  if (!room) return study.origin.nextStageId;
+  return room.scheduleType === "PERSONALIZED"
+    ? continuityStageId(study.origin, kind)
+    : room.stageId;
+}
+
+export type ContractSituation = {
+  status: FormationContractStatus;
+  /** Last day covered without a gap from the entry on. */
+  coveredUntil: string | null;
+  lastEnd: string | null;
+  /** The contract this renewal follows; null starts from the school's terms. */
+  renewedId: string | null;
+  /** False when the contract was already renewed: there is nothing to agree on again. */
+  renewable: boolean;
+  /** The contract that receives books when it is not being renewed. */
+  materialId: string | null;
+};
+
+const latestEnd = (contracts: Contracts): string | null =>
+  contracts
+    .flatMap((contract) => contract.endsOn ?? [])
+    .toSorted()
+    .at(-1) ?? null;
+
+/** What the student's contracts cover from the day the next class starts. */
+export function contractSituation(
+  contracts: Contracts,
+  {
+    today,
+    from,
+    through,
+    preferredId,
+  }: {
+    today: string;
+    from: string;
+    through: string | null;
+    preferredId?: string | null | undefined;
+  },
+): ContractSituation {
+  const coveredUntil = contractCoverageEnd(contracts, from);
+  const status = through ? formationContractStatus(coveredUntil, { from, through }) : "EARLY_END";
+  const renewable = contracts.filter((contract) => contract.renewable);
+  const renewed = renewable.find((contract) => contract.id === preferredId) ?? renewable[0] ?? null;
+  const running = contracts.filter((contract) => !contract.endsOn || contract.endsOn >= today);
+  return {
+    status,
+    coveredUntil,
+    lastEnd: latestEnd(contracts),
+    renewedId: renewed?.id ?? null,
+    renewable: renewed !== null || running.length === 0,
+    materialId:
+      running.find(
+        (contract) =>
+          (contract.startsOn ?? "") <= from && (!contract.endsOn || contract.endsOn >= from),
+      )?.id ??
+      running[0]?.id ??
+      null,
+  };
+}
+
+/** What is sent about the class, or nothing when it stays for later. */
+export function moveInput(
+  study: Study | undefined,
+  { kind, room, date }: { kind: ContinuityKind; room: NextClass | null; date: string },
+): ContinuityMoveInput | undefined {
+  if (!study || !room || study.move?.scheduled) return undefined;
+  return {
+    sourceProgressId: study.progressId,
+    kind,
+    target: room.classId ? { classId: room.classId } : { planId: room.planId ?? room.key },
+    effectiveDate: date,
+  };
+}
