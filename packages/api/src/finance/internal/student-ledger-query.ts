@@ -401,6 +401,9 @@ const moneyKeptJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.s
         'at', to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
         'text', text,
         'undone', undone,
+        'newPayer', (select payer.name from "Payer" payer
+          where payer.created_by_id = actor_id and payer.deleted_at is null
+            and payer.created_at = student_ledger_changes.created_at limit 1),
         'enrollments', enrollments,
         'charges', charges,
         'others', (select coalesce(json_agg(json_build_object(

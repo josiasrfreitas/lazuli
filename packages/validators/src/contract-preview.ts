@@ -61,11 +61,21 @@ export const contractPreviewSnapshotSchema = z
     classLabel: required,
     stages: z.array(required),
     enrollmentFeeCents: cents,
-    tuitionInstallmentsCents: z.array(cents).min(1),
-    firstTuitionDueDate: civilDateSchema,
+    tuitionInstallmentsCents: z.array(cents),
+    firstTuitionDueDate: civilDateSchema.nullable(),
     nominalMonthlyCents: cents,
     onTimeMonthlyCents: cents,
+    fixedDiscountCents: cents.optional(),
+    fullScholarship: z.object({ monthlyCents: cents.nullable() }).optional(),
     materialInstallmentsCents: z.array(cents),
+    materialSales: z
+      .array(
+        z.object({
+          books,
+          payments: z.array(z.object({ dueDate: civilDateSchema.nullable(), cents })).min(1),
+        }),
+      )
+      .optional(),
     withoutMaterial: z.boolean().optional(),
     materialOffers: z.array(
       z.object({
@@ -80,4 +90,10 @@ export const contractPreviewSnapshotSchema = z
     imageClause: z.enum(["included", "omitted"]),
     issuedOn: civilDateSchema,
   })
-  .strict();
+  .strict()
+  .refine(
+    (row) =>
+      row.fullScholarship !== undefined ||
+      (row.tuitionInstallmentsCents.length > 0 && row.firstTuitionDueDate !== null),
+    "Informe as mensalidades do contrato.",
+  );

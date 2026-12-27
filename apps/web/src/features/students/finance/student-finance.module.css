@@ -141,6 +141,12 @@
     border-radius: 0;
   }
 
+  /* The section around the page is a layer of its own, under the photo and the side rail. */
+  div:has(> div > .page > .halves > .side[data-chosen] > form[data-whole]) {
+    position: relative;
+    z-index: 50;
+  }
+
   .header dl {
     width: 100%;
     justify-content: space-between;
