@@ -1,3 +1,4 @@
+import { lockRegistrations } from "@lazuli/db/registrations";
 import { inheritPlacementRisk } from "@lazuli/db/placement-risk";
 import type { Prisma, Period } from "@lazuli/db";
 import { readNextActiveStageIds } from "@lazuli/db/formation";
@@ -323,6 +324,8 @@ async function persistPreparedProgress(
     trackEnded: boolean;
   },
 ): Promise<void> {
+  // The student before the new row, which already leans on the student's own.
+  await lockRegistrations(context.database, [enrollment.studentId]);
   const row = await context.database.semesterPlacement.create({
     data: preparedPlacementData(context, {
       scope,
