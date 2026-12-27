@@ -80,7 +80,7 @@ function PaidView({
   onFix: () => void;
   onMore: () => void;
 }): ReactElement {
-  const { open, save, saving, today } = useStore();
+  const { open, save, locked, today } = useStore();
   const ledger = useLedger();
   const enrollment = enrollmentOf(charge, ledger.enrollments);
   const partial = chargeStatus(charge, enrollment, today) === "partial";
@@ -131,7 +131,7 @@ function PaidView({
           {copyPt.ledgerFixReceipt}
         </Button>
         <Button
-          disabled={saving}
+          disabled={locked}
           onClick={() =>
             save(
               withoutReceipts(ledger, charge.id),

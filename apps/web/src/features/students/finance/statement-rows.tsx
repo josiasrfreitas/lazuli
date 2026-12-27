@@ -1,5 +1,5 @@
 "use client";
-import { memo, type ReactElement, type ReactNode } from "react";
+import { memo, useEffect, useRef, type ReactElement, type ReactNode, type RefObject } from "react";
 import { Badge, Checkbox, InlineSkeleton, TableCell, TableRow } from "@lazuli/ui";
 import { ChevronRight } from "lucide-react";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
@@ -32,6 +32,17 @@ function Ink({ pencil, children }: { pencil: boolean; children: ReactNode }): Re
       {children}
     </span>
   );
+}
+
+/** What is open beside the list, or over its end on a phone, is never out of sight. */
+function useInSight(current: boolean): RefObject<HTMLTableRowElement | null> {
+  const row = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    if (!current) return;
+    const still = globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    row.current?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+  }, [current]);
+  return row;
 }
 
 function situation(
@@ -97,6 +108,7 @@ export const ChargeRow = memo(function ChargeRow({
   chosen,
 }: ChargeRowProps): ReactElement {
   const { open, toggle } = useActions();
+  const row = useInSight(current);
   const { text, detail } = situation(charge, enrollment, today);
   const fresh = !was && proposing;
   const moved = (key: "due" | "cents" | "receipts"): boolean =>
@@ -114,6 +126,7 @@ export const ChargeRow = memo(function ChargeRow({
       data-gone={gone || undefined}
       data-pencil={fresh || undefined}
       data-status={chargeStatus(charge, enrollment, today)}
+      ref={row}
       onClick={(event) => {
         if (event.target instanceof Element && event.target.closest("button,[role=checkbox]"))
           return;
@@ -185,13 +198,14 @@ export function GroupRow({
   onFold,
 }: GroupRowProps): ReactElement {
   const { open, toggle } = useActions();
+  const row = useInSight(current);
   const ids = rows.map(({ id }) => id);
   const all = ids.length > 0 && ids.every((id) => picked.includes(id));
   const name = enrollment ? enrollmentTitle(enrollment) : copyPt.ledgerNoEnrollment;
   const tuition = rows.filter(({ kind, canceled }) => kind === "TUITION" && !canceled);
   const paid = tuition.filter((row) => isPaid(row)).length;
   return (
-    <TableRow className={styles.group} interactive={false} selected={current}>
+    <TableRow className={styles.group} interactive={false} ref={row} selected={current}>
       <TableCell>
         <Checkbox
           aria-label={formatMessage(copyPt.ledgerSelectAll, name)}

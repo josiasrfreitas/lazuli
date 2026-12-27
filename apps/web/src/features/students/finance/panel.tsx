@@ -32,12 +32,13 @@ export function Panel({
   aside?: ReactNode;
   /** A choice that goes with the button, so it never hides below the fold. */
   extra?: ReactNode;
-  closable?: boolean;
+  /** "narrow" closes only where the panel covers the list. */
+  closable?: boolean | "narrow";
 }): ReactElement {
-  const { open, saving, failure, refresh } = useStore();
+  const { open, saving, locked, readOnly, failure, refresh } = useStore();
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    if (ready && !saving) onSubmit?.();
+    if (ready && !locked) onSubmit?.();
   };
   return (
     <form
@@ -56,6 +57,7 @@ export function Panel({
         {closable ? (
           <Button
             aria-label={copyPt.ledgerCloseSheet}
+            className={closable === "narrow" ? styles.narrow : undefined}
             onClick={() => open({ kind: "home" })}
             size="icon-sm"
             type="button"
@@ -84,8 +86,15 @@ export function Panel({
             </p>
           ) : null}
           {extra}
+          {action && readOnly ? <p className={styles.quiet}>{copyPt.ledgerReadOnly}</p> : null}
           {action ? (
-            <Button disabled={!ready} loading={saving} size="sm" type="submit" variant={tone}>
+            <Button
+              disabled={!ready || readOnly}
+              loading={saving}
+              size="sm"
+              type="submit"
+              variant={tone}
+            >
               {action}
             </Button>
           ) : null}

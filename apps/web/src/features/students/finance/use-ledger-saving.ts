@@ -6,16 +6,10 @@ import {
   rewindTo,
   type LedgerChange,
   type LedgerFacts,
-  type RecordedLedger,
 } from "@lazuli/domain/student-ledger";
+import type { StudentLedger } from "@lazuli/validators";
 
-export type Ledger = RecordedLedger & {
-  studentId: string;
-  today: string;
-  version: string;
-  classes: { id: string; name: string }[];
-  methods: { code: string; name: string }[];
-};
+export type Ledger = StudentLedger;
 export type LedgerWrite =
   | { kind: "save"; next: LedgerFacts; text: string }
   | { kind: "revert"; change: LedgerChange; reach: "ONLY" | "SINCE" };

@@ -4,7 +4,7 @@ import { InlineSkeleton } from "@lazuli/ui";
 import type { LedgerEnrollment } from "@lazuli/domain/student-ledger";
 import copyPt from "../../../i18n/pt";
 import { FinanceHeader } from "./finance-header";
-import { useStudentLedger } from "./logic";
+import { READ_ONLY, useStudentLedger } from "./logic";
 import { AddPanel } from "./panel-add";
 import { ChargePanel } from "./panel-charge";
 import { ClosePanel } from "./panel-close";
@@ -31,15 +31,17 @@ export function StudentFinance({
 }): ReactElement {
   const { saving, today, load } = useStudentLedger(studentId);
   return (
-    <StoreProvider {...{ load, saving, studentName, today }} key={studentId}>
+    <StoreProvider {...{ load, saving, studentName, today }} readOnly={READ_ONLY} key={studentId}>
       <Workspace />
     </StoreProvider>
   );
 }
 
 function Workspace(): ReactElement {
-  const { ledger, sheet } = useStore();
+  const { ledger, sheet, target, picked } = useStore();
   const ready = ledger !== undefined;
+  const chosen = target.kind !== "home" || picked.length > 0;
+  const start = ledger?.enrollments.length === 0;
   useEffect(() => {
     if (!ready) return;
     const wait = globalThis.setTimeout(preloadSheet, 0);
@@ -50,7 +52,12 @@ function Workspace(): ReactElement {
       <FinanceHeader />
       <div className={styles.halves}>
         <Statement />
-        <aside aria-label={copyPt.ledgerTask} className={styles.side}>
+        <aside
+          aria-label={copyPt.ledgerTask}
+          className={styles.side}
+          data-chosen={chosen || undefined}
+          data-start={(start && !chosen) || undefined}
+        >
           <Side />
         </aside>
       </div>
@@ -87,7 +94,7 @@ function Side(): ReactElement {
   if (!enrollment) return <StartPanel />;
   return (
     <EnrollmentPanel
-      closable={chosen !== undefined && enrollments.length > 1}
+      closable={chosen !== undefined && (enrollments.length > 1 || "narrow")}
       enrollment={enrollment}
       key={`${enrollment.id}:${version}`}
     />

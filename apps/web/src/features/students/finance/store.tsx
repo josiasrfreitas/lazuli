@@ -46,6 +46,9 @@ type Store = Actions & {
   draft: SheetDraft | null;
   setDraft: (draft: SheetDraft | null) => void;
   saving: boolean;
+  /** Nothing can be written now: a save is on its way, or the page only reads. */
+  locked: boolean;
+  readOnly: boolean;
   /** Why the last save did not happen; what was typed is still there. */
   failure: LedgerSaving["failure"];
   refresh: () => void;
@@ -81,6 +84,7 @@ export function StoreProvider({
   studentName,
   today,
   load,
+  readOnly,
   saving: { ledger, saving, failure, send, dismiss, refresh, leave },
   children,
 }: {
@@ -88,6 +92,7 @@ export function StoreProvider({
   today: string;
   load: Load;
   saving: LedgerSaving;
+  readOnly: boolean;
   children: ReactNode;
 }): ReactElement {
   const [proposal, propose] = useState<LedgerFacts | null>(null);
@@ -145,6 +150,8 @@ export function StoreProvider({
       draft,
       setDraft,
       saving,
+      locked: saving || readOnly,
+      readOnly,
       failure,
       refresh,
       save: (next, text, after) => send({ kind: "save", next, text }, () => landed(after)),
@@ -164,6 +171,7 @@ export function StoreProvider({
       sheet,
       draft,
       saving,
+      readOnly,
       failure,
       refresh,
       send,

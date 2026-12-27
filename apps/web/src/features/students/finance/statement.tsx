@@ -259,7 +259,7 @@ function Groups({
 
 /** The last thing that was done, always with its way back. */
 function Foot(): ReactElement {
-  const { ledger, open, revert, saving } = useStore();
+  const { ledger, open, revert, locked, readOnly } = useStore();
   const last = ledger?.changes.findLast(({ undone }) => !undone);
   return (
     <div aria-live="polite" className={styles.foot}>
@@ -267,7 +267,7 @@ function Foot(): ReactElement {
         <>
           <p key={last.id}>{last.text}</p>
           <Button
-            disabled={saving}
+            disabled={locked}
             onClick={() => revert(last)}
             size="sm"
             type="button"
@@ -277,7 +277,7 @@ function Foot(): ReactElement {
           </Button>
         </>
       ) : (
-        <p>{copyPt.ledgerCanUndo}</p>
+        <p>{readOnly ? copyPt.ledgerReadOnly : copyPt.ledgerCanUndo}</p>
       )}
       <Button
         disabled={!ledger}

@@ -8844,6 +8844,7 @@
   "ledgerReceiptsFollow": "Receipts follow their installments.",
   "ledgerReceive": "Receive",
   "ledgerReceiveRest": "Receive the rest",
+  "ledgerReadOnly": "View only for now: saving does not work here yet.",
   "ledgerReceived": "Received",
   "ledgerReceivedIn": "Received in {0}",
   "ledgerReceivedOf": "Received: {0}",

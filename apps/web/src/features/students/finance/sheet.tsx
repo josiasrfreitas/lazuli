@@ -43,7 +43,8 @@ export default function EnrollmentSheet({
   /** How the frame around it closes: what was typed is kept as a draft. */
   closer: RefObject<() => void>;
 }): ReactElement {
-  const { openSheet, save, saving, draft, setDraft, open, studentName, today } = useStore();
+  const { openSheet, save, saving, locked, readOnly, draft, setDraft, open, studentName, today } =
+    useStore();
   const ledger = useLedger();
   const { mode, enrollmentId } = target;
   const [initial] = useState(() => initialSheet(ledger, target, today));
@@ -86,7 +87,7 @@ export default function EnrollmentSheet({
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (!saving) submit();
+        if (!locked) submit();
       }}
     >
       <div className={styles.rail}>
@@ -105,11 +106,16 @@ export default function EnrollmentSheet({
       <div className={styles.stage}>
         <SheetRows fixing={fixing} setState={setState} state={state} />
         <footer>
-          <FootNote fixing={fixing} state={state} />
+          {readOnly ? <p>{copyPt.ledgerReadOnly}</p> : <FootNote fixing={fixing} state={state} />}
           <Button disabled={saving} onClick={close} size="sm" type="button" variant="ghost">
             {dirty ? copyPt.ledgerKeepDraft : copyPt.ledgerCloseSheet}
           </Button>
-          <Button disabled={fixing && !dirty} loading={saving} size="sm" type="submit">
+          <Button
+            disabled={readOnly || (fixing && !dirty)}
+            loading={saving}
+            size="sm"
+            type="submit"
+          >
             {ACTION[mode]}
           </Button>
         </footer>

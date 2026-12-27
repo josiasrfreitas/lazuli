@@ -12,6 +12,7 @@ import { useLedgerSaving, type LedgerSaving, type LedgerTransport } from "./use-
 const FRESH_MS = 30_000;
 
 /** The page only reads for now: saving waits for its own operations in the API. */
+export const READ_ONLY = true;
 const notYet = (): Promise<never> => Promise.reject(new Error("Saving is not available yet"));
 
 /** One read opens the page; every write answers with the whole ledger, so nothing is read twice. */

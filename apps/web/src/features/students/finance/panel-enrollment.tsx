@@ -101,7 +101,7 @@ export function EnrollmentPanel({
   closable,
 }: {
   enrollment: LedgerEnrollment;
-  closable: boolean;
+  closable: boolean | "narrow";
 }): ReactElement {
   const { save, today } = useStore();
   const ledger = useLedger();

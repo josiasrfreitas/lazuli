@@ -75,8 +75,23 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* On a phone the task comes first; the list follows it. */
+  /* The list comes first. What is chosen opens over its end, so its result shows above. */
   .side {
+    display: none;
+  }
+
+  .side[data-chosen] {
+    position: sticky;
+    z-index: 2;
+    bottom: 0;
+    display: flex;
+    max-height: min(28rem, 60svh);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .side[data-start] {
+    display: flex;
     order: -1;
   }
 }
@@ -85,5 +100,17 @@
 @media (min-width: 64.0625rem) {
   .page {
     height: 100%;
+  }
+}
+
+@media (max-width: 40rem) {
+  .header dl {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .header dl > div {
+    min-width: 0;
   }
 }

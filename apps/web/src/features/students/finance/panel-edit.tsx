@@ -213,7 +213,7 @@ function Identity({
 
 /** Cancelling and excluding never take money that was reserved here: it goes to the next one. */
 function Removal({ charge, label }: { charge: Charge; label: string }): ReactElement {
-  const { open, save, saving } = useStore();
+  const { open, save, locked } = useStore();
   const ledger = useLedger();
   const [sure, setSure] = useState(false);
   const paid = isPaid(charge);
@@ -245,11 +245,11 @@ function Removal({ charge, label }: { charge: Charge; label: string }): ReactEle
     );
   return (
     <div className={styles.pair}>
-      <Button disabled={saving} onClick={cancel} size="sm" type="button" variant="ghost">
+      <Button disabled={locked} onClick={cancel} size="sm" type="button" variant="ghost">
         {charge.canceled ? copyPt.ledgerReactivate : copyPt.ledgerCancelCharge}
       </Button>
       <Button
-        disabled={saving}
+        disabled={locked}
         onClick={remove}
         size="sm"
         type="button"

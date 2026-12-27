@@ -8844,6 +8844,7 @@
   "ledgerReceiptsFollow": "Os recebimentos acompanham as parcelas.",
   "ledgerReceive": "Receber",
   "ledgerReceiveRest": "Receber o que falta",
+  "ledgerReadOnly": "Por enquanto só dá para consultar: salvar ainda não funciona aqui.",
   "ledgerReceived": "Recebido",
   "ledgerReceivedIn": "Recebido em {0}",
   "ledgerReceivedOf": "Recebido: {0}",
