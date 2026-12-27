@@ -15,7 +15,7 @@ import { lockStudentContracts } from "../../students/lock.js";
 import { badRequest, conflict } from "../../trpc/errors.js";
 import { linkEntries, lockInstallments } from "./payment-store.js";
 import { ledgerContext, type LedgerActor } from "./student-ledger-context.js";
-import { chargeTitle, factsChange, type Facts } from "./student-ledger-facts.js";
+import { chargeTitle, factsChange, movesSplit, type Facts } from "./student-ledger-facts.js";
 import { assertStillOwed } from "./student-ledger-owed.js";
 import { reachLedger, type LedgerGoal } from "./student-ledger-write.js";
 import { chargeVersion } from "./student-ledger-others.js";
@@ -222,6 +222,21 @@ const settledOthers = (changes: OtherChange[], reached: Map<string, Facts>): Oth
       reached.get(change.studentId)?.charges.find(({ id }) => id === change.id) ?? change.after,
   }));
 
+/** Late fee and interest moved from one to the other have to be on the books as they were sent. */
+function assertSplits(put: LedgerCharge[], sides: { before: Facts; reached: Facts }): void {
+  const before = new Map(sides.before.charges.map((row) => [row.id, row]));
+  const reached = new Map(sides.reached.charges.map((row) => [row.id, row]));
+  const missed = put.find(
+    (charge) =>
+      movesSplit(before.get(charge.id) ?? null, charge) &&
+      movesSplit(reached.get(charge.id) ?? null, charge),
+  );
+  if (missed)
+    throw conflict(
+      `Nada foi salvo: ${chargeTitle(missed)} tem outros lançamentos que não deixam mudar só a divisão entre multa e juros. Retire o recebimento e lance de novo.`,
+    );
+}
+
 /** Saves everything that was previewed, or nothing. */
 export async function saveStudentLedger(
   request: Request<SaveStudentLedgerInput>,
@@ -244,6 +259,7 @@ export async function saveStudentLedger(
     ledgerContext(database, { ...values, actor, now, onePayer: true }),
     [{ studentId, wanted }, ...others.goals],
   );
+  assertSplits(values.charges.put, { before: ledger, reached: reached.get(studentId)! });
   const change = factsChange(ledger, reached.get(studentId)!);
   await database.studentLedgerChange.create({
     data: {

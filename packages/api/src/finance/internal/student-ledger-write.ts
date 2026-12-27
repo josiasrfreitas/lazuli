@@ -8,7 +8,13 @@ import { takeBackReceipts } from "./student-ledger-cancel.js";
 import { restoreCharge, writeCharges } from "./student-ledger-charges.js";
 import { chosenReceipt } from "./student-ledger-choice.js";
 import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
-import { factsChange, factsDifference, plainFacts, type Facts } from "./student-ledger-facts.js";
+import {
+  factsChange,
+  factsDifference,
+  movesSplit,
+  plainFacts,
+  type Facts,
+} from "./student-ledger-facts.js";
 import {
   changedReceipts,
   fundingOf,
@@ -72,7 +78,9 @@ export function plansOf({ studentId, now, wanted }: Student): ChargePlan[] {
         targets: targets.get(id) ?? none,
       };
     })
-    .filter((plan) => changed.has(plan.id) || !sameTargets(plan));
+    .filter(
+      (plan) => changed.has(plan.id) || movesSplit(plan.now, plan.wanted) || !sameTargets(plan),
+    );
 }
 
 const targetText = (rows: Target[]): string =>
@@ -89,6 +97,8 @@ function fits(plan: ChargePlan, context: LedgerContext): boolean {
   if (!now) return true;
   if (!wanted) return now.receipts.length === 0;
   if (now.receipts.length === 0) return true;
+  // The receipt has to be entered again for its late fee to be another.
+  if (movesSplit(now, wanted)) return false;
   if (keptReceipts(now.receipts, wanted.receipts) < now.receipts.length) return false;
   if (chosenReceipt(plan, context.now)) return true;
   if (keptReceipts(now.receipts, wanted.receipts, "BY_DATE") < now.receipts.length) return false;

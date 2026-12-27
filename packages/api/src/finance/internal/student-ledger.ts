@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { Prisma } from "@lazuli/db";
 import { linkClasses, saoPauloDateOnly } from "@lazuli/domain";
 import type { LedgerCharge, LedgerEnrollment, StudentLedger } from "@lazuli/validators";
 import { notFound } from "../../trpc/errors.js";
@@ -159,7 +160,7 @@ function classOnly(stay: StayRow): LedgerEnrollment {
 export const versionOf = (facts: object): string =>
   createHash("sha256")
     .update(
-      JSON.stringify(facts, (_key, value: unknown) =>
+      JSON.stringify(facts, (_key, value: Prisma.JsonValue) =>
         value !== null && typeof value === "object" && !Array.isArray(value)
           ? Object.fromEntries(
               Object.entries(value).toSorted(([left], [right]) => left.localeCompare(right)),
