@@ -125,6 +125,11 @@ async function assertComesBack(
   assert.deepEqual(await booksOf(input), before.books);
 }
 
+async function statusOf({ tx, page }: World): Promise<string> {
+  const { status } = await tx.student.findUniqueOrThrow({ where: { id: page.studentId } });
+  return status;
+}
+
 type Ending = Partial<Omit<Closing, "enrollmentId" | "leaving">> & {
   reason: Exclude<ClosingReason, "MISTAKE">;
   classes?: string[];
@@ -189,11 +194,10 @@ void test("overdue charges can be forgiven one by one or become one charge with 
   await world(async (input) => {
     const { page } = input;
     const before = await snapshot(input);
-    const { overdue, coming } = owedAround(
-      page.ledger,
-      page.ledger.enrollments[0]!.id,
-      "2026-03-15",
-    );
+    const { overdue, coming } = owedAround(page.ledger, {
+      enrollmentId: page.ledger.enrollments[0]!.id,
+      on: "2026-03-15",
+    });
     assert.deepEqual([overdue.length, coming.length], [3, 1]);
     const [first, ...others] = overdue;
     const joined = {
@@ -318,7 +322,7 @@ void test("an entry already scheduled in another class falls with the class, and
       [TODAY, null],
     );
     assert.equal(page.ledger.enrollments[0]!.classes.length, 1);
-    assert.equal((await booksOf(input)).status, "DROPPED");
+    assert.equal(await statusOf(input), "DROPPED");
     await assertComesBack(input, before);
   }, moving);
 });
@@ -385,7 +389,8 @@ void test("a place already published for the next period is published again by u
   await world(async (input) => {
     const before = await snapshot(input);
     await end(input, { reason: "DROPPED" });
-    const [placement] = (await booksOf(input)).academic.placements;
+    const { academic } = await booksOf(input);
+    const [placement] = academic.placements;
     assert.deepEqual([placement!.publishedAt, placement!.continuity], [null, "UNDECIDED"]);
     await assertComesBack(input, before);
   }, published);
@@ -400,7 +405,13 @@ void test("a class archived since, or a VIP one with someone else, says why it c
     await tx.class.update({ where, data: { status: "ARCHIVED" } });
     await assert.rejects(page.revert(changeId), /foi arquivada depois/);
     // The sibling is in the same class.
-    await tx.class.update({ where, data: { status: "ACTIVE", scheduleType: "VIP" } });
+    const { stageId } = await tx.pedagogicalProgress.findFirstOrThrow({
+      where: { enrollmentId: school.enrollmentId },
+    });
+    await tx.class.update({
+      where,
+      data: { status: "ACTIVE", scheduleType: "VIP", sharedStageId: stageId },
+    });
     await assert.rejects(page.revert(changeId), /já está com outro aluno/);
   });
 });
@@ -447,7 +458,7 @@ void test("an enrollment without a contract ends and comes back too, with or wit
         ["2026-01-20", "2026-06-30"],
       );
       assert.equal(charges.length, cents > 0 ? 1 : 0);
-      assert.equal((await booksOf(input)).status, "SUSPENDED");
+      assert.equal(await statusOf(input), "SUSPENDED");
       await assertComesBack(input, before);
     });
 });
@@ -455,7 +466,7 @@ void test("an enrollment without a contract ends and comes back too, with or wit
 async function removeWrong(input: World, enrollment: LedgerEnrollment): Promise<void> {
   const { page } = input;
   const leaving = enrollment.classes.map(({ id }) => ({ stayId: id, on: null }));
-  const next = removeEnrollment(page.ledger, enrollment.id, leaving);
+  const next = removeEnrollment(page.ledger, { enrollmentId: enrollment.id, leaving });
   const closing = { enrollmentId: enrollment.id, reason: "MISTAKE" as const, on: TODAY, leaving };
   await page.save(facts(next), { closing });
 }
@@ -603,7 +614,7 @@ void test("what changed after the ending is never undone together with it", asyn
     await tx.student.update({ where: { id: page.studentId }, data: { status: "INACTIVE" } });
     await page.reload();
     await page.revert(changeId);
-    assert.equal((await booksOf(input)).status, "INACTIVE");
+    assert.equal(await statusOf(input), "INACTIVE");
     await page.revert(changeId);
     await tx.enrollment.update({
       where: { id: school.enrollmentId },

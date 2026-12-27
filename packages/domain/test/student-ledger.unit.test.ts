@@ -305,7 +305,7 @@ void test("one charge takes the place of several, with the credit they had", () 
       charge("dez", "2026-12-10"),
     ],
   });
-  const { overdue } = owedAround(start, "m1", "2026-12-20");
+  const { overdue } = owedAround(start, { enrollmentId: "m1", on: "2026-12-20" });
   const cents = overdue.reduce((sum, row) => sum + row.cents, 0);
   const closed = closeEnrollment(start, {
     enrollmentId: "m1",
@@ -338,7 +338,7 @@ void test("the student's situation only follows an ending when nothing else keep
 
 void test("a wrong record leaves and the money stays with the student", () => {
   const paid = receive(ledger(), "nov", { on: "2026-11-10", cents: 22_500 });
-  const next = removeEnrollment(paid, "m1");
+  const next = removeEnrollment(paid, { enrollmentId: "m1" });
   assert.deepEqual(
     next.charges.map(({ id, enrollmentId }) => [id, enrollmentId]),
     [["nov", null]],

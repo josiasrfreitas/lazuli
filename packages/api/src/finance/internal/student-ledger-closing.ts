@@ -59,57 +59,75 @@ const enrollmentIn = ({ enrollments }: Facts, enrollmentId: string): LedgerEnrol
   enrollments.find((row) => row.id === enrollmentId);
 const isMistake = ({ reason }: LedgerClosing): boolean => reason === "MISTAKE";
 
-function assertEnding(
-  { closing, now, wanted }: { closing: LedgerClosing; now: Known; wanted: Facts },
-  today: string,
-): void {
-  const { enrollmentId, on } = closing;
-  const before = enrollmentIn(now, enrollmentId);
-  const after = enrollmentIn(wanted, enrollmentId);
-  if (!before) throw badRequest("Esta matrícula não existe mais. Atualize a página.");
-  if (isMistake(closing)) {
-    if (after) throw badRequest("O cadastro errado precisa sair da lista. Atualize a página.");
-    return;
-  }
-  if (before.endedOn && before.contractId)
-    throw badRequest(`Esta matrícula já foi encerrada em ${dateBR(before.endedOn)}.`);
-  if (after?.endedOn !== on) throw badRequest("O último dia enviado não é o da prévia.");
+function assertLastDay(on: string, { start, today }: { start: string; today: string }): void {
   if (on > today)
     throw badRequest("O último dia não pode ser futuro. Volte aqui no dia ou use a data de hoje.");
-  const first = before.start < today ? before.start : today;
+  const first = start < today ? start : today;
   if (on < first)
     throw badRequest(
       `Escolha um dia a partir de ${dateBR(first)}: antes dele a matrícula ainda não tinha começado.`,
     );
 }
 
+function assertEnding({ closing, now, today }: Ending, wanted: Facts): void {
+  const before = enrollmentIn(now, closing.enrollmentId);
+  const after = enrollmentIn(wanted, closing.enrollmentId);
+  if (!before) throw badRequest("Esta matrícula não existe mais. Atualize a página.");
+  if (isMistake(closing)) {
+    if (after) throw badRequest("O cadastro errado precisa sair da lista. Atualize a página.");
+    return;
+  }
+  if (before.endedOn && before.endedOn <= today)
+    throw badRequest(`Esta matrícula já foi encerrada em ${dateBR(before.endedOn)}.`);
+  if (after?.endedOn !== closing.on) throw badRequest("O último dia enviado não é o da prévia.");
+  assertLastDay(closing.on, { start: before.start, today });
+}
+
 type Leaving = LedgerClosing["leaving"][number];
-/** Why the student cannot leave that class that way; null when they can. */
-function leavingProblem(
-  { stayId, on }: Leaving,
-  { closing, now, today }: { closing: LedgerClosing; now: Known; today: string },
+type OpenStay = Known["details"]["openStays"][string];
+type Ending = { closing: LedgerClosing; now: Known; today: string };
+
+/** The class as this enrollment has it, or as an entry that a class being left had scheduled. */
+function stayIn({ closing, now }: Ending, stayId: string): { name: string; stay: OpenStay } | null {
+  const { openStays } = now.details;
+  const stay = openStays[stayId];
+  const own = enrollmentIn(now, closing.enrollmentId)?.classes ?? [];
+  const found = [...own, ...now.unlinkedClasses].find((row) => row.id === stayId);
+  if (stay && found) return { name: found.name, stay };
+  const follows = closing.leaving.some((row) => openStays[row.stayId]?.entries.includes(stayId));
+  const elsewhere = now.enrollments
+    .flatMap(({ classes }) => classes)
+    .find((row) => row.id === stayId);
+  return stay && elsewhere && follows ? { name: elsewhere.name, stay } : null;
+}
+
+function dayProblem(
+  { on }: Leaving,
+  { name, stay }: { name: string; stay: OpenStay },
 ): string | null {
-  const stays = [
-    ...(enrollmentIn(now, closing.enrollmentId)?.classes ?? []),
-    ...now.unlinkedClasses,
-  ];
-  const open = now.details.openStays;
-  const stay = open[stayId];
-  const follows = closing.leaving.some((row) => open[row.stayId]?.entries.includes(stayId));
-  const name = stays.find((row) => row.id === stayId)?.name;
-  if (!stay || (!name && !follows))
-    return "Uma das turmas não é mais desta matrícula. Atualize a página.";
-  if (stay.entries.some((entry) => closing.leaving.every((row) => row.stayId !== entry)))
-    return `Quem sai da turma ${name} também deixa a entrada já marcada em outra turma. Atualize a página.`;
-  if (isMistake(closing))
-    return stay.attended && !stay.scheduled
-      ? `O aluno já teve presença na turma ${name}, então ela fica no histórico. Mantenha a turma ou escolha “Desistiu”.`
-      : null;
   if (stay.scheduled !== (on === null))
     return `A entrada na turma ${name} mudou. Atualize a página.`;
-  if (on && (on < stay.leavesFrom || on > today))
-    return `O aluno pode sair da turma ${name} a partir de ${dateBR(stay.leavesFrom)}, até hoje.`;
-  return null;
+  return on !== null && on < stay.leavesFrom
+    ? `O aluno pode sair da turma ${name} a partir de ${dateBR(stay.leavesFrom)}.`
+    : null;
+}
+
+/** Why the student cannot leave that class that way; null when they can. */
+function leavingProblem(ending: Ending, leaving: Leaving): string | null {
+  const { closing, today } = ending;
+  const found = stayIn(ending, leaving.stayId);
+  if (!found) return "Uma das turmas não é mais desta matrícula. Atualize a página.";
+  const { name, stay } = found;
+  const left = new Set(closing.leaving.map((row) => row.stayId));
+  if (stay.entries.some((entry) => !left.has(entry)))
+    return `Quem sai da turma ${name} também deixa a entrada já marcada em outra turma. Atualize a página.`;
+  if (isMistake(closing))
+    return stay.attended
+      ? `O aluno já teve presença na turma ${name}, então ela fica no histórico. Mantenha a turma ou escolha “Desistiu”.`
+      : null;
+  if (leaving.on !== null && leaving.on > today)
+    return `A saída da turma ${name} não pode ser futura.`;
+  return dayProblem(leaving, found);
 }
 
 /** Nobody asks for the rest of what was paid in part. */
@@ -178,9 +196,9 @@ export async function beginClosing(
 ): Promise<boolean> {
   const { closing, database, studentId, today } = context;
   if (!closing) return false;
-  assertEnding({ closing, now, wanted }, today);
+  assertEnding({ closing, now, today }, wanted);
   const problem = closing.leaving
-    .map((row) => leavingProblem(row, { closing, now, today }))
+    .map((row) => leavingProblem({ closing, now, today }, row))
     .find((text) => text !== null);
   if (problem) throw badRequest(problem);
   const { contractId } = enrollmentIn(now, closing.enrollmentId)!;
@@ -415,16 +433,17 @@ async function returnAgreement(
             terminationSnapshot: Prisma.DbNull,
           },
     });
-  const endedOn = enrollmentIn(wanted, enrollmentId)?.endedOn;
-  await database.registration.updateMany({
-    where: { id: enrollmentId, studentId, deletedAt: {} },
-    data: {
-      updatedById: actor.id,
-      ...(mistake
-        ? { deletedAt: null }
-        : !contractId && { endedOn: endedOn ? toDateOnly(endedOn) : null }),
-    },
-  });
+  const updatedById = actor.id;
+  const where = { id: enrollmentId, studentId, deletedAt: {} };
+  if (mistake) {
+    await database.registration.updateMany({ where, data: { updatedById, deletedAt: null } });
+  } else if (!contractId) {
+    const day = enrollmentIn(wanted, enrollmentId)?.endedOn;
+    await database.registration.updateMany({
+      where,
+      data: { updatedById, endedOn: day ? toDateOnly(day) : null },
+    });
+  }
 }
 
 /** The situation comes back, unless someone chose another one since. */

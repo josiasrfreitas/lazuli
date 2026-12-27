@@ -60,8 +60,7 @@ type Owed = { charge: Charge; cents: number };
 /** The same, with what is still open of the ones paid in part, and what each one asks for that day. */
 export function owedAround(
   ledger: LedgerFacts,
-  enrollmentId: string,
-  on: string,
+  { enrollmentId, on }: { enrollmentId: string; on: string },
 ): { overdue: Owed[]; coming: Owed[] } {
   const owed = ledger.charges.flatMap((charge) => {
     if (charge.enrollmentId !== enrollmentId) return [];
@@ -83,7 +82,8 @@ export function leavingOn(
   for (const id of chosen) {
     const stay = stays[id];
     if (!stay) continue;
-    leaving.set(id, stay.scheduled ? null : on > stay.leavesFrom ? on : stay.leavesFrom);
+    const day = on > stay.leavesFrom ? on : stay.leavesFrom;
+    leaving.set(id, stay.scheduled ? null : day);
     for (const entry of stay.entries) leaving.set(entry, null);
   }
   return [...leaving].map(([stayId, day]) => ({ stayId, on: day }));
@@ -109,7 +109,10 @@ function withoutStays(
 }
 
 /** What was paid stays paid, and nobody asks for the rest. */
-function forgiveRest<T extends LedgerFacts>(ledger: T, charge: Charge, on: string): T {
+function forgiveRest<T extends LedgerFacts>(
+  ledger: T,
+  { charge, on }: { charge: Charge; on: string },
+): T {
   const account = accountOf(ledger, charge);
   const rest = balanceOf(account);
   if (rest <= 0) return ledger;
@@ -157,41 +160,54 @@ const chosenIn = (rows: readonly Charge[], fate: Fate): string[] => {
   return fate === "cancel" ? rows.map(({ id }) => id) : [];
 };
 
-export function closeEnrollment<T extends LedgerFacts>(
-  ledger: T,
-  closing: Closing,
-): { ledger: T; canceled: number; credit: CreditUse } {
-  const { enrollmentId, on, fee, joined } = closing;
+/** The unpaid charges that the ending does away with, and the ones whose rest it forgives. */
+function chosenCharges(ledger: LedgerFacts, closing: Closing): Charge[] {
+  const { enrollmentId, on, joined } = closing;
   const { overdue, coming } = unpaidAround(ledger.charges, enrollmentId, on);
   const chosen = new Set([
     ...chosenIn(overdue, closing.overdue),
     ...chosenIn(coming, closing.coming),
     ...(joined?.chargeIds ?? []),
   ]);
-  const gone = ledger.charges.filter(
+  return ledger.charges.filter(
     (row) => chosen.has(row.id) && row.enrollmentId === enrollmentId && !row.canceled,
   );
-  let settledRests = ledger;
-  for (const row of gone) if (isPaid(row)) settledRests = forgiveRest(settledRests, row, on);
+}
+
+/** The one that takes the place of others has their credit, which it asks for less of. */
+function chargesForLeaving(closing: Closing, credits: Charge["credits"]): Charge[] {
+  const { enrollmentId, on, fee, joined } = closing;
+  const added: Charge[] = [];
+  if (joined && joined.cents > 0) {
+    const { id, description, due } = joined;
+    const cents = joined.cents + creditOf({ credits });
+    added.push(newCharge(enrollmentId, { id, cents, description, due, past: false, credits }));
+  }
+  if (fee && fee.cents > 0) added.push(newCharge(enrollmentId, { due: on, ...fee, past: true }));
+  return added;
+}
+
+export function closeEnrollment<T extends LedgerFacts>(
+  ledger: T,
+  closing: Closing,
+): { ledger: T; canceled: number; credit: CreditUse } {
+  const { enrollmentId, on, joined } = closing;
+  const gone = chosenCharges(ledger, closing);
+  let next = ledger;
+  for (const row of gone) if (isPaid(row)) next = forgiveRest(next, { charge: row, on });
   const canceled = new Set(gone.filter((row) => !isPaid(row)).map(({ id }) => id));
   const taken = new Set(joined && joined.cents > 0 ? joined.chargeIds : []);
-  const withoutTaken = (row: Charge): Charge =>
-    taken.has(row.id) && canceled.has(row.id) ? { ...row, credits: [] } : row;
-  const charges = settledRests.charges.map((row) =>
-    canceled.has(row.id) ? { ...withoutTaken(row), canceled: true } : row,
-  );
-  if (joined && taken.size > 0) {
-    const { id, description, due } = joined;
-    const credits = gone.flatMap((row) =>
-      taken.has(row.id) && canceled.has(row.id) ? row.credits : [],
-    );
-    const cents = joined.cents + creditOf({ credits });
-    charges.push(newCharge(enrollmentId, { id, cents, description, due, past: false, credits }));
-  }
-  if (fee && fee.cents > 0) charges.push(newCharge(enrollmentId, { due: on, ...fee, past: true }));
+  const givesCredit = ({ id }: Charge): boolean => taken.has(id) && canceled.has(id);
+  const withoutTaken = (row: Charge): Charge => (givesCredit(row) ? { ...row, credits: [] } : row);
+  const credits = gone.filter((row) => givesCredit(row)).flatMap((row) => row.credits);
   const after = {
-    ...settledRests,
-    charges,
+    ...next,
+    charges: [
+      ...next.charges.map((row) =>
+        canceled.has(row.id) ? { ...withoutTaken(row), canceled: true } : row,
+      ),
+      ...chargesForLeaving(closing, credits),
+    ],
     enrollments: withoutStays(ledger.enrollments, closing.leaving ?? []).map((item) =>
       item.id === enrollmentId ? { ...item, endedOn: on } : item,
     ),
@@ -211,8 +227,7 @@ function onItsOwn(row: Charge, enrollment: LedgerEnrollment | undefined): Charge
 /** A wrong record leaves; the money that came in stays with the student. */
 export function removeEnrollment<T extends LedgerFacts>(
   ledger: T,
-  enrollmentId: string,
-  leaving: readonly Leaving[] = [],
+  { enrollmentId, leaving = [] }: { enrollmentId: string; leaving?: readonly Leaving[] },
 ): T {
   const enrollment = ledger.enrollments.find(({ id }) => id === enrollmentId);
   return {

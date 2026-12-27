@@ -42,9 +42,7 @@ export async function closeEnrollment(input: {
   if ((day < today && !input.allowPast) || day < dateOnlyUtc(active.entryDate)) {
     throw badRequest("A data efetiva deve ser hoje ou futura, após a entrada.");
   }
-  // A scheduled action cannot carry this outcome, and it would be applied as a dropout.
-  if (input.reason === "COMPLETED" && day !== today && !(input.allowPast && day < today))
-    throw badRequest("A conclusão do curso é registrada com a data de hoje.");
+  assertCompletionDay(input, { day, today });
   const scheduled = await input.database.enrollmentAction.count({
     where: {
       enrollmentId: input.enrollmentId,
@@ -73,6 +71,15 @@ export async function closeEnrollment(input: {
   });
 
   return { enrollmentId: input.enrollmentId, exitDate: effectiveDate, exitReason: input.reason };
+}
+
+/** A scheduled action cannot carry this outcome, and it would be applied as a dropout. */
+function assertCompletionDay(
+  { reason, allowPast }: { reason: CloseEnrollmentReason; allowPast?: boolean },
+  { day, today }: { day: string; today: string },
+): void {
+  if (reason === "COMPLETED" && (day > today || (day < today && !allowPast)))
+    throw badRequest("A conclusão do curso é registrada com a data de hoje.");
 }
 
 function closureKind(

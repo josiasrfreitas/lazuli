@@ -46,11 +46,10 @@ type StoredClosing = Pick<
   Prisma.StudentLedgerChangeUncheckedCreateInput,
   "closing" | "statusBefore" | "statusAfter"
 >;
-/** Dates become text, as the column keeps them. */
 const closingData = ({ closed }: LedgerContext): StoredClosing =>
   closed
     ? {
-        closing: JSON.parse(JSON.stringify(closed.record)) as Prisma.InputJsonObject,
+        closing: json(closed.record),
         statusBefore: closed.status?.before ?? null,
         statusAfter: closed.status?.after ?? null,
       }
