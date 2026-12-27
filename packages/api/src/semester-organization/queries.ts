@@ -1,3 +1,4 @@
+import { placementRiskList, shownRisks, type ShownRisk } from "@lazuli/db/placement-risk";
 import { formationAttention, readFormationSignals, type FormationAttention } from "./attention.js";
 import { responsibilitySelect, usualTeacherOn } from "../teachers/responsibility.js";
 import { sql } from "kysely";
@@ -52,7 +53,6 @@ const PLACEMENT_COLUMNS = [
   "placement.notes",
   "placement.attention_note as attentionNote",
   "placement.class_closure_pending as classClosurePending",
-  "placement.exit_risk_active as exitRiskActive",
   "placement.continuity",
   "placement.continuity_reason as continuityReason",
   "placement.effective_date as effectiveDate",
@@ -118,6 +118,8 @@ export type PlacementRow = {
   attentionNote: string | null;
   classClosurePending: boolean;
   exitRiskActive: boolean;
+  /** Each open risk with its period, for whoever resolves one to know which. */
+  risks: ShownRisk[];
   continuity: PlacementModel["continuity"];
   continuityReason: string | null;
   effectiveDate: Date | null;
@@ -164,6 +166,14 @@ export type PlacementRow = {
   assessmentVersion: number | null;
 };
 
+function riskOf(
+  kept: boolean,
+  listed: ShownRisk[],
+): Pick<PlacementRow, "exitRiskActive" | "risks"> {
+  const risks = shownRisks(kept, listed);
+  return { exitRiskActive: risks.length > 0, risks };
+}
+
 export async function readPlacementRows(
   context: OrganizationContext,
   semesterId: string,
@@ -181,6 +191,8 @@ export async function readPlacementRows(
     .leftJoin("EnrollmentAction as entry", "entry.id", "placement.entry_action_id")
     .leftJoin("User as publisher", "publisher.id", "placement.published_by_id")
     .select(PLACEMENT_COLUMNS)
+    .select("placement.exit_risk_active as keptRisk")
+    .select(sql<ShownRisk[]>`${sql.raw(placementRiskList("placement"))}`.as("listedRisks"))
     .select(
       sql<
         number | null
@@ -200,8 +212,9 @@ export async function readPlacementRows(
     readNextActiveStageIds(context.database, [...new Set(advancingSources)]),
     readAssessmentsWithGrades(context.database, [...new Set(assessmentIds)]),
   ]);
-  return rows.map((row) => ({
+  return rows.map(({ keptRisk, listedRisks, ...row }) => ({
     ...row,
+    ...riskOf(keptRisk, listedRisks),
     publishedEvidence: row.publishedEvidence as Prisma.JsonValue,
     sourceNextStageId: successors.get(row.sourceStageId ?? "") ?? null,
     sourceGradesRecorded: graded.has(row.assessmentId ?? ""),

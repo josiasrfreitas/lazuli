@@ -1,3 +1,4 @@
+import { withRisk } from "@lazuli/db/placement-risk";
 import { restoredStages, priorState, restorations, type Restorations } from "./undo.js";
 import type { Prisma } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
@@ -331,8 +332,9 @@ export async function applyDecision(
     if (result.length !== group.ids.length) throw badRequest("A seleção mudou.");
     changed.push(...result);
   }
+  const seen = await withRisk(db, changed);
   await db.semesterPlacementRevision.createMany({
-    data: changed.map((row) => {
+    data: seen.map((row) => {
       const prior = before.get(row.id)!;
       assertVersion(row.version, prior.version + 1);
       const revision = placementRevisionData(ctx, { row, action: "CENTRAL_" + input.action });

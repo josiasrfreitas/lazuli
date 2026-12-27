@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactElement } from "react";
+import { Fragment, useState, type ReactElement } from "react";
 import { Button } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
@@ -11,17 +11,23 @@ import {
   isPaid,
   ledgerSummary,
   receivedOf,
+  givenBack,
+  takesMoney,
   hasLaterFacts,
   withoutLastReceipt,
   type Charge,
 } from "@lazuli/domain/student-ledger";
+import { forgetTyped, typedDraft } from "~/lib/typed-drafts";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Choice } from "./inputs";
-import { Line, Panel } from "./panel";
+import { Line, Notice, Panel } from "./panel";
 import { EditPanel } from "./panel-edit";
 import { HeldReceiptPanel } from "./panel-held";
+import { receiptKey } from "./kept";
+import { refundOf, refundText } from "./refund";
 import { ReceivePanel } from "./panel-receive";
+import { ReceiptProofs } from "./receipt-proofs";
 import { useLedger, useStore } from "./store";
 import { chargeLabel, nameOf } from "./texts";
 import styles from "./panel.module.css";
@@ -32,9 +38,13 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
   const [tab, setTab] = useState<"receive" | "edit">(
     charge.canceled || (target.kind === "charge" && target.tab) ? "edit" : "receive",
   );
-  const [step, setStep] = useState<"view" | "more" | "fix" | "withdraw">("view");
+  const [step, setStep] = useState<"view" | "more" | "fix" | "withdraw" | "refund">("view");
   const account = accountOf(ledger, charge);
   const paid = isPaid(charge) || isCoveredByCredit(account);
+  // What was typed for it goes on being typed, also when somebody else received a part meanwhile.
+  const typed = typedDraft(ledger.studentId, receiptKey(charge.id)) !== null;
+  const resuming = step === "view" && typed && takesMoney(account);
+
   const tabs = (
     <Choice
       hidden
@@ -51,13 +61,13 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
     />
   );
   if (tab === "edit") return <EditPanel charge={charge} tabs={tabs} />;
-  if (paid && step === "view")
+  if (paid && step === "view" && !resuming)
     return (
       <PaidView
         charge={charge}
         onFix={() => setStep("fix")}
         onMore={() => setStep("more")}
-        onWithdraw={() => setStep("withdraw")}
+        onWithdraw={(refund) => setStep(refund ? "refund" : "withdraw")}
         tabs={tabs}
       />
     );
@@ -65,14 +75,17 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
     setStep("view");
     open({ kind: "charge", id: charge.id });
   };
-  if (paid && (step === "withdraw" || (step === "fix" && hasLaterFacts(account))))
+  if (
+    paid &&
+    (step === "withdraw" || step === "refund" || (step === "fix" && hasLaterFacts(account)))
+  )
     return (
       <HeldReceiptPanel
         charge={charge}
         key={step}
         onDone={done}
         tabs={tabs}
-        withdraw={step === "withdraw"}
+        deed={step === "refund" ? "refund" : step === "withdraw" ? "withdraw" : "fix"}
       />
     );
   return (
@@ -92,7 +105,7 @@ function PaidView({
   onFix: () => void;
   onMore: () => void;
   /** Taking it back changes what came after it, so the result is shown first. */
-  onWithdraw: () => void;
+  onWithdraw: (refund: boolean) => void;
 }): ReactElement {
   const { open, save, saving, today } = useStore();
   const ledger = useLedger();
@@ -100,6 +113,7 @@ function PaidView({
   const partial = chargeStatus(account, today) === "partial";
   const owed = expectedOn(account, today);
   const several = charge.receipts.length > 1;
+  const last = charge.receipts.at(-1);
   // What came later was worked out over this receipt, so it goes back first.
   const held = hasLaterFacts(account);
   const next = ledgerSummary(
@@ -133,6 +147,7 @@ function PaidView({
       }
     >
       {tabs}
+      <TypedForNothing charge={charge} />
       <PaidAccount charge={charge} />
       {partial && owed.lateFee + owed.interest > 0 ? (
         <p className={styles.quiet}>
@@ -148,30 +163,78 @@ function PaidView({
           <Button onClick={onFix} size="sm" type="button" variant="link">
             {several ? copyPt.ledgerFixLastReceipt : copyPt.ledgerFixReceipt}
           </Button>
-          <Button
-            disabled={saving}
-            onClick={() =>
-              held
-                ? onWithdraw()
-                : save(
-                    withoutLastReceipt(ledger, charge.id),
-                    formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge).toLowerCase()),
-                  )
-            }
-            size="sm"
-            type="button"
-            variant="destructive-ghost"
-          >
-            {several ? copyPt.ledgerWithdrawLast : copyPt.ledgerWithdraw}
-          </Button>
         </div>
       )}
+      {last && last.cents > 0 ? (
+        <div>
+          <p className={styles.quiet}>
+            {several ? copyPt.ledgerWithdrawLast : copyPt.ledgerWithdraw}
+          </p>
+          <div className={styles.pair}>
+            <Button
+              disabled={saving}
+              onClick={() =>
+                held
+                  ? onWithdraw(false)
+                  : save(
+                      withoutLastReceipt(ledger, charge.id),
+                      formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge).toLowerCase()),
+                    )
+              }
+              size="sm"
+              type="button"
+              variant="destructive-ghost"
+            >
+              {copyPt.ledgerWrongReceipt}
+            </Button>
+            <Button
+              disabled={saving}
+              onClick={() => {
+                if (held) onWithdraw(true);
+                else
+                  save(givenBack(ledger, charge.id), refundText(charge), undefined, {
+                    refunds: refundOf(charge, today),
+                  });
+              }}
+              size="sm"
+              type="button"
+              variant="destructive-ghost"
+            >
+              {copyPt.reversal}
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </Panel>
   );
 }
 
+/** Someone else received all of it while an amount was being typed here. */
+function TypedForNothing({ charge }: { charge: Charge }): ReactElement | null {
+  const { studentId } = useLedger();
+  const [gone, setGone] = useState(false);
+  const key = receiptKey(charge.id);
+  const amount = typedDraft(studentId, key)?.value["amount"];
+  if (gone || typeof amount !== "number") return null;
+  return (
+    <Notice>
+      {formatMessage(copyPt.ledgerTypedAlreadyPaid, money(amount))}{" "}
+      <button
+        className={styles.link}
+        onClick={() => {
+          forgetTyped(studentId, key);
+          setGone(true);
+        }}
+        type="button"
+      >
+        {copyPt.discard}
+      </button>
+    </Notice>
+  );
+}
+
 function PaidAccount({ charge }: { charge: Charge }): ReactElement {
-  const { methods } = useLedger();
+  const { methods, details } = useLedger();
   const { settled } = charge;
   const facts: [string, number][] = [
     [copyPt.ledgerCredit, creditOf(charge)],
@@ -192,16 +255,18 @@ function PaidAccount({ charge }: { charge: Charge }): ReactElement {
           </Line>
         ))}
       {charge.receipts.map(({ id, on, method, cents }) => (
-        <Line
-          key={id}
-          label={`${date(on)}, ${
-            methods.find(({ code }) => code === method)?.name ??
-            method ??
-            copyPt.ledgerMethodMissing
-          }`}
-        >
-          {money(cents)}
-        </Line>
+        <Fragment key={id}>
+          <Line
+            label={`${date(on)}, ${
+              methods.find(({ code }) => code === method)?.name ??
+              method ??
+              copyPt.ledgerMethodMissing
+            }`}
+          >
+            {cents === 0 ? copyPt.ledgerAllGivenBack : money(cents)}
+          </Line>
+          {details.payments[id] ? <ReceiptProofs payment={details.payments[id]} /> : null}
+        </Fragment>
       ))}
       <Line label={copyPt.received} strong>
         {money(receivedOf(charge))}

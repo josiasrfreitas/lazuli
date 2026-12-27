@@ -18,6 +18,8 @@ const SCRIPT = fileURLToPath(
 type Answer = { code: number | null; lines: string[]; run: string; last: string };
 type Term = [string, string];
 type Builders = {
+  /** A personalized class of that half of the year. */
+  room: (year: number, half: 1 | 2) => Promise<string>;
   student: () => Promise<string>;
   /** A contract with one tuition charge; without a term, only the charge says when it was. */
   contract: (
@@ -101,6 +103,7 @@ function builders(database: DatabaseClient): Builders {
     return row.id;
   };
   return {
+    room: classIn,
     student: async () => {
       const { id } = await database.student.create({
         data: { fullName: "NOME SINTETICO", status: "ACTIVE" },
@@ -142,7 +145,21 @@ function builders(database: DatabaseClient): Builders {
     },
     stay: async (studentId, input) => {
       const { entry, exit, half } = input;
-      const stage = await database.stage.findFirstOrThrow();
+      // One open class in each course: a second one at once is of another course.
+      const usual = await database.stage.findFirstOrThrow();
+      const other = await database.stage.findFirstOrThrow({
+        where: {
+          track: {
+            status: "ACTIVE",
+            stages: {
+              none: { progressRecords: { some: { endDate: null, enrollment: { studentId } } } },
+            },
+          },
+        },
+        orderBy: { id: "asc" },
+      });
+      const busy = await database.enrollment.count({ where: { studentId, exitDate: null } });
+      const stage = busy > 0 ? other : usual;
       const { id } = await database.enrollment.create({
         data: {
           student: { connect: { id: studentId } },

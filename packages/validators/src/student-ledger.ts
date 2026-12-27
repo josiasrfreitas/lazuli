@@ -2,6 +2,7 @@ import type { SettlementHistory } from "@lazuli/domain";
 import { z } from "zod";
 import { civilDateSchema } from "./civil-date.js";
 import { orderKindSchema, payerCreateInputSchema, paymentMethodSchema } from "./finance.js";
+import { exitRiskReasonSchema } from "./formation-case.js";
 
 const MAX_CENTS = 2_147_483_647;
 const MAX_TEXT = 120;
@@ -149,6 +150,17 @@ const ledgerChangeSchema = z
         })
         .strict(),
     ),
+    /** Charges of other students the same payment reached; undoing it takes from them too. */
+    others: z.array(
+      z
+        .object({
+          studentId: id,
+          studentName: z.string(),
+          before: ledgerChargeSchema,
+          after: ledgerChargeSchema,
+        })
+        .strict(),
+    ),
   })
   .strict();
 
@@ -271,6 +283,24 @@ const timelineSchema = z
   })
   .strict();
 
+const ledgerPendingSchema = z
+  .object({
+    kind: z.enum(["class", "contract"]),
+    /** Of the stay in the class, or of the contract. */
+    id,
+    reason: z.enum([
+      "SIMULTANEOUS_CONTRACTS",
+      "CONTRACT_WITHOUT_DATES",
+      "CONTRACT_DATES_REVERSED",
+      "REGISTRATION_DELETED",
+      "REGISTRATION_WAITING",
+      "REGISTRATION_WITHOUT_CLASS",
+      "DATES_REVERSED",
+    ]),
+    contracts: z.array(id),
+  })
+  .strict();
+
 export const studentLedgerSchema = z
   .object({
     studentId: id,
@@ -286,8 +316,10 @@ export const studentLedgerSchema = z
     balances: z.record(id, cents),
     /** By charge: the dated facts its price on any day comes from. Never part of a save. */
     timelines: z.record(id, timelineSchema as z.ZodType<SettlementHistory>),
-    /** Classes that two contracts cover at the same time, so no enrollment can claim them. */
+    /** Classes that no enrollment can claim for certain; "pending" says why. */
     unlinkedClasses: z.array(classStaySchema),
+    /** What the linking leaves for a person to decide, by class or by contract. */
+    pending: z.array(ledgerPendingSchema),
     details: ledgerDetailsSchema,
     /** Oldest first. */
     changes: z.array(ledgerChangeSchema),
@@ -430,6 +462,22 @@ export const saveStudentLedgerInputSchema = z
     /** The same, for someone who is not on record yet. */
     newPayer: payerCreateInputSchema.optional(),
     books: z.array(bookSaleSchema).max(MAX_BOOKS).optional(),
+    /** Why the risk of an enrollment that already existed was marked, or how it was closed. */
+    risks: z
+      .array(
+        z
+          .object({
+            enrollmentId: id,
+            reason: exitRiskReasonSchema.optional(),
+            narrative: z.string().trim().min(1).max(MAX_SENTENCE).optional(),
+          })
+          .strict()
+          .refine(({ reason, narrative }) => reason !== undefined || narrative !== undefined, {
+            message: "Informe o motivo.",
+          }),
+      )
+      .max(MAX_ENROLLMENTS)
+      .optional(),
   })
   .strict()
   .refine(({ payerId, newPayer }) => !payerId || !newPayer, {

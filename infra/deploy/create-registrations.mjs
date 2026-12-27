@@ -9,9 +9,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import {
   lockStudent,
+  OF_RUN,
   planStudent,
   planUndo,
-  writePlan,
+  writeStudent,
   writeUndo,
 } from "./registrations-backfill.mjs";
 
@@ -31,14 +32,6 @@ SELECT id FROM "Student" student WHERE deleted_at IS NULL AND id > $1 AND (
   EXISTS (SELECT 1 FROM "Contract" WHERE student_id = student.id AND deleted_at IS NULL)
   OR EXISTS (SELECT 1 FROM "Enrollment" WHERE student_id = student.id AND deleted_at IS NULL)
 ) ORDER BY id LIMIT ${PAGE_SIZE}`;
-const OF_RUN = `
-SELECT id FROM "Student" student WHERE id > $1 AND (
-  EXISTS (SELECT 1 FROM registrations WHERE student_id = student.id AND backfill_run_id = $2)
-  OR EXISTS (SELECT 1 FROM registration_enrollments link
-    JOIN "Enrollment" stay ON stay.id = link.enrollment_id
-    WHERE stay.student_id = student.id AND link.backfill_run_id = $2)
-) ORDER BY id LIMIT ${PAGE_SIZE}`;
-
 const { values: options } = parseArgs({
   options: { write: { type: "boolean", default: false }, undo: { type: "string" } },
 });
@@ -56,18 +49,20 @@ const client = new Client({
 const query = async (sql, values) => (await client.query(sql, values)).rows;
 const planFor = (studentId) =>
   undoing ? planUndo(query, { studentId, runId }) : planStudent(query, studentId);
-const isEmpty = (plan) => plan.registrations.length === 0 && plan.links.length === 0;
+const isEmpty = (plan) =>
+  [plan.registrations, plan.links, plan.corrections].every((rows) => rows.length === 0);
 
 /** Planned again under the lock, since anything may have changed since the first look. */
-async function writeStudent(studentId) {
+async function saveStudent(studentId) {
   await client.query("BEGIN");
   try {
     // Shorter than the server's own deadlock check, so this script always gives way first.
     await client.query("SET LOCAL lock_timeout = '500ms'");
     await lockStudent(query, studentId);
-    const plan = await planFor(studentId);
-    if (undoing) await writeUndo(query, { runId, plan });
-    else await writePlan(query, { studentId, runId, plan });
+    const plan = undoing
+      ? await planUndo(query, { studentId, runId })
+      : await writeStudent(query, { studentId, runId });
+    if (undoing) await writeUndo(query, { studentId, runId, plan });
     await client.query("COMMIT");
     return plan;
   } catch (error) {
@@ -82,25 +77,21 @@ async function settleStudent(studentId) {
   if (!options.write || isEmpty(plan)) return plan;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
     try {
-      return await writeStudent(studentId);
+      return await saveStudent(studentId);
     } catch (error) {
       if (error.code !== LOCK_NOT_AVAILABLE && error.code !== DEADLOCK) throw error;
       await delay(RETRY_MS * attempt);
     }
   }
   const busy = { kind: "student", id: studentId, reason: "IN_USE", contracts: [] };
-  return { registrations: [], links: [], pending: [busy] };
+  return { registrations: [], links: [], corrections: [], pending: [busy] };
 }
 
 /** Only identifiers, counts and fixed words: this output is no place for personal data. */
 function describe(studentId, plan) {
   if (!options.write)
-    for (const row of plan.registrations)
-      console.log(
-        undoing
-          ? `would remove registration ${row} of student ${studentId}`
-          : `would create registration ${row.id} of student ${studentId}: ${row.reason}`,
-      );
+    for (const change of [...plan.registrations, ...plan.links, ...plan.corrections])
+      console.log(`would ${change} (student ${studentId})`);
   for (const { kind, id, reason, contracts } of plan.pending) {
     const around = contracts.length > 0 ? ` (contracts ${contracts.join(", ")})` : "";
     const owner = kind === "student" ? "" : ` of student ${studentId}`;
@@ -110,12 +101,14 @@ function describe(studentId, plan) {
 
 try {
   await client.connect();
+  // The state kept by a run is compared as text by its undo.
+  await client.query("SET TIME ZONE 'UTC'");
   if (!options.write) {
     const [{ transaction_read_only: readOnly }] = await query("SHOW transaction_read_only");
     if (readOnly !== "on") throw new Error();
     console.log("SIMULATION: this connection cannot write; use --write to do it");
   } else if (!undoing) console.log(`run ${runId}`);
-  const total = { registrations: 0, links: 0, pending: 0 };
+  const total = { registrations: 0, links: 0, corrections: 0, pending: 0 };
   let last = "00000000-0000-0000-0000-000000000000";
   for (;;) {
     const students = await query(undoing ? OF_RUN : EXISTING, undoing ? [last, runId] : [last]);
@@ -128,7 +121,11 @@ try {
     last = students.at(-1).id;
   }
   const verb = undoing ? "removed" : "created";
-  const done = `${total.registrations} registrations and ${total.links} class links ${options.write ? verb : `to be ${verb}`}`;
+  const infinitive = options.write ? "" : "to be ";
+  const corrected = undoing ? "put back as they were" : "corrected";
+  const corrections =
+    total.corrections === 0 ? "" : `, ${total.corrections} other changes ${infinitive}${corrected}`;
+  const done = `${total.registrations} registrations and ${total.links} class links ${infinitive}${verb}${corrections}`;
   console.log(
     total.pending === 0 ? `PASS: ${done}` : `REVIEW: ${done}, ${total.pending} left to decide`,
   );

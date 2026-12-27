@@ -24,6 +24,8 @@ export type LedgerContext = {
   sold: SoldBook[];
   /** Filled along the way: the order a new charge goes into, by charge or by what they share. */
   orders: Map<string, string>;
+  /** Why each risk was marked or closed; null when a change is undone or redone. */
+  risks: NonNullable<SaveStudentLedgerInput["risks"]> | null;
 };
 /** One charge that has to end as `wanted`; null is without the charge. */
 export type ChargePlan = {
@@ -55,7 +57,7 @@ export function ledgerContext(
     Partial<
       Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments" | "books"> &
         Pick<LedgerContext, "onePayer">
-    >,
+    > & { risks?: LedgerContext["risks"] | undefined },
 ): LedgerContext {
   return {
     database,
@@ -71,5 +73,6 @@ export function ledgerContext(
     books: input.books ?? [],
     sold: [],
     orders: new Map(),
+    risks: input.risks === null ? null : (input.risks ?? []),
   };
 }

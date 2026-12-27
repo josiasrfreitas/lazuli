@@ -140,6 +140,38 @@ void test("less than what was owed can be forgiven, with the late fee written do
   });
 });
 
+void test("late fee and interest typed by hand are saved as previewed, and can be corrected", async () => {
+  await scenario(contract, async (scene) => {
+    const page = await ledgerPage(scene);
+    const [late] = scene.ids as [string];
+    const settledOf = (): number[] => {
+      const { lateFee, interest } = page.charge(late).settled!;
+      return [lateFee, interest];
+    };
+    const before = page.ledger;
+    for (const [lateFee, interest] of [
+      [0, 1000],
+      [1200, 0],
+      [300, 1000],
+      [100, 200],
+    ] as const) {
+      const cents = 30_000 + lateFee + interest;
+      await page.receive({ id: late, on: TODAY, cents, answer: "fee", lateFee });
+      assert.deepEqual(settledOf(), [lateFee, interest]);
+      assert.equal(page.ledger.balances[late], 0);
+      await assertUndoes(page, before);
+      await page.revert(lastChange(page.ledger));
+    }
+    await page.receive({ id: late, on: TODAY, cents: 31_300, answer: "fee", lateFee: 300 });
+    const { receipts, settled } = page.charge(late);
+    await page.change(late, {
+      receipts: [{ ...receipts[0]!, cents: 31_500 }],
+      settled: { ...settled!, lateFee: 800, interest: 700 },
+    });
+    assert.deepEqual(settledOf(), [800, 700]);
+  });
+});
+
 void test("money above the charge goes to the next one, stays with the enrollment or is kept", async () => {
   await scenario(contract, async (scene) => {
     const page = await ledgerPage(scene);

@@ -18,6 +18,7 @@ import {
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import type { Ledger } from "./use-ledger-saving";
 
 export const KIND_LABEL: Record<LedgerKind, string> = {
   TUITION: copyPt.tuitionPayment,
@@ -99,6 +100,7 @@ function termWords(value: number | null | undefined): string {
 }
 function receivedWords(charge: Charge): string {
   const last = charge.receipts.at(-1);
+  if (last && receivedOf(charge) === 0) return copyPt.ledgerAllGivenBack;
   return last
     ? formatMessage(copyPt.ledgerReceivedOn, money(receivedOf(charge)), date(last.on))
     : NOTHING;
@@ -179,6 +181,17 @@ export function changeLines(change: LedgerChange): Line[] {
       ];
     }),
   ];
+}
+
+/** What the same payment did to charges of other students. */
+export function otherLines({ others }: Pick<Ledger["changes"][number], "others">): Line[] {
+  return others.flatMap(({ studentId, studentName, before, after }) =>
+    differences(
+      `${studentId}:${after.id}`,
+      formatMessage(copyPt.ledgerOfStudent, chargeLabel(after), studentName),
+      [chargeFields(before), chargeFields(after)],
+    ),
+  );
 }
 
 export { addMonths };

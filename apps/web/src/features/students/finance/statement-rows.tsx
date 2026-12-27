@@ -264,7 +264,7 @@ export function GroupRow({
               {text}
             </Badge>
           ))}
-          {enrollment?.risk ? <Badge variant="warning">{copyPt.ledgerRisk}</Badge> : null}
+          {enrollment?.risk ? <Badge variant="warning">{copyPt.atRisk}</Badge> : null}
           <span className={styles.tally}>
             {enrollment && tuition.length > 0
               ? formatMessage(copyPt.formatOfPaid, paid, tuition.length)

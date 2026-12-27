@@ -38,11 +38,11 @@ void test("the suggested amount follows the day, with late fee and interest", as
   assert.equal(amount(), "Registrar R$ 225,00");
 });
 
-void test("the surplus goes to another charge only after the person chooses it", async () => {
+void test("the surplus goes to a charge that is not late only after the person chooses it", async () => {
   await openPage(() => studentLedger());
   await openCharge("11/01/2027");
   await fill("Valor recebido", "45000");
-  await settle(() => press("Outra cobrança"));
+  await check("26/11/2026");
   assert.equal(submit().disabled, true);
   assert.doesNotMatch(said(rowOf("10/02/2027")), /Paga/u);
   await check("10/02/2027");

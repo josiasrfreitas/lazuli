@@ -296,4 +296,3 @@ export * from "./notes.js";
 export { namesCrowd, sharesOneWhole } from "./chart-form.js";
 
 export { redistributePrincipal } from "./redistribute-principal.js";
-export { linkClasses, type ClassLink } from "./registration-links.js";

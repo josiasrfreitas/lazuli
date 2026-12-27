@@ -92,6 +92,16 @@ export type SettlementLine = {
   };
 };
 
+/** To which registration it belongs changes nothing in the money, so it refuses no preview. */
+const versionOf = (item: SettlementItem, date: string): string =>
+  createHash("sha256")
+    .update(
+      JSON.stringify({ item, date }, (key, value: Prisma.JsonValue) =>
+        key === "registrationId" ? undefined : value,
+      ),
+    )
+    .digest("hex");
+
 export function settlementLine(input: {
   item: SettlementItem;
   date: string;
@@ -131,7 +141,7 @@ export function settlementLine(input: {
   return {
     installmentId: item.id,
     payerId: item.order.contract?.payerId ?? item.order.payerId ?? "",
-    version: createHash("sha256").update(JSON.stringify({ item, date })).digest("hex"),
+    version: versionOf(item, date),
     quote,
     chargeBasis,
     ...(manualCharges ? { manualCharges } : {}),

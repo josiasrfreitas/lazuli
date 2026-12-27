@@ -1,4 +1,6 @@
 import { Prisma } from "@lazuli/db/prisma";
+import { REGISTRATION_FACTS } from "@lazuli/db/registration-sync";
+import type { RegistrationFacts } from "@lazuli/domain/registration-links";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
 import type { SettlementItem } from "./settlement-data.js";
 import type { FinanceDatabase } from "./shared.js";
@@ -82,6 +84,8 @@ export type ChargeRow = {
   agreements: Omit<Details["agreements"][number], "chargeId">[];
 };
 export type LedgerRows = {
+  /** What the linking is worked out from, by the same function that writes it. */
+  linking: RegistrationFacts;
   registrations: RegistrationRow[];
   contracts: ContractRow[];
   stays: StayRow[];
@@ -201,7 +205,7 @@ const receiptsJson = Prisma.sql`
                 select id from "PaymentEntry" where id = receipt.group_id or group_id = receipt.group_id
               ))
           )
-        ) order by receipt.date, receipt.id), '[]') from (
+        ) order by receipt.date, receipt.created_at, receipt.id), '[]') from (
         select found.*, row_number() over (
           partition by found.id order by found.net desc, found.created_at desc
         ) as place from (
@@ -297,7 +301,15 @@ const moneyKeptJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.s
         'text', text,
         'undone', undone,
         'enrollments', enrollments,
-        'charges', charges
+        'charges', charges,
+        'others', (select coalesce(json_agg(json_build_object(
+          'studentId', student.id,
+          'studentName', student.full_name,
+          'before', other.charge -> 'before',
+          'after', other.charge -> 'after'
+        ) order by other.position), '[]')
+          from jsonb_array_elements(others) with ordinality as other(charge, position)
+          join "Student" student on student.id = (other.charge ->> 'studentId')::uuid)
       ) order by position), '[]') from student_ledger_changes
         where student_id = ${input.studentId}::uuid)
 `;
@@ -339,13 +351,14 @@ const optionsJson = (input: Pick<Reader, "today">): Prisma.Sql => Prisma.sql`
 const ledgerSql = (input: Reader): Prisma.Sql => Prisma.sql`
     ${ownRows(input)}
     select json_build_object(
+      'linking', ${Prisma.raw(REGISTRATION_FACTS)},
       ${agreementsJson()},
       ${staysJson(input)},
       ${chargesJson()},
       ${moneyKeptJson(input)},
       ${optionsJson(input)}
     ) as ledger
-    from "Student" where id = ${input.studentId}::uuid and deleted_at is null
+    from "Student" student where id = ${input.studentId}::uuid and deleted_at is null
 `;
 
 export async function loadLedgerRows(
@@ -356,15 +369,15 @@ export async function loadLedgerRows(
   return row?.ledger ?? null;
 }
 
-/** The same reading for the students a list shows, still in one trip. */
+/** The same reading for the students a list shows; `student` is the name each reading uses inside. */
 export async function loadLedgerRowsOf(
   database: Pick<FinanceDatabase, "$queryRaw">,
   { studentIds, today }: { studentIds: readonly string[]; today: string },
 ): Promise<{ studentId: string; ledger: LedgerRows }[]> {
   if (studentIds.length === 0) return [];
   return database.$queryRaw`
-    select student.id as "studentId", own.ledger from "Student" student
-    cross join lateral (${ledgerSql({ studentId: Prisma.sql`student.id`, today })}) own
-    where student.id = any(${studentIds}::uuid[])
+    select listed.id as "studentId", own.ledger from "Student" listed
+    cross join lateral (${ledgerSql({ studentId: Prisma.sql`listed.id`, today })}) own
+    where listed.id = any(${studentIds}::uuid[])
   `;
 }

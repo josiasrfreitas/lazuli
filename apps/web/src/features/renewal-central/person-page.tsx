@@ -37,6 +37,7 @@ import {
 } from "./model";
 import { ExitPopover, mayLeave } from "./exit-form";
 import { OwnerNotes } from "./owner-notes";
+import { riskKey, riskName } from "~/features/class-formation/risk-names";
 import { mayFlag, RiskFlag } from "./risk-flag";
 import { OtherRooms, PersonActions } from "./person-actions";
 import { PersonMenu } from "./person-menu";
@@ -172,6 +173,19 @@ function ContractSigns({ id }: { id: string }): ReactElement | null {
   );
 }
 
+/** Which period each open risk is of. */
+function RiskPeriods({
+  risks,
+  settled,
+}: Pick<Person, "risks"> & { settled: boolean }): ReactElement[] {
+  if (settled) return [];
+  return risks.map((risk) => (
+    <span key={riskKey(risk)} className="text-caption text-muted-foreground">
+      {riskName(risk)}
+    </span>
+  ));
+}
+
 function Signs({ seat, detail }: { seat: Seat; detail: PersonDetail | undefined }): ReactElement {
   const { person } = seat;
   const settled = person.exit !== null || person.finishing === "done";
@@ -188,6 +202,7 @@ function Signs({ seat, detail }: { seat: Seat; detail: PersonDetail | undefined 
         <Badge key={label}>{label}</Badge>
       ))}
       {person.teamRisk && !settled && <Badge>{riskLabel(person.teamRisk)}</Badge>}
+      <RiskPeriods risks={person.risks} settled={settled} />
       {untold.map((label) => (
         <Badge key={label}>{label}</Badge>
       ))}
