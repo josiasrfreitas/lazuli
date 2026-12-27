@@ -8953,6 +8953,5 @@
   "formationBookOpen": "Book by {0}",
   "formationBookLate": "Book was due on {0}",
   "formationBookCanceled": "Book cancelled",
-  "formationBookNone": "No book",
   "formationSignature": "Signature"
 }

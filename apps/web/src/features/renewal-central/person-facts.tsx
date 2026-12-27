@@ -6,10 +6,9 @@ import Link from "next/link";
 import { Badge, Button, cn, DetailFact, DetailFacts, InlineSkeleton } from "@lazuli/ui";
 
 import copyPt from "../../i18n/pt";
-import { useStaffAccess } from "~/lib/staff-access-context";
 import { SignatureValue } from "./signature";
 import { exitReason, fullDate, type Person, type PersonDetail } from "./model";
-import { EnrollmentFact } from "./person-enrollment";
+import { EnrollmentFact, type Lacks } from "./person-enrollment";
 
 const FACT =
   "lz-arrive flex h-8 items-center gap-2 font-display text-h3 font-medium lining-nums tabular-nums";
@@ -54,21 +53,12 @@ function Unknown({
   );
 }
 
-const financeOf = (person: Person): { href: string; label: string } => ({
-  href: `/alunos/${person.studentId}?secao=financeiro`,
-  label: copyPt.record2,
-});
-
 /** Recorded here by who has seen it signed; the fee and the book are told with the enrollment. */
 function SignatureFact({ person }: { person: Person }): ReactElement | null {
-  if (!useStaffAccess().can("contracts-receivables")) return null;
+  if (!person.finance) return null;
   return (
     <DetailFact label={copyPt.formationSignature}>
-      {person.finance ? (
-        <SignatureValue finance={person.finance} />
-      ) : (
-        <Unknown to={financeOf(person)}>{copyPt.renewalNoInformation}</Unknown>
-      )}
+      <SignatureValue finance={person.finance} />
     </DetailFact>
   );
 }
@@ -109,9 +99,9 @@ function StudentFacts({ person }: { person: Person }): ReactElement {
 type Props = {
   person: Person | undefined;
   enrollment: PersonDetail["enrollment"] | undefined;
-  warnings: readonly string[];
+  lacks: Lacks;
 };
-export function Facts({ person, enrollment, warnings }: Props): ReactElement {
+export function Facts({ person, enrollment, lacks }: Props): ReactElement {
   return (
     <DetailFacts layout="columns">
       {person === undefined &&
@@ -121,7 +111,7 @@ export function Facts({ person, enrollment, warnings }: Props): ReactElement {
           </DetailFact>
         ))}
       {person && !person.entry && <StudentFacts person={person} />}
-      {person && <EnrollmentFact enrollment={enrollment} person={person} warnings={warnings} />}
+      {person && <EnrollmentFact enrollment={enrollment} person={person} lacks={lacks} />}
       {person?.entry && <SignatureFact person={person} />}
     </DetailFacts>
   );

@@ -14,7 +14,7 @@ import { fullDate, type Person, type PersonDetail } from "./model";
 
 type Enrollment = NonNullable<PersonDetail["enrollment"]>;
 type Due = Enrollment["fee"];
-type Words = Record<NonNullable<Due>["state"] | "none", string>;
+type Words = Record<NonNullable<Due>["state"], string>;
 type Note = { text: string; tone: "quiet" | "neutral" | "warning" };
 
 const FEE: Words = {
@@ -22,38 +22,45 @@ const FEE: Words = {
   open: copyPt.formationFeeOpen,
   late: copyPt.formationFeeLate,
   canceled: copyPt.formationFeeCanceled,
-  none: copyPt.noEnrollmentFee,
 };
 const BOOK: Words = {
   paid: copyPt.formationBookPaid,
   open: copyPt.formationBookOpen,
   late: copyPt.formationBookLate,
   canceled: copyPt.formationBookCanceled,
-  none: copyPt.formationBookNone,
 };
 const TONES = { paid: "quiet", canceled: "quiet", open: "neutral", late: "warning" } as const;
 
-/** Only who is coming in has to have a fee and a book; for the others there may be none. */
-function dueNote(due: Due, { words, required }: { words: Words; required: boolean }): Note[] {
-  if (!due) return required ? [{ text: words.none, tone: "neutral" }] : [];
+function dueNote(due: Due, words: Words): Note[] {
+  if (!due) return [];
   const text = words[due.state];
   return [{ text: due.on ? formatMessage(text, fullDate(due.on)) : text, tone: TONES[due.state] }];
 }
 
+/** The book of the semester's stage: what was paid for another one does not settle it. */
+function bookNotes(book: Due, bookMissing: boolean): Note[] {
+  const known = dueNote(book, BOOK);
+  if (!bookMissing) return known;
+  return [
+    ...known.filter(({ tone }) => tone !== "quiet"),
+    { text: copyPt.contractsBookToBuy, tone: "neutral" },
+  ];
+}
+
+/** Only who is coming in has to have a fee; for the others there may be none. */
 function notesOf(
   { current, fee, book }: Enrollment,
-  { entering, warnings }: { entering: boolean; warnings: string[] },
+  {
+    entering,
+    warnings,
+    bookMissing,
+  }: { entering: boolean; warnings: string[]; bookMissing: boolean },
 ): Note[] {
   const unsigned = !current?.agreed;
-  const noBook = warnings.includes(copyPt.renewalNoMaterial);
+  const noFee: Note[] = entering && !fee ? [{ text: copyPt.noEnrollmentFee, tone: "neutral" }] : [];
   return [
     ...(unsigned ? [{ text: copyPt.noContract, tone: "warning" as const }] : []),
-    ...(current
-      ? [
-          ...dueNote(fee, { words: FEE, required: entering }),
-          ...dueNote(book, { words: BOOK, required: entering && !noBook }),
-        ]
-      : []),
+    ...(current ? [...noFee, ...dueNote(fee, FEE), ...bookNotes(book, bookMissing)] : []),
     ...warnings
       .filter((text) => !unsigned || text !== copyPt.renewalBlockContract)
       .map((text) => ({ text, tone: "warning" as const })),
@@ -76,12 +83,13 @@ function Notes({ notes }: { notes: Note[] }): ReactElement {
   );
 }
 
+export type Lacks = { warnings: readonly string[]; bookMissing: boolean };
 type Props = {
   person: Person;
   /** Absent while it loads; null for who may not see contracts. */
   enrollment: Enrollment | null | undefined;
-  /** What the formation says the contract still lacks. */
-  warnings: readonly string[];
+  /** What the formation says is still lacking for the semester. */
+  lacks: Lacks;
 };
 
 function Told({
@@ -130,11 +138,15 @@ function titleOf(enrollment: Enrollment | null | undefined): string {
 }
 
 /** The enrollment in one line, as on the student page: short when nothing is missing. */
-export function EnrollmentFact({ person, enrollment, warnings }: Props): ReactElement {
+export function EnrollmentFact({ person, enrollment, lacks }: Props): ReactElement {
   const settled = person.exit !== null || person.finishing === "done";
-  const plain = settled ? [] : warnings.map((reason) => plainReason(reason));
+  const plain = settled ? [] : lacks.warnings.map((reason) => plainReason(reason));
   const notes: Note[] = enrollment
-    ? notesOf(enrollment, { entering: person.entry !== null, warnings: plain })
+    ? notesOf(enrollment, {
+        entering: person.entry !== null,
+        warnings: plain,
+        bookMissing: lacks.bookMissing,
+      })
     : plain.map((text) => ({ text, tone: "warning" }));
   return (
     <DetailFact label={titleOf(enrollment)} wide>

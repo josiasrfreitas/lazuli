@@ -41,6 +41,7 @@ import { riskKey, riskName } from "~/features/class-formation/risk-names";
 import { mayFlag, RiskFlag } from "./risk-flag";
 import { OtherRooms, PersonActions } from "./person-actions";
 import { PersonMenu } from "./person-menu";
+import type { Lacks } from "./person-enrollment";
 import { ExitFacts, Facts } from "./person-facts";
 import { SeatFace } from "./seat";
 import { Seats } from "./seats";
@@ -246,6 +247,11 @@ function entryTitle({ enrollment, material, signature }: NonNullable<Person["ent
   return owed ? copyPt.renewalMissingToBecomeStudent : copyPt.renewalToBecomeStudent;
 }
 
+const lacksOf = (row: Placement | undefined): Lacks => ({
+  warnings: row?.warnings ?? [],
+  bookMissing: row?.attention.materialMissing ?? false,
+});
+
 function Summary({
   person,
   detail,
@@ -267,7 +273,7 @@ function Summary({
       {person?.entry && !person.exit && (
         <h2 className="-mb-2 text-h3 font-semibold">{entryTitle(person.entry)}</h2>
       )}
-      <Facts enrollment={detail?.enrollment} person={person} warnings={row?.warnings ?? []} />
+      <Facts enrollment={detail?.enrollment} person={person} lacks={lacksOf(row)} />
       {person && (
         <div className="empty:hidden">
           <ContractStep key={person.id} person={person} />
