@@ -126,6 +126,20 @@ void it("checks the dates of a book against the first due date, not the start of
   assert.equal(renewalSubmission(inverted, "").status, "INVALID");
 });
 
+void it("keeps the agreed day 31 after a contract that ends in January", () => {
+  const ending: Draft["data"] = { ...data, endsOn: "2027-01-31", dueDay: 31 };
+  const renewal = {
+    ...draft({}),
+    data: ending,
+    firstDueDate: "28/02/2027",
+    fields: initialRenewalFields(ending),
+  };
+  const kept = renewalSubmission(renewal, "");
+  assert.equal(kept.status === "READY" ? kept.values.dueDay : null, 31);
+  const moved = renewalSubmission({ ...renewal, firstDueDate: "15/02/2027" }, "");
+  assert.equal(moved.status === "READY" && "dueDay" in moved.values, false);
+});
+
 void it("asks again when the values change after the confirmation", () => {
   const confirmed = keyOf(renewalSubmission(draft({ monthlyAmount: "25.00" }), ""));
   assert.equal(renewalSubmission(draft({ monthlyAmount: "26.00" }), confirmed).status, "CONFIRM");

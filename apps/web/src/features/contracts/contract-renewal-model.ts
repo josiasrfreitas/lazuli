@@ -2,7 +2,7 @@
 import copyPt from "../../i18n/pt";
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import type { RouterOutputs } from "@lazuli/api";
-import { addCalendarMonths } from "@lazuli/domain";
+import { addCalendarMonths, shortenedDueDay } from "@lazuli/domain";
 import type { CreateMonthlyContractInput } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
 import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
@@ -292,7 +292,11 @@ function renewalInput(draft: RenewalDraft): ReturnType<typeof contractInputFromF
   if (!firstDueDate) return null;
   // The books are checked against the first due date, so it has to be there from the start.
   const fields = { ...draft.fields, billingFirstDueDate: draft.firstDueDate };
-  return contractInputFromFields(fields, draft.commandId, draft.data.id);
+  const parsed = contractInputFromFields(fields, draft.commandId, draft.data.id);
+  if (!parsed.success) return parsed;
+  // Payments on day 31 go on after a February that ends earlier.
+  const dueDay = shortenedDueDay(firstDueDate, draft.data.dueDay);
+  return { ...parsed, data: { ...parsed.data, ...(dueDay && { dueDay }) } };
 }
 
 /** What happens when the person finishes: only values already confirmed as shown are sent. */

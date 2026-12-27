@@ -630,4 +630,28 @@ void describe("monthly contract creation", { concurrency: 1 }, () => {
     );
     assert.equal(await db.installmentAdjustment.count({ where: { installmentId } }), 1);
   });
+
+  void it("stores the agreed day 31 when the first due date is 28/02", async () => {
+    const { values } = await fixture();
+    const created = await db.$transaction((transaction) =>
+      finance(transaction, ADMIN.id).createMonthlyContract({
+        ...values,
+        startsOn: "2027-02-01",
+        firstDueDate: "2027-02-28",
+        dueDay: 31,
+        material: undefined,
+      }),
+    );
+    const order = await db.order.findFirstOrThrow({
+      where: { contractId: created.id, kind: "TUITION" },
+      include: { installments: { orderBy: { sequenceNumber: "asc" } } },
+    });
+    assert.equal(order.dueDay, 31);
+    assert.deepEqual(
+      order.installments
+        .slice(0, DUE_SAMPLE_COUNT)
+        .map((row) => row.dueDate.toISOString().split("T")[0]),
+      ["2027-02-28", "2027-03-31", "2027-04-30"],
+    );
+  });
 });
