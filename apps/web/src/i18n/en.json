@@ -8914,8 +8914,6 @@
   "ledgerRenewEnrollment": "Renew enrollment",
   "ledgerRestWithInterest": "{0} of the charge and {1} of late fee and interest until today.",
   "ledgerResumeDraft": "Resume draft",
-  "ledgerRisk": "Risk",
-  "ledgerRiskFlagged": "Risk flagged on renewal",
   "ledgerSameAsEnrollment": "as in the enrollment",
   "ledgerSameEnrollment": "Installments do not change: it is the same enrollment.",
   "ledgerSaveEnrollment": "Save enrollment",

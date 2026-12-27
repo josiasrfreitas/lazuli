@@ -10,7 +10,10 @@ import type {
 
 export type Ledger = StudentLedger;
 /** What a save does besides the money itself. */
-export type LedgerExtras = Pick<SaveStudentLedgerInput, "others" | "payments" | "refunds"> & {
+export type LedgerExtras = Pick<
+  SaveStudentLedgerInput,
+  "others" | "payments" | "refunds" | "risks"
+> & {
   /** Sales of catalog books. No charge at all is a full scholarship, and says why. */
   books?: { stageId: string; chargeIds: string[]; scholarshipAgreement?: string }[];
   /** How the student goes on from the class they are in. */

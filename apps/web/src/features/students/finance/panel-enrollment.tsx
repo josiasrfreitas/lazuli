@@ -1,6 +1,6 @@
 "use client";
 import { useState, type ReactElement } from "react";
-import { Badge, Button } from "@lazuli/ui";
+import { Button } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
   TERM_NAMES,
@@ -21,6 +21,7 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Choice, DateBox, Field, Money, MonthStep, Pick } from "./inputs";
 import { Line, Panel } from "./panel";
+import { RiskSignal, SignalRisk } from "./panel-risk";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
 import { TERM_LABEL, enrollmentTitle, movedWords, plural } from "./texts";
 import { useWarmRenewal } from "./warm-renewal";
@@ -158,7 +159,7 @@ export function EnrollmentPanel({
       title={title}
       {...(changed ? { action: copyPt.saveTransferToReview } : {})}
     >
-      {enrollment.risk ? <Badge variant="warning">{copyPt.ledgerRiskFlagged}</Badge> : null}
+      <RiskSignal enrollment={enrollment} quiet={changed} />
       {credit > 0 ? (
         <Line label={copyPt.ledgerCreditToReturn} strong>
           {money(credit)}
@@ -238,6 +239,7 @@ function Ways({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
             {copyPt.endAction}
           </Button>
         )}
+        <SignalRisk enrollment={enrollment} />
       </div>
     </>
   );
