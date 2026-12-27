@@ -87,7 +87,7 @@ export function ContractsPage(): ReactElement {
     <>
       <DataTablePage
         title={copyPt.enrollments}
-        className="[&_[data-slot=data-table-page-toolbar]]:flex-nowrap [&_[data-slot=data-table-page-controls]]:min-w-0 [&_[data-slot=data-table-page-controls]]:flex-1"
+        className="sm:[&_[data-slot=data-table-page-toolbar]]:flex-nowrap [&_[data-slot=data-table-page-controls]]:min-w-0 [&_[data-slot=data-table-page-controls]]:flex-1 max-sm:[&_[data-slot=data-table-page-controls]]:basis-full"
         controls={<ContractsToolbar filters={filters} onNew={() => setCreating(true)} />}
       >
         <ContractsTable filters={filters} />

@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState, type ReactElement, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import { hasReceipt, type LedgerKind } from "@lazuli/domain/student-ledger";
 import { Button, DialogTitle } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
@@ -12,10 +12,8 @@ import { ExtraRows, focusLine } from "./sheet-extras";
 import { SheetRows } from "./sheet-rows";
 import {
   enrollmentFrom,
-  extrasOf,
   firstDayIn,
   initialSheet,
-  ledgerFrom,
   outsideRoom,
   sheetTotals,
   tuitionIn,
@@ -27,6 +25,7 @@ import {
   type SheetTotals,
 } from "./sheet-state";
 import { useSchoolTerms } from "./school-terms";
+import { blockedBy, chargesSomeone, savingOf, type Blocked } from "./sheet-save";
 import { useLedger, useStore, type SheetTarget } from "./store";
 import { enrollmentName, plural } from "./texts";
 import styles from "./sheet.module.css";
@@ -54,8 +53,9 @@ export default function EnrollmentSheet({
   /** How the frame around it closes: what was typed is kept as a draft. */
   closer: RefObject<() => void>;
 }): ReactElement {
-  const { openSheet, save, saving, locked, readOnly, draft, setDraft, open, studentName, today } =
-    useStore();
+  const store = useStore();
+  const { openSheet, save, saving, draft, setDraft, open, studentName, today } = store;
+  const { failure, dismiss } = store;
   const ledger = useLedger();
   const { mode, enrollmentId } = target;
   const [initial] = useState(() => initialSheet(ledger, target, today));
@@ -71,9 +71,23 @@ export default function EnrollmentSheet({
     [],
   );
   const fixing = mode === "fix";
+  // A new and a renewed enrollment are saved; a corrected one still only shows.
+  const readOnly = fixing && store.readOnly;
+  // What was refused is no longer what is written here.
+  const refused = useRef<SheetState | null>(null);
+  useEffect(() => {
+    if (!failure) refused.current = null;
+    else if (!refused.current) refused.current = state;
+    else if (refused.current !== state) dismiss();
+  }, [failure, state, dismiss]);
   const dirty =
     JSON.stringify(typed(state)) !== JSON.stringify(typed(withOffer(initial, state.offer)));
-  const offer = useSchoolTerms(mode === "new" || target.combine === true);
+  const offer = useSchoolTerms(
+    mode === "new" ||
+      target.combine === true ||
+      // A full scholarship has no amount written anywhere, so the school's is where it starts.
+      (mode === "renew" && initial.monthly === null),
+  );
   const fresh = state.agreed && state.offer === null;
   useEffect(() => {
     if (fresh && offer.terms) setState((now) => withOffer(now, offer.terms));
@@ -88,32 +102,30 @@ export default function EnrollmentSheet({
     closer.current = close;
   });
   const payerMissing =
-    state.agreed && !ledger.details.payer && !source?.contractId && state.payer === null;
+    chargesSomeone(state) && !ledger.details.payer && !source?.contractId && state.payer === null;
   const half = unfinished(state, initial);
+  const problem = fixing ? null : blockedBy(state);
   let missing: string | null = null;
   if (half) missing = missingWords(half);
+  else if (problem) missing = PROBLEM[problem];
   else if (payerMissing) missing = copyPt.chargePayerMissing;
   const blocked = missing !== null || outsideRoom(state) !== null;
-  const submit = (): void => {
-    const name = enrollmentName(enrollmentFrom(state, source));
-    const was = source ? enrollmentName(source) : name;
-    const total = money(totals.total);
-    const text = {
-      new: formatMessage(copyPt.ledgerDidCreate, name, total),
-      fix: formatMessage(copyPt.ledgerDidFix, was, total),
-      renew: formatMessage(copyPt.ledgerDidRenew, was, name, total),
-    }[mode];
-    // The move enters the class of a renewal, so it is not written twice.
-    const written = state.going?.room ? { ...state, classes: [] } : state;
+  const submit = (sent: SheetState): void => {
+    if (saving || fixing) return;
+    const name = enrollmentName(enrollmentFrom(sent, undefined));
+    const total = money(sheetTotals(sent).total);
+    const { next, extras } = savingOf(ledger, { state: sent, target });
     save(
-      ledgerFrom(ledger, written, target),
-      text,
+      next,
+      mode === "renew" && source
+        ? formatMessage(copyPt.ledgerDidRenew, enrollmentName(source), name, total)
+        : formatMessage(copyPt.ledgerDidCreate, name, total),
       () => {
         setDraft(null);
         openSheet(null);
-        open({ kind: "enrollment", id: state.id });
+        open({ kind: "enrollment", id: sent.id });
       },
-      extrasOf(state),
+      extras,
     );
   };
   return (
@@ -123,7 +135,7 @@ export default function EnrollmentSheet({
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (!locked && !blocked && !dateWaits(event.currentTarget)) submit();
+        if (!blocked && !dateWaits(event.currentTarget)) submit(state);
       }}
     >
       <div className={styles.rail}>
@@ -141,7 +153,9 @@ export default function EnrollmentSheet({
             setState={setState}
             state={state}
           />
-          {mode === "renew" ? <Continuity setState={setState} state={state} /> : null}
+          {mode === "renew" ? (
+            <Continuity setState={setState} state={state} target={target} />
+          ) : null}
         </div>
         <Total before={fixing ? sheetTotals(initial) : null} totals={totals} />
       </div>
@@ -160,7 +174,17 @@ export default function EnrollmentSheet({
           {readOnly && !missing ? (
             <p>{copyPt.ledgerReadOnly}</p>
           ) : (
-            <FootNote fixing={fixing} line={half?.id ?? null} missing={missing} state={state} />
+            <FootNote
+              fixing={fixing}
+              line={half?.id ?? null}
+              missing={missing}
+              onWithout={
+                !half && (problem === "monthly" || problem === "free-monthly")
+                  ? () => submit(withAgreement(state, false, false))
+                  : null
+              }
+              state={state}
+            />
           )}
           <Button disabled={saving} onClick={close} size="sm" type="button" variant="ghost">
             {dirty ? copyPt.ledgerKeepDraft : copyPt.close}
@@ -179,6 +203,17 @@ export default function EnrollmentSheet({
   );
 }
 
+const PROBLEM: Record<Blocked, string> = {
+  monthly: copyPt.ledgerMissingMonthly,
+  "free-monthly": copyPt.ledgerMissingWhole,
+  period: copyPt.ledgerPeriodBackwards,
+  "class-early": copyPt.ledgerClassBeforeStart,
+  "class-past": copyPt.ledgerClassFromToday,
+  "class-later": copyPt.ledgerSwapNotYet,
+  "class-planned": copyPt.ledgerClassNotOpen,
+  stage: copyPt.ledgerMissingStage,
+  "received-later": copyPt.ledgerReceivedLater,
+};
 function missingWords({ kind, what, name }: Missing): string {
   if (what === "book") return copyPt.ledgerMissingBook;
   if (what === "reason") return formatMessage(copyPt.ledgerMissingReason, name);
@@ -250,12 +285,15 @@ function FootNote({
   fixing,
   missing,
   line,
+  onWithout,
 }: {
   state: SheetState;
   fixing: boolean;
   missing: string | null;
   /** The line it is missing from. */
   line: string | null;
+  /** Saves the rest now, and leaves the contract to be written later. */
+  onWithout: (() => void) | null;
 }): ReactElement {
   const { failure, dismiss } = useStore();
   if (failure === "signed-out") return <SessionExpired onSignedIn={dismiss} />;
@@ -267,8 +305,17 @@ function FootNote({
     );
   const loose = state.loose.length;
   let text: string = fixing ? copyPt.ledgerReceiptsFollow : "";
-  if (tuitionIn(state.rows).length > 0 && !state.monthly) text = copyPt.ledgerNoAmountYet;
+  if (fixing && tuitionIn(state.rows).length > 0 && !state.monthly) text = copyPt.ledgerNoAmountYet;
   if (loose > 0) text = plural(loose, [copyPt.ledgerLooseGoesOne, copyPt.ledgerLooseGoesMany]);
+  if (onWithout)
+    return (
+      <p>
+        {missing}{" "}
+        <button className={styles.again} onClick={onWithout} type="button">
+          {copyPt.saveUncontracted}
+        </button>
+      </p>
+    );
   if (!missing || !line) return <p>{missing ?? text}</p>;
   return (
     <p>

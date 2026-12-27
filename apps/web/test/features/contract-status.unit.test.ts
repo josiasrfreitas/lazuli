@@ -86,7 +86,10 @@ void it("puts beside what is missing the way out of it", () => {
       materialOutlook: [{ ...BOOK, status: "ACQUIRE" }],
     }),
   ]);
-  assert.match(text, /O que falta\|Sem turma\|.*Renovar matrícula\|.*Livro a comprar\|E2\|/u);
+  assert.match(
+    text,
+    /Turma\|Escolher turma\|.*O que falta\|.*Renovar matrícula\|Livro a comprar\|E2\|Vender livro/u,
+  );
   assert.ok(links.some((href) => href.includes("renovarContrato=contract")));
   // Selling is offered once, where the book is missing.
   assert.equal(links.filter((href) => href.includes("material=1")).length, 1);
@@ -101,7 +104,7 @@ for (const [status, label] of [
   void it(`says ${label}, and how much is overdue today`, () => {
     assert.ok(show([row({ status })]).text.includes(`|${label}|`));
     const { text } = show([row({ status, overdueTodayCents: 16_960 })]);
-    assert.match(text, /\|Vencido hoje R\$ 169,60\|/u);
+    assert.match(text, /\|Vencido R\$ 169,60\|/u);
     assert.equal(text.includes(`|${label}|`), status !== "INADIMPLENTE");
   });
 

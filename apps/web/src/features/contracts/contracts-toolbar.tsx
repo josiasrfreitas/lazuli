@@ -245,7 +245,7 @@ function useContractFilterFields(filters: ContractFilters): TableFilterField[] {
 
 function ContractSearch({ filters }: { filters: ContractFilters }): ReactElement {
   return (
-    <div className="w-40 min-w-28 max-w-64 flex-1">
+    <div className="w-56 min-w-40 flex-1 max-sm:order-first max-sm:w-auto max-sm:basis-full sm:max-w-64">
       <TableSearch
         label={copyPt.searchContractPerStudentOrPayer}
         placeholder={copyPt.searchStudentOrPayer}
@@ -257,8 +257,13 @@ function ContractSearch({ filters }: { filters: ContractFilters }): ReactElement
   );
 }
 
-const FOLLOW_UP_INLINE_MIN_WIDTH = 840;
-const NEW_ENROLLMENT_LABEL_MIN_WIDTH = 600;
+/** The width from which each filter fits in the row with its count, the search and the action. */
+const INLINE_FROM: Record<string, number> = {
+  missing: 760,
+  followUp: 960,
+  status: 1080,
+  scheduleType: 1240,
+};
 
 export function ContractsToolbar({
   filters,
@@ -279,23 +284,13 @@ export function ContractsToolbar({
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-  const inlineThreshold: Record<string, number> = {
-    followUp: FOLLOW_UP_INLINE_MIN_WIDTH,
-    status: 990,
-    scheduleType: 1120,
-  };
   const visibleFields = fields.map((field) => ({
     ...field,
-    promoted: Boolean(
-      field.promoted && width >= (inlineThreshold[field.id] ?? FOLLOW_UP_INLINE_MIN_WIDTH),
-    ),
+    promoted: width >= (INLINE_FROM[field.id] ?? Infinity),
   }));
   return (
-    <div
-      ref={toolbar}
-      className="scrollbar-subtle flex w-full min-w-0 items-center gap-2 overflow-x-auto py-1"
-    >
-      <div className="ml-auto flex min-w-max flex-1 items-center justify-end gap-2">
+    <div ref={toolbar} className="flex w-full min-w-0 items-center gap-2 py-1">
+      <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 max-sm:flex-wrap">
         <TableExportButton
           source={{ listing: "Contratos", filters: contractListInput(filters) }}
           fields={fields}
@@ -303,6 +298,7 @@ export function ContractsToolbar({
         />
         <ContractSearch filters={filters} />
         <TableFilters
+          activeMenu={false}
           fields={visibleFields}
           onClearAll={() =>
             filters.setFilters({
@@ -318,11 +314,9 @@ export function ContractsToolbar({
             })
           }
         />
-        <Button onClick={onNew} size="sm">
+        <Button className="shrink-0 max-sm:ml-auto" onClick={onNew} size="sm">
           <Plus aria-hidden="true" className="size-4" />
-          <span className={width < NEW_ENROLLMENT_LABEL_MIN_WIDTH ? "sr-only" : undefined}>
-            {copyPt.ledgerNewEnrollment}
-          </span>
+          {copyPt.ledgerNewEnrollment}
         </Button>
       </div>
     </div>

@@ -234,8 +234,8 @@ void test("a new enrollment is saved whole: period, class, contract, books, fee 
       extra: {
         payerId: school.payerId,
         books: [
-          { stageId: stages[0], chargeIds: [books[0]!.id, books[1]!.id] },
-          { stageId: stages[1], chargeIds: [books[2]!.id] },
+          { stageIds: [stages[0]], chargeIds: [books[0]!.id, books[1]!.id] },
+          { stageIds: [stages[1]], chargeIds: [books[2]!.id] },
         ],
       },
     });
@@ -280,7 +280,7 @@ void test("no part is required: a period alone, a free book, and a full scholars
         payerId: school.payerId,
         books: [
           {
-            stageId: stages[0],
+            stageIds: [stages[0]],
             chargeIds: [],
             enrollmentId: alone.id,
             scholarshipAgreement: "Presente da escola",
@@ -595,7 +595,7 @@ void test("what came after stands in the way of undoing, and says what to do", a
     await assert.rejects(page.revert(changeId), { message: /recebeu cobranças ou livros depois/ });
     await page.revert(page.ledger.changes.at(-1)!.id);
     const gift = {
-      stageId: stages[0],
+      stageIds: [stages[0]],
       chargeIds: [],
       enrollmentId: row.id,
       scholarshipAgreement: "Presente da escola",

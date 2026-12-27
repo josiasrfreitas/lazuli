@@ -100,8 +100,9 @@ type Props = {
   person: Person | undefined;
   enrollment: PersonDetail["enrollment"] | undefined;
   lacks: Lacks;
+  step?: ReactNode;
 };
-export function Facts({ person, enrollment, lacks }: Props): ReactElement {
+export function Facts({ person, enrollment, lacks, step }: Props): ReactElement {
   return (
     <DetailFacts layout="columns">
       {person === undefined &&
@@ -111,7 +112,9 @@ export function Facts({ person, enrollment, lacks }: Props): ReactElement {
           </DetailFact>
         ))}
       {person && !person.entry && <StudentFacts person={person} />}
-      {person && <EnrollmentFact enrollment={enrollment} person={person} lacks={lacks} />}
+      {person && (
+        <EnrollmentFact enrollment={enrollment} lacks={lacks} person={person} step={step} />
+      )}
       {person?.entry && <SignatureFact person={person} />}
     </DetailFacts>
   );

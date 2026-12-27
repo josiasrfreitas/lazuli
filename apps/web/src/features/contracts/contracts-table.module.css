@@ -5,11 +5,8 @@
   background: var(--card);
 }
 
+/* Narrow lists name each field in the record itself. */
 .headings {
-  display: flex;
-  align-items: center;
-}
-.headings > span {
   display: none;
 }
 .group {
@@ -82,9 +79,13 @@
 }
 
 .missing {
-  display: grid;
-  justify-items: start;
-  gap: 0.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+.missing > .caption {
+  flex-basis: 100%;
 }
 
 .missingLine {
@@ -95,6 +96,7 @@
 }
 
 .missing a,
+.class a,
 .actions a {
   position: relative;
   z-index: 1;
@@ -140,9 +142,6 @@
 
   .group {
     padding-inline: 1.25rem;
-  }
-  .headings > span {
-    display: inline;
   }
 
   .student {

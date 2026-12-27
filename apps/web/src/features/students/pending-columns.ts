@@ -112,7 +112,7 @@ const COLUMN_SPECS: Record<ColumnId, Omit<ColumnSpec, "id">> = {
   allocationReason: { label: copyPt.reason, width: "wide", numeric: false },
   materials: { label: copyPt.nextBook, width: "wide", numeric: false },
   renewalEnd: { label: copyPt.end2, width: "standard", numeric: false },
-  overdueBalance: { label: copyPt.blocksOverdue, width: "standard", numeric: true },
+  overdueBalance: { label: copyPt.overdue3, width: "standard", numeric: true },
   overdueDays: { label: copyPt.delay, width: "standard", numeric: true },
   overdueInstallments: { label: copyPt.installments, width: "standard", numeric: true },
   onboardingWaiting: { label: copyPt.waiting, width: "standard", numeric: false },

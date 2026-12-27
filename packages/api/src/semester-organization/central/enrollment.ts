@@ -5,13 +5,18 @@ import {
   semesterOf,
   takesMoney,
 } from "@lazuli/domain/student-ledger";
+import { readMaterialCoverage } from "@lazuli/db/material-purchases";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
 import { finance } from "../../finance/index.js";
 import { holdsCapability } from "../../trpc/rbac.js";
 import type { OrganizationContext } from "../data.js";
 
 /** Where the fee or the book stands, and the day the oldest open charge falls due. */
-export type Due = { state: "paid" | "open" | "late" | "canceled"; on: string | null };
+export type Due = {
+  state: "paid" | "open" | "late" | "canceled";
+  on: string | null;
+  name?: string;
+};
 type Period = { id: string; start: string; end: string };
 export type SemesterEnrollment = {
   semester: string;
@@ -20,6 +25,8 @@ export type SemesterEnrollment = {
   last: Period | null;
   fee: Due | null;
   book: Due | null;
+  /** The book of the semester's stage was already sold and only waits for the payment. */
+  bookSold?: boolean;
 };
 
 function dueOf(ledger: StudentLedger, charges: LedgerCharge[]): Due | null {
@@ -31,10 +38,14 @@ function dueOf(ledger: StudentLedger, charges: LedgerCharge[]): Due | null {
       const account = accountOf(ledger, charge);
       return takesMoney(account) && chargeStatus(account, ledger.today) !== "paid";
     })
-    .map(({ due }) => due)
-    .toSorted()[0];
+    .toSorted((a, b) => a.due.localeCompare(b.due))[0];
   if (open === undefined) return { state: "paid", on: null };
-  return { state: lastOnTime(open) < ledger.today ? "late" : "open", on: open };
+  const { due, description } = open;
+  return {
+    state: lastOnTime(due) < ledger.today ? "late" : "open",
+    on: due,
+    ...(description ? { name: description } : {}),
+  };
 }
 
 /** The student page's own enrollments and charges, seen from one semester. */
@@ -68,9 +79,19 @@ export function semesterEnrollment(
 /** Read for the one person on the screen, never for the whole board. */
 export async function readSemesterEnrollment(
   { database, staffUser, now }: OrganizationContext,
-  { studentId, semester }: { studentId: string; semester: { start: string; end: string } },
+  input: {
+    studentId: string;
+    stageId: string | null;
+    semester: { start: string; end: string };
+  },
 ): Promise<SemesterEnrollment | null> {
   if (!holdsCapability(staffUser, "contracts-receivables")) return null;
+  const { studentId, stageId, semester } = input;
   const ledger = await finance(database, staffUser.id).studentLedger({ studentId, now });
-  return semesterEnrollment(ledger, semester);
+  const books = await readMaterialCoverage(database, [studentId]);
+  const waiting = books.get(studentId)?.awaitingPayment;
+  return {
+    ...semesterEnrollment(ledger, semester),
+    bookSold: stageId !== null && (waiting?.has(stageId) ?? false),
+  };
 }

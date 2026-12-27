@@ -22,7 +22,6 @@ import shared from "~/features/installments/payment/payment.module.css";
 import { FinancialDialogLoading } from "./financial-dialog-loading";
 import { ChargesChoice, NewDueDate, Reason } from "./treatment-conditions";
 import { TreatmentParcels } from "./treatment-parcels";
-import { MIN_REASON_LENGTH } from "./treatment-request";
 import { useTreatment, type TreatmentState } from "./use-treatment";
 import styles from "./treatment.module.css";
 
@@ -126,7 +125,7 @@ export function TreatmentForm({
             <div className={styles.columns}>
               <div className={styles.left}>
                 <TreatmentParcels state={state} />
-                {state.charges > 0 && <ChargesChoice state={state} />}
+                {state.charges + state.lateFee > 0 && <ChargesChoice state={state} />}
               </div>
               <div className={styles.right}>
                 <NewDueDate state={state} />
@@ -209,7 +208,7 @@ function Outcome({ state }: { state: TreatmentState }): ReactElement {
   );
 }
 
-/** Why the agreement cannot be confirmed yet; on a phone the reason field is below the fold. */
+/** Why the agreement cannot be confirmed yet; the reason says it beside its own field. */
 function StillMissing({ state }: { state: TreatmentState }): ReactElement | null {
   if (state.uncertain || state.rows.length === 0) return null;
   if (state.chosen.length === 0)
@@ -220,18 +219,5 @@ function StillMissing({ state }: { state: TreatmentState }): ReactElement | null
         {copyPt.treatmentNeedsChange}
       </span>
     );
-  if (state.reason.trim().length >= MIN_REASON_LENGTH) return null;
-  return (
-    <span key="reason" className={styles.missing}>
-      <Button
-        type="button"
-        size="inline"
-        variant="link"
-        disabled={state.pending}
-        onClick={() => document.querySelector<HTMLElement>("#treatment-reason")?.focus()}
-      >
-        {copyPt.treatmentReasonMissing}
-      </Button>
-    </span>
-  );
+  return null;
 }

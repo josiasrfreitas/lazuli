@@ -4,18 +4,16 @@ import { Checkbox } from "@lazuli/ui";
 import { Trash2 } from "lucide-react";
 import { formatBRLFromCents as money } from "~/lib/format";
 import {
-  accountOf,
   hasReceipt,
   lastOnTime,
   receivedOf,
-  remainingOf,
   type Charge,
   type Receipt,
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { DateBox, Money } from "./inputs";
-import { onDueReceipt, patched, type SheetState } from "./sheet-state";
+import { leftOf, onDueReceipt, patched, type SheetState } from "./sheet-state";
 import { chargeLabel } from "./texts";
 import styles from "./sheet-rows.module.css";
 
@@ -104,7 +102,7 @@ export function LineCells({
           disabled={free}
           onCheckedChange={(on) =>
             setState((now) =>
-              patched(now, row.id, { receipts: on ? [onDueReceipt(row)] : [], settled: null }),
+              patched(now, row.id, { receipts: on ? [onDueReceipt(row, now)] : [], settled: null }),
             )
           }
         />
@@ -153,7 +151,7 @@ function CameIn({
     );
   // The last receipt is the one written here; earlier parts keep what they were.
   const received = receivedOf(row);
-  const left = remainingOf(accountOf({ charges: state.rows, enrollments: [] }, row));
+  const left = leftOf(row, state);
   const change = (patch: Partial<Receipt>): void =>
     setState((now) =>
       patched(now, row.id, {

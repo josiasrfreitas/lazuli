@@ -1,12 +1,13 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import Link from "next/link";
 
+import { saoPauloDateOnly } from "@lazuli/domain";
 import { Badge, Button, DetailFact, InlineSkeleton } from "@lazuli/ui";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import { enrollmentTitle } from "~/features/students/finance/texts";
+import { enrollmentName } from "~/features/students/finance/texts";
 import { financeLink } from "~/features/students/finance-link";
 import { plainReason } from "./formation";
 import { personHref, useLocation } from "./location";
@@ -37,30 +38,46 @@ function dueNote(due: Due, words: Words): Note[] {
   return [{ text: due.on ? formatMessage(text, fullDate(due.on)) : text, tone: TONES[due.state] }];
 }
 
-/** The book of the semester's stage: what was paid for another one does not settle it. */
-function bookNotes(book: Due, bookMissing: boolean): Note[] {
-  const known = dueNote(book, BOOK);
-  if (!bookMissing) return known;
+/** The charge of a book already sold, by its name when it has one. */
+function soldNote(book: Due): Note[] {
+  if (book?.state !== "late" || !book.name || !book.on) return dueNote(book, BOOK);
+  const text = formatMessage(copyPt.formationBookNamedLate, book.name, fullDate(book.on));
+  return [{ text, tone: "warning" }];
+}
+
+/**
+ * The book of the semester's stage: what was paid for another one does not settle it, and one
+ * already sold is a charge to receive, never a book to buy again.
+ */
+function bookNotes(
+  { book, bookSold }: Enrollment,
+  { bookMissing, stage }: Pick<Lacks, "bookMissing" | "stage">,
+): Note[] {
+  const known = soldNote(book);
+  if (bookSold && !known.some(({ tone }) => tone !== "quiet"))
+    return [{ text: copyPt.contractsBookUnpaid, tone: "warning" }];
+  if (!bookMissing || bookSold) return known;
   return [
     ...known.filter(({ tone }) => tone !== "quiet"),
-    { text: copyPt.contractsBookToBuy, tone: "neutral" },
+    {
+      text: stage ? formatMessage(copyPt.formationBookToBuy, stage) : copyPt.contractsBookToBuy,
+      tone: "warning",
+    },
   ];
 }
 
 /** Only who is coming in has to have a fee; for the others there may be none. */
 function notesOf(
-  { current, fee, book }: Enrollment,
-  {
-    entering,
-    warnings,
-    bookMissing,
-  }: { entering: boolean; warnings: string[]; bookMissing: boolean },
+  enrollment: Enrollment,
+  { entering, warnings, ...books }: Lacks & { entering: boolean },
 ): Note[] {
+  const { current, fee } = enrollment;
   const unsigned = !current?.agreed;
   const noFee: Note[] = entering && !fee ? [{ text: copyPt.noEnrollmentFee, tone: "neutral" }] : [];
   return [
     ...(unsigned ? [{ text: copyPt.noContract, tone: "warning" as const }] : []),
-    ...(current ? [...noFee, ...dueNote(fee, FEE), ...bookNotes(book, bookMissing)] : []),
+    ...(current ? [...noFee, ...dueNote(fee, FEE)] : []),
+    ...bookNotes(enrollment, books),
     ...warnings
       .filter((text) => !unsigned || text !== copyPt.renewalBlockContract)
       .map((text) => ({ text, tone: "warning" as const })),
@@ -74,7 +91,7 @@ function Notes({ notes }: { notes: Note[] }): ReactElement {
       {quiet.length > 0 && <span className="text-muted-foreground">{quiet.join(" · ")}</span>}
       {notes.map(({ text, tone }) =>
         tone === "quiet" ? null : (
-          <Badge key={text} variant={tone}>
+          <Badge key={text} className="h-auto min-h-5.5 whitespace-normal" variant={tone}>
             {text}
           </Badge>
         ),
@@ -83,91 +100,112 @@ function Notes({ notes }: { notes: Note[] }): ReactElement {
   );
 }
 
-export type Lacks = { warnings: readonly string[]; bookMissing: boolean };
+export type Lacks = {
+  warnings: readonly string[];
+  bookMissing: boolean;
+  /** Of the semester being formed, whose book is the one to buy. */
+  stage?: string | null;
+};
 type Props = {
   person: Person;
   /** Absent while it loads; null for who may not see contracts. */
   enrollment: Enrollment | null | undefined;
   /** What the formation says is still lacking for the semester. */
   lacks: Lacks;
+  /** The way to record the contract, beside the period that lacks it. */
+  step?: ReactNode;
 };
 
-function Told({
+type Period = NonNullable<Enrollment["last"]>;
+const LINE = "lz-arrive flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 text-control";
+
+function PeriodLink({
   person,
-  enrollment,
-  notes,
+  period,
+  children,
 }: {
   person: Person;
-  enrollment: Enrollment;
-  notes: Note[];
+  period: Period;
+  children: string;
 }): ReactElement {
   const { semester, filter, view, list } = useLocation();
   const voltar = personHref(person.id, { semester, filter, view, list: list ?? undefined });
-  const { current, last } = enrollment;
-  const shown = current ?? last;
-  const period =
-    shown &&
-    (current
-      ? formatMessage(copyPt.inicioAnswerMonths, fullDate(shown.start), fullDate(shown.end))
-      : formatMessage(copyPt.renewalDatedUntil, enrollmentTitle(shown), fullDate(shown.end)));
   return (
-    <>
-      {shown && (
-        <Button
-          className="min-h-0 text-foreground"
-          nativeButton={false}
-          render={<Link href={financeLink(person.studentId, { matricula: shown.id, voltar })} />}
-          size="inline"
-          variant="link"
-        >
-          {period}
-        </Button>
-      )}
-      <Notes notes={notes} />
-      {!current && person.renewal === "presumed" && (
-        <span className="text-muted-foreground">{copyPt.renewalPresumed}</span>
-      )}
-    </>
+    <Button
+      className="min-h-0 text-foreground"
+      nativeButton={false}
+      render={<Link href={financeLink(person.studentId, { matricula: period.id, voltar })} />}
+      size="inline"
+      variant="link"
+    >
+      {children}
+    </Button>
   );
 }
 
-function titleOf(enrollment: Enrollment | null | undefined): string {
-  if (!enrollment) return copyPt.enrollment;
-  const { current, semester } = enrollment;
-  return current ? enrollmentTitle(current) : formatMessage(copyPt.formatEnrollment, semester);
+const datesOf = ({ start, end }: Period): string =>
+  formatMessage(copyPt.inicioAnswerMonths, fullDate(start), fullDate(end));
+
+/** The enrollment that does not reach the semester, apart from the one that is still to come. */
+function BeforeFact({ person, last }: { person: Person; last: Period }): ReactElement {
+  const running = last.end >= saoPauloDateOnly(new Date());
+  return (
+    <DetailFact
+      label={formatMessage(
+        running ? copyPt.formatCurrentEnrollment : copyPt.formatPastEnrollment,
+        enrollmentName(last),
+      )}
+    >
+      <span className={LINE}>
+        <PeriodLink period={last} person={person}>
+          {datesOf(last)}
+        </PeriodLink>
+      </span>
+    </DetailFact>
+  );
 }
 
-/** The enrollment in one line, as on the student page: short when nothing is missing. */
-export function EnrollmentFact({ person, enrollment, lacks }: Props): ReactElement {
+/** Each period in its own line, with what it lacks and the way to settle it beside it. */
+export function EnrollmentFact({ person, enrollment, lacks, step }: Props): ReactElement {
   const settled = person.exit !== null || person.finishing === "done";
   const plain = settled ? [] : lacks.warnings.map((reason) => plainReason(reason));
-  const notes: Note[] = enrollment
-    ? notesOf(enrollment, {
-        entering: person.entry !== null,
-        warnings: plain,
-        bookMissing: lacks.bookMissing,
-      })
-    : plain.map((text) => ({ text, tone: "warning" }));
+  if (!enrollment)
+    return (
+      <DetailFact label={copyPt.enrollment} wide>
+        {enrollment === undefined ? (
+          <InlineSkeleton className="h-4 w-64" shape="block" />
+        ) : (
+          <span className={LINE}>
+            <span className="text-muted-foreground">{person.financeGap}</span>
+            <Notes notes={plain.map((text) => ({ text, tone: "warning" }))} />
+            {step}
+          </span>
+        )}
+      </DetailFact>
+    );
+  const { current, last, semester } = enrollment;
+  const all = notesOf(enrollment, { ...lacks, entering: person.entry !== null, warnings: plain });
+  const notes = settled ? all.filter(({ tone }) => tone === "quiet") : all;
+  const label = !current && last ? copyPt.formatNextPeriod : copyPt.formatEnrollment;
   return (
-    <DetailFact label={titleOf(enrollment)} wide>
-      {enrollment === undefined ? (
-        <InlineSkeleton className="h-4 w-64" shape="block" />
-      ) : (
-        <span className="lz-arrive flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 text-control">
-          {enrollment ? (
-            <Told
-              enrollment={enrollment}
-              notes={settled ? notes.filter(({ tone }) => tone === "quiet") : notes}
-              person={person}
-            />
-          ) : (
-            <>
-              <span className="text-muted-foreground">{person.financeGap}</span>
-              <Notes notes={notes} />
-            </>
-          )}
-        </span>
+    <>
+      {!current && last && <BeforeFact last={last} person={person} />}
+      {(current ?? !settled) && (
+        <DetailFact label={formatMessage(label, current ? enrollmentName(current) : semester)} wide>
+          <span className={LINE}>
+            {current && (
+              <PeriodLink period={current} person={person}>
+                {datesOf(current)}
+              </PeriodLink>
+            )}
+            <Notes notes={notes} />
+            {!current && person.renewal === "presumed" && (
+              <span className="text-muted-foreground">{copyPt.renewalPresumed}</span>
+            )}
+            {step}
+          </span>
+        </DetailFact>
       )}
-    </DetailFact>
+    </>
   );
 }

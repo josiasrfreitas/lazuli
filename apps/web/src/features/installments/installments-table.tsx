@@ -28,7 +28,7 @@ import type {
 import { namesakeHint } from "~/features/shared/namesake";
 import { InstallmentRowActions } from "./installment-actions";
 import { formatBRLFromCents, formatDateOnlyBR } from "~/lib/format";
-import { useCompactColumns } from "~/lib/use-compact-columns";
+import { useAtMost, useCompactColumns } from "~/lib/use-compact-columns";
 import {
   businessDate,
   installmentAmountVm,
@@ -100,7 +100,32 @@ function NamedPerson({
   );
 }
 
-function installmentIdentityColumns(grouped: boolean): DataTableColumn<FinanceInstallmentRow>[] {
+/** How many columns fit; the full table takes more than a 1280 px screen has. */
+export type InstallmentLayout = "phone" | "tablet" | "laptop" | "full";
+const TABLET = 1179;
+const LAPTOP = 1359;
+function useInstallmentLayout(): InstallmentLayout {
+  const [phone, tablet, laptop] = [useCompactColumns(), useAtMost(TABLET), useAtMost(LAPTOP)];
+  if (phone) return "phone";
+  if (tablet) return "tablet";
+  return laptop ? "laptop" : "full";
+}
+
+function payerColumn(): DataTableColumn<FinanceInstallmentRow> {
+  return {
+    id: "payer",
+    header: copyPt.payer,
+    width: "standard",
+    cell: (row) => <span className="break-words">{row.payer.name}</span>,
+  };
+}
+
+function installmentIdentityColumns(
+  grouped: boolean,
+  tight: boolean,
+): DataTableColumn<FinanceInstallmentRow>[] {
+  const payer = grouped ? [] : [payerColumn()];
+  if (tight) return [studentColumn({ dated: false }), ...payer, dueColumn()];
   return [
     {
       id: "sequence",
@@ -118,21 +143,10 @@ function installmentIdentityColumns(grouped: boolean): DataTableColumn<FinanceIn
       width: "compact",
       cell: (row) => <span className="break-words">{installmentVm(row, "").origin}</span>,
     },
-    ...(grouped
-      ? []
-      : [
-          {
-            id: "payer",
-            header: copyPt.payer,
-            width: "standard" as const,
-            cell: (row: FinanceInstallmentRow) => (
-              <span className="break-words">{row.payer.name}</span>
-            ),
-          },
-        ]),
+    ...payer,
     {
       id: "beneficiaries",
-      header: copyPt.beneficiary,
+      header: copyPt.student,
       width: "standard",
       cell: (row) => (
         <span className="break-words">
@@ -143,16 +157,7 @@ function installmentIdentityColumns(grouped: boolean): DataTableColumn<FinanceIn
         </span>
       ),
     },
-    {
-      id: "dueDate",
-      header: copyPt.dueDate,
-      width: "narrow",
-      cell: (row) => (
-        <span className="font-numeric whitespace-nowrap tabular-nums">
-          {installmentVm(row, "").dueDate}
-        </span>
-      ),
-    },
+    dueColumn(),
   ];
 }
 
@@ -160,15 +165,16 @@ export function installmentColumns(input: {
   today: string;
   situations: readonly InstallmentSituation[];
   grouped: boolean;
-  compact?: boolean;
+  layout?: InstallmentLayout;
 }): readonly DataTableColumn<FinanceInstallmentRow>[] {
   const { today, situations, grouped } = input;
   const mode = installmentColumnMode(situations);
   const selectable = mode !== "paid" && mode !== "waived";
-  if (input.compact) return compactColumns({ today, selectable });
+  if (input.layout === "phone") return phoneColumns({ today, selectable });
+  if (input.layout === "tablet") return tabletColumns({ today, selectable });
   return [
     ...(selectable ? [selectionColumn()] : []),
-    ...installmentIdentityColumns(grouped),
+    ...installmentIdentityColumns(grouped, input.layout === "laptop"),
     {
       id: "nominal",
       header: copyPt.nominalValue,
@@ -178,13 +184,7 @@ export function installmentColumns(input: {
     },
     ...(situations.length === 0 || situations.includes("OVERDUE") ? [todayColumn()] : []),
     ...conditionalColumns(mode, today),
-    {
-      id: "actions",
-      header: copyPt.actions,
-      width: "narrow",
-      numeric: true,
-      cell: (row) => <InstallmentRowActions row={row} />,
-    },
+    actionsColumn(),
   ];
 }
 
@@ -194,33 +194,38 @@ function compactAmount(row: FinanceInstallmentRow): string {
   return formatBRLFromCents(row.owedTodayCents ?? row.originalAmountCents);
 }
 
+/** The student, with what the charge is below: one column where three do not fit. */
+function studentColumn({ dated }: { dated: boolean }): DataTableColumn<FinanceInstallmentRow> {
+  return {
+    id: "beneficiaries",
+    header: copyPt.student,
+    width: dated ? "standard" : "medium",
+    cell: (row) => {
+      const { sequence, origin, dueDate } = installmentVm(row, "");
+      return (
+        <span className="block break-words">
+          {row.beneficiaries.length === 0 && row.payer.name}
+          {row.beneficiaries.map((person) => (
+            <NamedPerson key={person.studentId} person={person} payerName={row.payer.name} />
+          ))}
+          {dated && <span className="font-numeric block tabular-nums">{dueDate}</span>}
+          <span className="block text-caption whitespace-nowrap text-muted-foreground">
+            {origin} · {sequence}
+          </span>
+        </span>
+      );
+    },
+  };
+}
+
 /** On a phone: who, when, how much and how it stands. The line itself opens everything else. */
-function compactColumns(input: {
+function phoneColumns(input: {
   today: string;
   selectable: boolean;
 }): readonly DataTableColumn<FinanceInstallmentRow>[] {
   return [
     ...(input.selectable ? [selectionColumn()] : []),
-    {
-      id: "beneficiaries",
-      header: copyPt.student,
-      width: "standard",
-      cell: (row) => {
-        const { sequence, origin, dueDate } = installmentVm(row, input.today);
-        return (
-          <span className="block break-words">
-            {row.beneficiaries.length === 0 && row.payer.name}
-            {row.beneficiaries.map((person) => (
-              <NamedPerson key={person.studentId} person={person} payerName={row.payer.name} />
-            ))}
-            <span className="font-numeric block tabular-nums">{dueDate}</span>
-            <span className="block text-caption text-muted-foreground">
-              {origin} · {sequence}
-            </span>
-          </span>
-        );
-      },
-    },
+    studentColumn({ dated: true }),
     {
       id: "amount",
       header: copyPt.amount,
@@ -236,6 +241,48 @@ function compactColumns(input: {
   ];
 }
 
+/** On a tablet the one amount and the status stay in sight, each in its column. */
+function tabletColumns(input: {
+  today: string;
+  selectable: boolean;
+}): readonly DataTableColumn<FinanceInstallmentRow>[] {
+  return [
+    ...(input.selectable ? [selectionColumn()] : []),
+    studentColumn({ dated: false }),
+    dueColumn(),
+    {
+      id: "amount",
+      header: copyPt.amount,
+      width: "narrow",
+      numeric: true,
+      cell: (row) => (
+        <span className="font-numeric whitespace-nowrap tabular-nums">{compactAmount(row)}</span>
+      ),
+    },
+    statusColumn(input.today),
+    actionsColumn(),
+  ];
+}
+
+const dueColumn = (): DataTableColumn<FinanceInstallmentRow> => ({
+  id: "dueDate",
+  header: copyPt.dueDate,
+  width: "narrow",
+  cell: (row) => (
+    <span className="font-numeric whitespace-nowrap tabular-nums">
+      {installmentVm(row, "").dueDate}
+    </span>
+  ),
+});
+
+const actionsColumn = (): DataTableColumn<FinanceInstallmentRow> => ({
+  id: "actions",
+  header: copyPt.actions,
+  width: "narrow",
+  numeric: true,
+  cell: (row) => <InstallmentRowActions row={row} />,
+});
+
 function selectionColumn(): DataTableColumn<FinanceInstallmentRow> {
   return {
     id: "selection",
@@ -249,7 +296,7 @@ function selectionColumn(): DataTableColumn<FinanceInstallmentRow> {
 function todayColumn(): DataTableColumn<FinanceInstallmentRow> {
   return {
     id: "today",
-    header: copyPt.blocksOverdue,
+    header: copyPt.overdue3,
     width: "narrow",
     numeric: true,
     cell: (row) => (
@@ -367,9 +414,7 @@ function groupAmountLabel(
 ): string {
   if (paid) return copyPt.totalPaid;
   if (waived) return copyPt.totalDispensation;
-  return rows.every(({ status }) => status === "OVERDUE")
-    ? copyPt.blocksOverdue
-    : copyPt.balanceOpen;
+  return rows.every(({ status }) => status === "OVERDUE") ? copyPt.overdue3 : copyPt.balanceOpen;
 }
 
 function groupAmountColor(paid: boolean, waived: boolean): string {
@@ -423,7 +468,7 @@ function PayerGroupTable({
       <Table
         aria-labelledby={groupId}
         aria-describedby={`${groupId}-summary`}
-        className="w-full table-fixed sm:min-w-4xl"
+        className="w-full table-fixed"
         density="compact"
       >
         <colgroup>
@@ -538,9 +583,9 @@ export function InstallmentsTable({
 }: TableState & { updating: boolean; footer: ReactNode }): ReactElement {
   const today = businessDate(new Date());
   const situations = state.situations ?? [];
-  const compact = useCompactColumns();
+  const layout = useInstallmentLayout();
   const grouped = state.groups !== undefined;
-  const columns = installmentColumns({ today, situations, grouped, compact });
+  const columns = installmentColumns({ today, situations, grouped, layout });
   const paid = installmentColumnMode(situations) === "paid";
   const guidance =
     state.showGroupedSearchGuidance || state.showOverdueSearchGuidance ? (
