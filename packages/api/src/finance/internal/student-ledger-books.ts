@@ -7,7 +7,7 @@ import {
   type LedgerCharge,
   type LedgerEnrollment,
 } from "@lazuli/validators";
-import { badRequest } from "../../trpc/errors.js";
+import { badRequest, conflict } from "../../trpc/errors.js";
 import {
   claimPlannedBooks,
   materialCatalogScope,
@@ -252,6 +252,43 @@ function listPrice(stages: Stage[], prices: PriceList | null): number {
   return each.includes(0) ? 0 : each.reduce((sum, price) => sum + price, 0);
 }
 
+/** What the page says the books cost: agreed in the contract, or else the school's price. */
+async function priceNow(
+  { database }: LedgerContext,
+  { stages, contractId }: { stages: Stage[]; contractId: string | null },
+): Promise<number | null> {
+  const prices = await readMaterialPrice(database);
+  const agreed = contractId
+    ? await database.contractBook.findMany({
+        where: { contractId, stageId: { in: stages.map(({ id }) => id) } },
+        select: { stageId: true, agreedPriceCents: true },
+      })
+    : [];
+  const each = stages.map(
+    (stage) =>
+      agreed.find(({ stageId }) => stageId === stage.id)?.agreedPriceCents ??
+      listPrice([stage], prices),
+  );
+  return each.includes(0) ? null : each.reduce((sum, cents) => sum + cents, 0);
+}
+
+/** Nobody sells by a price that changed after the page was opened. */
+async function assertSeenPrice(
+  context: LedgerContext,
+  { book, contractId }: { book: Asked; contractId: string | null },
+): Promise<void> {
+  const stages = await stagesOf(context, book.stageIds);
+  const cents = await priceNow(context, { stages, contractId });
+  const seen = book.seenPriceCents;
+  if (cents === seen) return;
+  const names = stages.map(({ name }) => name).join(", ");
+  const was = seen === null ? "não tinha preço" : `era ${moneyBRL(seen)}`;
+  const is = cents === null ? "não tem preço" : `é ${moneyBRL(cents)}`;
+  throw conflict(
+    `O preço registrado de ${names} mudou: ${was} e agora ${is}. Nada foi salvo; confira o valor e salve de novo.`,
+  );
+}
+
 const scholarshipOf = ({
   scholarshipPct,
   scholarshipAgreement,
@@ -342,6 +379,7 @@ async function sellBook(
   const cents = totalOf(charges);
   const enrollmentId = charges[0] ? charges[0].enrollmentId : (book.enrollmentId ?? null);
   const enrollment = enrollments.find(({ id }) => id === enrollmentId);
+  await assertSeenPrice(context, { book, contractId: enrollment?.contractId ?? null });
   if (enrollment) await recordEnrollment(context, enrollment);
   const link = await linkForPayer(context, { kind: "MATERIAL", enrollmentId });
   const copies = await copiesOf(context, stageIds);
