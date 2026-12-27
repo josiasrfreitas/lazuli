@@ -4,6 +4,7 @@ import { toPublicRow } from "../installments-groups.js";
 import { readInstallmentReceipts } from "./installment-receipts.js";
 import { ledgerQuery } from "./installments-query.js";
 import type { FinanceDatabase } from "./shared.js";
+import { loadNamesakes, namedStudent } from "../../students/namesakes.js";
 import { readStudentMaterials } from "./student-materials.js";
 
 type Materials = Awaited<ReturnType<typeof readStudentMaterials>>;
@@ -87,8 +88,11 @@ async function bookRows(
     where: { id: studentId },
     select: { fullName: true },
   });
+  const namesakes = await loadNamesakes(database, { studentIds: [studentId], now });
   const beneficiaries = {
-    byOrder: new Map(rows.map((row) => [row.orderId, [{ studentId, fullName }]])),
+    byOrder: new Map(
+      rows.map((row) => [row.orderId, [namedStudent({ studentId, fullName }, namesakes)]]),
+    ),
     ordered: [],
   };
   return rows.map((row) => ({

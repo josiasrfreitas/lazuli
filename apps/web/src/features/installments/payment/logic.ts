@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { useEffect, useReducer, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { FinanceInstallmentRow, PaymentOperationInput } from "@lazuli/validators";
@@ -6,10 +7,13 @@ import type { RouterOutputs } from "@lazuli/api";
 import { keepPreviousData } from "@tanstack/react-query";
 import { trpc, type QueryResult } from "~/lib/trpc";
 import { parseDateBR } from "~/lib/masks";
+import { isSignedOut } from "~/features/shared/session-expired";
 import { businessDate } from "../view-model";
 import { usePaymentConfirmation } from "./use-payment-confirmation";
 import { useSuggestedDraft } from "./suggested-draft";
 import type { PaymentProofDrafts } from "./payment-proof";
+import { chargeLabel, studentNames } from "./payment-lines";
+import { registeredPayment, type KeptTerms, type RegisteredPayment } from "./registered-payment";
 import {
   paymentDateLabel,
   draftReceipts,
@@ -33,6 +37,10 @@ export type PaymentFormState = {
   error: string | null;
   submitting: boolean;
   uncertain: boolean;
+  /** The session expired; the draft waits for the login. */
+  signedOut: boolean;
+  /** Something was typed, chosen or attached since it opened. */
+  touched: boolean;
   registered: boolean;
   uploading: boolean;
   proofs: PaymentProofDrafts;
@@ -47,22 +55,32 @@ export type PaymentFormState = {
 };
 type PaymentFormInput = {
   rows: FinanceInstallmentRow[];
-  onRegistered: () => void;
+  kept?: KeptTerms | undefined;
+  onRegistered: (payment: RegisteredPayment, kept: KeptTerms) => void;
 };
 export function usePaymentForm(input: PaymentFormInput): PaymentFormState {
-  const [manualDraft, dispatch] = useReducer(paymentDraftReducer, input.rows, seedDraft);
+  const [manualDraft, dispatch] = useReducer(paymentDraftReducer, input, seedDraft);
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
+  const [touched, setTouched] = useState(false);
 
   const methods = trpc.finance.paymentMethods.useQuery();
-  const confirmation = usePaymentConfirmation(input.onRegistered);
-  const proofEditor = usePaymentProofEditor(confirmation.locked, setError);
+  const confirmation = usePaymentConfirmation((payment) => {
+    // Nothing can change the draft once it is sent, so it still says what was registered.
+    const { date, method, externalFinancing } = draft;
+    input.onRegistered(payment, { date, method, externalFinancing });
+  });
+  const edited = (): void => {
+    setTouched(true);
+    setError(null);
+    confirmation.forget();
+  };
+  const proofEditor = usePaymentProofEditor(confirmation.locked, edited);
   const { draft, preview, ...quote } = useSuggestedDraft(manualDraft, {
     methods: methods.data,
     proofs: proofEditor.proofs,
   });
-  useIncomingRows({ rows: input.rows, dispatch, locked: confirmation.locked });
-  const change = paymentDraftDispatch({ locked: confirmation.locked, setError, dispatch });
+  const change = paymentDraftDispatch({ locked: confirmation.locked, edited, dispatch });
   const submit = createPaymentSubmit({
     draft,
     proofs: proofEditor.proofs,
@@ -88,6 +106,8 @@ export function usePaymentForm(input: PaymentFormInput): PaymentFormState {
     }),
     submitting: confirmation.submitting,
     uncertain: confirmation.uncertain,
+    signedOut: confirmation.signedOut || quote.signedOut || isSignedOut(methods.error),
+    touched,
     registered: confirmation.registered,
     uploading: confirmation.uploading,
     proofs: proofEditor.proofs,
@@ -122,16 +142,16 @@ function createAttachItemProof({
 
 function paymentDraftDispatch({
   locked,
-  setError,
+  edited,
   dispatch,
 }: {
   locked: boolean;
-  setError: (error: string | null) => void;
+  edited: () => void;
   dispatch: Dispatch<DraftAction>;
 }): Dispatch<DraftAction> {
   return (action) => {
     if (locked) return;
-    setError(null);
+    edited();
     dispatch(action);
   };
 }
@@ -171,7 +191,7 @@ function paymentRefresh({
 
 function usePaymentProofEditor(
   locked: boolean,
-  setError: (error: string | null) => void,
+  edited: () => void,
 ): Pick<PaymentFormState, "proofs" | "setProof" | "setProofError"> {
   const [proofs, setProofs] = useState<PaymentProofDrafts>({});
   const readers = useRef(new Map<string, AbortController>());
@@ -185,7 +205,7 @@ function usePaymentProofEditor(
     proofs,
     setProof: (receiptId, file) => {
       if (locked) return;
-      setError(null);
+      edited();
       readers.current.get(receiptId)?.abort();
       const id = crypto.randomUUID();
       setProofs((current) => ({ ...current, [receiptId]: { id, file, error: "" } }));
@@ -250,7 +270,8 @@ function createPaymentSubmit(params: PaymentSubmitParams): () => void {
       setRevision((value) => value + 1);
       return;
     }
-    confirmation.send(buildCommand(draft, preview), proofs);
+    const command = buildCommand(draft, preview);
+    confirmation.send({ command, proofs, summary: registeredPayment(command, draft) });
   };
 }
 
@@ -268,7 +289,29 @@ function paymentSubmitProblem({
     ? null
     : copyPt.selectAFormOfPaymentAvailable;
   const proofError = draft.items.map((item) => proofs[item.receiptId]?.error).find(Boolean);
-  return proofError || methodError || paymentDraftError(draft, preview);
+  return (
+    proofError ||
+    methodError ||
+    settledChargeError(draft, preview) ||
+    paymentDraftError(draft, preview)
+  );
+}
+
+/** Somebody else received it since it was picked: there is no amount that would be right. */
+function settledChargeError(draft: PaymentDraft, preview: PreviewRow[]): string | null {
+  const settled = draft.items.find(({ row }) =>
+    preview.some(
+      ({ installmentId, line }) =>
+        installmentId === row.installmentId && line?.quote.settlementCents === 0,
+    ),
+  );
+  return settled
+    ? formatMessage(
+        copyPt.formatPayTakeOffSettled,
+        chargeLabel(settled.row),
+        studentNames(settled.row),
+      )
+    : null;
 }
 
 export function usePaymentSearch(input: {
@@ -282,8 +325,10 @@ export function usePaymentSearch(input: {
   );
 }
 
-function seedDraft(rows: FinanceInstallmentRow[]): PaymentDraft {
-  return initialPaymentDraft(rows, paymentDateLabel(businessDate(new Date())));
+function seedDraft({ rows, kept }: PaymentFormInput): PaymentDraft {
+  const draft = initialPaymentDraft(rows, paymentDateLabel(businessDate(new Date())));
+  // The kept date is still a suggestion: a proof attached to the next payment can correct it.
+  return kept ? { ...draft, ...kept, methodEdited: true } : draft;
 }
 
 function buildCommand(draft: PaymentDraft, preview: PreviewRow[]): PaymentOperationInput {
@@ -293,24 +338,4 @@ function buildCommand(draft: PaymentDraft, preview: PreviewRow[]): PaymentOperat
     method: draft.method,
     receipts: draftReceipts(draft, preview),
   };
-}
-
-function useIncomingRows({
-  rows,
-  dispatch,
-  locked,
-}: {
-  rows: FinanceInstallmentRow[];
-  dispatch: Dispatch<DraftAction>;
-  locked: boolean;
-}): void {
-  const imported = useRef(new Set(rows.map((row) => row.installmentId)));
-  useEffect(() => {
-    if (locked) return;
-    for (const row of rows) {
-      if (imported.current.has(row.installmentId)) continue;
-      imported.current.add(row.installmentId);
-      dispatch({ type: "add", row, receiptId: crypto.randomUUID() });
-    }
-  }, [rows, dispatch, locked]);
 }

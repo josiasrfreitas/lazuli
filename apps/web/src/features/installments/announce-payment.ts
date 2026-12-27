@@ -3,15 +3,16 @@ import { isCancelledError } from "@tanstack/react-query";
 import { toastManager } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import copyPt from "../../i18n/pt";
+import { registeredMessage, type RegisteredPayment } from "./payment/registered-payment";
 
 /** How long the confirmation waits for the screen before saying it is still updating. */
 const LIST_WAIT_MS = 1500;
 
 type Refresh = "updated" | "updating" | "failed";
 
-function announcePayment(refresh: Refresh): void {
+function announcePayment(payment: RegisteredPayment, refresh: Refresh): void {
   toastManager.add({
-    title: copyPt.paymentRegistered2,
+    title: registeredMessage(payment),
     ...(refresh === "updating" && { description: copyPt.chargesAreStillUpdating }),
     ...(refresh === "failed" && { description: copyPt.chargesCouldNotBeUpdated }),
     type: refresh === "failed" ? "warning" : "success",
@@ -29,7 +30,7 @@ function screen(): string {
  * Says the payment is in once the charges on screen show it. The payment is already saved, so a
  * slow or failed refresh never holds the confirmation back: it is named instead.
  */
-export function useAnnouncePayment(): () => Promise<void> {
+export function useAnnouncePayment(): (payment: RegisteredPayment) => Promise<void> {
   const utils = trpc.useUtils();
   async function refresh(): Promise<Refresh> {
     // Joins the refetch already under way, the payment dialog's.
@@ -48,7 +49,7 @@ export function useAnnouncePayment(): () => Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 0));
     return "updated";
   }
-  return async () => {
+  return async (payment) => {
     const startedOn = screen();
     const refreshed = refresh();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -60,7 +61,7 @@ export function useAnnouncePayment(): () => Promise<void> {
     ]);
     clearTimeout(timer);
     // On another screen only the payment is news: its charges are no longer in view.
-    announcePayment(screen() === startedOn ? first : "updated");
+    announcePayment(payment, screen() === startedOn ? first : "updated");
     if (first !== "updating" || (await refreshed) !== "failed" || screen() !== startedOn) return;
     // The payment was already confirmed: this one speaks only of the screen.
     toastManager.add({ title: copyPt.chargesCouldNotBeUpdated, type: "warning", timeout: 5000 });

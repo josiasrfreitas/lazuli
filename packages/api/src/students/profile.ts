@@ -1,6 +1,7 @@
 import type { Address, Guardian, Student } from "@lazuli/db";
 
 import { toWhatsAppUrl } from "@lazuli/domain";
+import type { Namesake } from "@lazuli/validators";
 
 import { personDocuments } from "./documents.js";
 import { toDateOnlyString } from "./date-rules.js";
@@ -60,6 +61,8 @@ export type StudentProfile = {
   finance: { installments: []; openOrders: []; paymentHistory: [] };
   guardian: GuardianProfile | null;
   id: string;
+  /** Set when another student has the same full name. */
+  namesake?: Namesake;
   notes: string | null;
   notesVersion?: number;
   profileNoteId?: string | null;

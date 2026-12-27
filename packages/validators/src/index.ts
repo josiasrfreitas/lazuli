@@ -23,6 +23,7 @@ export type { FinanceSettingsUpdate } from "./finance-settings.js";
 export type { FinanceSettingsInput } from "./finance-settings.js";
 export type { FinanceCancelMaterialOrderInput, FinanceRemovePlannedBookInput } from "./finance.js";
 export { STUDENT_FILTER_OPTION_SEARCH_MAX_LENGTH } from "./student-list.js";
+export { namesakeSchema, type Namesake } from "./namesake.js";
 /** Zod schemas shared by API, workers, and scripts (§2.1). */
 export { z } from "zod";
 export {

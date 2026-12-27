@@ -5,6 +5,7 @@ import { lockInstallments, persistPayment, type PaymentEntrySummary } from "./pa
 import { assertCardFee } from "./card-fee.js";
 import { loadSettlementItems, settlementLine, type SettlementLine } from "./settlement-data.js";
 import { assertReceivablePayment, persistSettlementAdjustments } from "./settlement-write.js";
+import { chargeName, staleCharge } from "./stale-charge.js";
 import { badRequest } from "../../trpc/errors.js";
 import { sortStrings, toDateOnly, type FinanceDatabase } from "./shared.js";
 
@@ -53,7 +54,10 @@ async function validateOperation(
     assertCardFee(receipt, { items, credit });
     for (const allocation of receipt.allocations) {
       const item = items.find((entry) => entry.id === allocation.installmentId);
-      if (!item) throw badRequest(`Parcela ${allocation.installmentId}: não encontrada.`);
+      if (!item)
+        throw badRequest(
+          "Uma das cobranças não foi encontrada. Atualize a lista e escolha de novo.",
+        );
       const line = settlementLine({
         item,
         date: input.values.date,
@@ -62,9 +66,8 @@ async function validateOperation(
         now: input.now,
       });
       if (line.payerId !== receipt.payerId)
-        throw badRequest(`Parcela ${item.id}: pertence a outro pagador.`);
-      if (line.version !== allocation.version)
-        throw badRequest(`Parcela ${item.id}: alterada; atualize a prévia e confira novamente.`);
+        throw badRequest(`${await chargeName(input.database, item)} pertence a outro pagador.`);
+      if (line.version !== allocation.version) throw await staleCharge(input.database, item);
       assertReceivablePayment(line);
       lines.push(line);
     }

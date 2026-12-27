@@ -1,3 +1,4 @@
+import { namesakeSchema } from "./namesake.js";
 import { civilDateSchema } from "./civil-date.js";
 import { z } from "zod";
 
@@ -141,7 +142,13 @@ export const financeInstallmentRowSchema = z
     scheduleTotal: z.number().int().nonnegative(),
     payer: z.object({ id: z.string().uuid(), name: z.string() }).strict(),
     beneficiaries: z.array(
-      z.object({ studentId: z.string().uuid(), fullName: z.string() }).strict(),
+      z
+        .object({
+          studentId: z.string().uuid(),
+          fullName: z.string(),
+          namesake: namesakeSchema.optional(),
+        })
+        .strict(),
     ),
     dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     paidOn: civilDateSchema.nullable().optional(),

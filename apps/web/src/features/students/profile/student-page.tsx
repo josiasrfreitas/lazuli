@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import type { RouterOutputs } from "@lazuli/api";
 import { DetailHeader, InlineSkeleton, TabsPanel, cn, useArrival } from "@lazuli/ui";
-import { firstTwoNames } from "~/lib/format";
+import { namesakeHint } from "~/features/shared/namesake";
 import { trpc } from "~/lib/trpc";
 import { useAnimationPreviewDelay } from "~/lib/animation-preview";
 import { StudentPhoto } from "~/features/student-documents/student-photo";
@@ -449,10 +449,18 @@ function StudentIdentityHeader({
   const photoPending = trpc.studentDocuments.photo.useQuery({ studentId: id }).isPending;
   const photoArrival = useArrival(Boolean(profile) && !photoPending);
   if (!profile) return <StudentIdentityLoading />;
+  const hint = namesakeHint(profile.namesake);
   return (
     <DetailHeader
       size="sm"
-      title={<span className={arrival}>{firstTwoNames(profile.contact.fullName)}</span>}
+      title={
+        <span className={arrival}>
+          {profile.contact.fullName}
+          {hint && (
+            <span className="block text-caption font-normal text-muted-foreground">{hint}</span>
+          )}
+        </span>
+      }
       leading={
         photoPending ? (
           <InlineSkeleton className="size-10" />

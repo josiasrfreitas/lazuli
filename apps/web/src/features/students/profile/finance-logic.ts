@@ -6,8 +6,9 @@ import {
   type FinanceInstallmentRow,
 } from "@lazuli/validators";
 import { trpc, type QueryResult } from "~/lib/trpc";
-import { useAnnouncePayment } from "~/features/installments/announce-payment";
 import { INSTALLMENT_STATUSES } from "~/features/installments/filters";
+import { useAnnouncePayment } from "~/features/installments/announce-payment";
+import type { RegisteredPayment } from "~/features/installments/payment/registered-payment";
 import type { InstallmentSituation } from "~/features/installments/column-policy";
 
 export type FinanceData = Extract<RouterOutputs["finance"]["installments"], { view: "all" }>;
@@ -29,7 +30,7 @@ export type StudentFinanceState = {
   setOrigins: (values: string[]) => void;
   payment: FinanceInstallmentRow | null;
   setPayment: (row: FinanceInstallmentRow | null) => void;
-  registered: () => void;
+  registered: (payment: RegisteredPayment) => void;
 };
 
 export function useStudentFinance(
@@ -106,13 +107,13 @@ export function useStudentFinance(
       setSelectedSituations(INSTALLMENT_STATUSES.filter((status) => values.includes(status)));
       setPage(1);
     },
-    registered: (): void => {
+    registered: (payment): void => {
       setPayment(null);
       setPage(1);
       void utils.finance.installments.invalidate();
       void utils.finance.studentBooks.invalidate();
       void utils.students.list.invalidate();
-      void announcePayment();
+      void announcePayment(payment);
     },
   };
 }

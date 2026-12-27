@@ -115,3 +115,40 @@ void it("reopens installment balance with partial cancellation and refund while 
     /saldo disponível/u,
   );
 });
+
+async function renameStudent(contractId: string, fullName: string): Promise<string> {
+  const { studentId } = await db.contract.findUniqueOrThrow({ where: { id: contractId } });
+  await db.student.update({ where: { id: studentId }, data: { fullName } });
+  return studentId;
+}
+
+void it("names the student of every installment a shared payment covers", async () => {
+  const ana = await paymentFixture(PREFIX);
+  const bruno = await paymentFixture(PREFIX, ana.payerId);
+  const anaId = await renameStudent(ana.contractId, `${PREFIX}Ana`);
+  const brunoId = await renameStudent(bruno.contractId, `${PREFIX}Bruno`);
+  const left = await paymentCommand({ ...ana, date: "2026-01-31" });
+  const right = await paymentCommand({ ...bruno, date: "2026-01-31" });
+  const [one] = left.receipts;
+  const [other] = right.receipts;
+  assert.ok(one && other);
+  const [payment] = await confirmPaymentCommand({
+    ...left,
+    receipts: [
+      {
+        ...one,
+        amountCents: one.amountCents + other.amountCents,
+        allocations: [...one.allocations, ...other.allocations],
+      },
+    ],
+  });
+  assert.ok(payment);
+  const options = await caller().finance.paymentReversalOptions({ paymentEntryId: payment.id });
+  const students = new Map(options.allocations.map((row) => [row.installmentId, row.students]));
+  assert.deepEqual(students.get(ana.installmentId), [
+    { studentId: anaId, fullName: `${PREFIX}Ana` },
+  ]);
+  assert.deepEqual(students.get(bruno.installmentId), [
+    { studentId: brunoId, fullName: `${PREFIX}Bruno` },
+  ]);
+});
