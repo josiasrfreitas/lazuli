@@ -1,3 +1,4 @@
+import { Prisma } from "@lazuli/db/prisma";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
 import type { SettlementItem } from "./settlement-data.js";
 import type { FinanceDatabase } from "./shared.js";
@@ -46,6 +47,20 @@ export type AdjustmentRow = Pick<SettlementItem["adjustments"][number], "type" |
   chargeOnly: boolean;
   cents: number;
 };
+type ReceiptRow = LedgerCharge["receipts"][number] & {
+  /** The allocation to the charge itself; null when all of it went somewhere else. */
+  ownId: string | null;
+  /** The part that settled the charge; the rest was above what was due. */
+  own: number;
+  payment: Details["payments"][string];
+};
+/** Money above what was due and with no charge to take it. */
+type HoldingRow = {
+  from: string;
+  registrationId: string | null;
+  contractId: string | null;
+  cents: number;
+};
 export type ChargeRow = {
   id: string;
   kind: LedgerCharge["kind"];
@@ -59,7 +74,9 @@ export type ChargeRow = {
   canceled: boolean;
   agreedTerms: string | null;
   adjustments: AdjustmentRow[];
-  receipts: (LedgerCharge["receipts"][number] & { payment: Details["payments"][string] })[];
+  receipts: ReceiptRow[];
+  credits: LedgerCharge["credits"];
+  planned: Details["planned"][string] | null;
   agreements: Omit<Details["agreements"][number], "chargeId">[];
 };
 export type LedgerRows = {
@@ -67,24 +84,25 @@ export type LedgerRows = {
   contracts: ContractRow[];
   stays: StayRow[];
   charges: ChargeRow[];
+  holdings: HoldingRow[];
+  changes: StudentLedger["changes"];
   renegotiations: (Omit<Details["renegotiations"][number], "enrollmentId"> & {
     contractId: string;
   })[];
   /** Of the newest charge without a contract. */
   lastPayer: Payer | null;
   classes: { id: string; name: string }[];
-  methods: { code: string; name: string }[];
+  methods: StudentLedger["methods"];
+  cardRates: { byTimes: Prisma.JsonValue; pct: number } | null;
 };
 
-/**
- * Everything the student's finance page needs, in one trip to the database. The parts of a charge
- * are found by their indexes on the installment, so the cost follows the student and not the school.
- */
-export async function loadLedgerRows(
-  database: Pick<FinanceDatabase, "$queryRaw">,
-  input: { studentId: string; today: string },
-): Promise<LedgerRows | null> {
-  const [row] = await database.$queryRaw<{ ledger: LedgerRows }[]>`
+/** Recorded without saying how the money came in. */
+export const NO_METHOD = "NOT_INFORMED";
+
+type Reader = { studentId: string; today: string };
+
+/** The rows of the student that the rest is found by. */
+const ownRows = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.sql`
     with contract as (
       select * from "Contract" where student_id = ${input.studentId}::uuid and deleted_at is null
     ), registration as (
@@ -98,8 +116,30 @@ export async function loadLedgerRows(
       left join "Contract" agreed on agreed.id = "order".contract_id
       where beneficiary.student_id = ${input.studentId}::uuid and beneficiary.deleted_at is null
         and agreed.deleted_at is null
+    ), standing as materialized (
+      select allocation.id, allocation.payment_entry_id, allocation.installment_id,
+        allocation.receipt_id, allocation.credit_from_id,
+        coalesce(allocation.credit_from_id, allocation.installment_id) as source_id,
+        allocation.amount_cents - coalesce(sum(line.amount_cents), 0) as net
+      from "Installment" installment
+      join "PaymentAllocation" allocation on allocation.installment_id = installment.id
+        and allocation.deleted_at is null
+      join "PaymentEntry" payment on payment.id = allocation.payment_entry_id
+        and payment.deleted_at is null
+      left join (
+        payment_reversal_allocations line
+        join payment_reversals reversal on reversal.id = line.payment_reversal_id
+          and reversal.deleted_at is null
+      ) on line.payment_allocation_id = allocation.id and line.deleted_at is null
+      where installment.order_id in (select id from own_order)
+      group by allocation.id
+      -- One given back in full stays, for its date and for the late fee it had.
+      having allocation.amount_cents
+        > coalesce(sum(line.amount_cents) filter (where reversal.kind = 'CANCELLATION'), 0)
     )
-    select json_build_object(
+`;
+
+const agreementsJson = (): Prisma.Sql => Prisma.sql`
       'registrations', (select coalesce(json_agg(json_build_object(
         'id', id, 'startsOn', starts_on, 'endsOn', ends_on, 'endedOn', ended_on, 'risk', risk,
         'createdOn', (created_at at time zone 'America/Sao_Paulo')::date
@@ -122,7 +162,10 @@ export async function loadLedgerRows(
         'signatureVersion', signature_version,
         'scholarshipPct', scholarship_pct,
         'scholarshipAgreement', scholarship_agreement
-      ) order by id), '[]') from contract),
+      ) order by id), '[]') from contract)
+`;
+
+const staysJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.sql`
       'stays', (select coalesce(json_agg(json_build_object(
         'id', stay.id,
         'classId', class.id,
@@ -137,7 +180,45 @@ export async function loadLedgerRows(
         from "Enrollment" stay
         join "Class" class on class.id = stay.class_id and class.deleted_at is null
         join "Semester" period on period.id = class.semester_id
-        where stay.student_id = ${input.studentId}::uuid and stay.deleted_at is null),
+        where stay.student_id = ${input.studentId}::uuid and stay.deleted_at is null)
+`;
+
+const receiptsJson = Prisma.sql`
+        'receipts', (select coalesce(json_agg(json_build_object(
+          'id', receipt.id, 'on', receipt.date, 'cents', receipt.net,
+          'method', nullif(receipt.method, ${NO_METHOD}), 'ownId', receipt.own_id, 'own', receipt.own,
+          'payment', json_build_object(
+            'id', receipt.payment_id,
+            'thirdPartyName', receipt.third_party_name,
+            'cardFeeCents', receipt.card_fee_cents,
+            'proofs', (select coalesce(json_agg(json_build_object(
+              'id', proof.id, 'fileName', proof.file_name, 'contentType', proof.content_type
+            ) order by proof.created_at, proof.id), '[]') from payment_proofs proof
+              where proof.deleted_at is null and proof.payment_entry_id in (
+                select id from "PaymentEntry" where id = receipt.group_id or group_id = receipt.group_id
+              ))
+          )
+        ) order by receipt.date, receipt.id), '[]') from (
+        select found.*, row_number() over (
+          partition by found.id order by found.net desc, found.created_at desc
+        ) as place from (
+          select coalesce(
+              min(allocation.receipt_id::text),
+              min(allocation.id::text) filter (where allocation.credit_from_id is null)
+            ) as id, payment.created_at, payment.date, payment.method,
+            payment.id as payment_id, coalesce(payment.group_id, payment.id) as group_id,
+            payment.third_party_name, payment.card_fee_cents,
+            min(allocation.id::text) filter (where allocation.credit_from_id is null) as own_id,
+            coalesce(sum(allocation.net) filter (where allocation.credit_from_id is null), 0) as own,
+            sum(allocation.net) as net
+          from standing allocation
+          join "PaymentEntry" payment on payment.id = allocation.payment_entry_id
+          where allocation.source_id = installment.id
+          group by payment.id
+        ) found) receipt where receipt.place = 1)
+`;
+
+const chargesJson = (): Prisma.Sql => Prisma.sql`
       'charges', (select coalesce(json_agg(json_build_object(
         'id', installment.id,
         'kind', "order".kind,
@@ -158,31 +239,22 @@ export async function loadLedgerRows(
           'cents', entry.amount_cents
         ) order by entry.id), '[]') from "InstallmentAdjustment" entry
           where entry.installment_id = installment.id and entry.deleted_at is null),
-        'receipts', (select coalesce(json_agg(json_build_object(
-          'id', receipt.id, 'on', receipt.date, 'cents', receipt.net, 'method', receipt.method,
-          'payment', json_build_object(
-            'id', receipt.payment_id,
-            'thirdPartyName', receipt.third_party_name,
-            'cardFeeCents', receipt.card_fee_cents,
-            'proofs', (select coalesce(json_agg(json_build_object(
-              'id', proof.id, 'fileName', proof.file_name, 'contentType', proof.content_type
-            ) order by proof.created_at, proof.id), '[]') from payment_proofs proof
-              where proof.payment_entry_id = receipt.payment_id and proof.deleted_at is null)
-          )
-        ) order by receipt.date, receipt.created_at, receipt.id), '[]') from (
-          select allocation.id, payment.date, payment.method, payment.created_at,
-            payment.id as payment_id, payment.third_party_name, payment.card_fee_cents,
-            allocation.amount_cents - coalesce((
-              select sum(line.amount_cents) from payment_reversal_allocations line
-              join payment_reversals reversal on reversal.id = line.payment_reversal_id
-              where line.payment_allocation_id = allocation.id
-                and line.deleted_at is null and reversal.deleted_at is null
-            ), 0) as net
-          from "PaymentAllocation" allocation
-          join "PaymentEntry" payment on payment.id = allocation.payment_entry_id
-          where allocation.installment_id = installment.id
-            and allocation.deleted_at is null and payment.deleted_at is null
-        ) receipt where receipt.net > 0),
+        ${receiptsJson},
+        'credits', (select coalesce(json_agg(json_build_object(
+          'from', credit_from_id, 'cents', net
+        ) order by credit_from_id), '[]') from (
+          select credit_from_id, sum(net) as net from standing
+          where installment_id = installment.id and credit_from_id is not null and net > 0
+          group by credit_from_id
+        ) credit),
+        'planned', case when installment.planned_external_installments is not null
+          or material.payment = 'INSTALLMENTS' then json_build_object(
+            'method', installment.planned_method,
+            'installments',
+              coalesce(installment.planned_external_installments, material.quoted_installments),
+            'feePct', coalesce(installment.planned_card_fee_pct, material.card_fee_pct, 0),
+            'feeCents', coalesce(installment.planned_card_fee_cents, material.card_fee_cents, 0)
+          ) end,
         'agreements', (select coalesce(json_agg(json_build_object(
           'id', agreement.id,
           'on', agreement.effective_date,
@@ -198,8 +270,33 @@ export async function loadLedgerRows(
         from own_order
         join "Order" "order" on "order".id = own_order.id
         join "Installment" installment on installment.order_id = "order".id
-          and installment.deleted_at is null
-        left join "MaterialOrder" material on material.order_id = "order".id),
+          and installment.deleted_at is null and installment.excess_of_id is null
+        left join "MaterialOrder" material on material.order_id = "order".id)
+`;
+
+const moneyKeptJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.sql`
+      'holdings', (select coalesce(json_agg(json_build_object(
+        'from', installment.excess_of_id,
+        'registrationId', "order".registration_id,
+        'contractId', "order".contract_id,
+        'cents', standing.net
+      ) order by installment.id), '[]')
+        from standing
+        join "Installment" installment on installment.id = standing.installment_id
+          and installment.excess_of_id is not null and standing.net > 0
+        join "Order" "order" on "order".id = installment.order_id),
+      'changes', (select coalesce(json_agg(json_build_object(
+        'id', id,
+        'at', to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'text', text,
+        'undone', undone,
+        'enrollments', enrollments,
+        'charges', charges
+      ) order by position), '[]') from student_ledger_changes
+        where student_id = ${input.studentId}::uuid)
+`;
+
+const optionsJson = (input: Pick<Reader, "today">): Prisma.Sql => Prisma.sql`
       'renegotiations', (select coalesce(json_agg(json_build_object(
         'id', id,
         'contractId', contract_id,
@@ -222,8 +319,29 @@ export async function loadLedgerRows(
         where class.deleted_at is null and class.status = 'ACTIVE'
           and period.end_date >= ${input.today}::date),
       'methods', (select coalesce(json_agg(json_build_object(
-        'code', code, 'name', name
-      ) order by sort_order, name), '[]') from payment_methods where active and deleted_at is null)
+        'code', code, 'name', name, 'credit', allows_external_installments
+      ) order by sort_order, name), '[]') from payment_methods where active and deleted_at is null),
+      'cardRates', (select json_build_object(
+        'byTimes', material_card_fee_rates, 'pct', material_card_fee_pct
+      ) from "FinanceSettings" where id = 'singleton')
+`;
+
+/**
+ * Everything the student's finance page needs, in one trip to the database. The parts of a charge
+ * are found by their indexes on the installment, so the cost follows the student and not the school.
+ */
+export async function loadLedgerRows(
+  database: Pick<FinanceDatabase, "$queryRaw">,
+  input: Reader,
+): Promise<LedgerRows | null> {
+  const [row] = await database.$queryRaw<{ ledger: LedgerRows }[]>`
+    ${ownRows(input)}
+    select json_build_object(
+      ${agreementsJson()},
+      ${staysJson(input)},
+      ${chargesJson()},
+      ${moneyKeptJson(input)},
+      ${optionsJson(input)}
     ) as ledger
     from "Student" where id = ${input.studentId}::uuid and deleted_at is null
   `;
