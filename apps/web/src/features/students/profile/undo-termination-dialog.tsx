@@ -10,7 +10,7 @@ import {
   InlineSkeleton,
   toastManager,
 } from "@lazuli/ui";
-import { STUDENT_STATUS_LABELS, type ContractTerminationKind } from "@lazuli/validators";
+import { STUDENT_STATUS_LABELS, type ContractEndingKind } from "@lazuli/validators";
 import { NarrativeField, TaskDialog } from "~/features/shared/task-form";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
@@ -69,22 +69,28 @@ function useUndoTermination({ contractId, kind, onClose }: UndoProps): UndoState
   };
 }
 
-type UndoProps = { contractId: string; kind: ContractTerminationKind; onClose: () => void };
+const UNDO_TITLES = {
+  PAUSE: copyPt.undoPause,
+  COMPLETION: copyPt.renewalUndoFinish,
+  WITHDRAWAL: copyPt.undoTermination,
+};
+
+type UndoProps = { contractId: string; kind: ContractEndingKind; onClose: () => void };
 
 /** Takes back a termination made by mistake, after showing what returns with the contract. */
 export function UndoTerminationDialog(props: UndoProps): ReactElement {
   const state = useUndoTermination(props);
   const [reason, setReason] = useState("");
-  const pause = props.kind === "PAUSE";
+  const title = UNDO_TITLES[props.kind];
   return (
     <TaskDialog
-      title={pause ? copyPt.undoPause : copyPt.undoTermination}
+      title={title}
       description={copyPt.undoTerminationDescription}
       onClose={props.onClose}
       pending={state.pending}
       formId={FORM_ID}
       firstField=""
-      submitLabel={pause ? copyPt.undoPause : copyPt.undoTermination}
+      submitLabel={title}
       pendingLabel={copyPt.undoTerminationPending}
       submitIcon={<Undo2 aria-hidden="true" />}
       submitDisabled={!state.ready}

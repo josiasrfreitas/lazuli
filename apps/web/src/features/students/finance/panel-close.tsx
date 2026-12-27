@@ -60,7 +60,9 @@ export function ClosePanel({ enrollment }: { enrollment: LedgerEnrollment }): Re
     coming,
     fee: fee ? { id: newId(0), cents: fee, description: copyPt.ledgerLeavingFee } : null,
   });
-  const next = wrong ? removeEnrollment<LedgerFacts>(ledger, enrollment.id) : closed.ledger;
+  const next = wrong
+    ? removeEnrollment<LedgerFacts>(ledger, { enrollmentId: enrollment.id })
+    : closed.ledger;
   useProposal(next);
   const title = enrollmentTitle(enrollment);
   const unpaid = unpaidAround(ledger.charges, enrollment.id, on);

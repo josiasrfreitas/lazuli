@@ -24,7 +24,7 @@ export const contracts: Source = {
   key: "lista_contratos",
   example: "situacao=EM_DIA",
   meaning:
-    "Contrato por data do acordo. de e ate filtram a data do acordo. Vigentes hoje: vigencia=ACTIVE. No passado, use inicio <= data e fim >= data e (rescisao nula ou rescisao > data), sem limitar de e ate.",
+    "Contrato por data do acordo. de e ate filtram a data do acordo. Vigentes hoje: vigencia=ACTIVE. No passado, use inicio <= data e fim >= data e (rescisao nula ou rescisao > data), sem limitar de e ate. rescisao vale para qualquer encerramento antecipado: conclusão, pausa ou desistência.",
   date: {
     column: "data",
     basis: "snapshot",
@@ -47,7 +47,7 @@ export const contracts: Source = {
         ENDED: "Encerrado",
       }),
     ),
-    rescisao: field("Data da rescisão", day),
+    rescisao: field("Encerrado antes do fim em", day),
     situacao: field("Situação financeira", category(Object.keys(statuses), statuses)),
     mensalidade_reais: field("Mensalidade", quantity("reais")),
     material_reais: field("Material", quantity("reais")),

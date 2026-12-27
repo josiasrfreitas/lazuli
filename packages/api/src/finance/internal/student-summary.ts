@@ -17,7 +17,7 @@ import {
   type StudentContractPreviewInput,
 } from "@lazuli/domain";
 import type { Prisma } from "@lazuli/db";
-import type { ChargeSource, ContractTerminationKind } from "@lazuli/validators";
+import type { ChargeSource, ContractEndingKind } from "@lazuli/validators";
 import { chargeDescription, chargeSource } from "./charge-source.js";
 import { sql } from "kysely";
 import { notFound } from "../../trpc/errors.js";
@@ -168,7 +168,7 @@ async function readLatestTermination(
 ): Promise<{
   contractId: string;
   date: string;
-  kind: ContractTerminationKind;
+  kind: ContractEndingKind;
   /** Whether anything was left to pay when the contract ended. */
   hasSettlement: boolean;
 } | null> {
