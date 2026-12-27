@@ -37,10 +37,16 @@ const isPunctuality = ({ role }: AdjustmentRow): boolean => role === "RECEIPT_PU
 const isWriteOff = ({ role }: AdjustmentRow): boolean => role === "RECEIPT_WRITE_OFF";
 const isFixedDiscount = ({ role }: AdjustmentRow): boolean => role === "FIXED_DISCOUNT";
 
-/** Late fee and interest that no receipt still standing brought: a negotiation posted them. */
-function unpaidCharges(charges: AdjustmentRow[], receipts: ChargeRow["receipts"]): number {
+/**
+ * Late fee and interest posted by a negotiation. What fits a receipt to another entered before it
+ * has no receipt either, but it is of that receipt's day.
+ */
+function unpaidCharges(charges: AdjustmentRow[], { receipts, agreements }: ChargeRow): number {
   const received = new Set(receipts.map(({ ownId }) => ownId));
-  return sum(charges.filter(({ receiptId }) => !receiptId || !received.has(receiptId)));
+  const days = new Set(agreements.filter(({ undone }) => !undone).map(({ on }) => on));
+  return sum(
+    charges.filter(({ receiptId, on }) => days.has(on) && (!receiptId || !received.has(receiptId))),
+  );
 }
 
 function ownTerms(
@@ -72,7 +78,7 @@ function extendedOf(row: ChargeRow, charges: AdjustmentRow[]): LedgerCharge["ext
   const { on } = agreement;
   return {
     on,
-    owed: Math.max(0, unpaidCharges(charges, row.receipts)),
+    owed: Math.max(0, unpaidCharges(charges, row)),
     from: on > row.due ? on : row.due,
   };
 }

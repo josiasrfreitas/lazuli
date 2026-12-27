@@ -113,7 +113,7 @@ export async function previewStudentLedger(
   const before = await loadSettlementItems(database, ids);
   const decisions = new Map(before.flatMap((item) => decisionsOf(item)));
   if (await writeRefunds(context, [student])) student.now = await readFacts(context, studentId);
-  await takeBackReceipts(
+  const paymentAllocationIds = await takeBackReceipts(
     context,
     plansOf(student).flatMap((plan) =>
       changedReceipts(plan.now?.receipts ?? [], plan.wanted?.receipts ?? []).map((receiptId) => ({
@@ -122,7 +122,7 @@ export async function previewStudentLedger(
       })),
     ),
   );
-  const misfit = await settleRest(context, ids);
+  const misfit = await settleRest(context, { installmentIds: ids, paymentAllocationIds });
   student.now = await readFacts(context, studentId);
   await enterAgain(context, { student, decisions });
   const after = await loadSettlementItems(database, ids);

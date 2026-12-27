@@ -216,7 +216,9 @@ void test("money above the charge goes to the next one, stays with the enrollmen
       },
       { refunds: [{ receiptId: held!.id, on: TODAY, method: "PIX", cents: 10_000 }] },
     );
-    const refund = await scene.tx.paymentReversal.findFirstOrThrow({ where: { kind: "REFUND" } });
+    const refund = await scene.tx.paymentReversal.findFirstOrThrow({
+      where: { kind: "REFUND", paymentEntry: { payerId: scene.payerId } },
+    });
     assert.equal(refund.amountCents, 10_000);
     assert.equal(page.ledger.balances[late], 0);
   });
@@ -264,7 +266,10 @@ void test("a receipt dated before another goes in without disturbing it, and goe
     await page.change(late, { receipts, settled: settledFrom(after, receipts) });
     assert.equal(page.charge(late).receipts.length, 2);
     assert.ok(page.charge(late).receipts.some(({ id, cents }) => id === later && cents === 10_000));
-    assert.equal(await scene.tx.paymentReversal.count(), 0);
+    assert.equal(
+      await scene.tx.paymentReversal.count({ where: { paymentEntry: { payerId: scene.payerId } } }),
+      0,
+    );
     await assertUndoes(page, before);
   });
 });
@@ -311,7 +316,12 @@ void test("correcting the day or the amount keeps the receipt, its proofs and th
       { id: receiptId, on: "2026-01-28", cents: 27_000, method: "CASH" },
     ]);
     assert.equal(page.ledger.details.payments[receiptId]?.proofs.length, 1);
-    assert.equal(await scene.tx.paymentReversal.count({ where: { kind: "CANCELLATION" } }), 1);
+    assert.equal(
+      await scene.tx.paymentReversal.count({
+        where: { kind: "CANCELLATION", paymentEntry: { payerId: scene.payerId } },
+      }),
+      1,
+    );
     await page.revert(lastChange(page.ledger));
     assert.deepEqual(without({ ...page.ledger, details: before.details }), without(before));
     // Not paid after all.
