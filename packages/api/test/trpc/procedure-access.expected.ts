@@ -450,6 +450,8 @@ finance.setContractSignature                 mutation  -     yes           yes  
 finance.renewalTerms                         query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.previewTermination                   query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.confirmTermination                   mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.reviewTerminationUndo                query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.undoTermination                      mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.treatmentInstallments                query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.treatmentHistory                     query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.previewTreatment                     query     -     yes           yes    yes          -          -        -                    contracts-receivables

@@ -8,6 +8,11 @@ export function terminationFeeCents(openPrincipalCents: number, percentage: numb
   return Number((BigInt(openPrincipalCents) * rate + divisor / ROUNDING_DIVISOR) / divisor);
 }
 
+/** The share of the unpaid principal that a fee typed in money stands for, to two decimals. */
+export function terminationFeePct(openPrincipalCents: number, feeCents: number): number {
+  return openPrincipalCents === 0 ? 0 : Math.round((feeCents * 10_000) / openPrincipalCents) / 100;
+}
+
 export type TerminationDebt = {
   id: string;
   /** Civil date, `YYYY-MM-DD`. */
@@ -20,7 +25,7 @@ export type TerminationTerms = {
   effectiveDate: string;
   /** Overdue installments forgiven instead of carried into the settlement. */
   waivedIds: readonly string[];
-  feePct: number;
+  feeCents: number;
   retainedChargesCents: number;
 };
 
@@ -31,7 +36,7 @@ export type TerminationSettlement = {
   keptPrincipalCents: number;
   waivedOverduePrincipalCents: number;
   releasedPrincipalCents: number;
-  /** Ceiling of the negotiated charges: those of the installments still charged. */
+  /** Late charges of the installments still charged, which the negotiation starts from. */
   keptChargesCents: number;
   feeCents: number;
   totalCents: number;
@@ -47,7 +52,6 @@ export function terminationSettlement(
   const openPrincipalCents = principal(lines);
   const overduePrincipalCents = principal(overdue);
   const keptPrincipalCents = principal(kept);
-  const feeCents = terminationFeeCents(openPrincipalCents, terms.feePct);
   return {
     overdueIds: overdue.map((line) => line.id),
     openPrincipalCents,
@@ -55,8 +59,8 @@ export function terminationSettlement(
     waivedOverduePrincipalCents: overduePrincipalCents - keptPrincipalCents,
     releasedPrincipalCents: openPrincipalCents - overduePrincipalCents,
     keptChargesCents: kept.reduce((sum, line) => sum + line.chargesCents, 0),
-    feeCents,
-    totalCents: keptPrincipalCents + terms.retainedChargesCents + feeCents,
+    feeCents: terms.feeCents,
+    totalCents: keptPrincipalCents + terms.retainedChargesCents + terms.feeCents,
   };
 }
 

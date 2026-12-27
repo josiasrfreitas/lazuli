@@ -62,7 +62,7 @@ export async function contractRenegotiationOptions(
     include: { student: { select: { fullName: true } } },
   });
   if (!contract || contract.deletedAt) throw notFound("Contrato não encontrado.");
-  if (contract.terminatedAt) throw badRequest("Este contrato já foi rescindido.");
+  if (contract.terminatedAt) throw badRequest("Este contrato já está encerrado.");
   const today = saoPauloDateOnly(now);
   const ids = await database.installment.findMany({
     where: {

@@ -37,7 +37,11 @@ import {
   previewContractTermination,
   confirmContractTermination,
 } from "./internal/contract-termination.js";
-import type { ContractTerminationConfirm } from "@lazuli/validators";
+import {
+  reviewTerminationUndo,
+  undoContractTermination,
+} from "./internal/contract-termination-undo.js";
+import type { ContractTerminationConfirm, ContractTerminationUndo } from "@lazuli/validators";
 import { readAnalytics } from "./internal/analytics.js";
 import { readStudentSummary } from "./internal/student-summary.js";
 import { readContractInstallments } from "./internal/contract-installments.js";
@@ -136,6 +140,9 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     previewTermination: (id, now) => previewContractTermination(db, { contractId: id, now }),
     confirmTermination: (values, now) =>
       confirmContractTermination({ database: db, values, now, staffUserId }),
+    reviewTerminationUndo: (contractId, now) => reviewTerminationUndo(db, { contractId, now }),
+    undoTermination: (values, now) =>
+      undoContractTermination({ database: db, values, now, staffUserId }),
     // The dataset entry point binds the approved request to its transaction.
     receivablesDataset: async () => {
       const dataset = await import("./internal/receivables-dataset.js");
@@ -254,6 +261,14 @@ export interface FinanceModule
     values: ContractTerminationConfirm,
     now: Date,
   ) => ReturnType<typeof confirmContractTermination>;
+  reviewTerminationUndo: (
+    contractId: string,
+    now: Date,
+  ) => ReturnType<typeof reviewTerminationUndo>;
+  undoTermination: (
+    values: ContractTerminationUndo,
+    now: Date,
+  ) => ReturnType<typeof undoContractTermination>;
   studentSummary: (values: {
     studentId: string;
     now: Date;

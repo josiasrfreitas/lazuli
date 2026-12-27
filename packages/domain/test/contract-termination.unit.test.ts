@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { terminationSettlement } from "../src/index.js";
+import { terminationFeeCents, terminationFeePct, terminationSettlement } from "../src/index.js";
 
 const lines = [
   { id: "jan", dueDate: "2026-01-10", principalCents: 30_000, chargesCents: 900 },
@@ -12,7 +12,7 @@ void test("a tuition due on the effective date is overdue; later ones are releas
   const result = terminationSettlement(lines, {
     effectiveDate: "2026-02-10",
     waivedIds: ["jan"],
-    feePct: 20,
+    feeCents: terminationFeeCents(90_000, 20),
     retainedChargesCents: 300,
   });
   assert.deepEqual(result, {
@@ -31,9 +31,15 @@ void test("waiving everything with no fee leaves nothing to charge", () => {
   const result = terminationSettlement(lines, {
     effectiveDate: "2026-02-15",
     waivedIds: ["jan", "feb"],
-    feePct: 0,
+    feeCents: 0,
     retainedChargesCents: 0,
   });
   assert.equal(result.totalCents, 0);
   assert.equal(result.keptChargesCents, 0);
+});
+
+void test("a fee typed in money shows the percentage it stands for", () => {
+  assert.equal(terminationFeePct(90_000, 18_000), 20);
+  assert.equal(terminationFeePct(120_000, 10_000), 8.33);
+  assert.equal(terminationFeePct(0, 10_000), 0);
 });

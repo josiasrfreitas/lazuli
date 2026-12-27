@@ -4,7 +4,7 @@ import { saoPauloDateOnly } from "@lazuli/domain";
 import { lockStudentEnrollment, type EnrollmentDatabase } from "../enrollment/data.js";
 import type { PlacementReviewDatabase } from "@lazuli/db/semester-placement-review";
 import { hasEffectiveEnrollment, studentStatusOptions } from "./status-options.js";
-import { cancelScheduledEntries } from "./cancel-scheduled-entries.js";
+import { cancelScheduledEntries } from "../enrollment/cancel-scheduled-entries.js";
 import { badRequest, notFound } from "../trpc/errors.js";
 import { STUDENT_NOT_FOUND_MESSAGE } from "./errors.js";
 import type { StudentDatabase } from "./related-records.js";
@@ -39,7 +39,8 @@ export async function setStudentStatus(input: {
   }
   if (leavesScheduledEntries(input.values.status, started)) {
     await cancelScheduledEntries(input.database, {
-      studentId: student.id,
+      entries: { enrollment: { studentId: student.id } },
+      reason: "Situação acadêmica encerrada antes da entrada em turma.",
       now: input.now,
       staffUserId: input.staffUserId,
     });

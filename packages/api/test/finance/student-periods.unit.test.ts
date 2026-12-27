@@ -8,7 +8,7 @@ const periods = [
   { id: "p-2025-2", name: "2025.2", startDate: "2025-08-01", endDate: "2026-01-31" },
   { id: "p-2026-1", name: "2026.1", startDate: "2026-02-01", endDate: "2026-07-31" },
 ];
-const annual = { id: "annual", startsOn: "2026-05-01", endsOn: "2027-04-30", terminated: false };
+const annual = { id: "annual", startsOn: "2026-05-01", endsOn: "2027-04-30", closed: null };
 
 void it("lists periods oldest first with their classes and every contract the term overlaps", () => {
   const result = buildStudentPeriods({
@@ -52,8 +52,8 @@ void it("keeps a contract no period covers as its own entry and drops undated co
     today: TODAY,
     periods: [],
     contracts: [
-      { id: "private", startsOn: "2024-02-01", endsOn: "2024-06-30", terminated: true },
-      { id: "undated", startsOn: null, endsOn: null, terminated: false },
+      { id: "private", startsOn: "2024-02-01", endsOn: "2024-06-30", closed: "WITHDRAWAL" },
+      { id: "undated", startsOn: null, endsOn: null, closed: null },
     ],
     enrollments: [],
   });
@@ -78,13 +78,14 @@ void it("marks ended and upcoming contracts by today's date", () => {
     today: TODAY,
     periods,
     contracts: [
-      { id: "old", startsOn: "2025-08-01", endsOn: "2026-01-31", terminated: false },
-      { id: "next", startsOn: "2027-01-15", endsOn: "2027-12-15", terminated: false },
+      { id: "old", startsOn: "2025-08-01", endsOn: "2026-01-31", closed: null },
+      { id: "next", startsOn: "2027-01-15", endsOn: "2027-12-15", closed: null },
+      { id: "paused", startsOn: "2027-01-15", endsOn: "2027-12-15", closed: "PAUSE" },
     ],
     enrollments: [],
   });
   const statuses = Object.fromEntries(
     result.flatMap((period) => period.contracts.map((row) => [row.id, row.status])),
   );
-  assert.deepEqual(statuses, { old: "ENDED", next: "UPCOMING" });
+  assert.deepEqual(statuses, { old: "ENDED", next: "UPCOMING", paused: "PAUSED" });
 });

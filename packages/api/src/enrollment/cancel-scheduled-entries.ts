@@ -1,21 +1,26 @@
+import type { Prisma } from "@lazuli/db";
 import {
   returnSemesterPlacementToReview,
   type PlacementReviewDatabase,
 } from "@lazuli/db/semester-placement-review";
 
-const REASON = "Situação acadêmica encerrada antes da entrada em turma.";
-
-/** Called inside the status transaction while holding the enrollment lock for this student. */
+/** Withdraws class entries that have not started. The caller holds the student's enrollment lock. */
 export async function cancelScheduledEntries(
   database: PlacementReviewDatabase,
-  { studentId, now, staffUserId }: { studentId: string; now: Date; staffUserId: string },
+  {
+    entries: scope,
+    reason,
+    now,
+    staffUserId,
+  }: { entries: Prisma.EnrollmentActionWhereInput; reason: string; now: Date; staffUserId: string },
 ): Promise<void> {
   const entries = await database.enrollmentAction.findMany({
     where: {
+      AND: scope,
       status: "SCHEDULED",
       kind: { in: ["ENTRY", "RETURN"] },
       deletedAt: null,
-      enrollment: { studentId, deletedAt: null, exitDate: null },
+      enrollment: { deletedAt: null, exitDate: null },
     },
     select: {
       id: true,
@@ -29,7 +34,7 @@ export async function cancelScheduledEntries(
   for (const entry of entries) {
     const [published] = entry.semesterEntries;
     if (published) {
-      await returnSemesterPlacementToReview(database, { row: published, reason: REASON, now });
+      await returnSemesterPlacementToReview(database, { row: published, reason, now });
     } else {
       await database.pedagogicalProgress.updateMany({
         where: { enrollmentId: entry.enrollmentId, deletedAt: null },
@@ -45,7 +50,7 @@ export async function cancelScheduledEntries(
           enrollmentId: null,
           status: "WAITING",
           allocationPendingAt: now,
-          allocationPendingReason: REASON,
+          allocationPendingReason: reason,
         },
       });
     }

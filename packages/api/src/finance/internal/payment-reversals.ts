@@ -5,6 +5,7 @@ import { reversedCardFeeCents, saoPauloDateOnly, type CardFeeBearer } from "@laz
 import type { financeReversePaymentInputSchema, z } from "@lazuli/validators";
 
 import { badRequest, notFound } from "../../trpc/errors.js";
+import { lockReversedContracts, releaseReversedTuition } from "./termination-reversal.js";
 import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 export type ReversePaymentInput = z.infer<typeof financeReversePaymentInputSchema>;
@@ -15,6 +16,8 @@ type ReversalResult = {
   paymentEntryId: string;
   kind: ReversePaymentInput["kind"];
   amountCents: number;
+  /** Installments of an ended contract that would otherwise be charged again. */
+  releasedInstallments: number;
 };
 
 type CardFee = {
@@ -247,13 +250,14 @@ export async function reversePayment(input: {
   await database.$queryRaw`
     SELECT id FROM "PaymentEntry" WHERE id = ${values.paymentEntryId}::uuid FOR UPDATE
   `;
+  await lockReversedContracts(input);
   const payment = await paymentReversalOptions(database, values.paymentEntryId);
   assertStillSeen(values, payment);
   const amountCents = values.allocations.reduce((total, row) => total + row.amountCents, 0);
   assertAvailableAllocations({ values, payment, amountCents });
   await validateRefundMethod(database, values);
   const occurredOn = reversalDate({ values, paymentDate: payment.date, now: input.now });
-  return database.paymentReversal.create({
+  const reversal = await database.paymentReversal.create({
     data: {
       commandId: values.commandId,
       commandFingerprint: fingerprint(values),
@@ -274,6 +278,7 @@ export async function reversePayment(input: {
     },
     select: { id: true, paymentEntryId: true, kind: true, amountCents: true },
   });
+  return { ...reversal, releasedInstallments: await releaseReversedTuition(input) };
 }
 
 /** Another return changes the balance and the share of the fee that was shown. */
@@ -357,5 +362,6 @@ function existingResult(
     paymentEntryId: existing.paymentEntryId,
     kind: existing.kind,
     amountCents: existing.amountCents,
+    releasedInstallments: 0,
   };
 }

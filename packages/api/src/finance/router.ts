@@ -9,6 +9,7 @@ import {
   activityMoney,
   manualChargesDescription,
   terminationDescription,
+  terminationUndoDescription,
 } from "../activity/format.js";
 import { payerSubject, orderSubject, installmentSubject } from "../activity/subjects.js";
 import { activityTransaction } from "../activity/record.js";
@@ -28,6 +29,7 @@ import {
   z,
   contractTerminationPreviewSchema,
   contractTerminationConfirmSchema,
+  contractTerminationUndoSchema,
   contractRenegotiationPreviewSchema,
   contractRenegotiationConfirmSchema,
   paymentPreviewSchema,
@@ -345,6 +347,31 @@ export const financeRouter = router({
         options: { timeout: 30_000 },
       }),
     ),
+  reviewTerminationUndo: contractsProcedure
+    .input(contractTerminationPreviewSchema)
+    .query(({ ctx, input }) =>
+      ctx.db.$transaction(
+        (tx) =>
+          finance(tx, ctx.staffUser.id).reviewTerminationUndo(
+            input.contractId,
+            ctx.now ?? new Date(),
+          ),
+        { isolationLevel: "RepeatableRead" },
+      ),
+    ),
+  undoTermination: contractsProcedure
+    .input(contractTerminationUndoSchema)
+    .mutation(({ ctx, input }) =>
+      activityTransaction(ctx, {
+        action: "finance.undoTermination",
+        work: (tx) => finance(tx, ctx.staffUser.id).undoTermination(input, ctx.now ?? new Date()),
+        describe: (review) => ({
+          subject: { type: "contract", id: review.contractId, name: review.studentName },
+          description: terminationUndoDescription(review, input.reason),
+        }),
+        options: { timeout: 30_000 },
+      }),
+    ),
   ...treatmentProcedures,
   studentMaterials: contractsProcedure
     .input(financeStudentSummaryInputSchema)
@@ -552,7 +579,7 @@ export const financeRouter = router({
           });
           return {
             subject: await payerSubject(database, payment.payerId),
-            description: `${input.kind === "CANCELLATION" ? "Recebimento cancelado" : "Valor estornado"}: ${activityMoney(result.amountCents)}${input.reason ? `. ${input.reason}` : "."}`,
+            description: `${input.kind === "CANCELLATION" ? "Recebimento cancelado" : "Valor estornado"}: ${activityMoney(result.amountCents)}${input.reason ? `. ${input.reason}` : "."}${result.releasedInstallments > 0 ? ` O contrato já terminou: ${result.releasedInstallments} parcela(s) não voltam a ser cobradas.` : ""}`,
             deduplicationKey: `finance.reversePayment:${result.id}`,
           };
         },

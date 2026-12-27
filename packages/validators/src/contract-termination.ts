@@ -26,6 +26,8 @@ export const contractTerminationConfirmSchema = z
     effectiveDate: civilDateSchema.optional(),
     /** Overdue installments cancelled without charge; the others enter the settlement. */
     waivedInstallmentIds: z.array(z.string().uuid()).max(MAX_INSTALLMENTS).optional(),
+    /** The agreed fee in cents. It wins over `feePct`, kept for callers that send a percentage. */
+    feeCents: z.number().int().nonnegative().optional(),
     feePct: z
       .number()
       .min(0)
@@ -33,7 +35,8 @@ export const contractTerminationConfirmSchema = z
       .refine(
         (value) => Number(value.toFixed(FEE_DECIMAL_PLACES)) === value,
         "Use no máximo quatro casas decimais na multa.",
-      ),
+      )
+      .optional(),
     retainedChargesCents: z.number().int().nonnegative(),
     dueDate: civilDateSchema,
     enrollmentIds: z.array(z.string().uuid()).max(MAX_ENROLLMENTS),
@@ -44,5 +47,16 @@ export const contractTerminationConfirmSchema = z
       .max(MAX_REASON_LENGTH),
     acknowledged: z.literal(true),
   })
+  .strict()
+  .refine(({ feeCents, feePct }) => feeCents !== undefined || feePct !== undefined, {
+    message: "Informe a multa. Use zero para não cobrar.",
+    path: ["feeCents"],
+  });
+export const contractTerminationUndoSchema = z
+  .object({
+    contractId: z.string().uuid(),
+    reason: z.string().trim().max(MAX_REASON_LENGTH).optional(),
+  })
   .strict();
+export type ContractTerminationUndo = z.infer<typeof contractTerminationUndoSchema>;
 export type ContractTerminationConfirm = z.infer<typeof contractTerminationConfirmSchema>;

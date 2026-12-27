@@ -177,7 +177,7 @@ void test("only overdue tuition of the contract can be chosen", async () => {
   });
 });
 
-void test("payments stay on record, and the date cannot precede the last one", async () => {
+void test("a payment after the chosen end stays on record, and only a date before the contract is refused", async () => {
   await rolledBack(async (tx) => {
     const school = await siblingsFixture(tx);
     const payment = { payerId: school.payerId, actorId: school.actorId };
@@ -188,10 +188,10 @@ void test("payments stay on record, and the date cannot precede the last one", a
       date: "2026-01-20",
     });
     await assert.rejects(
-      terminate({ tx, school }, { effectiveDate: "2026-01-19" }),
-      /a partir de 20\/01\/2026/,
+      terminate({ tx, school }, { effectiveDate: "2025-12-31" }),
+      /a partir de 01\/01\/2026/,
     );
-    await terminate({ tx, school }, { waivedInstallmentIds: [school.installmentIds[1]!] });
+    await terminate({ tx, school }, { effectiveDate: "2026-01-15" });
     const { installments, settlements } = await contractState({ tx, school });
     assert.equal(installments[0]!.waivedAt, null);
     assert.deepEqual(settlements, []);
@@ -209,10 +209,6 @@ void test("a pause in the past closes the enrollment as paused and releases what
     const school = await siblingsFixture(tx);
     await markAttendance(tx, { ...school, date: "2026-01-14", status: "PRESENT" });
     await markAttendance(tx, { ...school, date: "2026-01-21", status: "ABSENT" });
-    await assert.rejects(
-      terminate({ tx, school }, { kind: "PAUSE", effectiveDate: "2026-01-14" }),
-      /a partir de 15\/01\/2026/,
-    );
     await terminate(
       { tx, school },
       {
@@ -259,5 +255,78 @@ void test("a future effective date is refused", async () => {
       terminate({ tx, school }, { effectiveDate: "2026-02-16" }),
       /não pode ser futura/,
     );
+  });
+});
+
+void test("the class attended after the end stays inside the enrollment", async () => {
+  await rolledBack(async (tx) => {
+    const school = await siblingsFixture(tx);
+    await markAttendance(tx, { ...school, date: "2026-02-05", status: "PRESENT" });
+    await terminate({ tx, school }, { effectiveDate: "2026-01-20" });
+    const { contract } = await contractState({ tx, school });
+    assert.equal(contract.terminatedAt?.toISOString().slice(0, 10), "2026-01-20");
+    const enrollment = await tx.enrollment.findUniqueOrThrow({
+      where: { id: school.enrollmentId },
+    });
+    assert.equal(enrollment.exitDate?.toISOString().slice(0, 10), "2026-02-06");
+  });
+});
+
+void test("a duplicate contract can end while the student stays in the class", async () => {
+  await rolledBack(async (tx) => {
+    const school = await siblingsFixture(tx);
+    await terminate({ tx, school }, { enrollmentIds: [] });
+    const enrollment = await tx.enrollment.findUniqueOrThrow({
+      where: { id: school.enrollmentId },
+    });
+    assert.equal(enrollment.exitDate, null);
+    const student = await tx.student.findUniqueOrThrow({ where: { id: school.studentId } });
+    assert.equal(student.status, "ACTIVE");
+  });
+});
+
+void test("a departure already scheduled is replaced by the termination", async () => {
+  await rolledBack(async (tx) => {
+    const school = await siblingsFixture(tx);
+    const scheduled = await tx.enrollmentAction.create({
+      data: {
+        enrollmentId: school.enrollmentId,
+        kind: "EXIT",
+        status: "SCHEDULED",
+        effectiveDate: new Date("2026-03-30"),
+        recordedById: school.actorId,
+      },
+    });
+    await terminate({ tx, school }, {});
+    const enrollment = await tx.enrollment.findUniqueOrThrow({
+      where: { id: school.enrollmentId },
+      include: { actions: { orderBy: { effectiveDate: "asc" } } },
+    });
+    assert.equal(enrollment.exitDate?.toISOString().slice(0, 10), "2026-02-15");
+    assert.deepEqual(
+      enrollment.actions.map((row) => [row.id === scheduled.id, row.status]),
+      [
+        [false, "APPLIED"],
+        [true, "CANCELLED"],
+      ],
+    );
+  });
+});
+
+void test("the fee is agreed in money and the charges may exceed the calculated ones", async () => {
+  await rolledBack(async (tx) => {
+    const school = await siblingsFixture(tx);
+    await terminate(
+      { tx, school },
+      {
+        feeCents: 12_345,
+        retainedChargesCents: 700,
+        waivedInstallmentIds: school.installmentIds.slice(0, 2),
+      },
+    );
+    const { contract, settlements } = await contractState({ tx, school });
+    assert.equal(settlements[0]?.principalAmountCents, 13_045);
+    const snapshot = contract.terminationSnapshot as Record<string, number>;
+    assert.equal(snapshot.feePct, 10.29);
   });
 });
