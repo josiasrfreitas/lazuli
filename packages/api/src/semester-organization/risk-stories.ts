@@ -34,40 +34,35 @@ const eventsOf = (database: Database, studentIds: string[]): Promise<Event[]> =>
     [studentIds],
   );
 
-/** A risk that was of the proposal, or of a registration that gave place to the contract's. */
-function movedEvent(events: Event[], exists: Set<string>): Event | undefined {
-  const isMoved = (id: RiskId): boolean => id === null || !exists.has(id);
-  const latest = events.filter(({ about }) => about.some((id) => isMoved(id)));
-  const [last] = latest;
-  if (!last || last.resolved) return undefined;
-  const named = new Set(latest.filter(({ kind }) => kind === "RISK").flatMap(({ about }) => about));
-  return [...named].filter((id) => isMoved(id)).length === 1
-    ? latest.find(({ kind }) => kind === "RISK")
-    : undefined;
-}
-
 /** Resolved and open again without a word: nobody said why. */
 const openedBy = (own: Event[]): RiskStory | null =>
   own[0]?.resolved ? null : (own.find(({ kind }) => kind === "RISK") ?? null);
+
+type Asked = { row: Shown; id: RiskId; exists: Set<string> };
+/**
+ * A record from before each one said which risk it is about, or whose registration gave place to
+ * the contract's. It is only of this risk when the proposal never had any other, resolved or not.
+ */
+function onlyStory(here: Event[], { row, id, exists }: Asked): RiskStory | null {
+  const [told, another] = here.filter(({ kind }) => kind === "RISK");
+  if (!told || another || row.risks.length !== 1) return null;
+  const isUnknown = (about: RiskId): boolean => about === null || !exists.has(about);
+  return told.about.every((about) => isUnknown(about)) &&
+    here.every((event) => !event.resolved && event.about.every((it) => it === id || isUnknown(it)))
+    ? told
+    : null;
+}
 
 /**
  * Why each open risk was marked, in its own words. Nothing is borrowed from another risk: when
  * nobody can tell, there is no reason.
  */
-function storyOf(
-  events: Event[],
-  { row, id, exists }: { row: Shown; id: RiskId; exists: Set<string> },
-): RiskStory | null {
+function storyOf(events: Event[], asked: Asked): RiskStory | null {
+  const { row, id } = asked;
   const here = events.filter(({ placementId }) => placementId === row.id);
   // A registration is the same one in every proposal of the student.
   const own = (id === null ? here : events).filter(({ about }) => about.includes(id));
-  if (own.length > 0) return openedBy(own);
-  // What the proposal still keeps is told by its own records.
-  if (row.risks.some((risk) => risk.id === null)) return null;
-  const untold = row.risks.filter(
-    (risk) => !events.some(({ about }) => risk.id !== null && about.includes(risk.id)),
-  );
-  return untold.length === 1 ? (movedEvent(here, exists) ?? null) : null;
+  return own.length > 0 ? openedBy(own) : onlyStory(here, asked);
 }
 
 export type ToldRisk = ShownRisk & RiskStory;

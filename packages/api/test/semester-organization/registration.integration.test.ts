@@ -521,6 +521,11 @@ const resolveOnly = async (id: string, risk: string): Promise<void> => {
   });
 };
 
+/** As the version before recorded it: without saying which risk it is about. */
+const forget = (id: string): Promise<number> => school.database.$executeRaw`
+  UPDATE "SemesterPlacementRevision" SET snapshot = snapshot - 'risk'
+  WHERE placement_id = ${id}::uuid`;
+
 void describe("the reason of each risk", () => {
   void it("stays with its own contract when the other is resolved, undone and redone", async () => {
     const { student, stay } = await withStay(LONG);
@@ -564,22 +569,63 @@ void describe("the reason of each risk", () => {
     assert.deepEqual(await reasons(student), { [before]: "FINANCIAL" });
   });
 
-  void it("is the one recorded before the registrations existed, and is not lent to another", async () => {
+  void it("comes from an old record while it is the only risk the proposal ever had", async () => {
     const { student, stay } = await withStay(LONG);
     const { id } = await proposal(student, stay);
     await raise(id);
-    // As the version in use records it: without saying which risk it is about.
-    await school.database.$executeRaw`
-      UPDATE "SemesterPlacementRevision" SET snapshot = snapshot - 'risk'
-      WHERE placement_id = ${id}::uuid`;
+    await forget(id);
+    school.script("--write");
+    const { registrations } = await savedOf(school, student);
+    const only = registrations[0]!.id;
+    assert.deepEqual(await reasons(student), { [only]: "FINANCIAL" });
+    const undone = await revert(await onPage(student, { [only]: null }));
+    assert.deepEqual(await reasons(student), { [only]: "FINANCIAL" });
+    const reopened = await revert(await revert(undone));
+    assert.equal(reopened.enrollments[0]!.risk, true);
+    assert.deepEqual(await reasons(student), { [only]: "FINANCIAL" });
+  });
+
+  void it("is not guessed from old records of two risks, resolved, undone or redone", async () => {
+    const { student, stay } = await withStay(LONG);
+    const second = await school.contract(student, { term: LONG });
+    school.script("--write");
+    const { id } = await proposal(student, stay);
+    const { registrations } = await savedOf(school, student);
+    const first = registrations.find((row) => row.id !== second)!.id;
+    await onPage(student, { [first]: "FINANCIAL" });
+    await onPage(student, { [second]: "DISINTEREST" });
+    await forget(id);
+    assert.deepEqual(await reasons(student), { [first]: null, [second]: null });
+    const closed = await onPage(student, { [second]: null });
+    assert.deepEqual(await reasons(student), { [first]: null });
+    const undone = await revert(closed);
+    assert.deepEqual(await reasons(student), { [first]: null, [second]: null });
+    await revert(undone);
+    assert.deepEqual(await reasons(student), { [first]: null });
+  });
+
+  void it("is not lent by an old record to another risk that nobody explained", async () => {
+    const { student, stay } = await withStay(LONG);
+    const { id } = await proposal(student, stay);
+    await raise(id);
+    await forget(id);
     school.script("--write");
     const { registrations } = await savedOf(school, student);
     const old = registrations[0]!.id;
-    assert.deepEqual(await reasons(student), { [old]: "FINANCIAL" });
     const other = await school.contract(student, { term: LONG });
     school.script("--write");
     await school.database.registration.update({ where: { id: other }, data: { risk: true } });
     assert.deepEqual(await reasons(student), { [old]: null, [other]: null });
+    await resolveOnly(id, old);
+    assert.deepEqual(await reasons(student), { [other]: null });
+    const undone = await revert(await onPage(student, { [other]: null }));
+    assert.deepEqual(await reasons(student), { [other]: null });
+    await revert(undone);
+    assert.deepEqual(await reasons(student), {});
+    // The same when the resolution is an old record too.
+    await school.database.registration.update({ where: { id: other }, data: { risk: true } });
+    await forget(id);
+    assert.deepEqual(await reasons(student), { [other]: null });
   });
 });
 
