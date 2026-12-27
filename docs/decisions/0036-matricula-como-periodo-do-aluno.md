@@ -32,7 +32,7 @@ A [ADR 0005](0005-separate-academic-and-commercial-calendars.md) separa os calen
 
 ## Consequências
 
-As tabelas e colunas são novas e opcionais. A versão anterior do sistema continua funcionando com elas vazias. O preenchimento dos dados antigos será um script com simulação por padrão, que registra o motivo de cada vínculo e pode ser desfeito.
+As tabelas e colunas são novas e opcionais. A versão anterior do sistema continua funcionando com elas vazias. O preenchimento dos dados antigos é um [script](../../infra/deploy/README.md#matrículas-dos-alunos-que-já-estão-no-sistema) com simulação por padrão, que registra o motivo de cada vínculo e pode ser desfeito.
 
 ## Em aberto
 
