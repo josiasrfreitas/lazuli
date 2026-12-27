@@ -5,24 +5,22 @@ import {
   manualInterestCents,
   manualInterestRate,
   quoteSettlement,
-  completedDiscountCents,
-  settlementCorrections,
+  settlementKnownOn,
   settlementInterestDetails,
   saoPauloDateOnly,
   type SettlementInput,
   type SettlementQuote,
 } from "@lazuli/domain";
 import { badRequest } from "../../trpc/errors.js";
+import { settlementHistory, settlementTerms } from "./settlement-history.js";
 import {
-  isBackdatedCorrection,
-  lastFactDate,
-  settlementHistory,
-  settlementOn,
-  settlementTerms,
-  netCents,
-  type SettlementHistory,
-} from "./settlement-history.js";
-import { dateBR, type FinanceDatabase, moneyBRL, toDateOnlyString } from "./shared.js";
+  fittingPayment,
+  laterFacts,
+  type ChargeFact,
+  type LaterFacts,
+  type PricedPayment,
+} from "./settlement-later.js";
+import { type FinanceDatabase, toDateOnlyString } from "./shared.js";
 
 const settlementInclude = {
   plannedPaymentMethod: { select: { allowsExternalInstallments: true } },
@@ -72,15 +70,6 @@ export type ManualChargeLine = {
   interestMonthlyPct: number | null;
   replacedInterestCents: number;
 };
-/** What is already on the books after the payment date: a negotiation, another receipt. */
-export type LaterFacts = {
-  /** Date of the last of them. */
-  through: string;
-  /** What stays owed on the books after this payment and them; differs from the quote's own. */
-  balanceCents: number;
-  /** Punctuality discount that this payment completes together with later receipts, on `through`. */
-  discountCents: number;
-};
 export type SettlementLine = {
   installmentId: string;
   payerId: string;
@@ -117,7 +106,7 @@ export function settlementLine(input: {
   validateSettlementItem(input);
   assertDiscountNotGranted(item, input.charges);
   const calculation: SettlementInput = {
-    ...settlementOn(settlementHistory(item), date),
+    ...settlementKnownOn(settlementHistory(item), date),
     receivedCents: input.amountCents,
   };
   const baseline = quoteSettlement({ ...calculation, receivedCents: undefined });
@@ -139,7 +128,8 @@ export function settlementLine(input: {
       charges: input.charges,
       at: { date, now: input.now },
     });
-    return { ...priced, later: laterFacts({ item, date, now: input.now, ...priced }) };
+    const granted = input.charges?.grantPunctualityDiscount === true;
+    return { ...priced, later: laterFacts({ item, date, now: input.now, granted, ...priced }) };
   };
   const { quote, forgivenChargesCents, later } = fittingPayment(price, input);
   return {
@@ -158,8 +148,6 @@ export function settlementLine(input: {
     ...materialReceipt(item),
   };
 }
-
-type ChargeFact = { date: string; amountCents: number; recordedAt: string };
 
 /**
  * Quotes the receipt with typed charges and, when staff opt in, the punctuality discount at any
@@ -180,106 +168,16 @@ function chargedQuote(input: {
   const quote = quoteSettlement(withFacts(input.facts));
   const forgivenChargesCents = input.charges?.forgiveCharges ? quote.outstandingChargesCents : 0;
   if (forgivenChargesCents === 0) return { quote, facts: input.facts, forgivenChargesCents };
-  const facts = [
+  const facts: ChargeFact[] = [
     ...input.facts,
     {
       date: input.at.date,
       amountCents: -forgivenChargesCents,
       recordedAt: input.at.now.toISOString(),
+      waives: "everything",
     },
   ];
   return { quote: quoteSettlement(withFacts(facts)), facts, forgivenChargesCents };
-}
-
-type PricedPayment = ReturnType<typeof chargedQuote> & { later: LaterFacts | undefined };
-
-/**
- * Money may never be left over once later facts are weighed. Without a typed amount the most that
- * fits is suggested; a typed one beyond it is refused with that limit and what stands in the way.
- */
-function fittingPayment(
-  price: (receivedCents: number | undefined) => PricedPayment,
-  input: { item: SettlementItem; date: string; amountCents?: number | undefined },
-): PricedPayment {
-  const fits = (priced: PricedPayment): boolean => (priced.later?.balanceCents ?? 0) >= 0;
-  const asked = price(input.amountCents);
-  if (fits(asked)) return asked;
-  let most = 0;
-  let beyond = Math.min(asked.quote.receivedCents, asked.quote.settlementCents);
-  while (beyond - most > 1) {
-    const middle = Math.floor((most + beyond) / 2);
-    if (fits(price(middle))) most = middle;
-    else beyond = middle;
-  }
-  if (input.amountCents === undefined && most > 0) return price(most);
-  throw badRequest(excessMessage(input, { most, through: asked.later?.through ?? input.date }));
-}
-
-function excessMessage(
-  { item, date }: { item: SettlementItem; date: string },
-  { most, through }: { most: number; through: string },
-): string {
-  const label = `Parcela ${item.sequenceNumber}`;
-  const limit = `cabem no máximo ${moneyBRL(most)} com a data ${dateBR(date)}`;
-  const receipts = item.allocations
-    .map((row) => ({ cents: netCents(row), date: toDateOnlyString(row.paymentEntry.date) }))
-    .filter((row) => row.cents > 0 && row.date > date)
-    .toSorted((left, right) => left.date.localeCompare(right.date))
-    .map((row) => `${moneyBRL(row.cents)} em ${dateBR(row.date)}`);
-  if (receipts.length === 0)
-    return most > 0
-      ? `${label}: ${limit}, porque o valor da parcela diminuiu até ${dateBR(through)}. Informe até esse valor ou use uma data a partir de ${dateBR(through)}.`
-      : `${label}: não há saldo para um pagamento em ${dateBR(date)}, porque o valor da parcela diminuiu até ${dateBR(through)}. Use uma data a partir de ${dateBR(through)}.`;
-  const agreement = agreementAfter(item, date);
-  const undo = agreement
-    ? ` Se a negociação de ${dateBR(agreement)} não vale mais, desfaça-a depois do estorno.`
-    : "";
-  const already = `já há recebimento posterior de ${receipts.join(" e de ")}`;
-  return most > 0
-    ? `${label}: ${already}; ${limit}. Informe até esse valor, ou estorne o recebimento posterior e registre os pagamentos na ordem das datas.${undo}`
-    : `${label}: ${already}, e não sobra saldo para outro pagamento em ${dateBR(date)}. Estorne o recebimento posterior, registre este e depois lance o outro de novo.${undo}`;
-}
-
-/** What a payment dated before facts already on the books leaves owed after them. */
-function laterFacts(input: {
-  item: SettlementItem;
-  date: string;
-  now: Date;
-  quote: SettlementQuote;
-  facts: ChargeFact[];
-}): LaterFacts | undefined {
-  const { item, date } = input;
-  const recorded = settlementHistory(
-    item,
-    item.adjustments.filter((row) => !isBackdatedCorrection(row)),
-  );
-  const through = lastFactDate(recorded);
-  if (through <= date) return undefined;
-  const books = settlementOn(withPayment(recorded, input), through);
-  const discountCents = completedDiscountCents(books);
-  const { balanceCents } = settlementCorrections(books);
-  return { through, balanceCents: balanceCents - discountCents, discountCents };
-}
-
-/** The books as they will be once this receipt and its own entries are recorded. */
-function withPayment(
-  history: SettlementHistory,
-  input: { date: string; now: Date; quote: SettlementQuote; facts: ChargeFact[] },
-): SettlementHistory {
-  const { date, quote, facts } = input;
-  const fact = (amountCents: number): ChargeFact => ({
-    date,
-    amountCents,
-    recordedAt: input.now.toISOString(),
-  });
-  return {
-    ...history,
-    // Typing more than what is owed is refused on its own; it is not money left over by a date.
-    payments: [...history.payments, fact(Math.min(quote.receivedCents, quote.settlementCents))],
-    principalAdjustments: [...history.principalAdjustments, fact(-quote.discountCents)],
-    chargeAdjustments: [...history.chargeAdjustments, ...facts],
-    postedInterest: [...history.postedInterest, fact(quote.newInterestCents)],
-  };
 }
 
 export const PUNCTUALITY_REASONS = {
@@ -290,8 +188,7 @@ export const PUNCTUALITY_REASONS = {
 /** A punctuality discount already on the books, on time or granted, is never granted again. */
 function assertDiscountNotGranted(item: SettlementItem, charges: ManualCharges | undefined): void {
   if (!charges?.grantPunctualityDiscount) return;
-  const reasons: string[] = Object.values(PUNCTUALITY_REASONS);
-  if (item.adjustments.some((row) => row.type === "DISCOUNT" && reasons.includes(row.reason ?? "")))
+  if (item.adjustments.some((row) => row.role === "RECEIPT_PUNCTUALITY"))
     throw badRequest(`Parcela ${item.sequenceNumber}: desconto de pontualidade já concedido.`);
 }
 
@@ -359,9 +256,18 @@ function manualChargeFacts(
   at: { date: string; now: Date },
 ): ChargeFact[] {
   const recordedAt = at.now.toISOString();
-  return [charges.lateFeeCents, charges.interestCents, -charges.replacedInterestCents]
-    .filter((amountCents) => amountCents !== 0)
-    .map((amountCents) => ({ date: at.date, amountCents, recordedAt }));
+  const facts: ChargeFact[] = [charges.lateFeeCents, charges.interestCents].map((amountCents) => ({
+    date: at.date,
+    amountCents,
+    recordedAt,
+  }));
+  const replaced: ChargeFact = {
+    date: at.date,
+    amountCents: -charges.replacedInterestCents,
+    recordedAt,
+    waives: "newInterest",
+  };
+  return [...facts, replaced].filter((fact) => fact.amountCents !== 0);
 }
 
 /** The negotiation in force that happened after a date, if any: the one staff may undo. */
@@ -376,24 +282,6 @@ function validateSettlementItem(input: { item: SettlementItem; date: string; now
   if (invalid) throw badRequest(`Parcela ${item.sequenceNumber}: indisponível para pagamento.`);
   if (date > saoPauloDateOnly(input.now)) throw badRequest("Data futura não é permitida.");
   if (item.order.contract?.deletedAt) throw badRequest("Contrato indisponível para pagamento.");
-  assertNoLaterRefund(item, date);
-}
-
-/** A refund gave back what was received by then, so a payment cannot be slipped behind it. */
-function assertNoLaterRefund(item: SettlementItem, date: string): void {
-  const refund = item.allocations
-    .flatMap((row) => row.reversals)
-    .filter((line) => line.reversal.kind === "REFUND")
-    .map((line) => ({
-      cents: line.amountCents,
-      date: toDateOnlyString(line.reversal.occurredOn),
-    }))
-    .toSorted((left, right) => left.date.localeCompare(right.date))
-    .findLast((row) => row.date > date);
-  if (refund)
-    throw badRequest(
-      `Parcela ${item.sequenceNumber}: há uma devolução de ${moneyBRL(refund.cents)} em ${dateBR(refund.date)}. Registre o pagamento com data a partir de ${dateBR(refund.date)}.`,
-    );
 }
 
 function materialReceipt(item: SettlementItem): Pick<SettlementLine, "materialReceipt"> {

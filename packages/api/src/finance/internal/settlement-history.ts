@@ -1,33 +1,22 @@
-import { saoPauloDateOnly, type SettlementInput, type SettlementPayment } from "@lazuli/domain";
+import {
+  saoPauloDateOnly,
+  type SettlementHistory,
+  type SettlementInput,
+  type SettlementPayment,
+} from "@lazuli/domain";
 import type { SettlementItem } from "./settlement-data.js";
 import { toDateOnlyString } from "./shared.js";
 
 type Adjustment = SettlementItem["adjustments"][number];
-type Suspension = NonNullable<SettlementInput["suspensions"]>[number];
-
-/** Every dated fact of one installment, before choosing the date it is looked at from. */
-export type SettlementHistory = {
-  nominalCents: number;
-  terms: SettlementInput["terms"];
-  payments: SettlementPayment[];
-  refunds: SettlementPayment[];
-  principalAdjustments: SettlementPayment[];
-  chargeAdjustments: SettlementPayment[];
-  /** Interest already on the books; only contractual interest counts as posted. */
-  postedInterest: SettlementPayment[];
-  suspensions: Suspension[];
-};
 
 /** Entries that fit later facts to a payment dated before them (see `settlement-corrections`). */
 export const CORRECTION_REASONS = {
-  interest: "Juros estornados por pagamento com data anterior",
-  forgiveness: "Perdão de encargos ajustado por pagamento com data anterior",
+  BACKDATED_INTEREST: "Juros estornados por pagamento com data anterior",
+  BACKDATED_FORGIVENESS: "Perdão de encargos ajustado por pagamento com data anterior",
 } as const;
 
-const hasReason = (row: Adjustment, reason: string): boolean =>
-  row.type === "CORRECTION" && row.chargeOnly && row.reason === reason;
 export const isBackdatedCorrection = (row: Adjustment): boolean =>
-  Object.values(CORRECTION_REASONS).some((reason) => hasReason(row, reason));
+  row.role === "BACKDATED_INTEREST" || row.role === "BACKDATED_FORGIVENESS";
 
 export function adjustmentDate(row: Pick<Adjustment, "effectiveDate" | "createdAt">): string {
   return row.effectiveDate ? toDateOnlyString(row.effectiveDate) : saoPauloDateOnly(row.createdAt);
@@ -37,8 +26,31 @@ function adjustmentFacts(rows: Adjustment[]): SettlementPayment[] {
   return rows.map((row) => ({
     date: adjustmentDate(row),
     amountCents: row.amountCents,
-    recordedAt: row.createdAt.toISOString(),
+    recordedAt: recordedWith(row, rows).toISOString(),
+    ...waiverOf(row),
   }));
+}
+
+/** A correction counts from when the waiver it fits was recorded: before that day's payment. */
+function recordedWith(row: Adjustment, rows: Adjustment[]): Date {
+  if (row.role !== "BACKDATED_FORGIVENESS") return row.createdAt;
+  const waivers = rows.filter(
+    (other) =>
+      !isBackdatedCorrection(other) &&
+      other.amountCents < 0 &&
+      adjustmentDate(other) === adjustmentDate(row),
+  );
+  return (
+    waivers.toSorted((left, right) => +left.createdAt - +right.createdAt).at(-1)?.createdAt ??
+    row.createdAt
+  );
+}
+
+/** What a waiver was meant to take back, so it can be fitted when an earlier payment appears. */
+function waiverOf(row: Adjustment): Pick<SettlementPayment, "waives"> {
+  if (row.role === "RECEIPT_REPLACED_INTEREST") return { waives: "newInterest" };
+  if (row.role === "RECEIPT_FORGIVENESS") return { waives: "everything" };
+  return {};
 }
 
 export function settlementHistory(
@@ -48,7 +60,7 @@ export function settlementHistory(
   const contractual = item.order.kind === "TUITION" && item.order.contract !== null;
   const isPosted = (row: Adjustment): boolean =>
     contractual &&
-    ((row.type === "INTEREST" && !row.chargeOnly) || hasReason(row, CORRECTION_REASONS.interest));
+    ((row.type === "INTEREST" && !row.chargeOnly) || row.role === "BACKDATED_INTEREST");
   // Interest typed at a payment is a plain charge.
   const isCharge = (row: Adjustment): boolean =>
     row.chargeOnly || row.type === "LATE_FEE" || row.type === "INTEREST";
@@ -87,6 +99,9 @@ export function settlementHistory(
             },
           ],
     ),
+    grantDates: item.allocations
+      .filter((row) => row.grantsPunctuality && standingCents(row) > 0)
+      .map((row) => toDateOnlyString(row.paymentEntry.date)),
   };
 }
 
@@ -100,26 +115,6 @@ export function standingCents(row: SettlementItem["allocations"][number]): numbe
 /** What is still held from a receipt, after cancellations and refunds. */
 export function netCents(row: SettlementItem["allocations"][number]): number {
   return row.reversals.reduce((sum, line) => sum - line.amountCents, row.amountCents);
-}
-
-/** The history as it was known on a date: whatever happened afterwards is left out. */
-export function settlementOn(history: SettlementHistory, date: string): SettlementInput {
-  const known = <Fact extends { date: string }>(facts: Fact[]): Fact[] =>
-    facts.filter((fact) => fact.date <= date);
-  return {
-    nominalCents: history.nominalCents,
-    terms: history.terms,
-    payments: known(history.payments),
-    refunds: known(history.refunds),
-    principalAdjustments: known(history.principalAdjustments),
-    chargeAdjustments: known(history.chargeAdjustments),
-    suspensions: known(history.suspensions),
-    postedInterestCents: known(history.postedInterest).reduce(
-      (sum, row) => sum + row.amountCents,
-      0,
-    ),
-    effectiveDate: date,
-  };
 }
 
 /** The date of the last thing that counts; a cancelled receipt no longer does. */

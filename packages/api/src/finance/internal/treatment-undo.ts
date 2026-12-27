@@ -6,7 +6,6 @@ import { reconcileLaterFacts } from "./settlement-corrections.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
 import { netCents } from "./settlement-history.js";
 import { dateBR, type FinanceDatabase, moneyBRL, toDateOnlyString } from "./shared.js";
-import { TREATMENT_INTEREST_REASON } from "./treatment-confirm.js";
 
 type Agreement = SettlementItem["agreements"][number];
 type UndoInput = {
@@ -74,7 +73,7 @@ export async function undoTreatment(
   if (blocker) throw badRequest(blocker);
 
   await database.installmentAdjustment.updateMany({
-    where: { id: { in: await agreementEntries(database, { item, agreement }) } },
+    where: { id: { in: agreementEntries(item, agreement) } },
     data: { deletedAt: now, updatedById: actor.id },
   });
   await database.installmentAgreement.update({
@@ -115,7 +114,7 @@ async function undoBlocker(
     select: { id: true },
   });
   if (restructure)
-    return "Esta negociação faz parte de um remanejamento das parcelas do contrato. Desfaça o remanejamento pelo histórico do contrato.";
+    return "Esta negociação faz parte de um remanejamento das parcelas do contrato e não pode ser desfeita por aqui. Se o vencimento precisa mudar, remaneje as parcelas do contrato de novo.";
   return negotiationBlocker(item, agreement);
 }
 
@@ -153,40 +152,15 @@ function paymentBlocker(item: SettlementItem, agreement: Agreement): string | nu
     : `Depois desta negociação foram registrados ${receipts.length} recebimentos, o último de ${receipt}. Estorne-os do mais novo para o mais antigo, desfaça a negociação e registre os pagamentos de novo.`;
 }
 
-/**
- * The entries made by one negotiation. They carry no reference to it, but they are recorded right
- * before it, under the installment's lock: after the previous negotiation and up to this one.
- */
-async function agreementEntries(
-  database: FinanceDatabase,
-  { item, agreement }: { item: SettlementItem; agreement: Agreement },
-): Promise<string[]> {
-  // Undone ones count too: their entries are older than this negotiation.
-  const previous = await database.installmentAgreement.findFirst({
-    where: { installmentId: item.id, createdAt: { lt: agreement.createdAt } },
-    orderBy: { createdAt: "desc" },
-    select: { createdAt: true },
-  });
-  const entries = item.adjustments.filter(
-    (row) =>
-      row.createdAt <= agreement.createdAt &&
-      (!previous || row.createdAt > previous.createdAt) &&
-      row.effectiveDate !== null &&
-      +row.effectiveDate === +agreement.effectiveDate,
-  );
-  const forgiveness = entries.filter(
-    (row) =>
-      row.type === "CORRECTION" &&
-      row.chargeOnly &&
-      row.reason === agreement.reason &&
-      row.amountCents === -agreement.reductionCents,
-  );
-  if (forgiveness.length !== (agreement.reductionCents > 0 ? 1 : 0))
+/** The entries made by one negotiation; it is not undone by halves when one of them is missing. */
+function agreementEntries(item: SettlementItem, agreement: Agreement): string[] {
+  const entries = item.adjustments.filter((row) => row.agreementId === agreement.id);
+  const forgivenCents = entries
+    .filter((row) => row.role === "AGREEMENT_FORGIVENESS")
+    .reduce((sum, row) => sum - row.amountCents, 0);
+  if (forgivenCents !== agreement.reductionCents)
     throw badRequest(
       "Os lançamentos desta negociação não foram encontrados por inteiro. Nada foi alterado; peça ajuda ao suporte.",
     );
-  const interest = entries.filter(
-    (row) => row.type === "INTEREST" && row.reason === TREATMENT_INTEREST_REASON,
-  );
-  return [...forgiveness, ...interest].map((row) => row.id);
+  return entries.map((row) => row.id);
 }

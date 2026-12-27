@@ -1,127 +1,28 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { after, describe, it } from "node:test";
 import { db } from "@lazuli/db";
-import type { ManualCharges } from "@lazuli/validators";
 import { finance } from "../../src/finance/index.js";
 import { ADMIN } from "../support/finance-test-support.js";
 import {
-  PAYMENT_NOW,
-  cleanPaymentOperations,
-  confirmPaymentCommand,
-  paymentCommand,
-  paymentFixture,
-} from "../support/payment-operation.js";
+  AGREED_AT,
+  UNDO_REASON,
+  cancel,
+  cleanPaymentLedger,
+  negotiate,
+  pay,
+  preview,
+  recordedBalance,
+  settlementOn,
+  undo,
+} from "../support/payment-ledger.js";
+import { paymentFixture } from "../support/payment-operation.js";
 
 const PREFIX = "Payment before agreement ";
-const AGREED_AT = new Date("2026-02-10T12:00:00Z");
-const REASON = "A família já havia pago antes do acordo";
-type Item = Awaited<ReturnType<typeof paymentFixture>>;
 
 void after(async () => {
-  const contract = { payer: { name: { startsWith: PREFIX } } };
-  await db.installmentAgreement.deleteMany({ where: { installment: { order: { contract } } } });
-  await db.paymentReversalAllocation.deleteMany({
-    where: { allocation: { paymentEntry: contract } },
-  });
-  await db.paymentReversal.deleteMany({ where: { paymentEntry: contract } });
-  await db.contractRestructure.deleteMany({ where: { contract } });
-  await cleanPaymentOperations(PREFIX);
+  await cleanPaymentLedger(PREFIX);
   await db.$disconnect();
 });
-
-/** R$ 1.000,00 due 31/01/2026, 2% a month, 20% for punctuality; agreed on 10/02. */
-async function negotiate(
-  item: Item,
-  terms: { now?: Date; newDueDate?: string; reductionCents?: number } = {},
-): Promise<string> {
-  const { now = AGREED_AT, newDueDate = "2026-02-20", reductionCents = 500 } = terms;
-  const request = {
-    rows: [{ installmentId: item.installmentId, reductionCents, forgiveCharges: false }],
-    newDueDate,
-  };
-  const { version } = await finance(db, ADMIN.id).previewTreatment(request, now);
-  const commandId = randomUUID();
-  await db.$transaction((tx) =>
-    finance(tx, ADMIN.id).confirmTreatment(
-      { ...request, version, commandId, reason: "Prazo combinado" },
-      { actorName: ADMIN.name, now },
-    ),
-  );
-  const row = await db.installmentAgreement.findFirstOrThrow({ where: { commandId } });
-  return row.id;
-}
-const undo = (agreementId: string): Promise<{ installmentId: string; undone: boolean }> =>
-  db.$transaction((tx) =>
-    finance(tx, ADMIN.id).undoTreatment(
-      { agreementId, reason: REASON },
-      { actorName: ADMIN.name, now: PAYMENT_NOW },
-    ),
-  );
-async function pay(
-  item: Item,
-  input: { date: string; amountCents?: number; charges?: ManualCharges },
-): Promise<{ id: string; amountCents: number }> {
-  const [entry] = await confirmPaymentCommand(await paymentCommand({ ...item, ...input }));
-  assert.ok(entry);
-  return entry;
-}
-async function cancel(
-  payment: { id: string; amountCents: number },
-  amountCents = payment.amountCents,
-): Promise<void> {
-  const allocation = await db.paymentAllocation.findFirstOrThrow({
-    where: { paymentEntryId: payment.id },
-  });
-  await db.$transaction((tx) =>
-    finance(tx, ADMIN.id).reversePayment(
-      {
-        commandId: randomUUID(),
-        paymentEntryId: payment.id,
-        kind: "CANCELLATION",
-        reason: "Data errada",
-        seenAvailableCents: payment.amountCents,
-        allocations: [{ paymentAllocationId: allocation.id, amountCents }],
-      },
-      PAYMENT_NOW,
-    ),
-  );
-}
-/** What the receivables list says is still owed. */
-async function recordedBalance(item: Item): Promise<number> {
-  const list = await finance(db, ADMIN.id).installments(
-    { view: "all", page: 1, pageSize: 50, search: PREFIX },
-    PAYMENT_NOW,
-  );
-  assert.ok("rows" in list);
-  const row = list.rows.find((entry) => entry.installmentId === item.installmentId);
-  assert.ok(row);
-  return row.expectedAmountCents - row.paidAmountCents;
-}
-type Preview = Awaited<ReturnType<ReturnType<typeof finance>["previewPayments"]>>[number];
-async function preview(
-  item: Item,
-  { date, amountCents }: { date: string; amountCents?: number },
-): Promise<Preview> {
-  const [row] = await finance(db, ADMIN.id).previewPayments(
-    {
-      date,
-      items: [
-        {
-          installmentId: item.installmentId,
-          ...(amountCents === undefined ? {} : { amountCents }),
-        },
-      ],
-    },
-    PAYMENT_NOW,
-  );
-  assert.ok(row);
-  return row;
-}
-const settlementOn = async (item: Item, date: string): Promise<number | undefined> => {
-  const row = await preview(item, { date });
-  return row.line?.quote.settlementCents;
-};
 
 void describe("payment dated before a later negotiation", () => {
   void it("settles by the interest of its own date and leaves nothing owed afterwards", async () => {
@@ -198,7 +99,10 @@ void describe("payment dated before a later negotiation", () => {
       },
     });
     const refused = await preview(item, { date: "2026-02-05", amountCents: 100_333 });
-    assert.match(refused.error ?? "", /no máximo R\$\s903,33.*diminuiu até 10\/02\/2026/u);
+    assert.match(
+      refused.error ?? "",
+      /no máximo R\$\s903,33.*diminuiu até 10\/02\/2026.*outros R\$\s100,00 em outra parcela, com a mesma data/u,
+    );
     const suggested = await preview(item, { date: "2026-02-05" });
     assert.equal(suggested.line?.quote.receivedCents, 90_333);
     const partial = await preview(item, { date: "2026-02-05", amountCents: 20_000 });
@@ -230,18 +134,20 @@ void describe("payments entered out of order", () => {
     const suggested = await preview(item, { date: "2026-02-10" });
     assert.equal(suggested.line?.quote.receivedCents, 80_799);
     const refused = await preview(item, { date: "2026-02-10", amountCents: 80_800 });
-    assert.match(refused.error ?? "", /R\$\s200,00 em 20\/02\/2026.*máximo R\$\s807,99/u);
+    assert.match(
+      refused.error ?? "",
+      /sobram R\$\s0,01.*R\$\s200,00 em 20\/02\/2026.*Estorne R\$\s0,01/u,
+    );
     await pay(item, { date: "2026-02-10" });
     assert.equal(await recordedBalance(item), 0);
   });
 
-  void it("explains the next step when the later payment already settled the installment", async () => {
+  void it("asks for the real amount when the later payment already settled the installment", async () => {
     const item = await paymentFixture(PREFIX);
     await pay(item, { date: "2026-02-20" });
     const refused = await preview(item, { date: "2026-02-10" });
     assert.equal(refused.line, null);
-    assert.match(refused.error ?? "", /R\$\s1\.013,33 em 20\/02\/2026.*Estorne/u);
-    await assert.rejects(pay(item, { date: "2026-02-10", amountCents: 1000 }), /Estorne/u);
+    assert.match(refused.error ?? "", /R\$\s1\.013,33 em 20\/02\/2026.*informe o valor recebido/u);
   });
 
   void it("grants the punctuality discount that both on-time payments complete", async () => {
@@ -293,7 +199,7 @@ void describe("undoing a negotiation", () => {
     const contract = await db.contract.findUniqueOrThrow({ where: { id: item.contractId } });
     const [history] = await finance(db, ADMIN.id).treatmentHistory(contract.studentId);
     assert.equal(history?.id, agreementId);
-    assert.equal(history.undoReason, REASON);
+    assert.equal(history.undoReason, UNDO_REASON);
     assert.equal(history.undoneByName, ADMIN.name);
     // Soft-deleted, never erased.
     assert.equal(
@@ -362,7 +268,7 @@ void describe("undoing a negotiation", () => {
 });
 
 void describe("undoing what a contract restructure agreed", () => {
-  void it("is refused here and points to the contract's history", async () => {
+  void it("is refused here, since the amounts and numbering would not come back", async () => {
     const item = await paymentFixture(PREFIX);
     const id = await negotiate(item);
     const { commandId } = await db.installmentAgreement.findUniqueOrThrow({ where: { id } });
@@ -379,8 +285,8 @@ void describe("undoing what a contract restructure agreed", () => {
       },
     });
     const options = await finance(db, ADMIN.id).treatmentUndoOptions(item.installmentId);
-    assert.match(options?.blocker ?? "", /pelo histórico do contrato/u);
-    await assert.rejects(undo(id), /pelo histórico do contrato/u);
+    assert.match(options?.blocker ?? "", /faz parte de um remanejamento/u);
+    await assert.rejects(undo(id), /faz parte de um remanejamento/u);
     assert.equal(await recordedBalance(item), 100_167);
     const agreement = await db.installmentAgreement.findUniqueOrThrow({ where: { id } });
     assert.equal(agreement.deletedAt, null);
