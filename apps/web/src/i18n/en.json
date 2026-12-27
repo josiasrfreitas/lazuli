@@ -8990,8 +8990,7 @@
   "ledgerWithoutFees": "Without late charges",
   "ledgerWrongNote": "If only the dates, amounts or number of installments are wrong, correcting is faster and keeps every receipt in place.",
   "ledgerZeroAll": "Clear everything and leave only the amount",
-  "ledgerChargeDue": "{0} · due {1}",
-  "ledgerChargeDueWas": "{0} · original due date {1}",
+  "ledgerDueWas": "Original due date: {0}",
   "ledgerNewDue": "New due date",
   "ledgerStaysDateOne": "{0} keeps its date: {1}.",
   "ledgerStaysDateMany": "{0} keep their dates: {1}.",
@@ -9037,5 +9036,7 @@
   "ledgerSignedWasOpen": "What was signed: {0} installments, {1} in total.",
   "ledgerDraftIsToday": "This contract was signed on {0} and the plan changed since. This file has today's plan; it is not a copy of what was signed.",
   "ledgerPlanChangedSince": "Changed since it was signed.",
-  "ledgerChangeTermsHere": "Change only here"
+  "ledgerChangeTermsHere": "Change only here",
+  "ledgerSignedUnknown": "This contract changed after it was signed. The signed plan was not kept here.",
+  "ledgerFileIsToday": "This file has today's plan."
 }

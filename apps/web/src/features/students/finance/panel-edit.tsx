@@ -32,10 +32,10 @@ import {
   Agreement,
   Identity,
   OwnTerms,
+  Subtitle,
   WHY_LABEL,
   WhyChanged,
   Words,
-  subtitleOf,
   whyFacts,
   type Fields,
 } from "./edit-parts";
@@ -199,8 +199,10 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
   const reached = reachWords(form);
   return (
     <Panel
-      {...(changed ? { action: copyPt.saveTransferToReview, sentence: copyPt.ledgerInPencil } : {})}
-      note={subtitleOf(charge, { fields, enrollments })}
+      {...(changed ? { action: copyPt.saveTransferToReview } : {})}
+      // Whom it reaches is said beside the choice, and one sentence is enough.
+      sentence={changed && !reached ? copyPt.ledgerInPencil : ""}
+      note={<Subtitle charge={charge} fields={fields} />}
       onSubmit={() =>
         save(next, didWords(form, chargeLabel(charge)), () =>
           open({ kind: "charge", id: charge.id, tab: "edit" }),

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db } from "@lazuli/db";
+import { saoPauloDateOnly } from "@lazuli/domain";
 import { editCharge, editMany, shiftTuition } from "@lazuli/domain/student-ledger";
 import { saveSignature } from "../../src/finance/internal/signature.js";
 import { assertSaves } from "../support/ledger-saves.js";
@@ -70,8 +72,53 @@ void test("a signed contract keeps what was signed and says when the plan is ano
     assert.equal(signedOf(page), null);
     await page.revert(page.ledger.changes.at(-1)!.id);
     await sign(null, 1);
+    // Two months more, saved on the 30th: what was signed on the 20th was not kept by anyone.
     await sign("2026-01-20", 2);
+    assert.equal(signedOf(page), "unknown");
+    await sign(null, 3);
     assert.equal(signedOf(page), null);
+    await sign("2026-01-31", 4);
+    assert.equal(signedOf(page), null);
+  });
+});
+
+void test("a plan that changed on the day it was signed or later is not taken for the signed one", async () => {
+  await run(async (_page, { tx, contractId, ids, edit, undo }) => {
+    const { id: actorId } = await tx.user.findFirstOrThrow({ select: { id: true } });
+    const today = saoPauloDateOnly(new Date());
+    const changedSince = async (day: string): Promise<boolean> => {
+      const [row] = await tx.$queryRaw<{ changed: boolean }[]>`
+        select contract_changed_since(${contractId}::uuid, ${day}::date) as changed`;
+      return row!.changed;
+    };
+    assert.equal(await changedSince("2025-12-01"), false);
+    const made = await edit({ type: "MOVE", installmentId: ids[2]!, dueDate: "2026-04-20" });
+    assert.equal(await changedSince("2025-12-01"), true);
+    assert.equal(await changedSince(today), true);
+    assert.equal(await changedSince("2099-01-01"), false);
+    await undo(made);
+    assert.equal(await changedSince("2025-12-01"), false);
+    const agree = (newDueDate: string | null): Promise<unknown> =>
+      tx.installmentAgreement.create({
+        data: {
+          commandId: randomUUID(),
+          commandFingerprint: "test",
+          installmentId: ids[0]!,
+          effectiveDate: new Date("2026-01-30"),
+          previousDueDate: new Date("2026-02-10"),
+          newDueDate: newDueDate && new Date(newDueDate),
+          previousChargesCents: 0,
+          reductionCents: 0,
+          previousBalanceCents: 30_000,
+          reason: "Prazo",
+          actorId,
+          actorName: "Teste",
+        },
+      });
+    await agree(null);
+    assert.equal(await changedSince("2025-12-01"), false);
+    await agree("2026-02-20");
+    assert.equal(await changedSince("2025-12-01"), true);
   });
 });
 

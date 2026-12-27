@@ -188,7 +188,9 @@ function ContractPanel({
       <RecordDialogFooter>
         {contract.signature?.date && contract.signature.signedPlan ? (
           <p className="text-caption text-muted-foreground" role="status">
-            {formatMessage(copyPt.ledgerDraftIsToday, date(contract.signature.date))}{" "}
+            {contract.signature.signedPlan === "unknown"
+              ? copyPt.ledgerFileIsToday
+              : formatMessage(copyPt.ledgerDraftIsToday, date(contract.signature.date))}{" "}
             {signedPlanWords(contract.signature.signedPlan)}
           </p>
         ) : null}

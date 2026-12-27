@@ -185,20 +185,20 @@ export function Identity({
   );
 }
 
-/** "Mensalidade · Matrícula 2026.1 · vencimento 05/02/2026"; a date being changed is the old one. */
-export function subtitleOf(
-  charge: Charge,
-  { fields, enrollments }: { fields: Fields; enrollments: readonly LedgerEnrollment[] },
-): string {
+/** What the charge is and, under it, its date; while that changes, it is the original one. */
+export function Subtitle({ charge, fields }: { charge: Charge; fields: Fields }): ReactElement {
+  const { enrollments } = useLedger();
   const enrollment = enrollments.find(({ id }) => id === fields.enrollmentId);
   const changed = fields.due !== charge.due;
-  return formatMessage(
-    changed ? copyPt.ledgerChargeDueWas : copyPt.ledgerChargeDue,
-    [
-      KIND_LABEL[fields.kind],
-      enrollment ? enrollmentTitle(enrollment) : copyPt.ledgerNoEnrollment,
-    ].join(" · "),
-    date(charge.due),
+  return (
+    <>
+      {[
+        KIND_LABEL[fields.kind],
+        enrollment ? enrollmentTitle(enrollment) : copyPt.ledgerNoEnrollment,
+      ].join(" · ")}
+      <br />
+      {formatMessage(changed ? copyPt.ledgerDueWas : copyPt.ledgerDueOf, date(charge.due))}
+    </>
   );
 }
 

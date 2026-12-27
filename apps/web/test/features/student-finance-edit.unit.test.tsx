@@ -99,7 +99,7 @@ void test("the enrollment puts all its open installments off, with the end and t
   await openPage(read, { onWrite: answer });
   assert.match(said(panel()), /Adiar ou adiantar 2 parcelas em aberto/u);
   assert.match(said(panel()), /a primeira vence em 11\/01\/2027/u);
-  assert.match(said(panel()), /Somam R\$ 500,00, sem contar multa, juros nem descontos/u);
+  assert.match(said(panel()), /Somam R\$ 500,00, sem multa, juros nem descontos/u);
   await step("Um mês depois");
   assert.match(said(panel()), /A primeira passa de 11\/01\/2027 para 11\/02\/2027/u);
   assert.match(said(panel()), /A matrícula passa a ir até 10\/09\/2027|continua até/u);

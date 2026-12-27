@@ -8990,8 +8990,7 @@
   "ledgerWithoutFees": "Sem encargos",
   "ledgerWrongNote": "Se só as datas, os valores ou o número de parcelas estão errados, corrigir é mais rápido e mantém cada recebimento no lugar.",
   "ledgerZeroAll": "Zerar tudo e deixar só o valor",
-  "ledgerChargeDue": "{0} · vencimento {1}",
-  "ledgerChargeDueWas": "{0} · vencimento original {1}",
+  "ledgerDueWas": "Vencimento original: {0}",
   "ledgerNewDue": "Novo vencimento",
   "ledgerStaysDateOne": "{0} fica na data dela: {1}.",
   "ledgerStaysDateMany": "{0} ficam na data delas: {1}.",
@@ -9025,7 +9024,7 @@
   "ledgerBookGoesBack": "Sem marcar, o livro também sai do cadastro do aluno.",
   "ledgerFirstDue": "a primeira vence em {0}",
   "ledgerFirstGoes": "A primeira passa de {0} para {1}.",
-  "ledgerNominalSum": "Somam {0}, sem contar multa, juros nem descontos.",
+  "ledgerNominalSum": "Somam {0}, sem multa, juros nem descontos.",
   "ledgerEndFollows": "A matrícula passa a ir até {0}.",
   "ledgerEndStays": "A matrícula continua até {0}.",
   "ledgerManyMoved": "{0} cobranças mudam de data.",
@@ -9037,5 +9036,7 @@
   "ledgerSignedWasOpen": "O que foi assinado: {0} parcelas, {1} no total.",
   "ledgerDraftIsToday": "Este contrato foi assinado em {0} e o plano mudou depois. O arquivo daqui sai com o plano de hoje; não é a cópia do que foi assinado.",
   "ledgerPlanChangedSince": "Com mudanças depois da assinatura.",
-  "ledgerChangeTermsHere": "Mudar só nesta"
+  "ledgerChangeTermsHere": "Mudar só nesta",
+  "ledgerSignedUnknown": "Este contrato mudou depois da assinatura. O plano assinado não ficou registrado aqui.",
+  "ledgerFileIsToday": "O arquivo daqui sai com o plano de hoje."
 }

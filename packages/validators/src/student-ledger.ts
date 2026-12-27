@@ -196,6 +196,12 @@ const signedPlanSchema = z
   })
   .strict();
 export type SignedPlan = z.infer<typeof signedPlanSchema>;
+/**
+ * What was signed, when the plan is another by now; null while they are the same. "unknown" is a
+ * contract that changed after it was signed, before anyone kept what was signed.
+ */
+const signedPlanNowSchema = z.union([signedPlanSchema, z.literal("unknown")]).nullable();
+export type SignedPlanNow = z.infer<typeof signedPlanNowSchema>;
 
 const payerSchema = z.object({ id, name: z.string() }).strict();
 
@@ -212,8 +218,7 @@ const ledgerDetailsSchema = z
           payer: payerSchema,
           signedOn: civilDateSchema.nullable(),
           signatureVersion: z.number().int(),
-          /** What was signed, when the plan is another by now; null while they are the same. */
-          signedPlan: signedPlanSchema.nullable(),
+          signedPlan: signedPlanNowSchema,
           scholarshipPct: z.number(),
           scholarshipAgreement: z.string().nullable(),
         })

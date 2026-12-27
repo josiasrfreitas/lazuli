@@ -150,7 +150,7 @@ export function EnrollmentPanel({
   if (shifted?.moved) {
     const why = shifted.asked.length > 0 ? WHY_LABEL[draft.why] : "";
     sentence = copyPt.ledgerInPencil;
-    text = withReason(`${title}: ${movedWords(shifted.moved)}`, why);
+    text = withReason(`${title}: ${movedWords(shifted.moved).replace(/\.$/u, "")}`, why);
   } else if (onlySwap && swap) {
     sentence = copyPt.ledgerSameEnrollment;
     text = formatMessage(copyPt.ledgerDidSwap, title, swapName, date(swap.from));
@@ -263,7 +263,14 @@ function Shift({
           )}{" "}
           {stays}
         </p>
-      ) : null}
+      ) : (
+        <p className={styles.quiet}>
+          {formatMessage(
+            copyPt.ledgerNominalSum,
+            money(rows.reduce((sum, { cents }) => sum + cents, 0)),
+          )}
+        </p>
+      )}
       {asked.length > 0 ? (
         <WhyChanged
           {...whyFacts(
@@ -278,12 +285,6 @@ function Shift({
       {shifted && shifted.surplus > 0 ? (
         <Notice>{formatMessage(copyPt.ledgerRecalcSurplus, money(shifted.surplus))}</Notice>
       ) : null}
-      <p className={styles.quiet}>
-        {formatMessage(
-          copyPt.ledgerNominalSum,
-          money(rows.reduce((sum, { cents }) => sum + cents, 0)),
-        )}
-      </p>
     </section>
   );
 }
@@ -297,7 +298,9 @@ function Signed({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement 
     <>
       <p className={styles.ask}>
         {formatMessage(
-          signedPlan ? copyPt.ledgerSignedChanged : copyPt.ledgerSignedOn,
+          signedPlan && signedPlan !== "unknown"
+            ? copyPt.ledgerSignedChanged
+            : copyPt.ledgerSignedOn,
           date(signedOn),
         )}
       </p>

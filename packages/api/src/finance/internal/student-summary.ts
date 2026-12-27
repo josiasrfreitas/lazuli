@@ -17,7 +17,7 @@ import {
   type StudentContractPreviewInput,
 } from "@lazuli/domain";
 import type { Prisma } from "@lazuli/db";
-import type { ChargeSource, ContractTerminationKind, SignedPlan } from "@lazuli/validators";
+import type { ChargeSource, ContractTerminationKind, SignedPlanNow } from "@lazuli/validators";
 import { chargeDescription, chargeSource } from "./charge-source.js";
 import { sql } from "kysely";
 import { notFound } from "../../trpc/errors.js";
@@ -421,7 +421,7 @@ const projectStudentContract = (
     balances: ItemBalance[];
     terms: ReturnType<typeof draftTerms>;
     now: Date;
-    signedPlan: SignedPlan | null;
+    signedPlan: SignedPlanNow;
   },
 ): StudentContractView => ({
   signature: { date: contract.signedOn && toDateOnlyString(contract.signedOn), signedPlan },

@@ -1,4 +1,4 @@
-import type { SignedPlan } from "@lazuli/validators";
+import type { SignedPlanNow } from "@lazuli/validators";
 import { Prisma, type TransactionClient } from "@lazuli/db";
 import { TRPCError } from "@trpc/server";
 const DATE_LENGTH = 10;
@@ -8,14 +8,15 @@ type Signature = {
   date: string | null;
   recordedBy: { id: string; name: string } | null;
   reason: string | null;
-  /** What was signed, when the plan is another by now. */
-  signedPlan: SignedPlan | null;
+  signedPlan: SignedPlanNow;
 };
 
-/** Of a contract that is signed and whose plan is not what was signed; null for any other. */
+/** Of a signed contract: what was signed when the plan is another by now, or that nobody kept it. */
 export const signedPlanSql = (contract: Prisma.Sql): Prisma.Sql => Prisma.sql`
   case when ${contract}.signed_on is not null and ${contract}.terminated_at is null
-    and ${contract}.signed_plan is not null
+    and ${contract}.signed_plan is null
+  then to_json('unknown'::text)
+  when ${contract}.signed_on is not null and ${contract}.terminated_at is null
     and ${contract}.signed_plan <> contract_plan(${contract}.id)
   then json_build_object(
     'count', jsonb_array_length(${contract}.signed_plan->'installments'),
@@ -28,9 +29,9 @@ export const signedPlanSql = (contract: Prisma.Sql): Prisma.Sql => Prisma.sql`
 export async function signedPlans(
   db: Pick<TransactionClient, "$queryRaw">,
   contractIds: string[],
-): Promise<Map<string, SignedPlan>> {
+): Promise<Map<string, NonNullable<SignedPlanNow>>> {
   if (contractIds.length === 0) return new Map();
-  const rows = await db.$queryRaw<{ id: string; plan: SignedPlan | null }[]>`
+  const rows = await db.$queryRaw<{ id: string; plan: SignedPlanNow }[]>`
     select contract.id, ${signedPlanSql(Prisma.raw("contract"))} as plan
     from "Contract" contract
     where contract.id = any(${contractIds}::uuid[]) and contract.signed_on is not null`;
@@ -48,7 +49,7 @@ export function contractSignature(
     signatureVersion: number;
     signatureRecordedBy: { id: string; name: string } | null;
   },
-  signedPlan: SignedPlan | null = null,
+  signedPlan: SignedPlanNow = null,
 ): Signature {
   return {
     version: row.signatureVersion,
@@ -87,13 +88,19 @@ export async function saveSignature(
       code: "CONFLICT",
       message: "Confira o registro de assinatura e atualize o contrato.",
     });
+  // An old signature recorded today cannot take a plan that changed in between for the signed one.
   await (signedOn
-    ? db.$executeRaw`update "Contract" set signed_plan = contract_plan(id) where id = ${contractId}::uuid`
+    ? db.$executeRaw`
+        update "Contract" set signed_plan =
+          case when not contract_changed_since(id, signed_on) then contract_plan(id) end
+        where id = ${contractId}::uuid`
     : db.contract.update({ where: { id: contractId }, data: { signedPlan: Prisma.DbNull } }));
+  const plans = await signedPlans(db, [contractId]);
   return contractSignature(
     await db.contract.findUniqueOrThrow({
       where: { id: contractId },
       select: signatureSelect,
     }),
+    plans.get(contractId),
   );
 }

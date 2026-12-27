@@ -79,7 +79,8 @@ export function SignatureValue({ finance }: { finance: Finance }): ReactElement 
         </Button>
         {signature.signedPlan ? (
           <span className="basis-full text-caption text-muted-foreground">
-            {copyPt.ledgerPlanChangedSince} {signedPlanWords(signature.signedPlan)}
+            {signature.signedPlan === "unknown" ? null : `${copyPt.ledgerPlanChangedSince} `}
+            {signedPlanWords(signature.signedPlan)}
           </span>
         ) : null}
       </span>

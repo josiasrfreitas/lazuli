@@ -147,7 +147,7 @@ void test("one press moves this and the next ones a month, or only this one", as
     settle(() => panel().querySelector<HTMLElement>(`[aria-label="${label}"]`)!.click());
   await press1("Um mês depois");
   assert.equal(fieldOf("Novo vencimento").value, "11/02/2027");
-  assert.match(said(panel()), /Matrícula 2026\.2 · vencimento original 11\/01\/2027/u);
+  assert.match(said(panel()), /Matrícula 2026\.2Vencimento original: 11\/01\/2027/u);
   assert.match(said(panel()), /1 mês depois/u);
   assert.ok(rowOf("11/02/2027"));
   assert.ok(rowOf("10/03/2027"));
@@ -172,7 +172,7 @@ void test("tuition has a note, a loose charge has a name, and only what can chan
     ]),
   );
   await openCharge("11/01/2027", "Mudar a cobrança");
-  assert.match(said(panel()), /Mensalidade · Matrícula 2026\.2 · vencimento 11\/01\/2027/u);
+  assert.match(said(panel()), /Mensalidade · Matrícula 2026\.2Vencimento: 11\/01\/2027/u);
   assert.doesNotMatch(said(panel()), /Trocar/u);
   await settle(() => press("Adicionar observação"));
   assert.match(said(panel()), /Não vai para Recebíveis/u);

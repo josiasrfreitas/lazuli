@@ -354,5 +354,6 @@ export type {
   RevertStudentLedgerInput,
   SaveStudentLedgerInput,
   SignedPlan,
+  SignedPlanNow,
   StudentLedger,
 } from "./student-ledger.js";
