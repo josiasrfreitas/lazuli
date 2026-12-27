@@ -431,3 +431,20 @@ void test("undoing only the first of two terminations puts the student in class 
       assert.equal(await statusOf(scene), "ACTIVE");
     });
 });
+
+void test("after a conflict, the review and the student's summary are already up to date", async () => {
+  await rolledBack(async (tx) => {
+    const school = await siblingsFixture(tx);
+    const scene = { tx, school };
+    const service = finance(tx, school.actorId);
+    const stale = await service.previewTermination(school.contractId, NOW);
+    const before = await outstanding(scene);
+    // Another person receives an installment while this one reviews.
+    await payTuition(scene, 0);
+    await assert.rejects(terminate(scene, { version: stale.version }));
+    const fresh = await service.previewTermination(school.contractId, NOW);
+    assert.notEqual(fresh.version, stale.version);
+    assert.equal(await outstanding(scene), before - 30_000);
+    await terminate(scene, { version: fresh.version });
+  });
+});
