@@ -1,4 +1,9 @@
-import { enrollmentMaterialOutlook, needsBook, type MaterialOutlook } from "./upcoming-material.js";
+import {
+  bookToSet,
+  enrollmentMaterialOutlook,
+  needsBook,
+  type MaterialOutlook,
+} from "./upcoming-material.js";
 import { Prisma } from "@lazuli/db/prisma";
 import { normalizeSearch, saoPauloDateOnly } from "@lazuli/domain";
 import { searchMatchSql } from "../../search.js";
@@ -16,14 +21,14 @@ export const ENROLLMENT_STUDENTS_PER_PAGE = 25;
 export type EnrollmentPageOptions = ContractStatusPageOptions & {
   followUp?: boolean | undefined;
   /** Only the enrollments still open that wait for this. */
-  missing?: "CONTRACT" | "CLASS" | undefined;
+  missing?: "CONTRACT" | "CLASS" | "RENEWAL" | undefined;
   /** Students in each page. */
   pageSize: number;
 };
 export type EnrollmentPage = {
   total: number;
   /** In the order of the list; `contract` tells the two kinds of id apart. */
-  lines: { id: string; contract: boolean; renewal: boolean }[];
+  lines: { id: string; contract: boolean; renewal: boolean; bookToSet: boolean }[];
   materials: Map<string, MaterialOutlook[]>;
 };
 
@@ -41,9 +46,16 @@ const NONE_UNLINKED = Prisma.sql`NOT (c.registration_id IS NULL AND EXISTS (
     AND stay.entry_date <= c.ends_on AND (stay.exit_date IS NULL OR stay.exit_date > c.starts_on)
 ))`;
 
+/** It ends within 60 days, the student stays, and no other contract follows it. */
+const TO_RENEW = Prisma.sql`(c.terminated_at IS NULL AND s.status = 'ACTIVE'
+  AND c.ends_on BETWEEN params.today AND params.today + 60
+  AND NOT EXISTS (SELECT 1 FROM "Contract" next WHERE next.renewed_from_id = c.id
+    AND next.deleted_at IS NULL AND next.terminated_at IS NULL))`;
+
 function contractConditions(options: EnrollmentPageOptions): Prisma.Sql {
   const conditions = [candidateConditions(options)];
   if (options.missing === "CONTRACT") conditions.push(Prisma.sql`false`);
+  if (options.missing === "RENEWAL") conditions.push(TO_RENEW);
   if (options.missing === "CLASS")
     conditions.push(Prisma.sql`c.terminated_at IS NULL AND ${NO_CLASS} AND ${NONE_UNLINKED}`);
   return Prisma.join(conditions, " AND ");
@@ -69,6 +81,8 @@ function waitingMatches({
         ]
       : []),
     ...(materialState === "PLANNED" ? [needsBook(Prisma.sql`r.student_id`)] : []),
+    // Only a contract plans its books.
+    ...(materialState === "TO_SET" ? [Prisma.sql`false`] : []),
     ...(query
       ? [
           Prisma.sql`(${searchMatchSql(Prisma.sql`s.full_name`, query)}
@@ -88,6 +102,7 @@ function waitingConditions(options: EnrollmentPageOptions): Prisma.Sql {
   ];
   if (missing) conditions.push(Prisma.sql`r.ended_on IS NULL`);
   if (missing === "CLASS") conditions.push(NO_CLASS);
+  if (missing === "RENEWAL") conditions.push(Prisma.sql`false`);
   if (studentId) conditions.push(Prisma.sql`r.student_id = ${studentId}::uuid`);
   if (startsFrom) conditions.push(Prisma.sql`r.ends_on >= ${startsFrom}::date`);
   if (endsTo) conditions.push(Prisma.sql`r.starts_on <= ${endsTo}::date`);
@@ -117,6 +132,7 @@ export async function enrollmentPage(
       student_id: string;
       contract: boolean;
       renewal: boolean;
+      book_to_set: boolean;
       materials: MaterialOutlook[] | null;
       total: bigint;
     }>
@@ -124,13 +140,12 @@ export async function enrollmentPage(
     WITH params AS (SELECT ${today}::date AS today),
     filtered AS (
       SELECT c.id, c.id AS contract_id, c.registration_id, c.student_id, c.ends_on, c.terminated_at IS NOT NULL AS ended,
-        (c.terminated_at IS NULL AND s.status = 'ACTIVE' AND c.ends_on BETWEEN params.today AND params.today + 60
-         AND NOT EXISTS (SELECT 1 FROM "Contract" next WHERE next.renewed_from_id = c.id AND next.deleted_at IS NULL AND next.terminated_at IS NULL)) AS renewal
+        ${TO_RENEW} AS renewal, ${bookToSet()} AS book_to_set
       FROM "Contract" c JOIN "Student" s ON s.id=c.student_id JOIN "Payer" p ON p.id=c.payer_id
       LEFT JOIN registrations r ON r.id=c.registration_id CROSS JOIN params
       WHERE ${contractConditions(options)} AND s.deleted_at IS NULL
       UNION ALL
-      SELECT r.id, NULL, r.id, r.student_id, r.ends_on, r.ended_on IS NOT NULL, false
+      SELECT r.id, NULL, r.id, r.student_id, r.ends_on, r.ended_on IS NOT NULL, false, false
       FROM registrations r JOIN "Student" s ON s.id=r.student_id
       WHERE ${waitingConditions(options)} AND s.deleted_at IS NULL
     ), matches AS (
@@ -148,13 +163,15 @@ export async function enrollmentPage(
       ) need ON true
     ), eligible AS (SELECT * FROM students ${options.followUp ? Prisma.sql`WHERE renewal OR actionable` : Prisma.empty}),
     page AS (SELECT * FROM eligible ORDER BY next_end NULLS LAST,student_id LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize})
-    SELECT totals.total, m.id, m.contract_id IS NOT NULL AS contract, m.student_id, m.renewal, page.materials
+    SELECT totals.total, m.id, m.contract_id IS NOT NULL AS contract, m.student_id, m.renewal, m.book_to_set, page.materials
     FROM (SELECT count(*) AS total FROM eligible) totals
     LEFT JOIN page ON true LEFT JOIN matches m ON m.student_id=page.student_id ORDER BY page.next_end NULLS LAST,page.student_id,m.ends_on DESC,m.id
   `);
   return {
     total: Number(rows[0]?.total ?? 0),
-    lines: rows.flatMap(({ id, contract, renewal }) => (id ? [{ id, contract, renewal }] : [])),
+    lines: rows.flatMap(({ id, contract, renewal, book_to_set }) =>
+      id ? [{ id, contract, renewal, bookToSet: book_to_set }] : [],
+    ),
     materials: new Map(rows.map((row) => [row.student_id, row.materials ?? []])),
   };
 }

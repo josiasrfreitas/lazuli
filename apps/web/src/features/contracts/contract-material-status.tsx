@@ -40,14 +40,17 @@ type Books = {
 function contractStatus({ row, purchases }: Omit<Books, "outlook">): Status | null {
   if (row.contractId === null) return null;
   const planned = row.plannedBooks ?? [];
-  const needed = planned.filter((slot) => !slot.acquired && !slot.awaitingPayment);
-  if (needed.some((slot) => !slot.stageId || !slot.acquisitionSemester)) return UNDECIDED;
-  if (needed.length > 0) return STATUS.LATER;
+  if (planned.some((slot) => slot.stageId && !slot.acquired && !slot.awaitingPayment))
+    return STATUS.LATER;
   if (planned.some((slot) => slot.awaitingPayment)) return STATUS.AWAITING_PAYMENT;
   if (planned.some((slot) => slot.acquired)) return STATUS.ACQUIRED;
   if (purchases.length > 0) return { label: copyPt.registeredAcquisition, variant: "neutral" };
-  return row.serviceStatus === "ENDED" ? null : UNDECIDED;
+  return null;
 }
+
+/** Beside the enrollment whose contract still has a book to choose, whatever else is told of it. */
+export const undecidedLine = ({ id, bookToSet }: ContractRow): MaterialLine[] =>
+  bookToSet ? [{ ...UNDECIDED, id: `to-set:${id}`, code: null, name: null, toBuy: false }] : [];
 
 export function materialLines({ row, purchases, outlook }: Books): MaterialLine[] {
   if (outlook.length > 0)

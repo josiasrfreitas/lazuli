@@ -440,7 +440,8 @@ export const listContractsInputSchema = z
 /** By enrollment, with its contract or still without one, whole students at a time. */
 export const listEnrollmentsInputSchema = listContractsInputSchema.extend({
   followUp: z.boolean().optional(),
-  missing: z.enum(["CONTRACT", "CLASS"]).optional(),
+  materialState: z.enum(["ACQUIRED", "PLANNED", "TO_SET"]).optional(),
+  missing: z.enum(["CONTRACT", "CLASS", "RENEWAL"]).optional(),
 });
 
 export const contractPartySearchInputSchema = z

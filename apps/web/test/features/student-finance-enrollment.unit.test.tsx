@@ -11,8 +11,16 @@ import {
   rowOf,
   said,
   submit,
+  visited,
 } from "../support/student-finance-page.js";
-import { OPEN, TODAY, chargeId, studentLedger, tuition } from "../support/student-ledger.js";
+import {
+  OPEN,
+  STUDENT,
+  TODAY,
+  chargeId,
+  studentLedger,
+  tuition,
+} from "../support/student-ledger.js";
 
 // After the DOM is there: the components look for it as they load.
 const { toastManager } = await import("@lazuli/ui");
@@ -284,4 +292,27 @@ void test("the class of a renewal starts with the enrollment, and says when it c
   assert.equal(since().value, "10/04/2027");
   await fill("1º vencimento", "10/01/2028", sheet());
   assert.match(said(sheet()), /recebe alunos de 22\/02\/2027 a 08\/08\/2027/u);
+});
+
+void test("a new enrollment asked for from the list goes back to it, and keeps what was typed", async () => {
+  const list = "/contratos?situacao=EM_DIA";
+  const back = `voltar=${encodeURIComponent(list)}`;
+  const { typedDraft } = await import("../../src/lib/typed-drafts.js");
+  const kept = (): boolean => typedDraft(STUDENT, "sheet:new") !== null;
+  await openPage(() => withPayer(), { answers: BOOKS, search: `?novaMatricula=1&${back}` });
+  await waitFor("the sheet", () => said(sheet()).includes("Contrato"));
+  await settle(() => press("Fechar"));
+  assert.deepEqual(visited, [list]);
+  assert.equal(kept(), false);
+  await closePage();
+  await openPage(() => withPayer(), { answers: BOOKS, search: `?novaMatricula=1&${back}` });
+  await waitFor("the sheet", () => said(sheet()).includes("Contrato"));
+  await turn("Contrato");
+  await settle(() => press("Guardar rascunho"));
+  assert.deepEqual(visited, [list]);
+  assert.equal(kept(), true);
+  await closePage();
+  // Whoever was registered with an enrollment has none to add.
+  await openPage(() => withPayer(), { search: `?novaMatricula=cadastro&${back}` });
+  assert.equal(document.querySelector("[role=dialog]"), null);
 });

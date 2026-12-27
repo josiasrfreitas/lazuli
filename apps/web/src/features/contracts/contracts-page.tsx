@@ -11,12 +11,12 @@ import {
   DialogPortal,
   DialogTitle,
 } from "@lazuli/ui";
-import { trpc } from "~/lib/trpc";
 import { useContractFilters } from "./contract-filters";
 import { ContractConfirmationNotice } from "./contract-confirmation-notice";
 import { ContractSetup } from "./contract-setup";
 import { ContractsTable } from "./contracts-table";
 import { ContractsToolbar } from "./contracts-toolbar";
+import { NewEnrollment } from "./new-enrollment";
 import { emptyContractFields, type ContractFields } from "./contract-form-model";
 import { useContractFormState, useContractOperation } from "./new-contract-state";
 import styles from "./contract-setup.module.css";
@@ -81,22 +81,17 @@ export function NewContractDialog({
 
 export function ContractsPage(): ReactElement {
   const filters = useContractFilters();
-  const [creating, setCreating] = useState(false);
-  const utils = trpc.useUtils();
+  const [choosing, setChoosing] = useState(false);
   return (
     <>
       <DataTablePage
         title={copyPt.enrollments}
         className="sm:[&_[data-slot=data-table-page-toolbar]]:flex-nowrap [&_[data-slot=data-table-page-controls]]:min-w-0 [&_[data-slot=data-table-page-controls]]:flex-1 max-sm:[&_[data-slot=data-table-page-controls]]:basis-full"
-        controls={<ContractsToolbar filters={filters} onNew={() => setCreating(true)} />}
+        controls={<ContractsToolbar filters={filters} onNew={() => setChoosing(true)} />}
       >
         <ContractsTable filters={filters} />
       </DataTablePage>
-      <NewContractDialog
-        open={creating}
-        onOpenChange={setCreating}
-        onCreated={() => void utils.finance.listEnrollments.invalidate()}
-      />
+      {choosing ? <NewEnrollment onClose={() => setChoosing(false)} /> : null}
     </>
   );
 }
