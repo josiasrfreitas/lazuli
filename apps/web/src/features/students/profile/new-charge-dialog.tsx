@@ -34,6 +34,7 @@ import { contractName } from "./contract-line";
 import { focusUnsettledDate } from "./date-field";
 import type { StudentProfile } from "./logic";
 import { RecordDialog, RecordDialogBody } from "./record-dialog";
+import type { SaleBuyer } from "./sell-book-dialog";
 import { contractOn, type StudentContract } from "./student-contracts-model";
 import styles from "./charge-form.module.css";
 
@@ -54,10 +55,11 @@ export type NewChargeProps = {
   /** The payer of a charge the student already has. */
   knownPayer: { id: string; name: string } | undefined;
   contractsWithFee: ReadonlySet<string>;
-  /** Contracts a book can be sold in, from the catalog. */
-  bookContracts: ReadonlySet<string>;
+  /** Already chosen when a shortcut opens this for one kind. */
+  initialKind?: ChargeKind | undefined;
   today: string;
-  onSellBook: (contractId: string) => void;
+  /** The book, its price and scholarship come next, in the sale itself. */
+  onSellBook: (owner: { contractId: string } | { buyer: SaleBuyer }) => void;
   onClose: () => void;
 };
 
@@ -65,7 +67,7 @@ export type NewChargeProps = {
 export function NewChargeDialog(props: NewChargeProps): ReactElement {
   const form = useNewCharge(props);
   const { kind, contractId, tried } = form;
-  const sale = kind === "MATERIAL" && contractId !== null;
+  const sale = kind === "MATERIAL";
   return (
     <RecordDialog
       open
@@ -110,21 +112,17 @@ export function NewChargeDialog(props: NewChargeProps): ReactElement {
               </div>
             )}
             {sale ? (
-              !form.contractError && (
-                <p className={`${styles.wide} ${styles.hint}`}>{copyPt.chargeBookInContract}</p>
-              )
+              <p className={`${styles.wide} ${styles.hint}`}>{copyPt.chargeBookNext}</p>
             ) : (
-              <>
-                <ChargeFields
-                  kind={kind ?? "ENROLLMENT_FEE"}
-                  draft={form.draft}
-                  errors={tried && kind ? chargeErrors(form.draft, kind) : {}}
-                  today={props.today}
-                  onChange={form.change}
-                />
-                {contractId === null && <PayerField {...form.payer} tried={tried} />}
-              </>
+              <ChargeFields
+                kind={kind ?? "ENROLLMENT_FEE"}
+                draft={form.draft}
+                errors={tried && kind ? chargeErrors(form.draft, kind) : {}}
+                today={props.today}
+                onChange={form.change}
+              />
             )}
+            {contractId === null && <PayerField {...form.payer} tried={tried} />}
           </fieldset>
         </form>
       </RecordDialogBody>
@@ -250,7 +248,7 @@ type NewCharge = {
 
 function useNewCharge(props: NewChargeProps): NewCharge {
   const { contracts, focus, today } = props;
-  const [kind, setKind] = useState<ChargeKind | null>(null);
+  const [kind, setKind] = useState<ChargeKind | null>(props.initialKind ?? null);
   const [draft, setDraft] = useState<ChargeDraft>({
     description: "",
     cents: null,
@@ -271,8 +269,10 @@ function useNewCharge(props: NewChargeProps): NewCharge {
     event.preventDefault();
     setTried(true);
     if (!kind || contractError || create.pending || focusUnsettledDate(event.currentTarget)) return;
-    if (kind === "MATERIAL" && contractId) {
-      props.onSellBook(contractId);
+    if (kind === "MATERIAL") {
+      if (contractId) props.onSellBook({ contractId });
+      else if (payer.payer)
+        props.onSellBook({ buyer: { studentId: props.studentId, payer: payer.payer } });
       return;
     }
     if (Object.keys(chargeErrors(draft, kind)).length > 0) return;
@@ -303,11 +303,10 @@ function useNewCharge(props: NewChargeProps): NewCharge {
 
 function contractProblem(
   { kind, contractId }: { kind: ChargeKind | null; contractId: string | null },
-  { contractsWithFee, bookContracts }: NewChargeProps,
+  { contractsWithFee }: NewChargeProps,
 ): string | undefined {
   if (!contractId) return undefined;
   if (kind === "ENROLLMENT_FEE" && contractsWithFee.has(contractId)) return copyPt.chargeFeeExists;
-  if (kind === "MATERIAL" && !bookContracts.has(contractId)) return copyPt.chargeBookNoContract;
   return undefined;
 }
 

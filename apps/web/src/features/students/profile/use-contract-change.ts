@@ -24,6 +24,8 @@ export type ContractChange = {
   prepare: (input: RestructureInput) => Promise<ContractReview | null>;
   save: (review: ContractReview, reason: string) => void;
   back: () => void;
+  /** The contract read again now, whatever the cache holds. */
+  current: (base: ContractBase) => Promise<ContractBase>;
   /** The contract as it is now, when someone else changed it after `base` was read. */
   conflict: ContractBase | null;
   pending: boolean;
@@ -113,6 +115,7 @@ export function useContractChange(
         ...(reason.trim() && { reason: reason.trim() }),
       }),
     conflict,
+    current,
     back: () => {
       setReview(null);
       setConflict(null);

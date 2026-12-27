@@ -139,6 +139,31 @@ export function addLine(lines: readonly ScheduleLine[], today: string): Schedule
   ];
 }
 
+/** Installments a remake replaces: still owed, and free of payments and negotiations. */
+export function remakable(lines: readonly ScheduleLine[]): ScheduleLine[] {
+  return inOrder(lines).filter((line) => isOpen(line) && !line.before?.kept);
+}
+
+/**
+ * What is still open laid out again: how many, from when and for how much. Existing installments
+ * are reused in order, so each keeps its history; what was paid or negotiated stays.
+ */
+export function remakeOpen(
+  lines: readonly ScheduleLine[],
+  plan: { firstDue: string; count: number; cents: number },
+): ScheduleLine[] {
+  const open = remakable(lines);
+  const replaced = new Set(open.map((line) => line.key));
+  const remade = Array.from({ length: plan.count }, (_line, index): ScheduleLine => {
+    const dueDate = dateAt(plan.firstDue, { months: index, onDay: day(plan.firstDue) });
+    const reused = open[index];
+    if (reused) return { ...reused, dueDate, cents: plan.cents };
+    added += 1;
+    return { key: `new-${added}`, before: null, dueDate, cents: plan.cents };
+  });
+  return [...lines.filter((line) => !replaced.has(line.key)), ...remade];
+}
+
 function lastDue(dates: readonly string[]): string {
   return dates.toSorted((left, right) => left.localeCompare(right)).at(-1) ?? "";
 }

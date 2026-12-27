@@ -7,6 +7,7 @@ import { NarrativeField, TaskDialog } from "~/features/shared/task-form";
 import { trpc } from "~/lib/trpc";
 import copyPt from "../../../i18n/pt";
 import { ConflictNotice, RefreshedNotice } from "./contract-conflict";
+import { ContractHistory } from "./contract-history";
 import { contractName } from "./contract-line";
 import { RestructureReview, RestructureTotal } from "./contract-restructure-review";
 import { ScheduleFields } from "./contract-schedule-fields";
@@ -79,7 +80,7 @@ export function ContractEditorDialog(props: Props): ReactElement {
   );
 }
 
-type Tab = "installments" | "terms";
+type Tab = "installments" | "terms" | "history";
 type Base = { source: ScheduleSource; terms: ContractTerms };
 type EditorProps = Props & { base: Base };
 
@@ -199,8 +200,15 @@ function Editor({ contract, today, onClose, base: opened }: EditorProps): ReactE
               <SegmentedControlItem value="terms">
                 {copyPt.editContractTermsTab}
               </SegmentedControlItem>
+              <SegmentedControlItem value="history">{copyPt.history}</SegmentedControlItem>
             </SegmentedControl>
-            {tab === "installments" ? (
+            {tab === "history" && (
+              <ContractHistory
+                contractId={contract.id}
+                onUndone={async () => refresh(await change.current(base))}
+              />
+            )}
+            {tab === "installments" && (
               <fieldset className="min-w-0" disabled={change.pending}>
                 <ScheduleFields
                   {...{ lines, source, today, tried }}
@@ -212,14 +220,15 @@ function Editor({ contract, today, onClose, base: opened }: EditorProps): ReactE
                   onEndsOn={setTypedEnd}
                 />
               </fieldset>
-            ) : (
+            )}
+            {tab === "terms" && (
               <TermsFields
                 form={form}
                 errors={errors}
                 disabled={change.pending}
-                onChange={(name, value) => {
+                onChange={(next) => {
                   setNothing(false);
-                  setForm((now) => ({ ...now, [name]: value }));
+                  setForm(next);
                 }}
               />
             )}

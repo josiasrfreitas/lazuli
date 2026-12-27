@@ -18,6 +18,7 @@ import {
   type ScheduleSource,
 } from "./contract-schedule-model";
 import { KeptInPlace } from "./contract-restructure-review";
+import { RemakeInstallments } from "./contract-remake";
 import { DateField } from "./date-field";
 import { MoneyField } from "./money-field";
 import styles from "./contract-schedule.module.css";
@@ -81,6 +82,7 @@ export function ScheduleFields(props: Props): ReactElement {
             <Plus aria-hidden="true" /> {copyPt.addInstallment}
           </Button>
         )}
+        <RemakeInstallments {...{ lines, today }} onLines={apply} />
         {source.endsOn && (
           <Field name="contract-ends-on" className={styles.end ?? ""}>
             <Label htmlFor="contract-ends-on">{copyPt.restructureEndsOn}</Label>

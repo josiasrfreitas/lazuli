@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 
 import {
+  shareCents,
+  shareText,
+  withShare,
+  withTerm,
   termChanges,
   termForm,
   termsPatch,
@@ -95,8 +99,40 @@ void it("lists each changed term with its unit, before and after", () => {
     ]),
     [
       ["scholarshipPct", "0%", "50%"],
-      ["monthlyAmountCents", "R$ 250,00", "R$ 125,00"],
       ["fixedLateFeeCents", "R$ 0,00", "R$ 7,50"],
+      ["monthlyAmountCents", "R$ 250,00", "R$ 125,00"],
     ],
   );
+});
+
+void it("takes interest and discounts in reais and keeps the percentage the contract needs", () => {
+  const form = termForm(terms);
+  assert.equal(shareCents(form, "interestRatePctMonthly"), 500);
+  assert.equal(shareText(form, "interestRatePctMonthly"), "2%");
+  const typed = withShare(form, { name: "punctualityDiscountPct", cents: 2500 });
+  assert.equal(shareText(typed, "punctualityDiscountPct"), "10%");
+  assert.deepEqual(termsPatch(terms, typed).patch, { punctualityDiscountPct: 10 });
+  const none = withShare(form, { name: "interestRatePctMonthly", cents: null });
+  const zero = withShare(form, { name: "interestRatePctMonthly", cents: 0 });
+  assert.equal(shareText(none, "interestRatePctMonthly"), "Sem termos");
+  assert.equal(shareText(zero, "interestRatePctMonthly"), "0%");
+  assert.deepEqual(termsPatch(terms, none).patch, { interestRatePctMonthly: null });
+  assert.deepEqual(termsPatch(terms, zero).patch, { interestRatePctMonthly: 0 });
+});
+
+void it("gives back every cent typed, whatever the tuition", () => {
+  for (const monthlyAmountCents of [9990, 33_333, 25_000, 128_750])
+    for (const cents of [1, 99, 733, 2250]) {
+      const form = termForm({ ...terms, monthlyAmountCents });
+      const typed = withShare(form, { name: "interestRatePctMonthly", cents });
+      assert.equal(shareCents(typed, "interestRatePctMonthly"), cents);
+    }
+});
+
+void it("works out the tuition charged from the scholarship and sends only what was typed", () => {
+  const half = withShare(termForm(terms), { name: "scholarshipPct", cents: 12_500 });
+  assert.equal(half.monthlyAmountCents, "125,00");
+  assert.deepEqual(termsPatch(terms, half).patch, { scholarshipPct: 50 });
+  const raised = withTerm(termForm(terms), { name: "baseMonthlyAmountCents", value: 30_000 });
+  assert.equal(raised.monthlyAmountCents, "300,00");
 });

@@ -3,18 +3,18 @@ import type { ReactElement } from "react";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
 import { chargeSubject } from "./charge-columns";
+import type { ChargeKind } from "./charge-form-model";
 import type { ChargeEdit } from "./charge-rules";
 import type { StudentContracts } from "./contract-line";
 import { EditChargeDialog } from "./edit-charge-dialog";
 import type { StudentFinanceState } from "./finance-logic";
 import { InstallmentDialog } from "./installment-dialog";
 import type { StudentProfile } from "./logic";
-import { NewChargeDialog } from "./new-charge-dialog";
+import { NewChargeDialog, type NewChargeProps } from "./new-charge-dialog";
 import { RemoveChargeDialog } from "./remove-charge-dialog";
-import { contractById } from "./sell-book-model";
 
 export type ChargeOverlay =
-  | { kind: "new" }
+  | { kind: "new"; charge?: ChargeKind }
   | { kind: "edit"; row: FinanceInstallmentRow; edit: ChargeEdit }
   | { kind: "remove"; row: FinanceInstallmentRow; removal: ChargeEdit }
   | null;
@@ -34,7 +34,7 @@ export function ChargeDialogs({
   state: StudentFinanceState;
   contracts: StudentContracts;
   charge: ChargeOverlay;
-  onSellBook: (contractId: string) => void;
+  onSellBook: NewChargeProps["onSellBook"];
   onClose: () => void;
 }): ReactElement | null {
   const summary = state.summary.data;
@@ -75,11 +75,7 @@ export function ChargeDialogs({
             .map((row) => row.id),
         )
       }
-      bookContracts={
-        new Set(
-          summary?.contracts.filter((row) => contractById(summary, row.id)).map((row) => row.id),
-        )
-      }
+      initialKind={charge.charge}
     />
   );
 }

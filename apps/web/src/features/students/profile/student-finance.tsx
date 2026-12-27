@@ -61,7 +61,10 @@ export function StudentFinanceSection({
   });
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [charge, setCharge] = useState<ChargeOverlay>(null);
-  const sale = useBookSale(state);
+  const sale = useBookSale(state, {
+    contracts: contracts.contracts,
+    onNoContract: () => setCharge({ kind: "new", charge: "MATERIAL" }),
+  });
   const receipt = useReceipt();
   const [cancelTarget, setCancelTarget] = useState<CancelMaterialTarget | null>(null);
   const [removeTarget, setRemoveTarget] = useState<PlannedBook | null>(null);
@@ -95,9 +98,9 @@ export function StudentFinanceSection({
       />
       <ChargeDialogs
         {...{ id, profile, state, contracts, charge }}
-        onSellBook={(contractId) => {
+        onSellBook={(owner) => {
           setCharge(null);
-          sale.sellIn(contractId);
+          sale.sellTo(owner);
         }}
         onClose={() => setCharge(null)}
       />
@@ -218,26 +221,24 @@ type BookSale = {
   /** Kept while the dialog leaves the screen. */
   target: SaleTarget | null;
   start: (stageId: string | null) => void;
-  /** From "Nova cobrança", which already chose the contract. */
-  sellIn: (contractId: string) => void;
+  /** From "Nova cobrança", which already chose the contract or, without one, who pays. */
+  sellTo: Parameters<typeof ChargeDialogs>[0]["onSellBook"];
   charge: (book: PlannedBook) => void;
   close: () => void;
   returnFocus: () => HTMLElement | null;
 };
 
-/** The hub's contract when one is chosen; otherwise the one in force today. */
-function saleContract({ summary, contractId }: StudentFinanceState): SaleContract | null {
-  if (!summary.data) return null;
-  return contractId ? contractById(summary.data, contractId) : sellingContract(summary.data);
-}
-
-function useBookSale(state: StudentFinanceState): BookSale {
-  const { summary } = state;
+function useBookSale(
+  { summary, contractId }: StudentFinanceState,
+  { contracts, onNoContract }: { contracts: readonly StudentContract[]; onNoContract: () => void },
+): BookSale {
+  const byId = (id: string): SaleContract | null =>
+    summary.data ? contractById(contracts, { summary: summary.data, id }) : null;
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<SaleTarget | null>(null);
   const opener = useRef<Element | null>(null);
-  const show = (next: SaleTarget | null): void => {
-    if (!next) return;
+  const show = (next: SaleTarget): void => {
+    if (!next.contract && !next.buyer) return;
     opener.current = document.activeElement;
     setTarget(next);
     setOpen(true);
@@ -246,16 +247,19 @@ function useBookSale(state: StudentFinanceState): BookSale {
     open,
     target,
     start: (stageId) => {
-      const contract = saleContract(state);
-      show(contract ? { contract, stageId } : null);
+      // The contract on screen when one is chosen; otherwise the one in force today.
+      const contract = contractId
+        ? byId(contractId)
+        : summary.data && sellingContract(summary.data);
+      if (contract) show({ contract, stageId });
+      else onNoContract();
     },
-    sellIn: (contractId) => {
-      const contract = summary.data && contractById(summary.data, contractId);
-      show(contract ? { contract, stageId: null } : null);
+    sellTo: (owner) => {
+      if ("buyer" in owner) show({ contract: null, buyer: owner.buyer, stageId: null });
+      else show({ contract: byId(owner.contractId), stageId: null });
     },
     charge: (planned) => {
-      const contract = summary.data && contractById(summary.data, planned.contractId);
-      show(contract ? { contract, stageId: planned.stageId, planned } : null);
+      show({ contract: byId(planned.contractId), stageId: planned.stageId, planned });
     },
     close: () => setOpen(false),
     // The dialog before it, or the button of a book that is now charged, is gone by then.

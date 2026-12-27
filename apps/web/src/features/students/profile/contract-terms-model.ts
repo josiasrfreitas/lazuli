@@ -1,3 +1,4 @@
+import { priceAfterDiscountCents } from "@lazuli/domain";
 import copyPt from "../../../i18n/pt";
 import type { RouterOutputs } from "@lazuli/api";
 import { contractRestructurePreviewSchema, type ContractTermsPatch } from "@lazuli/validators";
@@ -5,6 +6,7 @@ import { formatBRLFromCents as money } from "~/lib/format";
 
 const CENTS_PER_REAL = 100;
 const PERCENT_DIGITS = 4;
+const FULL_PERCENT = 100;
 const SCHEMA_PROBE_ID = "00000000-0000-4000-8000-000000000000";
 const TERM_PATH_INDEX = 3;
 
@@ -18,20 +20,24 @@ export type TermField = { name: NumericTerm; label: string };
 export type TermChange = { name: TermName; label: string; before: string; after: string };
 
 /** Grouped as staff read a contract: what is charged, what is added when late, the limits. */
-export const TERM_GROUPS: readonly { label: string; fields: readonly TermField[] }[] = [
+export const TERM_GROUPS: readonly {
+  label: string;
+  hint?: string;
+  fields: readonly TermField[];
+}[] = [
   {
     label: copyPt.contractTermsAmounts,
     fields: [
       { name: "baseMonthlyAmountCents", label: copyPt.monthlyBeforeTheScholarship },
       { name: "scholarshipPct", label: copyPt.scholarship },
-      { name: "monthlyAmountCents", label: copyPt.tuitionPayment },
-      { name: "punctualityDiscountPct", label: copyPt.punctuality },
+      { name: "punctualityDiscountPct", label: copyPt.contractTermsPunctuality },
     ],
   },
   {
     label: copyPt.contractTermsCharges,
+    hint: copyPt.contractTermsScope,
     fields: [
-      { name: "interestRatePctMonthly", label: copyPt.interestPerMonth },
+      { name: "interestRatePctMonthly", label: copyPt.contractTermsInterest },
       { name: "fixedLateFeeCents", label: copyPt.contractTermsLateFee },
       { name: "cancellationFeePct", label: copyPt.fineOfWithdrawal },
     ],
@@ -50,6 +56,7 @@ const LABELS: Record<TermName, string> = {
   ...(Object.fromEntries(
     TERM_GROUPS.flatMap((group) => group.fields.map((field) => [field.name, field.label])),
   ) as Record<NumericTerm, string>),
+  monthlyAmountCents: copyPt.tuitionPayment,
   scholarshipAgreement: copyPt.scholarshipAgreement,
 };
 const NAMES = Object.keys(LABELS) as TermName[];
@@ -82,6 +89,64 @@ export function rebaseTerms(
   ) as TermForm;
 }
 
+/** Percentages staff agree on in reais, and the amount each one is a share of. */
+const SHARE_OF: Partial<Record<TermName, NumericTerm>> = {
+  scholarshipPct: "baseMonthlyAmountCents",
+  punctualityDiscountPct: "monthlyAmountCents",
+  interestRatePctMonthly: "monthlyAmountCents",
+  standardPunctualityDiscountPct: "monthlyAmountCents",
+  maximumDiscountPct: "tuitionCeilingCents",
+};
+
+/** The amount in cents or the percentage a field holds; null while it is empty or not a number. */
+export function termValue(form: TermForm, name: NumericTerm): number | null {
+  const parsed = parseNumber(name, form[name].trim().replace(".", ","));
+  return "value" in parsed && typeof parsed.value === "number" ? parsed.value : null;
+}
+
+/** What the percentage is taken from; null when it can only be read as a percentage. */
+export function shareBase(form: TermForm, name: NumericTerm): number | null {
+  const base = SHARE_OF[name];
+  return (base && termValue(form, base)) || null;
+}
+
+/** A percentage in reais, rounded as the server rounds the discount it gives. */
+export function shareCents(form: TermForm, name: NumericTerm): number | null {
+  const base = shareBase(form, name);
+  const pct = termValue(form, name);
+  return base === null || pct === null ? null : base - priceAfterDiscountCents(base, pct);
+}
+
+export function withShare(
+  form: TermForm,
+  { name, cents }: { name: NumericTerm; cents: number | null },
+): TermForm {
+  const base = shareBase(form, name);
+  if (cents === null || base === null) return withTerm(form, { name, value: null });
+  const pct = Number(((cents / base) * FULL_PERCENT).toFixed(PERCENT_DIGITS));
+  return withTerm(form, { name, value: pct });
+}
+
+/** Tuition before and after the scholarship move together, as the server works them out. */
+export function withTerm(
+  form: TermForm,
+  { name, value }: { name: NumericTerm; value: number | null },
+): TermForm {
+  const next = { ...form, [name]: fieldText(name, value) };
+  if (name !== "baseMonthlyAmountCents" && name !== "scholarshipPct") return next;
+  const base = termValue(next, "baseMonthlyAmountCents");
+  const pct = termValue(next, "scholarshipPct") ?? 0;
+  if (base === null || pct > FULL_PERCENT) return next;
+  const charged = priceAfterDiscountCents(base, pct);
+  return { ...next, monthlyAmountCents: fieldText("monthlyAmountCents", charged) };
+}
+
+/** The percentage read beside the amount typed. */
+export function shareText(form: TermForm, name: NumericTerm): string {
+  const pct = termValue(form, name);
+  return pct === null ? copyPt.contractTermsNone : formatTerm(name, pct);
+}
+
 type Parsed = { value: number | string | null } | { error: string };
 
 function parseNumber(name: NumericTerm, text: string): Parsed {
@@ -92,7 +157,10 @@ function parseNumber(name: NumericTerm, text: string): Parsed {
 }
 
 /** Emptied, these leave the contract without the term, which is not the same as zero. */
-const CLEARABLE = new Set<TermName>(["interestRatePctMonthly", "punctualityDiscountPct"]);
+export const CLEARABLE: ReadonlySet<TermName> = new Set<TermName>([
+  "interestRatePctMonthly",
+  "punctualityDiscountPct",
+]);
 
 function parseTerm(
   name: TermName,
@@ -134,6 +202,8 @@ export function termsPatch(
     if ("error" in parsed) errors[name] = parsed.error;
     else if (parsed.value !== before[name]) patch[name] = parsed.value;
   }
+  // The tuition after a scholarship is worked out from the other two, never sent.
+  if (termValue(form, "scholarshipPct")) delete patch.monthlyAmountCents;
   const changes = patch as ContractTermsPatch;
   if (Object.keys(changes).length === 0) return { patch: changes, errors };
   return { patch: changes, errors: { ...schemaErrors(changes), ...errors } };

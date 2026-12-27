@@ -3,16 +3,26 @@ import type { ReactElement } from "react";
 import { Field, FieldError, Input, Label } from "@lazuli/ui";
 import { NarrativeField } from "~/features/shared/task-form";
 import { UnitField } from "~/features/settings/settings-sections";
+import { formatBRLFromCents as brl } from "~/lib/format";
+import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import {
+  CLEARABLE,
   TERM_GROUPS,
   isMoneyTerm,
+  shareBase,
+  shareCents,
+  shareText,
   termChanges,
+  termValue,
+  withShare,
+  withTerm,
   type ContractTerms,
   type TermErrors,
   type TermField,
   type TermForm,
 } from "./contract-terms-model";
+import { MoneyField } from "./money-field";
 import styles from "./contract-terms.module.css";
 
 export function TermsFields({
@@ -24,8 +34,9 @@ export function TermsFields({
   form: TermForm;
   errors: TermErrors;
   disabled: boolean;
-  onChange: (name: keyof TermForm, value: string) => void;
+  onChange: (form: TermForm) => void;
 }): ReactElement {
+  const charged = termValue(form, "monthlyAmountCents");
   return (
     <>
       {TERM_GROUPS.map((group) => (
@@ -35,11 +46,17 @@ export function TermsFields({
             <TermInput
               key={field.name}
               field={field}
-              value={form[field.name]}
+              form={form}
               error={errors[field.name]}
-              onChange={(value) => onChange(field.name, value)}
+              onChange={onChange}
             />
           ))}
+          {group.fields.some((field) => field.name === "scholarshipPct") && charged !== null && (
+            <p className={styles.result} role="status">
+              {formatMessage(copyPt.formatContractTermsCharged, brl(charged))}
+            </p>
+          )}
+          {group.hint && <p className={styles.hint}>{group.hint}</p>}
         </fieldset>
       ))}
       <NarrativeField
@@ -47,7 +64,7 @@ export function TermsFields({
         label={copyPt.scholarshipAgreement}
         rows={2}
         value={form.scholarshipAgreement}
-        onChange={(value) => onChange("scholarshipAgreement", value)}
+        onChange={(value) => onChange({ ...form, scholarshipAgreement: value })}
         placeholder=""
         error={errors.scholarshipAgreement}
       />
@@ -55,37 +72,61 @@ export function TermsFields({
   );
 }
 
+/** Amounts are typed in reais and read as a percentage beside them, never the other way around. */
 function TermInput({
-  field,
-  value,
+  field: { name, label },
+  form,
   error,
   onChange,
 }: {
   field: TermField;
-  value: string;
+  form: TermForm;
   error: string | undefined;
-  onChange: (value: string) => void;
+  onChange: (form: TermForm) => void;
 }): ReactElement {
-  const unit = isMoneyTerm(field.name) ? "R$" : "%";
+  const base = shareBase(form, name);
+  const money = isMoneyTerm(name);
+  const tooHigh = error && base !== null && form[name] !== "";
   return (
-    <Field name={field.name} render={<div className={styles.row} />}>
-      <Label htmlFor={field.name}>
-        {field.label} <span className="sr-only">({unit})</span>
-      </Label>
-      <UnitField unit={unit}>
-        <Input
-          id={field.name}
-          name={field.name}
+    <Field name={name} render={<div className={styles.row} />}>
+      <Label htmlFor={name}>{label}</Label>
+      {money || base !== null ? (
+        <MoneyField
+          id={name}
+          name={name}
+          size="sm"
           autoComplete="off"
-          inputMode="decimal"
           invalid={error !== undefined}
-          size="compact-responsive"
-          type="text"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
+          placeholder={CLEARABLE.has(name) ? copyPt.contractTermsNone : undefined}
+          value={money ? termValue(form, name) : shareCents(form, name)}
+          onValueChange={(cents) =>
+            onChange(
+              money ? withTerm(form, { name, value: cents }) : withShare(form, { name, cents }),
+            )
+          }
         />
-      </UnitField>
-      <FieldError match={error !== undefined}>{error}</FieldError>
+      ) : (
+        <UnitField unit="%">
+          <Input
+            id={name}
+            name={name}
+            autoComplete="off"
+            inputMode="decimal"
+            invalid={error !== undefined}
+            size="sm"
+            type="text"
+            value={form[name]}
+            onChange={(event) => onChange({ ...form, [name]: event.target.value })}
+          />
+        </UnitField>
+      )}
+      <span className={styles.beside}>
+        {base !== null && shareText(form, name)}
+        {name === "cancellationFeePct" && copyPt.contractTermsOfWhatIsLeft}
+      </span>
+      <FieldError match={error !== undefined}>
+        {tooHigh ? formatMessage(copyPt.formatContractTermsTooHigh, brl(base)) : error}
+      </FieldError>
     </Field>
   );
 }

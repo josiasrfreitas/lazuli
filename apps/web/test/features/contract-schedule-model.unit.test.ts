@@ -6,6 +6,7 @@ import {
   moveDue,
   postponeOpen,
   rebaseSchedule,
+  remakeOpen,
   resultingEnd,
   sameSchedule,
   scheduleInput,
@@ -186,5 +187,26 @@ void it("takes the edits to the schedule someone else saved and says what no lon
       [5, "2026-05-05", 25_000],
       ["new", "2026-05-05", 25_000],
     ],
+  );
+});
+
+void it("lays out the open installments again and leaves the paid one alone", () => {
+  const plan = { firstDue: "2026-03-31", count: 4, cents: 20_000 };
+  const lines = remakeOpen(startSchedule(source.rows), plan);
+  assert.deepEqual(dues(lines), [
+    "2026-01-05",
+    "2026-03-31",
+    "2026-04-30",
+    "2026-05-31",
+    "2026-06-30",
+  ]);
+  assert.deepEqual(
+    scheduleInput(lines, source).operations.map((operation) => operation.type),
+    ["MOVE", "MOVE", "MOVE", "ADD"],
+  );
+  const fewer = remakeOpen(startSchedule(source.rows), { ...plan, count: 1 });
+  assert.deepEqual(
+    scheduleInput(fewer, source).operations.map((operation) => operation.type),
+    ["MOVE", "REMOVE", "REMOVE"],
   );
 });

@@ -32,6 +32,7 @@ import { maskDateBR, parseDateBR } from "~/lib/masks";
 import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { payerInput, type PayerChoice } from "./charge-form-model";
 import {
   RecordDialog,
   RecordDialogBody,
@@ -60,8 +61,11 @@ type Catalog = RouterOutputs["finance"]["contractMaterialOptions"];
 type Prices = NonNullable<RouterOutputs["finance"]["readMaterialPrice"]>;
 type Planned = StudentBooks["planned"][number];
 
+/** Outside a contract, the sale itself names the student and who pays. */
+export type SaleBuyer = { studentId: string; payer: PayerChoice };
 export type SaleTarget = {
-  contract: SaleContract;
+  contract: SaleContract | null;
+  buyer?: SaleBuyer | undefined;
   stageId: string | null;
   /** The contract row being charged, when the sale started from one. */
   planned?: Planned | undefined;
@@ -91,11 +95,7 @@ export function SellBookDialog({
     <RecordDialog
       open={open}
       title={target.planned ? copyPt.createCharge : copyPt.sellBook}
-      description={`${formatMessage(
-        copyPt.formatContractTerm,
-        formatDateOnlyBR(target.contract.startsOn),
-        formatDateOnlyBR(target.contract.endsOn),
-      )}. ${copyPt.createsTheChargeOnTheRecordThePaymentIs}`}
+      description={`${saleOwner(target)}. ${copyPt.createsTheChargeOnTheRecordThePaymentIs}`}
       onClose={() => {
         if (!pending) onClose();
       }}
@@ -104,6 +104,16 @@ export function SellBookDialog({
       <SaleLoader {...sale} {...{ target, pending, setPending }} />
     </RecordDialog>
   );
+}
+
+function saleOwner({ contract, buyer }: SaleTarget): string {
+  if (contract)
+    return formatMessage(
+      copyPt.formatContractTerm,
+      formatDateOnlyBR(contract.startsOn),
+      formatDateOnlyBR(contract.endsOn),
+    );
+  return formatMessage(copyPt.formatSaleWithoutContract, buyer?.payer.name ?? "");
 }
 
 function SaleLoader(
@@ -174,6 +184,8 @@ type SaleState = {
   terms: ContractMaterialInput | null;
   lines: SaleLine[];
   error: string;
+  /** Read before saving; it never stops the sale. */
+  warning: string;
 };
 
 function useSale({
@@ -196,7 +208,9 @@ function useSale({
     scholarshipPct: undefined,
     scholarshipAgreement: undefined,
   });
-  const planned = target.planned ?? plannedFor(books.planned, { contractId: contract.id, stageId });
+  const planned =
+    target.planned ??
+    (contract ? plannedFor(books.planned, { contractId: contract.id, stageId }) : undefined);
   const { shown, terms } = currentTerms(draft, { planned, catalog, stageId, prices });
   const firstDue = parseDateBR(dueText);
   const outcome = saleOutcome(terms, { contract, prices, firstDue });
@@ -240,37 +254,38 @@ function saleOutcome(
     contract,
     prices,
     firstDue,
-  }: { contract: SaleContract; prices: Prices; firstDue: string | null },
-): { lines: SaleLine[]; error: string } {
-  if (!terms || !firstDue) return { lines: [], error: "" };
+  }: { contract: SaleContract | null; prices: Prices; firstDue: string | null },
+): Pick<SaleState, "lines" | "error" | "warning"> {
+  if (!terms || !firstDue) return { lines: [], error: "", warning: "" };
   try {
     const lines = saleLines(terms, { prices, firstDueDate: firstDue });
-    const fits = saleFitsContract(terms, { contract, firstDueDate: firstDue });
+    const fits = !contract || saleFitsContract(terms, { contract, firstDueDate: firstDue });
     return {
       lines,
-      error: fits
+      error: "",
+      warning: fits
         ? ""
         : formatMessage(
-            copyPt.formatTheInstallmentsMustBeDueWithinTheContractFrom,
+            copyPt.formatSaleOutsideContract,
             formatDateOnlyBR(contract.startsOn),
             formatDateOnlyBR(contract.endsOn),
           ),
     };
   } catch {
-    return { lines: [], error: copyPt.checkTheBookPrice };
+    return { lines: [], error: copyPt.checkTheBookPrice, warning: "" };
   }
 }
 
 /** Creates the charge once: a retry of the same sale keeps its identity. */
 function useSaleSubmit({
   sale,
-  contractId,
+  target: { contract, buyer },
   name,
   setPending,
   onSold,
 }: {
   sale: SaleState;
-  contractId: string;
+  target: SaleTarget;
   name: string;
   setPending: (value: boolean) => void;
   onSold: SaleProps["onSold"];
@@ -299,7 +314,9 @@ function useSaleSubmit({
     submit: () => {
       if (!sale.terms || !sale.firstDue || sale.error) return;
       const values = {
-        contractId,
+        ...(contract
+          ? { contractId: contract.id }
+          : buyer && { studentId: buyer.studentId, payer: payerInput(buyer.payer) }),
         ...(sale.planned && { semester: sale.planned.semester }),
         firstDueDate: sale.firstDue,
         material: sale.terms,
@@ -330,7 +347,7 @@ function SaleForm({
   const [tried, setTried] = useState(false);
   const { submit, error } = useSaleSubmit({
     sale,
-    contractId: props.target.contract.id,
+    target: props.target,
     name: props.catalog.find((stage) => stage.id === sale.stageId)?.name ?? "",
     setPending,
     onSold,
@@ -518,6 +535,7 @@ function DueDateField({
       </div>
       <FieldError match={invalid}>{copyPt.enterAValidDate}</FieldError>
       <FieldError match={Boolean(sale.error)}>{sale.error}</FieldError>
+      {sale.warning && <FieldDescription role="status">{sale.warning}</FieldDescription>}
     </Field>
   );
 }

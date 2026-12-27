@@ -91,3 +91,17 @@
     grid-column: 3;
   }
 }
+
+.remake {
+  display: grid;
+  gap: 0.75rem;
+}
+.remakeHint {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+}
+.remakeFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.75rem;
+}

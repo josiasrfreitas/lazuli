@@ -2,6 +2,7 @@
   display: grid;
   gap: 0.5rem;
   min-width: 0;
+  max-width: 40rem;
 }
 .legend {
   margin-bottom: 0.25rem;
@@ -12,13 +13,25 @@
 /* Label left, figure right: the same line as the school settings. */
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 9.5rem;
+  grid-template-columns: minmax(0, 1fr) 9.5rem 7.5rem;
   align-items: center;
   column-gap: 1rem;
 }
 .row > [data-slot="field-error"] {
   grid-column: 1 / -1;
   justify-self: end;
+}
+.beside {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+  font-variant-numeric: tabular-nums;
+}
+.hint,
+.result {
+  font-size: var(--lz-text-control);
+}
+.hint {
+  color: var(--muted-foreground);
 }
 .changes {
   width: 100%;
@@ -53,6 +66,10 @@
 @media (max-width: 40rem) {
   .row {
     grid-template-columns: minmax(0, 1fr) 7.5rem;
+    row-gap: 0.25rem;
+  }
+  .beside {
+    grid-column: 2;
   }
 }
 .group:first-of-type {
