@@ -1,6 +1,8 @@
+import { nearestContractUnits } from "@lazuli/domain";
 import type { LedgerEnrollment } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
-import type { LedgerContext } from "./student-ledger-context.js";
+import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
+import type { Facts } from "./student-ledger-facts.js";
 import { toDateOnly } from "./shared.js";
 
 /** How a charge belongs to an enrollment: by its contract, or by the enrollment itself. */
@@ -48,4 +50,56 @@ export async function recordEnrollment(
       enrollments: { create: classes.map((stay) => ({ enrollmentId: stay.id })) },
     },
   });
+}
+
+/** A tuition after the last day takes the period to it, and undoing brings the day back. */
+export async function writePeriods(
+  { database, studentId, actor }: LedgerContext,
+  { before, wanted }: { before: Facts; wanted: Facts },
+): Promise<void> {
+  const known = new Map(before.enrollments.map((row) => [row.id, row.end]));
+  for (const { id, start, end } of wanted.enrollments) {
+    if (!known.has(id) || known.get(id) === end) continue;
+    const endsOn = toDateOnly(end);
+    await database.registration.updateMany({
+      where: { id, studentId },
+      data: { endsOn, updatedById: actor.id },
+    });
+    await database.contract.updateMany({
+      where: { studentId, OR: [{ id }, { registrationId: id }] },
+      data: {
+        endsOn,
+        ...(end > start && { durationMonths: nearestContractUnits({ start, end }) }),
+      },
+    });
+  }
+}
+
+const asksFee = (side: ChargePlan["now"]): boolean =>
+  side?.kind === "ENROLLMENT_FEE" && !side.canceled;
+
+/** The fee is printed in the contract, so there is one, in as many installments as agreed. */
+export async function assertOneFee(
+  { database }: LedgerContext,
+  plans: ChargePlan[],
+): Promise<void> {
+  const contractIds = plans.flatMap(({ now, wanted, enrollment }) =>
+    asksFee(wanted) &&
+    enrollment?.contractId &&
+    !(asksFee(now) && now?.enrollmentId === wanted?.enrollmentId)
+      ? [enrollment.contractId]
+      : [],
+  );
+  for (const contractId of new Set(contractIds)) {
+    const fees = await database.order.count({
+      where: {
+        contractId,
+        kind: "ENROLLMENT_FEE",
+        cancelledAt: null,
+        installments: { some: { deletedAt: null, waivedAt: null } },
+      },
+    });
+    if (fees > 1)
+      throw badRequest("Este contrato já tem taxa de matrícula. Altere o valor ou o vencimento.");
+  }
 }

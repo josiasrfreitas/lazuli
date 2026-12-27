@@ -22,9 +22,14 @@ export function assertStillOwed(
   wanted: Facts,
 ): void {
   for (const charge of wanted.charges) {
-    const now = ledger.charges.find(({ id }) => id === charge.id);
-    const receipt = now && added(now, charge);
-    if (!now || !receipt || !charge.settled?.pending) continue;
+    // One entered already paid owed what it would without the money.
+    const now = ledger.charges.find(({ id }) => id === charge.id) ?? {
+      ...charge,
+      receipts: [],
+      settled: null,
+    };
+    const receipt = added(now, charge);
+    if (!receipt || !charge.settled?.pending) continue;
     const before = settledOrNothing(now);
     const { lateFee, interest, pending } = charge.settled;
     const sent = lateFee + interest + pending - before.lateFee - before.interest;

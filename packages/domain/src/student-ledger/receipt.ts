@@ -308,3 +308,31 @@ export function withoutReceipts<T extends LedgerFacts>(ledger: T, chargeId: stri
     ),
   };
 }
+
+/**
+ * A new charge that was already paid. The money is read as it would be on the charge itself, with
+ * the usual answer for what the agreement does not explain.
+ */
+export function withPaidAddition<T extends LedgerFacts>(
+  ledger: T,
+  { chargeId, apart, ...receipt }: Receipt & { chargeId: string; apart: NewReceipt["apart"] },
+): T {
+  const charge = ledger.charges.find(({ id }) => id === chargeId);
+  if (!charge) return ledger;
+  const expected = expectedOn(accountOf(ledger, charge), receipt.on);
+  const reading = readReceipt({
+    expected,
+    received: receipt.cents,
+    typedFee: null,
+    withoutFees: false,
+  });
+  const answer = reading.answers[0] ?? null;
+  return withReceipt(ledger, charge, {
+    ...receipt,
+    apart,
+    expected,
+    reading,
+    answer,
+    agreeFrom: null,
+  });
+}

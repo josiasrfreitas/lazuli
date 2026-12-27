@@ -1,7 +1,7 @@
 import type { SettlementHistory } from "@lazuli/domain";
 import { z } from "zod";
 import { civilDateSchema } from "./civil-date.js";
-import { orderKindSchema, paymentMethodSchema } from "./finance.js";
+import { orderKindSchema, payerCreateInputSchema, paymentMethodSchema } from "./finance.js";
 
 const MAX_CENTS = 2_147_483_647;
 const MAX_TEXT = 120;
@@ -10,6 +10,9 @@ const MAX_ROWS = 500;
 const MAX_ENROLLMENTS = 50;
 const MAX_CLASSES = 20;
 const MAX_CARD_TIMES = 99;
+const MAX_BOOKS = 20;
+const MIN_REASON = 3;
+const MAX_AGREEMENT = 5000;
 const FULL_PCT = 100;
 const id = z.string().uuid();
 const cents = z.number().int().nonnegative().max(MAX_CENTS);
@@ -353,6 +356,35 @@ const refundSchema = z
   })
   .strict();
 
+/**
+ * A book of the catalog sold with its new charges. Without any charge it is given for free, and
+ * says why. A book out of the catalog is only a charge with its name.
+ */
+const bookSaleSchema = z
+  .object({
+    stageId: id,
+    chargeIds: z.array(id).max(MAX_ROWS),
+    /** Of a free book; any other belongs where its charges do. */
+    enrollmentId: id.nullable().optional(),
+    scholarshipAgreement: z
+      .string()
+      .trim()
+      .min(MIN_REASON, "Escreva por que o livro é de graça.")
+      .max(MAX_AGREEMENT, "Use até 5.000 caracteres.")
+      .optional(),
+  })
+  .strict()
+  .refine(
+    ({ chargeIds, scholarshipAgreement }) =>
+      chargeIds.length === 0
+        ? scholarshipAgreement !== undefined
+        : scholarshipAgreement === undefined,
+    {
+      path: ["scholarshipAgreement"],
+      message: "Só o livro sem cobrança leva motivo, e precisa dele.",
+    },
+  );
+
 /** The whole result of one task, exactly as the list previewed it. All of it is saved, or none. */
 export const saveStudentLedgerInputSchema = z
   .object({
@@ -369,7 +401,9 @@ export const saveStudentLedgerInputSchema = z
       .strict(),
     charges: z
       .object({
-        put: z.array(ledgerChargeSchema).max(MAX_ROWS),
+        put: z
+          .array(ledgerChargeSchema)
+          .max(MAX_ROWS, `São no máximo ${MAX_ROWS} cobranças por vez. Lance em partes.`),
         remove: z.array(id).max(MAX_ROWS),
       })
       .strict(),
@@ -393,8 +427,15 @@ export const saveStudentLedgerInputSchema = z
     refunds: z.array(refundSchema).max(MAX_ROWS).optional(),
     /** Who pays the new charges when the ledger has no payer. */
     payerId: id.optional(),
+    /** The same, for someone who is not on record yet. */
+    newPayer: payerCreateInputSchema.optional(),
+    books: z.array(bookSaleSchema).max(MAX_BOOKS).optional(),
   })
-  .strict();
+  .strict()
+  .refine(({ payerId, newPayer }) => !payerId || !newPayer, {
+    path: ["newPayer"],
+    message: "Escolha um pagador já cadastrado ou cadastre outro, não os dois.",
+  });
 
 /** Undoes a change, or redoes one that was undone; `SINCE` goes back to before it. */
 export const revertStudentLedgerInputSchema = z

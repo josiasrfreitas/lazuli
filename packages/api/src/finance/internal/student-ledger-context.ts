@@ -1,6 +1,7 @@
 import { saoPauloDateOnly, type SettlementHistory } from "@lazuli/domain";
 import type { LedgerCharge, LedgerEnrollment, SaveStudentLedgerInput } from "@lazuli/validators";
 import type { Target } from "./student-ledger-funding.js";
+import type { SoldBook } from "./student-ledger-books.js";
 import type { FinanceDatabase } from "./shared.js";
 
 export type LedgerActor = { id: string; name: string };
@@ -16,6 +17,11 @@ export type LedgerContext = {
   payerId: string | undefined;
   refunds: NonNullable<SaveStudentLedgerInput["refunds"]>;
   payments: NonNullable<SaveStudentLedgerInput["payments"]>;
+  books: NonNullable<SaveStudentLedgerInput["books"]>;
+  /** Filled along the way: what `books` sold. */
+  sold: SoldBook[];
+  /** Filled along the way: the order a new charge goes into, by charge or by what they share. */
+  orders: Map<string, string>;
 };
 /** One charge that has to end as `wanted`; null is without the charge. */
 export type ChargePlan = {
@@ -35,7 +41,7 @@ const MIN_REASON = 3;
 export function ledgerContext(
   database: FinanceDatabase,
   input: Pick<LedgerContext, "studentId" | "actor" | "now" | "text"> &
-    Partial<Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments">>,
+    Partial<Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments" | "books">>,
 ): LedgerContext {
   return {
     database,
@@ -47,5 +53,8 @@ export function ledgerContext(
     payerId: input.payerId,
     refunds: input.refunds ?? [],
     payments: input.payments ?? [],
+    books: input.books ?? [],
+    sold: [],
+    orders: new Map(),
   };
 }
