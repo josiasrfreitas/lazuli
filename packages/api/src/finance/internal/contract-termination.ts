@@ -8,6 +8,7 @@ import type { StudentSituation } from "@lazuli/domain";
 import type { Prisma } from "@lazuli/db";
 import { DEFAULT_TERMINATION_FEE_PCT, type ContractTerminationConfirm } from "@lazuli/validators";
 import { endEnrollment } from "../../enrollment/end.js";
+import type { PreviousExit } from "../../enrollment/reopen.js";
 import { lockStudentContracts } from "../../students/lock.js";
 import { hasEffectiveEnrollment } from "../../students/status-options.js";
 import { setStudentStatus } from "../../students/status.js";
@@ -488,16 +489,19 @@ async function persistTermination(input: {
   const { kind, effectiveDate, settlement } = terms;
   await waiveOpenInstallments({ database, preview, values, terms, now, staffUserId });
   const known = await studentRecordIds(database, contract.studentId);
+  const previousExits: PreviousExit[] = [];
   for (const { id, earliestExitDate: earliest } of preview.enrollments)
     if (values.enrollmentIds.includes(id))
-      await endEnrollment({
-        database,
-        enrollmentId: id,
-        reason: kind === "PAUSE" ? "SUSPENDED" : "DROPPED",
-        effectiveDate: toDateOnly(effectiveDate > earliest ? effectiveDate : earliest),
-        staffUserId,
-        now,
-      });
+      previousExits.push(
+        await endEnrollment({
+          database,
+          enrollmentId: id,
+          reason: kind === "PAUSE" ? "SUSPENDED" : "DROPPED",
+          effectiveDate: toDateOnly(effectiveDate > earliest ? effectiveDate : earliest),
+          staffUserId,
+          now,
+        }),
+      );
   const studentStatus = studentStatusAfterTermination(preview.student, {
     kind,
     enrollmentsKept: preview.enrollments.length - values.enrollmentIds.length,
@@ -526,6 +530,7 @@ async function persistTermination(input: {
         settlementOrderId,
         studentStatus,
         known,
+        previousExits,
         actorId: staffUserId,
         recordedAt: now.toISOString(),
       },
@@ -534,12 +539,12 @@ async function persistTermination(input: {
   return studentStatus;
 }
 
-/** What already existed, so undoing can tell what came later. */
+/** What already existed, removed records included, so undoing can tell what came later. */
 async function studentRecordIds(
   database: FinanceDatabase,
   studentId: string,
 ): Promise<{ contracts: string[]; enrollments: string[] }> {
-  const where = { studentId, deletedAt: null };
+  const where = { studentId, deletedAt: {} };
   const contracts = await database.contract.findMany({ where, select: { id: true } });
   const enrollments = await database.enrollment.findMany({ where, select: { id: true } });
   return { contracts: contracts.map(({ id }) => id), enrollments: enrollments.map(({ id }) => id) };

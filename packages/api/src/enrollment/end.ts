@@ -2,6 +2,8 @@ import type { PlacementReviewDatabase } from "@lazuli/db/semester-placement-revi
 import { cancelScheduledEntries } from "./cancel-scheduled-entries.js";
 import { closeEnrollment, type CloseEnrollmentReason } from "./close.js";
 import type { EnrollmentDatabase } from "./data.js";
+import { dateOnlyUtc } from "./effective-date.js";
+import type { PreviousExit } from "./reopen.js";
 
 type EndInput = {
   database: EnrollmentDatabase & PlacementReviewDatabase;
@@ -15,9 +17,21 @@ type EndInput = {
 /**
  * Ends an enrollment because the student is leaving, whatever was scheduled for it: a later
  * departure is replaced by this one, and a move to another class no longer happens.
+ * Returns how it was, so that the operation can be undone.
  */
-export async function endEnrollment(input: EndInput): Promise<void> {
+export async function endEnrollment(input: EndInput): Promise<PreviousExit> {
   const { database, enrollmentId, now, staffUserId } = input;
+  const { exitDate, exitReason, progressRecords } = await database.enrollment.findUniqueOrThrow({
+    where: { id: enrollmentId },
+    select: {
+      exitDate: true,
+      exitReason: true,
+      progressRecords: {
+        where: { deletedAt: null },
+        select: { id: true, endDate: true, endReason: true },
+      },
+    },
+  });
   await cancelScheduledEntries(database, {
     entries: { sourceEnrollmentId: enrollmentId },
     reason: "Matrícula encerrada antes da mudança de turma.",
@@ -34,13 +48,19 @@ export async function endEnrollment(input: EndInput): Promise<void> {
     where: { ...scheduled, kind: { in: ["ENTRY", "RETURN"] } },
     data: { status: "APPLIED" },
   });
-  const { exitDate } = await database.enrollment.findUniqueOrThrow({
-    where: { id: enrollmentId },
-    select: { exitDate: true },
-  });
   await (exitDate
     ? bringExitForward(input, exitDate)
     : closeEnrollment({ ...input, allowPast: true }));
+  return {
+    enrollmentId,
+    exitDate: civilDate(exitDate),
+    exitReason,
+    progress: progressRecords.map((row) => ({ ...row, endDate: civilDate(row.endDate) })),
+  };
+}
+
+function civilDate(date: Date | null): string | null {
+  return date && dateOnlyUtc(date);
 }
 
 /** A transfer dated ahead has already closed the enrollment at that later date. */
