@@ -92,7 +92,11 @@ void test("the same book sold twice at the same time is one sale, and another on
       const sale = (extra: Partial<SaveStudentLedgerInput> = {}): SaveStudentLedgerInput => {
         const values = request();
         const chargeIds = values.charges.put.map(({ id }) => id);
-        return { ...values, books: [{ stageIds: [stageId], chargeIds }], ...extra };
+        return {
+          ...values,
+          books: [{ stageIds: [stageId], chargeIds, seenPriceCents: null }],
+          ...extra,
+        };
       };
       const sales = (): Promise<number> =>
         db.materialOrder.count({ where: { stageId, order: { deletedAt: null } } });

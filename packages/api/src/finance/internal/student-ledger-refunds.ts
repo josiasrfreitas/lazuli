@@ -118,20 +118,27 @@ async function restoreHoldings(
   });
 }
 
-/** Money given back keeps the receipt, its late fee and its interest: it did happen. */
+/**
+ * Money given back keeps the receipt, its late fee and its interest: it did happen. Null when it
+ * did not change; otherwise the charges it still has to be settled on, once they are written.
+ */
 export async function writeRefunds(
   context: LedgerContext,
   sides: { now: Side; wanted: Side }[],
-): Promise<boolean> {
+): Promise<string[] | null> {
   const now = { charges: sides.flatMap((side) => side.now.charges) };
   const wanted = { charges: sides.flatMap((side) => side.wanted.charges) };
-  const given = await giveBack(context, { now, wanted });
-  const flipped: string[] = [];
+  const settled = await giveBack(context, { now, wanted });
+  const returned: string[] = [];
   if (context.refunds.length === 0)
-    for (const pair of resized(now, wanted)) flipped.push(...(await flipRefunds(context, pair)));
-  await restoreHoldings(context, flipped);
-  const installmentIds = [...new Set([...given, ...flipped])];
-  if (installmentIds.length === 0) return false;
+    for (const pair of resized(now, wanted)) {
+      const isBack = pair.after.cents > pair.before.cents;
+      (isBack ? returned : settled).push(...(await flipRefunds(context, pair)));
+    }
+  if (context.refunds.length === 0) await restoreHoldings(context, [...settled, ...returned]);
+  if (settled.length + returned.length === 0) return null;
+  const installmentIds = [...new Set(settled)];
   await settleRefund(context.database, { installmentIds, staffUserId: context.actor.id });
-  return true;
+  // Money that comes back was of the charge as it was, and that comes back only after it.
+  return [...new Set(returned)];
 }

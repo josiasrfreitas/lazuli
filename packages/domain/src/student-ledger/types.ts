@@ -30,6 +30,8 @@ export type Extended = {
   owed: number;
   /** Interest counts again from this day. */
   from: string;
+  /** Late fee and interest given up on that day; absent when nothing was. */
+  forgiven?: number | undefined;
 };
 
 export type Charge = {

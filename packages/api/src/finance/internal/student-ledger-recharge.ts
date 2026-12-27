@@ -1,0 +1,40 @@
+import { sameFacts } from "@lazuli/domain/student-ledger";
+import { reconcileLaterFacts } from "./settlement-corrections.js";
+import { loadSettlementItems } from "./settlement-data.js";
+import { persistReplay, replaySettlement } from "./settlement-replay.js";
+import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
+
+const FIRST = new Date(0);
+
+const keepsReceipts = ({ now, wanted, sent, targets }: ChargePlan): boolean =>
+  Boolean(now?.settled && wanted?.settled) &&
+  sent.length === 0 &&
+  targets.length === 0 &&
+  sameFacts(now?.receipts, wanted?.receipts);
+
+/** The same receipts, divided in another way because the charge itself is another. */
+export function isRecharged(plan: ChargePlan): boolean {
+  const { now, wanted } = plan;
+  return !wanted?.extended && keepsReceipts(plan) && !sameFacts(now?.settled, wanted?.settled);
+}
+
+/** Going back to an agreement made over receipts that stay; it charges them again by itself. */
+export function isAgreedAgain({ reverting }: LedgerContext, plan: ChargePlan): boolean {
+  const { now, wanted } = plan;
+  const extended = wanted?.extended;
+  if (!reverting || !extended || !keepsReceipts(plan)) return false;
+  return !sameFacts(now?.extended, extended) && wanted.receipts.every(({ on }) => on < extended.on);
+}
+
+/** Enters every receipt of the charges again, in order, with what was chosen on each one. */
+export async function replayReceipts(
+  { database, actor, now }: LedgerContext,
+  installmentIds: string[],
+): Promise<void> {
+  const staffUserId = actor.id;
+  for (const before of await loadSettlementItems(database, installmentIds)) {
+    const { item: after, misfits } = replaySettlement(before, { since: FIRST });
+    if (misfits.length === 0) await persistReplay(database, { before, after, staffUserId, now });
+  }
+  await reconcileLaterFacts(database, { installmentIds, staffUserId });
+}

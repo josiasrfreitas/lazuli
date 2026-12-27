@@ -18,6 +18,8 @@ export type LedgerContext = {
   payerId: string | undefined;
   /** New money is all of one payer; undoing may touch what several payments did. */
   onePayer: boolean;
+  /** Going back to what there already was, so what was agreed then is agreed again. */
+  reverting: boolean;
   refunds: NonNullable<SaveStudentLedgerInput["refunds"]>;
   payments: NonNullable<SaveStudentLedgerInput["payments"]>;
   books: NonNullable<SaveStudentLedgerInput["books"]>;
@@ -60,7 +62,7 @@ export function ledgerContext(
   input: Pick<LedgerContext, "studentId" | "actor" | "now" | "text"> &
     Partial<
       Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments" | "books" | "sales"> &
-        Pick<LedgerContext, "onePayer">
+        Pick<LedgerContext, "onePayer" | "reverting">
     > & { risks?: LedgerContext["risks"] | undefined },
 ): LedgerContext {
   return {
@@ -72,6 +74,7 @@ export function ledgerContext(
     text: input.text.length < MIN_REASON ? "Alteração no financeiro do aluno" : input.text,
     payerId: input.payerId,
     onePayer: input.onePayer ?? false,
+    reverting: input.reverting ?? false,
     refunds: input.refunds ?? [],
     payments: input.payments ?? [],
     books: input.books ?? [],

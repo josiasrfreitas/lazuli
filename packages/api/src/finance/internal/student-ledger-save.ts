@@ -481,7 +481,14 @@ export async function revertStudentLedger(
   if (!first) throw badRequest("Esta alteração já foi desfeita.");
   const goals = await otherReversals(request, changes);
   const text = `${first.undone ? "Refeito" : "Desfeito"}: ${first.text}`;
-  const context = ledgerContext(database, { studentId, actor, now, text, risks: null });
+  const context = ledgerContext(database, {
+    studentId,
+    actor,
+    now,
+    text,
+    risks: null,
+    reverting: true,
+  });
   const redone = first.undone;
   // Before the charges come back, or the book would find itself already sold.
   if (redone) await flipBooks(context, first);

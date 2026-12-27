@@ -425,8 +425,10 @@ void test("more time keeps the interest until today, and a corrected date never 
     await page.change(late, { due, extended: { on: TODAY, owed: interest, from: due } });
     assert.equal(page.ledger.balances[late], 30_000 + interest);
     await assertUndoes(page, before);
-    await assert.rejects(page.change(late, { due: "2026-02-20" }), /Tire o prazo antes/);
-    await page.reload();
+    // The day of the agreement was typed wrong: it is still one, now until the other date.
+    const later = "2026-02-20";
+    await page.change(late, { due: later, extended: { on: TODAY, owed: interest, from: later } });
+    assert.equal(page.ledger.balances[late], 30_000 + interest);
     await page.change(late, { due: "2025-12-31", extended: null });
     await page.change(late, { due });
     assert.equal(page.ledger.balances[late], 30_000);

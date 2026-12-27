@@ -67,6 +67,7 @@ type HoldingRow = {
 };
 export type ChargeRow = {
   id: string;
+  orderId: string;
   kind: LedgerCharge["kind"];
   registrationId: string | null;
   contractId: string | null;
@@ -268,6 +269,7 @@ const receiptsJson = Prisma.sql`
 const chargesJson = ({ chargeIds }: Pick<Reader, "chargeIds">): Prisma.Sql => Prisma.sql`
       'charges', (select coalesce(json_agg(json_build_object(
         'id', installment.id,
+        'orderId', "order".id,
         'kind', "order".kind,
         'registrationId', (select id from registration where id = "order".registration_id),
         'contractId', "order".contract_id,

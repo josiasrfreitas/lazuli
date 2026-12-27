@@ -39,6 +39,9 @@ export function ledgerDetails(
     planned: Object.fromEntries(
       rows.charges.flatMap(({ id, planned }) => (planned ? [[id, planned]] : [])),
     ),
+    sales: Object.fromEntries(
+      rows.charges.flatMap(({ id, kind, orderId }) => (kind === "TUITION" ? [] : [[id, orderId]])),
+    ),
     chargePayers: Object.fromEntries(
       rows.charges.flatMap(({ id, payer }) => (payer ? [[id, payer]] : [])),
     ),
