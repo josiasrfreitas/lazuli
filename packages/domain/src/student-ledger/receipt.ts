@@ -4,6 +4,7 @@ import { withTermFrom } from "./terms.js";
 import {
   NOTHING_SETTLED,
   type Charge,
+  type Credit,
   type LedgerFacts,
   type Receipt,
   type Settled,
@@ -97,8 +98,9 @@ function lateReading({ expected, received, typedFee, withoutFees }: ReadingInput
 /** The amount and the day are facts. This says what they mean under the agreement. */
 export function readReceipt(input: ReadingInput): ReceiptReading {
   const { expected, received } = input;
-  if (expected.late) return lateReading(input);
-  const { base, punctual, total } = expected;
+  const { base, punctual, total, lateFee, interest } = expected;
+  // Interest kept from before is owed even while the new date has not come.
+  if (expected.late || lateFee + interest > 0) return lateReading(input);
   if (received > base)
     return { ...EMPTY, case: "above", extra: received - base, answers: ["next", "keep"] };
   if (received >= total) {
@@ -128,7 +130,7 @@ function settledBy({ reading, answer, expected, cents }: NewReceipt): Settled {
   const { lateFee, interest, extra } = reading;
   const fees = answer === "open" || (extra > 0 && answer === "fee");
   const keptDiscount = reading.case === "late-discount";
-  const owedFees = expected.late ? expected.lateFee + expected.interest : 0;
+  const owedFees = expected.lateFee + expected.interest;
   // Forgiven fees were never charged: they do not lower what the charge itself is worth.
   const short = Math.max(0, expected.base - reading.punctual - cents);
   return {
@@ -179,16 +181,7 @@ export function withReceipt<T extends LedgerFacts>(
   charges = charges.map((row) => (row.id === charge.id ? paid : row));
   const enrollment = enrollmentOf(charge, enrollments);
   if (answer === "next" && enrollment) {
-    const credit = { from: charge.id, cents: reading.extra };
-    const next = nextCharge(ledger, charge);
-    if (next)
-      charges = charges.map((row) =>
-        row.id === next.id ? { ...row, credits: [...row.credits, credit] } : row,
-      );
-    else
-      enrollments = enrollments.map((item) =>
-        item.id === enrollment.id ? { ...item, credits: [...item.credits, credit] } : item,
-      );
+    ({ charges, enrollments } = withCredit({ charges, enrollments }, charge, reading.extra));
   }
   if (answer === "later")
     charges = [
@@ -217,6 +210,18 @@ export function withReceipt<T extends LedgerFacts>(
     enrollments = enrollments.map((item) => (item.id === enrollment.id ? agreed : item));
   }
   return { ...ledger, charges, enrollments };
+}
+
+/** Money above this charge goes to the next tuition, or waits in the enrollment to be given back. */
+export function withCredit<T extends LedgerFacts>(ledger: T, charge: Charge, cents: number): T {
+  const credit = { from: charge.id, cents };
+  const next = nextCharge(ledger, charge);
+  const add = <R extends { id: string; credits: Credit[] }>(rows: R[], id: string): R[] =>
+    rows.map((row) => (row.id === id ? { ...row, credits: [...row.credits, credit] } : row));
+  if (next) return { ...ledger, charges: add(ledger.charges, next.id) };
+  return charge.enrollmentId
+    ? { ...ledger, enrollments: add(ledger.enrollments, charge.enrollmentId) }
+    : ledger;
 }
 
 /** The tuition that takes what was paid above this charge. */

@@ -12,19 +12,22 @@ import {
   openTuition,
   readReceipt,
   receivedOf,
+  surplusOf,
+  surplusTargets,
   termsAt,
   withReceipt,
+  withSpreadReceipt,
   withoutReceipts,
   type Charge,
   type Expected,
-  type ReceiptAnswer,
   type ReceiptReading,
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Choice, DateBox, Field, MethodPick, Money } from "./inputs";
 import { Line, Notice, Panel } from "./panel";
-import { answerOptions, readingQuestion, readingWords } from "./reading";
+import { Elsewhere } from "./receive-elsewhere";
+import { answerOptions, readingQuestion, readingWords, type PanelAnswer } from "./reading";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
 import { chargeLabel, nameOf, plural } from "./texts";
 import styles from "./panel.module.css";
@@ -34,12 +37,13 @@ const USUAL_METHOD = "PIX";
 
 type Named = { id: "fees" | "base" | "on-time"; label: string; cents: number };
 /** The amounts that make sense for that day, so nobody has to do the math. */
-function likely({ base, punctual, late, total }: Expected): Named[] {
+function likely({ base, punctual, total }: Expected): Named[] {
   const list: Named[] = [];
-  if (late && total !== base) list.push({ id: "fees", label: copyPt.ledgerWithFees, cents: total });
+  const fees = total > base;
+  if (fees) list.push({ id: "fees", label: copyPt.ledgerWithFees, cents: total });
   list.push({
     id: "base",
-    label: late ? copyPt.ledgerWithoutFees : copyPt.ledgerFullAmount,
+    label: fees ? copyPt.ledgerWithoutFees : copyPt.ledgerFullAmount,
     cents: base,
   });
   if (punctual > 0)
@@ -85,6 +89,7 @@ function Split({
 }
 
 type Form = ReturnType<typeof useReceipt>;
+const FIRST_TARGET = 2;
 /** What came in, and what it means: the whole state of the panel. */
 function useReceipt(saved: Charge, editing: boolean) {
   const ledger = useLedger();
@@ -92,7 +97,7 @@ function useReceipt(saved: Charge, editing: boolean) {
   const newId = useNewIds();
   // Correcting a payment is registering it again, starting from what is written.
   const base = editing ? withoutReceipts(ledger, saved.id) : ledger;
-  const charge = base.charges.find(({ id }) => id === saved.id) ?? saved;
+  const charge: Charge = base.charges.find(({ id }) => id === saved.id) ?? saved;
   const enrollment = enrollmentOf(charge, base.enrollments);
   const last = editing ? saved.receipts.at(-1) : undefined;
   const usual = ledger.methods.some(({ code }) => code === USUAL_METHOD) ? USUAL_METHOD : null;
@@ -101,7 +106,8 @@ function useReceipt(saved: Charge, editing: boolean) {
   const [touched, setTouched] = useState(editing);
   const [method, setMethod] = useState(last ? last.method : usual);
   const [fee, setFee] = useState<number | null>(null);
-  const [picked, setPicked] = useState<ReceiptAnswer | null>(null);
+  const [picked, setPicked] = useState<PanelAnswer | null>(null);
+  const [elsewhere, setElsewhere] = useState<readonly string[]>([]);
   const [withoutFees, setWithoutFees] = useState(false);
   const [agree, setAgree] = useState(false);
   const [withLate, setWithLate] = useState(false);
@@ -112,13 +118,19 @@ function useReceipt(saved: Charge, editing: boolean) {
   const expected = expectedOn(charge, enrollment, weekend && onTime ? charge.due : on);
   const cents = touched ? typed : expected.total;
   const reading = readReceipt({ expected, received: cents ?? 0, typedFee: fee, withoutFees });
-  const chosen = reading.answers.find((id) => id === picked);
-  const answer = chosen ?? (reading.ask ? null : (reading.answers[0] ?? null));
+  const surplus = reading.extra > 0 ? surplusOf(expected, cents ?? 0, withoutFees) : 0;
+  const targets = surplus > 0 ? surplusTargets(base, { except: charge.id, on, surplus }) : [];
+  const answers: PanelAnswer[] =
+    targets.length > 0 ? [...reading.answers, "elsewhere"] : reading.answers;
+  const chosen = answers.find((id) => id === picked);
+  const answer = chosen ?? (reading.ask ? null : (answers[0] ?? null));
+  const taking = targets.filter((target) => elsewhere.includes(target.charge.id));
   const agreed = enrollment ? termsAt(enrollment, charge.due) : null;
   const monthly = agreeableInterest(reading.interest, expected.days, charge.cents);
   const newTerms =
     enrollment !== undefined &&
     charge.kind === "TUITION" &&
+    !charge.extended &&
     answer === "fee" &&
     reading.lateFee + monthly > 0 &&
     (reading.lateFee !== (agreed?.lateFee ?? 0) || reading.interest !== expected.interest);
@@ -128,23 +140,37 @@ function useReceipt(saved: Charge, editing: boolean) {
       )
     : undefined;
   const filled = cents !== null && cents > 0 && on !== "";
-  const undecided = reading.ask && answer === null;
-  const next = filled
-    ? withReceipt(base, charge, {
-        id: newId(0),
-        on,
-        cents,
-        method,
-        reading,
-        answer,
-        expected,
-        agreeFrom: agree && newTerms ? ((withLate ? oldestLate?.due : null) ?? today) : null,
-        apart: {
-          id: newId(1),
-          description: formatMessage(copyPt.ledgerFeesOf, date(charge.due)),
-        },
-      })
-    : null;
+  const undecided =
+    (reading.ask && answer === null) || (answer === "elsewhere" && taking.length === 0);
+  const money = {
+    id: newId(0),
+    on,
+    cents: cents ?? 0,
+    method,
+    expected,
+    apart: { id: newId(1), description: formatMessage(copyPt.ledgerFeesOf, date(charge.due)) },
+  };
+  const spread =
+    filled && answer === "elsewhere"
+      ? withSpreadReceipt(base, charge, {
+          ...money,
+          withoutFees,
+          targets: taking.map((target, index) => ({
+            chargeId: target.charge.id,
+            receiptId: newId(FIRST_TARGET + index),
+          })),
+        })
+      : null;
+  const direct =
+    filled && answer !== "elsewhere"
+      ? withReceipt(base, charge, {
+          ...money,
+          reading,
+          answer,
+          agreeFrom: agree && newTerms ? ((withLate ? oldestLate?.due : null) ?? today) : null,
+        })
+      : null;
+  const next = spread?.ledger ?? direct;
   // Only looking at a charge must not make it look paid.
   const looking =
     !touched && on === today && method === usual && fee === null && picked === null && !agree;
@@ -155,6 +181,12 @@ function useReceipt(saved: Charge, editing: boolean) {
     expected,
     reading,
     answer,
+    answers,
+    targets,
+    surplus,
+    spread,
+    elsewhere: taking.map((target) => target.charge.id),
+    setElsewhere,
     cents,
     on,
     method,
@@ -189,7 +221,7 @@ function useReceipt(saved: Charge, editing: boolean) {
       setTyped(value);
       setFee(null);
       setPicked(null);
-      setWithoutFees(expected.late && id === "base");
+      setWithoutFees(expected.total > expected.base && id === "base");
     },
     setDay: (iso: string) => {
       setOn(iso);
@@ -319,7 +351,8 @@ function Check({
 /** What the button is about to write. */
 function Outcome({ form }: { form: Form }): ReactElement {
   const { charge, enrollment, next, on, undecided } = form;
-  if (undecided) return <>{copyPt.ledgerSayWhatItIs}</>;
+  if (undecided)
+    return <>{form.answer === "elsewhere" ? copyPt.ledgerPickCharge : copyPt.ledgerSayWhatItIs}</>;
   const after = next?.charges.find(({ id }) => id === charge.id);
   if (!after || chargeStatus(after, enrollment, on) !== "partial")
     return <>{copyPt.ledgerWillBePaid}</>;
@@ -390,9 +423,19 @@ function Question({ form }: { form: Form }): ReactElement | null {
         <Choice
           label={question}
           onChange={form.setPicked}
-          options={answerOptions(reading)}
+          options={answerOptions(reading, form.answers)}
           value={answer}
           wrap
+        />
+      ) : null}
+      {answer === "elsewhere" ? (
+        <Elsewhere
+          chosen={form.elsewhere}
+          left={form.spread?.left ?? form.surplus}
+          onChange={form.setElsewhere}
+          shares={form.spread?.shares ?? []}
+          surplus={form.surplus}
+          targets={form.targets}
         />
       ) : null}
       {answer === "fee" ? (

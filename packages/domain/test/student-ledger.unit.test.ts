@@ -8,6 +8,7 @@ import {
   creditOf,
   expectedOn,
   flipChange,
+  giveMoreTime,
   isWeekendDelay,
   ledgerSummary,
   matchDues,
@@ -18,9 +19,11 @@ import {
   reorder,
   rewindTo,
   sameFacts,
+  surplusTargets,
   termsAt,
   withMonthly,
   withReceipt,
+  withSpreadReceipt,
   withTermFrom,
   withTerms,
   withoutReceipts,
@@ -364,4 +367,100 @@ void test("the summary adds what is owed today, not what was agreed", () => {
     [25_633, 1, "jan", 22_500, 22_500],
   );
   assert.equal(summary.oldest?.id, "dez");
+});
+
+function spread(
+  facts: LedgerFacts,
+  id: string,
+  money: { on: string; cents: number; to: string[] },
+): ReturnType<typeof withSpreadReceipt<LedgerFacts>> {
+  const paid = row(facts, id);
+  return withSpreadReceipt(facts, paid, {
+    id: `r-${id}`,
+    on: money.on,
+    cents: money.cents,
+    method: "PIX",
+    expected: expectedOn(paid, facts.enrollments[0], money.on),
+    apart: { id: "apart", description: "" },
+    withoutFees: false,
+    targets: money.to.map((chargeId) => ({ chargeId, receiptId: `r-${chargeId}` })),
+  });
+}
+void test("one payment covers two charges, each with its own discount", () => {
+  const start = ledger();
+  const [first] = surplusTargets(start, { except: "dez", on: "2026-12-10", surplus: 22_500 });
+  // November is older, but January is worth exactly what is left.
+  assert.equal(first?.charge.id, "jan");
+  const { ledger: next, left } = spread(start, "dez", {
+    on: "2026-12-10",
+    cents: 45_000,
+    to: ["jan"],
+  });
+  assert.equal(left, 0);
+  for (const id of ["dez", "jan"]) {
+    assert.equal(chargeStatus(row(next, id), next.enrollments[0], TODAY), "paid");
+    assert.deepEqual(
+      row(next, id).receipts.map(({ cents }) => cents),
+      [22_500],
+    );
+  }
+});
+
+void test("the surplus of a late payment is only what goes beyond late fee and interest", () => {
+  const { ledger: next, left } = spread(ledger(), "dez", {
+    on: "2026-12-12",
+    cents: 35_517,
+    to: ["jan"],
+  });
+  assert.equal(left, 0);
+  assert.deepEqual(
+    [row(next, "dez").settled?.lateFee, row(next, "dez").settled?.interest],
+    [500, 17],
+  );
+  assert.equal(chargeStatus(row(next, "jan"), next.enrollments[0], TODAY), "partial");
+  assert.equal(row(next, "jan").receipts[0]?.cents, 10_000);
+});
+
+void test("what no charge takes is credit, and no cent disappears", () => {
+  const { ledger: next, left } = spread(ledger(), "dez", {
+    on: "2026-12-10",
+    cents: 46_000,
+    to: ["jan"],
+  });
+  assert.equal(left, 1000);
+  assert.equal(row(next, "dez").settled?.excess, 1000);
+  assert.deepEqual(row(next, "fev").credits, [{ from: "dez", cents: 1000 }]);
+  const received = next.charges.flatMap(({ receipts }) => receipts.map(({ cents }) => cents));
+  assert.equal(
+    received.reduce((sum, cents) => sum + cents, 0),
+    46_000,
+  );
+});
+
+void test("more time keeps the interest so far and charges it only once", () => {
+  const agreed = enrollment();
+  const given = giveMoreTime(charge("a", "2026-11-26"), agreed, {
+    due: "2027-01-05",
+    today: TODAY,
+  });
+  assert.deepEqual(given.extended, { on: TODAY, owed: 250, from: "2027-01-05" });
+  const onTime = expectedOn(given, agreed, "2027-01-05");
+  assert.deepEqual([onTime.late, onTime.punctual, onTime.total], [false, 0, 25_250]);
+  const late = expectedOn(given, agreed, "2027-01-08");
+  assert.deepEqual([late.lateFee, late.interest, late.total], [500, 275, 25_775]);
+  const paid = receive(ledger({ charges: [given] }), "a", { on: "2027-01-05", cents: 25_250 });
+  assert.equal(chargeStatus(row(paid, "a"), agreed, TODAY), "paid");
+  assert.equal(row(paid, "a").settled?.interest, 250);
+});
+
+void test("more time after a short payment adds the interest to what is pending", () => {
+  const short = receive(ledger(), "dez", { on: "2026-12-16", cents: 10_550 });
+  const given = giveMoreTime(row(short, "dez"), short.enrollments[0], {
+    due: "2027-01-05",
+    today: TODAY,
+  });
+  assert.equal(given.settled?.pending, 50);
+  assert.equal(expectedOn(given, short.enrollments[0], "2027-01-05").total, 15_050);
+  // The late fee was already paid with the first money.
+  assert.equal(expectedOn(given, short.enrollments[0], "2027-01-06").lateFee, 0);
 });

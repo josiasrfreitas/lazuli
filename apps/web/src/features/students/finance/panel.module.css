@@ -190,6 +190,34 @@
   line-height: 1.4;
 }
 
+/* Few charges are in sight at a time, so the button never goes far. */
+.targets {
+  display: grid;
+  max-height: 11rem;
+  overflow-y: auto;
+}
+
+.target {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: start;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-block: 0.4375rem;
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+.target small {
+  display: block;
+  color: var(--muted-foreground);
+}
+
+.target strong {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
 .pair {
   display: flex;
   flex-wrap: wrap;

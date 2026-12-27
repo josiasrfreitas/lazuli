@@ -6,7 +6,7 @@ import { plural } from "./texts";
 
 /** The amount, explained in one sentence. */
 export function readingWords(reading: ReceiptReading, expected: Expected): string {
-  const { base, days, punctual, lateFee, interest, late, total } = expected;
+  const { base, days, punctual, lateFee, interest, total } = expected;
   const daysText = plural(days, [copyPt.ledgerDayOne, copyPt.ledgerDayMany]);
   switch (reading.case) {
     case "exact":
@@ -16,7 +16,9 @@ export function readingWords(reading: ReceiptReading, expected: Expected): strin
     case "full":
       return formatMessage(copyPt.ledgerReadFull, money(punctual));
     case "late-agreed":
-      return formatMessage(copyPt.ledgerReadAgreed, daysText);
+      return days > 0
+        ? formatMessage(copyPt.ledgerReadAgreed, daysText)
+        : formatMessage(copyPt.ledgerReadKept, money(lateFee + interest));
     case "late-above":
       return formatMessage(copyPt.ledgerReadAbove, money(reading.extra), money(base));
     case "late-bare":
@@ -26,7 +28,7 @@ export function readingWords(reading: ReceiptReading, expected: Expected): strin
     case "above":
       return formatMessage(copyPt.ledgerReadAboveOnTime, money(reading.extra), money(base));
     case "short":
-      return late && total > base
+      return total > base
         ? formatMessage(
             copyPt.ledgerReadShortLate,
             money(reading.missing),
@@ -53,7 +55,10 @@ export function readingQuestion(reading: ReceiptReading): string | null {
   }
 }
 
-const ANSWERS: Record<ReceiptAnswer, string> = {
+/** "elsewhere" is only of the screen: the surplus pays other charges that are open. */
+export type PanelAnswer = ReceiptAnswer | "elsewhere";
+const ANSWERS: Record<PanelAnswer, string> = {
+  elsewhere: copyPt.ledgerOtherCharge,
   open: copyPt.ledgerLeaveOpen,
   forgive: copyPt.ledgerForgive,
   later: copyPt.ledgerChargeApart,
@@ -61,8 +66,11 @@ const ANSWERS: Record<ReceiptAnswer, string> = {
   next: copyPt.ledgerTakeFromNext,
   keep: copyPt.ledgerJustRecord,
 };
-export function answerOptions(reading: ReceiptReading): { id: ReceiptAnswer; label: string }[] {
-  return reading.answers.map((id) => ({
+export function answerOptions(
+  reading: ReceiptReading,
+  answers: readonly PanelAnswer[],
+): { id: PanelAnswer; label: string }[] {
+  return answers.map((id) => ({
     id,
     label:
       reading.case === "late-discount" && id === "forgive"

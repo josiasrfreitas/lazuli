@@ -59,6 +59,11 @@ export function baseOf(charge: Charge, enrollment: LedgerEnrollment | undefined)
   return Math.max(0, charge.cents - discount - creditOf(charge));
 }
 
+/** More time was already the favour: the discount for paying on time does not come on top of it. */
+function punctualityOf(charge: Charge, enrollment: LedgerEnrollment | undefined): number {
+  return charge.extended ? 0 : (termOf(charge, enrollment, "punctuality") ?? 0);
+}
+
 /** What is still open of the charge itself after a payment that did not cover it. */
 export function remainingOf(charge: Charge, enrollment: LedgerEnrollment | undefined): number {
   const last = charge.receipts.at(-1);
@@ -68,7 +73,7 @@ export function remainingOf(charge: Charge, enrollment: LedgerEnrollment | undef
   const { settled } = charge;
   if (!settled) {
     const onTime = last.on <= lastOnTime(charge.due);
-    const punctual = onTime ? (termOf(charge, enrollment, "punctuality") ?? 0) : 0;
+    const punctual = onTime ? punctualityOf(charge, enrollment) : 0;
     return Math.max(0, base - punctual - received);
   }
   const forPrincipal = received - settled.lateFee - settled.interest - settled.excess;
@@ -102,17 +107,23 @@ export function expectedOn(
   const base = partial ? remainingOf(charge, enrollment) : baseOf(charge, enrollment);
   const late = Boolean(on) && on > lastOnTime(charge.due);
   const paidOn = charge.receipts.at(-1)?.on ?? "";
-  const since = partial && paidOn > charge.due ? paidOn : charge.due;
+  const { extended, settled } = charge;
+  const start = extended?.from ?? charge.due;
+  const since = partial && paidOn > start ? paidOn : start;
   const days = late ? Math.max(0, daysBetween(since, on)) : 0;
-  const punctual = partial ? 0 : Math.min(base, termOf(charge, enrollment, "punctuality") ?? 0);
+  const punctual = partial ? 0 : Math.min(base, punctualityOf(charge, enrollment));
   // The late fee is charged once: with the first money that comes in late.
-  const charged = partial && paidOn > lastOnTime(charge.due);
+  const charged = partial && (paidOn > lastOnTime(charge.due) || (settled?.lateFee ?? 0) > 0);
   const agreedFee = late && !charged ? (termOf(charge, enrollment, "lateFee") ?? 0) : 0;
-  const lateFee = agreedFee + (charge.settled?.pending ?? 0);
+  const pending = settled?.pending ?? 0;
+  // After more time was given, what is kept from before is interest.
+  const lateFee = agreedFee + (extended ? 0 : pending);
+  const keptInterest = partial ? pending : (extended?.owed ?? 0);
+  const kept = extended ? keptInterest : 0;
   const monthly = late ? (termOf(charge, enrollment, "interest") ?? 0) : 0;
   const whole = baseOf(charge, enrollment);
   const share = partial && whole > 0 ? base / whole : 1;
-  const interest = Math.round((monthly * share * days) / DAYS_PER_MONTH);
+  const interest = Math.round((monthly * share * days) / DAYS_PER_MONTH) + kept;
   return {
     base,
     punctual,
@@ -120,11 +131,24 @@ export function expectedOn(
     interest,
     days,
     late,
-    total: late ? base + lateFee + interest : base - punctual,
+    total: (late ? base : base - punctual) + lateFee + interest,
   };
 }
 export function monthlyInterest(interest: number, days: number): number {
   return days > 0 ? Math.round((interest * DAYS_PER_MONTH) / days) : interest;
+}
+
+/** More time to pay: what the delay cost so far stays owed, and nothing else runs until `due`. */
+export function giveMoreTime(
+  charge: Charge,
+  enrollment: LedgerEnrollment | undefined,
+  { due, today }: { due: string; today: string },
+): Charge {
+  const owed = expectedOn(charge, enrollment, today).interest;
+  const extended = { on: today, owed, from: due };
+  if (!isPartial(charge, enrollment) || !charge.settled) return { ...charge, due, extended };
+  const settled = { ...charge.settled, pending: charge.settled.pending + owed };
+  return { ...charge, due, extended, settled };
 }
 
 export type ChargeStatus = "paid" | "partial" | "late" | "open" | "canceled";

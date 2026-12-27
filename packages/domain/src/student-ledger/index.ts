@@ -7,3 +7,4 @@ export * from "./credits.js";
 export * from "./receipt.js";
 export * from "./changes.js";
 export * from "./closing.js";
+export * from "./spread.js";

@@ -20,6 +20,16 @@ export type Settled = {
   pending: number;
 };
 
+/** The school gave more time. The interest up to that day is kept, and starts again later. */
+export type Extended = {
+  /** The day it was given. */
+  on: string;
+  /** Interest until then. A short payment moves it to `settled.pending`. */
+  owed: number;
+  /** Interest counts again from this day. */
+  from: string;
+};
+
 export type Charge = {
   id: string;
   kind: LedgerKind;
@@ -35,6 +45,7 @@ export type Charge = {
   canceled: boolean;
   /** Written down after the fact. The terms of the agreement apply all the same. */
   past: boolean;
+  extended?: Extended | null | undefined;
 };
 
 /** A class the student attends from a day on. Changing class never touches the installments. */
