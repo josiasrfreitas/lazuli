@@ -18,7 +18,7 @@ import { STATUS_LABELS } from "./contract-record";
 
 const PARTY_RESULT_LIMIT = 20;
 const STATUS_OPTIONS = Object.entries(STATUS_LABELS).map(([id, label]) => ({ id, label }));
-const MISSING_IDS = { CONTRACT: ["contrato"], CLASS: ["turma"], NONE: [] };
+const MISSING_IDS = { CONTRACT: ["contrato"], CLASS: ["turma"], RENEWAL: ["renovacao"], NONE: [] };
 type PartyRow = { id: string; name: string };
 type PartyResultInput = {
   query: string;
@@ -153,6 +153,7 @@ function missingFilterField({ missing, setFilters }: ContractFilters): TableFilt
     options: [
       { id: "contrato", label: copyPt.noContract },
       { id: "turma", label: copyPt.noClass },
+      { id: "renovacao", label: copyPt.renewal },
     ],
     selected: MISSING_IDS[missing ?? "NONE"],
     onChange: (ids) => setFilters({ falta: ids.at(-1) ?? null }),
@@ -218,6 +219,7 @@ function useContractFilterFields(filters: ContractFilters): TableFilterField[] {
       options: [
         { id: "ACQUIRED", label: copyPt.withRegisteredAcquisition },
         { id: "PLANNED", label: copyPt.contractsBookToBuy },
+        { id: "TO_SET", label: copyPt.bookToSet },
       ],
       selected: filters.materialState ? [filters.materialState] : [],
       onChange: (ids) => filters.setFilters({ material: ids.at(-1) ?? null }),

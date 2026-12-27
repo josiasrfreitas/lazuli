@@ -22,7 +22,13 @@ export type Target =
   | { kind: "close"; id: string }
   | { kind: "log" };
 export type SheetMode = "new" | "fix" | "renew";
-export type SheetTarget = { mode: SheetMode; enrollmentId: string | null; combine?: boolean };
+export type SheetTarget = {
+  mode: SheetMode;
+  enrollmentId: string | null;
+  combine?: boolean;
+  /** The list it was opened from, where closing it goes back to. */
+  back?: string;
+};
 
 type Actions = {
   open: (target: Target) => void;

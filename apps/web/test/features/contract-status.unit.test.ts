@@ -95,6 +95,15 @@ void it("puts beside what is missing the way out of it", () => {
   assert.equal(links.filter((href) => href.includes("material=1")).length, 1);
 });
 
+void it("says beside its contract that a book is still to be chosen, whatever the next one is", () => {
+  const repeats = { ...BOOK, status: "REPEAT" as const };
+  const told = row({ bookToSet: true, materialOutlook: [repeats] });
+  assert.match(show([told]).text, /O que falta\|Livro a definir\|/u);
+  const second = row({ id: "second", bookToSet: true, materialOutlook: [repeats] });
+  const { text } = show([row({ materialOutlook: [repeats] }), second]);
+  assert.equal(text.match(/Livro a definir/gu)?.length, 1);
+});
+
 for (const [status, label] of [
   ["QUITADO", "Quitado"],
   ["SEM_SALDO", "Sem saldo a cobrar"],

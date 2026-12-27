@@ -4,7 +4,7 @@ import { Prisma } from "@lazuli/db/prisma";
 import { saoPauloDateOnly, type ContractFinancialStatus } from "@lazuli/domain";
 
 import type { FinanceDatabase } from "./shared.js";
-import { needsBook } from "./upcoming-material.js";
+import { bookToSet, needsBook } from "./upcoming-material.js";
 
 const PAGE_SIZE = 25;
 
@@ -71,7 +71,7 @@ export type ContractStatusPageOptions = {
   query?: string | undefined;
   payerId?: string | undefined;
   studentId?: string | undefined;
-  materialState?: "ACQUIRED" | "PLANNED" | undefined;
+  materialState?: "ACQUIRED" | "PLANNED" | "TO_SET" | undefined;
   scheduleType?: "REGULAR" | "PERSONALIZED" | "VIP" | undefined;
   startsFrom?: string | undefined;
   endsTo?: string | undefined;
@@ -102,6 +102,7 @@ export function candidateConditions(options: ContractStatusPageOptions): Prisma.
       Prisma.sql`EXISTS (SELECT 1 FROM "Order" o JOIN "MaterialOrder" m ON m.order_id=o.id WHERE o.contract_id=c.id AND o.deleted_at IS NULL AND o.cancelled_at IS NULL)`,
     );
   if (options.materialState === "PLANNED") conditions.push(needsBook(Prisma.sql`c.student_id`));
+  if (options.materialState === "TO_SET") conditions.push(bookToSet());
   const query = normalizeSearch(options.query ?? "");
   if (query) {
     conditions.push(Prisma.sql`(

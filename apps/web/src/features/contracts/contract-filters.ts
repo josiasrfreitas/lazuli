@@ -21,13 +21,14 @@ const parsers = {
   falta: parseAsString,
   pagina: parseAsString,
 };
-const MISSING: Partial<Record<string, "CONTRACT" | "CLASS">> = {
+const MISSING: Partial<Record<string, "CONTRACT" | "CLASS" | "RENEWAL">> = {
   contrato: "CONTRACT",
   turma: "CLASS",
+  renovacao: "RENEWAL",
 };
 type Params = { [K in keyof typeof parsers]: string | null };
 export type ContractFilters = {
-  materialState: "ACQUIRED" | "PLANNED" | undefined;
+  materialState: "ACQUIRED" | "PLANNED" | "TO_SET" | undefined;
   followUp: boolean;
   scheduleType: "REGULAR" | "PERSONALIZED" | "VIP" | undefined;
   search: string;
@@ -36,7 +37,7 @@ export type ContractFilters = {
   startsFrom: string | undefined;
   endsTo: string | undefined;
   status: z.infer<typeof statusSchema> | undefined;
-  missing: "CONTRACT" | "CLASS" | undefined;
+  missing: "CONTRACT" | "CLASS" | "RENEWAL" | undefined;
   page: number;
   setFilters: (patch: Partial<Params>) => void;
   setPage: (page: number) => void;
@@ -57,7 +58,7 @@ export function useContractFilters(): ContractFilters {
   const startsFrom = valid(civilDateSchema, params.vigenciaDe);
   const endsTo = valid(civilDateSchema, params.vigenciaAte);
   const filters = {
-    materialState: z.enum(["ACQUIRED", "PLANNED"]).safeParse(params.material).data,
+    materialState: z.enum(["ACQUIRED", "PLANNED", "TO_SET"]).safeParse(params.material).data,
     followUp: params.acompanhamento === "rematriculas-e-materiais",
     scheduleType: z.enum(["REGULAR", "PERSONALIZED", "VIP"]).safeParse(params.modalidade).data,
     search: (params.busca ?? "").slice(0, CONTRACT_SEARCH_MAX_LENGTH),

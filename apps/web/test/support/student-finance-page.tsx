@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import type { ReactElement } from "react";
+import {
+  AppRouterContext,
+  type AppRouterInstance,
+} from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import type { StudentLedger } from "@lazuli/validators";
 import {
@@ -25,10 +29,14 @@ let unmount: (() => Promise<void>) | undefined;
 /** Reads the page again, as it does when another screen changes the same money. */
 export let refetch: () => void = () => {};
 export let calls: string[] = [];
+/** Where the page sent the person to. */
+export let visited: string[] = [];
+const ROUTER = { push: (href: string) => void visited.push(href) } as unknown as AppRouterInstance;
 export async function closePage(): Promise<void> {
   await unmount?.();
   unmount = undefined;
   calls = [];
+  visited = [];
   clearTypedDrafts();
   forgetVisit();
 }
@@ -49,8 +57,10 @@ export async function openPage(
 ): Promise<void> {
   unmount = await mount(
     <NuqsTestingAdapter hasMemory searchParams={search}>
-      <Reader />
-      <StudentFinance studentId={STUDENT} studentName="Aluna Inventada" />
+      <AppRouterContext.Provider value={ROUTER}>
+        <Reader />
+        <StudentFinance studentId={STUDENT} studentName="Aluna Inventada" />
+      </AppRouterContext.Provider>
     </NuqsTestingAdapter>,
     (path, input) => {
       calls.push(path);
