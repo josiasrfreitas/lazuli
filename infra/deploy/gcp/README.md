@@ -1,13 +1,13 @@
 # Deploy do Lazuli no Cloud Run
 
 O [item de migração](../../../docs/work-items/migracao-aws-google-cloud.md) define os critérios
-de virada e reversão. Estes scripts operam sobre a [infraestrutura Pulumi](../../gcp/).
+de virada e recuperação. Estes scripts operam sobre a [infraestrutura Pulumi](../../gcp/).
 Executar da raiz, em uma revisão aprovada, com operações de infraestrutura e deploy
-serializadas. O deploy inicial mantém a web privada e o worker parado enquanto a AWS atende.
+serializadas. O deploy inicial mantém a web privada e o worker parado enquanto a origem atende.
 
 ## Imagem
 
-O [Dockerfile](../Dockerfile) mantém o alvo padrão da AWS. O alvo `cloud-run` inclui o
+Selecionar o alvo `cloud-run` do [Dockerfile](../Dockerfile) pelo script de build. Ele inclui o
 [Cloud SQL Auth Proxy](https://github.com/GoogleCloudPlatform/cloud-sql-proxy/releases/tag/v2.28.4)
 com checksum fixado. Web, worker e migrações usam o mesmo digest Linux amd64 por ambiente.
 São necessários Docker com Buildx, Bash, Git, jq, Node 22, Pulumi e gcloud.
@@ -112,11 +112,39 @@ validar upload e download autenticados pelo domínio de staging antes da virada.
    preflight. Um sufixo temporário é recusado e por si só não isolaria os efeitos dos
    agendamentos de despesas, matrícula, arquivos, saúde, calendário e planos. A recuperação
    de arquivos pode excluir objetos. Conferir e remover os agendamentos do ensaio ao final.
-4. No corte, suspender produtores, conferir pendências e próximas execuções periódicas,
-   drenar e parar o consumidor AWS antes de habilitar o pool via Pulumi. Verificar
-   registro no Hatchet e resultado de uma tarefa sintética antes de liberar a web.
-   Para reverter, suspender produtores, drenar, voltar o pool a zero, confirmar a saída
-   no Hatchet e reconciliar os dados antes de retomar a origem.
+
+## Ativar o worker no corte
+
+1. Suspender gravações e despachos no ambiente. Conferir pendências e horários dos seis
+   agendamentos. Drenar o consumidor anterior, impedir reinício automático e confirmar
+   sua desconexão no Hatchet. Antes de ativar o destino, concluir a conferência do banco,
+   arquivos e permissões da cópia final. A recuperação de arquivos pode excluir objetos.
+2. Usar a revisão de infraestrutura correspondente ao ambiente. Conferir o digest da web,
+   do Job já concluído e do pool. Confirmar a conta de serviço, o namespace e a presença
+   da versão do segredo do tenant correto sem ler seu conteúdo.
+3. Alterar a escala pelo Pulumi. Com zero, o modelo do worker omite o token. Aumentar só
+   a escala pelo gcloud deixaria a revisão sem credencial. O preview com `--config`
+   também grava o YAML local da stack. Examinar a alteração e impedir applies concorrentes.
+
+```sh
+ambiente=staging
+pulumi -C infra/gcp preview --stack "$ambiente" --config workerCount=1 --diff
+# Prosseguir somente com as alterações esperadas, incluindo a referência ao token.
+pulumi -C infra/gcp up --stack "$ambiente" --config workerCount=1
+```
+
+4. Aguardar a revisão pronta e conferir um único worker conectado ao namespace esperado
+   no Hatchet. O log `Worker starting` precede a confirmação do registro. Conferir as
+   oito tarefas e os seis agendamentos sem forçar execuções periódicas.
+5. Em staging, usar uma conta de teste autorizada para criar uma exportação com dados
+   sintéticos. Conferir uma única execução, o log `Worker job completed`, o estado
+   persistido e o download privado. Validar também a rejeição de outra conta sem acesso.
+   Evitar registrar o conteúdo, os dados do aluno ou os tokens. Retornar staging a zero
+   após o ensaio. Em produção, liberar os produtores só após validar o consumidor.
+6. Se houver divergência, suspender os produtores, drenar o pool e aplicar
+   `workerCount=0` na mesma stack. Confirmar a desconexão e corrigir a causa. Após o
+   corte definitivo, a recuperação usa o último digest compatível e os backups validados
+   no GCP. Manter a escala final no YAML para o próximo deploy.
 
 ## Evidências de staging em 26/12/2026
 
@@ -139,8 +167,8 @@ A primeira contém os scripts administrativos. A segunda inclui Vision e Google 
   criou o marcador de prontidão e o removeu após SIGTERM.
   Com `STORAGE_PROVIDER=gcs`, os testes confirmaram GCS, Vision e somente a configuração
   Google para administradores. Os caminhos antigos de estilo e tiles retornaram 404.
-  Credenciais de Places ausentes deixaram a busca indisponível. Os SDKs AWS continuam na
-  imagem para a origem durante a reversão. A configuração GCP não precisa de chaves AWS.
+  Credenciais de Places ausentes deixaram a busca indisponível. Os SDKs AWS da origem permanecem
+  na imagem. A configuração GCP não precisa de chaves AWS.
 - Com ADC local, a API Vision reconheceu as duas linhas de um JPEG sintético sem dados
   pessoais. Places e Address Validation responderam a uma busca de via pública brasileira.
   O navegador integrado do Orca exibiu a atribuição Google Maps, o mapa e o raio. Ao

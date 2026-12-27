@@ -108,8 +108,8 @@ A promoção é administrativa e separada do build. Antes de automatizá-la,
 isolar o estado de implantação por ambiente, usar outro provedor WIF preso ao
 workflow de promoção e conceder acesso apenas aos serviços Cloud Run,
 às contas de execução e à leitura de imagens do mesmo ambiente. Exigir
-digest publicado para a revisão aprovada, serializar com a implantação AWS
-e suspender o CD de origem antes da virada. Não atribuir à identidade de
+digest publicado para a revisão aprovada, serializar promoções e manter o
+CD de origem suspenso durante a migração. Não atribuir à identidade de
 promoção permissões de editar IAM, de criar provedores WIF ou de ler a
 passphrase das stacks administrativas.
 
@@ -129,6 +129,30 @@ backend de Cloud Run por ambiente sem cache de CDN. Iniciar com staging.
 A configuração `publicWeb=true` limita o ingresso da internet ao balanceador.
 Antes de trocar o A, validar TLS, sessão e respostas com o domínio real e
 resolução local para o IP global. A troca de DNS depende da janela de virada.
+
+## Corte direto e recuperação
+
+Agendar manutenção por ambiente. Congelar escritas, drenar tarefas e parar o
+consumidor AWS. Concluir a cópia e validar dados e recuperação independente no
+GCP conforme o item de migração. Até a troca do A, qualquer falha exige abortar
+a virada e validar a origem antes de retomá-la.
+
+Trocar o A diretamente pelo IPv4 global do GCP. Manter a origem sem atendimento
+e suspender escritas durante a propagação. Não usar ponte, proxy ou encaminhamento
+de tráfego entre nuvens. Clientes com o IP antigo em cache podem ficar sem acesso.
+Conferir A e AAAA nos servidores autoritativos e em resolvedores públicos, TLS e
+respostas por host. Após a troca não há fallback para a AWS. Em falha, suspender
+escritas e consumo, preservar dados e recuperar a revisão, o banco e os arquivos
+no GCP. Reconciliar tarefas e efeitos externos antes de liberar o atendimento.
+
+Após os dois cortes e os backups finais, confirmar a retirada dos workflows AWS
+`deploy.yml`, `infra-apply.yml`, `infra-preview.yml` e `image-check.yml` da branch
+principal. Nos workflows antigos, `CD_TARGET_ENVIRONMENT=paused` ainda permitia
+ações manuais e previews de PR com acesso ao S3. Remover as
+credenciais e variáveis exclusivas da AWS das automações e do ambiente de
+migração, preservando os acessos do proprietário e as chaves de recuperação.
+Verificar a independência da AWS em CI, publicação e runtime antes de informar
+ao proprietário que pode desligá-la pessoalmente. Não excluir recursos AWS.
 
 ## Segredos da origem
 
