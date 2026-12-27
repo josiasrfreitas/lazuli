@@ -79,7 +79,7 @@ function ledgerClass({ id, classId, name, from, to }: StayRow, start?: string): 
 
 function periodOf(frame: Frame, dues: string[]): { start: string; end: string } {
   const { registration, contract } = frame;
-  const created = registration?.createdOn ?? contract?.createdOn ?? "";
+  const created = contract?.createdOn ?? registration?.createdOn ?? "";
   const start = contract?.startsOn ?? registration?.startsOn ?? dues[0] ?? created;
   const end = contract?.endsOn ?? registration?.endsOn ?? dues.at(-1) ?? start;
   return { start, end: end < start ? start : end };
