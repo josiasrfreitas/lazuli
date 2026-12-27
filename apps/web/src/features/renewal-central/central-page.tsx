@@ -61,11 +61,12 @@ const schoolOf = (board: Board): School => {
   return { states, unplaced, seats: [...states.flatMap((state) => state.seats), ...unplaced] };
 };
 
-function Filters({ school }: { school: School | undefined }): ReactElement {
+export function Filters({ school }: { school: School | undefined }): ReactElement {
   const { filter, setFilter } = useLocation();
   const amount = (id: Filter): number => (school ? filterAmount(id, school) : 0);
   return (
-    <div className="max-w-full overflow-x-auto">
+    // Relative, so the hidden texts scroll in here instead of widening the page.
+    <div className="relative max-w-full overflow-x-auto">
       <SegmentedControl
         aria-label={copyPt.renewalShowRooms}
         className="w-max max-w-none *:shrink-0 *:basis-auto"

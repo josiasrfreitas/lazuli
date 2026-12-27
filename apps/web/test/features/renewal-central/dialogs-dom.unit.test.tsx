@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, it } from "node:test";
 
 import copyPt from "../../../src/i18n/pt";
@@ -6,6 +7,8 @@ import { mount, press, settle } from "../../support/trpc-dom.js";
 
 const { CloseMembershipDialog } = await import("../../../src/features/classes/close-dialog.js");
 const { ConflictNotice } = await import("../../../src/features/renewal-central/conflict-notice.js");
+const { Filters } = await import("../../../src/features/renewal-central/central-page.js");
+const { PublishRoom } = await import("../../../src/features/renewal-central/publish.js");
 const { IncludeInSemester } =
   await import("../../../src/features/renewal-central/include-student.js");
 
@@ -50,4 +53,47 @@ void it("shows the form loading while the classes have not arrived", async () =>
   unmount = await mounting;
   const progress = document.querySelector('[role="progressbar"]');
   assert.equal(progress?.getAttribute("aria-label"), copyPt.searchingStudentData);
+});
+
+void it("sends the publication once when the button gets a double click", async () => {
+  type Room = Parameters<typeof PublishRoom>[0];
+  type Ready = Room["publication"]["ready"][number];
+  const semester = { id: ID, startDate: new Date("2085-02-01") };
+  const row = { id: ID, version: 1, studentName: "Aluno Exemplo", warnings: [] };
+  let sent = 0;
+  unmount = await mount(
+    <PublishRoom
+      formation={Object.assign({} as Room["formation"], { semester })}
+      plan={{ id: ID, version: 1, classId: ID } as Room["plan"]}
+      publication={{ ready: [Object.assign({} as Ready, row)], held: 0, obstacles: [] }}
+      today="2084-12-01"
+    />,
+    (path) => {
+      if (path === "semesterOrganization.publish") sent += 1;
+      return { data: path === "semesterOrganization.publish" ? { count: 1, scheduled: [] } : null };
+    },
+  );
+  await settle(() => press("Publicar"));
+  const confirm = [...document.querySelectorAll("button")].find(
+    (button) => button.textContent === copyPt.renewalPublishConfirm,
+  );
+  assert.ok(confirm);
+  await settle(() => {
+    confirm.click();
+    confirm.click();
+  });
+  assert.equal(sent, 1);
+});
+
+void it("keeps the hidden texts of the filters inside the row that scrolls", async () => {
+  unmount = await mount(
+    <NuqsTestingAdapter>
+      <Filters school={undefined} />
+    </NuqsTestingAdapter>,
+    silent,
+  );
+  const hidden = [...document.querySelectorAll(".sr-only")];
+  assert.ok(hidden.length > 0);
+  // They are absolute: without a positioned row, they widen the page on a phone.
+  for (const text of hidden) assert.ok(text.closest(".overflow-x-auto.relative"));
 });
