@@ -192,7 +192,7 @@ function PaidView({
               onClick={() => {
                 if (held) onWithdraw(true);
                 else
-                  save(givenBack(ledger, charge.id), refundText(charge), undefined, {
+                  save(givenBack(ledger, charge.id, { on: today }), refundText(charge), undefined, {
                     refunds: refundOf(charge, today),
                   });
               }}
