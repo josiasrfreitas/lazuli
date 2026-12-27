@@ -523,6 +523,14 @@ void test("one payment covers another student's charge, and goes back whole or n
     });
     await other.reload();
     assert.equal(other.ledger.balances[chargeId], 0);
+    const { fullName } = await scene.tx.student.findUniqueOrThrow({
+      where: { id: page.studentId },
+    });
+    assert.deepEqual(other.ledger.details.payments[receipt.id]?.registeredIn, {
+      studentId: page.studentId,
+      studentName: fullName,
+    });
+    assert.equal(page.ledger.details.payments[receiptId]?.registeredIn, null);
     const payment = await scene.tx.paymentEntry.findUniqueOrThrow({
       where: { id: paymentId },
       include: { allocations: true },
@@ -551,5 +559,54 @@ void test("an amount the books do not confirm is refused, with the difference", 
       page.change(late, { due, extended: { on: TODAY, owed: 1, from: due } }),
       /Nada foi salvo: .*Mensalidade de 15\/02\/2026: prazo dado/,
     );
+  });
+});
+
+void test("a part of a shared payment is removed on the page of whoever it is for", async () => {
+  await scenario(contract, async (scene) => {
+    const { studentId, chargeId } = await sibling(scene);
+    const page = await ledgerPage(scene);
+    const other = await ledgerPage(scene, studentId);
+    const [, soon] = scene.ids as [string, string];
+    const [open] = await scene.service.payerOpenCharges({
+      studentId: page.studentId,
+      payerId: scene.payerId,
+      now,
+    });
+    const nothing = { punctual: 0, lateFee: 0, interest: 0, forgiven: 0, excess: 0, pending: 0 };
+    const receipt = { id: randomUUID(), on: TODAY, cents: 8_000, method: "PIX" };
+    const { wanted } = page.paid({ id: soon, on: TODAY, cents: 27_000 });
+    const others = [{ chargeId, version: open!.version, receipt, settled: nothing }];
+    await page.save(wanted, { others });
+    const shared = lastChange(page.ledger);
+    await other.reload();
+    await other.change(chargeId, { receipts: [], settled: null });
+    assert.equal(other.ledger.balances[chargeId], 8_000);
+    await page.reload();
+    assert.equal(page.ledger.balances[soon], 0);
+    await assert.rejects(page.revert(shared), /acerte primeiro no financeiro dele/);
+    await other.revert(lastChange(other.ledger));
+    assert.equal(other.ledger.balances[chargeId], 0);
+    await page.reload();
+    await page.revert(shared);
+    await other.reload();
+    assert.equal(other.ledger.balances[chargeId], 8_000);
+  });
+});
+
+void test("a save whose answer was lost is found by its command", async () => {
+  await scenario(contract, async (scene) => {
+    const page = await ledgerPage(scene);
+    const [id] = scene.ids as [string];
+    const { studentId } = page;
+    const commandId = randomUUID();
+    const { service } = scene;
+    assert.deepEqual(await service.studentLedgerCommand({ studentId, commandId }), {
+      saved: false,
+    });
+    await page.receive({ id, on: TODAY, cents: 10_000 }, { commandId });
+    assert.deepEqual(await service.studentLedgerCommand({ studentId, commandId }), { saved: true });
+    const other = { studentId: randomUUID(), commandId };
+    assert.deepEqual(await service.studentLedgerCommand(other), { saved: false });
   });
 });

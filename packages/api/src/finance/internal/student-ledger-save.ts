@@ -9,6 +9,7 @@ import {
   type RevertStudentLedgerInput,
   type SaveStudentLedgerInput,
   type StudentLedger,
+  type StudentLedgerCommandInput,
 } from "@lazuli/validators";
 import { lockStudentContracts } from "../../students/lock.js";
 import { badRequest, conflict } from "../../trpc/errors.js";
@@ -46,6 +47,20 @@ const read = (
   studentId: string,
 ): Promise<StudentLedger> => readStudentLedger(database, { studentId, now });
 
+async function holdCommand(database: FinanceDatabase, commandId: string): Promise<void> {
+  await database.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${commandId}, 0))`;
+}
+
+/** Whether a request was saved, once it is no longer running: for when its answer was lost. */
+export async function studentLedgerCommand(
+  database: FinanceDatabase,
+  { studentId, commandId }: StudentLedgerCommandInput,
+): Promise<{ saved: boolean }> {
+  await holdCommand(database, commandId);
+  const saved = await database.studentLedgerCommand.count({ where: { id: commandId, studentId } });
+  return { saved: saved > 0 };
+}
+
 /**
  * One request at a time, and the same request only once: a repeated one finds the ledger as the
  * first left it. Then holds everything of the student that money depends on.
@@ -56,7 +71,7 @@ async function begin(
 ): Promise<{ ledger: StudentLedger; repeated: boolean }> {
   const { database, values, actor, now } = request;
   const { commandId, studentId } = values;
-  await database.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${commandId}, 0))`;
+  await holdCommand(database, commandId);
   const fingerprint = createHash("sha256").update(JSON.stringify(values)).digest("hex");
   const done = await database.studentLedgerCommand.findUnique({ where: { id: commandId } });
   if (done) {
