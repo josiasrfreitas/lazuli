@@ -43,6 +43,7 @@ import {
   type SetupStep,
 } from "./contract-setup-model";
 import { agreementTotal } from "./contract-setup-totals";
+import { LateTerms, PunctualityInReais } from "./contract-late-terms";
 import styles from "./contract-setup.module.css";
 
 const CENTS_PER_REAL = 100;
@@ -119,14 +120,17 @@ function RenewalFirstDueDate({
 export function SetupTuition(
   props: FormProps & { allowEnrollmentFee?: boolean | undefined },
 ): ReactElement {
+  // Only a form that carries the late terms offers them; elsewhere they follow the school.
+  const late = props.fields.interestRatePct !== undefined;
   return (
     <div className={styles.fields}>
       <ContractScholarshipFields {...props}>
         <PriceFields {...props} />
-        <PunctualityField {...props} />
+        {late ? <PunctualityInReais {...props} /> : <PunctualityField {...props} />}
         <TuitionPaymentPlan {...props} />
         {props.allowEnrollmentFee !== false && <EnrollmentFeeField {...props} />}
       </ContractScholarshipFields>
+      {late && <LateTerms {...props} />}
       <TuitionPreview {...props} />
       <SchoolConditions {...props} />
     </div>
@@ -237,16 +241,18 @@ function SchoolConditions({ offer, fields }: FormProps): ReactElement | null {
             %
           </dd>
         </div>
-        <div>
-          <ConditionLabel
-            label={copyPt.interestCharges}
-            help="Taxa mensal cobrada por atraso, proporcional aos dias vencidos e calculada com mês de 30 dias."
-          />
-          <dd>
-            {offer.interestRatePctMonthly.toLocaleString("pt-BR")}
-            {copyPt.percentPerMonthProratedByDay30DayMonth}
-          </dd>
-        </div>
+        {fields.interestRatePct === undefined && (
+          <div>
+            <ConditionLabel
+              label={copyPt.interestCharges}
+              help="Taxa mensal cobrada por atraso, proporcional aos dias vencidos e calculada com mês de 30 dias."
+            />
+            <dd>
+              {offer.interestRatePctMonthly.toLocaleString("pt-BR")}
+              {copyPt.percentPerMonthProratedByDay30DayMonth}
+            </dd>
+          </div>
+        )}
         <div>
           <ConditionLabel
             label={copyPt.rescissoryFine}

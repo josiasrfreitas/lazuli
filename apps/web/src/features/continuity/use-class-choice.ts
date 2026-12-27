@@ -18,6 +18,8 @@ import {
 
 export type ClassChoice = {
   study: Study | undefined;
+  /** Where someone without a class under way starts; it was decided elsewhere. */
+  entry: Continuity["entry"];
   kind: ContinuityKind;
   offered: OfferedClasses;
   room: NextClass | null;
@@ -65,12 +67,14 @@ export function useClassChoice(data: Continuity, start: Start): ClassChoice {
   const nextRoom = recorded
     ? data.classes.find((item) => item.classId === recorded.classKey)
     : room;
-  const from = recorded?.effectiveDate ?? (room && date ? date : data.today);
+  const { entry } = data;
+  const from =
+    recorded?.effectiveDate ?? (room && date ? date : null) ?? entry?.startsOn ?? data.today;
   const situation = data.finance
     ? contractSituation(data.finance.contracts, {
         today: data.today,
         from,
-        through: nextRoom?.semesterEnd ?? null,
+        through: nextRoom?.semesterEnd ?? entry?.semesterEnd ?? null,
         preferredId: contractId,
       })
     : null;
@@ -82,6 +86,7 @@ export function useClassChoice(data: Continuity, start: Start): ClassChoice {
   };
   return {
     study,
+    entry,
     kind: answer.kind,
     offered,
     room,

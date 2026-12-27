@@ -73,9 +73,13 @@ export function initialAnswer(
 /** The stage whose book comes next, for the class chosen. */
 export function targetStageId(
   study: Study | undefined,
-  { kind, room }: { kind: ContinuityKind; room: NextClass | null },
+  {
+    kind,
+    room,
+    entry,
+  }: { kind: ContinuityKind; room: NextClass | null; entry?: Continuity["entry"] },
 ): string | null {
-  if (!study) return null;
+  if (!study) return entry?.stageId ?? null;
   if (study.move?.scheduled) return study.move.stageId;
   if (!room) return study.origin.nextStageId;
   return room.scheduleType === "PERSONALIZED"

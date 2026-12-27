@@ -126,11 +126,24 @@ function assignIssue(errors: Errors, issue: ContractIssue): void {
 }
 
 function assignStandardIssue(errors: Errors, issue: ContractIssue): void {
-  const name = issue.path[0] as keyof ContractFields | "monthlyAmountCents" | "enrollmentFeeCents";
+  const name = issue.path[0] as
+    | keyof ContractFields
+    | "monthlyAmountCents"
+    | "enrollmentFeeCents"
+    | "fixedLateFeeCents"
+    | "interestRatePctMonthly";
   switch (name) {
     case "punctualityDiscountPct": {
       errors.punctualityDiscountPct =
         "Informe um percentual de 0 a 100, com até quatro casas decimais.";
+      break;
+    }
+    case "fixedLateFeeCents": {
+      errors.fixedLateFee = issue.message;
+      break;
+    }
+    case "interestRatePctMonthly": {
+      errors.interestRatePct = "Informe juros de 0 a 100% ao mês, com até quatro casas decimais.";
       break;
     }
     case "monthlyAmountCents": {

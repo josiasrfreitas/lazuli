@@ -8288,5 +8288,10 @@
   "formatContinuityAgreed": "{0} · {1} · confirmada na formação",
   "formatContinuityProposed": "{0} · {1} · proposta na formação",
   "continuityBookMissing": "Livro sem compra registrada",
-  "formatContinuityOverdue": "{0} em atraso"
+  "formatContinuityOverdue": "{0} em atraso",
+  "contractOnTimeDiscount": "Desconto até o vencimento",
+  "formatContractRateOfTuition": "{0}% da mensalidade",
+  "formatContractRatePerMonth": "{0}% ao mês, proporcional aos dias de atraso",
+  "contractIfLate": "Se atrasar",
+  "contractLateFeeNote": "Uma vez por mensalidade atrasada"
 }

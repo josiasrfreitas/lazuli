@@ -66,10 +66,28 @@ export function ClassStepFields({
           )}
         </>
       ) : (
-        <p className={styles.quiet}>{copyPt.continuityNoEnrollment}</p>
+        <NoStudy entry={data.entry} />
       )}
       <RenewalChoice data={data} choice={choice} termsError={termsError} />
     </div>
+  );
+}
+
+function NoStudy({ entry }: { entry: Continuity["entry"] }): ReactElement {
+  if (!entry) return <p className={styles.quiet}>{copyPt.continuityNoEnrollment}</p>;
+  return (
+    <section className={styles.standing} aria-label={copyPt.renewalNextRoom}>
+      <p className={styles.current}>
+        <strong>{entry.stage ?? entry.className}</strong>
+        <span>
+          {formatMessage(
+            copyPt.formatContinuityFrom,
+            entry.className,
+            formatDateOnlyBR(entry.startsOn),
+          )}
+        </span>
+      </p>
+    </section>
   );
 }
 
@@ -164,7 +182,7 @@ function coverageText(choice: ClassChoice): string {
   if (situation.status === "COVERED") return formatMessage(copyPt.formatContinuityCovered, end);
   if (!situation.coveredUntil) return formatMessage(copyPt.formatContinuityEnded, end);
   return formatMessage(
-    choice.room || choice.study?.move?.scheduled
+    choice.room || choice.entry || choice.study?.move?.scheduled
       ? copyPt.formatContinuityEndsEarly
       : copyPt.formatContinuityEnds,
     end,
@@ -245,7 +263,7 @@ export function ClassReview({ choice }: { choice: ClassChoice }): ReactElement {
 }
 
 export function classSummary(choice: ClassChoice): { value: string; detail: string } {
-  const { study, room, kind, date } = choice;
+  const { study, room, kind, date, entry } = choice;
   if (study?.move?.scheduled)
     return {
       value: study.move.stage ?? study.move.className,
@@ -253,6 +271,15 @@ export function classSummary(choice: ClassChoice): { value: string; detail: stri
         copyPt.formatContinuityFrom,
         study.move.className,
         formatDateOnlyBR(study.move.effectiveDate),
+      ),
+    };
+  if (!study && entry)
+    return {
+      value: entry.stage ?? entry.className,
+      detail: formatMessage(
+        copyPt.formatContinuityFrom,
+        entry.className,
+        formatDateOnlyBR(entry.startsOn),
       ),
     };
   if (!study || !room)

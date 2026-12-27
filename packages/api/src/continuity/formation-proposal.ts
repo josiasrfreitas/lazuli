@@ -1,7 +1,7 @@
 import { Prisma, SemesterPlacementMode } from "@lazuli/db/prisma";
 import { continuityPlacementMode, saoPauloDateOnly, type ContinuityKind } from "@lazuli/domain";
 import { exitRiskReasonSchema, z } from "@lazuli/validators";
-import { placementRevisionData } from "../semester-organization/data.js";
+import { dateOnly, placementRevisionData } from "../semester-organization/data.js";
 import type { ContinuityContext, Study } from "./data.js";
 import type { Target } from "./target.js";
 
@@ -418,4 +418,45 @@ export async function openProposals(
       },
     ]),
   );
+}
+
+export type OpenEntry = {
+  className: string;
+  stageId: string | null;
+  stage: string | null;
+  startsOn: string;
+  semesterEnd: string;
+};
+
+/** Where someone without a class yet was placed to start. */
+export async function openEntry(
+  { database, now }: ContinuityContext,
+  studentId: string,
+): Promise<OpenEntry | null> {
+  const row = await database.semesterPlacement.findFirst({
+    where: {
+      studentId,
+      mode: "ENTRY",
+      deletedAt: null,
+      publishedAt: null,
+      declinedAt: null,
+      planId: { not: null },
+      semester: { deletedAt: null, endDate: { gte: new Date(saoPauloDateOnly(now)) } },
+    },
+    select: {
+      stage: { select: { id: true, name: true } },
+      plan: { select: { name: true, startsOn: true } },
+      semester: { select: { startDate: true, endDate: true } },
+    },
+    orderBy: [{ semester: { startDate: "asc" } }, { id: "asc" }],
+  });
+  if (!row?.plan) return null;
+  const start = row.plan.startsOn ?? row.semester.startDate;
+  return {
+    className: row.plan.name,
+    stageId: row.stage?.id ?? null,
+    stage: row.stage?.name ?? null,
+    startsOn: dateOnly(start),
+    semesterEnd: dateOnly(row.semester.endDate),
+  };
 }

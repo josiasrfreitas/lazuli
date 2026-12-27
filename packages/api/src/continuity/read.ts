@@ -23,7 +23,12 @@ import {
   type ContinuityContext,
   type Study,
 } from "./data.js";
-import { openProposals, type OpenProposal } from "./formation-proposal.js";
+import {
+  openEntry,
+  openProposals,
+  type OpenEntry,
+  type OpenProposal,
+} from "./formation-proposal.js";
 import { recordedMove, type RecordedMove } from "./recorded-move.js";
 
 type Stage = { id: string; name: string };
@@ -50,6 +55,8 @@ export type Continuity = {
   student: { id: string; fullName: string };
   today: string;
   studies: OpenStudy[];
+  /** The first class of someone who has none under way, already recorded or only proposed. */
+  entry: OpenEntry | null;
   classes: ContinuityClass[];
   /** Books already sold to the student, paid or not. */
   ownedStageIds: string[];
@@ -85,9 +92,44 @@ export async function readContinuity(
     student,
     today: saoPauloDateOnly(now),
     studies,
+    entry: studies.length > 0 ? null : await firstEntry(context, studentId),
     classes,
     ownedStageIds: [...soldStages(coverage.get(studentId))],
     finance: contracts,
+  };
+}
+
+async function firstEntry(
+  context: ContinuityContext,
+  studentId: string,
+): Promise<OpenEntry | null> {
+  const row = await context.database.enrollment.findFirst({
+    where: {
+      studentId,
+      deletedAt: null,
+      exitDate: null,
+      entryDate: { gt: new Date(saoPauloDateOnly(context.now)) },
+    },
+    select: {
+      entryDate: true,
+      class: { select: { portalClassName: true, semester: { select: { endDate: true } } } },
+      progressRecords: {
+        where: { deletedAt: null },
+        orderBy: { startDate: "asc" },
+        take: 1,
+        select: { stage: { select: { id: true, name: true } } },
+      },
+    },
+    orderBy: { entryDate: "asc" },
+  });
+  if (!row) return openEntry(context, studentId);
+  const stage = row.progressRecords[0]?.stage;
+  return {
+    className: row.class.portalClassName,
+    stageId: stage?.id ?? null,
+    stage: stage?.name ?? null,
+    startsOn: dateOnly(row.entryDate),
+    semesterEnd: dateOnly(row.class.semester.endDate),
   };
 }
 

@@ -43,6 +43,8 @@ export function stepForField(name: string): SetupStep {
     name.startsWith("scholarship") ||
     [
       "punctualityDiscountPct",
+      "fixedLateFee",
+      "interestRatePct",
       "monthlyAmount",
       "enrollmentFee",
       "paymentPlan",

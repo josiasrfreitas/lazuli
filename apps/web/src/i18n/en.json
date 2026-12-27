@@ -8288,5 +8288,10 @@
   "formatContinuityAgreed": "{0} · {1} · confirmed in class formation",
   "formatContinuityProposed": "{0} · {1} · proposed in class formation",
   "continuityBookMissing": "Book without a recorded purchase",
-  "formatContinuityOverdue": "{0} overdue"
+  "formatContinuityOverdue": "{0} overdue",
+  "contractOnTimeDiscount": "Discount until the due date",
+  "formatContractRateOfTuition": "{0}% of the tuition",
+  "formatContractRatePerMonth": "{0}% per month, prorated by days late",
+  "contractIfLate": "If it is late",
+  "contractLateFeeNote": "Once per late tuition"
 }
