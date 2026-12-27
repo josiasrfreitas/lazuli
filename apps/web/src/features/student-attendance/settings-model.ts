@@ -14,13 +14,14 @@ import {
 } from "./settings-values";
 export type { Settings, Values } from "./settings-values";
 
-export function useSettingsForm(initial: Settings): SettingsModel {
+function useSavedSettings(initial: Settings): {
+  fields: Values;
+  setFields: React.Dispatch<React.SetStateAction<Values>>;
+  baseline: Values;
+  save: ReturnType<typeof trpc.studentAttendance.saveSettings.useMutation>;
+} {
   const [fields, setFields] = useState<Values>(() => settingsValues(initial));
   const [baseline, setBaseline] = useState<Values>(() => settingsValues(initial));
-  const [errors, setErrors] = useState<SettingsErrors>({});
-  const { formRef, flagInvalidField } = useSettingsFocus();
-  const { locating, locationError, setLocationError, locate } = useGeolocation(setPoint);
-  const [mapFocusVersion, setMapFocusVersion] = useState(0);
   const utils = trpc.useUtils();
   const save = trpc.studentAttendance.saveSettings.useMutation({
     onSuccess: (value) => {
@@ -29,7 +30,18 @@ export function useSettingsForm(initial: Settings): SettingsModel {
       setBaseline(settingsValues(value));
     },
   });
+  return { fields, setFields, baseline, save };
+}
+
+export function useSettingsForm(initial: Settings): SettingsModel {
+  const [preview, setPreview] = useState<SchoolPoint | null>(null);
+  const { fields, setFields, baseline, save } = useSavedSettings(initial);
+  const [errors, setErrors] = useState<SettingsErrors>({});
+  const { formRef, flagInvalidField } = useSettingsFocus();
+  const { locating, locationError, setLocationError, locate } = useGeolocation(setPoint);
+  const [mapFocusVersion, setMapFocusVersion] = useState(0);
   function change(name: keyof Values, value: string): void {
+    if (name === "latitude" || name === "longitude") setPreview(null);
     save.reset();
     setErrors((current) => ({ ...current, [name]: undefined }));
     setFields((current) => ({ ...current, [name]: value }));
@@ -37,6 +49,7 @@ export function useSettingsForm(initial: Settings): SettingsModel {
   function setPoint(point: SchoolPoint, label?: string): void {
     if (save.isPending) return;
     save.reset();
+    setPreview(null);
     setLocationError("");
     setErrors(({ latitude: _latitude, longitude: _longitude, ...rest }) => rest);
     setFields((current) => valuesAtPoint(current, { point, label }));
@@ -45,6 +58,7 @@ export function useSettingsForm(initial: Settings): SettingsModel {
   function clearPoint(): void {
     if (save.isPending) return;
     save.reset();
+    setPreview(null);
     setLocationError("");
     setFields((current) => ({ ...current, addressLabel: "", latitude: "", longitude: "" }));
     setMapFocusVersion((current) => current + 1);
@@ -63,6 +77,7 @@ export function useSettingsForm(initial: Settings): SettingsModel {
   function reset(): void {
     setFields(baseline);
     setErrors({});
+    setPreview(null);
     setLocationError("");
     save.reset();
     setMapFocusVersion((current) => current + 1);
@@ -78,6 +93,11 @@ export function useSettingsForm(initial: Settings): SettingsModel {
     change,
     setPoint,
     clearPoint,
+    preview,
+    previewLocation: (center) => {
+      clearPoint();
+      setPreview(center);
+    },
     mapFocusVersion,
     locate,
     reset,
@@ -156,6 +176,8 @@ export type SettingsModel = {
   change: (name: keyof Values, value: string) => void;
   setPoint: (point: SchoolPoint, label?: string) => void;
   clearPoint: () => void;
+  preview: SchoolPoint | null;
+  previewLocation: (point: SchoolPoint) => void;
   mapFocusVersion: number;
   locate: () => Promise<void>;
   reset: () => void;

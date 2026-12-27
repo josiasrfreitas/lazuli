@@ -2,7 +2,7 @@
 
 `extractIdentityDocument({ lines, today })` is a pure, provider-independent rule set for
 one holder's document. `today` is the business date (`YYYY-MM-DD`); OCR line coordinates
-are normalized within each page. The prototype's Textract adapter preserves IDs, page,
+are normalized within each page. The Vision and Textract adapters provide IDs, page,
 confidence and bounding boxes. Replacing OCR must not require changing the extraction rules.
 
 The supported practical families are CIN (bilingual combined CPF label / personal number)

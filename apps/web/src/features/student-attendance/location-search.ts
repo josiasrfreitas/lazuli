@@ -12,6 +12,7 @@ export type SchoolAddressSearch = {
   query: string;
   selected: SearchSelectOption | null;
   options: SearchSelectOption[];
+  google: boolean;
   loading: boolean;
   failed: boolean;
   resolving: boolean;
@@ -36,11 +37,13 @@ function queryState(query: string, delayed: string): { enabled: boolean; waiting
   return { enabled: trimmed === delayed, waiting: trimmed !== delayed };
 }
 
-export function useSchoolAddressSearch(input: {
+type SchoolSearchInput = {
   label: string;
+  onPreview: (point: SchoolPoint) => void;
   onSelect: (point: SchoolPoint, label: string) => void;
   onClear: () => void;
-}): SchoolAddressSearch {
+};
+export function useSchoolAddressSearch(input: SchoolSearchInput): SchoolAddressSearch {
   const [query, setQuery] = useState(input.label);
   const debounced = useDebouncedAddress(query);
   const [selected, setSelected] = useState<SearchSelectOption | null>(
@@ -73,6 +76,10 @@ export function useSchoolAddressSearch(input: {
     try {
       const value = await resolve.mutateAsync({ placeId: option.id });
       if (revision.current !== request) return;
+      if (value.previewOnly) {
+        input.onPreview({ latitude: value.latitude, longitude: value.longitude });
+        return;
+      }
       setSelected({ id: option.id, label: value.label });
       setQuery(value.label);
       input.onSelect(value, value.label);
@@ -86,6 +93,7 @@ export function useSchoolAddressSearch(input: {
   return {
     query,
     selected,
+    google: search.data?.[0]?.provider === "google",
     options: enabled ? (search.data ?? []) : [],
     loading: waiting || (enabled && search.isFetching),
     failed: enabled && search.isError,

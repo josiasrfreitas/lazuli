@@ -4,20 +4,16 @@ Lazuli is a management system for one English-language school in Brazil. It supp
 attendance, finance, reporting, and Portal responsibilities. The interface is Portuguese-BR and
 business time is `America/Sao_Paulo`.
 
-## Development status — 2026-12-11
+## Application
 
-This is a dated, non-executable status snapshot, not a backlog or implementation specification.
-
-Lazuli runs on AWS in two remote environments, `staging` and `prod`, each with its own EC2 host,
-database, bucket, and Hatchet namespace. The web app covers the administrative areas (home and
+The web app covers the administrative areas (home and
 pending work, leads and placement, students, contracts, finance, classes and class formation,
 lessons, assessments, staff, calendar and settings) and a separate teacher area under
 `/professor`. The worker handles scheduled and heavy work such as exports, reports, e-mail, and
 calendar reconciliation.
 
-This snapshot does not assert the state of legacy data migration or of the daily Portal attendance
-submission; check the assigned work item for those. Use the work item for current scope,
-completion checks, dependencies, and tests.
+See the [migration work item](docs/work-items/migracao-aws-google-cloud.md) for the
+cutover scope, dependencies, tests, and acceptance criteria.
 
 ## Repository map
 
@@ -27,8 +23,8 @@ completion checks, dependencies, and tests.
   pure rules; `job-contracts`, `integrations`, and `worker-handlers` define the worker boundary;
   `storage` and `logging` are shared services; `ui` and `validators` are shared libraries.
 - `tooling/` — shared configuration.
-- `infra/` — [environment map](infra/README.md), the [Pulumi project](infra/pulumi/README.md) for
-  AWS, deploy scripts, and local support.
+- `infra/` — the [Google Cloud Pulumi project](infra/gcp/README.md),
+  [deployment scripts](infra/deploy/README.md), and local support.
 - `scripts/` — workspace setup, seed, checks run by the Git hooks, and one-off maintenance scripts.
 - [`CONTEXT.md`](CONTEXT.md) — domain vocabulary. [`AGENTS.md`](AGENTS.md) — constraints for coding
   agents.
@@ -38,13 +34,11 @@ completion checks, dependencies, and tests.
 
 ## Environments and delivery
 
-Pull requests run the `CI` workflow (static checks, unit, integration and transport tests, build).
-A successful `CI` run on `main` triggers the `Deploy application` workflow for the environment
-named by the repository variable `CD_TARGET_ENVIRONMENT`. The same workflow can be dispatched by
-hand for `staging` or `prod`, in `smoke` or `application` mode; `application` applies migrations and
-replaces web and worker. Remote processes start through `pnpm start:remote` and
-`pnpm start:worker:remote`, which validate the environment before starting. See
-[`infra/README.md`](infra/README.md) for what each environment owns.
+Pull requests run the `CI` workflow. Changes to application and image inputs also build and
+test the Cloud Run image with synthetic settings. The `Build GCP image` workflow publishes a
+specific environment's image from a successful `main` revision on manual dispatch. Publishing
+an image leaves running services unchanged. Follow the [deployment guide](infra/deploy/README.md)
+for the migration job, web rollout and worker activation.
 
 ## Setup
 

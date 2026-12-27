@@ -1,0 +1,31 @@
+{
+	admin off
+	persist_config off
+	auto_https off
+	grace_period 6s
+	servers {
+		protocols h1 h2c
+		trusted_proxies static 169.254.0.0/16 127.0.0.1/32
+		trusted_proxies_strict
+	}
+	# Runtime errors may contain signed URLs and request headers.
+	log default {
+		output discard
+	}
+}
+
+:{$PORT} {
+	request_body {
+		max_size 72MiB
+	}
+	# Avoid non-streaming responses for private files and base64 placement downloads.
+	@files path /api/assessment-files/* /api/trpc/*
+	header @files -Content-Length
+	reverse_proxy 127.0.0.1:3000 {
+		header_up -Forwarded
+		header_up -X-Real-IP
+		header_up X-Forwarded-For {client_ip}
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Host {hostport}
+	}
+}

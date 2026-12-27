@@ -117,6 +117,9 @@ jobs:
       - name: Verificar limite de tamanho dos componentes
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: pnpm exec turbo run test:component-lines --continue=dependencies-successful
+      - name: Verificar a migração de arquivos com adaptadores simulados
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node --test infra/migration/storage/migrate.unit.test.mjs
       - name: Verificar qualidade dos testes alterados
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: pnpm test:quality:changed --base origin/${{ github.base_ref || 'main' }}

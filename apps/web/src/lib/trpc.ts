@@ -37,7 +37,12 @@ export type TRPCClient = ReturnType<typeof trpc.createClient>;
 
 // The home shell, chat composer, queue panel and every fixed block can each finish
 // independently: in one batch the slowest read would hold all the drawings back.
-const independentReads = new Set([
+// Keep each large base64 transfer in a separate request or response.
+const independentOperations = new Set([
+  "admissions.placementUpload",
+  "admissions.placementDownload",
+  "teacherWorkspace.placementUpload",
+  "teacherWorkspace.placementDownload",
   "classes.openSeats",
   "dashboard.activeStudents",
   "dashboard.continuityForecast",
@@ -71,7 +76,7 @@ export function createTRPCClient(): TRPCClient {
     links: [
       splitLink({
         // Long-running aggregates must not hold other queries in the same HTTP response.
-        condition: (op) => independentReads.has(op.path),
+        condition: (op) => independentOperations.has(op.path),
         true: httpLink(options),
         false: httpBatchLink(options),
       }),

@@ -3,6 +3,7 @@
 import { Field, Label, SearchSelect } from "@lazuli/ui";
 import { useEffect, useRef, type ReactElement, type RefObject } from "react";
 
+import { GoogleAttribution } from "~/features/shared/google-attribution";
 import motion from "~/features/shared/form-motion.module.css";
 import copyPt from "../../../../i18n/pt";
 import { MIN_ADDRESS_QUERY_LENGTH, useAddressLookup, type AddressLookup } from "../address-lookup";
@@ -62,7 +63,13 @@ function StreetSearch({ lookup }: { lookup: AddressLookup }): ReactElement {
           name="address.street"
           onClear={lookup.clearQuery}
           onQueryChange={lookup.changeQuery}
-          onSelect={(option) => void lookup.select(option.id)}
+          attribution={lookup.options[0]?.provider === "google" ? <GoogleAttribution /> : undefined}
+          onSelect={(option) =>
+            void lookup.select(
+              option.id,
+              lookup.options[0]?.provider === "google" ? option.label : undefined,
+            )
+          }
           options={lookup.options}
           placeholder={copyPt.enterStreetZipCodeOrPartAddress}
           query={lookup.query}
