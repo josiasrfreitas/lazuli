@@ -49,7 +49,7 @@ export function ContractsTable({ filters }: { filters: ContractFilters }): React
       columns={[
         {
           id: "student",
-          header: copyPt.contractsStudentAndEnrollments,
+          header: copyPt.student,
           cell: (group) => <ContractGroup rows={group.rows} followUp={filters.followUp} />,
         },
       ]}
