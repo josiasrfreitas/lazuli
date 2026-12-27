@@ -142,13 +142,13 @@ function Drawing(props: SeatsProps): ReactElement {
         ))}
       </div>
       {layout.groups.length > 0 && (
-        <div className="flex h-8 items-center gap-4">
+        <div className="flex min-h-8 flex-wrap items-center gap-4">
           {layout.groups.map((group) => (
-            <div key={group.label} className="flex items-center gap-2">
+            <div key={group.label} className="flex min-w-0 items-center gap-2">
               <span className="text-caption font-medium whitespace-nowrap text-foreground">
                 {group.label} <span className="tabular-nums">{group.total}</span>
               </span>
-              <span className="flex gap-2">{group.seats.map(face)}</span>
+              <span className="flex flex-wrap gap-2">{group.seats.map(face)}</span>
             </div>
           ))}
         </div>

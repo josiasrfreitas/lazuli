@@ -11,15 +11,15 @@ const ContinuityDialog = dynamic(() =>
 );
 
 const LABELS: Record<ContinuityStep, string> = {
-  RENEW: copyPt.renewTheContract,
+  RENEW: copyPt.ledgerRenewEnrollment,
   REGISTER: copyPt.renewalRegisterContract,
   MOVE: copyPt.moveToTheNextClass,
   REVIEW: copyPt.continuityReview,
 };
 
-function stepLabel(data: Continuity, progressId: string | undefined): string {
+function stepOf(data: Continuity, progressId: string | undefined): ContinuityStep {
   const study = data.studies.find((row) => row.progressId === progressId) ?? data.studies[0];
-  return LABELS[continuityStep(data, study)];
+  return continuityStep(data, study);
 }
 
 function ActionLabel({ label }: { label: string | null }): ReactElement {
@@ -35,6 +35,7 @@ export function ContinuityAction({
   progressId,
   requestedContractId,
   onClose,
+  contractOnly = false,
   variant = "secondary",
 }: {
   studentId: string;
@@ -43,11 +44,15 @@ export function ContinuityAction({
   /** Opens at once on this contract, for a link that already chose it. */
   requestedContractId?: string | undefined;
   onClose?: () => void;
+  /** Shown only while the contract is what is missing, where the class is decided elsewhere. */
+  contractOnly?: boolean;
   variant?: "primary" | "secondary";
-}): ReactElement {
+}): ReactElement | null {
   const { data, isError } = trpc.continuity.read.useQuery({ studentId });
   const [opened, setOpened] = useState(false);
-  const label = data ? stepLabel(data, progressId) : null;
+  const step = data ? stepOf(data, progressId) : null;
+  const label = step && LABELS[step];
+  if (contractOnly && !opened && step !== "RENEW" && step !== "REGISTER") return null;
   return (
     <>
       <Button
@@ -56,14 +61,14 @@ export function ContinuityAction({
         disabled={!data && !isError}
         onClick={() => setOpened(true)}
       >
-        <ActionLabel label={label ?? (isError ? copyPt.renewTheContract : null)} />
+        <ActionLabel label={label ?? (isError ? copyPt.ledgerRenewEnrollment : null)} />
       </Button>
       {(opened || requestedContractId) && (
         <ContinuityDialog
           studentId={studentId}
           progressId={progressId}
           contractId={requestedContractId}
-          title={label ?? copyPt.renewTheContract}
+          title={label ?? copyPt.ledgerRenewEnrollment}
           onClose={() => {
             setOpened(false);
             onClose?.();

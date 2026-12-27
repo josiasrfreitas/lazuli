@@ -109,10 +109,10 @@ void test("table retains selection, nine data columns and row actions across loa
   assert.match(loading, /aria-busy="true"/u);
   assert.match(loading, />Sequência<\/th>.*>Origem<\/th>/u);
   assert.match(loading, />Pagador</u);
-  assert.match(loading, />Beneficiário</u);
+  assert.match(loading, />Aluno</u);
   assert.match(loading, />Vencimento</u);
   assert.match(loading, />Valor nominal</u);
-  assert.match(loading, />Vencido hoje</u);
+  assert.match(loading, />Vencido</u);
   assert.match(loading, />Valor pago</u);
   assert.match(loading, />Situação</u);
   const empty = renderToStaticMarkup(createElement(InstallmentsTable, { ...base, rows: [] }));
@@ -256,10 +256,10 @@ void test("an overdue charge says what it is worth today, and the group adds it 
     groups: [{ ...group, owedTodayCents: 27_450, rows: [{ ...row, owedTodayCents: 27_450 }] }],
     situations: ["OVERDUE"],
   });
-  assert.equal(countMatches(today, /Vencido hoje/gu), 2);
+  assert.equal(countMatches(today, />Vencido</gu), 2);
   assert.equal(countMatches(today, /R\$\u00A0274,50/gu), 2);
   assert.doesNotMatch(today, /Saldo em aberto/u);
-  assert.doesNotMatch(showTable({ rows: [row], situations: ["UPCOMING"] }), /Vencido hoje/u);
+  assert.doesNotMatch(showTable({ rows: [row], situations: ["UPCOMING"] }), />Vencido</u);
 });
 void test("overdue groups contain wide tables while each payer card keeps its own scroll", () => {
   const groups = [
@@ -393,7 +393,7 @@ void test("on a phone one line keeps the student, the due date, the amount and t
     today: "2026-09-15",
     situations: [],
     grouped: false,
-    compact: true,
+    layout: "phone",
   });
   assert.deepEqual(
     columns.map(({ id }) => id),

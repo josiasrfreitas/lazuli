@@ -75,7 +75,7 @@ export function FinanceHeader(): ReactElement {
         ) : null}
         {oldest ? (
           <Button onClick={() => open({ kind: "charge", id: oldest.id })} size="sm">
-            {copyPt.ledgerRegisterReceipt}
+            {copyPt.receive}
           </Button>
         ) : null}
       </div>

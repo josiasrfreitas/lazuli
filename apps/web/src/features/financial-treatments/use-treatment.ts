@@ -11,6 +11,7 @@ import { parseDateBR } from "~/lib/masks";
 import { trpc } from "~/lib/trpc";
 import { useScrollToError } from "~/lib/scroll-to-error";
 import {
+  treatmentLimit,
   treatmentReduction,
   treatmentRequest,
   type TreatmentErrors,
@@ -372,11 +373,12 @@ export function useTreatment({
   const charges = chosen.reduce((sum, row) => sum + row.chargesCents, 0);
   const balance = chosen.reduce((sum, row) => sum + row.balanceCents, 0);
   const lateFee = chosen.reduce((sum, row) => sum + row.agreedLateFeeCents, 0);
-  const suspensionOnly = chosen.length > 0 && charges === 0;
+  const suspensionOnly = chosen.length > 0 && charges + lateFee === 0;
   const suspension = draft.suspend || suspensionOnly;
+  const choice = { ...draft, suspension };
   const cuts = chosen.map((row) => ({
-    wanted: treatmentReduction(row, draft),
-    limit: row.chargesCents,
+    wanted: treatmentReduction(row, choice),
+    limit: treatmentLimit(row, choice),
   }));
   const reduction = cuts.reduce((sum, { wanted, limit }) => sum + (wanted > limit ? 0 : wanted), 0);
   const until = parseDateBR(draft.until);
