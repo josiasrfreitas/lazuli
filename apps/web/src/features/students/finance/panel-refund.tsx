@@ -81,6 +81,11 @@ function useFate(charge: Charge) {
   };
 }
 
+/** What a choice asks next shows up under the footer on a short screen. */
+const intoView = (asked: HTMLDivElement | null): void => {
+  asked?.scrollIntoView({ block: "nearest" });
+};
+
 /** Why the money went back and what becomes of the charge, saved as one change. */
 export function RefundPanel({
   charge,
@@ -156,7 +161,7 @@ export function RefundPanel({
         value={fate.do}
       />
       {fate.do === "cancel" && charge.kind === "MATERIAL" && !stands ? (
-        <div className={styles.enter}>
+        <div className={styles.enter} ref={intoView}>
           <Choice
             label={copyPt.ledgerAskBookKept}
             onChange={(answer) => form.setBookKept(answer === "yes")}
@@ -202,7 +207,7 @@ function NewDue({
   const owed = after && owedOn(after, { id: chargeId, on: today });
   const fees = owed ? owed.lateFee + owed.interest : 0;
   return (
-    <div className={styles.enter}>
+    <div className={styles.enter} ref={intoView}>
       <div className={styles.grid}>
         <Field label={copyPt.ledgerNewDue}>
           {(id) => <DateBox id={id} onCommit={form.setDue} value={due} />}

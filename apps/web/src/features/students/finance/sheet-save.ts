@@ -101,12 +101,14 @@ function booksOf(state: SheetState): NonNullable<LedgerExtras["books"]> {
     const stageId = state.books[id];
     if (!stageId) return [];
     const why = state.gifts[id];
+    const seenPriceCents = state.seenPrices[id] ?? null;
     return why === undefined
-      ? [{ stageIds: [stageId], chargeIds: [id] }]
+      ? [{ stageIds: [stageId], chargeIds: [id], seenPriceCents }]
       : [
           {
             stageIds: [stageId],
             chargeIds: [],
+            seenPriceCents,
             enrollmentId: state.id,
             scholarshipAgreement: why.trim(),
           },

@@ -82,6 +82,8 @@ async function world(work: (input: World) => Promise<void>, fresh = false): Prom
   });
 }
 
+/** What the fixture charges for any book of the catalog. */
+const SEEN = 100;
 const TERMS = { lateFee: 500, interest: 580, punctuality: 1_450, discount: 1_000 };
 function enrollment(change: Partial<LedgerEnrollment> = {}): LedgerEnrollment {
   return {
@@ -120,7 +122,7 @@ type Sent = {
   row: LedgerEnrollment;
   charges?: LedgerCharge[];
   sheet?: Partial<LedgerSheet>;
-  extra?: Partial<SaveStudentLedgerInput>;
+  extra?: NonNullable<Parameters<LedgerPage["save"]>[1]>;
   from?: Pick<StudentLedger, "enrollments" | "charges">;
 };
 const saved = async (
@@ -234,8 +236,8 @@ void test("a new enrollment is saved whole: period, class, contract, books, fee 
       extra: {
         payerId: school.payerId,
         books: [
-          { stageIds: [stages[0]], chargeIds: [books[0]!.id, books[1]!.id] },
-          { stageIds: [stages[1]], chargeIds: [books[2]!.id] },
+          { stageIds: [stages[0]], chargeIds: [books[0]!.id, books[1]!.id], seenPriceCents: SEEN },
+          { stageIds: [stages[1]], chargeIds: [books[2]!.id], seenPriceCents: SEEN },
         ],
       },
     });
@@ -281,6 +283,7 @@ void test("no part is required: a period alone, a free book, and a full scholars
         books: [
           {
             stageIds: [stages[0]],
+            seenPriceCents: SEEN,
             chargeIds: [],
             enrollmentId: alone.id,
             scholarshipAgreement: "Presente da escola",
@@ -596,6 +599,7 @@ void test("what came after stands in the way of undoing, and says what to do", a
     await page.revert(page.ledger.changes.at(-1)!.id);
     const gift = {
       stageIds: [stages[0]],
+      seenPriceCents: SEEN,
       chargeIds: [],
       enrollmentId: row.id,
       scholarshipAgreement: "Presente da escola",

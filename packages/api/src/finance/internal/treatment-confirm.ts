@@ -57,6 +57,7 @@ type PersistedLine = Pick<
   | "reductionCents"
   | "balanceCents"
   | "newInterestCents"
+  | "lateFeeCents"
 >;
 
 /** Writes one negotiation: its record, its entries and the new date. */
