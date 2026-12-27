@@ -219,7 +219,13 @@ void test("undoes terms and an extension, but not after the contract changed or 
     const { tx, contractId, service } = scene;
     const initial = await service.contractTerms(contractId);
     await scene.confirm(
-      [{ type: "SET_TERMS", terms: { fixedLateFeeCents: 500, interestRatePctMonthly: 1.5 } }],
+      [
+        {
+          type: "SET_TERMS",
+          scope: "UPCOMING",
+          terms: { fixedLateFeeCents: 500, interestRatePctMonthly: 1.5 },
+        },
+      ],
       "2027-03-31",
     );
     const [entry] = await service.contractRestructureHistory(contractId);

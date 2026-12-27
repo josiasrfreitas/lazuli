@@ -47,6 +47,8 @@ type Context = {
   term: Term;
   orders: Order[];
   items: SettlementItem[];
+  /** The same installments under the terms this change leaves. */
+  revised: Map<string, SettlementItem>;
   today: string;
   now: Date;
 };
@@ -158,7 +160,11 @@ function applyOperation(
   if (operation.type === "MOVE") {
     const item = selected[0]!;
     assertUnplanned(plan, item);
-    const move = moveLine(operation, { ...context, item });
+    const move = moveLine(operation, {
+      ...context,
+      item,
+      revised: context.revised.get(item.id) ?? item,
+    });
     plan.moved.push(move);
     plan.afterCents += move.nominalChangeCents;
     return;

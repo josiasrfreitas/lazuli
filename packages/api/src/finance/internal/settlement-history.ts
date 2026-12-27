@@ -4,6 +4,7 @@ import {
   type SettlementInput,
   type SettlementPayment,
 } from "@lazuli/domain";
+import { installmentTerms } from "./installment-terms.js";
 import type { SettlementItem } from "./settlement-data.js";
 import { toDateOnlyString } from "./shared.js";
 
@@ -174,10 +175,10 @@ export function lastFactDate(history: SettlementHistory): string {
 
 /** A contract without a rate or a discount has no such term: nothing is worked out for it. */
 export function settlementTerms(item: SettlementItem): SettlementInput["terms"] {
-  const contract = item.order.kind === "TUITION" ? item.order.contract : null;
+  const terms = installmentTerms(item);
   return {
     dueDate: toDateOnlyString(item.agreements[0]?.previousDueDate ?? item.dueDate),
-    monthlyPct: contract?.interestRatePctMonthly?.toNumber() ?? 0,
-    discountPct: contract?.punctualityDiscountPct?.toNumber() ?? 0,
+    monthlyPct: terms?.interestRatePctMonthly ?? 0,
+    discountPct: terms?.punctualityDiscountPct ?? 0,
   };
 }

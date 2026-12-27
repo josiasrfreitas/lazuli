@@ -4,6 +4,7 @@ import {
   type FinanceInstallmentRow,
   type FinanceInstallmentsInput,
 } from "@lazuli/validators";
+import { punctualityPctSql } from "./installment-terms.js";
 import { type QueryCreator, type RawBuilder, type SelectExpression, sql } from "kysely";
 
 type QueryInput = {
@@ -308,7 +309,7 @@ function ledgerSelection(input: {
     ),
     sql<
       number | null
-    >`case when "Order".kind = 'TUITION' and not exists (select 1 from "InstallmentAgreement" agreement where agreement.installment_id = "Installment".id and agreement.deleted_at is null) and "Contract".punctuality_discount_pct is not null and "Installment".waived_at is null and "Installment".due_date >= ${input.businessDate}::date and ${input.paid} <= round("Installment".amount_cents * (1 - "Contract".punctuality_discount_pct / 100))::integer and ${input.paid} < ${input.expected} then round("Installment".amount_cents * (1 - "Contract".punctuality_discount_pct / 100))::integer else null end`.as(
+    >`case when "Order".kind = 'TUITION' and not exists (select 1 from "InstallmentAgreement" agreement where agreement.installment_id = "Installment".id and agreement.deleted_at is null) and (${punctualityPctSql}) is not null and "Installment".waived_at is null and "Installment".due_date >= ${input.businessDate}::date and ${input.paid} <= round("Installment".amount_cents * (1 - (${punctualityPctSql}) / 100))::integer and ${input.paid} < ${input.expected} then round("Installment".amount_cents * (1 - (${punctualityPctSql}) / 100))::integer else null end`.as(
       "onTimeAmountCents",
     ),
     input.status.as("status"),

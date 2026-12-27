@@ -1127,6 +1127,8 @@ model Installment {
   dueDate               DateTime  @map("due_date") @db.Date
   waivedAt              DateTime? @map("waived_at") @db.Timestamptz
   waivedReason          String?   @map("waived_reason")
+  /// Terms this installment keeps when the contract changes them; empty follows the contract.
+  agreedTerms           Json?     @map("agreed_terms")
   overdueD30EmailSentAt DateTime? @map("overdue_d30_email_sent_at") @db.Timestamptz
   createdById           String?   @map("created_by_id") @db.Uuid
   updatedById           String?   @map("updated_by_id") @db.Uuid
