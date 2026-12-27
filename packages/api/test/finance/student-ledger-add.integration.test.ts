@@ -308,7 +308,7 @@ void test("a double click saves once, with the same payer, order and book", asyn
       text: "Livro lançado",
       enrollments: { put: [], remove: [] },
       charges: { put: [book], remove: [] },
-      books: [{ stageIds: [stageId], chargeIds: [book.id] }],
+      books: [{ stageIds: [stageId], chargeIds: [book.id], seenPriceCents: null }],
       newPayer: PERSON,
     });
     const send = (): Promise<StudentLedger> =>

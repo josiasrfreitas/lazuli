@@ -79,7 +79,10 @@ async function moveOrder(
   });
 }
 
-async function joinOrder({ database, actor }: LedgerContext, { id, orderId }: Row): Promise<void> {
+async function joinOrder(
+  { database, actor }: LedgerContext,
+  { id, orderId }: Row,
+): Promise<string> {
   const { _max } = await database.installment.aggregate({
     where: { orderId, deletedAt: {} },
     _max: { sequenceNumber: true },
@@ -88,6 +91,7 @@ async function joinOrder({ database, actor }: LedgerContext, { id, orderId }: Ro
     where: { id },
     data: { orderId, sequenceNumber: (_max.sequenceNumber ?? 0) + 1, updatedById: actor.id },
   });
+  return orderId;
 }
 
 const VERSION_AT = 12;
@@ -152,10 +156,7 @@ export async function moveCharge(context: LedgerContext, move: Move): Promise<st
     throw badRequest(`${title}: mensalidade e livro não mudam de matrícula.`);
   const key = `${orderId}>${wanted.enrollmentId ?? ""}`;
   const known = context.orders.get(key);
-  if (known) {
-    await joinOrder(context, { id, orderId: known });
-    return known;
-  }
+  if (known) return joinOrder(context, { id, orderId: known });
   const { contract, _count, ...order } = await context.database.order.findUniqueOrThrow({
     where: { id: orderId },
     select: {
@@ -169,19 +170,13 @@ export async function moveCharge(context: LedgerContext, move: Move): Promise<st
   const payerId = contract?.payerId ?? order.payerId!;
   const link = await linkOfTarget(context, { ...move, payerId });
   const back = await saleLeft(context, { row, link });
-  if (back) {
-    context.orders.set(key, back);
-    await joinOrder(context, { id, orderId: back });
-    return back;
-  }
-  if (_count.installments === 1) {
+  if (!back && _count.installments === 1) {
     await moveOrder(context, { orderId, link, payerId });
     return orderId;
   }
   const { due, cents } = wanted;
   const target = { ...order, link, payerId, due, cents, count: 1 };
-  const apart = await orderApart(context, { target, chargeId: id, from: orderId });
-  context.orders.set(key, apart);
-  await joinOrder(context, { id, orderId: apart });
-  return apart;
+  const goesTo = back ?? (await orderApart(context, { target, chargeId: id, from: orderId }));
+  context.orders.set(key, goesTo);
+  return joinOrder(context, { id, orderId: goesTo });
 }

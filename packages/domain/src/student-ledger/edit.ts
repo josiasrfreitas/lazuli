@@ -1,4 +1,4 @@
-import { accountOf } from "./account.js";
+import { accountOf, type Account } from "./account.js";
 import {
   chargesOwed,
   forgiveCharges,
@@ -44,20 +44,30 @@ const costsOther = (was: Charge, is: Charge): boolean =>
   TERMS.some((name) => was.own[name] !== is.own[name]);
 
 type Worked<T> = { ledger: T; asked: Charge[]; surplus: number };
+type Sides<T> = { before: T; after: T };
+/** Paid charges that cost another thing now, each as it was. */
+function repriced({ before, after }: Sides<LedgerFacts>): { was: Charge; row: Charge }[] {
+  const known = new Map(before.charges.map((row) => [row.id, row]));
+  return after.charges.flatMap((row) => {
+    const was = known.get(row.id);
+    return was && isPaid(row) && costsOther(was, row) ? [{ was, row }] : [];
+  });
+}
+const isWorthLess = (was: Charge, row: Charge): boolean =>
+  row.cents < was.cents || row.own.discount !== was.own.discount;
+
 /** What a change of date, amount or terms costs, over everything that already came in. */
-function workedOut<T extends LedgerFacts>(before: T, after: T, clock: Clock): Worked<T> {
+function workedOut<T extends LedgerFacts>(sides: Sides<T>, clock: Clock): Worked<T> {
+  const { before, after } = sides;
   const { today, reading = "more" } = clock;
   const asked = askedCharges(before, after, today);
   const given = new Set(reading === "more" ? asked.map(({ id }) => id) : []);
   let next: T = { ...after, timelines: after.timelines ?? before.timelines };
   if (given.size > 0) next = asMoreTime(before, next, today);
-  const known = new Map(before.charges.map((row) => [row.id, row]));
   let total = 0;
-  for (const row of after.charges) {
-    const was = known.get(row.id);
-    if (!was || !isPaid(row) || !costsOther(was, row)) continue;
+  for (const { was, row } of repriced(sides)) {
     if (!given.has(row.id) && isPartial(accountOf(before, was))) next = recharged(next, row.id);
-    if (row.cents >= was.cents && row.own.discount === was.own.discount) continue;
+    if (!isWorthLess(was, row)) continue;
     const { ledger, surplus } = withSurplus(next, row.id);
     next = ledger;
     total += surplus;
@@ -85,23 +95,21 @@ export function editCharge<T extends LedgerFacts>(
   const { id, fields, reach = "one" } = input;
   const charge = ledger.charges.find((row) => row.id === id);
   if (!charge) return { ledger, asked: [], surplus: 0, moved: null, count: 0 };
-  const { due = charge.due, cents = charge.cents, ...rest } = fields;
+  const { due, cents, ...rest } = { due: charge.due, cents: charge.cents, ...fields };
   const wide = reach === "next";
   const moved = due === charge.due ? null : postpone(ledger, { id, due, onlyThis: !wide });
-  const priced = new Set(
-    wide && cents !== charge.cents ? followersOf(ledger, charge).map((row) => row.id) : [],
-  );
+  const priced = wide && cents !== charge.cents ? followersOf(ledger, charge) : [];
+  const pricedIds = new Set(priced.map((row) => row.id));
   const base = moved?.ledger ?? ledger;
   const charges = base.charges.map((row) => {
     if (row.id === id) return { ...withDue(ledger, row, due), ...rest, cents };
-    return priced.has(row.id) ? { ...row, cents } : row;
+    return pricedIds.has(row.id) ? { ...row, cents } : row;
   });
-  const { enrollmentId = charge.enrollmentId } = rest;
-  const next = stretched({ ...base, charges }, enrollmentId);
+  const after = stretched({ ...base, charges }, { ...charge, ...rest }.enrollmentId);
   return {
-    ...workedOut(ledger, next, input),
+    ...workedOut({ before: ledger, after }, input),
     moved,
-    count: Math.max(moved?.count ?? 1, priced.size + 1),
+    count: Math.max(moved?.count ?? 1, priced.length + 1),
   };
 }
 
@@ -124,8 +132,8 @@ export type EditedMany<T> = Worked<T> & {
 };
 
 /** Whether the deed means something for a charge in this state. */
-function reaches(ledger: LedgerFacts, charge: Charge, { deed, today }: Deed): boolean {
-  const account = accountOf(ledger, charge);
+function reaches(account: Account, { deed, today }: Deed): boolean {
+  const { charge } = account;
   if (deed.do === "remove") return true;
   if (deed.do === "reactivate") return charge.canceled;
   if (charge.canceled) return false;
@@ -136,14 +144,17 @@ function reaches(ledger: LedgerFacts, charge: Charge, { deed, today }: Deed): bo
 }
 type Deed = { deed: ManyDeed; today: string };
 
-function withDeed(ledger: LedgerFacts, charge: Charge, deed: ManyDeed): Charge {
+function withDeed(
+  ledger: LedgerFacts,
+  { charge, deed }: { charge: Charge; deed: ManyDeed },
+): Charge {
   switch (deed.do) {
     case "cents": {
       return { ...charge, cents: deed.cents };
     }
     case "months": {
       const day = dayOfSequence(ledger.charges, charge);
-      return withDue(ledger, charge, monthsAway(charge.due, deed.months, day));
+      return withDue(ledger, charge, monthsAway(charge.due, { months: deed.months, day }));
     }
     case "due": {
       return withDue(ledger, charge, deed.due);
@@ -167,8 +178,7 @@ function withDeed(ledger: LedgerFacts, charge: Charge, deed: ManyDeed): Charge {
 
 /** Credit of charges that left goes to the next ones, and credit they gave goes with them. */
 function withCreditsMoved<T extends LedgerFacts>(
-  before: T,
-  after: T,
+  { before, after }: Sides<T>,
   { rows, deed }: { rows: Charge[]; deed: ManyDeed },
 ): T {
   if (deed.do !== "remove" && deed.do !== "cancel") return after;
@@ -190,7 +200,7 @@ export function editMany<T extends LedgerFacts>(
   const { ids, deed, today } = input;
   const chosen = new Set(ids);
   const picked = ledger.charges.filter(({ id }) => chosen.has(id));
-  const rows = picked.filter((row) => reaches(ledger, row, { deed, today }));
+  const rows = picked.filter((row) => reaches(accountOf(ledger, row), { deed, today }));
   const reached = new Set(rows.map(({ id }) => id));
   const kept = picked.filter(({ id }) => !reached.has(id));
   let next = ledger;
@@ -200,12 +210,12 @@ export function editMany<T extends LedgerFacts>(
   }
   const charges = ledger.charges
     .filter(({ id }) => deed.do !== "remove" || !reached.has(id))
-    .map((row) => (reached.has(row.id) ? withDeed(ledger, row, deed) : row));
-  next = withCreditsMoved(ledger, { ...ledger, charges }, { rows, deed });
+    .map((row) => (reached.has(row.id) ? withDeed(ledger, { charge: row, deed }) : row));
+  next = withCreditsMoved({ before: ledger, after: { ...ledger, charges } }, { rows, deed });
   const dated = deed.do === "months" || deed.do === "due";
   for (const id of new Set(rows.map(({ enrollmentId }) => enrollmentId)))
-    next = dated ? withEndMoved(ledger, next, id) : stretched(next, id);
-  return { ...workedOut(ledger, next, input), kept };
+    next = dated ? withEndMoved({ before: ledger, after: next }, id) : stretched(next, id);
+  return { ...workedOut({ before: ledger, after: next }, input), kept };
 }
 
 /**

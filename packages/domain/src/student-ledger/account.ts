@@ -34,7 +34,7 @@ export function balanceOf({ history }: Account): number {
   return nominalCents + sumOf(principalAdjustments) + charges - sumOf(payments) + sumOf(refunds);
 }
 
-const AFTER_EVERYTHING = Date.UTC(9999, 0, 1);
+const AFTER_EVERYTHING = Date.parse("9999-01-01");
 /** What the server has not read yet comes after everything it has. */
 export function nextRecordedAt(history: SettlementHistory): string {
   const { payments, refunds, principalAdjustments, chargeAdjustments, postedInterest } = history;

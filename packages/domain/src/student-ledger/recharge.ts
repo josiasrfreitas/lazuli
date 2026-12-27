@@ -54,7 +54,7 @@ function receivedAgain(
   const ids = new Set(receipts.map(({ id }) => id));
   const payments = history.payments
     .filter(({ sourceId, amountCents }) => ids.has(sourceId ?? "") && amountCents > 0)
-    .toSorted((a, b) => (a.recordedAt ?? "").localeCompare(b.recordedAt ?? ""));
+    .toSorted((left, right) => (left.recordedAt ?? "").localeCompare(right.recordedAt ?? ""));
   let next = withoutReceipts(history, ids);
   for (const payment of payments) {
     const { date, amountCents, sourceId = "", recordedAt = "" } = payment;

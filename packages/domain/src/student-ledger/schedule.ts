@@ -16,12 +16,14 @@ import type { Charge, LedgerFacts } from "./types.js";
  * and the others say so. The day most of them agree on; between two, the later.
  */
 function usualDay(rows: readonly Charge[]): number {
-  const days = [...new Set(rows.map(({ due }) => dayOf(due)))].toSorted((a, b) => b - a);
+  const days = [...new Set(rows.map(({ due }) => dayOf(due)))].toSorted(
+    (left, right) => right - left,
+  );
   const agreeing = (day: number): number => rows.filter(({ due }) => fallsOn(due, day)).length;
-  return days.toSorted((a, b) => agreeing(b) - agreeing(a))[0] ?? 0;
+  return days.toSorted((left, right) => agreeing(right) - agreeing(left))[0] ?? 0;
 }
 /** In another month, on the day of its sequence; one that is out of it keeps its own. */
-export function monthsAway(due: string, months: number, day: number): string {
+export function monthsAway(due: string, { months, day }: { months: number; day: number }): string {
   return addMonths(due, months, fallsOn(due, day) ? day : dayOf(due));
 }
 
@@ -55,15 +57,14 @@ export function duesFrom(
   return new Map(
     tuition.map((row) => [
       row.id,
-      sameDay ? monthsAway(row.due, months, day) : addMonths(row.due, months, dayOf(first)),
+      sameDay ? monthsAway(row.due, { months, day }) : addMonths(row.due, months, dayOf(first)),
     ]),
   ).set(start.id, first);
 }
 
 /** The period goes along with the last installment, forward or back. */
 export function withEndMoved<T extends LedgerFacts>(
-  before: LedgerFacts,
-  after: T,
+  { before, after }: { before: LedgerFacts; after: T },
   enrollmentId: string | null,
 ): T {
   const lastOf = ({ charges }: LedgerFacts): string | undefined =>
@@ -123,7 +124,7 @@ export function postpone<T extends LedgerFacts>(
   const charges = ledger.charges.map((item) =>
     withDue(ledger, item, dues.get(item.id) ?? item.due),
   );
-  const next = withEndMoved(ledger, { ...ledger, charges }, enrollment.id);
+  const next = withEndMoved({ before: ledger, after: { ...ledger, charges } }, enrollment.id);
   const end = next.enrollments.find(({ id }) => id === enrollment.id)?.end ?? enrollment.end;
   return {
     ledger: next,

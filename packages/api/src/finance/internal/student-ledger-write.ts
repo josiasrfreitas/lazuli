@@ -85,12 +85,15 @@ const targetText = (rows: Target[]): string =>
 const sameTargets = ({ sent, targets }: ChargePlan): boolean =>
   targetText(sent) === targetText(targets);
 
+/** The receipts stay, and what they were charged is worked out again once the charge is written. */
+const chargedAgain = (context: LedgerContext, plan: ChargePlan): boolean =>
+  isRecharged(plan) || isAgreedAgain(context, plan);
+
 /** Whether the receipts still on the charge already are, or can grow into, what is wanted. */
 function fits(plan: ChargePlan, context: LedgerContext): boolean {
   const { now, wanted, sent, targets } = plan;
-  if (!now || isRecharged(plan) || isAgreedAgain(context, plan)) return true;
-  if (!wanted) return now.receipts.length === 0;
-  if (now.receipts.length === 0) return true;
+  if (!now || now.receipts.length === 0 || chargedAgain(context, plan)) return true;
+  if (!wanted) return false;
   if (keptReceipts(now.receipts, wanted.receipts) < now.receipts.length) return false;
   if (chosenReceipt(plan, context.now)) return true;
   if (keptReceipts(now.receipts, wanted.receipts, "BY_DATE") < now.receipts.length) return false;

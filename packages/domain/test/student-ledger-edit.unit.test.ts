@@ -15,7 +15,7 @@ import {
 const TODAY = "2026-12-26";
 const TERMS = { lateFee: 500, interest: 250, punctuality: null, discount: null };
 
-const charge = (id: string, due: string, patch: Partial<Charge> = {}): Charge => ({
+const charge = (id: string, due: string): Charge => ({
   id,
   kind: "TUITION",
   description: "",
@@ -28,7 +28,6 @@ const charge = (id: string, due: string, patch: Partial<Charge> = {}): Charge =>
   settled: null,
   canceled: false,
   past: false,
-  ...patch,
 });
 const paid = { receipts: [{ id: "r", on: "2026-12-20", cents: 25_000, method: null }] };
 function ledger(charges: Charge[], end = "2027-04-30"): LedgerFacts {
@@ -55,7 +54,9 @@ function ledger(charges: Charge[], end = "2027-04-30"): LedgerFacts {
 const MONTH_ENDS = ["2026-12-31", "2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30"];
 const ids = MONTH_ENDS.map((_due, index) => `c${index}`);
 const monthEnds = (): LedgerFacts =>
-  ledger(MONTH_ENDS.map((due, index) => charge(`c${index}`, due, index === 0 ? paid : {})));
+  ledger(
+    MONTH_ENDS.map((due, index) => ({ ...charge(`c${index}`, due), ...(index === 0 && paid) })),
+  );
 const dues = ({ charges }: LedgerFacts): string[] => charges.map(({ due }) => due);
 const endOf = ({ enrollments }: LedgerFacts): string => enrollments[0]!.end;
 
@@ -121,7 +122,7 @@ void test("an open enrollment says how many move, and one with nothing open says
     end: "2027-06-30",
     endMoved: true,
   });
-  const none = ledger([charge("a", "2026-12-31", paid)]);
+  const none = ledger([{ ...charge("a", "2026-12-31"), ...paid }]);
   assert.equal(shiftTuition(none, { enrollmentId: "m1", months: 1, today: TODAY }), null);
 });
 
@@ -141,6 +142,9 @@ void test("a period that goes past the last installment keeps the same distance 
   assert.equal(endOf(back), "2027-06-30");
 });
 
+const owed = (facts: LedgerFacts): number =>
+  expectedOn(accountOf(facts, facts.charges[0]!), "2027-01-26").total;
+
 void test("overdue ones that go ahead ask why, and the date being wrong leaves no interest", () => {
   const start = ledger([charge("a", "2026-11-26"), charge("b", "2027-01-26")]);
   const input = { enrollmentId: "m1", months: 2, today: TODAY };
@@ -149,8 +153,6 @@ void test("overdue ones that go ahead ask why, and the date being wrong leaves n
     more.asked.map(({ id }) => id),
     ["a"],
   );
-  const owed = ({ charges, ...rest }: LedgerFacts): number =>
-    expectedOn(accountOf({ charges, ...rest }, charges[0]!), "2027-01-26").total;
   assert.equal(owed(more.ledger), 25_250);
   assert.equal(owed(shiftTuition(start, { ...input, reading: "wrong" })!.ledger), 25_000);
 });

@@ -151,13 +151,13 @@ function forgivenOn(
   return all > 0 ? { forgiven: all } : {};
 }
 
-type Agreed = { due: string; today: string; forgiven?: number };
+type Agreed = { charge: Charge; due: string; today: string; forgiven?: number };
 /**
  * An agreement about a charge: the interest so far is written down, less what is given up, and
  * with a later `due` nothing else runs until it.
  */
-function agree<T extends LedgerFacts>(ledger: T, charge: Charge, agreed: Agreed): T {
-  const { due, today, forgiven = 0 } = agreed;
+function agree<T extends LedgerFacts>(ledger: T, agreed: Agreed): T {
+  const { charge, due, today, forgiven = 0 } = agreed;
   const account = accountOf(ledger, charge);
   if (!takesMoney(account)) return ledger;
   const { history } = account;
@@ -199,7 +199,7 @@ export function giveMoreTime<T extends LedgerFacts>(
   charge: Charge,
   { due, today }: { due: string; today: string },
 ): T {
-  return agree(ledger, charge, { due, today });
+  return agree(ledger, { charge, due, today });
 }
 
 /** Late fee and interest already charged or run up to a day; what is only suggested is not here. */
@@ -216,7 +216,7 @@ export function forgiveCharges<T extends LedgerFacts>(
 ): T {
   const owed = chargesOwed(accountOf(ledger, charge), today);
   const forgiven = Math.min(owed, cents ?? owed);
-  return forgiven > 0 ? agree(ledger, charge, { due: charge.due, today, forgiven }) : ledger;
+  return forgiven > 0 ? agree(ledger, { charge, due: charge.due, today, forgiven }) : ledger;
 }
 
 export type ChargeStatus = "paid" | "partial" | "late" | "open" | "canceled";
