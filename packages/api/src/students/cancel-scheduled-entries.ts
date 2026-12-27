@@ -3,19 +3,18 @@ import {
   type PlacementReviewDatabase,
 } from "@lazuli/db/semester-placement-review";
 
-const REASON = "Situação acadêmica encerrada antes da primeira entrada em turma.";
+const REASON = "Situação acadêmica encerrada antes da entrada em turma.";
 
 /** Called inside the status transaction while holding the enrollment lock for this student. */
-export async function cancelFirstEntries(
+export async function cancelScheduledEntries(
   database: PlacementReviewDatabase,
   { studentId, now, staffUserId }: { studentId: string; now: Date; staffUserId: string },
 ): Promise<void> {
   const entries = await database.enrollmentAction.findMany({
     where: {
       status: "SCHEDULED",
-      kind: "ENTRY",
+      kind: { in: ["ENTRY", "RETURN"] },
       deletedAt: null,
-      sourceEnrollmentId: null,
       enrollment: { studentId, deletedAt: null, exitDate: null },
     },
     select: {

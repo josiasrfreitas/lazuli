@@ -1,8 +1,10 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { CalendarDays, Search } from "lucide-react";
-import { Field, FormRow, Input, Label, SearchSelect } from "@lazuli/ui";
+import { Alert, Field, FormRow, Input, Label, SearchSelect } from "@lazuli/ui";
+import { STUDENT_STATUS_LABELS, studentStatusSchema } from "@lazuli/validators";
 import type { RouterOutputs } from "@lazuli/api";
 import { SelectControl } from "./form-controls";
 import type { MembershipMode, useMembershipState } from "./membership-state";
@@ -16,10 +18,28 @@ type Props = {
   options: Options;
   scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
 };
+type Candidate = State["students"][number];
+
+/** The status that this entry will change to active; nothing for who already is or is arriving. */
+function returningStatus({ status }: Candidate): string | null {
+  const known = studentStatusSchema.parse(status);
+  return known === "ACTIVE" || known === "INTAKE" ? null : STUDENT_STATUS_LABELS[known];
+}
+export function candidateLabel(student: Candidate): string {
+  const status = returningStatus(student);
+  return status ? `${student.fullName} · ${status}` : student.fullName;
+}
+function ReturningNotice({ state }: { state: State }): ReactElement | null {
+  const chosen = state.students.find((student) => student.id === state.selectedId);
+  const status = chosen && returningStatus(chosen);
+  return status ? (
+    <Alert variant="info">{formatMessage(copyPt.studentReturnsToActive, status)}</Alert>
+  ) : null;
+}
 function StudentChoice({ mode, state }: Pick<Props, "mode" | "state">): ReactElement {
   const choices =
     mode === "ENTRY"
-      ? state.students.map((item) => ({ id: item.id, label: item.fullName }))
+      ? state.students.map((item) => ({ id: item.id, label: candidateLabel(item) }))
       : state.paused.map((item) => ({
           id: item.id,
           label: `${item.student.fullName} · ${item.class.portalClassName}`,
@@ -98,6 +118,7 @@ export function MembershipFields(props: Props): ReactElement {
       ) : (
         <StudentChoice mode={props.mode} state={props.state} />
       )}
+      {props.mode === "ENTRY" && <ReturningNotice state={props.state} />}
       <PlacementFields {...props} />
     </div>
   );

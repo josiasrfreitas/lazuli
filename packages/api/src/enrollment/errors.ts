@@ -2,7 +2,6 @@
 export { END_OF_TRACK_MESSAGE } from "../classes/errors.js";
 
 export const STUDENT_NOT_FOUND_MESSAGE = "Aluno nao encontrado.";
-export const STUDENT_NOT_ACTIVE_MESSAGE = "Somente alunos ativos podem ser matriculados.";
 export const CLASS_NOT_FOUND_MESSAGE = "Turma nao encontrada.";
 export const CLASS_ARCHIVED_MESSAGE = "Turma arquivada nao aceita novas matriculas.";
 export const CAPACITY_OVERRIDE_REQUIRED_MESSAGE =

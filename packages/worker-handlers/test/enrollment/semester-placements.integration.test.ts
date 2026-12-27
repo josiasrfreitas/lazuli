@@ -208,7 +208,7 @@ async function fixture(): Promise<Fixture> {
     return { source, sourceProgress, target, entry, exit, placement, student, next };
   });
 }
-void it("cancels an unprocessed first entry for a concluded student even with valid coverage", async () => {
+void it("brings a concluded student back to active when a scheduled entry takes effect", async () => {
   const data = await fixture();
   const { id: studentId } = await db.student.create({
     data: { fullName: PREFIX + "Closed before entry", status: "COMPLETED" },
@@ -242,16 +242,15 @@ void it("cancels an unprocessed first entry for a concluded student even with va
   });
   await db.$transaction((database) => processDueEnrollmentActions({ database, now: due }));
   const result = await db.enrollment.findUniqueOrThrow({
-    where: { id: scheduled.id, deletedAt: { not: null } },
+    where: { id: scheduled.id },
     include: { actions: true, progressRecords: true, student: true },
   });
-  assert.ok(result.deletedAt);
   assert.deepEqual(
     result.actions.map((action) => action.status),
-    ["CANCELLED"],
+    ["APPLIED"],
   );
-  assert.ok(result.progressRecords[0]?.deletedAt);
-  assert.equal(result.student.status, "COMPLETED");
+  assert.equal(result.progressRecords[0]?.deletedAt, null);
+  assert.equal(result.student.status, "ACTIVE");
 });
 
 void it("applies the paired next-semester movement as TRANSFERRED once, only on its school-local effective date", async () => {

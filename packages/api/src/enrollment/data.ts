@@ -15,7 +15,6 @@ import {
   PERSONALIZED_REQUIRES_STAGE_MESSAGE,
   REGULAR_CLASS_MISSING_STAGE_MESSAGE,
   REGULAR_REJECTS_STAGE_MESSAGE,
-  STUDENT_NOT_ACTIVE_MESSAGE,
   STUDENT_NOT_FOUND_MESSAGE,
 } from "./errors.js";
 
@@ -159,7 +158,7 @@ export async function createEnrollment(input: {
     throw badRequest("A data de entrada deve ser hoje ou futura.");
   }
   await lockStudentEnrollment(input.database, input.values.studentId);
-  await assertStudentIsEnrollable({
+  await assertStudentExists({
     database: input.database,
     studentId: input.values.studentId,
   });
@@ -193,34 +192,32 @@ export async function createEnrollment(input: {
     },
   });
   if (dateOnlyUtc(entryDate) === today)
-    await activateEnteringStudent(input.database, input.values.studentId);
+    await activateEnrolledStudent(input.database, input.values.studentId);
   return created;
 }
 
-export async function activateEnteringStudent(
+/** Whoever starts in a class is active again, whatever the previous situation was. */
+export async function activateEnrolledStudent(
   database: EnrollmentDatabase,
   studentId: string,
 ): Promise<void> {
   await database.student.updateMany({
-    where: { id: studentId, status: "INTAKE" },
+    where: { id: studentId, status: { not: "ACTIVE" } },
     data: { status: "ACTIVE" },
   });
 }
 
-export async function assertStudentIsEnrollable(input: {
+export async function assertStudentExists(input: {
   database: EnrollmentDatabase;
   studentId: string;
 }): Promise<void> {
   const student = await input.database.student.findUnique({
     where: { id: input.studentId },
-    select: { id: true, status: true },
+    select: { id: true },
   });
 
   if (student === null) {
     throw notFound(STUDENT_NOT_FOUND_MESSAGE);
-  }
-  if (student.status !== "ACTIVE" && student.status !== "INTAKE") {
-    throw badRequest(STUDENT_NOT_ACTIVE_MESSAGE);
   }
 }
 

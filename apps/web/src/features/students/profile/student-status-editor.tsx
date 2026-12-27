@@ -7,6 +7,7 @@ import { trpc } from "~/lib/trpc";
 import { SelectControl } from "../../classes/form-controls";
 import { ContractTerminationDialog } from "./contract-termination-dialog";
 import type { StudentProfile } from "./logic";
+import { NoClassNotice } from "./no-class-notice";
 import { OpenTuitionQuestion, useTuitionDecision } from "./open-tuition-question";
 import styles from "./student-registration.module.css";
 
@@ -60,6 +61,17 @@ export function StudentStatusEditor({
           }}
         />
         <StatusConsequence status={status} dirty={dirty} />
+        {status === "ACTIVE" && (
+          <NoClassNotice
+            studentId={profile.id}
+            unsaved={dirty}
+            pending={change.isPending}
+            onSave={(placed) =>
+              change.mutate({ id: profile.id, status }, { onSuccess: () => placed() })
+            }
+            onLeave={onCancel}
+          />
+        )}
         <OpenTuitionQuestion {...decision} />
         {change.error && <ToastAlert variant="destructive">{change.error.message}</ToastAlert>}
         <div className={styles.editActions}>
@@ -94,8 +106,11 @@ function StatusConsequence({
   dirty: boolean;
 }): ReactElement | null {
   if (status === "INACTIVE") return <p>{copyPt.noReturnFromTheStudentOrGuardian}</p>;
-  return dirty && ["COMPLETED", "DROPPED", "SUSPENDED"].includes(status) ? (
-    <p>{copyPt.enrollmentsProgressWillClosedTodayIfEntryWillCancelled}</p>
+  if (!dirty) return null;
+  if (status === "SUSPENDED")
+    return <p>{copyPt.enrollmentsProgressWillClosedTodayIfEntryWillCancelled}</p>;
+  return status === "COMPLETED" || status === "DROPPED" ? (
+    <p>{copyPt.statusEnrollmentsAndEntriesEnd}</p>
   ) : null;
 }
 

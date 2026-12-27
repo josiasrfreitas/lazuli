@@ -69,7 +69,7 @@ export async function processDueEnrollmentActions(input: {
     if (startsMembership) {
       await input.database.student.updateMany({
         where: {
-          status: "INTAKE",
+          status: { not: "ACTIVE" },
           enrollments: { some: { id: action.enrollmentId, deletedAt: null, exitDate: null } },
         },
         data: { status: "ACTIVE" },
