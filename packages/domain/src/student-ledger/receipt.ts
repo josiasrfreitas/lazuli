@@ -146,6 +146,8 @@ export function readReceipt(input: ReadingInput): ReceiptReading {
 const UNUSUAL_MONTH = 0.2;
 /** A few days can turn into an absurd month; then only the late fee is offered as an agreement. */
 export function agreeableInterest(interest: number, days: number, base: number): number {
+  // Without the days it counts, nobody can say how much it is by the month.
+  if (days <= 0) return 0;
   const monthly = monthlyInterest(interest, days);
   return monthly <= base * UNUSUAL_MONTH ? monthly : 0;
 }

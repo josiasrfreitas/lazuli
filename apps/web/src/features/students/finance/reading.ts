@@ -6,8 +6,8 @@ import { plural } from "./texts";
 
 /** The amount, explained in one sentence. */
 export function readingWords(reading: ReceiptReading, expected: Expected): string {
-  const { base, days, punctual, lateFee, interest, total } = expected;
-  const daysText = plural(days, [copyPt.formatPayDay, copyPt.formatDays]);
+  const { base, daysLate, punctual, lateFee, interest, total } = expected;
+  const daysText = plural(daysLate, [copyPt.formatPayDay, copyPt.formatDays]);
   switch (reading.case) {
     case "exact":
       return copyPt.ledgerReadExact;
@@ -43,8 +43,8 @@ export const interestLabel = (days: number): string =>
     : copyPt.interestCharges;
 /** "R$ 250,00 + juros de 47 dias = R$ 257,83": the parts, by name, and what they add up to. */
 export function sumWords(reading: ReceiptReading, expected: Expected, cents: number): string {
-  // Interest of before a new date has no days to count now.
-  if (reading.case === "late-agreed" && expected.days === 0)
+  // Before the new date comes, all there is to pay on top is the interest of before it.
+  if (reading.case === "late-agreed" && !expected.late)
     return formatMessage(copyPt.ledgerReadKept, money(expected.lateFee + expected.interest));
   const parts = [
     money(expected.base),
@@ -106,12 +106,14 @@ const SLIPS = [10, 100];
 export function slippedComma(cents: number | null, expected: number): boolean {
   return Boolean(cents) && SLIPS.some((times) => cents! * times === expected);
 }
-/** Says what is odd about the amount; it can be registered all the same. */
-export function unusualWords(cents: number, expected: number): string {
-  if (cents < expected)
-    return formatMessage(copyPt.ledgerSmallAmount, money(cents), money(expected));
-  const times = SLIPS.find((slip) => expected * slip === cents);
+/**
+ * Says what is odd about the amount; it can be registered all the same. `own` is the part that
+ * stays in the charge with the answer chosen, so what is beyond it is the surplus told above.
+ */
+export function unusualWords(cents: number, total: number, own: number): string {
+  if (cents < total) return formatMessage(copyPt.ledgerSmallAmount, money(cents), money(total));
+  const times = SLIPS.find((slip) => total * slip === cents);
   return times
-    ? formatMessage(copyPt.ledgerTimesAmount, money(cents), times, money(expected))
-    : formatMessage(copyPt.ledgerUnusualAmount, money(cents - expected), money(expected));
+    ? formatMessage(copyPt.ledgerTimesAmount, money(cents), times, money(total))
+    : formatMessage(copyPt.ledgerUnusualAmount, money(cents - own), money(own));
 }

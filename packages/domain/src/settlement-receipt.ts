@@ -301,8 +301,8 @@ export function fitReceipt(asking: ReceiptRequest): FittedReceipt {
 function suggested(request: ReceiptRequest, asked: PricedReceipt): FittedReceipt {
   const { settlementCents } = asked.quote;
   const returnedCents = refundedAfter(request);
-  // Nothing owed on the date yet, but a later refund reopened it: suggest what that one left.
-  const reopened = settlementCents === 0 && returnedCents > 0;
+  // What the date alone owed does not pay what a later refund reopened: suggest that as well.
+  const reopened = returnedCents > 0 && (settlementCents === 0 || leftCents(asked) > 0);
   if (leftCents(asked) >= 0 && !reopened) return { priced: asked, refusal: null };
   const most = mostThatFits(request, settlementCents + returnedCents);
   if (most === 0) return { priced: null, refusal: { kind: "NOTHING_OWED" } };
