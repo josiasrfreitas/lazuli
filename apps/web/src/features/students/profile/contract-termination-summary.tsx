@@ -20,7 +20,7 @@ export function TerminationSummary({
       aria-labelledby="termination-summary"
     >
       <h3 id="termination-summary" className="font-semibold">
-        {copyPt.terminationSummary}
+        {copyPt.result}
       </h3>
       <dl className="grid gap-2" aria-live="polite">
         <Amount
@@ -39,7 +39,7 @@ export function TerminationSummary({
           )}
           cents={settlement.feeCents}
         />
-        <Amount label={copyPt.terminationSummaryCharges} cents={amounts.chargesCents} />
+        <Amount label={copyPt.fees} cents={amounts.chargesCents} />
         <Amount label={copyPt.terminationSettlement} cents={settlement.totalCents} total />
       </dl>
       <p className="text-caption text-muted-foreground">

@@ -314,7 +314,7 @@ function actionItems(
         },
         {
           key: `end-${contract.id}`,
-          label: `${copyPt.terminationMenu}${suffix}`,
+          label: `${copyPt.terminationTitle}${suffix}`,
           icon: FileX2,
           run: () => actions.onEndContract(contract.id),
         },

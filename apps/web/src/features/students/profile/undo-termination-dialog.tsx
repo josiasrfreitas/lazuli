@@ -78,7 +78,7 @@ export function UndoTerminationDialog(props: UndoProps): ReactElement {
   const pause = props.kind === "PAUSE";
   return (
     <TaskDialog
-      title={pause ? copyPt.undoPauseTitle : copyPt.undoTerminationTitle}
+      title={pause ? copyPt.undoPause : copyPt.undoTermination}
       description={copyPt.undoTerminationDescription}
       onClose={props.onClose}
       pending={state.pending}
@@ -143,7 +143,7 @@ function UndoBody({
           loading={checking}
           onClick={check}
         >
-          <RefreshCw aria-hidden="true" /> {copyPt.undoTerminationCheckAgain}
+          <RefreshCw aria-hidden="true" /> {copyPt.deleteStudentReview}
         </Button>
       )}
     </>
