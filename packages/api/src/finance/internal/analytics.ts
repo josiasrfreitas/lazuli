@@ -1,7 +1,7 @@
 import { cashMovements } from "./cash-movements.js";
 import { sql } from "kysely";
 import { saoPauloDateOnly } from "@lazuli/domain";
-import { ledgerQuery } from "./installments-query.js";
+import { forecastQuery, forecastBalance } from "./installments-query.js";
 import type { FinanceDatabase } from "./shared.js";
 
 const MONTHS_IN_YEAR = 12;
@@ -30,7 +30,7 @@ type ChargeMonth = Omit<MonthlyAmounts, "receivedCents"> &
   Pick<FinanceAnalytics, "maturedCents" | "settledMaturedCents">;
 type PaymentMonth = Pick<MonthlyAmounts, "month" | "receivedCents">;
 type Overdue = Pick<FinanceAnalytics, "overdueCents" | "overduePayers">;
-type Ledger = ReturnType<typeof ledgerQuery>;
+type Ledger = ReturnType<typeof forecastQuery>;
 type Period = { from: string; until: string; asOf: string };
 
 export async function readAnalytics(
@@ -47,7 +47,7 @@ export async function readAnalytics(
   const end = new Date(months.at(-1) + "-01");
   end.setUTCMonth(end.getUTCMonth() + 1);
   const period = { asOf, from: months[0] + "-01", until: end.toISOString().split("T")[0]! };
-  const ledger = ledgerQuery({ kysely: database.$kysely, businessDate: asOf, search: undefined });
+  const ledger = forecastQuery({ kysely: database.$kysely, businessDate: asOf, search: undefined });
   const charges = await readChargeMonths(ledger, period);
   const overdue = await readCurrentOverdue(ledger);
   const payments = await readPaymentAnalytics(database, period);
@@ -68,19 +68,18 @@ export async function readAnalytics(
 function readChargeMonths(ledger: Ledger, { from, until, asOf }: Period): Promise<ChargeMonth[]> {
   const monthKey = sql<string>`left("dueDate", 7)`;
   return ledger
-    .selectFrom("ledger")
+    .selectFrom("forecast")
     .select([
       monthKey.as("month"),
-      sql<number>`sum("expectedAmountCents")::double precision`.as("expectedCents"),
-      sql<number>`sum("collectibleBalanceCents")::double precision`.as("balanceCents"),
-      sql<number>`coalesce(sum("expectedAmountCents") filter (where "dueDate" <= ${asOf}), 0)::double precision`.as(
+      sql<number>`sum("forecastCents")::double precision`.as("expectedCents"),
+      sql<number>`sum(${forecastBalance})::double precision`.as("balanceCents"),
+      sql<number>`coalesce(sum("forecastCents") filter (where "dueDate" <= ${asOf}), 0)::double precision`.as(
         "maturedCents",
       ),
-      sql<number>`coalesce(sum("expectedAmountCents" - "collectibleBalanceCents") filter (where "dueDate" <= ${asOf}), 0)::double precision`.as(
+      sql<number>`coalesce(sum("paidAmountCents") filter (where "dueDate" <= ${asOf}), 0)::double precision`.as(
         "settledMaturedCents",
       ),
     ])
-    .where("status", "!=", "WAIVED")
     .where("dueDate", ">=", from)
     .where("dueDate", "<", until)
     .groupBy(monthKey)
@@ -88,9 +87,9 @@ function readChargeMonths(ledger: Ledger, { from, until, asOf }: Period): Promis
 }
 function readCurrentOverdue(ledger: Ledger): Promise<Overdue> {
   return ledger
-    .selectFrom("ledger")
+    .selectFrom("forecast")
     .select([
-      sql<number>`coalesce(sum("collectibleBalanceCents"), 0)::double precision`.as("overdueCents"),
+      sql<number>`coalesce(sum(${forecastBalance}), 0)::double precision`.as("overdueCents"),
       sql<number>`count(distinct "payerId")::integer`.as("overduePayers"),
     ])
     .where("status", "=", "OVERDUE")
@@ -159,10 +158,10 @@ async function readPaymentAnalytics(
 async function readAging(ledger: Ledger): Promise<FinanceAnalytics["aging"]> {
   const bucket = sql<number>`case when "overdueDays" <= 30 then 0 when "overdueDays" <= 60 then 1 when "overdueDays" <= 90 then 2 else 3 end`;
   const amounts = await ledger
-    .selectFrom("ledger")
+    .selectFrom("forecast")
     .select([
       bucket.as("bucket"),
-      sql<number>`sum("collectibleBalanceCents")::double precision`.as("balanceCents"),
+      sql<number>`sum(${forecastBalance})::double precision`.as("balanceCents"),
       sql<number>`count(*)::integer`.as("count"),
     ])
     .where("status", "=", "OVERDUE")

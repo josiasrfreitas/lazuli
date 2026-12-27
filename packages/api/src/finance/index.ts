@@ -393,7 +393,7 @@ export {
 } from "./internal/pending-students.js";
 
 // The analytical adapter uses the same ledger definitions as finance analytics.
-export { ledgerQuery } from "./internal/installments-query.js";
+export { ledgerQuery, forecastQuery, forecastBalance } from "./internal/installments-query.js";
 export { buildStudentPeriods } from "./internal/student-periods.js";
 export { enrollmentMaterialOutlook } from "./internal/upcoming-material.js";
 export { installmentDetails } from "./internal/installment-details.js";
