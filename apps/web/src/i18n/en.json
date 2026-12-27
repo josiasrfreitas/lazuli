@@ -6090,6 +6090,7 @@
   "undoTerminationFormatArchived": "Class {0} was archived: the student stays only in its history.",
   "undoTerminationRepublish": "The next-semester place went back to review. Publish it again in Next semester.",
   "formatClassOverCapacity": "Class {0} goes over its size: {1} students for {2} seats.",
+  "undoTerminationCheckAgain": "Check again",
   "undoTerminationReason": "Reason (optional)",
   "undoTerminationReasonPlaceholder": "E.g. terminated the wrong student",
   "undoTerminationPending": "Undoing…",

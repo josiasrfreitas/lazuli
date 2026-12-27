@@ -8,11 +8,11 @@ import { keepPreviousData } from "@tanstack/react-query";
 import { trpc, type QueryResult } from "~/lib/trpc";
 import { parseDateBR } from "~/lib/masks";
 import { isSignedOut } from "~/features/shared/session-expired";
-import { businessDate } from "../view-model";
+import { businessDate, chargeLabel } from "../view-model";
 import { usePaymentConfirmation } from "./use-payment-confirmation";
 import { useSuggestedDraft } from "./suggested-draft";
 import type { PaymentProofDrafts } from "./payment-proof";
-import { chargeLabel, studentNames } from "./payment-lines";
+import { studentNames } from "./payment-lines";
 import { registeredPayment, type KeptTerms, type RegisteredPayment } from "./registered-payment";
 import {
   paymentDateLabel,

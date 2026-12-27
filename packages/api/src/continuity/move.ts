@@ -3,8 +3,9 @@ import { continuityProgressEnd, saoPauloDateOnly } from "@lazuli/domain";
 import type { ContinuityMoveInput } from "@lazuli/validators";
 import { closeAndOpenProgress } from "../enrollment/advance.js";
 import {
-  assertStudentIsEnrollable,
+  activateEnrolledStudent,
   closeActiveEnrollment,
+  comebackNote,
   lockStudentEnrollment,
   openEnrollmentAtStage,
 } from "../enrollment/data.js";
@@ -49,7 +50,6 @@ export async function moveStudent(
   const { database } = context;
   const room = await targetRoom(context, move.target);
   await lockContinuity(context, { studentId, semesterId: room.semester.id });
-  await assertStudentIsEnrollable({ database, studentId });
   const study = await database.pedagogicalProgress.findFirst({
     where: { id: move.sourceProgressId, enrollment: { studentId } },
     select: studySelect,
@@ -238,8 +238,10 @@ async function changeClass(
       effectiveDate,
       recordedById: staffUser.id,
       sourceEnrollmentId: enrollment.id,
+      justification: await comebackNote({ database, studentId: enrollment.studentId }),
     },
   });
+  if (!scheduled) await activateEnrolledStudent(database, enrollment.studentId);
   await settleProposals(context, {
     study,
     target,

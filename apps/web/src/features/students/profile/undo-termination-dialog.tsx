@@ -143,7 +143,7 @@ function UndoBody({
           loading={checking}
           onClick={check}
         >
-          <RefreshCw aria-hidden="true" /> {copyPt.deleteStudentReview}
+          <RefreshCw aria-hidden="true" /> {copyPt.undoTerminationCheckAgain}
         </Button>
       )}
     </>

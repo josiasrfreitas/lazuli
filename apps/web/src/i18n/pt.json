@@ -6090,6 +6090,7 @@
   "undoTerminationFormatArchived": "A turma {0} já foi arquivada: o aluno fica só no histórico dela.",
   "undoTerminationRepublish": "O lugar do próximo semestre voltou para revisão. Publique de novo em Próximo semestre.",
   "formatClassOverCapacity": "A turma {0} fica acima do limite: {1} alunos para {2} vagas.",
+  "undoTerminationCheckAgain": "Conferir de novo",
   "undoTerminationReason": "Motivo (opcional)",
   "undoTerminationReasonPlaceholder": "Ex.: rescisão feita no aluno errado",
   "undoTerminationPending": "Desfazendo…",
