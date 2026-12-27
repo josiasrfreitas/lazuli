@@ -21,6 +21,12 @@ export function assertStillOwed(
   ledger: Facts & Pick<StudentLedger, "timelines">,
   wanted: Facts,
 ): void {
+  const known = new Set(ledger.enrollments.map(({ id }) => id));
+  // One already paid can be of an enrollment that only this save brings.
+  const enrollments = [
+    ...ledger.enrollments,
+    ...wanted.enrollments.filter(({ id }) => !known.has(id)),
+  ];
   for (const charge of wanted.charges) {
     // One entered already paid owed what it would without the money.
     const now = ledger.charges.find(({ id }) => id === charge.id) ?? {
@@ -33,7 +39,7 @@ export function assertStillOwed(
     const before = settledOrNothing(now);
     const { lateFee, interest, pending } = charge.settled;
     const sent = lateFee + interest + pending - before.lateFee - before.interest;
-    const expected = expectedOn(accountOf(ledger, now), receipt.on);
+    const expected = expectedOn(accountOf({ ...ledger, enrollments }, now), receipt.on);
     const owed = expected.lateFee + expected.interest;
     if (sent !== owed)
       throw conflict(

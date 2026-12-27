@@ -22,6 +22,7 @@ import { badRequest } from "../../trpc/errors.js";
 import type { LedgerContext } from "./student-ledger-context.js";
 import type { Facts } from "./student-ledger-facts.js";
 import { CLASS_WITHOUT_CONTRACT, recordEnrollment } from "./student-ledger-registration.js";
+import { takeBackClasses } from "./student-ledger-sheet-classes.js";
 import { dateBR, toDateOnly } from "./shared.js";
 
 type Known = Facts & Pick<StudentLedger, "unlinkedClasses" | "details">;
@@ -483,8 +484,11 @@ async function returnStatus(
 
 /** Brings back what each ending did around the charges, which then come back one by one. */
 export async function reopenEnrollments(context: LedgerContext, wanted: Facts): Promise<boolean> {
-  const { database, studentId, actor, now, reopening } = context;
-  for (const { record, status } of reopening) {
+  const { database, studentId, actor, now, undoing } = context;
+  for (const { closed, sheet } of undoing) {
+    if (sheet) await takeBackClasses(context, { sheet, keepsStatus: closed !== null });
+    if (!closed) continue;
+    const { record, status } = closed;
     await returnAgreement(context, { record, wanted });
     await returnOrders(context, record.orders);
     await database.order.updateMany({
@@ -503,7 +507,7 @@ export async function reopenEnrollments(context: LedgerContext, wanted: Facts): 
     });
     await returnStatus(context, status);
   }
-  if (reopening.length === 0) return false;
+  if (!undoing.some(({ closed, sheet }) => closed ?? sheet)) return false;
   // Classes and contracts are back by themselves; their links follow.
   await settleRegistrations(database, [studentId]);
   return true;
@@ -523,10 +527,10 @@ const isOnlyClass = ({
  * elsewhere. What has to be exact is which classes there are and until when.
  */
 export function withPlacedClasses(
-  { closing, reopening }: LedgerContext,
+  { closing, sheet, undoing }: LedgerContext,
   { wanted, found }: { wanted: Facts; found: Known },
 ): Facts {
-  if (!closing && reopening.length === 0) return wanted;
+  if (!closing && !sheet && undoing.length === 0) return wanted;
   const placed = [...found.enrollments.flatMap(({ classes }) => classes), ...found.unlinkedClasses];
   const until = new Map(placed.map((stay) => [stay.id, stay.to]));
   const wantedStays = wanted.enrollments.flatMap(({ classes }) => classes);

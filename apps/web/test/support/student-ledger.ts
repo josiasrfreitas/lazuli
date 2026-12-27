@@ -82,6 +82,7 @@ export function studentLedger(
       returnsTo: {},
       endedElsewhere: [],
       contracts: {},
+      order: {},
       payments: {},
       planned: {},
       agreements: [],

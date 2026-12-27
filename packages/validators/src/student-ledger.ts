@@ -1,6 +1,7 @@
 import type { SettlementHistory } from "@lazuli/domain";
 import { z } from "zod";
 import { civilDateSchema } from "./civil-date.js";
+import { continuityMoveSchema } from "./continuity.js";
 import { orderKindSchema, payerCreateInputSchema, paymentMethodSchema } from "./finance.js";
 import { exitRiskReasonSchema } from "./formation-case.js";
 import { studentStatusSchema } from "./student.js";
@@ -238,6 +239,8 @@ const ledgerDetailsSchema = z
         })
         .strict(),
     ),
+    /** By enrollment: its books, fee and other charges in the order they were dragged to. */
+    order: z.record(id, z.array(id)),
     /** By charge: what was agreed about the payment of a book. */
     planned: z.record(
       id,
@@ -479,6 +482,50 @@ const bookSaleSchema = z
     },
   );
 
+/**
+ * A new enrollment written whole. Its period, classes, terms and charges come in the facts of the
+ * save; here is what the facts do not say.
+ */
+export const ledgerSheetSchema = z
+  .object({
+    enrollmentId: id,
+    /** The enrollment it goes on from. */
+    renews: id.optional(),
+    agreedOn: civilDateSchema,
+    scholarship: z
+      .object({
+        pct: z.number().positive().max(FULL_PCT),
+        /** The monthly amount before the scholarship. */
+        monthly: cents.positive(),
+        agreement: z.string().trim().max(MAX_AGREEMENT).optional(),
+      })
+      .strict()
+      .optional(),
+    /** Books of the contract still to be bought, by the semester they are for. */
+    plannedBooks: z
+      .array(
+        z
+          .object({
+            stageId: id,
+            semester: z.number().int().min(1).max(MAX_BOOKS),
+            cents: cents.nullable(),
+          })
+          .strict(),
+      )
+      .max(MAX_BOOKS)
+      .optional(),
+    /** The stage studied in each new class that has no stage of its own. */
+    stages: z
+      .array(z.object({ stayId: id, stageId: id }).strict())
+      .max(MAX_CLASSES)
+      .optional(),
+    /** The student leaves the class of today for the new one, or for one still being planned. */
+    move: continuityMoveSchema.optional(),
+    /** Books, fee and other charges as they were dragged; nothing else depends on it. */
+    order: z.array(id).max(MAX_ROWS).optional(),
+  })
+  .strict();
+
 /** The whole result of one task, exactly as the list previewed it. All of it is saved, or none. */
 export const saveStudentLedgerInputSchema = z
   .object({
@@ -522,6 +569,7 @@ export const saveStudentLedgerInputSchema = z
     /** Who pays the new charges when the ledger has no payer. */
     payerId: id.optional(),
     closing: ledgerClosingSchema.optional(),
+    sheet: ledgerSheetSchema.optional(),
     /** The same, for someone who is not on record yet. */
     newPayer: payerCreateInputSchema.optional(),
     books: z.array(bookSaleSchema).max(MAX_BOOKS).optional(),
@@ -567,5 +615,6 @@ export type PayerOpenCharge = z.infer<typeof payerOpenChargesSchema>[number];
 export type PayerOpenChargesInput = z.infer<typeof payerOpenChargesInputSchema>;
 export type StudentLedgerCommandInput = z.infer<typeof studentLedgerCommandInputSchema>;
 export type SaveStudentLedgerInput = z.infer<typeof saveStudentLedgerInputSchema>;
+export type LedgerSheet = z.infer<typeof ledgerSheetSchema>;
 export type LedgerClosing = z.infer<typeof ledgerClosingSchema>;
 export type RevertStudentLedgerInput = z.infer<typeof revertStudentLedgerInputSchema>;
