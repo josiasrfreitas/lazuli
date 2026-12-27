@@ -1,7 +1,7 @@
 import type { InstallmentAgreement, Order } from "@lazuli/db";
 import type { FinancialTreatmentUndo } from "@lazuli/validators";
 import { badRequest, notFound } from "../../trpc/errors.js";
-import { lockInstallments } from "./payment-store.js";
+import { linkEntries, lockInstallments } from "./payment-store.js";
 import { reconcileLaterFacts } from "./settlement-corrections.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
 import { netCents } from "./settlement-history.js";
@@ -26,6 +26,9 @@ export type TreatmentUndoOptions = Pick<
   /** Why it cannot be undone yet and what to do first; null when it can. */
   blocker: string | null;
 };
+
+const MISSING_ENTRIES =
+  "Os lançamentos desta negociação não foram encontrados por inteiro. Nada foi alterado; peça ajuda ao suporte.";
 
 /** The negotiation in force on an installment, the only one that can be undone; null without one. */
 export async function treatmentUndoOptions(
@@ -65,12 +68,14 @@ export async function undoTreatment(
   if (!found) throw notFound("Negociação não encontrada.");
   const { installmentId } = found;
   await lockInstallments(database, [installmentId]);
+  const unlinked = await linkEntries(database, [installmentId]);
   const [item] = await loadSettlementItems(database, [installmentId]);
   const agreement = item?.agreements.find((row) => row.id === values.agreementId);
   // A repeated request finds it already undone and changes nothing.
   if (!item || !agreement) return { installmentId, undone: false };
   const blocker = await undoBlocker(database, { item, agreement });
   if (blocker) throw badRequest(blocker);
+  if (unlinked.some((row) => row.owners.includes(agreement.id))) throw badRequest(MISSING_ENTRIES);
 
   await database.installmentAdjustment.updateMany({
     where: { id: { in: agreementEntries(item, agreement) } },
@@ -158,9 +163,6 @@ function agreementEntries(item: SettlementItem, agreement: Agreement): string[] 
   const forgivenCents = entries
     .filter((row) => row.role === "AGREEMENT_FORGIVENESS")
     .reduce((sum, row) => sum - row.amountCents, 0);
-  if (forgivenCents !== agreement.reductionCents)
-    throw badRequest(
-      "Os lançamentos desta negociação não foram encontrados por inteiro. Nada foi alterado; peça ajuda ao suporte.",
-    );
+  if (forgivenCents !== agreement.reductionCents) throw badRequest(MISSING_ENTRIES);
   return entries.map((row) => row.id);
 }

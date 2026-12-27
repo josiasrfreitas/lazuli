@@ -93,3 +93,29 @@ void test("charges forgiven on a receipt stay forgiven when the due date goes ba
     assert.deepEqual(await owed(scene, { id, on: TODAY }), { principal: 200, charges: 0 });
   });
 });
+
+void test("a discount recorded before receipts were linked is not taken as a lower price", async () => {
+  await scenario(
+    { ...overdue, lines: [["2026-02-10", 50_000]], discountPct: 10 },
+    async (scene) => {
+      const id = scene.ids[0]!;
+      await receive(scene, { id, date: TODAY });
+      await scene.tx.installmentAdjustment.updateMany({
+        where: { installmentId: id, role: "RECEIPT_PUNCTUALITY" },
+        data: { role: null, paymentAllocationId: null },
+      });
+      const operation = { type: "MOVE", installmentId: id, dueDate: "2026-02-20" } as const;
+      const { orders } = await scene.preview([operation]);
+      const [move] = orders[0]!.moved;
+      assert.deepEqual([move!.nominalChangeCents, move!.resultingAmountCents], [0, 0]);
+      await scene.edit(operation);
+      const discounts = await scene.tx.installmentAdjustment.findMany({
+        where: { installmentId: id, type: "DISCOUNT", deletedAt: null },
+      });
+      assert.deepEqual(
+        discounts.map((row) => row.amountCents),
+        [-5_000],
+      );
+    },
+  );
+});

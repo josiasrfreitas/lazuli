@@ -12,7 +12,7 @@ import {
   type SettlementQuote,
 } from "@lazuli/domain";
 import { badRequest } from "../../trpc/errors.js";
-import { settlementHistory, settlementTerms } from "./settlement-history.js";
+import { isPunctualityDiscount, settlementHistory, settlementTerms } from "./settlement-history.js";
 import {
   fittingPayment,
   laterFacts,
@@ -180,15 +180,10 @@ function chargedQuote(input: {
   return { quote: quoteSettlement(withFacts(facts)), facts, forgivenChargesCents };
 }
 
-export const PUNCTUALITY_REASONS = {
-  onTime: "Pontualidade contratual",
-  granted: "Desconto de pontualidade concedido fora do prazo",
-} as const;
-
 /** A punctuality discount already on the books, on time or granted, is never granted again. */
 function assertDiscountNotGranted(item: SettlementItem, charges: ManualCharges | undefined): void {
   if (!charges?.grantPunctualityDiscount) return;
-  if (item.adjustments.some((row) => row.role === "RECEIPT_PUNCTUALITY"))
+  if (item.adjustments.some((row) => isPunctualityDiscount(row)))
     throw badRequest(`Parcela ${item.sequenceNumber}: desconto de pontualidade já concedido.`);
 }
 

@@ -36,5 +36,21 @@ node infra/deploy/link-adjustments.mjs
 
 O script liga os lançamentos antigos, e os que a versão anterior gravou depois da migração, ao
 recebimento ou à negociação que os criou. Só preenche vínculos vazios, em lotes curtos, e pode ser
-repetido a qualquer momento. Até ele imprimir `PASS`, não estornar recebimentos nem desfazer
-negociações anteriores à troca. Se houver rollback, repetir depois da nova troca.
+repetido a qualquer momento. Se houver rollback, repetir depois da nova troca.
+
+Não é preciso pedir à escola que espere: antes de estornar, devolver ou desfazer uma negociação, a
+versão nova liga os lançamentos daquela parcela na mesma transação, com a mesma regra do script
+(`packages/db/src/adjustment-links.mjs`).
+
+| Saída    | Código | Significado                                                             |
+| -------- | -----: | ----------------------------------------------------------------------- |
+| `PASS`   |      0 | Nada ficou pendente.                                                    |
+| `REVIEW` |      3 | O resto foi ligado; as parcelas listadas têm lançamentos sem par certo. |
+| erro     |      1 | Falhou no meio. Repetir; o que já foi ligado permanece.                 |
+
+Em `REVIEW`, `tied` indica mais de um recebimento ou negociação possível, com o mesmo horário, e
+`without a source` indica que nenhum foi encontrado. A saída traz só contagens e o identificador da
+parcela. Repetir o script não resolve essas pendências: elas ficam como foram gravadas, à espera de
+conferência. Nessas parcelas o estorno continua funcionando. Se dois recebimentos podem ter criado
+uma multa, juros informados ou um perdão, o valor permanece até que os dois sejam estornados; sem
+nenhum candidato, permanece sempre. Desfazer uma negociação ambígua é recusado, sem alterar nada.
