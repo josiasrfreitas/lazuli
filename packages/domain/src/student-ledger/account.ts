@@ -66,7 +66,10 @@ function toldBy({ charge, enrollment }: Source): SettlementHistory {
       amountCents: row.cents - (row === last ? (settled?.excess ?? 0) : 0),
     })),
     refunds: [],
-    principalAdjustments: fact(-(settled?.punctual ?? 0) - (settled?.forgiven ?? 0)),
+    principalAdjustments: [
+      ...fact(-(settled?.punctual ?? 0)).map((row) => ({ ...row, mark: "punctuality" as const })),
+      ...fact(-(settled?.forgiven ?? 0)).map((row) => ({ ...row, mark: "forgiven" as const })),
+    ],
     chargeAdjustments: fact(settled?.lateFee ?? 0).map((row) => ({
       ...row,
       mark: "lateFee" as const,

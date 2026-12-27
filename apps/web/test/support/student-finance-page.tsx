@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import type { ReactElement } from "react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import type { StudentLedger } from "@lazuli/validators";
-import { mount, press, settle, type as write, waitFor, type Wire } from "./trpc-dom.js";
+import {
+  mount,
+  press,
+  settle,
+  type as write,
+  waitFor,
+  type Answer,
+  type Wire,
+} from "./trpc-dom.js";
 import { STUDENT } from "./student-ledger.js";
 
 // The list asks it before moving to the chosen line; the shared DOM has none.
@@ -29,15 +37,20 @@ function Reader(): ReactElement | null {
 /** The whole page over a fake wire; what no answer names comes back empty. */
 export async function openPage(
   read: () => StudentLedger,
-  { search = "", answers = {} }: { search?: string; answers?: Record<string, Wire> } = {},
+  {
+    search = "",
+    answers = {},
+    onWrite,
+  }: { search?: string; answers?: Record<string, Wire>; onWrite?: Answer } = {},
 ): Promise<void> {
   unmount = await mount(
     <NuqsTestingAdapter hasMemory searchParams={search}>
       <Reader />
       <StudentFinance studentId={STUDENT} studentName="Aluna Inventada" />
     </NuqsTestingAdapter>,
-    (path) => {
+    (path, input) => {
       calls.push(path);
+      if (onWrite && /StudentLedger$/u.test(path)) return onWrite(path, input);
       return {
         data: path === "finance.studentLedger" ? (read() as Wire) : (answers[path] ?? null),
       };

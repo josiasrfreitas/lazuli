@@ -22,6 +22,7 @@ export function tuition(index: number, due: string, patch: Partial<Charge> = {})
     settled: null,
     canceled: false,
     past: false,
+    extended: null,
     ...patch,
   };
 }

@@ -7,7 +7,7 @@ import { plural } from "./texts";
 /** The amount, explained in one sentence. */
 export function readingWords(reading: ReceiptReading, expected: Expected): string {
   const { base, days, punctual, lateFee, interest, total } = expected;
-  const daysText = plural(days, [copyPt.ledgerDayOne, copyPt.ledgerDayMany]);
+  const daysText = plural(days, [copyPt.formatPayDay, copyPt.formatDays]);
   switch (reading.case) {
     case "exact":
       return copyPt.ledgerReadExact;
@@ -58,9 +58,9 @@ export function readingQuestion(reading: ReceiptReading): string | null {
 /** "elsewhere" is only of the screen: the surplus pays other charges that are open. */
 export type PanelAnswer = ReceiptAnswer | "elsewhere";
 const ANSWERS: Record<PanelAnswer, string> = {
-  elsewhere: copyPt.ledgerOtherCharge,
+  elsewhere: copyPt.otherBilling,
   open: copyPt.ledgerLeaveOpen,
-  forgive: copyPt.ledgerForgive,
+  forgive: copyPt.treatmentForgive,
   later: copyPt.ledgerChargeApart,
   fee: copyPt.ledgerFeesAnswer,
   next: copyPt.ledgerTakeFromNext,

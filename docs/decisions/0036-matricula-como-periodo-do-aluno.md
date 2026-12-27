@@ -30,6 +30,12 @@ A [ADR 0005](0005-separate-academic-and-commercial-calendars.md) separa os calen
 - Turma sem vínculo segue os contratos que coincidem com ela. Se dois contratos ocorrem ao mesmo tempo, a turma fica sem vínculo e a leitura informa isso.
 - Entrar em turma sem contrato passa a gerar aviso, e não bloqueio, inclusive no worker.
 
+## Ordem dos descontos
+
+O desconto fixo sai primeiro. O percentual de pontualidade é calculado sobre o que resta: R$ 100,00 com R$ 5,00 fixos e 10% de pontualidade custam R$ 85,50 até o vencimento. O dono aprovou essa ordem; trocá-la muda o que os alunos pagam.
+
+O desconto fixo de cada cobrança fica gravado nela como ajuste, e é dele que a conta sai. A coluna do contrato guarda só a condição combinada. A página e o servidor usam a mesma função para calcular o valor de um dia.
+
 ## Consequências
 
 As tabelas e colunas são novas e opcionais. A versão anterior do sistema continua funcionando com elas vazias. O preenchimento dos dados antigos é um [script](../../infra/deploy/README.md#matrículas-dos-alunos-que-já-estão-no-sistema) com simulação por padrão, que registra o motivo de cada vínculo e pode ser desfeito.

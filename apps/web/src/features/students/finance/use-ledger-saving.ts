@@ -1,17 +1,16 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  changesBetween,
-  flipChange,
-  rewindTo,
-  type LedgerChange,
-  type LedgerFacts,
-} from "@lazuli/domain/student-ledger";
-import type { ContinuityMoveInput, StudentLedger } from "@lazuli/validators";
+import { changesBetween, type LedgerChange, type LedgerFacts } from "@lazuli/domain/student-ledger";
+import type {
+  ContinuityMoveInput,
+  RevertStudentLedgerInput,
+  SaveStudentLedgerInput,
+  StudentLedger,
+} from "@lazuli/validators";
 
 export type Ledger = StudentLedger;
 /** What a save does besides the money itself. */
-export type LedgerExtras = {
+export type LedgerExtras = Pick<SaveStudentLedgerInput, "others" | "payments"> & {
   /** Sales of catalog books. No charge at all is a full scholarship, and says why. */
   books?: { stageId: string; chargeIds: string[]; scholarshipAgreement?: string }[];
   /** How the student goes on from the class they are in. */
@@ -22,35 +21,34 @@ export type LedgerExtras = {
 export type LedgerWrite =
   | { kind: "save"; next: LedgerFacts; text: string; extras?: LedgerExtras | undefined }
   | { kind: "revert"; change: LedgerChange; reach: "ONLY" | "SINCE" };
-type Address = { studentId: string; commandId: string; version: string };
 /** What goes over the network; tests answer it late, out of order or not at all. */
 export type LedgerTransport = {
-  save: (
-    input: Address &
-      LedgerExtras & {
-        text: string;
-        enrollments: { put: LedgerFacts["enrollments"]; remove: string[] };
-        charges: { put: LedgerFacts["charges"]; remove: string[] };
-      },
-  ) => Promise<Ledger>;
-  revert: (input: Address & { changeId: string; reach: "ONLY" | "SINCE" }) => Promise<Ledger>;
+  save: (input: SaveStudentLedgerInput & LedgerExtras) => Promise<Ledger>;
+  revert: (input: RevertStudentLedgerInput) => Promise<Ledger>;
   /** Puts the answer where the page reads from, and stops older reads from replacing it. */
   keep: (ledger: Ledger) => Promise<void>;
-  isConflict: (error: unknown) => boolean;
+  /** What the server said about it, when it was the one to say no. */
+  refusal: (error: unknown) => Refusal | null;
+  /** Kept until the answer, for a page that dies before it. */
+  begin: (write: { commandId: string; text: string }) => void;
+  end: () => void;
 };
-export type SaveFailure = "failed" | "conflict";
+type Refusal = { conflict: boolean; text: string };
+/** Without words of the server, the request may not even have arrived. */
+export type SaveFailure = Refusal | "failed";
 export type LedgerSaving = {
   ledger: Ledger | undefined;
   saving: boolean;
   failure: SaveFailure | null;
   send: (write: LedgerWrite, landed: () => void) => void;
   dismiss: () => void;
-  refresh: () => void;
   /** The person moved on: the answer updates the list and nothing else. */
   leave: () => void;
 };
 
-type Flight = { next: Ledger; shown: boolean };
+type Flight = { next: Ledger | null; shown: boolean };
+/** A write that got no answer goes again as the same one, so it is never recorded twice. */
+type Unanswered = { signature: string; commandId: string };
 /** Long enough for the button to finish saying that it is saving, short enough not to be felt. */
 const SHOWN_MS = 240;
 
@@ -75,11 +73,12 @@ export function useLedgerSaving(input: {
   /** The person is somewhere else by now, so the failure cannot be told beside the button. */
   onLostFailure: (text: string) => void;
 }): LedgerSaving {
-  const { server, refetch } = input;
+  const { server } = input;
   const [landed, setLanded] = useState<Ledger | null>(null);
   const [flight, setFlight] = useState<Flight | null>(null);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const current = useRef<{ left: boolean } | null>(null);
+  const unanswered = useRef<Unanswered | null>(null);
   const mounted = useRef(true);
   const latest = useRef(input);
   latest.current = input;
@@ -101,19 +100,24 @@ export function useLedgerSaving(input: {
     const own = { left: false };
     current.current = own;
     setFailure(null);
-    const next = resultOf(before, write);
-    // Undoing has no panel of its own showing the result.
-    setFlight({ next, shown: write.kind === "revert" });
+    // What undoing leaves is only known from the server; the list never shows a guess.
+    const next = write.kind === "save" ? resultOf(before, write.next) : null;
+    setFlight({ next, shown: false });
     const { transport } = latest.current;
-    const address = {
-      studentId: before.studentId,
-      commandId: crypto.randomUUID(),
-      version: before.version,
-    };
+    const signature = JSON.stringify([before.version, write]);
+    const commandId =
+      unanswered.current?.signature === signature
+        ? unanswered.current.commandId
+        : crypto.randomUUID();
+    unanswered.current = null;
+    const address = { studentId: before.studentId, commandId, version: before.version };
+    if (write.kind === "save") transport.begin({ commandId, text: write.text });
     const finish = async (): Promise<void> => {
       try {
         const [answer] = await Promise.all([
-          request(transport, { before, write, address }),
+          write.kind === "save"
+            ? transport.save({ ...address, ...saved(before, write), text: write.text })
+            : transport.revert({ ...address, changeId: write.change.id, reach: write.reach }),
           wait(SHOWN_MS),
         ]);
         await transport.keep(answer);
@@ -121,10 +125,19 @@ export function useLedgerSaving(input: {
         setLanded(answer);
         if (!own.left) done();
       } catch (error) {
+        const refusal = transport.refusal(error);
+        if (!refusal) unanswered.current = { signature, commandId };
         if (own.left || !mounted.current || write.kind === "revert")
-          latest.current.onLostFailure(write.kind === "save" ? write.text : write.change.text);
-        else setFailure(transport.isConflict(error) ? "conflict" : "failed");
+          latest.current.onLostFailure(
+            refusal?.text ?? (write.kind === "save" ? write.text : write.change.text),
+          );
+        else setFailure(refusal ?? "failed");
+        if (refusal?.conflict) {
+          setLanded(null);
+          latest.current.refetch();
+        }
       } finally {
+        transport.end();
         current.current = null;
         setFlight(null);
       }
@@ -137,47 +150,35 @@ export function useLedgerSaving(input: {
     setFlight((now) => now && { ...now, shown: true });
   }, []);
   const dismiss = useCallback((): void => setFailure(null), []);
-  const refresh = useCallback((): void => {
-    setLanded(null);
-    refetch();
-  }, [refetch]);
   return {
     // While the panel is still open its own proposal shows the result, in pencil.
-    ledger: flight?.shown ? flight.next : settled,
+    ledger: flight?.shown && flight.next ? flight.next : settled,
     saving: flight !== null,
     failure,
     send,
     dismiss,
-    refresh,
     leave,
   };
 }
 
-function resultOf(before: Ledger, write: LedgerWrite): Ledger {
-  if (write.kind === "save")
-    return {
-      ...before,
-      ...write.next,
-      timelines: write.next.timelines ?? {},
-      charges: write.next.charges.map((row) => ({ ...row, extended: row.extended ?? null })),
-    };
-  return write.reach === "SINCE"
-    ? rewindTo(before, write.change.id)
-    : flipChange(before, write.change.id);
+function resultOf(before: Ledger, next: LedgerFacts): Ledger {
+  return {
+    ...before,
+    ...next,
+    timelines: next.timelines ?? {},
+    charges: next.charges.map((row) => ({ ...row, extended: row.extended ?? null })),
+  };
 }
 
-function request(
-  transport: LedgerTransport,
-  { before, write, address }: { before: Ledger; write: LedgerWrite; address: Address },
-): Promise<Ledger> {
-  if (write.kind === "revert")
-    return transport.revert({ ...address, changeId: write.change.id, reach: write.reach });
-  const { charges, enrollments } = changesBetween(before, write.next);
-  return transport.save({
-    ...address,
-    ...write.extras,
-    text: write.text,
-    charges: sides(charges),
-    enrollments: sides(enrollments),
-  });
+function saved(
+  before: Ledger,
+  { next, extras }: Extract<LedgerWrite, { kind: "save" }>,
+): Pick<SaveStudentLedgerInput, "charges" | "enrollments"> & LedgerExtras {
+  const { charges, enrollments } = resultOf(before, next);
+  const change = changesBetween(before, { charges, enrollments });
+  return {
+    ...extras,
+    charges: sides(change.charges) as SaveStudentLedgerInput["charges"],
+    enrollments: sides(change.enrollments),
+  };
 }

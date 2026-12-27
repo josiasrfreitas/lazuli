@@ -28,7 +28,7 @@ import styles from "./sheet.module.css";
 
 const TITLE = {
   new: copyPt.ledgerNewEnrollment,
-  fix: copyPt.ledgerEnrollment,
+  fix: copyPt.enrollment,
   renew: copyPt.ledgerRenewEnrollment,
 };
 const ACTION = {
@@ -147,7 +147,7 @@ export default function EnrollmentSheet({
             <FootNote fixing={fixing} missing={missing} state={state} />
           )}
           <Button disabled={saving} onClick={close} size="sm" type="button" variant="ghost">
-            {dirty ? copyPt.ledgerKeepDraft : copyPt.ledgerCloseSheet}
+            {dirty ? copyPt.ledgerKeepDraft : copyPt.close}
           </Button>
           <Button
             disabled={readOnly || blocked || (fixing && !dirty)}
@@ -174,7 +174,7 @@ function Total({
     <div aria-live="polite" className={styles.total}>
       <dl>
         <div>
-          <dt>{plural(totals.count, [copyPt.ledgerTuitionOne, copyPt.ledgerTuitionMany])}</dt>
+          <dt>{plural(totals.count, [copyPt.ledgerTuitionOne, copyPt.formatTuitionCount])}</dt>
           <dd>{money(totals.tuition)}</dd>
         </div>
         {totals.extras.map(({ id, kind, name, cents }) => (
@@ -215,16 +215,11 @@ function FootNote({
   fixing: boolean;
   missing: string | null;
 }): ReactElement {
-  const { failure, refresh } = useStore();
+  const { failure } = useStore();
   if (failure)
     return (
       <p data-failed role="alert">
-        {failure === "conflict" ? copyPt.ledgerConflict : copyPt.ledgerSaveFailed}{" "}
-        {failure === "conflict" ? (
-          <button onClick={refresh} type="button">
-            {copyPt.ledgerRefresh}
-          </button>
-        ) : null}
+        {failure === "failed" ? copyPt.ledgerSaveFailed : failure.text}
       </p>
     );
   const loose = state.loose.length;

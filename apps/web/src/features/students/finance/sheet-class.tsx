@@ -41,7 +41,7 @@ export function NextClass({ state, setState, period }: Part & { period: Period }
           <p className={styles.quiet}>
             {copyPt.ledgerGoingFailed}{" "}
             <button className={styles.again} onClick={going.retry} type="button">
-              {copyPt.ledgerTryAgain}
+              {copyPt.tryAgain}
             </button>
           </p>
         ) : null}
@@ -64,7 +64,7 @@ export function NextClass({ state, setState, period }: Part & { period: Period }
             )
           }
         />
-        <span>{copyPt.ledgerClass}</span>
+        <span>{copyPt.class}</span>
         {on ? null : <small className={styles.quiet}>{copyPt.ledgerStaysPending}</small>}
       </label>
       <Standing study={study} />
@@ -133,7 +133,7 @@ function ChooseRoom({
       {offered.classes.length > 0 ? (
         <div className={styles.stay}>
           <Pick
-            label={copyPt.ledgerClass}
+            label={copyPt.class}
             onChange={(key) => {
               const next = offered.classes.find((item) => item.key === key) ?? null;
               setState((now) => choose(now, study, { kind, room: next, today, byHand: true }));
@@ -201,7 +201,7 @@ function LoadingClass(): ReactElement {
     <section aria-busy className={styles.extra}>
       <label>
         <Switch checked={false} disabled />
-        <span>{copyPt.ledgerClass}</span>
+        <span>{copyPt.class}</span>
       </label>
       <InlineSkeleton className="h-5 w-64" shape="block" />
       <InlineSkeleton className="h-(--lz-control-sm) w-full" shape="block" />
@@ -231,7 +231,7 @@ export function Classes({ state, setState, start }: Part & { start: string }): R
           disabled={options.length === 0}
           onCheckedChange={(next) => set(next ? [stayFrom(start)] : [])}
         />
-        <span>{copyPt.ledgerClass}</span>
+        <span>{copyPt.class}</span>
         {state.classes.some(({ classId }) => classId) ? null : (
           <small className={styles.quiet}>{copyPt.ledgerStaysPending}</small>
         )}
@@ -255,7 +255,7 @@ export function Classes({ state, setState, start }: Part & { start: string }): R
       {state.classes.map((stay) => (
         <div className={styles.stay} data-enter key={stay.id}>
           <Pick
-            label={copyPt.ledgerClass}
+            label={copyPt.class}
             onChange={(classId) => {
               const name = options.find(({ id }) => id === classId)?.name ?? stay.name;
               set(
@@ -265,7 +265,7 @@ export function Classes({ state, setState, start }: Part & { start: string }): R
               );
             }}
             options={[
-              { id: "", label: copyPt.ledgerNoRoomYet },
+              { id: "", label: copyPt.chooseStudentClass },
               ...options.map((item) => ({ id: item.id, label: item.name })),
             ]}
             value={stay.classId}

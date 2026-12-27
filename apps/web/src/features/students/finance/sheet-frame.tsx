@@ -47,7 +47,7 @@ function SheetLoading(): ReactElement {
     <div aria-busy className={styles.sheet}>
       <div className={styles.rail}>
         <header>
-          <DialogTitle className={styles.title}>{copyPt.ledgerEnrollment}</DialogTitle>
+          <DialogTitle className={styles.title}>{copyPt.enrollment}</DialogTitle>
         </header>
         <div className={styles.conditions}>
           {Array.from({ length: LINES / 2 }, (_, index) => (

@@ -1,7 +1,7 @@
 import { accountOf } from "./account.js";
-import { byDate, expectedOn, owedToday, takesMoney, type Expected } from "./charges.js";
+import { byDate, expectedOn, takesMoney, type Expected } from "./charges.js";
 import { creditsGiven } from "./credits.js";
-import { readReceipt, withCredit, withReceipt, type NewReceipt } from "./receipt.js";
+import { readReceipt, receivableOn, withCredit, withReceipt, type NewReceipt } from "./receipt.js";
 import type { Charge, LedgerFacts } from "./types.js";
 
 export type OpenCharge = { charge: Charge; owed: number };
@@ -18,8 +18,10 @@ export function surplusTargets(
   const open = [ledger, ...outside].flatMap((books) =>
     byDate(books.charges).flatMap((charge) => {
       if (charge.id === except) return [];
-      const owed = owedToday(accountOf(books, charge), on);
-      return owed > 0 ? [{ charge, owed }] : [];
+      const account = accountOf(books, charge);
+      if (!takesMoney(account)) return [];
+      const { expected, refusal } = receivableOn(account, on);
+      return !refusal && expected.total > 0 ? [{ charge, owed: expected.total }] : [];
     }),
   );
   return open.toSorted((a, b) => Number(b.owed === surplus) - Number(a.owed === surplus));
@@ -102,6 +104,7 @@ export function withSpreadReceipt<T extends LedgerFacts>(
     return { ledger, others: [], shares: [], left: Math.max(0, first.cents) };
   let left = surplusOf(first.expected, first.cents, first.withoutFees);
   let next = pay(ledger, charge, { ...first, cents: first.cents - left });
+  if (next === ledger) return { ledger, others: [], shares: [], left: first.cents };
   const shares: Share[] = [];
   const others: Charge[] = [];
   const used = new Set([charge.id]);
@@ -114,12 +117,15 @@ export function withSpreadReceipt<T extends LedgerFacts>(
     const own = next.charges.includes(target);
     const account = accountOf(own || !elsewhere ? next : elsewhere, target);
     if (!takesMoney(account)) continue;
-    const expected = expectedOn(account, first.on);
+    const { expected, refusal } = receivableOn(account, first.on);
     const cents = Math.min(left, expected.total);
-    if (cents === 0) continue;
+    if (refusal || cents === 0) continue;
     const part = { ...first, id: receiptId, cents, expected, withoutFees: false };
-    if (own) next = pay(next, target, part);
-    else if (elsewhere) others.push(...pay(elsewhere, target, part).charges.filter(isIt));
+    const books = own || !elsewhere ? next : elsewhere;
+    const paid = pay(books, target, part);
+    if (paid === books) continue;
+    if (own) next = paid as T;
+    else others.push(...paid.charges.filter(isIt));
     shares.push({ charge: target, cents });
     left -= cents;
   }
