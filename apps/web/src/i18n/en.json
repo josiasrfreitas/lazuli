@@ -8455,5 +8455,8 @@
   "contractHistoryEmpty": "No changes to this contract yet.",
   "contractHistoryUndone": "Undone",
   "formatContractHistoryChanges": "See what changed ({0})",
-  "formatContractHistoryUndo": "Undo: {0}"
+  "formatContractHistoryUndo": "Undo: {0}",
+  "bookSaleWithoutContract": "Sale without a contract",
+  "tuitionScholarshipDoesNotCoverTheBook": "The tuition scholarship does not cover the book. If the book also has one, enter it here.",
+  "chooseThePayer": "Choose the payer."
 }

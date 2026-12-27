@@ -8455,5 +8455,8 @@
   "contractHistoryEmpty": "Nenhuma alteração neste contrato ainda.",
   "contractHistoryUndone": "Desfeita",
   "formatContractHistoryChanges": "Ver o que mudou ({0})",
-  "formatContractHistoryUndo": "Desfazer: {0}"
+  "formatContractHistoryUndo": "Desfazer: {0}",
+  "bookSaleWithoutContract": "Venda sem contrato",
+  "tuitionScholarshipDoesNotCoverTheBook": "A bolsa da mensalidade não vale para o livro. Se o livro também tiver bolsa, informe aqui.",
+  "chooseThePayer": "Escolha o pagador."
 }

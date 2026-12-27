@@ -119,12 +119,14 @@ export function useStudentFinance(
 
 type Books = RouterOutputs["finance"]["studentBooks"];
 
-/** The books of the contract the hub shows, or all of them. */
+/** The books of the contract the hub shows and the ones sold without a contract, or all of them. */
 export function scopedBooks({ books, contractId }: StudentFinanceState): Books | undefined {
   if (!books.data || !contractId) return books.data;
   return {
     ...books.data,
-    groups: books.data.groups.filter((group) => group.contractId === contractId),
+    groups: books.data.groups.filter(
+      (group) => group.contractId === null || group.contractId === contractId,
+    ),
     planned: books.data.planned.filter((book) => book.contractId === contractId),
   };
 }

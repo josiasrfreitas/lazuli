@@ -1,5 +1,6 @@
 import {
   addContractMaterialInputSchema,
+  type AddContractMaterialInput,
   financeCancelMaterialOrderInputSchema,
   financeRemovePlannedBookInputSchema,
   z,
@@ -14,6 +15,16 @@ const CREATE_ORDER_ACTION = "finance.createOrder";
 const contractsProcedure = capabilityProcedure("contracts-receivables");
 
 /** Books inside a contract: plan several, add one, cancel one, drop one never charged. */
+function saleDescription(
+  { material }: AddContractMaterialInput,
+  contractId: string | null,
+): string {
+  if (material.receivedMethod) return "Pagamento de material registrado.";
+  return contractId
+    ? "Aquisição de material vinculada ao contrato."
+    : "Venda de livro sem contrato.";
+}
+
 export const contractMaterialProcedures = {
   planContractMaterials: contractsProcedure
     .input(
@@ -59,11 +70,7 @@ export const contractMaterialProcedures = {
           finance(tx, ctx.staffUser.id).addContractMaterial(input, ctx.now ?? new Date()),
         describe: async (result, database) => ({
           subject: await orderSubject(database, result.orderId),
-          description: input.material.receivedMethod
-            ? "Pagamento de material registrado."
-            : result.contractId
-              ? "Aquisição de material vinculada ao contrato."
-              : "Venda de livro sem contrato.",
+          description: saleDescription(input, result.contractId),
           deduplicationKey: `finance.createOrder:${result.orderId}`,
         }),
       }),

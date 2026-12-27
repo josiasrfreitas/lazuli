@@ -92,6 +92,17 @@ function billingDueIsInvalid({ props, step }: Pick<SubmitContext, "props" | "ste
   return !parseDateBR(props.billingFirstDueDate.value);
 }
 
+function parsedSetup(
+  { billingFirstDueDate: due, renewedFromId, state }: SubmitContext["props"],
+  fields: SubmitContext["fields"],
+): ReturnType<typeof contractInputFromFields> {
+  return contractInputFromFields(
+    due ? { ...fields, billingFirstDueDate: due.value } : fields,
+    state.commandId.current,
+    renewedFromId,
+  );
+}
+
 function collectSetupErrors({
   props,
   fields,
@@ -105,15 +116,7 @@ function collectSetupErrors({
     fields,
     commandId: state.commandId.current,
     offer: offer.data,
-    parsed:
-      props.parseInput?.() ??
-      contractInputFromFields(
-        props.billingFirstDueDate
-          ? { ...fields, billingFirstDueDate: props.billingFirstDueDate.value }
-          : fields,
-        state.commandId.current,
-        props.renewedFromId,
-      ),
+    parsed: props.parseInput?.() ?? parsedSetup(props, fields),
   });
   if (!fields.materialBooks && fields.materialPayment !== "NONE") {
     if (material.installmentError) all.materialInstallments = material.installmentError;
