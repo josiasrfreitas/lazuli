@@ -87,6 +87,27 @@ export function withoutCorrections(history: SettlementHistory): SettlementHistor
   };
 }
 
+/**
+ * What is recorded now comes after everything on the books, whichever clock wrote that. Among facts
+ * of the same day the order says which ones the money could already pay.
+ */
+function recordedLast(request: ReceiptRequest): ReceiptRequest {
+  const { history, recordedAt } = request;
+  const rows = [
+    ...history.payments,
+    ...history.refunds,
+    ...history.principalAdjustments,
+    ...history.chargeAdjustments,
+    ...history.postedInterest,
+    ...history.suspensions,
+  ];
+  let last = 0;
+  for (const row of rows) last = Math.max(last, Date.parse(row.recordedAt ?? recordedAt));
+  return last < Date.parse(recordedAt)
+    ? request
+    : { ...request, recordedAt: new Date(last + 1).toISOString() };
+}
+
 function choiceFacts(
   { date, choice, recordedAt }: ReceiptRequest,
   contractInterestCents: number,
@@ -175,11 +196,26 @@ function withDiscount(
   };
 }
 
+/** What was waived with nothing to waive yet: it still holds when an earlier fact brings interest. */
+function openWaivers(
+  { date, choice, recordedAt }: ReceiptRequest,
+  facts: readonly SettlementPayment[],
+): SettlementPayment[] {
+  const chosen = [
+    ...(choice?.interestCents === undefined ? [] : (["newInterest"] as const)),
+    ...(choice?.forgivesCharges ? (["everything"] as const) : []),
+  ];
+  return chosen
+    .filter((waives) => facts.every((row) => row.waives !== waives))
+    .map((waives) => ({ date, amountCents: 0, recordedAt, waives }));
+}
+
 /** The books once this receipt and its own entries are recorded. */
 function withPayment(
-  { history, date, choice, recordedAt }: ReceiptRequest,
+  request: ReceiptRequest,
   input: Omit<PricedReceipt, "later"> & { paidCents: number; sourceId?: string },
 ): SettlementHistory {
+  const { history, date, choice, recordedAt } = request;
   const { quote, facts, paidCents, sourceId } = input;
   const source = sourceId === undefined ? {} : { sourceId };
   const fact = (amountCents: number): SettlementPayment => ({
@@ -199,7 +235,7 @@ function withPayment(
     ],
     chargeAdjustments: [
       ...history.chargeAdjustments,
-      ...facts.map((row) => ({ ...row, ...source })),
+      ...[...facts, ...openWaivers(request, facts)].map((row) => ({ ...row, ...source })),
     ],
     postedInterest: [
       ...history.postedInterest,
@@ -252,7 +288,8 @@ function withLaterRefund(priced: PricedReceipt, returnedCents: number): FittedRe
  * never be left over: without an amount the most that fits is suggested, and one beyond it is
  * refused with what is needed to say where the rest goes.
  */
-export function fitReceipt(request: ReceiptRequest): FittedReceipt {
+export function fitReceipt(asking: ReceiptRequest): FittedReceipt {
+  const request = recordedLast(asking);
   const asked = priceOf(request, request.amountCents);
   const returnedCents = refundedAfter(request);
   const { receivedCents, settlementCents } = asked.quote;
@@ -311,7 +348,7 @@ export function historyCorrections(
  * came later. `priced` is the answer of `fitReceipt` for the same request.
  */
 export function recordReceipt(
-  request: ReceiptRequest,
+  asked: ReceiptRequest,
   input: {
     priced: PricedReceipt;
     sourceId: string;
@@ -319,6 +356,7 @@ export function recordReceipt(
     forgivenCents?: number;
   },
 ): SettlementHistory {
+  const request = recordedLast(asked);
   const { priced, sourceId, forgivenCents = 0 } = input;
   const { date, recordedAt } = request;
   const paid = withPayment(request, {
@@ -394,7 +432,10 @@ export function settledFrom(
   // Each payment settles the late fee and the interest before the charge itself.
   for (const { id, cents } of receipts) {
     const own = from(history.payments, id) - from(history.refunds, id);
-    const payment = history.payments.find(({ sourceId }) => sourceId === id);
+    // A corrected receipt is there twice: worth nothing on its old day, and standing on the new one.
+    const payment = history.payments.findLast(
+      ({ sourceId, amountCents }) => sourceId === id && amountCents > 0,
+    );
     const later = unsourced.filter((row) => payment && isAfter(row, payment));
     pending += totalOf(unsourced) - totalOf(later);
     unsourced = later;

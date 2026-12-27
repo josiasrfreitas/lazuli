@@ -7338,7 +7338,6 @@
   "paySearchPlaceholder": "Nome do responsável ou aluno",
   "formatPayShowSettled": "Mostrar quitadas ({0})",
   "formatPayCancelReceipt": "Cancelar {0} do recebimento de {1}",
-  "payReceiptCancelled": "Recebimento cancelado",
   "payNoOtherCharge": "Nenhuma outra cobrança em aberto. Busque por outro nome.",
   "formatPayPage": "Página {0} de {1}",
   "payCloseDetails": "Fechar detalhes",

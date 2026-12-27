@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { db } from "@lazuli/db";
 import {
   accountOf,
   expectedOn,
@@ -202,4 +203,15 @@ export async function sibling(
     include: { installments: true },
   });
   return { studentId: student.id, chargeId: order.installments[0]!.id };
+}
+
+/** What the page wrote for the students of a test that commits its data. */
+export async function cleanStudentLedgers(prefix: string): Promise<void> {
+  const contracts = await db.contract.findMany({
+    where: { payer: { name: { startsWith: prefix } } },
+    select: { studentId: true },
+  });
+  const where = { studentId: { in: contracts.map(({ studentId }) => studentId) } };
+  await db.studentLedgerChange.deleteMany({ where });
+  await db.studentLedgerCommand.deleteMany({ where });
 }

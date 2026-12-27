@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@lazuli/db/prisma";
+import { quoteSettlement, settlementKnownOn } from "@lazuli/domain";
 import type { ManualCharges } from "@lazuli/validators";
 import { PaymentGuidanceError, type GuidanceReceipt } from "./payment-guidance.js";
 import { wantedCorrections } from "./settlement-corrections.js";
@@ -8,8 +9,10 @@ import {
   CORRECTION_REASONS,
   isBackdatedCorrection,
   isPunctualityDiscount,
+  isStanding,
   netCents,
   PUNCTUALITY_REASONS,
+  settlementHistory,
   standingCents,
 } from "./settlement-history.js";
 import {
@@ -17,15 +20,18 @@ import {
   settlementEntries,
   type SettlementEntry,
 } from "./settlement-write.js";
-import { toDateOnly, toDateOnlyString } from "./shared.js";
+import { type FinanceDatabase, toDateOnly, toDateOnlyString } from "./shared.js";
 
 type Agreement = SettlementItem["agreements"][number];
 type Allocation = SettlementItem["allocations"][number];
 type Adjustment = SettlementItem["adjustments"][number];
 type ReversalLine = Allocation["reversals"][number];
-type LaterFact = { at: Date; receipt: Allocation } | { at: Date; refund: ReversalLine };
+type LaterFact =
+  | { at: Date; receipt: Allocation }
+  | { at: Date; refund: ReversalLine }
+  | { at: Date; agreement: Agreement };
 
-/** What a receipt puts on the books, worked out again when it is replayed. */
+/** What a receipt puts on the books, worked out again when it is replayed; the rest stays with it. */
 const REPLAYED_ROLES = new Set<Adjustment["role"]>([
   "RECEIPT_INTEREST",
   "RECEIPT_PUNCTUALITY",
@@ -35,70 +41,134 @@ const REPLAYED_ROLES = new Set<Adjustment["role"]>([
   "RECEIPT_FORGIVENESS",
 ]);
 
-export type TreatmentReplay = {
+export type SettlementReplay = {
   /** The installment as it is left, corrections included; nothing is written here. */
   item: SettlementItem;
   /** Receipts that no longer fit, the newest first: the order they are cancelled in. */
   misfits: GuidanceReceipt[];
 };
+type ReplayInput = {
+  /** When the first thing to work out again was recorded. */
+  since: Date;
+  /** The negotiation to leave out, when that is what is being undone. */
+  undone?: Agreement;
+};
 
 /**
- * The installment as if the negotiation had never happened. Whatever was recorded after it is
- * entered again in the same order and by the same rules as a new payment, with what staff chose on
- * each one, so the result is the same as cancelling, undoing and registering everything again.
+ * The installment as if a receipt or a negotiation had never happened. Whatever was recorded since
+ * then is entered again in the same order and by the same rules as a new payment, with what staff
+ * chose on each one, so the books end as if only the rest had been registered.
  */
-export function replayWithoutAgreement(
+export function replaySettlement(item: SettlementItem, input: ReplayInput): SettlementReplay {
+  const { facts, base } = splitHistory(item, input);
+  let state = corrected(base).item;
+  const misfits: GuidanceReceipt[] = [];
+  for (const fact of facts) {
+    if ("refund" in fact) state = withRefund(state, fact.refund);
+    else if ("agreement" in fact) state = withAgreement(state, { item, ...fact });
+    else {
+      const next = withReceipt(state, {
+        receipt: fact.receipt,
+        asReceived: without(fact.receipt, (line) => isRefundSince(line, input.since)),
+        recorded: item.adjustments.filter((row) => row.paymentAllocationId === fact.receipt.id),
+      });
+      if (next) state = next;
+      else misfits.unshift(namedReceipt(fact.receipt));
+    }
+  }
+  return { item: { ...state, dueDate: dueDateAfter(item, input) }, misfits };
+}
+
+const isRefundSince = ({ reversal }: ReversalLine, since: Date): boolean =>
+  reversal.kind === "REFUND" && reversal.createdAt >= since;
+
+function dueDateAfter(item: SettlementItem, { undone }: ReplayInput): Date {
+  return undone?.newDueDate ? undone.previousDueDate : item.dueDate;
+}
+
+/** What stays on the books as it is, and what is entered again on top of it, in order. */
+function splitHistory(
   item: SettlementItem,
-  agreement: Agreement,
-): TreatmentReplay {
-  const isLater = (date: Date): boolean => date > agreement.createdAt;
-  const isLaterRefund = (line: ReversalLine): boolean =>
-    line.reversal.kind === "REFUND" && isLater(line.reversal.createdAt);
+  input: ReplayInput,
+): { base: SettlementItem; facts: LaterFact[] } {
+  const { since, undone } = input;
   const receipts = item.allocations.filter(
-    (row) => isLater(row.paymentEntry.createdAt) && standingCents(row) > 0,
+    (row) => row.paymentEntry.createdAt >= since && isStanding(row),
   );
-  const replayed = new Set<string | null>(receipts.map((row) => row.id));
+  const agreements = item.agreements.filter(
+    (row) => row.createdAt >= since && row.id !== undone?.id,
+  );
+  // A cancelled receipt leaves nothing behind either.
+  const replayed = new Set<string | null>(
+    [...receipts, ...item.allocations.filter((row) => !isStanding(row))].map((row) => row.id),
+  );
+  const negotiated = new Set<string | null>(
+    [...agreements, ...(undone ? [undone] : [])].map((row) => row.id),
+  );
+  const again = new Set(receipts.map((row) => row.id));
   const facts: LaterFact[] = [
     ...receipts.map((receipt) => ({ at: receipt.paymentEntry.createdAt, receipt })),
+    ...agreements.map((agreement) => ({ at: agreement.createdAt, agreement })),
     ...item.allocations.flatMap((row) =>
       row.reversals
-        .filter((line) => isLaterRefund(line))
+        .filter((line) => isRefundSince(line, since))
         .map((refund) => ({ at: refund.reversal.createdAt, refund })),
     ),
   ].toSorted((left, right) => +left.at - +right.at);
-
-  let state = corrected({
+  const base = {
     ...item,
-    dueDate: agreement.newDueDate ? agreement.previousDueDate : item.dueDate,
-    agreements: item.agreements.filter((row) => row.id !== agreement.id),
+    dueDate:
+      agreements.length > 0
+        ? (item.agreements[0]?.previousDueDate ?? item.dueDate)
+        : dueDateAfter(item, input),
+    agreements: item.agreements.filter((row) => !negotiated.has(row.id)),
     adjustments: item.adjustments.filter(
-      (row) =>
-        row.agreementId !== agreement.id &&
-        !(replayed.has(row.paymentAllocationId) && REPLAYED_ROLES.has(row.role)),
+      (row) => !negotiated.has(row.agreementId) && !replayed.has(row.paymentAllocationId),
     ),
     allocations: item.allocations
-      .filter((row) => !replayed.has(row.id))
-      .map((row) => without(row, isLaterRefund)),
+      .filter((row) => !again.has(row.id))
+      .map((row) => without(row, (line) => isRefundSince(line, since))),
+  };
+  return { base, facts };
+}
+
+/** What was agreed stays as it was; interest a cancelled receipt had posted is posted by it now. */
+function withAgreement(
+  state: SettlementItem,
+  { item, agreement }: { item: SettlementItem; agreement: Agreement },
+): SettlementItem {
+  const date = toDateOnlyString(agreement.effectiveDate);
+  const entries = item.adjustments.filter(
+    (row) => row.agreementId === agreement.id && !isBackdatedCorrection(row),
+  );
+  const interestCents = entries.some((row) => row.role === "AGREEMENT_INTEREST")
+    ? 0
+    : quoteSettlement(settlementKnownOn(settlementHistory(state), date)).newInterestCents;
+  if (interestCents > 0)
+    entries.push(
+      newAdjustment(item.id, {
+        type: "INTEREST",
+        role: "AGREEMENT_INTEREST",
+        amountCents: interestCents,
+        reason: "Juros apurados na tratativa",
+        effectiveDate: agreement.effectiveDate,
+        createdAt: agreement.createdAt,
+        paymentAllocationId: null,
+        agreementId: agreement.id,
+      }),
+    );
+  return corrected({
+    ...state,
+    agreements: [...state.agreements, agreement].toSorted(
+      (left, right) =>
+        +left.effectiveDate - +right.effectiveDate || +left.createdAt - +right.createdAt,
+    ),
+    adjustments: [...state.adjustments, ...entries],
   }).item;
-  const misfits: GuidanceReceipt[] = [];
-  for (const fact of facts) {
-    if ("refund" in fact) {
-      state = withRefund(state, fact.refund);
-      continue;
-    }
-    const next = withReceipt(state, {
-      receipt: fact.receipt,
-      asReceived: without(fact.receipt, isLaterRefund),
-      recorded: item.adjustments.filter((row) => row.paymentAllocationId === fact.receipt.id),
-    });
-    if (next) state = next;
-    else misfits.unshift(namedReceipt(fact.receipt));
-  }
-  return { item: state, misfits };
 }
 
 /** Entries of the replay that are not on the books yet, and those on the books that go. */
-export function replayedEntries(
+function replayedEntries(
   before: SettlementItem,
   after: SettlementItem,
 ): { created: Adjustment[]; removedIds: string[] } {
@@ -112,6 +182,22 @@ export function replayedEntries(
     created: [...kept.values()].filter((row) => !recorded.has(row.id)),
     removedIds: [...recorded.keys()].filter((id) => !kept.has(id)),
   };
+}
+
+/** Writes what the replay changed; the corrections are left to the reconciliation that follows. */
+export async function persistReplay(
+  database: FinanceDatabase,
+  input: { before: SettlementItem; after: SettlementItem; staffUserId: string; now: Date },
+): Promise<void> {
+  const { before, after, staffUserId, now } = input;
+  const { created, removedIds } = replayedEntries(before, after);
+  await database.installmentAdjustment.updateMany({
+    where: { id: { in: removedIds } },
+    data: { deletedAt: now, updatedById: staffUserId },
+  });
+  await database.installmentAdjustment.createMany({
+    data: created.map((row) => ({ ...row, createdById: staffUserId, updatedById: staffUserId })),
+  });
 }
 
 const without = (row: Allocation, isLeftOut: (line: ReversalLine) => boolean): Allocation => ({
@@ -172,7 +258,11 @@ function recordReceipt(
   const { item, creditCents } = corrected({
     ...state,
     allocations: [...state.allocations.filter((row) => row.id !== receipt.id), receipt],
-    adjustments: [...state.adjustments, ...entries],
+    adjustments: [
+      ...state.adjustments,
+      ...entries,
+      ...recorded.filter((row) => !REPLAYED_ROLES.has(row.role)),
+    ],
   });
   return creditCents > 0 ? null : item;
 }

@@ -111,7 +111,7 @@ export function PaymentReversalDialog({
     await Promise.allSettled([options.refetch(), payments.refetch(), refreshFinance()]);
     setVersion((current) => current + 1);
     if (!asked) return;
-    toastManager.add({ title: copyPt.payReceiptCancelled, type: "success" });
+    toastManager.add({ title: copyPt.receiveCancelled, type: "success" });
     onClose();
   }
 
