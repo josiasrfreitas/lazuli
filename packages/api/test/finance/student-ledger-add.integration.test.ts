@@ -90,7 +90,7 @@ void test("a catalog book in installments is one sale, acquired once paid, and g
       description: "Essentials 1",
       enrollmentId: enrollment!.id,
     });
-    const books = [{ stageId, chargeIds: rows.map(({ id }) => id) }];
+    const books = [{ stageIds: [stageId], chargeIds: rows.map(({ id }) => id) }];
     const wanted = plus(page.ledger, ...rows);
     await assertAdds(page, { ...wanted, extra: { books } });
     const sale = await tx.materialOrder.findFirstOrThrow({
@@ -107,7 +107,9 @@ void test("a catalog book in installments is one sale, acquired once paid, and g
     assert.deepEqual(await acquired(scene, studentId), []);
     const again = newCharge({ kind: "MATERIAL", description: "Essentials 1" });
     await assert.rejects(
-      page.save(plus(page.ledger, again), { books: [{ stageId, chargeIds: [again.id] }] }),
+      page.save(plus(page.ledger, again), {
+        books: [{ stageIds: [stageId], chargeIds: [again.id] }],
+      }),
       /já foi vendido para este aluno/,
     );
     await page.receive({ id: rows[0]!.id, on: TODAY, cents: 9_000 });
@@ -127,8 +129,8 @@ void test("a free book has no charge, counts as acquired and can be undone and r
     const { studentId } = page;
     const stageId = await catalogBook(scene);
     const { id: enrollmentId } = page.ledger.enrollments[0]!;
-    const free = { stageId, chargeIds: [], enrollmentId };
-    await assert.rejects(page.save(page.ledger, { books: [free] }), /precisa dele/);
+    const free = { stageIds: [stageId], chargeIds: [], enrollmentId };
+    await assert.rejects(page.save(page.ledger, { books: [free] }), /precisa do motivo/);
     const books = [{ ...free, scholarshipAgreement: "Sorteio da escola" }];
     const before = page.ledger;
     await page.save(before, { books, text: "Livro sem cobrança" });
@@ -154,7 +156,13 @@ void test("a lost book is sold again once the last sale is confirmed, each with 
     const { id: enrollmentId } = page.ledger.enrollments[0]!;
     const copy = (soldBeforeId?: string): Facts & { extra: Extra } => {
       const row = newCharge({ kind: "MATERIAL", description: "Essentials 1", enrollmentId });
-      const books = [{ stageId, chargeIds: [row.id], ...(soldBeforeId && { soldBeforeId }) }];
+      const books = [
+        {
+          stageIds: [stageId],
+          chargeIds: [row.id],
+          ...(soldBeforeId && { soldBeforeIds: [soldBeforeId] }),
+        },
+      ];
       return { ...plus(page.ledger, row), extra: { books } };
     };
     const last = (): string | undefined =>
@@ -245,7 +253,7 @@ void test("a charge already paid is saved to the cent of the preview", async () 
     });
     await assertAdds(page, {
       ...paid(book, ["2026-01-10", 9_000]),
-      extra: { books: [{ stageId, chargeIds: [book.id] }] },
+      extra: { books: [{ stageIds: [stageId], chargeIds: [book.id] }] },
     });
     assert.deepEqual(await acquired(scene, page.studentId), [stageId]);
   });
@@ -300,7 +308,7 @@ void test("a double click saves once, with the same payer, order and book", asyn
       text: "Livro lançado",
       enrollments: { put: [], remove: [] },
       charges: { put: [book], remove: [] },
-      books: [{ stageId, chargeIds: [book.id] }],
+      books: [{ stageIds: [stageId], chargeIds: [book.id] }],
       newPayer: PERSON,
     });
     const send = (): Promise<StudentLedger> =>

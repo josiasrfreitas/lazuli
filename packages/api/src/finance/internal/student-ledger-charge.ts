@@ -119,6 +119,7 @@ export function ledgerCharge(
         entries.filter((entry) => !isPunctuality(entry) && !isWriteOff(entry)),
       ),
       canceled,
+      ...(canceled && row.bookKept && { bookKept: true as const }),
       past: row.recordedLate,
     },
     balance: canceled || row.waived ? 0 : Math.max(0, owed),

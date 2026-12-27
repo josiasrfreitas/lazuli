@@ -70,6 +70,9 @@ export type ChargeRow = {
   due: string;
   cents: number;
   recordedLate: boolean;
+  bookKept: boolean;
+  /** Only without a contract. */
+  payer: Payer | null;
   waived: boolean;
   canceled: boolean;
   agreedTerms: string | null;
@@ -230,6 +233,9 @@ const chargesJson = (): Prisma.Sql => Prisma.sql`
         'due', installment.due_date,
         'cents', installment.amount_cents,
         'recordedLate', installment.recorded_late,
+        'bookKept', installment.book_kept,
+        'payer', (select json_build_object('id', payer.id, 'name', payer.name)
+          from "Payer" payer where payer.id = "order".payer_id),
         'waived', installment.waived_at is not null,
         'canceled', "order".cancelled_at is not null,
         'agreedTerms', installment.agreed_terms::text,
@@ -310,9 +316,9 @@ const optionsJson = (input: Pick<Reader, "today">): Prisma.Sql => Prisma.sql`
       ) order by created_at desc, id), '[]') from "ContractRenegotiation"
         where contract_id in (select id from contract) and deleted_at is null),
       'soldBooks', (select coalesce(json_agg(json_build_object(
-        'stageId', stage_id, 'orderId', id, 'on', sold_on
+        'stageId', stage_id, 'name', name, 'orderId', id, 'on', sold_on
       ) order by stage_id), '[]') from (
-        select distinct on (book.stage_id) book.stage_id, "order".id,
+        select distinct on (book.stage_id) book.stage_id, stage.name, "order".id,
           ("order".created_at at time zone 'America/Sao_Paulo')::date as sold_on
         from own_order
         join "Order" "order" on "order".id = own_order.id and "order".cancelled_at is null
@@ -321,6 +327,7 @@ const optionsJson = (input: Pick<Reader, "today">): Prisma.Sql => Prisma.sql`
           select stage_id from "MaterialOrderItem" where order_id = "order".id
           union select material.stage_id
         ) book
+        join "Stage" stage on stage.id = book.stage_id
         order by book.stage_id, "order".created_at desc, "order".id
       ) sold),
       'lastPayer', (select json_build_object('id', payer.id, 'name', payer.name)

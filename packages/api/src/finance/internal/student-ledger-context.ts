@@ -2,6 +2,7 @@ import { saoPauloDateOnly, type ReceiptChoice, type SettlementHistory } from "@l
 import type { LedgerCharge, LedgerEnrollment, SaveStudentLedgerInput } from "@lazuli/validators";
 import type { Target } from "./student-ledger-funding.js";
 import type { SoldBook } from "./student-ledger-books.js";
+import type { PlannedTerms } from "./material-schedule.js";
 import type { FinanceDatabase } from "./shared.js";
 
 export type LedgerActor = { id: string; name: string };
@@ -20,6 +21,9 @@ export type LedgerContext = {
   refunds: NonNullable<SaveStudentLedgerInput["refunds"]>;
   payments: NonNullable<SaveStudentLedgerInput["payments"]>;
   books: NonNullable<SaveStudentLedgerInput["books"]>;
+  sales: NonNullable<SaveStudentLedgerInput["sales"]>;
+  /** Filled along the way: how each installment of a catalog book is expected to come in. */
+  planned: Map<string, PlannedTerms>;
   /** Filled along the way: what `books` sold. */
   sold: SoldBook[];
   /** Filled along the way: the order a new charge goes into, by charge or by what they share. */
@@ -53,7 +57,7 @@ export function ledgerContext(
   database: FinanceDatabase,
   input: Pick<LedgerContext, "studentId" | "actor" | "now" | "text"> &
     Partial<
-      Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments" | "books"> &
+      Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments" | "books" | "sales"> &
         Pick<LedgerContext, "onePayer">
     >,
 ): LedgerContext {
@@ -69,6 +73,8 @@ export function ledgerContext(
     refunds: input.refunds ?? [],
     payments: input.payments ?? [],
     books: input.books ?? [],
+    sales: input.sales ?? [],
+    planned: new Map(),
     sold: [],
     orders: new Map(),
   };

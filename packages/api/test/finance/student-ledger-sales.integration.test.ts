@@ -15,6 +15,7 @@ import {
   type Extra,
   type Facts,
 } from "../support/ledger-sales.js";
+import { ADMIN, callHttpMutation, ensureAdminUser } from "../support/finance-test-support.js";
 import { ledgerPage, newCharge, type LedgerPage } from "../support/ledger-scenario.js";
 import { now, scenario, type Scene } from "../support/restructure-scenario.js";
 
@@ -22,7 +23,7 @@ void after(() => db.$disconnect());
 
 const first = (page: LedgerPage): string => page.ledger.enrollments[0]!.id;
 const sold = (stageId: string, rows: LedgerCharge[]): Extra => ({
-  books: [{ stageId, chargeIds: rows.map(({ id }) => id) }],
+  books: [{ stageIds: [stageId], chargeIds: rows.map(({ id }) => id) }],
 });
 const bookRow = (change: Partial<LedgerCharge>): LedgerCharge =>
   newCharge({ kind: "MATERIAL", description: "Essentials 1", ...change });
@@ -30,11 +31,24 @@ const edited = (page: LedgerPage, rows: LedgerCharge[]): Facts => ({
   enrollments: page.ledger.enrollments,
   charges: page.ledger.charges.map((row) => rows.find(({ id }) => id === row.id) ?? row),
 });
-const canceled = (page: LedgerPage, ids: string[], change: Partial<LedgerCharge> = {}): Facts =>
+const changed = (
+  page: LedgerPage,
+  { ids, ...change }: Partial<LedgerCharge> & { ids: string[] },
+): Facts =>
   edited(
     page,
-    ids.map((id) => ({ ...page.charge(id), canceled: true, ...change })),
+    ids.map((id) => ({ ...page.charge(id), ...change })),
   );
+const canceled = (page: LedgerPage, ids: string[]): Facts => changed(page, { ids, canceled: true });
+/** A refusal takes back what the request had written, as its own transaction would. */
+async function refused(
+  { tx }: Scene,
+  { work, says }: { work: () => Promise<StudentLedger>; says: RegExp },
+): Promise<void> {
+  await tx.$executeRaw`SAVEPOINT refused`;
+  await assert.rejects(work(), says);
+  await tx.$executeRaw`ROLLBACK TO SAVEPOINT refused`;
+}
 const people = (scene: Scene): Promise<number> =>
   scene.tx.payer.count({ where: { documentNumber: PERSON.documentNumber } });
 
@@ -76,7 +90,7 @@ void test("calling a sale off takes the book back, and forgiving the debt does n
     assert.equal(page.charge(ids[0]!).canceled, true);
     assert.equal(page.charge(ids[1]!).canceled, false);
     await page.save(edited(page, [{ ...page.charge(ids[0]!), canceled: false }]));
-    await assertAdds(page, canceled(page, ids, { bookKept: true }));
+    await assertAdds(page, changed(page, { ids, canceled: true, bookKept: true }));
     assert.deepEqual(await has(), [stageId]);
     // Changing one's mind about the book is a change like any other.
     await assertAdds(
@@ -127,21 +141,31 @@ void test("a charge is of who was typed, and the contract keeps its own payer", 
     const extra = { newPayer: PERSON };
     const loose = await ledgerPage(scene);
     const early = newCharge({ enrollmentId: first(loose) });
-    await assert.rejects(loose.save(plus(loose.ledger, early), extra), /sem matrícula/);
+    await refused(scene, {
+      work: () => loose.save(plus(loose.ledger, early), extra),
+      says: /sem matrícula/,
+    });
     await tx.registration.create({
       data: {
         studentId,
         startsOn: new Date("2025-12-01"),
         endsOn: new Date("2026-06-30"),
-        contracts: { connect: { id: contractId } },
+        contract: { connect: { id: contractId } },
       },
     });
     const page = await ledgerPage(scene);
     for (const kind of ["TUITION", "ENROLLMENT_FEE"] as const) {
       const row = newCharge({ kind, description: "", enrollmentId: first(page) });
-      await assert.rejects(page.save(plus(page.ledger, row), extra), /pagador do contrato/);
+      await refused(scene, {
+        work: () => page.save(plus(page.ledger, row), extra),
+        says: /pagador do contrato/,
+      });
     }
-    await assert.rejects(page.save(page.ledger, extra), /Nenhuma cobrança nova/);
+    await refused(scene, {
+      work: () => page.save(page.ledger, extra),
+      says: /Nenhuma cobrança nova/,
+    });
+    assert.equal(await people(scene), 0);
     const row = newCharge({ enrollmentId: first(page) });
     await assertAdds(page, { ...plus(page.ledger, row), extra });
     assert.equal(await payerOfCharge(scene, row.id), PERSON.name);
@@ -232,7 +256,7 @@ void test("a sale above what the system holds is refused before it is written", 
 
 void test("someone already on record is offered, and never joined by itself", async () => {
   await scenario(contract, async (scene) => {
-    const { tx, service } = scene;
+    const { service } = scene;
     const page = await ledgerPage(scene, await student(scene));
     const add = (extra: Extra): Promise<StudentLedger> =>
       page.save(plus(page.ledger, newCharge({})), extra);
@@ -252,4 +276,118 @@ void test("someone already on record is offered, and never joined by itself", as
     });
     assert.equal(await people(scene), 2);
   });
+});
+
+/** The school's prices exist only inside the transaction. */
+async function withPrices(scene: Scene): Promise<void> {
+  const prices = {
+    adultMaterialCashPriceCents: 30_000,
+    childMaterialCashPriceCents: 20_000,
+    materialCardFeeRates: { "3": 5 },
+    materialCardFeePct: 0,
+    adultMaterialInstallments: 1,
+    adultMaterialInstallmentCents: 30_000,
+    childMaterialInstallments: 1,
+    childMaterialInstallmentCents: 20_000,
+  };
+  const where = { id: "singleton" };
+  await scene.tx.financeSettings.upsert({
+    where,
+    create: { ...where, ...prices },
+    update: prices,
+  });
+}
+
+void test("several books in one sale keep the list price, the scholarship and the plan", async () => {
+  await scenario(contract, async (scene) => {
+    await withPrices(scene);
+    const page = await ledgerPage(scene);
+    const stageIds = [
+      await catalogBook(scene, "Essentials 1"),
+      await catalogBook(scene, "Essentials 2"),
+    ];
+    const enrollmentId = first(page);
+    const rows = [10_000, 20_000].map((cents, index) =>
+      bookRow({ cents, enrollmentId, due: `2026-0${index + 2}-10` }),
+    );
+    const chargeIds = rows.map(({ id }) => id);
+    const scholarship = { scholarshipPct: 50, scholarshipAgreement: "Irmãos na escola" };
+    const planned = [{ chargeId: chargeIds[1]!, method: "CREDIT", installments: 3 }];
+    const book = { stageIds, chargeIds, ...scholarship, planned };
+    const wanted = plus(page.ledger, ...rows);
+    await assert.rejects(
+      page.save(wanted, { books: [{ ...book, scholarshipPct: 40 }] }),
+      /600,00 ficam em R\$\s360,00, e as parcelas somam R\$\s300,00/,
+    );
+    await assertAdds(page, { ...wanted, extra: { books: [book] } });
+    const sale = await scene.tx.materialOrder.findFirstOrThrow({
+      where: { order: { installments: { some: { id: chargeIds[0]! } } } },
+      include: { items: { orderBy: { position: "asc" } } },
+    });
+    assert.deepEqual(
+      sale.items.map((item) => item.stageId),
+      stageIds,
+    );
+    assert.equal(sale.listPriceCents, 60_000);
+    assert.equal(sale.priceOverrideCents, null);
+    assert.equal(sale.scholarshipPct.toNumber(), 50);
+    assert.equal(sale.scholarshipAgreement, scholarship.scholarshipAgreement);
+    assert.equal(sale.chargedAmountCents, 30_000 + sale.cardFeeCents!);
+    const plan = page.ledger.details.planned[chargeIds[1]!];
+    assert.deepEqual(
+      [plan?.method, plan?.installments, plan?.feePct, plan?.feeCents],
+      ["CREDIT", 3, 5, sale.cardFeeCents],
+    );
+    assert.ok(sale.cardFeeCents! > 0);
+    assert.deepEqual(page.ledger.details.soldBooks.map(({ name }) => name).toSorted(), [
+      "Essentials 1",
+      "Essentials 2",
+    ]);
+    const books = await scene.tx.contractBook.findMany({ where: { contractId: scene.contractId } });
+    assert.deepEqual(books.map((row) => row.stageId).toSorted(), stageIds.toSorted());
+  });
+});
+
+void test("the signed order stays with its charge", async () => {
+  await scenario(contract, async (scene) => {
+    const page = await ledgerPage(scene);
+    const row = newCharge({});
+    const signedOrderArtifactId = "7e6f33af-cb96-4c78-8917-bced0ea724f9";
+    await assertAdds(page, {
+      ...plus(page.ledger, row),
+      extra: { payerId: scene.payerId, sales: [{ chargeIds: [row.id], signedOrderArtifactId }] },
+    });
+    const { order } = await scene.tx.installment.findUniqueOrThrow({
+      where: { id: row.id },
+      select: { order: { select: { signedOrderArtifactId: true } } },
+    });
+    assert.equal(order.signedOrderArtifactId, signedOrderArtifactId);
+  });
+});
+
+void test("the page reads the refusal of a field, and not the code of it", async () => {
+  await ensureAdminUser();
+  const id = "7e6f33af-cb96-4c78-8917-bced0ea724f9";
+  const send = async (change: object): Promise<string> => {
+    const response = await callHttpMutation({
+      path: "finance.saveStudentLedger",
+      staffUser: ADMIN,
+      body: {
+        studentId: id,
+        commandId: id,
+        version: "v1",
+        text: "Cobrança lançada",
+        enrollments: { put: [], remove: [] },
+        charges: { put: [{ ...newCharge({}), ...change }], remove: [] },
+      },
+    });
+    const { error } = (await response.json()) as { error: { json: { message: string } } };
+    return error.json.message;
+  };
+  assert.equal(await send({ cents: -1 }), "O valor não pode ser negativo.");
+  assert.equal(
+    await send({ description: "a".repeat(121) }),
+    "Use até 120 caracteres na descrição.",
+  );
+  assert.match(await send({ kind: "?" }), /^Um dos dados não foi aceito/);
 });

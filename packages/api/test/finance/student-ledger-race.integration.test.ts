@@ -92,7 +92,7 @@ void test("the same book sold twice at the same time is one sale, and another on
       const sale = (extra: Partial<SaveStudentLedgerInput> = {}): SaveStudentLedgerInput => {
         const values = request();
         const chargeIds = values.charges.put.map(({ id }) => id);
-        return { ...values, books: [{ stageId, chargeIds }], ...extra };
+        return { ...values, books: [{ stageIds: [stageId], chargeIds }], ...extra };
       };
       const sales = (): Promise<number> =>
         db.materialOrder.count({ where: { stageId, order: { deletedAt: null } } });
@@ -105,7 +105,7 @@ void test("the same book sold twice at the same time is one sale, and another on
         const values = sale({ version, newPayer: undefined });
         return {
           ...values,
-          books: values.books!.map((book) => ({ ...book, soldBeforeId: seen!.orderId })),
+          books: values.books!.map((book) => ({ ...book, soldBeforeIds: [seen!.orderId] })),
         };
       };
       await assert.rejects(save(sale({ version, newPayer: undefined })), /já foi vendido/);

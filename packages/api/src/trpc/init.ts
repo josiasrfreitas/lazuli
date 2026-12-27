@@ -21,9 +21,17 @@ function refusalMessage(error: TRPCError, fallback: string): string {
   if (error.code === "INTERNAL_SERVER_ERROR")
     return "Não foi possível concluir a operação. Tente novamente.";
   const issues = error.cause instanceof z.ZodError ? error.cause.issues : [];
-  return issues.length > 0 && issues.every((issue) => issue.code === "custom")
-    ? [...new Set(issues.map((issue) => issue.message))].join(" ")
-    : fallback;
+  // A field that does not exist is a mistake of the code, and the developer needs its name.
+  if (issues.every(({ code }) => code === "unrecognized_keys")) return fallback;
+  // Whatever was not written for people is in English, and names fields they never saw.
+  const written = issues.filter(
+    (issue) =>
+      issue.message !==
+      z.defaultErrorMap(issue, { data: undefined, defaultError: issue.message }).message,
+  );
+  return written.length > 0
+    ? [...new Set(written.map(({ message }) => message))].join(" ")
+    : "Um dos dados não foi aceito. Confira o que foi preenchido e tente de novo.";
 }
 
 const trpc = initTRPC.context<Context>().create({

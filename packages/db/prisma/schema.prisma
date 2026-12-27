@@ -1249,6 +1249,8 @@ model Installment {
   description String?
   /// Written after the fact: no late fee or interest starts by itself.
   recordedLate Boolean @default(false) @map("recorded_late")
+  /// Of a waived installment of a book: the debt was forgiven and the student keeps the book.
+  bookKept Boolean @default(false) @map("book_kept")
   plannedPaymentMethod PaymentMethod? @relation(fields: [plannedMethod], references: [code], onDelete: NoAction, onUpdate: NoAction)
   plannedMethod String? @map("planned_method")
   plannedExternalInstallments Int? @map("planned_external_installments")
