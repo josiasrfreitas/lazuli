@@ -184,3 +184,21 @@ void test("undoing waits for the server before the list changes", async () => {
   await waitFor("the open charge", () => !said(rowOf("11/01/2027")).includes("Paga"));
   assert.deepEqual(paths, ["finance.revertStudentLedger"]);
 });
+
+void test("a date that cannot be read or has not come is not saved", async () => {
+  const { books, answer } = server();
+  await openPage(() => books.now, { onWrite: answer });
+  await openCharge("11/01/2027");
+  await fill("Dia em que entrou", "15/01/2062");
+  assert.match(said(panel()), /Essa data ainda não chegou/u);
+  assert.equal(submit().disabled, true);
+  await fill("Dia em que entrou", "31/02/2026");
+  await settle(() =>
+    fieldOf("Dia em que entrou").dispatchEvent(
+      new window.FocusEvent("focusout", { bubbles: true }),
+    ),
+  );
+  assert.equal(submit().disabled, true);
+  assert.equal(typed("Dia em que entrou"), "31/02/2026");
+  assert.equal(books.sent.length, 0);
+});

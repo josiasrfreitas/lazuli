@@ -7,6 +7,7 @@ import {
   chargeStatus,
   expectedOn,
   isPaid,
+  isUnusual,
   receivedOf,
   type Charge,
   type Expected,
@@ -20,11 +21,10 @@ import { Choice, DateBox, Field, MethodPick, Money } from "./inputs";
 import { Line, Notice, Panel } from "./panel";
 import { Elsewhere } from "./receive-elsewhere";
 import { answerOptions, readingQuestion, readingWords } from "./reading";
+import { plausible } from "./read-date";
 import { useStore } from "./store";
 import { chargeLabel, nameOf, plural } from "./texts";
 import styles from "./panel.module.css";
-
-const UNUSUAL_SHARE = 0.2;
 
 /** The amounts that make sense for that day, so nobody has to do the math. */
 function likely({ base, punctual, total }: Expected): Named[] {
@@ -100,13 +100,20 @@ export function ReceivePanel({
           ? formatMessage(copyPt.ledgerUseCredit, money(form.credit))
           : editing
             ? copyPt.saveCorrection
-            : formatMessage(copyPt.formatRecord, amount)
+            : on && !plausible(on, today)
+              ? formatMessage(copyPt.ledgerRegisterOn, amount, date(on))
+              : formatMessage(copyPt.formatRecord, amount)
       }
       extra={form.newTerms ? <Agree form={form} /> : null}
       note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
       onSubmit={() => {
         const text = editing ? copyPt.ledgerDidCorrectReceipt : copyPt.ledgerDidReceive;
-        const label = chargeLabel(charge).toLowerCase();
+        const more = form.spread?.shares.length ?? 0;
+        const name = chargeLabel(charge).toLowerCase();
+        const label =
+          more > 0
+            ? plural(more, [copyPt.ledgerAndOtherOne, copyPt.ledgerAndOtherMany], name)
+            : name;
         const did = form.onlyCredit
           ? formatMessage(copyPt.ledgerDidUseCredit, money(form.credit), label)
           : formatMessage(text, amount, date(on), label);
@@ -115,7 +122,7 @@ export function ReceivePanel({
       ready={next !== null && !form.undecided}
       // Keeping these terms in the enrollment is not saved yet.
       saves={!form.agree}
-      sentence={form.refusal ? null : <Outcome form={form} />}
+      sentence={next || form.undecided ? <Outcome form={form} /> : null}
       title={editing ? copyPt.ledgerCorrectReceipt : copyPt.ledgerWhatCameIn}
     >
       {tabs}
@@ -161,10 +168,17 @@ export function ReceivePanel({
           <Line label={copyPt.ledgerAlreadyIn}>{money(receivedOf(charge))}</Line>
         ) : null}
       </div>
-      {form.answer !== "elsewhere" && reading.extra > expected.base * UNUSUAL_SHARE ? (
+      {form.answer !== "elsewhere" && isUnusual(expected, cents ?? 0) ? (
         <Notice>{copyPt.ledgerUnusualAmount}</Notice>
       ) : null}
-      {on > today ? <Notice>{copyPt.ledgerFutureDay}</Notice> : null}
+      {on > today ? (
+        <Notice>
+          {copyPt.ledgerFutureDay}{" "}
+          <button className={styles.link} onClick={() => form.setDay(today)} type="button">
+            {copyPt.ledgerCameToday}
+          </button>
+        </Notice>
+      ) : null}
       {!enrollment && form.overdue ? (
         <p className={styles.quiet}>{copyPt.ledgerLooseLate}</p>
       ) : null}

@@ -118,7 +118,8 @@ export function useReceipt(saved: Charge, editing: boolean) {
         (row) => row.id !== charge.id && row.due < today,
       )
     : undefined;
-  const filled = cents !== null && cents > 0 && on !== "";
+  // Money of a day that has not come yet is not accepted, so nothing is previewed for it.
+  const filled = cents !== null && cents > 0 && on !== "" && on <= today;
   // The credit alone may be all there is to register.
   const onlyCredit = usesCredit && !cents;
   const undecided =

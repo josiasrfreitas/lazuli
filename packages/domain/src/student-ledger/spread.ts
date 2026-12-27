@@ -6,9 +6,9 @@ import type { Charge, LedgerFacts } from "./types.js";
 
 export type OpenCharge = { charge: Charge; owed: number };
 /**
- * Where the surplus of a payment can go, oldest first: this student's charges and then, in
- * `outside`, those of others who have the same payer. One that is worth exactly the surplus comes
- * before the others: it is most likely what the person paid.
+ * Where the surplus of a payment can go, oldest first: this student's charges and, in `outside`,
+ * those of others who have the same payer. One that is worth exactly the surplus comes before the
+ * others: it is most likely what the person paid.
  */
 export function surplusTargets(
   ledger: LedgerFacts,
@@ -24,7 +24,11 @@ export function surplusTargets(
       return !refusal && expected.total > 0 ? [{ charge, owed: expected.total }] : [];
     }),
   );
-  return open.toSorted((a, b) => Number(b.owed === surplus) - Number(a.owed === surplus));
+  return open.toSorted(
+    (a, b) =>
+      Number(b.owed === surplus) - Number(a.owed === surplus) ||
+      a.charge.due.localeCompare(b.charge.due),
+  );
 }
 
 /** What came in beyond this charge, with its late fee and interest unless none was charged. */

@@ -7,6 +7,7 @@ import {
   chargeStatus,
   creditOf,
   expectedOn,
+  isCoveredByCredit,
   isPaid,
   ledgerSummary,
   receivedOf,
@@ -19,6 +20,7 @@ import copyPt from "../../../i18n/pt";
 import { Choice } from "./inputs";
 import { Line, Panel } from "./panel";
 import { EditPanel } from "./panel-edit";
+import { HeldReceiptPanel } from "./panel-held";
 import { ReceivePanel } from "./panel-receive";
 import { useLedger, useStore } from "./store";
 import { chargeLabel, nameOf } from "./texts";
@@ -26,11 +28,13 @@ import styles from "./panel.module.css";
 
 export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
   const { open, target } = useStore();
+  const ledger = useLedger();
   const [tab, setTab] = useState<"receive" | "edit">(
     charge.canceled || (target.kind === "charge" && target.tab) ? "edit" : "receive",
   );
-  const [step, setStep] = useState<"view" | "more" | "fix">("view");
-  const paid = isPaid(charge);
+  const [step, setStep] = useState<"view" | "more" | "fix" | "withdraw">("view");
+  const account = accountOf(ledger, charge);
+  const paid = isPaid(charge) || isCoveredByCredit(account);
   const tabs = (
     <Choice
       hidden
@@ -53,20 +57,26 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
         charge={charge}
         onFix={() => setStep("fix")}
         onMore={() => setStep("more")}
+        onWithdraw={() => setStep("withdraw")}
         tabs={tabs}
       />
     );
+  const done = (): void => {
+    setStep("view");
+    open({ kind: "charge", id: charge.id });
+  };
+  if (paid && (step === "withdraw" || (step === "fix" && hasLaterFacts(account))))
+    return (
+      <HeldReceiptPanel
+        charge={charge}
+        key={step}
+        onDone={done}
+        tabs={tabs}
+        withdraw={step === "withdraw"}
+      />
+    );
   return (
-    <ReceivePanel
-      charge={charge}
-      editing={step === "fix"}
-      key={step}
-      onDone={() => {
-        setStep("view");
-        open({ kind: "charge", id: charge.id });
-      }}
-      tabs={tabs}
-    />
+    <ReceivePanel charge={charge} editing={step === "fix"} key={step} onDone={done} tabs={tabs} />
   );
 }
 
@@ -75,11 +85,14 @@ function PaidView({
   tabs,
   onFix,
   onMore,
+  onWithdraw,
 }: {
   charge: Charge;
   tabs: ReactElement;
   onFix: () => void;
   onMore: () => void;
+  /** Taking it back changes what came after it, so the result is shown first. */
+  onWithdraw: () => void;
 }): ReactElement {
   const { open, save, saving, today } = useStore();
   const ledger = useLedger();
@@ -130,14 +143,7 @@ function PaidView({
           )}
         </p>
       ) : null}
-      {held ? (
-        <p className={styles.quiet}>
-          {copyPt.ledgerReceiptHeld}{" "}
-          <button className={styles.link} onClick={() => open({ kind: "log" })} type="button">
-            {copyPt.ledgerSeeChanges}
-          </button>
-        </p>
-      ) : (
+      {charge.receipts.length === 0 ? null : (
         <div className={styles.pair}>
           <Button onClick={onFix} size="sm" type="button" variant="link">
             {several ? copyPt.ledgerFixLastReceipt : copyPt.ledgerFixReceipt}
@@ -145,10 +151,12 @@ function PaidView({
           <Button
             disabled={saving}
             onClick={() =>
-              save(
-                withoutLastReceipt(ledger, charge.id),
-                formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge).toLowerCase()),
-              )
+              held
+                ? onWithdraw()
+                : save(
+                    withoutLastReceipt(ledger, charge.id),
+                    formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge).toLowerCase()),
+                  )
             }
             size="sm"
             type="button"
