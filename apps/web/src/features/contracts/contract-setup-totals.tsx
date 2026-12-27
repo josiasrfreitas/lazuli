@@ -122,6 +122,57 @@ function describeBooks(books: Books | undefined): string {
     .join(" · ");
 }
 
+function TotalLine({
+  label,
+  value,
+  detail,
+}: {
+  label: string;
+  value: string;
+  detail?: string;
+}): ReactElement {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>
+        <LiveValue value={value} />
+      </dd>
+      {detail !== undefined && <dd className={styles.totalsDetail}>{detail}</dd>}
+    </div>
+  );
+}
+
+const courseLine = (
+  input: Pick<TotalsProps, "fields" | "preview" | "contract">,
+  { course, punctual }: { course: number; punctual: boolean },
+): { value: string; detail: string } | null =>
+  input.contract
+    ? { value: input.preview ? money(course) : "—", detail: describeCourse(input, punctual) }
+    : null;
+
+function TotalsList({
+  course,
+  fee,
+  books,
+}: {
+  /** Null on a contract that stays, which only receives books. */
+  course: { value: string; detail: string } | null;
+  fee: number;
+  books: Books | undefined;
+}): ReactElement {
+  return (
+    <dl className={styles.totalsList}>
+      {course && <TotalLine label={copyPt.course} {...course} />}
+      {fee > 0 && <TotalLine label={copyPt.enrollmentFee} value={money(fee)} />}
+      <TotalLine
+        label={copyPt.materials}
+        value={books ? money(books.cents) : "—"}
+        detail={describeBooks(books)}
+      />
+    </dl>
+  );
+}
+
 /**
  * Course, material and grand total of the contract being planned. Amounts are what will be
  * charged: tuition already carries the scholarship, and the on-time discount stays out of the
@@ -140,37 +191,14 @@ export function SetupTotals({
   const { fee, total } = agreementTotal({ fields, preview, material, contract });
   // Books are optional on a contract that stays: with none there is nothing to add up.
   if (!contract && total === 0) return null;
-  const courseDetail = describeCourse({ fields, preview }, punctual);
-  const booksDetail = describeBooks(books);
   return (
     <section className={styles.totals} aria-label={copyPt.contractTotals} aria-live="polite">
       {!compact && (
-        <dl className={styles.totalsList}>
-          {contract && (
-            <div>
-              <dt>{copyPt.course}</dt>
-              <dd>
-                <LiveValue value={preview ? money(course) : "—"} />
-              </dd>
-              <dd className={styles.totalsDetail}>{courseDetail}</dd>
-            </div>
-          )}
-          {fee > 0 && (
-            <div>
-              <dt>{copyPt.enrollmentFee}</dt>
-              <dd>
-                <LiveValue value={money(fee)} />
-              </dd>
-            </div>
-          )}
-          <div>
-            <dt>{copyPt.materials}</dt>
-            <dd>
-              <LiveValue value={books ? money(books.cents) : "—"} />
-            </dd>
-            <dd className={styles.totalsDetail}>{booksDetail}</dd>
-          </div>
-        </dl>
+        <TotalsList
+          course={courseLine({ fields, preview, contract }, { course, punctual })}
+          fee={fee}
+          books={books}
+        />
       )}
       <div className={styles.totalsGrand} data-compact={compact || undefined}>
         <span>{contract ? copyPt.contractGrandTotal : copyPt.continuityTotal}</span>

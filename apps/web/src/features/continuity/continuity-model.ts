@@ -23,7 +23,10 @@ export type OfferedClasses = { suggested: NextClass | null; classes: NextClass[]
 export const sameClass = (study: Study, room: NextClass): boolean =>
   room.classId === study.origin.classId;
 
-function mayReceive(study: Study, { kind, room }: { kind: ContinuityKind; room: NextClass }) {
+function mayReceive(
+  study: Study,
+  { kind, room }: { kind: ContinuityKind; room: NextClass },
+): boolean {
   if (room.scheduleType === "PERSONALIZED") {
     if (sameClass(study, room) && kind === "TRANSFER") return false;
     return continuityStageId(study.origin, kind) !== null;
@@ -47,6 +50,30 @@ export function offeredClasses(
 
 export type ClassAnswer = { kind: ContinuityKind; key: string };
 
+type Proposal = NonNullable<Study["proposal"]>;
+type ScheduledMove = NonNullable<Study["move"]>;
+
+/** The class the formation proposes, unless the student already turned it down. */
+export function openProposal(study: Study | undefined): Proposal | null {
+  const proposal = study?.proposal ?? null;
+  return proposal?.declined ? null : proposal;
+}
+
+/** The change of class already recorded and still to come. */
+export function scheduledMove(study: Study | undefined): ScheduledMove | null {
+  const move = study?.move ?? null;
+  return move?.scheduled ? move : null;
+}
+
+function agreedAnswer(study: Study, classes: readonly NextClass[]): ClassAnswer | null {
+  const agreed = openProposal(study);
+  if (!agreed?.classKey) return null;
+  const { classes: offered } = offeredClasses(study, { kind: agreed.kind, classes });
+  return offered.some((room) => room.key === agreed.classKey)
+    ? { kind: agreed.kind, key: agreed.classKey }
+    : null;
+}
+
 /**
  * The answer the screen opens with: what the formation already agreed, else the suggestion.
  * Nobody changes stage in the middle of a semester unless that was decided, so then it waits.
@@ -56,13 +83,9 @@ export function initialAnswer(
   classes: readonly NextClass[],
 ): ClassAnswer {
   if (!study) return { kind: "ADVANCE", key: NO_CLASS };
-  const { proposal, decision } = study;
-  const agreed = proposal && !proposal.declined ? proposal : null;
-  if (agreed?.classKey) {
-    const { classes: offered } = offeredClasses(study, { kind: agreed.kind, classes });
-    if (offered.some((room) => room.key === agreed.classKey))
-      return { kind: agreed.kind, key: agreed.classKey };
-  }
+  const agreed = agreedAnswer(study, classes);
+  if (agreed) return agreed;
+  const { decision } = study;
   const kind = decision === "REPEAT" ? "REPEAT" : "ADVANCE";
   const { suggested } = offeredClasses(study, { kind, classes });
   const timely =
@@ -106,6 +129,16 @@ const latestEnd = (contracts: Contracts): string | null =>
     .toSorted()
     .at(-1) ?? null;
 
+const reaches = ({ endsOn }: Contracts[number], day: string): boolean => !endsOn || endsOn >= day;
+
+/** The contract in force that day, else the first one running. */
+function contractOn(running: Contracts, day: string): Contracts[number] | undefined {
+  return (
+    running.find((contract) => (contract.startsOn ?? "") <= day && reaches(contract, day)) ??
+    running[0]
+  );
+}
+
 /** What the student's contracts cover from the day the next class starts. */
 export function contractSituation(
   contracts: Contracts,
@@ -125,20 +158,14 @@ export function contractSituation(
   const status = through ? formationContractStatus(coveredUntil, { from, through }) : "EARLY_END";
   const renewable = contracts.filter((contract) => contract.renewable);
   const renewed = renewable.find((contract) => contract.id === preferredId) ?? renewable[0] ?? null;
-  const running = contracts.filter((contract) => !contract.endsOn || contract.endsOn >= today);
+  const running = contracts.filter((contract) => reaches(contract, today));
   return {
     status,
     coveredUntil,
     lastEnd: latestEnd(contracts),
     renewedId: renewed?.id ?? null,
     renewable: renewed !== null || running.length === 0,
-    materialId:
-      running.find(
-        (contract) =>
-          (contract.startsOn ?? "") <= from && (!contract.endsOn || contract.endsOn >= from),
-      )?.id ??
-      running[0]?.id ??
-      null,
+    materialId: contractOn(running, from)?.id ?? null,
   };
 }
 
@@ -150,9 +177,9 @@ export function plannedClass(
   study: Study | undefined,
   classes: readonly NextClass[],
 ): { room: NextClass | null; settled: boolean } {
-  const scheduled = study?.move?.scheduled ? study.move : null;
-  const agreed = study?.proposal && !study.proposal.declined ? study.proposal : null;
-  const key = scheduled?.classKey ?? agreed?.classKey ?? null;
+  const scheduled = scheduledMove(study);
+  const agreed = openProposal(study);
+  const key = scheduled?.classKey ?? agreed?.classKey;
   return {
     room: classes.find((item) => item.key === key) ?? null,
     settled: scheduled !== null || Boolean(agreed?.confirmed && agreed.classKey),
@@ -161,20 +188,29 @@ export function plannedClass(
 
 export function continuityStep(data: Continuity, study: Study | undefined): ContinuityStep {
   const { room: planned, settled } = plannedClass(study, data.classes);
-  const placed = settled || !study;
-  const moving = placed ? "REVIEW" : "MOVE";
+  const moving = settled || !study ? "REVIEW" : "MOVE";
   if (!data.finance) return moving;
   if (data.finance.contracts.length === 0) return "REGISTER";
   // Without a class agreed on, the one the screen will suggest is what the contract has to cover.
   const suggested = initialAnswer(study, data.classes).key;
   const room = planned ?? data.classes.find((item) => item.key === suggested) ?? null;
-  const scheduled = study?.move?.scheduled ? study.move : null;
   const { status, renewable } = contractSituation(data.finance.contracts, {
     today: data.today,
-    from: scheduled?.effectiveDate ?? room?.opensOn ?? data.entry?.startsOn ?? data.today,
-    through: room?.semesterEnd ?? data.entry?.semesterEnd ?? null,
+    ...periodToCover(data, { study, room }),
   });
   return status === "COVERED" || !renewable ? moving : "RENEW";
+}
+
+/** From the day the next class starts to the end of its semester. */
+function periodToCover(
+  { entry, today }: Continuity,
+  { study, room }: { study: Study | undefined; room: NextClass | null },
+): { from: string; through: string | null } {
+  const starts = [scheduledMove(study)?.effectiveDate, room?.opensOn, entry?.startsOn];
+  return {
+    from: starts.find((day) => day !== undefined) ?? today,
+    through: room?.semesterEnd ?? entry?.semesterEnd ?? null,
+  };
 }
 
 /** What is sent about the class, or nothing when it stays for later. */

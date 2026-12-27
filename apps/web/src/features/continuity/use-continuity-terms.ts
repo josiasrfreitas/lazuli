@@ -50,6 +50,16 @@ export type ContinuityTerms = {
   submit: (event: FormEvent<HTMLFormElement>) => void;
 };
 
+/** The renewal already plans every book of its period when the student simply goes up. */
+function renewalStages(
+  material: RenewalTerms["material"] | null | undefined,
+  { target, goesUp }: { target: string | null; goesUp: boolean },
+): (string | null)[] {
+  const planned = goesUp ? (material?.stageIds ?? []) : [];
+  if (planned.length > 0) return planned;
+  return [...(material?.carriedBooks ?? []).map((book) => book.stageId), target];
+}
+
 /** The books of the stages still ahead that the student does not have yet. */
 export function suggestedBookStages({
   data,
@@ -57,17 +67,10 @@ export function suggestedBookStages({
   terms,
 }: Pick<Input, "data" | "choice" | "terms">): string[] {
   const target = targetStageId(choice.study, choice);
+  const material = choice.renewing ? terms?.material : null;
   const next = choice.study?.origin.nextStageId ?? null;
-  // The renewal already plans every book of its period when the student simply goes up.
-  const planned =
-    choice.renewing && (target === null || target === next)
-      ? (terms?.material?.stageIds ?? [])
-      : [];
-  const carried = choice.renewing
-    ? (terms?.material?.carriedBooks ?? []).map((book) => book.stageId)
-    : [];
-  const stages = planned.length > 0 ? planned : [...carried, ...(target ? [target] : [])];
-  return [...new Set(stages)].filter((id) => id && !data.ownedStageIds.includes(id));
+  const stages = renewalStages(material, { target, goesUp: target === null || target === next });
+  return [...new Set(stages)].flatMap((id) => (id && !data.ownedStageIds.includes(id) ? [id] : []));
 }
 
 /** Follows the class while nobody touched the books; a list someone edited stays as it is. */
@@ -118,17 +121,21 @@ type Parts =
   | { status: "EMPTY" }
   | { status: "READY"; values: ContinuitySaveInput };
 
+type MaterialDraft = {
+  fields: ContractFields;
+  /** Null when no contract runs to receive the books. */
+  contractId: string | null;
+  firstDueDate: string;
+  commandFor: (stageId: string) => string;
+};
+
 function materialLines({
   fields,
   contractId,
   firstDueDate,
   commandFor,
-}: {
-  fields: ContractFields;
-  contractId: string;
-  firstDueDate: string;
-  commandFor: (stageId: string) => string;
-}): AddContractMaterialInput[] | null {
+}: MaterialDraft): AddContractMaterialInput[] | null {
+  if (!contractId) return [];
   const books = contractBooks(fields.materialBooks);
   const lines = books.flatMap(({ stageId, acquisition }) =>
     stageId && acquisition
@@ -136,6 +143,27 @@ function materialLines({
       : [],
   );
   return lines.length === books.length ? lines : null;
+}
+
+function contractParts(
+  result: ReturnType<typeof renewalSubmission>,
+  base: Omit<ContinuitySaveInput, "contract" | "materials">,
+): Parts {
+  if (result.status === "INVALID") return result;
+  if (result.status === "INVALID_DUE_DATE")
+    return { status: "INVALID", errors: { firstDueDate: copyPt.enterAValidFirstDueDate } };
+  if (result.status === "CONFIRM") return { status: "CONFIRM", key: result.confirmation.key };
+  return { status: "READY", values: { ...base, contract: result.values } };
+}
+
+function materialParts(
+  base: Omit<ContinuitySaveInput, "contract" | "materials">,
+  draft: MaterialDraft,
+): Parts {
+  const materials = materialLines(draft);
+  if (!materials) return { status: "INVALID", errors: { materialBooks: copyPt.chargeToReview } };
+  if (!base.move && materials.length === 0) return { status: "EMPTY" };
+  return { status: "READY", values: { ...base, materials } };
 }
 
 export function useContinuityTerms({
@@ -179,30 +207,18 @@ export function useContinuityTerms({
   const parts = (): Parts => {
     const move = moveInput(choice.study, choice);
     const base = { studentId: data.student.id, ...(move ? { move } : {}) };
-    if (choice.renewing && draft) {
-      const result = renewalSubmission(draft, confirmed.confirmedKey);
-      if (result.status === "INVALID") return result;
-      if (result.status === "INVALID_DUE_DATE")
-        return { status: "INVALID", errors: { firstDueDate: copyPt.enterAValidFirstDueDate } };
-      if (result.status === "CONFIRM") return { status: "CONFIRM", key: result.confirmation.key };
-      return { status: "READY", values: { ...base, contract: result.values } };
-    }
-    const contractId = choice.situation?.materialId;
-    const materials = contractId
-      ? materialLines({
-          fields: state.fields,
-          contractId,
-          firstDueDate: materialDue,
-          commandFor: (stageId) => {
-            const known = lineCommands.current.get(stageId) ?? crypto.randomUUID();
-            lineCommands.current.set(stageId, known);
-            return known;
-          },
-        })
-      : [];
-    if (!materials) return { status: "INVALID", errors: { materialBooks: copyPt.chargeToReview } };
-    if (!move && materials.length === 0) return { status: "EMPTY" };
-    return { status: "READY", values: { ...base, materials } };
+    if (choice.renewing && draft)
+      return contractParts(renewalSubmission(draft, confirmed.confirmedKey), base);
+    return materialParts(base, {
+      fields: state.fields,
+      contractId: choice.situation?.materialId ?? null,
+      firstDueDate: materialDue,
+      commandFor: (stageId) => {
+        const known = lineCommands.current.get(stageId) ?? crypto.randomUUID();
+        lineCommands.current.set(stageId, known);
+        return known;
+      },
+    });
   };
   return {
     state,
