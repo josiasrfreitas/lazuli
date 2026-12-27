@@ -32,43 +32,65 @@ migração já existente, com a mesma imagem, identidade e usuário owner, troca
 daquela execução. Não pedem mudança de infraestrutura. Detalhes em
 [scripts de dados](gcp/README.md#scripts-de-dados-de-uma-publicação).
 
-1. Publicar a versão com [`deploy.mjs`](gcp/README.md#publicação-e-validação) e conferir a web.
-2. Fazer um backup sob demanda do banco.
-3. Ligar os lançamentos: `node infra/deploy/gcp/run-script.mjs prod link-adjustments`
-4. Simular as matrículas: `node infra/deploy/gcp/run-script.mjs prod create-registrations`
-5. Conferir as contagens e a lista de revisão. Gravar com o mesmo comando e `--write`, guardando o
-   número da rodada (`run`) impresso no início.
-6. Para voltar atrás: `create-registrations --undo <rodada>` simula, e com `--write` desfaz.
+Ordem em produção, na [VM](gcp/README.md#vm-de-produção-atrás-do-balanceador):
 
-Os dois dão a mesma resposta: `PASS` (código 0), `REVIEW` (código 3, há casos para uma pessoa) ou
-erro (código 1). A saída traz só contagens, motivos e identificadores.
+1. Pausar as gravações e drenar o worker, como no passo 4 do guia da VM.
+2. Fazer um backup sob demanda do banco e conferir que ele terminou com sucesso.
+3. Migrar, sem trocar o que está no ar:
+   `node infra/deploy/gcp/deploy.mjs prod "$image" --migration-only`
+4. Trocar a web: `node infra/deploy/gcp/deploy-vm.mjs "$image"`
+5. Ligar o worker: `node infra/deploy/gcp/deploy-vm.mjs "$image" --worker-after-drain`
+6. Ligar os lançamentos: `node infra/deploy/gcp/run-script.mjs prod link-adjustments`
+7. Simular as matrículas: `node infra/deploy/gcp/run-script.mjs prod create-registrations`
+8. Conferir a simulação e a lista de revisão. A gravação é o mesmo comando com `--write` e **só pode
+   rodar em produção com autorização do dono para aquela publicação**. Guardar o número da rodada
+   (`run`), impresso na primeira linha.
+9. Repetir a simulação, que deve mostrar zero mudanças, e conferir alguns alunos na página do
+   financeiro e na Central. Só então liberar as gravações.
+
+`deploy-vm.mjs --rollback` troca só a web da VM pela imagem anterior. **Ele não desfaz a migração nem
+o que os scripts gravaram.** Para desfazer as matrículas, usar `--undo` enquanto a versão nova está
+no ar, antes do rollback. Para voltar o schema, só restaurando o backup do passo 2.
+
+Em staging, o `deploy.mjs` sem opção migra e troca a web e o worker do Cloud Run. Depois valem os
+passos 6 a 9 com `staging`.
+
+Os dois scripts dão a mesma resposta: `PASS` (código 0), `REVIEW` (código 3, há casos para uma
+pessoa) ou erro (código 1). A saída traz só contagens, motivos e identificadores.
 
 ### Matrículas dos alunos que já estão no sistema
 
 `create-registrations.mjs` cria uma matrícula por contrato, com o id do contrato, e uma para cada
-turma sem contrato, com o id da entrada na turma. Usa a mesma regra de datas da página do aluno, que
-por isso mostra o mesmo antes e depois. Cada aluno é uma transação curta. Se alguém estiver usando o
-aluno, o script cede e ele sai como `IN_USE`. Repetir o comando cria só o que falta.
+turma sem contrato, com o id da entrada na turma. Usa a mesma função que o sistema chama ao gravar um
+contrato ou uma turma, então a página do aluno mostra o mesmo antes e depois. Cada aluno é uma
+transação curta. Se alguém estiver usando o aluno, o script cede e ele sai como `IN_USE`. Repetir o
+comando grava só o que falta.
 
-A gravação é a mesma função que a aplicação chama a cada mudança de contrato ou turma
-(`packages/db/src/registrations.ts`). Por isso, o script só deve rodar depois de publicar a versão
-que tem essa função. Desfazer também só serve enquanto essa versão não está em uso: a próxima
-mudança em um aluno recria as matrículas dele. O risco aberto em uma proposta da Formação passa para
-a matrícula, e uma matrícula com risco não é desfeita.
+A simulação lista cada mudança em uma linha `would …`, com o aluno, e a gravação soma as mesmas. Além
+de criar e ligar, o script corrige o que ficou para trás em matrículas automáticas: põe o contrato na
+matrícula que já existia, limpa as datas dela, que passam a vir do contrato, refaz ligações e leva o
+risco de saída da proposta para a matrícula. O que uma pessoa combinou ou ligou à mão não muda.
 
-| Motivo em `REVIEW`           | O que aconteceu                                                           |
-| ---------------------------- | ------------------------------------------------------------------------- |
-| `SIMULTANEOUS_CONTRACTS`     | Dois contratos ao mesmo tempo: a turma pode ser de qualquer um.           |
-| `CONTRACT_WITHOUT_DATES`     | O aluno tem contrato sem início ou fim, que pode ser o da turma.          |
-| `REGISTRATION_WITHOUT_CLASS` | Há uma matrícula feita à mão, sem datas completas, que pode ser a turma.  |
-| `REGISTRATION_WAITING`       | Há mais de uma matrícula sem contrato que pode ser a daquele contrato.    |
-| `REGISTRATION_DELETED`       | A matrícula daquele contrato ou turma foi excluída por alguém.            |
-| `DATES_REVERSED`             | A saída da turma é anterior à entrada.                                    |
-| `IN_USE`                     | O aluno estava sendo alterado. Repetir o comando.                         |
-| `CHANGED_AFTERWARDS`         | Ao desfazer: alguém mudou a matrícula depois, e ela fica.                 |
-| `USED_BY_A_CHANGED_ONE`      | Ao desfazer: uma matrícula que ficou renova esta ou divide turma com ela. |
+`--undo <rodada>` simula e, com `--write`, devolve cada aluno ao que era antes daquela rodada,
+inclusive datas, ligações e riscos. É tudo ou nada por aluno: se algo que a rodada deixou mudou
+depois, por uma pessoa, pelo sistema ou por outra rodada, o aluno fica como está e sai como
+`CHANGED_AFTERWARDS`. Com mais de uma rodada, desfazer da última para a primeira. Os valores de antes
+ficam em linhas ocultas de `ActivityEvent`, com a chave `registrations-backfill:<rodada>:<aluno>`. Não
+apagar essas linhas até a publicação ser dada por certa.
 
-Enquanto o caso não é resolvido, a página do aluno continua como estava.
+| Motivo em `REVIEW`           | O que aconteceu                                                                                           |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `SIMULTANEOUS_CONTRACTS`     | Dois contratos dividem mais de um dia: a turma pode ser de qualquer um.                                   |
+| `CONTRACT_WITHOUT_DATES`     | O aluno tem contrato sem início ou fim, que pode ser o da turma.                                          |
+| `CONTRACT_DATES_REVERSED`    | O contrato termina antes de começar.                                                                      |
+| `REGISTRATION_WAITING`       | Há matrícula combinada à mão no mesmo período, com outras datas. Uma pessoa decide se é a deste contrato. |
+| `REGISTRATION_WITHOUT_CLASS` | Já há uma matrícula sem turma nem contrato no mesmo período.                                              |
+| `REGISTRATION_DELETED`       | A matrícula daquele contrato ou turma foi excluída por alguém.                                            |
+| `DATES_REVERSED`             | A saída da turma é anterior à entrada.                                                                    |
+| `IN_USE`                     | O aluno estava sendo alterado. Repetir o comando.                                                         |
+| `CHANGED_AFTERWARDS`         | Ao desfazer: o aluno mudou depois da rodada e fica como está.                                             |
+
+Enquanto o caso não é resolvido, a página do aluno mostra a pendência com o mesmo motivo.
 
 ### Lançamentos antigos e recebimentos
 
