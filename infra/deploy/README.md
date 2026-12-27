@@ -36,11 +36,10 @@ daquela execução. Não pedem mudança de infraestrutura. Detalhes em
 > Pulumi. Os scripts recusam começar com outra execução do Job em andamento, mas não impedem duas
 > chamadas ao mesmo tempo.
 
-Ordem em produção, na [VM](gcp/README.md#vm-de-produção-atrás-do-balanceador):
+Ordem em produção, na [VM](gcp/README.md#vm-de-produção-atrás-do-balanceador). A escola fica avisada
+para não usar o sistema até o último passo:
 
-1. Pausar as gravações e drenar o worker, como no passo 4 do guia da VM.
-2. Fazer um backup sob demanda do banco e conferir que ele terminou com sucesso.
-3. Anotar o digest que está no ar, para poder voltar:
+1. Anotar o digest que está no ar, para poder voltar:
 
    ```sh
    zone=$(pulumi -C infra/gcp stack output productionVmZone --stack prod)
@@ -52,21 +51,28 @@ Ordem em produção, na [VM](gcp/README.md#vm-de-produção-atrás-do-balanceado
 
    Conferir que saiu uma referência completa, com `@sha256:`, e guardar também fora do terminal.
 
-4. Migrar, sem trocar o que está no ar:
-   `node infra/deploy/gcp/deploy.mjs prod "$image" --migration-only`
-5. Trocar a web: `node infra/deploy/gcp/deploy-vm.mjs "$image"`
-6. Ligar o worker: `node infra/deploy/gcp/deploy-vm.mjs "$image" --worker-after-drain`
-7. Ligar os lançamentos: `node infra/deploy/gcp/run-script.mjs prod link-adjustments`
-8. Simular as matrículas: `node infra/deploy/gcp/run-script.mjs prod create-registrations`
-9. Conferir a simulação e a lista de revisão. A gravação é o mesmo comando com `--write` e **só pode
+2. Conferir que não há tarefa em andamento no Hatchet e desligar a web e o worker na VM, com
+   `sudo systemctl disable --now lazuli.service`. O worker tem até 340 segundos para terminar. Só
+   seguir com o serviço `inactive`, nenhum contêiner e nenhum worker conectado.
+3. Fazer um backup sob demanda e provar que ele serve. **Nunca restaurar por cima da instância**, que
+   também guarda o banco de staging. Usar a
+   [recuperação independente](../migration/postgres/README.md#recuperação-independente-no-google-cloud),
+   sem apagar a cópia antes de a publicação ser dada por certa.
+4. Migrar: `node infra/deploy/gcp/deploy.mjs prod "$image" --migration-only`
+5. Ligar a web nova, sem worker: `node infra/deploy/gcp/deploy-vm.mjs "$image"`
+6. Ligar os lançamentos: `node infra/deploy/gcp/run-script.mjs prod link-adjustments`
+7. Simular as matrículas: `node infra/deploy/gcp/run-script.mjs prod create-registrations`
+8. Conferir a simulação e a lista de revisão. A gravação é o mesmo comando com `--write` e **só pode
    rodar em produção com autorização do dono para aquela publicação**. Guardar o número da rodada
-   (`run`), impresso na primeira linha.
-10. Repetir a simulação, que deve mostrar zero mudanças, e conferir alguns alunos na página do
-    financeiro e na Central. Só então liberar as gravações.
+   (`run`), impresso na primeira linha. Repetir a simulação, que deve mostrar zero mudanças.
+9. Conferir, sem gravar, alguns alunos na página do financeiro, a Central e a Formação. Voltar sem
+   perda só é possível até a primeira gravação de uma pessoa na versão nova.
+10. Ligar o worker novo: `node infra/deploy/gcp/deploy-vm.mjs "$image" --worker-after-drain`. Só então
+    liberar o uso. O worker antigo nunca fica ligado com a web nova.
 
 O `run-script.mjs` imprime a imagem e a execução iniciada. Conferir as duas com a publicação.
 
-**Para voltar**, com o digest do passo 3 em `image_anterior`. Em outro terminal, definir a
+**Para voltar**, com o digest do passo 1 em `image_anterior`. Em outro terminal, definir a
 variável de novo com o valor guardado:
 
 ```sh
@@ -74,8 +80,10 @@ node infra/deploy/gcp/deploy-vm.mjs "$image_anterior" --rollback
 ```
 
 - **A volta não desfaz a migração nem o que os scripts gravaram.** Para desfazer as matrículas, usar
-  `--undo` enquanto a versão nova está no ar, antes da volta. Para voltar o schema, só restaurando o
-  backup do passo 2.
+  `--undo` enquanto a versão nova está no ar, antes da volta. Para voltar o schema, só copiando de
+  volta o banco provado no passo 3.
+- Se a web nova ainda não foi ligada, religar a anterior na VM com
+  `sudo systemctl enable --now lazuli.service`. O `--rollback` aponta para a publicação anterior.
 - A volta não confere o Job. Antes dela, confirmar que nenhuma execução está em andamento.
 - **A volta deixa o worker desligado.** Para religar na versão anterior, confirmar que ela funciona com
   o schema atual e que nenhum outro worker está conectado no Hatchet, e então rodar:
@@ -89,7 +97,7 @@ node infra/deploy/gcp/deploy-vm.mjs "$image_anterior" --rollback
   volta o schema.
 
 Em staging, o `deploy.mjs` sem opção migra e troca a web e o worker do Cloud Run. Depois valem os
-passos 7 a 10 com `staging`.
+passos 6 a 9 com `staging`.
 
 Os dois scripts dão a mesma resposta: `PASS` (código 0), `REVIEW` (código 3, há casos para uma
 pessoa) ou erro (código 1). A saída traz só contagens, motivos e identificadores.
@@ -161,5 +169,5 @@ conta como válida uma negociação que foi desfeita.
 
 1. Pausar as gravações e fazer o backup do banco.
 2. Tirar do ar a web e o worker antigos antes de liberar a versão nova.
-3. Depois da primeira gravação pela página do aluno, voltar para a versão antiga exige restaurar o
-   backup. O que foi gravado depois dele se perde e precisa ser lançado de novo.
+3. Depois da primeira gravação pela página do aluno, voltar para a versão antiga exige copiar de
+   volta o banco do backup, nunca restaurar por cima da instância. O que foi gravado depois dele se perde e precisa ser lançado de novo.
