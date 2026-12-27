@@ -2,7 +2,7 @@ import type { Prisma } from "@lazuli/db";
 import { createHash } from "node:crypto";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { z, type ContractRestructureUndo } from "@lazuli/validators";
-import { badRequest, notFound } from "../../trpc/errors.js";
+import { badRequest, conflict, notFound } from "../../trpc/errors.js";
 import { correctInterest } from "./restructure-interest.js";
 import { lockSchedule, numberByDueDate, saveOrder } from "./restructure-save.js";
 import {
@@ -305,7 +305,8 @@ export async function undoContractRestructure(
   const entry = current.entries.find((row) => row.id === restructureId);
   if (!entry) throw notFound("Alteração não encontrada neste contrato.");
   const blocked = blockedBy(entry, current);
-  if (blocked) throw badRequest(blocked);
+  // The history already hid the button, so the screen that asked is out of date.
+  if (blocked) throw conflict(blocked);
   const undo = entry.data.undo!;
   const reason = values.reason ?? `Desfeita a alteração de ${label(entry)}`;
   const undoer = { staffUserId, actorName, reason, now };

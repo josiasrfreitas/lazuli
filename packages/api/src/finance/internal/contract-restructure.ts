@@ -2,8 +2,8 @@ import type { Prisma } from "@lazuli/db";
 import { createHash } from "node:crypto";
 import { nearestContractUnits, saoPauloDateOnly } from "@lazuli/domain";
 import type { ContractRestructurePreview, ContractRestructureConfirm } from "@lazuli/validators";
-import { badRequest, notFound } from "../../trpc/errors.js";
-import { loadSettlementItems } from "./settlement-data.js";
+import { badRequest, conflict, notFound } from "../../trpc/errors.js";
+import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
 import { floorWarning, termsSelect, previewTerms, type FloorWarning } from "./restructure-terms.js";
 import {
   tuitionChanges,
@@ -70,6 +70,14 @@ function contractTerm(contract: ContractRow, extendEndsOn: string | undefined): 
   return { startsOn, endsOn, resultingEndsOn: extendEndsOn ?? endsOn };
 }
 
+type Loaded = {
+  contract: Prisma.ContractGetPayload<{ select: typeof restructureSelect }>;
+  items: SettlementItem[];
+  /** Everything a preview rests on, before any requested change. */
+  state: string;
+};
+const VERSION_SEPARATOR = ".";
+
 /**
  * A shift takes the term with it, up to the last due date. The agreed months do not change: the
  * same installments are only paid later. A term that cannot grow leaves a warning per installment.
@@ -126,25 +134,33 @@ const restructureSelect = {
   },
 } satisfies Prisma.ContractSelect;
 
-async function planChanges(database: FinanceDatabase, request: Request): Promise<Plan> {
-  const {
-    values: { contractId, operations, extendEndsOn },
-    now,
-    staffUserId,
-  } = request;
-  const today = saoPauloDateOnly(now);
+async function loadContract(database: FinanceDatabase, contractId: string): Promise<Loaded> {
   const contract = await database.contract.findFirst({
     where: { id: contractId, deletedAt: null },
     select: restructureSelect,
   });
   if (!contract) throw notFound("Contrato não encontrado.");
-  const terms = previewTerms(contract, operations);
-  const { orders, studentId } = contract;
-  const ids = orders.flatMap((order) =>
+  const ids = contract.orders.flatMap((order) =>
     order.installments.filter((row) => !row.deletedAt).map((row) => row.id),
   );
   const loaded = await loadSettlementItems(database, ids);
   const items = loaded.toSorted((left, right) => left.id.localeCompare(right.id));
+  return { contract, items, state: hash({ contract, items }) };
+}
+
+async function planChanges(
+  database: FinanceDatabase,
+  { request, loaded }: { request: Request; loaded: Loaded },
+): Promise<Plan> {
+  const {
+    values: { contractId, operations, extendEndsOn },
+    now,
+    staffUserId,
+  } = request;
+  const { contract, items } = loaded;
+  const { orders, studentId } = contract;
+  const today = saoPauloDateOnly(now);
+  const terms = previewTerms(contract, operations);
   const expanded = expandShift(operations, { items, orders });
   const { shift } = expanded;
   const term = contractTerm(contract, extendEndsOn ?? stretchedEnd(contract, shift));
@@ -157,17 +173,8 @@ async function planChanges(database: FinanceDatabase, request: Request): Promise
     staffUserId,
   });
   const changes = [...tuition, ...materials.map((row) => row.change)];
-  const version = hash({
-    contractId,
-    contract,
-    term,
-    today,
-    operations,
-    items,
-    terms,
-    changes,
-    materials,
-  });
+  const planned = hash({ contractId, term, today, operations, terms, changes, materials });
+  const version = `${loaded.state}${VERSION_SEPARATOR}${planned}`;
   return {
     preview: {
       contractId,
@@ -193,7 +200,8 @@ export async function previewContractRestructure(
   database: FinanceDatabase,
   request: Request,
 ): Promise<Preview> {
-  const { preview } = await planChanges(database, request);
+  const loaded = await loadContract(database, request.values.contractId);
+  const { preview } = await planChanges(database, { request, loaded });
   return preview;
 }
 
@@ -233,9 +241,15 @@ export async function confirmContractRestructure(
     return { contractId, restructureId: previous.id };
   }
   await lockSchedule(database, contractId);
-  const plan = await planChanges(database, request);
+  const loaded = await loadContract(database, contractId);
+  // Before any other check: what was reviewed is gone, so its values would only look mistyped.
+  if (values.version.split(VERSION_SEPARATOR)[0] !== loaded.state)
+    throw conflict(
+      "Este contrato mudou enquanto você editava. Confira os dados atuais e revise de novo.",
+    );
+  const plan = await planChanges(database, { request, loaded });
   if (plan.preview.version !== values.version)
-    throw badRequest("O contrato ou as parcelas mudaram. Atualize a prévia antes de confirmar.");
+    throw badRequest("O resultado mudou desde a prévia. Revise de novo antes de confirmar.");
   const reason = restructureReason(values, { tuition: plan.tuition, shift: plan.preview.shift });
   const before = await readTuitionState(database, contractId);
   await saveContract(database, { values, preview: plan.preview });
