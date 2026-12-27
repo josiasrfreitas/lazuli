@@ -89,9 +89,13 @@ async function saveMaterials(
   const { database, staffUser } = context;
   const lines = input.materials ?? [];
   for (const line of lines) {
-    const owned = await database.contract.count({
-      where: { id: line.contractId, studentId: student.id, deletedAt: null },
-    });
+    // A sale may stand without a contract elsewhere; an absent id here would match any of them.
+    const { contractId } = line;
+    const owned =
+      contractId &&
+      (await database.contract.count({
+        where: { id: contractId, studentId: student.id, deletedAt: null },
+      }));
     if (!owned) throw notFound("O contrato deste material não é do aluno.");
     const order = await finance(database, staffUser.id).addContractMaterial(line);
     await recordActivity(database, {

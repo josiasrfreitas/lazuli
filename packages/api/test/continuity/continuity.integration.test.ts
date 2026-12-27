@@ -300,6 +300,17 @@ void describe("one save for class, contract and book", () => {
     assert.equal((await enrollments(scope)).length, 2);
   });
 
+  void it("refuses a book that names no contract", async () => {
+    const scope = await scene();
+    const line = {
+      commandId: randomUUID(),
+      studentId: scope.studentId,
+      payer: { mode: "existing" as const, payerId: scope.payerId },
+      firstDueDate: "2093-08-10",
+      material: book(scope.secondStageId),
+    };
+    await assert.rejects(save(scope, { materials: [line] }), /não é do aluno/);
+  });
   void it("renews without a class yet", async () => {
     const scope = await scene();
     const result = await save(scope, { contract: renewal(scope) });

@@ -1,20 +1,22 @@
 "use client";
-import { useState, type ReactElement, type ReactNode } from "react";
-import dynamic from "next/dynamic";
-import { ArrowRight } from "lucide-react";
+import { type ReactElement, type ReactNode } from "react";
 import { Button, InlineSkeleton, cn, useArrival } from "@lazuli/ui";
 import copyPt from "../../i18n/pt";
 import { formatMessage } from "../../i18n/format-message";
 import { formatBRLFromCents, formatDateOnlyBR } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
-import { contractSituation, targetStageId, type Continuity, type Study } from "./continuity-model";
+import { ContinuityAction } from "./continuity-action";
+import {
+  contractSituation,
+  plannedClass,
+  targetStageId,
+  type Continuity,
+  type Study,
+} from "./continuity-model";
 import { roomSchedule } from "./class-options";
 import { UndoMove } from "./undo-move";
 import styles from "./continuity.module.css";
 
-const ContinuityDialog = dynamic(() =>
-  import("./continuity-dialog").then((module) => module.ContinuityDialog),
-);
 const RECENT_DAYS = 30;
 const DAY_MS = 86_400_000;
 
@@ -28,7 +30,6 @@ export function ContinuityCard({
 }): ReactElement | null {
   const query = trpc.continuity.read.useQuery({ studentId });
   const arrival = useArrival(Boolean(query.data));
-  const [open, setOpen] = useState(false);
   const study = query.data?.studies.find((row) => row.enrollmentId === enrollmentId);
   if (query.data && !study) return null;
   if (query.isError && !query.data)
@@ -63,17 +64,8 @@ export function ContinuityCard({
         {study?.move && mayUndo(study.move, query.data!.today) && (
           <UndoMove studentId={studentId} move={study.move} />
         )}
-        <Button size="sm" variant="secondary" disabled={!plan} onClick={() => setOpen(true)}>
-          {plan?.action ?? copyPt.reEnroll} <ArrowRight aria-hidden="true" />
-        </Button>
+        <ContinuityAction studentId={studentId} progressId={study?.progressId} />
       </div>
-      {open && study && (
-        <ContinuityDialog
-          studentId={studentId}
-          progressId={study.progressId}
-          onClose={() => setOpen(false)}
-        />
-      )}
     </section>
   );
 }
@@ -85,18 +77,13 @@ function mayUndo(move: NonNullable<Study["move"]>, today: string): boolean {
   );
 }
 
-type Pending = {
-  items: string[];
-  /** The contract or the book is still to be settled. */ unfinished: boolean;
-};
-type Plan = { title: ReactNode; detail: string; pending: string[]; action: string };
+type Plan = { title: ReactNode; detail: string; pending: string[] };
 
 function nextPlan(data: Continuity, study: Study): Plan {
   const { move, proposal, nextStage } = study;
   const scheduled = move?.scheduled ? move : null;
   const agreed = proposal && !proposal.declined ? proposal : null;
-  const key = scheduled?.classKey ?? agreed?.classKey ?? null;
-  const room = data.classes.find((item) => item.key === key) ?? null;
+  const { room } = plannedClass(study, data.classes);
   const pending = pendingItems(data, { study, room, from: scheduled?.effectiveDate });
   if (scheduled)
     return {
@@ -106,8 +93,7 @@ function nextPlan(data: Continuity, study: Study): Plan {
         room ? roomSchedule(room) : scheduled.className,
         formatDateOnlyBR(scheduled.effectiveDate),
       ),
-      pending: pending.items,
-      action: pending.unfinished ? copyPt.continuityFinish : copyPt.continuityReview,
+      pending,
     };
   if (room)
     return {
@@ -117,11 +103,7 @@ function nextPlan(data: Continuity, study: Study): Plan {
         roomSchedule(room),
         room.semester,
       ),
-      pending: pending.items,
-      action:
-        agreed?.confirmed && !pending.unfinished
-          ? copyPt.continuityReview
-          : copyPt.continuityFinish,
+      pending,
     };
   return {
     title: copyPt.tbd,
@@ -138,8 +120,7 @@ function nextPlan(data: Continuity, study: Study): Plan {
     ]
       .filter(Boolean)
       .join(" "),
-    pending: pending.items,
-    action: copyPt.reEnroll,
+    pending,
   };
 }
 
@@ -150,9 +131,9 @@ function pendingItems(
     room,
     from,
   }: { study: Study; room: Continuity["classes"][number] | null; from: string | undefined },
-): Pending {
+): string[] {
   const { finance, today, ownedStageIds } = data;
-  if (!finance) return { items: [], unfinished: false };
+  if (!finance) return [];
   const start = from ?? room?.opensOn ?? today;
   const situation = contractSituation(finance.contracts, {
     today,
@@ -174,8 +155,5 @@ function pendingItems(
     finance.overdueCents > 0
       ? formatMessage(copyPt.formatContinuityOverdue, formatBRLFromCents(finance.overdueCents))
       : null;
-  return {
-    items: [contract, book, overdue].filter((item) => item !== null),
-    unfinished: contract !== null || book !== null,
-  };
+  return [contract, book, overdue].filter((item) => item !== null);
 }

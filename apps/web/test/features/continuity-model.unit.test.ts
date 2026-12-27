@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  continuityStep,
   contractSituation,
   initialAnswer,
   moveInput,
   NO_CLASS,
   offeredClasses,
   targetStageId,
+  type Continuity,
   type NextClass,
   type Study,
 } from "../../src/features/continuity/continuity-model.js";
@@ -144,4 +146,37 @@ void test("keeps percentages behind amounts in reais and the usual due day", () 
   assert.equal(dueOnOrAfter("2093-08-15", 10), "2093-09-10");
   assert.equal(dueOnOrAfter("2093-01-31", 31), "2093-01-31");
   assert.equal(dueOnOrAfter("2093-02-01", 31), "2093-02-28");
+});
+
+void test("is named after what is missing: the contract, or only the class", () => {
+  const contract = (endsOn: string) => ({
+    id: "a",
+    startsOn: "2093-01-01",
+    endsOn,
+    renewable: true,
+  });
+  const data = (finance: Continuity["finance"]): Continuity => ({
+    student: { id: "student", fullName: "Aluna de teste" },
+    today: "2093-05-10",
+    studies: [study],
+    entry: null,
+    classes: [room("up")],
+    ownedStageIds: [],
+    finance,
+  });
+  const ending = data({ overdueCents: 0, contracts: [contract("2093-06-30")] });
+  const covering = data({ overdueCents: 0, contracts: [contract("2093-12-31")] });
+  assert.equal(continuityStep(ending, study), "RENEW");
+  assert.equal(continuityStep(covering, study), "MOVE");
+  const proposal = {
+    semester: "2093.2",
+    kind: "ADVANCE" as const,
+    classKey: "up",
+    confirmed: true,
+    declined: false,
+  };
+  assert.equal(continuityStep(covering, { ...study, proposal }), "REVIEW");
+  assert.equal(continuityStep(ending, { ...study, proposal }), "RENEW");
+  assert.equal(continuityStep(data({ overdueCents: 0, contracts: [] }), study), "REGISTER");
+  assert.equal(continuityStep(data(null), study), "MOVE");
 });

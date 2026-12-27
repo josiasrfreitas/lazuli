@@ -31,6 +31,8 @@ export type ContinuityDialogProps = {
   progressId?: string | undefined;
   /** The contract to renew, when the way here already chose one. */
   contractId?: string | undefined;
+  /** The name of the button that opened it. */
+  title: string;
   onClose: () => void;
 };
 type Session = Pick<ContinuityDialogProps, "onClose"> & {
@@ -40,7 +42,11 @@ type Session = Pick<ContinuityDialogProps, "onClose"> & {
 };
 
 /** The next class, the books and the contract of one student, in one conversation and one save. */
-export function ContinuityDialog({ onClose, ...start }: ContinuityDialogProps): ReactElement {
+export function ContinuityDialog({
+  title,
+  onClose,
+  ...start
+}: ContinuityDialogProps): ReactElement {
   const [pending, setPending] = useState(false);
   const query = trpc.continuity.read.useQuery(
     { studentId: start.studentId },
@@ -64,7 +70,7 @@ export function ContinuityDialog({ onClose, ...start }: ContinuityDialogProps): 
           <DialogBackdrop />
           <DialogContent data-contract-dialog="">
             <DialogHeader data-contract-header="">
-              <DialogTitle>{copyPt.reEnrollment}</DialogTitle>
+              <DialogTitle>{title}</DialogTitle>
               <DialogDescription>
                 {query.data?.student.fullName ?? copyPt.continuityDescription}
               </DialogDescription>
@@ -152,7 +158,7 @@ function flowSteps(choice: ClassChoice, agreeing: boolean): SetupStep[] {
 }
 
 function completeLabel(choice: ClassChoice, agreeing: boolean): string {
-  if (agreeing) return copyPt.confirmReEnrollment;
+  if (agreeing) return copyPt.confirmTheRenewal;
   return choice.room ? copyPt.continuityConfirmClass : copyPt.save;
 }
 
@@ -229,7 +235,7 @@ const NO_TERMS: ContractOffer = {
 };
 
 function savedTitle(choice: ClassChoice): string {
-  if (choice.renewing) return copyPt.reEnrollmentComplete;
+  if (choice.renewing) return copyPt.renewalComplete;
   return choice.room ? copyPt.continuityClassSaved : copyPt.continuitySaved;
 }
 

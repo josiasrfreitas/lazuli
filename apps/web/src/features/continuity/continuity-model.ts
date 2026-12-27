@@ -142,6 +142,41 @@ export function contractSituation(
   };
 }
 
+/** What is left to do, which is also what the way in is called. */
+export type ContinuityStep = "RENEW" | "REGISTER" | "MOVE" | "REVIEW";
+
+/** The class already recorded or agreed on for this study, if any. */
+export function plannedClass(
+  study: Study | undefined,
+  classes: readonly NextClass[],
+): { room: NextClass | null; settled: boolean } {
+  const scheduled = study?.move?.scheduled ? study.move : null;
+  const agreed = study?.proposal && !study.proposal.declined ? study.proposal : null;
+  const key = scheduled?.classKey ?? agreed?.classKey ?? null;
+  return {
+    room: classes.find((item) => item.key === key) ?? null,
+    settled: scheduled !== null || Boolean(agreed?.confirmed && agreed.classKey),
+  };
+}
+
+export function continuityStep(data: Continuity, study: Study | undefined): ContinuityStep {
+  const { room: planned, settled } = plannedClass(study, data.classes);
+  const placed = settled || !study;
+  const moving = placed ? "REVIEW" : "MOVE";
+  if (!data.finance) return moving;
+  if (data.finance.contracts.length === 0) return "REGISTER";
+  // Without a class agreed on, the one the screen will suggest is what the contract has to cover.
+  const suggested = initialAnswer(study, data.classes).key;
+  const room = planned ?? data.classes.find((item) => item.key === suggested) ?? null;
+  const scheduled = study?.move?.scheduled ? study.move : null;
+  const { status, renewable } = contractSituation(data.finance.contracts, {
+    today: data.today,
+    from: scheduled?.effectiveDate ?? room?.opensOn ?? data.entry?.startsOn ?? data.today,
+    through: room?.semesterEnd ?? data.entry?.semesterEnd ?? null,
+  });
+  return status === "COVERED" || !renewable ? moving : "RENEW";
+}
+
 /** What is sent about the class, or nothing when it stays for later. */
 export function moveInput(
   study: Study | undefined,

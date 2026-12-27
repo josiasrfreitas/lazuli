@@ -126,7 +126,10 @@ void it("keeps the first due date of a renewal, and accepts one outside the term
   const close = (): void => {
     closed = true;
   };
-  unmount = await mount(<ContinuityDialog studentId={terms.student.id} onClose={close} />, answer);
+  unmount = await mount(
+    <ContinuityDialog title="Renovar contrato" studentId={terms.student.id} onClose={close} />,
+    answer,
+  );
   const step = (name: string): Promise<void> => settle(() => press(name));
   await waitFor("the conversation", () => document.querySelector("form") !== null);
   await step(copyPt.guardianAndTerm);
