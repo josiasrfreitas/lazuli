@@ -145,6 +145,34 @@ void it("asks again when the values change after the confirmation", () => {
   assert.equal(renewalSubmission(draft({ monthlyAmount: "26.00" }), confirmed).status, "CONFIRM");
 });
 
+void it("asks about the date of a book outside the term, not about the tuition", () => {
+  const late = asked(renewalSubmission(draft(bookDueOn("2027-01-10", "2028-02-10")), ""));
+  assert.deepEqual(late, {
+    warnings: ["Há vencimento de livro fora da vigência do contrato."],
+    statement:
+      "Confirmo o vencimento de livro em 10/02/2028, fora da vigência de 01/01/2027 a 01/01/2028.",
+  });
+  const both = asked(
+    renewalSubmission(
+      draft({ ...bookDueOn("2027-01-10", "2028-02-10"), monthlyAmount: "25.00" }),
+      "",
+    ),
+  );
+  assert.match(
+    both?.statement ?? "",
+    /^Confirmo a mensalidade de R\$ 25,00.* Confirmo o vencimento/u,
+  );
+});
+
+void it("asks again when a date changes after the confirmation", () => {
+  const terms = draft({ monthlyAmount: "25.00" });
+  const confirmed = keyOf(renewalSubmission(terms, ""));
+  const moved = { ...terms, firstDueDate: "15/01/2027" };
+  assert.equal(renewalSubmission(moved, confirmed).status, "CONFIRM");
+  const longer = draft({ monthlyAmount: "25.00", endsOn: "10/01/2028" });
+  assert.equal(renewalSubmission(longer, confirmed).status, "CONFIRM");
+});
+
 void it("names the values beside the checkbox and says why it did not finish", () => {
   const result = renewalSubmission(draft({ monthlyAmount: "25.00" }), "");
   if (result.status !== "CONFIRM") throw new Error("Expected a confirmation");

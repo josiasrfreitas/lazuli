@@ -7372,6 +7372,7 @@
   "valuesToConfirm": "Confira os valores",
   "formatMinimumTuitionAndReference": "Mínimo com o desconto máximo: {0}. Valor de referência: {1}.",
   "formatConfirmContractValues": "Confirmo a mensalidade de {0}, em {1}, com total de {2}.",
+  "formatConfirmBookDueOutsideTheTerm": "Confirmo o vencimento de livro em {0}, fora da vigência de {1} a {2}.",
   "formatConfirmContractFullScholarship": "Confirmo a mensalidade de {0}, com bolsa integral.",
   "confirmTheValuesToFinish": "Confirme os valores para concluir.",
   "dueDateToBeSet": "Vencimento a definir",

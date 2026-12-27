@@ -4,6 +4,7 @@ import { CheckCircle2, CircleAlert, Clock3 } from "lucide-react";
 import type { ReactElement } from "react";
 
 import { ContractConfirmationNotice } from "~/features/contracts/contract-confirmation-notice";
+import { FirstDueNotice } from "~/features/contracts/first-due-notice";
 import motion from "~/features/shared/form-motion.module.css";
 import copyPt from "../../../../i18n/pt";
 import type { EnrollmentModel } from "../new-student-dialog";
@@ -24,6 +25,7 @@ function PendingReview({
   const blockers = blockersOf(model, draft);
   const later = pendingLater(model);
   const documents = missingDocumentsText(model);
+  const { fields } = model.contract;
   const { confirmation } = draft;
   const unconfirmed = confirmation !== null && confirmation.key !== model.terms.confirmedKey;
   return (
@@ -41,6 +43,9 @@ function PendingReview({
           </ul>
         </div>
       ) : null}
+      {model.existingContract ? null : (
+        <FirstDueNotice due={fields.billingFirstDueDate} fields={fields} />
+      )}
       {confirmation ? (
         <ContractConfirmationNotice confirmation={confirmation} terms={model.terms} />
       ) : null}

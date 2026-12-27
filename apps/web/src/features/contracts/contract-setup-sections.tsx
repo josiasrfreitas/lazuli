@@ -304,6 +304,7 @@ export function SetupReview({
         billingFirstDueDate={billingFirstDueDate}
         onEdit={onEdit}
       />
+      <FirstDueNotice due={billingFirstDueDate ?? fields.billingFirstDueDate} fields={fields} />
       <ReviewTuition fields={fields} preview={preview} onEdit={onEdit} />
       <ReviewMaterial
         fields={fields}

@@ -3,7 +3,7 @@ import { afterEach, it } from "node:test";
 import { addCalendarMonths } from "@lazuli/domain";
 import { contractBookDueDates } from "@lazuli/validators";
 import type { ReactElement } from "react";
-import { mount, settle, type, waitFor, type Answer } from "../support/trpc-dom.js";
+import { mount, press, settle, type, waitFor, type Answer } from "../support/trpc-dom.js";
 
 const { NewContractDialog } = await import("../../src/features/contracts/contracts-page.js");
 const { RenewalDialog } = await import("../../src/features/contracts/contract-renewal-dialog.js");
@@ -112,6 +112,23 @@ void it("keeps the first due date of a renewal, and accepts one outside the term
     document.querySelector('input[name="renewal-first-due"][aria-invalid="true"]'),
     null,
   );
+});
+
+void it("repeats in the review of a renewal that the first due date is outside the term", async () => {
+  unmount = await mount(
+    <RenewalDialog contractId={terms.id} onClose={() => {}} onSaved={() => {}} />,
+    answer,
+  );
+  await waitFor("the suggestion", () => value("renewal-first-due") === "10/01/2027");
+  await settle(() => press("Renovar termos"));
+  await edit("firstDueDate", "2027-08-01");
+  await edit("endsOn", "2028-07-31");
+  for (const step of ["Mensalidades", "Material didático", "Conferir contrato"]) {
+    await settle(() => document.querySelector("form")?.requestSubmit());
+    await waitFor(step, () => document.querySelector("h2[tabindex]")?.textContent === step);
+  }
+  assert.equal(value("renewal-first-due"), undefined);
+  assert.equal(warned(), true);
 });
 
 const book = {

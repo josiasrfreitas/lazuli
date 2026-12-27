@@ -7372,6 +7372,7 @@
   "valuesToConfirm": "Check the values",
   "formatMinimumTuitionAndReference": "Minimum with the maximum discount: {0}. Reference price: {1}.",
   "formatConfirmContractValues": "I confirm the monthly tuition of {0}, in {1}, for a total of {2}.",
+  "formatConfirmBookDueOutsideTheTerm": "I confirm the book due on {0}, outside the term from {1} to {2}.",
   "formatConfirmContractFullScholarship": "I confirm the monthly tuition of {0}, with a full scholarship.",
   "confirmTheValuesToFinish": "Confirm the values to finish.",
   "dueDateToBeSet": "Due date to be set",
