@@ -1,3 +1,4 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
 import { bindUndatedIntakes } from "../semester-organization/future-student-intake.js";
 import type { Prisma } from "@lazuli/db";
 import type { CalendarChange } from "./change-schema.js";
@@ -48,6 +49,7 @@ async function persistCalendarChange(
           data: { effectiveDate: period.startDate, version: { increment: 1 } },
         });
       await bindUndatedIntakes(database, period);
+      if (change.id) await settlePeriod(database, period.id);
       return period.id;
     }
     case "interruption": {
@@ -88,6 +90,17 @@ async function persistCalendarChange(
     }
   }
   return null;
+}
+/** An open class entry goes until the end of its period. */
+async function settlePeriod(database: Prisma.TransactionClient, semesterId: string): Promise<void> {
+  const rows = await database.enrollment.findMany({
+    where: { class: { semesterId }, deletedAt: null, exitDate: null },
+    select: { studentId: true },
+  });
+  await settleRegistrations(
+    database,
+    rows.map((row) => row.studentId),
+  );
 }
 async function reconcileClosedDays(
   database: Prisma.TransactionClient,

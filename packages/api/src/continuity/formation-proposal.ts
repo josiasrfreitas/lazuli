@@ -1,3 +1,4 @@
+import { placementsAtRisk, savePlacementRisk, withRisk } from "@lazuli/db/placement-risk";
 import { Prisma, SemesterPlacementMode } from "@lazuli/db/prisma";
 import { continuityPlacementMode, saoPauloDateOnly, type ContinuityKind } from "@lazuli/domain";
 import { exitRiskReasonSchema, z } from "@lazuli/validators";
@@ -73,10 +74,16 @@ async function writePlacement(
   context: ContinuityContext,
   { previous, data, moveId }: { previous: Placement; data: Changes; moveId: string },
 ): Promise<void> {
+  const { id, studentId } = previous;
+  const atRisk = await placementsAtRisk(context.database, [id]);
   const row = await context.database.semesterPlacement.update({
-    where: { id: previous.id },
+    where: { id },
     data: { ...data, version: { increment: 1 } },
   });
+  // Without a contract each class has its own registration, and the risk goes along.
+  const still = await placementsAtRisk(context.database, [id]);
+  if (atRisk.has(id) && !still.has(id))
+    await savePlacementRisk(context.database, { id, studentId, active: true });
   await recordMove(context, { row, moveId, previous });
 }
 
@@ -84,7 +91,8 @@ async function recordMove(
   context: ContinuityContext,
   { row, moveId, previous }: { row: Placement; moveId: string; previous: Placement | null },
 ): Promise<void> {
-  const revision = placementRevisionData(context, { row, action: INDIVIDUAL_MOVE });
+  const [seen] = await withRisk(context.database, [row]);
+  const revision = placementRevisionData(context, { row: seen!, action: INDIVIDUAL_MOVE });
   await context.database.semesterPlacementRevision.create({
     data: {
       ...revision,
@@ -335,8 +343,9 @@ export async function restoreProposals(
         version: { increment: 1 },
       },
     });
+    const [seen] = await withRisk(context.database, [row]);
     await context.database.semesterPlacementRevision.create({
-      data: placementRevisionData(context, { row, action: "WITHDRAWN", reason }),
+      data: placementRevisionData(context, { row: seen!, action: "WITHDRAWN", reason }),
     });
   }
   return true;
@@ -398,8 +407,9 @@ export async function openProposals(
     select: openSelect,
     orderBy: [{ semester: { startDate: "desc" } }, { id: "desc" }],
   });
+  const seen = await withRisk(database, rows);
   return new Map(
-    rows.map((row) => [
+    seen.map((row) => [
       row.sourceEnrollmentId!,
       {
         choice: {

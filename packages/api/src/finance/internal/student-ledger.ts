@@ -52,9 +52,16 @@ function placeClasses(rows: LedgerRows): {
     for (const id of stay.registrationIds) place(id, stay);
     if (stay.registrationIds.length === 0) loose.push(stay);
   }
-  const terms = rows.contracts.flatMap((row) => {
-    const end = row.endedOn ?? row.endsOn;
-    return row.startsOn && end ? [{ id: enrollmentIdOf(row), start: row.startsOn, end }] : [];
+  const agreed = rows.registrations.filter(
+    ({ id, automatic }) =>
+      !automatic && !rows.contracts.some(({ registrationId }) => registrationId === id),
+  );
+  const terms = [
+    ...rows.contracts.map((row) => ({ ...row, id: enrollmentIdOf(row) })),
+    ...agreed,
+  ].flatMap(({ id, startsOn, endsOn, endedOn }) => {
+    const end = endedOn ?? endsOn;
+    return startsOn && end ? [{ id, start: startsOn, end }] : [];
   });
   const links = linkClasses({
     contracts: terms,

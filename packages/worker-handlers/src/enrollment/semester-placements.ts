@@ -1,3 +1,4 @@
+import { placementsAtRisk } from "@lazuli/db/placement-risk";
 import {
   readFormationAcademics,
   returnSemesterPlacementToReview,
@@ -30,10 +31,12 @@ export async function reconcileDueSemesterPlacements(
   for (const candidate of candidates) {
     await database.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`semester-organization:${candidate.semesterId}`}, 0))`;
     await database.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`enrollment:${candidate.studentId.toLowerCase()}`}, 0))`;
-    const row = await database.semesterPlacement.findUniqueOrThrow({
+    const saved = await database.semesterPlacement.findUniqueOrThrow({
       where: { id: candidate.id },
       include,
     });
+    const risky = await placementsAtRisk(database, [saved.id]);
+    const row = { ...saved, exitRiskActive: risky.has(saved.id) };
     if (!row.publishedAt || row.entryAction?.status !== "SCHEDULED") continue;
     const blockers = await placementBlockers(database, { row, now });
     if (blockers.length > 0)

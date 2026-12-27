@@ -11,6 +11,8 @@ export type RegistrationRow = {
   endedOn: string | null;
   createdOn: string;
   risk: boolean;
+  /** Made from a contract or a class, and not agreed by staff. */
+  automatic: boolean;
 };
 export type ContractRow = {
   id: string;
@@ -102,6 +104,7 @@ export async function loadLedgerRows(
     select json_build_object(
       'registrations', (select coalesce(json_agg(json_build_object(
         'id', id, 'startsOn', starts_on, 'endsOn', ends_on, 'endedOn', ended_on, 'risk', risk,
+        'automatic', backfill_reason is not null,
         'createdOn', (created_at at time zone 'America/Sao_Paulo')::date
       ) order by id), '[]') from registration),
       'contracts', (select coalesce(json_agg(json_build_object(

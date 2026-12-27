@@ -1,3 +1,4 @@
+import { placementRisk } from "@lazuli/db/placement-risk";
 import { formationAttention, readFormationSignals, type FormationAttention } from "./attention.js";
 import { responsibilitySelect, usualTeacherOn } from "../teachers/responsibility.js";
 import { sql } from "kysely";
@@ -52,7 +53,6 @@ const PLACEMENT_COLUMNS = [
   "placement.notes",
   "placement.attention_note as attentionNote",
   "placement.class_closure_pending as classClosurePending",
-  "placement.exit_risk_active as exitRiskActive",
   "placement.continuity",
   "placement.continuity_reason as continuityReason",
   "placement.effective_date as effectiveDate",
@@ -181,6 +181,7 @@ export async function readPlacementRows(
     .leftJoin("EnrollmentAction as entry", "entry.id", "placement.entry_action_id")
     .leftJoin("User as publisher", "publisher.id", "placement.published_by_id")
     .select(PLACEMENT_COLUMNS)
+    .select(sql<boolean>`${sql.raw(placementRisk("placement"))}`.as("exitRiskActive"))
     .select(
       sql<
         number | null

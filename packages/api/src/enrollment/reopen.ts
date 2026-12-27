@@ -1,8 +1,10 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
 import type { TransactionClient } from "@lazuli/db";
 import { membershipSelect } from "./returning-seats.js";
 
 type Database = Pick<
   TransactionClient,
+  | "$queryRaw"
   | "admissionCandidate"
   | "enrollment"
   | "enrollmentAction"
@@ -62,10 +64,12 @@ export async function reopenEnrollment(
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { id: true },
   });
-  await database.enrollment.update({
+  const { studentId } = await database.enrollment.update({
     where: { id },
     data: { exitDate: null, exitReason: null },
+    select: { studentId: true },
   });
+  await settleRegistrations(database, [studentId]);
   if (progress)
     await database.pedagogicalProgress.update({
       where: { id: progress.id },
@@ -130,6 +134,7 @@ export async function restoreMovements(
     where: { id: { in: ids }, deletedAt: at },
     data: { deletedAt: null },
   });
+  await settleRegistrations(database, [studentId]);
   await database.pedagogicalProgress.updateMany({
     where: { enrollmentId: { in: ids }, deletedAt: at },
     data: { deletedAt: null },

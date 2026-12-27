@@ -18,6 +18,8 @@ const SCRIPT = fileURLToPath(
 type Answer = { code: number | null; lines: string[]; run: string; last: string };
 type Term = [string, string];
 type Builders = {
+  /** A personalized class of that half of the year. */
+  room: (year: number, half: 1 | 2) => Promise<string>;
   student: () => Promise<string>;
   /** A contract with one tuition charge; without a term, only the charge says when it was. */
   contract: (
@@ -101,6 +103,7 @@ function builders(database: DatabaseClient): Builders {
     return row.id;
   };
   return {
+    room: classIn,
     student: async () => {
       const { id } = await database.student.create({
         data: { fullName: "NOME SINTETICO", status: "ACTIVE" },

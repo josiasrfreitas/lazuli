@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./registration-links": "./src/registration-links.ts",
     "./student-ledger": "./src/student-ledger/index.ts"
   },
   "scripts": {

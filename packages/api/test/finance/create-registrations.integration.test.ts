@@ -88,7 +88,7 @@ void describe("the registrations of students who were already there", () => {
     school.script("--write");
     const row = await school.database.registration.findUniqueOrThrow({ where: { id: renewal } });
     assert.equal(row.renewedFromId, old);
-    assert.equal(row.backfillReason, "CONTRACT, classes: 1");
+    assert.equal(row.backfillReason, "CONTRACT");
     const [link] = await school.database.registrationEnrollment.findMany({
       where: { enrollmentId: early },
     });
@@ -183,10 +183,13 @@ void describe("the registrations of students who were already there", () => {
     const untouched = await school.contract(other, { term: FIRST });
     const third = await school.student();
     const contract = await school.contract(third, { term: FIRST });
-    const removed = await school.stay(third, { entry: "2026-02-01", half: 1 });
+    const byHand = await school.stay(third, { entry: "2026-02-01", half: 1 });
     const { run } = school.script("--write");
     await database.registration.update({ where: { id: renewal }, data: { risk: true } });
-    await database.registrationEnrollment.deleteMany({ where: { enrollmentId: removed } });
+    await database.registrationEnrollment.updateMany({
+      where: { enrollmentId: byHand },
+      data: { backfillReason: null, backfillRunId: null },
+    });
     const undone = school.script("--undo", run, "--write");
     assert.equal(undone.code, 3);
     assert.deepEqual(

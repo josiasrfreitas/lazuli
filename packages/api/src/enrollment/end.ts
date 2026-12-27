@@ -1,3 +1,4 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
 import type { PlacementReviewDatabase } from "@lazuli/db/semester-placement-review";
 import { cancelScheduledEntries } from "./cancel-scheduled-entries.js";
 import { closeEnrollment, type CloseEnrollmentReason } from "./close.js";
@@ -50,10 +51,12 @@ async function bringExitForward(input: EndInput, from: Date): Promise<void> {
     where: { enrollmentId, deletedAt: null, endDate: from },
     data: { endDate: effectiveDate, endReason: reason },
   });
-  await database.enrollment.update({
+  const { studentId } = await database.enrollment.update({
     where: { id: enrollmentId },
     data: { exitDate: effectiveDate, exitReason: reason },
+    select: { studentId: true },
   });
+  await settleRegistrations(database, [studentId]);
   await database.enrollmentAction.create({
     data: {
       enrollmentId,

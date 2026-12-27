@@ -1,3 +1,4 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
 import type { Prisma, TransactionClient } from "@lazuli/db";
 import { dateOnlyUtc } from "./effective-date.js";
 import { assertTrackAvailable } from "./eligibility.js";
@@ -150,11 +151,12 @@ export async function closeActiveEnrollment(input: {
     where: { enrollmentId: input.enrollmentId, endDate: null },
     data: { endDate: input.effectiveDate, endReason: input.progressReason ?? input.reason },
   });
-  await input.database.enrollment.update({
+  const { studentId } = await input.database.enrollment.update({
     where: { id: input.enrollmentId },
     data: { exitDate: input.effectiveDate, exitReason: input.reason },
-    select: { id: true },
+    select: { studentId: true },
   });
+  await settleRegistrations(input.database, [studentId]);
 }
 
 export async function createEnrollment(input: {
@@ -376,6 +378,7 @@ export async function openEnrollmentAtStage(input: {
     },
     select: progressSummarySelect,
   });
+  await settleRegistrations(input.database, [input.studentId]);
 
   return { enrollment, progress };
 }

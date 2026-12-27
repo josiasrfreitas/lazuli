@@ -4,7 +4,7 @@ Status: Proposed
 Decision date: Unknown
 Supersedes: None
 Superseded by: None
-Implementation evidence: [schema](../../packages/db/prisma/schema.prisma), [leitura](../../packages/api/src/finance/internal/student-ledger.ts), [vínculo de turmas](../../packages/domain/src/registration-links.ts)
+Implementation evidence: [schema](../../packages/db/prisma/schema.prisma), [leitura](../../packages/api/src/finance/internal/student-ledger.ts), [vínculo de turmas](../../packages/domain/src/registration-links.ts), [gravação do vínculo](../../packages/db/src/registrations.ts)
 
 ## Contexto
 
@@ -28,6 +28,10 @@ A [ADR 0005](0005-separate-academic-and-commercial-calendars.md) separa os calen
 - O banco não proíbe duas turmas ao mesmo tempo.
 - Contrato sem matrícula aparece na leitura com o próprio id, e a matrícula dele é criada com esse id. A tela não depende do preenchimento dos dados antigos.
 - Turma sem vínculo segue os contratos que coincidem com ela. Se dois contratos ocorrem ao mesmo tempo, a turma fica sem vínculo e a leitura informa isso.
+- `settleRegistrations` é a única função que liga contrato, turma e matrícula. Quem grava contrato ou entrada em turma a chama no fim, na mesma transação. Ela refaz as contas do zero e grava só a diferença, então repetir não muda nada. O script de preenchimento usa a mesma função.
+- Vínculo sem `backfill_reason` foi feito à mão e nunca é refeito. Com motivo, é automático e acompanha as datas. O caso ambíguo fica sem vínculo e não bloqueia ninguém.
+- Matrícula combinada à mão, sem contrato e com período, recebe as turmas daquele período. O contrato que chega entra nela quando só ela e ele coincidem.
+- O risco de saída fica em `registrations.risk`. A Formação lê e grava ali, e guarda o motivo e o histórico nos eventos da proposta. `exit_risk_active` só é usado enquanto não há matrícula certa para a proposta.
 - Entrar em turma sem contrato passa a gerar aviso, e não bloqueio, inclusive no worker.
 
 ## Consequências

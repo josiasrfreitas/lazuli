@@ -11,7 +11,7 @@ import {
   lockStudent,
   planStudent,
   planUndo,
-  writePlan,
+  writeStudent,
   writeUndo,
 } from "./registrations-backfill.mjs";
 
@@ -56,18 +56,20 @@ const client = new Client({
 const query = async (sql, values) => (await client.query(sql, values)).rows;
 const planFor = (studentId) =>
   undoing ? planUndo(query, { studentId, runId }) : planStudent(query, studentId);
-const isEmpty = (plan) => plan.registrations.length === 0 && plan.links.length === 0;
+const isEmpty = (plan) =>
+  plan.registrations.length === 0 && plan.links.length === 0 && !plan.corrections;
 
 /** Planned again under the lock, since anything may have changed since the first look. */
-async function writeStudent(studentId) {
+async function saveStudent(studentId) {
   await client.query("BEGIN");
   try {
     // Shorter than the server's own deadlock check, so this script always gives way first.
     await client.query("SET LOCAL lock_timeout = '500ms'");
     await lockStudent(query, studentId);
-    const plan = await planFor(studentId);
+    const plan = undoing
+      ? await planUndo(query, { studentId, runId })
+      : await writeStudent(query, { studentId, runId });
     if (undoing) await writeUndo(query, { runId, plan });
-    else await writePlan(query, { studentId, runId, plan });
     await client.query("COMMIT");
     return plan;
   } catch (error) {
@@ -82,7 +84,7 @@ async function settleStudent(studentId) {
   if (!options.write || isEmpty(plan)) return plan;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
     try {
-      return await writeStudent(studentId);
+      return await saveStudent(studentId);
     } catch (error) {
       if (error.code !== LOCK_NOT_AVAILABLE && error.code !== DEADLOCK) throw error;
       await delay(RETRY_MS * attempt);

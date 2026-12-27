@@ -1,3 +1,4 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
 import { Prisma } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import {
@@ -112,6 +113,7 @@ export async function undoContractTermination(input: {
       terminationSnapshot: Prisma.DbNull,
     },
   });
+  await settleRegistrations(database, [contract.studentId]);
   return review;
 }
 

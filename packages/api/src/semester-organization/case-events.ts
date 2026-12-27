@@ -1,3 +1,4 @@
+import { savePlacementRisk, withRisk } from "@lazuli/db/placement-risk";
 import { visibleNotes } from "../notes/scope.js";
 import { reachesAll } from "../trpc/rbac.js";
 import { requireStudentAgreement, readStudentAgreements } from "../finance/index.js";
@@ -58,7 +59,10 @@ export async function teacherPlacements(
 }
 
 type Placement = Prisma.SemesterPlacementGetPayload<Prisma.SemesterPlacementDefaultArgs>;
-function reviewRisk(row: Placement, reassessment: string): Prisma.SemesterPlacementUpdateInput {
+type CaseChange = Omit<Prisma.SemesterPlacementUpdateInput, "exitRiskActive"> & {
+  exitRiskActive?: boolean;
+};
+function reviewRisk(row: Placement, reassessment: string): CaseChange {
   if (!row.exitRiskActive && row.continuity !== "LEAVING")
     throw badRequest("Não há risco de saída em aberto.");
   const resolved = reassessment === "RESOLVED";
@@ -79,7 +83,7 @@ function assertCaseState(row: Placement, input: FormationCaseInput): void {
 function changeRequestState(
   row: Placement,
   input: Extract<FormationCaseInput, { kind: "CHANGE_REQUEST" }>,
-): Prisma.SemesterPlacementUpdateInput {
+): CaseChange {
   return {
     continuity: "CHANGE",
     continuityReason: [input.outcome, input.narrative].join(" · "),
@@ -87,10 +91,7 @@ function changeRequestState(
   };
 }
 
-function stateChange(
-  row: Placement,
-  input: FormationCaseInput,
-): Prisma.SemesterPlacementUpdateInput | null {
+function stateChange(row: Placement, input: FormationCaseInput): CaseChange | null {
   assertCaseState(row, input);
   switch (input.kind) {
     case "CHANGE_REQUEST": {
@@ -207,9 +208,10 @@ export async function appendCaseEvent(
   input: FormationCaseInput,
 ): Promise<void> {
   await lockSemester(context, input.semesterId);
-  const row = await context.database.semesterPlacement.findFirst({
+  const saved = await context.database.semesterPlacement.findFirst({
     where: { id: input.id, semesterId: input.semesterId, deletedAt: null, declinedAt: null },
   });
+  const [row] = saved ? await withRisk(context.database, [saved]) : [];
   if (!row) throw notFound("Proposta indisponível para acompanhamento.");
   await checkTeacherAccess(context, { row, kind: input.kind });
   const entry = eventData(input, { placementId: row.id, recordedById: context.staffUser.id });
@@ -231,10 +233,13 @@ export async function appendCaseEvent(
     },
   });
   if (change) {
+    const { exitRiskActive: active, ...data } = change;
     await context.database.semesterPlacement.update({
       where: { id: row.id },
-      data: { ...change, version: { increment: 1 } },
+      data: { ...data, version: { increment: 1 } },
     });
+    if (active !== undefined)
+      await savePlacementRisk(context.database, { id: row.id, studentId: row.studentId, active });
     await recordPlacementRevision(context, { id: row.id, action: input.kind });
   }
 }
