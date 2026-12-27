@@ -55,6 +55,11 @@ export function ChargesChoice({ state }: StateProps): ReactElement {
       <legend>
         {copyPt.treatmentUnpaidCharges} <Value>{money(state.charges)}</Value>
       </legend>
+      {state.lateFee > 0 && (
+        <p className={shared.meta}>
+          {formatMessage(copyPt.formatTreatmentLateFeeStays, money(state.lateFee))}
+        </p>
+      )}
       <div className={styles.options}>
         {options.map((option) => (
           <label key={option.mode} data-checked={state.mode === option.mode || undefined}>

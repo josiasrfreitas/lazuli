@@ -30,7 +30,7 @@ export const contracts: Source = {
     basis: "snapshot",
     meaning: "Data do acordo e situação financeira atual.",
   },
-  paths: ["finance.listContracts"],
+  paths: ["finance.listContracts", "finance.listEnrollments"],
   capabilities: ["contracts-receivables", "revenue-totals"],
   columns: {
     ...calendarFields,

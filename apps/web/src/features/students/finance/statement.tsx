@@ -15,7 +15,7 @@ import {
 } from "@lazuli/domain/student-ledger";
 import copyPt from "../../../i18n/pt";
 import { Choice } from "./inputs";
-import { COLUMNS, ChargeRow, GroupRow, WaitingRows } from "./statement-rows";
+import { COLUMNS, ChargeRow, GroupRow, WaitingRows, settledOf } from "./statement-rows";
 import { useStore } from "./store";
 import styles from "./statement.module.css";
 
@@ -202,6 +202,9 @@ function Groups({
   return groups.map((group) => {
     const { key, enrollment, rows } = group;
     const closed = folded(group);
+    const own = saved.charges.filter((row) =>
+      enrollment ? row.enrollmentId === enrollment.id : !row.enrollmentId,
+    );
     return (
       <Fragment key={key}>
         <GroupRow
@@ -210,9 +213,8 @@ function Groups({
           folded={closed || leaving === key}
           onFold={() => fold(group)}
           picked={picked}
-          rows={saved.charges.filter((row) =>
-            enrollment ? row.enrollmentId === enrollment.id : !row.enrollmentId,
-          )}
+          rows={own}
+          settled={settledOf(saved, { rows: own, today })}
           today={today}
           was={saved.enrollments.find(({ id }) => id === enrollment?.id)}
         />

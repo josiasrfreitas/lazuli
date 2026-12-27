@@ -83,3 +83,26 @@ void it("takes the fee out of a slip for a book whose credit was only planned", 
   const cash = { ...draft, method: "CASH", methodEdited: true };
   assert.equal(draftReceipts(suggestedDraft(cash, known), preview)[0]?.amountCents, 10_000);
 });
+
+void it("suggests the agreed late fee after its day, until somebody changes it", () => {
+  const preview = PAYMENT_PREVIEW.map((row) => ({
+    ...row,
+    suggestedLateFee: { cents: 500, after: "2026-09-30" },
+  }));
+  const known = { preview, methods: [], proofs: {} };
+  const late = { ...PAYMENT_DRAFT, date: "01/10/2026" };
+  const feeOf = (draft: typeof late): number | null | undefined =>
+    suggestedDraft(draft, known).items[0]?.charges?.lateFeeCents;
+  const typed = (charges: {
+    lateFeeCents?: number | null;
+    forgiveCharges?: boolean;
+  }): typeof late => ({
+    ...late,
+    items: late.items.map((item) => ({ ...item, charges })),
+  });
+  assert.equal(feeOf(late), 500);
+  assert.equal(feeOf({ ...late, date: "30/09/2026" }), undefined);
+  assert.equal(feeOf(typed({ lateFeeCents: 0 })), 0);
+  assert.equal(feeOf(typed({ lateFeeCents: null })), null);
+  assert.equal(feeOf(typed({ forgiveCharges: true })), undefined);
+});

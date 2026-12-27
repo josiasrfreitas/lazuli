@@ -1,3 +1,4 @@
+import { parseDateBR } from "~/lib/masks";
 import { settledBySlip } from "./card-fee";
 import {
   receiptInstallmentCount,
@@ -19,7 +20,24 @@ type Known = {
  * whether the amount on a slip has the card fee inside.
  */
 export function suggestedDraft(draft: PaymentDraft, { proofs, ...known }: Known): PaymentDraft {
-  return withReceiptFields(withPlannedMethod(draft, known), { proofs, preview: known.preview });
+  return withReceiptFields(withAgreedLateFee(withPlannedMethod(draft, known), known.preview), {
+    proofs,
+    preview: known.preview,
+  });
+}
+
+/** The agreed late fee comes filled in, as on the student page, until somebody changes it. */
+function withAgreedLateFee(draft: PaymentDraft, preview: PreviewRow[]): PaymentDraft {
+  const date = parseDateBR(draft.date);
+  const items = draft.items.map((item) => {
+    const { suggestedLateFee: fee } =
+      preview.find((row) => row.installmentId === item.row.installmentId) ?? {};
+    const { charges } = item;
+    if (!fee || !date || date <= fee.after || charges?.lateFeeCents !== undefined) return item;
+    if (charges?.forgiveCharges) return item;
+    return { ...item, charges: { ...charges, lateFeeCents: fee.cents } };
+  });
+  return { ...draft, items };
 }
 
 export function withReceiptFields(

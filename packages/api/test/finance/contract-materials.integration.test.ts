@@ -698,10 +698,9 @@ for (const scheduleType of ["REGULAR", "PERSONALIZED"] as const) {
       assert.equal(summary.materialNeeds.length, 1);
       assert.equal(summary.materialNeeds[0]!.plannedEndOn, "2026-02-28");
       assert.equal(summary.materialNeeds[0]!.nextStage, "Essentials 2");
-      const listing = (followUp = false): ReturnType<typeof service.listContracts> =>
-        service.listContracts({
+      const listing = (followUp = false): ReturnType<typeof service.listEnrollments> =>
+        service.listEnrollments({
           page: 1,
-          grouped: true,
           followUp,
           studentId: values.studentId,
           now: NOW,

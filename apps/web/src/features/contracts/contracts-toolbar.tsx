@@ -18,6 +18,7 @@ import { STATUS_LABELS } from "./contract-record";
 
 const PARTY_RESULT_LIMIT = 20;
 const STATUS_OPTIONS = Object.entries(STATUS_LABELS).map(([id, label]) => ({ id, label }));
+const MISSING_IDS = { CONTRACT: ["contrato"], CLASS: ["turma"], NONE: [] };
 type PartyRow = { id: string; name: string };
 type PartyResultInput = {
   query: string;
@@ -143,6 +144,22 @@ function contractTermFilterField(filters: ContractFilters): TableFilterField {
   };
 }
 
+function missingFilterField({ missing, setFilters }: ContractFilters): TableFilterField {
+  return {
+    id: "missing",
+    label: copyPt.contractsMissing,
+    kind: "options",
+    promoted: true,
+    options: [
+      { id: "contrato", label: copyPt.noContract },
+      { id: "turma", label: copyPt.noClass },
+    ],
+    selected: MISSING_IDS[missing ?? "NONE"],
+    onChange: (ids) => setFilters({ falta: ids.at(-1) ?? null }),
+    onClear: () => setFilters({ falta: null }),
+  };
+}
+
 function contractStatusFilterField(filters: ContractFilters): TableFilterField {
   return {
     id: "status",
@@ -206,6 +223,7 @@ function useContractFilterFields(filters: ContractFilters): TableFilterField[] {
       onChange: (ids) => filters.setFilters({ material: ids.at(-1) ?? null }),
       onClear: () => filters.setFilters({ material: null }),
     },
+    missingFilterField(filters),
     contractTermFilterField(filters),
     contractStatusFilterField(filters),
     {
@@ -240,7 +258,7 @@ function ContractSearch({ filters }: { filters: ContractFilters }): ReactElement
 }
 
 const FOLLOW_UP_INLINE_MIN_WIDTH = 840;
-const NEW_CONTRACT_LABEL_MIN_WIDTH = 600;
+const NEW_ENROLLMENT_LABEL_MIN_WIDTH = 600;
 
 export function ContractsToolbar({
   filters,
@@ -296,13 +314,14 @@ export function ContractsToolbar({
               vigenciaAte: null,
               modalidade: null,
               situacao: null,
+              falta: null,
             })
           }
         />
         <Button onClick={onNew} size="sm">
           <Plus aria-hidden="true" className="size-4" />
-          <span className={width < NEW_CONTRACT_LABEL_MIN_WIDTH ? "sr-only" : undefined}>
-            {copyPt.newContract}
+          <span className={width < NEW_ENROLLMENT_LABEL_MIN_WIDTH ? "sr-only" : undefined}>
+            {copyPt.ledgerNewEnrollment}
           </span>
         </Button>
       </div>

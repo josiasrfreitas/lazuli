@@ -492,6 +492,7 @@ finance.cancelMaterialOrder                  mutation  -     yes           yes  
 finance.setContractEnrollmentFee             mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.removePlannedBook                    mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.listContracts                        query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.listEnrollments                      query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.searchContractParties                query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.readContractOffer                    query     -     yes           yes    yes          yes        -        -                    -
 finance.createOrder                          mutation  -     yes           yes    yes          -          -        -                    contracts-receivables

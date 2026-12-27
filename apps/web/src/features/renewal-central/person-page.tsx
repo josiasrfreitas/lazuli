@@ -15,7 +15,7 @@ import { useCentral, type Central } from "./data";
 import { LoadFailure } from "./empty";
 import { ConflictNotice } from "./conflict-notice";
 import { ContractStep } from "./contract-step";
-import { plainReason, useFormation } from "./formation";
+import { useFormation, type Placement } from "./formation";
 import { Frame, GRID } from "./frame";
 import { centralHref, personHref, roomHref, useLocation, type PersonList } from "./location";
 import { useKeptScroll } from "./memory";
@@ -41,6 +41,7 @@ import { riskKey, riskName } from "~/features/class-formation/risk-names";
 import { mayFlag, RiskFlag } from "./risk-flag";
 import { OtherRooms, PersonActions } from "./person-actions";
 import { PersonMenu } from "./person-menu";
+import type { Lacks } from "./person-enrollment";
 import { ExitFacts, Facts } from "./person-facts";
 import { SeatFace } from "./seat";
 import { Seats } from "./seats";
@@ -157,22 +158,6 @@ const TOLD = new Set([
   "Sem turma",
 ]);
 
-/** What the contract still lacks, before and after the publication. */
-function ContractSigns({ id }: { id: string }): ReactElement | null {
-  const { semesterId } = useCentral(id);
-  const row = useFormation(semesterId)?.placements.find((item) => item.id === id);
-  if (!row) return null;
-  return (
-    <>
-      {row.warnings.map((reason) => (
-        <Badge key={reason} className="lz-arrive" variant="warning">
-          {plainReason(reason)}
-        </Badge>
-      ))}
-    </>
-  );
-}
-
 /** Each open risk with its own reason and the period it is of. */
 function RiskPeriods({
   risks,
@@ -200,7 +185,6 @@ function Signs({ seat, detail }: { seat: Seat; detail: PersonDetail | undefined 
     <div className="flex flex-wrap items-center gap-2">
       <StateBadge {...seat} />
       {!person.roomId && !settled && <Badge variant="warning">{copyPt.noClass}</Badge>}
-      {!settled && <ContractSigns id={person.id} />}
       {signals.map((label) => (
         <Badge key={label}>{label}</Badge>
       ))}
@@ -263,7 +247,16 @@ function entryTitle({ enrollment, material, signature }: NonNullable<Person["ent
   return owed ? copyPt.renewalMissingToBecomeStudent : copyPt.renewalToBecomeStudent;
 }
 
-function Summary({ person, detail }: Pick<PersonModel, "person" | "detail">): ReactElement {
+const lacksOf = (row: Placement | undefined): Lacks => ({
+  warnings: row?.warnings ?? [],
+  bookMissing: row?.attention.materialMissing ?? false,
+});
+
+function Summary({
+  person,
+  detail,
+  row,
+}: Pick<PersonModel, "person" | "detail"> & { row: Placement | undefined }): ReactElement {
   return (
     <section aria-label={copyPt.status} className="grid gap-5 rounded-lg bg-card p-4">
       {person ? (
@@ -280,7 +273,7 @@ function Summary({ person, detail }: Pick<PersonModel, "person" | "detail">): Re
       {person?.entry && !person.exit && (
         <h2 className="-mb-2 text-h3 font-semibold">{entryTitle(person.entry)}</h2>
       )}
-      <Facts person={person} />
+      <Facts enrollment={detail?.enrollment} person={person} lacks={lacksOf(row)} />
       {person && (
         <div className="empty:hidden">
           <ContractStep key={person.id} person={person} />
@@ -343,7 +336,7 @@ function Content({ id, model }: { id: string; model: PersonModel }): ReactElemen
     >
       <div className={cn(GRID, "items-start")}>
         <div className="grid gap-4 sm:col-span-2 xl:col-span-3">
-          <Summary detail={detail} person={person} />
+          <Summary detail={detail} person={person} row={row} />
           {person && <OwnerNotes owner={{ studentId: person.studentId }} title={copyPt.notes} />}
         </div>
         <aside className="grid gap-4 sm:col-span-2 lg:col-span-1">

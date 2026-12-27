@@ -36,7 +36,7 @@ const STATUS_VARIANTS: Record<ContractRow["status"], BadgeVariant> = {
 
 /** What is overdue says its amount in the badge; a closed enrollment keeps its word beside it. */
 function FinancialStatus({ row }: { row: ContractRow }): ReactElement {
-  const { overdueTodayCents = 0, status } = row;
+  const { overdueTodayCents, status } = row;
   const owes = overdueTodayCents > 0;
   return (
     <>

@@ -62,6 +62,8 @@ const ISO_DATE_LENGTH = 10;
 const ISO_MONTH_LENGTH = 7;
 const MINUTES_PER_HOUR = 60;
 const PERCENT_TOTAL = 100;
+/** Each read costs about the same for one screen of students or for many. */
+const STUDENTS_PER_READ = 250;
 
 export function readExport(
   db: TransactionClient,
@@ -266,12 +268,14 @@ function leadExport({ db, now }: ExportContext, filters: Filters<"Leads">): Prom
 }
 
 type ContractLine = Awaited<
-  ReturnType<ReturnType<typeof finance>["listContracts"]>
+  ReturnType<ReturnType<typeof finance>["listEnrollments"]>
 >["rows"][number];
 /** What the list shows as missing, in words. */
 function missingOf({ enrollment, renewalPending, materialDue }: ContractLine): string {
+  const open = enrollment?.endedOn ? null : enrollment;
   return [
-    ...(enrollment && !enrollment.endedOn && enrollment.classes.length === 0 ? ["Sem turma"] : []),
+    ...(open && open.classes.length === 0 ? ["Sem turma"] : []),
+    ...(open && !open.agreed ? ["Sem contrato"] : []),
     ...(renewalPending ? ["Renovar matrícula"] : []),
     ...(materialDue ? ["Livro a comprar"] : []),
   ].join(", ");
@@ -298,12 +302,17 @@ function contractExport(
       "Falta",
     ],
     async (page) => {
-      const row = await finance(db, actor).listContracts({ ...filters, page, now });
+      const row = await finance(db, actor).listEnrollments({
+        ...filters,
+        page,
+        pageSize: STUDENTS_PER_READ,
+        now,
+      });
       return {
         pageCount: Math.ceil(row.total / row.pageSize),
         rows: row.rows.map((contract) => [
           contract.student.fullName,
-          contract.payer.name,
+          contract.payer?.name ?? "",
           date(contract.startsOn),
           date(contract.endsOn),
           contract.installmentCount,
@@ -316,7 +325,7 @@ function contractExport(
             SEM_SALDO: text("Sem saldo a cobrar", "muted"),
             CANCELADO: text("Encerrada", "muted"),
           }[contract.status],
-          money(contract.overdueTodayCents ?? 0),
+          money(contract.overdueTodayCents),
           contract.renewalPending ? text("Sim", "warning") : "Não",
           contract.materialDue ?? "",
           contract.enrollment ? (classNow(contract.enrollment, today)?.name ?? "") : "",

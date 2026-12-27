@@ -2,6 +2,7 @@
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import {
+  useCallback,
   useEffect,
   useState,
   type ComponentProps,
@@ -27,6 +28,7 @@ import { InstallmentProofDialog } from "./installment-proof-dialog";
 import { installmentColumnMode } from "./column-policy";
 import { useInstallments, type InitialInstallmentsData } from "./logic";
 import { TreatmentDialog } from "~/features/financial-treatments/treatment-dialog";
+import { ReceiveSheet } from "./receive-sheet";
 import { PaymentDialog } from "./payment/payment-dialog";
 import type { RegisteredPayment } from "./payment/registered-payment";
 import {
@@ -455,7 +457,7 @@ function InstallmentDialogs(props: InstallmentDialogsProps): ReactElement {
   const { paymentRow, treatmentIds, treatmentRegistered } = props;
   return (
     <>
-      {paymentRow && <InstallmentRowPaymentDialog {...props} paymentRow={paymentRow} />}
+      {paymentRow && <InstallmentRowPayment {...props} paymentRow={paymentRow} />}
       {treatmentRegistered && (
         <p role="status" className="px-6 pt-2 text-caption text-success">
           {copyPt.followUpRecorded}
@@ -466,26 +468,41 @@ function InstallmentDialogs(props: InstallmentDialogsProps): ReactElement {
   );
 }
 
-function InstallmentRowPaymentDialog({
+/** One charge is received as on the student page; one of nobody has no page to follow. */
+function InstallmentRowPayment({
   paymentRow,
   setPaymentRow,
   setRows,
 }: InstallmentDialogsProps & { paymentRow: FinanceInstallmentRow }): ReactElement {
   const announcePayment = useAnnouncePayment();
+  const { installmentId, beneficiaries } = paymentRow;
+  const close = useCallback(() => setPaymentRow(null), [setPaymentRow]);
+  const received = (): void => {
+    setRows((current) => current.filter((row) => row.installmentId !== installmentId));
+    close();
+  };
+  const [student] = beneficiaries;
+  if (student)
+    return (
+      <ReceiveSheet
+        charge={{ id: installmentId, studentId: student.studentId, studentName: student.fullName }}
+        focusAfter={paymentButton}
+        key={installmentId}
+        onClose={close}
+        onReceived={received}
+      />
+    );
   return (
     <PaymentDialog
-      key={paymentRow.installmentId}
+      key={installmentId}
       rows={[paymentRow]}
       open
       focusAfter={paymentButton}
       onOpenChange={(open) => {
-        if (!open) setPaymentRow(null);
+        if (!open) close();
       }}
       onRegistered={(payment) => {
-        setRows((current) =>
-          current.filter((row) => row.installmentId !== paymentRow.installmentId),
-        );
-        setPaymentRow(null);
+        received();
         void announcePayment(payment);
       }}
     />

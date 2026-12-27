@@ -16,11 +16,11 @@ import { ContractGroup } from "./contract-record";
 import styles from "./contracts-table.module.css";
 
 const PAGE_SIZE = 25;
-export type ContractRow = RouterOutputs["finance"]["listContracts"]["rows"][number];
+export type ContractRow = RouterOutputs["finance"]["listEnrollments"]["rows"][number];
 
 export function ContractsTable({ filters }: { filters: ContractFilters }): ReactElement {
   const { search, payerId, studentId, startsFrom, endsTo, status } = filters;
-  const list = trpc.finance.listContracts.useQuery(contractListInput(filters));
+  const list = trpc.finance.listEnrollments.useQuery(contractListInput(filters));
   const filtered = [
     filters.followUp,
     filters.materialState,
@@ -31,6 +31,7 @@ export function ContractsTable({ filters }: { filters: ContractFilters }): React
     startsFrom,
     endsTo,
     status,
+    filters.missing,
   ].some(Boolean);
   const groups = list.data ? groupContracts(list.data.rows) : undefined;
   if (list.data && groups && groups.length > 0 && !list.isError) {
@@ -45,16 +46,16 @@ export function ContractsTable({ filters }: { filters: ContractFilters }): React
   }
   return (
     <DataTable<{ id: string; rows: ContractRow[] }>
-      label={copyPt.monthlyContracts}
+      label={copyPt.enrollments}
       columns={[
         {
           id: "student",
-          header: copyPt.contractsStudentAndEnrollments,
+          header: copyPt.student,
           cell: (group) => <ContractGroup rows={group.rows} followUp={filters.followUp} />,
         },
       ]}
       state={contractListState({ groups, filtered, failed: list.isError })}
-      errorTitle="Não foi possível carregar os contratos"
+      errorTitle={copyPt.contractsLoadFailed}
       empty={{
         title: copyPt.noContractRegistered,
         description: copyPt.createTheFirstContractToStart,

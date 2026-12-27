@@ -42,6 +42,7 @@ const labels: Record<string, string> = {
   "finance.requestContractPreviewPdf": "Contract preview PDF requested",
   "finance.contractPreviewPdfStatus": "Contract preview PDF status retrieved",
   "finance.listContracts": "Contracts retrieved",
+  "finance.listEnrollments": "Enrollments retrieved",
   "finance.searchContractParties": "Matching students and payers retrieved",
   "finance.readContractOffer": "Contract terms retrieved",
   "finance.createMonthlyContract": "Monthly contract created",

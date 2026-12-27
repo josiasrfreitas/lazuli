@@ -2,6 +2,7 @@ import { readFormationAcademics } from "@lazuli/db/formation";
 import { z } from "@lazuli/validators";
 import { notFound } from "../../trpc/errors.js";
 import { scope } from "./contracts.js";
+import { readSemesterEnrollment } from "./enrollment.js";
 import { readCentral } from "./read.js";
 import { app, transaction } from "./transaction.js";
 
@@ -52,8 +53,13 @@ export const personDetail = app
           progressIds: progress.map((record) => record.id),
           now: context.now,
         });
+        const enrollment = await readSemesterEnrollment(context, {
+          studentId: person.studentId,
+          semester: board.semester,
+        });
         return {
           person,
+          enrollment,
           awaitingSchoolResponse:
             !person.entry &&
             !person.exit &&

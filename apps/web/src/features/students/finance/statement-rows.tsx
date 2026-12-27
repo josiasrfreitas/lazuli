@@ -4,11 +4,10 @@ import { Badge, Checkbox, InlineSkeleton, TableCell, TableRow } from "@lazuli/ui
 import { ChevronRight } from "lucide-react";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
+  accountOf,
   chargeStatus,
   classNow,
   expectedOn,
-  isCoveredByCredit,
-  isPaid,
   owedToday,
   creditOf,
   receivedOf,
@@ -16,6 +15,7 @@ import {
   type Account,
   type Charge,
   type LedgerEnrollment,
+  type LedgerFacts,
   type Place,
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
@@ -195,10 +195,22 @@ export const ChargeRow = memo(function ChargeRow({
   );
 }, sameFacts);
 
+/** Tuition paid in full, of all that was charged; one paid in part still counts as owed. */
+export type Settled = { paid: number; of: number };
+export function settledOf(
+  ledger: LedgerFacts,
+  { rows, today }: { rows: readonly Charge[]; today: string },
+): Settled {
+  const tuition = rows.filter(({ kind, canceled }) => kind === "TUITION" && !canceled);
+  const paid = tuition.filter((row) => chargeStatus(accountOf(ledger, row), today) === "paid");
+  return { paid: paid.length, of: tuition.length };
+}
+
 export type GroupRowProps = {
   enrollment: LedgerEnrollment | null;
   was: LedgerEnrollment | undefined;
   rows: readonly Charge[];
+  settled: Settled;
   folded: boolean;
   current: boolean;
   picked: readonly string[];
@@ -209,6 +221,7 @@ export function GroupRow({
   enrollment,
   was,
   rows,
+  settled,
   folded,
   current,
   picked,
@@ -220,10 +233,6 @@ export function GroupRow({
   const ids = rows.map(({ id }) => id);
   const all = ids.length > 0 && ids.every((id) => picked.includes(id));
   const name = enrollment ? enrollmentTitle(enrollment) : copyPt.ledgerNoEnrollment;
-  const tuition = rows.filter(({ kind, canceled }) => kind === "TUITION" && !canceled);
-  const paid = tuition.filter(
-    (row) => isPaid(row) || isCoveredByCredit({ charge: row, enrollment: enrollment ?? undefined }),
-  ).length;
   return (
     <TableRow className={styles.group} interactive={false} ref={row} selected={current}>
       <TableCell>
@@ -266,8 +275,8 @@ export function GroupRow({
           ))}
           {enrollment?.risk ? <Badge variant="warning">{copyPt.atRisk}</Badge> : null}
           <span className={styles.tally}>
-            {enrollment && tuition.length > 0
-              ? formatMessage(copyPt.formatOfPaid, paid, tuition.length)
+            {enrollment && settled.of > 0
+              ? formatMessage(copyPt.formatOfPaid, settled.paid, settled.of)
               : plural(rows.length, [copyPt.ledgerChargeOne, copyPt.formatPayCharges])}
           </span>
         </div>

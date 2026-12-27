@@ -85,6 +85,11 @@ import type {
 } from "@lazuli/validators";
 import { searchContractParties } from "./internal/contract-parties.js";
 import { batchReconcile, type BatchReconcileResult } from "./internal/batch-reconcile.js";
+import { listEnrollments } from "./internal/enrollment-list.js";
+import {
+  ENROLLMENT_STUDENTS_PER_PAGE,
+  type EnrollmentPageOptions,
+} from "./internal/enrollment-page.js";
 import {
   createMonthlyContract,
   findCommandResult,
@@ -217,6 +222,8 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     createMonthlyContract: (values) => createMonthlyContract({ database: db, values, staffUserId }),
     findCommandResult: (values) => findCommandResult(db, values),
     listContracts: (options) => listContracts(db, options),
+    listEnrollments: ({ pageSize = ENROLLMENT_STUDENTS_PER_PAGE, ...options }) =>
+      listEnrollments(db, { ...options, pageSize }),
     searchContractParties: (query) => searchContractParties(db, query),
     readContractOffer: () => readContractOffer(db),
     createOrder: (values) => createOrder({ database: db, values, staffUserId }),
@@ -443,8 +450,6 @@ export interface FinanceModule
     query?: string;
     payerId?: string | undefined;
     studentId?: string | undefined;
-    followUp?: boolean | undefined;
-    grouped?: boolean | undefined;
     materialState?: "ACQUIRED" | "PLANNED" | undefined;
     scheduleType?: "REGULAR" | "PERSONALIZED" | "VIP" | undefined;
     startsFrom?: string | undefined;
@@ -452,6 +457,10 @@ export interface FinanceModule
     status?: "INADIMPLENTE" | "EM_DIA" | "QUITADO" | "SEM_SALDO" | "CANCELADO" | undefined;
     now?: Date;
   }) => ReturnType<typeof listContracts>;
+  /** An export reads more students at a time than the list shows. */
+  listEnrollments: (
+    options: Omit<EnrollmentPageOptions, "pageSize"> & { pageSize?: number },
+  ) => ReturnType<typeof listEnrollments>;
   searchContractParties: (query: string) => ReturnType<typeof searchContractParties>;
   readContractOffer: () => ReturnType<typeof readContractOffer>;
   createOrder: (

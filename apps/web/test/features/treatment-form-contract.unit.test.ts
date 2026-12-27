@@ -20,6 +20,7 @@ const row = {
   dueDate: "2026-01-31",
   balanceCents: 101_000,
   chargesCents: 1000,
+  agreedLateFeeCents: 0,
   suspendedUntil: null,
 };
 const state: TreatmentState = {
@@ -51,6 +52,7 @@ const state: TreatmentState = {
   body: { current: null },
   balance: 101_000,
   charges: 1000,
+  lateFee: 0,
   reduction: 500,
   acts: true,
   submit: async () => {},
