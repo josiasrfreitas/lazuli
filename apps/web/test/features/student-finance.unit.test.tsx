@@ -1,13 +1,24 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import type { ReactElement } from "react";
-import type { StudentLedger } from "@lazuli/validators";
 import type { Charge } from "@lazuli/domain/student-ledger";
-import { mount, press, settle, type as write, waitFor, type Wire } from "../support/trpc-dom.js";
+import { press, settle, waitFor } from "../support/trpc-dom.js";
+import {
+  calls,
+  check,
+  closePage,
+  fieldOf,
+  fill,
+  openCharge,
+  openPage,
+  panel,
+  refetch,
+  rowOf,
+  said,
+  submit,
+} from "../support/student-finance-page.js";
 import {
   ENROLLMENT,
   OPEN,
-  STUDENT,
   TODAY,
   chargeId,
   paid,
@@ -15,71 +26,8 @@ import {
   tuition,
 } from "../support/student-ledger.js";
 
-// The list asks it before moving to the chosen line; the shared DOM has none.
-Object.assign(globalThis, { matchMedia: () => ({ matches: true }) });
+afterEach(closePage);
 
-const { trpc } = await import("../../src/lib/trpc.js");
-const { StudentFinance } = await import("../../src/features/students/finance/student-finance.js");
-
-let unmount: (() => Promise<void>) | undefined;
-let refetch: () => void = () => {};
-let calls: string[] = [];
-afterEach(async () => {
-  await unmount?.();
-  unmount = undefined;
-  calls = [];
-});
-
-/** Reads the page again, as it does when another screen changes the same money. */
-function Reader(): ReactElement | null {
-  const utils = trpc.useUtils();
-  refetch = () => void utils.finance.studentLedger.invalidate();
-  return null;
-}
-async function openPage(read: () => StudentLedger): Promise<void> {
-  unmount = await mount(
-    <>
-      <Reader />
-      <StudentFinance studentId={STUDENT} studentName="Aluna Inventada" />
-    </>,
-    (path) => {
-      calls.push(path);
-      return { data: path === "finance.studentLedger" ? (read() as Wire) : null };
-    },
-  );
-  await waitFor("the list", () => rowOf("26/11/2026") !== undefined);
-}
-const rowOf = (due: string): HTMLElement | undefined =>
-  [...document.querySelectorAll<HTMLElement>("tbody tr")].find((row) =>
-    // Lines of the list, not the enrollment above them.
-    row.querySelectorAll("td")[2]?.textContent?.includes(due),
-  );
-const said = (node: Element | null | undefined): string =>
-  (node?.textContent ?? "").replaceAll("\u00A0", " ");
-const panel = (): HTMLElement => document.querySelector<HTMLElement>("aside form")!;
-const submit = (): HTMLButtonElement =>
-  panel().querySelector<HTMLButtonElement>("button[type=submit]")!;
-const fieldOf = (label: string): HTMLInputElement => {
-  const id = [...panel().querySelectorAll("label")]
-    .find((item) => item.textContent === label)
-    ?.getAttribute("for");
-  const found = id ? document.getElementById(id) : null;
-  assert.ok(found, `field ${label}`);
-  return found as HTMLInputElement;
-};
-const fill = (label: string, value: string): Promise<void> =>
-  settle(() => write(`[id="${fieldOf(label).id}"]`, value));
-const check = (label: string): Promise<void> =>
-  settle(() => {
-    const line = [...panel().querySelectorAll("label")].find((item) => said(item).includes(label));
-    assert.ok(line, `option ${label}`);
-    line.querySelector<HTMLElement>("[role=checkbox]")!.click();
-  });
-
-async function openCharge(due: string, tab?: string): Promise<void> {
-  await settle(() => rowOf(due)!.querySelector<HTMLElement>("td:nth-child(2) button")!.click());
-  if (tab) await settle(() => press(tab));
-}
 const amount = (): string => said(submit()).trim();
 
 void test("the suggested amount follows the day, with late fee and interest", async () => {
@@ -129,7 +77,7 @@ void test("a late answer updates the list and keeps what was typed", async () =>
   await openCharge("11/01/2027");
   await fill("Valor recebido", "12345");
   ledger = studentLedger([OPEN[0]!, OPEN[1]!, paid(3, "2027-02-10")], { version: "two" });
-  await settle(refetch);
+  await settle(() => refetch());
   await waitFor("the new answer", () => said(rowOf("10/02/2027")).includes("Paga"));
   assert.match(fieldOf("Valor recebido").value.replaceAll("\u00A0", " "), /123,45/u);
   assert.equal(amount(), "Registrar R$ 123,45");

@@ -231,13 +231,17 @@ export function Pick({
 }: {
   id?: string;
   value: string;
-  options: readonly { id: string; label: string }[];
+  /** `short` is what the closed field shows, when the label is too long for it. */
+  options: readonly { id: string; label: string; short?: string }[];
   onChange: (value: string) => void;
   label?: string;
 }): ReactElement {
   return (
     <Select
-      items={options.map((option) => ({ value: option.id, label: option.label }))}
+      items={options.map(({ id: key, label: long, short }) => ({
+        value: key,
+        label: short ?? long,
+      }))}
       onValueChange={(next) => onChange(next ?? "")}
       value={value}
     >

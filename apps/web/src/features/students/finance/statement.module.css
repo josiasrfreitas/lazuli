@@ -267,8 +267,8 @@
   }
 }
 
-/* Little room beside the menus: how it stands takes two lines, so the name fits. */
-@media (min-width: 40.0625rem) and (max-width: 64rem) {
+/* Little room beside the menus and the panel: how it stands takes two lines, so the name fits. */
+@media (min-width: 40.0625rem) and (max-width: 86rem) {
   .table {
     min-width: 43.75rem;
   }

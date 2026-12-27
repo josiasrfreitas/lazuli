@@ -21,7 +21,24 @@ import {
   type LedgerTerms,
   type Receipt,
 } from "@lazuli/domain/student-ledger";
+import type { ContinuityMoveInput } from "@lazuli/validators";
+import type { BookChoice } from "./books";
+import type { Payer } from "./payer-pick";
 import type { SheetTarget } from "./store";
+import type { LedgerExtras } from "./use-ledger-saving";
+
+/** How a renewed student goes on. Null while nobody, not even the suggestion, answered. */
+export type Going = {
+  progressId: string;
+  kind: ContinuityMoveInput["kind"];
+  /** The class chosen, open or only planned; without one it stays pending. */
+  room: {
+    key: string;
+    target: ContinuityMoveInput["target"];
+    opensOn: string;
+    closesOn: string;
+  } | null;
+};
 
 export type SheetState = {
   id: string;
@@ -41,7 +58,15 @@ export type SheetState = {
   loose: Charge[];
   previous: "keep" | "end";
   risk: boolean;
+  going: Going | null;
+  /** The person answered about the class, so no suggestion replaces it. */
+  goingByHand: boolean;
+  /** Catalog books, by the line that charges them. */
+  books: Record<string, string>;
+  /** Asked only when the record has nobody. */
+  payer: Payer | null;
 };
+const NOT_ASKED = { going: null, goingByHand: false, books: {}, payer: null };
 export type SheetDraft = { target: SheetTarget; state: SheetState };
 
 const YEAR = 12;
@@ -104,6 +129,7 @@ export function initialSheet(
       loose: [],
       previous: "keep",
       risk: source.risk,
+      ...NOT_ASKED,
     };
   }
   const id = crypto.randomUUID();
@@ -135,6 +161,7 @@ export function initialSheet(
     loose: [],
     previous: "keep",
     risk: false,
+    ...NOT_ASKED,
   };
 }
 
@@ -305,6 +332,81 @@ export function addedExtra(state: SheetState, kind: LedgerKind): SheetState {
     rows: [...state.rows, blank({ enrollmentId, kind, due: firstOf(state), cents: 0, today })],
   };
 }
+/** Another book brings its own price; a name typed by hand keeps the amount. */
+export function withBook(
+  state: SheetState,
+  { id, choice, price }: { id: string; choice: BookChoice; price: number | null },
+): SheetState {
+  const { [id]: _was, ...books } = state.books;
+  const named = patched(state, id, {
+    description: choice.name,
+    ...(choice.stageId && price !== null ? { cents: price } : {}),
+  });
+  return { ...named, books: choice.stageId ? { ...books, [id]: choice.stageId } : books };
+}
+
+type RoomPick = { going: Going; name: string; from: string; byHand: boolean };
+/** The renewal has one class, the next one; a planned class is known by its plan until it opens. */
+export function goingTo(state: SheetState, { going, name, from, byHand }: RoomPick): SheetState {
+  const { room } = going;
+  return {
+    ...state,
+    going,
+    goingByHand: byHand,
+    classes: room
+      ? [
+          {
+            id: state.classes[0]?.id ?? crypto.randomUUID(),
+            classId: room.key,
+            name,
+            from,
+            to: null,
+          },
+        ]
+      : [],
+  };
+}
+/** A new fee, book or loose charge still without its amount or, for a book, its name. */
+export function unfinished(state: SheetState, known: SheetState): Charge | null {
+  const before = new Set(known.rows.map(({ id }) => id));
+  return (
+    state.rows.find(
+      ({ id, kind, cents, description }) =>
+        kind !== "TUITION" &&
+        !before.has(id) &&
+        (cents === 0 || (kind === "MATERIAL" && !description.trim())),
+    ) ?? null
+  );
+}
+/** The class takes students only between these days. */
+export function outsideRoom({ going, classes: [stay] }: SheetState): Going["room"] {
+  const room = going?.room;
+  if (!room || !stay) return null;
+  return stay.from < room.opensOn || stay.from > room.closesOn ? room : null;
+}
+/** What the save does besides the ledger. The class of a renewal is entered by the move. */
+export function extrasOf(state: SheetState): LedgerExtras {
+  const { going, classes, payer } = state;
+  const sold = state.rows.flatMap(({ id }) => {
+    const stageId = state.books[id];
+    return stageId ? [{ stageId, chargeIds: [id] }] : [];
+  });
+  const from = classes[0]?.from;
+  return {
+    ...(sold.length > 0 && { books: sold }),
+    ...(going?.room &&
+      from && {
+        move: {
+          sourceProgressId: going.progressId,
+          kind: going.kind,
+          target: going.room.target,
+          effectiveDate: from,
+        },
+      }),
+    ...(payer && { payerId: payer.id }),
+  };
+}
+
 /** The contract is a part like the others: it comes in with a year of installments, or goes out. */
 export function withAgreement(state: SheetState, agreed: boolean, fixing: boolean): SheetState {
   if (agreed) {

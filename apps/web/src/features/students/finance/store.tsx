@@ -12,13 +12,13 @@ import {
 } from "react";
 import type { LedgerChange, LedgerFacts } from "@lazuli/domain/student-ledger";
 import type { SheetDraft } from "./sheet-state";
-import type { Ledger, LedgerSaving } from "./use-ledger-saving";
+import type { Ledger, LedgerExtras, LedgerSaving } from "./use-ledger-saving";
 
 export type Target =
   | { kind: "home" }
   | { kind: "enrollment"; id: string }
   | { kind: "charge"; id: string; tab?: "edit" }
-  | { kind: "add" }
+  | { kind: "add"; stageId?: string }
   | { kind: "close"; id: string }
   | { kind: "log" };
 export type SheetMode = "new" | "fix" | "renew";
@@ -52,7 +52,7 @@ type Store = Actions & {
   /** Why the last save did not happen; what was typed is still there. */
   failure: LedgerSaving["failure"];
   refresh: () => void;
-  save: (next: LedgerFacts, text: string, after?: () => void) => void;
+  save: (next: LedgerFacts, text: string, after?: () => void, extras?: LedgerExtras) => void;
   revert: (change: LedgerChange, all?: boolean) => void;
   /** Counts what was saved here, so forms start again from the new facts. */
   version: number;
@@ -154,7 +154,8 @@ export function StoreProvider({
       readOnly,
       failure,
       refresh,
-      save: (next, text, after) => send({ kind: "save", next, text }, () => landed(after)),
+      save: (next, text, after, extras) =>
+        send({ kind: "save", next, text, extras }, () => landed(after)),
       revert: (change, all = false) =>
         send({ kind: "revert", change, reach: all ? "SINCE" : "ONLY" }, () => landed()),
       version,
