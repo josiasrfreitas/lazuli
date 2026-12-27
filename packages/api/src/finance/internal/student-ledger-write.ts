@@ -5,7 +5,7 @@ import { settleCancellation } from "./payment-cancellation.js";
 import { loadSettlementItems } from "./settlement-data.js";
 import { listedBalanceCents } from "./settlement-history.js";
 import { takeBackReceipts } from "./student-ledger-cancel.js";
-import { isRecharged, replayReceipts } from "./student-ledger-recharge.js";
+import { isAgreedAgain, isRecharged, replayReceipts } from "./student-ledger-recharge.js";
 import { sellBooks } from "./student-ledger-books.js";
 import { restoreCharges, writeCharges } from "./student-ledger-charges.js";
 import { chosenReceipt } from "./student-ledger-choice.js";
@@ -88,7 +88,7 @@ const sameTargets = ({ sent, targets }: ChargePlan): boolean =>
 /** Whether the receipts still on the charge already are, or can grow into, what is wanted. */
 function fits(plan: ChargePlan, context: LedgerContext): boolean {
   const { now, wanted, sent, targets } = plan;
-  if (!now || isRecharged(plan)) return true;
+  if (!now || isRecharged(plan) || isAgreedAgain(context, plan)) return true;
   if (!wanted) return now.receipts.length === 0;
   if (now.receipts.length === 0) return true;
   if (keptReceipts(now.receipts, wanted.receipts) < now.receipts.length) return false;
@@ -245,9 +245,11 @@ async function chargeAgain(
   context: LedgerContext,
   { student, plans }: { student: Student; plans: ChargePlan[] },
 ): Promise<void> {
-  const ids = plans.filter((plan) => isRecharged(plan)).map(({ id }) => id);
+  const recharged = plans.filter((plan) => isRecharged(plan)).map(({ id }) => id);
+  const agreed = plans.filter((plan) => isAgreedAgain(context, plan)).map(({ id }) => id);
+  const ids = [...recharged, ...agreed];
   if (ids.length === 0) return;
-  await replayReceipts(context, ids);
+  await replayReceipts(context, recharged);
   const takeOver = async (): Promise<void> => {
     const { charges } = await readFacts(context, student.studentId);
     const found = byId(charges.filter(({ id }) => ids.includes(id)));

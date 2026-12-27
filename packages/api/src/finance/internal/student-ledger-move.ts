@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { LedgerCharge } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import type { LedgerContext } from "./student-ledger-context.js";
@@ -54,6 +54,9 @@ async function linkOfTarget(
   );
 }
 
+type ApartOrder = Omit<Parameters<typeof createLedgerOrder>[1], "commandId" | "payerId"> & {
+  payerId: string;
+};
 type Target = { orderId: string; link: ChargeLink; payerId: string };
 
 /** The whole order changes place, with its history, when nothing of it stays behind. */
@@ -87,6 +90,57 @@ async function joinOrder({ database, actor }: LedgerContext, { id, orderId }: Ro
   });
 }
 
+const VERSION_AT = 12;
+const VARIANT_AT = 16;
+const HEX = 32;
+/** The order a charge leaves its sale for; knowing it is how the charge finds the way back. */
+function apartId(orderId: string, chargeId: string): string {
+  const hex = createHash("sha256").update(`${orderId}|${chargeId}`).digest("hex").slice(0, HEX);
+  const id = `${hex.slice(0, VERSION_AT)}8${hex.slice(VERSION_AT + 1, VARIANT_AT)}8${hex.slice(VARIANT_AT + 1)}`;
+  return id.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+}
+
+/** The sale a charge had left, when it goes back to where that sale is. */
+async function saleLeft(
+  { database }: LedgerContext,
+  { row, link }: { row: Row; link: ChargeLink },
+): Promise<string | null> {
+  const { commandId } = await database.order.findUniqueOrThrow({
+    where: { id: row.orderId },
+    select: { commandId: true },
+  });
+  if (!commandId) return null;
+  const { contractId, registrationId } = link;
+  const sales = await database.order.findMany({
+    where: {
+      contractId,
+      registrationId,
+      cancelledAt: null,
+      kind: { in: ["ENROLLMENT_FEE", "OTHER"] },
+    },
+    select: { id: true },
+  });
+  return sales.find(({ id }) => apartId(id, row.id) === commandId)?.id ?? null;
+}
+
+/** Leaves its sale; the order it had left for before, if any, is used again. */
+async function orderApart(
+  context: LedgerContext,
+  { target, chargeId, from }: { target: ApartOrder; chargeId: string; from: string },
+): Promise<string> {
+  const { database } = context;
+  const commandId = apartId(from, chargeId);
+  const known = await database.order.findFirst({
+    where: { commandId, deletedAt: {} },
+    select: { id: true },
+  });
+  if (!known) return createLedgerOrder(context, { ...target, commandId });
+  const { link, payerId } = target;
+  await database.order.update({ where: { id: known.id }, data: { deletedAt: null } });
+  await moveOrder(context, { orderId: known.id, link, payerId });
+  return known.id;
+}
+
 /**
  * Takes a fee or a loose charge to another enrollment; returns the order it is in then. The
  * installments of one sale that move together stay one sale.
@@ -114,13 +168,19 @@ export async function moveCharge(context: LedgerContext, move: Move): Promise<st
   });
   const payerId = contract?.payerId ?? order.payerId!;
   const link = await linkOfTarget(context, { ...move, payerId });
+  const back = await saleLeft(context, { row, link });
+  if (back) {
+    context.orders.set(key, back);
+    await joinOrder(context, { id, orderId: back });
+    return back;
+  }
   if (_count.installments === 1) {
     await moveOrder(context, { orderId, link, payerId });
     return orderId;
   }
   const { due, cents } = wanted;
-  const target = { ...order, link, payerId, due, cents, count: 1, commandId: randomUUID() };
-  const apart = await createLedgerOrder(context, target);
+  const target = { ...order, link, payerId, due, cents, count: 1 };
+  const apart = await orderApart(context, { target, chargeId: id, from: orderId });
   context.orders.set(key, apart);
   await joinOrder(context, { id, orderId: apart });
   return apart;

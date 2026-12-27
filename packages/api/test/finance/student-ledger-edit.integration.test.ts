@@ -8,6 +8,7 @@ import {
   editMany,
   expectedOn,
   forgiveCharges,
+  shiftTuition,
   takeTimeBack,
   type LedgerFacts,
 } from "@lazuli/domain/student-ledger";
@@ -81,7 +82,7 @@ void test("one installment changes alone, or takes the next ones and the period 
     assert.equal(page.charge(last).due, "2026-02-28");
     const wide = editCharge(page.ledger, {
       id: soon,
-      fields: { due: "2026-12-15", cents: 25_000 },
+      fields: { due: "2026-04-15", cents: 25_000 },
       reach: "next",
       today: TODAY,
     });
@@ -90,11 +91,44 @@ void test("one installment changes alone, or takes the next ones and the period 
     assert.deepEqual(
       [soon, last].map((id) => [page.charge(id).due, page.charge(id).cents]),
       [
-        ["2026-12-15", 25_000],
-        ["2026-12-15", 25_000],
+        ["2026-04-15", 25_000],
+        ["2026-04-30", 25_000],
       ],
     );
     assert.ok(page.ledger.enrollments[0]!.end >= page.charge(last).due);
+  });
+});
+
+void test("the open installments go forward and back by any of the three ways, in one change", async () => {
+  await run(async (page, scene) => {
+    const ids = idsOf(scene);
+    const [paid, soon, last] = ids;
+    await page.receive({ id: paid, on: "2025-12-31", cents: 27_000 });
+    const enrollmentId = page.ledger.enrollments[0]!.id;
+    const due = { 1: "2026-02-28", [-1]: "2026-01-31" };
+    for (const move of [
+      (months: 1 | -1) =>
+        editCharge(page.ledger, {
+          id: soon,
+          fields: { due: due[months] },
+          reach: "next",
+          today: TODAY,
+        }).ledger,
+      (months: 1 | -1) =>
+        editMany(page.ledger, { ids, deed: { do: "months", months }, today: TODAY }).ledger,
+      (months: 1 | -1) => shiftTuition(page.ledger, { enrollmentId, months, today: TODAY })!.ledger,
+    ]) {
+      const placed = (): unknown => [
+        ...ids.map((id) => page.charge(id).due),
+        page.ledger.enrollments[0]!.end,
+      ];
+      const before = placed();
+      await assertSaves(page, move(1));
+      assert.deepEqual(placed(), ["2025-12-31", "2026-02-28", "2026-03-31", "2027-01-31"]);
+      await assertSaves(page, move(-1));
+      assert.deepEqual(placed(), before);
+    }
+    assert.equal(page.charge(last).due, "2026-02-28");
   });
 });
 

@@ -8,10 +8,16 @@ import {
   takesMoney,
 } from "./charges.js";
 import { resettleCredits, withoutCreditsFrom } from "./credits.js";
-import { addMonths } from "./dates.js";
 import { recharged, withSurplus } from "./recharge.js";
 import { asMoreTime, askedCharges, withDue } from "./redate.js";
-import { postpone, stretched, type Postponed } from "./schedule.js";
+import {
+  dayOfSequence,
+  monthsAway,
+  postpone,
+  stretched,
+  withEndMoved,
+  type Postponed,
+} from "./schedule.js";
 import type { Charge, LedgerFacts } from "./types.js";
 
 /** Why an overdue charge goes to a day ahead: more time was given, or the date was wrong. */
@@ -101,6 +107,7 @@ export function editCharge<T extends LedgerFacts>(
 
 export type ManyDeed =
   | { do: "cents"; cents: number }
+  /** Each one keeps its distance. Settled ones stay, and one whose date was agreed on its own. */
   | { do: "months"; months: number }
   /** The same new date for all of them. */
   | { do: "due"; due: string }
@@ -124,8 +131,8 @@ function reaches(ledger: LedgerFacts, charge: Charge, { deed, today }: Deed): bo
   if (charge.canceled) return false;
   if (deed.do === "cancel") return !isPaid(charge);
   if (deed.do === "forgive") return chargesOwed(account, today) > 0;
-  // What is settled keeps the amount and the terms it was settled with.
-  return deed.do === "months" || deed.do === "due" || takesMoney(account);
+  // What is settled keeps the date, the amount and the terms it was settled with.
+  return takesMoney(account) && !(deed.do === "months" && charge.extended);
 }
 type Deed = { deed: ManyDeed; today: string };
 
@@ -135,7 +142,8 @@ function withDeed(ledger: LedgerFacts, charge: Charge, deed: ManyDeed): Charge {
       return { ...charge, cents: deed.cents };
     }
     case "months": {
-      return withDue(ledger, charge, addMonths(charge.due, deed.months));
+      const day = dayOfSequence(ledger.charges, charge);
+      return withDue(ledger, charge, monthsAway(charge.due, deed.months, day));
     }
     case "due": {
       return withDue(ledger, charge, deed.due);
@@ -194,7 +202,30 @@ export function editMany<T extends LedgerFacts>(
     .filter(({ id }) => deed.do !== "remove" || !reached.has(id))
     .map((row) => (reached.has(row.id) ? withDeed(ledger, row, deed) : row));
   next = withCreditsMoved(ledger, { ...ledger, charges }, { rows, deed });
+  const dated = deed.do === "months" || deed.do === "due";
   for (const id of new Set(rows.map(({ enrollmentId }) => enrollmentId)))
-    next = stretched(next, id);
+    next = dated ? withEndMoved(ledger, next, id) : stretched(next, id);
   return { ...workedOut(ledger, next, input), kept };
+}
+
+/**
+ * Every open tuition of an enrollment some months later, or earlier with a negative number, and the
+ * end of the period with them. Null when there is none to move.
+ */
+export function shiftTuition<T extends LedgerFacts>(
+  ledger: T,
+  input: Clock & { enrollmentId: string; months: number },
+): Edited<T> | null {
+  const { enrollmentId, months, ...clock } = input;
+  const rows = openTuition(ledger.charges, enrollmentId).filter(({ extended }) => !extended);
+  const [first] = rows;
+  const before = ledger.enrollments.find(({ id }) => id === enrollmentId);
+  if (!first || !before || months === 0) return null;
+  const ids = rows.map(({ id }) => id);
+  const { kept, ...edited } = editMany(ledger, { ...clock, ids, deed: { do: "months", months } });
+  const count = rows.length - kept.length;
+  const end = edited.ledger.enrollments.find(({ id }) => id === enrollmentId)?.end ?? before.end;
+  const to = edited.ledger.charges.find(({ id }) => id === first.id)?.due ?? first.due;
+  const moved = { ledger: edited.ledger, count, from: first.due, to, end };
+  return { ...edited, count, moved: { ...moved, endMoved: end !== before.end } };
 }
