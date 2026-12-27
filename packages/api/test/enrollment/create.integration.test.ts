@@ -166,6 +166,11 @@ function registerCapacityInformative(): void {
   });
 }
 
+async function statusOf(id: string): Promise<string> {
+  const student = await db.student.findUniqueOrThrow({ where: { id } });
+  return student.status;
+}
+
 function registerFormerStudentReturns(): void {
   for (const status of ["INACTIVE", "SUSPENDED", "DROPPED", "COMPLETED"] as const)
     void it(`makes a ${status} student active when the enrollment takes effect, not before`, async () => {
@@ -177,10 +182,6 @@ function registerFormerStudentReturns(): void {
       const today = createStudent({ suffix: `${status} Today`, status });
       const later = createStudent({ suffix: `${status} Later`, status });
       const values = { classId: classRow.id, stageId: catalog.activeStageId };
-      const statusOf = async (id: string): Promise<string> => {
-        const student = await db.student.findUniqueOrThrow({ where: { id } });
-        return student.status;
-      };
       const { id: todayId } = await today;
       const { id: laterId } = await later;
 
