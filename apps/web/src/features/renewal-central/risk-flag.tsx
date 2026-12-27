@@ -1,5 +1,4 @@
 import { useRef, useState, type ReactElement } from "react";
-import { exitRiskReasonLabels } from "@lazuli/validators";
 
 import {
   Button,
