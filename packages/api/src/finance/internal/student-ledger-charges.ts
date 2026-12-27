@@ -1,4 +1,4 @@
-import { termOf, type TermName } from "@lazuli/domain/student-ledger";
+import { isPaid, termOf, type TermName } from "@lazuli/domain/student-ledger";
 import type { LedgerCharge, LedgerEnrollment } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { saveSaleTotals } from "./restructure-sale.js";
@@ -285,7 +285,7 @@ async function closeCharge(
   const { now, wanted } = change;
   await giveAgreement(context, change);
   if (now.canceled || !wanted.canceled) return;
-  if (wanted.receipts.length > 0) throw badRequest(`${chargeTitle(now)}: ${PAID_OR_GONE}`);
+  if (isPaid(wanted)) throw badRequest(`${chargeTitle(now)}: ${PAID_OR_GONE}`);
   await cancel(context, row);
 }
 

@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
 import { badRequest, conflict } from "../../trpc/errors.js";
-import { settleCancellation } from "./payment-cancellation.js";
+import { settleCancellation, settleRefund } from "./payment-cancellation.js";
 import { loadSettlementItems } from "./settlement-data.js";
 import { listedBalanceCents } from "./settlement-history.js";
 import { takeBackReceipts } from "./student-ledger-cancel.js";
@@ -208,7 +208,8 @@ export async function reachLedger(
   for (const goal of goals)
     students.push({ ...goal, now: await readFacts(context, goal.studentId) });
   for (const student of students) await restoreRemoved(context, student);
-  if (await writeRefunds(context, students))
+  const unsettled = await writeRefunds(context, students);
+  if (unsettled)
     for (const student of students) student.now = await readFacts(context, student.studentId);
   const misfit = await takeBackMoney(context, students);
   const payerId = context.payerId ?? (await payerOf(context));
@@ -230,7 +231,7 @@ export async function reachLedger(
       ...student.now,
       charges: carried(student),
     };
-    await chargeAgain(context, { student, plans });
+    await chargeAgain(context, { student, plans, unsettled: unsettled ?? [] });
   }
   await enterReceipts(
     context,
@@ -246,13 +247,18 @@ export async function reachLedger(
  */
 async function chargeAgain(
   context: LedgerContext,
-  { student, plans }: { student: Student; plans: ChargePlan[] },
+  { student, plans, unsettled }: { student: Student; plans: ChargePlan[]; unsettled: string[] },
 ): Promise<void> {
   const recharged = plans.filter((plan) => isRecharged(plan)).map(({ id }) => id);
   const agreed = plans.filter((plan) => isAgreedAgain(context, plan)).map(({ id }) => id);
-  const ids = [...recharged, ...agreed];
+  const ids = [...recharged, ...agreed, ...unsettled];
   if (ids.length === 0) return;
   await replayReceipts(context, recharged);
+  if (unsettled.length > 0)
+    await settleRefund(context.database, {
+      installmentIds: unsettled,
+      staffUserId: context.actor.id,
+    });
   const takeOver = async (): Promise<void> => {
     const { charges } = await readFacts(context, student.studentId);
     const found = byId(charges.filter(({ id }) => ids.includes(id)));

@@ -49,13 +49,14 @@ const factsOf = ({ charges, enrollments, balances }: StudentLedger): object => (
 });
 
 /** Saved as it was previewed, on any later day too; undone and redone to the cent. */
-async function assertSaves(page: LedgerPage, preview: LedgerFacts): Promise<void> {
+async function assertSaves(
+  page: LedgerPage,
+  preview: LedgerFacts,
+  extra?: Parameters<LedgerPage["save"]>[1],
+): Promise<void> {
   const before = page.ledger;
   const charges = preview.charges.map((row) => ({ ...row, extended: row.extended ?? null }));
-  await page.save({
-    enrollments: preview.enrollments,
-    charges,
-  });
+  await page.save({ enrollments: preview.enrollments, charges }, extra);
   const saved = page.ledger;
   assert.deepEqual(pricesOf(saved), pricesOf(preview));
   await page.revert(saved.changes.at(-1)!.id);
@@ -276,6 +277,45 @@ void test("a paid charge goes up and stays open, or down and leaves credit", asy
     assert.equal(lower.surplus, 10_000);
     await assertSaves(page, lower.ledger);
     assert.deepEqual(page.ledger.enrollments[0]!.credits, [{ from: soon, cents: 10_000 }]);
+  });
+});
+
+void test("money given back leaves the charge open, canceled or for another day in the same save", async () => {
+  await run(async (page, scene) => {
+    const [late, soon] = idsOf(scene);
+    const giveBack = async (
+      id: string,
+      then: (after: StudentLedger) => LedgerFacts,
+    ): Promise<void> => {
+      const [receipt] = page.charge(id).receipts;
+      const refunds = [{ receiptId: receipt!.id, on: TODAY, method: "PIX" as const }];
+      const change = { receipts: [{ ...receipt!, cents: 0 }] };
+      const after = await page.preview({ id, change, extra: { refunds } });
+      await assertSaves(page, then(after), { refunds });
+      await page.revert(page.ledger.changes.at(-1)!.id);
+    };
+    await page.receive({ id: soon, on: TODAY, cents: 27_000 });
+    await page.receive({ id: late, on: "2026-01-20", cents: 30_400 });
+    const cancel = { do: "cancel" } as const;
+    for (const id of [soon, late]) {
+      await giveBack(id, (after) => after);
+      await giveBack(
+        id,
+        (after) => editMany(after, { ids: [id], deed: cancel, today: TODAY }).ledger,
+      );
+      for (const reading of ["more", "wrong"] as const)
+        await giveBack(id, (after) => {
+          const fields = { due: "2026-02-20" };
+          return editCharge(after, { id, fields, reading, today: TODAY }).ledger;
+        });
+    }
+    await giveBack(late, (after) =>
+      forgiveCharges(
+        after,
+        after.charges.find(({ id }) => id === late)!,
+        { today: TODAY },
+      ),
+    );
   });
 });
 
