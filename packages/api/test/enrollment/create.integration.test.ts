@@ -194,6 +194,11 @@ function registerFormerStudentReturns(): void {
 
       assert.equal(await statusOf(todayId), "ACTIVE");
       assert.equal(await statusOf(laterId), status);
+      const entry = await db.enrollmentAction.findFirstOrThrow({
+        where: { enrollment: { studentId: laterId } },
+      });
+      const left = status === "DROPPED" || status === "COMPLETED";
+      assert.equal(entry.justification !== null, left);
     });
 }
 

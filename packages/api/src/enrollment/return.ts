@@ -5,7 +5,7 @@ import type { enrollmentReturnInputSchema, z } from "@lazuli/validators";
 import {
   activateEnrolledStudent,
   assertNoDuplicateActiveEnrollment,
-  assertStudentExists,
+  comebackNote,
   loadEnrollableClass,
   lockEnrollmentOwner,
   openEnrollmentAtStage,
@@ -73,7 +73,10 @@ export async function returnEnrollment(input: {
   const effectiveDate = input.values.effectiveDate ?? new Date(today);
   assertReturnDate(effectiveDate, today);
   await assertNoReturnFromSource(input.database, source.id);
-  await assertStudentExists({ database: input.database, studentId: source.studentId });
+  const comeback = await comebackNote({
+    database: input.database,
+    studentId: source.studentId,
+  });
   const target = await loadEnrollableClass({
     database: input.database,
     classId: input.values.targetClassId,
@@ -103,6 +106,7 @@ export async function returnEnrollment(input: {
       status: dateOnlyUtc(effectiveDate) > today ? "SCHEDULED" : "APPLIED",
       effectiveDate,
       recordedById: input.staffUserId,
+      justification: comeback,
     },
   });
   if (dateOnlyUtc(effectiveDate) === today)

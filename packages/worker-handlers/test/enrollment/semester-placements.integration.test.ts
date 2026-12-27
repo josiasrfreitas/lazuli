@@ -208,7 +208,12 @@ async function fixture(): Promise<Fixture> {
     return { source, sourceProgress, target, entry, exit, placement, student, next };
   });
 }
-void it("brings a concluded student back to active when a scheduled entry takes effect", async () => {
+type DueEntry = Prisma.EnrollmentGetPayload<{
+  include: { actions: true; progressRecords: true; student: true };
+}>;
+
+/** A concluded student with an entry that is due, scheduled with or without staff's note. */
+async function applyConcludedEntry(justification: string | null): Promise<DueEntry> {
   const data = await fixture();
   const { id: studentId } = await db.student.create({
     data: { fullName: PREFIX + "Closed before entry", status: "COMPLETED" },
@@ -233,6 +238,7 @@ void it("brings a concluded student back to active when a scheduled entry takes 
           status: "SCHEDULED",
           effectiveDate: data.next.startDate,
           recordedById: ADMIN,
+          justification,
         },
       },
       progressRecords: {
@@ -241,16 +247,29 @@ void it("brings a concluded student back to active when a scheduled entry takes 
     },
   });
   await db.$transaction((database) => processDueEnrollmentActions({ database, now: due }));
-  const result = await db.enrollment.findUniqueOrThrow({
-    where: { id: scheduled.id },
+  return db.enrollment.findUniqueOrThrow({
+    where: { id: scheduled.id, deletedAt: {} },
     include: { actions: true, progressRecords: true, student: true },
   });
-  assert.deepEqual(
-    result.actions.map((action) => action.status),
-    ["APPLIED"],
-  );
-  assert.equal(result.progressRecords[0]?.deletedAt, null);
+}
+
+void it("brings a concluded student back only when staff scheduled the entry as a return", async () => {
+  const result = await applyConcludedEntry("Retorno do aluno, que estava como Concluído.");
+  assert.equal(result.deletedAt, null);
+  assert.equal(result.actions[0]?.status, "APPLIED");
   assert.equal(result.student.status, "ACTIVE");
+});
+
+void it("withdraws an entry scheduled before the student left and asks staff to review it", async () => {
+  const result = await applyConcludedEntry(null);
+  assert.ok(result.deletedAt);
+  assert.ok(result.progressRecords[0]?.deletedAt);
+  assert.equal(result.actions[0]?.status, "CANCELLED");
+  assert.equal(result.student.status, "COMPLETED");
+  const event = await db.activityEvent.findFirstOrThrow({
+    where: { subjectId: result.studentId, action: "enrollment.entryRequiresReview" },
+  });
+  assert.match(event.description ?? "", /coloque-o na turma de novo/);
 });
 
 void it("applies the paired next-semester movement as TRANSFERRED once, only on its school-local effective date", async () => {

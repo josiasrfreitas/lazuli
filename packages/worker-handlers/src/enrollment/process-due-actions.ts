@@ -14,6 +14,7 @@ const actionSelection = {
   kind: true,
   effectiveDate: true,
   exitReason: true,
+  justification: true,
 } satisfies Prisma.EnrollmentActionSelect;
 
 /** A bounded batch must carry both halves of a published semester movement. */
@@ -59,6 +60,7 @@ export async function processDueEnrollmentActions(input: {
       await cancelIneligibleEntry(input, action);
       continue;
     }
+    if (startsMembership && (await returnedForReview(input, action))) continue;
     const claimed = await input.database.enrollmentAction.updateMany({
       where: { id: action.id, status: "SCHEDULED" },
       data: { status: "APPLIED" },
@@ -78,6 +80,41 @@ export async function processDueEnrollmentActions(input: {
     applied += 1;
   }
   return applied;
+}
+
+/**
+ * A student who has left for good comes back only through an entry that staff scheduled knowing it,
+ * which carries a note. An older one is withdrawn, and the log tells staff to decide.
+ */
+async function returnedForReview(
+  input: { database: Database; now: Date },
+  action: DueAction,
+): Promise<boolean> {
+  if (action.justification) return false;
+  const { student, class: schoolClass } = await input.database.enrollment.findUniqueOrThrow({
+    where: { id: action.enrollmentId },
+    select: {
+      student: { select: { id: true, fullName: true, status: true } },
+      class: { select: { portalClassName: true } },
+    },
+  });
+  if (student.status !== "DROPPED" && student.status !== "COMPLETED") return false;
+  await cancelIneligibleEntry(input, action);
+  await input.database.activityEvent.create({
+    data: {
+      actorName: "Sistema",
+      area: "PEDAGOGICAL",
+      action: "enrollment.entryRequiresReview",
+      title: "Entrada em turma não aplicada: confira",
+      subjectType: "student",
+      subjectId: student.id,
+      subjectName: student.fullName,
+      description: `A entrada na turma ${schoolClass.portalClassName} tinha sido agendada antes de o aluno sair da escola. Se ele vai voltar, coloque-o na turma de novo.`,
+      occurredAt: input.now,
+      deduplicationKey: `enrollment-review:${action.id}`,
+    },
+  });
+  return true;
 }
 
 async function cancelIneligibleEntry(

@@ -1,7 +1,11 @@
 import type { Prisma, TransactionClient } from "@lazuli/db";
 import { dateOnlyUtc } from "./effective-date.js";
 import { assertTrackAvailable } from "./eligibility.js";
-import type { enrollmentCreateInputSchema, z } from "@lazuli/validators";
+import {
+  STUDENT_STATUS_LABELS,
+  type enrollmentCreateInputSchema,
+  type z,
+} from "@lazuli/validators";
 
 import { loadActiveStage } from "../classes/guards.js";
 import { contractAt } from "@lazuli/db/formation";
@@ -158,7 +162,7 @@ export async function createEnrollment(input: {
     throw badRequest("A data de entrada deve ser hoje ou futura.");
   }
   await lockStudentEnrollment(input.database, input.values.studentId);
-  await assertStudentExists({
+  const comeback = await comebackNote({
     database: input.database,
     studentId: input.values.studentId,
   });
@@ -189,6 +193,7 @@ export async function createEnrollment(input: {
       status: dateOnlyUtc(entryDate) > today ? "SCHEDULED" : "APPLIED",
       effectiveDate: entryDate,
       recordedById: input.staffUserId,
+      justification: comeback,
     },
   });
   if (dateOnlyUtc(entryDate) === today)
@@ -207,18 +212,26 @@ export async function activateEnrolledStudent(
   });
 }
 
-export async function assertStudentExists(input: {
+/**
+ * Placing a student who had left for good is staff's decision to bring them back, recorded on the
+ * entry itself. The worker reactivates such a student only when it finds this note, so an entry
+ * scheduled before the departure never does it.
+ */
+export async function comebackNote(input: {
   database: EnrollmentDatabase;
   studentId: string;
-}): Promise<void> {
+}): Promise<string | null> {
   const student = await input.database.student.findUnique({
     where: { id: input.studentId },
-    select: { id: true },
+    select: { status: true },
   });
 
   if (student === null) {
     throw notFound(STUDENT_NOT_FOUND_MESSAGE);
   }
+  return student.status === "DROPPED" || student.status === "COMPLETED"
+    ? `Retorno do aluno, que estava como ${STUDENT_STATUS_LABELS[student.status]}.`
+    : null;
 }
 
 export async function loadEnrollableClass(input: {
