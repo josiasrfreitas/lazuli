@@ -404,6 +404,59 @@ void describe("the three ways to go on", () => {
       assert.equal(profile.studies[0]?.move?.kind, kind);
     });
 
+  void it("changes only the class: nothing paid, owed or agreed moves", async () => {
+    const scope = await scene();
+    const { contractId, payerId, studentId } = scope;
+    const dueDate = new Date("2093-05-01");
+    const line = { amountCents: 25_000, dueDate };
+    const { installments } = await db.order.create({
+      data: {
+        kind: "TUITION",
+        contractId,
+        principalAmountCents: 50_000,
+        dueDay: 1,
+        startDate: dueDate,
+        installments: {
+          create: [
+            { ...line, sequenceNumber: 1 },
+            { ...line, sequenceNumber: 2, dueDate: new Date("2093-06-01") },
+          ],
+        },
+      },
+      include: { installments: { orderBy: { sequenceNumber: "asc" } } },
+    });
+    const payment = await db.paymentEntry.create({
+      data: {
+        payerId,
+        date: dueDate,
+        amountCents: 23_000,
+        method: "PIX",
+        allocations: { create: { installmentId: installments[0]!.id, amountCents: 23_000 } },
+      },
+    });
+    try {
+      const read = async (): Promise<object> => {
+        const ledger = await scope.api.finance.studentLedger({ studentId });
+        const { charges, balances, enrollments } = ledger;
+        const agreed = enrollments.map(({ classes: _classes, ...row }) => row);
+        return { charges, balances, agreed };
+      };
+      const before = await read();
+      await save(scope, {
+        move: {
+          sourceProgressId: scope.progressId,
+          kind: "TRANSFER",
+          target: { classId: scope.beside },
+          effectiveDate: TODAY,
+        },
+      });
+      assert.deepEqual(await read(), before);
+    } finally {
+      await db.paymentAllocation.deleteMany({ where: { paymentEntryId: payment.id } });
+      await db.paymentEntry.delete({ where: { id: payment.id } });
+    }
+  });
+
   void it("refuses a kind the class contradicts, in plain words", async () => {
     const scope = await scene();
     await assert.rejects(

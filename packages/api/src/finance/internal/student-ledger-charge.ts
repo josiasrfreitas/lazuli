@@ -1,4 +1,5 @@
 import { priceAfterDiscountCents, settledFrom, type SettlementHistory } from "@lazuli/domain";
+import { holdsBack } from "@lazuli/domain/student-ledger";
 import { z, type LedgerCharge, type LedgerEnrollment } from "@lazuli/validators";
 import { storedTermsSchema } from "./installment-terms.js";
 import type { AdjustmentRow, ChargeRow, ContractRow } from "./student-ledger-query.js";
@@ -73,13 +74,18 @@ function ownTerms(
 }
 
 function extendedOf(row: ChargeRow, charges: AdjustmentRow[]): LedgerCharge["extended"] {
-  const agreement = row.agreements.find(({ undone }) => !undone);
+  const standing = row.agreements.filter(({ undone }) => !undone);
+  const [agreement] = standing;
   if (!agreement) return null;
   const { on } = agreement;
+  const forgiven = standing
+    .filter((other) => other.on === on)
+    .reduce((total, { reductionCents }) => total + reductionCents, 0);
   return {
     on,
     owed: Math.max(0, unpaidCharges(charges, row)),
     from: on > row.due ? on : row.due,
+    ...(forgiven > 0 && { forgiven }),
   };
 }
 
@@ -102,7 +108,9 @@ export function ledgerCharge(
   const cents = row.cents + Math.max(0, changed);
   const discount = Math.max(0, -changed) - fixed;
   const received = row.receipts.length > 0;
-  const canceled = row.canceled || (row.waived && !received);
+  // A receipt that was all given back stays listed, and holds nothing.
+  const canceled =
+    row.canceled || (row.waived && row.receipts.every(({ cents: held }) => held === 0));
   return {
     charge: {
       id: row.id,
@@ -110,6 +118,8 @@ export function ledgerCharge(
       description: row.description ?? "",
       enrollmentId,
       due: row.due,
+      // Another screen may have changed the date without knowing about the day.
+      ...(row.ofDay !== null && holdsBack(row.due, row.ofDay) && { ofDay: row.ofDay }),
       cents,
       own: ownTerms(row, { contract, cents, discount }),
       credits: row.credits,
@@ -118,6 +128,7 @@ export function ledgerCharge(
         on: receipt.on,
         cents: receipt.cents,
         method: receipt.method,
+        ...(receipt.uncounted > 0 && { uncounted: receipt.uncounted }),
       })),
       settled: received ? settledFrom(timeline, row.receipts) : null,
       extended: extendedOf(

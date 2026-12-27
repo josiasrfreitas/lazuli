@@ -43,7 +43,11 @@ export type ClassChoice = {
   refuse: () => boolean;
 };
 
-type Start = { progressId?: string | undefined; contractId?: string | undefined };
+type Start = {
+  progressId?: string | undefined;
+  contractId?: string | undefined;
+  kind?: ContinuityKind | undefined;
+};
 
 const firstDay = (data: Continuity, key: string): string =>
   data.classes.find((room) => room.key === key)?.opensOn ?? data.today;
@@ -106,11 +110,15 @@ function answerErrors(
 export function useClassChoice(data: Continuity, start: Start): ClassChoice {
   const [progressId, setProgressId] = useState(start.progressId);
   const study = data.studies.find((row) => row.progressId === progressId) ?? data.studies[0];
-  const [answer, setAnswer] = useState<ClassAnswer>(() => initialAnswer(study, data.classes));
+  const [answer, setAnswer] = useState<ClassAnswer>(() =>
+    // A class nobody agreed on is not suggested to who came to change it.
+    start.kind ? { kind: start.kind, key: NO_CLASS } : initialAnswer(study, data.classes),
+  );
   const [date, setDate] = useState(() => firstDay(data, answer.key));
   const [errors, setErrors] = useState<ClassChoice["errors"]>({});
   const [contractId, setContractId] = useState(start.contractId);
-  const [renewal, setRenewing] = useState<boolean | null>(null);
+  // Only another class is not another contract, unless it is asked for.
+  const [renewal, setRenewing] = useState<boolean | null>(start.kind === "TRANSFER" ? false : null);
 
   const offered = offeredClasses(study, { kind: answer.kind, classes: data.classes });
   const room = scheduledMove(study)

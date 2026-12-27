@@ -154,7 +154,7 @@ export const ChargeRow = memo(function ChargeRow({
       data-status={chargeStatus(account, today)}
       ref={row}
       onClick={(event) => {
-        if (event.target instanceof Element && event.target.closest("button,[role=checkbox]"))
+        if (event.target instanceof Element && event.target.closest("button,input,[role=checkbox]"))
           return;
         show();
       }}

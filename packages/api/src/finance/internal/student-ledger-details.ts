@@ -47,11 +47,13 @@ export function ledgerDetails(
   )[0];
   const contracts: Details["contracts"] = {};
   for (const row of rows.contracts) {
-    const { payer, signedOn, signatureVersion, scholarshipPct, scholarshipAgreement } = row;
+    const { payer, signedOn, signatureVersion, signedPlan, scholarshipPct, scholarshipAgreement } =
+      row;
     contracts[enrollmentOf.get(row.id) ?? row.id] = {
       payer,
       signedOn,
       signatureVersion,
+      signedPlan,
       scholarshipPct,
       scholarshipAgreement,
     };
@@ -77,6 +79,9 @@ export function ledgerDetails(
     order: Object.fromEntries(rows.orders.map(({ enrollmentId, ids }) => [enrollmentId, ids])),
     planned: Object.fromEntries(
       rows.charges.flatMap(({ id, planned }) => (planned ? [[id, planned]] : [])),
+    ),
+    sales: Object.fromEntries(
+      rows.charges.flatMap(({ id, kind, orderId }) => (kind === "TUITION" ? [] : [[id, orderId]])),
     ),
     chargePayers: Object.fromEntries(
       rows.charges.flatMap(({ id, payer }) => (payer ? [[id, payer]] : [])),

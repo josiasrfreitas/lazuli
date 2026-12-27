@@ -167,6 +167,7 @@ void test("receipts explain the balance the server has, whatever they settled", 
       payer: ledger.details.payer,
       signedOn: null,
       signatureVersion: 0,
+      signedPlan: null,
       scholarshipPct: 0,
       scholarshipAgreement: null,
     });

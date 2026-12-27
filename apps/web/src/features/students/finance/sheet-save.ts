@@ -100,12 +100,14 @@ function booksOf(state: SheetState): NonNullable<LedgerExtras["books"]> {
   return state.rows.flatMap(({ id }) => {
     const stageId = state.books[id];
     if (!stageId) return [];
+    const seenPriceCents = state.prices[id] ?? null;
     const why = state.gifts[id];
     return why === undefined
-      ? [{ stageIds: [stageId], chargeIds: [id] }]
+      ? [{ stageIds: [stageId], seenPriceCents, chargeIds: [id] }]
       : [
           {
             stageIds: [stageId],
+            seenPriceCents,
             chargeIds: [],
             enrollmentId: state.id,
             scholarshipAgreement: why.trim(),

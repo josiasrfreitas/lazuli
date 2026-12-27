@@ -23,6 +23,7 @@ const FIELDS: Partial<Record<keyof LedgerCharge, string>> = {
   description: "descrição",
   enrollmentId: "matrícula",
   due: "vencimento",
+  ofDay: "dia do vencimento",
   cents: "valor",
   own: "condições",
   credits: "crédito",

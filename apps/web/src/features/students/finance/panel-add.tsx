@@ -30,7 +30,7 @@ const KINDS: { id: LedgerKind; label: string }[] = [
 const COUNT_DIGITS = 2;
 
 export function AddPanel({ stageId = null }: { stageId?: string | null }): ReactElement {
-  const { save, open, today, readOnly } = useStore();
+  const { save, open, today, saving } = useStore();
   const ledger = useLedger();
   const newId = useNewIds();
   const { enrollments } = ledger;
@@ -65,7 +65,10 @@ export function AddPanel({ stageId = null }: { stageId?: string | null }): React
     kind === "MATERIAL" && chosen ? books.priceOf(chosen, enrollment?.contractId ?? null) : null;
   const cents = form.cents === undefined ? price : form.cents;
   const needsPayer = !ledger.details.payer && !enrollment?.contractId;
-  const added = additionOf({ ...form, book }, { newId, enrollment, today, cents, needsPayer });
+  const added = additionOf(
+    { ...form, book },
+    { newId, enrollment, today, cents, price, needsPayer },
+  );
   const { rows, total, free } = added;
   const fee = feeOf(ledger, { kind, enrollment });
   const ready = added.ready && !fee;
@@ -108,7 +111,7 @@ export function AddPanel({ stageId = null }: { stageId?: string | null }): React
       action={copyPt.renewalGoFill}
       aside={
         <Button
-          disabled={!ready || readOnly}
+          disabled={!ready || saving}
           onClick={(event) => {
             if (!dateWaits(event.currentTarget.closest("form"))) submit(true);
           }}
@@ -122,6 +125,7 @@ export function AddPanel({ stageId = null }: { stageId?: string | null }): React
       note={copyPt.ledgerAddNote}
       onSubmit={() => submit(false)}
       ready={ready}
+      saves
       // The amount is of each installment: the whole is said beside the button, before it counts.
       sentence={
         missing ??

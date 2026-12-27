@@ -22,7 +22,9 @@ const messages = (extra: object): string[] => {
   });
   return [...new Set((error?.issues ?? []).map(({ message }) => message))];
 };
-const book = (extra: object): object => ({ books: [{ stageIds: [ID], chargeIds: [], ...extra }] });
+const book = (extra: object): object => ({
+  books: [{ stageIds: [ID], chargeIds: [], seenPriceCents: null, ...extra }],
+});
 
 void test("only a book without charges says why it is free, and it has to", () => {
   const refusal = ["Livro de graça ou com bolsa precisa do motivo."];

@@ -1,9 +1,10 @@
 import { Prisma } from "@lazuli/db/prisma";
 import { REGISTRATION_FACTS } from "@lazuli/db/registration-sync";
 import type { RegistrationFacts } from "@lazuli/domain/registration-links";
-import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
+import type { LedgerCharge, SignedPlanNow, StudentLedger } from "@lazuli/validators";
 import type { SettlementItem } from "./settlement-data.js";
 import type { FinanceDatabase } from "./shared.js";
+import { signedPlanSql } from "./signature.js";
 
 type Details = StudentLedger["details"];
 type Payer = { id: string; name: string };
@@ -11,6 +12,7 @@ export type RegistrationRow = {
   id: string;
   startsOn: string | null;
   endsOn: string | null;
+  endsOfDay: number | null;
   endedOn: string | null;
   createdOn: string;
   risk: boolean;
@@ -20,6 +22,7 @@ export type ContractRow = {
   registrationId: string | null;
   startsOn: string | null;
   endsOn: string | null;
+  endsOfDay: number | null;
   endedOn: string | null;
   endedAt: string | null;
   termination: Prisma.JsonValue;
@@ -32,6 +35,7 @@ export type ContractRow = {
   payer: Payer;
   signedOn: string | null;
   signatureVersion: number;
+  signedPlan: SignedPlanNow;
   scholarshipPct: number;
   scholarshipAgreement: string | null;
 };
@@ -55,7 +59,8 @@ export type AdjustmentRow = Pick<SettlementItem["adjustments"][number], "type" |
   on: string;
   cents: number;
 };
-type ReceiptRow = LedgerCharge["receipts"][number] & {
+type ReceiptRow = Omit<LedgerCharge["receipts"][number], "uncounted"> & {
+  uncounted: number;
   /** The allocation to the charge itself; null when all of it went somewhere else. */
   ownId: string | null;
   /** The part that settled the charge; the rest was above what was due. */
@@ -71,11 +76,13 @@ type HoldingRow = {
 };
 export type ChargeRow = {
   id: string;
+  orderId: string;
   kind: LedgerCharge["kind"];
   registrationId: string | null;
   contractId: string | null;
   description: string | null;
   due: string;
+  ofDay: number | null;
   cents: number;
   recordedLate: boolean;
   bookKept: boolean;
@@ -180,7 +187,8 @@ const ownRows = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.sql`
       select allocation.id, allocation.payment_entry_id, allocation.installment_id,
         allocation.receipt_id, allocation.credit_from_id,
         coalesce(allocation.credit_from_id, allocation.installment_id) as source_id,
-        allocation.amount_cents - coalesce(sum(line.amount_cents), 0) as net
+        allocation.amount_cents - coalesce(sum(line.amount_cents), 0) as net,
+        coalesce(sum(line.amount_cents) filter (where line.left_out), 0) as left_out
       from "Installment" installment
       join "PaymentAllocation" allocation on allocation.installment_id = installment.id
         and allocation.deleted_at is null
@@ -201,7 +209,8 @@ const ownRows = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.sql`
 
 const agreementsJson = (): Prisma.Sql => Prisma.sql`
       'registrations', (select coalesce(json_agg(json_build_object(
-        'id', id, 'startsOn', starts_on, 'endsOn', ends_on, 'endedOn', ended_on, 'risk', risk,
+        'id', id, 'startsOn', starts_on, 'endsOn', ends_on, 'endsOfDay', ends_of_day,
+        'endedOn', ended_on, 'risk', risk,
         'createdOn', (created_at at time zone 'America/Sao_Paulo')::date
       ) order by id), '[]') from registration),
       'contracts', (select coalesce(json_agg(json_build_object(
@@ -209,6 +218,7 @@ const agreementsJson = (): Prisma.Sql => Prisma.sql`
         'registrationId', (select id from registration where id = contract.registration_id),
         'startsOn', starts_on,
         'endsOn', ends_on,
+        'endsOfDay', ends_of_day,
         'endedOn', (terminated_at at time zone 'America/Sao_Paulo')::date,
         'endedAt', to_char(terminated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
         'termination', termination_snapshot,
@@ -222,6 +232,7 @@ const agreementsJson = (): Prisma.Sql => Prisma.sql`
           from "Payer" payer where payer.id = contract.payer_id),
         'signedOn', signed_on,
         'signatureVersion', signature_version,
+        'signedPlan', ${signedPlanSql(Prisma.raw("contract"))},
         'scholarshipPct', scholarship_pct,
         'scholarshipAgreement', scholarship_agreement
       ) order by id), '[]') from contract)
@@ -282,6 +293,7 @@ const receiptsJson = Prisma.sql`
         'receipts', (select coalesce(json_agg(json_build_object(
           'id', receipt.id, 'on', receipt.date, 'cents', receipt.net,
           'method', nullif(receipt.method, ${NO_METHOD}), 'ownId', receipt.own_id, 'own', receipt.own,
+          'uncounted', receipt.all_left_out,
           'payment', json_build_object(
             'id', receipt.payment_id,
             'thirdPartyName', receipt.third_party_name,
@@ -296,7 +308,9 @@ const receiptsJson = Prisma.sql`
         ) order by receipt.date, receipt.created_at, receipt.id), '[]') from (
         select found.*, row_number() over (
           partition by found.id order by found.net desc, found.created_at desc
-        ) as place from (
+        ) as place,
+        -- Entered again, a receipt keeps on its first payment what was given back of it.
+        sum(found.left_out) over (partition by found.id)::int as all_left_out from (
           select coalesce(
               min(allocation.receipt_id::text),
               min(allocation.id::text) filter (where allocation.credit_from_id is null)
@@ -305,7 +319,9 @@ const receiptsJson = Prisma.sql`
             payment.third_party_name, payment.card_fee_cents,
             min(allocation.id::text) filter (where allocation.credit_from_id is null) as own_id,
             coalesce(sum(allocation.net) filter (where allocation.credit_from_id is null), 0) as own,
-            sum(allocation.net) as net
+            sum(allocation.net) as net,
+            coalesce(sum(allocation.left_out) filter (where allocation.credit_from_id is null), 0)
+              as left_out
           from standing allocation
           join "PaymentEntry" payment on payment.id = allocation.payment_entry_id
           where allocation.source_id = installment.id
@@ -316,11 +332,13 @@ const receiptsJson = Prisma.sql`
 const chargesJson = ({ chargeIds }: Pick<Reader, "chargeIds">): Prisma.Sql => Prisma.sql`
       'charges', (select coalesce(json_agg(json_build_object(
         'id', installment.id,
+        'orderId', "order".id,
         'kind', "order".kind,
         'registrationId', (select id from registration where id = "order".registration_id),
         'contractId', "order".contract_id,
         'description', coalesce(installment.description, "order".description, material.name),
         'due', installment.due_date,
+        'ofDay', installment.of_day,
         'cents', installment.amount_cents,
         'recordedLate', installment.recorded_late,
         'bookKept', installment.book_kept,
