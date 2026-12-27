@@ -36,7 +36,7 @@ const ISO_MONTH_START_INDEX = 5;
 const ISO_MONTH_END_INDEX = 7;
 const FULL_SCHOLARSHIP_PCT = 100;
 
-const materialCatalogScope = {
+export const materialCatalogScope = {
   deletedAt: null,
   track: { deletedAt: null, productLine: { deletedAt: null, status: "ACTIVE" } },
 } satisfies Prisma.StageWhereInput;
@@ -262,7 +262,7 @@ function materialQuoteVersion({
     : materialFinalPriceVersion(terms.cashCents, rates);
 }
 
-function materialCreateData(input: {
+export function materialCreateData(input: {
   orderedStages: MaterialStage[];
   material: ContractMaterialInput;
   quote: ReturnType<typeof materialFinalPriceQuote>;
