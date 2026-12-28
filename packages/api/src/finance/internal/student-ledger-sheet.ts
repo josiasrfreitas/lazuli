@@ -403,6 +403,7 @@ async function writeAgreement(
     input: sheet,
     contractId,
     onlyContract: true,
+    onlyClass: false,
     payerId,
     moveId: randomUUID(),
     entryActionId: null,
@@ -414,6 +415,47 @@ async function writeAgreement(
   await settleRegistrations(database, [studentId]);
 }
 
+/**
+ * The first class of an enrollment that has none, with or without a contract. It is entered once
+ * the charges are written, like the ones of a new enrollment, and nothing else changes here.
+ */
+async function writeFirstClass(
+  context: LedgerContext,
+  {
+    wanted,
+    known,
+    enrollment,
+  }: { wanted: Facts; known: LedgerEnrollment; enrollment: LedgerEnrollment },
+): Promise<void> {
+  const { database, studentId, sheet, closing } = context;
+  const { start, end, classes } = enrollment;
+  if (!sheet || (sheet.renews ?? sheet.move ?? closing))
+    throw badRequest("Escolha a turma primeiro e depois faça as outras mudanças.");
+  if (known.endedOn)
+    throw badRequest("Esta matrícula já foi encerrada. Desfaça o encerramento para pôr a turma.");
+  if (known.classes.length > 0 || !sameFacts({ ...enrollment, classes: [] }, known))
+    throw conflict("Esta matrícula mudou. Atualize a página e escolha a turma de novo.");
+  for (const { name, from } of classes) {
+    const outside = stayOutside({ name, from }, { start, end });
+    if (outside) throw badRequest(outside.message);
+  }
+  // A contract from before enrollments existed has none on record for the class to belong to.
+  await settleRegistrations(database, [studentId]);
+  context.written = {
+    input: sheet,
+    contractId: null,
+    onlyContract: false,
+    onlyClass: true,
+    payerId: null,
+    moveId: randomUUID(),
+    entryActionId: null,
+    leftProgressId: null,
+    stays: [],
+    pins: await pinClasses(context, { enrollment, wanted }),
+    status: null,
+  };
+}
+
 /** The new enrollment and its contract, before the charges and the money that belong to them. */
 export async function writeSheet(
   context: LedgerContext,
@@ -422,6 +464,15 @@ export async function writeSheet(
   const { database, studentId, actor, sheet } = context;
   if (!sheet) return false;
   const known = now.enrollments.find(({ id }) => id === sheet.enrollmentId);
+  const same = wanted.enrollments.find(({ id }) => id === known?.id);
+  if (
+    known &&
+    same?.contractId === known.contractId &&
+    same.classes.length > known.classes.length
+  ) {
+    await writeFirstClass(context, { wanted, known, enrollment: same });
+    return true;
+  }
   if (known) {
     await writeAgreement(context, { now, wanted, known, sheet });
     return true;
@@ -464,6 +515,7 @@ export async function writeSheet(
     input: sheet,
     contractId,
     onlyContract: false,
+    onlyClass: false,
     payerId,
     moveId: randomUUID(),
     entryActionId: null,
@@ -483,7 +535,8 @@ export async function assertUnused(
 ): Promise<void> {
   const { database, studentId, undoing } = context;
   for (const { sheet } of undoing) {
-    if (!sheet) continue;
+    // The class itself says what stands in its way, when it leaves.
+    if (!sheet || sheet.onlyClass) continue;
     const { contractId, input, onlyContract } = sheet;
     const id = input.enrollmentId;
     const undone = undoing.map((row) => row.sheet?.input.enrollmentId);
@@ -541,8 +594,16 @@ export async function dropAgreements(context: LedgerContext): Promise<void> {
   const { database, studentId, actor, now, undoing } = context;
   for (const { sheet } of undoing) {
     if (!sheet) continue;
-    const { contractId, pins, input, onlyContract } = sheet;
+    const { contractId, pins, input, onlyContract, onlyClass, stays } = sheet;
     const id = input.enrollmentId;
+    if (onlyClass) {
+      const enrollmentId = { in: stays.map(({ stayId }) => stayId) };
+      await database.registrationEnrollment.deleteMany({
+        where: { registrationId: id, enrollmentId },
+      });
+      await returnPins(context, pins);
+      continue;
+    }
     if (onlyContract) {
       if (contractId)
         await database.contract.update({ where: { id: contractId }, data: { deletedAt: now } });

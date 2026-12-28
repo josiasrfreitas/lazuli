@@ -9,6 +9,7 @@ import { READ_ONLY, useStudentLedger } from "./logic";
 import { useMaterialLink, usePlaceLink } from "./material-link";
 import { AddPanel } from "./panel-add";
 import { ChargePanel } from "./panel-charge";
+import { ClassPanel } from "./panel-class";
 import { ClosePanel } from "./panel-close";
 import { EnrollmentPanel, StartPanel } from "./panel-enrollment";
 import { LogPanel } from "./panel-log";
@@ -100,7 +101,13 @@ function Side(): ReactElement {
     const enrollment = byId(target.id);
     if (enrollment) return <ClosePanel enrollment={enrollment} key={enrollment.id} />;
   }
-  const chosen = target.kind === "enrollment" ? byId(target.id) : undefined;
+  if (target.kind === "class") {
+    const enrollment = byId(target.id);
+    if (enrollment?.classes.length === 0)
+      return <ClassPanel enrollment={enrollment} key={enrollment.id} />;
+  }
+  const chosen =
+    target.kind === "enrollment" || target.kind === "class" ? byId(target.id) : undefined;
   const enrollment =
     chosen ??
     enrollments.findLast(({ endedOn, start }) => !endedOn && start <= today) ??

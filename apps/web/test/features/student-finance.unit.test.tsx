@@ -127,6 +127,8 @@ void test("an agreement in force is told, locks the date and can be undone", asy
     reason: "Combinado por telefone",
     actorName: "Secretaria",
     undone: false,
+    at: `${TODAY}T12:00:00.000Z`,
+    negotiation: null,
   };
   const ledger = studentLedger([AGREED, tuition(5, "2026-11-26", { canceled: true })]);
   ledger.details.agreements = [agreement];

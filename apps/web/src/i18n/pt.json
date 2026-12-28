@@ -9194,5 +9194,6 @@
   "ledgerFeesGivenUp": "{0} de multa e juros perdoados",
   "ledgerNegotiationUndone": "Negociação desfeita.",
   "ledgerNegotiatedAfter": "Negociada depois disto. Desfaça a negociação primeiro.",
-  "ledgerCanceledMany": "Canceladas"
+  "ledgerCanceledMany": "Canceladas",
+  "ledgerDidChooseClass": "{0} na turma {1}, desde {2}"
 }

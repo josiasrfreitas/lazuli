@@ -117,7 +117,7 @@ function Plan({ row }: { row: ContractRow }): ReactElement {
   );
 }
 
-type Links = { renew: string; sell: string; enrollment: string };
+type Links = { renew: string; sell: string; enrollment: string; choose: string };
 function Book({ line, sell }: { line: MaterialLine; sell: string }): ReactElement {
   const label = (
     <>
@@ -202,6 +202,7 @@ function EnrollmentRecord({
     financeLink(row.student.id, { ...place, voltar: back });
   const links: Links = {
     enrollment: link({ matricula: enrollment.id }),
+    choose: link({ matricula: enrollment.id, escolherTurma: "1" }),
     renew: link({ renovarContrato: row.id }),
     sell: link({ material: "vender" }),
   };
@@ -215,7 +216,7 @@ function EnrollmentRecord({
           {formatMessage(copyPt.inicioAnswerMonths, date(enrollment.start), date(enrollment.end))}
         </small>
       </div>
-      <Classes choose={links.enrollment} row={row} />
+      <Classes choose={links.choose} row={row} />
       <Plan row={row} />
       <Missing books={books} links={links} row={row} />
       <div className={styles.actions}>

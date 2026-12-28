@@ -9194,5 +9194,6 @@
   "ledgerFeesGivenUp": "{0} of late fee and interest given up",
   "ledgerNegotiationUndone": "Negotiation undone.",
   "ledgerNegotiatedAfter": "Negotiated after this. Undo the negotiation first.",
-  "ledgerCanceledMany": "Canceled"
+  "ledgerCanceledMany": "Canceled",
+  "ledgerDidChooseClass": "{0} in class {1}, since {2}"
 }

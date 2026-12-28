@@ -4,7 +4,7 @@ import type { ReactElement } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { Alert, Button } from "@lazuli/ui";
-import { firstClassHref } from "../../continuity/class-links";
+import { chooseClassHref, firstClassHref } from "../../continuity/class-links";
 import { useIntakeAvailable } from "../new-student/intake-access";
 import { useStudentPedagogy } from "./logic";
 
@@ -21,8 +21,9 @@ export function classDestination({
   today: string;
 }): string | null {
   if (enrollments.some((row) => row.current || row.entryDate > today)) return null;
-  // The first class has its own step on the profile; a returning student joins from the class.
-  return enrollments.length === 0 && intake ? firstClassHref(studentId) : "/turmas";
+  // The first class has its own step on the profile; anyone else joins from the enrollment.
+  if (!intake) return "/turmas";
+  return enrollments.length === 0 ? firstClassHref(studentId) : chooseClassHref(studentId);
 }
 
 /** An active student may have no class: say so and take staff to where the class is chosen. */
