@@ -7,3 +7,4 @@ config:
     - staging
     - prod
   lazuli-gcp:routeProductionVm: "true"
+  lazuli-gcp:prepareDirectHttps: "true"
