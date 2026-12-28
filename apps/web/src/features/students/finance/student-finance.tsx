@@ -88,7 +88,8 @@ function Side(): ReactElement {
     return (
       <AddPanel
         book={target.book}
-        key={target.stageId ?? String(target.book)}
+        enrollmentId={target.enrollmentId}
+        key={`${target.stageId ?? String(target.book)}:${target.enrollmentId ?? ""}`}
         stageId={target.stageId ?? null}
       />
     );

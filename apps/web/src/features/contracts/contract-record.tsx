@@ -108,7 +108,7 @@ function Plan({ row }: { row: ContractRow }): ReactElement {
       ) : (
         <div className="text-muted-foreground">
           {scholarshipPct === FULL_SCHOLARSHIP_PERCENT
-            ? copyPt.ledgerFullScholarshipPanel
+            ? copyPt.fullScholarship
             : copyPt.noMonthlyPayments}
         </div>
       )}
@@ -204,7 +204,7 @@ function EnrollmentRecord({
     enrollment: link({ matricula: enrollment.id }),
     choose: link({ matricula: enrollment.id, escolherTurma: "1" }),
     renew: link({ renovarContrato: row.id }),
-    sell: link({ material: "vender" }),
+    sell: link({ matricula: enrollment.id, material: "vender" }),
   };
   return (
     <div className={styles.record}>

@@ -79,8 +79,13 @@ function useFreshPrices(retry: () => void): void {
 
 /** Without a due date, it follows the day suggested for that kind of charge. */
 type Typed = Omit<AddForm, "due"> & { due: string | null };
-type AddProps = { stageId?: string | null; book?: boolean | undefined };
-export function AddPanel({ stageId = null, book: sells }: AddProps): ReactElement {
+type AddProps = {
+  stageId?: string | null;
+  book?: boolean | undefined;
+  /** The one it was asked from, already chosen. */
+  enrollmentId?: string | undefined;
+};
+export function AddPanel({ stageId = null, book: sells, enrollmentId }: AddProps): ReactElement {
   const { save, open, today, saving } = useStore();
   const ledger = useLedger();
   const newId = useNewIds();
@@ -101,7 +106,7 @@ export function AddPanel({ stageId = null, book: sells }: AddProps): ReactElemen
       cents: undefined,
       due: null,
       count: "1",
-      choice: null,
+      choice: enrollmentId ?? null,
       payer: undefined,
       pct: null,
       reason: "",
@@ -168,7 +173,14 @@ export function AddPanel({ stageId = null, book: sells }: AddProps): ReactElemen
     times > 1 && last !== rows[0]?.cents
       ? formatMessage(copyPt.ledgerPartsUneven, times - 1, each, money(last))
       : formatMessage(copyPt.ledgerParts, times, each);
-  const sponsored = kind === "TUITION" && hasFullScholarship(ledger, enrollment);
+  const warnings = [
+    sold[0] && formatMessage(copyPt.ledgerBookAnother, date(sold[0].on)),
+    kind === "TUITION" && hasFullScholarship(ledger, enrollment) && copyPt.ledgerSponsoredTuition,
+    enrollment &&
+      end &&
+      end !== enrollment.end &&
+      formatMessage(copyPt.ledgerStretches, date(enrollment.end), date(end)),
+  ].filter((text) => typeof text === "string");
   // Said only once there is an amount, when the button would otherwise be off without a word.
   const missing =
     cents === null || cents === undefined || fee
@@ -220,6 +232,18 @@ export function AddPanel({ stageId = null, book: sells }: AddProps): ReactElemen
           {copyPt.ledgerAddAnother}
         </Button>
       }
+      // Beside the button, since the fields above may scroll: what may change the decision.
+      extra={
+        warnings.length > 0 ? (
+          <Notice>
+            {warnings.map((text) => (
+              <span className={styles.warning} key={text}>
+                {text}
+              </span>
+            ))}
+          </Notice>
+        ) : null
+      }
       note={
         <>
           {copyPt.ledgerAddNote}
@@ -261,18 +285,11 @@ export function AddPanel({ stageId = null, book: sells }: AddProps): ReactElemen
       {kind === "MATERIAL" && chosen && cents === null && !books.loading ? (
         <p className={styles.quiet}>{copyPt.ledgerBookNoPrice}</p>
       ) : null}
-      {sold[0] ? (
-        <Notice>{formatMessage(copyPt.ledgerBookAnother, date(sold[0].on))}</Notice>
-      ) : null}
       {kind === "MATERIAL" && chosen ? (
         <BookScholarship charged={total} form={form} free={free} full={cents === 0} set={set} />
       ) : null}
       {enrollments.length > 0 ? (
         <Belongs enrollment={enrollment} form={form} outside={added.outside} set={set} />
-      ) : null}
-      {sponsored ? <Notice>{copyPt.ledgerSponsoredTuition}</Notice> : null}
-      {enrollment && end && end !== enrollment.end ? (
-        <Notice>{formatMessage(copyPt.ledgerStretches, date(enrollment.end), date(end))}</Notice>
       ) : null}
       {fee ? (
         <Notice>
