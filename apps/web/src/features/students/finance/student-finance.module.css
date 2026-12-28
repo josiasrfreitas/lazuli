@@ -4,6 +4,8 @@
   flex: 1;
   flex-direction: column;
   gap: 0.75rem;
+  /* Room for the focus ring of the last button, which the page would cut. */
+  padding-right: 0.25rem;
 }
 
 .header {
@@ -139,13 +141,18 @@
     max-width: 90.75rem;
   }
 
+  /* Without the panel, the actions stay over the list. */
+  .page:has(> .halves[data-alone]) {
+    max-width: 78.25rem;
+  }
+
   /* Room to spare goes to the panel up to a point, never between a name and when it is due. */
   .halves {
     grid-template-columns: minmax(0, 60rem) minmax(22.5rem, 1fr);
   }
 
   .halves[data-alone] {
-    grid-template-columns: minmax(0, 78rem);
+    grid-template-columns: minmax(0, 1fr);
   }
 
   /* With a width of its own, the name shares what is left with the other columns. */
@@ -155,6 +162,16 @@
 }
 
 @media (max-width: 40rem) {
+  /* What does not fit goes to the next line whole, and no label breaks in the middle. */
+  .header dl {
+    flex-wrap: wrap;
+    gap: 0.375rem 1.5rem;
+  }
+
+  .header dt {
+    white-space: nowrap;
+  }
+
   .side[data-chosen]:has(> form[data-whole]) {
     position: fixed;
     z-index: 50;

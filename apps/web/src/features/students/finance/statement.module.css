@@ -212,11 +212,11 @@ tr[data-pencil] .name {
 /* Only room and a small word: the group above is what heads the list. */
 .scroll :where(tr[data-others]) td {
   height: 2rem;
-  padding-block: 0.625rem 0.125rem;
+  padding-block: 0.375rem;
   color: var(--muted-foreground);
-  font-size: var(--lz-text-micro);
+  font-size: var(--lz-text-caption);
+  font-weight: 500;
   line-height: 1.2;
-  vertical-align: bottom;
 }
 
 .fold {
@@ -348,8 +348,17 @@ tr[data-pencil] .name {
     min-width: 43.75rem;
   }
 
+  /* What the dates and amounts do not use keeps "Mensalidade 12 de 12" in one line. */
+  .scroll thead th:nth-child(3) {
+    width: 6rem;
+  }
+
+  .scroll thead th:nth-child(4) {
+    width: 10rem;
+  }
+
   .scroll thead th:last-child {
-    width: 9rem;
+    width: 8.5rem;
   }
 
   .scroll td:last-child {
@@ -447,6 +456,12 @@ tr[data-pencil] .name {
 
   .scroll tr[data-group] td {
     background: none;
+  }
+
+  /* Beside its name, as the arrow is, and not in the middle of the lines under it. */
+  .scroll tr[data-group] td:first-child {
+    align-self: start;
+    padding-top: 0.25rem;
   }
 
   /* Its name, class and period take a line each; the count goes with the badges under them. */
