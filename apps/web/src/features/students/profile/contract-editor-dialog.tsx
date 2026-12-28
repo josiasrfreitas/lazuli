@@ -6,7 +6,12 @@ import { FinancialDialogLoading } from "~/features/financial-treatments/financia
 import { NarrativeField, TaskDialog } from "~/features/shared/task-form";
 import { trpc } from "~/lib/trpc";
 import copyPt from "../../../i18n/pt";
-import { AgreedAmount, withAgreedAmount, type AgreedChange } from "./contract-agreed-amount";
+import {
+  AgreedAmount,
+  isFree,
+  withAgreedAmount,
+  type AgreedChange,
+} from "./contract-agreed-amount";
 import { ConflictNotice, RefreshedNotice } from "./contract-conflict";
 import { ContractHistory } from "./contract-history";
 import { RestructureReview, RestructureTotal } from "./contract-restructure-review";
@@ -39,6 +44,7 @@ import { useContractChange, type ContractBase } from "./use-contract-change";
 
 const FORM_ID = "contract-editor";
 const REASON = "contract-editor-reason";
+const FULL_SCHOLARSHIP = 100;
 
 export type ContractTab = "installments" | "terms" | "history";
 type Props = {
@@ -165,10 +171,18 @@ function Editor({
       setTab("terms");
       return;
     }
-    const input = inputFor(lines);
+    const { patch } = next;
+    // Nobody keeps paying after a full scholarship, unless staff say so in the review.
+    const granted: AgreedChange = {
+      beforeCents: terms.monthlyAmountCents,
+      afterCents: patch.scholarshipPct === FULL_SCHOLARSHIP ? 0 : terms.monthlyAmountCents,
+      today,
+    };
+    const free = isFree(granted);
+    const input = inputFor(free ? withAgreedAmount(lines, granted) : lines);
     const empty = input.operations.length === 0 && !input.extendEndsOn;
     setNothing(empty);
-    setApplied(false);
+    setApplied(free);
     if (!empty) void change.prepare(input);
   }
 
