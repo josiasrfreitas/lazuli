@@ -8880,6 +8880,7 @@
   "ledgerSearchClass": "Search by teacher, stage, day or time",
   "ledgerNoClassFound": "No class matches these words.",
   "ledgerShiftDue": "Move the due date",
+  "ledgerFeeNoteWhere": "Shows on this page and may show in Receivables.",
   "ledgerNoteWhere": "Shown in the list and the history of this page. It does not go to receivables, contract or receipt.",
   "ledgerAddNoteLine": "Add a note",
   "ledgerNoteIs": "Note: {0}",
