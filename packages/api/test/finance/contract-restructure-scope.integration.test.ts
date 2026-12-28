@@ -332,3 +332,19 @@ void test("a late fee already charged is not added to the review again", async (
     });
   });
 });
+
+void test("a scholarship and the new tuition on chosen installments are one change", async () => {
+  await scenario(contract, async (scene) => {
+    const [overdue, , later] = scene.ids as [string, string, string];
+    const scholarship = { scholarshipPct: 10, scholarshipAgreement: "Acordo com a família" };
+    await scene.confirm([
+      { type: "MOVE", installmentId: later, amountCents: 45_000 },
+      { type: "SET_TERMS", scope: "UPCOMING", terms: scholarship },
+    ]);
+    const principal = async (id: string): Promise<number> =>
+      (await owed(scene, { id, on: TODAY })).principal;
+    assert.deepEqual([await principal(overdue), await principal(later)], [50_000, 45_000]);
+    await scene.undo(await lastEntry(scene));
+    assert.deepEqual([await principal(overdue), await principal(later)], [50_000, 50_000]);
+  });
+});
