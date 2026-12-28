@@ -27,9 +27,6 @@ export function RefundFacts({
   const said = [way, reference, reason].filter(Boolean).join(" · ");
   return (
     <>
-      <button className={styles.link} onClick={() => onUndo({ id, receiptId })} type="button">
-        {copyPt.undo}
-      </button>
       {said ? <small>{said}</small> : null}
       {proofs.map((proof) => (
         <a
@@ -51,6 +48,9 @@ export function RefundFacts({
           </button>
         </span>
       ) : null}
+      <button className={styles.link} onClick={() => onUndo({ id, receiptId })} type="button">
+        {copyPt.undo}
+      </button>
     </>
   );
 }

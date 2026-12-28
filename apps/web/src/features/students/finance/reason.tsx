@@ -53,7 +53,7 @@ export function ReasonField({
           id={id}
           maxLength={MAX}
           onChange={(event) => onChange(event.target.value)}
-          placeholder={copyPt.ledgerReasonNeeded}
+          placeholder={label === copyPt.reason ? copyPt.ledgerReasonNeeded : undefined}
           size="sm"
           value={value}
         />

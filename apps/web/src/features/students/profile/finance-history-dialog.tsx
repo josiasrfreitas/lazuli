@@ -146,6 +146,7 @@ function FinanceHistoryTabs({
       <SegmentedControl
         aria-label={copyPt.financialHistoryType}
         size="sm"
+        wrap
         disabled={pending}
         value={tab}
         onValueChange={(value) => {
