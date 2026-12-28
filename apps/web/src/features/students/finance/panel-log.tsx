@@ -90,7 +90,7 @@ export function LogPanel(): ReactElement {
 }
 
 function ChangeValues({ change }: { change: Change }): ReactElement {
-  const lines = changeLines(change);
+  const lines = changeLines(change, useLedger());
   const more = lines.length - SHOWN;
   return (
     <ul className={styles.values}>
@@ -172,13 +172,14 @@ const words = (...parts: (string | null | undefined)[]): string | null =>
 
 /** Ended on an older screen: it is no change of this list, and it is undone by the contract. */
 function EndedBefore({ rows }: { rows: Ended[] }): ReactElement {
-  const { enrollments } = useLedger();
+  const ledger = useLedger();
+  const { enrollments } = ledger;
   const [undoing, setUndoing] = useState<Ended | null>(null);
   return (
     <>
       {rows.map((row) => {
         const enrollment = enrollments.find(({ id }) => id === row.enrollmentId);
-        const title = enrollment ? enrollmentTitle(enrollment) : copyPt.contract;
+        const title = enrollment ? enrollmentTitle(enrollment, ledger) : copyPt.contract;
         return (
           <div className={styles.entry} key={row.contractId}>
             <p>{formatMessage(ENDED[row.kind], title, date(row.on))}</p>

@@ -18,6 +18,8 @@ import type { Ledger, LedgerExtras, LedgerSaving } from "./use-ledger-saving";
 
 export type Target =
   | { kind: "home" }
+  /** Nothing beside the list, which takes all of the room. */
+  | { kind: "closed" }
   | { kind: "enrollment"; id: string }
   | { kind: "charge"; id: string; tab?: "edit" }
   | { kind: "add"; stageId?: string; book?: true; enrollmentId?: string }

@@ -7,7 +7,7 @@ import { classNow } from "@lazuli/domain/student-ledger";
 import { Badge, buttonVariants, type BadgeVariant } from "@lazuli/ui";
 import { StudentAvatar } from "~/components/student-avatar";
 import { financeLink } from "~/features/students/finance-link";
-import { enrollmentTitle, pendingParts } from "~/features/students/finance/texts";
+import { pendingParts, semestersTitle } from "~/features/students/finance/texts";
 import { formatBRLFromCents, formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
@@ -72,6 +72,7 @@ function enrollmentOf(row: ContractRow): NonNullable<ContractRow["enrollment"]> 
       endedOn: null,
       agreed: true,
       classes: [],
+      semesters: [],
     }
   );
 }
@@ -219,7 +220,7 @@ function EnrollmentRecord({
     <div className={styles.record}>
       <div className={styles.term}>
         <Link className={styles.open} href={links.enrollment}>
-          {enrollmentTitle(enrollment)}
+          {semestersTitle(enrollment)}
         </Link>
         <small title={termHint(enrollment.end)}>
           {formatMessage(copyPt.inicioAnswerMonths, date(enrollment.start), date(enrollment.end))}

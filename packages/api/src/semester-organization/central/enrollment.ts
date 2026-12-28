@@ -17,7 +17,7 @@ export type Due = {
   on: string | null;
   name?: string;
 };
-type Period = { id: string; start: string; end: string };
+type Period = { id: string; start: string; end: string; semesters: string[] };
 export type SemesterEnrollment = {
   semester: string;
   /** The one that reaches the semester; without it, `last` is the one that ended before. */
@@ -58,6 +58,7 @@ export function semesterEnrollment(
     start <= semester.end && end >= from && (endedOn === null || endedOn > from);
   const current = ledger.enrollments.findLast((row) => reaches(row));
   const last = current ? undefined : ledger.enrollments.findLast(({ start }) => start < from);
+  const semestersFor = (id: string): string[] => ledger.details.semesters[id] ?? [];
   const due = (kind: LedgerCharge["kind"]): Due | null =>
     current
       ? dueOf(
@@ -68,9 +69,22 @@ export function semesterEnrollment(
   return {
     semester: semesterOf(semester.start),
     current: current
-      ? { id: current.id, start: current.start, end: current.end, agreed: current.agreed }
+      ? {
+          id: current.id,
+          start: current.start,
+          end: current.end,
+          agreed: current.agreed,
+          semesters: semestersFor(current.id),
+        }
       : null,
-    last: last ? { id: last.id, start: last.start, end: last.endedOn ?? last.end } : null,
+    last: last
+      ? {
+          id: last.id,
+          start: last.start,
+          end: last.endedOn ?? last.end,
+          semesters: semestersFor(last.id),
+        }
+      : null,
     fee: due("ENROLLMENT_FEE"),
     book: due("MATERIAL"),
   };

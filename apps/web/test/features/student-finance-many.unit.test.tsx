@@ -92,26 +92,30 @@ const line = async (discount: number | null, own: Charge["own"]): Promise<string
 };
 
 void test("the line takes off the discount in force, as the panel does, whoever agreed it", async () => {
+  assert.match(await line(1000, {}), /300,00Desconto, Crédito de pagamento a mais −30,00/u);
   assert.match(
-    await line(1000, {}),
-    /desconto de R\$ 10,00.*crédito de R\$ 20,00.*fica R\$ 270,00/u,
+    await line(null, { discount: 1500 }),
+    /300,00Desconto, Crédito de pagamento a mais −35,00/u,
   );
-  assert.match(await line(null, { discount: 1500 }), /desconto de R\$ 15,00.*fica R\$ 265,00/u);
   // The one of the installment takes the place of the one in the contract.
-  const both = await line(1000, { discount: 1500 });
-  assert.match(both, /desconto de R\$ 15,00.*fica R\$ 265,00/u);
-  assert.doesNotMatch(both, /R\$ 10,00/u);
-  assert.match(await line(1000, { discount: 0 }), /300,00crédito de R\$ 20,00fica R\$ 280,00/u);
+  assert.match(
+    await line(1000, { discount: 1500 }),
+    /300,00Desconto, Crédito de pagamento a mais −35,00/u,
+  );
+  assert.match(await line(1000, { discount: 0 }), /300,00Crédito de pagamento a mais −20,00/u);
 });
 
 void test("what was let go of a charge paid in part is said beside it and in the history", async () => {
   const closed = { ...partly, settled: { ...NOTHING_SETTLED, forgiven: 15_000 } };
   await openPage(() => studentLedger([closed]));
   assert.match(said(rowOf("10/12/2026")), /Parcialmente paga R\$ 150,00 dispensados/u);
-  const lines = changeLines({
-    enrollments: [],
-    charges: [{ id: partly.id, before: partly, after: closed }],
-  } as object as Parameters<typeof changeLines>[0]);
+  const lines = changeLines(
+    {
+      enrollments: [],
+      charges: [{ id: partly.id, before: partly, after: closed }],
+    } as object as Parameters<typeof changeLines>[0],
+    studentLedger([closed]),
+  );
   assert.deepEqual(
     lines.map(({ label, before, after }) => [/dispensado$/iu.test(label), before, after]),
     [[true, "R$\u00A00,00", "R$\u00A0150,00"]],

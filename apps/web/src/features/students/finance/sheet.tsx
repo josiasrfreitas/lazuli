@@ -37,7 +37,7 @@ import { forgetSheet, keepSheet, sheetDraft } from "./sheet-draft";
 import { useSchoolTerms } from "./school-terms";
 import { blockedBy, chargesSomeone, savingOf, type Blocked } from "./sheet-save";
 import { useLedger, useStore, type SheetMode, type SheetTarget } from "./store";
-import { enrollmentName, plural, tooMuchWords } from "./texts";
+import { enrollmentName, plural, tooMuchWords, type Naming } from "./texts";
 import styles from "./sheet.module.css";
 
 const TITLE = {
@@ -128,7 +128,7 @@ function useSubmit(target: SheetTarget, recorded: () => void): (sent: SheetState
     if (saving || target.mode === "fix") return;
     const { total } = sheetTotals(sent);
     const renewed = target.mode === "renew" ? sourceOf(ledger, target) : undefined;
-    const did = didWords(sent, renewed);
+    const did = didWords(ledger, { sent, renewed });
     const { next, extras } = savingOf(ledger, { state: sent, target });
     save(next, {
       text: total > 0 ? `${did}, ${money(total)}` : did,
@@ -151,10 +151,13 @@ const sourceOf = (
   { enrollments }: LedgerFacts,
   { enrollmentId }: SheetTarget,
 ): LedgerEnrollment | undefined => enrollments.find(({ id }) => id === enrollmentId);
-function didWords(sent: SheetState, renewed: LedgerEnrollment | undefined): string {
-  const name = enrollmentName(enrollmentFrom(sent));
+function didWords(
+  ledger: Naming,
+  { sent, renewed }: { sent: SheetState; renewed: LedgerEnrollment | undefined },
+): string {
+  const name = enrollmentName(enrollmentFrom(sent), ledger);
   if (sent.known) return formatMessage(copyPt.ledgerDidAgree, name);
-  if (renewed) return formatMessage(copyPt.ledgerDidRenew, enrollmentName(renewed), name);
+  if (renewed) return formatMessage(copyPt.ledgerDidRenew, enrollmentName(renewed, ledger), name);
   return formatMessage(copyPt.ledgerDidCreate, name);
 }
 
@@ -233,12 +236,16 @@ export default function EnrollmentSheet({
 
 function titleWords(
   state: SheetState,
-  { mode, source }: { mode: SheetMode; source: LedgerEnrollment | undefined },
+  {
+    mode,
+    source,
+    ledger,
+  }: { mode: SheetMode; source: LedgerEnrollment | undefined; ledger: Naming },
 ): string {
-  const name = enrollmentName(enrollmentFrom(state));
+  const name = enrollmentName(enrollmentFrom(state), ledger);
   if (mode === "renew") return formatMessage(copyPt.ledgerRenewTo, name);
   if (state.known) return formatMessage(copyPt.ledgerAgreeTitle, name);
-  return `${TITLE[mode]} ${source ? enrollmentName(source) : ""}`.trim();
+  return `${TITLE[mode]} ${source ? enrollmentName(source, ledger) : ""}`.trim();
 }
 /** Whose it is, its parts, and what they add up to. */
 function Rail({
@@ -254,14 +261,19 @@ function Rail({
   offer: ReturnType<typeof useSchoolTerms>;
 }): ReactElement {
   const { studentName } = useStore();
+  const ledger = useLedger();
   const { mode } = target;
   return (
     <div className={styles.rail}>
       <header>
-        <DialogTitle>{titleWords(state, { mode, source })}</DialogTitle>
+        <DialogTitle>{titleWords(state, { mode, source, ledger })}</DialogTitle>
         <p>
           {mode === "renew" && source
-            ? formatMessage(copyPt.ledgerAfterEnrollment, studentName, enrollmentName(source))
+            ? formatMessage(
+                copyPt.ledgerAfterEnrollment,
+                studentName,
+                enrollmentName(source, ledger),
+              )
             : studentName}
         </p>
       </header>

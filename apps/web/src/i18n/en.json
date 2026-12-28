@@ -9225,5 +9225,12 @@
   "ledgerPaidWithDiscount": "With a discount of {0}",
   "ledgerPaidWithout": "Without the discount",
   "ledgerForgivenRest": "{0} let go",
-  "ledgerDidChooseClass": "{0} in class {1}, since {2}"
+  "ledgerDidChooseClass": "{0} in class {1}, since {2}",
+  "ledgerTwoNames": "{0} and {1}",
+  "ledgerNameSpan": "{0} to {1}",
+  "ledgerNewMethod": "Create payment method",
+  "ledgerMethodCreated": "Payment method created: {0}.",
+  "ledgerNewMethodNote": "It becomes available for every receipt of the school.",
+  "ledgerCreateMethod": "Create",
+  "ledgerOtherCharges": "Other charges"
 }

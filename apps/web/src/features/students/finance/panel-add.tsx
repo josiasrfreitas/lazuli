@@ -386,12 +386,13 @@ function Belongs({
   enrollment,
   outside,
 }: PartProps & { enrollment: LedgerEnrollment | null; outside: boolean }): ReactElement {
-  const { enrollments } = useLedger();
+  const ledger = useLedger();
+  const { enrollments } = ledger;
   let hint: string | undefined;
   if (enrollment && outside)
     hint = formatMessage(copyPt.ledgerOutsidePeriod, date(enrollment.start), date(enrollment.end));
   else if (enrollment && form.choice === null)
-    hint = formatMessage(copyPt.ledgerFallsIn, date(form.due), enrollmentName(enrollment));
+    hint = formatMessage(copyPt.ledgerFallsIn, date(form.due), enrollmentName(enrollment, ledger));
   return (
     <Field hint={hint} label={copyPt.enrollment}>
       {(id) => (
@@ -402,7 +403,7 @@ function Belongs({
             { id: "", label: copyPt.ledgerNoEnrollment },
             ...enrollments.map((item) => ({
               id: item.id,
-              label: `${enrollmentName(item)}, ${formatMessage(
+              label: `${enrollmentName(item, ledger)}, ${formatMessage(
                 copyPt.inicioAnswerMonths,
                 date(item.start),
                 date(item.end),

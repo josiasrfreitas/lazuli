@@ -5,6 +5,7 @@ import {
   KEEP_PERIODS,
   lockStudents,
   syncRegistrations,
+  syncSemesters,
   type Query,
 } from "./registration-sync.js";
 
@@ -46,4 +47,9 @@ export async function keepPeriods(database: RegistrationDatabase): Promise<void>
 /** For whoever changes the dates of a semester, before the change and after every other lock. */
 export async function holdPeriods(database: RegistrationDatabase): Promise<void> {
   await database.$queryRaw(Prisma.raw(`SELECT ${HOLD_PERIODS} IS NULL AS locked`));
+}
+
+/** Once a semester is new or has other dates, for the registrations of every student. */
+export async function settleSemesters(database: RegistrationDatabase): Promise<void> {
+  await syncSemesters(queryOf(database), null);
 }

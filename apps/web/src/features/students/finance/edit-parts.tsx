@@ -178,7 +178,10 @@ export function Identity({
                 onChange={(enrollmentId) => set({ enrollmentId })}
                 options={[
                   { id: "", label: copyPt.ledgerNoEnrollment },
-                  ...enrollments.map((item) => ({ id: item.id, label: enrollmentName(item) })),
+                  ...enrollments.map((item) => ({
+                    id: item.id,
+                    label: enrollmentName(item, ledger),
+                  })),
                 ]}
                 value={fields.enrollmentId}
               />
@@ -192,14 +195,15 @@ export function Identity({
 
 /** What the charge is and, under it, its date; while that changes, it is the original one. */
 export function Subtitle({ charge, fields }: { charge: Charge; fields: Fields }): ReactElement {
-  const { enrollments } = useLedger();
+  const ledger = useLedger();
+  const { enrollments } = ledger;
   const enrollment = enrollments.find(({ id }) => id === fields.enrollmentId);
   const changed = fields.due !== charge.due;
   return (
     <>
       {[
         KIND_LABEL[fields.kind],
-        enrollment ? enrollmentTitle(enrollment) : copyPt.ledgerNoEnrollment,
+        enrollment ? enrollmentTitle(enrollment, ledger) : copyPt.ledgerNoEnrollment,
       ].join(" · ")}
       <br />
       {formatMessage(changed ? copyPt.ledgerDueWas : copyPt.ledgerDueOf, date(charge.due))}
@@ -230,7 +234,8 @@ export function Words({
   fields: Fields;
   set: Set;
 }): ReactElement {
-  const { enrollments } = useLedger();
+  const ledger = useLedger();
+  const { enrollments } = ledger;
   const [open, setOpen] = useState(false);
   const { kind, description } = fields;
   const contract = enrollmentOf(charge, enrollments)?.contractId;

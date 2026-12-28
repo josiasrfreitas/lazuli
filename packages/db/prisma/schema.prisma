@@ -429,6 +429,7 @@ model Period {
   sessionGenerationRequests SessionGenerationRequest[]
   calendarReconciliationRequests CalendarReconciliationRequest[]
   classPlans SemesterClassPlan[]
+  registrations RegistrationSemester[]
   placements SemesterPlacement[]
 
   @@map("Semester")
@@ -1109,12 +1110,27 @@ model Registration {
   contract    Contract?
   orders      Order[]
   enrollments RegistrationEnrollment[]
+  semesters   RegistrationSemester[]
 
   @@index([studentId])
   @@index([renewedFromId])
   @@index([createdById])
   @@index([updatedById])
   @@map("registrations")
+}
+
+/// The semesters a registration is of, one or many. Worked out from its classes and dates by
+/// `semestersOf`, together with the links to its classes.
+model RegistrationSemester {
+  registrationId String   @map("registration_id") @db.Uuid
+  semesterId     String   @map("semester_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  registration   Registration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  semester       Period       @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+
+  @@id([registrationId, semesterId])
+  @@index([semesterId])
+  @@map("registration_semesters")
 }
 
 /// A class can run through a renewal, so it may belong to more than one registration.

@@ -129,7 +129,7 @@ function Ends({
   const first = firstDay(enrollment, today);
   const possible = on >= first && on <= today;
   useProposal(possible ? next : null);
-  const title = enrollmentTitle(enrollment);
+  const title = enrollmentTitle(enrollment, ledger);
   const { payer: known } = ledger.details;
   const needsPayer = lacksPayer({ payer: known, enrollment }, { form, ending });
   const lacks = needsPayer ? payerLacks(form.payer) : null;
@@ -310,6 +310,7 @@ function Places({
   places: Place[];
   set: Set;
 }): ReactElement | null {
+  const ledger = useLedger();
   // A move out of a class falls with it, so it is only asked while the student stays there.
   const falls = new Set(
     places.filter(({ leaves }) => leaves).flatMap(({ next }) => next.map(({ stay }) => stay.id)),
@@ -342,7 +343,11 @@ function Places({
               : next.map(({ stay: entry, of }) =>
                   of ? (
                     <p className={styles.quiet} key={entry.id}>
-                      {formatMessage(copyPt.ledgerEntryStays, entry.name, enrollmentName(of))}
+                      {formatMessage(
+                        copyPt.ledgerEntryStays,
+                        entry.name,
+                        enrollmentName(of, ledger),
+                      )}
                     </p>
                   ) : null,
                 )}
@@ -498,7 +503,7 @@ function WrongRecord({
   const wrong = mistakeOf(ledger, { enrollment, today });
   const { next, closing, attended, blocked, receipts, unpaid } = wrong;
   useProposal(blocked ? null : next);
-  const title = enrollmentTitle(enrollment);
+  const title = enrollmentTitle(enrollment, ledger);
   const names = attended.join(", ");
   return (
     <Panel

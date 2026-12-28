@@ -22,7 +22,7 @@ import { readStudentLedgers } from "./student-ledger.js";
 export type ListedEnrollment = Pick<
   LedgerEnrollment,
   "id" | "start" | "end" | "endedOn" | "agreed" | "classes"
->;
+> & { semesters: string[] };
 type Facts = { enrollment: ListedEnrollment; overdueTodayCents: number };
 
 /** One enrollment of the list, with its contract or still without one. */
@@ -78,7 +78,15 @@ async function factsOf(
       if (!late) continue;
       const { id, start, end, endedOn, agreed, classes } = row;
       told.set(line, {
-        enrollment: { id, start, end, endedOn, agreed, classes },
+        enrollment: {
+          id,
+          start,
+          end,
+          endedOn,
+          agreed,
+          classes,
+          semesters: ledger.details.semesters[id] ?? [],
+        },
         overdueTodayCents: ledger.charges
           .filter((charge) => late.has(charge.id))
           .reduce((sum, charge) => sum + owedToday(accountOf(ledger, charge), ledger.today), 0),

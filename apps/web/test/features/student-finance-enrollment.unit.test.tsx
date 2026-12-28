@@ -444,7 +444,8 @@ void test("a new enrollment asked for from the list goes back to it, and keeps w
   const kept = (): boolean => typedDraft(STUDENT, "sheet:new:") !== null;
   await openPage(() => withPayer(), { answers: BOOKS, search: `?novaMatricula=1&${back}` });
   await waitFor("the sheet", () => said(sheet()).includes("Contrato"));
-  await settle(() => press("Fechar"));
+  // The panel under the sheet has its own.
+  await settle(() => sheet().querySelector<HTMLElement>("[aria-label=Fechar]")!.click());
   assert.deepEqual(visited, [list]);
   assert.equal(kept(), false);
   await closePage();

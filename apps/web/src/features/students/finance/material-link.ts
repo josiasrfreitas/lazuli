@@ -68,7 +68,8 @@ export function useMaterialLink(): void {
   answer.current = () => {
     void setAsked(null);
     // The contract of an enrollment sells its book from here too, with that enrollment open.
-    const free = target.kind === "home" || (sells && target.kind === "enrollment");
+    const free =
+      target.kind === "home" || target.kind === "closed" || (sells && target.kind === "enrollment");
     if (!ledger || !free || picked.length > 0) return;
     const enrollmentId = enrollmentAt(ledger, from);
     const owed = sells ? undefined : owedBook(ledger, enrollmentId);

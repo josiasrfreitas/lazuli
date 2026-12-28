@@ -47,13 +47,7 @@ function periodWords({ start, end, endedOn }: LedgerEnrollment): string {
 }
 
 /** What was agreed, always at hand; the due dates go back or ahead right here. */
-export function EnrollmentPanel({
-  enrollment,
-  closable,
-}: {
-  enrollment: LedgerEnrollment;
-  closable: boolean | "narrow";
-}): ReactElement {
+export function EnrollmentPanel({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
   const { save, today } = useStore();
   const ledger = useLedger();
   const [draft, setDraft] = useState<Draft>({ months: 0, why: "more" });
@@ -68,7 +62,7 @@ export function EnrollmentPanel({
   const shifted = reading(draft.why);
   const moved = shifted?.moved;
   useProposal(moved ? shifted.ledger : null);
-  const title = enrollmentTitle(enrollment);
+  const title = enrollmentTitle(enrollment, ledger);
   const submit = (): void => {
     if (!moved) return;
     const why = shifted.asked.length > 0 ? WHY_LABEL[draft.why] : "";
@@ -82,7 +76,7 @@ export function EnrollmentPanel({
   return (
     <Panel
       aside={moved ? undefined : <Ways enrollment={enrollment} />}
-      closable={closable}
+      leaves="closed"
       note={periodWords(enrollment)}
       onSubmit={submit}
       ready={Boolean(moved)}

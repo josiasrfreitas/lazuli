@@ -5,15 +5,13 @@ import { ChevronRight } from "lucide-react";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
   accountOf,
-  baseOf,
   chargeStatus,
   classNow,
   expectedOn,
   owedToday,
-  creditOf,
   receivedOf,
   sameFacts,
-  termOf,
+  statementOf,
   type Account,
   type Charge,
   type LedgerEnrollment,
@@ -22,8 +20,16 @@ import {
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { useActions } from "./store";
-import { chargeLabel, enrollmentTitle, feesWords, nameOf, pendingParts, plural } from "./texts";
+import { useActions, useLedger } from "./store";
+import {
+  chargeLabel,
+  enrollmentTitle,
+  feesWords,
+  nameOf,
+  pendingParts,
+  plural,
+  ROW_LABEL,
+} from "./texts";
 import styles from "./statement.module.css";
 
 export const COLUMNS = 6;
@@ -146,25 +152,40 @@ function pencilsOf(props: ChargeRowProps): Pencils {
   };
 }
 
-/** What comes off the price, and what is left of it to pay. */
-function Cuts({ account }: { account: Account }): ReactElement | null {
-  const { charge, enrollment } = account;
-  const cuts = [
-    [copyPt.ledgerLessDiscount, termOf({ charge, enrollment }, "discount") ?? 0] as const,
-    [copyPt.ledgerLessCredit, creditOf(charge)] as const,
-  ].filter(([, cents]) => cents > 0);
-  if (cuts.length === 0) return null;
+const LESS = ["discount", "punctual", "credit"] as const;
+const MORE = ["lateFee", "interest", "forgiven"] as const;
+type Difference = { cents: number; words: string };
+/** What the charge costs apart from its price, by the same sum that its panel shows. */
+function differencesOf(account: Account, today: string): Difference[] {
+  if (account.charge.canceled) return [];
+  const { rows } = statementOf(account, today);
+  const sumOf = (kinds: readonly (keyof typeof ROW_LABEL)[]): Difference => {
+    const own = rows.filter(
+      ({ kind, cents }) => kinds.some((name) => name === kind) && cents !== 0,
+    );
+    return {
+      cents: own.reduce((sum, { cents }) => sum + cents, 0),
+      words: own.map(({ kind }) => ROW_LABEL[kind as keyof typeof ROW_LABEL]).join(", "),
+    };
+  };
+  // What was let go is part of how it ended, and is told there.
+  return [sumOf(LESS), sumOf(MORE)].filter(({ cents }, index) =>
+    index === 0 ? cents < 0 : cents > 0,
+  );
+}
+
+/** Beside the price, in the same line: in green what comes off it, then what the delay added. */
+function Differences({ account, today }: { account: Account; today: string }): ReactElement {
   return (
-    <>
-      {cuts.map(([words, cents]) => (
-        <small className={styles.under} key={words}>
-          {formatMessage(words, money(cents))}
-        </small>
+    <span className={styles.differences}>
+      {differencesOf(account, today).map(({ words, cents }) => (
+        <span data-less={cents < 0 || undefined} key={words} title={words}>
+          <span className="sr-only">{words} </span>
+          {cents < 0 ? "−" : "+"}
+          {money(Math.abs(cents)).replace(/^R\$\s*/u, "")}
+        </span>
       ))}
-      <small className={styles.under}>
-        {formatMessage(copyPt.ledgerLeftToPay, money(baseOf(charge, enrollment)))}
-      </small>
-    </>
+    </span>
   );
 }
 
@@ -227,8 +248,10 @@ export const ChargeRow = memo(function ChargeRow(props: ChargeRowProps): ReactEl
         <Ink pencil={pencils.due}>{date(charge.due)}</Ink>
       </TableCell>
       <TableCell className="text-right">
-        <Ink pencil={pencils.cents}>{money(charge.cents)}</Ink>
-        <Cuts account={account} />
+        <span className={styles.price}>
+          <Ink pencil={pencils.cents}>{money(charge.cents)}</Ink>
+          <Differences account={account} today={today} />
+        </span>
       </TableCell>
       <TableCell>
         <Received charge={charge} pencil={pencils.receipts} />
@@ -277,10 +300,11 @@ export function GroupRow({
   onFold,
 }: GroupRowProps): ReactElement {
   const { open, toggle } = useActions();
+  const ledger = useLedger();
   const row = useInSight(current);
   const ids = rows.map(({ id }) => id);
   const all = ids.length > 0 && ids.every((id) => picked.includes(id));
-  const name = enrollment ? enrollmentTitle(enrollment) : copyPt.ledgerNoEnrollment;
+  const name = enrollment ? enrollmentTitle(enrollment, ledger) : copyPt.ledgerNoEnrollment;
   return (
     <TableRow data-group interactive={false} ref={row} selected={current}>
       <TableCell>
@@ -364,6 +388,16 @@ function GroupFacts({
         {formatMessage(copyPt.inicioAnswerMonths, date(enrollment.start), date(enrollment.end))}
       </Ink>
     </>
+  );
+}
+
+/** Where the tuition of an enrollment ends, said as quietly as possible. */
+export function OthersRow(): ReactElement {
+  return (
+    <TableRow data-others interactive={false}>
+      <TableCell />
+      <TableCell colSpan={COLUMNS - 1}>{copyPt.ledgerOtherCharges}</TableCell>
+    </TableRow>
   );
 }
 

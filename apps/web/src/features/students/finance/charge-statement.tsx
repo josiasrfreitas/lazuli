@@ -13,6 +13,7 @@ import copyPt from "../../../i18n/pt";
 import { RefundFacts } from "./refund-facts";
 import { ReceiptProofs } from "./receipt-proofs";
 import { useLedger } from "./store";
+import { ROW_LABEL } from "./texts";
 import styles from "./panel.module.css";
 
 type Payment = StudentLedger["details"]["payments"][string];
@@ -22,16 +23,6 @@ type Returned = Pick<Recorded, "on" | "cents"> & Partial<Recorded>;
 export type UndoRefund = (refund: { id: string; receiptId: string }) => void;
 type Came = { id: string; on: string; method: string | null; cents: number; returned: Returned[] };
 type Kind = Exclude<StatementRow["kind"], "received" | "returned">;
-const LABEL: Record<Kind, string> = {
-  agreed: copyPt.agreed,
-  discount: copyPt.ledgerDiscountRow,
-  punctual: copyPt.ledgerPunctualityTerm,
-  credit: copyPt.ledgerCredit,
-  lateFee: copyPt.payLateFee,
-  interest: copyPt.interestCharges,
-  forgiven: copyPt.ledgerForgiven,
-  canceled: copyPt.cancelledFeminine,
-};
 const FIRST = new Set<StatementRow["kind"]>(["agreed", "discount", "punctual", "credit"]);
 const sum = (rows: readonly { cents: number }[]): number =>
   rows.reduce((total, { cents }) => total + cents, 0);
@@ -61,7 +52,7 @@ type Ways = {
   onUndoRefund?: UndoRefund | undefined;
 };
 const line = ({ kind, cents }: { kind: Kind; cents: number }): ReactElement => (
-  <Entry key={kind} label={LABEL[kind]}>
+  <Entry key={kind} label={ROW_LABEL[kind]}>
     {kind === "agreed" ? money(cents) : signed(cents)}
   </Entry>
 );

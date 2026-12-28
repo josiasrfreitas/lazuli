@@ -23,6 +23,7 @@ const ENROLLMENT = {
   endedOn: null,
   agreed: true,
   classes: [ROOM],
+  semesters: ["2026.1"],
 };
 const BOOK = { enrollmentId: "stay", name: "Livro 2", code: "E2", stageId: "stage" };
 const row = (patch: Partial<ContractRow> = {}): ContractRow =>
@@ -120,7 +121,7 @@ for (const [status, label] of [
   });
 
 void it("the follow-up shows only the enrollments with something to renew or to buy", () => {
-  const other = row({ id: "old", enrollment: { ...ENROLLMENT, id: "old", start: "2025-08-01" } });
+  const other = row({ id: "old", enrollment: { ...ENROLLMENT, id: "old", semesters: ["2025.2"] } });
   const { text } = show([row({ renewalPending: true }), other], true);
   assert.match(text, /Matrícula 2026\.1/u);
   assert.doesNotMatch(text, /Matrícula 2025\.2/u);

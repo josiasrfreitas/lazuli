@@ -19,7 +19,7 @@ export const contractEditsOf = ({ details }: Pick<Ledger, "details">): ContractE
 
 export function contractEditWords(ledger: Ledger, { enrollmentId, reason }: ContractEdit): string {
   const enrollment = ledger.enrollments.find(({ id }) => id === enrollmentId);
-  const title = enrollment ? enrollmentTitle(enrollment) : copyPt.contract;
+  const title = enrollment ? enrollmentTitle(enrollment, ledger) : copyPt.contract;
   return withReason(formatMessage(copyPt.ledgerContractEdited, title), reason);
 }
 

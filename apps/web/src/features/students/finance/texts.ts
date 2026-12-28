@@ -1,3 +1,4 @@
+import { assumedSemesterNames, semestersOf } from "@lazuli/domain/registration-semesters";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
   TERM_NAMES,
@@ -6,7 +7,6 @@ import {
   monthsBetween,
   receivedOf,
   sameFacts,
-  semesterOf,
   type Charge,
   type LedgerChange,
   type LedgerEnrollment,
@@ -15,6 +15,7 @@ import {
   type LedgerTerms,
   type Postponed,
   type TermName,
+  type StatementRow,
 } from "@lazuli/domain/student-ledger";
 export { addMonths } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
@@ -49,11 +50,38 @@ export function nameOf({ kind, description }: Pick<Charge, "kind" | "description
 export function chargeLabel(charge: Charge): string {
   return formatMessage(copyPt.formatOf3, nameOf(charge), date(charge.due));
 }
-export function enrollmentName({ start }: Pick<LedgerEnrollment, "start">): string {
-  return semesterOf(start);
+type Period = Pick<LedgerEnrollment, "start" | "end">;
+/** "2026.1", "2026.1 e 2026.2" or, with more of them, "2026.1 a 2027.1". */
+export function semesterWords(period: Period & { semesters: readonly string[] }): string {
+  const names = period.semesters.length > 0 ? period.semesters : assumedSemesterNames(period);
+  const [first, last] = [names[0]!, names.at(-1)!];
+  if (names.length === 1) return first;
+  return formatMessage(
+    names.length === 2 ? copyPt.ledgerTwoNames : copyPt.ledgerNameSpan,
+    first,
+    last,
+  );
 }
-export function enrollmentTitle(enrollment: Pick<LedgerEnrollment, "start">): string {
-  return formatMessage(copyPt.formatEnrollment, enrollmentName(enrollment));
+export const semestersTitle = (period: Parameters<typeof semesterWords>[0]): string =>
+  formatMessage(copyPt.formatEnrollment, semesterWords(period));
+
+export type Naming = Pick<Ledger, "classes" | "semesters"> & {
+  details: Pick<Ledger["details"], "semesters">;
+};
+type Named = Period & Pick<LedgerEnrollment, "id" | "classes">;
+/** By its semesters; one that nobody saved yet has the ones it is going to be saved with. */
+export function enrollmentName(enrollment: Named, ledger: Naming): string {
+  const { id, start, end, classes } = enrollment;
+  const classSemesterIds = classes.flatMap(
+    ({ classId }) => ledger.classes.find((row) => row.id === classId)?.semesterId ?? [],
+  );
+  const semesters =
+    ledger.details.semesters[id] ??
+    semestersOf({ start, end, classSemesterIds }, ledger.semesters).map(({ name }) => name);
+  return semesterWords({ start, end, semesters });
+}
+export function enrollmentTitle(enrollment: Named, ledger: Naming): string {
+  return formatMessage(copyPt.formatEnrollment, enrollmentName(enrollment, ledger));
 }
 /** Why the discounts do not fit in the tuition. */
 export function tooMuchWords({ term, monthly }: TooMuch): string {
@@ -243,7 +271,7 @@ function togetherLines(pairs: Pair[]): Line[] {
     : lines;
 }
 /** What a saved change did, value by value: the one there was and the one there is. */
-export function changeLines(change: LedgerChange): Line[] {
+export function changeLines(change: LedgerChange, ledger: Naming): Line[] {
   const alike = new Map<string, Pair[]>();
   for (const pair of change.charges) {
     const key = likeness(pair) ?? pair.id;
@@ -253,7 +281,7 @@ export function changeLines(change: LedgerChange): Line[] {
     ...change.enrollments.flatMap(({ id, before, after }) => {
       const known = after ?? before;
       if (!known || sameFacts(before, after)) return [];
-      return differences({ id, what: enrollmentTitle(known) }, [
+      return differences({ id, what: enrollmentTitle(known, ledger) }, [
         before && enrollmentFields(before),
         after && enrollmentFields(after),
       ]);
@@ -274,3 +302,15 @@ export function otherLines({ others }: Pick<Ledger["changes"][number], "others">
     ),
   );
 }
+
+/** Each part of the sum of a charge, in its panel and beside its price in the list. */
+export const ROW_LABEL = {
+  agreed: copyPt.agreed,
+  discount: copyPt.ledgerDiscountRow,
+  punctual: copyPt.ledgerPunctualityTerm,
+  credit: copyPt.ledgerCredit,
+  lateFee: copyPt.payLateFee,
+  interest: copyPt.interestCharges,
+  forgiven: copyPt.ledgerForgiven,
+  canceled: copyPt.cancelledFeminine,
+} as const satisfies Partial<Record<StatementRow["kind"], string>>;

@@ -20,6 +20,7 @@ const UUID_ENTITY_EXCEPTIONS = new Set([
   "ChatSettings",
   "RateLimit",
   "RegistrationEnrollment",
+  "RegistrationSemester",
   "Session",
   "StudentLedgerChange",
   "StudentLedgerCommand",

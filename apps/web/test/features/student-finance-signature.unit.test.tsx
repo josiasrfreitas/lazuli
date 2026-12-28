@@ -56,7 +56,7 @@ const text = (): string => said(panel());
 const earlierOne = (): Promise<void> =>
   settle(() =>
     [...document.querySelectorAll("tbody button")]
-      .find((item) => said(item).startsWith("Matrícula 2025.2"))!
+      .find((item) => said(item).startsWith("Matrícula 2025.2 e 2026.1"))!
       .dispatchEvent(new globalThis.window.MouseEvent("click", { bubbles: true })),
   );
 const sign = async (day: string): Promise<void> => {

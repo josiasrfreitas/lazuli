@@ -28,8 +28,9 @@ type PanelProps = {
   aside?: ReactNode;
   /** A choice that goes with the button, so it never hides below the fold. */
   extra?: ReactNode;
-  /** "narrow" closes only where the panel covers the list. */
-  closable?: boolean | "narrow";
+  closable?: boolean;
+  /** Where closing it goes: back to the enrollment in course, or to the list alone. */
+  leaves?: "home" | "closed";
   /** Tasks that are not saved yet say so beside their button. */
   saves?: boolean;
   /** Takes the whole screen of a phone, with the sentence among the choices. */
@@ -60,7 +61,7 @@ const isLeaving = (event: KeyboardEvent): boolean =>
 /** One task at a time, always with the list beside it showing the result. */
 export function Panel(props: PanelProps): ReactElement {
   const { title, note, children, sentence, ready = true, onSubmit, closable = true } = props;
-  const { whole, saves } = props;
+  const { whole, saves, leaves = "home" } = props;
   const { open, saving, readOnly, dismiss } = useStore();
   const failure = useFailure();
   const blocked = readOnly && !saves;
@@ -83,7 +84,7 @@ export function Panel(props: PanelProps): ReactElement {
       }}
       onKeyDown={(event) => {
         if (isTaken(event)) changed();
-        if (closable && isLeaving(event)) open({ kind: "home" });
+        if (closable && isLeaving(event)) open({ kind: leaves });
       }}
       onSubmit={submit}
     >
@@ -92,7 +93,7 @@ export function Panel(props: PanelProps): ReactElement {
           <h2>{title}</h2>
           {note ? <p>{note}</p> : null}
         </div>
-        {closable ? <Close isNarrow={closable === "narrow"} /> : null}
+        {closable ? <Close leaves={leaves} /> : null}
       </header>
       <div className={styles.body}>
         {children}
@@ -107,13 +108,12 @@ export function Panel(props: PanelProps): ReactElement {
   );
 }
 
-function Close({ isNarrow }: { isNarrow: boolean }): ReactElement {
+function Close({ leaves }: { leaves: "home" | "closed" }): ReactElement {
   const { open } = useStore();
   return (
     <Button
       aria-label={copyPt.close}
-      onClick={() => open({ kind: "home" })}
-      render={<button className={isNarrow ? styles.narrow : undefined} type="button" />}
+      onClick={() => open({ kind: leaves })}
       size="icon-sm"
       type="button"
       variant="ghost"

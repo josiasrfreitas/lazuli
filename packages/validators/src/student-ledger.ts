@@ -226,6 +226,11 @@ const ledgerDetailsSchema = z
     payer: payerSchema.nullable(),
     /** The student's situation, which ending an enrollment can change. */
     status: studentStatusSchema,
+    /**
+     * By enrollment: the names of its semesters, oldest first. Without any, it is from before the
+     * school registered them.
+     */
+    semesters: z.record(id, z.array(z.string())),
     /** By class stay. */
     openStays: z.record(id, openStaySchema),
     /**
@@ -465,7 +470,11 @@ export const studentLedgerSchema = z
     /** Oldest first. */
     changes: z.array(ledgerChangeSchema),
     /** What the panels offer, so opening one asks nothing from the server. */
-    classes: z.array(z.object({ id, name: z.string() }).strict()),
+    classes: z.array(z.object({ id, name: z.string(), semesterId: id }).strict()),
+    /** For the name of an enrollment that nobody saved yet. */
+    semesters: z.array(
+      z.object({ id, name: z.string(), start: civilDateSchema, end: civilDateSchema }).strict(),
+    ),
     methods: z.array(
       z
         .object({

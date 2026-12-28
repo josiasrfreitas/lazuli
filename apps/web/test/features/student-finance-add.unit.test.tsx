@@ -232,7 +232,7 @@ void test("a book sold from an enrollment goes to it, and can still go to anothe
     search: `?material=vender&matricula=${next.contractId}`,
   });
   await waitFor("the price", () => fieldOf("Preço do livro").value.includes("300,00"));
-  assert.match(said(panel()), /2027\.2, 11\/08\/2027/u);
+  assert.match(said(panel()), /2027\.2 e 2028\.1, 11\/08\/2027/u);
   const { charges } = await send(books.sent);
   assert.equal(charges.put[0]!.enrollmentId, next.id);
 });

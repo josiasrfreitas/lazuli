@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@lazuli/db";
+import { semestersOf } from "@lazuli/domain/registration-semesters";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { holdsBack } from "@lazuli/domain/student-ledger";
 import type { LedgerCharge, LedgerEnrollment, StudentLedger } from "@lazuli/validators";
@@ -131,6 +132,23 @@ function creditsOf({ holdings }: LedgerRows, frame: Frame): LedgerEnrollment["cr
     .toSorted((left, right) => left.from.localeCompare(right.from));
 }
 
+/** The ones on record; a contract nobody recorded an enrollment of has them worked out here. */
+function semestersIn(
+  { registrations, stays, semesters }: LedgerRows,
+  enrollments: LedgerEnrollment[],
+): StudentLedger["details"]["semesters"] {
+  const saved = new Map(registrations.map((row) => [row.id, row.semesters]));
+  const semesterOf = new Map(stays.map((stay) => [stay.id, stay.semesterId]));
+  return Object.fromEntries(
+    enrollments.map(({ id, start, end, classes }) => {
+      const known = saved.get(id) ?? [];
+      const classSemesterIds = classes.flatMap((stay) => semesterOf.get(stay.id) ?? []);
+      const names = semestersOf({ start, end, classSemesterIds }, semesters);
+      return [id, known.length > 0 ? known : names.map(({ name }) => name)];
+    }),
+  );
+}
+
 /** A class with no contract at all is an enrollment of its own, waiting for the agreement. */
 function classOnly(stay: StayRow, risk: boolean): LedgerEnrollment {
   return {
@@ -230,11 +248,12 @@ export function buildLedger(
     version: versionOf(facts),
     ...facts,
     timelines,
-    details: ledgerDetails(
-      rows,
-      new Map(rows.contracts.map((row) => [row.id, enrollmentIdOf(row)])),
-    ),
+    details: {
+      ...ledgerDetails(rows, new Map(rows.contracts.map((row) => [row.id, enrollmentIdOf(row)]))),
+      semesters: semestersIn(rows, enrollments),
+    },
     classes: rows.classes,
+    semesters: rows.semesters,
     methods: rows.methods,
     cardFees: rows.cardRates
       ? readMaterialCardFeeRates(rows.cardRates.byTimes, rows.cardRates.pct)

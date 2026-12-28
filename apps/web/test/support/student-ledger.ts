@@ -84,6 +84,7 @@ export function studentLedger(
     details: {
       payer: null,
       status: "ACTIVE",
+      semesters: { [ENROLLMENT]: ["2026.2"] },
       openStays: {},
       returnsTo: {},
       endedElsewhere: [],
@@ -100,6 +101,7 @@ export function studentLedger(
     },
     changes: [],
     classes: [],
+    semesters: [],
     methods: [{ code: "PIX", name: "Pix", credit: false }],
     ...patch,
   };

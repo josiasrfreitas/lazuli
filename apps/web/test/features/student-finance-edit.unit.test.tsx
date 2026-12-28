@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { NOTHING_SETTLED, type Charge } from "@lazuli/domain/student-ledger";
 import type { SaveStudentLedgerInput, StudentLedger } from "@lazuli/validators";
-import { press, settle, waitFor, type Answer } from "../support/trpc-dom.js";
+import { press, settle, type as write, waitFor, type Answer } from "../support/trpc-dom.js";
 import {
   calls,
   closePage,
@@ -217,7 +217,7 @@ void test("a contract changed after it was signed says so, with what was signed"
   assert.match(said(panel()), /12 parcelas, R\$ 3\.000,00 no total, até 10\/08\/2027/u);
 });
 
-const ROOM = { id: chargeId(51), name: "Turma A" };
+const ROOM = { id: chargeId(51), name: "Turma A", semesterId: chargeId(52) };
 const chooseRoom = async (): Promise<void> => {
   await settle(() => panel().querySelector<HTMLInputElement>("input[name=ledger-class]")!.focus());
   await waitFor("the classes", () => document.querySelector("[role=option]") !== null);
@@ -365,4 +365,48 @@ void test("a new charge left half typed waits in the page until it is launched o
   await settle(() => press("Fechar"));
   await add();
   assert.doesNotMatch(said(panel()), /Ficou guardado/u);
+});
+
+void test("the panel of the enrollment closes, and choosing the enrollment opens it again", async () => {
+  await openPage(() => studentLedger());
+  assert.match(said(panel()), /Matrícula 2026\.2/u);
+  await settle(() => press("Fechar"));
+  assert.equal(document.querySelector("aside"), null);
+  await settle(() => press("Matrícula 2026.210/08/2026 a 10/08/2027"));
+  assert.match(said(panel()), /Matrícula 2026\.2/u);
+});
+
+const lines = (): string[] =>
+  [...document.querySelectorAll("tbody tr:not([data-group])")].map((row) => said(row));
+
+void test("the tuition comes first, and a quiet line tells it from the other charges", async () => {
+  const book = tuition(4, { due: "2026-12-15", kind: "MATERIAL", description: "Livro 1" });
+  await openPage(() => studentLedger([book, ...OPEN]));
+  assert.equal(lines()[3], "Outras cobranças");
+  assert.match(lines()[4]!, /^Livro/u);
+  await closePage();
+  for (const only of [[book], OPEN]) {
+    await openPage(() => studentLedger(only));
+    assert.equal(lines().includes("Outras cobranças"), false);
+    await closePage();
+  }
+});
+
+void test("a payment method is created from the menu, and the receipts offer it", async () => {
+  const sent: object[] = [];
+  await openPage(() => studentLedger(), {
+    onWrite: (path, input) => {
+      sent.push([path, input]);
+      return { data: { code: "CUSTOM_1", name: "Cheque", allowsExternalInstallments: false } };
+    },
+  });
+  await settle(() => press("Outras ações"));
+  await settle(() => press("Criar forma de pagamento"));
+  await waitFor("the window", () => document.querySelector("[name=payment-method-name]") !== null);
+  await settle(() => write("[name=payment-method-name]", "cheque"));
+  await settle(() =>
+    document.querySelector<HTMLInputElement>("[name=payment-method-name]")!.form!.requestSubmit(),
+  );
+  await waitFor("the end", () => document.querySelector("[name=payment-method-name]") === null);
+  assert.deepEqual(sent, [["finance.createPaymentMethod", { name: "Cheque" }]]);
 });

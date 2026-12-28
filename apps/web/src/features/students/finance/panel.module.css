@@ -528,9 +528,3 @@
     animation: none;
   }
 }
-
-@media (min-width: 64.0625rem) {
-  .narrow {
-    display: none;
-  }
-}

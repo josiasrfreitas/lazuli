@@ -15,7 +15,7 @@ import {
 } from "@lazuli/domain/student-ledger";
 import copyPt from "../../../i18n/pt";
 import { Choice, Pick } from "./inputs";
-import { COLUMNS, ChargeRow, GroupRow, WaitingRows, settledOf } from "./statement-rows";
+import { COLUMNS, ChargeRow, GroupRow, OthersRow, WaitingRows, settledOf } from "./statement-rows";
 import { UndoNegotiation, negotiationWords, negotiationsOf } from "./negotiations";
 import { contractEditWords, contractEditsOf } from "./contract-edits";
 import { useLedger, useStore } from "./store";
@@ -56,6 +56,13 @@ function isShown(
   if (filter === "paid") return status === "paid";
   return status === "late" || status === "open" || status === "partial";
 }
+
+const isTuition = ({ kind }: Charge): boolean => kind === "TUITION";
+/** In an enrollment, its tuition and then the rest: books, fees and what was charged once. */
+const tuitionFirst = (rows: readonly Charge[]): Charge[] => [
+  ...rows.filter((row) => isTuition(row)),
+  ...rows.filter((row) => !isTuition(row)),
+];
 
 /** Everything the list draws, worked out once for each saved state, proposal and filter. */
 function groupsOf(input: {
@@ -99,10 +106,7 @@ function groupsOf(input: {
     groups: [
       ...(loose.length > 0 ? [group(null, loose)] : []),
       ...enrollments.map((item) =>
-        group(
-          item,
-          visible.filter(({ enrollmentId }) => enrollmentId === item.id),
-        ),
+        group(item, tuitionFirst(visible.filter(({ enrollmentId }) => enrollmentId === item.id))),
       ),
     ],
   };
@@ -221,8 +225,8 @@ export function Statement(): ReactElement {
               <TableHead className="w-10" />
               <TableHead>{copyPt.charge}</TableHead>
               <TableHead className="w-28">{copyPt.dueDate}</TableHead>
-              <TableHead className="w-36 text-right">{copyPt.amount}</TableHead>
-              <TableHead className="w-52 pl-6">{copyPt.received}</TableHead>
+              <TableHead className="w-44 text-right">{copyPt.amount}</TableHead>
+              <TableHead className="w-48 pl-6">{copyPt.received}</TableHead>
               <TableHead className="w-48">{copyPt.status}</TableHead>
             </TableRow>
           </TableHeader>
@@ -271,22 +275,28 @@ function Groups({
         />
         {closed
           ? null
-          : rows.map((row) => {
+          : rows.map((row, index) => {
               const was = before.get(row.id);
+              const previous = rows[index - 1];
+              const parts = enrollment && previous && isTuition(previous) && !isTuition(row);
               return (
-                <ChargeRow
-                  charge={row}
-                  chosen={picked.includes(row.id)}
-                  current={target.kind === "charge" && target.id === row.id && picked.length === 0}
-                  account={accountOf(gone.has(row.id) ? saved : view, row)}
-                  gone={gone.has(row.id)}
-                  key={row.id}
-                  place={gone.has(row.id) ? undefined : places[row.id]}
-                  proposing={proposal !== null}
-                  today={today}
-                  was={was}
-                  wasAccount={was && accountOf(saved, was)}
-                />
+                <Fragment key={row.id}>
+                  {parts ? <OthersRow /> : null}
+                  <ChargeRow
+                    charge={row}
+                    chosen={picked.includes(row.id)}
+                    current={
+                      target.kind === "charge" && target.id === row.id && picked.length === 0
+                    }
+                    account={accountOf(gone.has(row.id) ? saved : view, row)}
+                    gone={gone.has(row.id)}
+                    place={gone.has(row.id) ? undefined : places[row.id]}
+                    proposing={proposal !== null}
+                    today={today}
+                    was={was}
+                    wasAccount={was && accountOf(saved, was)}
+                  />
+                </Fragment>
               );
             })}
         {!closed && rows.length === 0 ? (
