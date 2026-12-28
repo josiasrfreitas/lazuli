@@ -164,3 +164,37 @@ void it("never reads the word professor as the first name of a provisional recor
   assert.equal(people.containsName("receita_por_professor"), false);
   assert.equal(people.containsName("total_marina"), true);
 });
+
+void it("keeps an unmatched full name together without offering unrelated records", () => {
+  const book = createAliasBook();
+  const people = new Aliases(
+    book,
+    new Map([
+      ["a", { name: "Bianca Almeida", kind: "ALUNO" }],
+      ["b", { name: "Sofia Pereira", kind: "ALUNO" }],
+    ]),
+  );
+  assert.match(
+    people.mask("Quanto Bianca Pereira deve?"),
+    /^Quanto PESSOA_NAO_LOCALIZADA_\d+ deve\?$/u,
+  );
+  assert.equal(book.mentions.size, 0);
+  assert.match(people.mask("Bianca e Sofia"), /^ALUNO_\d+ e ALUNO_\d+$/u);
+  assert.match(people.mask("Bianca Almeida"), /^ALUNO_\d+$/u);
+});
+
+void it("resolves a return to a previously named class without replacing stage codes", () => {
+  const people = new Aliases(
+    createAliasBook(),
+    new Map([
+      ["a", { name: "Z8-SEG-11:00", kind: "TURMA" }],
+      ["b", { name: "Z8-QUA-10:00", kind: "TURMA" }],
+    ]),
+  );
+  assert.equal(people.mask("Volte à Z8"), "Volte à Z8");
+  const token = people.mask("Z8-SEG-11:00");
+  assert.equal(people.mask("Volte à Z8"), "Volte à " + token);
+  assert.equal(people.mask("Todas de Z8"), "Todas de Z8");
+  people.mask("Z8-QUA-10:00");
+  assert.match(people.mask("Volte à Z8"), /PESSOA_AMBIGUA_/u);
+});

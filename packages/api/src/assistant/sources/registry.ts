@@ -145,6 +145,21 @@ async function execute(
   );
 }
 
+// Count only the selected, projected references. A person can appear on many
+// rows, and a missing reference is not another person.
+function distinctPeople(source: Source, rows: Row[]): string[] {
+  const counts: string[] = [];
+  for (const [key, column] of Object.entries(source.columns)) {
+    if (column.filter !== "person") continue;
+    const values = rows.map((row) => row[key]).filter((value) => typeof value === "string");
+    const count = new Set(values).size;
+    if (count && count < rows.length) counts.push(key + "=" + String(count));
+  }
+  return counts.length > 0
+    ? ["Pessoas distintas por coluna, sem nulos: " + counts.join(", ") + "."]
+    : [];
+}
+
 export async function querySource(
   { tx, session }: { tx: TransactionClient; session: Session },
   { source, request }: { source: Source; request: Request },
@@ -207,7 +222,7 @@ export async function querySource(
       total: rows.length,
       cut: false,
       filters,
-      meaning: [source.meaning, ...notes].join(" "),
+      meaning: [source.meaning, ...notes, ...distinctPeople(visible, rows)].join(" "),
     },
   };
 }

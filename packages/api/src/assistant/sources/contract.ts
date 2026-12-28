@@ -126,7 +126,8 @@ export type References = {
   equivalentPerson?(token: string, role: string): string | undefined;
   personRef(value: string): string | undefined | null;
   matchesName(value: Cell, term: string, prefix: boolean): boolean;
-  stages: ReadonlyMap<string, string>;
+  /** Local exact lookup only. Never expose free-form titles in results or suggestions. */
+  stages: Map<string, string>;
 };
 export type ReadContext = {
   /** Exact authorized ids by source column; final row selection still applies. */

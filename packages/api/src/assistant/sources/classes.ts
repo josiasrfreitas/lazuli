@@ -60,6 +60,38 @@ async function teacherReferences(
   );
 }
 
+// Use one bounded aggregate across all start dates, with the same pause and exit
+// rules as today's roster. A class without a future start keeps today's count.
+async function futureOccupancy(
+  { tx, now, columns }: ReadContext,
+  rows: { id: string; start: string | null }[],
+): Promise<Map<string, number>> {
+  const today = saoPauloDateOnly(now);
+  const dates = new Map<string, string[]>();
+  if (columns.has("vagas") || columns.has("alunos")) {
+    for (const { id, start } of rows) {
+      if (!start || start <= today) continue;
+      const ids = dates.get(start) ?? [];
+      ids.push(id);
+      dates.set(start, ids);
+    }
+  }
+  if (dates.size === 0) return new Map();
+  const counts = await tx.enrollment.groupBy({
+    by: ["classId"],
+    where: {
+      OR: [...dates].map(([date, ids]) => ({
+        classId: { in: ids },
+        ...enrolledOn(new Date(date)),
+      })),
+    },
+    _count: { _all: true },
+  });
+  const occupied = new Map([...dates.values()].flat().map((id) => [id, 0]));
+  for (const row of counts) occupied.set(row.classId, row._count._all);
+  return occupied;
+}
+
 /** Student reads use just the classes behind the selected enrollments. */
 export async function classRows(
   context: ReadContext,
@@ -100,8 +132,13 @@ export async function classRows(
     const fallback = row.semester.deletedAt ? null : row.semester.startDate;
     return (row.startDate ?? fallback)?.toISOString().slice(0, dateLength) ?? null;
   };
+  const future = await futureOccupancy(
+    context,
+    rows.map((row) => ({ id: row.id, start: startDay(row) })),
+  );
   return rows.map((row) => {
-    const vacancies = Math.max(0, row.capacity - row._count.enrollments);
+    const occupied = future.get(row.id) ?? row._count.enrollments;
+    const vacancies = Math.max(0, row.capacity - occupied);
     const days = new Set(row.scheduleSlots.map((slot) => weekdayNames[slot.weekday]));
     return {
       ...dateFields(startDay(row)),
@@ -112,7 +149,7 @@ export async function classRows(
       trilha: labels.track(row.sharedStageId),
       situacao: row.status,
       capacidade: row.capacity,
-      alunos: row._count.enrollments,
+      alunos: occupied,
       vagas: vacancies,
       tipo: row.scheduleType,
       formato: row.format,
@@ -129,9 +166,10 @@ export const classes: Source = {
   date: {
     column: "data",
     basis: "snapshot",
-    meaning: "Início da turma ou do semestre. Ocupação de hoje.",
+    meaning: "Início da turma ou do semestre. Ocupação hoje ou no início futuro.",
   },
-  meaning: "Turma de qualquer semestre por início da turma ou do semestre, ocupação hoje.",
+  meaning:
+    "Turma por início da turma ou semestre. Alunos e vagas hoje ou, para turmas futuras, no início.",
   paths: ["classes.list"],
   capabilities: [],
   columns: {
