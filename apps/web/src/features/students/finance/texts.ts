@@ -57,7 +57,7 @@ export function semesterWords(period: Period & { semesters: readonly string[] })
   const [first, last] = [names[0]!, names.at(-1)!];
   if (names.length === 1) return first;
   return formatMessage(
-    names.length === 2 ? copyPt.ledgerTwoNames : copyPt.ledgerNameSpan,
+    names.length === 2 ? copyPt.ledgerTwoNames : copyPt.inicioAnswerMonths,
     first,
     last,
   );

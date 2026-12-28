@@ -90,12 +90,24 @@ void it("the migration fills in what the application would, for everybody", asyn
     [{ entry: "2026-05-22", exit: "2026-06-05", half: 1 }],
   );
   await student(["2024-01-10", "2024-12-20"]);
+  // Neither dates nor class: of no semester at all, and not of every one.
+  const bare = await school.student();
+  await school.database.registration.create({ data: { studentId: bare } });
+  await settleRegistrations(school.database, [bare]);
+  assert.deepEqual(await saved(bare), []);
   const left = await saved();
   await school.database.registrationSemester.deleteMany();
   const fill = readFileSync(MIGRATION, "utf8").split("-- The ones already on record")[1]!;
   await school.database.$executeRawUnsafe(fill.slice(fill.indexOf("WITH span")));
   assert.ok(left.length > 0);
   assert.deepEqual(await saved(), left);
+});
+
+void it("a contract nobody saved the enrollment of is of the semesters until it ended", async () => {
+  const id = await school.student();
+  await school.contract(id, { term: ["2026-01-10", "2026-12-20"], endedOn: "2026-06-25" });
+  assert.deepEqual(await saved(id), []);
+  assert.deepEqual(await onPage(id), [["2026.1"]]);
 });
 
 void it("a semester registered later reaches who was already there", async () => {

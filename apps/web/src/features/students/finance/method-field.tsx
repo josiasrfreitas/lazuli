@@ -53,6 +53,8 @@ export function MethodField({
   );
 }
 
+/** Writing a name the school already has takes that one. */
+type AddedMethod = { code: string; name: string; existed: boolean };
 type NewMethod = {
   name: string;
   write: (name: string) => void;
@@ -61,8 +63,8 @@ type NewMethod = {
   add: () => void;
 };
 /** One more method of the school, which every form of this page then offers. */
-export function useNewMethod(onAdded: (method: { code: string; name: string }) => void): NewMethod {
-  const { studentId } = useLedger();
+export function useNewMethod(onAdded: (method: AddedMethod) => void): NewMethod {
+  const { methods, studentId } = useLedger();
   const utils = trpc.useUtils();
   const create = trpc.finance.createPaymentMethod.useMutation();
   const [name, setName] = useState("");
@@ -82,7 +84,7 @@ export function useNewMethod(onAdded: (method: { code: string; name: string }) =
             : now,
         );
         void utils.finance.paymentMethods.invalidate();
-        onAdded({ code, name: written });
+        onAdded({ code, name: written, existed: methods.some((row) => row.code === code) });
       },
       onError: (cause) => setError(cause.message),
     });

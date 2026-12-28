@@ -13,10 +13,13 @@ const NAME = "payment-method-name";
 
 /** The same as writing one while receiving, without any receipt to register. */
 export function MethodDialog({ onClose }: { onClose: () => void }): ReactElement {
-  const { name, write, error, pending, add } = useNewMethod((method) => {
+  const { name, write, error, pending, add } = useNewMethod(({ name: written, existed }) => {
     toastManager.add({
-      title: formatMessage(copyPt.ledgerMethodCreated, method.name),
-      type: "success",
+      title: formatMessage(
+        existed ? copyPt.ledgerMethodExisted : copyPt.ledgerMethodCreated,
+        written,
+      ),
+      type: existed ? "info" : "success",
     });
     onClose();
   });
@@ -33,6 +36,7 @@ export function MethodDialog({ onClose }: { onClose: () => void }): ReactElement
       title={copyPt.ledgerNewMethod}
     >
       <form
+        className="pt-4 pb-1"
         id={FORM_ID}
         noValidate
         onSubmit={(event) => {

@@ -37,7 +37,7 @@
 }
 
 .scroll thead th:nth-child(4) {
-  padding-right: calc(var(--beside-price) + 1.25rem);
+  padding-right: calc(var(--beside-price) + 0.875rem);
 }
 
 .scroll td {

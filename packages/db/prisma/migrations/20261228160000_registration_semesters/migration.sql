@@ -33,8 +33,10 @@ WITH span AS (
   WHERE reg.deleted_at IS NULL
 ), pair AS (
   SELECT span.id, period.id AS semester_id, period.start_date,
-    coalesce(greatest(0, least(span.last_day, period.end_date)
-      - greatest(span.first_day, period.start_date) + 1), 0) AS shared,
+    -- Without both dates there is nothing to measure: least and greatest would skip the missing one.
+    CASE WHEN span.first_day IS NULL OR span.last_day IS NULL THEN 0
+      ELSE greatest(0, least(span.last_day, period.end_date)
+        - greatest(span.first_day, period.start_date) + 1) END AS shared,
     period.end_date - period.start_date + 1 AS length,
     coalesce(period.end_date >= span.first_day AND period.start_date <= span.last_day, false) AS reached,
     EXISTS (SELECT 1 FROM "registration_enrollments" link

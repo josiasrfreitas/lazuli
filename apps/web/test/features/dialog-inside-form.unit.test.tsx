@@ -187,7 +187,10 @@ void test("a month put off waits while the contract is open, and follows what ch
   await editorOpen();
   await submitEditor();
   assert.equal(sent.length, 0);
-  await settle(() => press("Fechar"));
+  // The panel behind has a way of closing too.
+  await settle(() =>
+    document.querySelector<HTMLElement>("[role=dialog] [aria-label=Fechar]")!.click(),
+  );
   await waitFor("the window goes", () => !document.querySelector("[role=dialog]"));
   assert.equal(said(panel()), waiting);
   assert.equal(said(document.querySelector("tbody")), listed);

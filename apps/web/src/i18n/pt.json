@@ -9227,10 +9227,9 @@
   "ledgerForgivenRest": "{0} dispensados",
   "ledgerDidChooseClass": "{0} na turma {1}, desde {2}",
   "ledgerTwoNames": "{0} e {1}",
-  "ledgerNameSpan": "{0} a {1}",
   "ledgerNewMethod": "Criar forma de pagamento",
   "ledgerMethodCreated": "Forma de pagamento criada: {0}.",
+  "ledgerMethodExisted": "A escola já tem a forma de pagamento {0}.",
   "ledgerNewMethodNote": "Ela passa a aparecer em todos os recebimentos da escola.",
-  "ledgerCreateMethod": "Criar",
-  "ledgerOtherCharges": "Outras cobranças"
+  "ledgerCreateMethod": "Criar"
 }

@@ -396,7 +396,7 @@ export function OthersRow(): ReactElement {
   return (
     <TableRow data-others interactive={false}>
       <TableCell />
-      <TableCell colSpan={COLUMNS - 1}>{copyPt.ledgerOtherCharges}</TableCell>
+      <TableCell colSpan={COLUMNS - 1}>{copyPt.otherCharges}</TableCell>
     </TableRow>
   );
 }
