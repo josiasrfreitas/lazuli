@@ -964,7 +964,7 @@ void it("sends each question with the model and effort chosen when it was asked,
   waiting.shift()?.();
   await until(() => host.textContent.includes("Pronto."));
   assert.deepEqual(asked, [["gpt-6.1-terra", "low"]]);
-  assert.deepEqual(answers(), ["GPT 6.1 Terra · Rápido"]);
+  assert.deepEqual(answers(), ["GPT 6.1 Terra · Baixo"]);
   act(() => root.unmount());
   host.remove();
 });

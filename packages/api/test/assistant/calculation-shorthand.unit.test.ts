@@ -147,3 +147,86 @@ void it("keeps a later column whose own name ends like the right side of a join"
   const [, direct] = normalizeSteps([join, own], tables) as { column: string }[];
   assert.equal(direct?.column, tables[1]!.name + "_valor_reais");
 });
+
+function table(name: string, rows: Result["rows"]): Result {
+  const columns = Object.entries(rows[0] ?? {}).map(([column, value]) => ({
+    name: column,
+    type: typeof value === "number" ? ("number" as const) : ("text" as const),
+  }));
+  return { name, filters: {}, cut: false, total: rows.length, columns, rows };
+}
+function classes(): Results {
+  return new Map([
+    [
+      "r1",
+      table("lista_aulas", [
+        { turma: "T1", situacao: "dada", aulas: 1 },
+        { turma: "T2", situacao: "dada", aulas: 2 },
+        { turma: "T2", situacao: "cancelada", aulas: 4 },
+      ]),
+    ],
+    [
+      "r2",
+      table("lista_turmas", [
+        { turma: "T1", situacao: "aberta", semestre: "2026.2" },
+        { turma: "T2", situacao: "fechada", semestre: "2026.2" },
+      ]),
+    ],
+  ]);
+}
+const cross = { op: "join", right: "r2", by: ["turma"] };
+void it("reads a column named after the list it came from, on either side of a join", async () => {
+  const result = await run(classes(), [
+    cross,
+    { op: "filter", column: "r1_situacao", test: "eq", value: "dada" },
+    { op: "filter", column: "r2_semestre", test: "eq", value: "2026.2" },
+    { op: "group", by: ["r1_situacao", "r2_turma"], metrics: { total: "sum:r1_aulas" } },
+    { op: "sort", column: "r2_turma", direction: "desc" },
+  ]);
+  assert.deepEqual(result.rows, [
+    { situacao: "dada", turma: "T2", total: 2 },
+    { situacao: "dada", turma: "T1", total: 1 },
+  ]);
+  const right = await run(classes(), [
+    cross,
+    { op: "filter", column: "r2_situacao", test: "eq", value: "fechada" },
+    { op: "group", by: [], metrics: { total: "sum:aulas" } },
+  ]);
+  assert.deepEqual(right.rows, [{ total: 6 }]);
+});
+void it("still asks which side a repeated column is when nothing says it", async () => {
+  await assert.rejects(
+    run(classes(), [cross, { op: "filter", column: "situacao", test: "eq", value: "dada" }]),
+    /r2_situacao.*r1_situacao/u,
+  );
+  // After the group the source's own column is gone: the name cannot mean the new metric.
+  await assert.rejects(
+    run(classes(), [
+      cross,
+      { op: "group", by: ["turma"], metrics: { aulas: "count" } },
+      { op: "sort", column: "r1_aulas" },
+    ]),
+    /Use colunas/u,
+  );
+});
+void it("takes totals without a source, and one-row results as the number they hold", async () => {
+  const one = new Map([["r1", classes().get("r1")!]]);
+  const total = await run(one, [
+    { op: "filter", column: "turma", test: "eq", value: "T2" },
+    { op: "totals", metrics: { soma: "sum:aulas", linhas: "count" } },
+  ]);
+  assert.deepEqual(total.rows, [{ soma: 6, linhas: 2 }]);
+  const months = new Map([
+    ["r1", table("calcular", [{ contratos: 16 }])],
+    ["r2", table("calcular", [{ contratos: 44 }])],
+  ]);
+  const difference = await run(months, [
+    { op: "totals", metrics: { abril: "r1:contratos", maio: "r2:contratos" } },
+    { op: "formula", name: "diferenca", expression: "maio - abril" },
+  ]);
+  assert.deepEqual(difference.rows, [{ abril: 16, maio: 44, diferenca: 28 }]);
+  await assert.rejects(
+    run(classes(), [{ op: "totals", metrics: { dadas: "r1:aulas", turmas: "r2:count" } }]),
+    /Passo 1/u,
+  );
+});

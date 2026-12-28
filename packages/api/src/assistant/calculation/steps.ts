@@ -41,6 +41,7 @@ import {
   num,
 } from "./metrics.js";
 import { matchesFilter, onBusinessDay, validateFilter } from "./filter.js";
+import { joinedMeasures, type JoinMeasures } from "./joined-measures.js";
 import { validate, arithmeticValue, parseArithmetic } from "./shorthand.js";
 const maxRows = 30_000;
 const maxColumns = 256;
@@ -72,9 +73,15 @@ export function steps(
     tables,
     signal,
     groupFilters,
-  }: { tables: Result[]; signal: AbortSignal | undefined; groupFilters: ReadonlySet<object> },
+    chosen,
+  }: {
+    tables: Result[];
+    signal: AbortSignal | undefined;
+    groupFilters: ReadonlySet<object>;
+    chosen: ReadonlySet<string>;
+  },
 ): Output {
-  const runner = new StepRunner(tables, signal);
+  const runner = new StepRunner(tables, { signal, chosen });
   for (const [index, step] of (list as Step[]).entries()) {
     signal?.throwIfAborted();
     try {
@@ -93,6 +100,8 @@ function additiveMetric(spec: string, additive: readonly string[]): boolean {
   return op === "count" || (op === "sum" && additive.includes(column ?? ""));
 }
 class StepRunner {
+  private readonly signal: AbortSignal | undefined;
+  private readonly chosen: ReadonlySet<string>;
   private readonly used = new Set<string>();
   readonly groupColumns = new Set<string>();
   private readonly descriptions = new Map<string, string>();
@@ -111,8 +120,10 @@ class StepRunner {
   private excluded = false;
   constructor(
     private readonly tables: Result[],
-    private readonly signal: AbortSignal | undefined,
+    context: { signal: AbortSignal | undefined; chosen: ReadonlySet<string> },
   ) {
+    this.signal = context.signal;
+    this.chosen = context.chosen;
     this.partial = tables.some((table) => table.partial);
     this.limited = tables.some((table) => table.limited);
     const first = tables[0]!;
@@ -164,7 +175,11 @@ class StepRunner {
         available.join(", ") +
         ". Após group só restam as chaves e métricas. Em join, colisões recebem o prefixo do id à direita.",
     );
-    rejectAmbiguous(cols, { names: available, rows: right?.rows ?? this.rows });
+    rejectAmbiguous(cols, {
+      names: available,
+      rows: right?.rows ?? this.rows,
+      chosen: this.chosen,
+    });
     return cols;
   }
 
@@ -635,28 +650,4 @@ function checkRelative(rows: Row[], step: Relative): void {
 
 function operands({ column, base }: Relative): string[] {
   return base && base !== "@prev" ? [column, base] : [column];
-}
-
-type JoinMeasures = {
-  track(matches: Row[]): void;
-  columns(extras: readonly (readonly [string, string])[]): string[];
-};
-function joinedMeasures(left: string[], right: string[] = []): JoinMeasures {
-  const seen = new Set<Row>();
-  let repeatedLeft = false;
-  let repeatedRight = false;
-  return {
-    track(matches: Row[]) {
-      repeatedLeft ||= matches.length > 1;
-      for (const match of matches) {
-        repeatedRight ||= seen.has(match);
-        seen.add(match);
-      }
-    },
-    columns(extras: readonly (readonly [string, string])[]) {
-      const kept = repeatedLeft ? [] : left;
-      if (repeatedRight) return kept;
-      return [...kept, ...extras.flatMap(([name, out]) => (right.includes(name) ? [out] : []))];
-    },
-  };
 }

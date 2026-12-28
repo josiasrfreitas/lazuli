@@ -7788,7 +7788,6 @@
   "assistantName": "Lápis",
   "assistantEffort": "Effort",
   "assistantEffortHint": "How long the model thinks before answering",
-  "assistantEffortLow": "Fast",
   "assistantIntro": "Hi, I'm Lápis! I'm Lazuli's virtual assistant. What would you like to find out today?",
   "assistantExamples": "Example questions",
   "assistantExampleOpenSlots": "Which afternoon time slots have open seats?",

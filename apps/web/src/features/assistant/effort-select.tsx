@@ -17,7 +17,7 @@ const efforts = ["low", "medium", "high"] as const satisfies readonly LapisEffor
 
 export function effortLabel(effort: LapisEffort): string {
   return {
-    low: copyPt.assistantEffortLow,
+    low: copyPt.low,
     medium: copyPt.medium,
     high: copyPt.high,
   }[effort];

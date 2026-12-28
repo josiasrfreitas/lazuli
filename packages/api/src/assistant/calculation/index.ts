@@ -7,6 +7,7 @@ import { coverage, OutOfScope, source } from "./coverage.js";
 import { steps, guide, type Output } from "./steps.js";
 import { origin, projectOrigins, joined, retainJoinMarker } from "./lineage.js";
 import { normalizeSteps, groupInputs } from "./shorthand.js";
+import { qualifyColumns } from "./qualified.js";
 import { assertStepLimits } from "./limits.js";
 import { displayGroups } from "./groups.js";
 import { additiveColumns, label, told } from "./units.js";
@@ -98,7 +99,7 @@ export async function calculate(input: Input, context: Context): Promise<Result>
       return await calculateSql(input, { tables, signal, groups: context.groups });
     assertStepLimits(tables, input.steps);
     const groupFilters = new Set<object>();
-    const list = normalizeSteps(input.steps, tables);
+    const { list, chosen } = qualifyColumns(normalizeSteps(input.steps, tables), tables);
     const inputs = groupInputs(list, { tables, results: context.results });
     if (inputs !== tables) assertStepLimits(inputs, list);
     const raw = intersect(list, { tables: inputs, groups: context.groups, groupFilters });
@@ -106,7 +107,10 @@ export async function calculate(input: Input, context: Context): Promise<Result>
       { steps: list },
       { tables: inputs, engine: selected, groups: context.groups },
     );
-    return assemble(steps(raw, { tables: inputs, signal, groupFilters }), { tables, covered });
+    return assemble(steps(raw, { tables: inputs, signal, groupFilters, chosen }), {
+      tables,
+      covered,
+    });
   } catch (error) {
     if (signal?.aborted) throw error;
     if (!(error instanceof Error)) {

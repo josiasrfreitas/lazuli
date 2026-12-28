@@ -18,7 +18,27 @@ function expand(step: JsonValue, index: number): JsonValue[] {
     (step.test === "notnull" || step.test === "isnull")
   )
     return [{ ...step, test: step.test === "notnull" ? "ne" : "eq", value: null }];
-  return expandGroup(step, index);
+  if (step.op === "formula" && Object.keys(step).toSorted().join(" ") === "expression name op")
+    return [{ op: "compute", column: step.name!, expression: step.expression! }];
+  return expandGroup(looseTotals(step), index);
+}
+/** Totals without a source are the group of everything left by the steps before. */
+function looseTotals(step: Input): Input {
+  if (step.op !== "totals" || !object(step.metrics) || Object.keys(step).length !== 2) return step;
+  const specs = Object.values(step.metrics);
+  const loose = specs.every((spec) => typeof spec === "string" && !/^r\d+\b/u.test(spec));
+  return loose ? { op: "group", by: [], metrics: step.metrics } : step;
+}
+/** `r6:contratos` can only be one number when r6 has one row. */
+function singleValue(step: JsonValue, tables: Result[]): JsonValue {
+  if (!object(step) || step.op !== "totals" || !object(step.metrics)) return step;
+  const metrics = Object.entries(step.metrics).map(([name, spec]): [string, JsonValue] => {
+    const [, id, column] = (typeof spec === "string" && /^(r\d+):(\w+)$/u.exec(spec)) || [];
+    const [row, ...others] = tables.find((table) => table.name === id)?.rows ?? [];
+    const single = !!column && !!row && others.length === 0 && typeof row[column] === "number";
+    return [name, single ? id + ":sum:" + column : spec];
+  });
+  return { ...step, metrics: Object.fromEntries(metrics) };
 }
 function expandGroup(step: Input, index: number): JsonValue[] {
   if (
@@ -95,7 +115,7 @@ export function normalizeSteps(raw: JsonValue | undefined, tables: Result[]): Js
   );
   const first = list[0];
   const join = object(first) && first.op === "join" && first.right === tables[1]?.name;
-  const steps = list.flatMap((item, index) => expand(item, index));
+  const steps = list.flatMap((item, index) => expand(singleValue(item, tables), index));
   // Later steps may name a column of their own that way, so only filters right after the join count.
   const later = steps.findIndex(
     (step, index) => index > 0 && !(object(step) && step.op === "filter"),
