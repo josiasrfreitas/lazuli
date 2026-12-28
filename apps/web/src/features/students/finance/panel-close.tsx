@@ -470,6 +470,7 @@ function WrongRecord({
           <EditContract
             enrollment={enrollment}
             label={copyPt.ledgerFixInstead}
+            onOpen={() => open({ kind: "enrollment", id: enrollment.id })}
             tab="installments"
           />
         </div>
