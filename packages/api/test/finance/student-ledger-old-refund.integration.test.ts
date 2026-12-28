@@ -74,10 +74,15 @@ const ROW = {
 /** What the window sends, and the file it attaches afterwards. */
 async function refundParts(
   { tx, service }: Scene,
-  { chargeId, cents }: { chargeId: string; cents: number },
+  { chargeId, cents, of }: { chargeId: string; cents: number; of?: number },
 ): Promise<void> {
   const paid = await tx.paymentAllocation.findFirstOrThrow({
-    where: { installmentId: chargeId, deletedAt: null, paymentEntry: { deletedAt: null } },
+    where: {
+      installmentId: chargeId,
+      deletedAt: null,
+      paymentEntry: { deletedAt: null },
+      ...(of && { amountCents: of }),
+    },
     orderBy: { createdAt: "desc" },
     select: { id: true, paymentEntryId: true },
   });
@@ -178,6 +183,41 @@ void test("the rest goes back on the page, and undoing it keeps the part of the 
       await page.revert(page.ledger.changes.at(-1)!.id);
     }
   });
+});
+
+void test("a part of either of two receipts goes back, and only that one gets smaller", async () => {
+  for (const [of, left] of [
+    [12_000, [2000, 18_000]],
+    [18_000, [12_000, 8000]],
+  ] as const) {
+    await scenario(contract, async (scene) => {
+      const page = await ledgerPage(scene);
+      const id = scene.ids[0]!;
+      await page.receive({ id, on: "2026-01-10", cents: 12_000 });
+      await page.receive({ id, on: RECEIVED, cents: 18_000 });
+      const known = page.charge(id).receipts.map((row) => row.id);
+      await refundParts(scene, { chargeId: id, cents: 10_000, of });
+      await page.reload();
+      const { receipts } = page.charge(id);
+      assert.deepEqual(
+        receipts.map(({ id: receiptId, cents }) => [receiptId, cents]),
+        known.map((receiptId, index) => [receiptId, left[index]]),
+      );
+      const before = page.ledger;
+      const { refunds } = accountOf(before, page.charge(id)).history;
+      assert.deepEqual(
+        refunds.map(({ sourceId, amountCents }) => [sourceId, amountCents]),
+        [[known[of === 12_000 ? 0 : 1], 10_000]],
+      );
+      assert.equal(owedToday(accountOf(before, page.charge(id)), TODAY), 10_000);
+      const last = receipts[1]!;
+      await page.save(asFacts(givenBack<LedgerFacts>(before, id, { on: TODAY })), {
+        refunds: [{ receiptId: last.id, on: TODAY, method: "PIX" }],
+      });
+      assert.equal((await standing(scene, id)).length, 2);
+      await assertGoesAndComes({ scene, page, id }, { before, refunds: [ROW] });
+    });
+  }
 });
 
 void test("the rest of the receipt canceled by the window opens the charge, and nothing is lost", async () => {
