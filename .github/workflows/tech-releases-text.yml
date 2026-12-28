@@ -1,0 +1,50 @@
+# This repository is public: the message stays visible in the run history.
+# Never include personal data. See scripts/google-chat/tech-releases/README.md.
+name: Tech Releases (texto livre)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mensagem:
+        description: Texto da mensagem. Fica público no histórico; não inclua dados de pessoas
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: tech-releases-text
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    name: Publicar no Google Chat
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Enviar mensagem
+        shell: bash
+        env:
+          MENSAGEM: ${{ inputs.mensagem }}
+          MURAL_TECH_RELEASES_WEBHOOK: ${{ secrets.MURAL_TECH_RELEASES_WEBHOOK }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+
+          [[ "$MENSAGEM" =~ [^[:space:]] ]] || fail "A mensagem está vazia."
+          webhook="${MURAL_TECH_RELEASES_WEBHOOK//[[:space:]]/}"
+          [[ "$webhook" == https://chat.googleapis.com/* ]] ||
+            fail "O segredo MURAL_TECH_RELEASES_WEBHOOK falta ou não é um webhook do Google Chat."
+
+          payload="$(jq -n --arg text "$MENSAGEM" '{text: $text}')"
+          # The URL is a credential: keep it out of arguments and drop curl errors and responses.
+          # No retry: a lost response may still have published the message.
+          status="$(curl --silent --max-time 30 --output /dev/null --write-out '%{http_code}' \
+            --config <(printf 'url = "%s"\n' "$webhook") \
+            --header 'Content-Type: application/json; charset=UTF-8' \
+            --data-binary @- <<<"$payload" 2>/dev/null)" ||
+            fail "Sem confirmação do Google Chat. Confira o espaço antes de tentar de novo."
+          [[ "$status" == 2?? ]] ||
+            fail "O Google Chat respondeu HTTP $status. Confira o espaço antes de tentar de novo."
+          echo "Mensagem publicada (HTTP $status)."

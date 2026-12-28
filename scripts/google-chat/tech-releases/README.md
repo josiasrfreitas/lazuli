@@ -71,6 +71,24 @@ Se o Google recusar a mensagem, o bot apaga o comentário e você pode tentar de
 não chegar, o comentário "Enviando" fica. Confira o espaço e apague o comentário só se a mensagem não
 estiver lá. Para corrigir um texto já publicado, edite a mensagem no Google Chat.
 
+## Publicar um texto livre
+
+Quando a mensagem não couber no modelo `## Novidade`, use o workflow
+[`Tech Releases (texto livre)`](../../../.github/workflows/tech-releases-text.yml). Escreva o texto em
+um arquivo fora do repositório e rode:
+
+```sh
+gh workflow run tech-releases-text.yml --ref main -F mensagem=@/tmp/mensagem.txt
+```
+
+O `-F` com `@` lê o arquivo e preserva as linhas. O formulário do GitHub só aceita uma linha.
+
+- **O texto fica público** no histórico de execuções, porque o repositório é público. Não inclua nomes,
+  telefones, valores nem outros dados de pessoas.
+- O envio é imediato: não há prévia nem proteção contra repetição. Cada execução publica de novo.
+- O texto vai como está, com a formatação do Google Chat (`*negrito*`).
+- Se a execução falhar, confira o espaço antes de tentar de novo.
+
 ## Cadastrar ou trocar o webhook
 
 1. No espaço do Google Chat, abra **Apps e integrações** > **Webhooks** e crie ou copie o webhook.
