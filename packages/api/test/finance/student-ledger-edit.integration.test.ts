@@ -499,8 +499,19 @@ void test("an installment keeps its number when it is given time, on every scree
     };
     const before = { [first]: "1 de 3", [soon]: "2 de 3", [last]: "3 de 3" };
     assert.deepEqual(await numbers(), before);
-    const due = "2026-03-20";
-    await page.change(first, { due, extended: { on: TODAY, owed: 0, from: due } });
+    // Given by the window that negotiates, and once more on the page.
+    const negotiated = { id: first, on: TODAY, due: "2026-03-20" };
+    await service.confirmTreatment(...(await treatment(scene, negotiated)));
+    await page.reload();
+    assert.deepEqual(await numbers(), before);
+    const given = editCharge(page.ledger, {
+      id: first,
+      fields: { due: "2026-03-25" },
+      reading: "more",
+      today: TODAY,
+    });
+    await page.save(given.ledger);
+    assert.deepEqual([page.charge(first).due, !!page.charge(first).extended], ["2026-03-25", true]);
     assert.deepEqual(await numbers(), before);
     // The order is numbered again by this one, and the time given still changes nothing.
     await page.change(last, { due: "2026-03-05" });
